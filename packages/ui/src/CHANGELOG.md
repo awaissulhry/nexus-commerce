@@ -1,3 +1,50 @@
+## A window and an open list stay where they are — 2026-12-25
+
+What a person pressed stays under their hand. At rest nothing looks different: until the first press, key or pasted word
+inside of the window or the list, nothing is written on it.
+- **Modal** (`components/keepTop.ts`): it opens in the middle; after the first press or key in it, it keeps its upper edge
+  when its content gets longer or shorter. Before, it moved by half of the difference. It goes up only when its foot would
+  leave the screen, comes back after that, and stands in the middle again when the width of the screen changes. The keyboard
+  of a phone changes only the height, so it does not move the window while a person types. Sheets and dialogs at a cell are
+  as before.
+- **Listbox, MultiSelect** (`usePopoverPosition` `hold`): while a person types in the search field of an open
+  list, the panel keeps its width, the room of its scroll bar and, above its button, its height. It still grows for options
+  that come later and for bigger letters.
+
+## The slow `:has()` rules are gone from the grid and the page root — 2026-12-24
+
+A table of 100 rows by 51 columns froze its page for half a minute, most of it "which style does each box get": about twenty
+`:has()` selectors made the browser ask the whole table, and in dark mode the whole page, after every small change. Nothing
+looks different; the same facts reach the rules as attributes.
+- **Grid**: every NexusGrid writes on its cells what they hold (`grid/cellMarks.ts`, `hooks/useCellMarks.ts`):
+  `data-nds-plain`, `data-nds-tip`, and around them `data-nds-ticks`, `data-nds-sticky-name`, `data-nds-skeleton`. They mean
+  what `:not(:has(*))`, `:has(.nds-tooltip)` … meant, for any renderer, also after a cell changes. A page's stylesheet may
+  read them; it never writes them.
+- **Ask AI button**: `lib/fabOnPage.ts` — the launcher's `ref` says `data-nds-fab-on-page` on `<html>` while it is on the page.
+  Rules that keep clear of the button read `:root[data-nds-fab-on-page]`, not `:root:has([data-nds-fab])`. The button's own
+  `data-nds-fab` stays, so an old rule still works; it only stays slow.
+- **Body**: `lib/bodyHolds.ts` — the app's shell calls `useBodyHolds()`, and `<body>` says whether the page holds a light-pinned
+  shell (`data-nds-has-h10-shell`), a section that follows the theme (`data-nds-has-theme-responsive`) or an area with a
+  phone bottom bar (`data-nds-has-bottombar`: the Ask AI button rides above it). The generated dark
+  tokens read `.dark body[data-nds-has-theme-responsive]`, not `.dark body:has(.nds-theme-responsive)`: an app that uses
+  `.nds-theme-responsive` must call the hook.
+- **PageHeader**: the block of eyebrow, title and subtitle has a class, `nds-pagehdr-words`; the phone rule for icon actions
+  names it instead of `> div:first-child` (a bare `div` after a `:has()` put every div of the page in question).
+- **Guard**: `scripts/check-css-has-ratchet.mjs` — no new `:has()` on the page root, in the grid's stylesheets, or about any
+  element at all (`*`, `:not()`).
+
+## ads-frame — the filter panel grows a little: option groups, a head control, a count in words — 2026-12-24
+
+For the advertising pages' "Where" bar (channels and markets): its lists grow with every market. Each part is opt-in; without
+it everything renders as before.
+- **OptionList / MultiSelect option `group`** (the grid's set filter takes it too): a heading per group, where the group first
+  appears, with how many options it holds and one tick for all of them (ticked, dash, empty). Options without a group stay plain
+  rows. A search shows one flat list. With `minSelected` the heading has no tick, as "Select all" is not offered there. The
+  heading's own words name the tick, so `labels` has no new word. Pure helpers: `nextGroupSelection`, `optionSections`.
+- **FilterPanel / FilterBar (`layout="panel"`) `headEnd`**: a control that stays in the head, open or closed, before Show / Hide.
+- **FilterBarOption `count`** may be words: an amount in its own currency ("€1,240").
+- Catalog: `#filter-groups-example` (apps/web design-system › FilterGroupsExample).
+
 ## sale-price-comma — SaleCellEditor: "139,90" is 139.90, never 13990 — 2026-12-24
 
 - **SaleCellEditor**: the price is a text field with a decimal keypad, as MeasureEditor. A browser's number field drops a

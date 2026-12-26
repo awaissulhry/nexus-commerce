@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from '@/lib/workspaces/Link'
-import { AsOf, Banner, Card, EmptyState, Listbox, MetricStrip, PerformanceGraph, Tabs, tabPanelProps, type Metric } from '@/design-system/components'
+import { AsOf, Banner, Card, EmptyState, Listbox, MetricStrip, PerformanceGraph, tabPanelProps, type Metric } from '@/design-system/components'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import { chart } from '@/design-system/tokens'
 import {
@@ -27,9 +27,10 @@ import {
   type MetaAdsCampaignRow,
   type MetaAdsOverview,
 } from '@/lib/meta-ads/contract'
-import { AdsPageHeader } from '../_shell/AdsPageHeader'
-import { lastCompleteDays } from '../_shell/DateRangePicker'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { currencySymbol } from '../_shell/adsMarkets'
+import { LookLevels, LookLine } from '../campaigns/_manager/look/LookLine'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { MetaCampaignModal } from './MetaCampaignModal'
 import {
   STATUS_FILTER_OPTIONS, accountLine, bidStrategyLabel, budgetText, chartEmptyText, chartHasMoney, chartPoints, comparedWindow, coverageNote, creativeText,
@@ -42,6 +43,8 @@ import './meta.css'
 type Loaded<T> = { key: string; data: T | null; error: string | null; truncated?: boolean; coverage?: MetaAdsCoverage | null }
 type View = 'campaigns' | 'adsets' | 'ads'
 const VIEW_TABS_ID = 'mads-views'
+/** The Ad Manager's words for Meta's tiles. */
+const TILE_WORDS: Record<string, { label: string; hint?: string }> = { spend: { label: 'Spend' }, value: { label: 'Sales it counts', hint: 'By the rules of each ad set' }, roas: { label: 'Back for 1 spent', hint: 'Sales out of what was spent' }, purchases: { label: 'Sales, number', hint: 'By the rules of each ad set' }, clicks: { label: 'Clicks' }, impressions: { label: 'Views' } }
 
 const sortable = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? null : v)
 
@@ -63,8 +66,7 @@ function useList<T>(enabled: boolean, key: string, load: () => Promise<{ items: 
   return { now, reload: () => setAttempt((n) => n + 1) }
 }
 
-export function MetaAdsClient() {
-  const [range, setRange] = useState(() => lastCompleteDays(30))
+export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date } }) {
   const [account, setAccount] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [view, setView] = useState<View>('campaigns')
@@ -92,7 +94,7 @@ export function MetaAdsClient() {
   const ads = useList<MetaAdsAdRow>(page.showData && view === 'ads', key, () => fetchAllMetaAds({ account, from, to }))
 
   // ── Read now ──────────────────────────────────────────────────────────
-  const [reading, setReading] = useState(false)
+  const [reading, setReading] = useState(false), [graph, setGraph] = useState(false)
   const [readNote, setReadNote] = useState<ReturnType<typeof readNowNote> | null>(null)
   const readNow = useCallback(async () => {
     if (reading) return
@@ -126,33 +128,8 @@ export function MetaAdsClient() {
 
   return (
     <div className="h10-am mads-root">
-      <AdsPageHeader
-        channel="meta"
-        title="Meta ads"
-        subtitle="Facebook and Instagram campaigns, ad sets, ads and daily numbers as Meta reports them. Nexus reads them and changes nothing in Meta."
-        markets={[]}
-        market="all"
-        onMarketChange={() => {}}
-        showMarket={false}
-        dateRange={range}
-        onDateRange={(start, end) => setRange({ start, end })}
-        showDataSync={page.canReadNow}
-        onDataSync={() => { void readNow() }}
-        syncing={reading}
-        dataSyncLabel={reading ? 'Asking Meta…' : 'Read now'}
-        dataSyncTip="Ask Nexus to read this Meta ad account again now (at most once an hour). It changes nothing in Meta."
-      />
-
+      {page.showData && <LookLevels channel="meta" idBase={VIEW_TABS_ID} tabs={tabs} active={view} onChange={(id) => setView(id as View)} />}
       {readNote && <Banner tone={readNote.tone} onDismiss={() => setReadNote(null)}>{readNote.text}</Banner>}
-
-      {accountOptions.length > 1 && (
-        <div className="mads-toolbar">
-          <span className="mads-meta">Meta ad account</span>
-          <Listbox ariaLabel="Meta ad account" options={accountOptions} width={280}
-            value={account ?? page.connection?.connectionId ?? accountOptions[0]!.value}
-            onChange={(value) => { setAccount(value); setOpen(null) }} />
-        </div>
-      )}
 
       {page.kind === 'loading' && (
         <div className="mads-root" aria-busy="true" aria-label="Loading Meta ads">
@@ -181,59 +158,55 @@ export function MetaAdsClient() {
         <>
           {page.banner && <Banner tone={page.banner.tone} title={page.banner.title}>{page.banner.text}</Banner>}
           {page.readNote && <Banner tone={page.readNote.tone} title={page.readNote.title}>{page.readNote.text}</Banner>}
-          <p className="mads-meta">
-            <span>Read from Meta <AsOf at={shown.dataAsOf ?? page.connection?.read.lastReadAt ?? null} kind="event" /></span>
-            {dataLine(shown, page.connection).map((part) => <span key={part}>· {part}</span>)}
-          </p>
+          <LookLine channel="meta" reading={reading} canRead={page.canReadNow} onRead={() => { void readNow() }}
+            picker={accountOptions.length > 1 ? <Listbox size="sm" ariaLabel="Meta ad account" options={accountOptions} width={230} value={account ?? page.connection?.connectionId ?? accountOptions[0]!.value} onChange={(value) => { setAccount(value); setOpen(null) }} /> : undefined}>
+            Read <AsOf at={shown.dataAsOf ?? page.connection?.read.lastReadAt ?? null} kind="event" />{dataLine(shown, page.connection).filter((part) => !(part.startsWith('showing ') && shown.window.from === from && shown.window.to === to)).map((part) => `, ${part}`)}.
+          </LookLine>
           {accountLine(shown).length > 0 && (
             <p className="mads-meta">{accountLine(shown).map((part, i) => <span key={part}>{i ? '· ' : ''}{part}</span>)}</p>
           )}
           {coverageNote(shown) && <Banner tone="warning">{coverageNote(shown)}</Banner>}
 
           <MetricStrip metrics={metricTiles(shown).map((t): Metric => ({
-            label: t.label,
-            value: t.value,
-            hint: t.hint,
+            label: t.key === 'roas' && currency ? `Back for ${currencySymbol(currency)}1` : TILE_WORDS[t.key]?.label ?? t.label,
+            value: t.key === 'roas' && currency && /^\d/.test(t.value) ? `${currencySymbol(currency)}${t.value}` : t.value,
+            title: 'Press to see the days', active: graph, onClick: () => setGraph((g) => !g),
+            hint: t.hint === 'Hidden for your role' ? t.hint : TILE_WORDS[t.key]?.hint ?? t.hint,
             delta: t.delta ? { value: t.delta.text, positive: t.delta.good } : undefined,
           }))} />
-          {compared && <p className="mads-meta">Changes compare with {formatWindow(compared.from, compared.to)}, which Nexus read in full.</p>}
-
-          <Card header="Amount spent and purchase value per day" description="A day Nexus has not read is a gap in the lines, not a zero.">
-            {chartHasMoney(shown.days) && currency ? (
-              <PerformanceGraph
-                data={chartPoints(shown.days, currency)}
-                xKey="day"
-                left={{ key: 'spend', label: 'Amount spent', axisLabel: `Amount spent (${currency})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, currency), currency) }}
-                right={{ key: 'value', label: 'Purchase value', axisLabel: `Purchase value (${currency})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, currency), currency) }}
-                height={240}
-              />
-            ) : (
-              <p className="mads-meta">{chartEmptyText(shown.days)}</p>
-            )}
-            {provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom)) && (
-              <p className="mads-note">{provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom))}</p>
-            )}
-          </Card>
-
-          <div className="mads-tabs">
-            <Tabs size="lg" dense overflow="scroll" ariaLabel="Meta ads views" idBase={VIEW_TABS_ID} tabs={tabs} active={view} onChange={(id) => setView(id as View)} />
-          </div>
+          {graph && (
+            <Card header="Spend and sales, day by day" description={`A day Nexus has not read is a gap in the lines, not a zero.${compared ? ` The changes above compare with ${formatWindow(compared.from, compared.to)}, which Nexus read in full.` : ''}`}>
+              {chartHasMoney(shown.days) && currency ? (
+                <PerformanceGraph
+                  data={chartPoints(shown.days, currency)}
+                  xKey="day"
+                  left={{ key: 'spend', label: 'Spend', axisLabel: `Spend (${currency})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, currency), currency) }}
+                  right={{ key: 'value', label: 'Sales it counts', axisLabel: `Sales it counts (${currency})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, currency), currency) }}
+                  height={240}
+                />
+              ) : (
+                <p className="mads-meta">{chartEmptyText(shown.days)}</p>
+              )}
+              {provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom)) && (
+                <p className="mads-note">{provisionalNote(provisionalDays(shown.days, shown.window.provisionalFrom))}</p>
+              )}
+            </Card>
+          )}
 
           <div className="mads-view" {...tabPanelProps(VIEW_TABS_ID, view)}>
             {view === 'campaigns' && (
               <ListView state={campaigns.now} reload={campaigns.reload} what="campaigns">
-                <AdsDataGrid<MetaAdsCampaignRow>
+                <LookGrid<MetaAdsCampaignRow>
                   rows={campaigns.now?.data ?? []}
                   loading={!campaigns.now}
                   rowId={(r) => r.campaignId}
                   noun="Campaign"
+                  sub={(r) => objectiveLabel(r.objective)}
                   firstColLabel="Campaign"
                   renderFirst={(r) => <span className="mads-name" title={r.name}>{r.name}</span>}
                   firstSortValue={(r) => r.name.toLowerCase()}
                   columns={campaignCols}
                   filters={statusFilter}
-                  filtersDefaultOpen={false}
-                  searchable
                   searchPlaceholder="Search campaigns…"
                   searchValue={(r) => r.name}
                   showTotal
@@ -242,16 +215,13 @@ export function MetaAdsClient() {
                   enabledFirst={(r) => (r.status === 'ACTIVE' ? 'ENABLED' : r.status)}
                   storageKey="h10-meta-campaigns-cols"
                   onRowClick={(r) => setOpen(r)}
-                  // No row checkboxes: this page changes nothing in Meta, so there is no action for a selection.
-                  selectable={false}
-                  keyboardNav
                   emptyLabel="Meta reported no campaigns for this ad account."
                 />
               </ListView>
             )}
             {view === 'adsets' && (
               <ListView state={adSets.now} reload={adSets.reload} what="ad sets">
-                <AdsDataGrid<MetaAdsAdSetRow>
+                <LookGrid<MetaAdsAdSetRow>
                   rows={adSets.now?.data ?? []}
                   loading={!adSets.now}
                   rowId={(r) => r.adSetId}
@@ -261,8 +231,6 @@ export function MetaAdsClient() {
                   firstSortValue={(r) => r.name.toLowerCase()}
                   columns={adSetCols}
                   filters={statusFilter}
-                  filtersDefaultOpen={false}
-                  searchable
                   searchPlaceholder="Search ad sets…"
                   searchValue={(r) => r.name}
                   showTotal
@@ -270,15 +238,13 @@ export function MetaAdsClient() {
                   defaultSort={{ key: 'spend', dir: 'desc' }}
                   enabledFirst={(r) => (r.status === 'ACTIVE' ? 'ENABLED' : r.status)}
                   storageKey="h10-meta-adsets-cols"
-                  selectable={false}
-                  keyboardNav
                   emptyLabel="Meta reported no ad sets for this ad account."
                 />
               </ListView>
             )}
             {view === 'ads' && (
               <ListView state={ads.now} reload={ads.reload} what="ads">
-                <AdsDataGrid<MetaAdsAdRow>
+                <LookGrid<MetaAdsAdRow>
                   rows={ads.now?.data ?? []}
                   loading={!ads.now}
                   rowId={(r) => r.adId}
@@ -288,8 +254,6 @@ export function MetaAdsClient() {
                   firstSortValue={(r) => r.name.toLowerCase()}
                   columns={adCols}
                   filters={statusFilter}
-                  filtersDefaultOpen={false}
-                  searchable
                   searchPlaceholder="Search ads…"
                   searchValue={(r) => r.name}
                   showTotal
@@ -297,8 +261,6 @@ export function MetaAdsClient() {
                   defaultSort={{ key: 'spend', dir: 'desc' }}
                   enabledFirst={(r) => (r.status === 'ACTIVE' ? 'ENABLED' : r.status)}
                   storageKey="h10-meta-ads-cols"
-                  selectable={false}
-                  keyboardNav
                   emptyLabel="Meta reported no ads for this ad account."
                 />
               </ListView>

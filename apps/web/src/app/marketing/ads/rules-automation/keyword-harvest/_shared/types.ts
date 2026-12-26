@@ -10,6 +10,8 @@
  * The destination tree's types are the DestinationPicker's own (`rules-automation/_shared/destinationOptions.ts`, lane HDS):
  * re-exported here so a lane never declares them twice.
  */
+import type { PressIn } from '../../../_parts/press'
+import type { Queued } from '../../../_parts/stopTime'
 import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   DestinationAdGroup, DestinationCampaign, DestinationNewCampaign, DestinationPortfolio, DestinationStored, HarvestDestinations,
@@ -84,6 +86,10 @@ export type CandidateDestination =
 /** A harvest request waiting for a person: a change set, or a harvest rule's ask (`kind: 'rule-ask'`, its suggestion id). */
 export interface CandidateWaiting {
   approvalId: string
+  /** A rule's card: its content in one word; `stampBid` with its bids, for who may see money. */
+  stamp?: string | null; stampBid?: string | null
+  /** A keyword of its own, or a harvest that goes back. */
+  op?: 'harvest' | 'undo'
   kind?: 'request' | 'rule-ask'
   /** The request's tool, or `rule:<ruleId>` for a rule's ask. */
   tool?: string
@@ -105,9 +111,11 @@ export interface CandidateLastHarvest {
   /** M3: the undo's own answer, the same as /history's. */
   undo: { available: boolean; why: string | null }
   /** M3: the harvested keyword as it stands in Nexus now (state null: the harvest has no keyword). */
-  keyword: { id?: string | null; state: 'ENABLED' | 'PAUSED' | 'ARCHIVED' | null } | null
+  keyword: { id?: string | null; state: 'ENABLED' | 'PAUSED' | 'ARCHIVED' | null; bidCents?: number | null } | null
+  /** The search before it had a keyword of its own (null: not kept). */
+  before?: { days: number; clicks: number; orders: number; spendCents?: number; salesCents?: number; acosPct?: number | null } | null
   /** S7: why the check said Better / Worse (null: nothing to say). */
-  judge: { why: string | null } | null
+  judge: { why: string | null; after?: string | null } | null
 }
 
 /** S7 (polish contract): the harvested keyword's own numbers since it landed. */
@@ -190,6 +198,8 @@ export interface CandidatesAnswer {
   totals: CandidateTotals
   criteria: CandidateCriteria
   freshness: { dataDay: string | null; windowDays: number | null }
+  /** The first picture of each product, by its id. */
+  pictures?: Readonly<Record<string, string>>
   /** Products left out (no campaign of their own in the market). */
   skipped: Array<{ market: string; productId: string; why: string }>
 }
@@ -214,7 +224,6 @@ export interface CandidateQuery {
   /** orders, acos, spend, clicks, cpc, term, state or product; `-` for descending. Default `-orders`. */
   sort?: string | null
 }
-
 
 // ── preview / apply ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -297,10 +306,18 @@ export interface PreviewAnswer {
   planHash: string
   raises: string[]
   effect: string
+  /** The person's own limits it goes past: it can be sent anyway. */
+  pastOwnLimits?: Array<{ limit: string; reason: string }>
 }
 
-/** POST /apply body: the previewed body + its planHash. `approve: true` = the same person approves it in this click. */
-export interface ApplyBody extends PreviewBody {
+/** What stood on the page for one search: its start bid, the ad group of its keyword (null: none yet), the ad groups that it blocks. */
+export interface ShownHarvest { bidCents?: number | null; adGroupId?: string | null; blocks?: string[] }
+/**
+ * POST /apply body: the previewed body + its planHash. `approve: true` = the same person approves it in this click. `shown`: when the plan
+ * of now is another one, the server sends nothing and answers 409 with `changed`, the rows as they are now.
+ */
+export interface ApplyBody extends Omit<PreviewBody, 'items'> {
+  items: Array<PreviewItemInput & { shown?: ShownHarvest }>
   planHash: string
   why?: string
   approve?: boolean
@@ -329,10 +346,14 @@ export type SkipDays = 7 | 30 | null
 /** POST /skip and /unskip (Nexus only, at once; unskip is the undo). */
 export interface SkipAnswer { changed: number; until: string | null; forGood: boolean; ids: string[]; refused: Array<{ id: string; why: string }> }
 
-export interface WaitingDecision { approvalId: string; decide: 'approve' | 'reject'; code?: string }
+export interface WaitingDecision { approvalId: string; decide: 'approve' | 'reject'; code?: string; shown?: { stamp: string } }
+/** What stands on the page of a rule's card, sent back with a yes: other content is no yes. */
+export const shownStamp = (w: Pick<CandidateWaiting, 'stamp' | 'stampBid'> | null | undefined): { shown?: { stamp: string } } => { const stamp = w?.stampBid ?? w?.stamp; return stamp ? { shown: { stamp } } : {} }
 /** POST /waiting/decide. `code` back = this one needs the approver's authenticator code. */
 export interface DecideAnswer {
-  results: Array<{ approvalId: string; ok: boolean; status?: string; executeAfter?: string | null; error?: string; code?: string }>
+  /** `press`: the press of these yeses, as the answer named it; `queue`: the server had this press already, and it can be stopped. */
+  /** `queued`: what the yes of a rule put in the queue, and until when it can be stopped (a server that knows it). */
+  results: Array<{ approvalId: string; ok: boolean; status?: string; executeAfter?: string | null; error?: string; code?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; press?: PressIn | null; queue?: Queued; known?: string }>
 }
 
 // ── history ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -365,11 +386,24 @@ export interface HistoryQuery {
   days?: number
   actor?: 'BRAIN' | 'PERSON' | 'CLAUDE' | 'RULE' | null
   verdict?: Verdict | 'none' | null
+  /** Only these harvests, however old. */
+  ids?: readonly string[] | null
 }
+
+/** POST /numbers: what stands behind a few terms. */
+export interface TermNumbers {
+  weeks: Array<{ from: string; orders: number; salesCents?: number }>
+  places: Array<{ adGroupId: string; clicks: number; orders: number; spendCents?: number; salesCents?: number; acosPct?: number | null }>
+  firstSeen: string | null
+  firstOrder: string | null
+}
+export interface NumbersAnswer { windowDays: number; until: string; items: Record<string, TermNumbers> }
 
 // ── rules (the Bid page's BidRuleRow shape; the brain first as id 'brain') ──────────────────────────────────────────────
 
 export type HarvestRuleRow = BidRuleRow
+/** A product of the Brain in one market: its harvest mode (also Off), and its campaigns that are looked at. */
+export interface BrainProduct extends Ref { market: string; mode: BidRuleRow['mode']['set']; campaigns: number }
 export type HarvestRulesTotals = BidRulesTotals
 export interface HarvestRulesAnswer { market: string | null; rules: HarvestRuleRow[]; totals: HarvestRulesTotals }
 export interface RuleHistoryAnswer { id: string; name: string; days: number; harvests: HistoryRow[] }
@@ -403,10 +437,12 @@ export interface HarvestSourceRow {
   /** Over the answer's one window (`windowDays`): the terms it found, those that sold, those harvested. */
   terms: number
   sellingTerms: number
+  /** Money key: absent without the right to see money. */
+  salesCents?: number
   harvested: number
 }
 export interface HarvestSourcesTotals { sources: number; paused: number; withRule: number; sellingGroups: number }
-export interface HarvestSourcesAnswer { market: string; windowDays: number; rows: HarvestSourceRow[]; totals: HarvestSourcesTotals }
+export interface HarvestSourcesAnswer { market: string; windowDays: number; /** The first picture of each product. */ pictures?: Record<string, string>; rows: HarvestSourceRow[]; totals: HarvestSourcesTotals }
 export interface SourcesAssignAnswer { id: string; ok: boolean; changed: number; error?: string }
 export interface SourcesDetachAnswer { results: Array<{ id: string; ok: boolean; changed: number; error?: string }> }
 /** The ad group ids paused now, already paused, not found. */
@@ -414,24 +450,6 @@ export interface SourcesPauseAnswer { paused: string[]; already: string[]; notFo
 export interface SourcesResumeAnswer { resumed: number }
 
 // ── the page's contracts between lanes ────────────────────────────────────────────────────────────────────────────────
-
-/** TERMS → HTO: what `<HarvestToWindow/>` (`keyword-harvest/harvest-to/index.ts`) harvests — the ticked rows. */
-export type HarvestToSource = { rows: HarvestCandidateRow[] }
-/** 'suggested' = every term to its own suggested place (one review); 'choose' = one destination for all. */
-export type HarvestToMode = 'suggested' | 'choose'
-/** The props of `<HarvestToWindow/>` (contract in HARVEST-WAVE2.md). */
-export interface HarvestToWindowProps {
-  open: boolean
-  source: HarvestToSource
-  mode: HarvestToMode
-  market: string
-  productId?: string | null
-  /** Where the focus goes when the window closes (a grid cell). */
-  returnFocusTo?: () => HTMLElement | null
-  onClose(): void
-  /** Once, when the window closes after a change set was asked; then `onClose`. */
-  onDone(): void
-}
 
 /** A tile a view reports (the Rules and Sources views, lane HRULES): its id is the `?show=` value that filters it. */
 export interface ViewTile {
@@ -442,5 +460,3 @@ export interface ViewTile {
   /** Clicking it filters (false: nothing to show, it only counts). */
   filters: boolean
 }
-/** What the Rules and Sources views report after each read (`onTotals`): at least their tiles. */
-export interface ViewReport { tiles: readonly ViewTile[] }

@@ -122,3 +122,4 @@
 /* ── DS alignment (2026-08-25) — the Suggested link is now a DS `Button variant="link"`;
       only its trailing range keeps a colour of its own. */
 .h10-scb-budget .fld .rg { color: var(--nds-grey-600); font-weight: 500; }
+@media (max-width: 760px) { .h10-scb-bidcfg .mm-fields { flex-wrap: wrap; } }

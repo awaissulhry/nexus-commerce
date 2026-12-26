@@ -137,7 +137,7 @@ export function Listbox({ size = 'md', options, value, onChange, placeholder: pl
   const valueId = useId()
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const { popRef, style: popStyle } = usePopoverPosition(open, ref, { width: 'anchor' })
+  const { popRef, style: popStyle } = usePopoverPosition(open, ref, { width: 'anchor', hold: true })
   useClickAway([ref, popRef], () => setOpen(false), open)
   const selected = options.find((o) => o.value === value)
   // Choosing or cancelling a portalled option returns to the owning control.

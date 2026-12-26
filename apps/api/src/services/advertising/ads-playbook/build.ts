@@ -24,6 +24,7 @@
  */
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../../db.js'
+import { isStopped } from '../normal-bid.js'
 import { logger } from '../../../utils/logger.js'
 import type { PlannedCampaign } from '../../ads-core/ads-blueprint-apply.js'
 import type { AdsActor } from '../ads-mutation.service.js'
@@ -509,7 +510,7 @@ export async function buildRunsOf(where: { applicationId: string } | { playbookI
   })
   const ids = [...new Set(rows.flatMap((r) => r.createdCampaignIds))]
   const campaigns = ids.length
-    ? await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true, externalCampaignId: true, liveBidWritesEnabled: true, bidsSuppressedAt: true } })
+    ? await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true, externalCampaignId: true, liveBidWritesEnabled: true, bidsSuppressedAt: true, bidsGiveBackAt: true } })
     : []
   const byId = new Map(campaigns.map((c) => [c.id, c]))
   return rows.map((r) => {
@@ -521,7 +522,7 @@ export async function buildRunsOf(where: { applicationId: string } | { playbookI
       ...(stoppedRunning(r) ? { stopped: `no progress for ${STALE_RUN_MS / 60_000} minutes: it stopped and will not resume (the next build, or archive-ads buildRunId, marks it FAILED)` } : {}),
       created: r.createdCampaignIds.map((id) => {
         const c = byId.get(id)
-        return { campaignId: id, name: c?.name ?? null, status: c ? String(c.status) : 'NOT_FOUND', atAmazon: !!c?.externalCampaignId, liveWrites: c?.liveBidWritesEnabled ?? false, atFloor: !!c?.bidsSuppressedAt }
+        return { campaignId: id, name: c?.name ?? null, status: c ? String(c.status) : 'NOT_FOUND', atAmazon: !!c?.externalCampaignId, liveWrites: c?.liveBidWritesEnabled ?? false, atFloor: !!c && isStopped(c) }
       }),
       notOnAmazon: r.notOnAmazon, errors: r.errors,
       placementsAtStart: (o.deferredPlacements ?? []).map((d) => ({ slot: d.slot, campaignId: d.campaignId, placements: d.placementBidding.length })),

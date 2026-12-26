@@ -9,6 +9,7 @@
  */
 
 import prisma from '../../db.js'
+import { normalBidCents, normalDefaultBidCents } from './normal-bid.js'
 import {
   extractBlueprint, diffBlueprint,
   type BlueprintDoc, type BlueprintDiff, type SourceCampaign,
@@ -74,7 +75,7 @@ export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ camp
         // AX3.1 — an ad-group selection narrows what each campaign carries.
         ...(sel.adGroupIds?.length ? { where: { id: { in: sel.adGroupIds } } } : {}),
         select: {
-          id: true, name: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true,
+          id: true, name: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true,
           // AX3.1 — orphaned targets are deliberately INCLUDED.
           //
           // `orphanedAt` means Amazon answered entityNotFoundError when we tried
@@ -89,7 +90,7 @@ export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ camp
           // no targeting at all, which is precisely the defect AX3.0 fixed.
           targets: {
             ...(sel.excludeArchivedTargets ? { where: { status: { not: 'ARCHIVED' } } } : {}),
-            select: { kind: true, expressionType: true, expressionValue: true, bidCents: true, isNegative: true, negativeLevel: true, orphanedAt: true, suppressedFromBidCents: true },
+            select: { kind: true, expressionType: true, expressionValue: true, bidCents: true, isNegative: true, negativeLevel: true, orphanedAt: true, suppressedFromBidCents: true, baseBidFromCents: true },
           },
           productAds: { select: { asin: true } },
         },
@@ -100,6 +101,8 @@ export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ camp
   // A campaign whose every ad group was filtered out is not part of the source.
   const kept = sel.adGroupIds?.length ? rows.filter((c) => c.adGroups.length > 0) : rows
   const memory = !!sel.withFloorMemory
+  // A copy plans the bids the source has when nothing holds it: read at night, or during a stop, `bidCents` is the stop's
+  // 2¢, and the copy was planned at it. The playbook capture (`withFloorMemory`) gets both numbers and decides itself.
   const floorOf = (row: { bidsSuppressedAt?: Date | null; bidsSuppressedBy?: string | null }) => (row.bidsSuppressedAt ? { by: row.bidsSuppressedBy ?? null } : null)
 
   const campaigns: SourceCampaign[] = kept.map((c) => ({
@@ -111,13 +114,13 @@ export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ camp
     ...(memory ? { floor: floorOf(c) } : {}),
     adGroups: c.adGroups.map((g) => ({
       name: g.name,
-      defaultBidCents: g.defaultBidCents ?? null,
-      ...(memory ? { suppressedFromBidCents: g.suppressedFromBidCents ?? null, floor: floorOf(g) } : {}),
+      defaultBidCents: g.defaultBidCents == null ? null : memory ? g.defaultBidCents : normalDefaultBidCents(g),
+      ...(memory ? { suppressedFromBidCents: g.suppressedFromBidCents ?? null, baseBidFromCents: g.baseBidFromCents ?? null, floor: floorOf(g) } : {}),
       targets: g.targets.map((t) => ({
         kind: t.kind, expressionType: t.expressionType, expressionValue: t.expressionValue,
-        bidCents: t.bidCents ?? null, isNegative: t.isNegative, negativeLevel: t.negativeLevel ?? null,
+        bidCents: t.bidCents == null ? null : memory ? t.bidCents : normalBidCents(t), isNegative: t.isNegative, negativeLevel: t.negativeLevel ?? null,
         orphaned: t.orphanedAt != null,
-        ...(memory ? { suppressedFromBidCents: t.suppressedFromBidCents ?? null } : {}),
+        ...(memory ? { suppressedFromBidCents: t.suppressedFromBidCents ?? null, baseBidFromCents: t.baseBidFromCents ?? null } : {}),
       })),
       asins: g.productAds.map((a) => a.asin).filter((a): a is string => !!a),
     })),

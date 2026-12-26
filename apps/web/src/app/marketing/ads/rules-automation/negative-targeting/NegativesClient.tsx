@@ -34,17 +34,17 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { ChevronDown, Download } from 'lucide-react'
 import { SegmentedControl, TokenChip } from '@/design-system/primitives'
 import { Banner, Listbox, Menu, MetricStrip, ToastProvider, useNarrow, type MenuItemDef, type Metric } from '@/design-system/components'
-import { PageHeader, type FilterBarOption, type FilterDimension } from '@/design-system/patterns'
+import type { FilterBarOption, FilterDimension } from '@/design-system/patterns'
 import { usePermission } from '@/lib/auth/AuthProvider'
-import Link from '@/lib/workspaces/Link'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
+import { AdsPageHead, AdsTrail } from '../../_frame/AdsBand'
 import { useAdsMarketplace, useSharedAdsMarket, type AdsMarket } from '../../_shell/MarketplaceContext'
 import { ALL_MARKETS, READING_ONLY, readingOnlyDetail } from '../../_shell/adsMarkets'
 import { AdsScopeFilter, scopeChips } from '../_shared/scopeFilter/AdsScopeFilter'
 import { scopeDimensions } from '../_shared/scopeFilter/scopeFilterModel'
 import { useScopeFilter } from '../_shared/scopeFilter/useScopeFilter'
 import { NO_MARKET, rulesMarketOptions } from '../_shared/rulesFrame'
-import { RULES_BASE, RulesTabs, rulesTabHeader } from '../_shared/tabs'
+import { rulesTabHeader } from '../_shared/tabs'
 import { currencyOf } from '../bid/_shared/format'
 import { WasteRulesView } from './rules/WasteRulesView'
 import { WasteView } from './waste/WasteView'
@@ -60,8 +60,6 @@ import styles from './negatives.module.css'
 
 const VIEWS = [{ value: 'wasting', label: 'Wasting' }, { value: 'stopped', label: 'Stopped' }, { value: 'words', label: 'Words' }, { value: 'rules', label: 'Rules' }]
 const PAGE = '/marketing/ads/rules-automation/negative-targeting'
-/** D2 — the crumbs above the title (links). */
-const CRUMBS = [{ label: 'Advertising', href: '/marketing/ads/dashboard' }, { label: 'Rules & Automation', href: RULES_BASE }]
 const TILE_ACCENT: Readonly<Record<TileId, string>> = {
   wasting: 'var(--nds-danger)', waiting: 'var(--nds-warning)', kept: 'var(--nds-primary)', blocked: 'var(--nds-info)', clashes: 'var(--nds-border-strong)',
   // Step 4 — the shield's tone (a protected row's state mark).
@@ -231,7 +229,7 @@ function NegativesPage() {
           exportItems={phone ? null : exportItems}
         />
       )}
-      {!building && <RulesTabs active="negative-targeting" />}
+      {building && <AdsTrail />}
       <div className={styles.page}>
         {!building && <MetricStrip className={styles.tiles} metrics={metrics} minTileWidth={TILE_MIN} />}
         {!building && (
@@ -277,7 +275,7 @@ function NegativesPage() {
 }
 
 /**
- * D2 — the DS PageHeader: the crumbs (links), the title, ONE live line; the market picker (the Rules & Automation
+ * D2 — the platform's head band: the crumbs (links), the title, ONE live line; the market picker (the Rules & Automation
  * header's own control: a DS Listbox of the markets Nexus reads, "Amazon market") and Export ▾ (the view's items; none
  * on a phone, as today). A market Nexus only reads says so once, under the header, as RulesHeader does.
  */
@@ -303,14 +301,8 @@ function NegativesHeader({ market, markets, known, onMarket, writeAccess, subtit
   const title = rulesTabHeader('negative-targeting').title
   return (
     <>
-      <PageHeader
-        eyebrow={(
-          <nav aria-label="Breadcrumb">
-            {CRUMBS.map((c, i) => (
-              <span key={c.href}>{i > 0 && <span aria-hidden> › </span>}<Link href={c.href}>{c.label}</Link></span>
-            ))}
-          </nav>
-        )}
+      <AdsPageHead
+        today
         title={title}
         subtitle={subtitle}
         actions={(

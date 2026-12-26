@@ -204,8 +204,8 @@ function Overview({ c, days, currency: ccy, range }: { c: GoogleCampaign; days: 
             <PerformanceGraph
               data={chartPoints(d.days, ccy)}
               xKey="day"
-              left={{ key: 'cost', label: 'Cost', axisLabel: `Cost (${ccy})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, ccy), ccy) }}
-              right={{ key: 'value', label: 'Conversion value', axisLabel: `Conversion value (${ccy})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, ccy), ccy) }}
+              left={{ key: 'cost', label: 'Spend', axisLabel: `Spend (${ccy})`, color: chart.cap, axis: 'left', format: (v) => formatMoney(toMinor(v, ccy), ccy) }}
+              right={{ key: 'value', label: 'Sales it counts', axisLabel: `Sales it counts (${ccy})`, color: chart.actual, axis: 'right', format: (v) => formatMoney(toMinor(v, ccy), ccy) }}
               height={200}
             />
           ) : (

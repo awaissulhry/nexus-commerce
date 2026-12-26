@@ -206,3 +206,7 @@
 @media (prefers-reduced-motion: reduce) {
   .h10-spin { animation: none; }
 }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .h10-vt-verdict-top { flex-wrap: wrap; }
+}

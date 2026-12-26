@@ -14,6 +14,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { landAdWrites } from '../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../test-support/ads-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -99,7 +100,11 @@ describe('the mutation layer refuses an automated pause (backstop)', () => {
     expect((await campaign('c-pin')).status).toBe('PAUSED')
     const g = await inside(() => updateAdGroupWithSync({ adGroupId: 'g-c-pin', patch: { status: 'PAUSED' }, actor: 'user:np-test' }))
     expect(g).toMatchObject({ ok: true, error: null })
-    const e = await inside(() => updateCampaignWithSync({ campaignId: 'c-pin', patch: { status: 'ENABLED' }, actor: RULE_ACTOR as never }))
+    // While the person's pause is on its way nothing automatic takes its place; when it arrived, a rule may enable.
+    const enable = () => inside(() => updateCampaignWithSync({ campaignId: 'c-pin', patch: { status: 'ENABLED' }, actor: RULE_ACTOR as never }))
+    expect(await enable()).toMatchObject({ ok: false, error: expect.stringContaining('a person\'s change is on its way') })
+    const { landAdWrites } = await import('../../test-support/land-ad-writes.js'); await inside(() => landAdWrites(database.client))
+    const e = await enable()
     expect(e).toMatchObject({ ok: true, error: null })
     expect((await campaign('c-pin')).status).toBe('ENABLED')
   })
@@ -154,6 +159,7 @@ describe('dayparting_apply acts through bids, never campaign status', () => {
   it("an 'enable' window restores the bids this rule floored", async () => {
     const out = await run('dayparting_apply', { timezone: 'UTC', windows: allWeek('enable'), campaignIds: ['c-it'] }, { marketplace: 'IT' })
     expect(out).toMatchObject({ ok: true, output: { action: 'enable', changed: 1 } })
+    await inside(() => landAdWrites(database.client)) // the stop's mark goes when Amazon holds the bids again
     const c = await campaign('c-it')
     expect(c.status).toBe('ENABLED')
     expect(c.bidsSuppressedAt).toBeNull()

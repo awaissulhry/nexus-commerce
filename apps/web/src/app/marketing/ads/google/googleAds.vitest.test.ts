@@ -360,14 +360,16 @@ describe('the grid, the charts and the day table', () => {
 
   it('no row checkboxes: nothing on this page acts on a selection', () => {
     const client = src('./GoogleAdsClient.tsx')
-    expect(client).toMatch(/selectable=\{false\}/)
+    expect(client).toMatch(/<LookGrid</)
     expect(client).not.toMatch(/selectionActions/)
+    // The list itself knows no ticks at all.
+    expect(src('../campaigns/_manager/look/LookGrid.tsx')).not.toMatch(/rowSelection|selectionActions|picked=/)
   })
 
   it.each(['./GoogleAdsClient.tsx', './GoogleCampaignModal.tsx'])('%s: both chart axes say what they measure, in the account currency', (file) => {
     const chart = src(file)
-    expect(chart.match(/axisLabel: `Cost \(\$\{\w+\}\)`/g)).toHaveLength(1)
-    expect(chart.match(/axisLabel: `Conversion value \(\$\{\w+\}\)`/g)).toHaveLength(1)
+    expect(chart.match(/axisLabel: `Spend \(\$\{\w+\}\)`/g)).toHaveLength(1)
+    expect(chart.match(/axisLabel: `Sales it counts \(\$\{\w+\}\)`/g)).toHaveLength(1)
   })
 
   it('the day table\'s headers never break inside a word (a day row stays on one line; the table scrolls sideways)', () => {
@@ -444,9 +446,10 @@ describe('every Google Ads screen file', () => {
     }
   })
 
-  // The words the Amazon screens use for sales-side numbers, and the claim that something is running from Nexus.
-  it.each(code)('%s: Google’s words only (never ACoS, Sales, Orders or Live)', (file) => {
-    expect(strip(read(file))).not.toMatch(/\b(ACoS|ACOS|Sales|Orders|Live)\b/)
+  // Google counts sales and orders by its own rules, so the page never says plain "Sales" or "Orders" here: always "it counts".
+  // ACoS is Amazon's word, and "Live" would claim that something runs from Nexus.
+  it.each(code)('%s: sales and orders are the ones Google counts, and never ACoS or Live', (file) => {
+    expect(strip(read(file)).replace(/\b(Sales|Orders) it counts\b/g, '')).not.toMatch(/\b(ACoS|ACOS|Orders|Live)\b|\bSales\b(?! out of what was spent)/)
   })
 
   // Google's own state words ("Paused") live in the .ts models; a .tsx holding them would look like a control.
@@ -460,8 +463,8 @@ describe('every Google Ads screen file', () => {
 
   it.each(tsx)('%s: every grid has no row checkboxes (nothing acts on a selection)', (file) => {
     const src = strip(read(file))
-    const grids = (src.match(/<AdsDataGrid\b/g) ?? []).length
-    expect((src.match(/selectable=\{false\}/g) ?? []).length).toBe(grids)
+    // `LookGrid` has no ticks; another grid here could have them.
+    expect(src).not.toMatch(/<(AdsDataGrid|NexusGrid|WorkspaceGrid)\b/)
     expect(src).not.toMatch(/selectionActions/)
   })
 

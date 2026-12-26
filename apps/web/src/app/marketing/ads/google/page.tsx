@@ -1,16 +1,8 @@
-import { Suspense } from 'react'
-import { GoogleAdsClient } from './GoogleAdsClient'
+/** Google stands in the Ad Manager now; old links keep their view, campaign and tab. */
+import { movedTo, type OldQuery } from '../_shared/movedTo'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * Google Ads — the read-only Google tab of the Ads console (step 1a PLAN.md L8; step 1b PLAN-1B.md M3).
- * Suspense stays: the client reads `useSearchParams` (`?view=`, `?campaign=&tab=`).
- */
-export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <GoogleAdsClient />
-    </Suspense>
-  )
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads/campaigns?chs=google', searchParams)
 }

@@ -56,7 +56,7 @@ const emit = (rows: ReadonlyArray<CssVar>, indent = '  '): string =>
  */
 const densityCss = cssDensityBlocks.map((b) => `\n${b.selector} {\n${emit(b.vars)}\n}\n`).join('')
 
-const css = `${HEAD}\n\n:root {\n${emit(cssVars)}\n}\n\n.dark, .dark body:has(.nds-theme-responsive), .dark body .nds-theme-responsive {\n${emit(cssVarsDark)}\n}\n${densityCss}`
+const css = `${HEAD}\n\n:root {\n${emit(cssVars)}\n}\n\n.dark, .dark body[data-nds-has-theme-responsive], .dark body .nds-theme-responsive {\n${emit(cssVarsDark)}\n}\n${densityCss}`
 
 const GLOBAL_HEAD = `/**
  * GENERATED — do not edit by hand.
@@ -69,7 +69,7 @@ const GLOBAL_HEAD = `/**
  */`
 
 const globalVars = cssVars.filter((r) => !CONTESTED.has(r.name))
-const cssGlobal = `${GLOBAL_HEAD}\n\n:root {\n${emit(globalVars)}\n}\n\n.dark, .dark body:has(.nds-theme-responsive), .dark body .nds-theme-responsive {\n${emit(cssVarsDark)}\n}\n${densityCss}`
+const cssGlobal = `${GLOBAL_HEAD}\n\n:root {\n${emit(globalVars)}\n}\n\n.dark, .dark body[data-nds-has-theme-responsive], .dark body .nds-theme-responsive {\n${emit(cssVarsDark)}\n}\n${densityCss}`
 
 const BRAND_HEAD = `/**
  * GENERATED — do not edit by hand.

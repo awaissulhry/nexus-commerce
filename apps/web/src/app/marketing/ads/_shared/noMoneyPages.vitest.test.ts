@@ -1,0 +1,132 @@
+/**
+ * Every page of the ads that shows money, drawn whole (with its effects, every tab and every list) with the real answers of the server for
+ * three people: the owner, one who sees what the ads cost and sold (that is all the money an Operations manager sees), and one who sees no
+ * money at all. The server takes the amounts out of the answers; a page may not break on that, and may not make a zero, "no sale" or
+ * "none" of it.
+ *
+ * The answers stand in noMoneyAnswers.json. apps/api/src/routes/ads-money-rights.vitest.test.ts keeps them true: it asks the server the
+ * same questions and compares. A page that asks something new: run this file with NEXUS_WRITE_ANSWERS=1 (it writes the question down), then
+ * that one with NEXUS_WRITE_ANSWERS=1 (it writes the answer).
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { act, createElement, type ComponentType, type ReactElement, type ReactNode } from 'react'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { patched, type Patch } from '@/lib/testing/patched'
+import { read, smallPage, type SmallNode } from '@/lib/testing/small-dom'
+import { LOSES_MONEY } from './whole'
+
+// The questions of a page hold the first and the last hour of a day of the person who looks: here always in Rome, on every machine.
+vi.hoisted(() => { process.env.TZ = 'Europe/Rome' })
+const page = vi.hoisted(() => ({ who: 'all' as string, moved: new Set<() => void>(), /** Parts of a page that are still loaded. */ parts: 0, go: (_: string) => {} }))
+vi.mock('next/navigation', async () => {
+  const { useMemo, useSyncExternalStore } = await import('react'), at = () => globalThis.location.pathname + globalThis.location.search
+  const use = () => useSyncExternalStore((f) => { page.moved.add(f); return () => { page.moved.delete(f) } }, at, at), go = (href: string) => page.go(href), router = { push: go, replace: go, prefetch() {}, back() {}, refresh() {}, forward() {} }
+  return { useRouter: () => router, usePathname: () => use().split('?')[0], useSearchParams: () => { const u = use(); return useMemo(() => new URLSearchParams(u.split('?')[1] ?? ''), [u]) }, useParams: () => ({}), notFound() { throw new Error('not found') }, redirect() {}, permanentRedirect() {}, useSelectedLayoutSegment: () => null, useSelectedLayoutSegments: () => [], useServerInsertedHTML() {} }
+})
+vi.mock('next/dynamic', async () => {
+  const { createElement: make, lazy, Suspense } = await import('react')
+  return { default: (load: () => Promise<{ default?: ComponentType } | ComponentType>) => { const L = lazy(async () => { page.parts++; const m = await load().finally(() => { page.parts-- }) as { default?: ComponentType }; return { default: m.default ?? (m as unknown as ComponentType) } }); return (p: object) => make(Suspense, { fallback: null }, make(L as ComponentType, p)) } }
+})
+vi.mock('next/link', async () => { const { createElement: make } = await import('react'); return { default: ({ href, children, prefetch: _p, replace: _r, scroll: _s, ...rest }: { href: unknown; children?: ReactNode; [k: string]: unknown }) => make('a', { ...rest, href: String(href) }, children) } })
+// A person of this test holds every right to work with the ads. Which money they see is the question here.
+vi.mock('@/lib/auth/AuthProvider', () => { const has = (p: string) => !p.startsWith('financials.') || page.who === 'all' || (page.who === 'spend' && p === 'financials.adspend.view'); return { usePermission: has, useAuth: () => ({ user: { id: 'u1', permissions: [] }, status: 'authenticated', has }), Can: ({ permission, children, fallback = null }: { permission: string; children: ReactNode; fallback?: ReactNode }) => (has(permission) ? children : fallback), AuthProvider: ({ children }: { children: ReactNode }) => children } })
+/** The grid as a plain table: every row and every column, also the ones that a person switches on, each drawn by the page's own renderer. */
+vi.mock('ag-grid-react', async () => {
+  const { createElement: make, useLayoutEffect, useRef } = await import('react')
+  type Col = { colId?: string; field?: string; headerName?: string; children?: Col[]; valueGetter?: (p: object) => unknown; valueFormatter?: (p: object) => string; cellRenderer?: unknown; cellRendererSelector?: (p: object) => { component?: unknown; params?: object } | undefined; cellRendererParams?: object }
+  const flat = (cs: Col[]): Col[] => cs.flatMap((c) => (c.children ? flat(c.children) : [c]))
+  const Gui = ({ of }: { of: () => unknown }) => { const ref = useRef<HTMLSpanElement>(null); useLayoutEffect(() => { ref.current!.replaceChildren(of() as Node) }); return make('span', { ref }) }
+  const Cell = ({ c, data, context, i }: { c: Col; data: object; context: unknown; i: number }) => {
+    const base = { data, node: { data, id: String(i), rowPinned: undefined, isSelected: () => false }, rowIndex: i, colDef: c, column: { getColId: () => c.colId ?? c.field ?? '', getColDef: () => c }, context, api: undefined }
+    const value = typeof c.valueGetter === 'function' ? c.valueGetter(base) : c.field ? (data as Record<string, unknown>)[c.field] : undefined, chosen = c.cellRendererSelector?.({ ...base, value }), draw = chosen?.component ?? c.cellRenderer
+    const p = { ...base, value, valueFormatted: typeof c.valueFormatter === 'function' ? c.valueFormatter({ ...base, value }) : undefined, ...(c.cellRendererParams ?? {}), ...(chosen?.params ?? {}) }
+    if (typeof draw !== 'function') return make('span', null, String(p.valueFormatted ?? value ?? ''))
+    return (draw as { prototype?: { getGui?: unknown } }).prototype?.getGui ? make(Gui, { of: () => { const r = new (draw as new () => { init(p: object): void; getGui(): unknown })(); r.init(p); return r.getGui() } }) : make(draw as ComponentType<object>, p)
+  }
+  const Table = ({ rowData, pinnedBottomRowData, columnDefs, context }: { rowData?: object[] | null; pinnedBottomRowData?: object[] | null; columnDefs?: Col[] | null; context?: unknown }) => make('table', null, make('tbody', null, ...[...rowData ?? [], ...pinnedBottomRowData ?? []].map((data, i) => make('tr', { key: i }, ...flat(columnDefs ?? []).map((c, j) => make('td', { key: j }, make(Cell, { c, data, context, i })))))))
+  return { AgGridReact: Table, useGridCellEditor() {}, useGridFilter() {} }
+})
+
+type Answer = { status: number; all: unknown; none?: Patch; spend?: Patch }
+const FILE = path.join(__dirname, 'noMoneyAnswers.json'), writes = process.env.NEXUS_WRITE_ANSWERS === '1', answers = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, Answer | null>
+const asked = new Set<string>(), fresh = new Set<string>(), said: string[] = []
+let waits = 0, root: { render(x: ReactElement): void; unmount(): void } | null = null, dom: ReturnType<typeof smallPage>
+
+const READS = /\/(hourly-plans\/(touch|writes|hours)|money-pages\/(hours|empty-hours)|rule-maker\/try)$/
+beforeAll(async () => {
+  dom = smallPage('http://localhost:3000/marketing/ads', page.moved); page.go = dom.go
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-20T13:30:00Z') })
+  // What a page asks a moment later (the comparison, a search that waits for the typing to end) belongs to it: nobody waits for that here.
+  const wait = globalThis.setTimeout; vi.stubGlobal('setTimeout', (f: () => void, ms?: number, ...a: never[]) => wait(f, ms && ms <= 1000 ? Math.min(ms, 2) : ms, ...a))
+  const words = (a: unknown[]) => a.map((x) => (x instanceof Error ? x.stack ?? x.message : String(x))).join(' ')
+  vi.spyOn(console, 'error').mockImplementation((...a) => { const t = words(a); if (!/not wrapped in act|not configured to support act|unique "key"|cannot be a (child|descendant)|cannot contain|non-boolean attribute|does not recognize/.test(t)) said.push(t.slice(0, 600)) })
+  vi.stubGlobal('fetch', async (input: unknown, init: { method?: string; body?: string } = {}) => {
+    const u = new URL(String((input as { url?: string }).url ?? input), 'http://localhost:3000'), method = (init.method ?? 'GET').toUpperCase(), key = `${method} ${u.pathname.replace(/^\/backend/, '')}${u.search}${init.body ? ` ${init.body}` : ''}`
+    if (method !== 'GET' && !READS.test(u.pathname)) return new Response('{"ok":true}', { status: 200 })
+    asked.add(key)
+    const a = answers[key]
+    if (!a) fresh.add(key)
+    waits++; await Promise.resolve(); setTimeout(() => { waits-- }, 0)
+    return new Response(JSON.stringify(a ? patched(a.all, page.who === 'all' ? undefined : a[page.who as 'none']) : { error: 'nobody wrote this answer down' }), { status: a?.status ?? 503, headers: { 'content-type': 'application/json' } })
+  })
+}, 60_000)
+afterAll(() => { if (writes) writeFileSync(FILE, `{\n${[...asked].sort().map((k) => `${JSON.stringify(k)}: ${JSON.stringify(answers[k] ?? null)}`).join(',\n')}\n}\n`); vi.useRealTimers() })
+
+const settle = async () => { let was = '', same = 0; for (let i = 0; i < 400 && same < 3; i++) { await act(async () => { await new Promise((r) => setTimeout(r, 5)) }); const now = dom.document.body.textContent; if (waits === 0 && page.parts === 0 && now === was) same++; else same = 0; was = now } }
+async function draw(who: string, href: string, of: ReactElement): Promise<{ words: string; said: string[]; broke: string[] }> {
+  const { createRoot } = await import('react-dom/client'), { WhereProvider } = await import('../_where/WhereProvider'), { AdsMarketplaceProvider } = await import('../_shell/MarketplaceContext')
+  // One that broke may break once more when it goes: the next one starts on an empty page anyway.
+  try { if (root) await act(async () => root!.unmount()) } catch { /* it is gone */ }
+  page.who = who; said.length = 0; dom.document.body.replaceChildren(); dom.go(href)
+  const box = dom.document.body.appendChild(dom.document.createElement('div'))
+  root = createRoot(box as unknown as Element, { onUncaughtError: (e) => { said.push(`BROKE ${String((e as Error)?.stack ?? e).slice(0, 700)}`) } })
+  try { await act(async () => root!.render(createElement(AdsMarketplaceProvider, null, createElement(WhereProvider, null, of)))); await settle() } catch (e) { said.push(`BROKE ${String((e as Error)?.stack ?? e).slice(0, 700)}`) }
+  return { ...read(dom.document.body as SmallNode), broke: [...said] }
+}
+
+const P = '/marketing/ads', M = `${P}/campaigns`, R = `${P}/rules-automation`
+const pages: Record<string, () => Promise<unknown>> = {
+  manager: async () => (await import('../campaigns/_manager/AdManager')).AdManager, one: async () => (await import('../campaigns/_one/OneCampaign')).OneCampaign, portfolio: async () => (await import('../campaigns/_one/OnePortfolio')).OnePortfolio,
+  bids: async () => (await import('../rules-automation/bid/Bids')).Bids, hours: async () => (await import('../rules-automation/dayparting/HourlyBids')).HourlyBids, plan: async () => (await import('../rules-automation/dayparting/HourlyPlan')).HourlyPlan,
+  budgets: async () => (await import('../rules-automation/budget/Budgets')).Budgets, schedule: async () => (await import('../rules-automation/budget/BudgetSchedule')).BudgetSchedule, places: async () => (await import('../rules-automation/placement/Placements')).Placements,
+  harvest: async () => (await import('../rules-automation/keyword-harvest/Harvest')).Harvest, waste: async () => (await import('../rules-automation/negative-targeting/NegativesClient')).NegativesClient, maker: async () => (await import('../rules-automation/_maker/RuleMakerPage')).RuleMakerPage,
+}
+const SHEET = 'name,on,budget,spend,sales,acos,orders,roas,cpc,who,bwho,ads,portfolio,place,used,usedAvg,views,clicks,ctr,cvr,top,may,rules,goal,bids,limits,places,type,units,cpa,aov,asp,sameSales,other,otherPct,nS,kM'
+const one = (id: string, channel = 'AMAZON', groupId?: string) => ({ id, channel, ...(groupId ? { groupId } : {}) })
+type View = [page: string, href: string, props?: object]
+const each = (words: readonly string[], f: (w: string) => View): View[] => words.map(f)
+const VIEWS: View[] = [
+  ...each(['products', 'portfolios', 'groups', 'keywords', 'searches', 'ads'], (l) => ['manager', `${M}?level=${l}`]), ['manager', `${M}?level=campaigns&cols=${SHEET}`], ['manager', `${M}?level=campaigns&graph=1`], ['manager', `${M}?chs=ebay&level=campaigns`], ['manager', `${M}?chs=ebay&level=ads`],
+  ...each(['keywords', 'searches', 'blocked', 'products', 'groups', 'automation', 'settings', 'history'], (t) => ['one', `${M}/words?tab=${t}`, one('words')]), ...each(['keywords', 'products', 'settings'], (t) => ['one', `${M}/words/ad-groups/g-words?tab=${t}`, one('words', 'AMAZON', 'g-words')]),
+  ...each(['products', 'automation', 'settings', 'history'], (t) => ['one', `${P}/ebay/campaigns/rates?tab=${t}`, one('rates', 'EBAY')]), ...each(['keywords', 'settings'], (t) => ['one', `${P}/ebay/campaigns/keys?tab=${t}`, one('keys', 'EBAY')]),
+  ...each(['campaigns', 'pageone', 'words', 'automation', 'products', 'history'], (t) => ['portfolio', `${P}/portfolios/PF-1?tab=${t}`, { id: 'PF-1' }]),
+  ['bids', `${R}/bid?mks=IT`], ['bids', `${R}/bid?mks=IT&view=keywords`], ['bids', `${R}/bid?mks=IT&asks=1`], ...each(['what', 'history', 'effect'], (t) => ['bids', `${R}/bid?mks=IT&rule=r-bid&tab=${t}`]), ...each(['why', 'history', 'goal'], (t) => ['bids', `${R}/bid?mks=IT&view=keywords&bid=t-words&tab=${t}`]),
+  ['hours', `${R}/dayparting`], ['hours', `${R}/dayparting?view=campaigns`], ['hours', `${R}/dayparting?plan=hours`], ['plan', `${R}/dayparting/new`], ['plan', `${R}/dayparting/new?plan=hours`],
+  ['budgets', `${R}/budget`], ['budgets', `${R}/budget?view=schedules`], ['budgets', `${R}/budget?view=schedules&schedule=plan`], ['budgets', `${R}/budget?rule=r-budget`], ['schedule', `${R}/budget/new-schedule?schedule=plan`], ['schedule', `${R}/budget/new-schedule?campaigns=words`],
+  ['places', `${R}/placement`], ['places', `${R}/placement?view=rules`], ['places', `${R}/placement?row=words`], ['harvest', `${R}/keyword-harvest?show=all&mks=IT`], ['harvest', `${R}/keyword-harvest?view=sources&mks=IT`],
+  ...each(['wasting', 'stopped', 'words', 'rules'], (v) => ['waste', `${R}/negative-targeting?view=${v}&show=all&mks=IT`]), ['maker', `${R}/bid/new-bid?ruleId=r-bid`, { kind: 'bid' }], ['maker', `${R}/budget/new-budget?ruleId=r-budget`, { kind: 'budget' }],
+]
+/** What a person wrote into a rule is no number of the business: its limits and its checks stay readable. So does the price in the shop. */
+const READABLE = /€\s?(163\.63|873\.83|14\.09|61\.13|427\.93)/g
+/** The rule maker's own words, and what the shops take at least: the same for everybody. */
+const EXAMPLE = /For example|Often used|€5 spent|on €50|at (least|most) €\d|Set to €10\b|or €10\)|lowest is €1\b|under €1\.00|€0\.0[25]\b/
+const AMOUNT = /[€£$]\s?\d|\d\s?€/, ZERO = /€\s?0(\.00)?(?![\d.])/g, NONSENSE = /\bNaN\b|\bundefined\b|\bnull\b|Infinity|[–—] → [–—]|\[object/
+const count = (t: string, w: RegExp) => (t.match(w) ?? []).length
+
+describe('the pages of the ads, for who may see all, some and none of the money', () => {
+  it.each(VIEWS)('%s %s', async (of, href, props) => {
+    const it = createElement(await pages[of]!() as ComponentType<object>, props ?? {}), all = await draw('all', href, it)
+    expect(all.broke).toEqual([]); expect(all.words.length).toBeGreaterThan(200)
+    for (const who of ['none', 'spend'] as const) {
+      const got = await draw(who, href, it), lines = [...got.words.split('\n'), ...got.said], whole = [got.words, ...got.said].join('\n'), owner = [all.words, ...all.said].join('\n')
+      expect(got.broke, `${who}: the page broke`).toEqual([])
+      expect(lines.filter((l) => NONSENSE.test(l)), `${who}: this says nothing`).toEqual([])
+      for (const [w, what] of [[ZERO, 'a zero'], [/no sale\b/gi, '"no sale"']] as const) expect(count(whole, w), `${who}: ${what} more often than the owner sees it`).toBeLessThanOrEqual(count(owner, w))
+      // A rule is changed with its money limit: who did not get it reads why the save is held, and never a start value in its place.
+      if (of === 'maker') { expect([who, whole.includes(LOSES_MONEY)]).toEqual([who, who === 'none']); if (who === 'none') expect(whole).not.toMatch(/\[?100\.00\]?/) }
+      if (who === 'none') expect(lines.filter((l) => AMOUNT.test(l.replace(READABLE, '')) && !EXAMPLE.test(l)), 'an amount of money').toEqual([])
+    }
+    if (!writes) expect([...fresh], 'questions without an answer in the file').toEqual([])
+  }, 60_000)
+})

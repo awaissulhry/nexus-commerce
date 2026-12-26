@@ -4,7 +4,7 @@
  * builder rule reads the ad groups its mapping names, an engine rule its scope). The writes are the shared client's.
  */
 import { getBackendUrl } from '@/lib/backend-url'
-import { refusalWords } from '../../bid/rules/ruleChanges'
+import { refusalWords } from '../../_rules/ruleChanges'
 import { ruleReachOf, type PickRule } from './sourcesModel'
 
 interface StoredRuleRow { id: string; name: string; actions?: unknown; scopeMarketplace?: string | null }

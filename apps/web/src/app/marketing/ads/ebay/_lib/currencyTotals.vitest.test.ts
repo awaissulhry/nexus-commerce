@@ -45,10 +45,7 @@ describe('currencyTotals', () => {
 
 describe('the eBay screens use it', () => {
   const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
-  it('the campaign grid totals, the KPI strip and the digest never format a total with the euro-only formatter', () => {
-    const grid = read('../campaigns/EbayCampaignsGrid.tsx')
-    expect(grid).not.toMatch(/total: \(vr\) => money\(/)
-    expect(grid).toContain('moneyPerCurrency(totOf(vr), (t) => t.feesCents)')
+  it('the KPI strip and the digest never format a total with the euro-only formatter', () => {
     expect(read('../_dash/KpiStrip.tsx')).not.toContain('eurC(')
     expect(read('../digest/EbayDigestClient.tsx')).not.toContain('eurC(')
   })

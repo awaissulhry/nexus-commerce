@@ -316,7 +316,8 @@ export interface ToolResult {
   error?: string
   /**
    * C1 — `execute`: what it changed (before → after), stored as the AgentChange of the approval (C2) and the
-   * input of `undo`. Absent when nothing was changed or the tool keeps no record.
+   * input of `undo`. Absent when nothing was changed or the tool keeps no record: `ok: false` WITH a change says "it ran
+   * partly" (change-record.service.ts ranPartly), and the gate records what ran. `error` then names what did not.
    */
   change?: ToolChange
   /**

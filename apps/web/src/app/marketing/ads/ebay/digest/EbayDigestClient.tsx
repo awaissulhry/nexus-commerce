@@ -47,8 +47,8 @@ function EmptyNote({ title, description }: { title: string; description?: string
 }
 
 /** ER3.5 — WoW delta chip, dashboard idiom (goodUp: is an increase good?) */
-function Wow({ cur, prev, goodUp }: { cur: number; prev: number; goodUp: boolean }) {
-  if (prev <= 0) return null
+function Wow({ cur, prev, goodUp }: { cur: number | null | undefined; prev: number | null | undefined; goodUp: boolean }) {
+  if (cur == null || prev == null || prev <= 0) return null
   const pctD = ((cur - prev) / prev) * 100
   const up = pctD >= 0
   return <span className={`dd ${up === goodUp ? 'up' : 'down'}`} title="vs prior week">{up ? '▲' : '▼'} {Math.abs(pctD).toFixed(0)}%</span>

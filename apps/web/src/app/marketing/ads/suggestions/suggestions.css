@@ -1,13 +1,13 @@
 /* S.2 — Suggestions page. The grid chrome comes from the shared AdsDataGrid (ads.css);
    chips from the DS Tag; buttons from the DS Button. Only the suggestion-specific cell
    layout lives here. Tokenised — no raw hex. */
-.h10-sug { padding: 0 24px 40px; }
+.h10-sug { padding: 0 0 40px; } /* the platform's gutter (`.h10-main`) is its side room, as on every page (2026-12-24) */
 
 /* SG.1 — the type-view row: H10's page-level tab bar (DS Tabs size="lg" — bold labels, count
    pills, 3px indicator) with the cursor StaleBanner on its baseline. The bar takes the row;
    the banner sits at its end without breaking the underline. */
 .h10-sug-views { display: flex; align-items: flex-end; gap: 12px; margin-top: 10px; }
-.h10-sug-views > .nds-tabs { flex: 1; min-width: 0; overflow-x: auto; }
+.h10-sug-views > .nds-tabs { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
 .h10-sug-views > .h10-bd-stale { margin-bottom: 8px; flex: none; }
 
 /* SG.1 — the bulk outcome report. OUTSIDE the selection popover so a partial result survives
@@ -44,7 +44,7 @@
 .h10-sug-src .nds-tag { flex: none; }
 /* The hover anchor is a flex ITEM between the cell and the link — without min-width:0 it
    refuses to shrink (min-width:auto) and the whole chain overflows the frozen cell. */
-.h10-sug-src .h10-hc-anchor { display: inline-flex; min-width: 0; overflow: hidden; }
+.h10-sug-src > .nds-hovercard, .h10-sug-src .h10-hc-anchor { display: inline-flex; min-width: 0; overflow: hidden; }
 .h10-sug-src .lnk { color: var(--nds-text-link); text-decoration: none; min-width: 0; display: inline-flex; overflow: hidden; }
 .h10-sug-src .lnk:hover { text-decoration: underline; }
 .h10-sug-src .lnk.dead { color: var(--nds-text-3); cursor: default; text-decoration: none; }
@@ -85,6 +85,8 @@
    `neutral` and `danger`, and this column needs apply / snooze / stop to read differently.
    Written at three classes deep so they beat `.nds-tbtn.boxed`'s own hover on specificity rather
    than on which stylesheet the bundler emits last. */
+/* The three narrow columns have 24 px inside: a button of 28 was cut on its right side. */
+.nds-tbtn.boxed.h10-sug-iconbtn { width: 24px; }
 .nds-tbtn.h10-sug-iconbtn.ok:hover:not(:disabled) { border-color: var(--nds-success-strong); color: var(--nds-success-strong); background: var(--nds-success-soft); }
 .nds-tbtn.h10-sug-iconbtn.no:hover:not(:disabled) { border-color: var(--nds-danger-strong); color: var(--nds-danger-strong); background: var(--nds-danger-soft); }
 /* the pause verb is ARMED by its first click (3.5s) — the second click is the real write */
@@ -274,3 +276,7 @@
 .h10-sug-dlblock { border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); padding: 12px 14px; background: var(--nds-surface-sunken); }
 .h10-sug-dlblock h4 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: var(--nds-text-2); }
 .h10-sug-dlblock p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--nds-text-2); }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .h10-sug-applybar { flex-wrap: wrap; margin-right: 0; }
+}

@@ -27,6 +27,7 @@
  *            them (`after`): Nexus sends it once they ran, as the approver (the server's follow-up) — the page only
  *            watches (protectionModel.ts watchFollowUp). Undo cancels or undoes the negatives, then puts the term back.
  */
+import { STOP_WINDOW_MS } from '@nexus/shared/ads-stop-window'
 import { Fragment, useCallback, useRef, useState, type ReactNode } from 'react'
 import { Banner, EntityPath, useToast, type EntityLinkComponent } from '@/design-system/components'
 import type { ReviewChange, ReviewResult, ReviewState } from '@/design-system/patterns'
@@ -43,6 +44,7 @@ import {
   type BulkPlan, type DecideLine, type SoldItem, type Waiting,
 } from './wasteModel'
 import { ranResult, skipUndoRow } from './recordModel'
+import { afterBack } from '../../_rules/stands'
 import type { ApplyAnswer, FollowUpView, HistoryItem, PreviewAnswer, PreviewStep, ReachTotal, Ref, WaitingSteps, WasteItem } from './wasteTypes'
 import styles from './record.module.css'
 
@@ -426,7 +428,7 @@ export function useWasteReview({ market, after }: { market: string | null; after
           const ok = back.ok && !!r?.ok
           return Object.fromEntries(sent.map((s) => [`${steps.indexOf(s)}:${s.rowId}`, { ok, words: ok ? 'Stopped: not sent' : back.error ?? r?.error ?? 'Too late to stop', verb: 'stopped' }]))
         }
-        const ms = answer.executeAfter ? Math.max(0, Date.parse(answer.executeAfter) - Date.now()) : 20_000
+        const ms = answer.executeAfter ? Math.max(0, Date.parse(answer.executeAfter) - Date.now()) : STOP_WINDOW_MS
         // Once the window ended it is final: the line, the rows' results and the count say so (no more "1 sending").
         window.setTimeout(() => setReview((cur) => {
           if (!cur || cur.ask !== a || cur.state.phase !== 'done' || !cur.undo || cur.undoing) return cur
@@ -531,7 +533,7 @@ export function useWasteReview({ market, after }: { market: string | null; after
         }
       }
     } else if (a.kind === 'decide') {
-      const out = await decideWaiting(a.waits.map((w) => ({ approvalId: w.approvalId, decide: a.decide })))
+      const out = await decideWaiting(a.waits.map((w) => ({ approvalId: w.approvalId, decide: a.decide, ...(a.decide === 'approve' && w.stamp ? { shown: { stamp: w.stamp } } : {}) })))
       // A request is decided whole: each of its lines (every step of a plan) carries its result.
       const linesOf = (approvalId: string) => { const ids = (v.lines ?? []).filter((l) => l.approvalId === approvalId).map((l) => l.id); return ids.length ? ids : [approvalId] }
       const whole = (v.lines ?? []).some((l) => l.id !== l.approvalId)
@@ -580,7 +582,7 @@ export function useWasteReview({ market, after }: { market: string | null; after
     setReview({ ...v, undoing: true })
     const back = await v.undo()
     setReview((cur) => (cur && cur.ask === v.ask && cur.state.phase === 'done'
-      ? { ...cur, undoing: false, undo: null, undoLabel: null, noUndo: null, summary: undefined, state: { phase: 'done', results: { ...cur.state.results, ...back } } }
+      ? { ...cur, undoing: false, undo: null, undoLabel: null, noUndo: null, summary: undefined, state: { phase: 'done', results: afterBack(cur.state.results, back) } }
       : cur))
     await after()
   }, [review, after])

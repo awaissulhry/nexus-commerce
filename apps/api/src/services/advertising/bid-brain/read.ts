@@ -24,6 +24,7 @@
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../../db.js'
+import { NOT_STOPPED } from '../../ads-core/ad-mutation-state.js'
 import type { ScopeIdLists } from '../ads-scope-lists.js'
 import { filterTargetIds } from '../bid-delivery.js'
 import { parseActor } from '../ads-changes.service.js'
@@ -300,7 +301,7 @@ async function diffView(args: BrainReadArgs, now: Date) {
      ORDER BY d."targetId", d."createdAt"::date, d."createdAt" DESC`)
   const targetIds = [...new Set(latest.map((r) => r.targetId))]
   const writes = targetIds.length ? await prisma.advertisingActionLog.findMany({
-    where: { entityType: 'AD_TARGET', actionType: 'AD_BID_UPDATE', entityId: { in: targetIds }, createdAt: { gte: new Date(since.getTime() - DAY) } },
+    where: { entityType: 'AD_TARGET', actionType: 'AD_BID_UPDATE', entityId: { in: targetIds }, createdAt: { gte: new Date(since.getTime() - DAY) }, ...NOT_STOPPED },
     select: { entityId: true, userId: true, createdAt: true },
   }) : []
   const stats = writeStats(writes)

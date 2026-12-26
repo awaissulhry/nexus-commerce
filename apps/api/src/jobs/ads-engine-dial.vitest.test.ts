@@ -165,7 +165,7 @@ describe('budget enforcement (the known hole): while stopped the floor lands and
     await inside(async () => {
       await db().adBudgetPlan.create({ data: { id: 'en-plan', marketplace: 'FR', month, monthlyBudgetCents: 1_000, autoPacing: true, stopOverSpend: true } })
       await db().amazonAdsDailyPerformance.create({
-        data: { profileId: 'P-FR', marketplace: 'FR', adProduct: 'SPONSORED_PRODUCTS', date: first, entityType: 'CAMPAIGN', entityId: 'EXT-en-a', localEntityId: 'en-a', costMicros: 20_000_000n, currencyCode: 'EUR', reportedAt: new Date() },
+        data: { profileId: 'P-FR', marketplace: 'FR', adProduct: 'SPONSORED_PRODUCTS', date: first, entityType: 'CAMPAIGN', entityId: 'EXT-en-a', localEntityId: 'en-a', costMicros: 20_000_000n, currencyCode: 'EUR', reportRunId: 'RUN-TEST', reportedAt: new Date() },
       })
     })
     await dial('AUTO', true)
@@ -195,12 +195,12 @@ describe('budget enforcement (the known hole): while stopped the floor lands and
     await dial('AUTO', false)
     const restoreRun = await inside(() => runBudgetEnforceOnce())
     expect(restoreRun).toMatch(/restore=1 failed=0 \(LIVE\)$/)
+    const restored = await drain()
+    expect(restored.statuses).toEqual(['SUCCESS', 'SUCCESS', 'SUCCESS'])
     expect(await campaign('en-a')).toMatchObject({
       suppressed: false, group: { defaultBidCents: 40, suppressedFromBidCents: null },
       targets: [{ bidCents: 35, suppressedFromBidCents: null }, { bidCents: 60, suppressedFromBidCents: null }],
     })
-    const restored = await drain()
-    expect(restored.statuses).toEqual(['SUCCESS', 'SUCCESS', 'SUCCESS'])
     expect(sortCalls(restored.calls)).toEqual(sortCalls([{ bid: 0.35 }, { bid: 0.6 }, { defaultBid: 0.4 }]))
 
     // 4. SUGGEST (Owner S2): over the cap, no new floor (would-apply); back under it, its own floor is still given back.
@@ -213,6 +213,7 @@ describe('budget enforcement (the known hole): while stopped the floor lands and
     expect((await campaign('en-a')).suppressed).toBe(false)
     await inside(() => db().adBudgetPlan.update({ where: { id: 'en-plan' }, data: { monthlyBudgetCents: 1_000_000 } }))
     expect(await inside(() => runBudgetEnforceOnce())).toContain('restore=1')
+    await drain()
     expect(await campaign('en-b')).toMatchObject({ suppressed: false, group: { defaultBidCents: 40 }, targets: [{ bidCents: 35 }] })
     await inside(() => db().adBudgetPlan.delete({ where: { id: 'en-plan' } }))
   })

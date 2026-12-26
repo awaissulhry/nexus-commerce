@@ -419,11 +419,20 @@ export async function applyRecommendation(args: { kind: string; payload: Record<
   }
 }
 
+/** For a person who may not see ad spend: what Nexus proposes and where, without an amount, without the words that name one, and without the yes that carries it. */
+export const recommendationsWithoutMoney = (r: RecommendationsResult): RecommendationsResult => ({
+  ...r, potentialMonthlyImpactCents: 0,
+  recommendations: r.recommendations.map(({ metrics, ...x }) => ({
+    ...x, detail: '', estImpactCents: 0, apply: null,
+    ...(metrics ? { metrics: { impressions: metrics.impressions, clicks: metrics.clicks, ctr: metrics.ctr, orders: metrics.orders, cvr: metrics.cvr } } : {}),
+  })),
+})
+
 /** Optional Anthropic narrative over the feed. Degrades to a deterministic
  *  summary when ANTHROPIC_API_KEY is absent. */
 export async function generateAdsBrief(result: RecommendationsResult, language: 'en' | 'it' = 'en'): Promise<{ tldr: string; modelUsed: string }> {
   const top = result.recommendations.slice(0, 15).map((r) => `- [${r.severity}/${r.category}] ${r.title} — ${r.detail}`).join('\n')
-  const deterministic = `${result.recommendations.length} recommendations across ${Object.entries(result.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}. Potential ~€${(result.potentialMonthlyImpactCents / 100).toFixed(0)}/mo at stake. Start with the high-severity items.`
+  const deterministic = `${result.recommendations.length} recommendations across ${Object.entries(result.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}. ${result.potentialMonthlyImpactCents ? `Potential ~€${(result.potentialMonthlyImpactCents / 100).toFixed(0)}/mo at stake. ` : ''}Start with the high-severity items.`
   try {
     const { AnthropicProvider } = await import('../ai/providers/anthropic.provider.js')
     const { resolveModelForFeature } = await import('../ai/model-resolver.service.js')

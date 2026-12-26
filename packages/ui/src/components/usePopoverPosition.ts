@@ -1,6 +1,7 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { USES } from './keepTop'
 
 export interface PopoverPositionOptions {
   /**
@@ -15,6 +16,12 @@ export interface PopoverPositionOptions {
   align?: 'start' | 'end'
   /** gap between anchor and panel */
   offset?: number
+  /**
+   * For a list that opens, with or without a search field: while a person types, the list gets shorter and narrower, and
+   * the panel keeps the width and, above its anchor, the height it had. So the field stays where it is. It still grows, with
+   * options that come later or with bigger letters.
+   */
+  hold?: boolean
 }
 
 /**
@@ -36,18 +43,25 @@ export function usePopoverPosition(
   anchorRef: RefObject<HTMLElement | null>,
   options: PopoverPositionOptions = {},
 ) {
-  const { width = 'anchor', align = 'start', offset = 4 } = options
+  const { width = 'anchor', align = 'start', offset = 4, hold = false } = options
   const popRef = useRef<HTMLDivElement>(null)
   // Off-screen until measured, so the panel never paints at the wrong place for one frame.
   const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', top: -9999, left: -9999 })
 
   useLayoutEffect(() => {
     if (!open) return
+    // `hold`: the biggest the panel was since a person used it, and the side it stands on. Until the first press or key
+    // nothing is written, so an open list looks as it would without it.
+    const most = { width: 0, height: 0 }
+    let above = false, room = 0, bar = false
+    const kept = (anchorWidth: number): CSSProperties => most.height
+      ? { minWidth: Math.max(width === 'anchor' ? anchorWidth : 0, Math.min(most.width, window.innerWidth - 16)), minHeight: above ? Math.min(most.height, room) : undefined, scrollbarGutter: bar ? 'stable' : undefined }
+      : {}
     const place = () => {
       const a = anchorRef.current?.getBoundingClientRect()
       if (!a) return
       const p = popRef.current?.getBoundingClientRect()
-      const ph = p?.height ?? 0
+      const ph = Math.max(most.height, p?.height ?? 0)
       // 🔴 The clamp must use the width the panel will RENDER at. That was the 2026-09-01 bug: the
       // hook set `width: a.width` AFTER measuring, so `place()` clamped on the natural width and
       // then painted a narrower panel — measured 76.3px adrift on the studio's locale Listbox, and
@@ -59,15 +73,19 @@ export function usePopoverPosition(
       // earlier `width: a.width` broke, and why this clamp had to be told the anchor's width
       // instead. `Math.max` still guards the first frame, when the panel has no `min-width` yet
       // and may measure narrower than its anchor.
-      const pw = width === 'anchor' ? Math.max(a.width, p?.width ?? 0) : (p?.width ?? a.width)
+      const pw = Math.max(most.width, width === 'anchor' ? Math.max(a.width, p?.width ?? 0) : (p?.width ?? a.width))
       const vw = window.innerWidth
       const vh = window.innerHeight
       const m = 8
 
       let top = a.bottom + offset
-      let room = vh - m - top
+      const under = vh - m - top, over = a.top - offset - m
+      const stay = most.height > 0 && !!popRef.current?.querySelector<HTMLInputElement>('.nds-combo-search input')?.value
       // flip up only if there is genuinely more room there — otherwise stay put and let it scroll
-      if (top + ph > vh - m && a.top - ph - offset > m) { top = a.top - ph - offset; room = a.top - offset - m }
+      // (a list, `hold`: while a person types it stays on its side)
+      if (!stay) above = top + ph > vh - m && a.top - ph - offset > m
+      room = above ? over : under
+      if (above) top = Math.max(m, a.top - ph - offset)
 
       // 🔴 HORIZONTAL PLACEMENT IS ANCHOR-PINNED, NOT WIDTH-DERIVED. A right-aligned panel used to
       // be placed as `left = a.right - pw`, which is only correct while `pw` equals the width the
@@ -99,6 +117,7 @@ export function usePopoverPosition(
         // same defect seen from the other end, a label clipped inside a box sized for something
         // else. `min-width` states the floor and lets the content and the cap do the rest.
         ...(width === 'anchor' ? { minWidth: a.width } : {}),
+        ...kept(a.width),
         /* SHEET-VIEWS P2 (2026-09-26) — "let it scroll" needs a height to scroll WITHIN. The room on the
            chosen side is published as a variable, not as `maxHeight`, so a panel with its own CSS cap
            keeps it; a panel opts in with `max-height: var(--nds-popover-room)` (`.nds-menu`). Measured:
@@ -108,14 +127,35 @@ export function usePopoverPosition(
       } as CSSProperties)
     }
     place()
+    const panel = hold ? popRef.current : null
+    const size = () => {
+      const p = panel!.getBoundingClientRect(), grew = p.width > most.width + 0.5 || p.height > most.height + 0.5
+      if (grew) { most.width = Math.max(most.width, p.width); most.height = Math.max(most.height, p.height) }
+      return grew
+    }
+    const use = () => {
+      const a = anchorRef.current?.getBoundingClientRect()
+      if (most.height || !a) return
+      // a list that scrolls keeps the room of its scroll bar too, also when what is left needs none
+      bar = panel!.offsetWidth - panel!.clientWidth > 4
+      size(); setStyle((s) => ({ ...s, ...kept(a.width) }))
+      grows?.observe(panel!)
+    }
+    // Used, and then bigger (options came, or the letters grew): it is placed again. Smaller: nothing, that is what it holds.
+    const grows = panel && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (size()) place() }) : null
+    for (const e of USES) panel?.addEventListener(e, use, true)
     // capture phase: a scroll inside a grid or a modal body does not bubble to window
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
     return () => {
+      grows?.disconnect()
+      for (const e of USES) panel?.removeEventListener(e, use, true)
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
+      // Shut: what it held is gone, so the next opening measures the panel in its own size.
+      if (most.height) setStyle(({ minHeight: _height, scrollbarGutter: _bar, minWidth: _width, ...s }) => (width === 'anchor' ? { ...s, minWidth: anchorRef.current?.getBoundingClientRect().width } : s))
     }
-  }, [open, anchorRef, width, align, offset])
+  }, [open, anchorRef, width, align, offset, hold])
 
   return { popRef, style }
 }

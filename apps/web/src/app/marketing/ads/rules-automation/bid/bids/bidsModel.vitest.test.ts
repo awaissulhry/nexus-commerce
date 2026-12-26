@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   acosText, aimDirection, bidProblem, bidsQuery, bidsTotalsOf, contestedMark, countWords, emptyWords, floorGivesBack, gridRowOf, isBidsShow,
-  isContested, lastChangeWords, matchWord, NO_BID_FILTER, otherWriters, ownerChips, ownerHint, ownerLabel, ownerTone, ownerWords, parseBid,
+  isContested, lastChangeWords, keywordSaid, matchWord, NO_BID_FILTER, otherWriters, ownerChips, ownerHint, ownerLabel, ownerTone, ownerWords, parseBid,
   planHref, resultsWords, rowCurrency, rowMatches, rulePanelHref, showMatches, writerHref, writerName, inScopeOf, autoHeld, modeChangeLine,
   type BidRow, type BidTotals,
 } from './bidsModel'
@@ -116,6 +116,10 @@ describe('a bid two writers write', () => {
 })
 
 describe('match', () => {
+  it('a group of an automatic campaign has no words of its own: its code is said in words, a keyword stays as it is', () => {
+    expect(['SEARCH_CLOSE_MATCH', 'QUERY_BROAD_REL_MATCHES', 'ASIN_ACCESSORY_RELATED', 'rain jacket', 'B0FX000001', 'GTX_PRO'].map(keywordSaid)).toEqual(['Close match', 'Loose match', 'Complements', 'rain jacket', 'B0FX000001', 'GTX_PRO'])
+    expect(matchWord('QUERY_HIGH_REL_MATCHES')).toBe('Close')
+  })
   it('says Amazon\'s match types in one word', () => {
     expect(matchWord('EXACT')).toBe('Exact')
     expect(matchWord('SEARCH_LOOSE_MATCH')).toBe('Loose')

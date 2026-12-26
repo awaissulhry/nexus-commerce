@@ -57,15 +57,25 @@ export async function restoreBudgetScheduleBase(s: { id: string; campaigns: unkn
   const last = (s.lastApplied as Record<string, BSApplied> | null) ?? {}
   let restored = 0, kept = 0, refused = 0
   if (camps.length === 0) return { restored, kept, refused }
-  const { updateCampaignWithSync } = await import('./ads-mutation.service.js')
+  const { givesWayFor, updateCampaignWithSync } = await import('./ads-mutation.service.js')
   const { giveBackCheck, ownCentsOf } = await import('../../jobs/ad-budget-schedule.job.js')
+  const theirs = await givesWayFor({ actor: `automation:budget-schedule-${s.id}` }, 'CAMPAIGN', camps.map((c) => c.id), 'dailyBudget')
   for (const c of camps) {
     const prev = last[c.id]
     if (ownCentsOf(prev) == null) continue // this schedule never set it
     const campaign = await prisma.campaign.findUnique({ where: { id: c.id }, select: { dailyBudget: true, status: true } })
     if (!campaign || campaign.status === 'ARCHIVED') continue
     const liveCents = Math.round(Number(campaign.dailyBudget ?? 0) * 100)
-    const check = giveBackCheck(prev, liveCents, c.dailyBudget != null ? Math.round(Number(c.dailyBudget) * 100) : null)
+    const legacyBase = c.dailyBudget != null ? Math.round(Number(c.dailyBudget) * 100) : null
+    if (theirs.has(c.id)) {
+      // A person's budget is on its way: theirs when it arrives. When they stop it the window's is back, and nobody looks at
+      // this schedule any more: the budget from before the window follows then.
+      const owed = giveBackCheck(prev, ownCentsOf(prev)!, legacyBase)
+      if (owed.act === 'giveBack') await (await import('./waiting-acts.js')).queueBudgetBack({ campaignId: c.id, ownCents: owed.ownCents!, baseCents: owed.baseCents!, actor: `automation:budget-schedule-${s.id}`, reason: 'budget schedule removed or disabled — give back the budget before the window', ...(opts.changeSetId ? { changeSetId: opts.changeSetId } : {}) })
+      kept++
+      continue
+    }
+    const check = giveBackCheck(prev, liveCents, legacyBase)
     if (check.act === 'kept') { kept++; continue } // moved by someone else since — their write wins
     if (check.act !== 'giveBack' || check.baseCents == null) continue
     const target = check.baseCents / 100

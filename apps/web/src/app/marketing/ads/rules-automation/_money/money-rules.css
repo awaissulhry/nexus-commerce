@@ -1,0 +1,33 @@
+/* The rules of the pages Budgets and Placements: the cells of their list, the questions that wait, what a rule works on. Tokens only. */
+.ads-mr-n { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.ads-mr-n > .ads-two-line { min-width: 0; padding-block: var(--nds-space-5); }
+.ads-mr-n > .ads-two-line em { white-space: normal; }
+.ads-mr-mode { display: flex; flex-direction: column; width: 100%; line-height: 1.3; }
+.ads-mr-mode em { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; overflow: hidden; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); text-overflow: ellipsis; white-space: nowrap; }
+.ads-mr-mode em[data-low] { color: var(--nds-warning-strong, var(--nds-text)); }
+.ads-mr-mode em svg { flex: none; }
+.ads-mr-mode em > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ads-mr-chg { display: inline-flex; align-items: center; gap: var(--nds-space-5); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ads-mr-chg em { display: inline-flex; align-items: center; gap: 2px; font-style: normal; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.ads-mr-chg em[data-good='true'] { color: var(--nds-success-strong, var(--nds-success)); }
+.ads-mr-chg em[data-good='false'] { color: var(--nds-danger-strong, var(--nds-danger)); }
+.ads-mr-why { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1px var(--nds-space-6); line-height: 1.35; }
+.ads-mr-why em { flex-basis: 100%; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+/* The room for a long number is there from the start: the columns beside it do not move while somebody types. */
+.ads-mr-new { display: inline-flex; flex-direction: column; align-items: flex-end; min-width: 132px; }
+.ads-mr-new > :first-child { width: max(92px, calc(var(--w, 0px) + 63px)); min-width: 0; }
+/* "Nexus: €12" stands in the room under the box that is always there: the row does not grow when a person types a number of their own. */
+@media (min-width: 761px) { .ads-mr-new { position: relative; margin-block: var(--nds-space-10); } .ads-mr-new > em { position: absolute; top: calc(100% + 1px); right: 0; line-height: 1.2; white-space: nowrap; } }
+.ads-mr-new > * > input { width: 100%; min-width: 0; padding-inline: var(--nds-space-5); font-weight: var(--nds-font-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
+.ads-mr-new em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.ads-mr-new em[data-bad] { color: var(--nds-danger-strong, var(--nds-danger)); }
+.ads-mr-shut { display: inline-flex; align-items: center; gap: 2px; color: var(--nds-text-3); }
+@media (min-width: 761px) { .nds-modal-f > .ads-mr-said { flex: 100 1 0; min-width: 0; } }
+.ads-mr-said { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-mr-said b { color: var(--nds-success-strong, var(--nds-success)); }
+.ads-mr-said[data-bad] b { color: var(--nds-text-strong); }
+.ads-mr-names { margin: 0; padding: 0 0 0 var(--nds-space-16); font-size: var(--nds-font-size-sm-plus); }
+.ads-mr-camps { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--nds-space-4) var(--nds-space-16); margin: 0; padding: 0; list-style: none; font-size: var(--nds-font-size-sm-plus); }
+.ads-mr-camps li { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.ads-mr-camps em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); }
+@media (max-width: 760px) { .ads-mr-chg { flex-wrap: wrap; justify-content: flex-start; } .ads-mr-new > :first-child { width: max(110px, calc(var(--w, 0px) + 63px)); } .ads-mr-why { justify-content: flex-start; } }

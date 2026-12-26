@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { landAdWrites } from '../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../test-support/ads-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -130,6 +131,7 @@ describe('A11 — born suppressed (create-ad-campaign only)', () => {
       ['winter gloves', 2, 80, false],
     ])
     expect(await inside(() => restoreCampaignBids(campaignId, { actor: 'user:u-approver' as never }))).toBe(3)
+    await inside(() => landAdWrites(database.client)) // the memory and the mark go when Amazon holds the bids
     const after = await inside(() => database.client.adTarget.findMany({ where: { adGroupId: group.id, isNegative: false }, orderBy: { expressionValue: 'asc' }, select: { bidCents: true, suppressedFromBidCents: true } }))
     expect(after).toEqual([{ bidCents: 50, suppressedFromBidCents: null }, { bidCents: 1, suppressedFromBidCents: null }, { bidCents: 80, suppressedFromBidCents: null }])
     expect((await inside(() => database.client.campaign.findUniqueOrThrow({ where: { id: campaignId } }))).bidsSuppressedAt).toBeNull()

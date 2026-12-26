@@ -13,7 +13,11 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 
 import type { FastifyPluginAsync } from 'fastify'
+import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
+import { financialFilterHookWith, type MoneyKeys } from '../lib/auth/field-filter.js'
+import { questionWithoutMoney, snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
+import { rightsOf } from './advertising-manager.routes.js'
 import type { EbayRuleCreateInput, EbayRuleUpdateInput } from '../services/marketing/ebay-ads-rule-crud.service.js'
 import { answer } from '../services/automation/service-outcome.js'
 import { resolveRange } from '../services/ads-core/date-range.js'
@@ -32,6 +36,7 @@ import {
   type Sums,
   type WindowQuery as ReadWindowQuery,
 } from '../services/marketing/ebay-ads-read.service.js'
+import { ebayListingLinks } from '../services/marketing/ebay-ad-listing-links.service.js'
 import * as writes from '../services/marketing/ebay-ads-write.service.js'
 import { exportAdsCsv, parseAdsOpsCsv, diffOps, applyOps } from '../services/marketing/ebay-ads-csv.service.js'
 import { getLiveEbayItemIds } from '../services/marketing/ebay-listing-index.service.js'
@@ -53,7 +58,20 @@ type WindowQuery = ReadWindowQuery
 const ACCOUNT_HEALTH_TTL_MS = 5 * 60_000
 const accountHealthCache = new WorkspaceCache<string, { at: number; value: Record<string, unknown> }>()
 
+/** Money of these answers that the shared list does not name. What a product costs and what a sale leaves have rights of their own. */
+export const EBAY_ADS_MONEY: MoneyKeys = {
+  ...Object.fromEntries(
+    ['adFeesCents', 'adFeesPct', 'acosPct', 'dailyBudgetCents', 'monthlyCapCents', 'capCents', 'mtdCents', 'projectedCents', 'ydayFeesCents', 'monthlyCents', 'feesDeltaCentsPerWeek', 'forecastMonthlyFeeCents',
+      'bidFloorCents', 'bidCapCents', 'fromBidCents', 'toBidCents', 'suggestedCents', 'avgCostPerClickCents', 'feesCents'].map((k) => [k, FIELDS.financialsAdspendView]),
+  ),
+  trailingSales30dCents: FIELDS.financialsRevenueView, salesAtRiskCentsPerWeek: FIELDS.financialsRevenueView,
+  costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView,
+}
+
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
+  const withoutKeys = financialFilterHookWith(EBAY_ADS_MONEY)
+  // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …").
+  app.addHook('preSerialization', async (req, reply, body) => { const left = await withoutKeys(req, reply, body); return rightsOf(req).adSpend ? left : wordsWithoutAmounts(left) })
   /**
    * Nothing on this surface may reach an operator as "Internal Server Error".
    *
@@ -130,10 +148,11 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       prisma.ebayNegativeKeyword.findMany({ where: { adGroupId: g.id }, orderBy: { text: 'asc' } }),
     ])
     const listingIds = ads.map((a) => a.listingId).filter((x): x is string => !!x)
-    const [listingFacts, keywordFacts, index] = await Promise.all([
+    const [listingFacts, keywordFacts, index, linkOf] = await Promise.all([
       prisma.ebayAdsDailyPerformance.groupBy({ by: ['entityId'], where: { entityType: 'LISTING', entityId: { in: listingIds.length ? listingIds : ['−'] }, date: { gte: r.since, lte: r.until } }, _sum: sumFields }),
       prisma.ebayAdsDailyPerformance.groupBy({ by: ['entityId'], where: { entityType: 'KEYWORD', entityId: { in: keywords.length ? keywords.map((k) => k.externalKeywordId) : ['−'] }, date: { gte: r.since, lte: r.until } }, _sum: sumFields }),
       prisma.ebayListingIndex.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, title: true, price: true, quantity: true } }),
+      ebayListingLinks(ads),
     ])
     const lf = new Map(listingFacts.map((f) => [f.entityId, derive(toSums(f))]))
     const kf = new Map(keywordFacts.map((f) => [f.entityId, derive(toSums(f))]))
@@ -144,7 +163,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       adGroup: { id: g.id, externalAdGroupId: g.externalAdGroupId, name: g.name, status: g.status, defaultBidCents: g.defaultBidCents },
       campaign: { id: g.campaign.id, externalCampaignId: g.campaign.externalCampaignId, name: g.campaign.name, marketplace: g.campaign.marketplace, fundingModel: g.campaign.fundingModel ?? 'COST_PER_CLICK', targetingType: g.campaign.campaignTargetingType, status: g.campaign.status },
       ads: ads.map((a) => ({
-        id: a.id, listingId: a.listingId, status: a.status, hiddenReason: a.hiddenReason, productId: a.productId,
+        id: a.id, listingId: a.listingId, status: a.status, hiddenReason: a.hiddenReason, productId: a.productId, listing: linkOf(a.marketplace, a.listingId),
         bidPercentage: a.bidPercentage != null ? Number(a.bidPercentage.toString()) : null,
         title: a.listingId ? idx.get(a.listingId)?.title ?? null : null,
         priceCents: a.listingId && idx.get(a.listingId)?.price != null ? Math.round(Number(idx.get(a.listingId)!.price!.toString()) * 100) : null,
@@ -183,6 +202,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
         select: { listingId: true, hiddenReason: true, campaign: { select: { id: true, name: true, fundingModel: true } } },
       }),
     ])
+    const linkOf = await ebayListingLinks(listings.map((l) => ({ marketplace: l.marketplace, listingId: l.itemId })))
     const lf = new Map(listingFacts.map((f) => [f.entityId, derive(toSums(f))]))
     const eco = new Map(economics.map((e) => [e.itemId, e]))
     const promoBy = new Map<string, Array<{ id: string; name: string; fundingModel: string; adHidden: boolean }>>()
@@ -211,6 +231,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       currency: l.currency ?? 'EUR',
       quantity: l.quantity,
       matchStatus: l.matchStatus,
+      listing: linkOf(l.marketplace, l.itemId),
       imageUrl: l.imageUrl ?? (l.productIds[0] ? mainBy.get(l.productIds[0]) ?? null : null), // EV2
       breakEvenAdRatePct: eco.get(l.itemId)?.breakEvenAdRatePct != null ? Number(eco.get(l.itemId)!.breakEvenAdRatePct!.toString()) : null,
       economicsStatus: eco.get(l.itemId)?.dataStatus ?? null,
@@ -460,8 +481,8 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   })
 
   // CSV round-trip
-  app.get('/ebay-ads/export.csv', async (_req, reply) => {
-    const csv = await exportAdsCsv()
+  app.get('/ebay-ads/export.csv', async (req, reply) => {
+    const csv = await exportAdsCsv(rightsOf(req))
     reply.header('Content-Type', 'text/csv; charset=utf-8')
     reply.header('Content-Disposition', `attachment; filename="ebay-ads-${new Date().toISOString().slice(0, 10)}.csv"`)
     return csv
@@ -482,23 +503,31 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   // ═══════════════════════════════════════════════════════════════════════
   app.get('/ebay-ads/automation/state', async () => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    const [state, ceilings] = await Promise.all([auto.getAutomationState(), auto.checkSpendCeilings()])
+    const [state, ceilings] = await Promise.all([auto.getAutomationState(), auto.readSpendCeilings()]) // a page reads; the check that stops eBay runs where the spend or the limit changes
     return { state, ceilings }
   })
   app.post<{ Body: { globalMode?: 'OFF' | 'SUGGEST' | 'AUTO'; halted?: boolean; haltReason?: string } }>('/ebay-ads/automation/state', async (req) => {
     const b = req.body
-    return prisma.marketingAutomationState.upsert({
+    const saved = await prisma.marketingAutomationState.upsert({
       where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) },
       create: { channel: 'EBAY', globalMode: b.globalMode ?? 'OFF', halted: b.halted ?? false, haltReason: b.haltReason ?? null, haltedBy: b.halted ? (req as { authUser?: { id?: string } }).authUser?.id ?? 'operator' : null },
       update: { ...(b.globalMode ? { globalMode: b.globalMode } : {}), ...(b.halted !== undefined ? { halted: b.halted, haltReason: b.halted ? b.haltReason ?? 'operator halt' : null, haltedBy: b.halted ? (req as { authUser?: { id?: string } }).authUser?.id ?? 'operator' : null } : {}) },
     })
+    // Started again while a market is still over its month limit: it stops again at once, and the answer says why.
+    if (b.halted !== false) return saved
+    const auto = await import('../services/marketing/ebay-ads-automation.service.js')
+    await auto.checkSpendCeilings()
+    return auto.getAutomationState()
   })
   app.post<{ Body: { marketplace: string; monthlyCapCents: number; killSwitch?: boolean } }>('/ebay-ads/automation/ceilings', async (req) => {
-    return prisma.marketingSpendCeiling.upsert({
+    const saved = await prisma.marketingSpendCeiling.upsert({
       where: { channel_marketplace: workspaceKey({ channel: 'EBAY', marketplace: req.body.marketplace }) },
       create: { channel: 'EBAY', marketplace: req.body.marketplace, monthlyCapCents: req.body.monthlyCapCents, killSwitch: req.body.killSwitch ?? false },
       update: { monthlyCapCents: req.body.monthlyCapCents, ...(req.body.killSwitch !== undefined ? { killSwitch: req.body.killSwitch } : {}) },
     })
+    // A limit below what is spent already stops eBay now.
+    await (await import('../services/marketing/ebay-ads-automation.service.js')).checkSpendCeilings()
+    return saved
   })
   app.get('/ebay-ads/automation/rules', async () => ({
     rules: await prisma.ebayAdsRule.findMany({ orderBy: { name: 'asc' }, include: { executions: { orderBy: { createdAt: 'desc' }, take: 1 } } }),
@@ -555,16 +584,33 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')
     return auto.installStarterRules()
   })
-  app.get<{ Querystring: { status?: string } }>('/ebay-ads/automation/proposals', async (req) => ({
-    proposals: await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 }),
-  }))
-  app.post<{ Body: { ids: string[]; decision: 'approve' | 'reject'; snoozeDays?: number } }>('/ebay-ads/automation/proposals/decide', async (req) => {
-    const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    return { results: await auto.decideProposals((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.body.ids, req.body.decision, req.body.snoozeDays) }
+  app.get<{ Querystring: { status?: string } }>('/ebay-ads/automation/proposals', async (req) => {
+    const proposals = await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 })
+    // `stamp`: what each question is about, sent back with a yes (ebayStamp).
+    const { ebayStamp } = await import('../services/advertising/yes-shown.js'), { stoodAt } = await import('../services/marketing/ebay-take-back.js')
+    // One with a yes says what stood there at the yes: that is what "Take back" sends. How it is kept (`did`) stays on the server.
+    const from = (p: (typeof proposals)[number]) => { const at = stoodAt(p), { did: _did, ...result } = (p.appliedResult ?? {}) as Record<string, unknown>; return { ...(at ? { proposedAction: { ...(p.proposedAction as object), from: at } } : {}), ...(p.appliedResult ? { appliedResult: result } : {}) } }
+    const stamped = proposals.map((p) => ({ ...p, ...from(p), stamp: ebayStamp(p) }))
+    return { proposals: rightsOf(req).adSpend ? stamped : stamped.map(questionWithoutMoney) }
   })
-  app.post<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req) => {
+  app.post<{ Body: { ids: string[]; decision: 'approve' | 'reject'; snoozeDays?: number; shown?: Record<string, { now?: string | null; next?: string | null; stamp?: string | null }> } }>('/ebay-ads/automation/proposals/decide', async (req) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    return { detail: await auto.rollbackProposal((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.params.id) }
+    const results = await auto.decideProposals((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.body.ids, req.body.decision, req.body.snoozeDays, req.body.shown ?? {})
+    // A bid that moved is money: a person who may not see it hears that it changed, and no amount. A rate is a part of a sale.
+    return { results: rightsOf(req).adSpend ? results : results.map((r) => (r.changed?.now.startsWith('€') ? { id: r.id, ok: false, detail: 'It changed since the rule asked. Nothing was sent. Look again.' } : r)) }
+  })
+  app.post<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req, reply) => {
+    const auto = await import('../services/marketing/ebay-ads-automation.service.js'), { NotTakenBack } = await import('../services/marketing/ebay-take-back.js')
+    // A person who may not see money sees no bid and no rate in the history (one/history.ts): so none in this answer either.
+    const may = rightsOf(req).adSpend
+    try {
+      const detail = await auto.rollbackProposal((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.params.id)
+      return { detail: may ? detail : detail.replace(/^(rate restored) to [\d.]+%/, '$1') }
+    } catch (e) {
+      if (!(e instanceof NotTakenBack)) throw e
+      const words = e.since && !may ? e.message.replace(/^Changed since: .*?\. (?=Undo )/, 'Changed since. ') : e.message
+      return reply.code(409).send({ ok: false, ...(e.since ? { changedSince: true } : {}), error: words })
+    }
   })
   app.get('/ebay-ads/automation/executions', async () => ({
     executions: await prisma.ebayAdsRuleExecution.findMany({ orderBy: { createdAt: 'desc' }, take: 50, include: { rule: { select: { name: true } } } }),
@@ -876,7 +922,11 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   // Audit trail for the console's activity panels (immutable event log —
   // pass entityId=<externalCampaignId> for one campaign's history; `before`
   // = createdAt cursor for pagination — ER1)
-  app.get<{ Querystring: EbayActionsQuery }>('/ebay-ads/actions', async (req) => ebayAdsActions(req.query))
+  app.get<{ Querystring: EbayActionsQuery }>('/ebay-ads/actions', async (req) => {
+    const found = await ebayAdsActions(req.query)
+    // The snapshots hold rates, bids and budgets under many names: without the right to see ad spend only their words are left.
+    return rightsOf(req).adSpend ? found : { ...found, actions: found.actions.map((a) => ({ ...a, payloadBefore: snapshotWithoutMoney(a.payloadBefore), payloadAfter: snapshotWithoutMoney(a.payloadAfter) })) }
+  })
 
   // ═══ ER1 — campaign detail v2 endpoints ═════════════════════════════════
 
@@ -900,7 +950,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       prisma.ebayRateDiscoveryPlan.findUnique({ where: { campaignId: c.id } }), // ER2
     ])
     const rules = allRules
-      .map((r0) => ({ id: r0.id, name: r0.name, enabled: r0.enabled, mode: r0.mode, marketplace: r0.marketplace, lastEvaluatedAt: r0.lastEvaluatedAt, scoped: (((r0.scope as { campaignIds?: string[] } | null)?.campaignIds) ?? []).includes(c.id), global: ((((r0.scope as { campaignIds?: string[] } | null)?.campaignIds) ?? []).length === 0) }))
+      .map((r0) => ({ id: r0.id, name: r0.name, enabled: r0.enabled, mode: r0.mode, changes: (r0.action as { type?: string } | null)?.type ?? null, marketplace: r0.marketplace, lastEvaluatedAt: r0.lastEvaluatedAt, scoped: (((r0.scope as { campaignIds?: string[] } | null)?.campaignIds) ?? []).includes(c.id), global: ((((r0.scope as { campaignIds?: string[] } | null)?.campaignIds) ?? []).length === 0) }))
       .filter((r0) => r0.scoped || (r0.global && (!r0.marketplace || r0.marketplace === c.marketplace)))
     return {
       policy: c.automationPolicy ? {

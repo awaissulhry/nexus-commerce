@@ -29,9 +29,11 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 import { computeStep, resolveActiveTargetKey, cpcCapPct, strategyHeadroom, type RankTargetSpec, type LaneSpec, type ScheduleWindow } from '../services/advertising/rank-controller.js'
+import { placesNotSet } from '../services/advertising/places-not-set.js'
 import { setSearchPlacement, buildBlendedAdjustments } from '../services/advertising/ads-top-of-search.service.js'
 import { updateAdGroupWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
-import { suppressCampaignBids, restoreCampaignBids, refloorCampaignBids, normaliseFloorCents, applyBaseBidDelta, revertBaseBidDelta } from '../services/advertising/ads-bid-suppression.service.js'
+import { suppressCampaignBids, restoreCampaignBids, refloorCampaignBids, normaliseFloorCents, applyBaseBidDelta, revertBaseBidDelta, finishStop, stopsLeftOpen } from '../services/advertising/ads-bid-suppression.service.js'
+import { isHeldLow, isLifting, isStopped } from '../services/advertising/normal-bid.js'
 import { detectSelfCompetition, type CampaignTargeting, type SelfCompetitionConflict } from '../services/advertising/rank-self-competition.js'
 import { clampPct, deltaBidCents } from '../services/advertising/ads-placement-math.js'
 import { resolveMaxBaseBidByCampaign } from '../services/advertising/ads-placement-manual.js'
@@ -197,7 +199,9 @@ export type RankReleaseSummary = Omit<ReleaseReport, 'campaigns'> & { swept: num
 // enabled again.
 export interface RankDefendSummary { evaluated: number; applied: number; decisions: RankDefendDecision[]; plans?: RankPlanRunSummary[]; guard?: EngineGuardReport; skipped?: string; release?: RankReleaseSummary; writes?: RankWriteCounts; keptServing?: number; holds?: BidHoldLog; brainOwned?: number; leverHeld?: LeverHeld; leverHoldsUnread?: boolean; paused?: number }
 
-interface CampRow { id: string; name: string; status: string; dynamicBidding: unknown; biddingStrategy?: string | null; bidsSuppressedAt?: Date | null; bidsSuppressedFloorCents?: number | null; bidsSuppressedBy?: string | null; deliveryReasons?: string[]; marketplace?: string | null }
+// `bidsGiveBackAt` — the last floor was lifted and not every bid is back at Amazon yet (low-bid-memory.ts): a serving hour
+// asks for the rest again, and a Min-bid hour floors the campaign as any other.
+interface CampRow { id: string; name: string; status: string; dynamicBidding: unknown; biddingStrategy?: string | null; bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Date | null; bidsSuppressedFloorCents?: number | null; bidsSuppressedBy?: string | null; deliveryReasons?: string[]; marketplace?: string | null }
 interface RankCampaignResult { decision: RankDefendDecision; applied: number; held: HeldBack; writes: RankWriteCounts; keptServing: boolean }
 
 /**
@@ -209,16 +213,16 @@ interface RankCampaignResult { decision: RankDefendDecision; applied: number; he
  */
 export const RANK_WRITE_ORDER = ['restore', 'suppress', 'placement', 'base', 'none'] as const
 export type RankWriteIntent = (typeof RANK_WRITE_ORDER)[number]
-export function firstWriteIntent(camp: Pick<CampRow, 'dynamicBidding' | 'bidsSuppressedAt' | 'bidsSuppressedFloorCents' | 'bidsSuppressedBy'>, spec: RankTargetSpec): RankWriteIntent {
+export function firstWriteIntent(camp: Pick<CampRow, 'dynamicBidding' | 'bidsSuppressedAt' | 'bidsGiveBackAt' | 'bidsSuppressedFloorCents' | 'bidsSuppressedBy'>, spec: RankTargetSpec): RankWriteIntent {
   if (camp.bidsSuppressedAt && !isRankOwnedFloor(camp.bidsSuppressedBy)) return 'none' // someone else's floor: held
   const live = ((camp.dynamicBidding ?? {}) as { placementBidding?: Array<{ placement: string; percentage: number }> }).placementBidding ?? []
   const cur = (p: string) => live.find((x) => x.placement === p)?.percentage ?? 0
   if (spec.pause) {
-    if (!camp.bidsSuppressedAt || normaliseFloorCents(camp.bidsSuppressedFloorCents) !== normaliseFloorCents(spec.floorBidCents)) return 'suppress'
+    if (!isStopped(camp) || normaliseFloorCents(camp.bidsSuppressedFloorCents) !== normaliseFloorCents(spec.floorBidCents)) return 'suppress'
     return spec.biasPct != null && cur(spec.placement) !== clampPct(spec.biasPct) ? 'placement' : 'none'
   }
-  if (camp.bidsSuppressedAt && spec.bidMode !== 'suppress') return 'restore'
-  if (spec.bidMode === 'suppress' && !camp.bidsSuppressedAt) return 'suppress'
+  if ((isStopped(camp) || isLifting(camp)) && spec.bidMode !== 'suppress') return 'restore'
+  if (spec.bidMode === 'suppress' && !isStopped(camp)) return 'suppress'
   const placementMoves = spec.lanes && spec.lanes.length
     ? !samePlacements(live, buildBlendedAdjustments(live, spec.lanes.map((l) => ({ placement: l.placement, percentage: clampPct(l.biasPct ?? 0) }))))
     : cur(spec.placement) !== clampPct(spec.biasPct ?? 0) || (spec.placement === 'PLACEMENT_TOP' ? cur('PLACEMENT_REST_OF_SEARCH') : spec.placement === 'PLACEMENT_REST_OF_SEARCH' ? cur('PLACEMENT_TOP') : 0) > 0
@@ -262,21 +266,23 @@ function samePlacements(a: Array<{ placement: string; percentage: number }>, b: 
 }
 // BL — apply the target's base-bid directive (the base bid placement multipliers stack
 // on). hold/null = no change (but still revert any prior delta); absolute = set ad-group
-// default to bidValueCents (idempotent); suppress = floor to ~2¢ (placements stay set);
+// default to bidValueCents (idempotent; the bid before is remembered as a ±% hour's is, and comes back after the hour); suppress = floor to ~2¢ (placements stay set);
 // deltaPct (BL.7) = scale every bid ±% from a stable baseline (no compounding). Returns writes.
 // 1c — `permit` says which of these this campaign may write this run; what it may not is noted in `held`.
 // 2c — split in two so a campaign writes in the tick's order: the give-back half (revertBaseBidDirective) runs before
 // the placement write, the forward half (applyBaseBidDirective) after it. Each adds its writes to `writes` by kind.
 // W1-5 — `holds`: the run's collector for the bids a limit held (the run line names them).
-interface BaseBidCtx { write: boolean; actor: string; permit: CampaignPermit; entriesToday?: number; holds?: BidHoldLog }
+interface BaseBidCtx { write: boolean; actor: string; permit: CampaignPermit; entriesToday?: number; holds?: BidHoldLog; /** The campaign's stop is in force and a bid is still above it (stopsLeftOpen). */ stopLeftOpen?: boolean }
 async function revertBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: BaseBidCtx, held: HeldBack, writes: RankWriteCounts): Promise<number> {
   if (!ctx.write || spec.bidMode === 'deltaPct') return 0
-  // Leaving deltaPct (or never in it) → restore each entity's stable baseline + clear it.
+  // Leaving deltaPct (or never in it) → restore each entity's stable baseline + clear it. A fixed base bid holds the ad
+  // groups' default bids for this hour, so only the targets' ±% goes back.
+  const only = spec.bidMode === 'absolute' && spec.bidValueCents != null && spec.bidValueCents > 0 ? { only: 'AD_TARGET' as const } : {}
   // 1c — a give-back: never capped, but it waits while stopped (the gate would refuse it after Nexus moved its bids).
   let n = 0
   if (ctx.permit.restore) {
-    try { n = await revertBaseBidDelta(camp.id, { actor: ctx.actor as AdsActor, holds: ctx.holds }) } catch (e) { logger.warn('[rank-defend] base-bid delta revert failed', { campaignId: camp.id, error: (e as Error).message }) }
-  } else if (await hasBaseBidDelta(camp.id)) held.restore = true
+    try { n = await revertBaseBidDelta(camp.id, { actor: ctx.actor as AdsActor, holds: ctx.holds, ...only }) } catch (e) { logger.warn('[rank-defend] base-bid delta revert failed', { campaignId: camp.id, error: (e as Error).message }) }
+  } else if (await hasBaseBidDelta(camp.id, only)) held.restore = true
   writes.restore += n
   return n
 }
@@ -288,7 +294,13 @@ async function applyBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: B
   const mode = spec.bidMode
   if (!mode || mode === 'hold') return none
   if (mode === 'suppress') {
-    if (camp.bidsSuppressedAt) return none
+    if (isStopped(camp)) {
+      if (!ctx.stopLeftOpen || !allow('floor')) return none
+      try { n = await finishStop(camp.id, { actor: ctx.actor as AdsActor, reason: 'rank base-bid = suppress: a bid was still above the stop' }) }
+      catch (e) { logger.warn('[rank-defend] a stop could not be finished', { campaignId: camp.id, error: (e as Error).message }) }
+      writes.suppress += n
+      return { applied: n, keptServing: false }
+    }
     // 2c — floored-base hours count as Min-bid entries: the anti-flap holds the third on one UTC day.
     const entries = ctx.entriesToday ?? 0
     if (entries >= MAX_MIN_BID_ENTRIES_PER_DAY) return { applied: 0, keptServing: true }
@@ -303,7 +315,9 @@ async function applyBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: B
   }
   if (mode === 'absolute' && spec.bidValueCents != null && spec.bidValueCents > 0) {
     // W1-6b — never an ad group floored on its own (a product over its cap): only its owner lifts that floor.
-    const ags = await prisma.adGroup.findMany({ where: { campaignId: camp.id, bidsSuppressedAt: null }, select: { id: true, defaultBidCents: true } })
+    // Nor one a stop still holds low (its give-back was refused): the next tick sets it once the bids are back.
+    const ags = (await prisma.adGroup.findMany({ where: { campaignId: camp.id, bidsSuppressedAt: null, defaultBidCents: { gt: 0 } }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } }))
+      .filter((g) => !isHeldLow({ bidCents: g.defaultBidCents, suppressedFromBidCents: g.suppressedFromBidCents }))
     // W1-5 — the painted base bid held inside the ads strategy band of each ad group (the reason names the row), so the
     // write gate does not refuse it. A market without a strategy bid limit leaves every painted value as it is.
     const strategy = ags.length ? await strategyBidReader().forAdGroups(ags.map((g) => ({ adGroupId: g.id, marketplace: camp.marketplace }))) : new Map()
@@ -316,7 +330,7 @@ async function applyBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: B
     for (const { g, cents, held: by } of moves) {
       const reason = by ? `rank base-bid (absolute) — held to ${limitWords(by.side, by.limit)}` : 'rank base-bid (absolute)'
       try {
-        const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: cents }, actor: ctx.actor as AdsActor, reason, applyImmediately: true })
+        const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: cents }, actor: ctx.actor as AdsActor, reason, applyImmediately: true, remember: { baseBidFromCents: g.baseBidFromCents ?? g.defaultBidCents } })
         if (r.ok) {
           n++
           if (by) ctx.holds?.holds.push({ kind: 'base', side: by.side, source: strategyWords(by.limit.source), wantedCents: spec.bidValueCents, writtenCents: cents })
@@ -341,9 +355,9 @@ async function applyBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: B
 
 // 1c — read-only twins of revertBaseBidDelta / applyBaseBidDelta's own skip rules, used only when the permit
 // withholds them, so a held-back run reports a change it would really have made rather than every delta campaign.
-async function hasBaseBidDelta(campaignId: string): Promise<boolean> {
+async function hasBaseBidDelta(campaignId: string, opts: { only?: 'AD_TARGET' } = {}): Promise<boolean> {
   const [g, t] = await Promise.all([
-    prisma.adGroup.count({ where: { campaignId, bidsSuppressedAt: null, baseBidFromCents: { not: null } } }),
+    opts.only ? 0 : prisma.adGroup.count({ where: { campaignId, bidsSuppressedAt: null, baseBidFromCents: { not: null } } }),
     prisma.adTarget.count({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null } } }),
   ])
   return g + t > 0
@@ -418,6 +432,10 @@ export async function recordMinBidEntry(campaignId: string, actor: string, floor
     })
   } catch (e) { logger.warn('[rank-defend] could not record a Min-bid entry — it will not count toward today\'s limit', { campaignId, error: (e as Error).message }) }
 }
+/** A low bid this run may not write, in words: what holds it back, and when it is asked again. */
+export const floorWaitWords = (permit: CampaignPermit): string => permit.capped
+  ? `not written yet: the most changes ${permit.marketCapped ? 'of this market for one run' : 'for one run or one day'} are reached — the bids stay as they are, asked again on the next run`
+  : 'not written: the ads dial lets no new change through now — the bids stay as they are'
 export const keptServingWords = (entries: number): string =>
   `kept serving: this campaign already entered Min bid ${entries === 1 ? 'once' : `${entries} times`} today (UTC) — a campaign is floored at most ${MAX_MIN_BID_ENTRIES_PER_DAY} times a day, so its bids stay as they are until tomorrow`
 
@@ -446,7 +464,7 @@ function notServingResult(camp: CampRow, key: string, spec: RankTargetSpec, plan
 
 async function decideAndMaybeApply(
   camp: CampRow, key: string, spec: RankTargetSpec, planId: string | null,
-  ctx: { write: boolean; permit: CampaignPermit; actor: string; suppressRaise?: boolean; maxBaseBidByCampaign?: Map<string, number>; entriesToday?: number; holds?: BidHoldLog },
+  ctx: { write: boolean; permit: CampaignPermit; actor: string; suppressRaise?: boolean; maxBaseBidByCampaign?: Map<string, number>; entriesToday?: number; holds?: BidHoldLog; stopLeftOpen?: boolean },
 ): Promise<RankCampaignResult> {
   // 1c — every write below asks the campaign's permit first (dial posture + caps, decided once per campaign by the
   // caller). What it may not write is noted in `held`; on a dry run (`write` false) nothing is written or noted.
@@ -486,28 +504,34 @@ async function decideAndMaybeApply(
     // Already floored at exactly this value → nothing to do, and deliberately no scan. The
     // pre-MB.1 code did no database work at all on a suppressed campaign, and a Min-bid
     // baseline can hold 54 hours a week across every campaign in a group; re-deriving an
-    // unchanged answer four times an hour is load bought for nothing.
-    const atFloorAlready = !!camp.bidsSuppressedAt && normaliseFloorCents(camp.bidsSuppressedFloorCents) === floor
+    // unchanged answer four times an hour is load bought for nothing. One read per run says which of them still have a
+    // bid above their floor (stopsLeftOpen): only those are written again.
+    const floored = isStopped(camp)
+    const atFloorAlready = floored && normaliseFloorCents(camp.bidsSuppressedFloorCents) === floor
     // 2c — anti-flap: a third entry on one UTC day is not made. The campaign keeps serving and nothing is written for
     // it this tick — no floor and no Min-bid placement — so it holds what its last serving hour set.
     const entries = ctx.entriesToday ?? 0
-    if (!camp.bidsSuppressedAt && entries >= MAX_MIN_BID_ENTRIES_PER_DAY) {
+    if (!floored && entries >= MAX_MIN_BID_ENTRIES_PER_DAY) {
       if (ctx.write && firstKeptServingNoticeToday(camp.id)) logger.warn(`[rank-defend] ${camp.name}: ${keptServingWords(entries)} (logged once a day per campaign)`, { campaignId: camp.id, actor: ctx.actor, entriesToday: entries })
       return { decision: { ...base, action: 'hold', reason: keptServingWords(entries), nextPct: currentPct, applied: false }, applied: 0, held, writes, keptServing: true }
     }
     let suppressed = 0
     // 1c — moving an already-floored campaign to a HIGHER floor raises bids: that is a raise, not a floor (it waits
     // while stopped, where the gate passes only lowering writes).
-    const raisesFloor = !!camp.bidsSuppressedAt && floor > normaliseFloorCents(camp.bidsSuppressedFloorCents)
+    const raisesFloor = floored && floor > normaliseFloorCents(camp.bidsSuppressedFloorCents)
     if (!atFloorAlready && allow(raisesFloor ? 'forward' : 'floor')) {
       try {
         // Not-yet-suppressed → suppress at this floor. Already suppressed at a DIFFERENT
         // floor → move it, which is the case suppressCampaignBids refuses by design.
-        suppressed = camp.bidsSuppressedAt
+        suppressed = floored
           ? await refloorCampaignBids(camp.id, { actor: ctx.actor as AdsActor, floorCents: floor, reason: `rank — Min bid → floor €${(floor / 100).toFixed(2)}` })
           : await suppressCampaignBids(camp.id, { actor: ctx.actor as AdsActor, floorCents: floor, reason: `rank — Min bid → bids floored to €${(floor / 100).toFixed(2)} (no-pause)` })
-        if (!camp.bidsSuppressedAt) await recordMinBidEntry(camp.id, ctx.actor, floor, entries + 1)
+        if (!floored) await recordMinBidEntry(camp.id, ctx.actor, floor, entries + 1)
       } catch (e) { logger.warn('[rank-defend] bid-suppress failed', { campaignId: camp.id, error: (e as Error).message }) }
+    }
+    if (atFloorAlready && ctx.stopLeftOpen && allow('floor')) {
+      try { suppressed = await finishStop(camp.id, { actor: ctx.actor as AdsActor, reason: `rank — Min bid: a bid was still above €${(floor / 100).toFixed(2)}` }) }
+      catch (e) { logger.warn('[rank-defend] a stop could not be finished', { campaignId: camp.id, error: (e as Error).message }) }
     }
     applied += suppressed
     writes.suppress += suppressed
@@ -532,18 +556,26 @@ async function decideAndMaybeApply(
         if (allow('forward')) {
           // Floor first, then the multiplier: for one tick the campaign is at the floored bid
           // with the OLD multiplier, never at the old bid with a new one.
-          try { await setSearchPlacement(camp.id, spec.placement, want, { actor: ctx.actor, reason: `rank — Min bid placement ${currentPct}→${want}%` }); applied++; writes.placement++; placed = true } catch (e) { logger.warn('[rank-defend] min-bid placement failed', { campaignId: camp.id, error: (e as Error).message }) }
+          try {
+            const notSet = placesNotSet(await setSearchPlacement(camp.id, spec.placement, want, { actor: ctx.actor, reason: `rank — Min bid placement ${currentPct}→${want}%` }))
+            if (notSet) { placeHeld = true; placeNote += ` (${notSet})` } else { applied++; writes.placement++; placed = true }
+          } catch (e) { logger.warn('[rank-defend] min-bid placement failed', { campaignId: camp.id, error: (e as Error).message }) }
         }
       } else placeNote = ` · ${shortPlace(spec.placement)} held ${want}%`
     }
-    const reason = `target = Min bid → bids at floor €${(floor / 100).toFixed(2)} (campaign live, restorable)${placeNote}`
-    return { decision: { ...base, action: 'pause', reason, nextPct: spec.biasPct != null && !placeHeld ? Math.max(0, Math.min(900, Math.round(spec.biasPct))) : currentPct, applied: suppressed > 0 || placed || (ctx.write && !!camp.bidsSuppressedAt) }, applied, held, writes, keptServing: false }
+    // Not low although the hour says so: said, never "bids at floor" (a cap, or a dial that writes nothing new).
+    const waits = held.floor || (raisesFloor && held.forward)
+    const reason = waits
+      ? `target = Min bid → €${(floor / 100).toFixed(2)}, ${floorWaitWords(ctx.permit)}${placeNote}`
+      : `target = Min bid → bids at floor €${(floor / 100).toFixed(2)} (campaign live, restorable)${placeNote}`
+    return { decision: { ...base, action: 'pause', reason, nextPct: spec.biasPct != null && !placeHeld ? Math.max(0, Math.min(900, Math.round(spec.biasPct))) : currentPct, applied: suppressed > 0 || placed || (ctx.write && floored) }, applied, held, writes, keptServing: false }
   }
   // Serve target → restore any no-pause bid suppression (exact prior bids), UNLESS the
   // target's own base-bid directive is 'suppress' (then we keep bids floored on purpose).
   // 1c — a give-back, so a cap never refuses it; while stopped it is not attempted at all (bidsSuppressedAt stays set
   // and the first run after Resume restores), because the gate would refuse the raise after Nexus restored its copy.
-  if (camp.bidsSuppressedAt && spec.bidMode !== 'suppress' && allow('restore')) {
+  // A floor lifted before whose bids are not all back at Amazon is asked again here too (restoreCampaignBids).
+  if ((isStopped(camp) || isLifting(camp)) && spec.bidMode !== 'suppress' && allow('restore')) {
     try { const n = await restoreCampaignBids(camp.id, { actor: ctx.actor as AdsActor, reason: 'rank — serve target → restore prior bids', holds: ctx.holds }); applied += n; writes.restore += n } catch (e) { logger.warn('[rank-defend] bid-restore failed', { campaignId: camp.id, error: (e as Error).message }) }
   }
   // 2c — the base-bid give-back (leaving a ±% base bid) goes with the restore, before any placement write.
@@ -603,14 +635,20 @@ async function decideAndMaybeApply(
     if (budgetHeld.length) logBudgetHold(budgetHeld.join(', '))
     const blendReason = `blend: ${laneDecisions.map((l) => `${shortPlace(l.placement)} ${l.fromPct}→${l.toPct}`).join(', ')}${budgetHeld.length ? ` · ${budgetWait(budgetHeld.join(', '))}` : ''}${capped.length ? ` · CPC ceiling €${((spec.maxCpcCents ?? 0) / 100).toFixed(2)} capped ${capped.join(', ')}${cpcCap?.baseAlone ? ' (base bid ALONE exceeds it)' : ''}` : ''}`
     const placeAllowed = changed && allow('forward')
+    let notSet: string | null = null
     if (placeAllowed) {
-      try { const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js'); await updatePlacementBidding({ campaignId: camp.id, adjustments, actor: ctx.actor, reason: blendReason, targetKey: spec.key }); applied++; writes.placement++ } catch (e) { logger.warn('[rank-defend] blended apply failed', { campaignId: camp.id, error: (e as Error).message }) }
+      try {
+        const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js')
+        notSet = placesNotSet(await updatePlacementBidding({ campaignId: camp.id, adjustments, actor: ctx.actor, reason: blendReason, targetKey: spec.key }))
+        if (!notSet) { applied++; writes.placement++ }
+      } catch (e) { logger.warn('[rank-defend] blended apply failed', { campaignId: camp.id, error: (e as Error).message }) }
     }
     const baseRes = await applyBaseBidDirective(camp, spec, ctx, held, writes)
     applied += baseRes.applied
+    const baseFloorWaits = held.floor ? ` · base bid low: ${floorWaitWords(ctx.permit)}` : ''
     const head = laneDecisions.find((l) => l.placement === 'PLACEMENT_TOP') ?? laneDecisions[0]
-    const reason = `${blendReason}${baseBidNote(spec)}${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}`
-    return { decision: { ...base, action: head?.action ?? 'hold', reason, nextPct: head?.toPct ?? currentPct, applied: placeAllowed || reverted + baseRes.applied > 0, lanes: laneDecisions, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
+    const reason = `${blendReason}${notSet ? ` · ${notSet}` : ''}${baseBidNote(spec)}${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}${baseFloorWaits}`
+    return { decision: { ...base, action: head?.action ?? 'hold', reason, nextPct: head?.toPct ?? currentPct, applied: (placeAllowed && !notSet) || reverted + baseRes.applied > 0, lanes: laneDecisions, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
   }
 
   // ── Single-placement path ──────────────────────────────────────────────────────
@@ -638,15 +676,20 @@ async function decideAndMaybeApply(
   const targetChanges = (action === 'raise' || action === 'lower') && nextPct !== currentPct
   if (otherCur > 0) reason = `${reason} · dropping ${otherSearch === 'PLACEMENT_TOP' ? 'Top' : 'Rest'} ${otherCur}→0`
   const willApply = (targetChanges || otherCur > 0) && allow('forward')
+  let notSet: string | null = null
   if (willApply) {
     // HX.1 — attribute the write. Without the actor this row lands with userId:null and cannot be
     // traced back to the schedule or plan that made it.
-    try { await setSearchPlacement(camp.id, spec.placement, targetChanges ? nextPct : currentPct, { actor: ctx.actor, reason }); applied++; writes.placement++ } catch (e) { logger.warn('[rank-defend] apply failed', { campaignId: camp.id, error: (e as Error).message }) }
+    try {
+      notSet = placesNotSet(await setSearchPlacement(camp.id, spec.placement, targetChanges ? nextPct : currentPct, { actor: ctx.actor, reason }))
+      if (!notSet) { applied++; writes.placement++ }
+    } catch (e) { logger.warn('[rank-defend] apply failed', { campaignId: camp.id, error: (e as Error).message }) }
   }
   const baseRes = await applyBaseBidDirective(camp, spec, ctx, held, writes)
   applied += baseRes.applied
-  const keptNote = baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''
-  return { decision: { ...base, action, reason: reason + baseBidNote(spec) + keptNote, nextPct, applied: willApply || reverted + baseRes.applied > 0, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
+  const baseFloorWaits = held.floor ? ` · base bid low: ${floorWaitWords(ctx.permit)}` : ''
+  const keptNote = `${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}${baseFloorWaits}`
+  return { decision: { ...base, action, reason: reason + (notSet ? ` · ${notSet}` : '') + baseBidNote(spec) + keptNote, nextPct: notSet ? currentPct : nextPct, applied: (willApply && !notSet) || reverted + baseRes.applied > 0, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
 }
 
 // RD.5 — family guardrails. effectiveSpec transforms the window target before the
@@ -779,7 +822,7 @@ async function rankDefendTick(opts: { dryRun?: boolean; onlyPlanId?: string; for
     governed.add(id)
     logger.info('[rank-defend] campaign left alone — one owner per lever', { campaignId: id, why: held.map((h) => h!.reason) })
   }
-  const campaigns = await prisma.campaign.findMany({ where: { id: { in: unionIds } }, select: { id: true, name: true, marketplace: true, status: true, externalCampaignId: true, dynamicBidding: true, biddingStrategy: true, acos: true, spend: true, bidsSuppressedAt: true, bidsSuppressedFloorCents: true, bidsSuppressedBy: true, deliveryReasons: true, adProduct: true, type: true } })
+  const campaigns = await prisma.campaign.findMany({ where: { id: { in: unionIds } }, select: { id: true, name: true, marketplace: true, status: true, externalCampaignId: true, dynamicBidding: true, biddingStrategy: true, acos: true, spend: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedFloorCents: true, bidsSuppressedBy: true, deliveryReasons: true, adProduct: true, type: true } })
   // 6a — a Sponsored Brands or Display campaign is left whole: every write of this engine is an SP write the mutation layer
   // refuses for it, and suppressCampaignBids stamps the floor and the bids' memory BEFORE that refusal, so Nexus would
   // read it floored while Amazon never was. Governed, never written, nothing given back; the plan's next save takes it out.
@@ -955,6 +998,8 @@ async function rankDefendTick(opts: { dryRun?: boolean; onlyPlanId?: string; for
 
   // 2c — then every campaign, in RANK_WRITE_ORDER (restore → suppress → placement → base), loop order within a kind.
   const entriesToday = await minBidEntriesToday([...new Set(work.filter((w) => !w.notServing).map((w) => w.camp.id))], clockNow)
+  const leftOpen = dryRun ? new Set<string>() : await stopsLeftOpen(work.filter((w) => !w.notServing && isStopped(w.camp) && (w.spec.pause || w.spec.bidMode === 'suppress')).map((w) => w.camp.id))
+    .catch((e) => { logger.warn('[rank-defend] could not read which stops are not finished — the next run looks again', { error: (e as Error).message }); return new Set<string>() })
   const order = new Map(work.map((w) => [w, RANK_WRITE_ORDER.indexOf(firstWriteIntent(w.camp, w.spec))]))
   const writes = noWrites()
   let keptServing = 0
@@ -964,7 +1009,7 @@ async function rankDefendTick(opts: { dryRun?: boolean; onlyPlanId?: string; for
     if (w.notServing) { w.result = notServingResult(w.camp, w.key, w.spec, w.planId); paused++; continue }
     // W1-6 — the campaign's market: that market's own "most actions per run" (the ads strategy) counts its changes too.
     const permit = w.write && guard ? guard.permit({ market: w.camp.marketplace }) : DRY_RUN
-    const r = await decideAndMaybeApply(w.camp, w.key, w.spec, w.planId, { write: w.write, permit, actor: w.actor, maxBaseBidByCampaign, suppressRaise: w.suppressRaise, entriesToday: entriesToday.get(w.camp.id) ?? 0, holds })
+    const r = await decideAndMaybeApply(w.camp, w.key, w.spec, w.planId, { write: w.write, permit, actor: w.actor, maxBaseBidByCampaign, suppressRaise: w.suppressRaise, entriesToday: entriesToday.get(w.camp.id) ?? 0, holds, stopLeftOpen: leftOpen.has(w.camp.id) })
     if (w.write) guard?.settle(permit, r.applied, r.held)
     applied += r.applied
     for (const k of Object.keys(writes) as Array<keyof RankWriteCounts>) writes[k] += r.writes[k]

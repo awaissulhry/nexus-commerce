@@ -57,6 +57,7 @@ import {
 } from './wasteModel'
 import type { StoppedRow, StoppedTotals, WasteCriteria, WasteFreshness, WasteRow, WasteTotals } from './wasteTypes'
 import { useWasteReview, type WasteAsk } from './useWasteReview'
+import { linesStand } from '../../_rules/stands'
 import { KEEP_PROTECTED_DAYS, keepProtectedIds, removeProtectionBulkCount, removeProtectionBulkPlan, UNPROTECT_PERMISSIONS } from './protectionModel'
 import styles from '../negatives.module.css'
 
@@ -695,6 +696,7 @@ export function WasteView(props: WasteViewProps) {
           title={review.state.phase === 'done' ? undefined : review.title}
           changes={review.changes}
           state={review.state}
+          doneLine={review.state.phase === 'done' ? linesStand(review.changes, review.state.results) : undefined}
           summary={review.summary}
           lead={review.lead}
           problems={review.problems}
