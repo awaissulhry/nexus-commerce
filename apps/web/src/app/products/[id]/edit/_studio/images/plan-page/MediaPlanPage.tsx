@@ -1,5 +1,6 @@
 'use client'
 
+import { PageMark } from '@/app/_shared/PageMark'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { ArrowLeft, ArrowRight, Columns2, CopyPlus, Download, FileArchive, Hand, Images, Maximize2, MoreHorizontal, Redo2, Star, Trash2, Undo2, Upload, X } from 'lucide-react'
 import type { MediaOp, MediaSetRef } from '@nexus/shared/media-plan'
@@ -316,7 +317,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     ...(narrow ? [] : uploads),
     carry && !room && <div key="carry" className={s.carry} role="region" aria-label="Moving a photo"><Hand size={15} aria-hidden /><span><b>{carry.label}</b> · press a slot</span><Button size="sm" variant="secondary" touch={narrow} onClick={() => setCarry(null)}>Stop</Button></div>,
   ].filter(Boolean)
-  const foot = news.length > 0 && <div className={s.news}>{news}</div>, told = narrow && !room && uploads.some(Boolean)
+  const foot = news.length > 0 && <div className={s.news}><PageMark is="foot-bar" />{news}</div>, told = narrow && !room && uploads.some(Boolean)
 
   const opened = photoId ? read.library.find(a => a.id === photoId) ?? null : null
   const windows = <>

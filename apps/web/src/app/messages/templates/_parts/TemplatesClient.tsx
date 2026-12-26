@@ -5,6 +5,7 @@
  * a phone a row opens the same editor as a window. Words that are not saved yet stay with their answer while you look at
  * another one.
  */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Plus, Search } from 'lucide-react'
 import { languageName, type MessageLanguage } from '@nexus/shared/message-language'
@@ -160,7 +161,7 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
     </div>
   )
   return (
-    <div className={s.page} data-messages-area="" data-messages-fill="">
+    <div className={s.page} data-messages-area="" data-messages-fill=""><PageMark is="messages" />
       <div className={s.list}>
         {banner}
         <GridCard dock toolbar={<GridToolbar right={search}>{bar}</GridToolbar>} footer={<GridSheetFooter count={shown.length === all.length ? plural(all.length, 'answer') : `${shown.length} of ${plural(all.length, 'answer')}`} hints={HINTS} />}>

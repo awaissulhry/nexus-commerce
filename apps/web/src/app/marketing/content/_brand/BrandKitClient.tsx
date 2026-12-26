@@ -1,6 +1,7 @@
 'use client'
 
 /** Content › Brand kit: how the brand looks and speaks. The AI, the A+ editor and the checks read this page. It saves by itself. */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { CheckCircle2, FlaskConical, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
@@ -58,7 +59,7 @@ export function BrandKitClient() {
     <Button size={small} touch={narrow} variant="secondary" heldReason={kit.voiceTest} onClick={() => void flush().then(() => setOpen({ what: 'voice' }))}><FlaskConical size={15} aria-hidden />Test the voice</Button>
   </>
   return <AreaPage title="Brand kit" kind="sheet" actions={actions || undefined}>
-    <div className={s.page} data-content-fill="">
+    <div className={s.page} data-content-fill=""><PageMark is="blue-states" />
       {narrow && actions && <div className={s.phoneTop}>{actions}</div>}
       {error && <div className={s.line}><Banner tone="danger" title="The brand kit could not be read." action={<Button size="sm" onClick={() => (brand ? void load(brand) : window.location.reload())}>Try again</Button>}>{error}</Banner></div>}
       {brands && !brands.length && <div className={s.line}><Banner tone="info" title="There is no brand yet.">Give a product a brand first. Then its kit starts here.</Banner></div>}

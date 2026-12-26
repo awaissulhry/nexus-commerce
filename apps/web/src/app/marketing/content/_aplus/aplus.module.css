@@ -106,7 +106,7 @@
 .asinWords small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-xs-plus); font-weight: 400; color: var(--nds-text-3); }
 .rightBlock { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-8); justify-items: start; margin-top: var(--nds-space-14); }
 .wide { width: 100%; }
-.rightBlock > :has(> .wide) , .rightBlock > :has(.wide) { width: 100%; }
+.rightBlock > div:has(.wide), .rightBlock > span:has(.wide) { width: 100%; }
 .rightBlock .checkList { margin: 0; }
 
 /* ── the windows ── */
@@ -168,8 +168,8 @@
 .paper { display: none; }
 @media print {
   .paper { display: block; }
-  :global(body:has(> [data-aplus-paper])) > :global(:not([data-aplus-paper])) { display: none !important; }
-  :global(body:has(> [data-aplus-paper])) { overflow: visible !important; height: auto !important; }
+  :global(body[data-aplus-prints]) > :global(:not([data-aplus-paper])) { display: none !important; }
+  :global(body[data-aplus-prints]) { overflow: visible !important; height: auto !important; }
 }
 
 @media (max-width: 760px) {

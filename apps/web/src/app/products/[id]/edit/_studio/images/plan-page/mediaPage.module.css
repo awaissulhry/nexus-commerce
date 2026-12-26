@@ -118,8 +118,6 @@
 .sizeCell[data-current] > span:first-child { outline: 2px solid var(--nds-primary); outline-offset: 1px; }
 .sizesFoot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .news { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-8) var(--nds-space-16); border-top: 1px solid var(--nds-border); background: var(--nds-surface); }
-/* A message ("… is out of the slot. Undo") stands above it, never on its buttons. */
-:global(body):has(.news) :global(.nds-toasts) { bottom: 116px; }
 .carry { display: flex; align-items: center; justify-self: center; gap: var(--nds-space-10); max-width: 100%; box-sizing: border-box; padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-xl); background: var(--nds-surface); font-size: var(--nds-font-size-sm); }
 .carry > span { min-width: 0; overflow-wrap: anywhere; }
 

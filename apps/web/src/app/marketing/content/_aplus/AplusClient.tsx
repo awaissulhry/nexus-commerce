@@ -1,6 +1,7 @@
 'use client'
 
 /** Content › A+ content and Content › Brand Story: one line for a document, one column for a country. "What did Amazon refuse? Repair it." */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Copy, ExternalLink, History, Languages, Pencil, Plus, RefreshCw, Search, Send, Square, Wrench } from 'lucide-react'
@@ -62,7 +63,7 @@ export function AplusClient({ kind }: { kind: AplusKind }) {
   const columns = { '--markets': String(Math.max(1, markets.length)) } as React.CSSProperties
 
   return <AreaPage title={word} kind="sheet" actions={newButton}>
-    <div className={s.list} data-content-fill="">
+    <div className={s.list} data-content-fill=""><PageMark is="blue-states" />
       <div className={s.listTop}>
         {narrow && newButton}
         <Input size="sm" type="search" fieldClassName={s.search} aria-label="Find a document" placeholder="Find by product or name …" leadingIcon={<Search size={14} aria-hidden />} value={text} onChange={event => setText(event.target.value)} />

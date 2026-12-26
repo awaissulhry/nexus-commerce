@@ -12,7 +12,7 @@
 
 @media (min-width: 761px) {
   #main-content:has([data-channels-fill]) { display: flex; flex-direction: column; overflow: hidden; }
-  #main-content > :last-child:has([data-channels-fill]) { flex: 1 1 0; min-height: 0; }
+  #main-content > [data-page-room]:has([data-channels-fill]) { flex: 1 1 0; min-height: 0; }
   .nds-area-frame:has([data-channels-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
   .nds-area-frame:has([data-channels-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
 }
@@ -23,6 +23,3 @@
   .nds-area-frame:has([data-channels-area]) .nds-detailhdr.dense.has-tabs { padding-inline: var(--nds-space-4); }
   .nds-area-frame:has([data-channels-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { padding-block: 0; }
 }
-
-/* "OK" and "Sent" in blue, like everywhere outside the fulfillment pages (the shared frame draws them green for them). */
-:root:has([data-channels-area]) .nds-pill.success { --nds-pill-success-fg: inherit; --nds-pill-success-bg: inherit; }

@@ -13,11 +13,11 @@
 
 @media (min-width: 761px) {
   #main-content:has([data-returns-fill]) { display: flex; flex-direction: column; overflow: hidden; }
-  #main-content > :last-child:has([data-returns-fill]) { flex: 1 1 0; min-height: 0; }
+  #main-content > [data-page-room]:has([data-returns-fill]) { flex: 1 1 0; min-height: 0; }
   .nds-area-frame:has([data-returns-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
   .nds-area-frame:has([data-returns-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
   #main-content:has([data-returns-grow]) { display: flex; flex-direction: column; }
-  #main-content > :last-child:has([data-returns-grow]) { display: flex; flex: 1 0 auto; flex-direction: column; }
+  #main-content > [data-page-room]:has([data-returns-grow]) { display: flex; flex: 1 0 auto; flex-direction: column; }
   .nds-area-frame:has([data-returns-grow]) { flex: 1 0 auto; }
   .nds-area-frame:has([data-returns-grow]) > .nds-area-frame-sheet { display: flex; flex: 1 0 auto; flex-direction: column; }
 }

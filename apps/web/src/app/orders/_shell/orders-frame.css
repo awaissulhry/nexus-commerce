@@ -12,7 +12,7 @@
 
 @media (min-width: 761px) {
   #main-content:has([data-orders-fill]) { display: flex; flex-direction: column; overflow: hidden; }
-  #main-content > :last-child:has([data-orders-fill]) { flex: 1 1 0; min-height: 0; }
+  #main-content > [data-page-room]:has([data-orders-fill]) { flex: 1 1 0; min-height: 0; }
   .nds-area-frame:has([data-orders-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
   .nds-area-frame:has([data-orders-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
 }

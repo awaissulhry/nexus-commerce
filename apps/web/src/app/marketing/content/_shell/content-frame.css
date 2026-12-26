@@ -11,7 +11,7 @@
 
 @media (min-width: 761px) {
   #main-content:has([data-content-fill]) { display: flex; flex-direction: column; overflow: hidden; }
-  #main-content > :last-child:has([data-content-fill]) { flex: 1 1 0; min-height: 0; }
+  #main-content > [data-page-room]:has([data-content-fill]) { flex: 1 1 0; min-height: 0; }
   .nds-area-frame:has([data-content-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
   .nds-area-frame:has([data-content-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0; }
 }
@@ -23,9 +23,3 @@
   .nds-area-frame:has([data-content-fill]) .nds-detailhdr.dense.has-tabs { padding-inline: var(--nds-space-4); }
   .nds-area-frame:has([data-content-fill]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { padding-block: 0; }
 }
-
-/* A message stands above the bar of the ticked files, never on its buttons. */
-body:has([data-content-fill] [data-foot-bar]) .nds-toasts { bottom: 104px; }
-
-/* "Live" in blue, like everywhere outside the fulfillment pages (the shared frame draws it green for them). */
-:root:has([data-content-fill]) .nds-pill.success { --nds-pill-success-fg: inherit; --nds-pill-success-bg: inherit; }

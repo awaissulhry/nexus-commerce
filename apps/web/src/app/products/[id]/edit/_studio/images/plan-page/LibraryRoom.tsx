@@ -1,5 +1,6 @@
 'use client'
 
+import { PageMark } from '@/app/_shared/PageMark'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowLeftRight, Download, Film, Images, MoreHorizontal, Pencil, Search, Sparkles, Trash2, Upload, X } from 'lucide-react'
 
@@ -68,7 +69,7 @@ export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, 
           <span className={page.muted} role="status">{rows.length === (kind === 'videos' ? videos : photos).length ? `${rows.length} ${kind}` : `${rows.length} of ${(kind === 'videos' ? videos : photos).length}`}</span></div>
         {rows.length ? <ul className={r.grid} aria-label="Library photos">{rows.map(a => <LibraryTile key={a.id} photo={a} on={picked.includes(a.id)} current={side === a.id} use={useWords(facts, a.id)} colour={null} badge={(a.lookalikes?.length ? 'Has a double' : undefined)} onOpen={() => { if (narrow) onOpen(a.id); else setSide(side === a.id ? null : a.id) }} onTick={range => tick(a.id, range)} />)}</ul>
           : <p className={r.none}>{read.library.length ? 'No photo fits.' : 'This product has no photos yet.'} {read.library.length > 0 && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => setQuery(EVERYTHING)}>Show all</Button>}</p>}
-        {(picked.length > 0 || news) && <div className={r.foot}>{picked.length > 0 && <div className={r.bar} role="region" aria-label="Chosen photos"><b>{picked.length} chosen</b>
+        {(picked.length > 0 || news) && <div className={r.foot}><PageMark is="foot-bar" />{picked.length > 0 && <div className={r.bar} role="region" aria-label="Chosen photos"><b>{picked.length} chosen</b>
           <Button className={touch.finger} size="sm" variant="secondary" onClick={() => onBack(picked)}>Put them in slots</Button>
           <Button className={touch.finger} size="sm" variant="secondary" onClick={() => setTicked(rows.map(a => a.id))}>All {rows.length}</Button>
           {picked.length === 2 && <Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => onPair(picked[0], picked[1])}><ArrowLeftRight size={14} aria-hidden />Same photo?</Button>}

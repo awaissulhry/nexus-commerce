@@ -1,6 +1,7 @@
 'use client'
 
 /** Channels: at the left every account with its state in words, at the right the open one (Problems · Connection · Log). It opens on the worst account. */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useMemo, useState } from 'react'
 import { CircleAlert, CircleCheck, CircleMinus, LogIn, Plus, RefreshCw, Search, TriangleAlert, Zap } from 'lucide-react'
 import { Banner, EmptyState, Listbox, MetricStrip, Tabs, useNarrow } from '@/design-system/components'
@@ -107,7 +108,7 @@ export function ChannelsClient() {
       {connect}
     </>}>
       <GridDensityProvider value="compact">
-        <div className={s.split} data-channels-area="" data-channels-fill="">
+        <div className={s.split} data-channels-area="" data-channels-fill=""><PageMark is="blue-states" />
           {narrow ? <>
             <div className={s.phoneConnect}>{connect}</div>
             <div className={s.phonePick}>

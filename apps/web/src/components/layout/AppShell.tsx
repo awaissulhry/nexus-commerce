@@ -42,6 +42,7 @@ import type { ReactNode } from 'react'
 import '@/app/_shared/shared-shell.css'
 import '@/app/_shared/app-topbar.css'
 import '@/app/_shared/phone-touch.css'
+import '@/app/_shared/page-marks.css'
 import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@/design-system/lib/phoneTouch'
 import { AppTopBar } from '@/app/_shared/AppTopBar'
 import { SignInBar } from '@/components/sign-in/SignInBar'
@@ -200,7 +201,7 @@ export default function AppShell({
             <main id="main-content" className={`flex-1 overflow-auto${sizes}`} tabIndex={-1}>
               <div data-print-hide>{banners}</div>
               {/* Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding. */}
-              <div className={subheaderShell ? (isrArea ? `min-h-full flex flex-col ${isrShell.area}` : 'min-h-full flex flex-col') : 'p-3 md:p-6'}><PhoneTouchProvider value={phone}>{children}</PhoneTouchProvider></div>
+              <div data-page-room="" className={subheaderShell ? (isrArea ? `min-h-full flex flex-col ${isrShell.area}` : 'min-h-full flex flex-col') : 'p-3 md:p-6'}><PhoneTouchProvider value={phone}>{children}</PhoneTouchProvider></div>
             </main>
           </div>
         </div>

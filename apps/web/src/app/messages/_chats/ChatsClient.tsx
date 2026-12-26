@@ -5,6 +5,7 @@
  * opens on the most urgent chat. What a person picked stands in the address (view, search, channel, chat), so Back, a new
  * tab and a copied address work. Everything is live: a hint from the server reads the list and the open chat again.
  */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { ChevronLeft } from 'lucide-react'
@@ -293,7 +294,7 @@ export function ChatsClient() {
 
   return (
     <MessagesPage kind="sheet">
-      <div ref={page} className={s.page} data-messages-area="" data-messages-fill="" data-messages-bare={narrow && step !== 'start' ? '' : undefined}>
+      <div ref={page} className={s.page} data-messages-area="" data-messages-fill="" data-messages-bare={narrow && step !== 'start' ? '' : undefined}><PageMark is="messages" />
         {narrow && step === 'start' && worst && <HealthLine items={[worst]} href={messagesHref('settings')} single />}
         <ColumnsFrame
           step={step} endOpen={orderOpen} labels={{ start: 'Chats', main: known ? `Chat with ${known.buyer}` : 'Chat', end: 'The order' }}

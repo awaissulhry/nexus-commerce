@@ -2668,7 +2668,7 @@
           "relationFromFields": [
             "orderId"
           ],
-          "relationOnDelete": "Cascade"
+          "relationOnDelete": "Restrict"
         },
         {
           "name": "creditNotes",
@@ -2692,7 +2692,7 @@
           "relationFromFields": [
             "refundId"
           ],
-          "relationOnDelete": "Cascade"
+          "relationOnDelete": "Restrict"
         },
         {
           "name": "originalInvoice",

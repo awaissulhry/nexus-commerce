@@ -15,6 +15,3 @@
   .nds-area-frame:has([data-pricing-area]) .nds-detailhdr-right { flex: none; width: auto; }
   .nds-area-frame:has([data-pricing-area]) .nds-detailhdr-tabs { flex: 1 0 100%; max-width: 100%; }
 }
-
-/* "Live" in blue, like everywhere outside the fulfillment pages (the shared frame draws it green for them). */
-:root:has([data-pricing-area]) .nds-pill.success { --nds-pill-success-fg: inherit; --nds-pill-success-bg: inherit; }

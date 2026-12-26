@@ -3,7 +3,7 @@
 /* The shell's scroll area gives up its page room: a sheet page runs edge to edge (Owner 2026-12-08). Both halves of the
    shell's rule are named, the second is the room it keeps for the Ask AI button (the sheet's footer keeps that room). */
 :global(.h10-main).main,
-:global(:root:has([data-nds-fab])) :global(.h10-main).main {
+:global(:root[data-nds-fab-on-page]) :global(.h10-main).main {
   display: flex;
   flex-direction: column;
   padding: 0;

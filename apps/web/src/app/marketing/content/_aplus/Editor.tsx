@@ -67,8 +67,8 @@ export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onCh
   useEffect(() => { if (!doc || !foreign || !english || ai.translate || open.state !== 'saved' || asked.current === `${doc.id}:${doc.revision}`) return; asked.current = `${doc.id}:${doc.revision}`; void send<{ english: Record<string, string> }>('POST', `${open.path}/english`).then(a => { if (a.data) setLines(a.data.english) }) }, [doc, foreign, english, ai.translate, open.state, open.path])
   const print = () => {
     const from = page.current; if (!from) return
-    const sheet = document.createElement('div'); sheet.setAttribute('data-aplus-paper', ''); sheet.className = s.paper; sheet.append(from.cloneNode(true)); document.body.append(sheet)
-    const after = () => { sheet.remove(); window.removeEventListener('afterprint', after) }; window.addEventListener('afterprint', after); window.print()
+    const sheet = document.createElement('div'); sheet.setAttribute('data-aplus-paper', ''); sheet.className = s.paper; sheet.append(from.cloneNode(true)); document.body.append(sheet); document.body.toggleAttribute('data-aplus-prints', true)
+    const after = () => { sheet.remove(); document.body.removeAttribute('data-aplus-prints'); window.removeEventListener('afterprint', after) }; window.addEventListener('afterprint', after); window.print()
   }
   const removeDoc = async () => { await open.flush(); const a = await send('DELETE', open.path); if (a.error !== null) { failed(a.error); return } onChanged(); onClose(); done(`The draft for ${doc!.marketName} is gone.`, async () => { const back = await send('POST', `${open.path}/undo-delete`); onChanged(); return back.error }) }
   const dropDraft = async () => { await open.flush(); const a = await send<DocView>('POST', `${open.path}/drop-draft`); if (a.error !== null) { failed(a.error); return } open.take(a.data); touched.current = true; setOn(null); done('The draft is gone. Here is the one Amazon has. The draft stays in “Versions”.') }

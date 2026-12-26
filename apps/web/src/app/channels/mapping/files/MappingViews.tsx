@@ -10,6 +10,7 @@
  *
  * `?feed=1` opens the rules of the product file for Google and Meta over any part (before: a page of Marketing).
  */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { History as HistoryIcon } from 'lucide-react'
@@ -37,7 +38,7 @@ export function MappingFrame({ actions, children }: { actions?: ReactNode; child
   const own = actions ?? <Button asChild size="sm"><Link href={query(historyHref, { kind: 'channels' })}><HistoryIcon size={13} aria-hidden /> History</Link></Button>
   return (
     <AreaPage title="Field mapping" kind="sheet" actions={own}>
-      <div className={styles.frame} data-channels-area="">
+      <div className={styles.frame} data-channels-area=""><PageMark is="blue-states" />
         <div className={styles.viewTabs}>
           <Tabs ariaLabel="Parts of field mapping" size="sm" overflow="scroll" active={active}
             tabs={[{ id: 'rules', label: 'Push rules' }, { id: 'values', label: 'Values and sizes', count: values.data?.missing || undefined }, { id: 'files', label: 'File mappings' }, { id: 'look', label: 'eBay look' }]}

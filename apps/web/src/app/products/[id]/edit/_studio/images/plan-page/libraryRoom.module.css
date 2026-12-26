@@ -14,8 +14,6 @@
 /* Under the photos and always in sight: a tick must not push the photos away from under the pointer. */
 .middle:has(> .foot) { scroll-padding-bottom: 64px; }
 .foot { position: sticky; bottom: calc(var(--nds-space-16) * -1); z-index: 2; margin-top: var(--nds-space-10); }
-/* A message stands above it, never on its buttons. */
-:global(body):has(.foot) :global(.nds-toasts) { bottom: 116px; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); font-size: var(--nds-font-size-base); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--nds-space-14) var(--nds-space-10); margin: 0; padding: 0; list-style: none; }
 /* A small desktop: the words of the bar in one line, without their icons (as in Content › Library). */

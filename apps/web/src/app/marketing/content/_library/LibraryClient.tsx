@@ -1,6 +1,7 @@
 'use client'
 
 /** Content › Library: every photo, video and file of the business. Folders left, files in the middle, one file at the right. */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Bookmark, Copy, Download, Folder as FolderIcon, FolderInput, FolderPlus, HardDrive, Images, Inbox, LayoutGrid, List, Pencil, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
@@ -115,7 +116,7 @@ export function LibraryClient() {
 
   return (
     <AreaPage title="Library" kind="sheet" actions={buttons}>
-      <div className={s.lib} data-content-fill="" data-panel={!!panel && !narrow || undefined}>
+      <div className={s.lib} data-content-fill="" data-panel={!!panel && !narrow || undefined}><PageMark is="blue-states" />
         {narrow ? <div className={s.phoneTop}>
           <div className={s.phoneButtons}>{buttons}</div>
           <Listbox width="100%" ariaLabel="Folder" value={filters.folder} onChange={go} options={[{ value: '', label: `All ${noun} · ${read?.all ?? '…'}` }, ...tree.map(f => ({ value: f.id, label: `${'   '.repeat(f.depth)}${f.name} · ${f.count}` })), { value: 'none', label: `In no folder · ${read?.noFolder ?? '…'}` }, ...stores.map(x => ({ value: `shop:${x.accountId}`, label: `Shopify · ${x.label}` })), { value: 'bin', label: `Bin · ${read?.bin ?? '…'}` }]} />
@@ -168,7 +169,7 @@ export function LibraryClient() {
                     empty={read.all === 0 && !isFiltered(filters) ? <><b>There are no {noun} yet.</b><Button size="sm" variant="primary" onClick={() => setOpen({ what: 'upload' })}><Upload size={14} aria-hidden />Upload</Button></>
                       : <><b>No {nounOf(filters.kind, 1)} fits.</b><Button size="sm" variant="secondary" onClick={() => { setFilters({ ...EVERYTHING, kind: filters.kind }); setText('') }}>Show all</Button></>} />}
                 {/* Under the files and always in sight: a tick must not push the files away from under the pointer. */}
-                {picked.length > 0 && <div className={s.bulk} data-foot-bar="" role="region" aria-label="Chosen files">
+                {picked.length > 0 && <div className={s.bulk} data-foot-bar="" role="region" aria-label="Chosen files"><PageMark is="foot-bar" />
                   <b>{picked.length} chosen</b>
                   <Button size="sm" touch={narrow} variant="secondary" onClick={() => setOpen({ what: 'tag', ids: picked })}><TagIcon size={14} aria-hidden />Tag</Button>
                   <Button size="sm" touch={narrow} variant="secondary" onClick={() => setOpen({ what: 'move', ids: picked })}><FolderInput size={14} aria-hidden />Move</Button>

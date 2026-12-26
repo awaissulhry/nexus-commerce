@@ -5,7 +5,7 @@
  * you are. `--messages-keyboard` = the height of a phone's keyboard, so the write box stays above it.
  */
 #main-content:has([data-messages-fill]) { display: flex; flex-direction: column; overflow: hidden; }
-#main-content > :last-child:has([data-messages-fill]) { flex: 1 1 0; min-height: 0; }
+#main-content > [data-page-room]:has([data-messages-fill]) { flex: 1 1 0; min-height: 0; }
 .nds-area-frame:has([data-messages-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; margin-bottom: var(--messages-keyboard, 0px); }
 .nds-area-frame:has([data-messages-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0; }
 /* The strip keeps 4 px round its tabs for the focus ring; in the 48 px band that lifts the words off the title's line. */
@@ -16,11 +16,6 @@
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-title { flex: none; }
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-status { flex: 1 1 0; min-width: 0; }
-
-/* "Done. Undo" stands for ten seconds: over the end of the list, never over the write box and its buttons. */
-@media (min-width: 761px) {
-  body:has([data-messages-fill]) .nds-toasts { bottom: calc(36px + var(--nds-space-10)); left: calc(var(--rail-reserve, var(--nds-rail-collapsed)) + var(--nds-space-12)); width: 320px; margin-inline: 0; align-items: flex-start; transform: none; }
-}
 
 @media (max-width: 760px) {
   .nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs { flex: 1 1 auto; }

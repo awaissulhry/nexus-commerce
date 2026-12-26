@@ -24,7 +24,7 @@
 .price { font-variant-numeric: tabular-nums; }
 /* No price and no state: the reason takes their place, it stood in a third of the window. */
 @media (min-width: 720px) {
-  .labels li > :nth-child(2):has(+ .state:empty + .price:empty) { grid-column: 2 / -1; }
+  .labels li > .note:has(+ .state:empty + .price:empty) { grid-column: 2 / -1; }
   .labels li > .state:empty:has(+ .price:empty), .labels li > .state:empty + .price:empty { display: none; }
 }
 @media (max-width: 719px) {

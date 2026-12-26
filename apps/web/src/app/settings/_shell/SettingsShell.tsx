@@ -4,6 +4,7 @@
  * Settings: the band "Settings › Company", the list with its four groups at the left, "Find a setting", the page at the right and
  * one save bar. The search finds single settings and jumps to the field (`?find=<id>` marks it for a moment).
  */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowUpRight, ChevronRight, Lock, Plug, Search, Store } from 'lucide-react'
 import { Listbox, Tabs, ToastProvider, useNarrow, type TabLinkComponent } from '@/design-system/components'
@@ -90,7 +91,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
     <ToastProvider duration={8000}>
       <SettingsSaveBarProvider>
         <AreaShell area={SETTINGS_AREA}>
-          <div className={s.split} data-settings-area="">
+          <div className={s.split} data-settings-area=""><PageMark is="blue-states" />
             <SideList page={page} />
             <main className={s.main}>
               {tabs.length > 1 && (

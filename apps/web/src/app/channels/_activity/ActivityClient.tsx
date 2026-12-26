@@ -1,6 +1,7 @@
 'use client'
 
 /** Activity: every push, call, incoming message and job of every channel in one list. A row opens at the side, with what it means and what helps. */
+import { PageMark } from '@/app/_shared/PageMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Download, ListChecks, Pause, Play, Save, Search, Send, Timer, Trash2, X } from 'lucide-react'
 import { DayBars } from '@/design-system/charts/day-bars'
@@ -193,7 +194,7 @@ export function ActivityClient() {
       <Button size="sm" heldReason={groups ? 'The file has single rows: choose “One by one”' : total === 0 ? 'No rows to export' : null} onClick={() => void exportFile()}><Download size={13} aria-hidden /> Export</Button>
     </>}>
       <GridDensityProvider value="compact">
-        <div className={s.page} data-channels-area="" data-channels-fill="">
+        <div className={s.page} data-channels-area="" data-channels-fill=""><PageMark is="blue-states" />
           {!narrow && (
             <div className={s.top}>
               <div className={s.chart}>

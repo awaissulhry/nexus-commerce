@@ -4,6 +4,7 @@
  * The frame of the three Pricing pages: the shared area frame with the low band. It holds what they share: the numbers on the
  * tabs, "read again" (`tick`), the live stream of listings, and the small messages at the bottom ("Leaves in 30 seconds. Undo").
  */
+import { PageMark } from '@/app/_shared/PageMark'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import { ToastProvider, useNarrow } from '@/design-system/components'
@@ -77,7 +78,7 @@ function Frame({ children }: { children?: ReactNode }) {
     narrow, ready: authed, tick, refresh, live: connected, setCounts,
     heldEdit: held('pricing.edit', 'change prices'), heldRules: held('pricing.rules.manage', 'change price rules'), heldCosts: held('pricing.costs.edit', 'change costs'),
   }), [narrow, authed, tick, refresh, connected, setCounts, held])
-  return <Context.Provider value={value}><AreaShell area={PRICING_AREA} counts={counts}><div ref={box} data-pricing-area="" style={{ display: 'contents' }}>{children}</div></AreaShell></Context.Provider>
+  return <Context.Provider value={value}><AreaShell area={PRICING_AREA} counts={counts}><div ref={box} data-pricing-area="" style={{ display: 'contents' }}><PageMark is="blue-states" />{children}</div></AreaShell></Context.Provider>
 }
 
 export function PricingShell({ children }: { children?: ReactNode }) {
