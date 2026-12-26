@@ -188,6 +188,8 @@ export async function followPlan(planId: string): Promise<void> {
   if (!plan || (on && plan.autonomy === 'AUTO')) return
   const links = await syncLinkedRules({ ...plan, autonomy: on ? plan.autonomy : 'OFF' })
   await prisma.autopilotPlan.update({ where: { id: planId }, data: { linkedRuleIds: links as object } })
+  // The dial of a rule stands above its dry run (ads-autonomy.ts): a person's Auto on it would outlive the off. So it goes back to Ask me with the off.
+  if (!on && links.length) await prisma.automationRule.updateMany({ where: { id: { in: links.map((l) => l.ruleId) }, autonomyLevel: 'AUTO' }, data: { autonomyLevel: 'PROPOSE', dryRun: true } })
   if (!on) await dropQuestions(planId, links.map((l) => l.ruleId), 'system:goal-off')
 }
 /** The open questions of a plan and of its rules go away; what was answered stays. */

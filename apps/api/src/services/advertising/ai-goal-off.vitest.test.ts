@@ -8,14 +8,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 type Row = Record<string, any>
 const db = vi.hoisted(() => {
   const state = { goal: {} as Row, plan: {} as Row, rules: new Map<string, Row>(), asks: [] as Row[], decisions: [] as Row[] }
+  /** The dial is NOT NULL in the database: an empty one is refused there, so also here. */
+  const put = (r: Row, data: Row) => { if ('autonomyLevel' in data && typeof data.autonomyLevel !== 'string') throw new Error('autonomyLevel is NOT NULL'); return Object.assign(r, data) }
   const fits = (r: Row, where: Row) => Object.entries(where).every(([k, v]) => (v && typeof v === 'object' && 'in' in v ? v.in.includes(r[k]) : r[k] === v))
   return {
     state,
     adProductGoal: { findFirst: async () => state.goal, update: async ({ data }: Row) => Object.assign(state.goal, data) },
     autopilotPlan: { findUnique: async () => state.plan, update: async ({ data }: Row) => Object.assign(state.plan, data) },
     automationRule: {
-      findUnique: async ({ where }: Row) => state.rules.get(where.id) ?? null, update: async ({ where, data }: Row) => Object.assign(state.rules.get(where.id)!, data), create: async () => { throw new Error('Off makes no rule') },
-      updateMany: async ({ where, data }: Row) => { const hit = [...state.rules.values()].filter((r) => fits(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length } },
+      findUnique: async ({ where }: Row) => state.rules.get(where.id) ?? null, update: async ({ where, data }: Row) => put(state.rules.get(where.id)!, data), create: async () => { throw new Error('Off makes no rule') },
+      updateMany: async ({ where, data }: Row) => { const hit = [...state.rules.values()].filter((r) => fits(r, where)); hit.forEach((r) => put(r, data)); return { count: hit.length } },
     },
     adsRuleSuggestion: { updateMany: async ({ where, data }: Row) => { const hit = state.asks.filter((r) => fits(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length } }, findMany: async () => [] },
     autopilotDecision: { findFirst: async () => null, create: async () => ({}), createMany: async () => ({ count: 0 }), deleteMany: async ({ where }: Row) => { const n = state.decisions.length; state.decisions = state.decisions.filter((d) => !fits(d, where)); return { count: n - state.decisions.length } } },
@@ -23,8 +25,9 @@ const db = vi.hoisted(() => {
 })
 vi.mock('../../db.js', () => ({ default: db }))
 import { archiveProductGoal, changeProductGoal } from './ai-product-goal.service.js'
+import { resolveAutonomy } from './ads-autonomy.js'
 
-const rule = (id: string, over: Row = {}): Row => ({ id, name: `Goal ${id}`, enabled: true, dryRun: true, actions: [{ type: 'harvest_and_negate', control: 'manual', sources: ['g1'], destinations: ['g2'] }], ...over })
+const rule = (id: string, over: Row = {}): Row => ({ id, name: `Goal ${id}`, enabled: true, dryRun: true, autonomyLevel: 'PROPOSE', actions: [{ type: 'harvest_and_negate', control: 'manual', sources: ['g1'], destinations: ['g2'] }], ...over })
 beforeEach(() => {
   db.state.goal = { id: 'goal', name: 'Lamp Italy', status: 'ACTIVE', aiTarget: 'SALES', budgetMode: 'STRICT', totalBudgetCents: null, targetAcosPct: 28, bidMinCents: 5, bidMaxCents: 90, products: [{ productId: 'lamp', budgetCents: 1000 }], seedKeywords: [], excludeKeywords: [], productTargets: [], excludeAsins: [], marketplace: 'IT', portfolioId: null, planId: 'plan' }
   db.state.plan = { id: 'plan', name: 'Lamp Italy', marketplace: 'IT', goal: 'BALANCED', autonomy: 'SUGGEST', enabled: true, campaignIds: ['c1'], modules: {}, guardrails: {}, linkedRuleIds: [{ module: 'harvest', ruleId: 'find', syncedEnabled: true }, { module: 'negate', ruleId: 'block', syncedEnabled: true }] }
@@ -50,6 +53,12 @@ describe('Off of a goal', () => {
     await changeProductGoal('goal', { mode: 'OFF' })
     await changeProductGoal('goal', { mode: 'SUGGEST' })
     expect([now('find'), now('block')]).toEqual([[true, true, 'manual'], [true, true, 'manual']])
+  })
+  it('🔴 also when a person had set Auto on the dial of the rule, which stands above its dry run', async () => {
+    Object.assign(db.state.rules.get('block')!, { autonomyLevel: 'AUTO' })
+    await changeProductGoal('goal', { mode: 'OFF' })
+    await changeProductGoal('goal', { mode: 'SUGGEST' })
+    expect(resolveAutonomy(db.state.rules.get('block') as never)).toBe('PROPOSE')
   })
   it('a rule that a person had switched off stays off', async () => {
     db.state.rules.get('find')!.enabled = false
