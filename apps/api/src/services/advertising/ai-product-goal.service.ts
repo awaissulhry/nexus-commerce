@@ -4,6 +4,7 @@
  * DB-only / sandbox: creating a goal does NOT push to Amazon (P8 write gate). The
  * goal config is the source of truth; campaign materialization is a later phase.
  */
+import { limitsInForce } from './autopilot/presets.js'
 import prisma from '../../db.js'
 
 // AIAD.4 — the five-strategy superset (Perpetua has 4, H10 has 3): each maps to a
@@ -116,6 +117,9 @@ export async function changeProductGoal(id: string, b: GoalChange) {
   const g = await prisma.adProductGoal.findFirst({ where: { id, status: { not: 'ARCHIVED' } } })
   if (!g) return null
   const { planGoalScaffold } = await import('./ai-goal-materialize.service.js')
+  const plan = g.planId ? await prisma.autopilotPlan.findUnique({ where: { id: g.planId } }) : null
+  // What was not sent stays as it works now, at the plan; the goal takes that over, so both say the same after it.
+  const at = limitsInForce(g, plan?.guardrails)
   const has = (k: keyof GoalChange) => b[k] !== undefined, int = (k: 'targetAcosPct' | 'bidMinCents' | 'bidMaxCents', lo: number, hi: number, was: number | null): number | null => {
     if (!has(k)) return was
     if (b[k] === null) return null
@@ -127,15 +131,13 @@ export async function changeProductGoal(id: string, b: GoalChange) {
   if (!name) throw new ValidationError('Goal name is required')
   if (has('aiTarget') && !(['IMPRESSION', 'SALES', 'ROAS', 'LIQUIDATE', 'RANK'] as unknown[]).includes(b.aiTarget)) throw new ValidationError('aiTarget is not one of the five')
   if (has('mode') && b.mode !== 'OFF' && b.mode !== 'SUGGEST') throw new ValidationError('mode is OFF or SUGGEST')
-  const next = { name, aiTarget: has('aiTarget') ? String(b.aiTarget) : g.aiTarget, targetAcosPct: int('targetAcosPct', 5, 300, g.targetAcosPct), bidMinCents: int('bidMinCents', 5, 10_000, g.bidMinCents), bidMaxCents: int('bidMaxCents', 10, 20_000, g.bidMaxCents) }
+  const next = { name, aiTarget: has('aiTarget') ? String(b.aiTarget) : g.aiTarget, targetAcosPct: int('targetAcosPct', 5, 300, at.targetAcosPct), bidMinCents: int('bidMinCents', 5, 10_000, at.bidMinCents), bidMaxCents: int('bidMaxCents', 10, 20_000, at.bidMaxCents) }
   if (next.bidMinCents != null && next.bidMaxCents != null && next.bidMaxCents <= next.bidMinCents) throw new ValidationError('The highest bid has to be over the lowest one')
-  const plan = g.planId ? await prisma.autopilotPlan.findUnique({ where: { id: g.planId } }) : null
-  // What the person changed, and nothing else of the plan.
-  const moved = (k: 'name' | 'aiTarget' | 'targetAcosPct' | 'bidMinCents' | 'bidMaxCents') => has(k) && next[k] !== g[k]
+  // What the person sent, and nothing else of the plan.
   const s = plan ? planGoalScaffold({ ...g, ...next, products: (Array.isArray(g.products) ? g.products : []) as unknown as GoalProduct[] }) : null, to = s?.guardrails
-  const limits = { ...((plan?.guardrails ?? {}) as Record<string, unknown>), ...(to ? { ...(moved('targetAcosPct') ? { targetAcosPct: to.targetAcosPct } : {}), ...(moved('bidMinCents') ? { bidMinCents: to.bidMinCents } : {}), ...(moved('bidMaxCents') ? { bidMaxCents: to.bidMaxCents } : {}), ...(moved('aiTarget') ? { rampPct: to.rampPct } : {}) } : {}) }
-  const own = { ...(moved('name') ? { name } : {}), ...(s && moved('aiTarget') ? { goal: s.planGoal } : {}) }
-  if ((moved('bidMinCents') || moved('bidMaxCents')) && Number(limits.bidMaxCents) <= Number(limits.bidMinCents)) throw new ValidationError('The plan of this goal has another limit now, and the highest bid has to be over the lowest one. Set both')
+  const limits = { ...((plan?.guardrails ?? {}) as Record<string, unknown>), ...(to ? { ...(has('targetAcosPct') ? { targetAcosPct: to.targetAcosPct } : {}), ...(has('bidMinCents') ? { bidMinCents: to.bidMinCents } : {}), ...(has('bidMaxCents') ? { bidMaxCents: to.bidMaxCents } : {}), ...(has('aiTarget') ? { rampPct: to.rampPct } : {}) } : {}) }
+  const own = { ...(has('name') ? { name } : {}), ...(s && has('aiTarget') ? { goal: s.planGoal } : {}) }
+  if ((has('bidMinCents') || has('bidMaxCents')) && Number(limits.bidMaxCents) <= Number(limits.bidMinCents)) throw new ValidationError(`The highest bid has to be over the lowest one: this goal works with ${(Number(limits.bidMinCents) / 100).toFixed(2)} and ${(Number(limits.bidMaxCents) / 100).toFixed(2)} then`)
   const goal = await prisma.adProductGoal.update({ where: { id }, data: next })
   if (!plan || !s) return { goal, plan: null }
   // "Ask me" also ends an off that was set at the plan itself (`enabled`), or the goal would stay off and say it asks.
@@ -339,7 +341,8 @@ export async function getProductGoalDetail(id: string) {
     const p = byCampaign.get(c.id)
     return { ...c, perf: p ? { ...p, acosPct: acos(p.spendCents, p.salesCents) } : null }
   })
-  return { goal: g, campaigns: campaignsWithPerf, plan, pendingProposals, series }
+  // The limits it works with, as the page of goals says them (goals/page.ts).
+  return { goal: { ...g, ...limitsInForce(g, plan?.guardrails) }, campaigns: campaignsWithPerf, plan, pendingProposals, series }
 }
 
 /** B-2 — the campaigns a goal names (its launched scaffold, in order) and its plan: create-ai-goal-campaigns reads its goal back. */

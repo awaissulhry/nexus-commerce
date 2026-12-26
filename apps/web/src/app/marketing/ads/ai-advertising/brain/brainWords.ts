@@ -57,6 +57,8 @@ export const startBody = (r: Pick<PartRow, 'product' | 'part'>) => ({ ...AGAIN, 
 export interface EveryStop extends Doing { part: Part; market: string | null; by: string; at: string }
 export const everyStops = (stops: AdsBrainPageAnswer['stops']): EveryStop[] => stops.map((s) => ({ id: `every:${s.part}:${s.market ?? ''}`, name: `${PART[s.part].name}, ${s.market ? `every product in ${adsMarketName(s.market)}` : 'every product'}`, part: s.part, market: s.market, by: s.by, at: s.at }))
 export const startEveryBody = (s: Pick<EveryStop, 'part' | 'market'>) => ({ ...AGAIN, lever: s.part, ...(s.market ? { market: s.market } : {}) })
+/** After a start of what is ticked (`on`): another stop for every product may hold this one still. Null: nothing does. */
+export const otherStop = (r: PartRow, s: EveryStop, stops: readonly EveryStop[], on: ReadonlySet<string>): EveryStop | null => stops.find((x) => x.id !== s.id && x.part === s.part && !on.has(x.id) && (!x.market || x.market === r.product.market)) ?? null
 /** Every product that starts again with it, and the step each one goes on at: who works alone first. One that has a stop of its own too stays stopped. */
 export const reachedBy = (products: readonly AdsBrainProduct[], s: Pick<EveryStop, 'part' | 'market'>): PartRow[] => {
   const order: readonly AdsBrainStep[] = ['AUTO', 'ASK', 'WATCH', 'OFF']

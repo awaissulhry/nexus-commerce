@@ -12,7 +12,7 @@ import { inPersonsWindow, stopFields, type QueuedWrite } from '../person-window.
 import type { StopWindow } from '../stop-window.js'
 
 export const IDEAS_BODY = z.object({
-  ideas: z.array(z.object({ id: z.string().min(3).max(300), label: z.string().max(300).optional(), kind: z.enum(['bid', 'budget', 'harvest-negative', 'harvest-graduate', 'retail-pause']), payload: z.record(z.string(), z.unknown()), /** The bid or the budget that stood on the page, in cents. */ shown: z.object({ now: z.number() }).optional() })).min(1).max(200),
+  ideas: z.array(z.object({ id: z.string().min(3).max(300), label: z.string().max(300).optional(), kind: z.enum(['bid', 'budget', 'harvest-negative', 'harvest-graduate', 'retail-pause']), payload: z.record(z.string(), z.unknown()), /** The bid or the budget that stood on the page, and the new one, in cents. */ shown: z.object({ now: z.number(), next: z.number().nullish() }).optional() })).min(1).max(200),
 })
 export type IdeaYes = z.infer<typeof IDEAS_BODY>['ideas'][number]
 export interface IdeaAnswer { id: string; ok: boolean; error?: string; /** It is another value now than the page showed: nothing was sent. */ changed?: Changed; queued?: QueuedWrite[]; stopUntil?: string | null }
@@ -33,13 +33,17 @@ export function wentAny(result: unknown): boolean {
   return wrote.some((n) => n > 0)
 }
 
-/** An idea sets a fixed value: "0.35 → 0.42" said yes to while it stands at 1.50 would be a cut nobody asked for. Null: it is as the page showed. */
+/**
+ * An idea sets a fixed value: "0.35 → 0.42" said yes to while it stands at 1.50 would be a cut nobody asked for. And it is counted anew at
+ * each read under the same id, so the new value it carries has to be the one that stood on the page. Null: it is as the page showed.
+ */
 async function movedSince(idea: IdeaYes): Promise<Changed | null> {
   const first = (Array.isArray(idea.payload.changes) ? idea.payload.changes[0] : null) as { targetId?: string; campaignId?: string; proposedBidCents?: number; proposedBudgetCents?: number } | null, saw = idea.shown?.now
   if (saw == null || !first) return null
   const bid = idea.kind === 'bid' && first.targetId ? await prisma.adTarget.findUnique({ where: { id: first.targetId }, select: { bidCents: true } }) : null, budget = idea.kind === 'budget' && first.campaignId ? await prisma.campaign.findUnique({ where: { id: first.campaignId }, select: { dailyBudget: true } }) : null
   const now = bid ? bid.bidCents : budget?.dailyBudget != null ? Math.round(Number(budget.dailyBudget) * 100) : null, next = Math.round(Number(first.proposedBidCents ?? first.proposedBudgetCents))
-  return now == null || now === Math.round(saw) || now === next || !Number.isFinite(next) ? null : { unit: bid ? 'bid' : 'budget', now, next, stamp: '' }
+  const same = now === Math.round(saw) && (idea.shown?.next == null || Math.round(idea.shown.next) === next)
+  return now == null || same || now === next || !Number.isFinite(next) ? null : { unit: bid ? 'bid' : 'budget', now, next, stamp: '' }
 }
 
 export async function yesToIdeas(ideas: readonly IdeaYes[], asked: { stopWindow?: StopWindow }, userId: string | undefined): Promise<IdeaAnswer[]> {

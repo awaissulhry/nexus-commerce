@@ -29,11 +29,19 @@ const parts = <T,>(all: readonly T[]): T[][] => Array.from({ length: Math.ceil(a
 
 // ── what stood on the page goes with the yes (yes-shown.ts on the server) ──
 const cents = (v: AdsTodayAsk['now']): number | null => (v && v.unit !== 'word' && typeof v.v === 'number' ? v.v : null)
-/** A question of a rule: its numbers and its content. The budget of a goal, the bid or the budget of an idea: the value of now, because the new one is fixed. Pure. */
+/** A question of a rule: its numbers and its content. The budget of a goal, the bid or the budget of an idea: the value of now and the new one, which is fixed. Pure. */
 export function shownWith(a: AdsTodayAsk): { shown?: Shown } {
   const one = a.does === 'bid' || a.does === 'budget' || a.does === 'place', now = one ? cents(a.now) : null
   if (a.from === 'rule') return { shown: { ...(one ? { now, next: cents(a.next) } : {}), stamp: a.stampMoney ?? a.stamp ?? null } }
-  return (a.from === 'goal' || a.from === 'idea') && now !== null ? { shown: { now } } : {}
+  return (a.from === 'goal' || a.from === 'idea') && now !== null ? { shown: { now, next: cents(a.next) } } : {}
+}
+/**
+ * The list was read again after an answer with new numbers. Those are newer than what a rule wrote down, but only for the same question:
+ * an idea is counted anew at each read under the same id, and what it sends comes with it, so then the new reading is right. Pure.
+ */
+export function stillFresh(read: AdsTodayAsk, n: AdsTodayAsk): boolean {
+  if (read.from === 'ebay') return read.stamp === n.stamp && read.says?.next === n.says?.next
+  return read.from === 'rule' ? read.now?.v === n.now?.v && (read.stampMoney ?? read.stamp) === (n.stampMoney ?? n.stamp) : read.next?.v === n.next?.v
 }
 export const ebayWith = (a: AdsTodayAsk): EbayShown => ({ ...a.says, stamp: a.stamp ?? null })
 /** The same question with the numbers of the answer; null: another one stands there now. Pure. */

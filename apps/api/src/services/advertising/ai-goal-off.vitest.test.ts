@@ -94,7 +94,9 @@ describe('Off of a goal', () => {
   })
   it('a lowest bid over the highest one of the plan is refused, and nothing is saved', async () => {
     db.state.plan.guardrails = { targetAcosPct: 30, bidMinCents: 5, bidMaxCents: 40, rampPct: 25 }
-    await expect(changeProductGoal('goal', { bidMinCents: 50 })).rejects.toThrow(/another limit now/); expect([db.state.goal.bidMinCents, db.state.plan.guardrails.bidMinCents]).toEqual([5, 5])
+    await expect(changeProductGoal('goal', { bidMinCents: 50 })).rejects.toThrow(/highest bid has to be over the lowest one/); expect([db.state.goal.bidMinCents, db.state.plan.guardrails.bidMinCents]).toEqual([5, 5])
+    // 🔴 Both can be set, also a highest bid that the goal has already: it was sent, so it is meant. And the goal says what works.
+    await changeProductGoal('goal', { bidMinCents: 50, bidMaxCents: 90 }); expect([db.state.plan.guardrails, db.state.goal.targetAcosPct]).toEqual([{ targetAcosPct: 30, bidMinCents: 50, bidMaxCents: 90, rampPct: 25 }, 30])
   })
   it('🔴 an archived goal leaves no open question', async () => { await archiveProductGoal('goal'); expect([db.state.asks.map((a) => a.status), db.state.decisions.map((d) => d.status), now('block')[0]]).toEqual([['expired', 'pending', 'applied'], ['EXPIRED', 'APPLIED'], false]) })
 })
