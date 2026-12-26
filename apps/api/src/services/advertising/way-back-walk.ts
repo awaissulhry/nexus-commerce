@@ -4,7 +4,8 @@
  * The rule. After a stop the newest wish that still STANDS comes back. A wish is a bid a person set as the normal one. It stands
  * no longer when
  *   · the person stopped or undid it, or its own line was refused or not sent, and they read why. That also ends the queued ones it
- *     had replaced before they left: the person replaced those themselves, and Nexus goes back over all of them without a stop too;
+ *     had replaced by then: the person replaced those themselves, and Nexus goes back over all of them without a stop too. One that
+ *     still waited at that moment is what Nexus went back to, so it stands, also when a stop's line replaced it later (`ended`);
  *   · Amazon, or a limit in Nexus, said no to that number since;
  *   · Amazon took a newer bid.
  * When none stands: the bid from before the first of them, and after that the one Amazon really had. These two are asked for twice
@@ -34,6 +35,8 @@ export interface BidLine {
   end: 'waits' | 'taken' | 'refused' | 'limited' | 'over' | 'stopped'
   /** It had a place in the queue. False: a wish kept in the log while the stop was on. */
   queued: boolean
+  /** When a queued line ended (replaced, refused, stopped). Infinity: it still waits. Not given: not known. */
+  ended?: number | null
 }
 
 /** So often a bid that Amazon had held is asked for again after it was refused. */
@@ -47,13 +50,14 @@ export const endsTheWalk = (l: BidLine): boolean => l.end === 'taken' && l.what 
 
 function walk(lines: readonly BidLine[]): Walk {
   const standing: BidLine[] = [], wished = new Set<number>(), said = new Set<number>(), refusals = new Map<number, number>()
-  let newest: BidLine | null = null, oldest: BidLine | null = null, before: number | null = null, goesWithIt = false
+  let newest: BidLine | null = null, oldest: BidLine | null = null, before: number | null = null
+  let gone: number | null = null // when a person's own line ended that takes with it what it had replaced by then
   for (const l of [...lines].sort(newestFirst)) {
     if (l.what !== 'stop' && (l.end === 'refused' || l.end === 'limited')) said.add(l.cents)
     // A person's own press that was refused does not use up the two times of the bid from before.
     if (l.what !== 'stop' && l.what !== 'wish' && l.end === 'refused') refusals.set(l.cents, (refusals.get(l.cents) ?? 0) + 1)
-    const replaced = goesWithIt && l.queued && l.end === 'waits'
-    if (l.queued) goesWithIt = replaced || (l.what === 'wish' && l.end !== 'waits' && l.end !== 'taken')
+    const replaced: boolean = gone != null && l.queued && l.end === 'waits' && (l.ended ?? -Infinity) <= gone
+    if (l.queued && !replaced) gone = l.what === 'wish' && l.end !== 'waits' && l.end !== 'taken' ? l.ended ?? Infinity : null
     if (l.what === 'stop') continue
     // What Amazon took is over with all that is older. An hour's bid is no normal one, so its number is not taken from here.
     if (endsTheWalk(l)) { if (!oldest && l.what === 'wish') before = l.cents; break }
