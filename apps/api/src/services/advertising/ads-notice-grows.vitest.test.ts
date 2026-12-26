@@ -1,6 +1,6 @@
 /** Ten refused bids of one press are refused one by one: the person reads one notice, not ten. Against PostgreSQL; made-up names. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { closeWorld, db, dbMock, inside, openWorld, resetWorld } from '../../test-support/low-bid-world.js'
+import { closeWorld, db, dbMock, inside, member, openWorld, resetWorld } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 const { growNotice } = await import('./ads-notice-grows.js')
@@ -13,14 +13,12 @@ const refused = (word: string, campaignId = 'c', now?: Date) => inside(() => gro
 const notices = () => inside(() => db().notification.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, userId: true, title: true, body: true, meta: true } }))
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 })
-beforeAll(openWorld)
+// Two who work in the business: with business profiles on only its members are told.
+beforeAll(async () => { await openWorld(); await member('n-1'); await member('n-2') })
 afterAll(closeWorld)
 beforeEach(async () => {
   await resetWorld()
-  await inside(async () => {
-    await db().notification.deleteMany({})
-    for (const id of ['n-1', 'n-2']) await db().userProfile.upsert({ where: { id }, update: { status: 'active' }, create: { id, email: `${id}@example.test`, displayName: id, passwordHash: 'x', status: 'active' } as never })
-  })
+  await inside(() => db().notification.deleteMany({}))
 })
 
 it('what comes one by one for a campaign is one notice for each person, and it grows', async () => {
