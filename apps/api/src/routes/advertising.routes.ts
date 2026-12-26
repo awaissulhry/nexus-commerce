@@ -75,11 +75,12 @@ import { evaluateRule } from '../services/automation-rule.service.js'
 import { rollbackByExecutionId } from '../services/advertising/rollback.service.js'
 import { attachSourceLinks, familyOfRow, projectBidCents, muteSuggestion, unmuteSuggestion, type DecideResult } from '../services/advertising/ads-suggestions.service.js'
 // R4 — route-only logic moved into services a Claude tool can reuse; each route answers exactly as before.
+import { stampOf } from '../services/advertising/yes-shown.js'
 import { applySuggestion, dismissSuggestion, restoreSuggestion, decideSuggestionsBulk, type ApplyOverride, type BulkDecideInput } from '../services/advertising/ads-suggestion-decide.service.js'
 import type { AdsRuleCreateInput, AdsRuleUpdateInput } from '../services/advertising/ads-rule-crud.service.js'
 import type { KeywordProtectionInput } from '../services/advertising/ads-guardrail.service.js'
 import type { PortfolioUpdateBody } from '../services/advertising/ads-portfolio.service.js'
-import { answer } from '../services/automation/service-outcome.js'
+import { answer, isRefused } from '../services/automation/service-outcome.js'
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto'
 // ADM-P6/DC — THE definition of ad-attributed sales. Fourteen readers open-coded it as
 // sales7dCents + sales14dCents, which double-counted the moment the 14-day window was populated.
@@ -5525,7 +5526,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // `appliedResult.ok` alone is "enqueued", never "landed at Amazon".
     const { attachDeliveryData } = await import('../services/advertising/ads-suggestions.service.js')
     const items = status === 'applied' ? await attachDeliveryData(filtered) : filtered
-    return { items: rightsOf(request).adSpend ? items : items.map(questionWithoutMoney), count: items.length, total, families }
+    // `stamp`: what the card is about, sent back with a yes (yes-shown.ts); without the amounts for who may not see them.
+    const money = rightsOf(request).adSpend, stamped = items.map((r) => ({ ...r, stamp: stampOf(r, money) }))
+    return { items: money ? stamped : stamped.map(questionWithoutMoney), count: items.length, total, families }
   })
 
   /**
@@ -5539,14 +5542,18 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
   const sendOutcome = (reply: { code: (n: number) => unknown }, out: DecideOutcome) => {
     if (out.httpStatus) { reply.code(out.httpStatus); return { error: out.error } }
-    return { ok: out.ok, ...(out.refused ? { refused: true, error: out.error } : {}), ...(out.result !== undefined ? { result: out.result } : {}), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}), ...(out.needsConfirmation ? { needsConfirmation: out.needsConfirmation } : {}), ...(out.warnings ? { warnings: out.warnings } : {}), ...(out.stepped ? { stepped: out.stepped } : {}) }
+    return { ok: out.ok, ...(out.refused ? { refused: true, error: out.error } : {}), ...(out.result !== undefined ? { result: out.result } : {}), ...(out.changed ? { changed: out.changed } : {}), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}), ...(out.needsConfirmation ? { needsConfirmation: out.needsConfirmation } : {}), ...(out.warnings ? { warnings: out.warnings } : {}), ...(out.stepped ? { stepped: out.stepped } : {}) }
   }
+
+  /** The new numbers of a yes that was refused are money too: a person who may not see it hears that it changed, and no amount. */
+  const mayHear = (request: Parameters<typeof rightsOf>[0]) => <T extends Pick<DecideResult, 'changed' | 'error'>>(out: T): T => (!out.changed || out.changed.unit === 'place' || rightsOf(request).adSpend ? out
+    : { ...out, changed: { ...out.changed, now: null, next: null }, error: 'It changed since you looked. Nothing was sent. Look again.' })
 
   fastify.post('/advertising/suggestions/:id/apply', async (request, reply) => {
     const { id } = request.params as { id: string }
     const body = (request.body ?? {}) as ApplyOverride & { stopWindow?: string }
     // The yes is a person's, whoever's name the write carries: `stopWindow: 'person'` gives them 20 seconds to stop it.
-    return sendOutcome(reply, await applySuggestion(id, body, 'operator', { ...stopWindowOf(body.stopWindow), person: personActor(request as { authUser?: { id?: string }; headers: unknown }) as `user:${string}` }))
+    return sendOutcome(reply, mayHear(request)(await applySuggestion(id, body, 'operator', { ...stopWindowOf(body.stopWindow), person: personActor(request as { authUser?: { id?: string }; headers: unknown }) as `user:${string}` })))
   })
 
   fastify.post('/advertising/suggestions/:id/dismiss', async (request, reply) => {
@@ -5628,7 +5635,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * matching the old client loop's pacing.
    */
   fastify.post('/advertising/suggestions/bulk', async (request, reply) => {
-    return answer(reply, await decideSuggestionsBulk((request.body ?? {}) as BulkDecideInput, personActor(request as { authUser?: { id?: string }; headers: unknown }) as `user:${string}`))
+    const out = await decideSuggestionsBulk((request.body ?? {}) as BulkDecideInput, personActor(request as { authUser?: { id?: string }; headers: unknown }) as `user:${string}`)
+    if (!isRefused(out)) out.value.results = out.value.results.map(mayHear(request))
+    return answer(reply, out)
   })
 
   // SG.0 — the poll cursor (see ads-cursors.service.ts for the house rules: a value fingerprint

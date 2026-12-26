@@ -1,3 +1,4 @@
+import type { Changed } from './yes-shown.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * ES1 — Manual-rule Suggestions.
@@ -1229,6 +1230,8 @@ export type DecideResult = {
   needsConfirmation?: { limits: Array<{ limit: string; reason: string }> }
   /** What to know about a number that was written as it was typed. */
   warnings?: string[]
+  /** It is not what the page showed any more: nothing was written, and this is what a yes would do now (yes-shown.ts). */
+  changed?: Changed
   /** The rule's own number was held to the largest step: what it wanted, and what was written. */
   stepped?: { wantedCents: number; bidCents: number }
 }

@@ -42,6 +42,7 @@ import { marketCurrency } from '../pim/market-currency.js'
 import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from './rank-release.service.js'
 import { cancelTogether, isPersonCreate, isPersonEdit, personsChangeWaits, PERSONS_TURN, waitsForPerson } from './ads-mutation.service.js'
 import { inPersonsWindow, personsWindow, type QueuedWrite } from './person-window.js'
+import { placeMoved } from './yes-shown.js'
 import { finalNo } from './low-bid-memory.js'
 import { stopWords } from './press-record.js'
 import type { StopWindow } from './stop-window.js'
@@ -1872,6 +1873,8 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
     const moves = (p: string) => (want.has(p) || !input.partial) && (input.resend ? want.has(p) : (want.get(p) ?? 0) !== (now.get(p) ?? 0))
     if ([...theirs].some(moves)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: PERSONS_TURN, deniedAt: PERSONS_CHANGE }
   }
+  const moved = input.waited ? null : placeMoved(input.campaignId, priorAdjustments) // a yes: from the percent the page showed, or not at all
+  if (moved) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: moved, deniedAt: 'changed_since' }
   // CM-18 — a partial write: the lanes it leaves out keep the stored value, until a live push merges onto Amazon's instead.
   const requested = adjustments, shown = priorAdjustments
   if (input.partial) adjustments = mergeOntoAmazonPlacements(requested, priorAdjustments, priorAdjustments, { partial: true }).adjustments
