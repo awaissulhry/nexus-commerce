@@ -44,7 +44,7 @@ export const AUTO_WORDS: ReadonlyArray<{ key: AutoGroupKey; label: string; says:
   { key: 'CLOSE_MATCH', label: 'Close match', says: 'Searches close to your product' },
   { key: 'LOOSE_MATCH', label: 'Loose match', says: 'Searches a little like it' },
   { key: 'SUBSTITUTES', label: 'Similar products', says: 'Pages of products like yours' },
-  { key: 'COMPLEMENTS', label: 'Products that go with it', says: 'Pages of products that go with yours' },
+  { key: 'COMPLEMENTS', label: 'Products bought with it', says: 'Pages of products that people buy with yours' },
 ]
 export const autoGroups = (): AutoGroup[] => AUTO_WORDS.map(({ key }) => ({ key, on: true, bid: '' }))
 /** The bid of one automatic group: its own, or its part of the start bid of the campaign. */

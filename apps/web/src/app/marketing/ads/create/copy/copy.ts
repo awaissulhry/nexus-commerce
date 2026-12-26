@@ -164,5 +164,5 @@ export const SHOWS: ReadonlyArray<{ id: Show; label: string; is: (l: OneLine) =>
   { id: 'all', label: 'All', is: () => true }, { id: 'fight', label: 'Two want it', is: (l) => !!l.rivals }, { id: 'kw', label: 'Words', is: (l) => isWord(l) && !l.blocks }, { id: 'neg', label: 'Blocked', is: (l) => l.blocks },
   { id: 'pat', label: 'Products', is: (l) => !isWord(l) && !isAuto(l) && !l.blocks }, { id: 'auto', label: 'Automatic', is: (l) => isAuto(l) }, { id: 'changed', label: 'Changed', is: (l) => l.changed }, { id: 'out', label: 'Left out', is: (l) => l.out },
 ]
-const CLAUSE: Readonly<Record<string, string>> = { CLOSE_MATCH: 'Close match', LOOSE_MATCH: 'Loose match', SUBSTITUTES: 'Similar products', COMPLEMENTS: 'Products that go with it' }
+const CLAUSE: Readonly<Record<string, string>> = { CLOSE_MATCH: 'Close match', LOOSE_MATCH: 'Loose match', SUBSTITUTES: 'Similar products', COMPLEMENTS: 'Products bought with it' }
 export const lineText = (l: Pick<OneLine, 'auto' | 'text'>): string => (l.auto ? CLAUSE[l.auto] ?? l.text : l.text)

@@ -17,7 +17,7 @@ describe('the makers of campaigns', () => {
     for (const bad of [/Suggested: (<b>|€|\{currency\})/, /SUG_LOW|SUG_HIGH|\* 0\.73|\* 1\.27/, /no manual work|automatically manage/i]) expect(bad.test(s), String(bad)).toBe(false)
   })
   it('what no shop gets yet says so: video, the boosts, days and blocked words of a brand', () => {
-    expect(src('brands/BrandMaker.tsx').match(/<Planned \/>/g)?.length ?? 0).toBeGreaterThan(1); expect(src('_makers/parts.tsx')).toContain('<Tag>Planned</Tag>')
+    expect(src('brands/BrandMaker.tsx').match(/<Planned \/>/g)?.length ?? 0).toBeGreaterThan(1); expect(src('_makers/parts.tsx')).toContain("import { Planned } from '../../_parts/Planned'"); expect(src('../_parts/Planned.tsx')).toContain('<Tag>Planned</Tag>')
   })
   it('the door of a single campaign says which kind it makes', () => expect(src('_start/NewCampaign.tsx')).toContain("title: 'Single campaign', says: 'Sponsored Products, every field in your hand'"))
   it('no maker offers another bidding type than "Down only"', () => { for (const [f, s] of all) expect(/value: '(AUTO_FOR_SALES|MANUAL|autoForSales|updown)'/.test(s), f).toBe(false) })

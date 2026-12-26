@@ -7,6 +7,7 @@ import { DateField, Field, Listbox } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag } from '@/design-system/primitives'
 import { ADS_START_AT, type AdsStartAt } from '@nexus/shared/ads-makers'
 import { Card } from '../../_parts/Card'
+import { Planned } from '../../_parts/Planned'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
 import { bidWhy, dayWhy, placeWhy, type BidGoal, type PlacesPct, type Stop } from './plans'
@@ -14,8 +15,7 @@ import { CLICKS_A_DAY, dayFor, type StartNumber } from './launch'
 import type { Kept } from './useMaker'
 import './makers.css'
 
-export { Card }
-export const Planned = () => <Tag>Planned</Tag>
+export { Card, Planned }
 export const Sub = ({ children }: { children: ReactNode }) => <p className="ads-sub">{children}</p>
 
 // ── one number ───────────────────────────────────────────────────────────────
