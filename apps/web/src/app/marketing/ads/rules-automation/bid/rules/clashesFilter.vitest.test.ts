@@ -32,6 +32,10 @@ describe('the four numbers above the lists', () => {
     expect(tiles({ rules: null })['Waiting for you']).toMatchObject({ value: '–', hint: 'Not read yet' })
     expect(tiles({ rules: [] })['Waiting for you']!.onClick).toBeUndefined()
   })
+  it('rules that could not be read are no "0, nothing waits"', () => {
+    const t = tiles({ rules: null, rulesError: 'Access denied' })
+    for (const w of ['Waiting for you', 'Rules that work alone']) expect(t[w]).toMatchObject({ value: '–', hint: 'Could not be read' })
+  })
   it('the changes of the week: up and down, and a line by day', () => {
     expect(tiles({})['Bid changes, 7 days']).toMatchObject({ value: 7, hint: '4 down, 3 up', trend: { values: [0, 1, 0, 2, 0, 0, 4] } })
   })
