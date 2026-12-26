@@ -51,15 +51,16 @@ async function order(id: string, country: string, bad = '') {
   } }))
 }
 const PAPERS: Array<[name: string, address: string, words: string]> = [
-  ['the invoice', '/api/orders/made/invoice.html', 'Officina'],
-  ['its draft', '/api/orders/one/invoice.html', 'Officina'],
+  ['the invoice', '/api/orders/made/invoice.html', 'SKU-1'],
+  ['its draft', '/api/orders/one/invoice.html', 'SKU-1'],
   ['the packing slip of an order', '/api/orders/one/packing-slip.html', 'Prova Uno'],
   ['the packing slips of many orders', '/api/orders/bulk-packing-slips.html?ids=one,made', 'Prova Uno'],
   ['the packing slip of a parcel', '/api/fulfillment/shipments/parcel-one/pack-slip.html', 'Prova Uno'],
   ['the customs paper', '/api/fulfillment/shipments/parcel-swiss/customs-declaration.html', 'Prova Uno'],
 ]
 const open = async (url: string, method: 'GET' | 'HEAD' = 'GET') => {
-  const answer = await inside(() => app.inject({ method, url }))
+  // `await` inside: a request of `inject` starts only when somebody waits for it, and it must start in this business.
+  const answer = await inside(async () => await app.inject({ method, url }))
   return { status: answer.statusCode, type: String(answer.headers['content-type']), rule: String(answer.headers['content-security-policy']), html: answer.body }
 }
 const part = (rule: string, name: string) => rule.split('; ').find((one) => one.startsWith(`${name} `)) ?? ''
