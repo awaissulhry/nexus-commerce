@@ -1,0 +1,55 @@
+/**
+ * The tax rate inside the prices of a market, and what the shop's ad sales count there. The one reader of both, for
+ * left-for-ads.ts.
+ *
+ *   rate     `Marketplace.vatRate` of the business, a fraction. `taxInclusive` is false when nobody filled it, so "no tax inside"
+ *            is believed only in North America, where shops add the tax at the till. Everywhere else a row without a rate, or
+ *            no row at all, is NOT KNOWN: never a rate of zero.
+ *   counts   Amazon only: PROVEN_AD_SALES below, market by market. A market is written there after our own numbers proved it.
+ *            Until then the number of today stays in force there.
+ */
+import prisma from '../../db.js'
+import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
+import type { AdSalesCount, TaxedShop, TaxRate } from './left-for-ads.js'
+
+export interface MarketTaxRow { channel: string; code: string; region: string | null; vatRate: unknown; taxInclusive: boolean }
+
+/**
+ * What Amazon's ads reports count as ad sales, by market. Proof: products with one steady price, alone in their ad group; the
+ * price of a unit in the ads report ÷ the price in our orders. 1 ÷ (1 + tax) = without tax, 1 = with tax.
+ */
+export const PROVEN_AD_SALES: Readonly<Record<string, Exclude<AdSalesCount, null>>> = {}
+
+/** A stored market of a shop as the `Marketplace` table writes it: `EBAY_GB`, `GB` → `UK`; an Amazon market id → its code. */
+export function taxMarket(shop: TaxedShop, market: string | null | undefined): string {
+  const bare = (market ?? '').trim().replace(new RegExp(`^${shop}_`, 'i'), '')
+  const code = normalizeMarketplaceCode(bare, '') || bare.toUpperCase()
+  return code === 'GB' ? 'UK' : code
+}
+
+/** Null: not known. Pure. */
+export function taxRateOf(rows: readonly MarketTaxRow[], shop: TaxedShop, market: string | null | undefined): TaxRate {
+  const code = taxMarket(shop, market)
+  const row = code ? rows.find((r) => r.channel.toUpperCase() === shop && taxMarket(shop, r.code) === code) : undefined
+  if (!row) return null
+  if (!row.taxInclusive) return row.region === 'NA' ? 0 : null
+  const pct = row.vatRate == null ? Number.NaN : Number(row.vatRate)
+  return pct > 0 && pct < 100 ? pct / 100 : null
+}
+
+export async function marketTaxRows(shop: TaxedShop): Promise<MarketTaxRow[]> {
+  return prisma.marketplace.findMany({ where: { channel: shop }, select: { channel: true, code: true, region: true, vatRate: true, taxInclusive: true } })
+}
+
+/** Everything a reader needs to take the tax out, read once per run. */
+export interface TaxView {
+  shop: TaxedShop
+  /** The switch: engines take the number without tax. */
+  on: boolean
+  rate: (market: string | null | undefined) => TaxRate
+  counts: (market: string | null | undefined) => AdSalesCount
+}
+
+export function taxView(shop: TaxedShop, on: boolean, rows: readonly MarketTaxRow[], proven: Readonly<Record<string, AdSalesCount>> = PROVEN_AD_SALES): TaxView {
+  return { shop, on, rate: (market) => taxRateOf(rows, shop, market), counts: (market) => (shop === 'AMAZON' ? proven[taxMarket(shop, market)] ?? null : null) }
+}
