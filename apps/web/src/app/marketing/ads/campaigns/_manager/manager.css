@@ -398,6 +398,8 @@
   .am-sub3 { display: block; min-height: 4.4em; }
 }
 @media (max-width: 760px) { .am-col .nds-summary-table .nds-tag { width: fit-content; max-width: 100%; height: auto; white-space: normal; } }
+/* In a window a long name goes on in the next line: nothing there can be pressed to read the rest of it. */
+.nds-modal-b .stack-phone .am-two :is(b, em), .nds-detail-subtitle .am-link { white-space: normal; overflow-wrap: anywhere; }
 /* On a phone: the shut money map with long sums, and the small line under a name on a card, take a second line. */
 @media (max-width: 760px) {
   .am-row > .nds-btn.am-longbtn { max-width: 100%; height: auto; min-height: 28px; padding-block: var(--nds-space-4); white-space: normal; text-align: left; }
