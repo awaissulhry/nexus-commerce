@@ -54,6 +54,12 @@
 .mk-pick .rh { flex-wrap: wrap; gap: var(--nds-space-6); }
 .mk-paste { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-12); }
 .mk-paste > .do { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); align-items: center; }
+/* On a phone what goes in has two lines: its name, and under it what a person may change, as wide as anywhere else. */
+@container (max-width: 420px) {
+  .mk-pick .ads-pick-r .ads-pick-row { display: flex; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-8); padding-block: var(--nds-space-8); }
+  .mk-pick .ads-pick-r .ads-pick-row > .nm { flex: 1 1 calc(100% - 96px); }
+  .mk-pick .ads-pick-r .ads-pick-row > :last-child { margin-left: auto; }
+}
 @container (max-width: 470px) { .mk-fam > .ads-pick-row { display: flex; flex-wrap: wrap; row-gap: var(--nds-space-4); } .mk-fam > .ads-pick-row > .nm { flex: 1 1 55%; } .mk-fam .kids { padding-left: var(--nds-space-24); } }
 
 /* ── the side panel ── */

@@ -30,7 +30,7 @@ export function WordsPanel({ value, onChange, ideas, reading, kinds = ['BROAD', 
           <span className="ads-grow" />
           <Button size="sm" heldReason={bad ? 'The bid is not right' : tab === 'type' ? (typed.length ? null : 'Type a word first') : tab === 'ideas' && left.length ? null : 'Nothing to add here'} onClick={() => { if (tab === 'type') { put(typed.map((t) => ({ text: t }))); setText('') } else put(left) }}>{tab === 'type' ? (typed.length ? `Add ${typed.length}` : 'Add') : 'Add all'}</Button>
         </div>
-        {tab === 'type' ? <div className="mk-paste" style={{ height }}><Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="One word or search on each line" aria-label="Keywords to add" /></div>
+        {tab === 'type' ? <div className="mk-paste" style={{ minHeight: height }}><Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="One word or search on each line" aria-label="Keywords to add" /></div>
           : <ul className="ads-pick-list" data-lines="" style={{ height }} aria-label="Ideas for keywords">
             {tab === 'lists' ? <li className="ads-pick-fill"><EmptyState title="Lists of words: planned" description="Nexus keeps no lists of words yet. Paste one in “Type or paste”." /></li>
               : !ideas.length ? <li className="ads-pick-fill"><EmptyState title={reading ? 'Looking for ideas' : 'No ideas yet'} description={reading ? 'Nexus reads what your products were sold by.' : 'Add products first: the ideas come from their sales and their titles.'} /></li>
@@ -41,7 +41,7 @@ export function WordsPanel({ value, onChange, ideas, reading, kinds = ['BROAD', 
         <div className="rh"><b>{value.length} {value.length === 1 ? 'keyword' : 'keywords'}</b>{value.length > 0 && <Button size="xs" variant="quiet" onClick={() => onChange([])}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
         <ul className="ads-pick-list" data-lines={value.length ? '' : undefined} style={{ height: height + 45 }} aria-label="Keywords of the campaign">
           {value.length ? value.map((w, i) => <li key={`${w.text}|${w.match}`} className="ads-pick-row"><span className="nm">{w.text}</span><Tag>{MATCH_WORDS[w.match]}</Tag>{oneBid == null && <MoneyCell size="xs" aria={`Bid for ${w.text}`} currency={currency} value={w.bid} placeholder={bid || undefined} bad={w.bid.trim() ? bidWhy(w.bid, currency, least) : null} onChange={(b) => onChange(value.map((x, j) => (j === i ? { ...x, bid: b } : x)))} />}<ToolbarButton size="sm" icon={<X size={13} />} label={`Remove ${w.text}`} onClick={() => onChange(value.filter((_, j) => j !== i))} /></li>)
-            : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="No keywords yet" description="Press Add on the left." /></li>}
+            : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="No keywords yet" description="Press Add in the list." /></li>}
         </ul>
         {oneBid != null && <p className="ads-small ads-sub mk-paste">All words of a campaign share its one bid{oneBid ? `, ${currencySymbol(currency)}${oneBid}` : ''}. After the start you can give each word its own.</p>}
       </div>
@@ -57,7 +57,7 @@ export function BlocksPanel({ value, onChange, height = 150 }: { value: readonly
     <div className="ads-pick-room mk-pick"><div className="ads-pick">
       <div className="ads-pick-l">
         <div className="ads-pick-tools"><Listbox size="sm" width={120} ariaLabel="Block" value={match} onChange={(m) => setMatch(m as Block['match'])} options={[...BLOCK]} /><span className="ads-grow" /><Button size="sm" heldReason={typed.length ? null : 'Type a word first'} onClick={() => { onChange(addWords(value, typed.map((t): Block => ({ text: t, match })))); setText('') }}>{typed.length ? `Block ${typed.length}` : 'Block'}</Button></div>
-        <div className="mk-paste" style={{ height }}><Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="One word or search on each line" aria-label="Words to block" /></div>
+        <div className="mk-paste" style={{ minHeight: height }}><Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="One word or search on each line" aria-label="Words to block" /></div>
       </div>
       <div className="ads-pick-r">
         <div className="rh"><b>{hand.length} blocked {hand.length === 1 ? 'word' : 'words'}</b>{hand.length > 0 && <Button size="xs" variant="quiet" onClick={() => onChange(value.filter((b) => b.auto))}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>

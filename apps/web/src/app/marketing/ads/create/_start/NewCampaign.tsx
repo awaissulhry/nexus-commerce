@@ -77,7 +77,7 @@ function DraftsCard({ only, starts, onStarts }: { only: Only; starts: readonly A
       {read.state === 'notRead' ? <NotRead what="Your drafts" onRetry={read.again}>They are not lost.</NotRead> : (
         <div>
           {read.state === 'reading' ? <p className="ads-sub">Reading your drafts…</p> : !list.length && <p className="ads-sub">No drafts. What you begin and do not finish stands here.</p>}
-          {list.slice(0, 5).map((d) => <div className="mk-draft" key={d.id}><ChannelMark channel={channelOf(d.maker)} /><span className="ads-two-line"><b>{d.title || 'No name yet'}</b><em>{draftWords(d, agoWords(d.savedAt))}</em></span><Button size="sm" asChild><AdsLink href={makerHref(CREATE, d.maker, `?draft=${d.id}`)} aria-label={`Go on with ${d.title || 'this draft'}`}>Go on</AdsLink></Button><ToolbarButton size="sm" icon={<Trash2 size={14} />} label={`Delete the draft ${d.title}`} onClick={() => void drop(d.id)} /></div>)}
+          {list.slice(0, 5).map((d) => <div className="mk-draft" key={d.id}><ChannelMark channel={channelOf(d.maker)} /><span className="ads-two-line ads-wraps"><b>{d.title || 'No name yet'}</b><em>{draftWords(d, agoWords(d.savedAt))}</em></span><Button size="sm" asChild><AdsLink href={makerHref(CREATE, d.maker, `?draft=${d.id}`)} aria-label={`Go on with ${d.title || 'this draft'}`}>Go on</AdsLink></Button><ToolbarButton size="sm" icon={<Trash2 size={14} />} label={`Delete the draft ${d.title}`} onClick={() => void drop(d.id)} /></div>)}
           {list.length > 5 && <p className="ads-small ads-sub">and {list.length - 5} older. They come up when you finish or delete one.</p>}
           {bad && <p className="ads-sub mk-over" role="alert">{bad}</p>}
         </div>)}
