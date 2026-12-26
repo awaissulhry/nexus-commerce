@@ -156,7 +156,7 @@ export function Suggestions() {
   const table = useRef<GridApi<AdsTodayAsk> | null>(null)
   // The rows are the same after an answer: only these cells say something new.
   const drawn = [s.canStop.length, busy, held, stopped, rows.filter((a) => ownOf(a, text[a.id]).bad).length].join('|')
-  useEffect(() => { table.current?.refreshCells({ columns: ['next', 'age', 'actions'], force: true }) }, [told, drawn])
+  useEffect(() => { table.current?.refreshCells({ columns: ['why', 'next', 'age', 'actions'], force: true }) }, [told, drawn])
   // A number written in the window of a question stands in its row behind it too.
   const texts = useRef(text); texts.current = text
   useEffect(() => { if (openId) table.current?.refreshCells({ columns: ['next'], force: true }) }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
