@@ -28,6 +28,7 @@ import { useAmazonMarkets, useFirstMarket } from '../../create/_makers/useMarket
 import type { WireIdea } from '../../create/_makers/words'
 import { acosOf, AIMS, byRole, changesOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, limitStops, MAIN, MOST, overMost, overSays, PLAIN_BID, ROLE, SPECIAL, targetFor, type Aim, type GoalForm, type IdeaBudget, type Planned as Camp, type Scaffold, type WireDetail } from './goal'
 import { saveGoal, useGoalRun, useScaffold } from './useGoal'
+import { NotDone } from '../../_parts/NotDone'
 import '../../create/_makers/makers.css'
 
 const HOME = `${ADS_ROOT}/ai-advertising`
@@ -204,7 +205,7 @@ function ChangeForm({ d }: { d: WireDetail }) {
   const save = async () => { setBusy(true); setBad(null); const why = await saveGoal(d.goal.id, change); setBusy(false); if (why) setBad(why); else router.push(`${HOME}?goal=${encodeURIComponent(d.goal.id)}`) }
   return (
     <MakerPage crumb={d.goal.name} title={d.goal.name} subtitle="Change what it aims at and how it runs. Its campaigns stay as they are, and Nexus steers them the new way." back={HOME} dirty={n > 0} busy={busy} save="Save changes" held={stops[0]?.words ?? (n ? null : 'Nothing was changed')} onSave={() => void save()} message={<><b>{f.group.trim() || 'No name'}</b> · up to {money(day, cur)} a day · {itself ? 'works by itself' : f.ask ? 'asks you before each change' : 'does nothing'}</>}
-      notice={bad && <Banner tone="danger" title="Not saved">{bad}</Banner>}
+      notice={bad && <NotDone title="Not saved" words={bad} />}
       aside={<div className="ads-live"><section><h4>It can cost</h4><span><span className="big">{money(day, cur)}</span> <span className="ads-sub">a day, about {money(day * daysInMonth(), cur, true)} in {monthName()}</span></span></section>
         <section><h4>What it has</h4><ul className="mk-build">{d.campaigns.map((c) => { const role = c.role as Camp['role'], known = ROLE[role]; return <li key={c.id}>{ROLE_ICON[role] ?? <Star size={15} aria-hidden />}<b>{known?.name ?? 'Campaign'}</b><span className="m">{money(c.dailyBudgetCents, cur)}</span><em className="ads-any"><AdsLink className="ads-link" href={`${ADS_ROOT}/campaigns/${encodeURIComponent(c.id)}`}>{c.name}</AdsLink></em></li> })}</ul></section>
         <section><h4>When you save</h4><p className="say">{itself || f.ask ? <>It aims at an ACoS under <b>{target}%</b> ({AIMS[f.aim].name}){itself ? ', by itself.' : ' and asks you before each change.'}</> : 'It does nothing until you turn it on.'}</p><Sub>It goes on without a stop. What it learned stays. Its rules keep their numbers.</Sub></section></div>}

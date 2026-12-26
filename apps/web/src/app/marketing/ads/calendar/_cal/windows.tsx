@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import type { AdsCalClash, AdsCalDate, AdsCalReady } from '@nexus/shared/ads-calendar'
-import { Banner, DateField, Field, Listbox, Modal } from '@/design-system/components'
+import { DateField, Field, Listbox, Modal } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../_frame'
@@ -13,6 +13,7 @@ import { LookAndSave } from '../../rules-automation/control-room/_room/LookAndSa
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call } from '../../rules-automation/dayparting/_data/api'
 import { checkWords, inDays, KIND, longDay, saysOf, spanWords } from './model'
+import { NotDone } from '../../_parts/NotDone'
 
 const MARKETS = ['IT', 'DE', 'FR', 'ES', 'UK']
 export function DateWindow({ d, ready, during, today, onOpen, onClose }: { d: AdsCalDate; ready: AdsCalReady | null; during: readonly AdsCalDate[]; today: string; onOpen: (d: AdsCalDate) => void; onClose: () => void }) {
@@ -47,7 +48,7 @@ export function NewDateWindow({ today, onClose, onMade }: { today: string; onClo
   return (
     <Modal open sheet onClose={() => { if (!busy) onClose() }} size="md" title="New date" subtitle="Sale days, a fair, a week when the shop is closed. It stands in Commerce too." footer={<><span className="ads-sub">No ad changes from it.</span><span className="ads-grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={held ?? undefined} onClick={() => void save()}>{busy ? 'Saving…' : 'Save it'}</Button></>}>
       <div className="ads-col ads-gap">
-        {bad && <Banner tone="danger" title="Not saved">{bad}</Banner>}
+        {bad && <NotDone title="Not saved" words={bad} />}
         <Field label="Name"><Input data-autofocus value={name} maxLength={120} placeholder="Spring sale" onChange={(e) => setName(e.target.value)} /></Field>
         <div className="ads-two"><Field label="First day"><DateField value={from} onChange={(v) => { setFrom(v); if (!to || to < v) setTo(v) }} /></Field><Field label="Last day"><DateField value={to} onChange={setTo} /></Field></div>
         <Field label="Market"><Listbox ariaLabel="Market" value={market} onChange={(v) => setMarket(String(v))} options={[{ value: 'all', label: 'All markets' }, ...MARKETS.map((m) => ({ value: m, label: marketName(m) }))]} /></Field>

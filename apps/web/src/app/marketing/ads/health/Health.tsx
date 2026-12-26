@@ -32,6 +32,7 @@ import { listOf, plural, sumWords } from '../_today/values'
 import { AlertRow } from './AlertRow'
 import { healthOf, healthWords, HOLD, inAll, nextWords, stockWords, titleOf, TROUBLE } from './alert'
 import { AlertSettings, AlertWindow, HoldWindow, RepairAll, ScoreWindow, type Mark } from './windows'
+import { NotDone } from '../_parts/NotDone'
 
 const RULES = '/marketing/ads/rules-automation', SHOWN = 10
 const HELPER_HREF: Readonly<Record<string, string>> = { rules: `${RULES}/automations`, hourly: `${RULES}/dayparting`, brain: `${RULES}/bid`, budget: '/marketing/ads/budget-manager', ebay: '/marketing/ads/ebay/automation', goals: '/marketing/ads/ai-advertising', judge: '/marketing/ads/suggestions?view=alone', brake: `${RULES}/control-room?tab=limits`, send: '/marketing/ads/changelog?went=bad' }
@@ -80,7 +81,7 @@ export function Health() {
     <AdsPage where title="Alerts & health" subtitle="What goes wrong, what it costs, and the button that repairs it." actions={<Button size="sm" onClick={() => put({ win: 'settings' }, true)}><SlidersHorizontal size={13} aria-hidden /> When to warn me…</Button>}>
       {halted && <Banner tone="danger" title={`Everything is stopped ${sinceWords(facts.state!.haltedAt)}`} action={<Button size="sm" onClick={() => setStarting(true)}>Start again</Button>}>Nexus repairs nothing alone now. Your own repairs still work.</Banner>}
       {test && <Banner tone="warning" title="Test mode: nothing goes to Amazon">A repair is only written down, so that you can try everything.</Banner>}
-      {no && <Banner tone="danger" title="Not saved" onDismiss={() => setNo(null)}>{no}</Banner>}
+      {no && <NotDone title="Not saved" words={no} onDismiss={() => setNo(null)} />}
       {goneId && <Banner tone="info" title="This alert is over" onDismiss={() => put({ open: null })}>It is not true any more, or it is older than the days you look at.</Banner>}
       <MetricStrip minTileWidth={200} metrics={[
         { label: 'Need a repair', value: read.data ? unmarked.length : read.error ? '–' : '…', accent: 'var(--nds-danger)', hint: read.data ? (unmarked.length ? `${unmarked.filter((a) => a.serious).length} serious, ${unmarked.filter((a) => !a.serious).length} to look at` : read.data.unread.length ? 'Not all of it was read' : 'Nothing is wrong') : read.error ? 'Could not be read' : 'Reading…', onClick: () => to('alerts') },

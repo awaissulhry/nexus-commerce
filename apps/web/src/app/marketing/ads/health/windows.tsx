@@ -23,6 +23,7 @@ import { Planned } from '../_today/Step'
 import { valueWords } from '../_today/values'
 import { atOnce, blockHref, HOLD, inAll, limitOf, limitText, LIMITS, MORE_HEAD, moneyOf, nextWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
 import { stepsOf } from './repair'
+import { NotDone } from '../_parts/NotDone'
 
 export type Mark = (state: 'seen' | 'quiet' | 'fixed' | 'open', alerts: readonly AdsTodayAlert[], days?: number | null, note?: string) => Promise<string | null>
 /** Repaired as soon as one of its changes went; not repaired any more when all of them were stopped or taken back. */
@@ -67,7 +68,7 @@ export function AlertWindow({ a, days, ids, pick, held, test, onGo, onClose, onM
         {c.repair === 'block' ? <Button variant="primary" asChild><AdsLink href={blockHref(a)}>Choose the searches</AdsLink></Button> : c.repair === 'look' ? <Button variant="primary" asChild><AdsLink href={pageOf(a)}>Open the page</AdsLink></Button>
           : <Go variant="primary" busy={flow.phase === 'sending'} heldReason={held ?? c.held ?? (steps.length ? null : 'Pick at least one line')} onClick={() => flow.start(steps)}><Check size={14} aria-hidden /> {lines.length === c.lines.length ? words.label : repairWords(a, { ...c, lines }).label}</Go>}</>}>
       {done ? <Results outcomes={flow.outcomes} noun="What" /> : <>
-        {no && <Banner tone="danger" title="Not saved">{no}</Banner>}
+        {no && <NotDone title="Not saved" words={no} />}
         {tab === 'do' && <div className="ads-col ads-gap">
           {a.choices.length > 1 && <div className={a.choices.length > 2 ? 'ads-three' : 'ads-two'}>{a.choices.map((x, i) => { const w = repairWords(a, x); return <RadioCard key={x.repair} name="repair" checked={at === i} selected={at === i} onChange={() => { setAt(i); setOff(NONE) }} title={<>{w.label}{i === 0 && <> <Tag tone="info">Our pick</Tag></>}</>} description={w.says} /> })}</div>}
           {a.choices.length === 1 && <p className="ads-t-words">{words.says}</p>}
@@ -115,7 +116,7 @@ export function AlertSettings({ limits, error, held, onRetry, onClose, onSaved }
   return (
     <Modal open onClose={onClose} size="xl" title="When to warn me" subtitle="Your own limits, for all products and markets. They change nothing at the shops." footer={<><span className="ads-sub">{changed.length ? `${changed.length} changed` : ''}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={held ?? (bad ? 'One number is not right yet' : changed.length ? null : 'Nothing is changed')} onClick={() => void save()}><Swap now={busy ? 'Saving…' : 'Save'} all={['Saving…']} /></Button></>}>
       <div className="ads-col ads-gap">
-        {no && <Banner tone="danger" title="Not saved">{no}</Banner>}
+        {no && <NotDone title="Not saved" words={no} />}
         {error ? <Banner tone="danger" title="Your limits could not be read" action={<Button size="sm" onClick={onRetry}>Try again</Button>}>{error}</Banner> : !limits ? <Skeleton height={320} /> : (['Money', 'Products', 'eBay', 'Nexus'] as const).map((g) => <section key={g}><h4 className="ads-h">{g}</h4><ul className="ads-t-short words ads-t-cols2">{rows.filter((r) => r.l.group === g).map(({ l, box, t, on: is, bad: wrong }) => <li key={l.trouble}>
           <Toggle checked={is} disabled={!!held} onChange={() => setOn((x) => ({ ...x, [l.trouble]: !is }))} aria-label={TROUBLE[l.trouble]} />
           <span className="nm"><b>{TROUBLE[l.trouble]}</b><span className="ads-t-say">{l.say.map((w, i) => (w === 'n' ? <span key={i} className="ads-t-inl"><Input size="xs" inputMode="decimal" maxLength={6} disabled={!is || !!held} aria-label={`${TROUBLE[l.trouble]}: the limit`} aria-invalid={(wrong && is) || undefined} title={wrong ? `From ${l.min} to ${l.max}` : undefined} value={t} prefix={l.unit?.before} suffix={l.unit?.after} onChange={(e) => setText((x) => ({ ...x, [l.trouble]: e.target.value }))} /></span> : <span key={i}>{w} </span>))}</span>{box && wrong && is && <em className="ads-t-bad">A number from {l.min} to {l.max}</em>}</span></li>)}</ul></section>)}

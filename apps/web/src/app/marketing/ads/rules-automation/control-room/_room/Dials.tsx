@@ -12,6 +12,7 @@ import { AdsLink, ChannelMark } from '../../../_frame'
 import { whenWords } from '../../../campaigns/_manager/format'
 import { DIAL_MEANS, SHOP, stopWords, WORD, type Head, type Shop, startSays } from './model'
 import { haltShop, saveDial } from './saves'
+import { NotDone } from '../../../_parts/NotDone'
 
 const STEPS = (['OFF', 'ASK', 'AUTO'] as const).map((value) => ({ value, label: WORD[value] }))
 const PLACES = [{ value: 'OFF', label: 'Off', disabled: true, title: 'There is no switch for all of Claude. Switch each kind off in its window' }, { value: 'ASK', label: 'Ask me' }, { value: 'AUTO', label: 'Auto' }]
@@ -53,7 +54,7 @@ export function DialWindow({ shop, dial, to, held, onClose, onDone }: { shop: Sh
         <Button variant="primary" disabled={busy} heldReason={held ?? (same ? 'It is there already' : up && !sure ? 'Tick the box first' : null)} onClick={() => void act(() => saveDial(shop, to as 'OFF' | 'ASK' | 'AUTO'), `${name} is on ${WORD[to]}.`)}>{busy ? 'Saving…' : `Put ${name} on ${WORD[to]}`}</Button>
       </>}>
       <div className="ads-col ads-gap">
-        {bad && <Banner tone="danger" title="Not saved">{bad}</Banner>}
+        {bad && <NotDone title="Not saved" words={bad} />}
         {dial.stopped && <Banner tone="warning" title={`${name} is stopped`}>{stopWords(dial, dial.since ? whenWords(dial.since) : null)} The new step counts only after Start.</Banner>}
         {dial.stopped && <><SummaryTable label="What starts" density="roomy" columns={[`Start only ${name}`, 'How']} widths={WIDTHS} align={ALIGN} rows={begins.map(([who, what]) => ({ id: who, cells: [<b key="who">{who}</b>, what] }))} /><Checkbox checked={starts} onChange={(e) => setStarts(e.target.checked)} label="I understand: after Start, helpers on Auto change my ads by themselves." /></>}
         <SummaryTable label="What it means" density="roomy" columns={['Who', 'What it means']} widths={WIDTHS} align={ALIGN} rows={rows} />
@@ -71,7 +72,7 @@ export function ClaudeSwitch({ pause, held, onClose, onYes }: { pause: boolean; 
     <Modal open sheet onClose={() => { if (!busy) onClose() }} size="md" title={pause ? 'Claude: ask me each time?' : 'Claude: go on?'} subtitle="It counts for all of Nexus, not only for the ads."
       footer={<><span className="grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={held ?? (!pause && !sure ? 'Tick the box first' : null)} onClick={() => { setBusy(true); void onYes().then((why) => { setBusy(false); setBad(why) }) }}>{busy ? 'Saving…' : pause ? 'Ask me each time' : 'Go on'}</Button></>}>
       <div className="ads-col ads-gap">
-        {bad && <Banner tone="danger" title="Not saved">{bad}</Banner>}
+        {bad && <NotDone title="Not saved" words={bad} />}
         <SummaryTable label="What it means" density="roomy" columns={['What', 'What it means']} widths={WIDTHS} align={ALIGN} rows={rows.map(([a, b]) => ({ id: a!, cells: [<b key="a">{a}</b>, b] }))} />
         {!pause && <Checkbox checked={sure} onChange={(e) => setSure(e.target.checked)} label="I understand: kinds on Auto change things without asking me." />}
       </div>

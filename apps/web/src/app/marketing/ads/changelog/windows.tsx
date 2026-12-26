@@ -21,6 +21,7 @@ import { WentTag } from '../_today/changeCols'
 import { TakeBack, type WentBack } from '../_today/ChangeWindow'
 import { plural } from '../_today/values'
 import { runBackWords, runIdOf } from './log'
+import { NotDone } from '../_parts/NotDone'
 
 export const runName = (r: Pick<AdsTodayRun, 'by' | 'maker'>): string => r.by || MAKER[r.maker]
 export function RunWindow({ r, held, onClose, onDone }: { r: AdsTodayRun; held: string | null; onClose: () => void; onDone: (what: WentBack | null, words: string) => void }) {
@@ -51,7 +52,7 @@ export function NoteWindow({ held, where, onClose, onSaved }: { held: string | n
   return (
     <Modal open onClose={onClose} size="md" title="Add a note" subtitle="It stands in this list, and as a flag on the charts of the Ad Manager." footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={held ?? (!note.trim() ? 'Write a few words first' : !day || day > ymd(new Date()) ? 'Choose a day that is not in the future' : null)} onClick={() => void save()}><Swap now={busy ? 'Saving…' : 'Save the note'} all={['Saving…']} /></Button></>}>
       <div className="ads-col ads-gap">
-        {no && <Banner tone="danger" title="Not saved">{no}</Banner>}
+        {no && <NotDone title="Not saved" words={no} />}
         <Field label="What happened"><Input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="New photos for the gloves" /></Field>
         <div className="ads-two"><Field label="Day"><DateField value={day} max={ymd(new Date())} onChange={(v) => setDay(v ?? '')} /></Field><Field label="About" hint={choices.error ? 'The products could not be read' : undefined}><Listbox value={about} onChange={setAbout} searchable={options.length > 8} options={options} ariaLabel="About" /></Field></div>
         <Field label="More words" hint="You can leave it empty"><Textarea rows={3} maxLength={2000} value={words} onChange={(e) => setWords(e.target.value)} /></Field>

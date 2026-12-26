@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type { AdsTodayAsk, AdsTodayKind, AdsTodayKindLine, AdsTodayRule, AdsTodayStep } from '@nexus/shared/ads-today'
-import { Banner, Field } from '@/design-system/components'
+import { Field } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Input, Skeleton, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../_frame'
@@ -26,6 +26,7 @@ import { KIND_LABEL } from './ask'
 import { KIND_PAGE, ruleOf } from './links'
 import { saveStep } from './step'
 import { limitsOf, stepsWords } from './Steps'
+import { NotDone } from '../_parts/NotDone'
 
 interface Policy { grain: string; scopeId: string; minBidCents: number | null; maxBidCents: number | null }
 interface Band { min: string; max: string }
@@ -83,7 +84,7 @@ export function LimitsWindow({ kind, onKind, kinds, error, onRetry, asks, held, 
     <DetailModal open fixedHeight onClose={onClose} title="Limits and rules" subtitle="How far Nexus may go with each kind of change. A person can always go further by hand." activeTab={kind} onTabChange={(t) => { setNo(null); onKind(t as AdsTodayKind) }} tabs={(Object.keys(KIND_LABEL) as AdsTodayKind[]).map((id) => ({ id, label: KIND_LABEL[id] }))}
       footer={kind === 'bid' ? <><span className="ads-sub">A limit works for all rules, goals and the Brain, from the next change on.</span><span className="ads-grow" /><Button onClick={onClose}>{dirty ? 'Cancel' : 'Close'}</Button><Button variant="primary" heldReason={held ?? (bad ? 'One number is not right yet' : dirty ? null : 'Nothing is changed')} disabled={busy === 'save'} onClick={() => void save()}><Swap now={busy === 'save' ? 'Saving…' : 'Save'} all={['Saving…']} /></Button></> : <><span className="ads-sub">A step is saved as soon as you pick it. Each change is in the change log.</span><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>}>
       <div className="ads-col ads-gap">
-        {no && <Banner tone="danger" title="Not saved">{no}</Banner>}
+        {no && <NotDone title="Not saved" words={no} />}
         <div className="ads-row"><h4 className="ads-h">{KIND_LABEL[kind]}: how far may Nexus go?</h4>{k && <><StepIs step={k.step} /><span className="ads-sub">{stepsWords(k)}</span></>}<span className="ads-grow" /><Planned>One step for all of them: </Planned></div>
         {kind === 'bid' && (failed ? <NotRead what="Your limits" onRetry={() => void read()}>{failed}</NotRead> : !was ? <Skeleton height={180} /> : <>
           <div className="ads-t-four">
