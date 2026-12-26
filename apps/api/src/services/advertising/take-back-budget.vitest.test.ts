@@ -70,7 +70,7 @@ describe('🔴 a way back that did not arrive after all', () => {
   })
   it('Amazon refuses it for good', async () => { const id = await set(10, 13); await undo(id); shop.refuses = 'HTTP 400 INVALID_ARGUMENT: budget not allowed'; await drain(); expect((await row(id)).rolledBackAt).toBeNull(); expect((await row(id)).rollbackReason).toMatch(/^Not taken back: /) })
   it('it is refused before the mark is there', async () => {
-    const id = await set(10, 13); let n = 0; const undone = db().advertisingActionLog.count({ where: {} }); await undone
+    const id = await set(10, 13); let n = 0
     // The first read of the mark's own row waits until the worker is through.
     world.gate = () => (n++ ? denied('spend_ceiling') : OPEN); meanwhile('advertisingActionLog.update', 1, drain, true); await undo(id); await stands(id, 13)
   })
