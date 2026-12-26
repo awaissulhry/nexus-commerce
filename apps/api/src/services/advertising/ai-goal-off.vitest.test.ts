@@ -80,5 +80,21 @@ describe('Off of a goal', () => {
     expect([now('find')[0], now('block')[0]]).toEqual([false, true])
   })
   it('a change of the name alone switches nothing', async () => { await changeProductGoal('goal', { name: 'Lamp Italy 2' }); expect(now('block')).toEqual([true, false, 'automate']) })
+  it('🔴 a new name writes no limit back: the plan had been changed at its own address', async () => {
+    db.state.plan.guardrails = { targetAcosPct: 30, bidMinCents: 5, bidMaxCents: 120, rampPct: 25, maxDailySpendCents: 900 }; db.state.plan.goal = 'PROFIT'
+    await changeProductGoal('goal', { name: 'Lamp Italy 3' })
+    expect([db.state.plan.name, db.state.plan.goal, db.state.plan.guardrails]).toEqual(['Lamp Italy 3', 'PROFIT', { targetAcosPct: 30, bidMinCents: 5, bidMaxCents: 120, rampPct: 25, maxDailySpendCents: 900 }])
+    // Off and on neither.
+    await changeProductGoal('goal', { mode: 'OFF' }); await changeProductGoal('goal', { mode: 'SUGGEST' }); expect(db.state.plan.guardrails).toMatchObject({ targetAcosPct: 30, bidMaxCents: 120, rampPct: 25 })
+  })
+  it('only what was changed is written, and the wish brings its own step', async () => {
+    db.state.plan.guardrails = { targetAcosPct: 30, bidMinCents: 5, bidMaxCents: 120, rampPct: 25 }
+    await changeProductGoal('goal', { targetAcosPct: 22 }); expect(db.state.plan.guardrails).toEqual({ targetAcosPct: 22, bidMinCents: 5, bidMaxCents: 120, rampPct: 25 })
+    await changeProductGoal('goal', { aiTarget: 'LIQUIDATE' }); expect([db.state.plan.goal, db.state.plan.guardrails.targetAcosPct, db.state.plan.guardrails.bidMaxCents]).toEqual(['LIQUIDATE', 22, 120]); expect(db.state.plan.guardrails.rampPct).not.toBe(25)
+  })
+  it('a lowest bid over the highest one of the plan is refused, and nothing is saved', async () => {
+    db.state.plan.guardrails = { targetAcosPct: 30, bidMinCents: 5, bidMaxCents: 40, rampPct: 25 }
+    await expect(changeProductGoal('goal', { bidMinCents: 50 })).rejects.toThrow(/another limit now/); expect([db.state.goal.bidMinCents, db.state.plan.guardrails.bidMinCents]).toEqual([5, 5])
+  })
   it('🔴 an archived goal leaves no open question', async () => { await archiveProductGoal('goal'); expect([db.state.asks.map((a) => a.status), db.state.decisions.map((d) => d.status), now('block')[0]]).toEqual([['expired', 'pending', 'applied'], ['EXPIRED', 'APPLIED'], false]) })
 })

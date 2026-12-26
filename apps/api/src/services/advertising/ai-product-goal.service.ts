@@ -107,7 +107,8 @@ export async function createProductGoal(input: ProductGoalInput) {
 export interface GoalChange { name?: unknown; aiTarget?: unknown; targetAcosPct?: unknown; bidMinCents?: unknown; bidMaxCents?: unknown; mode?: unknown }
 /**
  * What a person changes in a goal that runs: its name, what they want, the target and the limits of the bids, and whether it
- * asks them. The goal and its plan change together, by the rule a launch sets the plan by (planGoalScaffold); the money of the
+ * asks them. The goal and its plan change together, by the rule a launch sets the plan by (planGoalScaffold), and only in what the
+ * person changed: the plan has limits of its own address, and a new name must not write the old ones back. The money of the
  * plan and its campaigns stay as they are, and its two rules follow its mode (followPlan). Nothing goes to Amazon. "By itself" is not opened here: a plan that
  * runs like that keeps it when no mode is asked.
  */
@@ -129,11 +130,16 @@ export async function changeProductGoal(id: string, b: GoalChange) {
   const next = { name, aiTarget: has('aiTarget') ? String(b.aiTarget) : g.aiTarget, targetAcosPct: int('targetAcosPct', 5, 300, g.targetAcosPct), bidMinCents: int('bidMinCents', 5, 10_000, g.bidMinCents), bidMaxCents: int('bidMaxCents', 10, 20_000, g.bidMaxCents) }
   if (next.bidMinCents != null && next.bidMaxCents != null && next.bidMaxCents <= next.bidMinCents) throw new ValidationError('The highest bid has to be over the lowest one')
   const plan = g.planId ? await prisma.autopilotPlan.findUnique({ where: { id: g.planId } }) : null
+  // What the person changed, and nothing else of the plan.
+  const moved = (k: 'name' | 'aiTarget' | 'targetAcosPct' | 'bidMinCents' | 'bidMaxCents') => has(k) && next[k] !== g[k]
+  const s = plan ? planGoalScaffold({ ...g, ...next, products: (Array.isArray(g.products) ? g.products : []) as unknown as GoalProduct[] }) : null, to = s?.guardrails
+  const limits = { ...((plan?.guardrails ?? {}) as Record<string, unknown>), ...(to ? { ...(moved('targetAcosPct') ? { targetAcosPct: to.targetAcosPct } : {}), ...(moved('bidMinCents') ? { bidMinCents: to.bidMinCents } : {}), ...(moved('bidMaxCents') ? { bidMaxCents: to.bidMaxCents } : {}), ...(moved('aiTarget') ? { rampPct: to.rampPct } : {}) } : {}) }
+  const own = { ...(moved('name') ? { name } : {}), ...(s && moved('aiTarget') ? { goal: s.planGoal } : {}) }
+  if ((moved('bidMinCents') || moved('bidMaxCents')) && Number(limits.bidMaxCents) <= Number(limits.bidMinCents)) throw new ValidationError('The plan of this goal has another limit now, and the highest bid has to be over the lowest one. Set both')
   const goal = await prisma.adProductGoal.update({ where: { id }, data: next })
-  if (!plan) return { goal, plan: null }
-  const s = planGoalScaffold({ ...goal, products: (Array.isArray(goal.products) ? goal.products : []) as unknown as GoalProduct[] }), { targetAcosPct, bidMinCents, bidMaxCents, rampPct } = s.guardrails
+  if (!plan || !s) return { goal, plan: null }
   // "Ask me" also ends an off that was set at the plan itself (`enabled`), or the goal would stay off and say it asks.
-  const saved = await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { name, goal: s.planGoal, guardrails: { ...(plan.guardrails as object), targetAcosPct, bidMinCents, bidMaxCents, rampPct } as object, ...(has('mode') ? { autonomy: String(b.mode), ...(b.mode === 'SUGGEST' ? { enabled: true } : {}) } : {}) } })
+  const saved = await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { ...own, guardrails: limits as object, ...(has('mode') ? { autonomy: String(b.mode), ...(b.mode === 'SUGGEST' ? { enabled: true } : {}) } : {}) } })
   if (has('mode')) await (await import('./autopilot/coordination.js')).followPlan(plan.id)
   return { goal, plan: saved }
 }
