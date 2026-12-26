@@ -162,6 +162,13 @@ describe('what is sent', () => {
     expect(shownRow(cand({ funnel: [{ campaign: { id: 'c3', name: 'Wide' }, adGroup: { id: 'g3', name: 'Broad' }, match: 'EXACT' }] }))).toEqual({ adGroupId: 'g2', bidCents: 52, blocks: ['g1', 'g3'] })
     expect(shownRow(cand({ ...done({ status: 'HALF_DONE' }), startBidCents: null }))).toEqual({ adGroupId: 'g2' })
   })
+  it('🔴 "Finish it" sends the missing blocks; when its keyword would start again the person sees its bid first', async () => {
+    const half = row({ ...done({ status: 'HALF_DONE' }), startBidCents: null }), step = (kind: string) => ({ i: 0, kind, candidateId: half.id, term: 'rain jacket' }), go = { 'harvest/apply': { changeSetId: 'cs1', status: 'scheduled', executeAfter: soon() } }
+    for (const kind of ['keyword', 'enable']) { stub({ 'harvest/preview': plan({ steps: [step(kind)] }), ...go }); expect(await harvestNow([half])).toBe('look') }
+    expect(asked.some(([p]) => p.includes('apply'))).toBe(false)
+    stub({ 'harvest/preview': plan({ steps: [step('sourceNegative')] }), ...go })
+    expect(await harvestNow([half])).toMatchObject({ rows: { [half.id]: { ok: true } } })
+  })
   it('what the plan leaves out is refused with its reason and is not said to be on its way', async () => {
     stub({ 'harvest/preview': plan({ blocked: [{ candidateId: 'IT|p1|b', term: 'b', reason: 'It is protected' }] }), 'harvest/apply': { changeSetId: 'cs1', status: 'scheduled', executeAfter: soon() } })
     const out = await harvestNow([row({ id: 'a' }), row({ id: 'IT|p1|b' })])

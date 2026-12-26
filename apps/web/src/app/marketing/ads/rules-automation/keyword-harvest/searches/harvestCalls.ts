@@ -10,7 +10,7 @@ import type { Answer as Said, RowSaid } from '../../_searches/useActs'
 import { applyHarvest, decideWaiting, previewHarvest, skipTerms, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
 import { shownStamp, type HarvestCandidateRow, type HarvestTo, type PreviewAnswer, type PreviewBody, type RequestAnswer, type SkipAnswer, type SkipDays } from '../_shared/types'
 import { takeBack } from '../harvest-to/harvestToApi'
-import { questions, shownRow, skipAgain, type Row } from './searchModel'
+import { isPart, questions, shownRow, skipAgain, type Row } from './searchModel'
 
 export type { RowSaid, Stop } from '../../_searches/useActs'
 /** `changed`: they moved since the page was read, so nothing was sent: the rows as they are now. */
@@ -37,12 +37,15 @@ export const ofRequest = (rows: readonly { id: string }[], out: Sent<RequestAnsw
 /** Something a person has to see before it goes: a new campaign and its budget, a limit of their own that it passes. */
 export const mustLook = (p: Pick<PreviewAnswer, 'totals' | 'pastOwnLimits'>): boolean => p.totals.campaigns > 0 || p.totals.portfolios > 0 || !!p.pastOwnLimits?.length
 
+/** "Finish it" sends the blocks that are missing. Somebody paused or removed its keyword since: then it would start one, with a bid that its row does not show. */
+const bidsAgain = (rows: readonly Row[], p: Pick<PreviewAnswer, 'steps'>): boolean => p.steps.some((s) => (s.kind === 'keyword' || s.kind === 'enable') && rows.some((r) => r.id === s.candidateId && isPart(r.c)))
+
 export const plainBody = (rows: readonly Row[], to?: HarvestTo): PreviewBody => ({ items: rows.map((r) => ({ candidateId: r.id, match: 'EXACT' as const, ...(to ? { to } : {}) })) })
 /** One press: each search to the place Nexus says. `look`: it cannot go without a look first. */
 export async function harvestNow(rows: readonly Row[]): Promise<Answer | 'look'> {
   const body = plainBody(rows), plan = await previewHarvest(body)
   if (!plan.ok) return { rows: all(rows, { ok: false, words: plan.words }), queued: [], codes: [] }
-  if (mustLook(plan.data)) return 'look'
+  if (mustLook(plan.data) || bidsAgain(rows, plan.data)) return 'look'
   const no = new Map(plan.data.blocked.map((b) => [b.candidateId, b.reason])), go = rows.filter((r) => !no.has(r.id)), left = Object.fromEntries([...no].map(([id, words]) => [id, { ok: false, words }]))
   if (!plan.data.totals.ok || !go.length) return { rows: { ...all(rows, { ok: false, words: 'Nothing can go now' }), ...left }, queued: [], codes: [] }
   // Each search goes with what its row says, so what nobody saw is never sent.
