@@ -28,6 +28,8 @@ export const acosFor = (g: Goal, earns: number | null): number => (earns == null
 export const targetOf = (f: Pick<SimpleForm, 'goal' | 'acos'>, earns: number | null, noTax: boolean): number | null => (noTax ? readNumber(f.acos) : acosFor(f.goal, earns))
 /** With the goals of Amazon closed, a goal that was picked before is closed too: the rate on eBay starts from Balance then, and it can be typed. */
 export const sentForm = (f: SimpleForm, closed: boolean): SimpleForm => (closed && f.goal !== 'balance' ? { ...f, goal: 'balance' } : f)
+/** "Try the rest": what is made already goes out of the form. The goal stays the one that was sent, also when it was closed. */
+export const restOf = (sent: SimpleForm, done: { amazon: boolean; ebay: boolean }): Partial<SimpleForm> => ({ goal: sent.goal, ...(done.amazon ? { amazon: false } : {}), ...(done.ebay ? { ebay: false } : {}) })
 
 /** What each of the four is for, its part of the budget, and its bid beside the start bid. */
 export const FOUR: ReadonlyArray<{ id: string; role: string; title: string; kind: Plan['kind']; match: string; share: number; bid: number }> = [

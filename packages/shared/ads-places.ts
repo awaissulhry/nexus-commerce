@@ -192,8 +192,11 @@ export interface AdsTaxPair {
   /** Several products or markets together, and so many of them lose money: `withTax` does not count a loss (it stops at 0), `withoutTax` does. */
   loses?: number
 }
-/** A market or a product that loses money before any ad, once the tax in its sales is taken out: what it sold with that tax, its costs, and the tax. */
-export interface AdsLosing { id: string; soldCents: number; costsCents: number; taxCents: number }
+/**
+ * A market or a product that loses money before any ad, once the tax in its sales is taken out: what it sold with that tax, its costs, and
+ * the tax. The amounts are not there for a person who may not see margins and the sales of the shop both.
+ */
+export interface AdsLosing { id: string; soldCents?: number; costsCents?: number; taxCents?: number }
 
 /** What is left in one currency. "Known" = sales of products with a cost price. */
 export interface AdsProfitSum {

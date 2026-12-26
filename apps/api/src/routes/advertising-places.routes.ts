@@ -38,10 +38,15 @@ export const ADS_PLACES_MONEY: MoneyKeys = {
   knownSalesCents: FIELDS.financialsRevenueView,
   profitBeforeAdsCents: FIELDS.financialsMarginsView,
   profitAfterAdsCents: FIELDS.financialsMarginsView,
-  profitAfterAdsTax: FIELDS.financialsMarginsView,
-  leavesPct: FIELDS.financialsMarginsView,
-  leavesTax: FIELDS.financialsMarginsView,
+  // The two profits, with the tax and without it: their difference is the tax, and from that everybody counts the sales. Both rights.
+  profitAfterAdsTax: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
+  // What a sale leaves, beside the profit, says how much was sold; so do the costs and the tax of a market that loses money. Both rights.
+  leavesPct: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
+  leavesTax: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
   losing: FIELDS.financialsMarginsView,
+  soldCents: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
+  costsCents: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
+  taxCents: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
 }
 
 const DAY = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day written YYYY-MM-DD').refine((d) => { const at = new Date(`${d}T00:00:00Z`); return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(d) }, 'no such day')

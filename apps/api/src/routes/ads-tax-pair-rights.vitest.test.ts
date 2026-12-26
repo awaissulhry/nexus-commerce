@@ -34,7 +34,10 @@ describe.each(ANSWERS)('%s', (_name, keys, answer) => {
   it('without the right for margins neither number is there, whatever else a person may see', () => {
     for (const who of [may(), may(FIELDS.financialsAdspendView, FIELDS.financialsRevenueView)]) expect(JSON.stringify(financialPayloadCopy(answer, who, keys))).not.toMatch(/withTax|withoutTax|52\.2|41\.7/)
   })
-  it('with it both are', () => {
+  it('🔴 with margins, without the sales of the shop: not the profit with the tax beside the one without it, for their difference is the tax in the sales', () => {
+    expect(JSON.stringify(financialPayloadCopy(answer, may(FIELDS.financialsAdspendView, FIELDS.financialsMarginsView), keys))).not.toContain('profitAfterAdsTax')
+  })
+  it('with both rights both are', () => {
     expect(financialPayloadCopy(answer, may(FIELDS.financialsAdspendView, FIELDS.financialsRevenueView, FIELDS.financialsMarginsView), keys)).toEqual(answer)
   })
 })
