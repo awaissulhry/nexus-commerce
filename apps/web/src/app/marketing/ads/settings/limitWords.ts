@@ -36,6 +36,17 @@ export const GRAIN: Readonly<Record<AdsRaiseLimit['grain'], string>> = { MARKET:
 /** "the IT market" was written for a sentence of the server; here a name stands. */
 export const raiseName = (c: Pick<AdsRaiseLimit, 'grain' | 'label' | 'scopeId'>): string => (c.grain === 'MARKET' ? adsMarketName(c.scopeId) : c.label.replace(/^the (.*) (portfolio|line|market)$/, '$1'))
 
+// ── a number that is not right ──
+/** The part of the window where a field stands, and its name there. */
+const AT: Readonly<Record<string, readonly [tab: string, part: string, name: string]>> = {
+  goal: ['money', 'Money and bids', 'Stage'], goalNote: ['money', 'Money and bids', 'Why'], target: ['money', 'Money and bids', 'Target'], monthlySpendCapCents: ['money', 'Money and bids', 'Money a month'], minBidCents: ['money', 'Money and bids', 'Lowest bid'], maxBidCents: ['money', 'Money and bids', 'Highest bid'],
+  maxChangePct: ['money', 'Money and bids', 'Biggest step of a bid'], maxActionsPerRun: ['money', 'Money and bids', 'Most changes in one check'], harvest: ['words', 'Harvest and block', 'Make a search a keyword'], negate: ['words', 'Harvest and block', 'Block a search'],
+  stop: ['stop', 'Stops', 'Bid while stopped'], protect: ['stop', 'Stops', 'Protected'], reviewEveryDays: ['stop', 'Stops', 'Look at these numbers again'], claudeAutonomy: ['claude', 'Claude', 'What Claude may do'],
+}
+export const tabOf = (field: string): string => AT[field]?.[0] ?? 'money'
+/** "“Highest bid” in Money and bids is not right": which one, and where it stands. */
+export const whereWrong = (field: string): string => { const at = AT[field]; return at ? `“${at[2]}” in ${at[1]} is not right` : 'One number is not right' }
+
 // ── the older limit of a market, taken over ──
 /** A lowest and a highest bid in cents; null: none. */
 export type BidLimits = Record<AdsBidSide, number | null>

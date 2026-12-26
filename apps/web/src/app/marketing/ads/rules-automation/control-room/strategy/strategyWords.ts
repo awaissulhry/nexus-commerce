@@ -10,6 +10,7 @@
  * Units, as the API holds them: a target is a whole percent (30 = 30 %), money is in cents of the market's currency.
  * The inputs take money in the market's own units ("1.50"); `moneyCents` turns it back into cents.
  */
+import { adsMarketName } from '@nexus/shared/ads-places'
 import type { ActionImpact } from '@/design-system/grid/actions/registry'
 import { formatMoney } from '../../../_shell/adsMarkets'
 import type { CategoryNode, ClaudeEntry, ClaudeLevel, Direction, FieldEntry, HistoryVersion, StrategyChange, StrategyRowOut, StrategySourceOut } from './strategyApi'
@@ -30,17 +31,17 @@ export const FIELD_LABEL: Record<FieldKey, string> = {
   goal: 'Stage',
   goalNote: 'Why',
   target: 'Target',
-  monthlySpendCapCents: 'Monthly spend cap',
+  monthlySpendCapCents: 'Money a month',
   minBidCents: 'Lowest bid',
   maxBidCents: 'Highest bid',
-  maxChangePct: 'Largest bid change per action',
-  maxActionsPerRun: 'Most changes per engine run',
+  maxChangePct: 'Biggest step of a bid',
+  maxActionsPerRun: 'Most changes in one check',
   protect: 'Protected',
-  harvest: 'Harvest a search term when',
-  negate: 'Negate a search term when',
-  stop: 'Temporary stop',
+  harvest: 'Make a search a keyword when it has',
+  negate: 'Block a search when it has',
+  stop: 'Bid while stopped',
   claudeAutonomy: 'What Claude may do',
-  reviewEveryDays: 'Claude reviews it every',
+  reviewEveryDays: 'Look at these numbers again every',
 }
 
 /** The same, as a noun inside a sentence ("raises the highest bid and the monthly spend cap"). */
@@ -48,17 +49,17 @@ export const FIELD_NOUN: Record<FieldKey, string> = {
   goal: 'the stage',
   goalNote: 'the why',
   target: 'the target',
-  monthlySpendCapCents: 'the monthly spend cap',
+  monthlySpendCapCents: 'the money a month',
   minBidCents: 'the lowest bid',
   maxBidCents: 'the highest bid',
-  maxChangePct: 'the largest bid change',
-  maxActionsPerRun: 'the most changes per run',
+  maxChangePct: 'the biggest step of a bid',
+  maxActionsPerRun: 'the most changes in one check',
   protect: 'the protection',
-  harvest: 'when a search term is harvested',
-  negate: 'when a search term is negated',
-  stop: 'the stop bid',
+  harvest: 'when a search becomes a keyword',
+  negate: 'when a search is blocked',
+  stop: 'the bid while stopped',
   claudeAutonomy: 'what Claude may do',
-  reviewEveryDays: 'how often Claude reviews it',
+  reviewEveryDays: 'when to look at it again',
 }
 
 /** Fields that are ad-spend money as a whole: hidden from a person who may not see ad spend (the API leaves them out). */
@@ -197,19 +198,19 @@ export function entryValue(field: FieldKey | 'targetAcosPct', entry: FieldEntry 
 /** A row's label without its market ("Full face (IT)" → "Full face"): the market is chosen above. */
 export const plainLabel = (label: string) => label.replace(/\s\([A-Z]{2,3}\)$/, '')
 
-/** "Set here", or "Inherited from …", for the row that supplied a value at this scope; null when nothing sets it. */
+/** "Set here", or "From …", for the row that supplied a value at this scope; null when nothing sets it. */
 export function sourceWords(source: StrategySourceOut | null | undefined, scope: Scope): string | null {
   if (!source) return null
   const here = scope.level === 'MARKET' ? source.level === 'market' : source.scopeId === scope.id && source.level === scope.level.toLowerCase()
   if (here) return 'Set here'
-  if (source.via === 'parent') return `Inherited from its parent product ${plainLabel(source.label)}`
-  if (source.level === 'market') return 'Inherited from the market'
-  return `Inherited from the ${source.level} ${plainLabel(source.label)}`
+  if (source.via === 'parent') return `From its main product ${plainLabel(source.label)}`
+  if (source.level === 'market') return 'From the market'
+  return `From the ${source.level} ${plainLabel(source.label)}`
 }
 
 /**
- * One line under a field: where the value in force comes from when this scope inherits it, what else binds beside it,
- * or what applies when nothing in the strategy does. Null when this scope sets it and nothing else binds: the field
+ * One line under a field, in the words of the page: where the value comes from when it stands above, what else holds beside it,
+ * or what Nexus does when nobody set it. Null when this scope sets it and nothing else binds: the field
  * itself shows the value. What Claude may do alone says it per kind of action, on its own rows.
  */
 export function inForceLine(field: FieldKey, entry: FieldEntry | undefined, scope: Scope, currency: string | null): string | null {
@@ -223,37 +224,38 @@ export function inForceLine(field: FieldKey, entry: FieldEntry | undefined, scop
   switch (field) {
     case 'target': {
       const today = entry?.today
-      return today ? `Not set. Nexus's bid optimiser aims at ${today.targetAcosPct != null ? `${today.targetAcosPct} %, ` : ''}from ${today.from}.` : 'Not set.'
+      return today ? `Not set. Nexus aims at ${today.targetAcosPct != null ? `${today.targetAcosPct} %, ` : ''}${aimFrom(today.from)}.` : 'Not set.'
     }
     case 'minBidCents':
     case 'maxBidCents':
-      return also ? `Not set in the strategy. ${also}` : 'Not set: no bid limit from the strategy.'
+      return also ? `Not set here. ${also}` : 'Not set.'
     case 'harvest': {
       const today = entry?.alsoInForce?.[0]
-      return today ? `Not set. In force today: ${today.setting}: ${valueText('harvest', today, currency)}.` : 'Not set.'
+      return today ? `Not set. Nexus takes ${valueText('harvest', today, currency)}.` : 'Not set.'
     }
     case 'negate':
-      return "Not set: each engine and rule keeps its own thresholds."
+      return 'Not set: each rule has its own numbers.'
     case 'stop':
-      return `Not set: a stop lowers bids to Nexus's own floor (${money(2, currency)}).`
+      return `Not set: a stop puts bids at ${money(2, currency)}.`
     case 'protect':
       return 'Not set: not protected.'
     case 'maxChangePct':
     case 'maxActionsPerRun':
-      return also ? `Not set in the strategy. ${also}` : 'Not set: the engines keep their own limits.'
+      return also ? `Not set here. ${also}` : 'Not set: each helper has its own limit.'
     default:
       return 'Not set.'
   }
 }
 
-/** An older setting that also binds beside the strategy's value (a bid policy, a campaign's own limit, a harvest policy). */
+/** Where the target comes from when nobody set one here. */
+const aimFrom = (from: string): string => (/account/i.test(from) ? 'the target of the account' : /campaign/i.test(from) ? 'the own target of the campaign' : /profit/i.test(from) ? 'at what a sale earns, or at 30 %' : 'this target')
+/** An older limit that also holds beside the value: of a market, a campaign, a rule. */
 function alsoLine(field: FieldKey, entry: FieldEntry | undefined, currency: string | null): string | null {
   const also = entry?.alsoInForce?.[0]
   if (!also || (field === 'harvest' && !entry?.source)) return null
   const amount = field === 'harvest' ? valueText('harvest', also, currency) : field === 'maxChangePct' ? (num(also.maxChangePct) != null ? `${also.maxChangePct} %` : null) : num(also[field]) != null ? money(also[field], currency) : null
   if (!amount) return null
-  const stricter = entry?.stricter?.from ? ` The stricter one binds: ${entry.stricter.from}.` : ''
-  return `Also in force: ${also.setting}, ${amount}.${stricter}`
+  return `${field === 'harvest' ? 'Older numbers hold' : 'An older limit holds'} too: ${amount}.`
 }
 
 /** The monthly cap is not inherited: each scope's own cap binds on its own spend. */
@@ -262,11 +264,11 @@ function capLine(entry: FieldEntry | undefined, scope: Scope, currency: string |
   const own = caps.find((c) => sourceWords(c, scope) === 'Set here')
   const others = caps.filter((c) => c !== own)
   const parts = [
-    own ? `In force: ${money(own.monthlySpendCapCents, currency)} a month on this ${scope.level === 'MARKET' ? "market's" : `${scope.level.toLowerCase()}'s`} own spend.` : 'Not set: no monthly cap of its own.',
-    ...others.map((c) => `Also binds: the ${c.level === 'market' ? 'market' : `${c.level} ${plainLabel(c.label)}`}'s cap, ${money(c.monthlySpendCapCents, currency)} a month.`),
+    own ? `${money(own.monthlySpendCapCents, currency)} a month holds for all ads of this ${scope.level.toLowerCase()}.` : others.length ? 'Not set here.' : 'Not set.',
+    ...others.map((c) => `The month limit of the ${c.level === 'market' ? 'market' : `${c.level} ${plainLabel(c.label)}`} holds too: ${money(c.monthlySpendCapCents, currency)}.`),
   ]
   const plan = entry?.alsoInForce?.[0]
-  if (plan && num(plan.monthlyBudgetCents) != null) parts.push(`Also in force: ${plan.setting}, ${money(plan.monthlyBudgetCents, currency)}.`)
+  if (plan && num(plan.monthlyBudgetCents) != null) parts.push(`The month budget holds too: ${money(plan.monthlyBudgetCents, currency)}.`)
   return parts.join(' ')
 }
 
@@ -540,12 +542,12 @@ const EFFECT: Record<Direction, { effect: string; tone: ChangeRow['tone'] }> = {
 }
 
 function sideText(field: string, own: unknown, effective: unknown, currency: string | null, campaign: boolean): string {
-  if (campaign) return own == null ? 'None: the strategy applies' : `${own} %`
+  if (campaign) return own == null ? 'None: the limits here hold' : `${own} %`
   const key = field as FieldKey
   const shown = valueText(key, own, currency)
   if (shown) return shown
   const inherited = valueText(key, effective, currency)
-  return inherited ? `Not set (inherits ${inherited})` : 'Not set'
+  return inherited ? `Not set here: ${inherited} from above` : 'Not set'
 }
 
 export function changeRows(changes: readonly StrategyChange[], currency: string | null): ChangeRow[] {
@@ -594,7 +596,7 @@ export function barWords(o: { changes: number; problems: number; checking: boole
   return `${head}${clears} · raises ${listWords(o.raises)}`
 }
 
-/** What happens when the save lands, per changed field: binds at once (and who reads it), or stored only. */
+/** What a save does, in the words of a person: which ads it is about, what holds from the next change on, and what is only written down. */
 export function effectLines(
   changes: readonly StrategyChange[],
   readBy: Record<string, readonly string[]>,
@@ -604,19 +606,20 @@ export function effectLines(
   const lines: string[] = []
   if (affects) {
     lines.push(affects.products != null
-      ? `It covers ${plural(affects.products, 'product')} and the ${plural(affects.campaigns, 'campaign')} in ${market} that advertise them.`
-      : `It covers the whole ${market} market: ${plural(affects.campaigns, 'campaign')}.`)
+      ? `${adsMarketName(market)}: ${plural(affects.products, 'product')}, and the ${plural(affects.campaigns, 'campaign')} that ${affects.campaigns === 1 ? 'advertises' : 'advertise'} ${affects.products === 1 ? 'it' : 'them'}.`
+      : `${adsMarketName(market)}: ${plural(affects.campaigns, 'campaign')}.`)
   }
   const fields = [...new Set(changes.filter((c) => !c.campaignId && !c.term).map((c) => c.field))]
   const stored = fields.filter((f) => !(readBy[f]?.length))
   const read = fields.filter((f) => readBy[f]?.length)
-  for (const f of read) lines.push(`${FIELD_LABEL[f as FieldKey] ?? f}: binds at once — ${readByWords(readBy[f]).text.replace(/^Read by/, 'read by')}.`)
-  if (stored.length) lines.push(`${stored.map((f) => FIELD_LABEL[f as FieldKey] ?? f).join(', ')}: stored and shown only — no engine reads ${stored.length === 1 ? 'it' : 'them'} yet, so no bid or budget moves.`)
+  const names = (list: readonly string[]) => list.map((f) => FIELD_LABEL[f as FieldKey] ?? f).join(', ')
+  if (read.length) lines.push(`${names(read)}: ${read.length === 1 ? 'holds' : 'hold'} from the next change on.`)
+  if (stored.length) lines.push(`${names(stored)}: only written down. No helper reads ${stored.length === 1 ? 'it' : 'them'} yet, so no bid and no budget moves.`)
   const clears = changes.filter((c) => c.campaignId && c.to == null).length
   const restores = changes.filter((c) => c.campaignId && c.to != null).length
-  if (clears) lines.push(`${plural(clears, 'campaign')} lose${clears === 1 ? 's its' : ' their'} own target ACoS: Nexus's bid optimiser then aims at the account default, profit data or 30 % for ${clears === 1 ? 'it' : 'them'}.`)
-  if (restores) lines.push(`${plural(restores, 'campaign')} get${restores === 1 ? 's its' : ' their'} own target ACoS back.`)
-  lines.push(`Nexus only: nothing is sent to Amazon ${market} by this change.`)
+  if (clears) lines.push(`${plural(clears, 'campaign')} lose${clears === 1 ? 's its' : ' their'} own target. Nexus then aims at the target of the account, at what a sale earns, or at 30%.`)
+  if (restores) lines.push(`${plural(restores, 'campaign')} get${restores === 1 ? 's its' : ' their'} own target back.`)
+  lines.push('Nothing is sent to Amazon by this step.')
   return lines
 }
 
@@ -643,7 +646,7 @@ export function historyLine(v: HistoryVersion, currency: string | null): { head:
     const field = (c.field ?? '') as string
     const side = rec(c[field]) ?? rec(c.value)
     const label = changeLabel({ field, label: field, campaign: typeof c.campaign === 'string' ? c.campaign : undefined, term: typeof c.term === 'string' ? c.term : undefined })
-    const direction = c.direction === 'raise' ? ' (raise)' : c.direction === 'lower' ? ' (lower)' : ''
+    const direction = c.direction === 'raise' ? ' (more)' : c.direction === 'lower' ? ' (less)' : ''
     // A money field's numbers are left out for a person who may not see ad spend: say that it changed, never "Not set".
     if (!side) return `${label}: changed, amounts hidden${direction}`
     const campaign = typeof c.campaignId === 'string'
