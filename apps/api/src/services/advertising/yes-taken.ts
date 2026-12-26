@@ -82,16 +82,17 @@ export async function settleLeftCards(now: Date = new Date()): Promise<{ back: n
   const old = new Date(now.getTime() - LEFT_AFTER_MS), out = { back: 0, done: 0 }
   const cards = await prisma.adsRuleSuggestion.findMany({ where: { status: 'applied', decidedAt: { lt: old }, appliedResult: { path: ['taken', 'id'], not: Prisma.AnyNull } }, select: { id: true, appliedResult: true }, take: 200 })
   for (const c of cards) {
-    const r = c.appliedResult as { taken: { id: string }; queued?: Prisma.InputJsonValue[] }, card = { id: c.id, token: r.taken.id }
+    const r = c.appliedResult as { taken: { id: string }; queued?: Prisma.InputJsonValue[] }
     const { count } = await prisma.adsRuleSuggestion.updateMany({
-      where: mine(card), data: r.queued?.length ? { appliedResult: { ok: true, queued: r.queued, note: 'Nexus was restarted right after this was saved.' } } : { status: 'pending', decidedAt: null, decidedBy: null, appliedResult: { ok: false, error: LEFT } },
+      // Exactly as it was read: a line that is saved in this very moment makes it another one, and then it was answered.
+      where: { id: c.id, status: 'applied', appliedResult: { equals: c.appliedResult as Prisma.InputJsonValue } }, data: r.queued?.length ? { appliedResult: { ok: true, queued: r.queued, note: 'Nexus was restarted right after this was saved.' } } : { status: 'pending', decidedAt: null, decidedBy: null, appliedResult: { ok: false, error: LEFT } },
     })
     out[r.queued?.length ? 'done' : 'back'] += count
   }
   const proposals = await prisma.autopilotDecision.findMany({ where: { status: 'APPLIED', executionId: { startsWith: DECISION } }, select: { id: true, executionId: true, outboundQueueId: true }, take: 200 })
   for (const p of proposals) {
     if (Number(p.executionId!.split(':')[1]) >= old.getTime()) continue
-    const { count } = await prisma.autopilotDecision.updateMany({ where: { id: p.id, executionId: p.executionId }, data: p.outboundQueueId ? { executionId: null } : { status: 'PROPOSED', executionId: null } })
+    const { count } = await prisma.autopilotDecision.updateMany({ where: { id: p.id, executionId: p.executionId, outboundQueueId: p.outboundQueueId }, data: p.outboundQueueId ? { executionId: null } : { status: 'PROPOSED', executionId: null } })
     out[p.outboundQueueId ? 'done' : 'back'] += count
   }
   // eBay is asked at once and keeps no line here: nobody knows whether it was done, so the question waits again and says to look first.
