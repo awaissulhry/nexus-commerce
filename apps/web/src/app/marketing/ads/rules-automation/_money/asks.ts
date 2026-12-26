@@ -8,6 +8,7 @@
 import { budgetFault, centsOf, euro, euro0 } from '../../_parts/money/format'
 import { relativeWords } from '../dayparting/_model/clock'
 import type { MoneyKind, RuleLine } from './rules'
+import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
 
 export interface Suggestion {
   id: string; ruleId: string; entityType: string; entityId: string; entityName: string | null; marketplace: string | null; createdAt: string
@@ -45,7 +46,7 @@ export function askLines(kind: MoneyKind, items: readonly Suggestion[], rules: r
     const place = PLACE_WORD[s.proposedAction?.placement ?? ''], spend = m?.spendCents, acos = m?.acos == null ? null : m.acos <= 5 ? m.acos * 100 : m.acos
     const facts = m ? [m.orders ? `${m.orders} ${m.orders === 1 ? 'order' : 'orders'}` : 'no sale', acos != null && m.orders ? `ACoS ${Math.round(acos)}%` : `${m.clicks.toLocaleString('en-GB')} ${m.clicks === 1 ? 'click' : 'clicks'}`] : ['No numbers']
     // A yes to a number nobody can see is no yes.
-    const next = budget ? cents(s.suggested?.budgetEur ?? said?.[1]) : s.suggested?.placementPct ?? said?.[1] ?? null, blind = next == null ? `New ${budget ? 'budget' : '%'} not known. The next check of the rule asks again` : null
+    const next = budget ? cents(s.suggested?.budgetEur ?? said?.[1]) : s.suggested?.placementPct ?? said?.[1] ?? null, blind = next == null && budget && askHidden(s) ? NEEDS_MONEY : next == null ? `New ${budget ? 'budget' : '%'} not known. The next check of the rule asks again` : null
     return [{
       id: s.id, rule: s.ruleId, campaign: id, name: c?.name ?? s.source?.campaignName ?? s.entityName ?? 'A campaign', sub: place ?? (spend != null ? `${euro0(spend, c?.currency ?? 'EUR')} spent in ${m!.windowDays} days` : c?.market ?? s.marketplace ?? ''),
       why: `${facts.join(', ')}${m ? ` in ${m.windowDays} days` : ''}`, age: `Asked ${relativeWords(s.createdAt, now)}`, unit: budget ? '€' : '%', currency: c?.currency ?? 'EUR',

@@ -5,21 +5,21 @@ import { money, percent } from '../_manager/format'
 import { plainWords } from '../../_shared/serverWords'
 
 export interface WeekRow { term: string; marketImpressions: number; ourImpressions: number | null; share: number | null; ourAsins: number; targets: number }
-export interface Contender { campaignId: string; campaignName: string; targets: number; impressions30d: number; clicks30d: number; spend30dCents: number; sales30dCents: number }
+export interface Contender { campaignId: string; campaignName: string; targets: number; impressions30d: number; clicks30d: number; spend30dCents?: number; sales30dCents?: number }
 export interface Contest { term: string; matchType: string; contenders: Contender[]; championCampaignId: string; championReason: string }
 export interface Cockpit {
   campaigns: Array<{ id: string; name: string }>
   products: Array<{ productId: string; sku: string | null; name: string | null; asin: string | null; ads: number }>
   coverage: { week: string | null; measured: boolean; rows: WeekRow[]; totals: { share: number | null; marketImpressions: number; ourImpressions: number | null } } | null
   contests: Contest[]
-  proposals: { pending: number; priced: number; spendAtStakeCents: number; recoverableCents: number } | null
+  proposals: { pending: number; priced: number; spendAtStakeCents?: number; recoverableCents?: number } | null
   automation: { notes: string[]; schedulesEnabled: number; schedulesTotal: number }
 }
-export interface Term { id: string; term: string; leadAsin: string | null; status: string; maxCpcCents: number | null; targetSharePct: number | null; isControl: boolean; marketImpressions: number | null; ourImpressions: number | null; share: number | null; familyKeywords: number | null }
-export interface CoverageSet { id: string; name: string; enabled: boolean; dailySpendCapCents: number | null; acosCapPct: number | null; terms: Term[] }
-export interface Decision { term: string; campaignName: string; action: string; currentBidCents: number; nextBidCents: number; reason: string; share: number | null }
+export interface Term { id: string; term: string; leadAsin: string | null; status: string; /** Not there: this person may not see money. */ maxCpcCents?: number | null; targetSharePct?: number | null; isControl: boolean; marketImpressions: number | null; ourImpressions: number | null; share: number | null; familyKeywords: number | null }
+export interface CoverageSet { id: string; name: string; enabled: boolean; dailySpendCapCents?: number | null; acosCapPct?: number | null; terms: Term[] }
+export interface Decision { term: string; campaignName: string; action: string; currentBidCents?: number; nextBidCents?: number; reason: string; share: number | null }
 export interface Preview { mode: string; termsEvaluated: number; controlsSkipped: number; ups: number; downs: number; holds: number; decisions: Decision[] }
-export interface LogRow { at: string; term: string | null; campaignName: string | null; action: 'up' | 'down'; fromCents: number | null; toCents: number | null; reason: string | null; kind: 'observed' | 'applied' }
+export interface LogRow { at: string; term: string | null; campaignName: string | null; action: 'up' | 'down'; fromCents?: number | null; toCents?: number | null; reason: string | null; kind: 'observed' | 'applied' }
 
 /** From here Amazon's weekly report is worth a guard: the server makes the list from the same line. */
 export const ENOUGH_VIEWS = 2000
@@ -30,6 +30,8 @@ export const partOf = (share: number | null): number | null => (share == null ? 
 export function nextStep(t: Term, on: boolean): { words: string; tone: 'info' | 'warning' | 'neutral' } {
   if (t.status !== 'ACTIVE') return { words: 'Off', tone: 'neutral' }
   if (t.isControl) return { words: 'Left alone', tone: 'neutral' }
+  // Taken out, so nobody here can say what comes next.
+  if (t.targetSharePct === undefined || t.maxCpcCents === undefined) return { words: '–', tone: 'neutral' }
   if (t.targetSharePct == null) return { words: 'Needs your wish', tone: 'warning' }
   if (t.maxCpcCents == null) return { words: 'Needs a highest bid', tone: 'warning' }
   if (!t.familyKeywords) return { words: 'No keyword of ours', tone: 'warning' }
@@ -46,8 +48,9 @@ export function canGuard(rows: readonly WeekRow[], set: CoverageSet | null): Wee
 
 /** Why a place is the best one, in plain words; the server says it in its own (keyword-conflicts.service.ts). */
 export function bestWords(reason: string): string {
-  const acos = /best acos (\d+%)/i.exec(reason)
-  if (acos) return `Sells for the least, ACoS ${acos[1]}${/thin/i.test(reason) ? ', but few clicks' : ''}`
+  // Without the number for a person who may not see money.
+  const acos = /best acos(?: (\d+%))?/i.exec(reason)
+  if (acos) return `Sells for the least${acos[1] ? `, ACoS ${acos[1]}` : ''}${/thin/i.test(reason) ? ', but few clicks' : ''}`
   if (/most spend/i.test(reason)) return 'Spent most, no sale yet'
   if (/most traffic/i.test(reason)) return 'Seen most, no sale yet'
   return /highest bid/i.test(reason) ? 'Highest bid, nobody saw it yet' : plainWords(reason) || '–'
@@ -59,6 +62,7 @@ export function guardWords(reason: string | null | undefined): string {
   const pct = (v: string) => (v.startsWith('<') ? v : `${Number(Number.parseFloat(v).toFixed(1))}%`)
   let m = at(/ACOS (\d+)% over the family cap ([\d.]+)%/)
   if (m) return `ACoS ${m[1]}%, over your ${m[2]}%`
+  if (/^ACOS over the family cap/.test(r)) return 'ACoS is over your limit'
   if (/^ACOS over cap/.test(r)) return 'ACoS is over your limit, and the bid is the lowest already'
   if ((m = at(/^(\D?[\d.,]+) in 30d with no sales/))) return `${m[1]} in 30 days and no sale`
   if (/^wasteful but/.test(r)) return 'It only costs, and the bid is the lowest already'
@@ -96,5 +100,5 @@ export function blocksOf(contests: readonly Contest[], campaigns: ReadonlyMap<st
   const keeps = new Set(contests.map((c) => `${c.championCampaignId}|${c.term.toLowerCase()}`))
   return { blocks: blocks.filter((b) => { const clash = keeps.has(`${b.campaign.campaignId}|${b.contest.term.toLowerCase()}`); if (clash) out.push({ name: `${b.contest.term}, ${b.campaign.campaignName}`, why: 'it is the best place of the same word with another match' }); return !clash }), out }
 }
-export const bidWords = (d: Pick<Decision, 'action' | 'currentBidCents' | 'nextBidCents'>, cur: string | null) => (d.action === 'hold' ? money(d.currentBidCents, cur) : `${money(d.currentBidCents, cur)} → ${money(d.nextBidCents, cur)}`)
+export const bidWords = (d: Pick<Decision, 'action' | 'currentBidCents' | 'nextBidCents'>, cur: string | null) => (d.action === 'hold' || d.nextBidCents === undefined ? money(d.currentBidCents, cur) : `${money(d.currentBidCents, cur)} → ${money(d.nextBidCents, cur)}`)
 export const seenWords = (share: number | null): string => (partOf(share) == null ? 'Not measured' : percent(partOf(share), 0))

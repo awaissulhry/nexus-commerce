@@ -14,6 +14,7 @@ import { nextDailyBudget, type BudgetMode } from '../../_shared/budgetInput'
 import { AMAZON_PLACEMENT } from '../../_shared/placementLanes'
 import { DASH, money, percent, unitsOf } from './format'
 import { AT_ONCE, HELD } from '../../_parts/stopTime'
+import { NEEDS_MONEY } from '../../_shared/whole'
 
 export type Line = AdsManagerCampaignLine
 export type Kind = 'budget' | 'rate' | 'rates' | 'onoff' | 'acos' | 'bids' | 'limits' | 'places' | 'type' | 'may' | 'portfolio' | 'self' | 'algo' | 'rule' | 'agent'
@@ -101,11 +102,14 @@ export function kindsOf(l: Pick<Line, 'channel' | 'kind'>): Kind[] {
   return l.kind === 'ebay_general' ? ['rate', 'rates', 'onoff', 'may'] : l.kind === 'ebay_priority' ? ['budget', 'onoff', 'may'] : ['onoff', 'may']
 }
 const NO_SUCH: Partial<Record<Kind, string>> = { rate: 'only eBay General has a rate', rates: 'only eBay General has a rate' }
+/** The number a change starts from (or must be able to set again) was taken out for this person: they may not see money, so they cannot change it here. */
+const STARTS_FROM: Partial<Record<Kind, 'budgetCents' | 'ratePct' | 'targetAcosPct' | 'minBidCents' | 'minBudgetCents'>> = { budget: 'budgetCents', rate: 'ratePct', acos: 'targetAcosPct', bids: 'minBidCents', limits: 'minBudgetCents' }
+export const notForYouWhy = (l: Pick<Line, 'settings'>, k: Kind): string | null => { const key = STARTS_FROM[k]; return key && l.settings && l.settings[key] === undefined ? NEEDS_MONEY : null }
 /** Why this kind of change is not for this campaign; null = it is. */
 export function outWhy(l: Line, k: Kind): string | null {
   const held = goesToShop(k) ? shopHeldWhy(l) : heldWhy(l)
   if (held) return held
-  if (kindsOf(l).includes(k)) return null
+  if (kindsOf(l).includes(k)) return notForYouWhy(l, k)
   return isEbay(l) ? 'eBay has no such setting' : NO_SUCH[k] ?? 'This campaign has no such setting'
 }
 
@@ -116,12 +120,13 @@ export const TYPE_WORDS: Record<BiddingType, string> = { LEGACY_FOR_SALES: 'Down
 export const typeWords = (t: string | null | undefined): string => ({ down_only: 'Down only', up_and_down: 'Up and down', fixed: 'Fixed', rule_based: 'By a rule at Amazon', rate: 'Rate', click: 'Price of a click' } as Record<string, string>)[t ?? ''] ?? DASH
 export const GOAL_WORDS: Record<BidGoal, string> = { TARGET_ACOS: 'Target ACoS', MAX_IMPRESSIONS: 'Most views', MAX_ORDERS: 'Most orders' }
 export const goalWords = (g: string | null | undefined): string => GOAL_WORDS[g as BidGoal] ?? 'None'
-export const rateWords = (l: Line): string => { const s = l.settings; return s?.ratePct == null ? 'By listing' : `${s.rateBy === 'shop' ? 'up to ' : ''}${percent(s.ratePct, 1)}` }
+export const rateWords = (l: Line): string => { const s = l.settings; return s && s.ratePct === undefined ? DASH : s?.ratePct == null ? 'By listing' : `${s.rateBy === 'shop' ? 'up to ' : ''}${percent(s.ratePct, 1)}` }
 export const onoffWords = (l: Line): string => ({ on: 'On', sleeping: 'Sleeps, bids very low', paused: 'Paused', archived: 'Archived', ended: 'Ended', draft: 'Draft' })[l.status]
 
 /** What the setting is now, in words. */
 export function nowWords(l: Line, k: Kind): string {
   const s = l.settings, m = (n: number) => money(n, l.currency)
+  if (notForYouWhy(l, k)) return DASH
   switch (k) {
     case 'budget': return s?.budgetCents == null ? 'None' : m(s.budgetCents)
     case 'rate': return rateWords(l)

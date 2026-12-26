@@ -6,13 +6,16 @@
  *
  * Every GET of these route files stands in the list below; a new one fails until it is written there. Values are made up.
  */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { FEATURES } from '@nexus/shared/permissions'
+import { FEATURES, FIELDS, SYSTEM_ROLES } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { withWorkspace } from '../lib/workspace-context.js'
-import { asker, fillMoneyWorld, moneySeen, NOW, OWNER, PRICE, reads, SPEND, type Allowed, type Asked, type Says } from '../test-support/ads-money-rights.js'
+import { patchOf } from '../../../web/src/lib/testing/patched.js'
+import { asker, fillMoneyWorld, moneySeen, NOBODY, NOW, OWNER, PRICE, reads, SPEND, type Allowed, type Asked, type Says } from '../test-support/ads-money-rights.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -109,9 +112,14 @@ const PLANS: Record<string, Array<[Says, string]>> = {
   '/advertising/automation-rules/:id': [['none', 'r-bid']],
   '/advertising/suggestions': [['money', ''], ['money', '?status=applied']],
   '/advertising/dayparting/heatmap': [['none', '']],
+  '/advertising/campaigns/:id/product-dayparting': [['none', 'words']],
   '/advertising/rank-release/enabled-orphans': [['none', '']],
   '/advertising/rank-schedule-groups/write-projection': [['none', '?campaignIds=words']],
-  '/advertising/portfolios/:id/coverage-set': [['none', 'PF-1']],
+  '/advertising/portfolios/:id/coverage-set': [['money', 'PF-1']],
+  '/advertising/portfolios/:id/cockpit': [['money', 'PF-1']],
+  '/advertising/control-room/guardrail-grid': [['money', '']],
+  '/advertising/by-product/variants': [['money', '?parentId=lamp']],
+  '/advertising/budget-manager': [['none', '']],
   '/advertising/coverage-engine/log': [['none', '?days=14']],
   '/advertising/automation-rules/:id/gate-status': [['none', 'r-bid']],
   '/advertising/bid-policies': [['none', '']],
@@ -121,6 +129,24 @@ const PLANS: Record<string, Array<[Says, string]>> = {
   '/advertising/budget-schedules/:id': [['none', 'plan']],
   '/advertising/budget-schedules/hourly-performance': [['money', '']],
   '/advertising/budget-schedules/context': [['none', '']],
+}
+/** The reads of eBay that the lists use. */
+const EBAY: Record<string, Array<[Says, string]>> = {
+  '/ebay-ads/campaigns': [['money', '']],
+  '/ebay-ads/campaigns/:id': [['money', 'keys']],
+  '/ebay-ads/campaigns/:id/automation': [['money', 'keys']],
+  '/ebay-ads/products': [['money', '?marketplace=EBAY_IT']],
+  '/ebay-ads/actions': [['money', '']],
+  '/ebay-ads/automation/state': [['money', '']],
+  '/ebay-ads/automation/proposals': [['money', '']],
+  '/ebay-ads/reconciliation': [['none', '']],
+  '/ebay-ads/export.csv': [['money', '']],
+  '/ebay-ads/summary': [['money', '']],
+  '/ebay-ads/trend': [['money', '']],
+  '/ebay-ads/dashboard': [['money', '']],
+  '/ebay-ads/products/match-candidates': [['none', '?itemId=1001&marketplace=EBAY_IT']],
+  '/ebay-ads/automation/rules': [['none', '']],
+  '/ebay-ads/automation/anomalies': [['none', '']],
 }
 /** Questions with a body: they only count. The last two write only in Nexus. */
 const COUNTS: Array<[Says, string, object]> = [
@@ -134,6 +160,7 @@ const COUNTS: Array<[Says, string, object]> = [
   ['money', '/advertising/rule-maker/try', { actions: [{ type: 'bid', windowDays: 30, campaigns: [{ id: 'words' }] }], conditions: [{ conditions: [{ metric: 'Spend', op: 'gte', value: '1' }], action: { op: 'decPct', value: '20' } }], scopeMarketplace: 'IT' }],
   ['none', '/advertising/waste/rules/preview', { ruleId: 'r-waste' }],
   ['none', '/advertising/mutations/stop', { ids: ['not-there'] }],
+  ['money', '/advertising/coverage-sets/page-one/preview', {}],
   ['none', '/advertising/press', { stopWindow: 'person', requests: [{ method: 'PATCH', path: '/api/advertising/campaigns/not-there', body: { dailyBudget: 333.31 } }] }],
 ]
 const ALLOWED: Allowed = [...PRICE,
@@ -163,7 +190,7 @@ beforeAll(async () => {
   app.addHook('onRequest', (request, _reply, done) => { (request as any).__rbacResolved = who; (request as any).authUser = { id: 'u1', roleKeys: [], permissionsVersion: 1 }; void inside(async () => done()) })
   app.addHook('preSerialization', financialFilterHook)
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
-  for (const f of ['advertising', 'advertising-intel']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
+  for (const f of ['advertising', 'advertising-intel', 'ebay-ads']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
@@ -181,5 +208,28 @@ describe('the lists of the ads', () => {
   it('who may see the money of the ads sees every change as it was: the same answer as the owner', async () => {
     for (const a of reads(CHANGES)) expect([a.url, (await ask(a.url, SPEND)).body]).toEqual([a.url, (await ask(a.url, OWNER)).body])
   })
-  it.each([...reads(READS), ...reads(CHANGES), ...reads(PLANS), ...COUNTS.map(([says, route, body]): Asked => ({ says, route, url: route, body }))])('$url: $says', async (a) => expect(await moneySeen(ask, a, ALLOWED)).toEqual([]))
+  it.each([...reads(READS), ...reads(CHANGES), ...reads(PLANS), ...reads(EBAY), ...COUNTS.map(([says, route, body]): Asked => ({ says, route, url: route, body }))])('$url: $says', async (a) => expect(await moneySeen(ask, a, ALLOWED)).toEqual([]))
+})
+
+/**
+ * The pages of the web are drawn with these answers (apps/web, noMoneyPages.vitest.test.ts): the file holds the owner's answer to each
+ * question and what is different for the two others. With NEXUS_WRITE_ANSWERS=1 it is written, without it is compared.
+ */
+describe('the answers that the pages are drawn with', () => {
+  const FILE = join(__dirname, '../../../web/src/app/marketing/ads/_shared/noMoneyAnswers.json')
+  /** The ids that the database makes are others in each run. */
+  const steady = (text: string, seen: Map<string, string>) => text.replace(/\bc[a-z0-9]{24}\b/g, (id) => { if (!seen.has(id)) seen.set(id, `made-${seen.size + 1}`); return seen.get(id)! })
+  it('are the ones of today', async () => {
+    const kept = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, unknown>, now: Record<string, unknown> = {}
+    for (const key of Object.keys(kept)) {
+      const [, method, url, body] = /^(GET|POST) (\S+)(?: (.*))?$/.exec(key)!, seen = new Map<string, string>(), asked = async (as: typeof OWNER) => { const r = await ask(url!.replace(/^\/api/, ''), as, method === 'POST' ? JSON.parse(body!) as object : undefined); return { status: r.status, json: r.json == null ? null : JSON.parse(steady(JSON.stringify(r.json), seen)) as unknown } }
+      const all = await asked(OWNER), none = patchOf(all.json, (await asked(NOBODY)).json), spend = patchOf(all.json, (await asked(SPEND)).json)
+      now[key] = { status: all.status, all: all.json, ...(none ? { none } : {}), ...(spend ? { spend } : {}) }
+    }
+    if (process.env.NEXUS_WRITE_ANSWERS === '1') writeFileSync(FILE, `{\n${Object.entries(now).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`)
+    else for (const k of Object.keys(kept)) expect([k, now[k]]).toEqual([k, kept[k]])
+  }, 300_000)
+  it('an Operations manager gets what a person gets who sees ad spend alone: the role has no other right to money', () => {
+    expect(SYSTEM_ROLES.OPS_MANAGER.permissions.filter((p) => p.startsWith('financials.'))).toEqual([FIELDS.financialsAdspendView])
+  })
 })

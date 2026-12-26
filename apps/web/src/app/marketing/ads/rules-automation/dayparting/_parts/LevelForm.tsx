@@ -10,6 +10,8 @@ import { RotateCcw } from 'lucide-react'
 import { Button, Checkbox, Input, NumberStepper, Select, Tag, Tooltip } from '@/design-system/primitives'
 import { roomFor } from '../../../_parts/fieldRoom'
 import { readAmount } from '../../../_shared/budgetInput'
+import { NEEDS_MONEY } from '../../../_shared/whole'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { bidIn, editHeld, LIMITS, LOWEST_CENTS, ownWords, PLACES, priceWords, ticked, without, type Base, type Level, type LevelEdit, type LevelRow, type Own, type PriceKit, type Reach } from '../_model/levels'
 import { weekWords, type Week } from '../_model/week'
 import { colour } from './bits'
@@ -47,7 +49,7 @@ export interface LevelFormProps {
 export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit, readOnly }: LevelFormProps) {
   const low = l.low, on = ticked(l).length, amount = (c: number) => (prices.money ? prices.money(c) : (c / 100).toFixed(2))
   const held = (edit: LevelEdit) => (readOnly ? 'You may look, not change' : editHeld(under, own, edit, reach))
-  const capHeld = l.capCents != null ? held({ capCents: null }) : null
+  const capHeld = l.capCents != null ? held({ capCents: null }) : null, sees = usePermission('financials.adspend.view')
   return (
     <div className="ads-lset" style={colour(l)}>
       {PLACES.map((p) => {
@@ -64,7 +66,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
           </div>
         )
       })}
-      <div className="c wide">
+      {!sees ? <div className="c wide"><span className="t">The bid itself, and the most a click may cost</span><em>{NEEDS_MONEY}</em></div> : <><div className="c wide">
         <span className="t">The bid itself</span>
         <span className="ads-row tight ads-nowrap">
           {low ? <b className="ads-lowword">As low as possible</b> : (
@@ -89,7 +91,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
             <em>{capHeld && !readOnly ? 'the standard has a limit: here you can only choose another one' : 'for one click; the % goes down when needed'}</em>
           </>
         )}
-      </div>
+      </div></>}
     </div>
   )
 }

@@ -65,7 +65,7 @@ export const ebayRequest = (list: readonly Picked[], kind: WordsKind, into: Into
   ? { path: `/api/ebay-ads/campaigns/${encodeURIComponent(into.campaignId)}/negatives`, body: { adGroupId: into.group!.id, negatives: list.map((p) => ({ text: p.word, matchType: MATCH[p.match] })) } }
   : { path: `/api/ebay-ads/campaigns/${encodeURIComponent(into.campaignId)}/keywords`, body: { adGroupId: into.group!.id, keywords: list.map((p) => ({ text: p.word, matchType: MATCH[p.match], bidCents: Math.round(readNumber(p.bid)! * 100) })) } }
 
-export interface Idea { word: string; why: string; bidCents: number | null }
+export interface Idea { word: string; why: string; bidCents?: number | null }
 type Found = Pick<AdsManagerSearchLine, 'name' | 'currency' | 'via'> & { numbers: Pick<AdsManagerSearchLine['numbers'], 'clicks' | 'orders' | 'spendCents' | 'cpcCents'> }
 /** Searches as ideas. The same search in two ad groups is one idea, with its numbers together; one that sold in any of them is no idea for a block. */
 export function searchIdeas(lines: readonly Found[], kind: WordsKind): Idea[] {

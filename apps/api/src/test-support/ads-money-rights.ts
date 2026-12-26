@@ -11,39 +11,43 @@ import { expect } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { RESTRICTED_FIELDS } from '../lib/auth/financial-fields.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
+import { createOutboundRow } from '../services/outbound-rows.js'
 
 const may = (...fields: string[]): ResolvedPermissions => ({ isOwner: false, permissions: new Set<string>([FEATURES.adsView, FEATURES.adsExport, FEATURES.adsCampaignsManage, ...fields]) })
 export const OWNER: ResolvedPermissions = { isOwner: true, permissions: new Set() }, NOBODY = may(), SPEND = may(FIELDS.financialsAdspendView)
+/** What the two test markets pay in: it stands in their rows, and everything else reads it there. */
+const PAYS = 'EUR'
 /** A Friday, half past two in Rome. */
 export const NOW = new Date('2026-03-20T13:30:00Z')
 const day = (d: string) => new Date(`${d}T00:00:00Z`), dayAgo = (n: number) => day(ago(n).toISOString().slice(0, 10))
 export const ago = (n: number) => new Date(NOW.getTime() - n * 86_400_000)
 
 export async function fillMoneyWorld(c: any): Promise<void> {
-  for (const channel of ['AMAZON', 'EBAY']) await c.marketplace.create({ data: { channel, code: 'IT', name: `${channel} IT`, region: 'EU', currency: 'EUR', language: 'en' } })
+  let currency = ''
+  for (const channel of ['AMAZON', 'EBAY']) currency = (await c.marketplace.create({ data: { channel, code: 'IT', name: `${channel} IT`, region: 'EU', currency: PAYS, language: 'en' } })).currency
   await c.amazonAdsConnection.create({ data: { profileId: 'P-IT', marketplace: 'IT', isActive: true, mode: 'production', writesEnabledAt: day('2026-01-01') } })
   await c.userProfile.create({ data: { id: 'u1', displayName: 'Test person', email: 'u1@example.test' } })
   const product = (id: string, name: string, data = {}) => c.product.create({ data: { id, sku: id.toUpperCase(), name, basePrice: '513.71', status: 'ACTIVE', ...data } })
   await product('lamp', 'Test lamp', { isParent: true }); await product('lamp-s', 'Test lamp S', { parentId: 'lamp', costPrice: '203.17', amazonAsin: 'B0LAMP0001' }); await product('cup', 'Test cup', { costPrice: '57.13' }); await product('mat', 'Test mat')
 
   await c.amazonAdsPortfolio.create({ data: { id: 'pf', profileId: 'P-IT', externalPortfolioId: 'PF-1', name: 'Test portfolio' } })
-  const campaign = (id: string, name: string, budget: string, data = {}) => c.campaign.create({ data: { id, name, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', targetingType: 'MANUAL', marketplace: 'IT', externalCampaignId: `X-${id}`, dailyBudget: budget, dailyBudgetCurrency: 'EUR', startDate: day('2026-01-01'), deliveryStatus: 'DELIVERING', liveBidWritesEnabled: true, ...data } })
+  const campaign = (id: string, name: string, budget: string, data = {}) => c.campaign.create({ data: { id, name, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', targetingType: 'MANUAL', marketplace: 'IT', externalCampaignId: `X-${id}`, dailyBudget: budget, dailyBudgetCurrency: currency, startDate: day('2026-01-01'), deliveryStatus: 'DELIVERING', liveBidWritesEnabled: true, ...data } })
   await campaign('words', 'Words', '713.17', { portfolioId: 'PF-1', minBudgetCents: 31_337, maxBudgetCents: 91_373 }); await campaign('cups', 'Cups', '427.31')
   for (const [g, p] of [['words', 'lamp-s'], ['cups', 'cup']] as const) { await c.adGroup.create({ data: { id: `g-${g}`, campaignId: g, externalAdGroupId: `X-g-${g}`, name: `group ${g}`, defaultBidCents: 3_371 } }); await c.adProductAd.create({ data: { id: `a-${g}`, adGroupId: `g-${g}`, productId: p, asin: g === 'words' ? 'B0LAMP0001' : 'B0CUP00001', sku: p.toUpperCase(), externalAdId: `X-a-${g}` } }) }
   const target = (id: string, group: string, words: string, data = {}) => c.adTarget.create({ data: { id, adGroupId: group, externalTargetId: `X-${id}`, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: words, bidCents: 3_719, ...data } })
   await target('t-words', 'g-words', 'warm lamp'); await target('t-cups', 'g-cups', 'tea cup', { bidCents: 4_127 }); await target('t-off', 'g-words', 'old lamp', { status: 'PAUSED' })
 
   // "Words" costs a lot and sells nothing, "Cups" sells and costs more than it earns.
-  const row = (entityType: string, id: string, local: string, date: Date, spend: number, sales: number) => c.amazonAdsDailyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date, entityType, entityId: id, localEntityId: local, impressions: 900, clicks: 30, costMicros: BigInt(spend) * 10_000n, currencyCode: 'EUR', orders7d: sales ? 1 : 0, sales7dCents: sales, units7d: sales ? 1 : 0, reportedAt: ago(1) } })
+  const row = (entityType: string, id: string, local: string, date: Date, spend: number, sales: number) => c.amazonAdsDailyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date, entityType, entityId: id, localEntityId: local, impressions: 900, clicks: 30, costMicros: BigInt(spend) * 10_000n, currencyCode: currency, orders7d: sales ? 1 : 0, sales7dCents: sales, units7d: sales ? 1 : 0, reportedAt: ago(1) } })
   for (let n = 1; n <= 40; n++) {
     await row('CAMPAIGN', 'X-words', 'words', dayAgo(n), 21_347, 0); await row('CAMPAIGN', 'X-cups', 'cups', dayAgo(n), 17_939, 25_717)
     if (n <= 20) { await row('AD_TARGET', 'X-t-words', 't-words', dayAgo(n), 21_347, 0); await row('AD_TARGET', 'X-t-cups', 't-cups', dayAgo(n), 17_939, 25_717); await row('PRODUCT_AD', 'X-a-words', 'a-words', dayAgo(n), 21_347, 0); await row('PRODUCT_AD', 'X-a-cups', 'a-cups', dayAgo(n), 17_939, 25_717) }
   }
   for (const n of [8, 9, 10]) await row('AD_TARGET', 'X-t-off', 't-off', dayAgo(n), 16_661, 0)
-  const search = (query: string, words: string, n: number, clicks: number, cents: number, orders = 0) => c.amazonAdsSearchTerm.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: dayAgo(n), campaignId: `X-${words}`, adGroupId: `X-g-${words}`, matchedKeywordId: `X-t-${words}`, matchType: 'EXACT', query, impressions: clicks * 20, clicks, costMicros: BigInt(cents) * 10_000n, currencyCode: 'EUR', orders7d: orders, sales7dCents: orders * 25_717 } })
+  const search = (query: string, words: string, n: number, clicks: number, cents: number, orders = 0) => c.amazonAdsSearchTerm.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: dayAgo(n), campaignId: `X-${words}`, adGroupId: `X-g-${words}`, matchedKeywordId: `X-t-${words}`, matchType: 'EXACT', query, impressions: clicks * 20, clicks, costMicros: BigInt(cents) * 10_000n, currencyCode: currency, orders7d: orders, sales7dCents: orders * 25_717 } })
   for (const n of [8, 14, 22, 30]) { await search('cold lamp', 'words', n, 400, 13_931); await search('cold lamp red', 'words', n, 390, 13_627); await search('warm lamp', 'words', n, 50, 11_813); await search('tea cup blue', 'cups', n, 300, 15_991, 25) }
-  for (const [placement, spend, sales] of [['Top of Search on-Amazon', 14_243, 25_717], ['Detail Page on-Amazon', 7_103, 0]] as const) for (const n of [2, 3, 4]) await c.amazonAdsPlacementReport.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: dayAgo(n), campaignId: 'X-words', placement, impressions: 500, clicks: 40, costMicros: BigInt(spend) * 10_000n, currencyCode: 'EUR', orders7d: sales ? 1 : 0, sales7dCents: sales } })
-  for (const [date, h] of [['2026-03-20', 8], ['2026-03-20', 11], ['2026-03-13', 11]] as const) await c.amazonAdsHourlyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day(date), hour: h, entityType: 'CAMPAIGN', entityId: 'X-words', impressions: 100, clicks: 5, costMicros: 137_110_000n, currencyCode: 'EUR', orders7d: 1, sales7dCents: 29_327, reportedAt: ago(1) } })
+  for (const [placement, spend, sales] of [['Top of Search on-Amazon', 14_243, 25_717], ['Detail Page on-Amazon', 7_103, 0]] as const) for (const n of [2, 3, 4]) await c.amazonAdsPlacementReport.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: dayAgo(n), campaignId: 'X-words', placement, impressions: 500, clicks: 40, costMicros: BigInt(spend) * 10_000n, currencyCode: currency, orders7d: sales ? 1 : 0, sales7dCents: sales } })
+  for (const [date, h] of [['2026-03-20', 8], ['2026-03-20', 11], ['2026-03-13', 11]] as const) await c.amazonAdsHourlyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day(date), hour: h, entityType: 'CAMPAIGN', entityId: 'X-words', impressions: 100, clicks: 5, costMicros: 137_110_000n, currencyCode: currency, orders7d: 1, sales7dCents: 29_327, reportedAt: ago(1) } })
   for (const n of [2, 3, 4]) for (const [id, gross, cost] of [['lamp-s', 101_917, 40_627], ['mat', 33_527, null]] as const) {
     await c.dailySalesAggregate.create({ data: { sku: id.toUpperCase(), channel: 'AMAZON', marketplace: 'IT', day: dayAgo(n), unitsSold: 2, grossRevenue: String(gross / 100), ordersCount: 2 } })
     await c.productProfitDaily.create({ data: { productId: id, marketplace: 'IT', date: dayAgo(n), unitsSold: 2, grossRevenueCents: gross, cogsCents: cost ?? 0, referralFeesCents: 15_289, advertisingSpendCents: 21_347, trueProfitCents: cost == null ? null : 24_654, coverage: cost == null ? {} : { hasCostPrice: true, hasReferralFee: true, hasFbaFee: true, hasAdSpend: true } } })
@@ -76,7 +80,7 @@ export async function fillMoneyWorld(c: any): Promise<void> {
   await c.advertisingActionLog.create({ data: { userId: 'user:u1', actionType: 'AD_ENTITY_STATE_UPDATE', entityType: 'AD_TARGET', entityId: 't-off', payloadBefore: { status: 'ENABLED' }, payloadAfter: { status: 'PAUSED' }, amazonResponseStatus: 'SUCCESS', createdAt: ago(5) } })
   for (const [by, actionType, before, after] of [['r-budget', 'AD_BUDGET_UPDATE', { dailyBudget: '713.17' }, { dailyBudget: '661.19' }], ['r-place', 'update_placement_bidding', { top: 0 }, { top: 20 }]] as const) await c.advertisingActionLog.create({ data: { userId: `automation:${by}`, actionType, entityType: 'CAMPAIGN', entityId: 'words', payloadBefore: before, payloadAfter: after, amazonResponseStatus: 'SUCCESS', createdAt: ago(17) } })
   // One bid that waits, one that Amazon refused, and an hourly plan that keeps the bids from before it.
-  const line = (syncStatus: string, more = {}) => c.outboundSyncQueue.create({ data: { targetChannel: 'AMAZON', syncType: 'AD_BID_UPDATE', syncStatus, payload: { entityType: 'AD_TARGET', entityId: 't-words', fieldChanges: [{ field: 'bid', oldValue: '3719', newValue: '2903' }] }, ...more } })
+  const line = (syncStatus: 'PENDING' | 'FAILED', more = {}) => createOutboundRow(c, { data: { targetChannel: 'AMAZON', syncType: 'AD_BID_UPDATE', syncStatus, payload: { entityType: 'AD_TARGET', entityId: 't-words', fieldChanges: [{ field: 'bid', oldValue: '3719', newValue: '2903' }] }, ...more } })
   await line('PENDING', { holdUntil: ago(-1) }); await line('FAILED', { errorMessage: 'bid €41.27 exceeds the 4001¢ ceiling', syncedAt: ago(1) })
   await c.rankScheduleGroup.create({ data: { id: 'hours', name: 'Test hours', windows: [{ days: [1, 2, 3, 4, 5], startHour: 8, endHour: 20, targetKey: 'own' }], targetOverrides: { own: { maxCpcCents: 5_009, bidCents: 4_001 } }, enabled: true } })
   await c.adSchedule.create({ data: { id: 'hours-words', groupId: 'hours', campaignId: 'words', name: 'Test hours', windows: [], originalBids: { 't-words': 3_719 }, targetOverrides: { own: { maxCpcCents: 5_009 } }, enabled: true } })
@@ -85,13 +89,15 @@ export async function fillMoneyWorld(c: any): Promise<void> {
   // eBay: one campaign by the sale, one by the click with a budget and a limit of the month.
   const seller = (await c.channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, externalAccountId: 'SELLER' } })).id, ebay = { channelConnectionId: seller, marketplace: 'EBAY_IT', status: 'RUNNING', startDate: day('2026-01-01') }
   await c.ebayCampaign.create({ data: { ...ebay, id: 'rates', externalCampaignId: 'E-1', name: 'Rates', fundingStrategy: 'STANDARD', fundingModel: 'COST_PER_SALE', bidPercentage: '12.70' } }); await c.ebayCampaign.create({ data: { ...ebay, id: 'keys', externalCampaignId: 'E-2', name: 'eBay keywords', fundingStrategy: 'ADVANCED', fundingModel: 'COST_PER_CLICK', dailyBudget: '450.07' } })
-  for (const n of [2, 3, 4]) await c.ebayAdsDailyPerformance.create({ data: { marketplace: 'EBAY_IT', fundingModel: 'COST_PER_CLICK', entityType: 'CAMPAIGN', entityId: 'E-2', date: dayAgo(n), impressions: 100, clicks: 20, adFeesCents: 10_471, salesCents: 38_197, soldQty: 1, currency: 'EUR', reportedAt: ago(1) } })
+  for (const n of [2, 3, 4]) await c.ebayAdsDailyPerformance.create({ data: { marketplace: 'EBAY_IT', fundingModel: 'COST_PER_CLICK', entityType: 'CAMPAIGN', entityId: 'E-2', date: dayAgo(n), impressions: 100, clicks: 20, adFeesCents: 10_471, salesCents: 38_197, soldQty: 1, currency, reportedAt: ago(1) } })
   await c.marketingSpendCeiling.create({ data: { channel: 'EBAY', marketplace: 'EBAY_IT', monthlyCapCents: 60_037 } })
-  for (const [itemId, earns] of [['1001', '8.10'], ['1002', '8.10']] as const) { await c.ebayListingIndex.create({ data: { marketplace: 'IT', itemId, title: `Lamp ${itemId}`, price: '427.93', currency: 'EUR', productIds: ['lamp-s'] } }); await c.ebayListingEconomics.create({ data: { marketplace: 'IT', itemId, dataStatus: 'COMPLETE', breakEvenAdRatePct: earns } }) }
+  for (const [itemId, earns] of [['1001', '8.10'], ['1002', '8.10']] as const) { await c.ebayListingIndex.create({ data: { marketplace: 'IT', itemId, title: `Lamp ${itemId}`, price: '427.93', currency, productIds: ['lamp-s'] } }); await c.ebayListingEconomics.create({ data: { marketplace: 'IT', itemId, dataStatus: 'COMPLETE', breakEvenAdRatePct: earns } }) }
   await c.ebayAd.create({ data: { campaignId: 'rates', marketplace: 'EBAY_IT', listingId: '1001', status: 'ACTIVE' } })
 
   // Rank & share, and the start of a maker.
   for (const n of [12, 19]) await c.searchQueryPerformance.create({ data: { marketplace: 'IT', reportPeriod: 'WEEK', startDate: dayAgo(n), searchQuery: 'warm lamp', asin: 'B0LAMP0001', searchQueryVolume: 1_200, searchQueryRank: 3, impressionsTotal: 20_000, impressionsBrand: 600, clicksTotal: 400, clicksBrand: 12, cartAddsTotal: 50, cartAddsBrand: 1, purchasesTotal: 10, purchasesBrand: 1 } })
+  // Page one of the portfolio: the searches a person named, with their limits.
+  await c.keywordCoverageSet.create({ data: { id: 'page-one', portfolioId: 'PF-1', marketplace: 'IT', name: 'Test portfolio', enabled: true, dailySpendCapCents: 28_019, acosCapPct: '31.70', terms: { create: [{ id: 'term-1', term: 'warm lamp', leadAsin: 'B0LAMP0001', maxCpcCents: 4_703, targetSharePct: '35' }] } } })
   await c.adBlueprintApplication.create({ data: { id: 'start', productToken: 'Test start', marketplace: 'IT', status: 'APPLIED', startedAt: ago(2), appliedAt: ago(2), plan: {}, launchMode: 'floor', actor: 'user:u1', options: { source: 'maker', maker: 'single', channel: 'amazon', startAt: 'low' }, progress: { done: 1, total: 1, campaign: null }, createdCampaignIds: ['words'] } })
 }
 
@@ -111,7 +117,7 @@ const NAMES_MONEY = /(Cents|Micros|Eur)$|^(acos|roas|tacos|acosPct|roasPct|margi
 const SPENT = [71_317, 42_731, 31_337, 91_373, 3_371, 3_719, 4_127, 21_347, 17_939, 25_717, 13_931, 13_627, 11_813, 15_991, 14_243, 7_103, 13_711, 29_327, 611_953, 523_987, 114_047, 12_211, 81_799, 2_903, 42_694, 55_213, 5_009, 4_001, 10_471, 18_427, 66_119, 34_019, 45_007, 38_197, 60_037, 16_661]
 const LEFT = [20_317, 5_713, 101_917, 40_627, 33_527, 15_289, 24_654]
 /** What a sale leaves: the right to see ad spend does not open it. */
-const NAMES_MARGIN = /profit|margin|earns|losesOver|break_?even|limitAcos|cogs|productCost|grossRevenue|soldCents|feesCents|tacos/i
+const NAMES_MARGIN = /profit|margin|earns|losesOver|break_?even|limitAcos|cogs|productCost|grossRevenue|soldCents|^feesCents$|tacos|costPrice/i
 const own = (x: object, k: string) => Object.prototype.hasOwnProperty.call(x, k)
 /** "losesOver.min": the name stands one step higher. */
 const ofMargin = (k: string, path: string) => NAMES_MARGIN.test(k) || /losesOver/.test(path)

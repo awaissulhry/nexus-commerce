@@ -21,7 +21,8 @@ beforeAll(async () => {
   database = await formulaDatabase()
   const { default: routes } = await import('./ebay-ads.routes.js')
   app = Fastify()
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  // The owner asks: with business profiles on the server takes money out for who may not see it.
+  app.addHook('preHandler', (request, _reply, done) => { (request as { __rbacResolved?: unknown }).__rbacResolved = { isOwner: true, permissions: new Set() }; withWorkspace(business, done) })
   await app.register(routes as never, { prefix: '/api' }); await app.ready()
 }, 180_000)
 afterAll(async () => { await app?.close(); await database?.close() })

@@ -9,8 +9,8 @@ import { DAYS, hh, HOURS } from '../_model/week'
 
 const OF: Record<string, number[]> = { all: [0, 1, 2, 3, 4, 5, 6], work: [0, 1, 2, 3, 4], end: [5, 6] }
 /** `familyOnly`: the grid is the whole product line, which knows only orders and sales. */
-export function SalesChart({ grid, first, symbol, familyOnly, noMoney }: { grid: HourGrid; first: HourNumber; symbol: string; familyOnly?: boolean; noMoney?: boolean }) {
-  const numbers = HOUR_NUMBERS.filter((m) => (!familyOnly || m === 'Orders' || m === 'Sales') && (!noMoney || !needsMoney(m)))
+export function SalesChart({ grid, first, symbol, familyOnly, noSales, noMoney }: { grid: HourGrid; first: HourNumber; symbol: string; familyOnly?: boolean; /** What the shop sold is not for this person. */ noSales?: boolean; noMoney?: boolean }) {
+  const numbers = HOUR_NUMBERS.filter((m) => (!familyOnly || m === 'Orders' || (m === 'Sales' && !noSales)) && (!noMoney || !needsMoney(m)))
   const [by, setBy] = useState('h'), [days, setDays] = useState('all'), [second, setSecond] = useState<HourNumber>(numbers.find((m) => m !== first && (familyOnly || m === 'Spend' || noMoney)) ?? 'Orders')
   const on = OF[days]!, sums = by === 'h' ? HOURS.map((h) => ({ x: hh(h), s: addUp(on.map((d) => grid[d]![h]!)) })) : on.map((d) => ({ x: DAYS[d]!, s: addUp(grid[d]!) }))
   const round = (m: HourNumber) => (v: number) => (needsMoney(m) && m !== 'ACoS' && m !== 'ROAS' ? `${symbol}${v >= 100 ? Math.round(v).toLocaleString('en-GB') : v.toFixed(2)}` : m === 'ACoS' ? `${Math.round(v)}%` : Number.isInteger(v) ? v.toLocaleString('en-GB') : v.toFixed(1))

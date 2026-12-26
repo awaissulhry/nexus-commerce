@@ -19,6 +19,9 @@
 }
 
 /* When it happened stands whole; the name of the target beside it gets the "…" when there is no room. */
-.nds-ag-ws .nds-ws-td.nm .nmw.cl-first { width: 100%; max-width: 100%; }
-.nds-ag-ws .nds-ws-td.nm .cl-first > .cl-when { flex: none; overflow: visible; }
-.nds-ag-ws .nds-ws-td.nm .cl-first > .mk { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cl-first { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; }
+.cl-first > .cl-when { flex: none; font-size: var(--nds-font-size-base); }
+.cl-first > .cl-target {
+  min-width: 0; padding: 2px 6px; overflow: hidden; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xs);
+  font-size: var(--nds-font-size-micro-plus); color: var(--nds-text-muted); text-overflow: ellipsis; white-space: nowrap;
+}

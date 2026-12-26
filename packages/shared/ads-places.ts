@@ -13,6 +13,7 @@
  *   · Ads cost out of all sales, and profit: only over the places whose own shop sales (and product cost) are known, with
  *     the ads cost of those places alone. The answer says which places these are, and why the others are not.
  *   · A day nobody read is not zero. It has no numbers (null) and adds nothing; `read` says how much was read.
+ *   · A money key with `?` is not there for a person who may not see that money: the server takes it out.
  */
 import { channelLabel } from './channel-label.js'
 
@@ -37,7 +38,7 @@ export interface AdsChannelCard {
 }
 
 /** One amount of money. `spendCents` and its like are in the smallest unit of the currency (EUR cents, JPY yen). */
-export interface AdsCost { currency: string; spendCents: number }
+export interface AdsCost { currency: string; spendCents?: number }
 
 /** How much of the asked days was read, counted as days × places. */
 export interface AdsRead { days: number; of: number }
@@ -45,7 +46,7 @@ export interface AdsRead { days: number; of: number }
 /** The numbers that add up over every place. null: no day of them was read. `cost` is empty then. */
 export interface AdsNumbers {
   /** One amount per currency, the largest first. */
-  cost: AdsCost[]
+  cost?: AdsCost[]
   clicks: number | null
   views: number | null
   orders: number | null
@@ -78,7 +79,7 @@ export interface AdsPlace {
    * The sales its ads made, one amount per currency and by the channel's own rule: never added over two channels. Empty when
    * no day was read.
    */
-  sales: Array<{ currency: string; salesCents: number; acos: number | null }>
+  sales: Array<{ currency: string; salesCents?: number; acos?: number | null }>
 }
 
 export interface AdsPlacesAnswer {
@@ -92,7 +93,7 @@ export interface AdsPlacesAnswer {
 
 /** now against before, in percent points; `pct` is null when it was 0 before. */
 export interface AdsChange { now: number; before: number; pct: number | null }
-export interface AdsMoneyChange { currency: string; spendCents: number; previousSpendCents: number; spendChangePct: number | null }
+export interface AdsMoneyChange { currency: string; spendCents?: number; previousSpendCents?: number; spendChangePct?: number | null }
 
 /**
  * The change against the same number of days right before. Each day stands against the day that many days earlier, and only
@@ -103,7 +104,7 @@ export interface AdsCompare {
   read: AdsRead
   /** Places with no pair to compare. */
   leftOut: string[]
-  cost: AdsMoneyChange[]
+  cost?: AdsMoneyChange[]
   clicks: AdsChange | null
   views: AdsChange | null
   orders: AdsChange | null
@@ -112,11 +113,11 @@ export interface AdsCompare {
 /** The sales one channel says its ads made, in one currency. `acos` in percent points (38.02 = 38.02 %), null without sales. */
 export interface AdsChannelSales {
   currency: string
-  salesCents: number
-  acos: number | null
+  salesCents?: number
+  acos?: number | null
   /** The sales before and the change, on the days read on both sides; null when there is no such day. */
-  previousSalesCents: number | null
-  salesChangePct: number | null
+  previousSalesCents?: number | null
+  salesChangePct?: number | null
 }
 
 /** One part of the choice: everything, one channel, or one market. */
@@ -144,9 +145,9 @@ export interface AdsPlacesDay {
   numbers: AdsNumbers
   parts: Record<string, AdsNumbers>
   /** Per channel: the sales it says its ads made. Never one sum. */
-  sales: Array<{ channel: string; currency: string; salesCents: number; acos: number | null }>
+  sales: Array<{ channel: string; currency: string; salesCents?: number; acos?: number | null }>
   /** All sales of the shops, with and without ads, of the places in `shop.places`. null = not known for that day. */
-  shop: Array<{ currency: string; grossRevenueCents: number }> | null
+  shop: Array<{ currency: string; grossRevenueCents?: number }> | null
 }
 
 /**
@@ -162,32 +163,32 @@ export type AdsShopGap = 'no_own_shop' | 'ads_not_read' | 'no_sales_read' | 'fee
 export interface AdsShopSum {
   currency: string
   /** All sales of these places on the counted days, with and without ads. */
-  grossRevenueCents: number
+  grossRevenueCents?: number
   /** Their ads cost on the same days. */
-  spendCents: number
+  spendCents?: number
   /** Ads cost out of all sales, in percent points; null without sales. */
-  tacos: number | null
+  tacos?: number | null
 }
 
 /** The shop sales and the share of the ads against the days before, on the days known on both sides. */
 export interface AdsShopChange {
   currency: string
-  grossRevenueCents: number
-  previousGrossRevenueCents: number
-  revenueChangePct: number | null
-  tacos: number | null
-  previousTacos: number | null
+  grossRevenueCents?: number
+  previousGrossRevenueCents?: number
+  revenueChangePct?: number | null
+  tacos?: number | null
+  previousTacos?: number | null
 }
 
 /** What is left in one currency. "Known" = sales of products with a cost price. */
 export interface AdsProfitSum {
   currency: string
   /** What the known sales leave after product cost and fees, before ads. */
-  profitBeforeAdsCents: number
+  profitBeforeAdsCents?: number
   /** The whole ads cost of these places on the same days. */
-  spendCents: number
+  spendCents?: number
   /** Before ads minus ads. null while too few sales have a known cost (`ADS_PROFIT_MIN_KNOWN_PCT`): it would be wrong. */
-  profitAfterAdsCents: number | null
+  profitAfterAdsCents?: number | null
   /** The share of the sales with a known product cost, 0 to 100. */
   costKnownPct: number
   /** The share of the sales whose cost is only an estimate, 0 to 100 (part of the known ones). */
@@ -207,8 +208,8 @@ export interface AdsPlacesShop {
    * Sales of a channel that fit no market (an eBay order whose listing Nexus does not know). They are part of `sums` only
    * when every place of that channel is chosen (`counted`).
    */
-  withoutMarket: Array<{ channel: string; currency: string; grossRevenueCents: number; counted: boolean }>
-  profit: {
+  withoutMarket: Array<{ channel: string; currency: string; grossRevenueCents?: number; counted: boolean }>
+  profit?: {
     places: string[]
     leftOut: Array<{ place: string; why: AdsShopGap }>
     sums: AdsProfitSum[]

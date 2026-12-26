@@ -23,6 +23,7 @@ import { Table } from '../../_parts/Table'
 import { MakerPage } from '../../_parts/MakerPage'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { currencySymbol } from '../../_shell/adsMarkets'
+import { LOSES_MONEY } from '../../_shared/whole'
 import { emitAdsChange } from '../_shared/adsBus'
 import { detectScheduleConflicts } from './_model/scheduleConflicts'
 import { notSponsoredSentence, readSaveAnswer } from './_model/planSave'
@@ -103,7 +104,7 @@ interface MakerProps {
   hourly: { board: NonNullable<ReturnType<typeof useHourly>['board']['data']>; rows: LevelRow[]; plans: NonNullable<ReturnType<typeof useHourly>['read']>['plans']; campaigns: NonNullable<ReturnType<typeof useHourly>['read']>['campaigns']; options: ReturnType<typeof useHourly>['options']['data']; optionsError: string | null; again: () => Promise<void> }
 }
 function Maker({ start, planId, hourly }: MakerProps) {
-  const router = useRouter(), may = usePermission('ads.campaigns.manage')
+  const router = useRouter(), may = usePermission('ads.campaigns.manage'), seesMoney = usePermission('financials.adspend.view')
   const { board, rows, plans, options } = hourly, edit = planId !== null
   // The plan as it was opened: a save compares with it, and sends what nobody touched as it came.
   const [stored, setStored] = useState(() => board.plans.find((p) => p.id === planId) ?? null), [was, setWas] = useState(start.draft)
@@ -198,7 +199,9 @@ function Maker({ start, planId, hourly }: MakerProps) {
   const family = useRead<Family>(first ? `campaigns/${encodeURIComponent(first)}/product-dayparting?windowDays=${days}` : null, { keep: false })
   // A person who may not see money: the server leaves it out, and the page does not make a 0 of it.
   const noMoney = !!touch.data && touch.data.middleBidCents === undefined
-  const familyHas = !!family.data?.demand?.hasData, onFamily = whose === 'family' && familyHas && (over === 'Orders' || over === 'Sales')
+  const familyHas = !!family.data?.demand?.hasData
+  // What the shop sold is left out for a person who may not see it: then there is no graph of zeros.
+  const familySales = family.data?.demand?.grid?.[0]?.[0]?.revenueCents !== undefined, onFamily = whose === 'family' && familyHas && (over === 'Orders' || (over === 'Sales' && familySales))
   const adsIds = whose !== 'family' && whose !== 'all' && ids.includes(whose) ? [whose] : ids
   const hours = useRead<{ windowDays: number; daysWithData: number; cells: HourCellWire[] }>(ids.length && over !== 'none' && !onFamily && !family.loading ? 'hourly-plans/hours' : null, { body: { campaignIds: adsIds, timezone: d.timezone, days } })
   const familyGrid = useMemo((): HourGrid | null => {
@@ -226,7 +229,9 @@ function Maker({ start, planId, hourly }: MakerProps) {
   // ── save ──
   const now = momentIn(d.timezone, new Date(board.now)), engine = engineWords(board.engine), auto = d.auto === true
   const twin = plans.some((p) => p.id !== planId && p.name.trim().toLowerCase() === d.name.trim().toLowerCase() && (p.stored.portfolioId ?? '') === d.portfolioId)
-  const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
+  // The values of its levels hold prices: the server took them out for who may not see money, so a save (or a copy) would lose them.
+  const blind = !seesMoney && Object.keys({ ...was.planOwn, ...was.campaignOwn }).length > 0
+  const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : blind ? LOSES_MONEY : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
   const newSpecials = specials.filter((s) => !s.id)
   const changed = isDirty(was, d)
   const dirty = !busy && may && (changed || (!edit && specials !== specialWas && specials.length > 0) || (!edit && ids.length > 0))
@@ -327,14 +332,14 @@ function Maker({ start, planId, hourly }: MakerProps) {
       </div>
       {said && <Banner tone="info" onDismiss={() => setSaid('')}>{said}</Banner>}
       {late.map((x) => <Banner key={x.day} tone="warning" title={`${DAYS_LONG[x.day]} has a low bid ${x.starts} times. The third one does not work.`}>Nexus lowers a campaign at most 2 times a day. From {hh(x.from)} to {hh(x.to % 24)} the ads run on with the bid of the hour before. Join two blocks, or take one away.</Banner>)}
-      {view === 'chart' ? (grid ? <SalesChart key={number} grid={grid} first={number} symbol={symbol} familyOnly={onFamily} noMoney={noMoney} /> : <p className="ads-sub">{!ids.length ? 'Add campaigns, then you see what sold when.' : over === 'none' ? 'Choose a number under “Bars show”.' : 'Reading what sold when…'}</p>)
+      {view === 'chart' ? (grid ? <SalesChart key={number} grid={grid} first={number} symbol={symbol} familyOnly={onFamily} noSales={!familySales} noMoney={noMoney} /> : <p className="ads-sub">{!ids.length ? 'Add campaigns, then you see what sold when.' : over === 'none' ? 'Choose a number under “Bars show”.' : 'Reading what sold when…'}</p>)
         : view === 'week' ? <WeekPainter week={d.week} onChange={may ? change : undefined} onStroke={settle} brush={brush} rest={d.rest} levels={levels} prices={prices} bars={bars} now={now} />
         : <WeekList week={d.week} levels={levels} prices={prices} brush={brush} onWeek={may ? step : undefined} />}
       <div className="ads-row">
         <span className="ads-sub">Bars show</span>
-        <Listbox size="sm" width={186} ariaLabel="Bars show" value={over} onChange={(v) => { const n = v === 'none' ? 'none' : isHourNumber(v) ? v : 'Orders'; setOver(n); if (whose === 'family' && n !== 'none' && n !== 'Orders' && n !== 'Sales') setWhose('all') }} options={[...HOUR_NUMBERS.filter((m) => !noMoney || !needsMoney(m)).map((m) => ({ value: m, label: m })), { value: 'none', label: 'Nothing' }]} />
+        <Listbox size="sm" width={186} ariaLabel="Bars show" value={over} onChange={(v) => { const n = v === 'none' ? 'none' : isHourNumber(v) ? v : 'Orders'; setOver(n); if (whose === 'family' && n !== 'none' && n !== 'Orders' && !(n === 'Sales' && familySales)) setWhose('all') }} options={[...HOUR_NUMBERS.filter((m) => !noMoney || !needsMoney(m)).map((m) => ({ value: m, label: m })), { value: 'none', label: 'Nothing' }]} />
         <Listbox size="sm" width={132} ariaLabel="Days read" value={String(days)} onChange={(v) => setDays(Number(v))} options={DAYS_READ.map((v) => ({ value: String(v), label: daysWords(v) }))} />
-        <Listbox size="sm" width={218} ariaLabel="Whose numbers" value={whose === 'family' && !familyHas ? 'all' : whose} onChange={(v) => { setWhose(v); if (v === 'family' && over !== 'Orders' && over !== 'Sales') setOver('Orders') }} searchable options={[...(familyHas ? [{ value: 'family', label: `Whole ${family.data?.parentName ?? 'product'} family` }] : []), { value: 'all', label: !ids.length ? 'Your campaigns' : ids.length === 1 ? 'Its campaign' : `All ${plural(ids.length)}` }, ...(ids.length > 1 ? people.map((c) => ({ value: c.id, label: c.name })) : [])]} />
+        <Listbox size="sm" width={218} ariaLabel="Whose numbers" value={whose === 'family' && (!familyHas || (over === 'Sales' && !familySales)) ? 'all' : whose} onChange={(v) => { setWhose(v); if (v === 'family' && over !== 'Orders' && !(over === 'Sales' && familySales)) setOver('Orders') }} searchable options={[...(familyHas ? [{ value: 'family', label: `Whole ${family.data?.parentName ?? 'product'} family` }] : []), { value: 'all', label: !ids.length ? 'Your campaigns' : ids.length === 1 ? 'Its campaign' : `All ${plural(ids.length)}` }, ...(ids.length > 1 ? people.map((c) => ({ value: c.id, label: c.name })) : [])]} />
         <Checkbox checked={smooth && onFamily} disabled={!onFamily} onChange={(e) => setSmooth(e.target.checked)} label="Smooth with the market" />
         <span className="ads-grow" />
         {(family.loading && !family.data) || (hours.loading && !hours.data) ? <Skeleton width={180} /> : facts && <span className="ads-small ads-sub">Best hour <b>{facts.hour}</b> · best day <b>{facts.day}</b> · {facts.orders.toLocaleString('en-GB')} orders read, {sureWords(facts.orders)}{!onFamily && sameDaySales(number) && '. Sales of the same day only'}</span>}

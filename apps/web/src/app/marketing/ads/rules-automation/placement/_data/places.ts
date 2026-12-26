@@ -1,6 +1,7 @@
 /** `GET /advertising/money-pages/places`: the three places of every Sponsored Products campaign, and what the page makes of them. Pure. */
 import { addUsefulKinds, type Sums } from '../_model/sums'
 import type { MoverKind } from '../../budget/_data/board'
+import { NEEDS_MONEY } from '../../../_shared/whole'
 
 export type PlaceKey = 'top' | 'rest' | 'page'
 export interface PlaceNumbers { pct: number; /** A new percent a person sent that waits or is on its way: `at` gives it as the percent of now, and `old` is the one Amazon still has. */ coming?: number; old?: number; /** Money is left out for a person who may not see it. */ spendCents?: number; salesCents?: number; clicks: number; orders: number; views: number; /** Amazon sent a report for it. */ read: boolean }
@@ -93,7 +94,7 @@ export function shutForAll(c: PlaceCamp): string | null {
   if (c.noWrite) return c.noWrite.why
   if (c.lock?.places || c.lock?.bids) return `Locked by ${c.lock.by ?? 'a person'}`
   if (c.plan && Object.keys(c.plan.range).length) return 'An hourly plan decides there'
-  return c.brain ? 'The Brain sets its bids and places' : c.middleBidCents == null ? 'It has no keyword with a bid' : null
+  return c.brain ? 'The Brain sets its bids and places' : c.middleBidCents === undefined ? NEEDS_MONEY : c.middleBidCents == null ? 'It has no keyword with a bid' : null
 }
 /** "Pay less in the weak places", as the server works it out: every bid down, the best place up by as much. null: over 900%. */
 export const keepBest = (nowPct: number, lessPct: number): number | null => { const n = Math.round(((1 + nowPct / 100) / (1 - lessPct / 100) - 1) * 100); return n > MOST ? null : n }
