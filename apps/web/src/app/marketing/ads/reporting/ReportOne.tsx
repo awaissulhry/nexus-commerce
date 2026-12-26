@@ -64,7 +64,7 @@ function Made({ reportId }: { reportId: string }) {
   useEffect(() => { void readSaved() }, [readSaved])
   const show = useCallback((r: SavedReport) => {
     const p = queryToParams(r.query, { ...params, ...daysOf(new URLSearchParams()) }); opened.current = r.id
-    setOwn({ markets: r.query.marketplaces.length ? r.query.marketplaces : null, adProducts: p.adProducts, search: p.search, groupBy: p.groupBy, columns: p.columns, sortCol: p.sortCol, sortDir: p.sortDir, page: 1, pageSize: params.pageSize }); setText(p.search)
+    setOwn({ markets: r.query.marketplaces?.length ? r.query.marketplaces : null, adProducts: p.adProducts, search: p.search, groupBy: p.groupBy, columns: p.columns, sortCol: p.sortCol, sortDir: p.sortDir, page: 1, pageSize: params.pageSize }); setText(p.search)
     put({ saved: r.id, from: null, to: null, ...(r.query.from && r.query.to ? daysWords({ from: r.query.from, to: r.query.to }) : {}) })
   }, [params, put])
   useEffect(() => { if (active && opened.current !== active.id) show(active) }, [active?.id]) // eslint-disable-line react-hooks/exhaustive-deps

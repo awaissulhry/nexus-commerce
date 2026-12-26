@@ -46,8 +46,11 @@ export function Name({ a, icon }: { a: AdsTodayAsk; icon: boolean }) {
   const I = KIND_ICON[a.kind]
   return <span className="ads-t-kindcell">{icon && <I size={16} aria-label={KIND_ONE[a.kind]} />}<ChannelMark channel={a.channel} size={15} /><span className="ads-two-line"><b title={nameWords(a)}>{nameWords(a)}</b><em title={whereWords(a)}>{whereWords(a)}</em></span></span>
 }
-/** A yes that was refused says why here, where there is room for the reason; what the rule wrote stands in the window of the question. */
-const Why = ({ a, told }: { a: AdsTodayAsk; told?: Told }) => told && !told.ok ? <Tooltip label={told.words} portal><span className="ads-t-cut ads-t-bad" tabIndex={0}>{told.words}</span></Tooltip> : <span className="ads-two-line"><span title={plainWords(a.why, { currency: a.currency, shop: shopName(a) }) || whyWords(a)}>{whyWords(a)}</span><em title={byWords(a)}>{byWords(a)}</em></span>
+/** Two lines of words, all of them for the pointer and the keyboard. */
+export const Sentence = ({ words, more, bad }: { words: string; /** What a pointer reads beside it. */ more?: string; bad?: boolean }) => <Tooltip label={more ? `${words}. ${more}` : words} portal><span className={bad ? 'ads-t-cut ads-t-bad' : 'ads-t-cut'} tabIndex={0}>{words}</span></Tooltip>
+/** A yes that was refused says why here, where there is room for the reason. A reason that is a sentence has both lines; who asks then stands in its words. */
+const Why = ({ a, told }: { a: AdsTodayAsk; told?: Told }) => (told && !told.ok ? <Sentence words={told.words} bad /> : whyWords(a).length > 46 ? <Sentence words={whyWords(a)} more={byWords(a)} />
+  : <span className="ads-two-line"><span title={plainWords(a.why, { currency: a.currency, shop: shopName(a) }) || whyWords(a)}>{whyWords(a)}</span><em title={byWords(a)}>{byWords(a)}</em></span>)
 /** ACoS beside the goal it is measured against: green under it, red over it. */
 function Acos({ a }: { a: AdsTodayAsk }) {
   const v = acosOf(a)

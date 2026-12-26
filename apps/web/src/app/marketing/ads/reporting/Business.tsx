@@ -78,7 +78,7 @@ export function Business({ q, put, where, query, days, how, read, other, places,
         waste: <Wasted where={where} />,
         nexus: <NexusDid amazon={where.has('amazon')} />,
         weeks: <Card title="Week by week" sub="From Monday to Sunday, as in the Monday letter" right={weeks.length > last.length ? <Tag>the last {last.length}</Tag> : undefined}><Table label="Weeks" columns={['Week', 'All sales', ...(one ? ['From ads'] : []), 'Ads cost', 'Of all sales']} widths={['36%']} align={[undefined, 'right', 'right', 'right', ...(one ? ['right' as const] : [])]} rows={[
-          ...[...last].reverse().map((w) => ({ id: w.monday, cells: [<span key="b" className="ads-lv"><b>{weekWords(w.monday, w.sunday)}</b>{!w.whole && <Tag>not complete</Tag>}</span>, w.shop === null ? noShopWords : cash(w.shop), ...(one ? [w.sales === null ? '–' : cash(w.sales)] : []), cash(w.spend), w.shop && w.whole ? percent((w.spend / w.shop) * 100) : '–'] })),
+          ...[...last].reverse().map((w) => ({ id: w.monday, cells: [<span key="b" className="ads-row tight"><b>{weekWords(w.monday, w.sunday)}</b>{!w.whole && <Tag>not complete</Tag>}</span>, w.shop === null ? noShopWords : cash(w.shop), ...(one ? [w.sales === null ? '–' : cash(w.sales)] : []), cash(w.spend), w.shop && w.whole ? percent((w.spend / w.shop) * 100) : '–'] })),
           { id: 'all', tone: 'total' as const, cells: [`${n} days`, b.shop === null ? noShopWords : cash(b.shop), ...(one ? [b.sales === null ? '–' : cash(b.sales)] : []), b.spend === null ? '–' : cash(b.spend), percent(b.tacos)] },
         ]} /></Card>,
         markets: <Card title="By market" sub="Each channel counts a sale in its own way: Amazon 7 days, eBay 30 days.">
