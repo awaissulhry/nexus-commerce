@@ -55,7 +55,7 @@
 .ads-c-checks .ic i { width: 17px; height: 17px; border: 1.5px dashed var(--nds-border-strong); border-radius: var(--nds-radius-round); }
 .ads-c-agenda { display: flex; flex-direction: column; gap: var(--nds-space-16); }
 .ads-c-agenda h4 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--nds-space-10); padding-bottom: var(--nds-space-4); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); }
-.ads-c-agenda h4 span { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-normal); }
+.ads-c-agenda h4 span { min-width: 0; overflow-wrap: anywhere; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-normal); }
 .ads-c-agenda .dt { flex: 0 0 30px; display: flex; flex-direction: column; align-items: center; line-height: 1.2; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .ads-c-agenda .dt b { font-size: var(--nds-font-size-md); color: var(--nds-text-strong); }
 @media (max-width: 1180px) { .ads-c-cal { grid-template-columns: minmax(0, 1fr); } }

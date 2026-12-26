@@ -74,7 +74,7 @@ function colsOf(all: boolean, group: Group): Col[] {
       return before && by(before) === by(p.data) ? <span className="ads-muted" aria-label={by(p.data)}>·</span> : <b title={by(p.data)}>{by(p.data)}</b>
     } } satisfies Col]),
     { colId: 'name', headerName: 'What', width: group === 'none' ? 322 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
-    { colId: 'why', headerName: 'Why', width: 304, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), equals: () => false, cellRenderer: (p: P) => <Why a={p.data} told={p.context.current.toldOf(p.data.id)} /> },
+    { colId: 'why', headerName: 'Why', width: 308, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), equals: () => false, cellRenderer: (p: P) => <Why a={p.data} told={p.context.current.toldOf(p.data.id)} /> },
     { colId: 'now', headerName: 'Now', width: 100, type: right, valueGetter: (p) => (p.data ? valueWords(p.data.now, p.data.currency, p.data.does === 'place') : ''), cellRenderer: (p: P) => <span className="ads-num">{valueWords(p.data.now, p.data.currency, p.data.does === 'place')}</span> },
     { colId: 'next', headerName: 'New', width: 148, valueGetter: (p) => (p.data ? nextWords(p.data, null) : ''), cellClass: cell, cellRenderer: (p: P) => <NewValue key={`${p.data.id}|${boxStart(p.data)}|${p.context.current.toldOf(p.data.id) ? 1 : 0}`} a={p.data} hands={p.context.current} /> },
     { colId: 'money', headerName: 'A month', width: 124, type: right, valueGetter: (p) => p.data?.money?.cents ?? null, cellRenderer: (p: P) => <Month a={p.data} /> },
