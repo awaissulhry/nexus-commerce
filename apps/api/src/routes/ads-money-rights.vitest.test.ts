@@ -206,6 +206,8 @@ beforeAll(async () => {
   // Their reads stand in the lists of their own tests; the pages that are drawn below ask them, too.
   for (const f of ['overview', 'today', 'rank-share', 'makers', 'ai', 'bid-mode', 'brain', 'playbook', 'strategy', 'insight', 'settings', 'calendar', 'products', 'works', 'room']) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
+  // These two load the database late. Loaded for the first time by many reads at once, they got the real one and not the one of the test.
+  await import('../services/advertising/brain/lever-state.js'); await import('../services/advertising/brain/engine-levers.js')
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
 
