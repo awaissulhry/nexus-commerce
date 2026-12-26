@@ -24,6 +24,7 @@ import { AlertTriangle, Info, TrendingDown } from 'lucide-react'
 import { DataGrid } from '@/design-system/grid/datagrid'
 import { fetchBusinessContextDays, money, money2, pct, type BusinessContext, type MarketContext } from './business-api'
 import { acosSortNumber } from '../campaigns/_grid/format'
+import { NEEDS_MONEY } from '../_shared/whole'
 
 export function BusinessContextPanel() {
   const [ctx, setCtx] = useState<BusinessContext | null>(null)
@@ -41,7 +42,7 @@ export function BusinessContextPanel() {
   if (!ctx) return null
 
   const t = ctx.totals
-  const organic = t.adShare == null ? null : Math.max(0, 1 - t.adShare)
+  const organic = t.adShare == null ? null : Math.max(0, 1 - t.adShare), hides = t.adSpend === undefined || t.totalSales === undefined
 
   return (
     <section className="rpt-group">
@@ -66,7 +67,7 @@ export function BusinessContextPanel() {
             <span className="val">{money(t.totalSales, ctx.currency)}</span>
             <span className="sub">{money(t.adSpend, ctx.currency)} of ad spend behind it</span>
           </div>
-          <div className="rpt-biz-kpi wide">
+          {hides ? <p className="sub">{NEEDS_MONEY}: {t.totalSales === undefined ? 'all sales of the shop, and what is made of them, are hidden' : 'what the ads cost and sold, and what is made of it, is hidden'}.</p> : <div className="rpt-biz-kpi wide">
             <span className="lbl">Where revenue comes from</span>
             {/* A 2px surface gap separates the two fills, and both carry a text
                 label — the split is never read from colour alone. */}
@@ -78,7 +79,7 @@ export function BusinessContextPanel() {
             <span className="sub">
               <b>{pct(t.adShare)}</b> ad-attributed · <b>{pct(organic)}</b> organic
             </span>
-          </div>
+          </div>}
         </div>
 
         <DataGrid<MarketContext>
@@ -87,15 +88,15 @@ export function BusinessContextPanel() {
           rowKey={(m) => m.marketplace}
           columns={[
             { key: 'mkt', label: 'Market', sortable: true, sortValue: (m) => m.marketplace, render: (m) => <b>{m.marketplace}</b> },
-            { key: 'spend', label: 'Ad spend', align: 'right', sortable: true, sortValue: (m) => m.adSpend, render: (m) => money2(m.adSpend, ctx.currency) },
-            { key: 'sales', label: 'Total sales', align: 'right', sortable: true, sortValue: (m) => m.totalSales, render: (m) => money2(m.totalSales, ctx.currency) },
-            { key: 'acos', label: 'ACOS', align: 'right', sortable: true, sortValue: (m) => acosSortNumber(m.acos, m.adSpend, m.adSales), render: (m) => pct(m.acos) },
-            { key: 'tacos', label: 'TACoS', align: 'right', sortable: true, sortValue: (m) => acosSortNumber(m.tacos, m.adSpend, m.totalSales), render: (m) => pct(m.tacos) },
+            { key: 'spend', label: 'Ad spend', align: 'right', sortable: true, sortValue: (m) => m.adSpend ?? -1, render: (m) => money2(m.adSpend, ctx.currency) },
+            { key: 'sales', label: 'Total sales', align: 'right', sortable: true, sortValue: (m) => m.totalSales ?? -1, render: (m) => money2(m.totalSales, ctx.currency) },
+            { key: 'acos', label: 'ACOS', align: 'right', sortable: true, sortValue: (m) => acosSortNumber(m.acos, m.adSpend ?? 0, m.adSales ?? 0), render: (m) => pct(m.acos) },
+            { key: 'tacos', label: 'TACoS', align: 'right', sortable: true, sortValue: (m) => acosSortNumber(m.tacos, m.adSpend ?? 0, m.totalSales ?? 0), render: (m) => pct(m.tacos) },
             { key: 'adshare', label: 'Ad-driven', align: 'right', sortable: true, sortValue: (m) => m.adShare ?? -1, render: (m) => pct(m.adShare) },
           ]}
         />
 
-        <div className="rpt-biz-waste">
+        {ctx.wasted.amount !== undefined && <div className="rpt-biz-waste">
           <div className="hd">
             <TrendingDown size={14} aria-hidden />
             <span className="amt">{money2(ctx.wasted.amount, ctx.currency)}</span>
@@ -120,7 +121,7 @@ export function BusinessContextPanel() {
               ))}
             </ul>
           )}
-        </div>
+        </div>}
 
         <ul className="rpt-biz-caveats">
           {ctx.caveats.map((c) => (

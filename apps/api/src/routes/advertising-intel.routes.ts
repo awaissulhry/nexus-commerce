@@ -1276,22 +1276,22 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // RPT.11 — TACoS, the ad-vs-organic split and wasted spend. Read-only.
-  // It is money from top to bottom: what the ads cost beside all sales of the shop.
+  // What the ads cost beside all sales of the shop: two rights, and who has one of them sees that part.
   fastify.get('/advertising/reporting/business-context', async (request, reply) => {
     const sees = seesRight(request)
-    if (!sees(FIELDS.financialsAdspendView) || !sees(FIELDS.financialsRevenueView)) return reply.code(403).send({ error: 'You need the permission to see money for this: the cost of the ads and the sales of the shop.' })
+    if (!sees(FIELDS.financialsAdspendView) && !sees(FIELDS.financialsRevenueView)) return reply.code(403).send({ error: 'You need the permission to see money for this: the cost of the ads and the sales of the shop.' })
     const q = request.query as Record<string, string | undefined>
-    const { businessContext } = await import('../services/advertising/ads-business-context.service.js')
+    const { businessContext, contextFor } = await import('../services/advertising/ads-business-context.service.js')
     const to = q.to ?? new Date().toISOString().slice(0, 10)
     const from = q.from ?? (() => { const d = new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 29); return d.toISOString().slice(0, 10) })()
     reply.header('Cache-Control', 'private, max-age=300')
-    return businessContext({
+    return contextFor(await businessContext({
       from, to,
       minClicks: q.minClicks ? Number(q.minClicks) : undefined,
       // RPX — the Business tab reads one market at a time, because TACoS blended across
       // markets hides exactly the market that moved.
       marketplaces: q.marketplaces ? q.marketplaces.split(',').map((m) => m.trim()).filter(Boolean) : [],
-    })
+    }), sees)
   })
 
   // RPX.1 — the Brand tab. One market, ONE category node: Amazon returns the same brand-week at

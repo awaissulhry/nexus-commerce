@@ -83,7 +83,20 @@ describe('the other reads of Reporting', () => {
     '/advertising/reporting/hourly': [['closed', '?marketplace=IT']], '/advertising/reporting/market-share': [['none', '?marketplace=IT']],
   }
   it.each(reads(READS).map((r) => [r.url, r] as const))('🔴 %s', async (_url, a) => expect(await moneySeen(ask, a, [])).toEqual([]))
-  it('🔴 the shop beside the ads asks for both rights', async () => { const at = '/advertising/reporting/business-context?from=2026-02-15&to=2026-03-20'; expect([(await ask(at, SPEND)).status, (await ask(at, SHOP)).status]).toEqual([403, 200]) })
+  it('🔴 the shop beside the ads: who has one of the two rights sees that part, and nothing that gives the other one away', async () => {
+    const REVENUE: ResolvedPermissions = { isOwner: false, permissions: new Set([...NOBODY.permissions, FIELDS.financialsRevenueView]) }
+    type Line = Record<string, unknown>; type Context = { totals: Line; byMarket: Line[]; series: Line[]; adMix: Line[]; wasted: Line & { top: unknown[] }; caveats: string[] }
+    const of = async (as: ResolvedPermissions) => { const r = await ask('/advertising/reporting/business-context?from=2026-02-15&to=2026-03-20', as); expect(r.status, r.body.slice(0, 200)).toBe(200); return r.json as Context }, all = await of(OWNER), ads = await of(SPEND), shop = await of(REVENUE)
+    const keys = (c: Context) => [c.totals, c.byMarket[0]!, c.series[0]!].map((x) => ['adSpend', 'adSales', 'acos', 'totalSales', 'tacos', 'adShare'].filter((k) => k in x).join())
+    expect([Number(all.totals.adSpend) > 0, Number(all.totals.totalSales) > 0, all.wasted.top.length > 0]).toEqual([true, true, true])
+    expect(keys(ads)).toEqual(['adSpend,adSales,acos', 'adSpend,adSales,acos', 'adSpend,adSales']); expect(keys(shop)).toEqual(['totalSales', 'totalSales', 'totalSales'])
+    expect([ads.totals.adSpend, ads.wasted, shop.totals.totalSales]).toEqual([all.totals.adSpend, all.wasted, all.totals.totalSales])
+    expect([shop.adMix.some((x) => 'spend' in x), 'amount' in shop.wasted, 'pctOfSpend' in shop.wasted, shop.wasted.top]).toEqual([false, false, false, []])
+    // Neither stands under another name, nor in a sentence.
+    const body = async (as: ResolvedPermissions) => (await ask('/advertising/reporting/business-context?from=2026-02-15&to=2026-03-20', as)).body, whole = (v: unknown) => String(v).split('.')[0]!
+    expect([(await body(SPEND)).includes(whole(all.totals.totalSales)), (await body(REVENUE)).includes(whole(all.totals.adSpend))]).toEqual([false, false]); expect(ads.caveats.join()).not.toMatch(/exceed total sales/)
+    expect((await of(SHOP)).totals).toEqual(all.totals)
+  })
   it.each(['level=root', 'level=market&parentId=market:IT', 'level=portfolio&parentId=portfolio:IT:PF-1', 'level=campaign&parentId=campaign:words', 'level=campaign&parentId=campaign:cups&decompose=target'])('🔴 the tree of the campaigns, %s: no number of money, and the counts are there', async (at) => {
     type Tree = { nodes: Array<{ metrics: Record<string, number | null> }>; parentMetrics: Record<string, number | null> | null; remainder: object | null; columns: Array<{ id: string; hidden?: boolean }> }
     const of = async (as: ResolvedPermissions) => { const r = await ask(`/advertising/reporting/hierarchy?${at}&${TIME}`, as); expect(r.status, r.body.slice(0, 200)).toBe(200); return r.json as Tree }, all = await of(OWNER), none = await of(NOBODY)
