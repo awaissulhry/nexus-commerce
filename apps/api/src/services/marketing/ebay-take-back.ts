@@ -11,7 +11,7 @@
  */
 import prisma from '../../db.js'
 import { changedSinceSaid } from '../advertising/yes-shown.js'
-import { actorNames } from '../advertising/waste/hold.js'
+import { whoSet } from '../advertising/who-set.js'
 import * as writes from './ebay-ads-write.service.js'
 
 type Rate = number | null
@@ -83,8 +83,7 @@ async function since(p: Question, now: string, holds: (after: Record<string, any
   const later = campaign && p.decidedAt ? await prisma.campaignAction.findMany({ where: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: campaign.externalCampaignId, createdAt: { gt: p.decidedAt } }, orderBy: { createdAt: 'desc' }, take: 100, select: { userId: true, payloadAfter: true } }) : []
   // The newest write of this value: when it left another one than stands there now, eBay itself was changed, and nobody is named.
   const last = later.map((a) => ({ by: a.userId, holds: holds((a.payloadAfter ?? {}) as Record<string, any>) })).find((a) => a.holds !== null)
-  const by = !last?.holds || !last.by ? null : last.by.startsWith('automation') ? 'a rule' : (await actorNames([`user:${last.by}`])).get(`user:${last.by}`) ?? null
-  return new NotTakenBack(changedSinceSaid(now, by), true)
+  return new NotTakenBack(changedSinceSaid(now, last?.holds ? await whoSet(last.by) : null), true)
 }
 const rateHeld = (id: string, now: Rate | undefined) => (after: Record<string, any>) => { const set = after.rates?.[id]; return set == null ? null : sameRate(Number(set), now) }
 /** "2 changed since and were not put back", behind what did go back. */

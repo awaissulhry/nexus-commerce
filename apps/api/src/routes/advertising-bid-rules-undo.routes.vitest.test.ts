@@ -189,7 +189,7 @@ describe('POST /api/advertising/bid-rules/:id/asks/undo — R4: an approved ask 
     expect(res.statusCode, res.body).toBe(200)
     const body = res.json()
     expect(body).toMatchObject({ undone: 0, reopened: 0 })
-    expect(body.results[0]).toMatchObject({ suggestionId: approved.suggestionId, restored: false, reopened: false, reason: expect.stringMatching(/^Not put back: a later change on the same ad target superseded it .* Nothing was written\.$/) })
+    expect(body.results[0]).toMatchObject({ suggestionId: approved.suggestionId, restored: false, reopened: false, reason: 'Changed since: now bid €0.50, set by “Hourly bid plans”. Undo would overwrite that newer change, so nothing was put back.' })
     expect(body.results[1]).toEqual({ suggestionId: other.id, restored: false, reopened: false, reason: 'This ask is another rule\'s.' })
     expect(body.results[2]).toEqual({ suggestionId: 'no-such-ask', restored: false, reopened: false, reason: 'No such ask in this business.' })
     expect(await bid()).toBe(50)
