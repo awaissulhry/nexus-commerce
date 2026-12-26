@@ -35,7 +35,7 @@ import { recommendationMuteKeys } from './ads-recommendation-mutes.service.js'
 import prisma from '../../db.js'
 import type { TargetAcosSource } from './ads-target-acos-resolver.js'
 import type { BrainLever } from './brain/levers.js'
-import { bidsWithin, isOurs, nextWithin } from './today/repair-limits.js'
+import { bidsWithin, isOurs, nextWithin, takesBid } from './today/repair-limits.js'
 import { justMoved, movedKey } from './money-pages/just-moved.js'
 import { automationHaltRefusal } from './ads-write-gate.js'
 
@@ -201,7 +201,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   const terms = [...harvest.negatives.slice(0, 100), ...harvest.graduations.slice(0, 100)]
   const [bidTargets, termCampaigns, moneyCampaigns] = await Promise.all([
     wanted.length
-      ? prisma.adTarget.findMany({ where: { id: { in: wanted.map((p) => p.targetId) } }, select: { id: true, adGroupId: true, adGroup: { select: { campaign: { select: { id: true, status: true, marketplace: true, adProduct: true, type: true } } } } } })
+      ? prisma.adTarget.findMany({ where: { id: { in: wanted.map((p) => p.targetId) } }, select: { id: true, adGroupId: true, orphanedAt: true, orphanReason: true, kind: true, adGroup: { select: { campaign: { select: { id: true, status: true, marketplace: true, adProduct: true, type: true } } } } } })
       : [],
     terms.length
       ? prisma.campaign.findMany({ where: { externalCampaignId: { in: [...new Set(terms.map((t) => t.externalCampaignId))] } }, select: { id: true, status: true, marketplace: true, externalCampaignId: true, adProduct: true, type: true } })
@@ -215,7 +215,9 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   const campaignOfExternal = new Map<string, Where>(termCampaigns.map((c) => [c.externalCampaignId!, c] as [string, Where]))
   // For a page: ads of another kind stand after its own, and the new bids and budgets keep the person's limits.
   const theirs = new Set([...bidTargets.map((t) => t.adGroup.campaign), ...termCampaigns, ...moneyCampaigns].filter((c) => opts.pages && !isOurs(c)).map((c) => c.id)), isTheirs = (p: { targetId: string }) => theirs.has(campaignOfTarget.get(p.targetId)?.id ?? '')
-  const mine = wanted.filter((p) => !isTheirs(p)).slice(0, 100), bidProposals = opts.pages ? [...mine, ...wanted.filter(isTheirs).slice(0, 100)] : wanted, groupOf = new Map<string, string>(bidTargets.map((t) => [t.id, t.adGroupId] as [string, string]))
+  // What Amazon does not have any more takes no bid: it would stand there again tomorrow, refused each time.
+  const goneNow = new Set(bidTargets.filter((t) => !takesBid(t)).map((t) => t.id))
+  const mine = wanted.filter((p) => !isTheirs(p) && !goneNow.has(p.targetId)).slice(0, 100), bidProposals = opts.pages ? [...mine, ...wanted.filter(isTheirs).slice(0, 100)] : wanted, groupOf = new Map<string, string>(bidTargets.map((t) => [t.id, t.adGroupId] as [string, string]))
   const moneyOf = new Map<string, { minBudgetCents: number | null; maxBudgetCents: number | null }>(moneyCampaigns.map((c) => [c.id, c] as [string, (typeof moneyCampaigns)[number]]))
   const within = opts.pages ? await bidsWithin(mine.flatMap((p) => { const campaign = campaignOfTarget.get(p.targetId); return campaign ? [{ id: p.targetId, adGroupId: groupOf.get(p.targetId)!, campaignId: campaign.id, now: p.currentBidCents, next: p.proposedBidCents }] : [] })) : null
   const lately = opts.pages ? new Map([...await justMoved('AD_TARGET', mine.map((p) => ({ id: p.targetId, field: 'bid', now: p.currentBidCents }))), ...await justMoved('CAMPAIGN', budgets.map((p) => ({ id: p.campaignId, field: 'dailyBudget', now: p.currentBudgetCents / 100 })))]) : null

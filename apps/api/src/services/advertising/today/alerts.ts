@@ -25,7 +25,7 @@ import { byWeight, groupsOf, isOn, limitOf, lowerBid, monthEnds, tooDear, troubl
 import { money, percent, word } from './asks-pure.js'
 import { limitsNow, marksNow } from './marks.js'
 import { placesOf } from './places.js'
-import { bidsWithin, higherWithin, inLimits, isOurs, leftOut, lowerWithin, type Band, type Within } from './repair-limits.js'
+import { bidsWithin, higherWithin, inLimits, isOurs, leftOut, lowerWithin, type Band, type Within, takesBid } from './repair-limits.js'
 import { justMoved, movedKey, type JustMoved } from '../money-pages/just-moved.js'
 import { stockAlerts } from './stock.js'
 
@@ -122,10 +122,11 @@ const bidsOf = async (ids: string[]): Promise<Map<string, Bids>> => new Map((awa
   WHERE g."campaignId" = ANY($1::text[]) AND t."isNegative" = false AND t.status = 'ENABLED' AND t."bidCents" > 0 GROUP BY 1`, [ids])).map((b) => [b.id, b]))
 type Word = KeywordDays & { adGroupId: string; /** Nexus can change its bid. */ ours: boolean }
 async function keywordsOf(ids: string[], from: Date, to: Date): Promise<Word[]> {
-  const rows = await read<{ id: string; name: string; gid: string; cid: string; cname: string; product: string | null; type: string | null; bid: number; cost: bigint; sales: bigint; clicks: bigint }>(`SELECT t.id, t."expressionValue" AS name, g.id AS gid, c.id AS cid, c.name AS cname, c."adProduct" AS product, c.type::text AS type, t."bidCents" AS bid, SUM(p."costMicros")::bigint AS cost, COALESCE(SUM(p."sales7dCents"), 0)::bigint AS sales, SUM(p.clicks)::bigint AS clicks
+  const rows = await read<{ id: string; name: string; gid: string; cid: string; cname: string; product: string | null; type: string | null; bid: number; cost: bigint; sales: bigint; clicks: bigint; orphanedAt: Date | null; orphanReason: string | null; kind: string }>(`SELECT t.id, t."orphanedAt", t."orphanReason", t.kind::text AS kind, t."expressionValue" AS name, g.id AS gid, c.id AS cid, c.name AS cname, c."adProduct" AS product, c.type::text AS type, t."bidCents" AS bid, SUM(p."costMicros")::bigint AS cost, COALESCE(SUM(p."sales7dCents"), 0)::bigint AS sales, SUM(p.clicks)::bigint AS clicks
     FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId" JOIN "Campaign" c ON c.id = g."campaignId" JOIN "AmazonAdsDailyPerformance" p ON p."entityType" = 'AD_TARGET' AND p."entityId" = t."externalTargetId" AND p.date >= $2 AND p.date < $3 AND ${AMS}
     WHERE c.id = ANY($1::text[]) AND t."isNegative" = false AND t.status = 'ENABLED' AND t."suppressedFromBidCents" IS NULL GROUP BY t.id, g.id, c.id`, [ids, from, to])
-  return rows.map((r) => ({ id: r.id, name: r.name, campaign: { id: r.cid, name: r.cname }, adGroupId: r.gid, ours: isOurs({ adProduct: r.product, type: r.type }), bidCents: r.bid, costCents: Math.round(Number(r.cost) / 10_000), salesCents: Number(r.sales), clicks: Number(r.clicks) }))
+  // What Amazon does not have any more takes no bid, so the repair does not name it.
+  return rows.filter(takesBid).map((r) => ({ id: r.id, name: r.name, campaign: { id: r.cid, name: r.cname }, adGroupId: r.gid, ours: isOurs({ adProduct: r.product, type: r.type }), bidCents: r.bid, costCents: Math.round(Number(r.cost) / 10_000), salesCents: Number(r.sales), clicks: Number(r.clicks) }))
 }
 /** The lowest bid a stop puts (ads-bid-suppression.service.ts): the ad stays on and costs almost nothing. */
 export const VERY_LOW = 2

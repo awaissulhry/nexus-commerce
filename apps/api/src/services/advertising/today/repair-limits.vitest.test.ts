@@ -49,6 +49,12 @@ const limits = (min: number, max: number) => c().adsStrategy.create({ data: { ma
 
 describe('"Lower the bids" of an alert', () => {
   it('🔴 a keyword of Sponsored Brands is not in it, and is counted', () => inside(async () => expect(await repair()).toEqual({ lines: { high: [105, 84], middle: [60, 48], near: [35, 28], at: [30, 24] }, out: { other: 1, limit: 0, lately: 0 } })))
+  it('🔴 a keyword that Amazon does not have any more is not offered again and again; one whose mark contradicts itself is', () => inside(async () => {
+    const gone = (id: string, n: string) => c().adTarget.update({ where: { id }, data: { orphanedAt: new Date(), orphanReason: `Amazon reports this entity no longer exists (${n})` } })
+    await gone('high', 'keyword 1'); await gone('middle', 'targetingClause 2')
+    expect((await repair()).lines).toEqual({ middle: [60, 48], near: [35, 28], at: [30, 24] })
+    await c().adTarget.updateMany({ data: { orphanedAt: null, orphanReason: null } })
+  }))
   it('🔴 the limits of the ads strategy: 1.05 goes to 0.70, not to 0.84; nothing goes under 0.30, and what stands there stays out', () => inside(async () => {
     await limits(30, 70)
     expect(await repair()).toEqual({ lines: { high: [105, 70], middle: [60, 48], near: [35, 30] }, out: { other: 1, limit: 1, lately: 0 } })

@@ -169,6 +169,8 @@ describe('for a page', () => {
     const bids = (f: Awaited<ReturnType<typeof feed>>) => Object.fromEntries(f.recommendations.filter((r) => r.category === 'bid').map((r) => [r.id, [r.change!.nextCents, (r.apply!.payload as any).changes[0].proposedBidCents]]))
     const page = await feed({ pages: true }); expect(bids(page)).toEqual({ 'bid:it-on-t': [45, 45], 'bid:up-t': [60, 60] })
     expect(page.recommendations.find((r) => r.id === 'bid:up-t')!.detail).toContain('€0.50 → €0.60'); expect(page.leftOut).toEqual({ total: 2, byReason: { otherAds: 1, atOwnLimit: 1 } })
+    // Amazon does not have it any more: its bid is refused at every send, so a page does not offer it.
+    await inside(() => db().adTarget.update({ where: { id: 'up-t' }, data: { orphanedAt: new Date(), orphanReason: 'Amazon reports this entity no longer exists (keyword 1)' } })); expect(Object.keys(bids(await feed({ pages: true })))).toEqual(['bid:it-on-t']); await inside(() => db().adTarget.update({ where: { id: 'up-t' }, data: { orphanedAt: null, orphanReason: null } }))
     // Lowered yesterday: the same numbers would ask for it once more. Another direction is another question.
     await inside(async () => { for (const [entityId, from] of [['it-on-t', 60], ['up-t', 60]] as const) await db().campaignBidHistory.create({ data: { entityType: 'AD_TARGET', entityId, field: 'bid', oldValue: String(from), newValue: '50', changedBy: 'user:u1', changedAt: new Date(Date.now() - 86_400_000) } }) })
     const next = await feed({ pages: true }); expect([Object.keys(bids(next)), next.leftOut!.byReason.lately]).toEqual([['bid:up-t'], 1]); await inside(() => db().campaignBidHistory.deleteMany({}))
