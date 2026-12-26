@@ -24,7 +24,8 @@ import './shared-report.css'
 
 type Data = Awaited<ReturnType<typeof fetchSharedReport>>
 
-const fmt = (v: unknown, format?: string) => {
+const fmt = (v: unknown, format?: string, hidden?: boolean) => {
+  if (hidden) return 'Hidden'
   if (v == null) return '—'
   if (typeof v === 'number') {
     if (format === 'money') return `€${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -87,7 +88,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
               <tr key={i}>
                 {result.columns.map((c) => (
                   <td key={c.id} className={c.align === 'right' ? 'num' : undefined}>
-                    {fmt(row[c.id], c.format)}
+                    {fmt(row[c.id], c.format, c.hidden)}
                   </td>
                 ))}
               </tr>
@@ -101,7 +102,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
               <tr>
                 {result.columns.map((c, i) => (
                   <td key={c.id} className={c.align === 'right' ? 'num' : undefined}>
-                    {i === 0 ? 'Total' : fmt((result.totals as Record<string, unknown>)[c.id], c.format)}
+                    {i === 0 ? 'Total' : fmt((result.totals as Record<string, unknown>)[c.id], c.format, c.hidden)}
                   </td>
                 ))}
               </tr>
