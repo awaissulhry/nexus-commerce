@@ -1,7 +1,7 @@
 'use client'
 
 /** The windows that send new percents of places: "Look and save" of what was typed, the same change for many, and paying less where a campaign loses money. */
-import { limitsWords, serverWords } from '../../../_shared/serverWords'
+import { limitsWords, plainWords, serverWords } from '../../../_shared/serverWords'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { EmptyState, Modal } from '@/design-system/components'
@@ -66,11 +66,16 @@ export function LessBody({ s }: { s: ReturnType<typeof useLess> }) {
 }
 /** Somebody changed the campaign since the page was read, or the first press did go: what it is now. */
 const movedWords = (c: { middleBidCents?: number | null; pct: number }, currency: string | null) => `It is ${c.middleBidCents == null ? '' : `${euro(c.middleBidCents, currency)}, `}+${c.pct}% now. Nothing was sent. Look again`
+/** Some bids were refused, so the % stayed: what the server says, with its reason in plain words. */
+export function lessWords(said: string, currency: string | null): string {
+  const m = /^(\d+) of (\d+) bids were refused \((.*)\), so the % of the best place stays as it was\.(.*)$/s.exec(said)
+  return m ? `${m[1]} of ${m[2]} bids ${m[1] === '1' ? 'was' : 'were'} refused: ${plainWords(m[3], { currency })}. So the % of the best place stays as it was.${m[4]}` : plainWords(said, { currency }) || said
+}
 export function LessReview({ list, less, onSent, onClose }: { list: readonly Less[]; less: number; onSent: () => void; onClose: () => void }) {
   const [fixed] = useState(list), [ways, setWays] = useState<Record<string, Line>>({})
   return <Review title={`Pay ${less}% less in the weak places of ${many(fixed.length, 'campaign')}`} saveLabel={`Send ${fixed.length} to Amazon`} doneVerb="sent" summary={`All bids of these campaigns and one % each. ${WAITS_SHORT}, so you can stop all of it. Then you can take it back together for 24 hours.`}
     changes={fixed.map((o) => ({ id: o.c.id, where: o.c.name, what: <>All bids, and {placeName(o.best).toLowerCase()}</>, now: `${euro(o.c.middleBidCents, o.c.currency)}, +${o.now}%`, next: `${euro(o.bid, o.c.currency)}, +${o.next}%`, note: `A click at the best place still costs ${euro(clickAt(o.c, o.now), o.c.currency)}` }))}
-    send={async () => { const r = await call<PressSaid & { lines: Array<Line & { changed?: { middleBidCents?: number | null; pct: number } }> }>('POST', 'money-pages/pay-less', { ...newPress(), campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best, saw: { middleBidCents: o.c.middleBidCents ?? null, pct: o.now } })), lessPct: less }), by = new Map((linesOfPress(r.body) ?? []).map((l) => [l.id, l])); emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); setWays(Object.fromEntries([...by].filter(([, l]) => l.ok && (l.pressId || l.actionLogId)))); onSent(); return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: l.stopUntil ? `Goes in ${waitSaid([l])}` : 'On its way' } : { ok: false, words: l?.changed ? movedWords(l.changed, o.c.currency) : l?.error ?? r.error ?? 'No answer for this one' }] })) }} backLabel={Object.values(ways).some((w) => w.stopUntil) ? 'Stop' : 'Take back'} back={Object.keys(ways).length ? () => wayBack(ways, 'ads.placement.changed') : null} onClose={onClose} />
+    send={async () => { const r = await call<PressSaid & { lines: Array<Line & { changed?: { middleBidCents?: number | null; pct: number } }> }>('POST', 'money-pages/pay-less', { ...newPress(), campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best, saw: { middleBidCents: o.c.middleBidCents ?? null, pct: o.now } })), lessPct: less }), by = new Map((linesOfPress(r.body) ?? []).map((l) => [l.id, l])); emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); setWays(Object.fromEntries([...by].filter(([, l]) => l.ok && (l.pressId || l.actionLogId)))); onSent(); return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: l.stopUntil ? `Goes in ${waitSaid([l])}` : 'On its way' } : { ok: false, words: l?.changed ? movedWords(l.changed, o.c.currency) : (l?.error && lessWords(l.error, o.c.currency)) || r.error || 'No answer for this one' }] })) }} backLabel={Object.values(ways).some((w) => w.stopUntil) ? 'Stop' : 'Take back'} back={Object.keys(ways).length ? () => wayBack(ways, 'ads.placement.changed') : null} onClose={onClose} />
 }
 /** At most this many in one request: every campaign is all its keywords. */
 const AT_ONCE = 20
