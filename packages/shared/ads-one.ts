@@ -142,7 +142,7 @@ export type AdsOneBackState =
   | { can: 'no'; why: string }
 /** Every kind of change the history can say. The API names nothing else (`history-kinds.vitest.test.ts`), the web has words for each. */
 export const ADS_ONE_KINDS = [
-  'budget', 'bid', 'start_bid', 'status', 'name', 'portfolio', 'place_top', 'place_rest', 'place_page', 'places', 'bidding_type', 'first_day', 'last_day', 'target_acos', 'locks', 'limits_bid', 'limits_budget', 'cap', 'currency', 'found',
+  'budget', 'bid', 'start_bid', 'status', 'name', 'portfolio', 'place_top', 'place_rest', 'place_page', 'places', 'bidding_type', 'first_day', 'last_day', 'target_acos', 'locks', 'limits_bid', 'limits_budget', 'limit_own', 'cap', 'currency', 'found',
   'campaign_new', 'group_new', 'keyword_new', 'product_new', 'ad_new', 'portfolio_new', 'block', 'block_gone', 'kept_off', 'kept_off_over', 'kept_off_no', 'page_one_saw', 'checked', 'harvest_place', 'picture', 'note',
   'rate', 'rate_cap', 'keywords', 'listings_in', 'listings_out', 'copied', 'accepted', 'matched', 'rule_switch', 'cost', 'other',
 ] as const

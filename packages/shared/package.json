@@ -198,6 +198,26 @@
       "types": "./dist/ads-settings.d.ts",
       "default": "./dist/ads-settings.js"
     },
+    "./ads-calendar": {
+      "types": "./dist/ads-calendar.d.ts",
+      "default": "./dist/ads-calendar.js"
+    },
+    "./ads-left": {
+      "types": "./dist/ads-left.d.ts",
+      "default": "./dist/ads-left.js"
+    },
+    "./ads-products": {
+      "types": "./dist/ads-products.d.ts",
+      "default": "./dist/ads-products.js"
+    },
+    "./ads-works": {
+      "types": "./dist/ads-works.d.ts",
+      "default": "./dist/ads-works.js"
+    },
+    "./ads-room": {
+      "types": "./dist/ads-room.d.ts",
+      "default": "./dist/ads-room.js"
+    },
     "./ads-today": {
       "types": "./dist/ads-today.d.ts",
       "default": "./dist/ads-today.js"

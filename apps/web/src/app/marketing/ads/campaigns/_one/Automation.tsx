@@ -41,7 +41,7 @@ export function placeOf(w: AdsOneWorker): string {
     default: return w.all != null ? `${w.all} ${w.all === 1 ? 'campaign' : 'campaigns'}` : 'Picked campaigns'
   }
 }
-const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automation/dayparting` : w.kind === 'nexus' ? `${ADS}/budget-manager` : w.kind === 'brain' ? `${ADS}/autopilot` : `${ADS}/rules-automation/${TAB[w.changes]}?rule=${encodeURIComponent(w.id)}`)
+const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automation/dayparting` : w.kind === 'nexus' ? `${ADS}/budget-manager` : w.kind === 'brain' ? `${ADS}/ai-advertising?tab=brain` : `${ADS}/rules-automation/${TAB[w.changes]}?rule=${encodeURIComponent(w.id)}`)
 
 const questions = (of: 'campaign' | 'portfolio', id: string) => `/advertising/suggestions?${new URLSearchParams({ status: 'pending', [of]: id, limit: '1000' })}`
 /** What works here, from strong to weak. `modes`: the mode can be changed here, and each rule says how many questions wait (the page of a portfolio). */

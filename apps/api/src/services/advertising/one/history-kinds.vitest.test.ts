@@ -44,6 +44,7 @@ describe('what a line keeps in its snapshots', () => {
     expect(fromSnapshots('set_campaign_authority_pins', { pinBids: false, pinPlacement: true, pinBudget: false }, { pinBids: true, pinPlacement: true, pinBudget: false }, false)).toEqual({ what: 'locks', unit: 'word', before: 'places', after: 'bids,places' })
     expect(fromSnapshots('set_campaign_bid_bounds', { minBidCents: null, maxBidCents: 180 }, { maxBidCents: 190 }, false)).toEqual({ what: 'limits_bid', unit: 'range', before: '|180', after: '|190' })
     expect(fromSnapshots('set_campaign_goal', { targetAcos: 0.3 }, { targetAcos: null }, false)).toEqual({ what: 'target_acos', unit: 'percent', before: '30', after: null })
+    expect(fromSnapshots('set_campaign_own_bid_limit', { multiple: null }, { multiple: 2 }, false)).toEqual({ what: 'limit_own', unit: 'word', before: null, after: '2' })
     expect(fromSnapshots('AD_PORTFOLIO_UPDATE', { name: 'A', budgetAmount: 100 }, { name: 'A', budgetAmount: 120.5 }, false)).toEqual({ what: 'cap', unit: 'money', before: '10000', after: '12050' })
     expect(fromSnapshots('AD_PORTFOLIO_UPDATE', { name: 'A' }, { name: 'B' }, false)).toEqual({ what: 'name', unit: 'word', before: 'A', after: 'B' })
   })

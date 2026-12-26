@@ -127,6 +127,10 @@ import advertisingPressRoutes from './routes/advertising-press.routes.js';
 import advertisingTodayRoutes from './routes/advertising-today.routes.js';
 import advertisingInsightRoutes from './routes/advertising-insight.routes.js';
 import advertisingSettingsRoutes from './routes/advertising-settings.routes.js';
+import advertisingCalendarRoutes from './routes/advertising-calendar.routes.js';
+import advertisingProductsRoutes from './routes/advertising-products.routes.js';
+import advertisingWorksRoutes from './routes/advertising-works.routes.js';
+import advertisingRoomRoutes from './routes/advertising-room.routes.js';
 import advertisingRuleMakerRoutes from "./routes/advertising-rule-maker.routes.js";
 import advertisingMoneyPagesRoutes from "./routes/advertising-money-pages.routes.js";
 import advertisingOverviewRoutes from "./routes/advertising-overview.routes.js";
@@ -751,6 +755,10 @@ app.register(advertisingMakersRoutes, { prefix: '/api' }); // New campaign — a
 app.register(advertisingTopBarRoutes, { prefix: '/api' }); // Every ads page — the bar on top: is Nexus on, changes today, alerts, questions, what did not arrive
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
 app.register(advertisingPressRoutes, { prefix: '/api' }); // Ad Manager — many changes as one press, stopped as one
+app.register(advertisingCalendarRoutes, { prefix: '/api' }); // Calendar — sale days, plans with a date, goods, and what clashes
+app.register(advertisingProductsRoutes, { prefix: '/api' }); // Products — stage, one piece, stock by size, next step
+app.register(advertisingWorksRoutes, { prefix: '/api' }); // What works — did the changes of Nexus help, and put back what did not
+app.register(advertisingRoomRoutes, { prefix: '/api' }); // Control room — every helper of both shops in one list
 app.register(advertisingTodayRoutes, { prefix: '/api' }); // Suggestions, Alerts & health, Change log — both shops in one shape
 app.register(advertisingInsightRoutes, { prefix: '/api' }); // Analytics: the market of Amazon, and our campaigns against each other
 app.register(advertisingSettingsRoutes, { prefix: '/api' }); // Ads settings: the limits in one table, and what is not the same at the shops

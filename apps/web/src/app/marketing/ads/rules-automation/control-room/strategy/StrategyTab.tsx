@@ -13,7 +13,7 @@
  *             button; a raise needs the security permission and asks for no code (Owner 2026-10-12, "B"); Done with
  *             Undo, which writes the previous version back. A version saved meanwhile (409) says so and offers a reload.
  *
- * The ads console is pinned light (ControlRoomClient); this tab uses semantic tokens only.
+ * This tab uses semantic tokens only.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'

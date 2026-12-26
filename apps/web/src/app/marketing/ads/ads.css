@@ -2591,13 +2591,6 @@ a.h10-rc-bud.one:focus-visible { outline: 2px solid var(--nds-blue-600); outline
 .h10-ram-new .err { margin: 8px 0 0; font-size: 12px; font-weight: 700; color: #8c2f22; }
 .h10-ram-new .acts { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 
-/* D3 — the global Apply bar. Sticks to the bottom of the viewport so a staged change is never
-   scrolled out of sight and forgotten, which is the failure mode of a footer that scrolls away. */
-.h10-ar-applybar { position: sticky; bottom: 0; z-index: 30; display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 14px; border: 1px solid #e2b86a; border-radius: var(--nds-radius-xl); background: #fff6e8; box-shadow: 0 -2px 10px rgba(20,30,50,.08); }
-.h10-ar-applybar .n { font-size: 12.5px; font-weight: 800; color: var(--nds-warning-text); }
-.h10-ar-applybar .er { font-size: 12px; font-weight: 700; color: #8c2f22; }
-.h10-ar-applybar .grow { flex: 1 1 auto; }
-
 .h10-rc-staged { flex: 0 0 auto; padding: 1px 5px; border-radius: 4px; background: #fff6e8; border: 1px solid #e2b86a; color: var(--nds-warning-text); font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
 /* "no owner" is a real reading, so it is muted but not italic — italic is reserved for `unknown`,
    which is an ABSENCE of data. It deliberately does NOT get its own lighter colour: the obvious

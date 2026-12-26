@@ -36,7 +36,7 @@ vi.mock('../services/gateway/ebay.js', async (original) => ({
     const [, camp, what] = /^\/ad_campaign\/([^/]+)\/(.+)$/.exec(path) ?? []
     if (what === 'ad') {
       const ads = shop.ads.filter((a) => a.camp === camp).map((a) => ({ adId: `ad-${a.id}`, listingId: a.id, bidPercentage: a.rate, adStatus: 'ACTIVE' })), odd = shop.how.ad
-      return ok(odd === 'no list' ? {} : odd === 'errors' ? { errors: [{ message: 'try later' }] } : odd === 'half' ? { total: ads.length, ads: ads.slice(1) } : odd === 'more pages' ? { next: 'https://api.ebay.com/x?offset=1', ads: ads.slice(1) } : odd === 'no numbers' ? { total: ads.length, ads: ads.map((a, i) => (i ? a : { adId: a.adId, adStatus: a.adStatus })) } : { total: ads.length, ads })
+      return ok(odd === 'empty, no list' && !ads.length ? { total: 0 } : odd === 'empty, errors' && !ads.length ? { total: 0, errors: [{ message: 'try later' }] } : odd === 'no list' ? {} : odd === 'errors' ? { errors: [{ message: 'try later' }] } : odd === 'half' ? { total: ads.length, ads: ads.slice(1) } : odd === 'more pages' ? { next: 'https://api.ebay.com/x?offset=1', ads: ads.slice(1) } : odd === 'no numbers' ? { total: ads.length, ads: ads.map((a, i) => (i ? a : { adId: a.adId, adStatus: a.adStatus })) } : { total: ads.length, ads })
     }
     if (what === 'bulk_create_ads_by_listing_id') {
       if (shop.camps.find((c) => c.id === camp)?.more?.campaignStatus === 'ENDED') return no(400, 'The campaign has ended.')
@@ -241,6 +241,12 @@ describe('after a start that broke off', () => {
     shop.how.make = 'hang'; void call('POST', LAUNCH, general(name, { items: [item('851', 'move')] })); await until(() => shop.camps.length === 2); shop.how = {}; await later(); shop.how = { ad: odd, out: '400' }
     const { body } = await call('POST', FINISH, { startId: (await records(name))[0]!.id }); expect(await rows()).toEqual(['851', '852']); expect(JSON.stringify(body)).not.toContain('no ad now'); expect(JSON.stringify(await parts(name))).not.toContain('no ad now'); expect(shop.ads.filter((a) => a.camp === old).map((a) => a.id)).toEqual(['851', '852'])
     shop.how = {}; const [open] = await records(name); expect(open).toMatchObject({ state: 'part', finish: true }); expect((await call('POST', FINISH, { startId: open!.id })).body.moveResults).toEqual([{ listingId: '851', ok: true }]); expect(shop.ads.map((a) => `${a.camp === old} ${a.id}`)).toEqual(['true 852', 'false 851'])
+  })
+  it('eBay leaves the list out for a campaign with nothing in it: that is "none", and "Finish it" ends; with an error beside it nobody knows', async () => {
+    await call('POST', LAUNCH, general('Old E', { items: [item('871')] })); await cutOff('Broken E', [item('871', 'move')]); const id = (await records('Broken E'))[0]!.id
+    // It is out already, so eBay refuses to take it out once more, and its old campaign holds nothing.
+    shop.how = { ad: 'empty, errors', out: '400' }; expect((await call('POST', FINISH, { startId: id })).body.moveResults).not.toEqual([{ listingId: '871', ok: true }]); expect(await records('Broken E')).toMatchObject([{ state: 'part', finish: true }])
+    shop.how = { ad: 'empty, no list', out: '400' }; expect((await call('POST', FINISH, { startId: id })).body.moveResults).toEqual([{ listingId: '871', ok: true }]); expect(shop.ads.map((a) => [a.camp === shop.camps[1]!.id, a.id])).toEqual([[true, '871']]); expect(await records('Broken E')).toMatchObject([{ state: 'arrived', finish: false }])
   })
   it('while it is cut off the record says which listing is out, and what stands', async () => {
     await call('POST', LAUNCH, general('Old C', { items: [item('821')] })); await cutOff('Broken C', [item('821', 'move')])

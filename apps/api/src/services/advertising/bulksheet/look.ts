@@ -9,7 +9,7 @@ import { parseVocabulary } from '@nexus/shared/ads-bulksheet'
 import prisma from '../../../db.js'
 import { actorNames } from '../waste/hold.js'
 import { currencyOf } from '../money-pages/shared.js'
-import { NEXUS_STOPPED, PRESS_STOPPED } from '../press-record.js'
+import { NEXUS_STOPPED, PRESS_STOPPED, SENT_WITHOUT_THIS } from '../press-record.js'
 import type { PreviewRow } from './preview.js'
 
 const DOWN_ONLY = parseVocabulary('biddingStrategy', 'LEGACY_FOR_SALES')
@@ -124,7 +124,7 @@ interface JobRow { id: string; status: string; successRows: number; failedRows: 
 export async function jobsNow<J extends JobRow>(jobs: readonly J[]): Promise<Array<J & { open: number }>> {
   const begun = jobs.filter((j) => !['PROCESSING', 'PENDING_PREVIEW', 'FAILED'].includes(j.status)).map((j) => j.id)
   const rows = begun.length ? await prisma.$queryRaw<Array<{ job: string; status: string; open: boolean; lines: number }>>`
-    SELECT "jobId" AS "job", "status", ("status" = 'PENDING' OR ("status" = 'FAILED' AND ("errorMessage" LIKE ${`%${PRESS_STOPPED}`} OR "errorMessage" LIKE ${`%${NEXUS_STOPPED}`}))) AS "open", COUNT(*)::int AS "lines"
+    SELECT "jobId" AS "job", "status", ("status" = 'PENDING' OR ("status" = 'FAILED' AND ("errorMessage" LIKE ${`%${PRESS_STOPPED}`} OR "errorMessage" LIKE ${`%${NEXUS_STOPPED}`} OR "errorMessage" LIKE ${`%${SENT_WITHOUT_THIS}`}))) AS "open", COUNT(*)::int AS "lines"
     FROM "ImportJobRow" WHERE "jobId" = ANY(${begun}) AND COALESCE("parsedValues"->>'operation', '') <> '' GROUP BY 1, 2, 3` : []
   const of = new Map<string, { open: number; stopped: number; sent: number }>()
   for (const r of rows) {

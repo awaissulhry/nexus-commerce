@@ -41,7 +41,6 @@ import { EngineDetail, type EngineActor as EngineActorBase, type ObservedActor }
 import { actsOnItsOwn, engineInTile, groupSummary, GROUP_TONE, type ExposureFields } from './exposure'
 import { LimitsView } from './LimitsView'
 import { LedgerView } from './LedgerView'
-// SG.6 — QueueView is ⛔ PARKED (one inbox: the Suggestions page). Its file stays at this path.
 import type { ScopeOptions, ScopeValue } from './ScopeForm'
 import { triggerText } from './ruleText'
 import { emitAdsChange, useAdsSync } from '../_shared/adsBus'
@@ -875,7 +874,7 @@ export function AutomationsClient() {
       {view === 'limits' && <LimitsView scopeOptions={scopeOptions} global={actors?.global ?? null} />}
       {view === 'ledger' && <LedgerView />}
       {/**
-        * SG.6 — ONE inbox. This segment used to render its own queue (QueueView, now ⛔ PARKED):
+        * SG.6 — ONE inbox. This segment used to render a queue of its own (removed):
         * the same endpoint, a third mental model, and decisions made here that the Suggestions
         * page could not explain — no delivery truth, no undo, no per-family columns. The count
         * stays, because "how much is waiting" belongs on the section's front page; the deciding

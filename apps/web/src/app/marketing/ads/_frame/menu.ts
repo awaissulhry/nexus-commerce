@@ -12,9 +12,9 @@
  * Addresses are without the business (`/w/<id>`): the links add it.
  */
 import {
-  Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, 
-  LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, Plug, Radar, Rocket, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
-  Store, Table2, Target, Users, WandSparkles, Workflow, Zap, type LucideIcon,
+  Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, LayoutGrid,
+  Lightbulb, Mail, MessageSquareText, Package, Plug, Radar, Rocket, Settings, ShieldBan, ShieldCheck, ShoppingBag,
+  SlidersHorizontal, Sparkles, Sprout, SquarePlus, Store, Table2, Target, Users, WandSparkles, Zap, type LucideIcon,
 } from 'lucide-react'
 import type { WorkspaceNavGroup } from '@/design-system/patterns/WorkspaceSubheader'
 import type { RailNavItem } from '@/design-system/patterns/shell'
@@ -53,17 +53,17 @@ const old = (rows: AdsRow[]): AdsRowGroup => ({ id: 'today', label: 'Also here t
 
 export const PARTS: readonly AdsPart[] = [
   { id: 'overview', label: 'Overview', href: ADS_ROOT, icon: Gauge, where: true, exact: true, also: [`${ADS_ROOT}/dashboard`, `${ADS_ROOT}/account-overview`, `${ADS_ROOT}/ebay`] },
-  { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true },
+  { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, where: true },
   { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', where: true, also: [`${ADS_ROOT}/recommendations`] },
   { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell, count: 'alerts', where: true },
   // One page for every channel. A single campaign, ad group or portfolio still has its page of today, by channel.
   { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, where: true, also: [`${ADS_ROOT}/portfolios`, `${ADS_ROOT}/ebay/campaigns`, `${ADS_ROOT}/ebay/products`, `${ADS_ROOT}/google`, `${ADS_ROOT}/meta`] },
   { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/create`, icon: SquarePlus, where: true, also: [`${ADS_ROOT}/campaign-builder`, `${ADS_ROOT}/blueprints`, `${ADS_ROOT}/ebay/campaigns/new`, `${ADS_ROOT}/bulk`] },
   { id: 'budget-manager', label: 'Budget Manager', href: `${ADS_ROOT}/budget-manager`, icon: HandCoins, where: true },
-  { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, planned: true },
-  { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, also: [RULES], listsItself: true, groups: [
+  { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, where: true },
+  { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, where: true, also: [RULES], listsItself: true, groups: [
     { id: 'rules', label: 'Rules & automation', hideLabel: true, rows: [
-      { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal },
+      { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal, where: true, also: [`${RULES}/apply-rules`, `${RULES}/automations`, `${RULES}/builder`, `${ADS_ROOT}/autopilot`] },
       { id: 'bid', label: 'Bids', href: `${RULES}/bid`, icon: Target, count: 'bids', where: true },
       { id: 'hourly', label: 'Hourly bids', href: `${RULES}/dayparting`, icon: Clock, where: true },
       { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget', where: true, also: [`${RULES}/budget-schedules`] },
@@ -73,9 +73,6 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar, where: true, also: [`${RULES}/share-of-voice`] },
     ] },
     old([
-      { id: 'apply', label: 'Apply rules', href: `${RULES}/apply-rules`, icon: Workflow },
-      { id: 'automations', label: 'All automations', href: `${RULES}/automations`, icon: WandSparkles, also: [`${RULES}/builder`] },
-      { id: 'map', label: 'Map of the account', href: `${ADS_ROOT}/autopilot`, icon: MapIcon },
       { id: 'ebay-rules', label: 'eBay rules', href: `${ADS_ROOT}/ebay/automation`, icon: ShoppingBag },
       { id: 'fleet', label: 'Agent Fleet', href: '/fleet', icon: Bot, commerce: true, also: [`${RULES}/fleet`] },
     ]),
@@ -85,8 +82,8 @@ export const PARTS: readonly AdsPart[] = [
     { id: 'analytics', label: 'Analytics', hideLabel: true, rows: [
       // The two old pages about groups of people (AMC) are its part "Audiences".
       { id: 'numbers', label: 'Numbers', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, where: true, also: [`${ADS_ROOT}/amc`, `${ADS_ROOT}/amc/audiences`] },
-      { id: 'works', label: 'What works', href: `${ADS_ROOT}/what-works`, icon: FlaskConical, planned: true },
-      { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, planned: true },
+      { id: 'works', label: 'What works', href: `${ADS_ROOT}/what-works`, icon: FlaskConical, where: true },
+      { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, where: true },
     ] },
   ] },
   // Every report opens under this address; "Brand metrics" is one of them, and the part Brand.
@@ -223,7 +220,6 @@ export const isCommerceHref = (href: string): boolean => !href.startsWith(`${ADS
  * uses `AdsPage` and is not in this list; the test holds list and pages together.
  */
 export const TRAIL_ONLY: readonly RegExp[] = [
-  /^\/marketing\/ads\/autopilot$/,
   /^\/marketing\/ads\/ebay\/automation\/rules\//,
   /^\/marketing\/ads\/rules-automation\/builder(\/|$)/,
   /^\/marketing\/ads\/rules-automation\/fleet(\/|$)/,

@@ -765,3 +765,6 @@ front page, and the operator's standing rule is that ⛔ KEEP surfaces are a roa
 Re-mounting `QueueView` is one import — but read the SG record first
 (`docs/2026-08-21-sg-suggestions-rebuild.md`): every per-row verb it offers, the Suggestions page
 now offers with the write's actual fate attached.
+
+**Removed 2026-12-26** (Control room rebuild): `automations/QueueView.tsx`, and every file of `apply-rules/` but its `page.tsx`.
+Nothing rendered them any more. Questions stand on the Suggestions page; `/apply-rules` leads to the Control room, tab Campaigns.

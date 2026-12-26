@@ -1,15 +1,13 @@
-/** ACR.1 — the Control Room: every automation that can change this account, in one place. */
+/** Control room: everything that may change the ads by itself. Suspense: the page reads its address (`useSearchParams`), which waits during prerender. */
 import { Suspense } from 'react'
-import { ControlRoomClient } from './ControlRoomClient'
+import { ControlRoom } from './_room/ControlRoom'
 
 export const dynamic = 'force-dynamic'
 
 export default function Page() {
-  // The tab is read from ?tab= via useSearchParams, which App Router requires be wrapped —
-  // without this the whole route opts into client rendering and the build warns.
   return (
     <Suspense fallback={null}>
-      <ControlRoomClient />
+      <ControlRoom />
     </Suspense>
   )
 }

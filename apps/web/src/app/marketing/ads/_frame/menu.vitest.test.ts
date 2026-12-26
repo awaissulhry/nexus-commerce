@@ -118,8 +118,10 @@ describe('where am I', () => {
     ['/marketing/ads/rules-automation/bid', 'rules', 'bid'],
     ['/marketing/ads/rules-automation/budget-schedules', 'rules', 'budgets'],
     ['/marketing/ads/rules-automation/budget/new-schedule', 'rules', 'budgets'],
-    ['/marketing/ads/rules-automation/builder/bid', 'rules', 'automations'],
-    ['/marketing/ads/autopilot', 'rules', 'map'],
+    ['/marketing/ads/rules-automation/builder/bid', 'rules', 'control'],
+    ['/marketing/ads/rules-automation/apply-rules', 'rules', 'control'],
+    ['/marketing/ads/rules-automation/automations', 'rules', 'control'],
+    ['/marketing/ads/autopilot', 'rules', 'control'],
     ['/marketing/ads/amc/audiences', 'analytics', 'numbers'],
     ['/marketing/ads/reporting/search-term', 'reports', 'reports'],
     ['/marketing/ads/reporting/brand-metrics', 'reports', 'reports'],
@@ -169,8 +171,10 @@ describe('the second menu', () => {
     expect(items.find((i) => i.id === 'budgets')!.badge).toBeUndefined()
     expect(items.find((i) => i.id === 'fleet')).toMatchObject({ target: '_blank' })
   })
-  it('a planned page says so', () => {
-    expect(secondMenu('/marketing/ads/analytics', {}, draw)!.groups[0]!.items.map((i) => i.badge)).toEqual([undefined, 'Planned', 'Planned'])
+  it('no page of the menu is only planned any more; one that is says so', () => {
+    const rows = PARTS.flatMap((p) => (p.groups ? p.groups.flatMap((g) => [...g.rows]) : [p]))
+    expect(rows.filter((r) => r.planned).map((r) => r.label)).toEqual([])
+    for (const at of ['analytics', 'settings']) expect(secondMenu(`/marketing/ads/${at}`, {}, draw)!.groups[0]!.items.every((i) => i.badge === undefined), at).toBe(true)
   })
 })
 
@@ -207,6 +211,6 @@ describe('the frame and the pages fit together', () => {
     const all = adsCommands()
     expect(new Set(all.map((c) => c.href)).size).toBe(all.length)
     expect(all.map((c) => c.label)).toContain('Go to Hourly bids (Advertising)')
-    expect(all.some((c) => c.href.includes('what-works'))).toBe(false)
+    expect(all.some((c) => c.href.includes('what-works'))).toBe(true); expect(all.some((c) => c.href.endsWith('/ads/settings'))).toBe(true)
   })
 })

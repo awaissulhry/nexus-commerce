@@ -208,7 +208,8 @@ async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, li
     if (!r.ok) throw await ebayError(`GET ${pathBase}`, r)
     const body = (await r.json()) as Record<string, unknown>
     const items = (body[itemsKey] as T[] | undefined) ?? []
-    if (seen) { listed &&= Array.isArray(body[itemsKey]); if (typeof body.total === 'number') total = body.total; next = !!body.next && items.length < limit }
+    // An empty campaign may come without the list: `total` 0 on the first page, and no error beside it.
+    if (seen) { listed &&= Array.isArray(body[itemsKey]) || (page === 0 && body.total === 0 && !body.errors); if (typeof body.total === 'number') total = body.total; next = !!body.next && items.length < limit }
     out.push(...items)
     if (items.length < limit) { complete = true; break }
     offset += limit

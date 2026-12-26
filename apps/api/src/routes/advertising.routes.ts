@@ -702,7 +702,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/cpc-ceiling', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setCpcCeiling } = await import('../services/advertising/campaign-settings.service.js')
-    const r = await setCpcCeiling(id, request.body as { enabled?: boolean; multiple?: number })
+    const r = await setCpcCeiling(id, request.body as { enabled?: boolean; multiple?: number }, personActor(request))
     if (r.error) { reply.status(r.status ?? 400); return { error: r.error } }
     return r.value
   })
@@ -911,7 +911,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/automation', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setBidAutomation } = await import('../services/advertising/campaign-settings.service.js')
-    const r = await setBidAutomation(id, request.body as { bidAutomation?: boolean; targetAcos?: number | null; bidAlgorithm?: string | null })
+    const r = await setBidAutomation(id, request.body as { bidAutomation?: boolean; targetAcos?: number | null; bidAlgorithm?: string | null }, personActor(request))
     if (r.error) { reply.status(r.status ?? 400); return { error: r.error } }
     return r.value
   })
@@ -6209,8 +6209,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/autonomy/resume', async (request, reply) => {
     const b = (request.body ?? {}) as { ruleIds?: string[] }
     if (!Array.isArray(b.ruleIds) || b.ruleIds.length === 0) { reply.status(400); return { error: 'ruleIds[] required' } }
-    await prisma.automationRule.updateMany({ where: { id: { in: b.ruleIds }, domain: 'advertising' }, data: { enabled: true } })
-    return { ok: true, resumed: b.ruleIds.length }
+    const { resumeAdsRules } = await import('../services/advertising/ads-rule-crud.service.js')
+    return resumeAdsRules(b.ruleIds.filter((id) => typeof id === 'string').slice(0, 500), personActor(request))
   })
 
   // ── AX2.1: Product / ASIN / category / auto targeting ───────────────
