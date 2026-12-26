@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adSaid, stillEmpty, withCampaigns, worksAlone, type RuleNow } from './gaps'
+import { adSaid, stillEmpty, withCampaigns, worksAlone, type RuleNow, gapShut, rulesWords } from './gaps'
 
 describe('start ads: what each listing got', () => {
   // The answer of the server as it is: the listing stands in `key`.
@@ -39,4 +39,8 @@ describe('give a rule: counted from the rule as it stands now', () => {
 
 it('a cost that somebody typed meanwhile is not written over', () => {
   expect(stillEmpty(['a', 'b', 'c'], (x) => x, new Set(['a', 'c', 'd']))).toEqual({ save: ['a', 'c'], kept: ['b'] })
+})
+describe('who may not see or change it', () => {
+  it('🔴 a hidden cost is not "nothing is missing"', () => expect([gapShut('cost', false), gapShut('cost', true), gapShut('no_ad', false)]).toEqual(['You need the permission to see margins', null, null]))
+  it('the rules of eBay: a missing right, or no answer', () => { expect(rulesWords('Access denied')).toMatch(/^You need the permission/); expect(rulesWords('Nexus did not answer. Try again in a minute.')).toMatch(/not read/) })
 })
