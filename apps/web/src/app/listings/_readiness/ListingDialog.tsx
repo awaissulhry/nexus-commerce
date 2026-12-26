@@ -25,7 +25,7 @@ import { CheckCircle2, ExternalLink } from 'lucide-react'
 import type { ReadinessDestination, ReadinessDetail, ReadinessProblem } from '@nexus/shared/listing-readiness'
 import Link from '@/lib/workspaces/Link'
 import { Button, Pill, Tag } from '@/design-system/primitives'
-import { AsOf, Banner, Disclosure, EmptyState } from '@/design-system/components'
+import { useNarrow, AsOf, Banner, Disclosure, EmptyState } from '@/design-system/components'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import type { ModalProps } from '@/design-system/components/Modal'
 import { SELLING_STATE_TONE, SELLING_STATE_WORD, SellingStatePill, SkuTag, readinessMeta } from '@/design-system/grid'
@@ -78,7 +78,7 @@ export function ListingDialog({
 }: ListingDialogProps) {
   const [read, setRead] = useState<Read | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [publishing, setPublishing] = useState(false)
+  const [publishing, setPublishing] = useState(false), narrow = useNarrow()
   const noPublish = !usePermission('products.publish')
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { if (!open) setRead(null) }, [open])
@@ -148,7 +148,8 @@ export function ListingDialog({
         </Button>
       )}
       <span className="grow" />
-      <Button onClick={onClose}>Close</Button>
+      {/* A phone has the X in the corner; a third line of buttons took the room of the words. */}
+      {!narrow && <Button onClick={onClose}>Close</Button>}
       {detail && startKey && <Button onClick={() => setPublishing(true)} heldReason={noPublish ? PUBLISH_PERMISSION_REASON : null}>Publish…</Button>}
       {detail && <Button asChild variant="primary"><Link href={inBusiness(detail.editorHref)}>Open in studio</Link></Button>}
     </>

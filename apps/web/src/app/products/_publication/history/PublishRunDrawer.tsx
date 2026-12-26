@@ -365,7 +365,7 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
   ]
   // On a phone three columns fit the full-width panel (measured at 390 px: 352 px for the grid).
   const columns = narrow
-    ? allColumns.filter(column => column.key !== 'message').map(column => (column.key === 'sku' ? { ...column, width: 136 } : column))
+    ? allColumns.filter(column => column.key !== 'message').map(column => (column.key === 'sku' ? { ...column, width: 136 } : column.key === 'details' ? { ...column, width: 86 } : column))
     : allColumns
 
   // The parts of one Publish (build shape v2): each its own run, in send order, with its result and a way in.

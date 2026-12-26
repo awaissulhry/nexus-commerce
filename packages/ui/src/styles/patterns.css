@@ -1239,6 +1239,10 @@
   flex: 1 1 220px;
   min-width: 0;
 }
+/* Without words it is only the gap between left and right: it asks for no room, so "Clear" and "Done" stay on one line. */
+.nds-modal-f .grow:empty {
+  flex-basis: 0;
+}
 .nds-prefs-reset {
   color: var(--nds-text-3);
 }

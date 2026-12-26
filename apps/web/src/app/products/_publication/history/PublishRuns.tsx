@@ -381,7 +381,7 @@ export function PublishRuns(props: PublishRunsProps) {
             <>
               {search}
               {view === 'rows' && (
-                <ToolbarButton icon={<SlidersHorizontal size={15} aria-hidden />} label="Customise columns" variant="boxed" size="sm"
+                <ToolbarButton icon={<SlidersHorizontal size={15} aria-hidden />} label="Customise columns" variant="boxed" size="sm" tooltipAlign="end"
                   onClick={() => setCustomizeOpen(true)} />
               )}
             </>
