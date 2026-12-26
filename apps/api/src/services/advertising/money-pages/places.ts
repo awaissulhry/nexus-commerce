@@ -78,7 +78,7 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
       middleBidCents: bidOf.get(id) ?? null, limitAcosPct: limits.get(id) ?? null, noWrite: f ? mayWrite(f) : null, brain: holder ? holder.reason : null,
       lock: f?.pinPlacement || f?.pinBids || f?.pinBudget ? { places: f.pinPlacement, bids: f.pinBids, budget: f.pinBudget, at: f.pinnedAt?.toISOString() ?? null, by: f.pinnedBy ? people.get(f.pinnedBy) ?? null : null, note: f.pinNote } : null,
       plan, last: last ? { kind: who!.kind, id: who!.id, name: who!.id ? names.get(who!.id) ?? null : null, at: last.at.toISOString() } : null,
-      paidLess: halfway.get(id) ?? null,
+      ...(halfway.has(id) ? { paidLess: halfway.get(id)! } : {}),
       seenPct: top?.topOfSearchIS == null ? null : Math.round(Number(top.topOfSearchIS) * 1000) / 10,
       places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, ...(coming.has(`${id}:${KEY_OF[x.laneKey]}`) ? { coming: coming.get(`${id}:${KEY_OF[x.laneKey]}`)! } : {}), spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow, ...(moved.has(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])) ? { moved: movedPlace(moved.get(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])))! } : {}) }])) as Record<PlaceKey, { pct: number; coming?: number; moved?: NonNullable<ReturnType<typeof movedPlace>>; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
     }

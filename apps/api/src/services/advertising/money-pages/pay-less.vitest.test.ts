@@ -51,6 +51,6 @@ describe('something stopped it halfway all the same (a limit of writes a day, a 
     await inside(async () => { await went('a', 63, 50); await went('b', 50, 40) }); expect((await board()).paidLess).toMatchObject({ way: 'down', kind: 'you', name: 'Kim', bids: 2 })
   })
   it('not one that was taken back, that is older, or that was lowered for another reason', async () => {
-    await inside(async () => { await went('a', 50, 40); await went('b', 50, 40, 5); await went('c', 15, 12, 1, 'Bid page: change bid') }); expect((await board()).paidLess).toBeNull()
+    await inside(async () => { await went('a', 50, 40); await went('b', 50, 40, 5); await went('c', 15, 12, 1, 'Bid page: change bid') }); expect(await board()).not.toHaveProperty('paidLess')
   })
 })
