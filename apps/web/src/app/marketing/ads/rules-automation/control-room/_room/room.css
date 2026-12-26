@@ -20,7 +20,7 @@
 
 /* — the jobs and their helpers — */
 .ads-cr-jobs { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); overflow: hidden; }
-.ads-cr-jobs > .nds-gridtb { padding: var(--nds-space-12) var(--nds-space-16); }
+.ads-cr-jobs > .nds-toolbar { flex-wrap: wrap; row-gap: var(--nds-space-8); padding: var(--nds-space-12) var(--nds-space-16); }
 .ads-cr-jobs .find { display: inline-flex; width: 220px; max-width: 100%; }
 .ads-cr-jobs .find > * { width: 100%; min-width: 0; }
 .ads-cr-jobs > .note { display: flex; gap: var(--nds-space-6); margin: 0; padding: var(--nds-space-8) var(--nds-space-16); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }

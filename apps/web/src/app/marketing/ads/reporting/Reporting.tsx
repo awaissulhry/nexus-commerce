@@ -51,7 +51,7 @@ export function Reporting({ reports }: { /** How many reports there are. */ repo
   const moves = tab === 'business' || tab === 'brand' || tab === 'hours'
   return (
     <AdsPage where title="Reporting" subtitle={TAB_SAYS[tab]} actions={tab === 'business' || tab === 'explorer' ? <HeadDates days={q.get('from') ? days : null} onDays={(d) => put(d ?? { from: null, to: null })} /> : undefined}>
-      <Tabs size="lg" ariaLabel="Parts of Reporting" tabs={TABS.map((id) => ({ id, label: TAB_NAME[id], ...(id === 'reports' ? { count: reports } : {}) }))} active={tab} onChange={go} />
+      <Tabs size="lg" overflow="scroll" ariaLabel="Parts of Reporting" tabs={TABS.map((id) => ({ id, label: TAB_NAME[id], ...(id === 'reports' ? { count: reports } : {}) }))} active={tab} onChange={go} />
       {tab !== 'reports' && <div className="ads-i-bar">
         <ViewMenu tab={tab} q={q} activeId={q.get('view')} bare={bare.current} onOpen={open} onActive={(id) => put({ view: id })} />
         {tab === 'business' && <Listbox size="sm" width={226} ariaLabel="Compare with" value={how} onChange={(v) => put({ cmp: v === 'before' ? null : v })} options={COMPARES(n)} />}

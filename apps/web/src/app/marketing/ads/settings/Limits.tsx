@@ -6,7 +6,7 @@ import { CornerDownRight, Plus, ShieldCheck, Siren } from 'lucide-react'
 import type { AdsManagerChoices } from '@nexus/shared/ads-manager'
 import type { AdsLimitRow, AdsLimitsAnswer, AdsRaiseLimit } from '@nexus/shared/ads-settings'
 import { FEATURES } from '@nexus/shared/permissions'
-import { Banner, Disclosure, EmptyState, Field, Listbox, Modal, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { Banner, Disclosure, EmptyState, Field, Listbox, Modal, SummaryTable, Thumbnail, type MenuItemDef } from '@/design-system/components'
 import type { ColDef } from '@/design-system/grid'
 import { EditModeBar } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Skeleton, Tag, TagInput, Toggle } from '@/design-system/primitives'
@@ -22,7 +22,7 @@ import { plainWords } from '../_shared/serverWords'
 import { Planned } from '../_parts/Planned'
 import { plural } from '../_today/values'
 import type { AddressChange } from '../_today/useAddress'
-import { count, money, readNumber, whenCap } from '../campaigns/_manager/format'
+import { count, dayWords, money, readNumber, whenCap } from '../campaigns/_manager/format'
 import { useRead } from '../campaigns/_manager/read'
 import { brakeBody, brakeChanges, brakeText, editedFields, euros, parseBrake, setOf, type EngineLimit, type Guardrails } from '../rules-automation/control-room/limitsWords'
 import { catalogApi, type CategoryNode } from '../rules-automation/control-room/strategy/strategyApi'
@@ -32,6 +32,7 @@ import { bodyOf, LimitWindow, LookAndSave } from './LimitWindow'
 import { gateWord, GRAIN, inOrder, lineName, lineSays, raiseName, shownOf, tooFast, type Kind } from './limitWords'
 import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../rules-automation/control-room/strategy/strategyApi'
 import { call, dropRaise, saveRaise } from './settingsApi'
+import '../rules-automation/_searches/searches.css'
 
 const message = (e: unknown) => plainWords(e instanceof Error ? e.message : String(e)), cell = 'nds-ag-cell'
 const Num = ({ r, k }: { r: AdsLimitRow; k: Kind }) => { const s = shownOf(r, k); return s.under ? <span className="ads-two-line ads-h2" data-right><b className="ads-muted">{s.words}</b><em>{s.under}</em></span> : s.own ? <b>{s.words}</b> : <span className="ads-muted">{s.words}</span> }
@@ -56,7 +57,7 @@ export function Limits({ q, put }: { q: URLSearchParams; put: (change: AddressCh
       <ListCard<AdsLimitRow> noun="places with limits" one="place with limits" rows={shown} total={rows?.length ?? 0} cols={cols} kind="two-line" pager={false} remember="settings-limits" searchWords="Search a name" searchIn={(r) => `${lineName(r)} ${marketName(r.market)}`} q={text} onQ={setText} order={order} handlers={{ month: a?.month }} onOpen={(r) => put({ open: r.id }, true)} rowMenu={menu} rowMenuName={(r) => `More for ${lineName(r)}`} cardSub={lineSays}
         filters={[{ key: 'level', label: 'Holds for', kind: 'multiselect', value: level, onChange: setLevel, options: [{ value: 'MARKET', label: 'Markets' }, { value: 'CATEGORY', label: 'Categories' }, { value: 'PRODUCT', label: 'Products' }] }]} onClear={() => setLevel([])} actions={<Button size="sm" variant="primary" heldReason={held} onClick={() => setAdd(true)}><Plus size={14} aria-hidden /> Limit for a product or category…</Button>}
         nothing={<EmptyState title={rows?.length ? 'No limit fits' : 'Nexus reads no market yet'} description={rows?.length ? 'Take the words or the filter away to see the others.' : 'Open a market in Connections first.'} />}
-        foot={<p className="ads-small ads-sub">Grey = the number from the line above. The mark in a bar shows where the month should be today{a?.month.through ? `; the cost is counted until ${a.month.through.slice(8)}.${a.month.through.slice(5, 7)}.` : ''}. A new limit holds from the next change on. Over a limit nothing is sent, and the question stays. Bids that are already higher stay as they are.</p>} />
+        foot={<p className="ads-small ads-sub ads-listfoot">Grey = the number from the line above. The mark in a bar shows where the month should be today{a?.month.through ? `; the cost is counted until ${dayWords(a.month.through)}` : ''}. A new limit holds from the next change on. Over a limit nothing is sent, and the question stays. Bids that are already higher stay as they are.</p>} />
       <div className="ads-i-split"><Raises a={a} held={held} again={() => read.again()} /><Stopped a={a} put={put} rows={rows} /></div>
       <div className="ads-i-split"><Brakes held={held} /><Words held={held} /></div>
       {open && <LimitWindow key={open.id} line={open} ids={order.current().length ? order.current() : rows!.map((r) => r.id)} tab={q.get('ltab') ?? undefined} onGo={(id) => put({ open: id })} onClose={() => put({ open: null, ltab: null })} onSaved={() => read.again()} />}
@@ -81,7 +82,7 @@ function Raises({ a, held, again }: { a: AdsLimitsAnswer | null; held: string | 
     <Card title="How much budgets may go up in a day" sub="All daily budgets of a part together. What wants more is stopped, no matter who asks. Budgets that run now do not change." right={<Button size="sm" heldReason={held} onClick={() => setAdd(true)}><Plus size={13} aria-hidden /> Add</Button>}>
       {error && <Banner tone="danger" title="Not saved" onDismiss={() => setError(null)}>{error}</Banner>}
       {!a ? <Skeleton height={140} /> : !a.raises.length ? <p className="ads-sub">No limit of this kind yet. The month limits in the table hold all the same.</p>
-        : <Table label="How much budgets may go up" columns={['On', 'Holds for', 'Up at most', 'Up today', '']} widths={['12%', '36%', '20%', '14%', '18%']} align={[undefined, undefined, 'right', 'right', 'right']} rows={a.raises.map((c) => ({ id: c.id, cells: [<Toggle key="t" checked={c.enabled} disabled={!!wait || c.capCents === undefined} onChange={(v) => void run(c.id, () => saveRaise(body(c, { enabled: v })))} aria-label={`${raiseName(c)} on`} />, <span key="n" className="ads-two-line ads-i-long"><b>{raiseName(c)}</b><em>{GRAIN[c.grain]}</em></span>, c.capCents === undefined ? 'Hidden' : c.capCents === null ? 'Not set' : <span key="m"><b>{money(c.capCents, c.currency, true)}</b> a day</span>, c.usedCents === undefined ? 'Hidden' : money(c.usedCents, c.currency, true), sure === c.id ? <span key="s" className="ads-row tight ads-i-end"><Button size="xs" variant="danger" heldReason={wait} onClick={() => void run(c.id, () => dropRaise(c))}>Delete it</Button><Button size="xs" onClick={() => setSure(null)}>Keep</Button></span> : <Button key="d" size="sm" heldReason={wait} aria-label={`Delete the limit of ${raiseName(c)}`} onClick={() => setSure(c.id)}>Delete…</Button>] }))} />}
+        : <SummaryTable density="roomy" stackOnPhone label="How much budgets may go up" columns={['On', 'Holds for', 'Up at most', 'Up today', '']} widths={['12%', '36%', '20%', '14%', '18%']} align={[undefined, undefined, 'right', 'right', 'right']} rows={a.raises.map((c) => ({ id: c.id, cells: [<Toggle key="t" checked={c.enabled} disabled={!!wait || c.capCents === undefined} onChange={(v) => void run(c.id, () => saveRaise(body(c, { enabled: v })))} aria-label={`${raiseName(c)} on`} />, <span key="n" className="ads-two-line ads-i-long"><b>{raiseName(c)}</b><em>{GRAIN[c.grain]}</em></span>, c.capCents === undefined ? 'Hidden' : c.capCents === null ? 'Not set' : <span key="m"><b>{money(c.capCents, c.currency, true)}</b> a day</span>, c.usedCents === undefined ? 'Hidden' : money(c.usedCents, c.currency, true), sure === c.id ? <span key="s" className="ads-row tight ads-i-end"><Button size="xs" variant="danger" heldReason={wait} onClick={() => void run(c.id, () => dropRaise(c))}>Delete it</Button><Button size="xs" onClick={() => setSure(null)}>Keep</Button></span> : <Button key="d" size="sm" heldReason={wait} aria-label={`Delete the limit of ${raiseName(c)}`} onClick={() => setSure(c.id)}>Delete…</Button>] }))} />}
       {/* On the picture, not built yet: a limit of eBay can stop Nexus, and nothing here pauses an ad. */}
       <SetRow title="A month limit for eBay" sub="Its ads cost only when they sell. Pause them one by one in the Ad Manager."><Planned><Button size="sm" heldReason="Planned: Nexus cannot pause all eBay ads of a market with one press yet">Pause ads…</Button></Planned></SetRow>
       {add && a && <AddRaise a={a} busy={!!busy} onClose={() => setAdd(false)} onSave={async (b) => { if (await run('new', () => saveRaise(b))) setAdd(false) }} />}
