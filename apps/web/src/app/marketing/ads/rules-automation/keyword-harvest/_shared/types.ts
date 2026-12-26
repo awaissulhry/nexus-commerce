@@ -310,8 +310,14 @@ export interface PreviewAnswer {
   pastOwnLimits?: Array<{ limit: string; reason: string }>
 }
 
-/** POST /apply body: the previewed body + its planHash. `approve: true` = the same person approves it in this click. */
-export interface ApplyBody extends PreviewBody {
+/** What stood on the page for one search: its start bid, the ad group of its keyword (null: none yet), the ad groups that it blocks. */
+export interface ShownHarvest { bidCents?: number | null; adGroupId?: string | null; blocks?: string[] }
+/**
+ * POST /apply body: the previewed body + its planHash. `approve: true` = the same person approves it in this click. `shown`: when the plan
+ * of now is another one, the server sends nothing and answers 409 with `changed`, the rows as they are now.
+ */
+export interface ApplyBody extends Omit<PreviewBody, 'items'> {
+  items: Array<PreviewItemInput & { shown?: ShownHarvest }>
   planHash: string
   why?: string
   approve?: boolean

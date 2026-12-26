@@ -8,9 +8,9 @@ import { byPress, queuedIn } from '../../../_parts/press'
 import { stopAtOf, type Queued } from '../../../_parts/stopTime'
 import { decideAsks } from '../../_rules/ruleApi'
 import { applyHarvest, decideWaiting, previewHarvest, skipTerms, takeBackApproval, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
-import { shownStamp, type DecideAnswer, type HarvestTo, type PreviewAnswer, type PreviewBody, type RequestAnswer, type SkipAnswer, type SkipDays } from '../_shared/types'
+import { shownStamp, type DecideAnswer, type HarvestCandidateRow, type HarvestTo, type PreviewAnswer, type PreviewBody, type RequestAnswer, type SkipAnswer, type SkipDays } from '../_shared/types'
 import { takeBack } from '../harvest-to/harvestToApi'
-import { questions, skipAgain, type Row } from './searchModel'
+import { questions, shownRow, skipAgain, type Row } from './searchModel'
 
 /** What can be stopped, and the rows it stops: one request can hold many searches. */
 export interface Stop extends Queued { rows: string[] }
@@ -23,10 +23,14 @@ export interface Answer {
   codes: string[]
   /** The answer was lost, and the server had the press already. */
   known?: true
+  /** They moved since the page was read, so nothing was sent: the rows as they are now. */
+  changed?: HarvestCandidateRow[]
 }
 /** The server asks for the approver's code (it does not since October, but it may again). */
 const CODE = new Set(['mfa_required', 'mfa_invalid'])
 const NO_ANSWER = 'No answer for this one'
+/** One request holds every search of a press: when one of them moved, none goes. */
+const WITH_IT = 'Not sent: another search of this press changed. Press again'
 /** The routes take this many at once. */
 const MAX = { decide: 200, undo: 200, skip: 5000 }
 const parts = <T,>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
@@ -52,7 +56,10 @@ function requested(way: 'own' | 'ask', id: string, a: { ok: boolean; executeAfte
   return { said: { ok: false, words: code ? 'It waits for the code of your authenticator app' : a.error ?? 'Not approved' }, queued: [], code }
 }
 export const ofRequest = (rows: readonly { id: string }[], out: Sent<RequestAnswer>): Answer => {
-  if (!out.ok) return { rows: all(rows, { ok: false, words: out.words }), queued: [], codes: [] }
+  if (!out.ok) {
+    const moved = new Set(out.changed?.map((c) => c.id))
+    return { rows: Object.fromEntries(rows.map((r) => [r.id, { ok: false, words: moved.size && !moved.has(r.id) ? WITH_IT : out.words }])), queued: [], codes: [], ...(out.changed ? { changed: out.changed } : {}) }
+  }
   const r = requested('own', out.data.changeSetId, out.data.status === 'queued' ? { ok: false, ...out.data.approve } : { ok: true, executeAfter: out.data.executeAfter })
   return { rows: all(rows, r.said), queued: r.queued.map((q) => ({ ...q, rows: rows.map((x) => x.id) })), codes: r.code ? [out.data.changeSetId] : [] }
 }
@@ -68,7 +75,9 @@ export async function harvestNow(rows: readonly Row[]): Promise<Answer | 'look'>
   if (mustLook(plan.data)) return 'look'
   const no = new Map(plan.data.blocked.map((b) => [b.candidateId, b.reason])), go = rows.filter((r) => !no.has(r.id)), left = Object.fromEntries([...no].map(([id, words]) => [id, { ok: false, words }]))
   if (!plan.data.totals.ok || !go.length) return { rows: { ...all(rows, { ok: false, words: 'Nothing can go now' }), ...left }, queued: [], codes: [] }
-  const sent = ofRequest(go, await applyHarvest({ ...body, planHash: plan.data.planHash, approve: true, why: 'Harvested on the page Keyword harvest' }))
+  // Each search goes with what its row says, so what nobody saw is never sent.
+  const shown = new Map(rows.map((r) => [r.id, shownRow(r.c)])), items = body.items.map((i) => ({ ...i, shown: shown.get(i.candidateId) }))
+  const sent = ofRequest(go, await applyHarvest({ ...body, items, planHash: plan.data.planHash, approve: true, why: 'Harvested on the page Keyword harvest' }))
   return { ...sent, rows: { ...sent.rows, ...left } }
 }
 
