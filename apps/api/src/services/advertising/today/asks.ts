@@ -19,10 +19,12 @@ import { buildRecommendations } from '../ads-recommendations.service.js'
 import { isSettle } from '../ads-recommendation-mutes.service.js'
 import { peekCached, putCached } from '../ads-cache.js'
 import { listAiDecisions } from '../autopilot/decisions.js'
+import { LIMIT_COLUMNS, storedLimit } from '../../ads-core/ebay-margin.js'
+import { openTax } from '../../ads-core/market-tax.js'
 import { asSaid } from '../../marketing/ebay-take-back.js'
 import { rollbackWindowMsFor } from '../rollback.service.js'
 import { conditionsTextOf, ruleWindowOf } from '../rule-conditions-text.js'
-import { askedAsk, byMoney, ebayAsk, goalAsk, ideaAsk, NO_PLACE, ruleAsk, shopOf, valueSaid, type EbayAskRow, type GoalAskRow, type GroupNames, type IdeaFacts, type RuleSays } from './asks-pure.js'
+import { askedAsk, byMoney, ebayAsk, ebayMarket, goalAsk, ideaAsk, NO_PLACE, ruleAsk, shopOf, valueSaid, type EbayAskRow, type GoalAskRow, type GroupNames, type IdeaFacts, type RuleSays } from './asks-pure.js'
 import { peopleOf } from './people.js'
 import { placesOf } from './places.js'
 
@@ -181,14 +183,18 @@ async function ebayAsks(view: AdsTodayView, now: Date): Promise<Part> {
   const [rows, total] = await Promise.all([prisma.ebayAdsProposal.findMany({ where, orderBy: { createdAt: 'desc' }, take: ASKS_MOST }), prisma.ebayAdsProposal.count({ where })])
   if (!rows.length) return NOTHING
   const ref = (r: { entityRef: unknown }) => (r.entityRef ?? {}) as { campaignId?: string; listingId?: string }, items = [...new Set(rows.flatMap((r) => (ref(r).listingId ? [ref(r).listingId!] : [])))]
-  const [places, rules, titles, people] = await Promise.all([
+  const [tax, places, rules, titles, people, limits] = await Promise.all([
+    openTax('EBAY'),
     placesOf({ amazon: [], ebay: rows.map((r) => ref(r).campaignId) }), prisma.ebayAdsRule.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))] } }, select: { id: true, name: true } }),
     prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } }), peopleOf(rows.map((r) => r.decidedBy)),
+    items.length ? prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items } }, select: { itemId: true, ...LIMIT_COLUMNS } }) : [],
   ])
+  // What a sale leaves now, not when it was asked: the check of the yes takes this one.
+  const leaves = new Map(limits.map((l): [string, ReturnType<typeof storedLimit>] => [`${ebayMarket(l.marketplace)}|${l.itemId}`, storedLimit(l, tax)]))
   const rule = new Map(rules.map((r) => [r.id, r.name])), title = new Map(titles.map((t) => [t.itemId, t.title]))
   return {
     total, items: rows.map((r): AdsTodayAsk => {
-      const ask = ebayAsk(asSaid(r) as unknown as EbayAskRow, title.get(ref(r).listingId ?? '') ?? null, rule.get(r.ruleId ?? '') ?? null, places.ebay(ref(r).campaignId))
+      const plain = ebayAsk(asSaid(r) as unknown as EbayAskRow, title.get(ref(r).listingId ?? '') ?? null, rule.get(r.ruleId ?? '') ?? null, places.ebay(ref(r).campaignId)), l = leaves.get(`${plain.market}|${ref(r).listingId}`), ask: AdsTodayAsk = l?.pct == null ? plain : { ...plain, leavesPct: l.pct, ...(l.tax ? { leavesTax: l.tax } : {}) }
       if (view === 'waiting') return ask
       // "For good" is ten years there: a date that far is no date a person set.
       if (view === 'quiet') return { ...ask, quiet: { until: r.expiresAt && r.expiresAt.getTime() - now.getTime() < 5 * 365 * DAY ? r.expiresAt.toISOString() : null, by: people(r.decidedBy), id: r.id } }

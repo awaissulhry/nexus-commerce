@@ -328,7 +328,7 @@ async function candidatesForRule(rule: { id: string; marketplace: string | null;
     const benchByWindow = new Map<string, { account: BenchFacts; campaign: Map<string, BenchFacts> }>()
     if (needsBench) for (const [k] of windowSpecs) benchByWindow.set(k, buildBench(ads.map((a) => ({ id: a.listingId!, campaignId: a.campaignId })), factsByWindow.get(k)!))
     const eco = new Map((await prisma.ebayListingEconomics.findMany({ where: { itemId: { in: listingIds } }, select: { itemId: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, dataStatus: true } }))
-      .map((e) => { const l = storedLimit(e); return [e.itemId, { be: l.pct, beWithTax: l.todayPct, status: e.dataStatus }] }))
+      .map((e) => { const l = storedLimit(e, null); return [e.itemId, { be: l.pct, beWithTax: l.todayPct, status: e.dataStatus }] }))
     const liveIdx = new Map((await prisma.ebayListingIndex.findMany({ where: { itemId: { in: listingIds } }, select: { itemId: true, endedAt: true, quantity: true } })).map((l) => [l.itemId, l]))
 
     for (const ad of ads) {
@@ -669,7 +669,7 @@ async function applyProposalAction(actorUserId: string | null, p: { kind: string
     const camp = await prisma.ebayCampaign.findUniqueOrThrow({ where: { id: refd.campaignId }, select: { marketplace: true, bidPercentage: true } })
     const short = marketplaceShort(camp.marketplace)
     const eco = new Map((await prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: ads.map((a) => a.listingId!) } }, select: { itemId: true, breakEvenAdRatePct: true, breakEvenTodayPct: true } }))
-      .map((e) => [e.itemId, storedLimit(e)]))
+      .map((e) => [e.itemId, storedLimit(e, null)]))
     const items = ads.map((a) => {
       const l = eco.get(a.listingId!), under = (be: number | null | undefined) => Math.max(2, Math.round(Math.min(target, be ?? target) * 10) / 10), now = a.bidPercentage ?? camp.bidPercentage
       return { listingId: a.listingId!, ratePct: stepDownForTax(now == null ? null : Number(now.toString()), under(l?.pct), under(l?.todayPct)) }

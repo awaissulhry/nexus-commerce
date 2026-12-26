@@ -6,6 +6,7 @@
  *   rules     never set a rate over the limit in force, and the part of a fall that comes from the tax goes a quarter at a time
  *   ads out   a rule that takes ads out judges as before: taking the tax out ends no ad
  *   off       everything as it was
+ *   waiting   before the first run after the migration each page counts the second number itself
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
@@ -19,7 +20,14 @@ const api = vi.hoisted(() => ({
 vi.mock('./ebay-ads-api.service.js', async (original) => ({ ...await original<object>(), getEbayAdsAuthFor: vi.fn(async () => ({ token: 'test' })), ...api }))
 vi.mock('./marketing-write-gate.js', async (original) => ({ ...await original<object>(), checkMarketingWriteGate: vi.fn(() => ({ allowed: true, mode: 'live' })) }))
 
+import type { AdsManagerAdLine } from '@nexus/shared/ads-manager'
 import { rebuildEbayListingEconomics, storedLimit } from '../ads-core/ebay-margin.js'
+import { managerLines } from '../advertising/manager/lines.service.js'
+import { overviewGaps } from '../advertising/overview/gaps.js'
+import { asksOf } from '../advertising/today/asks.js'
+import { buildListingPlan } from './ebay-ads-builder.service.js'
+import { diffOps } from './ebay-ads-csv.service.js'
+import { ebayCampaignDetail } from './ebay-ads-read.service.js'
 import { decideProposals, evaluateEbayAdsRules, stepDownForTax, type RuleAction, type RuleTrigger } from './ebay-ads-automation.service.js'
 
 const db = () => database.client as any
@@ -49,14 +57,14 @@ beforeEach(async () => {
 describe('the rebuild', () => {
   it('off: the number of today in force, the one without tax beside it', async () => {
     expect(await limits()).toEqual([TODAY, TODAY, WITHOUT])
-    expect(storedLimit(await row())).toEqual({ pct: TODAY, todayPct: TODAY, tax: { withTax: TODAY, withoutTax: WITHOUT, held: 'off' } })
+    expect(storedLimit(await row(), null)).toEqual({ pct: TODAY, todayPct: TODAY, tax: { withTax: TODAY, withoutTax: WITHOUT, held: 'off' } })
   })
   it('on: the one without tax in force, also in the margin; off again: as before', async () => {
     const before = await row()
     await switchTo(true)
     expect(await limits()).toEqual([WITHOUT, TODAY, WITHOUT])
     expect(await row()).toMatchObject({ contributionMarginCents: 4_562, dataStatus: 'ESTIMATED' })
-    expect(storedLimit(await row()).tax).toEqual({ withTax: TODAY, withoutTax: WITHOUT, held: null })
+    expect(storedLimit(await row(), null).tax).toEqual({ withTax: TODAY, withoutTax: WITHOUT, held: null })
     await switchTo(false)
     expect({ ...await row(), computedAt: null }).toEqual({ ...before, computedAt: null })
   })
@@ -65,9 +73,36 @@ describe('the rebuild', () => {
     expect(await limits('lamp', 'FR')).toEqual([TODAY, TODAY, null])
     expect(await limits('costless')).toEqual([null, null, null])
   })
-  it('a row from before the rebuild knows one number', () => {
-    expect(storedLimit({ breakEvenAdRatePct: '55.43', breakEvenTodayPct: null, breakEvenWithoutTaxPct: null })).toEqual({ pct: 55.43, todayPct: 55.43, tax: undefined })
-    expect(storedLimit(undefined)).toEqual({ pct: null, todayPct: null, tax: undefined })
+  it('an engine takes one number from a row that no run has written yet: the one of today', () => {
+    expect(storedLimit({ breakEvenAdRatePct: '55.43', breakEvenTodayPct: null, breakEvenWithoutTaxPct: null }, null)).toEqual({ pct: 55.43, todayPct: 55.43, tax: undefined })
+    expect(storedLimit(undefined, null)).toEqual({ pct: null, todayPct: null, tax: undefined })
+  })
+})
+
+describe('the hours after the migration: the two columns are there, and no run has written them yet', () => {
+  /** Everything that shows the limit of a listing: the campaign, the maker, the file, the list of the Ad Manager, the Overview, a question. */
+  const pages = async () => {
+    const campaign = await ebayCampaignDetail('c', {}), plan = await buildListingPlan({ marketplace: 'EBAY_IT', strategy: 'CPS' }), file = await diffOps([{ row: 1, kind: 'AD_RATE', campaignExternalId: 'E1', listingId: 'lamp', ratePct: 50 }]), may = { adSpend: true, revenue: true, margins: true }
+    const list = await managerLines({ level: 'ads', from: '2026-01-01', to: '2026-01-31', page: 1, size: 25, sort: 'spend', dir: 'desc', sets: [], filters: { ranges: {} } } as never, may), asks = await asksOf({ from: 'ebay', view: 'waiting' }, null), gaps = await overviewGaps({}, may)
+    const x = campaign!.ads[0]!, y = plan.listings.find((l) => l.itemId === 'lamp')!, l = (list.lines as AdsManagerAdLine[]).find((a) => a.shopItem === 'lamp' || a.name === 'lamp')!, q = asks.items[0]!
+    return { campaign: [x.breakEvenAdRatePct, x.breakEvenTax], maker: [y.breakEvenPct, y.breakEvenTax], file: [file[0]!.earnsPct, file[0]!.earnsPctTax], list: [l.losesOverPct, l.losesOverTax], overview: [gaps.rates!.highest!.earnsPct, gaps.rates!.highest!.earnsTax], question: [q.leavesPct, q.leavesTax] }
+  }
+  beforeEach(async () => {
+    await db().ebayAd.create({ data: { campaignId: 'c', marketplace: 'EBAY_IT', listingId: 'lamp', status: 'ACTIVE', bidPercentage: '20.0' } })
+    await db().ebayAdsProposal.create({ data: { kind: 'adjust_ad_rate', proposedKey: 'q1', status: 'PENDING', entityRef: { campaignId: 'c', listingId: 'lamp', marketplace: 'EBAY_IT' }, proposedAction: { from: '20%', to: '18%' }, reasoning: {} } })
+  })
+  const unwritten = () => db().ebayListingEconomics.updateMany({ data: { breakEvenTodayPct: null, breakEvenWithoutTaxPct: null } })
+  it('🔴 no page says that the tax is not known: each counts the other number from the row, the same as after the run', async () => {
+    const both = [TODAY, { withTax: TODAY, withoutTax: WITHOUT, held: 'off' }], written = await pages()
+    expect(written).toEqual({ campaign: both, maker: both, file: both, list: both, overview: both, question: both })
+    await unwritten()
+    expect(await pages()).toEqual(written)
+  })
+  it('where nobody knows the tax there is one number, before the run and after it', async () => {
+    await db().marketplace.updateMany({ where: { channel: 'EBAY' }, data: { vatRate: null } }); await rebuildEbayListingEconomics()
+    const one = [TODAY, undefined], none = { campaign: one, maker: one, file: one, list: one, overview: one, question: one }
+    expect(await pages()).toEqual(none); await unwritten(); expect(await pages()).toEqual(none)
+    await db().marketplace.updateMany({ where: { channel: 'EBAY' }, data: { vatRate: '22.00' } })
   })
 })
 

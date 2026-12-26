@@ -22,7 +22,8 @@
 import prisma from '../../db.js'
 import { resolveRange, priorRange, bucketFor, comparisonRanges, type ResolvedRange } from '../ads-core/date-range.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
-import { limitFields } from '../ads-core/ebay-margin.js'
+import { LIMIT_COLUMNS, limitFields } from '../ads-core/ebay-margin.js'
+import { openTax } from '../ads-core/market-tax.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { ebayListingLinks } from './ebay-ad-listing-links.service.js'
 
@@ -301,7 +302,8 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
   const short = EBAY_MARKETPLACE_SHORT[c.marketplace] ?? 'IT'
   const listingIds = c.ads.map((a) => a.listingId).filter((x): x is string => !!x)
 
-  const [listingFacts, keywordFacts, index, economics, linkOf] = await Promise.all([
+  const [tax, listingFacts, keywordFacts, index, economics, linkOf] = await Promise.all([
+    openTax('EBAY'),
     prisma.ebayAdsDailyPerformance.groupBy({
       by: ['entityId'],
       where: { entityType: 'LISTING', entityId: { in: listingIds.length ? listingIds : ['−'] }, date: { gte: r.since, lte: r.until }, fundingModel: c.fundingModel ?? 'COST_PER_SALE' },
@@ -313,7 +315,7 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
       _sum: sumFields,
     }),
     prisma.ebayListingIndex.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, title: true, price: true, currency: true, quantity: true, endedAt: true } }),
-    prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true, dataStatus: true } }),
+    prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, ...LIMIT_COLUMNS, dataStatus: true } }),
     ebayListingLinks(c.ads),
   ])
   const lf = new Map(listingFacts.map((f) => [f.entityId, derive(toSums(f))]))
@@ -371,7 +373,7 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
       priceCents: a.listingId && idx.get(a.listingId)?.price != null ? Math.round(Number(idx.get(a.listingId)!.price!.toString()) * 100) : null,
       quantity: a.listingId ? idx.get(a.listingId)?.quantity ?? null : null,
       listingEnded: a.listingId ? idx.get(a.listingId)?.endedAt != null : null,
-      ...limitFields(a.listingId ? eco.get(a.listingId) : null),
+      ...limitFields(a.listingId ? eco.get(a.listingId) : null, tax),
       economicsStatus: a.listingId ? eco.get(a.listingId)?.dataStatus ?? null : null,
       metrics: a.listingId ? lf.get(a.listingId) ?? derive(zeroSums) : derive(zeroSums),
     })),

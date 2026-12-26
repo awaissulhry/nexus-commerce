@@ -7,6 +7,7 @@ import { count, dayWords, money, percent } from '../campaigns/_manager/format'
 import { lowestOf } from '../campaigns/_manager/lowest'
 import { plainWords, serverWords } from '../_shared/serverWords'
 import { LANE, plural, valueWords } from '../_today/values'
+import { leavesWords, limitsFrom } from '../_shared/leaves'
 
 export const KIND_LABEL: Readonly<Record<AdsTodayKind, string>> = { bid: 'Bids', budget: 'Budgets', place: 'Placements', new: 'New keywords', block: 'Blocked words', ai: 'AI goals', other: 'Other' }
 export const KIND_ONE: Readonly<Record<AdsTodayKind, string>> = { bid: 'Bid', budget: 'Budget a day', place: 'Place', new: 'New keyword', block: 'Block a search', ai: 'AI goal', other: 'Question' }
@@ -122,7 +123,10 @@ export function yesNotes(a: AdsTodayAsk): string[] {
   if (a.money?.pure) out.push('It never sold, so this is pure waste: you lose no sale.')
   else if (a.money?.way === 'less' && n?.salesCents && a.does !== 'budget') out.push(`It still sold ${money(n.salesCents, a.currency, true)} in ${n.days} days: a little of that may go.`)
   if (a.does === 'goal' || a.from === 'goal') out.push('You cannot write a number of your own here: a goal counts it itself.')
-  if (a.channel === 'ebay' && a.goal) out.push(`The product earns ${percent(a.goal.pct, 0)} before its ads.`)
+  const leaves = limitsFrom(a.leavesPct, a.leavesTax)
+  if (leaves) out.push(leavesWords(leaves))
+  // The listing has no number of now: the one the rule had when it asked.
+  else if (a.channel === 'ebay' && a.goal) out.push(`A sale left ${percent(a.goal.pct, 0)} for ads when it was asked.`)
   return out
 }
 /** The words on the button "Yes". */

@@ -6,7 +6,10 @@
  */
 
 import { parseMoney } from '@nexus/shared/ads-bulksheet'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import prisma from '../../db.js'
+import { LIMIT_COLUMNS, storedLimit } from '../ads-core/ebay-margin.js'
+import { openTax } from '../ads-core/market-tax.js'
 import * as writes from './ebay-ads-write.service.js'
 
 // ── Export ───────────────────────────────────────────────────────────────────
@@ -157,7 +160,7 @@ export function parseAdsOpsCsv(csv: string): CsvParseResult {
 export interface CsvDiffRow {
   row: number; kind: string; target: string; from: string; to: string; note: string | null; error: string | null
   /** For the page: the campaign, the title of a listing, the amounts as numbers in the money of the market (a rate: percent), and up to which rate a sale earns. */
-  campaign?: string | null; name?: string | null; currency?: string; was?: number | null; will?: number | null; earnsPct?: number | null
+  campaign?: string | null; name?: string | null; currency?: string; was?: number | null; will?: number | null; earnsPct?: number | null; earnsPctTax?: AdsTaxPair
 }
 /** A rate over what a sale earns is refused; the person says "Send anyway" for that line. */
 const ANYWAY = { reason: 'Sent anyway by a person, from a file' }
@@ -194,17 +197,18 @@ export async function diffOps(ops: CsvOp[]): Promise<CsvDiffRow[]> {
   const listings = [...new Set(ops.flatMap((o) => ('listingId' in o ? [o.listingId] : [])))]
   const [titles, eco] = listings.length ? await Promise.all([
     prisma.ebayListingIndex.findMany({ where: { itemId: { in: listings } }, select: { itemId: true, title: true } }),
-    prisma.ebayListingEconomics.findMany({ where: { itemId: { in: listings } }, select: { itemId: true, marketplace: true, breakEvenAdRatePct: true } }),
+    prisma.ebayListingEconomics.findMany({ where: { itemId: { in: listings } }, select: { itemId: true, ...LIMIT_COLUMNS } }),
   ]) : [[], []]
   const money = new Map(await Promise.all([...new Set(campaigns.map((c) => c.marketplace))].map(async (m): Promise<[string, string | undefined]> => [m, await writes.ebayMoneyCurrency(m).catch(() => undefined)])))
-  const title = new Map(titles.map((t) => [t.itemId, t.title])), earns = new Map(eco.map((e) => [`${e.marketplace}|${e.itemId}`, e.breakEvenAdRatePct == null ? null : Number(e.breakEvenAdRatePct.toString())]))
+  const tax = await openTax('EBAY'), title = new Map(titles.map((t) => [t.itemId, t.title])), earns = new Map(eco.map((e) => [`${e.marketplace}|${e.itemId}`, storedLimit(e, tax)]))
   return out.map((r, i): CsvDiffRow => {
     const op = ops[i]!, c = byExt.get(op.campaignExternalId)
     if (!c) return r
     const base = { ...r, campaign: c.name, currency: money.get(c.marketplace) }
     if ('listingId' in op) {
       const ad = c.ads.find((a) => a.listingId === op.listingId), was = ad?.bidPercentage == null ? null : Number(ad.bidPercentage.toString())
-      return { ...base, name: title.get(op.listingId) ?? null, was, will: op.kind === 'AD_REMOVE' ? null : op.ratePct, earnsPct: earns.get(`${c.marketplace.replace('EBAY_', '')}|${op.listingId}`) ?? null }
+      const l = earns.get(`${c.marketplace.replace('EBAY_', '')}|${op.listingId}`)
+      return { ...base, name: title.get(op.listingId) ?? null, was, will: op.kind === 'AD_REMOVE' ? null : op.ratePct, earnsPct: l?.pct ?? null, ...(l?.tax ? { earnsPctTax: l.tax } : {}) }
     }
     if (op.kind === 'KEYWORD_BID') { const k = c.keywords.find((x) => x.externalKeywordId === op.keywordExternalId); return { ...base, name: k?.text ?? null, was: k?.bidCents == null ? null : k.bidCents / 100, will: op.bidCents / 100 } }
     if (op.kind === 'CAMPAIGN_BUDGET') return { ...base, name: c.name, was: c.dailyBudget == null ? null : Number(c.dailyBudget.toString()), will: op.dailyBudgetCents / 100 }

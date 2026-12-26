@@ -77,6 +77,9 @@ function withoutMoney(a: AdsTodayAsks): AdsTodayAsks {
   return { ...a, items: a.items.map((i) => ({ ...i, stampMoney: undefined, says: undefined, now: hide(i.now), next: hide(i.next), why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, spendCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i.done.from), to: hide(i.done.to), note: null, error: null } })) }
 }
 
+/** What a sale of a listing leaves is a margin: the number itself, and the reasons of the rule that name it. */
+const withoutMargins = (a: AdsTodayAsks): AdsTodayAsks => ({ ...a, items: a.items.map((i) => (i.from !== 'ebay' ? i : { ...i, goal: null, leavesPct: undefined, leavesTax: undefined, why: i.why && /break-?even/i.test(i.why) ? null : i.why, checks: i.checks && /break_?even/i.test(i.checks) ? null : i.checks })) })
+
 /** The same for the alerts: that there is trouble may be seen, not what it costs, nor the bids a repair would write. */
 const alertsWithoutMoney = (a: AdsTodayAlerts): AdsTodayAlerts => ({ ...a, alerts: a.alerts.map((x) => ({ ...x, facts: { n: x.campaigns.length }, moneyCents: null, chart: null, choices: [] })), fixed: [], quiet: [] })
 /** Money in whole units for a spreadsheet; the rest as it is. */
@@ -86,7 +89,7 @@ const COLUMNS = ['when', 'shop', 'market', 'who', 'name', 'what', 'about', 'camp
 const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   pressHooks(app)
   app.addHook('preSerialization', async (request, _reply, body) => (rightsOf(request).adSpend ? body : emptied(body)))
-  app.get('/advertising/today/questions', (request, reply) => answer(reply, QUESTIONS, request.query, async (q) => { const a = await asksOf(q, q.from === 'asked' ? await inboxViewer(request) : null); return rightsOf(request).adSpend ? a : withoutMoney(a) }))
+  app.get('/advertising/today/questions', (request, reply) => answer(reply, QUESTIONS, request.query, async (q) => { const a = await asksOf(q, q.from === 'asked' ? await inboxViewer(request) : null); const may = rightsOf(request), b = may.margins ? a : withoutMargins(a); return may.adSpend ? b : withoutMoney(b) }))
   app.get('/advertising/today/kinds', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return kindsNow() })
   app.get('/advertising/today/judge', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return judgeNow() })
   app.get('/advertising/today/alerts', (request, reply) => answer(reply, DAYS, request.query, async (q) => { const a = await alertsNow(q.days); return rightsOf(request).adSpend ? a : alertsWithoutMoney(a) }))

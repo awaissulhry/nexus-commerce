@@ -109,17 +109,29 @@ export function computeBreakEvenCpcCents(contributionMarginCents: number, clicks
 const round2 = (n: number) => Math.round(n * 100) / 100
 const pctOf = (fraction: number) => round2(fraction * 100)
 
-/** What a stored row says: the limit in force, in percent, and both numbers beside it (nothing while there is only the one). */
-export interface StoredLimit { breakEvenAdRatePct: { toString(): string } | null; breakEvenTodayPct?: { toString(): string } | null; breakEvenWithoutTaxPct?: { toString(): string } | null }
-export function storedLimit(row: StoredLimit | null | undefined): { pct: number | null; todayPct: number | null; tax: AdsTaxPair | undefined } {
-  const n = (v: { toString(): string } | null | undefined) => (v == null ? null : Number(v.toString()))
-  const pct = n(row?.breakEvenAdRatePct), withTax = n(row?.breakEvenTodayPct) ?? pct, withoutTax = n(row?.breakEvenWithoutTaxPct)
-  return { pct, todayPct: withTax, tax: withTax == null || withoutTax == null ? undefined : { withTax, withoutTax, held: pct === withoutTax ? null : 'off' } }
+type Stored = { toString(): string } | null
+/** What a stored row says of its limit; the last four are what the nightly run counted it from. */
+export interface StoredLimit { breakEvenAdRatePct: Stored; breakEvenTodayPct?: Stored; breakEvenWithoutTaxPct?: Stored; marketplace?: string; priceCents?: number | null; cogsCents?: number | null; ebayFeesCents?: number | null; shippingCostCents?: number | null }
+/** The columns of a page that shows both numbers. */
+export const LIMIT_COLUMNS = { marketplace: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true, priceCents: true, cogsCents: true, ebayFeesCents: true, shippingCostCents: true } as const
+/**
+ * The limit in force, in percent, and both numbers beside it; `tax` is not there while the tax of the market is not known.
+ *
+ * `view`: the tax rates, for a page. A row that no run has written since the two columns came holds only the limit of today: the page
+ * counts the other one from the row itself, by the same formula, so nothing says "the tax is not known" that is known. null: an engine,
+ * which takes the limit in force and the one of today, and both stand in the row.
+ */
+export function storedLimit(row: StoredLimit | null | undefined, view: TaxView | null): { pct: number | null; todayPct: number | null; tax: AdsTaxPair | undefined } {
+  const n = (v: Stored | undefined) => (v == null ? null : Number(v.toString())), pct = n(row?.breakEvenAdRatePct), withTax = n(row?.breakEvenTodayPct) ?? pct, unwritten = row != null && row.breakEvenTodayPct == null
+  const counted = unwritten && view && row.marketplace && row.priceCents && row.cogsCents != null ? listingLimit({ marketplace: row.marketplace, grossCents: row.priceCents, costsCents: row.cogsCents + (row.ebayFeesCents ?? 0) + (row.shippingCostCents ?? 0) }, view)?.withoutTax ?? null : null
+  // Never over the number that stands in the row, whatever its rounding.
+  const withoutTax = n(row?.breakEvenWithoutTaxPct) ?? (counted === null || withTax === null ? null : Math.min(withTax, pctOf(counted)))
+  return { pct, todayPct: withTax, tax: withTax == null || withoutTax == null ? undefined : { withTax, withoutTax, held: !unwritten && pct === withoutTax ? null : 'off' } }
 }
 
 /** The two fields of an answer: `breakEvenAdRatePct`, the limit in force, and `breakEvenTax` beside it. */
-export function limitFields(row: StoredLimit | null | undefined): { breakEvenAdRatePct: number | null; breakEvenTax?: AdsTaxPair } {
-  const { pct, tax } = storedLimit(row)
+export function limitFields(row: StoredLimit | null | undefined, view: TaxView): { breakEvenAdRatePct: number | null; breakEvenTax?: AdsTaxPair } {
+  const { pct, tax } = storedLimit(row, view)
   return { breakEvenAdRatePct: pct, ...(tax ? { breakEvenTax: tax } : {}) }
 }
 

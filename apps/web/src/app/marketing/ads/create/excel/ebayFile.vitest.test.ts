@@ -10,9 +10,11 @@ describe('what a file of eBay asks for', () => {
     expect(r.same).toBe(5); expect(r.lines).toMatchObject([{ row: 3, name: 'Test jacket', goes: 'goes', change: { words: 'Rate', now: '7.0%', next: '6.5%' } }])
   })
   it('over what a sale earns it stays, until the person says yes for that line', () => {
-    const [l] = readLook({ diff: [d(44, { will: 55, earnsPct: 52 })], parseErrors: [] }).lines
-    expect(l).toMatchObject({ goes: 'limit', says: 'It earns only 52% before ads', change: { big: true } }); expect(goesNow(l!, NONE)).toBe(false); expect(goesNow(l!, new Set([44]))).toBe(true)
+    const [l] = readLook({ diff: [d(44, { will: 55, earnsPct: 52, earnsPctTax: { withTax: 52, withoutTax: 42, held: 'off' } })], parseErrors: [] }).lines
+    expect(l).toMatchObject({ goes: 'limit', says: 'A sale leaves 52% for ads. Without the tax: 42%', change: { big: true } }); expect(goesNow(l!, NONE)).toBe(false); expect(goesNow(l!, new Set([44]))).toBe(true)
     expect(readLook({ diff: [d(1, { earnsPct: null })], parseErrors: [] }).lines[0]!.says).toBe('Nexus does not know what it earns')
+    // On its way down the server lets it through: it goes, and says that it is still over.
+    expect(readLook({ diff: [d(1, { was: 60, will: 55, earnsPct: 52 })], parseErrors: [] }).lines[0]).toMatchObject({ goes: 'goes', says: expect.stringContaining('Lower than now, and still over: a sale leaves 52% for ads') })
   })
   it('money of its market, an end is for ever, a mistake says what to repair', () => {
     const { lines } = readLook({ diff: [d(2, { kind: 'KEYWORD_BID', currency: 'GBP', was: 0.39, will: 0.44, name: 'boots' }), d(3, { kind: 'CAMPAIGN_ACTION', from: 'RUNNING', to: 'END', name: 'Alfa' }), d(4, { error: 'unknown campaign_id', name: null, campaign: null })], parseErrors: [{ row: 5, error: 'unknown entity "WAT" (AD | KEYWORD | CAMPAIGN)' }] })

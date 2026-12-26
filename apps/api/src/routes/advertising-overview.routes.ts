@@ -33,7 +33,7 @@ import { ADS_MANAGER_MONEY, answer, DAY, rightsOf } from './advertising-manager.
 export const ADS_OVERVIEW_MONEY: MoneyKeys = {
   ...ADS_MANAGER_MONEY,
   ...Object.fromEntries(['usualCents', 'usualDayCents'].map((k) => [k, FIELDS.financialsAdspendView])),
-  ...Object.fromEntries(['profitCents', 'productCostCents', 'feesCents', 'marginPct', 'earnsPct', 'nearCents'].map((k) => [k, FIELDS.financialsMarginsView])),
+  ...Object.fromEntries(['profitCents', 'productCostCents', 'feesCents', 'marginPct', 'earnsPct', 'earnsTax', 'nearCents'].map((k) => [k, FIELDS.financialsMarginsView])),
 }
 const LIST = (ok: (x: string) => boolean, what: string) => z.string().trim().max(4000).optional().transform((s, ctx) => {
   const items = [...new Set((s ?? '').split(',').map((x) => x.trim()).filter(Boolean))]

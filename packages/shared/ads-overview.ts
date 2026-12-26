@@ -8,6 +8,8 @@
  */
 
 /** Amazon tells its ads by the hour, about an hour late. The other channels tell a day later, and are not in it. */
+import type { AdsTaxPair } from './ads-places.js'
+
 export interface AdsOverviewToday {
   /** The day in the clock of the shop markets (Rome). */
   day: string
@@ -121,6 +123,7 @@ export interface AdsOverviewGapLine {
   priceCents: number | null
   /** The part of a sale an ad may cost before the sale loses money. */
   earnsPct?: number | null
+  earnsTax?: AdsTaxPair
   /** Pieces sold in 30 days (eBay listings), or the ads cost of 30 days (products, campaigns). */
   sold: number | null
   spendCents?: number | null
@@ -142,7 +145,7 @@ export interface AdsOverviewGaps {
   /** Listings of eBay with an ad, of those for sale; null: no eBay here. */
   covered: { withAd: number; live: number } | null
   /** Ads of eBay whose rate is higher than what the sale earns, and the highest rate that still earns. */
-  rates: { over: number; worst: { name: string; ratePct?: number; earnsPct?: number } | null; highest: { name: string; ratePct?: number; earnsPct?: number | null } | null } | null
+  rates: { over: number; worst: { name: string; ratePct?: number; earnsPct?: number; earnsTax?: AdsTaxPair } | null; highest: { name: string; ratePct?: number; earnsPct?: number | null; earnsTax?: AdsTaxPair } | null } | null
 }
 export interface AdsOverviewGapLines { id: AdsOverviewGapId; lines: AdsOverviewGapLine[]; total: number }
 
@@ -176,8 +179,10 @@ export interface AdsOverviewProduct {
     /** The ads, by channel. */
     ads: Array<{ channel: string; spendCents?: number; salesCents?: number; acos?: number | null }>
     profitAfterAdsCents?: number | null
+    profitAfterAdsTax?: AdsTaxPair
     knownPct: number
     losesOverPct: number | null
+    losesOverTax?: AdsTaxPair
     tacos?: number | null
   }>
   days: Array<AdsOverviewDaySums & { date: string; currency: string }>

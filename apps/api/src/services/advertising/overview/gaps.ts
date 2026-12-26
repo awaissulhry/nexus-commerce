@@ -8,6 +8,8 @@
  */
 import type { AdsManagerAnswer, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import type { AdsOverviewGap, AdsOverviewGapId, AdsOverviewGapLine, AdsOverviewGapLines, AdsOverviewGaps } from '@nexus/shared/ads-overview'
+import { LIMIT_COLUMNS, storedLimit } from '../../ads-core/ebay-margin.js'
+import { openTax, type TaxView } from '../../ads-core/market-tax.js'
 import prisma from '../../../db.js'
 import { EBAY_MANAGED_STATUSES } from '../../ads-core/campaign-status.js'
 import { managerLines } from '../manager/lines.service.js'
@@ -28,29 +30,33 @@ export function watchedBy(c: { id: string; marketplace: string }, rules: Readonl
   return rules.some((r) => { const own = ((r.scope as { campaignIds?: string[] } | null)?.campaignIds ?? []).filter(Boolean); return own.length ? own.includes(c.id) : !r.marketplace || r.marketplace === c.marketplace })
 }
 
+/** What a sale of a listing leaves for ads: the limit in force, and both numbers beside it. */
+type Earns = Pick<AdsOverviewGapLine, 'earnsTax'> & { earnsPct: number | null }
+const earnsOf = (row: Parameters<typeof storedLimit>[0], tax: TaxView): Earns => { const l = storedLimit(row, tax); return { earnsPct: l.pct, ...(l.tax ? { earnsTax: l.tax } : {}) } }
 interface EbayFacts { lines: Record<AdsOverviewGapId, AdsOverviewGapLine[]>; covered: AdsOverviewGaps['covered']; rates: NonNullable<AdsOverviewGaps['rates']> }
 async function ebayFacts(places: readonly PlaceRow[]): Promise<EbayFacts | null> {
   const here = new Set(places.filter((p) => p.channel === 'EBAY').map((p) => p.market))
   if (!here.size) return null
-  const { window } = windowOf({}), [ads, live, eco, campaigns, rules, sold] = await Promise.all([
+  const { window } = windowOf({}), [tax, ads, live, eco, campaigns, rules, sold] = await Promise.all([
+    openTax('EBAY'),
     prisma.ebayAd.findMany({ where: { listingId: { not: null }, status: { notIn: ['STALE'] }, campaign: { status: { in: [...EBAY_MANAGED_STATUSES] } } }, select: { listingId: true, marketplace: true, bidPercentage: true, campaign: { select: { status: true, fundingModel: true, bidPercentage: true } } } }),
     prisma.ebayListingIndex.findMany({ where: { endedAt: null }, select: { itemId: true, marketplace: true, title: true, imageUrl: true, price: true, currency: true, productIds: true } }),
-    prisma.ebayListingEconomics.findMany({ select: { itemId: true, marketplace: true, dataStatus: true, breakEvenAdRatePct: true, cogsCents: true, productId: true } }),
+    prisma.ebayListingEconomics.findMany({ select: { itemId: true, dataStatus: true, ...LIMIT_COLUMNS, productId: true } }),
     prisma.ebayCampaign.findMany({ where: { status: 'RUNNING' }, select: { id: true, externalCampaignId: true, name: true, marketplace: true } }), prisma.ebayAdsRule.findMany({ where: { enabled: true }, select: { marketplace: true, scope: true } }),
     read<{ kind: string; id: string; sold: number; cost: number; sales: number }>(`SELECT p."entityType" AS kind, p."entityId" AS id, SUM(p."soldQty")::float8 AS sold, SUM(p."adFeesCents")::float8 AS cost, SUM(p."salesCents")::float8 AS sales FROM "EbayAdsDailyPerformance" p
       WHERE p."entityType" IN ('LISTING', 'CAMPAIGN') AND p.date BETWEEN $1::date AND $2::date GROUP BY 1, 2`, [window.from, window.to]),
   ])
   const at = (market: string | null, item: string) => `${market}|${item}`, codeOf = (m: string) => ebayMarketCode(m), mine = live.filter((l) => here.has(codeOf(l.marketplace))), listing = new Map(mine.map((l) => [at(codeOf(l.marketplace), l.itemId), l])), money = new Map(eco.map((e) => [at(codeOf(e.marketplace), e.itemId), e]))
-  const soldOf = new Map(sold.map((s) => [`${s.kind}|${s.id}`, s])), withAd = new Set<string>(), general = new Set<string>(), rates: Array<{ name: string; ratePct: number; earnsPct: number | null }> = []
+  const soldOf = new Map(sold.map((s) => [`${s.kind}|${s.id}`, s])), withAd = new Set<string>(), general = new Set<string>(), rates: Array<{ name: string; ratePct: number } & Earns> = []
   for (const a of ads) {
     const k = at(codeOf(a.marketplace), a.listingId!), l = listing.get(k); if (!l) continue
     withAd.add(k); if (a.campaign.fundingModel !== 'COST_PER_SALE') continue
     general.add(k); const rate = num(a.bidPercentage) ?? num(a.campaign.bidPercentage)
-    if (rate != null && a.campaign.status === 'RUNNING') rates.push({ name: l.title ?? a.listingId!, ratePct: rate, earnsPct: num(money.get(k)?.breakEvenAdRatePct) })
+    if (rate != null && a.campaign.status === 'RUNNING') rates.push({ name: l.title ?? a.listingId!, ratePct: rate, ...earnsOf(money.get(k), tax) })
   }
   const lineOf = (k: string): AdsOverviewGapLine => {
     const l = listing.get(k)!, e = money.get(k), s = soldOf.get(`LISTING|${l.itemId}`), market = codeOf(l.marketplace)
-    return { key: `ebay|${market}|${l.itemId}`, channel: 'EBAY', market, id: l.itemId, name: l.title ?? l.itemId, sku: null, imageUrl: l.imageUrl, currency: l.currency ?? 'EUR', priceCents: l.price == null ? null : Math.round(num(l.price)! * 100), earnsPct: num(e?.breakEvenAdRatePct), sold: s?.sold ?? 0, spendCents: s ? Math.round(s.cost) : 0, acos: s?.sales ? (s.cost / s.sales) * 100 : null, nearCents: null }
+    return { key: `ebay|${market}|${l.itemId}`, channel: 'EBAY', market, id: l.itemId, name: l.title ?? l.itemId, sku: null, imageUrl: l.imageUrl, currency: l.currency ?? 'EUR', priceCents: l.price == null ? null : Math.round(num(l.price)! * 100), ...earnsOf(e, tax), sold: s?.sold ?? 0, spendCents: s ? Math.round(s.cost) : 0, acos: s?.sales ? (s.cost / s.sales) * 100 : null, nearCents: null }
   }
   const bySold = (a: AdsOverviewGapLine, b: AdsOverviewGapLine) => (b.sold ?? 0) - (a.sold ?? 0) || (b.priceCents ?? 0) - (a.priceCents ?? 0) || a.name.localeCompare(b.name), pick = (keys: Iterable<string>) => [...keys].map(lineOf).sort(bySold)
   const over = rates.filter((r) => r.earnsPct != null && r.ratePct > r.earnsPct + 0.05).sort((a, b) => b.ratePct - b.earnsPct! - (a.ratePct - a.earnsPct!)), top = [...rates].sort((a, b) => b.ratePct - a.ratePct)[0] ?? null

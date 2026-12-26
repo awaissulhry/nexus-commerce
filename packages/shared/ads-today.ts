@@ -6,6 +6,7 @@
  * points, money is in the smallest unit of its currency.
  */
 import type { AdsManagerRef } from './ads-manager.js'
+import type { AdsTaxPair } from './ads-places.js'
 
 // ── questions ───────────────────────────────────────────────────────────────────────────────────
 
@@ -92,6 +93,9 @@ export interface AdsTodayAsk {
   numbers: AdsTodayNumbers | null
   /** Percent points: the goal its ACoS is measured against, and whose goal it is. */
   goal: { pct: number; from: 'campaign' | 'rule' } | null
+  /** A listing of eBay: what a sale leaves for ads now, percent: the number in force, and both. */
+  leavesPct?: number | null
+  leavesTax?: AdsTaxPair
   /** Searches a week at the market, and the week's first day. */
   volume: { n: number; week: string | null } | null
   askedAt: string

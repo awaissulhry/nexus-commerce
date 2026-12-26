@@ -12,7 +12,8 @@ import { dateOf } from '../places/source.js'
 import { groupBid, keywordBid } from './bid-shown.js'
 import { lineOf } from './campaigns.js'
 import type { SqlLine } from './line-sql.js'
-import { storedLimit } from '../../ads-core/ebay-margin.js'
+import { LIMIT_COLUMNS, storedLimit } from '../../ads-core/ebay-margin.js'
+import { openTax } from '../../ads-core/market-tax.js'
 import { losesOver } from './profit.js'
 import type { ManagerScope } from './scope.js'
 import { lowOf, setByOfCampaigns, setByOfGroups, setByOfKeywords, STOP, stopOf, type LowMark } from './setters.js'
@@ -138,11 +139,12 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
   ])
   const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const items = [...new Set(listings.flatMap((l) => (l.listingId ? [l.listingId] : [])))]
-  const [linkOf, own, index, economics, low] = await Promise.all([
+  const [tax, linkOf, own, index, economics, low] = await Promise.all([
+    openTax('EBAY'),
     ebayListingLinks(listings),
     prisma.product.findMany({ where: { id: { in: [...new Set(listings.flatMap((l) => (l.productId ? [l.productId] : [])))] } }, ...product }),
     items.length ? prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true, price: true, quantity: true, endedAt: true } }) : [],
-    items.length ? prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true } }) : [],
+    items.length ? prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items } }, select: { itemId: true, ...LIMIT_COLUMNS } }) : [],
     lowOf(ads.filter((x) => isLow.has(x.id)).flatMap((x) => stopOf(x.id, null, x.adGroup, x.adGroup.campaign))),
   ])
   const [ad, listing, ownProduct] = [by(ads, (x) => x.id), by(listings, (x) => x.id), by(own, (p) => p.id)]
@@ -166,7 +168,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
     const l = listing.get(r.id)
     if (l) {
       const link = linkOf(l.marketplace, l.listingId)
-      const i = stand.get(at(l.marketplace, l.listingId)), limit = storedLimit(economy.get(at(l.marketplace, l.listingId)))
+      const i = stand.get(at(l.marketplace, l.listingId)), limit = storedLimit(economy.get(at(l.marketplace, l.listingId)), tax)
       return {
         ...base, sku: link.linked ? link.sku : null, shopItem: l.listingId ?? l.inventoryReference,
         product: link.linked ? { id: link.productId, name: link.name, sku: link.sku, familyId: link.productId, familyName: link.name, imageUrl: imageOf.get(link.productId) ?? null } : productOf(l.productId ? ownProduct.get(l.productId) : null),
