@@ -1015,6 +1015,7 @@ input.nds-tracetree-box:focus-visible {
 /* ── Skeleton (shimmer) ──────────────────────────────────────────── */
 .nds-skeleton {
   display: block;
+  max-width: 100%;
   border-radius: var(--nds-radius-sm);
   background: linear-gradient(90deg, var(--nds-surface-sunken) 25%, var(--nds-border-subtle) 37%, var(--nds-surface-sunken) 63%);
   background-size: 400% 100%;

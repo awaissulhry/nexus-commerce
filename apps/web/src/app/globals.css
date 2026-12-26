@@ -203,6 +203,10 @@ body {
      `break-word` leaves the least width of a box as it was, so nothing that fits moves. */
   overflow-wrap: break-word;
 }
+/* The Advertising pages lay out their own words. */
+.h10-main {
+  overflow-wrap: normal;
+}
 
 /* ═══════════════════════════════════════════════════════════════════
    Dark mode for the legacy (Tailwind) pages — 2026-10-01.
