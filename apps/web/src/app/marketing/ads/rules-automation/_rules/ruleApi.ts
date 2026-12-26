@@ -232,19 +232,23 @@ export async function saveMode(id: string, next: BidMode): Promise<Outcome & { b
   }
   return { ok: true, body: { level: LEVEL_OF_MODE[next] }, before }
 }
-/** Puts a rule back as it stood: its level and its own switch. `control` left out: the switch stays. When a step is refused, it says where the rule stands. */
-export async function restoreMode(id: string, before: { level: RuleLevel; control?: Belt | null }): Promise<Outcome> {
+/**
+ * Puts a rule back as it stood: its level and its own switch. `control` left out: the switch stays. When a step is refused, it says where the
+ * rule stands. `may`: asked with what stands there and what would, both read now; a no sends nothing.
+ */
+export async function restoreMode(id: string, before: { level: RuleLevel; control?: Belt | null }, may: (now: BidMode, next: BidMode) => boolean = () => true): Promise<Outcome & { before?: ModeBefore }> {
   let stored: StoredRule
   try { stored = await fetchStoredRule(id) } catch (e) { return { ok: false, words: (e as Error).message } }
   const start: ModeBefore = { level: ruleLevel(stored), control: storedBelt(stored.actions) }
   const want = wordOf({ level: before.level, control: before.control === undefined ? start.control : before.control })
+  if (!may(wordOf(start), want)) return { ok: false, words: 'Nothing was sent' }
   let actions: unknown = stored.actions, at = start
   for (const step of restoreSteps(before, start)) {
     const out = step.kind === 'belt' ? await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: withBelt(actions, step.control) }) : await send(`/autonomy/rules/${encodeURIComponent(id)}`, 'PATCH', { level: step.level })
-    if (!out.ok) { if (asksAnyway(step, at, want)) break; return at === start ? (out.lost ? { ...out, words: lostWords('back') } : out) : { ...out, words: standsAt(at, want, out.lost ? NO_ANSWER_BACK : out.words), ...(out.lost ? {} : { now: MODE_WORD[wordOf(at)] }) } }
+    if (!out.ok) { if (asksAnyway(step, at, want)) break; return at === start ? (out.lost ? { ...out, words: lostWords('back'), before: start } : out) : { ...out, before: start, words: standsAt(at, want, out.lost ? NO_ANSWER_BACK : out.words), ...(out.lost ? {} : { now: MODE_WORD[wordOf(at)] }) } }
     if (step.kind === 'belt') { actions = withBelt(actions, step.control); at = { ...at, control: step.control } } else at = { ...at, level: step.level }
   }
-  return { ok: true, body: { level: before.level } }
+  return { ok: true, body: { level: before.level, runs: wordOf(at) }, before: start }
 }
 
 /** Archive: the answer says what went with it (asks expired, Brain inputs ended, queued writes cancelled). */

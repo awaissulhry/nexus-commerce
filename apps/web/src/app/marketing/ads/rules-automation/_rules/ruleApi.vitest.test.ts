@@ -72,7 +72,7 @@ describe('back to Auto from Off', () => {
   })
   it('Auto stays closed: the rule asks now, and the answer says so', async () => {
     stub(rule, yes, [409, { error: 'The account asks first' }])
-    expect(await restoreMode('r', auto)).toEqual({ ok: false, words: expect.stringContaining('It is on Ask me now, not on Auto: The account asks first'), now: 'Ask me' })
+    expect(await restoreMode('r', auto)).toEqual({ ok: false, words: expect.stringContaining('It is on Ask me now, not on Auto: The account asks first'), now: 'Ask me', before: { level: 'OFF', control: null } })
   })
   it('every other way back is one step', async () => {
     stub(asks, yes)
