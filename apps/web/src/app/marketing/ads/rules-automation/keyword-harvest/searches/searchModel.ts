@@ -10,6 +10,7 @@ import { cash, curOf, howWord, plural, searches } from '../../_searches/words'
 import { marketName } from '../../../_where/whereModel'
 import { whenSaid } from '../../bid/_shared/plain'
 import { helped, pct } from './helped'
+import { limitOf, limitSaid } from '../harvest-to/harvestToModel'
 import type { How } from '../../../_shared/waitingList'
 import type { CandidateState, CandidatesAnswer, HarvestCandidateRow, Ref, ShownHarvest, SkipDays } from '../_shared/types'
 
@@ -67,6 +68,8 @@ export { cash, curOf, howWord, plural, searches }
 export { pct }
 export const matchWord = (c: Pick<HarvestCandidateRow, 'kind' | 'destination'>): string => (c.kind === 'asin' ? 'Product target' : c.destination?.match === 'PHRASE' ? 'Phrase' : 'Exact')
 export const isPage = (c: Pick<HarvestCandidateRow, 'kind'>): boolean => c.kind === 'asin'
+/** Why the first bid is what it is, in few words. A limit that decided it comes before the way it was counted. */
+export const bidSaid = (w: string | null): string | undefined => { const t = (w ?? '').toLowerCase(), limit = limitOf(w); return !t ? undefined : limit ? limitSaid(limit) : t.includes('goal bid') ? 'it fits your target ACoS, and is careful while orders are few' : t.includes('cost per click') ? 'the price of a click now' : t.startsWith('the bid') ? 'the bid of the question' : undefined }
 /** The words of a search as they are; the number of a product page in capitals, as Amazon writes it. */
 export const termOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) && /^[a-z0-9]{10}$/i.test(c.term) ? c.term.toUpperCase() : c.term)
 export const nameOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) ? `Page ${termOf(c)}` : c.term)

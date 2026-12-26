@@ -35,7 +35,8 @@ import { recommendationMuteKeys } from './ads-recommendation-mutes.service.js'
 import prisma from '../../db.js'
 import type { TargetAcosSource } from './ads-target-acos-resolver.js'
 import type { BrainLever } from './brain/levers.js'
-import { bidsWithin, isOurs, movedLately, nextWithin } from './today/repair-limits.js'
+import { bidsWithin, isOurs, nextWithin } from './today/repair-limits.js'
+import { justMoved, movedKey } from './money-pages/just-moved.js'
 import { automationHaltRefusal } from './ads-write-gate.js'
 
 export type RecCategory = 'bid' | 'negative' | 'graduate' | 'budget' | 'sov' | 'retail'
@@ -217,7 +218,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   const mine = wanted.filter((p) => !isTheirs(p)).slice(0, 100), bidProposals = opts.pages ? [...mine, ...wanted.filter(isTheirs).slice(0, 100)] : wanted, groupOf = new Map<string, string>(bidTargets.map((t) => [t.id, t.adGroupId] as [string, string]))
   const moneyOf = new Map<string, { minBudgetCents: number | null; maxBudgetCents: number | null }>(moneyCampaigns.map((c) => [c.id, c] as [string, (typeof moneyCampaigns)[number]]))
   const within = opts.pages ? await bidsWithin(mine.flatMap((p) => { const campaign = campaignOfTarget.get(p.targetId); return campaign ? [{ id: p.targetId, adGroupId: groupOf.get(p.targetId)!, campaignId: campaign.id, now: p.currentBidCents, next: p.proposedBidCents }] : [] })) : null
-  const lately = opts.pages ? await movedLately(mine.map((p) => ({ id: p.targetId, now: p.currentBidCents }))) : null
+  const lately = opts.pages ? new Map([...await justMoved('AD_TARGET', mine.map((p) => ({ id: p.targetId, field: 'bid', now: p.currentBidCents }))), ...await justMoved('CAMPAIGN', budgets.map((p) => ({ id: p.campaignId, field: 'dailyBudget', now: p.currentBudgetCents / 100 })))]) : null
   const atLimit = new Set<Recommendation>(), waits = new Set<Recommendation>()
   const termFacts = (t: HarvestCandidate, lever: BrainLever): LineFacts => {
     const c = campaignOfExternal.get(t.externalCampaignId)
@@ -244,7 +245,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
       ...(at?.byHand ? { byHand: true as const } : {}),
     })
     if (inside === null) atLimit.add(recs[recs.length - 1])
-    else if (lately?.get(p.targetId) === (cut ? 'down' : 'up')) waits.add(recs[recs.length - 1])
+    else if (lately?.get(movedKey(p.targetId, 'bid'))?.way === (cut ? 'down' : 'up')) waits.add(recs[recs.length - 1])
     const c = campaignOfTarget.get(p.targetId)
     facts.set(recs[recs.length - 1], { campaignId: c?.id ?? null, status: c?.status ?? null, market: c?.marketplace ?? null, lever: 'bids', target: { source: p.targetSource, pct: Math.round(p.targetAcosUsed * 100) } })
   }
@@ -303,6 +304,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
       apply: { kind: 'budget', payload: { changes: [{ campaignId: p.campaignId, proposedBudgetCents: next }] } },
     })
     if (inside === null) atLimit.add(recs[recs.length - 1])
+    else if (lately?.get(movedKey(p.campaignId, 'dailyBudget'))?.way === (up ? 'up' : 'down')) waits.add(recs[recs.length - 1])
     // previewPacing reads ENABLED campaigns only.
     facts.set(recs[recs.length - 1], { campaignId: p.campaignId, status: 'ENABLED', market: p.marketplace, lever: 'budgets' })
   }
@@ -389,7 +391,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   for (const r of unmuted) {
     if (why.get(r)) continue
     if (r.apply && theirs.has(facts.get(r)?.campaignId ?? '')) why.set(r, { code: 'otherAds', words: 'Sponsored Brands or Display: change it at Amazon' })
-    else if (waits.has(r)) why.set(r, { code: 'lately', words: 'its bid went this way in the last days: the numbers do not show it yet' })
+    else if (waits.has(r)) why.set(r, { code: 'lately', words: 'it went this way in the last days already: the numbers do not show it yet' })
     else if (atLimit.has(r)) why.set(r, { code: 'atOwnLimit', words: 'it cannot go further inside a limit of yours' })
   }
   const leftOut: Partial<Record<LeftOutReason, number>> = {}

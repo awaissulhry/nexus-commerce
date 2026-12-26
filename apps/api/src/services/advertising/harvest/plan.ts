@@ -239,14 +239,21 @@ export function funnelBlocks(p: PlanProduct, t: PlanTerm, match: HarvestMatch, d
 
 /**
  * What Nexus proposes to a person keeps inside the older limits too, so the page never shows a bid that is over a limit of their own. The
- * campaign's own limit speaks before them, side by side, as at the write gate. A bid that the person types is theirs: the gate asks them.
- * Rules and the Brain are not held here: the gate refuses them, as before. Pure.
+ * campaign's own limit speaks before them, side by side, as at the write gate. `held`: the strategy's and the campaign's own limits there.
+ * Where a lowest bid is over a highest one, of whichever limit, the bid is not raised: the lower one spends less, as for the engines. A bid
+ * that the person types is theirs: the gate asks them. Rules and the Brain are not held here: the gate refuses them, as before. Pure.
  */
-export function insideOlder(bid: { cents: number; why: string }, older: OlderBid, campaign: Pick<HarvestGroup, 'campaignMinCents' | 'campaignMaxCents'> | null): { cents: number; why: string } {
-  const min = campaign?.campaignMinCents == null ? older.min : null, max = campaign?.campaignMaxCents == null ? older.max : null
-  if (max && bid.cents > max.cents) return { cents: max.cents, why: `${bid.why}, held by the highest bid of "${max.label}"` }
-  return min && bid.cents < min.cents && (!max || min.cents <= max.cents) ? { cents: min.cents, why: `${bid.why}, held by the lowest bid of "${min.label}"` } : bid
+export function insideOlder(bid: { cents: number; why: string }, older: OlderBid, held: StartLimits): { cents: number; why: string } {
+  const min = held.campaignMinCents == null ? older.min : null, max = held.campaignMaxCents == null ? older.max : null
+  const highest = ([[held.maxBidCents, 'the strategy highest bid'], [held.campaignMaxCents, 'the campaign\'s highest bid'], [max?.cents, `the highest bid of "${max?.label}"`]] as const).reduce<{ cents: number; from: string }>((a, [cents, from]) => (cents != null && cents > 0 && cents < a.cents ? { cents, from } : a), { cents: Infinity, from: '' })
+  // A bid from the click cost of the search does not know the campaign's own limit yet.
+  if (bid.cents > highest.cents) return { cents: highest.cents, why: `${bid.why}, held by ${highest.from}` }
+  return min && bid.cents < min.cents && min.cents <= highest.cents ? { cents: min.cents, why: `${bid.why}, held by the lowest bid of "${min.label}"` } : bid
 }
+
+/** The limits of the ads strategy where the keyword goes (its ad group; the market for a new campaign), and the campaign's own. */
+type StartLimits = { minBidCents?: number | null; maxBidCents?: number | null; campaignMinCents?: number | null; campaignMaxCents?: number | null }
+const limitsAt = (p: PlanProduct, g: HarvestGroup | null): StartLimits => (g ? { ...(p.facts.strategyLimits.get(g.id) ?? p.facts.marketLimits), campaignMinCents: g.campaignMinCents, campaignMaxCents: g.campaignMaxCents } : p.facts.marketLimits)
 
 /** The start bid (see the header). Pure. */
 export function startBidOf(p: PlanProduct, t: PlanTerm, destGroup: HarvestGroup | null, asked: number | undefined): { cents: number; why: string } | { refusal: string } {
@@ -254,9 +261,7 @@ export function startBidOf(p: PlanProduct, t: PlanTerm, destGroup: HarvestGroup 
     if (!Number.isFinite(asked) || asked < 2) return { refusal: 'the bid asked is below Amazon\'s lowest bid (2 cents)' }
     return { cents: Math.round(asked), why: 'the bid you set' }
   }
-  const limits = destGroup
-    ? { ...(p.facts.strategyLimits.get(destGroup.id) ?? p.facts.marketLimits), campaignMinCents: destGroup.campaignMinCents, campaignMaxCents: destGroup.campaignMaxCents }
-    : p.facts.marketLimits
+  const limits = limitsAt(p, destGroup)
   if (t.decision) {
     const goal = startBid(t.decision, p.facts.ctx, limits)
     if (!('refusal' in goal)) return goal
@@ -375,7 +380,7 @@ export function planItem(a: {
 
   const proposed = startBidOf(p, t, destGroup, req.bidCents), nc = a.newCampaign?.portfolio
   const bid = !('refusal' in proposed) && req.bidCents == null && p.olderBid && (a.actor === 'PERSON' || a.actor === 'CLAUDE')
-    ? insideOlder(proposed, p.olderBid(destGroup?.campaignId ?? null, nc === undefined ? p.portfolioId : nc && 'id' in nc ? nc.id : null), destGroup) : proposed
+    ? insideOlder(proposed, p.olderBid(destGroup?.campaignId ?? null, nc === undefined ? p.portfolioId : nc && 'id' in nc ? nc.id : null), limitsAt(p, destGroup)) : proposed
   if ('refusal' in bid) return refuse({ kind: 'bid', label: 'Needs a bid', reason: `${bid.refusal[0].toUpperCase()}${bid.refusal.slice(1)}.` }, { destination })
   const destAdGroupId = destination.kind === 'existing' ? destination.adGroupId : null
   const sources = sourceBlocks(p, t, match, destAdGroupId, { negateSource: req.negateSource, storedKeeps, actor: a.actor })

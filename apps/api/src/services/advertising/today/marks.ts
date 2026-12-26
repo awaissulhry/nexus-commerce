@@ -6,6 +6,7 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { z } from 'zod'
 import { ADS_TODAY_TROUBLES, type AdsTodayAlert, type AdsTodayMarked, type AdsTodayTrouble } from '@nexus/shared/ads-today'
+import { JUST_MOVED_DAYS } from '../money-pages/just-moved.js'
 import prisma from '../../../db.js'
 import { limitsList, NEXUS_LIMITS, type Limits } from './alerts-pure.js'
 import { peopleOf } from './people.js'
@@ -14,7 +15,7 @@ const DAY = 86_400_000
 /** "Seen" is a word about today's trouble: after this many days the same alert stands in the list again when it is still true. */
 export const SEEN_DAYS = 1
 /** How long a repaired one stays out of the list: until the numbers can show what the repair did. */
-export const FIXED_DAYS = 3
+export const FIXED_DAYS = JUST_MOVED_DAYS
 
 export const MARKS_BODY = z.object({
   state: z.enum(['seen', 'quiet', 'fixed', 'read', 'away', 'left', 'open']), days: z.number().int().min(1).max(365).nullable().default(null),

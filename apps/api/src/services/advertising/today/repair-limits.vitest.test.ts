@@ -32,6 +32,9 @@ beforeAll(async () => {
       await c().adGroup.create({ data: { id: `g-${id}`, campaignId: id, name: 'group', defaultBidCents: 50 } }); await c().adProductAd.create({ data: { adGroupId: `g-${id}`, productId: 'lamp', asin: 'LAMP', status: 'ENABLED' } })
       await c().amazonAdsDailyPerformance.createMany({ data: spend('CAMPAIGN', `x-${id}`, id, adProduct) })
     }
+    // It earns well and costs ten times as much as in the days before.
+    await c().campaign.create({ data: { id: 'jump', name: 'Lamp jump', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', startDate: day(90), dailyBudget: 30, dailyBudgetCurrency: 'EUR' } })
+    await c().amazonAdsDailyPerformance.createMany({ data: [2, 3, 4].flatMap((n) => [[n, 60_000_000n], [n + 7, 6_000_000n]] as const).map(([n, costMicros]) => ({ profileId: 'p1', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', entityType: 'CAMPAIGN', entityId: 'x-jump', localEntityId: 'jump', date: day(n), clicks: 20, impressions: 900, costMicros, sales7dCents: 90_000, orders7d: 9, currencyCode: 'EUR', reportedAt: new Date() })) })
     for (const [id, bid, g] of [['high', 105, 'sp'], ['middle', 60, 'sp'], ['near', 35, 'sp'], ['at', 30, 'sp'], ['brand', 90, 'sb']] as const) {
       await c().adTarget.create({ data: { id, adGroupId: `g-${g}`, externalTargetId: `x-${id}`, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `lamp ${id}`, bidCents: bid, status: 'ENABLED' } })
       await c().amazonAdsDailyPerformance.createMany({ data: spend('AD_TARGET', `x-${id}`, null, g === 'sb' ? 'SPONSORED_BRANDS' : 'SPONSORED_PRODUCTS') })
@@ -78,3 +81,11 @@ describe('"Lower the bids" of an alert', () => {
     await c().campaign.update({ where: { id: 'sp' }, data: { dynamicBidding: { targetAcos: 0.2 } } })
   }))
 })
+it('🔴 "Lower 1 budget by 30%": not again the day after, not under the lowest budget of the campaign', () => inside(async () => {
+  const jump = async () => (await alertsNow(7)).alerts.find((a) => a.trouble === 'spend_jump')!.choices.map((x) => [x.repair, x.lines.map((l) => [l.now!.v, l.next!.v]), x.out?.lately ?? 0, x.out?.limit ?? 0])
+  expect(await jump()).toEqual([['budget_down', [[3000, 2100]], 0, 0], ['look', [], 0, 0]])
+  await c().campaign.update({ where: { id: 'jump' }, data: { minBudgetCents: 2500 } }); expect((await jump())[0]).toEqual(['budget_down', [[3000, 2500]], 0, 0])
+  await c().campaign.update({ where: { id: 'jump' }, data: { minBudgetCents: 3000 } }); expect(await jump()).toEqual([['look', [], 0, 1]]); await c().campaign.update({ where: { id: 'jump' }, data: { minBudgetCents: null } })
+  await c().campaignBidHistory.create({ data: { entityType: 'CAMPAIGN', entityId: 'jump', campaignId: 'jump', field: 'dailyBudget', oldValue: '43', newValue: '30', changedBy: 'user:u1', changedAt: new Date(Date.now() - DAY) } })
+  expect(await jump()).toEqual([['look', [], 1, 0]]); await c().campaignBidHistory.deleteMany({})
+}))
