@@ -32,7 +32,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { ebayAuthService } from '../ebay-auth.service.js'
 import { recordApiCall } from '../outbound-api-call-log.service.js'
-import { listActiveConnections } from '../connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 import { matchInboundSku } from '../listings/channel-sku-inbound.js'
 
 // Subset of fields we read from eBay's Post Order Return payload.
@@ -266,8 +266,10 @@ export async function pollEbayReturns(opts?: {
 
   // MAP.3 — this one already meant EVERY account, and was right to; it goes
   // through the resolver so one definition of "active" serves every caller.
+  // Its own accounts only: one that another business lends to this one is read by its owner, or its buyers' returns
+  // would stand here too.
   const connections = (await listActiveConnections('EBAY'))
-    .filter((c) => c.managedBy === 'oauth')
+    .filter((c) => c.managedBy === 'oauth' && isOwnConnection(c))
     .map((c) => ({ id: c.id, ebaySignInName: c.ebaySignInName }))
 
   const counters = { connectionsScanned: 0, created: 0, duplicate: 0, failed: 0, noLines: 0 }

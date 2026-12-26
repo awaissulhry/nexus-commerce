@@ -29,11 +29,12 @@
  * as" is chosen); one button: Check → "Checking 1 of 3 markets…" → "Publish 120 changes to 3 markets · skip 2 with
  * problems" (the server builds every request while it checks); each market tab says how many values differ.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   MANY_PUBLISH_ACTION_LABEL, START_AS_LABEL, createsSentence, isStartAsTarget,
   type ListedStatusTarget, type ManyPublishAction, type PublishPlanBatchChild, type PublishPlanBatchView, type StartAsTarget,
 } from '@nexus/shared/publish-plan'
+import type { StudioPublishSelection } from '@nexus/shared/studio-publication'
 import { Button, Pill, SegmentedControl, Toggle } from '@/design-system/primitives'
 import { Banner, JobProgress, Listbox, Modal, Tabs, tabPanelProps } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
@@ -58,6 +59,7 @@ import {
   type ManyListedMarkets, type ManyStatusRow,
 } from './many'
 import { ManyRowReview, ManyStatusDetails } from './ManyRowReview'
+import { createTickSaver, ticksHeld } from './tickSaver'
 import styles from './publication.module.css'
 
 export interface ManyPublishDialogProps {
@@ -157,8 +159,19 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
     } catch (e) { setError(message(e)) }
     finally { setBusy(null) }
   }
+  // The server sends the ticks it has. So a change that is not saved holds the Publish button (`ticksHeld`), and a row that
+  // closes loses nothing: the changed ticks live here, with the window.
+  const batchId = useRef<string | null>(null)
+  batchId.current = batch?.batchId ?? null
+  const [saver] = useState(() => createTickSaver<StudioPublishSelection>({
+    post: (path, selectedIds) => request<StudioPublishSelection>(path, 'POST', { selectedIds }, undefined, 'review'),
+    onSaved: () => (batchId.current ? read(batchId.current) : undefined),
+  }))
+  const ticks = useSyncExternalStore(saver.subscribe, saver.view, saver.view)
+  useEffect(() => () => saver.writeAll(), [saver])
+  const reasonId = useId()
   const submit = async () => {
-    if (!batch || busy) return
+    if (!batch || busy || saver.open()) return
     setBusy('submit'); setError(null); setEu(null)
     try {
       setBatch(await request<PublishPlanBatchView>(`/api/publication-batches/${encodeURIComponent(batch.batchId)}/submit`, 'POST', {}))
@@ -184,7 +197,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
     try { await request<PublishPlanBatchView>(`/api/publication-batches/${encodeURIComponent(batch.batchId)}/cancel`, 'POST', {}) }
     catch { /* already closed: start again regardless */ }
     finally { setBusy(null) }
-    setBatch(null); setExpanded(new Set()); setEu(null)
+    saver.clear(); setBatch(null); setExpanded(new Set()); setEu(null)
   }
   const pickAction = (next: string) => {
     if (batch) return
@@ -220,7 +233,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   const sendProgress = sending && batch ? batchProgress(batch) : null
   // Another channel or account chooses its listed markets the same way (`refillChoice`); the person's pick stands after.
   const pick = (next: PickerChoice) => { if (!batch) { setTouched(true); setChoice(refillChoice(options, choice, next, listedSet)); setError(null) } }
-  const onTicksSaved = useCallback(() => { if (batch) void read(batch.batchId) }, [batch?.batchId, read])
+  const held = useMemo(() => (reviewed && batch ? ticksHeld(ticks, batch.children.map(c => ({ id: c.publicationId, name: `${c.familySku ?? 'a product'} on ${manyMarketName(c)}` }))) : null), [ticks, reviewed, batch])
   const toggle = (id: string) => setExpanded(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const detailsButton = (id: string, sku: string | null | undefined, where: string) => {
     const open = expanded.has(id)
@@ -260,7 +273,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   const renderRow = (c: PublishPlanBatchChild) => {
     if (!expanded.has(c.publicationId)) return null
     return <div className={styles.expanded}>
-      <ManyRowReview child={c} sending={sending || !!busy} onTicksSaved={onTicksSaved} />
+      <ManyRowReview child={c} sending={sending || !!busy} saver={saver} ticks={ticks.get(c.publicationId)} />
     </div>
   }
 
@@ -302,7 +315,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
         onClick={() => void submit()}>{busy === 'submit' ? 'Sending…' : manyStatusButtonText(statusPlan, status)}</Button>
     }
     if (reviewed) {
-      return <Button size="sm" variant="primary" disabled={!!busy || !plan.listings || !canPublish} onClick={() => void submit()}>
+      return <Button size="sm" variant="primary" disabled={!!busy || !plan.listings || !canPublish || !!held} aria-describedby={held ? reasonId : undefined} onClick={() => void submit()}>
         {busy === 'submit' ? 'Publishing…' : manyPublishButtonText(plan)}</Button>
     }
     return null
@@ -313,6 +326,8 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   return <Modal open onClose={() => { if (!closeHeld) onClose() }} closeHeld={closeHeld} size="xxl" title="Publish products"
     subtitle={`${plural(familyCount, 'product', 'products')} selected${productIds.length !== familyCount ? ` (${plural(productIds.length, 'row', 'rows')}: a selected variation publishes its whole product)` : ''}`}
     footer={<>
+      {held && <span id={reasonId} role="status" className={`grow ${styles.footReason}`}>{held.words}</span>}
+      {held && held.again.length > 0 && <Button size="sm" onClick={() => held.again.forEach(saver.write)}>Try again</Button>}
       <Button size="sm" disabled={busy === 'check' || busy === 'submit'} onClick={onClose}>{batch ? (batch.done ? 'Done' : 'Close') : 'Cancel'}</Button>
       {(reviewing || reviewed) && <Button size="sm" disabled={!!busy} onClick={() => void (reviewed ? checkAgain() : cancel())}>{reviewed ? 'Check again' : 'Stop checking'}</Button>}
       {sending && batch && !batch.done && <Button size="sm" disabled={!!busy} onClick={() => void read(batch.batchId)}>Check now</Button>}

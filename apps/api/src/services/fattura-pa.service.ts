@@ -44,6 +44,7 @@ import {
 import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
 import { issuedWithOldSums, pieceWorth } from './orders/line-worth.js'
+import { printedBuyer } from './orders/printed-buyer.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_SDI_DISPATCH === 'true'
 
@@ -118,12 +119,8 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   const progressive = inv.sequenceNumber.toString(36).toUpperCase().padStart(5, '0').slice(-5)
   const filename = `${ISSUER.countryCode}${vatBare(ISSUER.vatNumber)}_${progressive}.xml`
 
-  const ship = (order.shippingAddress ?? {}) as any
-  const shipLine1 = ship.line1 ?? ship.AddressLine1 ?? ship.address1 ?? ship.street ?? ''
-  const shipCity = ship.city ?? ship.City ?? ''
-  const shipPostal = ship.postalCode ?? ship.PostalCode ?? ship.postal_code ?? ''
-  const shipProvince = ship.state ?? ship.stateOrProvince ?? ship.StateOrRegion ?? 'XX'
-  const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? 'IT'
+  // The real name and the street; a paper numbered before keeps what it said (printed-buyer.ts).
+  const { xml: buyer } = printedBuyer(order, inv.issuedAt)
 
   const oldSums = issuedWithOldSums(inv.issuedAt)
   const lines = order.items.map((it, i) => {
@@ -205,15 +202,14 @@ ${order.pecEmail ? `      <PECDestinatario>${escapeXml(order.pecEmail)}</PECDest
           <IdCodice>${escapeXml(vatBare(order.partitaIva))}</IdCodice>
         </IdFiscaleIVA>
 ${order.codiceFiscale ? `        <CodiceFiscale>${escapeXml(order.codiceFiscale)}</CodiceFiscale>\n` : ''}        <Anagrafica>
-          <Denominazione>${escapeXml(order.customerName)}</Denominazione>
+          <Denominazione>${escapeXml(buyer.name)}</Denominazione>
         </Anagrafica>
       </DatiAnagrafici>
       <Sede>
-        <Indirizzo>${escapeXml(shipLine1 || 'N/A')}</Indirizzo>
-        <CAP>${escapeXml(shipPostal || '00000')}</CAP>
-        <Comune>${escapeXml(shipCity || 'N/A')}</Comune>
-        <Provincia>${escapeXml(shipProvince)}</Provincia>
-        <Nazione>${escapeXml(shipCountry)}</Nazione>
+        <Indirizzo>${escapeXml(buyer.street)}</Indirizzo>
+        <CAP>${escapeXml(buyer.postalCode)}</CAP>
+        <Comune>${escapeXml(buyer.city)}</Comune>
+${buyer.province === null ? '' : `        <Provincia>${escapeXml(buyer.province)}</Provincia>\n`}        <Nazione>${escapeXml(buyer.country)}</Nazione>
       </Sede>
     </CessionarioCommittente>
   </FatturaElettronicaHeader>
@@ -408,12 +404,7 @@ export async function generateCreditNoteXml(
       .slice(-4)
   const filename = `${ISSUER.countryCode}${vatBare(ISSUER.vatNumber)}_${progressive}.xml`
 
-  const ship = (order.shippingAddress ?? {}) as any
-  const shipLine1 = ship.line1 ?? ship.AddressLine1 ?? ship.address1 ?? ship.street ?? ''
-  const shipCity = ship.city ?? ship.City ?? ''
-  const shipPostal = ship.postalCode ?? ship.PostalCode ?? ship.postal_code ?? ''
-  const shipProvince = ship.state ?? ship.stateOrProvince ?? ship.StateOrRegion ?? 'XX'
-  const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? 'IT'
+  const { xml: buyer } = printedBuyer(order, cn.issuedAt)
 
   // The credit note represents the refunded amount. Decompose into
   // net + VAT using the order's blended rate. When the refund is
@@ -497,15 +488,14 @@ ${order.pecEmail ? `      <PECDestinatario>${escapeXml(order.pecEmail)}</PECDest
           <IdCodice>${escapeXml(vatBare(order.partitaIva))}</IdCodice>
         </IdFiscaleIVA>
 ${order.codiceFiscale ? `        <CodiceFiscale>${escapeXml(order.codiceFiscale)}</CodiceFiscale>\n` : ''}        <Anagrafica>
-          <Denominazione>${escapeXml(order.customerName)}</Denominazione>
+          <Denominazione>${escapeXml(buyer.name)}</Denominazione>
         </Anagrafica>
       </DatiAnagrafici>
       <Sede>
-        <Indirizzo>${escapeXml(shipLine1 || 'N/A')}</Indirizzo>
-        <CAP>${escapeXml(shipPostal || '00000')}</CAP>
-        <Comune>${escapeXml(shipCity || 'N/A')}</Comune>
-        <Provincia>${escapeXml(shipProvince)}</Provincia>
-        <Nazione>${escapeXml(shipCountry)}</Nazione>
+        <Indirizzo>${escapeXml(buyer.street)}</Indirizzo>
+        <CAP>${escapeXml(buyer.postalCode)}</CAP>
+        <Comune>${escapeXml(buyer.city)}</Comune>
+${buyer.province === null ? '' : `        <Provincia>${escapeXml(buyer.province)}</Provincia>\n`}        <Nazione>${escapeXml(buyer.country)}</Nazione>
       </Sede>
     </CessionarioCommittente>
   </FatturaElettronicaHeader>

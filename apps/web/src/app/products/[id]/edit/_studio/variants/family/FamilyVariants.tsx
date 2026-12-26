@@ -639,6 +639,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
             <NexusGrid<StudioRow>
               fill
               {...SHEET_GRID_OPTIONS}
+              suppressLastEmptyLineOnPaste
               {...SHEET_STATE_OVERLAYS}
               noRowsOverlayComponentParams={emptyState}
               rows="media-line"
