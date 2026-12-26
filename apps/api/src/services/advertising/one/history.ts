@@ -10,6 +10,7 @@ import { listChanges, type ChangeRow } from '../ads-changes.service.js'
 import type { ManagerRights } from '../manager/query.js'
 import { read } from '../manager/run.js'
 import { rollbackWindowMsFor } from '../rollback.service.js'
+import { stoodAt } from '../../marketing/ebay-take-back.js'
 import { campaignAt, groupAt, portfolioAt, type OneAt } from './where.js'
 
 export interface HistoryQuery { campaign?: string; group?: string; portfolio?: string; from: Date; to: Date; limit: number }
@@ -186,7 +187,7 @@ async function ebayHistory(q: HistoryQuery, at: OneAt, hidden: boolean): Promise
   const fromRules = proposals.map((p): AdsOneChange => {
     const ref = p.entityRef as { listingId?: string; keywordText?: string }, act = p.proposedAction as { from?: string; to?: string }, what = PROPOSAL_WHAT[p.kind] ?? 'other', hide = hidden && (what === 'bid' || what === 'budget' || what === 'rate')
     const why = (p.reasoning as { rule?: string; why?: string; facts?: Record<string, unknown> } | null)
-    return { ...base, id: `p:${p.id}`, at: (p.decidedAt ?? p.updatedAt).toISOString(), who: { kind: 'rule', name: (p.ruleId && rules.get(p.ruleId)) ?? why?.rule ?? null }, what, about: ref.keywordText ?? (ref.listingId ? name(ref.listingId) : null), unit: 'word', before: hide ? null : act.from ?? null, after: hide ? null : act.to ?? null, why: why?.why ?? null, shop: 'arrived', back: p.status === 'APPLIED' ? { can: 'rule', id: p.id } : { can: 'no', why: 'It was taken back.' } }
+    return { ...base, id: `p:${p.id}`, at: (p.decidedAt ?? p.updatedAt).toISOString(), who: { kind: 'rule', name: (p.ruleId && rules.get(p.ruleId)) ?? why?.rule ?? null }, what, about: ref.keywordText ?? (ref.listingId ? name(ref.listingId) : null), unit: 'word', before: hide ? null : stoodAt(p) ?? act.from ?? null, after: hide ? null : act.to ?? null, why: why?.why ?? null, shop: 'arrived', back: p.status === 'APPLIED' ? { can: 'rule', id: p.id } : { can: 'no', why: 'It was taken back.' } }
   })
   // A rule's change stands in both logs: the one with the way back stays.
   const near = (a: Date) => fromRules.some((p) => Math.abs(Date.parse(p.at) - a.getTime()) < 120_000)

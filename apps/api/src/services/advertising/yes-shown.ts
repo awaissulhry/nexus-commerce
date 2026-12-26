@@ -62,6 +62,9 @@ export function ebayStamp(p: { kind: string; entityRef: unknown; proposedAction:
   return createHash('sha256').update(JSON.stringify([p.kind, r.campaignId, r.listingId, r.keywordId, Array.isArray(r.listingIds) ? r.listingIds.map(String).sort() : null, to.includes('€') ? '' : to])).digest('base64url').slice(0, 22)
 }
 
+/** "Take back" writes over nothing that was changed after it: the words of both shops. `by`: who set it, when that is known. Pure. */
+export const changedSinceSaid = (now: string, by?: string | null): string => `Changed since: now ${now}${by ? `, set by ${by}` : ''}. Undo would overwrite that newer change, so nothing was put back.`
+
 const same = (a: number | null | undefined, b: number) => a != null && Math.round(a) === Math.round(b)
 /**
  * Null: it does what the page showed. `card`: the question as it is in the database now; `live`: its dry run of now. `own`: the person
