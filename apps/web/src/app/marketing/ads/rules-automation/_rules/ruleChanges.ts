@@ -138,9 +138,9 @@ export type ModeStep =
  * stops a write first). A rule whose level is AUTO now (`from`) and goes down gets its level first: a belt that asked is all
  * that held it, and must not open before the level is down. An engine rule (no builder belt) is one level request.
  */
-export function modeSteps(next: BidMode, actions: unknown, from: RuleLevel | null = null): ModeStep[] {
+export function modeSteps(next: BidMode, actions: unknown, from: RuleLevel | null = null, belted = isBuilderRule(actions)): ModeStep[] {
   const level: ModeStep = { kind: 'level', level: LEVEL_OF_MODE[next] }
-  if (!isBuilderRule(actions)) return [level]
+  if (!belted) return [level]
   const want = beltFor(next)
   const have = storedBelt(actions)
   if (!want || want === have) return [level]

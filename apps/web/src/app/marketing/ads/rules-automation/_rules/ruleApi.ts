@@ -207,14 +207,14 @@ export async function decideAsks(ops: readonly AskOp[]): Promise<{ ok: true; res
 
 // ── writes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** One rule to `next`: its belt (builder rules) and its level, in the order `modeSteps` gives; a refused level rolls the belt back. */
-export async function saveMode(id: string, next: BidMode): Promise<Outcome & { before?: ModeBefore }> {
+/** One rule to `next`: its belt (builder rules) and its level, in the order `modeSteps` gives; a refused level rolls the belt back. `belted`: the page knows that the rule has a switch of its own. */
+export async function saveMode(id: string, next: BidMode, belted?: boolean): Promise<Outcome & { before?: ModeBefore }> {
   let stored: StoredRule
   try { stored = await fetchStoredRule(id) } catch (e) { return { ok: false, words: (e as Error).message } }
   let actions: unknown = stored.actions
   const before: ModeBefore = { level: ruleLevel(stored), control: storedBelt(actions) }
   let rollback: { control: Belt } | null = null, levelSaved = false
-  for (const step of modeSteps(next, actions, before.level)) {
+  for (const step of modeSteps(next, actions, before.level, belted)) {
     if (step.kind === 'belt') {
       const nextActions = withBelt(actions, step.control)
       const out = await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: nextActions })
