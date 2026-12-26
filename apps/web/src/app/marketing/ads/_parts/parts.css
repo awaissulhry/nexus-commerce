@@ -136,6 +136,7 @@
 .ads-card > .hd { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--nds-space-12); }
 .ads-card > .hd .t { display: flex; flex-direction: column; flex: 1; gap: var(--nds-space-2); min-width: 200px; }
 .ads-card > .hd h3 { display: flex; align-items: center; gap: var(--nds-space-6); margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); line-height: 24px; color: var(--nds-text-strong); }
+.ads-card > .hd h3 { min-width: 0; overflow-wrap: anywhere; }
 .ads-card > .hd p { margin: 0; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-step { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--nds-radius-round); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); background: var(--nds-primary-soft); color: var(--nds-primary); }
 .ads-step.done { background: var(--nds-success-soft); color: var(--nds-success-strong, var(--nds-success)); }
@@ -306,3 +307,9 @@
 .ads-planned { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); vertical-align: middle; }
 /* Columns, the file and the button of a list go to the next line together, and stand at the right there. */
 .ads-lv-right { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: inherit; margin-left: auto; }
+/* One long word (a campaign from Amazon has no space) goes on in the next line: in a tag of a box to type in, in a tag of a card, in the button of a banner. */
+:is(.h10-main, .ads-col) .nds-taginput-chip { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.ads-phone-list .nds-cardlist-cardmeta { min-width: 0; max-width: 70%; }
+.ads-phone-list .nds-cardlist-cardmeta .nds-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.h10-main .nds-banner-action { max-width: 100%; }
+.h10-main .nds-banner-action > .nds-btn { max-width: 100%; height: auto; min-height: var(--nds-control-h-sm, 28px); white-space: normal; overflow-wrap: anywhere; text-align: left; }

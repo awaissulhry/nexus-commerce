@@ -11,7 +11,7 @@ import { change } from '../campaigns/_manager/format'
 import type { By } from './businessSums'
 
 type Props = Omit<ComponentProps<typeof PerformanceGraph>, 'data'>
-const Drawn = dynamic(() => import('@/design-system/components/PerformanceGraph').then((m) => m.PerformanceGraph), { ssr: false, loading: () => <Skeleton height={236} /> })
+const Drawn = dynamic(() => import('../_parts/money/Fit').then((m) => m.Graph), { ssr: false, loading: () => <Skeleton height={236} /> })
 /** A day without a number has none in the data, so it is a gap and never a 0. */
 export const Graph = ({ data, ...rest }: Props & { data: ReadonlyArray<Record<string, unknown>> }) => <Drawn {...rest} data={data.map((r) => Object.fromEntries(Object.entries(r).filter((x): x is [string, string | number] => typeof x[1] === 'number' || typeof x[1] === 'string')))} />
 export const TwoLines = ({ l, r, options, put }: { l: string; r: string; options: Array<{ value: string; label: string }>; put: (change: AddressChange) => void }) => <div className="ads-row tight"><Listbox size="sm" width={166} ariaLabel="Left number" value={l} onChange={(v) => put({ line: v })} options={options} /><span className="ads-muted">and</span><Listbox size="sm" width={166} ariaLabel="Right number" value={r} onChange={(v) => put({ line2: v })} options={options} /></div>

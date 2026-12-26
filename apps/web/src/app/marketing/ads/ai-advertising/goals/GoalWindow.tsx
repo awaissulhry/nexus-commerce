@@ -5,7 +5,8 @@ import { useId, useMemo, useState } from 'react'
 import { Bot, Pencil, Search, ShieldBan } from 'lucide-react'
 import type { AdsGoalLine, AdsGoalsAnswer } from '@nexus/shared/ads-goals'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
-import { Banner, Field, KeyValue, MetricStrip, RecordLayout, Thumbnail } from '@/design-system/components'
+import { Banner, Field, KeyValue, RecordLayout, Thumbnail } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { DetailModal } from '@/design-system/patterns'
 import { CheckList } from '@/design-system/patterns/checklist'
 import { Button, Input, RadioCard, Tag } from '@/design-system/primitives'
@@ -60,7 +61,7 @@ function Now({ g, a, t, wait }: { g: AdsGoalLine; a: AdsGoalsAnswer; t: GoalActs
   const name = useId(), cur = g.currency, n = g.numbers, days = useMemo(() => daysOf(a, cur, new Set([g.id]), unitsOf(cur)).map((d) => ({ ...d, day: dayWords(d.day) })), [a, g.id, cur]), target = targetOf(g), works = worksAt(g), over = n.acosPct == null ? null : n.acosPct - target, draft = g.state === 'draft'
   const says = { OFF: 'Does nothing. Its campaigns stay on.', WATCH: WATCH_WHY, ASK: 'Shows you each change first.', AUTO: g.mode === 'AUTO' ? 'Does it alone, inside its limits.' : autoWhy(g) } as const, steps = ['OFF', 'WATCH', 'ASK', 'AUTO'] as const, checks = testOf(g)
   return <RecordLayout asideLabel="How it runs" main={<div className="ads-col ads-gap">
-    <MetricStrip size="sm" metrics={[
+    <Tiles size="sm" metrics={[
       { label: 'Spend', value: money(n.spendCents, cur), hint: n.spendCents === undefined ? NEEDS_MONEY : g.budget.usedPct === null ? 'no day is read yet' : `${g.budget.usedPct}% of the budget on the last day` }, { label: 'Sales from ads', value: money(n.salesCents, cur), hint: plural(n.orders, 'order') },
       { label: 'ACoS', value: percent(n.acosPct), hint: `goal ${target}%${works ? `, it works at ${works}%` : ''}`, ...(over === null ? {} : { delta: { value: over > 0 ? `${over.toFixed(0)} pts over` : 'Under the goal', positive: over <= 0 } }) },
       { label: 'Ads earned', value: money(g.earnedCents, cur), hint: g.earnedCents === undefined ? NEEDS_MARGINS : g.earnedCents === null ? 'the cost of the product is not known' : 'after product cost, fees and ads' },

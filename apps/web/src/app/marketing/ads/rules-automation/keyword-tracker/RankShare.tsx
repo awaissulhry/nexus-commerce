@@ -8,8 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AlertTriangle, Eye, History, Info, ListPlus, Radar, Store, Undo2 } from 'lucide-react'
-import { joined } from '../../_parts/money/Fit'
-import { Banner, EmptyState, Listbox, MetricStrip, ToastProvider } from '@/design-system/components'
+import { Tiles, joined } from '../../_parts/money/Fit'
+import { Banner, EmptyState, Listbox, ToastProvider } from '@/design-system/components'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, Pill, SegmentedControl, Skeleton, Toggle } from '@/design-system/primitives'
 import { useAuth, usePermission } from '@/lib/auth/AuthProvider'
@@ -194,7 +194,7 @@ function Page() {
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<>{amazon && codes.length > 1 && view !== 'rules' && <SegmentedControl size="sm" ariaLabel="Every market has its own words: which one?" value={market} onChange={(m) => { clearActs(); setWords(''); put({ at: m === codes[0] ? null : m, list: null, week: null, q: null, ...SHUT }) }} options={codes.map((m) => ({ value: m, label: marketName(m) }))} />}<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button></>}>
       {onlyEbay ? <EmptyState icon={<Radar size={26} aria-hidden />} title="eBay tells nobody how often you are seen" description="eBay has no report about searches in the market and no number for your share or your place. So Nexus shows nothing here, and guesses nothing. These pages work for eBay:" action={<div className="ads-row"><Button asChild><AdsLink href="/marketing/ads/rules-automation/keyword-harvest?chs=ebay">Searches that sold on eBay</AdsLink></Button><Button asChild><AdsLink href="/marketing/ads/rules-automation/bid?chs=ebay&view=keywords">Your eBay keywords</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button></div>} /> : <>
-        <MetricStrip minTileWidth={tileWidth(tiles)} metrics={tiles} />
+        <Tiles minTileWidth={tileWidth(tiles)} metrics={tiles} />
         {mayAds && !noAccount && <Banner tone="info" icon={<Eye size={18} aria-hidden />} title="You can see ads here, not change them">To set a bid, to watch a word or to answer a rule, you need the permission “Manage campaigns”. The owner of the business gives it.</Banner>}
         {!noAccount && block && view !== 'rules' && <Banner tone="info" title={`Nexus may only read Amazon ${land}`} action={<Button size="sm" asChild><AdsLink href={ACCOUNTS}>Open {land}…</AdsLink></Button>}>You see everything here. Nexus cannot set a bid there until you open it.</Banner>}
         {banners}

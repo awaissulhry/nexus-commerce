@@ -10,7 +10,8 @@ import { Archive, Plus, Target } from 'lucide-react'
 import type { AdsGoalLine, AdsGoalsAnswer } from '@nexus/shared/ads-goals'
 import type { AdsTodayFrom } from '@nexus/shared/ads-today'
 import type { AdsTopBar } from '@nexus/shared/ads-top-bar'
-import { Banner, EmptyState, Listbox, MetricStrip, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { Banner, EmptyState, Listbox, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { modeColumn, type ColDef } from '@/design-system/grid'
 import { DetailModal, EditModeBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
@@ -96,7 +97,7 @@ export function Goals({ q, put, where, markets }: { q: URLSearchParams; put: (ch
     <>
       <Working a={a} t={t} held={held} heldBack={held} onOpen={(id, at) => go(id, at ?? null)} />
       {part.length > 0 && <Banner tone="warning" title={part.length === 1 ? `“${part[0]!.name}”: Amazon did not take all its campaigns` : `${part.length} goals: Amazon did not take all their campaigns`} action={<Button size="sm" onClick={() => go(part[0]!.id, 'built')}>See which</Button>}>What is there runs. What is missing does not.</Banner>}
-      <MetricStrip metrics={[
+      <Tiles metrics={[
         { label: 'Waiting for you', value: knownAsks ? count(waits) : s.broken.length ? 'Not read' : '…', accent: waits ? 'var(--nds-warning)' : 'var(--nds-success)', hint: waits ? 'look, and say yes or no' : 'nothing waits here', ...(waits ? { onClick: () => put({ asks: '1' }, true) } : {}) },
         { label: 'Goals', value: count(a.goals.length), accent: 'var(--nds-primary)', hint: modesWords(a.goals) || (a.goals.length ? 'not started' : `in ${where.words}`) },
         { label: 'Spend', value: money(main?.now.spendCents, cur, true), hint: others.length ? `and ${others.map((o) => money(o.now.spendCents, o.currency, true)).join(', ')}` : built.some((g) => g.budget.nowCents === undefined) ? NEEDS_MONEY : `up to ${money(built.reduce((n, g) => n + (g.budget.nowCents ?? 0), 0), cur, true)} a day`, delta: against(main?.now.spendCents, main?.before.spendCents, false), onClick: () => put({ line: null }) },

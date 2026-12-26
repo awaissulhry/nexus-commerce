@@ -28,6 +28,7 @@
 .ads-m-days31 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--nds-space-5); }
 .ads-m-days31 .dn { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); text-align: center; }
 .ads-m-days31 .d { position: relative; width: 100%; min-width: 0; height: auto; min-height: 56px; padding: var(--nds-space-5) var(--nds-space-7); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; border-radius: var(--nds-radius-md); border: 1px solid var(--nds-border); text-align: left; background: color-mix(in srgb, var(--nds-viz-cat-1) calc(var(--p, 0) * 1%), var(--nds-surface)); font-variant-numeric: tabular-nums; font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.ads-m-days31 .d { container-type: inline-size; }
 .ads-m-days31 .d.past { background: color-mix(in srgb, var(--nds-viz-cat-1) calc(var(--p, 0) * 1%), var(--nds-surface-sunken)); color: var(--nds-text-2); border-color: transparent; }
 .ads-m-days31 .d b { color: var(--nds-text-strong); }
 .ads-m-days31 .d em { font-style: normal; font-size: var(--nds-font-size-xs); color: var(--nds-text-3); }

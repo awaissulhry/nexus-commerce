@@ -10,7 +10,8 @@ import type { AdsBrainPageAnswer, AdsBrainPart, AdsBrainProduct, AdsBrainStep } 
 import { ADS_BRAIN_PARTS } from '@nexus/shared/ads-brain'
 import type { AdsTodayLogHead } from '@nexus/shared/ads-today'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
-import { Banner, EmptyState, MetricStrip, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { Banner, EmptyState, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { modeColumn, type ColDef } from '@/design-system/grid'
 import { EditModeBar } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
@@ -60,7 +61,7 @@ export function Brain({ q, put, where, markets }: { q: URLSearchParams; put: (ch
       <Alone a={a} t={t} held={held} onOpen={(id) => put({ open: id }, true)} />
       {a.unread.length > 0 && <NotRead what={a.unread.join('; ')} onRetry={() => read.again()}>These products are missing below. What the Brain may do there, it goes on doing.</NotRead>}
       {a.server !== 'on' && <Banner tone="info" title={a.server === 'off' ? 'The Brain is switched off on the server' : 'The server lets the Brain only watch'}>What you set here is kept, and starts to work when the server allows it.</Banner>}
-      <MetricStrip metrics={[
+      <Tiles metrics={[
         { label: 'The Brain works alone on', value: plural(products, 'product'), accent: products ? 'var(--nds-warning)' : 'var(--nds-success)', hint: alone.length ? [...new Set(alone.map((r) => PART[r.part].name))].join(', ') : 'it only looks, or asks you' },
         { label: 'Questions for you', value: count(waits), accent: waits ? 'var(--nds-warning)' : 'var(--nds-success)', hint: waits ? 'on Suggestions' : 'nothing waits', ...(waits ? { onClick: () => router.push('/marketing/ads/suggestions') } : {}) },
         { label: 'Changes of the Brain, 7 days', value: h ? count(h.makers.brain ?? 0) : head.error ? 'Not read' : '…', accent: 'var(--nds-primary)', hint: h ? (lost ? `${count(lost)} did not arrive` : h.makers.brain ? 'all arrived' : 'nothing changed') : undefined, onClick: () => router.push('/marketing/ads/changelog?maker=brain') },

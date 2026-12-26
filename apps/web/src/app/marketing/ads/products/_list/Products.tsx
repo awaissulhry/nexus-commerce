@@ -5,7 +5,8 @@ import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, Star } from 'lucide-react'
 import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import { ADS_STAGES, type AdsProductFacts, type AdsProductStepKind } from '@nexus/shared/ads-products'
-import { Banner, EmptyState, MetricStrip, Thumbnail } from '@/design-system/components'
+import { Banner, EmptyState, Thumbnail } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import type { ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
@@ -91,7 +92,7 @@ export function Products() {
   return (
     <AdsPage where title="Products" subtitle="The plan of each product, and if it works." actions={<Dates value={days ? { start: new Date(`${days.from}T00:00:00`), end: new Date(`${days.to}T00:00:00`) } : { start: new Date(Date.now() - 30 * 86_400_000), end: new Date(Date.now() - 86_400_000) }} onChange={(d) => put({ from: ymd(d.start), to: ymd(d.end) })} />}>
       {said && <Banner tone="success" title={said} onDismiss={() => setSaid(null)} />}
-      <MetricStrip minTileWidth={180} metrics={[
+      <Tiles minTileWidth={180} metrics={[
         { label: 'Runs out soon', value: num(has('soon').length), accent: 'var(--nds-danger)', hint: hint(has('soon'), 'All have stock for two weeks'), ...tile('soon') }, { label: 'Main sizes gone', value: num(has('sizes').length), accent: 'var(--nds-warning)', hint: hint(has('sizes'), 'Most buyers find their size'), ...tile('sizes') },
         { label: 'Ready for a new stage', value: num(has('stage').length), accent: 'var(--nds-primary)', hint: hint(has('stage'), 'No product now'), ...tile('stage') }, { label: 'Cost missing', value: num(missingN), accent: 'var(--nds-danger)', hint: !ready ? hint([], '') : missingN ? `In ${plural(missing.length, 'product')}. Fill them in here` : 'Every size has one', onClick: () => put({ win: 'cost' }, true) },
         { label: 'Without ads', value: num(has('noads').length), accent: 'var(--nds-text-3)', hint: hint(has('noads'), 'Every product has ads'), ...tile('noads') },

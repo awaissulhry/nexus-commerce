@@ -7,7 +7,8 @@ import type { AdsPlacesAnswer, AdsPlacesSummary } from '@nexus/shared/ads-places
 import { channelLabel } from '@nexus/shared/channel-label'
 import { BarList } from '@/design-system/charts/bar-list'
 import { Waterfall } from '@/design-system/charts/waterfall'
-import { EmptyState, MetricStrip } from '@/design-system/components'
+import { EmptyState } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import type { SectionSpec } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { AdsLink, ChannelMark, type Where } from '../_frame'
@@ -58,7 +59,7 @@ export function Business({ q, put, where, query, days, how, read, other, places,
       {read.error && <NotRead what="The newest numbers" onRetry={() => read.again()}>These are the ones from before. {read.error}</NotRead>}
       {(others || lacks) && <p className="ads-small ads-sub">{[lacks, others.trim()].filter(Boolean).join(' ')}</p>}
       <Blocks tab="business" specs={BLOCKS} arrange={arrange}>{{
-        stats: <MetricStrip metrics={[
+        stats: <Tiles metrics={[
           { label: 'All shop sales', value: b.shop === null ? noShopWords : cash(b.shop), hint: b.hides.shop ? 'You need the permission to see the sales of the shop' : b.shop === null ? (noShop.length ? 'these ads sell in your own shop' : 'the shop sales are not read') : shopHint ?? 'with and without ads', delta: delta(d.shop, true), trend: { values: months((x) => x.shop?.find((y) => y.currency === cur)?.grossRevenueCents), label: 'Shop sales each day' } },
           one ? { label: 'Sales from ads', value: b.sales === null ? 'Not known' : cash(b.sales), hint: `${one.label}, by its own rule`, delta: delta(d.sales, true), trend: { values: months((x) => x.sales.find((y) => y.currency === cur)?.salesCents), label: 'Sales from ads each day' } }
             : { label: 'Sales from ads', value: 'No sum', hint: b.byChannel.map((c) => `${c.label} ${cash(c.sales)}`).join(' · ') || 'none', title: 'Every channel counts a sale in its own way: added up, the number would be wrong' },

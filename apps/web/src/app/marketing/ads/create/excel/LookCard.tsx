@@ -3,7 +3,8 @@
 /** Step 4: every change of the file before anything goes. What "Goes" is sent; the others stay and say why. */
 import { useMemo, useState } from 'react'
 import { Download, Upload } from 'lucide-react'
-import { Banner, JobProgress, Listbox, MetricStrip, Modal } from '@/design-system/components'
+import { Banner, JobProgress, Listbox, Modal } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { Button, Checkbox, SegmentedControl } from '@/design-system/primitives'
 import { Card } from '../../_parts/Card'
 import { count } from '../../campaigns/_manager/format'
@@ -40,7 +41,7 @@ export function LookCard({ run, phase, first, onChecked }: { run: FileRun; phase
         </ul></Banner>}
       {phase.note && <p className="ads-check warn"><span>Nexus says about the file: {phase.note}.</span></p>}
       {asks > 0 && <>
-        <MetricStrip size="sm" metrics={[{ label: 'Goes', value: count(goes), accent: 'var(--nds-success)' }, { label: 'Changed at Amazon since', value: count(l.counts.conflict), accent: 'var(--nds-warning)' }, ...(l.leaving.length ? [{ label: 'Needs your yes', value: count(l.leaving.filter((x) => !yes.has(x.rowIndex)).length), accent: 'var(--nds-warning)' }] : []),
+        <Tiles size="sm" metrics={[{ label: 'Goes', value: count(goes), accent: 'var(--nds-success)' }, { label: 'Changed at Amazon since', value: count(l.counts.conflict), accent: 'var(--nds-warning)' }, ...(l.leaving.length ? [{ label: 'Needs your yes', value: count(l.leaving.filter((x) => !yes.has(x.rowIndex)).length), accent: 'var(--nds-warning)' }] : []),
           { label: 'Past your limits', value: '–', hint: 'Nexus asks them when you send. What is over stays, with “Send anyway”' }, { label: 'Skipped', value: count(skipped) }, { label: 'What', value: what.value, hint: what.hint }]} />
         <div className="ads-row">
           {l.counts.conflict > 0 && <><span className="ads-sub">{l.counts.conflict === 1 ? '1 line was' : `${count(l.counts.conflict)} lines were`} changed at Amazon after your download:</span><SegmentedControl size="sm" ariaLabel="Lines that moved" value={moved} onChange={(v) => setMoved(v as Moved)} options={[{ value: 'skip', label: l.counts.conflict === 1 ? 'Leave it' : 'Leave them' }, { value: 'mine', label: 'Take mine' }]} /></>}

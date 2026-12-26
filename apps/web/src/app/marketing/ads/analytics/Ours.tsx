@@ -4,7 +4,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { Ban, Swords } from 'lucide-react'
 import type { AdsClash, AdsClashesAnswer } from '@nexus/shared/ads-insight'
-import { Banner, EmptyState, MetricStrip, type MenuItemDef } from '@/design-system/components'
+import { Banner, EmptyState, type MenuItemDef } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import type { ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
@@ -54,7 +55,7 @@ export function Ours({ q, put, read, names, t, held }: { q: URLSearchParams; put
   return (
     <>
       {read.error && <NotRead what="The newest numbers" onRetry={() => read.again()}>These are the ones from before. {read.error}</NotRead>}
-      <MetricStrip metrics={[
+      <Tiles metrics={[
         { label: 'Searches with two of your ads', value: count(total.clashes), accent: 'var(--nds-warning)', hint: `same product, ${plural(total.campaigns, 'campaign')}`, onClick: () => { setKinds([]); setTwo(false) }, active: !kinds.length && !two },
         { label: 'Clear cases', value: count(total.clear), accent: 'var(--nds-success)', hint: 'the second one only costs', onClick: () => flip('clear'), active: kinds.length === 1 && kinds[0] === 'clear' },
         { label: 'Went to the second one', value: hidden ? 'Hidden' : sums('secondCents'), accent: 'var(--nds-primary)', hint: hidden ? 'You need the permission to see money' : `of ${sums('spentCents')} on these searches. Not all of it is lost.` },

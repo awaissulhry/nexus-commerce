@@ -9,7 +9,8 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { BellRing, CalendarClock, Check, CheckCircle2, CircleAlert, CircleCheckBig, Mail, SlidersHorizontal, Undo2, VolumeX } from 'lucide-react'
 import type { AdsTodayAlert, AdsTodayHealth, AdsTodayHelper, AdsTodayLimit, AdsTodayMarked } from '@nexus/shared/ads-today'
 import type { AdsTopBar } from '@nexus/shared/ads-top-bar'
-import { Banner, EmptyState, MetricStrip, Thumbnail } from '@/design-system/components'
+import { Banner, EmptyState, Thumbnail } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import { FilterBar } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
@@ -68,7 +69,7 @@ export function Health() {
       {test && <Banner tone="warning" title="Test mode: nothing goes to Amazon">A repair is only written down, so that you can try everything.</Banner>}
       {no && <NotDone title="Not saved" words={no} onDismiss={() => setNo(null)} />}
       {goneId && <Banner tone="info" title="This alert is over" onDismiss={() => put({ open: null })}>It is not true any more, or it is older than the days you look at.</Banner>}
-      <MetricStrip minTileWidth={200} metrics={[
+      <Tiles minTileWidth={200} metrics={[
         { label: 'Need a repair', value: read.data ? unmarked.length : read.error ? '–' : '…', accent: 'var(--nds-danger)', hint: read.data ? (unmarked.length ? `${unmarked.filter((a) => a.serious).length} serious, ${unmarked.filter((a) => !a.serious).length} to look at` : read.data.unread.length ? 'Not all of it was read' : 'Nothing is wrong') : read.error ? 'Could not be read' : 'Reading…', onClick: () => to('alerts') },
         { label: 'Money they cost', value: read.data ? (cost.length ? `About ${sumWords(cost)}` : '–') : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: read.data && !cost.length && !seesMoney ? NEEDS_MONEY : read.data && !cost.length ? 'Nothing that can be counted' : 'If nobody does anything. Lost sales are not in it', onClick: () => to('alerts') },
         { label: 'Stock and buy box', value: health ? (health.holds ? (health.holds.length ? plural(health.holds.length, 'product') : 'Fine') : '–') : healthRead.error ? '–' : '…', accent: 'var(--nds-primary)', hint: health?.holds ? (health.holds.length ? `${plural(health.holds.filter((h) => h.trouble === 'sold_out').length, 'product')} sold out, ${health.holds.filter((h) => h.trouble === 'back').length} may have the bids back` : 'Every product with ads can be sold') : health || healthRead.error ? 'Could not be read' : 'Reading…', onClick: () => to('stock') },

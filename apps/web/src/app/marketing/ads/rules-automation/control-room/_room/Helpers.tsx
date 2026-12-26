@@ -66,12 +66,12 @@ export function Helpers(p: HelpersProps) {
   return (
     <div className="ads-cr-jobs">
       {picked.size > 0 && ticked.length > 0 ? (
-        <GridToolbar wrap><GridSelectionActions>
+        <div className="ads-cr-ticked"><GridToolbar wrap><GridSelectionActions>
           <b>{ticked.length} picked</b><span className="ads-sub">Put on</span>
           {ADS_ROOM_STEPS.map((s) => <Button key={s} size="sm" heldReason={p.held ?? (ticked.some((h) => mayPick(h, s)) ? null : 'None of them has this step now')} onClick={() => p.onMany(ticked, s)}>{WORD[s]}</Button>)}
           <Button size="sm" heldReason={p.held ?? noShelf} onClick={() => p.onArchive(ticked)}><Archive size={13} aria-hidden /> Archive…</Button>
           <Button size="sm" variant="link" onClick={() => setPicked(new Set())}>Clear</Button>
-        </GridSelectionActions></GridToolbar>
+        </GridSelectionActions></GridToolbar></div>
       ) : (
         <GridToolbar wrap count={<><b>{on ? `${n} of ${total}` : total}</b> helpers</>} right={<Button size="sm" variant="primary" onClick={p.onNew}><Plus size={14} aria-hidden /> New rule</Button>}>
           <span className="find"><Input size="sm" type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} leadingIcon={<Search size={14} />} placeholder="Search helpers" aria-label="Search helpers" /></span>

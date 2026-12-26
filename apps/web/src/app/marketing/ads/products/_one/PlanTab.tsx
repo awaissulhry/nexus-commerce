@@ -7,7 +7,8 @@ import { AlertTriangle, Check, CircleHelp, Pencil, SearchCheck, X } from 'lucide
 import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import type { AdsProductFacts, AdsProductMoney, AdsProductPlan, AdsProductPlanAt } from '@nexus/shared/ads-products'
-import { EmptyState, Listbox, MetricStrip } from '@/design-system/components'
+import { EmptyState, Listbox } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { FIELDS } from '@nexus/shared/permissions'
 import { usePermission } from '@/lib/auth/AuthProvider'
@@ -48,7 +49,7 @@ export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, 
   const ads = (ch: string, name: string) => { const x = sale(ch), n = line?.campaigns[ch as keyof typeof line.campaigns] ?? 0; return { label: `${name}: sales from ads`, value: !line ? '–' : x ? money(x.salesCents, x.currency, true) : n ? 'Not read' : 'No ads', accent: ch === 'EBAY' ? 'var(--nds-viz-cat-2)' : 'var(--nds-viz-cat-1)', hint: x && x.spendCents === undefined ? NEEDS_MONEY : x ? `cost ${money(x.spendCents, x.currency, true)}, ${ch === 'EBAY' ? '30 days after any click' : 'days after a click'}` : n ? 'Its numbers are not here yet' : 'Nobody pays to show it' } }
   return (
     <>
-      <MetricStrip minTileWidth={180} metrics={[
+      <Tiles minTileWidth={180} metrics={[
         { label: 'Profit after ads', value: profit?.profitAfterAdsCents == null ? (line && !line.profit?.some((x) => x.profitAfterAdsCents !== undefined) && (!line.profit || line.profit.length > 0) ? '–' : 'Not known') : money(profit.profitAfterAdsCents, profit.currency, true), accent: 'var(--nds-success)', hint: line && !line.profit ? NEEDS_MARGINS : shop?.grossRevenueCents !== undefined && shop ? `of ${money(shop.grossRevenueCents, shop.currency, true)} shop sales` : 'No shop sales were read', onClick: () => onTab('money') }, ads('AMAZON', 'Amazon'), ads('EBAY', 'eBay'),
         { label: 'Ads of all shop sales', value: percent(shop?.tacos ?? null, 1), accent: 'var(--nds-viz-cat-3)', hint: line && !line.cost ? NEEDS_MONEY : (line?.cost ?? []).map((c) => money(c.spendCents, c.currency, true)).join(' + ') || 'No ads cost' },
         { label: 'Stock', value: !s ? 'Not known' : s.units <= 0 ? 'Sold out' : s.days === null ? plural(s.units, 'piece') : plural(s.days, 'day'), accent: s && (s.units <= 0 || (s.days ?? 99) < 14) ? 'var(--nds-danger)' : 'var(--nds-text-3)', hint: !s ? 'Could not be read' : `${plural(s.units, 'piece')}. ${s.next ? `Next: ${dayWords(s.next.day)}` : 'No delivery planned'}`, onClick: () => onTab('stock') },

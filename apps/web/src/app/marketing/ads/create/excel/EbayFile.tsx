@@ -3,7 +3,8 @@
 /** The file of eBay: one CSV with everything, changed, dropped or pasted, looked at, and sent at once. */
 import { useMemo, useState, type ReactNode } from 'react'
 import { Download, FileSpreadsheet, Upload } from 'lucide-react'
-import { Banner, Disclosure, Field, FileDropzone, JobProgress, Listbox, MetricStrip } from '@/design-system/components'
+import { Banner, Disclosure, Field, FileDropzone, JobProgress, Listbox } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { Button, Textarea } from '@/design-system/primitives'
 import { Card } from '../../_parts/Card'
 import { count, ymd } from '../../campaigns/_manager/format'
@@ -78,7 +79,7 @@ export function EbayLookCard({ run, phase }: { run: EbayRun; phase: Open }) {
         {bad.length > 0 && <li><Button variant="link" inline wrap aria-pressed={flag === 'bad'} onClick={() => pick('bad')}>{bad.length === 1 ? '1 line has' : `${count(bad.length)} lines have`} a mistake and {bad.length === 1 ? 'is' : 'are'} not sent.</Button></li>}
         {budgets.map((b) => <li key={b}>{b}</li>)}</ul></Banner>}
       {lines.length > 0 && <>
-        <MetricStrip size="sm" metrics={[done ? { label: 'Arrived', value: count(arrived), accent: 'var(--nds-success)' } : { label: 'Goes', value: count(going.length), accent: 'var(--nds-success)' }, ...(refused ? [{ label: 'Refused by eBay', value: count(refused), accent: 'var(--nds-danger)' }] : []), { label: 'Over what it earns', value: count(limit.length), accent: 'var(--nds-danger)' }, ...(bad.length ? [{ label: 'A mistake', value: count(bad.length), accent: 'var(--nds-danger)' }] : []), { label: 'What', value: what.value, hint: what.hint }]} />
+        <Tiles size="sm" metrics={[done ? { label: 'Arrived', value: count(arrived), accent: 'var(--nds-success)' } : { label: 'Goes', value: count(going.length), accent: 'var(--nds-success)' }, ...(refused ? [{ label: 'Refused by eBay', value: count(refused), accent: 'var(--nds-danger)' }] : []), { label: 'Over what it earns', value: count(limit.length), accent: 'var(--nds-danger)' }, ...(bad.length ? [{ label: 'A mistake', value: count(bad.length), accent: 'var(--nds-danger)' }] : []), { label: 'What', value: what.value, hint: what.hint }]} />
         <div className="ads-row"><span className="ads-grow" />{flag && <Button size="sm" variant="link" onClick={() => pick(null)}>Show all lines</Button>}<Listbox size="sm" width={180} ariaLabel="Show" value={only} onChange={(v) => { setOnly(v as 'all' | 'stays'); setFlag(null) }} options={[{ value: 'all', label: `All ${n(lines.length, 'change')}` }, { value: 'stays', label: `Only what stays (${count(lines.filter(stays).length)})` }]} /></div>
         <ChangesTable key={`${flag}${only}`} all={lines.length} lines={shown.map(table)} />
       </>}

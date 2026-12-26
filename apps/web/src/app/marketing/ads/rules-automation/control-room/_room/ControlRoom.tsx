@@ -9,7 +9,8 @@ import { SlidersHorizontal } from 'lucide-react'
 import { countRoom, type AdsRoom, type AdsRoomHelper, type AdsRoomStep } from '@nexus/shared/ads-room'
 import type { AdsOverviewGaps } from '@nexus/shared/ads-overview'
 import { claudeApi } from '@/app/settings/ai/claude/claudeApi'
-import { Banner, MetricStrip, Modal, Tabs } from '@/design-system/components'
+import { Banner, Modal, Tabs } from '@/design-system/components'
+import { Tiles } from '../../../_parts/money/Tiles'
 import type { ReviewConflict } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
@@ -91,7 +92,7 @@ export function ControlRoom() {
       {room?.noWords && <Banner tone="warning" title="No protected words yet" action={<Button size="sm" asChild><AdsLink href={WORDS_PAGE}>Protect my words</AdsLink></Button>}>Rules that block, or make searches keywords, stay on Ask me until your brand words are safe.</Banner>}
       <Dials head={failed ? { tone: 'unread', title: 'Not sure if Nexus is on', says: 'The state could not be read. Your helpers go on as before.' } : head} room={room} claude={claude.rules?.autonomy ?? null} claudeUnread={!!claude.error && !claude.rules} held={held} heldClaude={claude.rules?.autonomy.paused ? (maySafe ? null : 'Needs the security permission') : mayAi ? null : 'Needs the permission to use the AI'}
         onDial={(shop, to) => { if (room?.[shop] && to !== room[shop]!.step) setDial({ shop, to }) }} onClaude={(pause) => setClaudeAsk(pause)} onStop={() => put({ win: 'stop' })} onStart={() => put({ win: 'start' })} />
-      <MetricStrip minTileWidth={180} metrics={[
+      <Tiles minTileWidth={180} metrics={[
         { label: 'Work alone', value: num(n?.alone, failed), accent: 'var(--nds-success)', hint: room?.amazon?.stopped && room.ebay?.stopped ? 'Only the guards' : 'Inside your limits', active: tab === 'helpers' && show === 'AUTO', onClick: () => flip('AUTO') },
         { label: 'Ask you first', value: num(n?.ask, failed), accent: 'var(--nds-primary)', hint: !list ? (failed ? 'Could not be read' : 'Reading…') : waits ? `${plural(waits, 'question')} ${waits === 1 ? 'waits' : 'wait'} for you` : 'No question waits', active: tab === 'helpers' && show === 'ASK', onClick: () => flip('ASK') },
         { label: 'Only watch, or off', value: num(n && n.watch + n.off, failed), accent: 'var(--nds-text-3)', hint: n ? `${n.watch} watch, ${n.off} are off` : failed ? 'Could not be read' : 'Reading…', active: tab === 'helpers' && show === 'quiet', onClick: () => flip('quiet') },
