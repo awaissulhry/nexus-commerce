@@ -9,18 +9,21 @@
  */
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
-import { financialPayloadCopy } from '../../../lib/auth/field-filter.js'
+import { financialPayloadCopy, type MoneyKeys } from '../../../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../../../lib/auth/rbac.js'
 import { seesMoney } from '../../../lib/auth/sees-money.js'
 
 const keys = (right: string, names: readonly string[]) => Object.fromEntries(names.map((k) => [k, right]))
-export const MAKERS_MONEY: Readonly<Record<string, string>> = {
+const both = [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView] as const
+export const MAKERS_MONEY: MoneyKeys = {
   // A start: what its campaigns may spend a day, and what they bid.
   ...keys(FIELDS.financialsAdspendView, ['dailyBudgetCents', 'bidNowCents', 'plannedBidCents', 'bidMinCents', 'bidMaxCents', 'targetCpaCents', 'cpcCents', 'baseCents', 'accountMedianCpcCents', 'suggestedCents', 'ebaySuggestedCents', 'bidDeltaEur', 'maxDailySpendCents', 'budgetMaxCents', 'bidEur', 'budgetEur', 'defaultBidEur', 'dailyBudgetEur', 'dailyBudgetTotal']),
   // eBay: the rate of an ad and what a sale carries, as the tool that reads eBay ads for Claude has them.
   ...keys(FIELDS.financialsAdspendView, ['ratePct', 'computedRatePct', 'currentRatePct', 'breakEvenPct', 'breakEvenAdRatePct', 'forecastMonthlyFeeCents', 'trailingSales30dCents', 'formula']),
   // What is left of a sale, and what a product sold: not the money of the ads.
-  ...keys(FIELDS.financialsMarginsView, ['earns', 'earnsTax', 'earnsPct', 'losing']), ...keys(FIELDS.financialsRevenueView, ['soldCents']),
+  ...keys(FIELDS.financialsMarginsView, ['earnsPct', 'losing']), ...keys(FIELDS.financialsRevenueView, ['soldCents']),
+  // What a sale of some products leaves, and the costs and the tax of one that loses money: with them the sales can be counted, so both rights.
+  earns: both, earnsTax: both, costsCents: both, taxCents: both,
 }
 const SAID = new Set(['error', 'message', 'reason', 'why', 'blocked', 'problems', 'warnings', 'refusals', 'blockers', 'errorSummary', 'summary', 'timeline', 'note', 'rateSource'])
 const AMOUNT = /(?:[€£$¥]|\b(?:EUR|GBP|USD|SEK|PLN|JPY)\b)\s?[-−]?\d[\d.,]*|\d[\d.,]*\s?(?:[€£$¥%¢]|(?:EUR|GBP|USD|SEK|PLN|JPY|kr|zł)(?![\w]))/g
