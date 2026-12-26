@@ -22,7 +22,9 @@ import { saveCsv, saveExcel } from './listFile'
 import { nameOpens } from './cardCells'
 import { withContext } from './cardContext'
 import { fitWidth } from './fitWidth'
+import { fieldKeys } from './fieldKeys'
 import { Swap } from './Swap'
+import { menuNow, verbsNow } from './verbsNow'
 import './parts.css'
 
 /** The id of the row with the sums of all rows; it holds no box and no control. */
@@ -125,6 +127,9 @@ function uncut<T>(api: GridApi<T>, turns = 100) {
   }
 }
 
+/** A box in a row has its own keys in every list: Ctrl+A picks its number, the arrows stay in it. A cell that is being edited, and a column with keys of its own, keep theirs. */
+const TICK = /^(checkbox|radio)$/, OWN_KEYS: Pick<ColDef, 'suppressKeyboardEvent'> = { suppressKeyboardEvent: (x) => !x.editing && !TICK.test((x.event.target as HTMLInputElement | null)?.type ?? '') && fieldKeys(x) }
+
 export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const phone = useCardList()
   const [own, setOwn] = useState('')
@@ -149,7 +154,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   // The column of buttons measures itself. Told its first width again with every change of a row it shrank and grew back, which left a gap beside the table: it is told the width it has.
   const buttonsWidth = useRef<number | null>(null), keepsWidth = (def: ColDef<T>): ColDef<T> => ({ ...def, width: buttonsWidth.current ?? def.width })
   const hasMenu = !!p.rowMenu, verbs = useRef(p.verbs), hasVerbs = !!p.verbs; verbs.current = p.verbs
-  const allCols = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
+  const allCols = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => verbsNow(() => verbs.current, r) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menuNow(() => menu.current, r) })),
     // The buttons follow the state of the row: a row that changed draws them again.
     ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : p.cols), [p.cols, hasMenu, hasVerbs])
   const cols = useMemo(() => {
@@ -255,7 +260,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   }, [readColumns, tellSeen, tick, table])
   if (phone) {
     const under: ColDef<T>[] = p.cardSub ? [{ colId: '__sub', headerName: 'More', cellRenderer: (x: { data: T }) => <span className="ads-small ads-sub">{p.cardSub!(x.data)}</span> }] : []
-    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = p.rowMenu!(x.data), verbs = p.verbs?.(x.data) ?? [], more = items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null; return verbs.length ? <span className="ads-cardverbs">{verbs.map((v, i) => <Button key={i} touch aria-label={v.ariaLabel?.(x.data)} heldReason={rowVerbHeld(v, x.data)} onClick={() => v.onClick?.(x.data)}>{v.label}</Button>)}{more}</span> : more } }] : []
+    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = menuNow(() => menu.current, x.data), buttons = verbsNow(() => verbs.current, x.data), more = items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null; return buttons.length ? <span className="ads-cardverbs">{buttons.map((v, i) => <Button key={i} touch aria-label={v.ariaLabel?.(x.data)} heldReason={rowVerbHeld(v, x.data)} onClick={() => v.onClick?.(x.data)}>{v.label}</Button>)}{more}</span> : more } }] : []
     const many = page * 25, first = [...(top ?? []), ...shown]
     return (
       <div className="ads-phone-list" data-sub={!!p.cardSub || undefined}>
@@ -309,7 +314,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
           : !shown.length && !top?.length ? <div className="ads-pick-fill">{p.nothing}</div>
           : (
             <NexusGrid<T>
-              density="cozy" rows={p.kind ?? 'text'} domLayout="autoHeight" rowData={shown as T[]} columnDefs={cols} context={context} {...grid}
+              density="cozy" rows={p.kind ?? 'text'} domLayout="autoHeight" rowData={shown as T[]} columnDefs={cols} defaultColDef={OWN_KEYS} context={context} {...grid}
               pinnedTopRowData={top as T[] | undefined} initialState={p.saved?.initialState} pinnedBottomRowData={sums} pagination={p.pager !== false} paginationPageSize={per} suppressPaginationPanel paginationPageSizeSelector={false} suppressCellFocus={false} rowSelection={p.bulk || p.picks ? selection : undefined}
             />
           )}

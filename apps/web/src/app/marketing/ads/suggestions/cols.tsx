@@ -23,8 +23,9 @@ type P = { data: AdsTodayAsk; context: { current: Hands } }
 
 /** The new value, changed in the line. */
 function NewValue({ a, hands }: { a: AdsTodayAsk; hands: Hands }) {
-  const first = boxStart(a), [v, setV] = useState(() => hands.textOf(a.id) ?? first), told = hands.toldOf(a.id), { own, bad } = ownOf(a, v)
-  const put = (t: string) => { setV(t); hands.onText(a.id, t) }
+  // What stands here is what the page holds and a yes sends, also when it was written in the window of the question.
+  const first = boxStart(a), [, draw] = useState(0), v = hands.textOf(a.id) ?? first, told = hands.toldOf(a.id), { own, bad } = ownOf(a, v)
+  const put = (t: string) => { hands.onText(a.id, t); draw((n) => n + 1) }
   if (hiddenNext(a)) return <span className="ads-muted" title={NEEDS_MONEY}>–</span>
   if (!a.own || (told && !told.fresh)) return a.does === 'goal' && a.next ? <Tooltip label="A goal counts it again when you say yes. So you cannot write your own number here" portal><span tabIndex={0}><b>about {nextWords(a, null)}</b></span></Tooltip> : a.next ? <b title={nextWords(a, own)}>{nextWords(a, own)}</b> : <span className="ads-muted" title={a.does === 'keyword' || a.does === 'place' || a.does === 'bid' ? 'The rule counts it when you say yes, inside its limits' : undefined}>{a.does === 'look' ? '–' : 'Set by the rule'}</span>
   const eur = a.next!.unit === 'money', was = nextWords(a, null)
