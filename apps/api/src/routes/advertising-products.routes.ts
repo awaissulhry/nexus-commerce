@@ -9,6 +9,7 @@
  *   GET /advertising/products/stock?id=         AdsProductStock · /sizes?id=  AdsProductSizes
  *   GET /advertising/products/words?id=&market=            AdsProductWords: what buyers search, our part of it, what our ads did
  *   GET /advertising/products/history?id=&from=&to=        AdsProductHistory: ads, price, stock, photos, stage on one line
+ *   GET /advertising/products/why?id=          AdsProductWhy: why it sells more or less than before, in pieces
  *
  * Reads only. The sales and the cost of the ads follow the chosen places: GET /advertising/manager/lines?level=products. What a piece
  * costs, and so what is left of it, needs the right to see margins; the target of a stage the right to see the money of the ads.
@@ -22,6 +23,7 @@ import { productHistory } from '../services/advertising/products/history.js'
 import { productMoney } from '../services/advertising/products/money.js'
 import { productPlan } from '../services/advertising/products/plan.js'
 import { productSizes, productStock } from '../services/advertising/products/stock.js'
+import { productWhy } from '../services/advertising/products/why.js'
 import { productWords } from '../services/advertising/products/words.js'
 import { answer, rightsOf } from './advertising-manager.routes.js'
 
@@ -48,6 +50,7 @@ const advertisingProductsRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/products/plan', (request, reply) => answer(reply, ONE, request.query, async (q) => orGone(reply, await productPlan(q.id), (p) => planFor(p, rightsOf(request)))))
   app.get('/advertising/products/money', (request, reply) => answer(reply, ONE, request.query, async (q) => orGone(reply, await productMoney(q.id), (m) => moneyFor(m, rightsOf(request)))))
   app.get('/advertising/products/stock', (request, reply) => answer(reply, ONE, request.query, async (q) => orGone(reply, await productStock(q.id))))
+  app.get('/advertising/products/why', (request, reply) => answer(reply, ONE, request.query, async (q) => orGone(reply, await productWhy(q.id))))
   app.get('/advertising/products/sizes', (request, reply) => answer(reply, ONE, request.query, async (q) => orGone(reply, await productSizes(q.id))))
   app.get('/advertising/products/words', (request, reply) => answer(reply, MARKET, request.query, async (q) => orGone(reply, await productWords(q.id, q.market), (w) => wordsFor(w, rightsOf(request)))))
   app.get('/advertising/products/history', (request, reply) => answer(reply, DAYS, request.query, async (q) => orGone(reply, await productHistory(q.id, new Date(`${q.from}T00:00:00Z`), new Date(`${q.to}T23:59:59.999Z`), !rightsOf(request).adSpend))))

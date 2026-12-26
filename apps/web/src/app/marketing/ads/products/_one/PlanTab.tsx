@@ -3,7 +3,7 @@
 /** Plan: its numbers, its stage and what leads on, one piece, its days, its sizes, the lights and what Nexus watches. */
 import dynamic from 'next/dynamic'
 import { useMemo } from 'react'
-import { AlertTriangle, Check, CircleHelp, Pencil, X } from 'lucide-react'
+import { AlertTriangle, Check, CircleHelp, Pencil, SearchCheck, X } from 'lucide-react'
 import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import type { AdsProductFacts, AdsProductMoney, AdsProductPlan, AdsProductPlanAt } from '@nexus/shared/ads-products'
@@ -25,9 +25,9 @@ export function Lights({ plan }: { plan: AdsProductPlan }) {
   return <ul className="ads-p-lights">{plan.lights.map((l) => { const w = lightWords(l), Icon = ICON[l.state]; return <li key={l.id} data-s={l.state}><span className="ic"><Icon size={13} aria-label={LIGHT_STATE[l.state]} /></span><span className="t"><b>{w.name}</b><em>{w.says}</em></span></li> })}</ul>
 }
 /** The days of one currency: all sales and what is left after the ads. */
-export function DaysCard({ read, currency }: { read: Read<AdsOverviewProduct>; currency: string }) {
+export function DaysCard({ read, currency, onWhy }: { read: Read<AdsOverviewProduct>; currency: string; onWhy: () => void }) {
   const rows = useMemo(() => (read.data?.days ?? []).filter((d) => d.currency === currency).map((d) => ({ day: dayWords(d.date), sales: d.grossRevenueCents / 100, ...(d.profitAfterAdsCents === null ? {} : { profit: d.profitAfterAdsCents / 100 }) })), [read.data, currency]), say = (v: number) => money(Math.round(v * 100), currency, true)
-  return <Card title="Is it working?" sub="All its sales on Amazon and what is left after the ads, day by day."><Got read={read} what="its days" rows={4}>{() => (rows.length > 1 ? <Graph data={rows as never} xKey="day" height={220} left={{ key: 'sales', label: 'All sales', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: say }} right={{ key: 'profit', label: 'Profit after ads', color: 'var(--nds-viz-good)', axis: 'left', format: say }} /> : <p className="ads-sub">Amazon sold too little of it in these days for a picture.</p>)}</Got></Card>
+  return <Card title="Is it working?" sub="All its sales on Amazon and what is left after the ads, day by day." right={<Button size="sm" onClick={onWhy}><SearchCheck size={13} aria-hidden /> Why did it change?</Button>}><Got read={read} what="its days" rows={4}>{() => (rows.length > 1 ? <Graph data={rows as never} xKey="day" height={220} left={{ key: 'sales', label: 'All sales', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: say }} right={{ key: 'profit', label: 'Profit after ads', color: 'var(--nds-viz-good)', axis: 'left', format: say }} /> : <p className="ads-sub">Amazon sold too little of it in these days for a picture.</p>)}</Got></Card>
 }
 /** What Nexus watches today, with the number of now. None of them changes the ads by itself yet. */
 function Watches({ f }: { f: AdsProductFacts }) {
@@ -38,8 +38,8 @@ function Watches({ f }: { f: AdsProductFacts }) {
   return <Card title="What Nexus watches for you" sub="It shows you the number and asks. It does not change your ads for it."><ul className="ads-p-watch">{rows.map(([name, does, now, bad]) => <li key={name}><span className="t"><b>{name}</b><em>{does}</em></span><b className="n" data-bad={bad || undefined}>{now}</b><Tag>By itself: planned</Tag></li>)}</ul></Card>
 }
 
-export interface PlanProps { id: string; at: string; facts: AdsProductFacts | null; line: AdsManagerProductLine | null; plan: Read<AdsProductPlan>; money: Read<AdsProductMoney>; days: Read<AdsOverviewProduct>; market: string | null; onMarket: (m: string) => void; onTab: (t: (typeof TABS)[number]['id']) => void; onStage: (to: string | null) => void; onCost: () => void }
-export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, onMarket, onTab, onStage, onCost }: PlanProps) {
+export interface PlanProps { id: string; at: string; facts: AdsProductFacts | null; line: AdsManagerProductLine | null; plan: Read<AdsProductPlan>; money: Read<AdsProductMoney>; days: Read<AdsOverviewProduct>; market: string | null; onMarket: (m: string) => void; onTab: (t: (typeof TABS)[number]['id']) => void; onStage: (to: string | null) => void; onCost: () => void; onWhy: () => void }
+export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, onMarket, onTab, onStage, onCost, onWhy }: PlanProps) {
   const sale = (ch: string) => mainOf((line?.sales ?? []).filter((s) => s.channel === ch), line?.cost ?? []), shop = mainOf(line?.shop ?? [], line?.cost ?? []), profit = mainOf(line?.profit ?? [], line?.cost ?? []), s = facts?.stock
   const ads = (ch: string, name: string) => { const x = sale(ch), n = line?.campaigns[ch as keyof typeof line.campaigns] ?? 0; return { label: `${name}: sales from ads`, value: !line ? '–' : x ? money(x.salesCents, x.currency, true) : n ? 'Not read' : 'No ads', accent: ch === 'EBAY' ? 'var(--nds-viz-cat-2)' : 'var(--nds-viz-cat-1)', hint: x ? `cost ${money(x.spendCents, x.currency, true)}, ${ch === 'EBAY' ? '30 days after any click' : 'days after a click'}` : n ? 'Its numbers are not here yet' : 'Nobody pays to show it' } }
   return (
@@ -55,7 +55,7 @@ export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, 
         <Got read={cash} what="what one piece leaves">{(m) => { const x = m.places.find((q) => q.channel === 'AMAZON' && q.market === market) ?? m.places[0], may = x && mayPct(x); return <Card title={!x ? 'What stays of one piece' : may === null || may === undefined ? 'What stays of one piece' : `An ad sale may cost up to ${percent(may, 0)}`} sub={x ? `One piece on ${x.channel === 'EBAY' ? 'eBay' : 'Amazon'}, ${marketName(x.market)}. More than that loses money.` : 'It sold nothing in 90 days, so there are no fees to count with.'} right={<More href={`${at}?tab=money`}>Money</More>}>{x ? <Piece at={x} /> : <p className="ads-sub">Its price and its cost stand under Money.</p>}</Card> }}</Got>
       </div>
       <div className="ads-p-two wide">
-        <DaysCard read={days} currency={shop?.currency ?? days.data?.sums[0]?.currency ?? 'EUR'} />
+        <DaysCard read={days} onWhy={onWhy} currency={shop?.currency ?? days.data?.sums[0]?.currency ?? 'EUR'} />
         <Card title="Sizes and colours" sub={!facts ? 'Could not be read.' : facts.servedPct === null ? 'Nobody knows yet which sizes sell most.' : `${facts.servedPct} of 100 buyers find their size today.`} right={<More href={`${at}?tab=sizes`}>All sizes</More>}>{facts?.colours.length ? <SizeRun compact colours={facts.colours.slice(0, 3)} /> : <p className="ads-sub">{facts ? 'It has one size.' : '–'}</p>}</Card>
       </div>
       <Got read={plan} what="its lights" rows={3}>{(p) => <Card title="Ready to advertise?" sub="Checked now. A red light warns you, it never blocks you." right={<Button size="sm" asChild><AdsLink href={`${ADS}/create`}>New campaign…</AdsLink></Button>}><Lights plan={p} />{p.allowed && <p className="ads-sub">Nexus may change <b>{p.allowed.n} of {p.allowed.of}</b> Amazon campaigns by itself. <AdsLink className="ads-link" href={`${ADS}/campaigns?level=campaigns&product=${encodeURIComponent(id)}`}>Allow or block them</AdsLink></p>}</Card>}</Got>

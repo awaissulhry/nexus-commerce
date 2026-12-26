@@ -104,3 +104,22 @@ export type AdsHappenedKind = 'ads' | 'price' | 'stock' | 'photo' | 'stage'
 /** One line of the history. `n`: how many of the same kind at that minute. */
 export interface AdsHappened { id: string; at: string; kind: AdsHappenedKind; what: string; name: string | null; market: string | null; before: string | null; after: string | null; currency: string | null; unit: 'money' | 'range' | 'percent' | 'word'; by: string | null; maker: string | null; n: number; campaignId: string | null; help: 'better' | 'same' | 'worse' | 'early' | null }
 export interface AdsProductHistory { id: string; from: string; to: string; lines: AdsHappened[]; total: number; unread: string[] }
+
+// ── why did it change ────────────────────────────────────────────────────────
+export type AdsCauseKind = 'price' | 'stock' | 'photo' | 'bids' | 'buybox' | 'visits' | 'season'
+/** main: most likely · also: may have a part in it · no: looked at, not the cause · blind: could not look. */
+export type AdsCauseRole = 'main' | 'also' | 'no' | 'blind'
+/** `n`, `from`, `to`: the numbers of the sentence; what they are, the kind says. */
+export interface AdsCause { kind: AdsCauseKind; role: AdsCauseRole; n: number | null; from: number | null; to: number | null; what: string | null; since: string | null; currency: string | null }
+/** GET /advertising/products/why?id= — the last 7 days with sales against the 14 before, in pieces on Amazon. It puts days side by side: a cause is likely, never sure. */
+export interface AdsProductWhy {
+  id: string; name: string
+  now: { from: string; to: string; perDay: number }
+  before: { from: string; to: string; perDay: number }
+  /** Percent; null: nothing sold before. */
+  changePct: number | null
+  /** Too few pieces to say anything. */
+  few: boolean
+  days: Array<{ date: string; units: number }>
+  causes: AdsCause[]
+}

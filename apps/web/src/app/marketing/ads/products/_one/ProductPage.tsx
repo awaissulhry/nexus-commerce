@@ -28,6 +28,7 @@ import { PlanTab } from './PlanTab'
 import { SizesTab } from './SizesTab'
 import { StageWindow } from './StageWindow'
 import { StockTab } from './StockTab'
+import { WhyWindow } from './WhyWindow'
 import { WordsTab } from './WordsTab'
 import { tabOf, TABS } from './one'
 import '../products.css'
@@ -54,7 +55,7 @@ export function ProductPage({ id }: { id: string }) {
         {said && <Banner tone={said.bad ? 'danger' : 'success'} title={said.bad ? 'Not taken back' : said.words} action={said.undo ? <Button size="sm" disabled={busy} onClick={() => void undo()}>{busy ? 'Taking it back…' : 'Take back'}</Button> : undefined} onDismiss={() => setSaid(null)}>{said.bad ? said.words : undefined}</Banner>}
         {list.error && !list.rows && <NotRead what="The sales and the cost of its ads" onRetry={list.again}>{list.error}</NotRead>}
         {list.board.error && !list.board.data && <NotRead what="Its stage, stock and next steps" onRetry={() => void list.board.again()}>{list.board.error}</NotRead>}
-        {tab === 'plan' && <PlanTab id={id} at={`${PRODUCTS}/${one}`} facts={facts} line={row?.line ?? null} plan={plan} money={cash} days={sales} market={market} onMarket={(m) => put({ m })} onTab={(t) => put({ tab: t === 'plan' ? null : t }, true)} onStage={(s) => open({ win: 'stage', to_stage: s || null })} onCost={cost} />}
+        {tab === 'plan' && <PlanTab id={id} at={`${PRODUCTS}/${one}`} facts={facts} line={row?.line ?? null} plan={plan} money={cash} days={sales} market={market} onMarket={(m) => put({ m })} onTab={(t) => put({ tab: t === 'plan' ? null : t }, true)} onStage={(s) => open({ win: 'stage', to_stage: s || null })} onCost={cost} onWhy={() => open({ win: 'why' })} />}
         {tab === 'sizes' && <SizesTab id={id} facts={facts} read={sizes} onCost={cost} />}
         {tab === 'words' && <WordsTab id={id} read={words} market={market} markets={markets} onMarket={(m) => put({ m })} />}
         {tab === 'money' && <MoneyTab id={id} facts={facts} line={row?.line ?? null} read={cash} plan={plan} days={sales} at={q.get('shop')} onAt={(shop) => put({ shop })} held={mayGoal ? null : 'Needs the permission to change automation'} onGoal={(m, target, earns, now) => setGoal({ market: m, target, earns, now })} onCost={cost} />}
@@ -62,6 +63,7 @@ export function ProductPage({ id }: { id: string }) {
         {tab === 'history' && <HistoryTab id={id} read={history} what={q.get('show') === 'ads' || q.get('show') === 'shop' ? (q.get('show') as 'ads') : 'all'} onWhat={(v) => put({ show: v === 'all' ? null : v })} />}
       </>}
       {win === 'cost' && <CostWindow product={id} name={name} held={mayCost ? null : 'Needs the permission to change costs'} onClose={() => put({ win: null })} onDone={(n) => { put({ win: null }); setSaid({ words: `${plural(n, 'cost')} saved, in Commerce too. The profit follows with the next count.` }); void cash.again(); void plan.again(); list.again() }} />}
+      {win === 'why' && <WhyWindow id={id} name={name} onClose={() => put({ win: null })} />}
       {win === 'stage' && planAt && <StageWindow key={`${planAt.market}${stageTo}`} name={name} at={planAt} earns={cash.data?.places.find((p) => p.channel === 'AMAZON' && p.market === planAt.market)?.piece.ofNetPct ?? null} to={isAdsStage(stageTo) ? (stageTo as AdsStage) : null} onClose={() => put({ win: null, to_stage: null })} />}
       {goal && <GoalWindow id={id} name={name} market={goal.market} now={goal.now} earns={goal.earns} target={goal.target} onClose={() => setGoal(null)} onSaved={(words, undoIt) => { setGoal(null); setSaid({ words, undo: undoIt }); void plan.again(); list.again() }} />}
     </AdsPage>

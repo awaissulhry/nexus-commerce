@@ -150,6 +150,21 @@
 .ads-p-rulesets { gap: var(--nds-space-8); }
 .ads-p-goalpick { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .ads-p-lights { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); column-gap: var(--nds-space-30); }
+/* Why did it change? */
+.ads-p-why { display: flex; flex-direction: column; gap: var(--nds-space-18); }
+.ads-p-why .top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-14); padding: var(--nds-space-14) var(--nds-space-18); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); }
+.ads-p-why .top[data-none='true'] { background: var(--nds-surface-sunken); }
+.ads-p-why .top .t { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.ads-p-why .top .t b { font-size: var(--nds-font-size-md); color: var(--nds-text-strong); }
+.ads-p-why .top .t p { font-size: var(--nds-font-size-base); color: var(--nds-text); line-height: 1.45; }
+.ads-p-why .ic { flex: none; display: grid; color: var(--nds-text-2); }
+.ads-p-why h4 { font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-3); }
+.ads-p-why .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--nds-space-16) var(--nds-space-24); }
+.ads-p-why li { display: flex; align-items: flex-start; gap: var(--nds-space-10); padding: var(--nds-space-8) 0; }
+.ads-p-why li .ic { margin-top: 2px; }
+.ads-p-why li .t { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.ads-p-why li b { font-size: var(--nds-font-size-base); color: var(--nds-text-strong); }
+.ads-p-why li em { font-style: normal; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 /* Seven columns of words need 1030 px of page: under that a word is one block. */
 @media (max-width: 1320px) {
   .ads-p-words li.h { display: none; }
