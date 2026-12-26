@@ -7,7 +7,8 @@
  * `dryRun` in step and refuses a level above the rule's ceiling, or Auto before the graduation gate, with a sentence).
  * A rule made in the bid builder also carries a belt (`actions[0].control`): 'manual' makes it ask at ANY level — so at
  * Watch it would ask instead of watching, and at Auto it would never write. The belt is set with the level: 'automate'
- * for Watch and Auto (FIRST, so the rule never acts lower than asked), 'manual' for Ask me (AFTER the level).
+ * for Watch and Auto (first, but AFTER the level when a rule on Auto goes down: with 'automate' it would work alone until the
+ * level stops it), 'manual' for Ask me (AFTER the level).
  *
  * Archive replaces delete (POST /api/advertising/bid-rules/:id/archive): runs and changes are kept; its waiting asks
  * expire and its inputs to the brain are dropped. Undo = unarchive (it comes back at Off) and the mode it had.
@@ -133,14 +134,16 @@ export type ModeStep =
 /**
  * The requests that move one rule to `next`, in order. The belt goes first when the new mode needs 'automate' (the rule
  * then never acts lower than asked; if the level is refused the belt goes back), last when it needs 'manual' (the level
- * stops a write first). An engine rule (no builder belt) is one level request.
+ * stops a write first). A rule whose level is AUTO now (`from`) and goes down gets its level first: a belt that asked is all
+ * that held it, and must not open before the level is down. An engine rule (no builder belt) is one level request.
  */
-export function modeSteps(next: BidMode, actions: unknown): ModeStep[] {
+export function modeSteps(next: BidMode, actions: unknown, from: RuleLevel | null = null): ModeStep[] {
   const level: ModeStep = { kind: 'level', level: LEVEL_OF_MODE[next] }
   if (!isBuilderRule(actions)) return [level]
   const want = beltFor(next)
   const have = storedBelt(actions)
   if (!want || want === have) return [level]
+  if (want === 'automate' && from === 'AUTO' && next !== 'AUTO') return [level, { kind: 'belt', control: 'automate' }]
   if (want === 'automate') return [{ kind: 'belt', control: 'automate', rollbackOnFail: have ?? 'manual' }, level]
   return [level, { kind: 'belt', control: 'manual' }]
 }

@@ -9,19 +9,19 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ReviewChangesModal, type ReviewChange, type ReviewConflict, type ReviewResult, type ReviewState } from '@/design-system/patterns'
 import { emitAdsChange } from '../_shared/adsBus'
-import { MODE_WORD, type BidMode, type BidRuleRow } from '../bid/rules/bidRulesModel'
+import { MODE_WORD, type BidRuleRow } from '../bid/rules/bidRulesModel'
 import { EndWindow, nameOf, type Ending } from './EndWindow'
 import type { RulePage } from './page'
-import { saveScope, type Outcome, type ScopeValue } from './ruleApi'
+import { saveModes, type WhereChange } from './modeRows'
+import type { Outcome } from './ruleApi'
 import { modeConflicts, type ModeDraft } from './ruleChanges'
 
 /** What just happened, for the line above the list, with the way back. */
-export interface Said { tone: 'success' | 'warning'; words: string; back?: () => Promise<{ tone: 'success' | 'warning'; words: string }> }
+export interface Said { tone: 'success' | 'warning'; words: string; /** When a part did not go back, its answer brings the way back once more. */ back?: () => Promise<Said> }
 export type Results = Record<string, ReviewResult>
 type Undo = (() => Promise<Results>) | null
 
-/** A new place for one rule, looked at and saved together with its mode. */
-export interface WhereChange { id: string; name: string; was: ScopeValue; next: ScopeValue; lines: ReviewChange[] }
+export type { WhereChange }
 /** Something else to look at and save in the same window: a check that is taken back, a campaign of the Brain. */
 export interface Look {
   title: string; lines: ReviewChange[]; summary: string; labels?: { next?: string; undo?: string }; saveLabel: string; verb: string; ack?: string
@@ -73,49 +73,35 @@ export function useRuleTasks({ page, byId, freshRules, keeps, after, onSaid, cle
 
   const finish = async (results: Results, words: string, undo: Undo) => {
     const bad = Object.values(results).some((r) => !r.ok)
-    if (bad) { setBack(() => (Object.values(results).some((r) => r.ok) ? undo : null)); setState({ phase: 'done', results }) }
-    else { close(); onSaid({ tone: 'success', words, ...(undo ? { back: async () => { const r = await undo(); await changed(); const no = failed(r); return no ? { tone: 'warning' as const, words: no } : { tone: 'success' as const, words: 'Taken back. All is as before.' } } } : {}) }) }
+    const again = async (): Promise<Said> => { const r = await undo!(); await changed(); const no = failed(r); return no ? { tone: 'warning', words: no, back: again } : { tone: 'success', words: 'Taken back. All is as before.' } }
+    if (bad) { setBack(() => undo); setState({ phase: 'done', results }) }
+    else { close(); onSaid({ tone: 'success', words, ...(undo ? { back: again } : {}) }) }
     await changed()
   }
 
   const save = async () => {
     if (!review) return
-    let done = 0
-    const step = () => setState({ phase: 'saving', done: ++done })
-    setState({ phase: 'saving', done })
+    setState({ phase: 'saving', done: 0 })
     if (review.kind === 'look') {
+      let done = 0
+      const step = () => setState({ phase: 'saving', done: ++done })
       const out = await review.look.save(step)
       if (out) await finish(out.results, out.words, out.undo ?? null)
       else setState({ phase: 'ready' })
       return
     }
-    const results: Results = {}, backs = new Map<string, { was: BidMode; back?: () => Promise<Outcome> }>(), { where } = review
-    // The place first: a rule never works alone in the old place while the new one is refused.
-    const placed = where ? await saveScope(where.id, where.next) : null
-    if (where && placed) for (const l of where.lines) { results[l.id] = say(placed, 'Saved'); step() }
-    for (const l of lines.filter((x) => !where?.lines.includes(x))) {
-      const row = byId.get(l.id), next = review.draft[l.id]
-      if (!row || !next) continue
-      const out: Awaited<ReturnType<RulePage['write']['mode']>> = placed && !placed.ok ? { ok: false, words: 'Not saved: its new place was refused' } : await page.write.mode(row, next)
-      results[l.id] = say(out, 'Saved')
-      if (out.ok) backs.set(l.id, { was: row.mode.set, back: out.back })
-      step()
-    }
-    const ids = [...backs.keys()]
-    clearDraft(ids)
-    await finish(results, where ? `“${where.name}” is saved.` : ids.length === 1 ? `“${byId.get(ids[0]!)?.name ?? 'The rule'}” is on ${MODE_WORD[review.draft[ids[0]!]!]}.` : `${ids.length} rules have a new mode.`, async () => {
-      const r: Results = {}
-      if (where && placed?.ok) { const b = say(await saveScope(where.id, where.was), 'As before'); for (const l of where.lines) r[l.id] = b }
-      for (const [id, b] of backs) r[id] = b.back ? say(await b.back(), `Back on ${MODE_WORD[b.was]}`) : { ok: false, words: 'What it was is not known: pick its mode again' }
-      return r
-    })
+    const { where, draft } = review, picks = lines.filter((x) => !where?.lines.includes(x)).flatMap((change) => { const row = byId.get(change.id), next = draft[change.id]; return row && next ? [{ row, next, change }] : [] })
+    const { results, saved, undo } = await saveModes(page, picks, where, (done) => setState({ phase: 'saving', done }))
+    clearDraft(saved)
+    await finish(results, where ? `“${where.name}” is saved.` : saved.length === 1 ? `“${byId.get(saved[0]!)?.name ?? 'The rule'}” is on ${MODE_WORD[draft[saved[0]!]!]}.` : `${saved.length} rules have a new mode.`, undo)
   }
 
   const undoNow = async () => {
     if (!back || undoing) return
     setUndoing(true)
     const r = await back()
-    setUndoing(false); setBack(null)
+    // What did not go back can be asked once more.
+    setUndoing(false); if (Object.values(r).every((x) => x.ok)) setBack(null)
     setState((s) => (s.phase === 'done' ? { phase: 'done', results: { ...s.results, ...r } } : s))
     await changed()
   }
@@ -131,16 +117,16 @@ export function useRuleTasks({ page, byId, freshRules, keeps, after, onSaid, cle
       if (out.ok) ok.push({ row, out })
     }
     setBusy(false); setEnding(null)
-    const no = failed(results), one = ok.length === 1, names = nameOf(ok.map((x) => x.row))
+    const no = failed(results), one = ok.length === 1, names = nameOf(ok.map((x) => x.row)), gone = new Set<string>()
     onSaid({
       tone: no ? 'warning' : 'success',
       words: [ok.length ? (to === 'archive' ? `${names} ${one ? 'is' : 'are'} in the archive.` : `${names} ${one ? 'is' : 'are'} back, and Off.`) : '', no].filter(Boolean).join(' '),
-      ...(ok.length ? { back: async () => {
+      ...(ok.length ? { back: async function again(): Promise<Said> {
         const r: Results = {}
-        for (const { row, out } of ok) r[row.id] = say(to === 'archive' ? await page.write.restore(row, out) : await page.write.archive(row), '')
+        for (const { row, out } of ok.filter((x) => !gone.has(x.row.id))) { const b = to === 'archive' ? await page.write.restore(row, out) : await page.write.archive(row); r[row.id] = say(b, ''); if (b.ok) gone.add(row.id) }
         await changed()
         const bad = failed(r)
-        return bad ? { tone: 'warning' as const, words: bad } : { tone: 'success' as const, words: to === 'archive' ? `${names} ${one ? 'is' : 'are'} back${one ? `, on ${MODE_WORD[ok[0]!.row.mode.set]}` : ', as before'}.` : `${names} ${one ? 'is' : 'are'} in the archive again.` }
+        return bad ? { tone: 'warning', words: bad, back: again } : { tone: 'success', words: to === 'archive' ? `${names} ${one ? 'is' : 'are'} back${one ? `, on ${MODE_WORD[ok[0]!.row.mode.set]}` : ', as before'}.` : `${names} ${one ? 'is' : 'are'} in the archive again.` }
       } } : {}),
     })
     await changed()

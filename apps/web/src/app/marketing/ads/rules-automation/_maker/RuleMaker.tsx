@@ -177,7 +177,7 @@ export function RuleMaker({ kind, stored, copy, market = '', pick }: RuleMakerPr
   const [win, setWin] = useState<'templates' | 'save' | null>(null), [savedAs, setSavedAs] = useState('')
 
   // ── saving ──
-  const [busy, setBusy] = useState(false), [notice, setNotice] = useState<SaveNotice | null>(null), madeId = useRef<string | null>(null), [offNow, setOffNow] = useState(false)
+  const [busy, setBusy] = useState(false), [notice, setNotice] = useState<SaveNotice | null>(null), madeId = useRef<string | null>(null), [offNow, setOffNow] = useState(false), modeNow = useRef(was?.mode ?? null)
   const hold = readOnly ? 'You may look at this rule, not change it. Ask the owner of the business' : holdOf(live, { out: k.groups ? 0 : out.length, noNumbers, noSource })
   const back = listHref(kind), left = useRef(false)
   const leave = (id: string | null, done: 'made' | 'changed') => { left.current = true; router.push(listHref(kind, id ? { rule: id, saved: done } : {})) }
@@ -185,14 +185,16 @@ export function RuleMaker({ kind, stored, copy, market = '', pick }: RuleMakerPr
     if (hold || busy) return
     setBusy(true); setNotice(null)
     const id = was?.id ?? madeId.current
-    const done = await saveRule(send, { kind, id, body: bodyOf(live), mode: d.mode, was: was ? was.mode : offNow ? 'OFF' : null })
+    const done = await saveRule(send, { kind, id, body: bodyOf(live), mode: d.mode, was: was ? modeNow.current : offNow ? 'OFF' : null })
     if (done.saved) emitAdsChange('ads.rule.changed')
     if (done.saved && !was) madeId.current = done.id
     if (done.notice) {
       if (done.notice.kind === 'off') setOffNow(true)
+      // The mode went down before the rest was refused: the next press sends only the rest.
+      if (was && done.mode && !done.saved) { modeNow.current = done.mode; setBase((b) => ({ ...b, mode: done.mode! })) }
       // The rule is written: what is on the page is what is stored, but for the mode. A second press only tries again.
-      if (done.saved) setBase({ ...live, mode: was?.mode ?? 'OFF' })
-      if (done.notice.kind === 'mode' && was) set({ mode: was.mode })
+      if (done.saved) setBase({ ...live, mode: modeNow.current ?? 'OFF' })
+      if (done.notice.kind === 'mode' && modeNow.current) set({ mode: modeNow.current })
       setNotice(done.notice); setBusy(false)
       return
     }

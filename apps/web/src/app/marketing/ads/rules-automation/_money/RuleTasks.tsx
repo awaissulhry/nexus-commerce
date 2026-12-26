@@ -13,7 +13,7 @@ import { many } from '../../_parts/money/format'
 import { Review, type Results } from '../../_parts/money/Review'
 import { emitAdsChange } from '../_shared/adsBus'
 import { MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
-import { saveMode } from './saveMode'
+import { backToMode, saveMode } from './saveMode'
 import { call } from '../dayparting/_data/api'
 import { archivedSay, nextCheck, raises, type ModeDraft, type MoneyKind, type RuleLine } from './rules'
 
@@ -26,6 +26,15 @@ export function useRuleTasks({ kind, lines, say, after, saved }: { kind: MoneyKi
   const pick = (ids: readonly string[]) => ids.flatMap((id) => lines.find((l) => l.id === id) ?? []), close = () => setTask(null)
   const done = (s: Said) => { say(s); emitAdsChange('ads.rule.changed'); after() }
   const modesOnly = async (picks: Array<{ id: string; next: BidMode }>) => { const out: Results = {}; for (const p of picks) { const r = await saveMode(p.id, p.next); out[p.id] = r.ok ? { ok: true, words: `Saved: ${MODE_WORD[p.next]}` } : { ok: false, words: r.words } } return out }
+
+  /** Back to how they ran before. What did not go back stands above the list, with the way to ask once more. */
+  const modesBack = async (ids: readonly string[], t: Extract<Task, { kind: 'modes' }>): Promise<Results> => {
+    const out: Results = {}
+    for (const id of ids) { const was = t.before[id]!, r = await backToMode(id, was, t.draft[id]!); out[id] = r.ok ? { ok: true, words: `Back on ${MODE_WORD[was]}`, verb: 'taken back' } : { ok: false, words: r.words, verb: 'taken back' } }
+    const left = ids.filter((id) => !out[id]!.ok), rs = pick(left)
+    say(left.length ? { tone: 'warning', title: `${rs.length ? names(rs) : many(left.length, 'rule')} did not go back`, words: [...new Set(left.map((id) => out[id]!.words))].join(' '), action: { label: 'Try again', run: () => void modesBack(left, t).then((r) => { if (Object.values(r).every((x) => x.ok)) done({ tone: 'success', title: 'Taken back', words: 'All of them run as before.' }); else { emitAdsChange('ads.rule.changed'); after() } }) } } : null)
+    return out
+  }
 
   const archive = async (rs: readonly RuleLine[], into: boolean): Promise<void> => {
     setBusy(true)
@@ -49,10 +58,10 @@ export function useRuleTasks({ kind, lines, say, after, saved }: { kind: MoneyKi
 
   let win: ReactNode = null
   if (task?.kind === 'modes') {
-    const picks = Object.entries(task.draft).flatMap(([id, next]) => { const l = lines.find((x) => x.id === id); return l ? [{ l, next }] : [] }), before = task.before, auto = picks.filter((p) => p.next === 'AUTO').length
+    const picks = Object.entries(task.draft).flatMap(([id, next]) => { const l = lines.find((x) => x.id === id); return l ? [{ l, next }] : [] }), auto = picks.filter((p) => p.next === 'AUTO').length
     const rows: ReviewChange[] = picks.map(({ l, next }) => ({ id: l.id, where: l.name, what: 'How it runs', now: MODE_WORD[l.rule.mode.set], next: MODE_WORD[next], raise: raises(l.rule.mode.set, next), note: next === 'AUTO' ? `Alone, inside its limits. Next check: ${nextCheck(l.rule)}` : next === 'ASK' ? 'You say yes or no to each change' : next === 'WATCH' ? 'It only writes down what it would do' : l.rule.waiting ? `It does nothing. ${many(l.rule.waiting, 'question')} can get no yes any more` : 'It does nothing' }))
     win = <Review changes={rows} summary="It holds from the next check of the rule. Nothing goes to the shop now." saveLabel={`Save ${picks.length}`} ackLabel={auto ? `I understand: ${auto === 1 ? 'this rule changes' : 'these rules change'} ${kind === 'budget' ? 'budgets' : 'places'} by ${auto === 1 ? 'itself' : 'themselves'} from the next check.` : 'I understand: these rules may now ask for changes.'}
-      send={() => modesOnly(picks.map((p) => ({ id: p.l.id, next: p.next })))} back={(went) => modesOnly(went.map((id) => ({ id, next: before[id]! })))}
+      send={() => modesOnly(picks.map((p) => ({ id: p.l.id, next: p.next })))} back={(went) => modesBack(went, task)}
       onSent={(r) => { saved(Object.entries(r).filter(([, x]) => x.ok).map(([id]) => id)); emitAdsChange('ads.rule.changed'); after() }} onClose={close} />
   } else if (task) {
     const rs = pick(task.ids), changed = rs.reduce((a, l) => a + l.rule.last7d.changed, 0), wait = rs.reduce((a, l) => a + l.rule.waiting, 0), title = task.kind === 'archive' ? `Archive ${names(rs)}?` : task.kind === 'back' ? `Bring back ${names(rs)}?` : `Delete ${names(rs)} for ever?`

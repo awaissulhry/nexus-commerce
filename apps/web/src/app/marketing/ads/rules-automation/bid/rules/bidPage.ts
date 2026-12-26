@@ -22,7 +22,8 @@ export const bidPage: RulePage = {
   write: {
     mode: async (row, next) => {
       const was = row.mode.set, ebay = isEbay(row), out = ebay ? await saveEbayMode(row.id, next) : await saveMode(row.id, next)
-      return out.ok ? { ...out, back: () => (ebay ? saveEbayMode(row.id, was) : backToMode(row.id, was, next)) } : out
+      // Its answer can be lost and the mode stand there all the same: the way back is there too.
+      return out.ok || out.lost ? { ...out, back: () => (ebay ? saveEbayMode(row.id, was) : backToMode(row.id, was, next)) } : out
     },
     archive: (row) => archiveRule(row.id), unarchive: (row) => unarchiveRule(row.id), restore: (row) => restoreRule(row.id, row.mode.set),
   },
