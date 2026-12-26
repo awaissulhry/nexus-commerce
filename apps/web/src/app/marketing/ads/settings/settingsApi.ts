@@ -9,8 +9,24 @@ export async function call<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE
   if (!r.ok) throw new Error(serverWords(out?.message ?? out?.error, { status: r.status }))
   return out as T
 }
-/** The older highest and lowest bid of a market, once the new place holds them. */
-export const dropOldLimit = async (market: string): Promise<void> => { await call('DELETE', `/advertising/bid-policies?${new URLSearchParams({ grain: 'MARKET', scopeId: market })}`) }
+interface OldLimit { grain: string; scopeId: string; label: string; minBidCents: number | null; maxBidCents: number | null; enabled: boolean; note: string | null }
+export interface OldLimitGone { /** Why it could not be taken away; null: it went. */ failed: string | null; /** Writes it again, all of the line as it was. Also after a failure: an answer that was lost says nothing about the limit. */ back: () => Promise<void> }
+/** Takes the older highest and lowest bid of a market away, once the new place holds them. */
+export async function dropOldLimit(market: string): Promise<OldLimitGone> {
+  const at = new URLSearchParams({ grain: 'MARKET', scopeId: market }), { policies } = await call<{ policies: OldLimit[] }>('GET', '/advertising/bid-policies'), was = policies.find((p) => p.grain === 'MARKET' && p.scopeId === market)
+  if (!was) return { failed: null, back: async () => {} }
+  const { grain, scopeId, label, minBidCents, maxBidCents, enabled, note } = was
+  const back = async () => { await call('PUT', '/advertising/bid-policies', { grain, scopeId, label, minBidCents, maxBidCents, enabled, note }) }
+  return call('DELETE', `/advertising/bid-policies?${at}`).then(() => ({ failed: null, back }), (e: unknown) => ({ failed: e instanceof Error ? e.message : String(e), back }))
+}
+/**
+ * Back to the numbers of before, never through a moment without a limit: first the older limit is written again, then the new one goes. Is the
+ * first refused, the second is not even asked.
+ */
+export async function backWithOld<T>(old: (() => Promise<void>) | null, undo: () => Promise<T>): Promise<T> {
+  if (old) try { await old() } catch (e) { throw new Error(`The older limit could not be written again, so nothing was taken back. ${e instanceof Error ? e.message : ''}`.trim()) }
+  return undo()
+}
 export interface RaiseBody { grain: string; scopeId: string; label: string; dailyCapCents: number | null; enabled?: boolean }
 export const saveRaise = (b: RaiseBody) => call('PUT', '/advertising/spend-ceilings', b)
 export const dropRaise = (c: { grain: string; scopeId: string }) => call('DELETE', `/advertising/spend-ceilings?${new URLSearchParams({ grain: c.grain, scopeId: c.scopeId })}`)
