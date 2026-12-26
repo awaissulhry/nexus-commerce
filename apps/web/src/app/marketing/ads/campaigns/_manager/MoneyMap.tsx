@@ -32,7 +32,7 @@ export const MoneyMap = memo(function MoneyMap({ places, summary, error }: { pla
   useEffect(() => { try { setOpen(window.localStorage.getItem(KEY) !== '0') } catch { /* open */ } }, [])
   const fold = (next: boolean) => { setOpen(next); try { window.localStorage.setItem(KEY, next ? '1' : '0') } catch { /* for this visit */ } }
   const total = see && summary?.total.numbers.cost?.map((c) => money(c.spendCents, c.currency, true)).join(' + ')
-  if (!open) return <div className="am-row"><Button size="sm" onClick={() => fold(true)}><ChevronDown size={13} aria-hidden /> Where the money goes{total ? `: ${total} in ${where.places.length} ${where.places.length === 1 ? 'place' : 'places'}` : ''}</Button></div>
+  if (!open) return <div className="am-row"><Button size="sm" className="am-longbtn" onClick={() => fold(true)}><ChevronDown size={13} aria-hidden /> Where the money goes{total ? `: ${total} in ${where.places.length} ${where.places.length === 1 ? 'place' : 'places'}` : ''}</Button></div>
 
   const chosen = new Set(where.places.map((p) => p.id))
   const t = places && moneyTable(places.places, chosen, metric, more ? 99 : NEAR)

@@ -21,7 +21,8 @@ export function filterBar(level: AdsManagerLevel, view: ManagerView, names: AdsM
       : f.options === 'portfolios' ? [{ value: 'none', label: 'No portfolio' }, ...names.portfolios.map((p) => ({ value: p.id, label: p.name, count: p.market ? adsMarketName(p.market) : undefined }))]
         : names.campaigns.map((c) => ({ value: c.id, label: c.name, count: c.market ? adsMarketName(c.market) : undefined }))
     const words = (typed[f.key] ?? '').toLowerCase(), fits = every.filter((o) => ('searchText' in o ? String(o.searchText) : o.label).toLowerCase().includes(words))
-    const shown = [...every.filter((o) => value.includes(o.value)), ...fits.filter((o) => !value.includes(o.value)).slice(0, MOST)]
+    // A picked name stays in its place: it went to the top of the list, so the line that was pressed jumped away from under the hand.
+    const near = new Set(fits.filter((o) => !value.includes(o.value)).slice(0, MOST)), shown = every.filter((o) => value.includes(o.value) || near.has(o))
     return { key: f.key, label: f.label, kind: 'multiselect', searchable: true, value, options: shown, heldReason: names || (f.options === 'groups' && scope?.groups) ? null : 'Reading the names', onChange: (v) => on.pick(f.key, v), ...(every.length > MOST ? { onSearch: (w: string) => on.type(f.key, w) } : {}) }
   }
   if (!scope) return { chips: FILTERS[level].chips.map(dimension), more: FILTERS[level].more.map(dimension) }
