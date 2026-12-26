@@ -1,18 +1,20 @@
 /**
  * The switches that take the sales tax out of what a sale leaves for ads: real requests on PostgreSQL (PGlite, production schema).
  *
- *   rights   reading: ads.view, without the money of whoever may not see it; pressing: ads.automation.manage
- *   on       only for what the person saw: without it, or when something changed since, nothing is switched and the look comes back
+ *   rights   reading: ads.view, without the money of whoever may not see it; pressing: ads.automation.manage and the money that stands
+ *            there; "off" also needs the right to raise, and the answer names who has it
+ *   press    only for what the person saw: without it, or when something changed since, nothing is switched and the look comes back
  *   says     which market keeps the number of today although it is on, and why
- *   off      at once, with true words: Amazon climbs in steps, eBay rates stay down, and which ones
+ *   off      lets ads cost more: list, tick and right; in true words: Amazon climbs in steps, eBay rates stay down but for a rule that lifts
  *   log      each press once, with who and when; a second press of the same writes nothing
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
-import type { AdsTaxLook, AdsTaxPressed, AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
+import type { AdsTaxLook, AdsTaxLookAnswer, AdsTaxPressed, AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID } from '../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 const broken = vi.hoisted(() => ({ table: null as string | null }))
@@ -35,8 +37,11 @@ const OWNER = { isOwner: true, permissions: new Set<string>() }
 const read = async <T>(path: string) => (await app.inject({ url: `/api/advertising/automation/tax-out${path}` })).json() as T
 const press = async (shop: string, body: object) => { const r = await app.inject({ method: 'POST', url: `/api/advertising/automation/tax-out/${shop}`, payload: body }); return { status: r.statusCode, body: r.json() as AdsTaxPressed & { error?: string; look?: AdsTaxLook } } }
 const state = async (shop: string) => (await read<{ shops: AdsTaxSwitch[] }>('')).shops.find((s) => s.shop === shop)!
-const look = (shop: string, to = 'on') => read<AdsTaxLook>(`/${shop}/look?to=${to}`)
+const answerOf = (shop: string, to = 'on') => read<AdsTaxLookAnswer>(`/${shop}/look?to=${to}`), look = async (shop: string, to = 'on') => (await answerOf(shop, to)).look
 const turnOn = async (shop: string) => press(shop, { on: true, seen: (await look(shop)).seen })
+const turnOff = async (shop: string) => press(shop, { on: false, seen: (await look(shop, 'off')).seen, understood: true })
+const FULL = [FEATURES.adsView, FEATURES.adsAutomationManage, FIELDS.financialsMarginsView, FIELDS.financialsAdspendView, FEATURES.settingsSecurityManage]
+const as = (...permissions: string[]) => { who = { isOwner: false, permissions: new Set(permissions) } }
 const logs = () => db().advertisingActionLog.findMany({ where: { actionType: 'set_tax_out' }, orderBy: { createdAt: 'asc' } })
 
 const mode = process.env.NEXUS_RBAC_MODE
@@ -46,7 +51,13 @@ beforeAll(async () => {
   app = Fastify()
   app.addHook('onRequest', async (request) => { Object.assign(request, { authUser: { id: 'ann' }, __rbacResolved: who }) })
   await app.register(advertisingTaxSwitchRoutes, { prefix: '/api' })
-  await db().userProfile.create({ data: { id: 'ann', displayName: 'Ann Test', email: 'ann@example.test' } })
+  // Ann holds all rights, Olga is the owner; Bob may not raise, Carl may but is not here any more.
+  const person = async (id: string, displayName: string, key: string, permissions: string[], status = 'active') => {
+    await db().userProfile.create({ data: { id, displayName, email: `${id}@example.test` } })
+    const role = await db().role.create({ data: { key, name: key, permissions } }), membership = await db().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: id, status } })
+    await db().workspaceMemberRole.create({ data: { membershipId: membership.id, roleId: role.id } })
+  }
+  await person('ann', 'Ann Test', 'ALL', FULL); await person('olga', 'Olga Owner', 'OWNER', []); await person('bob', 'Bob', 'SOME', FULL.slice(0, 4)); await person('carl', 'Carl', 'GONE', FULL, 'removed')
   const market = (channel: string, code: string, vatRate: number | null) => db().marketplace.create({ data: { channel, code, name: `${channel} ${code}`, region: 'EU', currency: 'EUR', language: 'it', vatRate, taxInclusive: vatRate != null } })
   await market('AMAZON', 'IT', 22); await market('AMAZON', 'DE', 19); await market('EBAY', 'IT', 22); await market('EBAY', 'FR', null)
   for (const m of ['IT', 'DE']) await db().amazonAdsConnection.create({ data: { profileId: `P-${m}`, marketplace: m, isActive: true, mode: 'sandbox' } })
@@ -86,15 +97,38 @@ describe('rights', () => {
   })
   it('no margin and no rate for a person who may not see them', async () => {
     proven.IT = 'without_tax'
-    who = { isOwner: false, permissions: new Set([FEATURES.adsView]) }
+    as(FEATURES.adsView)
     for (const shop of ['amazon', 'ebay']) {
       const text = JSON.stringify(await look(shop))
       expect(text).not.toMatch(/withTax|withoutTax|ratePct":(60|45|20)|firstRatePct/)
-      expect(text).toContain('"lower":'); expect(text).toContain('"taxPct":22')
+      expect(text).toContain('"down":'); expect(text).toContain('"taxPct":22')
     }
-    who = { isOwner: false, permissions: new Set([FEATURES.adsView, FIELDS.financialsAdspendView]) }
+    as(FEATURES.adsView, FIELDS.financialsAdspendView)
     const rates = JSON.stringify(await look('ebay'))
     expect(rates).toContain('"firstRatePct":45'); expect(rates).not.toMatch(/withTax|withoutTax/)
+  })
+  it('off needs the right to raise as well: closed with the reason and the names of who has it, and the press is refused', async () => {
+    await turnOn('ebay')
+    as(...FULL.slice(0, 4))
+    const { needs, who: names, look: l } = await answerOf('ebay', 'off')
+    expect([needs, names]).toEqual(['raise', ['Ann Test', 'Olga Owner']])
+    expect((await answerOf('ebay', 'on')).needs).toBeNull()
+    expect(await press('ebay', { on: false, seen: l.seen, understood: true })).toMatchObject({ status: 403, body: { error: 'To let ads cost more needs the right to raise limits. These people can do it: Ann Test and Olga Owner.' } })
+    expect((await state('EBAY')).on).toBe(true)
+    as(...FULL)
+    expect((await answerOf('ebay', 'off')).needs).toBeNull()
+    expect((await turnOff('ebay')).status).toBe(200)
+  })
+  it('who may not see the numbers cannot switch them, in either direction', async () => {
+    for (const one of [FIELDS.financialsMarginsView, FIELDS.financialsAdspendView]) {
+      as(...FULL.filter((p) => p !== one))
+      const a = await answerOf('ebay')
+      expect(a.needs).toBe('money')
+      expect((await press('ebay', { on: true, seen: a.look.seen })).status).toBe(403)
+    }
+    as(...FULL.filter((p) => p !== FEATURES.adsAutomationManage))
+    expect((await answerOf('ebay')).needs).toBe('automation')
+    expect((await state('EBAY')).on).toBe(false)
   })
   it('a wrong question is refused', async () => {
     expect((await press('etsy', { on: false })).status).toBe(400)
@@ -123,7 +157,9 @@ describe('what changes', () => {
     proven.IT = 'without_tax'
     const l = await look('amazon')
     // The three dearest leave nothing for ads without the tax.
-    expect(l.counts).toEqual({ lower: 14, toZero: 3, waits: 2 })
+    expect(l.counts).toEqual({ down: 14, up: 0, toZero: 3, waits: 2 })
+    expect(l.markets.map((m) => [m.market, m.state, m.down, m.up, m.same])).toEqual([['DE', 'not_proven', 0, 0, 2], ['IT', 'works', 14, 0, 0]])
+    expect(l.raises).toBe(false)
     expect(l.most).toHaveLength(10)
     expect(l.most[0]).toEqual({ id: 'p11', name: 'Lamp p11', code: 'P11', market: 'IT', limitTax: { withTax: 19.8, withoutTax: 2.2, held: 'off' } })
     expect(l.most.every((x) => x.market === 'IT')).toBe(true)
@@ -149,7 +185,9 @@ describe('what changes', () => {
     await db().ebayAdsRule.create({ data: { id: 'r2', name: 'Take out', enabled: true, mode: 'AUTOPILOT', trigger: {}, action: { type: 'pause_ad' } } })
     await db().marketingAutomationState.create({ data: { channel: 'EBAY', globalMode: 'AUTO' } })
     const l = await look('ebay')
-    expect(l.counts).toEqual({ lower: 3, toZero: 0, waits: 1, ratesOverToday: 1, ratesOverThen: 2 })
+    // France keeps its number: no tax rate, so nobody knows if a lower one waits there.
+    expect(l.counts).toEqual({ down: 3, up: 0, toZero: 0, waits: 0, ratesOverNow: 1, ratesOverThen: 2 })
+    expect(l.markets.map((m) => [m.market, m.state, m.down, m.up, m.same])).toEqual([['FR', 'no_rate', 0, 0, 1], ['IT', 'works', 3, 0, 0]])
     expect(l.movers).toEqual([{ kind: 'rule', id: 'r1', name: 'To the limit', mode: 'auto' }])
     expect(l.most.map((x) => [x.code, x.ratePct, x.firstRatePct, x.limitTax?.withTax, x.limitTax?.withoutTax])).toEqual([['high', 60, 45, 55.4, 37.4], ['middle', 45, 37.3, 55.4, 37.4], ['low', 20, null, 55.4, 37.4]])
     expect(l.says[0]).toBe('Switched on now, eBay France would keep the number of today: the tax rate is not known.')
@@ -187,7 +225,7 @@ describe('on', () => {
     expect((await turnOn('ebay')).body.switch).toMatchObject({ shop: 'EBAY', on: true })
     expect(await limitNow()).toBe(37.39)
     expect((await state('AMAZON')).on).toBe(false)
-    expect((await press('ebay', { on: false })).body).toMatchObject({ changed: true, switch: { on: false, since: null, by: null, last: { on: false, by: 'Ann Test' } } })
+    expect((await turnOff('ebay')).body).toMatchObject({ changed: true, switch: { on: false, since: null, by: null, last: { on: false, by: 'Ann Test' } } })
     expect(await limitNow()).toBe(55.43)
   })
   it('pressed twice: the second one changes nothing and writes no line', async () => {
@@ -196,7 +234,7 @@ describe('on', () => {
     expect((await press('ebay', { on: true })).body).toMatchObject({ ok: true, changed: false })
     expect((await state('EBAY')).since).toBe(since)
     expect(await logs()).toHaveLength(1)
-    await press('ebay', { on: false }); await press('ebay', { on: false })
+    await turnOff('ebay'); await press('ebay', { on: false })
     expect(await logs()).toHaveLength(2)
   })
 })
@@ -213,9 +251,9 @@ describe('off again', () => {
     await write('automation:ebay-ads', 'high', 60, 45); await write('automation:ebay-ads', 'high', 45, 33.8, null); await write('user:ann', 'middle', 45, 30); await write('automation:ebay-ads', 'low', 20, 15, false)
     const l = await look('ebay', 'off')
     expect(l.lowered).toEqual({ count: 1, lines: [{ id: 'E-IT|high', item: 'high', name: 'Listing high', fromPct: 60, toPct: 33.8, at: expect.any(String) }] })
-    const words = ['The limits are the ones of today again at once.', 'Rates do not climb back by themselves. 1 rate went down since the switch is on, and it stays down until you take it back.']
+    const words = ['The limits are the ones of today again at once.', 'Rates do not climb back by themselves.', '1 rate went down since the switch is on. It stays down until you take it back.']
     expect(l.says).toEqual(words)
-    expect((await press('ebay', { on: false })).body.says).toEqual(words)
+    expect((await turnOff('ebay')).body.says).toEqual(words)
     // A person took it back: nothing is left to take back.
     await turnOn('ebay'); await write('automation:ebay-ads', 'high', 33.8, 30); await rate('high', 60)
     expect((await look('ebay', 'off')).lowered).toEqual({ count: 0, lines: [] })
@@ -224,30 +262,56 @@ describe('off again', () => {
   it('says it when the limits could not be written, and not that they are back at once', async () => {
     await turnOn('ebay')
     broken.table = 'product'
-    const { body } = await press('ebay', { on: false })
+    const { body } = await turnOff('ebay')
     broken.table = null
     expect(body).toMatchObject({ changed: true, switch: { on: false } })
-    expect(body.says).toEqual(['The limits of the listings could not be written now. They follow with the next nightly run; until then the ones of before hold.', 'Rates do not climb back by themselves. No rule has lowered one since the switch is on.'])
+    expect(body.says).toEqual(['The limits of the listings could not be written now. They follow with the next nightly run; until then the ones of before hold.', 'Rates do not climb back by themselves.', 'No rule has lowered a rate since the switch is on.'])
   })
   it('turns off also when it cannot be read what rules lowered', async () => {
     await turnOn('ebay')
+    const seen = (await look('ebay', 'off')).seen
     broken.table = 'campaignAction'
-    const { status, body } = await press('ebay', { on: false })
+    // The list that the person saw a moment ago cannot be read any more: they are told that, and tick that.
+    const first = await press('ebay', { on: false, seen, understood: true }), { status, body } = await turnOff('ebay')
     broken.table = null
+    expect(first).toMatchObject({ status: 409, body: { look: { unread: true, raises: true, markets: [] } } })
     expect(status).toBe(200)
     expect(body).toMatchObject({ changed: true, switch: { on: false } })
-    expect(body.says[1]).toBe('Rates do not climb back by themselves. What rules lowered stands in the change log.')
+    expect(body.says[2]).toBe('What rules lowered stands in the change log.')
     expect(await logs()).toHaveLength(2)
   })
   it('Amazon: bids climb back in steps', async () => {
     await turnOn('amazon')
-    expect((await press('amazon', { on: false })).body.says.join(' ')).toContain('Bids do not jump back.')
+    expect((await turnOff('amazon')).body.says.join(' ')).toContain('Bids do not jump back.')
+  })
+  it('without the list or the tick nothing is switched; the list counts what goes up', async () => {
+    proven.IT = 'without_tax'
+    await turnOn('amazon')
+    const l = await look('amazon', 'off')
+    expect(l).toMatchObject({ raises: true, counts: { down: 0, up: 14, toZero: 0, waits: 2 }, most: expect.arrayContaining([expect.objectContaining({ id: 'p11', limitTax: { withTax: 19.8, withoutTax: 2.2, held: null } })]) })
+    expect(l.markets.map((m) => [m.market, m.down, m.up, m.same])).toEqual([['DE', 0, 0, 2], ['IT', 0, 14, 0]])
+    expect(await press('amazon', { on: false })).toMatchObject({ status: 409, body: { error: 'Look first at what this changes, then switch it off.' } })
+    expect(await press('amazon', { on: false, seen: l.seen })).toMatchObject({ status: 409, body: { error: 'Ads may cost more after this. Tick that you know it, then switch it off.' } })
+    delete proven.IT
+    expect(await press('amazon', { on: false, seen: l.seen, understood: true })).toMatchObject({ status: 409, body: { error: 'Something changed since you read what this does. Look at it again, then switch it off.' } })
+    expect((await state('AMAZON')).on).toBe(true)
+  })
+  it('eBay: a rule on Auto that sets rates by the limit can lift them at once, and the look names it', async () => {
+    const rule = (id: string, action: object, mode = 'AUTOPILOT') => db().ebayAdsRule.create({ data: { id, name: id, enabled: true, mode, trigger: {}, action } })
+    await rule('down', { type: 'adjust_ad_rate', deltaPct: -10 }); await rule('part', { type: 'set_rate_to_breakeven_factor', factor: 0.8 }); await rule('up', { type: 'adjust_ad_rate', deltaPct: 10 }, 'SUGGEST')
+    await db().marketingAutomationState.create({ data: { channel: 'EBAY', globalMode: 'AUTO' } })
+    await turnOn('ebay')
+    const l = await look('ebay', 'off')
+    expect(l.movers.map((m) => [m.id, m.mode, m.lifts ?? false])).toEqual([['down', 'auto', false], ['part', 'auto', true], ['up', 'ask', true]])
+    expect(l.counts).toMatchObject({ down: 0, up: 3, ratesOverNow: 2, ratesOverThen: 1 })
+    expect(l.says[1]).toBe('1 rule on Auto sets rates by the limit: it can raise a rate again, up to the limit, in one step.')
+    expect(l.says.join(' ')).not.toContain('by themselves')
   })
 })
 
 describe('the change log', () => {
   it('each press stands under the switches and limits, with the person', async () => {
-    await turnOn('ebay'); await press('ebay', { on: false }); await turnOn('amazon')
+    await turnOn('ebay'); await turnOff('ebay'); await turnOn('amazon')
     const { rows } = await listControlChanges()
     expect(rows.map((r) => [r.kind, r.what, r.from, r.to, r.by])).toEqual([
       ['tax-out', 'What a sale leaves for ads: Amazon', 'With the tax in it', 'Without the tax', 'Ann Test'],

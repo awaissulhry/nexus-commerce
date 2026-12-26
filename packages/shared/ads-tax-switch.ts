@@ -12,6 +12,8 @@
 import { adsMarketName, type AdsTaxPair } from './ads-places.js'
 import { channelLabel } from './channel-label.js'
 
+const and = (list: readonly string[]): string => (list.length < 2 ? list[0] ?? '' : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`)
+
 export const ADS_TAX_SHOPS = ['AMAZON', 'EBAY'] as const
 export type AdsTaxShop = (typeof ADS_TAX_SHOPS)[number]
 /** `works`: with the switch on, the number without tax holds there. */
@@ -30,44 +32,63 @@ export interface AdsTaxSwitch {
   says: string[]
 }
 
-/** Something that takes this number by itself. `ask`: it asks a person first. `stopped`: it stands still now. */
-export interface AdsTaxMover { kind: 'rule' | 'plan' | 'brain' | 'rate_search'; id: string | null; name: string; mode: 'auto' | 'ask' | 'stopped'; /** The Brain: the campaigns it bids for. */ campaigns?: number }
+/** Something that takes this number by itself. `ask`: it asks a person first. `stopped`: it stands still now. `lifts` (eBay, before "off"): it can raise a rate up to the limit in one look. */
+export interface AdsTaxMover { kind: 'rule' | 'plan' | 'brain' | 'rate_search'; id: string | null; name: string; mode: 'auto' | 'ask' | 'stopped'; /** The Brain: the campaigns it bids for. */ campaigns?: number; lifts?: boolean }
 export interface AdsTaxLine {
   id: string
   name: string
   /** The SKU, or eBay's item number. */
   code: string
   market: string
-  /** What a sale leaves for ads, percent points: with the tax in it and without. */
+  /** What a sale leaves for ads, percent points: with the tax in it and without. "On" goes from the first to the second, "off" back. */
   limitTax?: AdsTaxPair
   /** eBay: the highest rate it pays now, and the lowest one that the first look can set because of the tax. */
   ratePct?: number | null
   firstRatePct?: number | null
 }
+/** One market of the look: how many products (eBay: listings) with an ad get a lower number, a higher one, or keep theirs. */
+export interface AdsTaxMarketLook extends AdsTaxMarket { down: number; up: number; same: number }
 /** What changes at the first look, before a person presses. */
 export interface AdsTaxLook {
   shop: AdsTaxShop
   to: 'on' | 'off'
-  /** Goes back with the press: the switch turns on only for what the person saw. */
+  /** Goes back with the press: the switch moves only for what the person saw. */
   seen: string
-  markets: AdsTaxMarket[]
+  /** "Off" lets ads cost more: it needs a tick and the right to raise. */
+  raises: boolean
+  /** Only `to: 'off'`: what changes could not be read. The switch can still be turned off, for a person who ticks that. */
+  unread?: true
+  markets: AdsTaxMarketLook[]
   movers: AdsTaxMover[]
   counts: {
-    /** Products (eBay: listings) with an ad whose number becomes a lower one, and how many of them leave nothing for ads then. */
-    lower: number
+    /** Products (eBay: listings) with an ad whose number goes down, and up; and how many leave nothing for ads after it. */
+    down: number
+    up: number
     toZero: number
-    /** The same, in markets that keep the number of today. */
+    /** The number without tax is lower, but the market keeps the one of today. */
     waits: number
-    /** eBay: ads whose rate is over the limit of today, and over the one without tax. */
-    ratesOverToday?: number
+    /** eBay: ads whose rate is over the limit of today, and over the one after the press. */
+    ratesOverNow?: number
     ratesOverThen?: number
   }
   /** The ten that change most. */
   most: AdsTaxLine[]
-  /** eBay, `to: 'off'`: the rates that rules lowered since the switch is on. They stay down. */
+  /** eBay, `to: 'off'`: the rates that rules lowered since the switch is on. */
   lowered?: { count: number; lines: Array<{ id: string; item: string; name: string; fromPct?: number; toPct?: number; at: string }> }
   says: string[]
 }
+/** The look as a page gets it: with what this person may do. */
+export interface AdsTaxLookAnswer {
+  look: AdsTaxLook
+  /** The right that this person misses for the press; null: they may. `who`: the people who can do it, when this one cannot. */
+  needs: 'automation' | 'money' | 'raise' | null
+  who: string[]
+}
+const NEEDS: Readonly<Record<NonNullable<AdsTaxLookAnswer['needs']>, string>> = {
+  automation: 'You need the permission to change the automation', money: 'You need the permission to see margins: you must see what you switch', raise: 'To let ads cost more needs the right to raise limits',
+}
+/** Why the button is closed, and whom to ask; null when it is open. */
+export const taxNeedsSays = (a: Pick<AdsTaxLookAnswer, 'needs' | 'who'>): string | null => (a.needs ? `${NEEDS[a.needs]}. ${a.who.length ? `${a.who.length > 1 ? 'These people' : 'This person'} can do it: ${and(a.who)}` : 'Ask the owner of the business'}.` : null)
 export interface AdsTaxPressed {
   ok: true
   /** false: it stood like this already. */
@@ -76,7 +97,6 @@ export interface AdsTaxPressed {
   says: string[]
 }
 
-const and = (list: readonly string[]): string => (list.length < 2 ? list[0] ?? '' : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`)
 const WHY: Readonly<Record<Exclude<AdsTaxMarketState, 'works'>, string>> = {
   not_proven: 'not proven yet that Amazon counts ad sales there without the tax',
   no_rate: 'the tax rate is not known',
@@ -94,11 +114,27 @@ export function taxSwitchSays(s: Pick<AdsTaxSwitch, 'shop' | 'on' | 'markets'>):
   })
 }
 
-/** What "off again" does, in true words: the way down is not the way up. */
-export function taxOffSays(shop: AdsTaxShop, /** null: how many could not be read. */ lowered: number | null = 0): string[] {
+const things = (shop: AdsTaxShop, n: number) => (shop === 'EBAY' ? (n === 1 ? 'listing' : 'listings') : n === 1 ? 'product' : 'products')
+const whole = (n: number) => `${Math.round(n)}%`
+/** The first line of the window: how many numbers move, which way, and the one that moves most. Numbers only for a person who may see them. */
+export function taxLookHead(l: Pick<AdsTaxLook, 'shop' | 'to' | 'counts' | 'most' | 'unread'>): string {
+  if (l.unread) return 'Ads may cost more again. Nexus could not read how many numbers go up.'
+  const n = l.to === 'off' ? l.counts.up : l.counts.down, top = l.most[0], from = l.to === 'off' ? top?.limitTax?.withoutTax : top?.limitTax?.withTax, then = l.to === 'off' ? top?.limitTax?.withTax : top?.limitTax?.withoutTax
+  const most = top && from !== undefined && then !== undefined ? `, ${l.to === 'off' ? 'highest rise' : 'biggest fall'}: ${top.name}, ${whole(from)} → ${whole(then)}` : ''
+  if (l.to === 'off') return n ? `Ads may cost more again: ${n} ${n === 1 ? 'number goes' : 'numbers go'} up${most}.` : 'No number goes up now.'
+  return n ? `Ads may cost less: ${n} ${things(l.shop, n)} ${n === 1 ? 'gets' : 'get'} a lower number${most}.` : 'No number goes down now.'
+}
+
+/**
+ * What "off again" does, in true words: the way down is not the way up. `lifts`: the rules on Auto that set or raise a rate up to the
+ * limit; they can do it in one look. `lowered` null: how many could not be read.
+ */
+export function taxOffSays(shop: AdsTaxShop, lowered: number | null = 0, lifts = 0): string[] {
   if (shop === 'AMAZON') return ['Nexus counts with the tax in it again from its next look.', 'Bids do not jump back. They climb in steps, at most a quarter at a time, and only where the ads sell well enough.']
+  const one = lowered === 1, stay = lifts ? 'What no rule raises stays down until you take it back.' : `${one ? 'It stays' : 'They stay'} down until you take ${one ? 'it' : 'them'} back.`
   return [
     'The limits are the ones of today again at once.',
-    lowered ? `Rates do not climb back by themselves. ${lowered === 1 ? '1 rate' : `${lowered} rates`} went down since the switch is on, and ${lowered === 1 ? 'it stays' : 'they stay'} down until you take ${lowered === 1 ? 'it' : 'them'} back.` : lowered === null ? 'Rates do not climb back by themselves. What rules lowered stands in the change log.' : 'Rates do not climb back by themselves. No rule has lowered one since the switch is on.',
+    lifts ? `${lifts === 1 ? '1 rule on Auto sets' : `${lifts} rules on Auto set`} rates by the limit: ${lifts === 1 ? 'it' : 'they'} can raise a rate again, up to the limit, in one step.` : 'Rates do not climb back by themselves.',
+    lowered === null ? 'What rules lowered stands in the change log.' : lowered ? `${one ? '1 rate' : `${lowered} rates`} went down since the switch is on. ${stay}` : 'No rule has lowered a rate since the switch is on.',
   ]
 }

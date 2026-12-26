@@ -26,7 +26,7 @@ describe.skipIf(!concurrentDatabaseUrl())('the switches on real PostgreSQL', () 
     database = await concurrentDatabase({ maxConnections: 12 })
     await database.pool.query(`INSERT INTO "Workspace" (id, name, status, "isLegacy", "createdByUserId", "creationKey", "updatedAt") VALUES ($1, 'Second business', 'active', false, 'test', 'second', CURRENT_TIMESTAMP)`, [SECOND])
   }, 100_000)
-  afterAll(() => database?.close())
+  afterAll(async () => { await database?.close() }, 60_000)
 
   it.each(['AMAZON', 'EBAY'] as const)('%s: pressed by five at once, where nothing was saved before: one press, one line', async (shop) => {
     await inside(FIRST, async () => {
@@ -34,14 +34,14 @@ describe.skipIf(!concurrentDatabaseUrl())('the switches on real PostgreSQL', () 
       const on = await Promise.all([1, 2, 3, 4, 5].map((n) => pressTaxSwitch(shop, { on: true, seen }, `user:${n}`)))
       expect(on.filter((r) => r.ok && r.changed)).toHaveLength(1)
       expect(await lines(FIRST, shop)).toBe(1)
-      const off = await Promise.all([1, 2, 3].map((n) => pressTaxSwitch(shop, { on: false }, `user:${n}`)))
+      const back = await taxLook(shop, 'off'), off = await Promise.all([1, 2, 3].map((n) => pressTaxSwitch(shop, { on: false, seen: back.seen, understood: true }, `user:${n}`)))
       expect(off.filter((r) => r.ok && r.changed)).toHaveLength(1)
       expect(await lines(FIRST, shop)).toBe(2)
     })
   })
 
   it.each(['AMAZON', 'EBAY'] as const)('%s: a second business has a switch of its own', async (shop) => {
-    const press = (business: string, on: boolean) => inside(business, async () => pressTaxSwitch(shop, { on, seen: on ? (await taxLook(shop, 'on')).seen : null }, 'user:1'))
+    const press = (business: string, on: boolean) => inside(business, async () => pressTaxSwitch(shop, { on, seen: (await taxLook(shop, on ? 'on' : 'off')).seen, understood: true }, 'user:1'))
     const isOn = (business: string) => inside(business, async () => (await readTaxSwitch(shop)).on)
     const before = await lines(FIRST, shop)
     expect(await press(SECOND, true)).toMatchObject({ ok: true, changed: true, switch: { on: true } })

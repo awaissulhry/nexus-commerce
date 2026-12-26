@@ -3,16 +3,20 @@
  * reads them, ads-core/left-for-ads.ts counts).
  *
  *   state   on or off, since when and by whom, the last press, and which markets keep the number of today although it is on
- *   look    what changes at the first look: what takes the number by itself, how many products get a lower one, the ten that
- *           change most; for eBay the rates over the limit, and before "off" the rates that rules lowered meanwhile
- *   press   on only for the look the person saw (`seen`): something else stands there now, so nothing is switched and the new look
- *           comes back. Off always, at once. The switch and its line in the log are written together or not at all.
+ *   look    what changes at the first look, for each market how many numbers go down and up; what takes the number by itself; the ten
+ *           that change most; for eBay the rates over the limit, and before "off" the rates that rules lowered meanwhile
+ *   press   only for the look the person saw (`seen`): something else stands there now, so nothing is switched and the new look comes
+ *           back. "Off" lets ads cost more again: it also needs the tick (`understood`) and the right to raise. When its look cannot
+ *           be read, the person is told that, and the switch still turns off. The switch and its line in the log are written together
+ *           or not at all.
  *
  * eBay's limits are stored, so a press writes them again at once; Amazon's are worked out at each reading.
  */
 import { createHash } from 'node:crypto'
-import { taxOffSays, taxSwitchSays, type AdsTaxLine, type AdsTaxLook, type AdsTaxMarket, type AdsTaxMover, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
+import { expandPermissions, OWNER_ROLE_KEY } from '@nexus/shared/permissions'
+import { taxOffSays, taxSwitchSays, type AdsTaxLine, type AdsTaxLook, type AdsTaxMarket, type AdsTaxMarketLook, type AdsTaxMarketState, type AdsTaxMover, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
 import prisma from '../../db.js'
+import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { listingLimit, rebuildEbayListingEconomics } from '../ads-core/ebay-margin.js'
@@ -69,9 +73,26 @@ export async function readTaxSwitch(shop: AdsTaxShop): Promise<AdsTaxSwitch> {
 
 // ── what changes ──────────────────────────────────────────────────────────────────────────────────────
 
-type Found = Pick<AdsTaxLook, 'movers' | 'counts' | 'most' | 'lowered' | 'says'>
-const isLower = (l: LimitForAds) => l.withoutTax != null && l.withoutTax < l.today - 0.0005
+type To = 'on' | 'off'
+type Found = Pick<AdsTaxLook, 'movers' | 'counts' | 'most' | 'lowered' | 'says'> & { byMarket: Map<string, { down: number; up: number; same: number }> }
+const STEP = 0.0005
+/** The number before the press and after it, in a market of this state. Only where the number without tax holds do they differ. */
+function moveOf(l: LimitForAds, state: AdsTaxMarketState, to: To): { from: number; to: number; kind: 'down' | 'up' | 'same' } {
+  const on = state === 'works' && l.withoutTax != null ? l.withoutTax : l.today, [a, b] = to === 'on' ? [l.today, on] : [on, l.today]
+  return { from: a, to: b, kind: b < a - STEP ? 'down' : b > a + STEP ? 'up' : 'same' }
+}
+const isLower = (l: LimitForAds) => l.withoutTax != null && l.withoutTax < l.today - STEP
 const fall = (l: LimitForAds) => (l.withoutTax == null ? 0 : l.today - l.withoutTax)
+/** For each market and together: how many numbers go down, up, or stay. */
+function countMoves(lines: ReadonlyArray<{ market: string; state: AdsTaxMarketState; limit: LimitForAds }>, to: To) {
+  const byMarket: Found['byMarket'] = new Map(), all = { down: 0, up: 0, toZero: 0, waits: 0 }
+  for (const l of lines) {
+    const m = moveOf(l.limit, l.state, to), at = byMarket.get(l.market) ?? { down: 0, up: 0, same: 0 }
+    at[m.kind]++; byMarket.set(l.market, at)
+    if (m.kind !== 'same') { all[m.kind]++; if (m.to === 0) all.toZero++ } else if (isLower(l.limit)) all.waits++
+  }
+  return { byMarket, all }
+}
 const by = <T>(of: (x: T) => number, name: (x: T) => string) => (a: T, b: T) => of(b) - of(a) || name(a).localeCompare(name(b))
 
 /** Bid rules and plans that work their target out from the product, and the Brain. A target of the whole account comes before it. */
@@ -93,7 +114,7 @@ async function amazonMovers(): Promise<{ movers: AdsTaxMover[]; accountTarget: b
   return { movers, accountTarget }
 }
 
-async function amazonFound(markets: readonly AdsTaxMarket[]): Promise<Found> {
+async function amazonFound(markets: readonly AdsTaxMarket[], to: To): Promise<Found> {
   const [{ movers, accountTarget }, ads] = await Promise.all([
     amazonMovers(),
     prisma.adProductAd.findMany({ where: { productId: { not: null }, adGroup: { campaign: { status: { not: 'ARCHIVED' } } } }, select: { productId: true, adGroup: { select: { campaign: { select: { marketplace: true } } } } } }),
@@ -102,13 +123,15 @@ async function amazonFound(markets: readonly AdsTaxMarket[]): Promise<Found> {
   for (const a of ads) { const m = taxMarket('AMAZON', a.adGroup.campaign.marketplace); advertised.set(m, (advertised.get(m) ?? new Set()).add(a.productId!)) }
   const lines = (await Promise.all(markets.map(async ({ market, state }) => {
     const limits = await breakevenByProduct([...(advertised.get(taxMarket('AMAZON', market)) ?? [])], market === 'UK' ? ['UK', 'GB'] : [market])
-    return [...limits].filter(([, x]) => isLower(x.limit)).map(([id, x]) => ({ id, market, state, limit: x.limit }))
+    return [...limits].map(([id, x]) => ({ id, market, state, limit: x.limit }))
   }))).flat()
-  const now = lines.filter((l) => l.state === 'works'), most = [...(now.length ? now : lines)].sort(by((l) => fall(l.limit), (l) => l.id)).slice(0, MOST)
+  const { byMarket, all } = countMoves(lines, to), moves = lines.filter((l) => moveOf(l.limit, l.state, to).kind !== 'same')
+  // Nothing moves yet (no market is proven): the ten that would.
+  const most = [...(moves.length ? moves : to === 'on' ? lines.filter((l) => isLower(l.limit)) : [])].sort(by((l) => fall(l.limit), (l) => l.id)).slice(0, MOST)
   const names = new Map((await prisma.product.findMany({ where: { id: { in: most.map((l) => l.id) } }, select: { id: true, name: true, sku: true } })).map((p) => [p.id, p]))
   const auto = movers.filter((m) => m.mode === 'auto').length
   return {
-    movers, counts: { lower: now.length, toZero: now.filter((l) => l.limit.withoutTax === 0).length, waits: lines.length - now.length },
+    movers, byMarket, counts: all,
     most: most.map((l): AdsTaxLine => ({ id: l.id, name: names.get(l.id)?.name ?? l.id, code: names.get(l.id)?.sku ?? '', market: l.market, limitTax: taxPair(l.limit, pct) })),
     says: [
       'A target that you set for a product, a campaign or a word stays as it is.',
@@ -120,9 +143,11 @@ async function amazonFound(markets: readonly AdsTaxMarket[]): Promise<Found> {
 
 /** A rule that takes ads out judges by the number of today, so it is not one of these. */
 const EBAY_TAKES = new Set(['adjust_ad_rate', 'set_rate_to_breakeven_factor'])
+/** Sets a rate by the limit, or raises it up to the limit: with a higher limit it can go up, at once. */
+const canLift = (action: unknown) => { const a = action as { type?: unknown; deltaPct?: unknown } | null; return a?.type === 'set_rate_to_breakeven_factor' || (a?.type === 'adjust_ad_rate' && Number(a.deltaPct) > 0) }
 
 // The ads are the ones that the rules change (ebay-ads-automation.service.ts): also those of a paused campaign.
-async function ebayFound(tax: TaxView, since: Date | null): Promise<Found> {
+async function ebayFound(tax: TaxView, to: To, since: Date | null): Promise<Found> {
   const [state, rules, searches, rows, ads, lowered] = await Promise.all([
     prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { globalMode: true, halted: true } }),
     prisma.ebayAdsRule.findMany({ where: { enabled: true }, select: { id: true, name: true, mode: true, action: true }, orderBy: { name: 'asc' } }),
@@ -133,23 +158,23 @@ async function ebayFound(tax: TaxView, since: Date | null): Promise<Found> {
   ])
   const stopped = !state || state.halted || state.globalMode === 'OFF'
   const movers: AdsTaxMover[] = [
-    ...rules.filter((r) => EBAY_TAKES.has(String((r.action as { type?: unknown } | null)?.type))).map((r): AdsTaxMover => ({ kind: 'rule', id: r.id, name: r.name, mode: stopped ? 'stopped' : state.globalMode === 'AUTO' && r.mode === 'AUTOPILOT' ? 'auto' : 'ask' })),
+    ...rules.filter((r) => EBAY_TAKES.has(String((r.action as { type?: unknown } | null)?.type))).map((r): AdsTaxMover => ({ kind: 'rule', id: r.id, name: r.name, mode: stopped ? 'stopped' : state.globalMode === 'AUTO' && r.mode === 'AUTOPILOT' ? 'auto' : 'ask', ...(to === 'off' && canLift(r.action) ? { lifts: true } : {}) })),
     ...searches.map((s): AdsTaxMover => ({ kind: 'rate_search', id: s.id, name: s.campaign.name, mode: stopped ? 'stopped' : 'ask' })),
   ]
   const at = (market: string, item: string) => `${taxMarket('EBAY', market)}|${item}`, rate = new Map<string, number>()
   for (const a of ads) { const r = asText(a.bidPercentage ?? a.campaign.bidPercentage), key = at(a.campaign.marketplace, a.listingId!); if (r != null) rate.set(key, Math.max(rate.get(key) ?? 0, r)) }
   const lines = rows.flatMap((r) => {
     const key = at(r.marketplace, r.itemId), limit = listingLimit({ marketplace: r.marketplace, grossCents: r.priceCents!, costsCents: r.cogsCents! + (r.ebayFeesCents ?? 0) + (r.shippingCostCents ?? 0) }, tax)
-    return limit && rate.has(key) ? [{ item: r.itemId, market: taxMarket('EBAY', r.marketplace), limit, rate: rate.get(key)! }] : []
+    return limit && rate.has(key) ? [{ item: r.itemId, market: taxMarket('EBAY', r.marketplace), state: (limit.withoutTax == null ? 'no_rate' : 'works') as AdsTaxMarketState, limit, rate: rate.get(key)! }] : []
   })
-  const now = lines.filter((l) => isLower(l.limit)), over = (l: (typeof lines)[number], limit: number | null) => limit != null && l.rate > pct(limit)
-  // The rates that must come down first, the ones most over the new limit on top; then the limits that fall most.
-  const most = [...now].sort((a, b) => Number(over(b, b.limit.withoutTax)) - Number(over(a, a.limit.withoutTax)) || (over(a, a.limit.withoutTax) ? b.rate - pct(b.limit.withoutTax!) - (a.rate - pct(a.limit.withoutTax!)) : fall(b.limit) - fall(a.limit)) || a.item.localeCompare(b.item)).slice(0, MOST)
-  const titles = await titlesOf(most.map((l) => l.item))
+  const { byMarket, all } = countMoves(lines, to), over = (l: (typeof lines)[number], limit: number | null) => limit != null && l.rate > pct(limit)
+  // Before "on" the rates that must come down stand first, the ones most over the new limit on top; then the limits that move most.
+  const mustFall = (l: (typeof lines)[number]) => to === 'on' && over(l, l.limit.withoutTax)
+  const most = lines.filter((l) => moveOf(l.limit, l.state, to).kind !== 'same').sort((a, b) => Number(mustFall(b)) - Number(mustFall(a)) || (mustFall(a) ? b.rate - pct(b.limit.withoutTax!) - (a.rate - pct(a.limit.withoutTax!)) : fall(b.limit) - fall(a.limit)) || a.item.localeCompare(b.item)).slice(0, MOST)
+  const titles = await titlesOf(most.map((l) => l.item)), rated = (at: 'from' | 'to') => lines.filter((l) => over(l, moveOf(l.limit, l.state, to)[at])).length
   return {
-    movers, lowered: lowered ?? undefined,
-    counts: { lower: now.length, toZero: now.filter((l) => l.limit.withoutTax === 0).length, waits: lines.filter((l) => l.limit.withoutTax == null).length, ratesOverToday: lines.filter((l) => over(l, l.limit.today)).length, ratesOverThen: lines.filter((l) => over(l, l.limit.withoutTax ?? l.limit.today)).length },
-    most: most.map((l): AdsTaxLine => ({ id: `${l.market}:${l.item}`, name: titles.get(l.item) ?? l.item, code: l.item, market: l.market, limitTax: taxPair(l.limit, pct), ratePct: l.rate, firstRatePct: over(l, l.limit.withoutTax) ? stepDownForTax(l.rate, Math.max(2, Math.floor(l.limit.withoutTax! * 1000) / 10), l.rate) : null })),
+    movers, byMarket, lowered: lowered ?? undefined, counts: { ...all, ratesOverNow: rated('from'), ratesOverThen: rated('to') },
+    most: most.map((l): AdsTaxLine => ({ id: `${l.market}:${l.item}`, name: titles.get(l.item) ?? l.item, code: l.item, market: l.market, limitTax: taxPair(l.limit, pct), ratePct: l.rate, firstRatePct: mustFall(l) ? stepDownForTax(l.rate, Math.max(2, Math.floor(l.limit.withoutTax! * 1000) / 10), l.rate) : null })),
     says: movers.some((m) => m.mode === 'auto') ? ['A rate goes down by at most a quarter in one look because of this, then the rule rests.'] : ['No rule lowers a rate by itself because of this now. A new rate over the limit needs a reason.'],
   }
 }
@@ -187,31 +212,51 @@ async function loweredSince(since: Date): Promise<NonNullable<AdsTaxLook['lowere
   return { count: down.length, lines: lines.map((l) => ({ ...l, name: titles.get(l.item) ?? l.item })) }
 }
 
-export async function taxLook(shop: AdsTaxShop, to: 'on' | 'off'): Promise<AdsTaxLook> {
-  const [tax, row] = await Promise.all([openTax(shop), rowOf(shop)]), markets = await marketsOf(shop, tax)
-  const found = shop === 'AMAZON' ? await amazonFound(markets) : await ebayFound(tax, to === 'off' ? row?.taxOutAt ?? null : null)
-  const says = to === 'on' ? [...taxSwitchSays({ shop, on: false, markets }), ...found.says] : taxOffSays(shop, found.lowered?.count ?? 0)
-  // What a person decides on: the markets, who acts and how, how many. Not the ten lines: their numbers move with each sale.
-  const seen = createHash('sha256').update(JSON.stringify([shop, to, markets, found.movers, found.counts])).digest('hex').slice(0, 24)
-  return { shop, to, seen, markets, ...found, says }
+const fingerprint = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 24)
+
+export async function taxLook(shop: AdsTaxShop, to: To): Promise<AdsTaxLook> {
+  const [tax, row] = await Promise.all([openTax(shop), rowOf(shop)]), states = await marketsOf(shop, tax)
+  const { byMarket, ...found } = shop === 'AMAZON' ? await amazonFound(states, to) : await ebayFound(tax, to, to === 'off' ? row?.taxOutAt ?? null : null)
+  const markets: AdsTaxMarketLook[] = states.map((m) => ({ ...m, ...(byMarket.get(m.market) ?? { down: 0, up: 0, same: 0 }) }))
+  const says = to === 'on' ? [...taxSwitchSays({ shop, on: false, markets }), ...found.says] : taxOffSays(shop, found.lowered?.count ?? 0, found.movers.filter((m) => m.lifts && m.mode === 'auto').length)
+  // All that stands in the window: the markets with their counts, who acts and how, the ten lines (in whole percent, as they are read)
+  // and the rates that stay down. When one of them is another one now, the person has not seen it.
+  const shown = found.most.map((l) => [l.id, Math.round(l.limitTax?.withTax ?? -1), Math.round(l.limitTax?.withoutTax ?? -1), l.ratePct, l.firstRatePct])
+  return { shop, to, seen: fingerprint([shop, to, markets, found.movers, found.counts, shown, found.lowered?.lines.map((l) => [l.id, l.toPct])]), raises: to === 'off', markets, ...found, says }
+}
+
+/** The look before "off" when what changes cannot be read: that is said, and it is something a person can tick. The way back is never shut. */
+const unreadLook = (shop: AdsTaxShop): AdsTaxLook => ({ shop, to: 'off', seen: fingerprint([shop, 'off', 'unread']), raises: true, unread: true, markets: [], movers: [], counts: { down: 0, up: 0, toZero: 0, waits: 0 }, most: [], says: taxOffSays(shop, null) })
+
+export async function lookBefore(shop: AdsTaxShop, to: To): Promise<AdsTaxLook> {
+  if (to === 'on') return taxLook(shop, 'on')
+  return taxLook(shop, 'off').catch((e: unknown) => {
+    logger.warn('[ads-tax] what "off" changes could not be read', { error: e instanceof Error ? e.message : String(e) })
+    return unreadLook(shop)
+  })
+}
+
+/** The people of this business who hold all of these rights, by name. For a person who does not: whom to ask. */
+export async function whoHolds(rights: readonly string[]): Promise<string[]> {
+  const rows = await prisma.workspaceMembership.findMany({
+    where: { workspaceId: workspaceIdForQuery(), status: 'active', user: { status: 'active' } },
+    select: { user: { select: { displayName: true, email: true } }, roles: { select: { role: { select: { key: true, permissions: true } } } } },
+  })
+  return rows.filter((m) => { const all = expandPermissions(m.roles.flatMap((r) => r.role.permissions)); return m.roles.some((r) => r.role.key === OWNER_ROLE_KEY) || rights.every((r) => all.has(r)) })
+    .map((m) => m.user.displayName?.trim() || m.user.email.split('@')[0] || 'A person').sort((a, b) => a.localeCompare(b)).slice(0, 5)
 }
 
 // ── the press ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** Not switched: what the person saw is not what stands there now. */
+/** Not switched: not ticked, or what the person saw is not what stands there now. */
 export interface TaxRefused { ok: false; error: string; look: AdsTaxLook }
 
-export async function pressTaxSwitch(shop: AdsTaxShop, want: { on: boolean; seen?: string | null }, by: string): Promise<AdsTaxPressed | TaxRefused> {
+export async function pressTaxSwitch(shop: AdsTaxShop, want: { on: boolean; seen?: string | null; understood?: boolean }, by: string): Promise<AdsTaxPressed | TaxRefused> {
   const stands = (await rowOf(shop))?.taxOutAt != null
   if (stands === want.on) return { ok: true, changed: false, switch: await readTaxSwitch(shop), says: [] }
-  // "Off" does not wait for its look: when that cannot be read, the switch still turns off.
-  const look = await (want.on ? taxLook(shop, 'on') : taxLook(shop, 'off').catch((e: unknown) => {
-    logger.warn('[ads-tax] what "off" leaves could not be read', { error: e instanceof Error ? e.message : String(e) })
-    return null
-  }))
-  if (want.on && look && want.seen !== look.seen) {
-    return { ok: false, look, error: want.seen ? 'Something changed since you read what this does. Look at it again, then switch it on.' : 'Look first at what this changes, then switch it on.' }
-  }
+  const look = await lookBefore(shop, want.on ? 'on' : 'off'), word = want.on ? 'on' : 'off'
+  if (want.seen !== look.seen) return { ok: false, look, error: want.seen ? `Something changed since you read what this does. Look at it again, then switch it ${word}.` : `Look first at what this changes, then switch it ${word}.` }
+  if (look.raises && !want.understood) return { ok: false, look, error: 'Ads may cost more after this. Tick that you know it, then switch it off.' }
   const data = want.on ? { taxOutAt: new Date(), taxOutBy: by } : { taxOutAt: null, taxOutBy: null }
   const changed = await prisma.$transaction(async (tx) => {
     // The row may not be there yet, and two people may press at once: the second insert is then none, not an error.
@@ -228,12 +273,12 @@ export async function pressTaxSwitch(shop: AdsTaxShop, want: { on: boolean; seen
     await tx.advertisingActionLog.create({
       data: {
         userId: by, actionType: 'set_tax_out', entityType: 'TAX_SWITCH', entityId: shop, payloadBefore: { on: !want.on }, payloadAfter: { on: want.on },
-        amazonResponseStatus: 'SUCCESS', evidence: { metric: 'operator_autonomy', note: `${shop}: ${want.on ? 'without the tax' : 'with the tax in it'}`, ...(look ? { counts: look.counts, markets: look.markets.map((m) => `${m.market} ${m.state}`) } : {}) },
+        amazonResponseStatus: 'SUCCESS', evidence: { metric: 'operator_autonomy', note: `${shop}: ${want.on ? 'without the tax' : 'with the tax in it'}`, counts: { ...look.counts }, markets: look.markets.map((m) => `${m.market} ${m.state}, ${m.down} down, ${m.up} up`), ...(look.unread ? { unread: true } : {}) },
       },
     })
     return true
   })
-  const words = want.on ? null : look?.says ?? taxOffSays(shop, null), failed: string[] = []
+  const words = want.on ? null : look.says, failed: string[] = []
   if (changed && shop === 'EBAY') {
     await rebuildEbayListingEconomics().catch((e: unknown) => {
       logger.error('[ads-tax] the limits of the eBay listings could not be written after the switch', { error: e instanceof Error ? e.message : String(e) })
