@@ -57,7 +57,7 @@ export function SendAnywayHost() {
       </>}
     >
       {ask && (
-        <>
+        <div className="ads-col ads-gap">
           {/* First: its seconds run while the person reads the lines under it. */}
           {ask.gone && <Underway n={ask.gone.reduce((n, g) => n + g.n, 0)} queued={ask.gone.flatMap((g) => g.queued)} onStop={() => stopGone(ask.gone!)} />}
           <p>
@@ -65,7 +65,7 @@ export function SendAnywayHost() {
             your limits, so you can send {ask.changes === 1 ? 'it' : 'them'} anyway; Amazon&apos;s own limits still apply.
           </p>
           <ul>{ask.limits.map((l) => <li key={l.reason}>{inWords(l.reason)}</li>)}</ul>
-        </>
+        </div>
       )}
     </Modal>
   )

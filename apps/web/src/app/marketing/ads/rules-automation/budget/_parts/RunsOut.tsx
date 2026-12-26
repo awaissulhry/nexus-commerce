@@ -1,6 +1,7 @@
 'use client'
 
 /** Campaigns that run out of money: when, how often, does the campaign earn, and a budget that would last the day. The ones that earn are picked. */
+import { limitsWords } from '../../../_shared/serverWords'
 import { useMemo, useState } from 'react'
 import { ArrowRight, RotateCcw } from 'lucide-react'
 import { Banner } from '@/design-system/components'
@@ -89,7 +90,7 @@ export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { 
   return (
     <Review key={over ? 'over' : 'first'} title={over ? `${many(now.length, 'budget')} over your own limits` : title(now.length)} saveLabel={over ? `Send ${now.length === 1 ? 'it' : 'them'} all the same` : save(now.length)}
       summary={`${WAITS_SHORT}, so you can stop it. Then you can take it back for 7 days, in the change log.`} queued={queued(ways)} metrics={currency ? [{ label: 'Together a day, now', value: euro(sum((r) => r.c.budgetCents ?? 0), currency) }, { label: 'After', value: euro(sum((r) => r.next), currency) }] : undefined}
-      changes={now.map((r) => ({ id: r.c.id, where: r.c.name, what: 'Budget a day', now: euro(r.c.budgetCents, r.c.currency), next: euro(r.next, r.c.currency), note: over ? over.find((l) => l.id === r.c.id)?.asks?.join('; ') : r.note, raise: !!over }))} ackLabel={over ? 'I understand: these go over the limits I set.' : undefined}
+      changes={now.map((r) => ({ id: r.c.id, where: r.c.name, what: 'Budget a day', now: euro(r.c.budgetCents, r.c.currency), next: euro(r.next, r.c.currency), note: over ? limitsWords(over.find((l) => l.id === r.c.id)?.asks ?? [], { currency: r.c.currency }) : r.note, raise: !!over }))} ackLabel={over ? 'I understand: these go over the limits I set.' : undefined}
       doneActions={asking.length ? <Button onClick={() => { setOver(asking); setLast([]) }}>Look at {many(asking.length, 'budget')} over your limits…</Button> : undefined}
       lead={over && gone.length ? <Underway n={gone.length} queued={gone} onStop={async () => { const no = [...(await stopAll(gone)).values()].find((x) => !x.ok); emitAdsChange('ads.schedule.changed'); return no?.words ?? null }} /> : undefined}
       send={send} back={Object.keys(ways).length ? (_went, stop) => wayBack(ways, 'ads.schedule.changed', stop) : null} onSent={onChanged} onClose={onClose} />
