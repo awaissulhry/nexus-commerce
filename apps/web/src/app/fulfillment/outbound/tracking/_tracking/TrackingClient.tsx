@@ -187,8 +187,8 @@ function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<T
     { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 256, flex: 1.2, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
     { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 204, flex: 1.5, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 196, flex: 1.2, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 145, width: tab === 'missing' ? 145 : 186, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 140, flex: 0.9, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: tab === 'missing' ? 134 : 145, width: tab === 'missing' ? 134 : 186, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: tab === 'missing' ? 151 : 140, flex: 0.9, sortable: false, suppressHeaderMenuButton: true },
     {
       colId: 'action', headerName: 'Action', cellRenderer: ActionCell, cellRendererParams: params, minWidth: 180, width: tab === 'missing' ? 228 : 180,
       // Always in sight, as in Shipments.

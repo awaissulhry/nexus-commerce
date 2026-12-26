@@ -91,7 +91,8 @@
 .phoneTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .phoneCards { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 .phoneCard { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
-.phoneTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+/* The strip lays its own tiles: two beside each other. (As a grid of two round it, the strip got half of the width and the numbers stood outside.) */
+.phoneTiles > * { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 @media (max-width: 1100px) {
   .rulesGrid { grid-template-columns: minmax(0, 1fr); }

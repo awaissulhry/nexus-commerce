@@ -143,7 +143,7 @@ export function NumbersFold({ tiles, routesHref }: { tiles: readonly NumberTile[
         {!open && (
           <span className={s.numbersLine}>
             {tiles.map((t, i) => (
-              <span key={t.key}>{i > 0 ? ' · ' : ''}<TipText help={t.help}><span>{t.label} <b>{t.value ?? '…'}</b></span></TipText></span>
+              <span key={t.key}>{i > 0 ? ' · ' : ''}<TipText help={t.help}><span>{t.label} <b>{t.value?.toLocaleString('en-GB') ?? '…'}</b></span></TipText></span>
             ))}
           </span>
         )}

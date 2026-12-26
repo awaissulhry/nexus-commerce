@@ -642,7 +642,7 @@ export function SyncScreen() {
                     </div>
                   ))}
                   <div className={s.phoneTiles}>
-                    <MetricStrip metrics={tiles.map<Metric>((t) => ({ label: t.label, value: t.value ?? '…', title: t.help }))} />
+                    <MetricStrip metrics={tiles.map<Metric>((t) => ({ label: t.label, value: t.value?.toLocaleString('en-GB') ?? '…', title: t.help }))} />
                   </div>
                 </div>
               </Disclosure>
