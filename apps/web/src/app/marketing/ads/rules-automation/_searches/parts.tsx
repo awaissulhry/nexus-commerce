@@ -9,6 +9,7 @@ import { Button, Skeleton } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../_frame'
 import { Swap } from '../../_parts/Swap'
 import { Wraps } from '../../_parts/Wraps'
+import { nothingTitle } from '../../_shared/lostWords'
 import type { ActOf, Acts } from './useActs'
 import { howWord } from './words'
 import './searches.css'
@@ -27,7 +28,7 @@ export function NewsLine<R extends { id: string }, K extends string>({ t }: { t:
   useEffect(() => { if (!at) return; const w = window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) box.current?.querySelector('button')?.focus() }, 150); return () => window.clearTimeout(w) }, [at])
   if (!n) return null
   return (
-    <div ref={box} className="ads-h-news"><Banner tone={n.tone} title={<Wraps>{n.words || 'Nothing was changed'}</Wraps>} onDismiss={t.dropNews} action={(t.can.length > 0 || n.back) && <span className="ads-row">
+    <div ref={box} className="ads-h-news"><Banner tone={n.tone} title={<Wraps>{n.words || nothingTitle(n.no)}</Wraps>} onDismiss={t.dropNews} action={(t.can.length > 0 || n.back) && <span className="ads-row">
       {t.can.length > 0 && <Button size="sm" heldReason={t.stopping ? 'One moment…' : null} onClick={() => void t.stop(t.can)}><Swap icon={<Undo2 size={13} aria-hidden />} now={t.stopping ? 'Stopping…' : 'Stop'} all={['Stopping…']} /></Button>}
       {n.back && <Button size="sm" heldReason={t.busy ? 'One moment…' : null} onClick={() => void t.undoSaid(Object.values<ActOf<R, K>>(t.acts).filter((a) => a.back).map((a) => a.row), n.back!)}><Swap icon={<Undo2 size={13} aria-hidden />} now={t.busy ? 'Taking back…' : n.back.label} all={['Taking back…']} /></Button>}
     </span>}>{t.time}{n.no.map((x) => <span key={x} className="no">{x}</span>)}</Banner></div>

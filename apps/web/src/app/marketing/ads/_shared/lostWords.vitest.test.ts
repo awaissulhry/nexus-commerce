@@ -3,7 +3,7 @@ import { call } from '../rules-automation/dayparting/_data/api'
 import { saveMode } from '../rules-automation/_rules/ruleApi'
 import { saveSchedule } from '../rules-automation/budget/_model/save'
 import { saveRule } from '../rules-automation/_maker/save'
-import { isLost, lostSaid, lostWords, notDone, refusedLine, saysLost } from './lostWords'
+import { isLost, lostSaid, lostWords, notDone, nothingTitle, refusedLine, saysLost } from './lostWords'
 import { serverWords } from './serverWords'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -41,5 +41,8 @@ describe('one form of words for a lost answer', () => {
   it('campaigns that left their old schedule already are named', async () => {
     const s = await saveSchedule(async (_m, path) => (path === 'budget-schedules' ? { ok: false, status: 0, body: null, error: 'x' } : { ok: true, status: 200, body: {}, error: '' }) as never, { id: null, body: {} as never, moves: [{ id: 'o', name: 'Old', n: 1, keep: [], all: [] }] as never })
     expect(notDone('Not created', s.words!)).toEqual({ ...SAID, text: `${SAID.text} The campaigns left “Old” already.` })
+  })
+  it('🔴 a lost answer never stands under "Nothing was changed"', () => {
+    expect([nothingTitle(['“Night”: It changed since']), nothingTitle([`“Night”: ${lostWords()}`]), nothingTitle([])]).toEqual(['Nothing was changed', 'Nobody knows yet if it is done', 'Nothing was changed'])
   })
 })

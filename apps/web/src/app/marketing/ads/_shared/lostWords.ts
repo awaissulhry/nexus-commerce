@@ -14,6 +14,8 @@ const LOST = /No answer: it may be [a-z]+\. (?=Look in the list first)/
 const OURS = /^(?:No answer from (?:Nexus|the server)|Nexus did not answer)(?:\. *|$)/
 /** Does this answer of one line say that no clear answer came? Then nobody knows if it went: it does not count as refused. */
 export const saysLost = (words: string) => LOST.test(words) || /^No answer/.test(words)
+/** Over the reasons, when nothing of a press went as far as Nexus knows: a lost answer is no "nothing". */
+export const nothingTitle = (reasons: readonly string[]) => (reasons.some(saysLost) ? 'Nobody knows yet if it is done' : 'Nothing was changed')
 /** A yes or a no to `all` questions, of which `lost` have no clear answer. */
 export const lostSaid = (lost: number, all: number, yes: boolean) => {
   const may = `${lost === 1 ? 'it' : 'they'} may be ${yes ? `on ${lost === 1 ? 'its' : 'their'} way` : 'saved'}`
