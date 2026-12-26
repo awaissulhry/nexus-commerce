@@ -134,6 +134,9 @@ export interface AdsRoomProof { days: number; daysNeeded: number; checks: number
 /** GET /advertising/room/helper?id= — what the window of one helper shows beside its line. */
 export interface AdsRoomOne {
   id: string
+  /** A rule: what it does, in one sentence; null: nothing is known, or this person may not see its amounts. */
+  says: string | null
+  nextAt: string | null
   proof: AdsRoomProof | null
   runs: { list: AdsRoomRun[]; days: number; count: number; failed: number; byHand: number } | null
   /** Its own limits: `key` is what the page has words for. `edit`: a person may change it here. */
@@ -146,4 +149,45 @@ export interface AdsRoomOne {
   server: string | null
   /** It can be started by hand; `held`: why not now. */
   run: { job: string; held: string | null } | null
+}
+
+/** GET /advertising/room/campaigns — by campaign: the limit for a person's own bids (times the usual price of a click), and who locked a part. */
+export interface AdsRoomCampaigns {
+  own: Record<string, number>
+  locks: Record<string, { by: string | null; at: string | null; note: string | null }>
+}
+
+/** GET /advertising/room/next — the next 24 hours. Plans know their hour; rules only know when they look. */
+export interface AdsRoomNextLine {
+  id: string
+  at: string
+  /** `special`: a plan for one date stands over the week. `rules`: they look, nobody knows what they will find. */
+  kind: 'plan' | 'special' | 'budget' | 'rules'
+  job: AdsRoomJob
+  name: string
+  /** The level that begins; null: nothing holds the hour. */
+  to: string | null
+  /** Budget schedules: "incPct 50", "decPct 20", "set 30", "times 1.5"; null: the old budget comes back. */
+  change: { how: 'incPct' | 'decPct' | 'set' | 'times'; value: number } | null
+  /** Campaigns; for rules: how many of them look. */
+  n: number
+  /** Bids go very low, and until when. */
+  low: boolean
+  until: string | null
+  /** The old bids or the old budgets come back. */
+  back: boolean
+  /** The level has no highest click price. */
+  noCap: boolean
+  href: string
+}
+/** When a helper looks: `id` is the one of AdsRoomHelper. */
+export interface AdsRoomLooks { id: string; every: string | null; fires: number | null; next: string | null }
+export interface AdsRoomNext {
+  at: string
+  timezone: string
+  /** 24 of them, from the hour of now. */
+  hours: Array<{ at: string; n: number }>
+  lines: AdsRoomNextLine[]
+  looks: AdsRoomLooks[]
+  unread: string[]
 }

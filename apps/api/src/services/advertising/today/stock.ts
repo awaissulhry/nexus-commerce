@@ -67,13 +67,13 @@ export async function families(oldDays = 180, now = new Date()): Promise<{ list:
   return { list: [...by.values()], products: ids.length, stoppedBy }
 }
 const lowOfGroup = (g: StockAdGroup) => g.campaign.floor ?? (g.ownFloor ? { at: g.ownFloor.at, by: g.ownFloor.by } : null)
-async function arrivals(ids: string[], now: Date): Promise<Map<string, { day: string; units: number }>> {
+export async function arrivals(ids: string[], now: Date): Promise<Map<string, { day: string; units: number }>> {
   const rows = await read<{ id: string; day: Date; units: number }>(`SELECT DISTINCT ON (i."productId") i."productId" AS id, s."expectedAt" AS day, (i."quantityExpected" - i."quantityReceived")::int AS units FROM "InboundShipmentItem" i JOIN "InboundShipment" s ON s.id = i."inboundShipmentId"
     WHERE i."productId" = ANY($1::text[]) AND s."expectedAt" >= $2 AND s.status::text IN ('SUBMITTED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'PARTIALLY_RECEIVED') AND i."quantityExpected" > i."quantityReceived" ORDER BY i."productId", s."expectedAt"`, [ids, now])
   return new Map(rows.map((r) => [r.id, { day: r.day.toISOString().slice(0, 10), units: r.units }]))
 }
 /** Pieces that lie at Amazon longer than the limit: its own groups of age, the newest report of each product and market. */
-async function agedUnits(ids: string[], days: number): Promise<Map<string, number>> {
+export async function agedUnits(ids: string[], days: number): Promise<Map<string, number>> {
   const rows = await read<{ id: string; a: number; b: number; c: number }>(`SELECT id, SUM(a)::int AS a, SUM(b)::int AS b, SUM(c)::int AS c FROM (SELECT DISTINCT ON (sku, marketplace) "productId" AS id, "quantityInAge181_270" AS a, "quantityInAge271_365" AS b, "quantityInAge365Plus" AS c FROM "FbaStorageAge"
     WHERE "productId" = ANY($1::text[]) ORDER BY sku, marketplace, "polledAt" DESC) x GROUP BY 1`, [ids])
   return new Map(rows.map((r) => [r.id, (days <= 180 ? r.a : 0) + (days <= 270 ? r.b : 0) + r.c]))

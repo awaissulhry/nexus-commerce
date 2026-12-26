@@ -516,6 +516,10 @@ export const ENTRIES: Entry[] = [
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
   // The page of one campaign, ad group or portfolio (routes/advertising-one.routes.ts): reads, ads.view; its money keys the same way.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/one\//.test(p)),
+  // Products (routes/advertising-products.routes.ts): a read, ads.view; what a piece costs is taken out for who may not see margins.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/products\/(board|costs|plan|money|stock|sizes|words|history)$/.test(p)),
+  // The Control room (routes/advertising-room.routes.ts): reads, ads.view; a rule comes without its amounts for who may not see them.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/room\/(helpers|helper|campaigns|next)$/.test(p)),
   // Suggestions, Alerts & health and Change log (routes/advertising-today.routes.ts). Reads: ads.view, money taken out for who may not
   // see it. A no, "quiet" and "ask me again", a yes to an idea of Nexus, what a person says about an alert and a note:
   // ads.campaigns.manage, as the questions of the rules. "When to warn me": ads.automation.manage. Named on their own.
