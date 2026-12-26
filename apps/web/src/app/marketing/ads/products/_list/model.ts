@@ -12,15 +12,16 @@ export const STAGE: Readonly<Record<AdsStage, { name: string; says: string; long
 }
 /**
  * What a sale leaves for ads, always as two numbers with their names: the one that the engines of Nexus use stands first, the other one
- * beside it. `safe`: the lower one, a goal is counted from it. Which one is in force the server says.
+ * beside it. `safe`: the lower one, a goal is counted from it; null while the tax is not known: then only the higher one is there, and
+ * no goal is counted from that. Which one is in force the server says.
  */
-export interface Limits { first: number; second: number | null; firstIs: 'with_tax' | 'without_tax'; safe: number }
+export interface Limits { first: number; second: number | null; firstIs: 'with_tax' | 'without_tax'; safe: number | null }
 type Piece = Pick<AdsProductFacts['piece'], 'ofNetPct' | 'ofPricePct' | 'todayPct'>
 export function limitsOf(p: Piece | null | undefined, channel: 'AMAZON' | 'EBAY' = 'AMAZON', inForce: 'today' | 'without_tax' = 'today'): Limits | null {
   const net = (channel === 'EBAY' ? p?.ofPricePct : p?.ofNetPct) ?? null, today = p?.todayPct ?? null
   if (today === null && net === null) return null
   // One of them is not known, or the prices carry no tax and both are the same: then there is one number.
-  if (today === null || net === null || today === net) return { first: (today ?? net)!, second: null, firstIs: net === null ? 'with_tax' : 'without_tax', safe: (today ?? net)! }
+  if (today === null || net === null || today === net) return { first: (today ?? net)!, second: null, firstIs: net === null ? 'with_tax' : 'without_tax', safe: net }
   return inForce === 'today' ? { first: today, second: net, firstIs: 'with_tax', safe: Math.min(net, today) } : { first: net, second: today, firstIs: 'without_tax', safe: Math.min(net, today) }
 }
 /** "A sale leaves 52% for ads. Without the tax: 42%." */

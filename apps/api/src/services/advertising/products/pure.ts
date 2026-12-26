@@ -68,8 +68,8 @@ export const oneStage = (stages: readonly AdsProductStageAt[]): AdsProductStageA
 
 // ── the tax of a market ──
 export interface Taxed { vatRate: unknown; taxInclusive: boolean; region: string | null }
-/** The tax of a market in percent; null: nobody filled it in. */
-export const taxPctOf = (v: unknown): number | null => { const x = v === null || v === undefined ? NaN : Number(v); return Number.isFinite(x) ? x : null }
+/** The tax of a market in percent; null: nobody filled it in, or it is no rate. */
+export const taxPctOf = (v: unknown): number | null => { const x = v === null || v === undefined ? NaN : Number(v); return x > 0 && x < 100 ? x : null }
 /**
  * What `adsPiece` needs to know of the tax. A market row that nobody filled in says "no tax inside" too. That is believed only in North
  * America, where the shop adds the tax at the till; anywhere else it is not known, or the higher number would stand as the one without tax.

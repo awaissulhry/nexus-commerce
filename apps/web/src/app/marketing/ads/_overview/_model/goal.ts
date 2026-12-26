@@ -1,4 +1,5 @@
 /** One goal for all ads: how much of a sale they may cost, as a part of what the products earn; and the ideas of Nexus for it. Pure (`goal.vitest.test.ts`). */
+import { ADS_GOAL_PART } from '@nexus/shared/ads-goal-part'
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { ADS_PROFIT_MIN_KNOWN_PCT } from '@nexus/shared/ads-places'
 import { serverWords } from '../../_shared/serverWords'
@@ -6,7 +7,7 @@ import { serverWords } from '../../_shared/serverWords'
 export type GoalId = 'earn' | 'balance' | 'grow'
 /** `part`: of what a sale leaves before ads. */
 export const GOALS: ReadonlyArray<{ id: GoalId; title: string; text: string; part: number }> = [
-  { id: 'earn', title: 'Earn', text: 'Spend less, keep more of each sale.', part: 0.7 }, { id: 'balance', title: 'Balance', text: 'Grow a little, but earn on every order.', part: 0.85 }, { id: 'grow', title: 'Grow', text: 'Sell more. Ads may cost all that an order earns.', part: 1 },
+  { id: 'earn', title: 'Earn', text: 'Spend less, keep more of each sale.', part: ADS_GOAL_PART.overview.earn }, { id: 'balance', title: 'Balance', text: 'Grow a little, but earn on every order.', part: ADS_GOAL_PART.overview.balance }, { id: 'grow', title: 'Grow', text: 'Sell more. Ads may cost all that an order earns.', part: ADS_GOAL_PART.overview.grow },
 ]
 /** What a sale leaves before ads, in percent; null: too few product costs are known. */
 export function earnsOf(s: AdsPlacesSummary): number | null {

@@ -26,7 +26,7 @@ describe('the tax in the price of a market', () => {
   const at = (o?: Parameters<typeof taxOf>[0]) => { const one = { priceCents: 12200, ...taxOf(o), costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null }, p = adsPiece(one); return [adsPieceToday(one), p.ofNetPct, p.missing.includes('tax')] }
   it('is taken out when it is known', () => expect(at({ vatRate: '22.00', taxInclusive: true, region: 'EU' })).toEqual([52.3, 41.8, false]))
   it('is not known when nobody filled in the market: "no tax inside" is not believed there, or the higher number would stand as the one without tax', () => {
-    expect(at({ vatRate: null, taxInclusive: false, region: 'EU' })).toEqual([52.3, null, true]); expect(at({ vatRate: '22.00', taxInclusive: false, region: 'EU' })).toEqual([52.3, null, true]); expect(at({ vatRate: '0', taxInclusive: true, region: 'EU' })).toEqual([52.3, null, true])
+    expect(at({ vatRate: null, taxInclusive: false, region: 'EU' })).toEqual([52.3, null, true]); expect(at({ vatRate: '22.00', taxInclusive: false, region: 'EU' })).toEqual([52.3, null, true]); expect(at({ vatRate: '0', taxInclusive: true, region: 'EU' })).toEqual([52.3, null, true]); expect(at({ vatRate: '100', taxInclusive: true, region: 'EU' })).toEqual([52.3, null, true]); expect(taxOf({ vatRate: null, taxInclusive: false, region: 'EU' })).toEqual({ taxPct: null, taxInside: true })
   })
   it('is not known for a market that Nexus does not have', () => expect(at()).toEqual([52.3, null, true]))
   it('is not in the prices of North America: both numbers are one', () => expect(at({ vatRate: null, taxInclusive: false, region: 'NA' })).toEqual([52.3, 52.3, false]))
