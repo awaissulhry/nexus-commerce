@@ -41,7 +41,9 @@ it('the limit of the market in the Ads settings counts, and first it is only cou
 })
 it('a product with its own limit is cut to that one, up or down from the market', async () => {
   await limits(8_123, 2_000); await cut(); expect(await asks()).toEqual({ 'q-a': 20, 'q-b': 'decPct' })
-  await limits(1_000, 9_000); await cut(); expect(await asks()).toEqual({ 'q-a': 20, 'q-b': 10 })
+  await limits(1_000, 9_000); expect(await cut()).toMatchObject({ clamped: 1, higher: 1 }); expect(await asks()).toEqual({ 'q-a': 20, 'q-b': 10 })
+  // Pressed again there is nothing to cut, and the one that may go higher is still named.
+  expect(await cut(true)).toMatchObject({ clamped: 0, higher: 1 })
 })
 it('an older limit of the market holds beside it: the lower one of the two', async () => {
   await inside(() => db().adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 2_500, enabled: true } }))

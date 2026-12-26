@@ -4,6 +4,7 @@ import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { switchedOn } from './columnsBefore'
 import { afterAnswer, linesNow } from '../_shared/waitingList'
+import { stayWords } from './LimitsWindow'
 import { worth } from './YesBar'
 import { ebayWith, freshAsk, HOW, readPress, requestsOf, shownWith, stillFresh, type AskLine } from './send'
 
@@ -122,6 +123,9 @@ describe('one yes', () => {
   it('🔴 what many are worth: a sum that nobody counted, or that was taken out, is left away and never "€0"', () => {
     const less = ask({ money: { way: 'less', cents: 4200 } as never }), none = ask({ money: null })
     expect([worth([none, none]), worth([none], ), worth([less, none]), worth([{ ...less, noYes: 'no_money' } as never])]).toEqual([[], [], ['about €42 a month less waste'], []])
+  })
+  it('🔴 a question over the highest bid that the button cannot cut says why', () => {
+    expect([stayWords(0, 0), stayWords(1, 0), stayWords(0, 7), stayWords(2, 5)]).toEqual(['', '1 stays over it: a limit of the product allows more.', '7 stay over it: a goal or an idea counts its bid anew, and the limit holds when it is sent.', '7 stay over it: 2: a limit of the product allows more; 5: a goal or an idea counts its bid anew, and the limit holds when it is sent.'])
   })
   it('🔴 it moved: nothing went, and the question stands there with its new numbers; another card is read again', () => {
     const changed = { unit: 'bid' as const, now: 150, next: 180, stamp: 'm.b' }, one = readPress([rule], { answers: [{ status: 200, body: { results: [{ id: 'r1', ok: false, refused: true, error: 'The bid is €1.50 now', changed }] } }] }, at).said.get('rule:r1')!
