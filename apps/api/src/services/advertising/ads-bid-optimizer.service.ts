@@ -41,6 +41,7 @@ import { bulkUpdateAdTargetBids, type AdsActor } from './ads-mutation.service.js
 import { adsActorOf } from './ads-actor.js'
 import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { ACTION_HANDLERS, type ActionResult } from '../automation-rule.service.js'
+import { openTax } from '../ads-core/market-tax.js'
 import { computeAdGroupTargetAcos, type AcosMode } from './ads-target-acos.service.js'
 import { MAX_TARGET_ACOS_FRACTION, readOwnerTargets, reachesSource, resolveTargetAcos, targetFraction, targetSourceNote, type ResolvedTargetAcos, type TargetAcosInputs, type TargetAcosSource, type TargetAcosSubject } from './ads-target-acos-resolver.js'
 import { NO_LIMITS, clampToStrategy, limitSources, limitWords, strategyBidReader, strategySource, type StrategyBidLimits, type WriteSource, type WriteSources } from './ads-strategy/bids.js'
@@ -467,9 +468,10 @@ export async function previewBidOptimization(
   if (profitMode) {
     const acosByAdGroup = new Map<string, number>()
     const adGroupIds = [...new Set(targets.filter((t) => reachesSource('profit', subjectOf(t), inputs)).map((t) => t.adGroupId))]
+    const tax = adGroupIds.length ? await openTax('AMAZON') : undefined
     for (const agId of adGroupIds) {
       const mkt = targets.find((t) => t.adGroupId === agId)?.adGroup?.campaign?.marketplace ?? null
-      const r = await computeAdGroupTargetAcos(agId, { marketplace: mkt, mode: opts.mode })
+      const r = await computeAdGroupTargetAcos(agId, { marketplace: mkt, mode: opts.mode, tax })
       if (r.targetAcos != null) acosByAdGroup.set(agId, r.targetAcos)
     }
     inputs.profitByAdGroup = acosByAdGroup

@@ -313,6 +313,7 @@ export async function loadStrategy(market: string, adGroupIds: readonly string[]
       // BB-8 — the stop bid (a stock or playbook floor lands there); a LAUNCH row's day is set below.
       stopBidCents: e.values.stop?.bidCents ?? null,
       ...(goal === 'LAUNCH' ? { launchDay: null } : {}),
+      ...(target && e.resolved.fields.get('target')?.source?.level === 'product' ? { ownTarget: true as const } : {}),
     })
     const row = goal === 'LAUNCH' ? e.resolved.fields.get('goal')?.source?.strategyId : null
     if (row) launchRows.set(id, row)
@@ -350,7 +351,7 @@ export async function launchSince(strategyIds: readonly string[]): Promise<Map<s
 export async function loadOverrideSources(
   m: MarketRows,
   q: { campaignIds: readonly string[]; groupIds: readonly string[]; strategy: ReadonlyMap<string, StrategyRead>; previous: ReadonlyMap<string, PreviousDecision>; marketplaces: readonly string[] },
-): Promise<Pick<RunRows, 'stock' | 'playbook' | 'lowered' | 'breakEven'>> {
+): Promise<Pick<RunRows, 'stock' | 'playbook' | 'lowered' | 'breakEven' | 'breakEvenToday'>> {
   const stopOf = (adGroupId: string) => q.strategy.get(adGroupId)?.stopBidCents ?? DEFAULT_STOP_BID_CENTS
   const [stock, playbook, lowered, breakEven] = await Promise.all([
     loadStockFacts(q.campaignIds, stopOf),
@@ -358,7 +359,7 @@ export async function loadOverrideSources(
     loadLowered(q.previous),
     loadBreakEven(m, q.groupIds, q.marketplaces),
   ])
-  return { stock, playbook, lowered, breakEven }
+  return { stock, playbook, lowered, ...breakEven }
 }
 
 async function loadStockFacts(campaignIds: readonly string[], stopOf: (adGroupId: string) => number): Promise<Map<string, StockFact>> {
@@ -523,26 +524,34 @@ export function readGiveBack(v: unknown): GiveBack | null {
   return { dataDay: g.dataDay, fromCents: g.fromCents as number, cents: g.cents as number, goalBidCents: num(g.goalBidCents) ? (g.goalBidCents as number) : null, step, why: g.why }
 }
 
-/** Each ad group's break-even ACoS: its products' (with usable profit data), weighted by their revenue. */
-async function loadBreakEven(m: MarketRows, groupIds: readonly string[], marketplaces: readonly string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
+/**
+ * Each ad group's break-even ACoS: its products' (with usable profit data), weighted by their revenue. `breakEvenToday`: the
+ * same with the tax counted in, only for the ad groups where the one in force is another number.
+ */
+async function loadBreakEven(m: MarketRows, groupIds: readonly string[], marketplaces: readonly string[]): Promise<{ breakEven: Map<string, number>; breakEvenToday?: Map<string, number> }> {
+  const breakEven = new Map<string, number>(), breakEvenToday = new Map<string, number>()
   const products = [...new Set(groupIds.flatMap((id) => m.adGroups.get(id)?.productIds ?? []))]
-  if (!products.length) return out
+  if (!products.length) return { breakEven }
   const be = await breakevenByProduct(products, marketplaces)
-  if (!be.size) return out
+  if (!be.size) return { breakEven }
+  const round = (x: number) => Math.round(x * 10_000) / 10_000
   for (const id of groupIds) {
     let w = 0
     let sum = 0
+    let today = 0
     for (const p of m.adGroups.get(id)?.productIds ?? []) {
       const r = be.get(p)
       if (!r) continue
       const weight = Math.max(1, r.grossRevenueCents)
       sum += r.breakevenAcos * weight
+      today += r.limit.today * weight
       w += weight
     }
-    if (w > 0) out.set(id, Math.round((sum / w) * 10_000) / 10_000)
+    if (!(w > 0)) continue
+    breakEven.set(id, round(sum / w))
+    if (round(today / w) !== round(sum / w)) breakEvenToday.set(id, round(today / w))
   }
-  return out
+  return { breakEven, ...(breakEvenToday.size ? { breakEvenToday } : {}) }
 }
 
 export interface LastWrite { actor: string | null; at: Date }

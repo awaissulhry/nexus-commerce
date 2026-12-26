@@ -265,7 +265,8 @@ export function profitBestBid(a: {
   if (!(v > 0) || !(a.ratio > 0)) return { cents: null, rawCents: null, held: null, none: 'no value per click known' }
   const phase = a.goal.phase ?? 'PROFIT'
   if (phase !== 'PROFIT' && phase !== 'GROW') return { cents: null, rawCents: null, held: null, none: `${phase}: the goal's own aim decides` }
-  const be = a.breakEven != null && a.breakEven > 0 ? a.breakEven : null
+  // 0 is a ceiling (nothing is left for ads), not a break-even that nobody knows.
+  const be = a.breakEven
   if (phase === 'PROFIT' && be == null) return { cents: null, rawCents: null, held: null, none: 'no break-even known (no profit data)' }
   const share = a.eps / (1 + a.eps)
   const raw = phase === 'GROW' ? (share * v * a.goal.hi) / a.ratio : (share * v * be!) / a.ratio
@@ -364,7 +365,7 @@ export function responseFor(f: TargetFacts, d: Pick<Decision, 'layer' | 'goalBid
   const eps = keywordEps(product, signal, ctx.ratio)
   const capped = isCapped(signal)
   const node = ctx.est.node
-  const be = f.goal.breakEvenAcos != null && f.goal.breakEvenAcos > 0 ? f.goal.breakEvenAcos : null
+  const be = f.goal.breakEvenAcos ?? null
   const point = profitBestBid({ cr: node.cr, aovCents: ctx.aov, ratio: ctx.ratio, breakEven: be, goal: ctx.goal, eps: eps.mean, currentCents: f.currentCents, capped })
   let bidCents: number | null = null
   if (point.cents != null) {

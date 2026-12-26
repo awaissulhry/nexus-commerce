@@ -19,6 +19,8 @@
  */
 
 import prisma from '../../db.js'
+import { limitForAds, taxInside, type LimitForAds } from '../ads-core/left-for-ads.js'
+import { openTax, taxMarket, type TaxView } from '../ads-core/market-tax.js'
 import { costIsKnown } from './profit-coverage.js'
 
 export interface ProfitComponents {
@@ -54,6 +56,17 @@ export function breakevenAcos(c: ProfitComponents): number | null {
 }
 
 /**
+ * The same break-even with the tax taken out beside it, and which of the two is in force (ads-core/left-for-ads.ts): its
+ * `today` is `breakevenAcos`. `market`: the one market the rows are of; null (several, or not named) keeps the number of today.
+ */
+export function limitOfProfit(c: ProfitComponents, tax: TaxView, market: string | null): LimitForAds | null {
+  return limitForAds({
+    shop: 'AMAZON', grossCents: c.grossRevenueCents, taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), counts: tax.counts(market), on: tax.on,
+    costsCents: c.cogsCents + c.referralFeesCents + c.fbaFulfillmentFeesCents + c.fbaStorageFeesCents + c.returnsRefundsCents + c.otherFeesCents,
+  })
+}
+
+/**
  * Whether a product's profit rows over a window may set a bid target (computeProductTargetAcos): rows exist, it sold
  * something, its cost price is loaded (ACR.0.5) and not only estimated (ACR.4). Pure — one rule, every reader.
  */
@@ -67,10 +80,12 @@ export function profitDataUsable(w: { dataPoints: number; grossRevenueCents: num
  * BID BRAIN BB-8 — break-even ACoS of many products at once (two grouped reads instead of two per product), by the same
  * rule as computeProductTargetAcos: null for a product whose profit rows may not set a target (profitDataUsable).
  * `marketplaces`: the values the market's rows may carry (its code and its campaigns' own spelling).
+ * `breakevenAcos` is the number in force; `limit` holds it beside the other one, with and without the tax.
  */
-export async function breakevenByProduct(productIds: readonly string[], marketplaces: readonly string[], windowDays = 30): Promise<Map<string, { breakevenAcos: number; grossRevenueCents: number }>> {
+export interface ProductBreakeven { breakevenAcos: number; grossRevenueCents: number; limit: LimitForAds }
+export async function breakevenByProduct(productIds: readonly string[], marketplaces: readonly string[], windowDays = 30): Promise<Map<string, ProductBreakeven>> {
   const ids = [...new Set(productIds)]
-  const out = new Map<string, { breakevenAcos: number; grossRevenueCents: number }>()
+  const out = new Map<string, ProductBreakeven>()
   if (!ids.length || !marketplaces.length) return out
   const since = new Date()
   since.setUTCDate(since.getUTCDate() - Math.max(1, Math.min(180, windowDays)))
@@ -86,6 +101,10 @@ export async function breakevenByProduct(productIds: readonly string[], marketpl
     prisma.productProfitDaily.groupBy({ by: ['productId'], where: { ...where, coverage: { path: ['costEstimated'], equals: true } }, _count: { _all: true } })
       .catch((): Array<{ productId: string; _count: { _all: number } }> => []),
   ])
+  if (!sums.length) return out
+  const tax = await openTax('AMAZON')
+  const codes = new Set(marketplaces.map((m) => taxMarket('AMAZON', m)))
+  const market = codes.size === 1 ? [...codes][0]! : null
   const estimatedOf = new Map<string, number>(estimated.map((e): [string, number] => [e.productId, e._count._all]))
   for (const r of sums) {
     const c: ProfitComponents = {
@@ -94,8 +113,8 @@ export async function breakevenByProduct(productIds: readonly string[], marketpl
       returnsRefundsCents: r._sum.returnsRefundsCents ?? 0, otherFeesCents: r._sum.otherFeesCents ?? 0,
     }
     if (!profitDataUsable({ dataPoints: r._count._all, grossRevenueCents: c.grossRevenueCents, cogsCents: c.cogsCents, rowsWithEstimate: estimatedOf.get(r.productId) ?? 0 })) continue
-    const be = breakevenAcos(c)
-    if (be != null) out.set(r.productId, { breakevenAcos: be, grossRevenueCents: c.grossRevenueCents })
+    const limit = limitOfProfit(c, tax, market)
+    if (limit) out.set(r.productId, { breakevenAcos: limit.inForce, grossRevenueCents: c.grossRevenueCents, limit })
   }
   return out
 }
@@ -123,6 +142,8 @@ export interface TargetAcosResult {
   basis: 'profit-data' | 'estimated-cost' | 'fallback'
   // Fractions (0..1+). targetAcos is always set (fallback when no data).
   breakevenAcos: number | null
+  /** The break-even in force (`breakevenAcos`) beside the other one, with and without the tax; null as it is. */
+  limit: LimitForAds | null
   targetAcos: number
   marginPct: number | null
   tacos: number | null // ad spend / gross revenue
@@ -144,6 +165,8 @@ export async function computeProductTargetAcos(opts: {
   windowDays?: number
   mode?: AcosMode
   profitShare?: number
+  /** The tax rates and the switch, when the caller works through many products (`openTax`). */
+  tax?: TaxView
 }): Promise<TargetAcosResult> {
   const windowDays = Math.max(1, Math.min(180, opts.windowDays ?? 30))
   const since = new Date()
@@ -212,7 +235,7 @@ export async function computeProductTargetAcos(opts: {
     return {
       productId: opts.productId, marketplace: opts.marketplace ?? null, windowDays, dataPoints,
       basis: costIsEstimate && !costMissing ? 'estimated-cost' : 'fallback',
-      breakevenAcos: null, targetAcos: FALLBACK_TARGET_ACOS,
+      breakevenAcos: null, limit: null, targetAcos: FALLBACK_TARGET_ACOS,
       marginPct: null, tacos: null, tacop: null,
       grossRevenueCents: gross, adSpendCents: adSpend, trueProfitCents: trueProfit,
     }
@@ -226,11 +249,12 @@ export async function computeProductTargetAcos(opts: {
     returnsRefundsCents: s.returnsRefundsCents ?? 0,
     otherFeesCents: s.otherFeesCents ?? 0,
   }
-  const be = breakevenAcos(components)
+  const limit = limitOfProfit(components, opts.tax ?? await openTax('AMAZON'), opts.marketplace ?? null)
+  const be = limit?.inForce ?? null
   return {
     productId: opts.productId, marketplace: opts.marketplace ?? null, windowDays, dataPoints,
     basis: 'profit-data',
-    breakevenAcos: be,
+    breakevenAcos: be, limit,
     targetAcos: be == null ? FALLBACK_TARGET_ACOS : targetFromBreakeven(be, { mode: opts.mode, profitShare: opts.profitShare }),
     marginPct: trueProfit != null && gross > 0 ? trueProfit / gross : null,
     tacos: gross > 0 ? adSpend / gross : null,
@@ -246,7 +270,7 @@ export async function computeProductTargetAcos(opts: {
  */
 export async function computeAdGroupTargetAcos(
   adGroupId: string,
-  opts: { marketplace?: string | null; windowDays?: number; mode?: AcosMode } = {},
+  opts: { marketplace?: string | null; windowDays?: number; mode?: AcosMode; tax?: TaxView } = {},
 ): Promise<{ targetAcos: number | null; products: number }> {
   const ads = await prisma.adProductAd.findMany({
     where: { adGroupId, productId: { not: null } },
@@ -257,10 +281,13 @@ export async function computeAdGroupTargetAcos(
   let wSum = 0
   let weightedAcos = 0
   let withData = 0
+  const tax = opts.tax ?? await openTax('AMAZON')
   for (const pid of productIds) {
-    const r = await computeProductTargetAcos({ productId: pid, marketplace: opts.marketplace, windowDays: opts.windowDays, mode: opts.mode })
+    const r = await computeProductTargetAcos({ productId: pid, marketplace: opts.marketplace, windowDays: opts.windowDays, mode: opts.mode, tax })
     if (r.basis !== 'profit-data') continue
-    const w = Math.max(1, r.grossRevenueCents) // revenue weight (floor 1 so zero-rev profit rows still count a little)
+    // Revenue weight, the tax inside (floor 1 so zero-rev profit rows still count a little). Weighing by revenue without tax
+    // moves the blend toward products with a lower tax, and it can then go up (ads-core/left-for-ads.ts blendLimits).
+    const w = Math.max(1, r.grossRevenueCents)
     weightedAcos += r.targetAcos * w
     wSum += w
     withData += 1
@@ -283,8 +310,9 @@ export async function computeFleetTargetAcos(opts: { marketplace?: string | null
     take: 1000,
   })
   const out: TargetAcosResult[] = []
+  const tax = groups.length ? await openTax('AMAZON') : undefined
   for (const g of groups) {
-    out.push(await computeProductTargetAcos({ productId: g.productId, marketplace: opts.marketplace, windowDays, mode: opts.mode }))
+    out.push(await computeProductTargetAcos({ productId: g.productId, marketplace: opts.marketplace, windowDays, mode: opts.mode, tax }))
   }
   return out
 }

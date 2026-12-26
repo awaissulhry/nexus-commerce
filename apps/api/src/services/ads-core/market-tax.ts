@@ -50,6 +50,12 @@ export interface TaxView {
   counts: (market: string | null | undefined) => AdSalesCount
 }
 
+/** The rates and the switch of the business. Not caught: a run that cannot read them stops, rather than taking the higher number. */
+export async function openTax(shop: TaxedShop): Promise<TaxView> {
+  // Nothing turns it on yet: every reader takes the number of today and says the new one beside it.
+  return taxView(shop, false, await marketTaxRows(shop))
+}
+
 export function taxView(shop: TaxedShop, on: boolean, rows: readonly MarketTaxRow[], proven: Readonly<Record<string, AdSalesCount>> = PROVEN_AD_SALES): TaxView {
   return { shop, on, rate: (market) => taxRateOf(rows, shop, market), counts: (market) => (shop === 'AMAZON' ? proven[taxMarket(shop, market)] ?? null : null) }
 }
