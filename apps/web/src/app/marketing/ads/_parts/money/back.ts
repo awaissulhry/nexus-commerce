@@ -5,6 +5,7 @@
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call } from '../../rules-automation/dayparting/_data/api'
 import { askedBacks, type BackYes } from '../../_shared/askedBack'
+import { plainWords } from '../../_shared/serverWords'
 import { newPress, pressIn, queuedIn, sendPress, stopAll } from '../press'
 import { secondsLeft, waitWords, type Queued } from '../stopTime'
 import type { Line } from './parts'
@@ -52,7 +53,7 @@ export async function wayBack(ways: Ways, event: Parameters<typeof emitAdsChange
   const out: Results = {}, stops = await stopAll(queued(ways)), goes = new Map<string, string | null>()
   const said = (r: Awaited<ReturnType<typeof undo>> | undefined): Results[string] => {
     if (!r) return { ok: false, words: 'It has gone already. Take it back in the change log' }
-    return r.ok && r.body?.reversed && !r.body.skipped ? { ok: true, words: 'Taken back, on its way', verb: 'taken back' } : { ok: false, words: r.body?.reversed ? `Only a part went back${r.body.reason ? `: ${r.body.reason}` : ''}` : r.body?.reason || r.error || 'It was not taken back' }
+    return r.ok && r.body?.reversed && !r.body.skipped ? { ok: true, words: 'Taken back, on its way', verb: 'taken back' } : { ok: false, words: r.body?.reversed ? `Only a part went back${r.body.reason ? `: ${plainWords(r.body.reason)}` : ''}` : plainWords(r.body?.reason || r.error) || 'It was not taken back' }
   }
   for (const [key, w] of Object.entries(ways)) {
     if (!w) continue
