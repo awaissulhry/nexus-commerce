@@ -1620,7 +1620,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/reporting/custom-metrics', async (request, reply) => {
     const svc = await import('../services/advertising/ads-custom-metrics.service.js')
-    try { reply.code(201); return await svc.createCustomMetric(request.body as never) }
+    try { reply.code(201); return await svc.createCustomMetric(request.body as never, seesRight(request)) }
     catch (err) {
       if (err instanceof svc.CustomMetricError) { reply.code(err.status); return { error: err.message } }
       throw err
@@ -1630,7 +1630,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/reporting/custom-metrics/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const svc = await import('../services/advertising/ads-custom-metrics.service.js')
-    try { return await svc.updateCustomMetric(id, request.body as never) }
+    try { return await svc.updateCustomMetric(id, request.body as never, seesRight(request)) }
     catch (err) {
       if (err instanceof svc.CustomMetricError) { reply.code(err.status); return { error: err.message } }
       throw err

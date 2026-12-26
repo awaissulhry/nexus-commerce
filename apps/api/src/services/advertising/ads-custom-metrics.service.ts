@@ -12,6 +12,7 @@
  * broken rather than silently dropped, so a column that vanishes always has a
  * stated reason.
  */
+import { maySee, type Sees } from './ads-report-rights.js'
 import prisma from '../../db.js'
 import { compileFormula } from './ads-metric-formula.js'
 import { REPORT_SPECS, type ColumnFormat, type ReportSpec } from './ads-report-specs.js'
@@ -116,6 +117,14 @@ export async function listCustomMetrics(reportId?: string): Promise<CustomMetric
   return rows.map(toDto)
 }
 
+/**
+ * A number that somebody wrote stands under its name in reports that are mailed and shared for others. So nobody writes one from numbers
+ * they may not see: under the name of a harmless one it would go out with them.
+ */
+function onlyOfSeen(formula: string, spec: ReportSpec, sees: Sees): void {
+  if (!maySee({ id: 'own', uses: compileFormula(formula, builtinSqlMap(spec)).usedMetrics }, sees)) throw new CustomMetricError('You need the permission to see money for a number that is made of it', 403)
+}
+
 export async function createCustomMetric(input: {
   reportId: string
   name: string
@@ -123,9 +132,10 @@ export async function createCustomMetric(input: {
   format?: string
   betterWhen?: string | null
   description?: string | null
-}): Promise<CustomMetricDto> {
+}, sees: Sees): Promise<CustomMetricDto> {
   const spec = getSpec(input.reportId)
   const { name, format, betterWhen } = validate(input, spec)
+  onlyOfSeen(input.formula, spec, sees)
   // A custom metric must not shadow a built-in: same name, different meaning.
   if (spec.metrics.some((m) => m.label.toLowerCase() === name.toLowerCase())) {
     throw new CustomMetricError(`"${name}" is already a built-in metric on this report`)
@@ -148,7 +158,7 @@ export async function createCustomMetric(input: {
 
 export async function updateCustomMetric(id: string, input: {
   name?: string; formula?: string; format?: string; betterWhen?: string | null; description?: string | null
-}): Promise<CustomMetricDto> {
+}, sees: Sees): Promise<CustomMetricDto> {
   const existing = await prisma.customMetric.findUnique({ where: { id } })
   if (!existing) throw new CustomMetricError('Custom metric not found', 404)
   const spec = getSpec(existing.reportId)
@@ -159,6 +169,7 @@ export async function updateCustomMetric(id: string, input: {
     betterWhen: input.betterWhen === undefined ? existing.betterWhen : input.betterWhen,
   }
   const { name, format, betterWhen } = validate(merged, spec)
+  onlyOfSeen(merged.formula, spec, sees)
   const updated = await prisma.customMetric.update({
     where: { id },
     data: {
