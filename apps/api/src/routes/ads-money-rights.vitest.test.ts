@@ -180,6 +180,8 @@ const found: string[] = [], ask = asker(() => app, (p) => { who = p }), inside =
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   database = await formulaDatabase()
+  // The database of a test has the time zone of the machine that made its copy; the real one has UTC. The answers below hold the hour of the database.
+  await database.db.query(`SET TIME ZONE 'UTC'`)
   vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); vi.stubEnv('NEXUS_WASTE_FACTS_TTL_MS', '0'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1')
   await database.db.query(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP)`, [A])
   await inside(async () => {
