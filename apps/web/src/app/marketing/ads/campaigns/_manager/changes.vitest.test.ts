@@ -242,6 +242,14 @@ describe('sending', () => {
     expect(out.map((o) => o.state)).toEqual(['back', 'back'])
     expect(seen.map((r) => [r.path, r.body?.targetAcos]).sort()).toEqual([['/api/advertising/campaigns/c1/automation', 0.25], ['/api/advertising/changes/l1/undo', undefined]])
   })
+  it('🔴 a way back that did not work is never "taken back": the line says why, and can be pressed again', async () => {
+    const went: Outcome[] = [{ step: step(line(), 'budget', { budget: { mode: 'set', value: 12 } }), state: 'on_its_way', logId: 'l1' }], back = async (status: number, body: Record<string, unknown>) => (await takeBack(went, answers(() => ({ status, body })).send))[0]!
+    const no = [await back(500, { error: 'Internal server error' }), await back(409, { ok: false, reversed: 0, reason: 'That change no longer exists.' }), await back(200, { ok: true, reversed: 0, expired: true, reason: 'This change set is older than the 24-hour undo window. More words.' }), await back(200, { ok: true, reversed: 0, skipped: 1, details: [{ outcome: 'SKIPPED', reason: 'Changed since: now 45¢ (the screen showed 40¢)' }] })]
+    expect(no.map((o) => [o.state, !!o.why, canTakeBack(o)])).toEqual(no.map(() => ['on_its_way', true, true])); expect(no[2]!.why).toBe('Not taken back: It is too late: this can go back for 24 hours')
+    const lost: Post = async () => { throw new TypeError('Failed to fetch') }
+    expect((await takeBack(went, lost))[0]).toMatchObject({ state: 'on_its_way', why: 'Not taken back: no answer from Nexus. Look at it again' })
+    expect(await back(200, { ok: true, reversed: 1 })).toMatchObject({ state: 'back', why: undefined })
+  })
 })
 
 describe('what lies under a campaign', () => {
