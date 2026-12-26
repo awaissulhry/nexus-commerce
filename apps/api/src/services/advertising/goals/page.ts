@@ -13,7 +13,7 @@ import { GATE_NUMBERS } from '../../automation/automation-levels.js'
 import { resolveAutonomy } from '../ads-autonomy.js'
 import { AI_TARGET_GOAL } from '../ai-goal-materialize.service.js'
 import type { GoalProduct } from '../ai-product-goal.service.js'
-import { GOAL_PRESETS } from '../autopilot/presets.js'
+import { GOAL_PRESETS, limitsInForce } from '../autopilot/presets.js'
 import { readEnginePosture } from '../ads-engine-guard.js'
 import { adsMarketLists } from '../ads-markets.service.js'
 import { breakevenByProduct } from '../ads-target-acos.service.js'
@@ -74,6 +74,7 @@ export function goalLine(g: GoalRow, f: GoalFacts, at: Date): { line: AdsGoalLin
   const lastDay = days.reduce((m, d) => (d.day > m ? d.day : m), ''), running = there.filter((x) => x.c.status === 'ENABLED').reduce((n, x) => n + x.c.budgetCents, 0), written = writtenBudget(g), spentLast = days.filter((d) => d.day === lastDay).reduce((n, d) => n + d.spend, 0)
   const rules = plan ? linksOf(plan).flatMap((l): AdsGoalRule[] => { const r = f.rules.get(l.ruleId); return r ? [{ id: r.id, does: l.module === 'negate' ? 'negate' : 'harvest', name: r.name, on: r.enabled, alone: resolveAutonomy(r) === 'AUTO' }] : [] }) : []
   const said = plan ? f.answers.get(plan.id) ?? { looks: 0, done: 0, week: 0 } : null, earns = earnsOf(products.flatMap((p) => p.productId ?? []), f.earns), preset = GOAL_PRESETS[AI_TARGET_GOAL[g.aiTarget] ?? 'BALANCED'], started = g.materializedAt ?? null, first = products[0]
+  const limits = limitsInForce(g, plan?.guardrails)
   const state: AdsGoalLine['state'] = g.status === 'ARCHIVED' ? 'archived' : plan ? (there.some((x) => !x.c.there) ? 'part' : 'runs') : refs.length ? 'part' : 'draft'
   return {
     days, before: sumOf(f.before.filter((d) => mine.has(d.id))),
@@ -82,7 +83,7 @@ export function goalLine(g: GoalRow, f: GoalFacts, at: Date): { line: AdsGoalLin
       product: { name: first?.name || first?.sku || first?.asin || 'A product', imageUrl: first?.imageUrl ?? null }, products: products.length, mode: modeOf(plan),
       campaigns: there.map(({ c, role }) => ({ id: c.id, role, name: c.name, state: STATE[c.status] ?? 'paused', budgetCents: c.budgetCents, there: c.there, numbers: numbersOf(sumOf(days.filter((d) => d.id === c.id))) })), planned: refs.length, rules,
       budget: { nowCents: running, goalCents: written, shared: g.budgetMode === 'SHARED', usedPct: lastDay && running > 0 ? Math.round((spentLast / running) * 100) : null },
-      targetPct: g.targetAcosPct, factor: preset.acosFactor, minBidCents: g.bidMinCents, maxBidCents: g.bidMaxCents, stepPct: Number((plan?.guardrails as { rampPct?: unknown } | null | undefined)?.rampPct) || preset.rampPct, numbers, earns, earnedCents: earnedOf(numbers, earns),
+      targetPct: limits.targetAcosPct, factor: preset.acosFactor, minBidCents: limits.bidMinCents, maxBidCents: limits.bidMaxCents, stepPct: Number((plan?.guardrails as { rampPct?: unknown } | null | undefined)?.rampPct) || preset.rampPct, numbers, earns, earnedCents: earnedOf(numbers, earns),
       startedAt: started?.toISOString() ?? null, createdAt: g.createdAt.toISOString(), lastLookAt: plan?.lastEvaluatedAt?.toISOString() ?? null, changes7d: (said?.week ?? 0) + rules.reduce((n, r) => n + (f.byRule.get(r.id) ?? 0), 0),
       test: plan && said ? { days: Math.max(0, Math.floor((at.getTime() - plan.createdAt.getTime()) / DAY)), ofDays: GATE_NUMBERS.days, looks: said.looks, ofLooks: GATE_NUMBERS.runs, done: said.done, ofDone: GATE_NUMBERS.matches } : null,
     },

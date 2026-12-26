@@ -27,6 +27,10 @@ describe('one goal', () => {
     expect(pageOf(facts({ campaigns: new Map([campaign('c1'), campaign('c2', { there: false })]) }), Q, AT).goals[0]!.state).toBe('part')
     expect(pageOf(facts({ goals: [goal({ planId: null, campaignIds: [], materializedAt: null })] }), Q, AT).goals[0]).toMatchObject({ state: 'draft', mode: 'OFF', test: null })
   })
+  it('🔴 the limits are the ones it works with: the plan can have others than the goal', () => {
+    const of = (guardrails: object, over: Partial<GoalRow> = {}) => { const l = pageOf(facts({ goals: [goal({ targetAcosPct: 30, bidMinCents: 10, bidMaxCents: 120, ...over })], plans: [plan({ guardrails })] }), Q, AT).goals[0]!; return [l.targetPct, l.minBidCents, l.maxBidCents] }
+    expect([of({ targetAcosPct: 18, bidMinCents: 5, bidMaxCents: 40 }), of({}), of({ targetAcosPct: 30, bidMinCents: 5, bidMaxCents: 300 }, { targetAcosPct: null, bidMinCents: null, bidMaxCents: null }), of({ bidMaxCents: 40 }, { bidMaxCents: null })]).toEqual([[18, 5, 40], [30, 10, 120], [null, null, null], [30, 10, 40]])
+  })
   it('off by the plan is off', () => expect(pageOf(facts({ plans: [plan({ enabled: false, autonomy: 'AUTO' })] }), Q, AT).goals[0]!.mode).toBe('OFF'))
 })
 describe('the plans without a goal', () => {
