@@ -84,6 +84,8 @@
   .h10-am-fpanel .ffield.wide { grid-column: span 1; }
 }
 @media (max-width: 760px) { .h10-am-fpanel .frow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A phone: one field in a line, or a list and the "Max" of a range do not fit in theirs. */
+@media (max-width: 480px) { .h10-am-fpanel .frow { grid-template-columns: minmax(0, 1fr); } }
 
 /* native selects with a custom chevron (matches the H10 control height) */
 .h10-fsel { position: relative; }
