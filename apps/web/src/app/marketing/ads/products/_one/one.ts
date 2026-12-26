@@ -94,6 +94,8 @@ export function happenedWords(h: AdsHappened): { what: string; change: string } 
   if (h.kind === 'photo') return { what: h.n > 1 ? `${h.n} changes of the photos` : 'Photos changed', change: '–' }
   return { what: `Stage${h.market ? ` in ${marketName(h.market)}` : ''}`, change: `${stageName(h.before)} → ${stageName(h.after)}` }
 }
+/** Without the tax only the number with the tax in it is there. No goal is offered from that one; a person may still type a number. */
+export const NO_TAX = 'The tax of this market is not known, so Nexus cannot say what an ad may cost'
 /** Each ad sale may cost more than it leaves, on the lower number; while the tax is not known, for sure over the higher one. */
 export const mayLose = (may: number, l: Limits | null): boolean => l !== null && may > (l.safe ?? l.first)
 /** What a goal means for one sale. It is measured against both numbers, and says on which one it stands. */
