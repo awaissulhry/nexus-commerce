@@ -6,14 +6,15 @@ import type { AdsProductMoney, AdsProductPieceAt } from '@nexus/shared/ads-produ
 import prisma from '../../../db.js'
 import { sellable } from '../manager/products.js'
 import { ebayMarket } from '../today/asks-pure.js'
-import { pieceOf, soldBy, taxPctOf, type Place } from './board.js'
+import { pieceOf, soldBy, type Place } from './board.js'
 import { ebayPiece } from './one-pure.js'
 import { familyOf } from './plan.js'
+import { taxPctOf } from './pure.js'
 
 export async function productMoney(id: string): Promise<AdsProductMoney | null> {
   const f = await familyOf(id); if (!f) return null
   const own = sellable(f), all = [...new Set([f.id, ...own])], [sold, children, markets, listings] = await Promise.all([
-    soldBy(own), prisma.product.findMany({ where: { id: { in: own } }, select: { id: true, basePrice: true, costPrice: true, weightedAvgCostCents: true } }), prisma.marketplace.findMany({ where: { channel: { in: ['AMAZON', 'EBAY'] } }, select: { channel: true, code: true, currency: true, vatRate: true, taxInclusive: true } }),
+    soldBy(own), prisma.product.findMany({ where: { id: { in: own } }, select: { id: true, basePrice: true, costPrice: true, weightedAvgCostCents: true } }), prisma.marketplace.findMany({ where: { channel: { in: ['AMAZON', 'EBAY'] } }, select: { channel: true, code: true, currency: true, vatRate: true, taxInclusive: true, region: true } }),
     prisma.ebayListingIndex.findMany({ where: { productIds: { hasSome: all }, endedAt: null }, select: { itemId: true, marketplace: true, quantitySold: true } }),
   ])
   const byId = new Map(children.map((c) => [c.id, c])), amazon = new Map<string, Place>(markets.filter((m) => m.channel === 'AMAZON').map((m) => [m.code, m])), places: AdsProductPieceAt[] = []

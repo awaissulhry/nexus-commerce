@@ -15,7 +15,7 @@ import { read } from '../manager/run.js'
 import { sizeOfVariant } from '../../reviews/review-fit.js'
 import { agedUnits, arrivals } from '../today/stock.js'
 import { sharedRead } from '../today/shared-read.js'
-import { coloursOf, daysOf, servedOf, stepsOf, type Child } from './pure.js'
+import { coloursOf, daysOf, servedOf, stepsOf, taxOf, type Child, type Taxed } from './pure.js'
 
 /** The engines still leave the tax in the price. The repair that takes it out says it for each shop and market, and is read here then. */
 export const IN_FORCE = 'today' as const
@@ -62,7 +62,7 @@ export async function productBoard(now = new Date()): Promise<AdsProductBoard> {
   const [children, stock, next, old, fba, sold, year, back, stars, campaigns, goals, ready, markets] = await Promise.all([
     prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, basePrice: true, costPrice: true, weightedAvgCostCents: true, variantAttributes: true, categoryAttributes: true } }),
     or('stock', readProductStock(ids), null), or('deliveries', arrivals(ids, now), null), or('old stock', agedUnits(ids, OLD_DAYS), null), or('stock at Amazon', atAmazon(ids), null), or('orders', soldBy(ids), null), or('orders', yearBy(ids), null), or('returns', backBy(ids), null),
-    or('stars', starsBy([...ids, ...roots]), null), or('campaigns', campaignsBy(), null), or('stages', goalsOf(roots), null), or('stages', readyStages().then((l) => new Map(l)), null), or('taxes', prisma.marketplace.findMany({ where: { channel: 'AMAZON' }, select: { code: true, currency: true, vatRate: true, taxInclusive: true } }), []),
+    or('stars', starsBy([...ids, ...roots]), null), or('campaigns', campaignsBy(), null), or('stages', goalsOf(roots), null), or('stages', readyStages().then((l) => new Map(l)), null), or('taxes', prisma.marketplace.findMany({ where: { channel: 'AMAZON' }, select: { code: true, currency: true, vatRate: true, taxInclusive: true, region: true } }), []),
   ])
   const byId = new Map(children.map((c) => [c.id, c])), yearOf = new Map((year ?? []).map((r) => [r.id, r.units])), today = now.toISOString().slice(0, 10), place = new Map(markets.map((m) => [m.code, m]))
   return {
@@ -82,9 +82,7 @@ export async function productBoard(now = new Date()): Promise<AdsProductBoard> {
   }
 }
 
-export interface Place { currency: string; vatRate: unknown; taxInclusive: boolean }
-/** The tax of a market in percent; null: nobody filled it in. */
-export const taxPctOf = (v: unknown): number | null => { const x = v === null || v === undefined ? NaN : Number(v); return Number.isFinite(x) ? x : null }
+export interface Place extends Taxed { currency: string }
 type Priced = { basePrice: unknown; costPrice: unknown; weightedAvgCostCents: number | null }
 /** One piece of the market it sells most in, as its orders say; without an order, from its price and its cost. */
 export function pieceOf(ids: readonly string[], sold: readonly Sold[] | null, byId: ReadonlyMap<string, Priced>, markets: ReadonlyMap<string, Place>): AdsProductFacts['piece'] {
@@ -92,7 +90,7 @@ export function pieceOf(ids: readonly string[], sold: readonly Sold[] | null, by
   for (const s of own) units.set(s.market, (units.get(s.market) ?? 0) + s.units)
   const market = [...units].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null, m = market ? markets.get(market) : undefined, here = own.filter((s) => s.market === market), n = here.reduce((x, s) => x + s.units, 0), sum = (k: 'gross' | 'cost' | 'costed' | 'fee' | 'ship' | 'back') => here.reduce((x, s) => x + s[k], 0), each = (v: number, of = n) => (v > 0 && of > 0 ? Math.round(v / of) : null)
   if (market && n > 0) {
-    const p = { priceCents: each(sum('gross')), taxPct: taxPctOf(m?.vatRate), taxInside: m?.taxInclusive ?? true, costCents: each(sum('cost'), sum('costed')), feeCents: each(sum('fee')), shippingCents: each(sum('ship')), returnsCents: each(sum('back')) }
+    const p = { priceCents: each(sum('gross')), ...taxOf(m), costCents: each(sum('cost'), sum('costed')), feeCents: each(sum('fee')), shippingCents: each(sum('ship')), returnsCents: each(sum('back')) }
     return { ...adsPiece(p), market, currency: m?.currency ?? 'EUR', todayPct: adsPieceToday(p), inForce: IN_FORCE, from: 'orders' }
   }
   const middle = (xs: number[]): number | null => (xs.length ? xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]! : null), kids = ids.flatMap((id) => byId.get(id) ?? [])
