@@ -1,5 +1,6 @@
+import { adsPiece, adsPieceToday } from '@nexus/shared/ads-left'
 import { describe, expect, it } from 'vitest'
-import { bySize, colourGone, coloursOf, daysOf, oneStage, servedOf, stepsOf, type Child, type StepFacts } from './pure.js'
+import { bySize, colourGone, coloursOf, daysOf, oneStage, servedOf, stepsOf, taxOf, type Child, type StepFacts } from './pure.js'
 
 const c = (size: string | null, colour: string | null, units: number, sold: number, o: Partial<Child> = {}): Child => ({ id: `${size}${colour}`, size, colour, units, sold, perDay: 1, costKnown: true, ...o })
 const kids = [c('L', 'Black', 5, 40), c('M', 'Black', 0, 30), c('XXL', 'Black', 2, 10), c('M', 'Red', 0, 15), c('L', 'Red', 1, 5)]
@@ -21,3 +22,12 @@ describe('the next step', () => {
   it('stock nobody read says nothing about it', () => expect(kinds({ units: null, days: null, campaigns: 0 })).toEqual([]))
 })
 it('one stage only when all markets have it', () => { expect(oneStage([{ market: 'IT', stage: 'GROW', targetAcosPct: null }, { market: 'DE', stage: 'GROW', targetAcosPct: 20 }])).toBe('GROW'); expect(oneStage([{ market: 'IT', stage: 'GROW', targetAcosPct: null }, { market: 'DE', stage: null, targetAcosPct: null }])).toBeNull(); expect(oneStage([])).toBeNull() })
+describe('the tax in the price of a market', () => {
+  const at = (o?: Parameters<typeof taxOf>[0]) => { const one = { priceCents: 12200, ...taxOf(o), costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null }, p = adsPiece(one); return [adsPieceToday(one), p.ofNetPct, p.missing.includes('tax')] }
+  it('is taken out when it is known', () => expect(at({ vatRate: '22.00', taxInclusive: true, region: 'EU' })).toEqual([52.3, 41.8, false]))
+  it('is not known when nobody filled in the market: "no tax inside" is not believed there, or the higher number would stand as the one without tax', () => {
+    expect(at({ vatRate: null, taxInclusive: false, region: 'EU' })).toEqual([52.3, null, true]); expect(at({ vatRate: '22.00', taxInclusive: false, region: 'EU' })).toEqual([52.3, null, true]); expect(at({ vatRate: '0', taxInclusive: true, region: 'EU' })).toEqual([52.3, null, true])
+  })
+  it('is not known for a market that Nexus does not have', () => expect(at()).toEqual([52.3, null, true]))
+  it('is not in the prices of North America: both numbers are one', () => expect(at({ vatRate: null, taxInclusive: false, region: 'NA' })).toEqual([52.3, 52.3, false]))
+})

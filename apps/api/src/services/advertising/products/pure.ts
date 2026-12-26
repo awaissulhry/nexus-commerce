@@ -65,3 +65,13 @@ export function stepsOf(f: StepFacts, today: string): AdsProductStep[] {
 }
 /** One stage when all its markets have the same one; null: none, or not the same. */
 export const oneStage = (stages: readonly AdsProductStageAt[]): AdsProductStageAt['stage'] => { const own = [...new Set(stages.map((s) => s.stage))]; return own.length === 1 ? own[0]! : null }
+
+// ── the tax of a market ──
+export interface Taxed { vatRate: unknown; taxInclusive: boolean; region: string | null }
+/** The tax of a market in percent; null: nobody filled it in. */
+export const taxPctOf = (v: unknown): number | null => { const x = v === null || v === undefined ? NaN : Number(v); return Number.isFinite(x) ? x : null }
+/**
+ * What `adsPiece` needs to know of the tax. A market row that nobody filled in says "no tax inside" too. That is believed only in North
+ * America, where the shop adds the tax at the till; anywhere else it is not known, or the higher number would stand as the one without tax.
+ */
+export const taxOf = (m: Taxed | undefined): { taxPct: number | null; taxInside: boolean } => (m && !m.taxInclusive ? { taxPct: null, taxInside: m.region !== 'NA' } : { taxPct: taxPctOf(m?.vatRate), taxInside: true })
