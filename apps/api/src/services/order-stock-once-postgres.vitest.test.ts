@@ -605,7 +605,7 @@ describe.skipIf(!concurrentDatabaseUrl())(`an order line's stock is taken once (
   const givenBack = async (orderId: string) => Number((await q(
     `SELECT COALESCE(SUM(change),0)::text AS s FROM "StockMovement" WHERE "orderId"=$1 AND reason='ORDER_CANCELLED'`, [orderId]))[0].s)
   const mcfAdapter = (opts: { failCreate?: boolean; status?: string } = {}) => ({
-    createFulfillmentOrder: async () => { if (opts.failCreate) throw new Error('SP-API down'); return { amazonFulfillmentOrderId: `FO-${randomUUID()}`, raw: {} } },
+    createFulfillmentOrder: async () => { if (opts.failCreate) throw new Error('HTTP 400: Amazon refuses this order'); return { amazonFulfillmentOrderId: `FO-${randomUUID()}`, raw: {} } },
     getFulfillmentOrder: async () => ({ status: opts.status ?? 'COMPLETE', raw: {} }),
     cancelFulfillmentOrder: async () => ({ raw: {} }),
   })
@@ -656,12 +656,13 @@ describe.skipIf(!concurrentDatabaseUrl())(`an order line's stock is taken once (
     expect(await taken(order)).toBe(2)
   })
 
+  // A clear "no". Without an answer Amazon may have the order: then the FBA hold stays (amazon-mcf.service.ts, its own tests).
   it('K1-4. an MCF failure releases only its own FBA hold: the warehouse hold stays; an MCF cancel holds the warehouse again', async () => {
     const p = await seedProduct()
     await addFbaLevel(p.productId)
     const order = await seedOrder([{ ...p, quantity: 2 }])
     await reserve(order, p.productId, 2)
-    await expect(inBusiness(() => mcf.createMCFShipment(mcfAdapter({ failCreate: true }), { orderId: order }))).rejects.toThrow('SP-API down')
+    await expect(inBusiness(() => mcf.createMCFShipment(mcfAdapter({ failCreate: true }), { orderId: order }))).rejects.toThrow('Amazon refuses this order')
     expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 2, available: 8 })
     expect(await level(p.productId, fbaId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
 
