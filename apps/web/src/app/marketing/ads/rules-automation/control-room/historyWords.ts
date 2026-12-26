@@ -176,7 +176,7 @@ export interface ControlChange {
   at: string
   userId: string | null
   by: string
-  kind: 'account-level' | 'stop' | 'start' | 'brakes' | 'rule-level' | 'automation-level' | 'engine-level' | 'campaign-allowed' | 'other'
+  kind: 'account-level' | 'stop' | 'start' | 'brakes' | 'rule-level' | 'automation-level' | 'engine-level' | 'campaign-allowed' | 'tax-out' | 'other'
   what: string
   from: string | null
   to: string | null

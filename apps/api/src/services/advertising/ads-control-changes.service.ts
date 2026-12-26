@@ -5,14 +5,16 @@
  * Read-only. The rows already exist in two logs, and this is the one place that reads both:
  *   - the ads action log rows marked `evidence.metric = 'operator_autonomy'`: the account level (dial), Stop now / Start
  *     again, the breaker limits, a rule's level, an automation's level (ads-automation-state.service.ts,
- *     automation-stop.service.ts, ads-rule-crud.service.ts, ads-automation-adapters.ts);
+ *     automation-stop.service.ts, ads-rule-crud.service.ts, ads-automation-adapters.ts), and the switches that take the
+ *     sales tax out of what a sale leaves for ads (`set_tax_out`, tax-switch.service.ts);
  *   - the audit log rows of an engine's level for this business (`set_engine_switch`, engine-switch.service.ts) and of
  *     "Automation may change it" on a campaign (`set_live_writes`, campaign-settings.service.ts).
  * Both logs are scoped to the business by row-level security, like every read here.
  */
+import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../../db.js'
 
-export type ControlKind = 'account-level' | 'stop' | 'start' | 'brakes' | 'rule-level' | 'automation-level' | 'engine-level' | 'campaign-allowed' | 'other'
+export type ControlKind = 'account-level' | 'stop' | 'start' | 'brakes' | 'rule-level' | 'automation-level' | 'engine-level' | 'campaign-allowed' | 'tax-out' | 'other'
 
 export interface ControlChange {
   id: string
@@ -59,6 +61,10 @@ export function actionLogChange(row: {
   if (row.actionType === 'set_automation_level') {
     const name = note?.split(' → ')[0] ?? row.entityId ?? 'an automation'
     return { ...base, kind: 'automation-level', what: `Automation: ${name}`, from: levelWord(before.level), to: levelWord(after.level) }
+  }
+  if (row.actionType === 'set_tax_out') {
+    const word = (v: unknown) => (v === true ? 'Without the tax' : v === false ? 'With the tax in it' : null)
+    return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')}`, from: word(before.on), to: word(after.on) }
   }
   return { ...base, kind: 'other', what: note ?? row.actionType, from: null, to: null }
 }

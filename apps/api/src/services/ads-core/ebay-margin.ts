@@ -41,8 +41,8 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsTaxPair } from '@nexus/shared/ads-places'
-import { limitForAds, moneyLeft, taxInside } from './left-for-ads.js'
-import { openTax } from './market-tax.js'
+import { limitForAds, moneyLeft, taxInside, type LimitForAds } from './left-for-ads.js'
+import { openTax, type TaxView } from './market-tax.js'
 
 export interface EconomicsInput {
   priceCents: number | null
@@ -136,6 +136,11 @@ export function estimateEbayFeesCents(adFeeBaseCentsValue: number): number {
   return Math.round(adFeeBaseCentsValue * FVF_PCT) + FEE_FIXED_CENTS
 }
 
+/** The limit of one listing, both numbers and the one in force. `grossCents`: the whole amount eBay takes its rate from. Pure. */
+export function listingLimit(l: { marketplace: string; grossCents: number; costsCents: number }, tax: TaxView): LimitForAds | null {
+  return limitForAds({ shop: 'EBAY', grossCents: l.grossCents, costsCents: l.costsCents, taxCents: taxInside(l.grossCents, tax.rate(l.marketplace)), taxOnFees: VAT_ON_FEES, on: tax.on })
+}
+
 /** What the product costs, from its cost price, else the average of its stock; null when neither says more than 0. Pure. */
 export function knownCostCents(p: { costPrice: { toString(): string } | null; weightedAvgCostCents: number | null } | null): number | null {
   const own = p?.costPrice == null ? 0 : Math.round(Number(p.costPrice.toString()) * 100)
@@ -192,7 +197,7 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
     const eco = computeEconomics({ priceCents, cogsCents, ebayFeesCents: fees, shippingCostCents: 0, shippingChargedCents }, true)
     const known = base != null && cogsCents != null && eco.contributionMarginCents != null
     const taxCents = known ? taxInside(base, tax.rate(l.marketplace)) : null
-    const limit = known ? limitForAds({ shop: 'EBAY', grossCents: base, costsCents: cogsCents! + (fees ?? 0), taxCents, taxOnFees: VAT_ON_FEES, on: tax.on }) : null
+    const limit = known ? listingLimit({ marketplace: l.marketplace, grossCents: base, costsCents: cogsCents! + (fees ?? 0) }, tax) : null
     const inForce = limit && !limit.held ? limit.inForce : null
     const marginCents = known ? Math.round(moneyLeft(eco.contributionMarginCents!, taxCents, tax.on).inForce) : null
     const numbers = {

@@ -29,7 +29,7 @@ import { parseGuardrails, capActions } from '../ads-core/ebay-rule-guardrails.js
 import { ceilingNoticeBody, formatMoney, weeklyDigestMoney } from './ebay-ads-digest-money.js'
 import { ebayMarketCurrencies } from './ebay-ads-read.service.js'
 
-const AUTOMATION_ACTOR = 'automation:ebay-ads'
+export const AUTOMATION_ACTOR = 'automation:ebay-ads'
 
 // ── Trigger/action DSL ───────────────────────────────────────────────────────
 export type Metric = 'ad_fees_cents' | 'sales_cents' | 'clicks' | 'impressions' | 'sold_qty' | 'acos_pct' | 'ctr_pct' | 'fee_pct_of_sales' | 'rate_minus_breakeven'

@@ -28,7 +28,7 @@ vi.mock('../lib/queue.js', () => {
 vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_k: string, _t: number, work: () => Promise<unknown>) => work(), peekCached: async () => undefined, putCached: () => undefined, flushAdsCache: async () => undefined }))
 vi.mock('../services/advertising/today/shared-read.js', () => ({ sharedRead: async (_k: string, _s: number, work: () => Promise<unknown>) => work() }))
 
-const FILES = ['manager', 'one', 'places', 'place-picks', 'bids', 'bid-rules', 'harvest', 'hourly-plans', 'rule-maker', 'money-pages', 'waste', 'top-bar', 'press'] as const
+const FILES = ['manager', 'one', 'places', 'place-picks', 'bids', 'bid-rules', 'harvest', 'hourly-plans', 'rule-maker', 'money-pages', 'waste', 'top-bar', 'press', 'tax-switch'] as const
 const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/money-pages/budgets': [['money', '']],
   '/advertising/money-pages/runs-out': [['none', '']],
@@ -48,6 +48,9 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/waste/rules/starters': [['none', '']],
   '/advertising/waste/rules/:id/history': [['none', 'r-waste']],
   '/advertising/top-bar': [['none', '']],
+  '/advertising/automation/tax-out': [['none', '']],
+  // Shares and rates in percent, no amounts: who sees which of them stands in advertising-tax-switch.routes.vitest.test.ts.
+  '/advertising/automation/tax-out/:shop/look': [['none', 'amazon'], ['none', 'ebay']],
   '/advertising/one/campaign/:id': [['money', 'words']],
   '/advertising/one/portfolio/:id': [['money', 'PF-1']],
   '/advertising/one/group/:id': [['money', 'g-words']],
