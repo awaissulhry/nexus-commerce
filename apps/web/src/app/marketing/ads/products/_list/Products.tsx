@@ -9,6 +9,7 @@ import { Banner, EmptyState, MetricStrip, Thumbnail } from '@/design-system/comp
 import type { ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
+import { FIELDS } from '@nexus/shared/permissions'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
@@ -22,6 +23,7 @@ import { listOf, plural, sumWords } from '../../_today/values'
 import { count, money, percent, ymd } from '../../campaigns/_manager/format'
 import { CostWindow } from './CostWindow'
 import { limitsOf, secondWords } from '../../_shared/leaves'
+import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 import { costsSaid, hasAds, inTile, mainOf, namesOf, PRODUCTS, STAGE, stageOf, stepWords, sumBy, type ProductRow, type Tile } from './model'
 import { SizeMini, StageTag, StockBar } from './parts'
 import { useProducts } from './useProducts'
@@ -31,11 +33,11 @@ const ON: Readonly<Record<string, readonly string[]>> = { plan: ['name', 'stage'
 const STEP: Readonly<Record<AdsProductStepKind, string>> = { sold_out: 'Sold out, ads run', cost: 'Cost missing', ends_soon: 'Ends soon', sizes: 'Main sizes gone', stage: 'Ready for a new stage', old_stock: 'Old stock', no_ads: 'No ads' }
 type Cell = { data: ProductRow }
 const leavesOf = (p: AdsProductFacts['piece'] | undefined): string => { const l = limitsOf(p, 'AMAZON', p?.inForce); return l ? `${percent(l.first, 0)} for ads${l.second !== null ? ` · ${secondWords(l)}` : l.firstIs === 'without_tax' ? ', without the tax' : ', tax not known'}` : '' }
-const none = <span className="ads-muted">–</span>
+const none = <span className="ads-muted">–</span>, gone = (why: string) => <span className="ads-muted" title={why}>–</span>
 
 export function Products() {
   const [q, put] = useAddress(), router = useRouter(), inBusiness = useWorkspaceHref(), where = useWhere(), from = q.get('from') ?? '', to = q.get('to') ?? '', days = useMemo(() => (DAY.test(from) && DAY.test(to) && from <= to ? { from, to } : null), [from, to]), read = useProducts(where, days), { rows, board } = read
-  const view = VIEWS.some((v) => v.value === q.get('view')) ? q.get('view')! : 'plan', only = (['soon', 'sizes', 'stage', 'noads'] as const).find((t) => t === q.get('only')) ?? null, win = q.get('win'), mayCost = usePermission('pricing.costs.edit'), heldCost = mayCost ? null : 'Needs the permission to change costs', [said, setSaid] = useState<string | null>(null)
+  const view = VIEWS.some((v) => v.value === q.get('view')) ? q.get('view')! : 'plan', only = (['soon', 'sizes', 'stage', 'noads'] as const).find((t) => t === q.get('only')) ?? null, win = q.get('win'), mayCost = usePermission('pricing.costs.edit'), seesLeft = usePermission(FIELDS.financialsMarginsView), seesAds = usePermission(FIELDS.financialsAdspendView), heldCost = mayCost ? null : 'Needs the permission to change costs', [said, setSaid] = useState<string | null>(null)
   const cost = useRef<(id: string) => void>(() => {}); cost.current = (id) => put({ win: `cost-${id}` }, true)
   const open = (id: string) => router.push(`${PRODUCTS}/${encodeURIComponent(id)}`)
 
@@ -58,7 +60,8 @@ export function Products() {
   const cols = useMemo((): ColDef<ProductRow>[] => {
     const p = (r: ProductRow) => r.facts?.piece, cur = (r: ProductRow) => p(r)?.currency ?? 'EUR', two = (a: React.ReactNode, b: React.ReactNode, right = false) => <span className={`ads-two-line${right ? ' ads-p-right' : ''}`}><b>{a}</b>{b && <em>{b}</em>}</span>
     const num = (colId: string, headerName: string, width: number, get: (r: ProductRow) => number | null | undefined, say: (v: number, r: ProductRow) => React.ReactNode, more: ColDef<ProductRow> = {}): ColDef<ProductRow> => ({ colId, headerName, width, cellClass: CELL, type: 'rightAligned', valueGetter: (x) => (x.data ? get(x.data) ?? null : null), cellRenderer: ({ data: r }: Cell) => { const v = get(r); return v == null ? none : <span className="ads-num">{say(v, r)}</span> }, ...more })
-    const less = (v: number, r: ProductRow) => `−${money(v, cur(r))}`, sums = (xs: ReadonlyArray<{ currency: string; cents?: number | null }>) => { const own = xs.flatMap((x) => (x.cents == null ? [] : [{ currency: x.currency, cents: x.cents }])); return own.length ? own.map((x) => money(x.cents, x.currency, true)).join(' + ') : null }
+    // Hidden is not the same as not known: Nexus knows it, and this person may not see it.
+    const hidden = gone(NEEDS_MARGINS), less = (v: number, r: ProductRow) => `−${money(v, cur(r))}`, sums = (xs: ReadonlyArray<{ currency: string; cents?: number | null }>) => { const own = xs.flatMap((x) => (x.cents == null ? [] : [{ currency: x.currency, cents: x.cents }])); return own.length ? own.map((x) => money(x.cents, x.currency, true)).join(' + ') : null }
     const all: ColDef<ProductRow>[] = [
       { colId: 'name', headerName: 'Product', flex: 1, minWidth: 246, cellClass: 'nds-ag-cell nds-ag-cell-clip', valueGetter: (x) => x.data?.line.name, cellRenderer: ({ data: r }: Cell) => <span className="ads-p-prod"><span className="pic"><Thumbnail src={r.line.imageUrl} alt="" hoverPreview={false} /></span><span className="ads-two-line"><b title={r.line.name}>{r.line.name}</b><em>{r.line.sku}{r.line.variations ? ` · ${plural(r.line.variations, 'size')}` : ''}</em></span></span> },
       { colId: 'stage', headerName: 'Stage and goal', width: 168, cellClass: CELL, valueGetter: (x) => { const s = x.data && stageOf(x.data).stage; return s ? ADS_STAGES.indexOf(s) : 9 }, cellRenderer: ({ data: r }: Cell) => { const s = stageOf(r); return <span className="ads-two-line ads-p-stagecell"><StageTag stage={s.stage} words={s.words} small />{s.more && <em title={s.more}>{s.more}</em>}</span> } },
@@ -70,8 +73,8 @@ export function Products() {
         const own = r.facts?.steps ?? [], s = own[0] && stepWords(own[0], r.id)
         return !r.facts ? none : !s ? <span className="ads-lv ads-sub"><Check size={14} aria-hidden /> All fine</span> : <span className="ads-p-next"><span className="t"><b title={s.title}>{s.title}</b><em title={s.why}>{own.length > 1 ? `+${own.length - 1} more · ` : ''}{s.why}</em></span>{s.cost ? <Button size="xs" variant="tonal" aria-label={`${s.button}: ${s.title}, ${r.line.name}`} onClick={() => cost.current(r.id)}>{s.button}</Button> : <Button size="xs" variant="tonal" asChild><AdsLink href={s.href!} aria-label={`${s.button}: ${s.title}, ${r.line.name}`}>{s.button}</AdsLink></Button>}</span> } },
       num('price', 'Price', 92, (r) => p(r)?.priceCents, (v, r) => money(v, cur(r)), { headerTooltip: 'The middle price of its orders of 90 days, in the market it sells most in' }), num('tax', 'Tax', 92, (r) => p(r)?.taxCents, less), num('fee', 'Shop fee', 100, (r) => p(r)?.feeCents, less), num('ship', 'Shipping', 98, (r) => p(r)?.shippingCents, less),
-      num('back', 'Returns', 104, (r) => p(r)?.returnsCents, less, { headerTooltip: 'What returns cost on each piece. “Not known” until Nexus reads it: it never says 0', cellRenderer: ({ data: r }: Cell) => { const v = p(r)?.returnsCents; return v == null ? <span className="ads-muted">Not known</span> : <span className="ads-num">{less(v, r)}</span> } }),
-      num('cost', 'Our cost', 116, (r) => p(r)?.costCents, less, { cellRenderer: ({ data: r }: Cell) => (r.facts?.costMissing ? <Button size="xs" variant="danger-outline" aria-label={`Fill in ${plural(r.facts.costMissing, 'cost')} of ${r.line.name}`} onClick={() => cost.current(r.id)}>Fill in {r.facts.costMissing}</Button> : p(r)?.costCents == null ? none : <span className="ads-num">{less(p(r)!.costCents!, r)}</span>) }),
+      num('back', 'Returns', 104, (r) => p(r)?.returnsCents, less, { headerTooltip: 'What returns cost on each piece. “Not known” until Nexus reads it: it never says 0', cellRenderer: ({ data: r }: Cell) => { const v = p(r)?.returnsCents; return v != null ? <span className="ads-num">{less(v, r)}</span> : seesLeft ? <span className="ads-muted">Not known</span> : hidden } }),
+      num('cost', 'Our cost', 116, (r) => p(r)?.costCents, less, { cellRenderer: ({ data: r }: Cell) => (r.facts?.costMissing ? <Button size="xs" variant="danger-outline" aria-label={`Fill in ${plural(r.facts.costMissing, 'cost')} of ${r.line.name}`} onClick={() => cost.current(r.id)}>Fill in {r.facts.costMissing}</Button> : p(r)?.costCents == null ? (seesLeft ? none : hidden) : <span className="ads-num">{less(p(r)!.costCents!, r)}</span>) }),
       num('left', 'Left before ads', 224, (r) => p(r)?.leftCents, (v, r) => two(money(v, cur(r)), leavesOf(p(r)), true), { headerTooltip: 'The money of one piece, with the tax taken off. Under it the part of a sale that is left for ads: first the number that the engines of Nexus use, then the other one' }),
       num('spend', 'Ads cost', 110, (r) => mainOf(r.line.cost ?? [], r.line.cost)?.spendCents, (_v, r) => sums((r.line.cost ?? []).map((x) => ({ currency: x.currency, cents: x.spendCents })))), num('shopall', 'All shop sales', 132, (r) => mainOf(r.line.shop, r.line.cost)?.grossRevenueCents, (_v, r) => sums(r.line.shop.map((x) => ({ currency: x.currency, cents: x.grossRevenueCents })))), num('tacos', 'Ads of all sales', 136, (r) => mainOf(r.line.shop, r.line.cost)?.tacos, (v) => percent(v, 1)),
       num('acos', 'ACoS, Amazon', 128, (r) => mainOf(r.line.sales.filter((s) => s.channel === 'AMAZON'), r.line.cost)?.acos, (v) => percent(v, 0)), num('pieces', 'Pieces', 92, (r) => r.facts?.stock?.units, (v) => count(v)), num('atamz', 'At Amazon', 108, (r) => r.facts?.stock?.atAmazon, (v) => count(v)), num('old', 'Old stock', 104, (r) => r.facts?.stock?.old, (v) => (v ? <Tag tone="warning">{count(v)}</Tag> : '0'), { headerTooltip: 'Over 180 days at Amazon' }),
@@ -79,7 +82,7 @@ export function Products() {
       { colId: 'cat', headerName: 'Category', width: 160, cellClass: CELL, valueGetter: (x) => x.data?.facts?.category ?? 'None' },
     ]
     const on = ON[view]!; return [...on.map((id) => ({ ...all.find((c) => c.colId === id)!, hide: false })), ...all.filter((c) => !on.includes(c.colId!)).map((c) => ({ ...c, hide: true }))].map(headRoom)
-  }, [view])
+  }, [view, seesLeft])
 
   // ── the tiles ──
   const has = (t: Tile) => (rows ?? []).filter((r) => inTile(r, t)), ready = !!rows && !!board.data, tile = (t: Tile) => ({ active: only === t, onClick: () => put({ only: only === t ? null : t }) }), missing = (rows ?? []).filter((r) => (r.facts?.costMissing ?? 0) > 0), missingN = missing.reduce((s, r) => s + r.facts!.costMissing, 0), wait = (rows ?? []).reduce((s, r) => s + (r.facts?.steps.length ?? 0), 0)
@@ -99,6 +102,7 @@ export function Products() {
         <ListCard<ProductRow> key={view} noun="products" rows={shown} total={rows.length} cols={cols} searchIn={(r) => `${r.line.name} ${r.line.sku}`} remember={`products-${view}`} kind="two-line" searchWords="Search a product or SKU" views={VIEWS} view={view} onView={(v) => put({ view: v === 'plan' ? null : v })} filters={filters} more={more} onClear={clear} onOpen={(r) => open(r.id)} hrefOf={(r) => `${PRODUCTS}/${encodeURIComponent(r.id)}`} cardSub={(r) => stageOf(r).words}
           rowMenu={(r) => [{ id: 'open', label: 'Open', onSelect: () => open(r.id) }, { id: 'cost', label: 'Fill in costs…', disabled: !r.facts?.costMissing, onSelect: () => cost.current(r.id) }, { id: 'camps', label: 'Its campaigns', onSelect: () => router.push(`/marketing/ads/campaigns?level=campaigns&product=${encodeURIComponent(r.id)}`) }, { id: 'commerce', label: 'Open in Commerce', onSelect: () => window.open(inBusiness(`/products/${encodeURIComponent(r.id)}`), '_blank', 'noopener') }]} rowMenuName={(r) => `More for ${r.line.name}`}
           nothing={<EmptyState title="No product fits" description={`Take a filter away to see all ${rows.length}.`} action={<Button onClick={clear}>Show all</Button>} />} />
+        {view === 'money' && !(seesLeft && seesAds) && <p className="ads-sub">{[!seesAds && `${NEEDS_MONEY}: what the ads cost.`, !seesLeft && `${NEEDS_MARGINS}: the fees, our cost and what is left of a piece.`].filter(Boolean).join(' ')} A dash there is hidden from you, not zero.</p>}
         <p className="ads-p-foot"><span><b>{plural(wait, 'next step')}</b> {wait === 1 ? 'waits' : 'wait'} for you.</span>{spent && <span>Ads cost of these products: <b>{sumWords(spent)}</b>{earned ? <>, profit after ads: <b>{earned.map((x) => money(x.cents, x.currency, true)).join(' + ')}</b></> : ''}.</span>}<span>Stage and stock are the same at all places. Sales from ads: each shop counts them in its own way.</span>{lost.length > 0 && lost.every((l) => l.spendCents !== undefined) && <span>{sumWords(lost.map((l) => ({ cents: l.spendCents!, currency: l.currency })))} were spent in campaigns whose product Nexus does not know.</span>}{read.cut > 0 && <span>{count(read.cut)} more products are not in this list: choose fewer places.</span>}</p>
       </>}
       {win?.startsWith('cost') && <CostWindow key={win} product={costOf} name={costOf ? rows?.find((r) => r.id === costOf)?.line.name : undefined} held={heldCost} onClose={() => put({ win: null })} onDone={(k, kept) => { put({ win: null }); setSaid(costsSaid(k, kept)); read.again() }} />}
