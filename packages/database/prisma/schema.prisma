@@ -3266,6 +3266,11 @@ model Campaign {
   // were in exactly that state when this was found. null means "suppressed before this
   // column existed, owner unknown", which every engine must read as NOT MINE.
   bidsSuppressedBy              String?
+  /// The last stop was lifted, and not every bid is back at Amazon yet: since when, and by whom. The mark above is gone (a new
+  /// stop may come at once), the remembered bids stay until Amazon took them, and a give-back that is refused or fails is
+  /// asked again. Both go with the last bid, and with a new stop. A mark always counts first: with one, the stop is in force.
+  bidsGiveBackAt                DateTime?
+  bidsGiveBackBy                String?
   /// ONE BRAIN AB-2 — the stop recipe's memory on a campaign the bid brain owns, beside the keywords'
   /// `suppressedFromBidCents`: the placement % live (Campaign.dynamicBidding.placementBidding) when a stop or a Min-bid
   /// hour set every lane to 0 %, and what the lanes come back to when it ends (the hourly plan's own lanes over it).
@@ -3451,6 +3456,9 @@ model AdGroup {
   bidsSuppressedAt         DateTime?
   bidsSuppressedFloorCents Int?
   bidsSuppressedBy         String?
+  /// The ad group's own stop was lifted, its bids are on their way back: the twin of Campaign.bidsGiveBackAt / bidsGiveBackBy.
+  bidsGiveBackAt           DateTime?
+  bidsGiveBackBy           String?
   status                   CampaignStatus @default(ENABLED)
   targetingType            String         @default("MANUAL") // AUTO | MANUAL
   impressions              Int            @default(0)
@@ -4070,6 +4078,9 @@ model AmazonAdsDailyPerformance {
   // entityId-only branch in computeCampaignDetailMetrics seq-scanned. This
   // index makes the detail-page aggregation an index range scan.
   @@index([entityType, entityId, date])
+  // The Ad Manager's lists sum ALL campaigns (ads, keywords) of a business over a window: no id to start from, only the
+  // business, the kind and the days. Without this one the read walked the whole unique key of the business.
+  @@index([workspaceId, entityType, date])
   @@index([workspaceId])
 }
 
@@ -4477,6 +4488,8 @@ model AmazonAdsSearchTerm {
   @@index([profileId, date])
   @@index([campaignId, date])
   @@index([profileId, query])
+  // All searches of a business in a window (the Ad Manager's level Searches).
+  @@index([workspaceId, date])
   @@index([workspaceId])
 }
 
@@ -18457,6 +18470,26 @@ model AdMutation {
   @@index([entityType, entityId, state])
   @@index([changeSetId])
   @@index([state, holdUntil])
+  @@index([workspaceId])
+}
+
+/// One press of a person that asked for the 20 seconds to stop it (advertising/person-window.ts): from its request until all of
+/// its lines are queued it is open, and none of them may leave. The process that queues them says that it is alive; a press it
+/// left open is stopped (advertising/left-presses.ts). A stop that comes while it is open holds the lines that are not queued yet.
+model AdPress {
+  // Business ownership comes from verified database context.
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  /// The id the answer names; a page may choose it itself. AdMutation.changeSetId of its lines.
+  id          String    @id
+  /// user:<id>, null when nobody is signed in.
+  pressedBy   String?
+  openedAt    DateTime  @default(now())
+  aliveAt     DateTime
+  /// All lines are queued and have their time.
+  closedAt    DateTime?
+  stoppedAt   DateTime?
+
+  @@index([closedAt, aliveAt])
   @@index([workspaceId])
 }
 
