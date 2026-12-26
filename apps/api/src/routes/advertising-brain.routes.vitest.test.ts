@@ -21,9 +21,12 @@ import { withWorkspace } from '../lib/workspace-context.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
-vi.mock('../db.js', () => ({
-  default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }),
-}))
+// As db.ts wraps it: a read inside a transaction (the kill switch) goes to that transaction, not to a second connection.
+vi.mock('../db.js', async () => {
+  const { contextualDatabase } = await import('../lib/database-context.js')
+  let wrapped: object | null = null
+  return { default: new Proxy({}, { get: (_target, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property) }) }
+})
 
 const A = 'a1_brain_routes_alpha'
 const business = (workspaceId: string) => ({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] })
