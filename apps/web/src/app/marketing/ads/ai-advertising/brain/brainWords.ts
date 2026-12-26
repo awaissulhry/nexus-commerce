@@ -29,10 +29,12 @@ export function closedOf(part: Part, now: AdsBrainPartNow, to: AdsBrainStep): st
   return part === 'biddingStrategy' && isMore(now.step, to) ? PART.biddingStrategy.why! : null
 }
 
-/** One part of one product, for the list of what works alone and for what a press just did. */
-export interface PartRow { id: string; product: AdsBrainProduct; part: Part; now: AdsBrainPartNow }
-export const rowOf = (product: AdsBrainProduct, part: Part): PartRow => ({ id: `${product.id}:${part}`, product, part, now: product.parts[part] })
 export const placeOf = (p: Pick<AdsBrainProduct, 'name' | 'market'>): string => `${p.name}, ${adsMarketName(p.market)}`
+/** Something a press works on: its name stands in the line that says what happened. */
+export interface Doing { id: string; name: string }
+/** One part of one product, for the list of what works alone and for what a press just did. */
+export interface PartRow extends Doing { product: AdsBrainProduct; part: Part; now: AdsBrainPartNow }
+export const rowOf = (product: AdsBrainProduct, part: Part): PartRow => ({ id: `${product.id}:${part}`, name: `${PART[part].name}, ${placeOf(product)}`, product, part, now: product.parts[part] })
 /** What the Brain does alone right now, whatever is only set. */
 export const aloneOf = (products: readonly AdsBrainProduct[]): PartRow[] => products.flatMap((p) => ALL_PARTS.filter((x) => p.parts[x].does === 'AUTO').map((x) => rowOf(p, x)))
 /** Set on Auto, and held now: it goes on alone the moment what holds it is gone. */
@@ -50,4 +52,46 @@ export const stopBody = (r: Pick<PartRow, 'product' | 'part'>) => ({ op: 'kill' 
 export function startBody(r: PartRow) {
   const s = r.now.stop
   return { op: 'end' as const, lever: r.part, why: 'Started again on the page Nexus Brain', approve: true as const, ...(s?.everywhere ? (s.market ? { market: s.market } : {}) : { productId: r.product.productId, market: r.product.market }) }
+}
+
+// ── limits ─────────────────────────────────────────────────────────────
+
+/** The numbers of a product that a person sets here, with the bounds of the server. */
+export interface Setting { key: string; label: string; hint: string; min: number; max: number; unit?: string }
+export const SETTINGS: readonly Setting[] = [
+  { key: 'negativesPerDay', label: 'Blocked words a day, at most', hint: 'The rest waits for the next day', min: 0, max: 200 },
+  { key: 'harvestPerDay', label: 'New keywords a day, at most', hint: 'The best ones first', min: 0, max: 100 },
+  { key: 'newCampaignsPerWeek', label: 'New campaigns a week, at most', hint: 'Each one still asks you', min: 0, max: 20 },
+  { key: 'skcMax', label: 'Campaigns of one word, at most', hint: 'For all words of this product', min: 0, max: 200 },
+  { key: 'firstBudgetPctOfEnvelope', label: 'First budget of a new campaign', hint: 'Of the money of the product for a day', min: 1, max: 100, unit: '%' },
+  { key: 'paceTargetPct', label: 'How much of the month money it aims at', hint: 'The rest is kept as a reserve', min: 10, max: 100, unit: '%' },
+  { key: 'negativesShadowDays', label: 'Days it only watches first', hint: 'Before it may block a word', min: 0, max: 90, unit: 'days' },
+  { key: 'pauseMinDays', label: 'Shortest stop that is a pause', hint: 'A shorter one works with very low bids', min: 3, max: 60, unit: 'days' },
+]
+/** What a person wrote, or why it is not a number that fits. */
+export function numberFor(s: Setting, text: string): { n: number } | { error: string } {
+  const n = Number(text.trim())
+  return text.trim() && Number.isInteger(n) && n >= s.min && n <= s.max ? { n } : { error: `A whole number from ${s.min} to ${s.max}` }
+}
+export const settingBody = (p: Pick<AdsBrainProduct, 'productId' | 'market'>, key: string, value: number | boolean) => ({ op: 'set-value' as const, productId: p.productId, market: p.market, key, value, why: 'Set on the page Nexus Brain', approve: true as const })
+
+// ── locks ──────────────────────────────────────────────────────────────
+
+export type LockKind = 'term' | 'hourCell' | 'lane' | 'campaign'
+const LANE: Readonly<Record<string, string>> = { TOP_OF_SEARCH: 'Top of search', PRODUCT_PAGE: 'Product pages', REST_OF_SEARCH: 'Rest of search' }
+const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+/** "term:red lamp", "hourCell:d1h14", "lane:TOP_OF_SEARCH" in words. */
+export function lockWords(ref: string): string {
+  const at = ref.indexOf(':'), kind = ref.slice(0, at), what = ref.slice(at + 1), hour = /^d([0-6])h(\d{1,2})$/.exec(what)
+  if (kind === 'term') return `“${what}”`
+  if (kind === 'lane') return LANE[what] ?? 'A place'
+  if (kind === 'hourCell' && hour) return `${DAY[Number(hour[1])]}, ${hour[2]!.padStart(2, '0')}:00`
+  return kind === 'adGroup' ? 'An ad group' : kind === 'target' ? 'A keyword' : 'A value'
+}
+/** A word is held in two parts: it is never blocked and never made a keyword. An hour and a place are held in one. */
+export function lockBodies(p: Pick<AdsBrainProduct, 'productId' | 'market'>, op: 'lock' | 'unlock', kind: LockKind, what: string): Array<Record<string, unknown>> {
+  const base = { op, productId: p.productId, market: p.market, why: op === 'lock' ? 'Locked on the page Nexus Brain' : 'Unlocked on the page Nexus Brain', approve: true }
+  if (kind === 'campaign') return [{ ...base, lever: 'bids', campaignId: what }]
+  if (kind === 'term') return ['negatives', 'harvest'].map((lever) => ({ ...base, lever, ref: `term:${what.trim().toLowerCase().replace(/\s+/g, ' ')}` }))
+  return [{ ...base, lever: kind === 'lane' ? 'placements' : 'hours', ref: `${kind}:${what}` }]
 }

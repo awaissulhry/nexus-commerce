@@ -112,3 +112,6 @@
 .ads-i-steplist > section + section { border-top: 1px solid var(--nds-border-subtle); }
 .ads-i-steplist > section > .bd { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-14) 0 0; }
 @media (max-width: 960px) { .ads-i-start { grid-template-columns: minmax(0, 1fr); } }
+.ads-i-picks { display: flex; flex-direction: column; max-height: 340px; overflow: auto; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
+.ads-i-pick { display: flex; align-items: center; gap: var(--nds-space-12); min-height: 50px; padding: var(--nds-space-6) var(--nds-space-12); }
+.ads-i-pick + .ads-i-pick { border-top: 1px solid var(--nds-border-subtle); }
