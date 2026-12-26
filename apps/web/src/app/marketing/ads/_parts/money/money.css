@@ -217,7 +217,7 @@
 /* A window whose content changes under the hand keeps its head where it is: it grows and shrinks at its foot. */
 @media (max-width: 760px) { .nds-modal.ads-m-top { align-self: flex-start; } }
 .nds-modal.ads-m-top > .nds-modal-f > .nds-btn.primary { min-width: 92px; }
-.ads-m-levels .ads-level .top b { -webkit-line-clamp: 4; }
+.ads-m-levels .ads-level .top b { -webkit-line-clamp: 6; }
 .ads-long-words .nds-modal.detail.is-fixed > .nds-modal-b { scrollbar-gutter: stable; }
 .ads-m-foot b, .nds-cardlist-field .ads-wmini { max-width: 100%; }
 .ads-m-foot b { white-space: nowrap; }
