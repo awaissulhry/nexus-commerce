@@ -27,6 +27,7 @@ import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import { newPress, sendPress, STOPPED_WORDS, type PressAnswer } from '../../../_parts/press'
 import type { HELD } from '../../../_parts/stopTime'
 import { adsWrite, SEND_NOW, type WriteResult } from '../../../_shared/adsWrite'
+import { serverWords } from '../../../_shared/serverWords'
 import { lostWords } from '../../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../../_shared/sendAnyway'
 import { bidsQuery, keywordSaid, type BidGridRow, type BidRow, type BidsAnswer } from './bidsModel'
@@ -95,8 +96,10 @@ export async function readCampaignLock(campaign: { id: string; name: string }, m
   return hit ? { bidsLocked: !!hit.pins?.bids, allowlisted: !!hit.managed } : null
 }
 
-export const undoChange = (actionLogId: string): Promise<WriteResult> =>
-  adsWrite(`/api/advertising/changes/${encodeURIComponent(actionLogId)}/undo`, { reason: 'Bid page' }, 'POST')
+export async function undoChange(actionLogId: string): Promise<WriteResult> {
+  const r = await adsWrite(`/api/advertising/changes/${encodeURIComponent(actionLogId)}/undo`, { reason: 'Bid page' }, 'POST')
+  return r.ok ? r : { ...r, reason: `Not taken back: ${serverWords(r.reason)}` }
+}
 
 export const setBidLock = (campaignId: string, locked: boolean): Promise<WriteResult> =>
   adsWrite(`/api/advertising/campaigns/${encodeURIComponent(campaignId)}/pins`, { pinBids: locked })
