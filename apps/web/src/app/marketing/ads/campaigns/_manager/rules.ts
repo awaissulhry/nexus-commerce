@@ -4,11 +4,22 @@ import { post } from './send'
 import { getJson } from './read'
 import { serverWords } from '../../_shared/serverWords'
 
-export interface RuleOnBoard { id: string; name: string; description?: string | null; level: string; ceiling: string; category: string; categoryLabel?: string; scope: { kind: 'account' | 'portfolio' | 'campaign' | 'picked'; id: string | null; name: string | null; product?: { id: string; name: string | null } | null }; /** Only in this market. */ marketplace?: string | null; week: { acted: number; proposed: number; failed: number } }
+export interface RuleOnBoard { id: string; name: string; description?: string | null; level: string; ceiling: string; category: string; categoryLabel?: string; scope: { kind: 'account' | 'portfolio' | 'campaign' | 'picked'; id: string | null; name: string | null; product?: { id: string; name: string | null } | null }; /** Only in this market. */ marketplace?: string | null; /** What it does; the first action holds its own switch, "ask" or "do it". */ actions?: unknown; week: { acted: number; proposed: number; failed: number } }
 export const readRules = (signal?: AbortSignal): Promise<RuleOnBoard[]> => getJson<{ items: RuleOnBoard[] }>('/advertising/autonomy/rules', signal).then((x) => x.items ?? [])
 
 /** Off · Watch · Ask me · Auto, always in this order. */
 export const MODES: ReadonlyArray<readonly [string, string]> = [['OFF', 'Off'], ['OBSERVE', 'Watch'], ['PROPOSE', 'Ask me'], ['AUTO', 'Auto']]
+/** Its own switch says "ask": on Auto and on Watch it asks before each change. */
+export const asksItself = (r: Pick<RuleOnBoard, 'actions'>): boolean => (Array.isArray(r.actions) ? (r.actions[0] as { control?: unknown } | undefined)?.control : null) === 'manual'
+/** The one word for how it runs, the same as in the list of its kind: a rule that asks by its own switch is on "Ask me". */
+export const modeOf = (r: Pick<RuleOnBoard, 'level' | 'actions'>): string => (r.level !== 'OFF' && asksItself(r) ? 'PROPOSE' : r.level)
+export const ASKS_ITSELF = 'This rule is set to ask first. Open the rule to change that'
+/** Why this mode cannot be picked here; null = it can. This panel sets the level only, so it cannot make a rule that asks by its own switch do more. */
+export function heldHere(r: Pick<RuleOnBoard, 'level' | 'ceiling' | 'actions'>, mode: string): string | null {
+  const at = (level: string) => MODES.findIndex(([v]) => v === level)
+  if (at(mode) > at(r.ceiling)) return 'This rule makes or stops things for ever, so you decide each one'
+  return asksItself(r) && (mode === 'AUTO' || mode === 'OBSERVE') ? ASKS_ITSELF : null
+}
 export const modeWords = (level: string): string => MODES.find(([v]) => v === level)?.[1] ?? level
 const KIND: Record<string, string> = { bid: 'Bids', budget: 'Budgets', placement: 'Places', harvest: 'Searches', negative: 'Searches' }
 export const kindOf = (r: Pick<RuleOnBoard, 'category'>): string => KIND[r.category] ?? 'Other'
