@@ -20,7 +20,7 @@ import { breakevenByProduct } from '../ads-target-acos.service.js'
 import { read } from '../manager/run.js'
 
 const DAY = 86_400_000, WEEK = 7
-export interface GoalsQuery { from: string; to: string; markets: string[] | null }
+export interface GoalsQuery { from: string; to: string; /** None: all of them. */ markets?: string[] | null }
 
 // ── pure ─────────────────────────────────────────────────────────────────────
 
@@ -129,7 +129,7 @@ export async function readGoals(q: GoalsQuery, at = new Date()): Promise<AdsGoal
   const n = (rows: ReadonlyArray<{ planId: string; _count: { _all: number } }>) => new Map(rows.map((r) => [r.planId, r._count._all])), [looks, dones, weeks] = [n(answered), n(done), n(weekly)], ruleOf = (actor: string) => actor.replace(/^automation:(rule-)?/, ''), made = new Map<string, number>()
   for (const r of byRule) made.set(ruleOf(r.actor), (made.get(ruleOf(r.actor)) ?? 0) + r.n)
   const facts: GoalFacts = {
-    goals, plans, campaigns: new Map(campaigns.map((c) => [c.id, { id: c.id, name: c.name, status: c.status, budgetCents: Math.round(Number(c.dailyBudget) * 100), currency: c.dailyBudgetCurrency, there: !!c.externalCampaignId }])), rules: new Map(rules.map((r) => [r.id, r])), now, before: was,
+    goals, plans, campaigns: new Map(campaigns.map((c): [string, CampaignRow] => [c.id, { id: c.id, name: c.name, status: c.status, budgetCents: Math.round(Number(c.dailyBudget) * 100), currency: c.dailyBudgetCurrency, there: !!c.externalCampaignId }])), rules: new Map(rules.map((r): [string, RuleRow] => [r.id, r])), now, before: was,
     answers: new Map(plans.map((p) => [p.id, { looks: looks.get(p.id) ?? 0, done: dones.get(p.id) ?? 0, week: weeks.get(p.id) ?? 0 }])), byRule: made, earns: new Map(earned.flatMap((m) => [...m])), currencies: new Map(lists.markets.flatMap((m) => (m.currency ? [[m.code, m.currency] as const] : []))),
   }
   return { ...pageOf(facts, q, at), account: account.posture === 'auto' ? 'alone' : account.posture === 'suggest' ? 'asks' : 'stopped' }
