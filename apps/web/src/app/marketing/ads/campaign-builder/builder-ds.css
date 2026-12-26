@@ -90,7 +90,7 @@
    Structure mode: three big outlined buttons. `.h10-spw-st-tabs button` (0,1,1)
    is ads.css, so the row carries its own name and the DS owns the buttons —
    `ghost` for the selected one, which is what "blue outline" is called here. */
-.spw-st-tabs { display: flex; gap: 12px; }
+.spw-st-tabs { display: flex; flex-wrap: wrap; gap: 12px; }
 .spw-st-tabs .nds-btn { padding: 11px 26px; }
 /* The keyword-type name is a DARK chip that happens to be editable. The DS field owns
    the box and the focus ring; the fill and its white text are this surface's own. */

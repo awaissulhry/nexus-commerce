@@ -194,7 +194,7 @@
 
 /* ER4 E2 — digest per-marketplace strip */
 .eb-mkt-split { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; border-top: 1px dashed var(--nds-grey-100); padding-top: 10px; }
-.eb-mkt-chip { font-size: 11.5px; color: #475467; background: var(--nds-grey-50); border-radius: var(--nds-radius-full); padding: 3px 10px; }
+.eb-mkt-chip { font-size: 11.5px; color: #475467; background: var(--nds-grey-50); border-radius: var(--nds-radius-full); padding: 3px 10px; white-space: nowrap; }
 .eb-mkt-chip b { color: var(--nds-grey-900); margin-right: 2px; }
 
 /* ER4 E3 — estimated weekly impact on suggestions */
@@ -356,3 +356,7 @@
    fixes it — filed in DS-GAPS. `.eb-rule-head` is `flex-wrap: wrap`, so the oversized pill was
    also a wrap risk on a narrow viewport. */
 .eb-rule-head .nds-pill.btn { font-size: 11px; font-weight: 600; }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .eb-dash-views, .eb-editor-footer { flex-wrap: wrap; }
+}

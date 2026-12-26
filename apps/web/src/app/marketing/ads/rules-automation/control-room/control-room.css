@@ -552,3 +552,7 @@
 .acr-cs-revhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .acr-cs-revnote { font-size: 12.5px; color: var(--nds-grey-700); }
 .acr-cs-revactions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .acr-fl-head, .acr-fl-headright { flex-wrap: wrap; }
+}

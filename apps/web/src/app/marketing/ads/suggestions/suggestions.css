@@ -276,3 +276,7 @@
 .h10-sug-dlblock { border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); padding: 12px 14px; background: var(--nds-surface-sunken); }
 .h10-sug-dlblock h4 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: var(--nds-text-2); }
 .h10-sug-dlblock p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--nds-text-2); }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .h10-sug-applybar { flex-wrap: wrap; margin-right: 0; }
+}

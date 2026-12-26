@@ -4838,3 +4838,9 @@
   .h10-rb.rule .h10-rb-agpop { width: min(470px, calc(100vw - 32px)); }
   .h10-rb.rule .h10-rb-prev .pbody { overflow-x: auto; }
 }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .h10-am-toolbar > .h10-ar-tools { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .h10-ar-tools > .nds-seg { overflow-x: auto; }
+  .h10-ar-tools > * { min-width: 0; max-width: 100%; }
+}
