@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { FIELDS } from '@nexus/shared/permissions'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
-import { answer, DAY } from './advertising-manager.routes.js'
+import { answer, DAY, rightsOf } from './advertising-manager.routes.js'
 
 const NO_PERMISSIONS: ResolvedPermissions = { isOwner: false, permissions: new Set() }
 const SPEND = ['spendCents', 'acosPct', 'budgetCents', 'nowCents', 'goalCents', 'minBidCents', 'maxBidCents', 'dayLimitCents']
@@ -27,6 +27,8 @@ const MARKETS = z.string().max(400).optional().transform((x) => { const all = (x
 const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   /** Money is taken out for a person who may not see it (makers/money.ts). */
   const MONEY = { preSerialization: makersMoney() }
+  /** Ideas for a goal are bids and budgets by names of their own; a question of a goal is a bid or a budget in `cents`. */
+  const IDEAS = { preSerialization: makersMoney(['acosPct', 'suggestedBidCents', 'lowCents', 'highCents', 'autoBaseCents', 'bidCentsByKeyword']) }, ASKED = { preSerialization: makersMoney(['cents']) }, GOAL = { preSerialization: makersMoney(['targetAcosPct']) }
   pressHooks(fastify) // person-window.ts: one press, one time, one id
   // AIAD.0 — per-goal + account-level performance rollup for the AI Advertising dashboard.
   fastify.get('/advertising/ai-goals/summary', MONEY, async (request, reply) => {
@@ -46,7 +48,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
 
   // AIAD.4 — evidence for the builder: real converting terms (with metrics + starting bids)
   // and history-backed budget ranges for the selected ASINs.
-  fastify.get('/advertising/ai-goals/suggest', MONEY, async (request, reply) => {
+  fastify.get('/advertising/ai-goals/suggest', IDEAS, async (request, reply) => {
     const q = request.query as { asins?: string; marketplace?: string; limit?: string }
     const { suggestForGoal } = await import('../services/advertising/ai-goal-suggest.service.js')
     reply.header('Cache-Control', 'private, max-age=120')
@@ -77,7 +79,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // AIAD.3 — one goal fully resolved for the drawer (config + campaigns by role + plan).
-  fastify.get('/advertising/ai-goals/:id', MONEY, async (request, reply) => {
+  fastify.get('/advertising/ai-goals/:id', GOAL, async (request, reply) => {
     const { id } = request.params as { id: string }
     const { getProductGoalDetail } = await import('../services/advertising/ai-product-goal.service.js')
     const detail = await getProductGoalDetail(id)
@@ -128,7 +130,7 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   // here and is retired by its owning block; /suggestions/count keeps serving the tab pill.
 
   // status: proposed (default) | applied (incl. the executor's DENIED/SKIPPED history) | dismissed
-  fastify.get('/advertising/ai-decisions', async (request) => {
+  fastify.get('/advertising/ai-decisions', ASKED, async (request) => {
     const q = request.query as { status?: string }
     const { listAiDecisions } = await import('../services/advertising/autopilot/decisions.js')
     return listAiDecisions(q.status ?? 'proposed')
@@ -206,9 +208,10 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
 
   /** The Recommendations Muted view — the same feed, filtered to what was silenced. */
   fastify.get('/advertising/recommendations-muted', async (request, reply) => {
-    const { buildRecommendations } = await import('../services/advertising/ads-recommendations.service.js')
+    const { buildRecommendations, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     reply.header('Cache-Control', 'private, max-age=30')
-    return buildRecommendations({ includeMuted: true })
+    const all = await buildRecommendations({ includeMuted: true })
+    return rightsOf(request).adSpend ? all : recommendationsWithoutMoney(all)
   })
 
   fastify.delete('/advertising/recommendation-mutes/:id', async (request) => {

@@ -1,6 +1,6 @@
 /**
  * What a person without the right to see money gets from the Overview, Suggestions, Alerts & health, the Change log, the Budget Manager,
- * Rank & share and the makers: real requests on PostgreSQL (PGlite, production schema), business
+ * Rank & share, the makers, Analytics, the Ads settings, Products, What works, the Calendar, the Control room, the goals and the Brain: real requests on PostgreSQL (PGlite, production schema), business
  * profiles ON, with the hooks of the server. How an answer is looked at: ../test-support/ads-money-rights.ts. The lists have their own
  * test (ads-money-rights.vitest.test.ts).
  *
@@ -16,7 +16,8 @@ import { financialFilterHook } from '../lib/auth/field-filter.js'
 import { RESTRICTED_FIELDS } from '../lib/auth/financial-fields.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { withWorkspace } from '../lib/workspace-context.js'
-import { ago, asker, fillMoneyWorld, moneySeen, NOW, OWNER, PRICE, reads, SPEND, walk, type Allowed, type Says } from '../test-support/ads-money-rights.js'
+import { ago, asker, fillMoneyWorld, moneySeen, NOBODY, NOW, OWNER, PRICE, reads, SPEND, walk, type Allowed, type Says } from '../test-support/ads-money-rights.js'
+import { fillMorePages } from '../test-support/ads-money-rights-more.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -29,7 +30,7 @@ vi.mock('../lib/queue.js', () => {
 vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_k: string, _t: number, work: () => Promise<unknown>) => work(), peekCached: async () => undefined, putCached: () => undefined, flushAdsCache: async () => undefined }))
 vi.mock('../services/advertising/today/shared-read.js', () => ({ sharedRead: async (_k: string, _s: number, work: () => Promise<unknown>) => work() }))
 
-const FILES = ['overview', 'money-pages', 'today', 'waste', 'rank-share', 'makers'] as const
+const FILES = ['overview', 'money-pages', 'today', 'waste', 'rank-share', 'makers', 'insight', 'settings', 'calendar', 'products', 'works', 'room', 'ai', 'brain'] as const
 const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/overview/today': [['money', '']],
   '/advertising/overview/movers': [['closed', ''], ['closed', '?by=keywords']],
@@ -73,10 +74,50 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/makers/starts': [['none', '']],
   '/advertising/makers/starts/key/:key': [['none', 'nothing']],
   '/advertising/makers/starts/:id': [['none', 'start']],
+  '/advertising/insight/market': [['money', '']],
+  '/advertising/insight/search': [['money', '?market=IT&word=warm%20lamp']],
+  '/advertising/insight/hours': [['money', '?market=IT']],
+  '/advertising/insight/clashes': [['money', '']],
+  '/advertising/ads-settings/limits': [['money', '']],
+  '/advertising/ads-settings/connections': [['none', '']],
+  '/advertising/ads-settings/trust': [['none', '']],
+  '/advertising/calendar': [['none', '?from=2026-02-01&to=2026-06-30']],
+  '/advertising/products/board': [['money', '']],
+  '/advertising/products/costs': [['money', ''], ['money', '?product=lamp']],
+  '/advertising/products/plan': [['none', '?id=lamp']],
+  '/advertising/products/money': [['money', '?id=lamp']],
+  '/advertising/products/stock': [['none', '?id=lamp']],
+  '/advertising/products/why': [['none', '?id=lamp']],
+  '/advertising/products/sizes': [['none', '?id=lamp']],
+  '/advertising/products/words': [['money', '?id=lamp&market=IT']],
+  '/advertising/products/history': [['money', '?id=lamp&from=2026-02-01&to=2026-03-20']],
+  '/advertising/works': [['none', ''], ['none', '?days=90&markets=IT']],
+  '/advertising/room/helpers': [['money', '']],
+  '/advertising/room/campaigns': [['none', '']],
+  '/advertising/room/next': [['none', '']],
+  '/advertising/room/helper': [['money', '?id=rule:r-bid'], ['none', '?id=engine:budget-enforce']],
+  '/advertising/ai-goals/summary': [['none', '?marketplace=IT']],
+  '/advertising/ai-goals/page': [['money', '?from=2026-02-18&to=2026-03-19']],
+  '/advertising/ai-goals/archived': [['none', '']],
+  '/advertising/ai-goals/suggest': [['money', '?asins=B0LAMP0001&marketplace=IT']],
+  '/advertising/ai-goals/:id': [['none', 'nothing'], ['money', 'lamps']],
+  '/advertising/ai-decisions': [['money', '']],
+  '/advertising/ai-decisions/mutes': [['none', '']],
+  '/advertising/recommendations-muted': [['none', '']],
+  '/advertising/automation/brain/page': [['none', ''], ['none', '?markets=IT']],
+  '/advertising/automation/brain/view/:view': ['map', 'clashes', 'setup', 'money', 'terms', 'state', 'hours', 'negatives', 'harvest', 'report', 'structure', 'bidding', 'retire', 'proof'].map((v) => ['none', `${v}?market=IT&productId=lamp`]),
+  '/advertising/automation/brain/bid-brain/:view': [['none', 'why?market=IT'], ['none', 'diff?market=IT'], ['none', 'hour-factors?market=IT'], ['none', 'calibration?market=IT']],
 }
 /** Reads of these files that the lists' own test asks (ads-money-rights.vitest.test.ts). */
 const ELSEWHERE = /^\/advertising\/(money-pages\/(budgets|runs-out|schedules|places|rules)|waste\/(rows|row|stopped|history|waiting|rules|word|words))(\/|$)/
-const ALLOWED: Allowed = [...PRICE, ['/advertising/today/log-head', 'makers.budget', 'how many changes a budget schedule made']]
+const ALLOWED: Allowed = [...PRICE,
+  // The price and the tax of a country are no secret, so the price without its tax is none.
+  ...['/advertising/products/board', '/advertising/products/money'].flatMap((route): Array<[string, string, string]> => ['netCents', 'taxCents'].map((k) => [route, `piece.${k}`, 'the price in the shop without the tax of the country'])),
+  ['/advertising/recommendations-muted', 'counts.bid', 'how many ideas there are about bids'], ['/advertising/recommendations-muted', 'counts.budget', 'how many ideas there are about budgets'],
+  ['/advertising/recommendations-muted', 'potentialMonthlyImpactCents', 'always 0 for who may not see it, whatever it is'],
+  ['/advertising/recommendations-muted', 'defaults.minSpendCents', 'the threshold a search starts with, the same for everybody'],
+  ['/advertising/automation/brain/view/:view', 'weekend.cpc', 'the weekend against the weekdays: a ratio'],
+  ['/advertising/today/log-head', 'makers.budget', 'how many changes a budget schedule made']]
 const own = (x: object, k: string) => Object.prototype.hasOwnProperty.call(x, k)
 
 const A = 'ads_money_rights_overview'
@@ -89,7 +130,7 @@ beforeAll(async () => {
   vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); vi.stubEnv('NEXUS_WASTE_FACTS_TTL_MS', '0'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1')
   await database.db.query(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP)`, [A])
   await inside(async () => {
-    await fillMoneyWorld(database.client)
+    await fillMoneyWorld(database.client); await fillMorePages(database.client)
     await (database.client as any).adsAlertMark.create({ data: { key: 'no_sale|gone|EUR', state: 'quiet', until: ago(-3), markedBy: 'user:u1', trouble: 'no_sale', title: 'Gone: no sale', moneyCents: 47_701, currency: 'EUR' } })
   })
   app = Fastify()
@@ -107,6 +148,14 @@ describe('every read of these pages', () => {
     for (const r of reads(READS)) expect([r.route, [FEATURES.adsView, FEATURES.adsExport]]).toEqual([r.route, expect.arrayContaining([permissionForRoute('GET', `/api${r.url.split('?')[0]}`)])])
   })
   it.each(reads(READS))('$url: $says', async (a) => expect(await moneySeen(ask, a, ALLOWED)).toEqual([]))
+})
+
+describe('an amount that is not in cents', () => {
+  it('the budget of tomorrow is in the plan of a day, and only who may see money reads it', async () => {
+    const change = async (as: typeof OWNER) => ((await ask('/advertising/room/next', as)).json as { lines: Array<{ name: string; change: { how: string; value: number } | null }> }).lines.filter((l) => l.name === 'Test day').map((l) => l.change)
+    expect(await change(OWNER)).toContainEqual({ how: 'set', value: 389.41 }); expect(await change(SPEND)).toEqual(await change(OWNER))
+    expect((await ask('/advertising/room/next', NOBODY)).body).not.toContain('389'); expect(await change(NOBODY)).toHaveLength((await change(OWNER)).length)
+  })
 })
 
 describe('the names of money', () => {

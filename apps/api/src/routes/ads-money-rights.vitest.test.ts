@@ -16,6 +16,7 @@ import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { withWorkspace } from '../lib/workspace-context.js'
 import { patchOf } from '../../../web/src/lib/testing/patched.js'
 import { asker, fillMoneyWorld, moneySeen, NOBODY, NOW, OWNER, PRICE, reads, SPEND, type Allowed, type Asked, type Says } from '../test-support/ads-money-rights.js'
+import { fillMorePages } from '../test-support/ads-money-rights-more.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -122,8 +123,8 @@ const PLANS: Record<string, Array<[Says, string]>> = {
   '/advertising/budget-manager': [['none', '']],
   '/advertising/coverage-engine/log': [['none', '?days=14']],
   '/advertising/automation-rules/:id/gate-status': [['none', 'r-bid']],
-  '/advertising/bid-policies': [['none', '']],
-  '/advertising/autonomy/rules': [['none', '']],
+  '/advertising/bid-policies': [['money', '']],
+  '/advertising/autonomy/rules': [['money', '']],
   '/advertising/scope-options': [['none', '']],
   '/advertising/budget-schedules': [['none', '']],
   '/advertising/budget-schedules/:id': [['none', 'plan']],
@@ -169,7 +170,7 @@ const ALLOWED: Allowed = [...PRICE,
   ...['sentence', 'words.line', 'words.blocks[].when[].value', 'words.blocks[].when[].short'].flatMap((p): Array<[string, string, string]> => ['/advertising/bid-rules', '/advertising/bid-rules/preview'].map((route) => [route, p, 'the limit in a rule'])),
   ['/advertising/budget-schedules/context', 'dayMove.riseAbsEur', 'the rule of the safety gate'],
   ['/advertising/rank-schedule-groups/:id/window-fit', 'share.spend', 'a part of the whole in percent: no amount'],
-  ['/advertising/autonomy/rules', 'actions[].bidEur', 'the start bid in a rule'],
+  ['/advertising/autonomy/rules', 'actions[].bidEur', 'the start bid in a rule'], ['/advertising/automation-rules/:id', 'rule.maxValueCentsEur', 'a limit that a person typed into the rule'],
   ['/advertising/suggestions', 'families.budget', 'how many questions there are about budgets'],
   ['/advertising/top-bar', 'questions.kinds.budget', 'how many questions there are about budgets'],
 ]
@@ -185,7 +186,7 @@ beforeAll(async () => {
   vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); vi.stubEnv('NEXUS_WASTE_FACTS_TTL_MS', '0'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1')
   await database.db.query(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP)`, [A])
   await inside(async () => {
-    await fillMoneyWorld(database.client)
+    await fillMoneyWorld(database.client); await fillMorePages(database.client)
   })
   app = Fastify()
   app.addHook('onRoute', (r) => { if (r.method === 'GET') found.push(r.url.replace(/^\/api/, '')) })
@@ -194,7 +195,7 @@ beforeAll(async () => {
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   for (const f of ['advertising', 'advertising-intel', 'ebay-ads']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
   // Their reads stand in the lists of their own tests; the pages that are drawn below ask them, too.
-  for (const f of ['overview', 'today', 'rank-share', 'makers', 'ai', 'bid-mode', 'brain', 'playbook', 'strategy']) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
+  for (const f of ['overview', 'today', 'rank-share', 'makers', 'ai', 'bid-mode', 'brain', 'playbook', 'strategy', 'insight', 'settings', 'calendar', 'products', 'works', 'room']) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)

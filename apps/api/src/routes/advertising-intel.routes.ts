@@ -1865,10 +1865,12 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
    * BID.S5 — bid-bounds policies at MARKET/PORTFOLIO/LINE grain (the campaign grain is the
    * Campaign columns, edited via the guardrails PATCH). Same CRUD shape as the spend ceilings.
    */
-  fastify.get('/advertising/bid-policies', async (_request, reply) => {
+  fastify.get('/advertising/bid-policies', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const { listBidPolicies } = await import('../services/advertising/ads-guardrail.service.js')
-    return listBidPolicies()
+    const all = await listBidPolicies()
+    // A lowest and a highest bid are money of the ads, here as in the limits of the Ads settings.
+    return rightsOf(request).adSpend ? all : { policies: all.policies.map(({ minBidCents: _low, maxBidCents: _high, ...p }) => p) }
   })
 
   fastify.put('/advertising/bid-policies', async (request, reply) => {

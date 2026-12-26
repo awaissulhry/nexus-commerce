@@ -26,7 +26,7 @@ import { useEarns, type Earns } from '../../create/_makers/useEarns'
 import { useMaker } from '../../create/_makers/useMaker'
 import { useAmazonMarkets, useFirstMarket } from '../../create/_makers/useMarkets'
 import type { WireIdea } from '../../create/_makers/words'
-import { acosOf, AIMS, byRole, changesOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, limitStops, MAIN, MOST, overMost, overSays, PLAIN_BID, ROLE, SPECIAL, targetFor, type Aim, type GoalForm, type IdeaBudget, type Planned as Camp, type Scaffold, type WireDetail } from './goal'
+import { acosOf, AIMS, byRole, changesOf, dayOf, fillBudgets, saidBudgets, fromGoal, goalBody, goalStart, goalStops, limitStops, MAIN, MOST, overMost, overSays, PLAIN_BID, ROLE, SPECIAL, targetFor, type Aim, type GoalForm, type IdeaBudget, type Planned as Camp, type Scaffold, type WireDetail } from './goal'
 import { saveGoal, useGoalRun, useScaffold } from './useGoal'
 import { useSeed } from './useSeed'
 import '../../create/_makers/makers.css'
@@ -35,7 +35,7 @@ const HOME = `${ADS_ROOT}/ai-advertising`
 type Set = (p: Partial<GoalForm> | ((f: GoalForm) => Partial<GoalForm>)) => void
 const AIM_ICON: Readonly<Record<Aim, ReactNode>> = { earn: <Sprout size={16} />, balance: <Scale size={16} />, grow: <TrendingUp size={16} />, seen: <Eye size={16} />, sellout: <PackageOpen size={16} />, top: <Crown size={16} /> }
 const ROLE_ICON: Readonly<Record<Camp['role'], ReactNode>> = { AUTO: <Radar size={15} aria-hidden />, RESEARCH: <Search size={15} aria-hidden />, PERF: <Star size={15} aria-hidden />, PAT: <Crosshair size={15} aria-hidden /> }
-interface Suggest { keywords: Array<WireIdea & { bidBasis?: string | null }>; keywordSource: string; budgets: IdeaBudget[] }
+interface Suggest { keywords: Array<WireIdea & { bidBasis?: string | null }>; keywordSource: string; budgets: Parameters<typeof saidBudgets>[0] }
 const monthName = () => new Date().toLocaleDateString('en-GB', { month: 'long' }), daysInMonth = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() }
 
 export function GoalPage() { const q = useSearchParams(), id = q.get('goal'); return q.get('mode') === 'edit' && id ? <ChangeGoal id={id} /> : <NewGoal /> }
@@ -45,7 +45,7 @@ function NewGoal() {
   const markets = useAmazonMarkets(), cur = markets.currency(f.market), place = f.market ? markets.name(f.market) : 'this market'
   useFirstMarket(markets, f.market, m.ready, (market) => set({ market }))
   const earns = useEarns(f.market, f.products), be = earns.all, asins = useMemo(() => [...new Set(f.products.map((p) => p.asin).filter(Boolean))].sort().join(','), [f.products]), sug = useRead<Suggest>(f.market && asins ? `ai-goals/suggest?asins=${encodeURIComponent(asins)}&marketplace=${encodeURIComponent(f.market)}` : null)
-  useEffect(() => { const b = sug.data && fillBudgets(f, sug.data.budgets, cur); if (b) set({ budgets: b }) }, [sug.data, f, cur, set])
+  useEffect(() => { const b = sug.data && fillBudgets(f, saidBudgets(sug.data.budgets), cur); if (b) set({ budgets: b }) }, [sug.data, f, cur, set])
   const own = goalStops(f, cur), body = goalBody(f, be, cur), { plan, checks, asking } = useScaffold(own.some((s) => ['products', 'market', 'acos'].includes(s.id)) ? null : body), stops = [...own, ...refusals(own.length ? null : checks)], day = dayOf(f, cur), target = acosOf(f, be) ?? 0
   const others = useRead<{ items: Array<{ id: string; name: string; status: string; products: Array<{ productId?: string }> }> }>(f.market ? `ai-goals?marketplace=${encodeURIComponent(f.market)}` : null), inside = (others.data?.items ?? []).filter((g) => g.id !== f.kept?.id && g.products.some((p) => f.products.some((x) => x.id === p.productId)))
   const run = useGoalRun((id, of) => set({ kept: { id, of } })), made = useMemo<Made | null>(() => (run.answer ? madeOf(run.answer, { name: f.group.trim(), startAt: f.startAt, dayCents: day, currency: cur }) : null), [run.answer]), { done } = m // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,9 +64,9 @@ function NewGoal() {
         after={run.answer && <><Sub>The goal has {run.answer.rules?.length ?? plan?.rules.length ?? 0} rules, and they ask you. <Button variant="link" inline wrap onClick={() => router.push(`${HOME}?open=${encodeURIComponent(run.answer!.goalId)}`)}>Look at the goal</Button></Sub>{!!run.answer.errors?.length && <Banner tone="warning" title="Not everything went as asked"><ul className="mk-list">{run.answer.errors.slice(0, 12).map((e) => <li key={e}>{e}</li>)}</ul></Banner>}</>}
         aside={<Live f={f} plan={plan} day={day} currency={cur} onSee={() => setSee(true)}><BuildLive title="Then it works like this" lines={worksLike(f, target)} dayCents={day} currency={cur} kept={m.kept} stops={stops} checking={asking} checks={notes} seen={seen} onSeen={setSeen} dayWords={`About ${money(day * daysInMonth(), cur, true)} in ${monthName()}. On a busy day Amazon may go a bit over. Over the month it evens out.`} /></Live>}
         sections={[
-          { id: 'what', label: 'What to sell', content: <WhatToSell f={f} set={set} currency={cur} place={place} earns={earns} ideas={sug.data?.budgets ?? []} market={<MarketField shop="Amazon" what="products" value={f.market} options={markets.options} state={markets.state === 'ready' ? undefined : markets.state} onChange={changeMarket} />} /> },
+          { id: 'what', label: 'What to sell', content: <WhatToSell f={f} set={set} currency={cur} place={place} earns={earns} ideas={saidBudgets(sug.data?.budgets ?? [])} market={<MarketField shop="Amazon" what="products" value={f.market} options={markets.options} state={markets.state === 'ready' ? undefined : markets.state} onChange={changeMarket} />} /> },
           { id: 'goal', label: 'Goal', content: <Wanted f={f} set={set} currency={cur} be={be} state={f.products.length ? earns.state : 'ready'} over={over} /> },
-          { id: 'money', label: 'Money', content: <Money f={f} set={set} currency={cur} day={day} ideas={sug.data?.budgets ?? []} /> },
+          { id: 'money', label: 'Money', content: <Money f={f} set={set} currency={cur} day={day} ideas={saidBudgets(sug.data?.budgets ?? [])} /> },
           { id: 'words', label: 'Words', content: <Words f={f} set={set} currency={cur} sug={sug.data} reading={sug.state === 'reading' && !!asins} /> },
           { id: 'run', label: 'How it runs', content: <Runs ask={f.ask} set={set} /> },
           { id: 'start', label: 'Start', content: <StartCard step={6} shop="Amazon" ways={['low', 'full']} way={f.startAt} onWay={(w) => w !== 'day' && set({ startAt: w })} dayCents={plan?.totalDailyBudgetCents ?? day} currency={cur} campaigns={plan?.campaigns.length ?? 1} /> },

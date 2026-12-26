@@ -104,6 +104,8 @@ export const overSays = (f: Pick<GoalForm, 'ask' | 'startAt'>): string => [
   f.ask ? 'Nexus proposes a lower bid after the first order, or after 15 clicks without one. Nothing comes down before your yes.' : 'On “Off” they stay there until you change them.', 'To begin lower, change the bids in the Ad Manager after the start.',
 ].filter(Boolean).join(' ')
 export interface IdeaBudget { asin: string; hasHistory: boolean; daysWithSpend: number; windowDays: number; lowCents: number; highCents: number }
+/** The ideas that say an amount: who may not see money gets them without one, and then the page proposes none. */
+export const saidBudgets = (ideas: ReadonlyArray<Omit<IdeaBudget, 'lowCents' | 'highCents'> & { lowCents?: number; highCents?: number }>): IdeaBudget[] => ideas.filter((b): b is IdeaBudget => b.lowCents !== undefined && b.highCents !== undefined)
 /** Budgets that nobody wrote yet begin with the low end of the idea. */
 export const fillBudgets = (f: GoalForm, ideas: readonly IdeaBudget[], currency: string): Record<string, string> | null => {
   const by = new Map(ideas.map((b) => [b.asin, b])), more = f.products.flatMap((p) => { const b = by.get(p.asin); return b && f.budgets[p.id] === undefined ? [[p.id, (b.lowCents / unitsOf(currency)).toFixed(2)]] : [] })

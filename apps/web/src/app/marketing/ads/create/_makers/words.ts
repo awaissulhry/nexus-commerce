@@ -6,7 +6,7 @@ import { money } from '../../campaigns/_manager/format'
 
 export interface Idea { text: string; from: string; /** The bid Nexus would start with; null: it knows none. */ bidCents: number | null }
 /** One keyword of `GET /ai-goals/suggest`. `of`: its numbers are of these products, or of the whole account. */
-export interface WireIdea { text: string; orders: number; clicks: number; salesCents?: number; suggestedBidCents: number | null }
+export interface WireIdea { text: string; orders: number; clicks: number; salesCents?: number; suggestedBidCents?: number | null }
 
 const SMALL = new Set('da di per con del della il la le lo un una uno e in su the for with and set pz und mit für der die das de des les et pour avec y para'.split(' '))
 /** Words of the brand say nothing new: they are left out of the ideas from a title. */

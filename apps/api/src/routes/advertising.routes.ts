@@ -5436,20 +5436,31 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       select: { scopeId: true, maxBidCents: true, label: true },
     })
     const capByMkt = new Map(policies.map((p) => [p.scopeId, { cents: p.maxBidCents as number, label: p.label }]))
-    if (capByMkt.size === 0) return { ok: true, dryRun: !!b.dryRun, clamped: 0, perMarket: {}, note: 'No market ceilings are set — nothing to enforce.' }
-
     const rows = await prisma.adsRuleSuggestion.findMany({ where: { status: 'pending' } })
-    const bidRows = rows.filter((r) => familyOfRow(r) === 'bids' && r.entityType === 'AD_TARGET' && r.marketplace && capByMkt.has(r.marketplace))
+    const bidRows = rows.filter((r) => familyOfRow(r) === 'bids' && r.entityType === 'AD_TARGET' && r.marketplace)
     const targets = bidRows.length
-      ? await prisma.adTarget.findMany({ where: { id: { in: bidRows.map((r) => r.entityId) } }, select: { id: true, bidCents: true, ...BID_MEMORY_SELECT } })
+      ? await prisma.adTarget.findMany({ where: { id: { in: bidRows.map((r) => r.entityId) } }, select: { id: true, adGroupId: true, bidCents: true, ...BID_MEMORY_SELECT } })
       : []
+    // The highest bid of the Ads settings holds beside the older one: of a product, else of its category, else of the market. The lower of the
+    // two counts, as at the write gate.
+    const { openStrategy } = await import('../services/advertising/ads-strategy/effective.js'), groupOf = new Map(targets.map((t) => [t.id, t.adGroupId])), ownMax = new Map<string, number>()
+    for (const market of new Set(bidRows.map((r) => r.marketplace as string))) {
+      const groups = [...new Set(bidRows.filter((r) => r.marketplace === market).flatMap((r) => groupOf.get(r.entityId) ?? []))]
+      for (const [group, e] of await (await openStrategy(market)).forAdGroups(groups)) if (e.values.maxBidCents != null) ownMax.set(group, e.values.maxBidCents)
+    }
+    const capOf = (r: (typeof bidRows)[number]): { cents: number; label: string } | null => {
+      const old = capByMkt.get(r.marketplace as string) ?? null, max = ownMax.get(groupOf.get(r.entityId) ?? '')
+      return max != null && (!old || max < old.cents) ? { cents: max, label: 'Ads settings' } : old
+    }
+    if (capByMkt.size === 0 && ownMax.size === 0) return { ok: true, dryRun: !!b.dryRun, clamped: 0, perMarket: {}, note: 'No highest bid is set — nothing to enforce.' }
     // The bid a suggestion's percent is worked out from when it is applied: the normal bid, also while a stop holds it low.
     const bidByTarget = new Map(targets.map((t) => [t.id, normalBidCents(t)]))
 
     let clamped = 0
     const perMarket: Record<string, number> = {}
     for (const r of bidRows) {
-      const cap = capByMkt.get(r.marketplace as string)!
+      const cap = capOf(r)
+      if (!cap) continue
       const action = (r.proposedAction ?? {}) as Record<string, unknown>
       const projected = projectBidCents(action, bidByTarget.get(r.entityId) ?? null)
       if (projected == null || projected <= cap.cents) continue
@@ -5971,9 +5982,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // R4 — the rule board (ceiling, reach, 7-day outcomes) lives in ads-rule-list.service.ts, shared with Claude's tools.
-  fastify.get('/advertising/autonomy/rules', async () => {
+  fastify.get('/advertising/autonomy/rules', async (request) => {
     const { listAdsRuleBoard } = await import('../services/advertising/ads-rule-list.service.js')
-    return listAdsRuleBoard()
+    const board = await listAdsRuleBoard()
+    if (rightsOf(request).adSpend) return board
+    // How much money a rule may move in one change and in a day: hidden here as in the rule itself.
+    return { ...board, items: board.items.map((r) => { const { perExecutionCents: _one, perDayCents: _day, ...caps } = r.caps; return { ...r, caps } }) }
   })
 
   /**

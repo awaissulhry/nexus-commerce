@@ -50,10 +50,12 @@ const PCT = z.coerce.number().min(1).max(500)
  * ACoS bound) under `money` keys too. AB-13 — so does the hours view (amounts, ACoS and the sentences naming them). AB-10 — the negatives view puts every amount (spend, sales, the spend gate) under `money`. AB-11 — the harvest view's start bids,
  * candidate money, first budgets and judged ACoS too. AB-17 — the bidding view's stack cents and its tests' figures too.
  */
-export const BRAIN_VIEW_MONEY: MoneyKeys = Object.fromEntries(
+export const BRAIN_VIEW_MONEY: MoneyKeys = {
   // KAPI-B — maxBidCents: a keyword's own max bid (the map's keywordValues, and the settings list's own key).
-  ['portfolioCapCents', 'dailyBudgetCents', 'amountCents', 'money', 'maxBidCents'].map((key) => [key, FIELDS.financialsAdspendView]),
-)
+  ...Object.fromEntries(['portfolioCapCents', 'dailyBudgetCents', 'amountCents', 'money', 'maxBidCents'].map((key) => [key, FIELDS.financialsAdspendView])),
+  // What a click leaves is what a sale leaves: not the money of the ads.
+  profitPerClickCents: FIELDS.financialsMarginsView,
+}
 
 /** The `ads-brain` input: every view's arguments, with the words Claude reads. */
 export const BRAIN_VIEW_INPUT = z.object({
