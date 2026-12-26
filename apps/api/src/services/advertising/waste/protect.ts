@@ -22,7 +22,7 @@
  * a market's own terms (no campaign term and no every-market term) as part of a strategy version, while the guardrail
  * tool takes any term by its stored key and is the one Claude uses to remove a protected term alone.
  */
-import { callTool, ToolAccessError, type UserPrincipal } from '../../agents/call-tool.js'
+import type { UserPrincipal } from '../../agents/call-tool.js'
 import { normaliseTerm, protectedTermHit, protectedTermRefusal, protectionMatchType, type ProtectedTerm } from '../ads-negation-policy.js'
 import { campaignHref, parseRowId, plainWords, termKeyOf, type RowProtection, type RowProtectionTerm, type WasteRow } from './pure.js'
 import type { WasteFacts } from './read.js'
@@ -258,6 +258,9 @@ export async function unprotectStep(item: WasteItem, person: UserPrincipal, ctx:
     tool: 'set-ad-guardrail', raise: true, protection: term,
   }
   const request = unprotectRequest(stored)
+  // Loaded here, not at the top: the tools read these rows (reach.ts → read.ts → this file) and the door loads every tool, a circle.
+  // With it, a tool file that was loaded before the registry met itself half done.
+  const { callTool, ToolAccessError } = await import('../../agents/call-tool.js')
   try {
     const call = await callTool(person, request.tool, request.args)
     if (!call.raw.ok) return refusedOut(item, 'refused', call.raw.error ?? 'refused', base)
