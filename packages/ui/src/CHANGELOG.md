@@ -11,6 +11,8 @@ No new prop; nothing to change in a feature.
 - **Modal**: words of the foot, the head with a long view name, the close button and a big sheet on a phone keep their place.
 - **Tooltip box of a held button**: the button keeps its width. **Toggle** among filters stands in its box. **Customise**: a reason has a line
   of its own, a long column name breaks. **StageBar**, **progress card**, **section strip**, **card list**: words break between words.
+- **Pill, Tag, FilterChip, Button in a cell of a grid or a table**: no cap any more: the column takes its width from the words, and the cap cut them.
+- **Modal foot**: an empty gap takes no line of its own.
 - **PerformanceGraph**: the line stands at once; before, it showed a wrong sum for 1.5 seconds.
 - **DataGrid `maxHeight`**: no empty line at the foot where scrollbars float.
 

@@ -83,10 +83,13 @@ describe.skipIf(!concurrentDatabaseUrl())(`lifecycle children under real concurr
   it('two runs past the header at once (a lease that looked stale): the engine\'s claim sends each child once', () => scoped(async () => {
     for (let round = 0; round < 5; round += 1) {
       const { batchId, ids } = await stoppedBatch(6)
-      let second: Promise<unknown> | null = null
+      let second: Promise<unknown> | null = null, started = false
       const { sends, execute } = countingExecute(async () => {
         // While the first run sends its first child, its header lease is made to look stale and a second run starts.
-        if (second) return
+        // Marked before the wait: the two accounts send side by side, so two children come here at one moment. Asking for `second` let both
+        // start a run, and the test then waited for one of them only.
+        if (started) return
+        started = true
         await prisma.bulkOperation.updateMany({ where: { id: batchId }, data: { nextCheckAt: new Date(Date.now() - BATCH_HEARTBEAT_MS) } })
         second = runPublicationBatch(batchId, deps(execute))
       })

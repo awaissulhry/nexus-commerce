@@ -1,3 +1,4 @@
+import { Children } from 'react'
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
 import type { Tone } from './tone'
 
@@ -76,7 +77,9 @@ export function Pill({ tone, onClick, pressed, disabled, dot, size, icon, compac
   const cls = `nds-pill ${tone}${onClick ? ' btn' : ''}${dot ? ' has-dot' : ''}${size === 'md' ? ' md' : ''}${compact ? ' compact' : ''}${truncate ? ' is-truncated' : ''}${className ? ` ${className}` : ''}`
   // Text in a flex box ellipsises only inside an element of its own: truncated words get one (`.nds-pill-text`).
   // Beside a dot or a glyph every pill's words get one, so that a pill wider than its container ends in "…".
-  const textClass = (truncate || dot || icon != null) && !compact ? 'nds-pill-text' : undefined
+  // Words only: a glyph among the children keeps its gap and its line only as a part of the pill's own row.
+  const plain = Children.toArray(children).every((child) => typeof child === 'string' || typeof child === 'number')
+  const textClass = (truncate || ((dot || icon != null) && plain)) && !compact ? 'nds-pill-text' : undefined
   const words = textClass ? <span className={textClass}>{children}</span> : children
   if (truncate && rest.title === undefined && (typeof children === 'string' || typeof children === 'number')) rest.title = String(children)
   const body = dot || icon != null ? (
