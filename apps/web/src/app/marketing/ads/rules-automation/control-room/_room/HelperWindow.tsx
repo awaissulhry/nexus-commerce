@@ -25,7 +25,7 @@ import { coverOf, pickedIn, sameWhere, scopeOf, whereOf, whereOpen, type WhereDr
 import type { ScopeOptionsAnswer } from '../../_shared/scopeFilter/scopeFilterModel'
 import '../../_rules/rules.css'
 import { asksHref } from './Helpers'
-import { ADS_ROOM_STEPS, changeOf, closedWords, ENGINE, heldWords, LIMITS, logOf, mayPick, nameOf, SAYS, SHOP, TROUBLE, underName, WORD } from './model'
+import { ADS_ROOM_STEPS, changeOf, closedWords, ENGINE, heldWords, LIMITS, logOf, mayPick, nameOf, NOT_TAKEN, SAYS, SHOP, told, TROUBLE, underName, WORD } from './model'
 import { LookAndSave, type LookLine } from './LookAndSave'
 import { archiveHeld, lookNowEbay, runNow, saveStep } from './saves'
 
@@ -63,10 +63,10 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
   // ── what is changed and not saved ──
   const limits = (o?.limits ?? []).filter((l) => l.key in typed && typedOf(l.value, l.unit) !== typed[l.key]!.trim()), wrong = limits.find((l) => limitTyped(typed[l.key]!, l.unit) === undefined), n = (step !== h.step ? 1 : 0) + (order !== null && order !== h.order ? 1 : 0) + (moved ? 1 : 0) + limits.length
   const why = held ?? (n === 0 ? 'Nothing is changed yet' : wrong ? `“${LIMIT[wrong.key]?.name ?? wrong.key}” needs a number` : where && whereOpen(where) ? 'Pick where it may act first' : null)
-  const patch = async (body: Record<string, unknown>): Promise<string | null> => { const a = await call('PATCH', `automation-rules/${encodeURIComponent(ruleId)}`, body); return a.ok ? null : plainWords(a.error) || a.error }
+  const patch = async (body: Record<string, unknown>): Promise<string | null> => { const a = await call('PATCH', `automation-rules/${encodeURIComponent(ruleId)}`, body); return a.ok ? null : told(a.error, NOT_TAKEN) }
   const lines = (): LookLine[] => [
     // Where and how much first, how far last: nothing works alone before its new limits stand.
-    ...(moved && was && where && options.data ? [{ change: { id: 'where', where: name, what: 'Where it may act', now: whereSaid(was, options.data), next: whereSaid(where, options.data), ...(cover ? { note: cover.hit ? `It reaches ${plural(cover.hit, 'campaign')}` : '0 campaigns: it can do nothing' } : {}) }, save: async () => { const a = await saveScope(ruleId, scopeOf(where)); return a.ok ? null : plainWords(a.words) || a.words }, back: async () => { const a = await saveScope(ruleId, scopeOf(was)); return a.ok ? null : a.words } }] : []),
+    ...(moved && was && where && options.data ? [{ change: { id: 'where', where: name, what: 'Where it may act', now: whereSaid(was, options.data), next: whereSaid(where, options.data), ...(cover ? { note: cover.hit ? `It reaches ${plural(cover.hit, 'campaign')}` : '0 campaigns: it can do nothing' } : {}) }, save: async () => { const a = await saveScope(ruleId, scopeOf(where)); return a.ok ? null : told(a.words, NOT_TAKEN) }, back: async () => { const a = await saveScope(ruleId, scopeOf(was)); return a.ok ? null : a.words } }] : []),
     ...limits.map((l): LookLine => { const field = LIMIT[l.key]!.field!, next = limitTyped(typed[l.key]!, l.unit) ?? null; return { change: { id: l.key, where: name, what: LIMIT[l.key]!.name, now: saidLimit(l.value, l.unit, LIMIT[l.key]!.none), next: saidLimit(next, l.unit, LIMIT[l.key]!.none), ...(l.value !== null && (next === null || next > Number(l.value)) ? { raise: true } : {}) }, save: () => patch({ [field]: next }), back: () => patch({ [field]: l.value }) } }),
     ...(order !== null && order !== h.order ? [{ change: { id: 'order', where: name, what: 'Its place in the order', now: String(h.order ?? 100), next: String(order), note: 'The lower number goes first' }, save: async () => { const a = await savePriority(ruleId, order); return a.ok ? null : a.words }, back: async () => { const a = await savePriority(ruleId, h.order ?? 100); return a.ok ? null : a.words } }] : []),
     ...(step !== h.step ? [{ change: { ...changeOf(h, step, dial), id: 'step' }, save: () => saveStep(h, h.step, step), back: () => saveStep(h, step, h.step, true) }] : []),
@@ -104,7 +104,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
   )
   const runs = !o?.runs ? <Nothing title="Nothing is known about its looks" text="It keeps no list of its own." /> : !o.runs.count && !o.runs.list.length ? <Nothing title="It never looked" text={h.step === 'OFF' ? 'It is off, so that is right.' : 'It is on, and it has not looked once.'} /> : <>
     <p className="ads-sub"><b>Last {o.runs.days} days:</b> {plural(o.runs.count, 'look')} · {o.runs.failed ? `${o.runs.failed} failed` : 'none failed'}{h.key ? ` · ${o.runs.byHand ? `${o.runs.byHand} by hand` : 'none by hand'}` : ''}</p>
-    <Table label="Last looks" density="roomy" stackOnPhone columns={['When', 'Result', 'Took', 'What it said']} widths={['20%', '18%', '10%', '52%']} align={[undefined, undefined, 'right', 'left']} rows={o.runs.list.map((r) => ({ id: r.id, cells: [<span key="w">{whenCap(r.at)}{r.byHand && <span className="ads-muted"> · by hand</span>}</span>, <Tag key="t" tone={RESULT[r.result].tone}>{RESULT[r.result].word}</Tag>, took(r.tookMs), <span className="ads-wraps" key="s">{r.said ? plainWords(r.said) || r.said : ''}</span>] }))} />
+    <Table label="Last looks" density="roomy" stackOnPhone columns={['When', 'Result', 'Took', 'What it said']} widths={['20%', '18%', '10%', '52%']} align={[undefined, undefined, 'right', 'left']} rows={o.runs.list.map((r) => ({ id: r.id, cells: [<span key="w">{whenCap(r.at)}{r.byHand && <span className="ads-muted"> · by hand</span>}</span>, <Tag key="t" tone={RESULT[r.result].tone}>{RESULT[r.result].word}</Tag>, took(r.tookMs), <span className="ads-wraps" key="s">{r.said ? told(r.said) : ''}</span>] }))} />
     {o.runs.count > o.runs.list.length && <p className="ads-sub">These are the newest {o.runs.list.length}.</p>}</>
   const all = <Button size="sm" asChild><AdsLink href={`/marketing/ads/changelog?${log.query}`}>All in the change log</AdsLink></Button>
   const didTab = !log.exact ? <Nothing title={h.week ? `${plural(h.week, 'change')} in 7 days` : h.week === 0 ? 'It changed nothing in 7 days' : 'Not known'} text={h.channel === 'ebay' ? 'The list of eBay does not say which of its rules made a change. You see the changes of all of them there.' : 'The Brain writes its changes together. You see all of them there.'}>{all}</Nothing>
@@ -125,7 +125,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
     </div>
   )
   const says = o?.says ? plainWords(o.says) || o.says : h.key ? ENGINE[h.key]?.says ?? 'Part of Nexus' : h.channel === 'ebay' ? 'A rule of eBay' : undefined
-  const startHeld = heldRun ?? (h.step === 'OFF' ? 'It is off. Put it on another step first' : h.channel === 'ebay' ? null : !o?.run ? 'It cannot be started by hand' : o.run.held ? plainWords(o.run.held) || o.run.held : null), shelfHeld = held ?? archiveHeld(h)
+  const startHeld = heldRun ?? (h.step === 'OFF' ? 'It is off. Put it on another step first' : h.channel === 'ebay' ? null : !o?.run ? 'It cannot be started by hand' : o.run.held ? told(o.run.held) : null), shelfHeld = held ?? archiveHeld(h)
   return (
     <>
       <DetailModal open onClose={onClose} title={<Wraps>{name}</Wraps>} subtitle={says && <Wraps>{says}</Wraps>} nav={nav} activeTab={tab} onTabChange={(t) => onTab(t as HelperTab)}

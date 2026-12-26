@@ -5,6 +5,7 @@
 import type { AdsRoom, AdsRoomClosed, AdsRoomDial, AdsRoomHeld, AdsRoomHelper, AdsRoomJob, AdsRoomKind, AdsRoomNow, AdsRoomStep, AdsRoomTrouble } from '@nexus/shared/ads-room'
 import { ADS_ROOM_JOBS, ADS_ROOM_STEPS, nowOf, roomRank } from '@nexus/shared/ads-room'
 import type { ClaudeRule, ClaudeRules, ClaudeTrust } from '@/app/settings/ai/claude/claudeWords'
+import { plainWords } from '../../../_shared/serverWords'
 import { CLAUDE_AD_TOOLS } from '../claudeKinds'
 
 export const ADS = '/marketing/ads', RULES = `${ADS}/rules-automation`, ROOM = `${RULES}/control-room`, LIMITS = `${ROOM}?tab=limits`
@@ -193,4 +194,7 @@ export function logOf(h: Pick<AdsRoomHelper, 'id' | 'key' | 'kind' | 'channel' |
   if (h.key === 'rank-defend' || h.key === 'dayparting') return { query: 'maker=plan&hourly=1', exact: true }
   return { query: `by=${encodeURIComponent((h.key ?? h.name).replace(/-/g, ' '))}`, exact: true }
 }
+export const NOT_TAKEN = 'Nexus did not take it'
+/** What the server said, in words. A sentence that only names a setting of the server has no words of its own: then `or`, never the name. */
+export const told = (said: string | null | undefined, or = 'The server keeps it off'): string => plainWords(said ?? '') || or
 export { ADS_ROOM_STEPS }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsRoomHelper } from '@nexus/shared/ads-room'
 import type { ClaudeRule } from '@/app/settings/ai/claude/claudeWords'
 import { CLAUDE_AD_TOOLS } from '../claudeKinds'
-import { byJob, changeOf, claudeLines, claudeNow, claudeSays, closedWords, ENGINE, fits, headOf, heldWords, inPlaces, logOf, mixOf, nameOf, NONE, pick, pickMany, tidy, underName } from './model'
+import { byJob, changeOf, claudeLines, claudeNow, claudeSays, closedWords, ENGINE, fits, headOf, heldWords, inPlaces, logOf, mixOf, nameOf, NONE, NOT_TAKEN, pick, pickMany, tidy, told, underName } from './model'
 
 const h = (o: Partial<AdsRoomHelper> = {}): AdsRoomHelper => ({
   id: 'rule:a', job: 'bids', kind: 'rule', channel: 'amazon', name: 'Too expensive', key: null, step: 'ASK', steps: ['OFF', 'WATCH', 'ASK'], switchedAt: 'rule', closed: { why: 'proof', daysLeft: 5 }, atMost: null, onlyTells: false, canAsk: true,
@@ -43,6 +43,10 @@ describe('what is picked and not saved', () => {
     expect(changeOf(h(), 'AUTO', on)).toMatchObject({ now: 'Ask me', next: 'Auto', raise: true, note: 'Changes 21 campaigns by itself, at most 10 times a day' }); expect(changeOf(h({ onlyTells: true }), 'AUTO', on).raise).toBeUndefined()
     expect(changeOf(h(), 'AUTO', { ...on, step: 'ASK' }).note).toMatch(/Now it asks: Amazon is on Ask me$/); expect(changeOf(h({ key: 'budget-enforce', kind: 'nexus' }), 'OFF', on).note).toBe('Nobody stops a month that goes over its money')
   })
+})
+it('a setting of the server is never shown by its name', () => {
+  for (const said of ['NEXUS_ENABLE_RANK_DEFEND is not 1', 'NEXUS_ENABLE_AMAZON_ADS_CRON is off.']) { expect(told(said)).toBe('The server keeps it off'); expect(told(said, NOT_TAKEN)).toBe('Nexus did not take it') }
+  expect(told('Hourly bid plans (NEXUS_ENABLE_AMAZON_ADS_CRON is off — the whole ads fleet is dormant).')).toBe('Hourly bid plans'); expect(told('12 changed, 3 asked')).toBe('12 changed, 3 asked')
 })
 describe('Claude', () => {
   it('every kind of the ads stands in one of the four lines, also one that is new', () => { const rules = { tools: CLAUDE_AD_TOOLS.map((t) => tool(t.tool, 'ask')).concat(tool('send-buyer-message', 'ask')) }, lines = claudeLines(rules); expect(lines).toHaveLength(4); expect(lines.flatMap((l) => l.tools.map((t) => t.name)).sort()).toEqual(CLAUDE_AD_TOOLS.map((t) => t.tool).sort()); expect(claudeLines(null)).toEqual([]) })

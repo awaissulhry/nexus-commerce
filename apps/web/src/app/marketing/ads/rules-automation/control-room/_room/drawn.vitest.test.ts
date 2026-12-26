@@ -2,11 +2,12 @@
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { AdsRoom, AdsRoomHelper } from '@nexus/shared/ads-room'
+import type { AdsRoom, AdsRoomHelper, AdsRoomStep } from '@nexus/shared/ads-room'
 
 vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/rules-automation/control-room', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: () => {}, replace: () => {} }) }))
 vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest }: { href: string; children?: unknown; prefetch?: boolean }) => createElement('a', { href, ...rest }, children as never) }))
-const { Helpers } = await import('./Helpers'), { Dials } = await import('./Dials'), { headOf, NONE, claudeLines } = await import('./model')
+vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: (p: { title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) => createElement('section', null, p.title as never, p.subtitle as never, p.children as never, p.footer as never) }))
+const { Helpers } = await import('./Helpers'), { Dials, DialWindow } = await import('./Dials'), { headOf, NONE, claudeLines } = await import('./model')
 
 const h = (id: string, o: Partial<AdsRoomHelper> = {}): AdsRoomHelper => ({
   id, job: 'bids', kind: 'rule', channel: 'amazon', name: `Helper ${id}`, key: null, step: 'ASK', steps: ['OFF', 'WATCH', 'ASK'], switchedAt: 'rule', closed: { why: 'proof', daysLeft: 5 }, atMost: null, onlyTells: false, canAsk: true, reach: { n: 2, of: 9 }, market: 'IT', perDay: 10,
@@ -33,5 +34,11 @@ describe('the card on top', () => {
   const card = (r: AdsRoom | null, held: string | null = null) => renderToStaticMarkup(createElement(Dials, { head: headOf(r, { alone: 1, ask: 1, today: 2 }, null), room: r, claude: null, claudeUnread: true, held, heldClaude: null, onDial: no, onClaude: no, onStop: no, onStart: no }))
   it('says that it is on, and offers one stop', () => { const html = card(room); expect(html).toContain('Nexus is on'); expect(html).toContain('2 changes today'); expect(html).toContain('Stop everything'); expect(html).not.toContain('Start again') })
   it('one shop stopped: both buttons; both stopped: only Start', () => { const stop = { ...dial, stopped: true }; expect(card({ ...room, ebay: stop })).toMatch(/Start again[^]*Stop everything/); expect(card({ ...room, ebay: stop, amazon: { ...room.amazon!, stopped: true } })).not.toContain('Stop everything') })
+  it('the emergency switch of the server: it says who holds it, and Start is held with the reason', () => { const html = card({ ...room, amazon: { ...room.amazon!, stopped: true, serverStop: true }, ebay: { ...dial, stopped: true } }); expect(html).toContain('Everything is stopped for all of Nexus'); expect(html).not.toMatch(/NEXUS_/); expect(html).toMatch(/<button[^>]*(?:disabled=""|aria-disabled="true")[^>]*>(?:(?!<\/button>)[^])*Start again/) })
+  it('another step for a shop is asked first: up needs the tick, down does not, and a stop stays a stop', () => {
+    const ask = (from: AdsRoomStep, to: AdsRoomStep, o: object = {}) => renderToStaticMarkup(createElement(DialWindow, { shop: 'amazon', dial: { ...dial, step: from, ...o } as never, to, held: null, onClose: no, onDone: no })), shut = /<button[^>]*(?:disabled=""|aria-disabled="true")[^>]*>(?:(?!<\/button>)[^])*Put Amazon on/
+    const up = ask('ASK', 'AUTO'), down = ask('AUTO', 'OFF'), stopped = ask('OFF', 'AUTO', { stopped: true })
+    expect(up).toContain('Amazon: from Ask me to Auto?'); expect(up).toContain('I understand'); expect(up).toMatch(shut); expect(down).toContain('Amazon: from Auto to Off?'); expect(down).not.toContain('I understand'); expect(down).not.toMatch(shut); expect(stopped).toContain('The new step counts only after Start.'); expect(stopped).toContain('Start only Amazon')
+  })
   it('a switch nobody could read has no place that looks chosen', () => { const html = card({ ...room, ebay: null }); expect(html).toContain('Not sure if eBay is on'); expect(html).not.toContain('eBay, at most'); expect(html).toContain('Not read') })
 })
