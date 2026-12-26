@@ -47,7 +47,7 @@ export interface Rhythm { frequency: string; interval: string; onDay: string; ti
 /** A rule Nexus made: 'criteria' = its checks can change, 'meta' = not even those (one is not on this page). */
 export interface Closed { level: 'criteria' | 'meta'; blockers: string[]; does: string[]; unknown: string[]; waste: StopWasteForm | null; /** It works in one campaign, portfolio or product only. */ only: 'campaign' | 'portfolio' | 'product' | null; /** What this kind always asks for holds for it, too. */ floor: boolean }
 /** What the rule had when it was opened, for the parts of a save that depend on it. */
-export interface Was { id: string; mode: Mode; belt: RuleControl | null; market: string; harvestAuto: unknown; createdAt: string | null }
+export interface Was { id: string; mode: Mode; belt: RuleControl | null; market: string; harvestAuto: unknown; createdAt: string | null; /** The most it may add in a day is set or not: this person may not see it. */ spendHidden?: true }
 
 export interface RuleDraft {
   kind: RuleKind
@@ -143,9 +143,11 @@ const doesWords = (s: string): string => (/^notify operator$/i.test(s.trim()) ? 
 
 export function draftOf(kind: RuleKind, answer: StoredAnswer): RuleDraft {
   const { rule } = answer, k = KINDS[kind], d = newDraft(kind), a = obj(list(rule.actions)[0]), n = d.numbers
-  const was: Was = { id: rule.id, mode: modeOf(rule), belt: storedBelt(rule), market: rule.scopeMarketplace || '', harvestAuto: a.harvestAuto ?? null, createdAt: rule.createdAt ?? null }
+  const was: Was = { id: rule.id, mode: modeOf(rule), belt: storedBelt(rule), market: rule.scopeMarketplace || '', harvestAuto: a.harvestAuto ?? null, createdAt: rule.createdAt ?? null, ...(rule.maxDailyAdSpendCentsEur === undefined ? { spendHidden: true } : {}) }
   d.was = was; d.name = rule.name ?? ''; d.market = was.market; d.mode = was.mode
   if (rule.maxDailyAdSpendCentsEur != null) n.spend = (rule.maxDailyAdSpendCentsEur / 100).toFixed(2)
+  // Taken out for a person who may not see money: an empty field, which is not sent. The start value of a new rule would go over the real one.
+  else if (was.spendHidden) n.spend = ''
   if (rule.maxWritesPerDay != null) n.writes = String(rule.maxWritesPerDay)
   if (rule.maxExecutionsPerDay != null) n.things = String(rule.maxExecutionsPerDay)
   // A stored rule starts from what is stored, not from the first ready rule. These are the start values of a rule whose field is missing.

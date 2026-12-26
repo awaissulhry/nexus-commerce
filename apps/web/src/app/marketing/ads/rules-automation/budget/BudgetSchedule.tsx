@@ -38,7 +38,7 @@ import { AllLevels, LevelBox, overCount, type LevelKit } from './_parts/LevelBox
 import { ScheduleLive } from './_parts/ScheduleLive'
 import { TwoNumbers } from './_parts/TwoNumbers'
 import { joined, Table } from '../../_parts/money/Fit'
-import { LOSES_MONEY, NEEDS_MONEY } from '../../_shared/whole'
+import { CHANGE_NEEDS_MONEY, NEEDS_MONEY } from '../../_shared/whole'
 import '../dayparting/hours.css'
 import '../_maker/maker.css'
 import '../../_parts/money/money.css'
@@ -84,7 +84,7 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
   const [brush, setBrush] = useState(() => d.week.flat().find(Boolean) ?? READY[0]!.key), [view, setView] = useState('week'), [picking, setPicking] = useState(!d.campaigns.length), [win, setWin] = useState<null | { levels: string } | 'copy'>(null), [picked, setPicked] = useState<string | null>(null)
   const [bars, setBars] = useState<BarsOf>('empty'), [days, setDays] = useState(60), [moving, setMoving] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState(false), [error, setError] = useState(''), [taken, setTaken] = useState<Taken | null>(null)
   // It is kept with the budget each campaign had, and a level is money: nobody makes or changes it without seeing them.
-  const held = !may ? 'You may look, not change' : seesMoney ? null : edit ? LOSES_MONEY : NEEDS_MONEY
+  const held = !may ? 'You may look, not change' : seesMoney ? null : edit ? CHANGE_NEEDS_MONEY : NEEDS_MONEY
 
   // Somebody else saved this schedule while it is open here: a save would write over it unseen.
   const live = plans.find((p) => p.id === id)?.stored ?? null, moved = !!live && !!stored && textOf(live) !== textOf(stored) && !busy

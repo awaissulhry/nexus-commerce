@@ -105,6 +105,13 @@ describe('the parts of a save that move', () => {
     d.numbers.spend = '1o'
     expect([bodyOf(d).maxDailyAdSpendCentsEur, Object.keys(numberProblems(d)), hold(d)]).toEqual([undefined, ['spend'], 'Repair 1 number first'])
   })
+  it('the most it may add in a day, for who may not see money: the field is empty and a save does not send it', () => {
+    const { answer } = stored('mk-budget'), { maxDailyAdSpendCentsEur: _taken, ...rule } = answer.rule, d = draftOf('budget', { ...answer, rule })
+    expect([d.numbers.spend, d.was?.spendHidden, 'maxDailyAdSpendCentsEur' in wire(bodyOf(d))]).toEqual(['', true, false]); expect(numberProblems(d)).toEqual({})
+    d.numbers.spend = '7'; expect(bodyOf(d).maxDailyAdSpendCentsEur).toBe(700)
+    // No limit at all is not the same: the field shows the start value of a new rule, as before.
+    expect(draftOf('budget', { ...answer, rule: { ...rule, maxDailyAdSpendCentsEur: null } }).numbers.spend).toBe('100.00')
+  })
   it('all markets is sent as nothing chosen, so that a rule can become wider again', () => {
     const d = draftOf('bid', stored('mk-bid').answer)
     expect(bodyOf({ ...d, market: '' }).scopeMarketplace).toBeNull()

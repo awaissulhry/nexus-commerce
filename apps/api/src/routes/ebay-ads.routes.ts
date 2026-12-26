@@ -15,8 +15,9 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
-import { financialFilterHookWith, type MoneyKeys } from '../lib/auth/field-filter.js'
-import { questionWithoutMoney, snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
+import { financialFilterHookWith, hiddenKeys, type MoneyKeys } from '../lib/auth/field-filter.js'
+import { keepHidden } from '../lib/auth/keep-hidden.js'
+import { questionWithoutMoney, snapshotWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { rightsOf } from './advertising-manager.routes.js'
 import type { EbayRuleCreateInput, EbayRuleUpdateInput } from '../services/marketing/ebay-ads-rule-crud.service.js'
 import { answer } from '../services/automation/service-outcome.js'
@@ -561,7 +562,10 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   // original enabled/mode toggles keep their exact semantics.
   app.post<{ Params: { id: string }; Body: EbayRuleUpdateInput }>('/ebay-ads/automation/rules/:id', async (req, reply) => {
     const { updateEbayAdsRule } = await import('../services/marketing/ebay-ads-rule-crud.service.js')
-    return answer(reply, await updateEbayAdsRule(req.params.id, req.body, ruleActor(req)))
+    // Who does not see all the money sends the rule back without it, and its name with "…" for an amount: both stay as they are stored.
+    const stored = hiddenKeys(req, EBAY_ADS_MONEY) ? await prisma.ebayAdsRule.findUnique({ where: { id: req.params.id } }) : null
+    const body = keepHidden(req, stored, req.body, { extra: EBAY_ADS_MONEY, ...(rightsOf(req).adSpend ? {} : { words: withoutAmounts }) })
+    return answer(reply, await updateEbayAdsRule(req.params.id, body, ruleActor(req)))
   })
   // ER5 — immutable config history (full snapshots; sentences render client-side)
   app.get<{ Params: { id: string } }>('/ebay-ads/automation/rules/:id/versions', async (req) => ({

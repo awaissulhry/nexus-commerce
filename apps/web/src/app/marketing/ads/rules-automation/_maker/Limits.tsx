@@ -41,7 +41,7 @@ export function Limits({ d, sign, bad, onNumber, onBidMode, topBidCents, pauses,
       {!closed && k.high && <Field label={k.high} hint={high} error={bad.high}>{box('high', { ...unit, placeholder: 'No limit' })}</Field>}
       <Field label={`Most ${pauses ? 'keywords' : k.things} a day`} hint="It stops here and goes on tomorrow" error={bad.things}>{box('things', { placeholder: '10', inputMode: 'numeric' })}</Field>
       <Field label="Most changes a day" hint="After that it only asks you" error={bad.writes}>{box('writes', { placeholder: 'No limit', inputMode: 'numeric' })}</Field>
-      <Field label="Most extra spend a day" hint={k.moves === 'negative' ? (pauses ? 'A pause adds no spend' : 'A block adds no spend') : k.moves === 'harvest' ? 'What this rule may add in one day' : 'What its raises may add in one day'} error={bad.spend}>{box('spend', { prefix: '€', placeholder: '100.00' })}</Field>
+      <Field label="Most extra spend a day" hint={d.was?.spendHidden && !n.spend.trim() ? 'You may not see money. What is set stays' : k.moves === 'negative' ? (pauses ? 'A pause adds no spend' : 'A block adds no spend') : k.moves === 'harvest' ? 'What this rule may add in one day' : 'What its raises may add in one day'} error={bad.spend}>{box('spend', { prefix: '€', placeholder: d.was?.spendHidden ? '–' : '100.00' })}</Field>
       {!closed && k.moves === 'harvest' && (
         <Field label="Bid of the new keyword" hint={bidHint} error={plus || own ? bad.bidValue : undefined} htmlFor="new-keyword-bid">
           <span className="ads-r-num2">

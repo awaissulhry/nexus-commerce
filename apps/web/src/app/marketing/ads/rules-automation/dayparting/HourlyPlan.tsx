@@ -23,7 +23,7 @@ import { Table } from '../../_parts/Table'
 import { MakerPage } from '../../_parts/MakerPage'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { currencySymbol } from '../../_shell/adsMarkets'
-import { LOSES_MONEY } from '../../_shared/whole'
+import { CHANGE_NEEDS_MONEY } from '../../_shared/whole'
 import { emitAdsChange } from '../_shared/adsBus'
 import { detectScheduleConflicts } from './_model/scheduleConflicts'
 import { notSponsoredSentence, readSaveAnswer } from './_model/planSave'
@@ -229,9 +229,9 @@ function Maker({ start, planId, hourly }: MakerProps) {
   // ── save ──
   const now = momentIn(d.timezone, new Date(board.now)), engine = engineWords(board.engine), auto = d.auto === true
   const twin = plans.some((p) => p.id !== planId && p.name.trim().toLowerCase() === d.name.trim().toLowerCase() && (p.stored.portfolioId ?? '') === d.portfolioId)
-  // The values of its levels hold prices: the server took them out for who may not see money, so a save (or a copy) would lose them.
+  // The values of its levels hold prices, which are hidden from who may not see money. The server keeps them in a save (keep-hidden.ts), but a copy would be without them.
   const blind = !seesMoney && Object.keys({ ...was.planOwn, ...was.campaignOwn }).length > 0
-  const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : blind ? LOSES_MONEY : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
+  const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : blind ? CHANGE_NEEDS_MONEY : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
   const newSpecials = specials.filter((s) => !s.id)
   const changed = isDirty(was, d)
   const dirty = !busy && may && (changed || (!edit && specials !== specialWas && specials.length > 0) || (!edit && ids.length > 0))

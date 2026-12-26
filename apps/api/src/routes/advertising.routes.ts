@@ -22,7 +22,8 @@ import { workspaceKey, workspaceContext } from '@nexus/database/workspace-contex
 
 import type { FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
-import { financialFilterHookWith } from '../lib/auth/field-filter.js'
+import { financialFilterHookWith, hiddenKeys } from '../lib/auth/field-filter.js'
+import { keepHidden } from '../lib/auth/keep-hidden.js'
 import { rightsOf } from './advertising-manager.routes.js'
 import { changeWithoutMoney, questionWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import prisma from '../db.js'
@@ -111,7 +112,7 @@ import { BID_MEMORY_SELECT, isHeldLow, isStopped, normalBidCents, normalDefaultB
 import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
 import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
-import { keptValues } from '../services/advertising/hourly-plans/values.js'
+import { keptValues, WHOLE_PLAN } from '../services/advertising/hourly-plans/values.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
 import { adMoneyOnly } from '../lib/auth/sees-money.js'
 
@@ -198,6 +199,26 @@ async function asked<T extends object>(stopWindow: unknown, work: () => Promise<
 function personPlanSave(request: { authUser?: { id?: string }; headers: unknown }, b: Record<string, unknown>): Record<string, unknown> {
   const { userId: _userId, changeSetId: _changeSetId, alwaysVersion: _alwaysVersion, ...body } = b
   return { ...body, userId: personActor(request) }
+}
+
+/**
+ * The same for a person who did not get every value of the plan: the highest click price, the bid. A whole save writes all values of the
+ * plan, and one without values means "none", so what they never saw goes into it as it is stored (keep-hidden.ts). The rows of the
+ * campaigns are read too: they hold what a person set on one campaign alone.
+ */
+async function planWithHidden(request: FastifyRequest, id: unknown, b: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!b || !hiddenKeys(request) || typeof id !== 'string' || !id) return b
+  const whole = Array.isArray(b.campaignIds)
+  if (!whole && b.targetOverrides === undefined) return b
+  const [group, members] = await Promise.all([
+    prisma.rankScheduleGroup.findUnique({ where: { id }, select: { targetOverrides: true } }),
+    prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true, targetOverrides: true } }),
+  ])
+  if (!group) return b
+  // A campaign that this save takes out of the plan takes its values with it. A plan of a portfolio names its campaigns itself.
+  const stays = (c: string) => !whole || !!b.portfolioId || c === WHOLE_PLAN || (b.campaignIds as unknown[]).includes(c)
+  const targetOverrides = Object.fromEntries(Object.entries(keptValues(group.targetOverrides as never, members)).filter(([c]) => stays(c)))
+  return keepHidden(request, { targetOverrides }, { ...b, targetOverrides: b.targetOverrides ?? {} })
 }
 
 /**
@@ -5325,7 +5346,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/automation-rules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { updateAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await updateAdsRule(id, request.body as AdsRuleUpdateInput, personActor(request)))
+    const stored = hiddenKeys(request) ? await prisma.automationRule.findUnique({ where: { id } }) : null
+    return answer(reply, await updateAdsRule(id, keepHidden(request, stored, request.body as AdsRuleUpdateInput), personActor(request)))
   })
 
   fastify.delete('/advertising/automation-rules/:id', async (request, reply) => {
@@ -7160,7 +7182,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { patchAdSchedule } = await import('../services/advertising/ads-schedule.service.js')
-    return answer(reply, await patchAdSchedule(id, request.body as Record<string, unknown>))
+    const stored = hiddenKeys(request) ? await prisma.adSchedule.findUnique({ where: { id } }) : null
+    return answer(reply, await patchAdSchedule(id, keepHidden(request, stored, request.body as Record<string, unknown>)))
   })
   // 2a (review 3.3) — deleting gives back the bids the schedule floored; it no longer writes the campaign's status.
   fastify.delete('/advertising/schedules/:id', async (request, reply) => {
@@ -7323,7 +7346,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/budget-schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { patchBudgetSchedule } = await import('../services/advertising/ads-budget-schedule.service.js')
-    const out = await patchBudgetSchedule(id, (request.body ?? {}) as Record<string, unknown>, personActor(request))
+    const stored = hiddenKeys(request) ? await prisma.budgetSchedule.findUnique({ where: { id } }) : null
+    const out = await patchBudgetSchedule(id, keepHidden(request, stored, (request.body ?? {}) as Record<string, unknown>), personActor(request))
     if (!out) { reply.status(404); return { error: 'not found' } }
     if ('invalid' in out) { reply.status(400); return out.invalid } // 4b
     if ('conflict' in out) { reply.status(409); return out.conflict }
@@ -7515,7 +7539,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   })
   fastify.patch('/advertising/autopilot-plans/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const b = (request.body ?? {}) as Record<string, unknown>
+    const stored = hiddenKeys(request) ? await prisma.autopilotPlan.findUnique({ where: { id } }) : null
+    const b = keepHidden(request, stored, (request.body ?? {}) as Record<string, unknown>)
     const data: Record<string, unknown> = {}
     for (const k of ['name', 'marketplace', 'productGroupName', 'campaignIds', 'goal', 'autonomy', 'guardrails', 'modules', 'graph', 'linkedRuleIds', 'stage', 'enabled']) if (b[k] !== undefined) data[k] = b[k]
     try { const plan = await prisma.autopilotPlan.update({ where: { id }, data }); return { plan } } catch { reply.status(404); return { error: 'not found' } }
@@ -7647,7 +7672,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     // R14 — moved unchanged into ads-engine-settings.service.ts (tune-ad-engine writes through it).
     const { patchRankTarget } = await import('../services/advertising/ads-engine-settings.service.js')
-    const target = await patchRankTarget(id, request.body as Record<string, unknown>)
+    const stored = hiddenKeys(request) ? await prisma.rankTarget.findUnique({ where: { id } }) : null
+    const target = await patchRankTarget(id, keepHidden(request, stored, request.body as Record<string, unknown>))
     if (!target) { reply.status(404); return { error: 'not found' } }
     return target
   })
@@ -8731,11 +8757,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (!b?.name || !String(b.name).trim()) { reply.status(400); return { error: 'name is required' } }
     if (!Array.isArray(b?.campaignIds)) { reply.status(400); return { error: 'campaignIds[] required' } }
     const { saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
-    try { return await saveRankScheduleGroup(personPlanSave(request, b) as never) } catch (e) { return planSaveFailure(reply, e) }
+    try { return await saveRankScheduleGroup(personPlanSave(request, await planWithHidden(request, b.id, b)) as never) } catch (e) { return planSaveFailure(reply, e) }
   })
   fastify.patch('/advertising/rank-schedule-groups/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const b = request.body as Record<string, unknown>
+    const b = await planWithHidden(request, id, request.body as Record<string, unknown>)
     // Lightweight PATCH (e.g. bulk enable/pause) — no campaignIds → just update group fields + members' enabled.
     // W4-1 — moved unchanged into rank-schedule-group.service.ts, which Claude's set-hourly-bid-plan also uses.
     if (!Array.isArray(b?.campaignIds)) {
@@ -8827,7 +8853,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   })
   fastify.patch('/advertising/rank-plans/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const b = request.body as Record<string, unknown>
+    const stored = hiddenKeys(request) ? await prisma.productRankPlan.findUnique({ where: { id } }) : null
+    const b = keepHidden(request, stored, request.body as Record<string, unknown>)
     const data: Record<string, unknown> = {}
     for (const k of ['parentAsin', 'windows', 'defaultTargetKey', 'timezone', 'familyDailyBudgetCents', 'familyAcosCapPct', 'maxCampaigns', 'leadTimeMinutes', 'excludeCampaignIds', 'targetOverrides', 'enabled', 'manualOnly']) if (b[k] !== undefined) data[k] = b[k]
     // Disabling stamps pausedAt. The resume-paused-family-campaigns safety (mirror
