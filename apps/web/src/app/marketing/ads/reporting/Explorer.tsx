@@ -9,6 +9,7 @@ import type { ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, ExpandToggle, SegmentedControl, Tag } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { NEEDS_MARGINS } from '../_shared/whole'
 import { AdsLink, ChannelMark, type Where } from '../_frame'
 import { ShareBar } from '../_insight/parts'
 import { ListCard } from '../_parts/ListCard'
@@ -45,7 +46,7 @@ function useInside(open: readonly { key: string; id: string }[], what: Inside, q
 
 type Cell = { data: Node }
 const cell = 'nds-ag-cell', line = (r: Node | undefined) => r && r.kind !== 'say' ? r : null, first = (r: Node | undefined, k: 'spend' | 'sales' | 'earned') => line(r)?.sum.money[0]?.[k] ?? null
-const colsOf = (h: { current: { flip: (r: Node) => void } }): ColDef<Node>[] => [
+const colsOf = (h: { current: { flip: (r: Node) => void } }, hides: boolean): ColDef<Node>[] => [
   { colId: 'name', headerName: 'Name', flex: 1, minWidth: 330, sortable: false, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: r }: Cell) => { const href = hrefOf(r); return (
     <span className="ads-i-tree" style={{ paddingLeft: r.level * 22 }}>{r.open !== null ? <ExpandToggle expanded={r.open} label={r.open ? `Close ${r.name}` : `Open ${r.name}`} onClick={() => h.current.flip(r)} /> : <span className="sp" />}
       {r.img !== undefined ? <Thumbnail src={r.img} alt="" /> : r.channel && r.kind !== 'say' ? <ChannelMark channel={r.channel} size={15} /> : null}
@@ -56,7 +57,7 @@ const colsOf = (h: { current: { flip: (r: Node) => void } }): ColDef<Node>[] => 
   { colId: 'acos', headerName: 'ACoS', width: 118, sortable: false, type: 'rightAligned', valueGetter: (p) => (line(p.data) && !p.data!.mixed ? acosOf(p.data!.sum) : null), cellRenderer: ({ data: r }: Cell) => { if (r.kind === 'say') return null; const a = acosOf(r.sum); return r.mixed ? <span className="ads-muted">By channel</span> : a !== null ? percent(a) : <span className="ads-muted">{r.sum.money.length > 1 ? 'By currency' : r.sum.money[0]?.spend ? 'No sale' : '–'}</span> } },
   { colId: 'orders', headerName: 'Orders', width: 92, sortable: false, type: 'rightAligned', valueGetter: (p) => line(p.data)?.sum.orders, valueFormatter: (p) => (p.value == null ? '' : count(Math.round(p.value as number))) },
   { colId: 'clicks', headerName: 'Clicks', width: 96, sortable: false, type: 'rightAligned', valueGetter: (p) => line(p.data)?.sum.clicks, valueFormatter: (p) => (p.value == null ? '' : count(Math.round(p.value as number))) },
-  { colId: 'earned', headerName: 'Ads earned', width: 118, sortable: false, headerTooltip: 'Sales from ads, less product cost, fees and ads. Not said where a product cost is not known, or a campaign has several products.', type: 'rightAligned', valueGetter: (p) => (p.data?.mixed ? null : first(p.data, 'earned')), cellRenderer: ({ data: r }: Cell) => { if (r.kind === 'say') return null; const m = r.sum.money; if (r.mixed && m.every((x) => x.earned !== null)) return <span className="ads-muted">By channel</span>; if (!m.length || m.some((x) => x.earned === null)) return <span className="ads-muted">Not known</span>; return <b className={m[0]!.earned! < 0 ? 'ads-i-bad' : undefined}>{m.map((x) => money(Math.round(x.earned!), x.currency, true)).join(' + ')}</b> } },
+  { colId: 'earned', headerName: 'Ads earned', width: 118, sortable: false, headerTooltip: 'Sales from ads, less product cost, fees and ads. Not said where a product cost is not known, or a campaign has several products.', type: 'rightAligned', valueGetter: (p) => (p.data?.mixed ? null : first(p.data, 'earned')), cellRenderer: ({ data: r }: Cell) => { if (r.kind === 'say') return null; const m = r.sum.money; if (r.mixed && m.every((x) => x.earned !== null)) return <span className="ads-muted">By channel</span>; if (!m.length || m.some((x) => x.earned === null)) return <span className="ads-muted" title={hides ? NEEDS_MARGINS : undefined}>{hides ? '–' : 'Not known'}</span>; return <b className={m[0]!.earned! < 0 ? 'ads-i-bad' : undefined}>{m.map((x) => money(Math.round(x.earned!), x.currency, true)).join(' + ')}</b> } },
   { colId: 'views', hide: true, headerName: 'Views', width: 110, sortable: false, type: 'rightAligned', valueGetter: (p) => line(p.data)?.sum.views, valueFormatter: (p) => (p.value == null ? '' : count(Math.round(p.value as number))) },
   { colId: 'ctr', hide: true, headerName: 'Clicks of views', width: 130, sortable: false, type: 'rightAligned', valueGetter: (p) => { const s = line(p.data)?.sum; return s?.views ? (s.clicks / s.views) * 100 : null }, valueFormatter: (p) => (p.value == null ? '' : percent(p.value as number, 2)) },
   { colId: 'cpc', hide: true, headerName: 'Price of a click', width: 130, sortable: false, type: 'rightAligned', valueGetter: (p) => { const s = line(p.data)?.sum; return s?.clicks && s.money.length === 1 ? s.money[0]!.spend / s.clicks : null }, valueFormatter: (p) => (p.value == null ? '' : money(Math.round(p.value as number), line(p.data)?.sum.money[0]?.currency)) },
@@ -71,7 +72,7 @@ export function Explorer({ q, put, where, query, days, campaigns }: { q: URLSear
   const draw = useCallback((inside: ReadonlyMap<string, Held>) => (!some ? null : treeOf({ lines: found ?? some, by: found ? null : by, open, inside, products, all: currency, whole: some })), [some, found, by, open, products, currency])
   const asked = useMemo(() => draw(NOTHING)?.flatMap((r) => (r.campaign && r.open ? [{ key: r.campaign.key, id: r.campaign.id }] : [])) ?? [], [draw]), inside = useInside(asked, what, query, days), rows = useMemo(() => draw(inside), [draw, inside])
   const flip = (r: Node) => { const next = new Set(open); if (next.has(r.id)) next.delete(r.id); else next.add(r.id); setOpen({ ...openBy, [by]: next }) }, hands = useRef({ flip }); hands.current = { flip }
-  const cols = useMemo(() => colsOf(hands), []), top = rows?.filter((r) => !r.level).length ?? 0
+  const cols = useMemo(() => colsOf(hands, products.hides), [products.hides]), top = rows?.filter((r) => !r.level).length ?? 0
   const filters: FilterDimension[] = [{ key: 'kind', label: 'Kind of ad', kind: 'multiselect', value: kinds, onChange: setKinds, options: KIND_OPTIONS.map((o) => ({ ...o, count: all?.filter((l) => kindOf(l.kind) === o.value).length ?? 0 })).filter((o) => o.count > 0) }]
   const seen = (f: Record<string, string>) => `${ADS}/campaigns?${new URLSearchParams({ level: 'campaigns', from: days.from, to: days.to, ...f })}`
   const menu = (r: Node): MenuItemDef[] => {

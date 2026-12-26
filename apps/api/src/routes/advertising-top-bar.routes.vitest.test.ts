@@ -54,7 +54,7 @@ describe('GET /advertising/top-bar', () => {
       channels: {
         amazon: { channel: 'amazon', nexus: 'auto', why: null, testMode: false, changesToday: 2, onTheirWay: 2, notArrived: 2 },
         ebay: { channel: 'ebay', nexus: 'asks', why: null, testMode: true, changesToday: 2, onTheirWay: 0, notArrived: 1 },
-      }, alertsOpen: 0, questions: { pending: 3, kinds: { bids: 2, budget: 1 } }, unread: [],
+      }, alertsOpen: 0, questions: { pending: 3, kinds: { bids: 2, budget: 1 }, ideas: null }, unread: [],
     })
   })
 

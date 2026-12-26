@@ -10,6 +10,8 @@ import type { ManagerRights } from '../manager/query.js'
 import { read } from '../manager/run.js'
 import { rollbackWindowMsFor } from '../rollback.service.js'
 import { stoodAt } from '../../marketing/ebay-take-back.js'
+import { keywordWords } from '@nexus/shared/ads-manager'
+import { controlSaid } from './controls.js'
 import { campaignAt, groupAt, portfolioAt, type OneAt } from './where.js'
 
 export interface HistoryQuery { campaign?: string; group?: string; portfolio?: string; from: Date; to: Date; limit: number }
@@ -60,7 +62,7 @@ const PROPOSED = /(Cents|CentsMax|Eur)$|^(value|from|to)$/
 export const questionWithoutMoney = <T extends object>(q: T): T => wordsWithoutAmounts({ ...q }, PROPOSED) as T
 const KIND_OF: Record<string, string> = { schedule: 'plan', plan: 'plan', rule: 'rule' }
 
-function whoOf(r: Pick<ChangeRow, 'source' | 'origin' | 'actor'>): AdsOneChange['who'] {
+export function whoOf(r: Pick<ChangeRow, 'source' | 'origin' | 'actor'>): AdsOneChange['who'] {
   if (/claude|agent:/i.test(r.actor ?? '')) return { kind: 'claude', name: null }
   if (r.source === 'operator') return { kind: 'person', name: null }
   if (r.source === 'external') return { kind: 'shop', name: null }
@@ -79,8 +81,8 @@ function valueOf(what: string, v: string | null): string | null {
 }
 const SHOP: Record<string, AdsOneChange['shop']> = { APPLIED: 'arrived', CONFIRMED: 'arrived', SUCCESS: 'arrived', LIVE: 'arrived', DONE: 'arrived', FAILED: 'refused', SKIPPED: 'refused', CANCELLED: 'refused', SUPERSEDED: 'refused' }
 /** These end in Nexus: the log says SUCCESS for them, but no shop ever hears of a lock or a limit. */
-const STAYS = new Set<AdsOneKind>(['locks', 'limits_bid', 'limits_budget', 'target_acos', 'kept_off', 'kept_off_over', 'kept_off_no', 'page_one_saw', 'checked', 'harvest_place', 'note'])
-const shopOf = (r: ChangeRow): AdsOneChange['shop'] => (STAYS.has(FIELD[r.field] ?? 'other') ? 'nexus' : shopSaid(r))
+const STAYS = new Set<AdsOneKind>(['locks', 'limits_bid', 'limits_budget', 'target_acos', 'kept_off', 'kept_off_over', 'kept_off_no', 'page_one_saw', 'checked', 'harvest_place', 'note', 'may', 'rule_switch', 'stop_start', 'rule_level', 'helper', 'rule', 'schedule', 'limit', 'protected'])
+const shopOf = (r: ChangeRow, what: AdsOneKind): AdsOneChange['shop'] => (STAYS.has(what) ? 'nexus' : shopSaid(r))
 const shopSaid = (r: ChangeRow): AdsOneChange['shop'] => (r.source === 'external' ? 'not_by_us' : r.stopped ? 'stopped' : !r.delivery ? 'nexus' : SHOP[r.delivery.state] ?? 'on_its_way')
 
 /** Names of what lies under the campaigns: a bid is "of a keyword". */
@@ -91,7 +93,7 @@ async function namesOf(rows: ChangeRow[]): Promise<Map<string, string>> {
     prisma.adGroup.findMany({ where: { id: { in: ids('AD_GROUP') } }, select: { id: true, name: true } }),
     prisma.adProductAd.findMany({ where: { id: { in: ids('PRODUCT_AD') } }, select: { id: true, sku: true, asin: true } }),
   ])
-  return new Map([...targets.map((t) => [t.id, t.expressionValue] as const), ...groups.map((g) => [g.id, g.name] as const), ...ads.map((a) => [a.id, a.sku ?? a.asin ?? 'an ad'] as const)])
+  return new Map([...targets.map((t) => [t.id, keywordWords(t.expressionValue)] as const), ...groups.map((g) => [g.id, g.name] as const), ...ads.map((a) => [a.id, a.sku ?? a.asin ?? 'an ad'] as const)])
 }
 
 async function amazonIds(q: HistoryQuery, at: OneAt | null): Promise<string[]> {
@@ -140,10 +142,18 @@ export function fromSnapshots(action: string, before: Snap, after: Snap, hidden:
   return { what: 'cap', unit: 'money', before: cap(before), after: cap(next) }
 }
 const SNAPPED = new Set(['set_campaign_authority_pins', 'set_campaign_bid_bounds', 'set_campaign_budget_bounds', 'set_campaign_goal', 'set_campaign_own_bid_limit', 'AD_PORTFOLIO_UPDATE'])
+/** Names of the rules and the schedules that lines of the log stand on. */
+async function ownerNames(rows: ReadonlyArray<{ entityType: string | null; entityId: string | null }>): Promise<(id: string) => string | null> {
+  const ids = (type: string) => [...new Set(rows.flatMap((r) => (r.entityType === type && r.entityId ? [r.entityId] : [])))], [rules, plans] = [ids('RULE'), ids('BUDGET_SCHEDULE')]
+  const found = await Promise.all([rules.length ? prisma.automationRule.findMany({ where: { id: { in: rules } }, select: { id: true, name: true } }) : [], plans.length ? prisma.budgetSchedule.findMany({ where: { id: { in: plans } }, select: { id: true, name: true } }) : []])
+  const names = new Map(found.flat().map((x) => [x.id, x.name]))
+  return (id) => names.get(id) ?? null
+}
 async function snapshotsOf(rows: ChangeRow[], hidden: boolean) {
-  const ids = rows.filter((r) => r.id.startsWith('a:') && SNAPPED.has(r.field)).map((r) => r.id.slice(2))
-  const logs = ids.length ? await prisma.advertisingActionLog.findMany({ where: { id: { in: ids } }, select: { id: true, actionType: true, payloadBefore: true, payloadAfter: true } }) : []
-  return new Map<string, NonNullable<ReturnType<typeof fromSnapshots>>>(logs.flatMap((l) => { const x = fromSnapshots(l.actionType, (l.payloadBefore ?? {}) as Snap, (l.payloadAfter ?? {}) as Snap, hidden); return x ? [[`a:${l.id}`, x] as const] : [] }))
+  // A line without a kind of its own stands on no campaign, or is written by something new: its row says what it is about.
+  const ids = rows.filter((r) => r.id.startsWith('a:') && !r.stopped && (SNAPPED.has(r.field) || !FIELD[r.field])).map((r) => r.id.slice(2))
+  const logs = ids.length ? await prisma.advertisingActionLog.findMany({ where: { id: { in: ids } }, select: { id: true, actionType: true, entityType: true, entityId: true, payloadBefore: true, payloadAfter: true, evidence: true } }) : [], nameOf = await ownerNames(logs)
+  return new Map<string, NonNullable<ReturnType<typeof fromSnapshots>> & { about?: string; market?: string }>(logs.flatMap((l) => { const x = SNAPPED.has(l.actionType) ? fromSnapshots(l.actionType, (l.payloadBefore ?? {}) as Snap, (l.payloadAfter ?? {}) as Snap, hidden) : controlSaid(l, nameOf, hidden); return x ? [[`a:${l.id}`, x] as const] : [] }))
 }
 
 /** The changes of the feed as lines of a page. `currencyOf`: the money of a campaign, for lines of more than one market. */
@@ -155,12 +165,12 @@ export async function linesOf(found: ChangeRow[], hidden: boolean, currencyOf: (
     const snap = snaps.get(r.id), what = snap?.what ?? FIELD[r.field] ?? 'other'
     const window = r.field === 'dailyBudget' ? 'AD_BUDGET_UPDATE' : /^PLACEMENT/.test(r.field) ? 'update_placement_bidding' : 'AD_BID_UPDATE'
     const back: AdsOneBackState = r.undoable && r.undoActionLogId ? { can: 'back', id: r.undoActionLogId, until: new Date(r.at.getTime() + rollbackWindowMsFor(window)).toISOString() } : { can: 'no', why: r.stopped ? '' : r.undoBlockedReason ?? 'This kind of change has no way back yet. Change it by hand.' }
-    const once = valueOf(what, r.newValue), resend = shopOf(r) === 'refused' && once != null && MONEY.has(what) ? { resend: { way: 'again' as const, id: r.entity.id, value: once } } : {}
-    const about = r.entity.type === 'CAMPAIGN' ? null : names.get(r.entity.id) ?? null
+    const once = valueOf(what, r.newValue), resend = shopOf(r, what) === 'refused' && once != null && MONEY.has(what) ? { resend: { way: 'again' as const, id: r.entity.id, value: once } } : {}
+    const about = snap?.about ?? (r.entity.type === 'CAMPAIGN' ? null : names.get(r.entity.id) ?? null)
     return {
       ...resend, id: r.id, at: r.at.toISOString(), who: whoOf(r), what, about, campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name ?? campaigns.get(r.campaign.id) ?? '' } : null, ...(snap ? { unit: snap.unit, before: snap.before, after: snap.after } : {
         unit: MONEY.has(what) ? 'money' as const : PERCENT.has(what) ? 'percent' as const : 'word' as const, before: folders.get(r.oldValue ?? '') ?? valueOf(what, r.oldValue), after: folders.get(r.newValue ?? '') ?? valueOf(what, r.newValue),
-      }), currency: currencyOf(r), why: r.reason, shop: shopOf(r), error: r.delivery?.lastError ?? null, back, count: 1,
+      }), currency: currencyOf(r), ...(snap?.market ? { market: snap.market } : {}), why: r.reason, shop: shopOf(r, what), error: r.delivery?.lastError ?? null, back, count: 1,
     }
   })
 }
@@ -180,20 +190,37 @@ export const EBAY_WHAT: Record<string, AdsOneKind> = {
 }
 export const PROPOSAL_WHAT: Record<string, AdsOneKind> = { adjust_ad_rate: 'rate', bid_down_keyword: 'bid', bid_up_keyword: 'bid', adjust_bid: 'bid', pause_ad: 'listings_out', pause_keyword: 'status', add_negative: 'block', adjust_budget: 'budget', rate_discovery_step: 'rate', reactivate_ad: 'listings_in' }
 
-/** What a line of eBay's log is about, as one word: a state, a name, how far something may go. */
-const wordIn = (o: Record<string, unknown>): string | null => ([o.status, o.name, o.globalMode].find((v) => typeof v === 'string') as string | undefined) ?? null
+/** What a line of eBay's log is about, as one word: a state, a name. */
+const wordIn = (o: Record<string, unknown>): string | null => ([o.status, o.name].find((v) => typeof v === 'string') as string | undefined) ?? null
+
+/** The one listing that a line of eBay's log is about: its cost, its product, or the only one that came in or went out. */
+function listingOf(a: { entityType: string; entityId: string; actionType: string; payloadAfter: unknown }): string | null {
+  if (a.entityType === 'LISTING') return a.entityId
+  const results = ((a.payloadAfter as { results?: Array<{ key?: unknown }> } | null)?.results ?? []), key = results.length === 1 ? results[0]?.key : null
+  return (a.actionType === 'bulk_create_ads' || a.actionType === 'bulk_delete_ads') && typeof key === 'string' ? key : null
+}
+/** What the product cost, and costs now. Its sizes can have had more than one cost: then from the lowest to the highest. Pure. */
+export function costMoved(before: Record<string, unknown>, after: Record<string, unknown>): Pick<AdsOneChange, 'unit' | 'before' | 'after'> {
+  const cents = Object.values((before.costs ?? {}) as Record<string, unknown>).flatMap((v) => (v == null || !Number.isFinite(Number(v)) ? [] : [Math.round(Number(v) * 100)])), now = typeof after.costEur === 'number' ? Math.round(after.costEur * 100) : null
+  const [low, high] = [Math.min(...cents), Math.max(...cents)], range = cents.length > 0 && low !== high, of = (a: number, b: number) => (range ? `${a}|${b}` : String(a))
+  return { unit: range ? 'range' : 'money', before: cents.length ? of(low, high) : null, after: now === null ? null : of(now, now) }
+}
+async function ebayRuleNames(rows: ReadonlyArray<{ entityType: string; entityId: string }>): Promise<(id: string) => string | null> {
+  const ids = [...new Set(rows.flatMap((r) => (r.entityType === 'RULE' ? [r.entityId] : [])))], names = new Map(ids.length ? (await prisma.ebayAdsRule.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((r) => [r.id, r.name]) : [])
+  return (id) => names.get(id) ?? null
+}
 
 /** The changes of eBay: its own log, and what its rules did. Of one campaign (`at`), or of all of them. */
-export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>, at: Pick<OneAt, 'campaignId' | 'shopId'> | null, hidden: boolean): Promise<{ changes: AdsOneChange[]; older: string | null; /** Who pressed, by the id of the line. */ actors: Map<string, string | null> }> {
+export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>, at: Pick<OneAt, 'campaignId' | 'shopId'> | null, hidden: boolean, /** May see what a product costs. */ costs = false): Promise<{ changes: AdsOneChange[]; older: string | null; /** Who pressed, by the id of the line. */ actors: Map<string, string | null> }> {
   const [actions, proposals, campaigns] = await Promise.all([
     prisma.campaignAction.findMany({ where: { channel: 'EBAY', ...(at ? { entityId: at.shopId ?? '-' } : {}), createdAt: { gte: q.from, lte: q.to } }, orderBy: { createdAt: 'desc' }, take: q.limit }),
     prisma.ebayAdsProposal.findMany({ where: { status: { in: ['APPLIED', 'ROLLED_BACK'] }, ...(at ? { entityRef: { path: ['campaignId'], equals: at.campaignId } } : {}), decidedAt: { gte: q.from, lte: q.to } }, orderBy: { decidedAt: 'desc' }, take: at ? 200 : q.limit }),
     prisma.ebayCampaign.findMany({ where: at ? { id: at.campaignId } : {}, select: { id: true, name: true, externalCampaignId: true, budgetCurrency: true } }),
   ])
   const rules = new Map((await prisma.ebayAdsRule.findMany({ where: { id: { in: [...new Set(proposals.flatMap((p) => (p.ruleId ? [p.ruleId] : [])))] } }, select: { id: true, name: true } })).map((r) => [r.id, r.name]))
-  const items = [...new Set([...actions.flatMap((a) => Object.keys((a.payloadAfter as { rates?: object } | null)?.rates ?? {})), ...proposals.flatMap((p) => { const l = (p.entityRef as { listingId?: string }).listingId; return l ? [l] : [] })])]
+  const items = [...new Set([...actions.flatMap((a) => Object.keys((a.payloadAfter as { rates?: object } | null)?.rates ?? {})), ...proposals.flatMap((p) => { const l = (p.entityRef as { listingId?: string }).listingId; return l ? [l] : [] }), ...actions.flatMap((a) => { const l = listingOf(a); return l ? [l] : [] })])]
   const titles = new Map((await prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } })).map((l) => [l.itemId, l.title]))
-  const name = (item: string) => titles.get(item) ?? item
+  const name = (item: string) => titles.get(item) ?? item, nameOf = await ebayRuleNames(actions)
   const byId = new Map(campaigns.map((c) => [c.id, c])), byShop = new Map(campaigns.map((c) => [c.externalCampaignId, c]))
   const base = (c: (typeof campaigns)[number] | undefined) => ({ campaign: c ? { id: c.id, name: c.name } : at ? { id: at.campaignId, name: '' } : null, currency: c?.budgetCurrency ?? 'EUR', count: 1, error: null })
   const fromRules = proposals.map((p): AdsOneChange => {
@@ -205,17 +232,19 @@ export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>
   const near = (a: { createdAt: Date; entityId: string }) => fromRules.some((p) => p.campaign?.id === byShop.get(a.entityId)?.id && Math.abs(Date.parse(p.at) - a.createdAt.getTime()) < 120_000)
   const byHand = actions.filter((a) => !(a.userId?.startsWith('automation') && near(a))).map((a): AdsOneChange => {
     const [before, after] = [(a.payloadBefore ?? {}) as Record<string, unknown>, (a.payloadAfter ?? {}) as Record<string, unknown>]
-    const what = EBAY_WHAT[a.actionType] ?? 'other', rates = (after.rates ?? {}) as Record<string, unknown>, keys = Object.keys(rates), was = (before.rates ?? {}) as Record<string, unknown>
+    const what = EBAY_WHAT[a.actionType] ?? controlSaid(a, nameOf, hidden, 'eBay')?.what ?? 'other', rates = (after.rates ?? {}) as Record<string, unknown>, keys = Object.keys(rates), was = (before.rates ?? {}) as Record<string, unknown>
     const span = (r: Record<string, unknown>) => { const xs = keys.map((k) => Number(r[k])).filter(Number.isFinite); return xs.length ? (Math.min(...xs) === Math.max(...xs) ? `${xs[0]}%` : `${Math.min(...xs)}% to ${Math.max(...xs)}%`) : null }
     const mode = String(after._mode ?? ''), results = (after.results ?? []) as Array<{ ok?: boolean; error?: string | null; blocked?: string }>, bad = results.filter((x) => x.ok === false)
-    const values: { unit: AdsOneChange['unit']; before: string | null; after: string | null } = what === 'budget' ? { unit: 'money', before: before.dailyBudget != null ? String(Math.round(Number(before.dailyBudget) * 100)) : null, after: after.dailyBudgetCents != null ? String(after.dailyBudgetCents) : null }
+    // A switch, a stop, a rule: what it is about, and from what to what.
+    const said = controlSaid(a, nameOf, hidden, 'eBay'), listing = listingOf(a)
+    const values: { unit: AdsOneChange['unit']; before: string | null; after: string | null } = said ? { unit: said.unit, before: said.before, after: said.after } : a.actionType === 'set_product_cost' ? (costs ? costMoved(before, after) : { unit: 'money', before: null, after: null }) : what === 'budget' ? { unit: 'money', before: before.dailyBudget != null ? String(Math.round(Number(before.dailyBudget) * 100)) : null, after: after.dailyBudgetCents != null ? String(after.dailyBudgetCents) : null }
       : what === 'rate' ? { unit: 'word', before: span(was), after: span(rates) } : { unit: 'word', before: wordIn(before), after: wordIn(after) }
     if (hidden && (what === 'budget' || what === 'rate')) { values.before = null; values.after = null }
     const c = byShop.get(a.entityId), said = a.channelResponseStatus?.toUpperCase(), n = what === 'rate' ? keys.length : results.length
     const old = values.before && a.actionType !== 'accept_drift' ? (what === 'budget' ? { id: c?.id ?? at?.campaignId ?? '', value: values.before } : what === 'rate' && keys.length === 1 && /^[\d.]+%$/.test(values.before) ? { id: keys[0]!, value: values.before.replace('%', '') } : null) : null
     return {
       ...base(c), ...values, ...(old ? { resend: { way: 'old' as const, ...old } } : {}), id: `a:${a.id}`, at: a.createdAt.toISOString(), who: a.userId?.startsWith('automation') ? { kind: 'engine', name: 'eBay rules' } : a.actionType === 'accept_drift' ? { kind: 'shop', name: null } : { kind: 'person', name: null }, what,
-      about: what === 'rate' && keys.length === 1 ? name(keys[0]!) : null, count: Math.max(1, n), why: ((after.override as { reason?: string } | undefined)?.reason) ?? null, shop: mode === 'sandbox' ? 'test' : mode === 'local' ? 'nexus' : said === 'FAILED' || (bad.length && bad.length === results.length) ? 'refused' : said === 'PENDING' ? 'on_its_way' : 'arrived',
+      about: said?.about ? said.about : what === 'rate' ? (keys.length === 1 ? name(keys[0]!) : null) : listing ? name(listing) : null, count: Math.max(1, n), why: ((after.override as { reason?: string } | undefined)?.reason) ?? null, shop: mode === 'sandbox' ? 'test' : mode === 'local' ? 'nexus' : said === 'FAILED' || (bad.length && bad.length === results.length) ? 'refused' : said === 'PENDING' ? 'on_its_way' : 'arrived',
       error: hidden && bad.length ? refusalWithoutAmounts(withoutAmounts(bad[0]!.error ?? bad[0]!.blocked ?? '')) || null : bad[0]?.error ?? bad[0]?.blocked ?? null, back: { can: 'no', why: 'eBay: “Take back” is planned for a change by hand. Here you see the old value, so you can set it again.' },
     }
   })

@@ -17,6 +17,8 @@ export interface ColumnMeta {
   format: ColumnFormat
   align: 'left' | 'right'
   help?: string
+  /** This person may not see it: it is empty in every line, and that is no missing number. */
+  hidden?: boolean
 }
 
 export interface ReportResult {

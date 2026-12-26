@@ -18,6 +18,9 @@ import type { Questions } from './useQuestions'
 export const goesAtOnce = (a: AdsTodayAsk): boolean => a.atOnce || a.channel === 'ebay'
 const sums = (all: readonly AdsTodayAsk[], way: 'less' | 'more') => sumWords(all.filter((a) => a.money?.way === way).map((a) => ({ cents: a.money!.cents, currency: a.currency })))
 
+/** What they are worth together. A sum that nobody counted, or that was taken out for this person, is left away: it is not zero. Pure. */
+export const worth = (all: readonly AdsTodayAsk[]): string[] => (all.some((a) => a.noYes === 'no_money') ? [] : (['less', 'more'] as const).flatMap((way) => (all.some((a) => a.money?.way === way && a.money.cents > 0) ? [way === 'less' ? `about ${sums(all, way)} a month less waste` : `up to ${sums(all, way)} a month more for what sells`] : [])))
+
 export function YesBar({ s, picked, of, heldYes, held, test, onYes, onNo, quiet, onStop, onUndo, onGood }: {
   s: Questions; picked: readonly AdsTodayAsk[]; /** How many wait in this list. */ of: number; heldYes: string | null; held: string | null; test: boolean
   onYes: (asks: AdsTodayAsk[]) => void; onNo: () => void; quiet: MenuItemDef[]; onStop: () => void; onUndo: () => void; onGood: () => void
@@ -39,7 +42,7 @@ export function YesBar({ s, picked, of, heldYes, held, test, onYes, onNo, quiet,
   if (!picked.length) return null
   return (
     <div className="ads-t-yesbar">
-      <BulkActionBar count={picked.length} noun={`of ${of} picked${picked.some((a) => a.noYes === 'no_money') ? '' : ` · about ${sums(picked, 'less')} a month less waste · up to ${sums(picked, 'more')} a month more for what sells`}`}>
+      <BulkActionBar count={picked.length} noun={[`of ${of} picked`, ...worth(picked)].join(' · ')}>
         <Menu align="right" triggerProps={{ className: 'nds-btn', disabled: busy || !!held }} label={<><VolumeX size={14} aria-hidden /> Quiet</>} items={quiet} />
         <Button heldReason={held} disabled={busy} onClick={onNo}>No to {picked.length}</Button>
         <Button variant="primary" disabled={busy} heldReason={heldYes ?? (can.length ? null : 'None of these has a yes')} onClick={() => (can.some(goesAtOnce) ? setLook(true) : onYes(can))}><Swap icon={<Check size={14} aria-hidden />} now={s.busy === 'yes' ? 'Sending…' : `Yes to ${can.length}`} all={['Sending…', `Yes to ${of}`]} /></Button>

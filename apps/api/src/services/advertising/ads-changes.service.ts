@@ -279,6 +279,25 @@ function dedupe(operations: ChangeRow[], fields: ChangeRow[]): ChangeRow[] {
   })
 }
 
+/**
+ * A change that was stopped before it was sent, or made from a file, names only its keyword, ad or ad group: the campaign it belongs to is
+ * looked up, and with it its market and its money.
+ */
+async function giveCampaigns(items: ChangeRow[]): Promise<void> {
+  const lost = items.filter((r) => !r.campaign && (r.entity.type === 'AD_TARGET' || r.entity.type === 'PRODUCT_AD' || r.entity.type === 'AD_GROUP')), ids = (type: string) => [...new Set(lost.filter((r) => r.entity.type === type).map((r) => r.entity.id))]
+  if (!lost.length) return
+  try {
+    const [targets, ads] = await Promise.all([
+      prisma.adTarget.findMany({ where: { id: { in: ids('AD_TARGET') } }, select: { id: true, adGroupId: true } }),
+      prisma.adProductAd.findMany({ where: { id: { in: ids('PRODUCT_AD') } }, select: { id: true, adGroupId: true } }),
+    ])
+    const groupOf = new Map([...targets, ...ads].map((x) => [x.id, x.adGroupId]))
+    const groups = await prisma.adGroup.findMany({ where: { id: { in: [...new Set([...ids('AD_GROUP'), ...groupOf.values()])] } }, select: { id: true, campaignId: true } })
+    const campaignOf = new Map(groups.map((g) => [g.id, g.campaignId]))
+    for (const r of lost) { const id = campaignOf.get(r.entity.type === 'AD_GROUP' ? r.entity.id : groupOf.get(r.entity.id) ?? ''); if (id) r.campaign = { id, name: null } }
+  } catch { /* best-effort */ }
+}
+
 export interface ListChangesOpts {
   /** Scope to one rank-schedule group: resolved to its member schedules' actor strings. A group
    *  has N member AdSchedule rows and therefore N actors, which is why a single originId cannot
@@ -712,6 +731,8 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
 
   await resolveOrigins(items.slice(0, limit))
   items = items.slice(0, limit)
+
+  await giveCampaigns(items)
 
   // Campaign names, so a row reads as a campaign rather than a cuid — for the entity itself and
   // for the campaign a target-level change belongs to.

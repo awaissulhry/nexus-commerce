@@ -96,7 +96,8 @@ const KIND: Readonly<Record<string, string>> = { SPONSORED_PRODUCTS: 'Product ad
 const PLACE: ReadonlyArray<readonly [RegExp, string]> = [[/top of search/i, 'Top of search'], [/detail|product page/i, 'Product pages'], [/other|rest/i, 'Rest of search']]
 const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 /** One value in the words of its column; a number that is not there says so. */
-export function valueSaid(v: unknown, c: Pick<ColumnMeta, 'id' | 'format'>, currency: string): string {
+export function valueSaid(v: unknown, c: Pick<ColumnMeta, 'id' | 'format' | 'hidden'>, currency: string): string {
+  if (c.hidden) return '–'
   if (v == null || v === '') return c.id === 'acos' || c.id === 'roas' ? 'No sale' : c.format === 'text' || c.format === 'date' ? '–' : 'None'
   if (c.id === 'marketplace') return adsMarketName(String(v))
   if (c.id === 'adProduct') return KIND[String(v)] ?? String(v)

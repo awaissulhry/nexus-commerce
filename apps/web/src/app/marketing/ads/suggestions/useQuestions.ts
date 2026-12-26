@@ -17,7 +17,8 @@ import { emitAdsChange, useAdsSync } from '../rules-automation/_shared/adsBus'
 import { useCursorBaseline, useCursorPoll } from '../rules-automation/_shared/useCursorPoll'
 import { plainWords } from '../_shared/serverWords'
 import { alsoQuiet, once } from './ask'
-import { answer, sayYes, withNewer, type Newer, type Say, type Told } from './send'
+import { afterAnswer, keeper, linesNow } from '../_shared/waitingList'
+import { answer, HOW, sayYes, type AskLine, type Say, type Told } from './send'
 
 export interface PlaceAsked { on: boolean; markets: string[] | null }
 export type Busy = 'yes' | 'no' | 'quiet' | 'again' | 'wake' | 'done' | 'stop'
@@ -25,7 +26,9 @@ export type Busy = 'yes' | 'no' | 'quiet' | 'again' | 'wake' | 'done' | 'stop'
 export interface Big { say: 'yes' | 'no' | 'quiet'; ids: string[] }
 export type Waits = Queued & { id: string }
 /** The four aims of an automatic campaign have code names at Amazon; here they stand in words. */
-const inWords = (a: AdsTodayAsk): AdsTodayAsk => { const name = keywordWords(a.name); return name === a.name ? a : { ...a, name } }
+/** The numbers of the answers, for this page and for the page of the AI goals. */
+const numbers = keeper<AskLine>()
+const inWords = (a: AskLine): AskLine => { const name = keywordWords(a.name); return name === a.name ? a : { ...a, name } }
 type Cursor = { pending: number; fp: string }
 
 export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: { /** Only these reads: a page about goals asks for no ideas. */ only?: readonly AdsTodayFrom[]; ready: boolean; /** Test mode: nothing goes to Amazon. */ test: boolean; view: AdsTodayView; amazon: PlaceAsked; ebay: PlaceAsked; /** A window is open: nothing is read under it. */ paused: boolean }) {
@@ -35,16 +38,16 @@ export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: 
   const again = useCallback(() => { for (const f of ADS_TODAY_FROM) latest.current[f].again() }, [])
   const parts = ADS_TODAY_FROM.map((from) => ({ from, ...reads[from] })), reading = parts.filter((p) => p.waiting && !p.data), broken = parts.filter((p) => p.error && !p.data)
 
-  const [told, setTold] = useState<ReadonlyMap<string, Told>>(new Map()), [kept, setKept] = useState<ReadonlyMap<string, AdsTodayAsk>>(new Map()), [busy, setBusy] = useState<Busy | null>(null), [big, setBig] = useState<Big | null>(null), [fresh, setFresh] = useState<ReadonlyMap<string, Newer>>(new Map())
+  const [told, setTold] = useState<ReadonlyMap<string, Told>>(new Map()), [kept, setKept] = useState<ReadonlyMap<string, AdsTodayAsk>>(new Map()), [busy, setBusy] = useState<Busy | null>(null), [big, setBig] = useState<Big | null>(null), [newer, setNewer] = useState(numbers.now)
   /** What was answered well leaves the list; what was refused stays, and may be answered again. */
   const settle = useCallback(() => { setTold(new Map()); setKept(new Map()); setBig(null) }, [])
 
   const markets = [amazon.on, ebay.on, amazon.markets?.join(), ebay.markets?.join()].join('|')
   const { lines, twins } = useMemo(() => {
     const here = (a: AdsTodayAsk) => { const w = a.channel === 'ebay' ? ebay : amazon; return w.on && (a.market === null || !w.markets || w.markets.includes(a.market)) }
-    const read = ADS_TODAY_FROM.flatMap((f) => (reads[f].data?.items ?? []).map((a) => withNewer(a, reads[f].at, fresh.get(a.id)))).map(inWords), ids = new Set(read.map((a) => a.id))
+    const read = linesNow(ADS_TODAY_FROM.flatMap((f) => (reads[f].data?.items ?? []).map((a): AskLine => ({ ...a, read: a }))), newer, HOW).map(inWords), ids = new Set(read.map((a) => a.id))
     return once([...read, ...[...kept.values()].filter((a) => !ids.has(a.id))].filter(here))
-  }, [reads, kept, fresh, markets]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reads, kept, newer, markets]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── somebody else, or a rule, changed the list: it waits for "Show them" ──
   const [round, setRound] = useState(0), ownAt = useRef(0), url = `${getBackendUrl()}/api/advertising/suggestions/cursor`, baseline = useCursorBaseline<Cursor>(url, {}, round), poll = useCursorPoll<Cursor>({ url, params: {}, baseline, enabled: view === 'waiting' && amazon.on && !busy && !paused })
@@ -61,9 +64,9 @@ export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: 
     setBusy('yes')
     const tell = await sayYes(asks, own, newPress(), test), also = behind(asks, tell)
     // What moved stays in its place with its new numbers. Another question where one stood: the list is read again.
-    const at = Date.now(), news = [...tell].flatMap(([id, t]) => (t.fresh ? [[id, { ask: t.fresh, at }] as const] : []))
-    if (news.length) setFresh((m) => new Map([...m, ...news]))
-    put(asks.map((a) => tell.get(a.id)?.fresh ?? a), tell); if (many) setBig({ say: 'yes', ids: asks.map((a) => a.id) }); setBusy(null)
+    const after = afterAnswer<AskLine>(asks, (a) => tell.get(a.id)?.fresh ?? null)
+    if (after.moved.length) setNewer(numbers.add(after.newer))
+    put(after.lines, tell); if (many) setBig({ say: 'yes', ids: asks.map((a) => a.id) }); setBusy(null)
     if (also.length) void answer('done', also)
     if ([...tell.values()].some((t) => t.read)) again()
     mine()
