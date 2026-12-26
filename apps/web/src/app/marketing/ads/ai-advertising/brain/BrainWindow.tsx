@@ -25,7 +25,7 @@ import { useRead } from '../../campaigns/_manager/read'
 import { NewsLine } from '../../rules-automation/_searches/parts'
 import type { BrainDiffDay } from '../../rules-automation/_rules/ruleApi'
 import { setCampaigns, setLocks, setNumbers, setSteps, startParts, stopParts, type CampaignRow, type CampaignStep, type LockRow } from './brainApi'
-import { ALL_PARTS, closedOf, heldWords, lockWords, numberFor, PART, placeOf, rowOf, SETTINGS, type LockKind, type Part } from './brainWords'
+import { ALL_PARTS, closedOf, heldWords, lockWords, numberFor, ownStop, PART, placeOf, rowOf, SETTINGS, type LockKind, type Part } from './brainWords'
 import { LookSteps } from './LookSteps'
 import type { BrainActs } from './useBrainActs'
 import { joined, wouldHarvest, wouldHours, wouldMoney, wouldNegatives, wouldState, wouldStructure } from './would'
@@ -40,11 +40,11 @@ type Tab = 'parts' | 'would' | 'camps' | 'did' | 'clash' | 'help' | 'limits'
 export function BrainWindow({ p, ids, tab: asked, currency, t, held, onTab, onGo, onClose, onLeave }: { p: AdsBrainProduct; ids: readonly string[]; tab: string; currency: string; t: BrainActs; held: string | null; onTab: (id: string) => void; onGo: (id: string) => void; onClose: () => void; onLeave: () => void }) {
   const tab = (['parts', 'would', 'camps', 'did', 'clash', 'help', 'limits'].includes(asked) ? asked : 'parts') as Tab, of = `market=${p.market}&productId=${encodeURIComponent(p.productId)}`, map = useRead<MapView>(tab === 'camps' || tab === 'limits' ? `${VIEW}/map?${of}` : null, { strict: true })
   const [picks, setPicks] = useState<Partial<Record<Part, AdsBrainStep>>>({}), [look, setLook] = useState(false), [halt, setHalt] = useState(false), wait = held ?? (t.busy ? 'One moment…' : null)
-  const changed = ALL_PARTS.flatMap((x) => (picks[x] && picks[x] !== p.parts[x].step ? [{ row: rowOf(p, x), to: picks[x]! }] : [])), alone = ALL_PARTS.filter((x) => p.parts[x].does === 'AUTO').map((x) => rowOf(p, x)), stopped = ALL_PARTS.filter((x) => p.parts[x].held === 'stopped').map((x) => rowOf(p, x)), mine = stopped.filter((r) => !r.now.stop?.everywhere)
+  const changed = ALL_PARTS.flatMap((x) => (picks[x] && picks[x] !== p.parts[x].step ? [{ row: rowOf(p, x), to: picks[x]! }] : [])), alone = ALL_PARTS.filter((x) => p.parts[x].does === 'AUTO').map((x) => rowOf(p, x)), stopped = ALL_PARTS.filter((x) => p.parts[x].held === 'stopped').map((x) => rowOf(p, x)), mine = stopped.filter((r) => ownStop(r.now))
   const part = (x: Part) => { const n = p.parts[x], r = rowOf(p, x), act = t.acts[r.id]; return (
-    <SetRow key={x} title={PART[x].name} sub={<>{PART[x].says}{PART[x].why && !n.may.includes('AUTO') ? `. ${PART[x].why}` : ''}{n.held ? <>. <b>{heldWords(n)}{n.stop ? ` by ${n.stop.by}, ${whenCap(n.stop.at)}` : ''}</b></> : ''}{act ? <>. <b>{act.words}</b></> : ''}</>}>
+    <SetRow key={x} title={PART[x].name} sub={<>{PART[x].says}{PART[x].why && !n.may.includes('AUTO') ? `. ${PART[x].why}` : ''}{n.held ? <>. <b>{heldWords(n)}{n.stop ? ` by ${n.stop.by}, ${whenCap(n.stop.at)}` : ''}</b>{n.stop?.everywhere ? '. It starts again for all of them, in the red line of the page' : ''}</> : ''}{act ? <>. <b>{act.words}</b></> : ''}</>}>
       {n.does === 'AUTO' && <Button size="sm" variant="danger-outline" heldReason={wait} onClick={() => void t.run('stop', [r], () => stopParts([r]))}>Stop now</Button>}
-      {n.held === 'stopped' && <Button size="sm" heldReason={wait} onClick={() => void t.run('start', [r], () => startParts([r]))}><Play size={13} aria-hidden /> Start again</Button>}
+      {ownStop(n) && <Button size="sm" heldReason={wait} onClick={() => void t.run('start', [r], () => startParts([r]))}><Play size={13} aria-hidden /> Start again</Button>}
       {p.enrolled && n.may.length > 1 ? <StepPick value={picks[x] ?? n.step} onChange={(s) => setPicks((d) => ({ ...d, [x]: s }))} name={PART[x].name} busy={t.busy} width={138} held={Object.fromEntries(STEPS_ALL.flatMap((s) => { const why = held ?? closedOf(x, n, s); return why && s !== n.step ? [[s, why]] : [] }))} /> : <StepIs step={n.step} />}
     </SetRow>) }
   return (

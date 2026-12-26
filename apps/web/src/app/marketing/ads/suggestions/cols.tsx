@@ -26,7 +26,7 @@ function NewValue({ a, hands }: { a: AdsTodayAsk; hands: Hands }) {
   const first = boxStart(a), [v, setV] = useState(() => hands.textOf(a.id) ?? first), told = hands.toldOf(a.id), { own, bad } = ownOf(a, v)
   const put = (t: string) => { setV(t); hands.onText(a.id, t) }
   if (hiddenNext(a)) return <span className="ads-muted" title={NEEDS_MONEY}>–</span>
-  if (!a.own || told) return a.does === 'goal' && a.next ? <Tooltip label="A goal counts it again when you say yes. So you cannot write your own number here" portal><span tabIndex={0}><b>about {nextWords(a, null)}</b></span></Tooltip> : a.next ? <b title={nextWords(a, own)}>{nextWords(a, own)}</b> : <span className="ads-muted" title={a.does === 'keyword' || a.does === 'place' || a.does === 'bid' ? 'The rule counts it when you say yes, inside its limits' : undefined}>{a.does === 'look' ? '–' : 'Set by the rule'}</span>
+  if (!a.own || (told && !told.fresh)) return a.does === 'goal' && a.next ? <Tooltip label="A goal counts it again when you say yes. So you cannot write your own number here" portal><span tabIndex={0}><b>about {nextWords(a, null)}</b></span></Tooltip> : a.next ? <b title={nextWords(a, own)}>{nextWords(a, own)}</b> : <span className="ads-muted" title={a.does === 'keyword' || a.does === 'place' || a.does === 'bid' ? 'The rule counts it when you say yes, inside its limits' : undefined}>{a.does === 'look' ? '–' : 'Set by the rule'}</span>
   const eur = a.next!.unit === 'money', was = nextWords(a, null)
   return (
     <span className="ads-t-newval" data-bad={!!bad || undefined}>
@@ -70,7 +70,7 @@ function colsOf(all: boolean, group: Group): Col[] {
     { colId: 'name', headerName: 'What', width: group === 'none' ? 376 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
     { colId: 'why', headerName: 'Why', width: 244, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), cellRenderer: (p: P) => <Why a={p.data} /> },
     { colId: 'now', headerName: 'Now', width: 104, type: right, valueGetter: (p) => (p.data ? valueWords(p.data.now, p.data.currency, p.data.does === 'place') : ''), cellRenderer: (p: P) => <span className="ads-num">{valueWords(p.data.now, p.data.currency, p.data.does === 'place')}</span> },
-    { colId: 'next', headerName: 'New', width: 128, valueGetter: (p) => (p.data ? nextWords(p.data, null) : ''), cellClass: cell, cellRenderer: (p: P) => <NewValue key={`${p.data.id}${p.context.current.toldOf(p.data.id) ? 1 : 0}`} a={p.data} hands={p.context.current} /> },
+    { colId: 'next', headerName: 'New', width: 128, valueGetter: (p) => (p.data ? nextWords(p.data, null) : ''), cellClass: cell, cellRenderer: (p: P) => <NewValue key={`${p.data.id}|${boxStart(p.data)}|${p.context.current.toldOf(p.data.id) ? 1 : 0}`} a={p.data} hands={p.context.current} /> },
     { colId: 'money', headerName: 'A month', width: 132, type: right, valueGetter: (p) => p.data?.money?.cents ?? null, cellRenderer: (p: P) => <Month a={p.data} /> },
     num('spend', 'Ads cost', 104, (a) => a.numbers?.spendCents, (v, a) => money(v, a.currency)), num('sales', 'Sales', 104, (a) => a.numbers?.salesCents, (v, a) => money(v, a.currency)),
     { colId: 'acos', headerName: 'ACoS', width: 96, hide: true, type: right, valueGetter: (p) => (p.data ? acosOf(p.data) : null), cellRenderer: (p: P) => <Acos a={p.data} /> },

@@ -84,12 +84,32 @@ async function noteOnce(planId: string, module: 'harvest' | 'negate', reason: st
 
 const MODULE_WORD = { harvest: 'harvest', negate: 'negative' } as const
 
+/**
+ * The rules a plan does not have yet, made once: two people who press "Ask me", or a person and the look of every 15 minutes, each read a
+ * plan without rules, and each made two. The two that no plan named stayed on and asked for ever. So the row of the plan is held while they
+ * are made, its links are read again, and the new ones are written in the same transaction.
+ */
+async function makeOnce(plan: PlanLike, missing: ReadonlyArray<'harvest' | 'negate'>, campaignIds: string[], gone: ReadonlySet<string>): Promise<LinkRef[]> {
+  return prisma.$transaction(async (tx) => {
+    const [now] = await tx.$queryRawUnsafe<Array<{ linkedRuleIds: unknown }>>('SELECT "linkedRuleIds" FROM "AutopilotPlan" WHERE id = $1 FOR UPDATE', plan.id)
+    if (!now) return []
+    const there = ((Array.isArray(now.linkedRuleIds) ? now.linkedRuleIds : []) as LinkRef[]).filter((l) => !gone.has(l.ruleId)), have = there.filter((l) => missing.includes(l.module)), made: LinkRef[] = []
+    for (const module of missing) {
+      if (have.some((l) => l.module === module)) continue
+      const data = ruleConfig(module, plan, campaignIds), created = await tx.automationRule.create({ data })
+      made.push({ module, ruleId: created.id, syncedEnabled: data.enabled })
+    }
+    if (made.length) await tx.autopilotPlan.update({ where: { id: plan.id }, data: { linkedRuleIds: [...there, ...made] as object } })
+    return [...have, ...made]
+  })
+}
+
 /** Ensure the plan's harvest/negate AutomationRules exist + reflect its goal/autonomy. Returns links. */
 export async function syncLinkedRules(plan: PlanLike): Promise<LinkRef[]> {
   const modules = (plan.modules ?? {}) as Record<string, { on?: boolean }>
   const campaignIds = Array.isArray(plan.campaignIds) ? (plan.campaignIds as unknown[]).map((c) => String(c ?? '')).filter(Boolean) : []
   const linked = (Array.isArray(plan.linkedRuleIds) ? plan.linkedRuleIds : []) as LinkRef[]
-  const out: LinkRef[] = []
+  const out: LinkRef[] = [], gone = new Set<string>()
 
   // AIAD.2 — sync the rules that already exist. A goal materialization provisions rules in
   // the richer SPW-proven `harvest_and_negate` shape (sources/destinations per scaffold, and
@@ -103,7 +123,7 @@ export async function syncLinkedRules(plan: PlanLike): Promise<LinkRef[]> {
     const wantEnabled = want && plan.autonomy !== 'OFF'
     try {
       const rule = await prisma.automationRule.findUnique({ where: { id: link.ruleId }, select: { id: true, actions: true, enabled: true, name: true } })
-      if (!rule) continue // rule deleted → drop the link
+      if (!rule) { gone.add(link.ruleId); continue } // rule deleted → drop the link
       /**
        * CC-15 — a rule a PERSON switched off stays off. Told apart from the sync's own writes by `syncedEnabled`: found
        * OFF while the sync last left it ON (or never recorded a value, as on links made before this) means someone
@@ -153,7 +173,7 @@ export async function syncLinkedRules(plan: PlanLike): Promise<LinkRef[]> {
 
   // Modules that are ON but have no linked rule at all → provision the legacy default shape
   // (pre-materialization plans, e.g. SP Super Wizard AI Control launches).
-  const haveModule = new Set(out.map((l) => l.module))
+  const haveModule = new Set(out.map((l) => l.module)), missing: Array<'harvest' | 'negate'> = []
   for (const module of ['harvest', 'negate'] as const) {
     // A plan that is off gets no new rule: it would only stand there switched off.
     if (haveModule.has(module) || !moduleOn(modules, module) || plan.autonomy === 'OFF') continue
@@ -166,13 +186,10 @@ export async function syncLinkedRules(plan: PlanLike): Promise<LinkRef[]> {
       await noteOnce(plan.id, module, `No ${MODULE_WORD[module]} rule was created: this plan lists no campaigns.`)
       continue
     }
-    try {
-      const data = ruleConfig(module, plan, campaignIds)
-      const created = await prisma.automationRule.create({ data })
-      out.push({ module, ruleId: created.id, syncedEnabled: data.enabled })
-    } catch (e) {
-      logger.warn('[autopilot] syncLinkedRules create failed', { planId: plan.id, module, error: (e as Error).message })
-    }
+    missing.push(module)
+  }
+  if (missing.length) {
+    try { out.push(...(await makeOnce(plan, missing, campaignIds, gone))) } catch (e) { logger.warn('[autopilot] syncLinkedRules create failed', { planId: plan.id, modules: missing, error: (e as Error).message }) }
   }
   return out
 }

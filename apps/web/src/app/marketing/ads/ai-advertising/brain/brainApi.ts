@@ -2,7 +2,7 @@
 import type { AdsBrainProduct, AdsBrainStep } from '@nexus/shared/ads-brain'
 import { requested, send, stopWith, takeBackApproval, type Sent } from '../../rules-automation/_searches/requests'
 import type { Answer, RowSaid, Stop } from '../../rules-automation/_searches/useActs'
-import { lockBodies, settingBody, startBody, stepBody, stopBody, type Doing, type LockKind, type PartRow } from './brainWords'
+import { lockBodies, settingBody, startBody, startEveryBody, stepBody, stopBody, type Doing, type EveryStop, type LockKind, type PartRow } from './brainWords'
 
 const BRAIN = '/api/advertising/automation/brain', CONTROL = `${BRAIN}/control`, KILL = `${BRAIN}/kill`, decide = (id: string) => `${BRAIN}/requests/${encodeURIComponent(id)}/decide`
 interface Asked { approvalId: string; status: string; executeAfter?: string; approve?: { ok: boolean; code?: string; error?: string } }
@@ -29,6 +29,8 @@ async function each<R extends Doing>(rows: readonly R[], bodies: (r: R) => Reado
 export const setSteps = (rows: readonly PartRow[], to: (r: PartRow) => AdsBrainStep) => each(rows, (r) => [{ path: CONTROL, body: stepBody(r, to(r)), once: `brain-step:${r.id}:${to(r)}` }])
 export const stopParts = (rows: readonly PartRow[]) => each(rows, (r) => [{ path: KILL, body: stopBody(r), once: `brain-stop:${r.id}` }])
 export const startParts = (rows: readonly PartRow[]) => each(rows, (r) => [{ path: KILL, body: startBody(r), once: `brain-start:${r.id}` }])
+/** A stop for every product ends for all of them. */
+export const startEvery = (rows: readonly EveryStop[]) => each(rows, (r) => [{ path: KILL, body: startEveryBody(r), once: `brain-start:${r.id}` }])
 
 type Where = Pick<AdsBrainProduct, 'productId' | 'market'>
 export interface SettingRow extends Doing { key: string; value: number | boolean }

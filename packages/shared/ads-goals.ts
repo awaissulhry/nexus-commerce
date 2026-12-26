@@ -56,6 +56,8 @@ export interface AdsGoalsAnswer {
   window: { from: string; to: string; days: number }
   goals: AdsGoalLine[]
   plans: AdsGoalPlan[]
+  /** Rules that were made for a goal or a plan and that none of them names any more: they are on, and no "Off" of a goal reaches them. */
+  lost?: AdsGoalRule[]
   /** One line for each currency, the largest cost first. */
   totals: Array<{ currency: string; now: AdsGoalNumbers; before: AdsGoalNumbers }>
   days: Array<{ day: string; currency: string; /** One goal; the days of all together are their sum. */ goalId: string; spendCents?: number; salesCents?: number; orders: number; clicks: number }>

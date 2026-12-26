@@ -51,7 +51,11 @@ export interface GoalRow { id: string; name: string; aiTarget: string; budgetMod
 export interface PlanRow { id: string; name: string; marketplace: string; autonomy: string; enabled: boolean; campaignIds: unknown; linkedRuleIds: unknown; guardrails: unknown; lastEvaluatedAt: Date | null; createdAt: Date }
 export interface CampaignRow { id: string; name: string; status: string; budgetCents: number; currency: string; there: boolean }
 export interface RuleRow { id: string; name: string; enabled: boolean; dryRun: boolean; autonomyLevel: string }
+/** A rule that was made for a plan (autopilot/coordination.ts) or by the start of a goal. */
+export interface MadeRow extends RuleRow { trigger: string; actions: unknown; scopeMarketplace: string | null }
 export interface GoalFacts {
+  /** The rules of goals and plans that are on, named by one or not. */
+  made?: readonly MadeRow[]
   goals: readonly GoalRow[]; plans: readonly PlanRow[]; campaigns: ReadonlyMap<string, CampaignRow>; rules: ReadonlyMap<string, RuleRow>; now: readonly DayRow[]; before: readonly DayRow[]
   /** By plan: decisions with an outcome, and those that were done. Ever (the test), and in the last week. */
   answers: ReadonlyMap<string, { looks: number; done: number; week: number }>
@@ -93,11 +97,14 @@ export function pageOf(f: GoalFacts, q: GoalsQuery, at: Date): Omit<AdsGoalsAnsw
     const most = Number((p.guardrails as { maxDailySpendCents?: unknown } | null)?.maxDailySpendCents) || 0, rules = linksOf(p)
     return { planId: p.id, name: p.name, market: p.marketplace, currency: f.currencies.get(p.marketplace) ?? 'EUR', mode: modeOf(p), campaigns: list(p.campaignIds).length, lastLookAt: p.lastEvaluatedAt?.toISOString() ?? null, changes7d: (f.answers.get(p.id)?.week ?? 0) + rules.reduce((n, r) => n + (f.byRule.get(r.ruleId) ?? 0), 0), dayLimitCents: most || null }
   })
+  const linked = new Set(f.plans.flatMap((p) => linksOf(p).map((l) => l.ruleId))), lost = (f.made ?? []).filter((r) => r.enabled && !linked.has(r.id) && (r.scopeMarketplace === null || here(r.scopeMarketplace))).map((r): AdsGoalRule => ({
+    id: r.id, name: r.name, on: true, alone: resolveAutonomy(r) === 'AUTO', does: r.trigger === 'SEARCH_TERM_WASTING' || list<{ mode?: string }>(r.actions)[0]?.mode === 'negative' ? 'negate' : 'harvest',
+  }))
   const sums = new Map<string, { now: Sums; before: Sums }>()
   for (const s of shown) { if (s.line.state === 'draft') continue; const x = sums.get(s.line.currency) ?? { now: none(), before: none() }; add(x.now, sumOf(s.days)); add(x.before, s.before); sums.set(s.line.currency, x) }
   const days = shown.flatMap((s) => { const by = new Map<string, Sums>(); for (const d of s.days) by.set(d.day, add(by.get(d.day) ?? none(), d)); return [...by].map(([day, x]) => ({ day, currency: s.line.currency, goalId: s.line.id, spendCents: Math.round(x.spend), salesCents: Math.round(x.sales), orders: x.orders, clicks: x.clicks })) })
   return {
-    window: { from: q.from, to: q.to, days: daysBefore(q).days }, goals: shown.map((s) => s.line).sort((a, b) => b.numbers.spendCents! - a.numbers.spendCents! || b.createdAt.localeCompare(a.createdAt)), plans,
+    window: { from: q.from, to: q.to, days: daysBefore(q).days }, goals: shown.map((s) => s.line).sort((a, b) => b.numbers.spendCents! - a.numbers.spendCents! || b.createdAt.localeCompare(a.createdAt)), plans, ...(lost.length ? { lost } : {}),
     totals: [...sums].map(([currency, x]) => ({ currency, now: numbersOf(x.now), before: numbersOf(x.before) })).sort((a, b) => b.now.spendCents - a.now.spendCents),
     days: days.sort((a, b) => a.day.localeCompare(b.day)), through: days.reduce<string | null>((m, d) => (m === null || d.day > m ? d.day : m), null), archived: f.goals.length - alive.length,
   }
@@ -116,7 +123,7 @@ export async function readGoals(q: GoalsQuery, at = new Date()): Promise<AdsGoal
   const [goals, plans] = await Promise.all([prisma.adProductGoal.findMany({ select: GOAL, orderBy: { createdAt: 'desc' }, take: 1000 }), prisma.autopilotPlan.findMany({ orderBy: { createdAt: 'desc' }, take: 1000 })])
   const ids = [...new Set(goals.filter((g) => g.status !== 'ARCHIVED').flatMap((g) => list<{ id?: string }>(g.campaignIds).flatMap((r) => (r?.id ? [String(r.id)] : []))))], ruleIds = [...new Set(plans.flatMap((p) => linksOf(p).map((l) => l.ruleId)))], before = daysBefore(q), week = new Date(at.getTime() - WEEK * DAY)
   const byMarket = new Map<string, string[]>(); for (const g of goals) if (g.status !== 'ARCHIVED' && g.marketplace) byMarket.set(g.marketplace, [...(byMarket.get(g.marketplace) ?? []), ...list<GoalProduct>(g.products).flatMap((p) => p.productId ?? [])])
-  const [campaigns, rules, now, was, answered, done, weekly, byRule, earned, account, lists] = await Promise.all([
+  const [campaigns, rules, now, was, answered, done, weekly, byRule, earned, account, lists, ofGoals] = await Promise.all([
     ids.length ? prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true, dailyBudget: true, dailyBudgetCurrency: true, externalCampaignId: true } }) : [],
     ruleIds.length ? prisma.automationRule.findMany({ where: { id: { in: ruleIds } }, select: { id: true, name: true, enabled: true, dryRun: true, autonomyLevel: true } }) : [],
     ids.length ? read<DayRow>(NUMBERS, [ids, q.from, q.to]) : [], ids.length ? read<DayRow>(NUMBERS, [ids, before.from, before.to]) : [],
@@ -125,11 +132,12 @@ export async function readGoals(q: GoalsQuery, at = new Date()): Promise<AdsGoal
     ruleIds.length ? read<{ actor: string; n: number }>(BY_RULE, [week, ruleIds.flatMap((id) => [`automation:${id}`, `automation:rule-${id}`])]) : [],
     // What a sale leaves is a help, not the page: without it the column says "not known".
     Promise.all([...byMarket].map(([m, p]) => breakevenByProduct(p, [m], 90))).catch((e: unknown) => { logger.warn('[ai-goals] what a sale leaves could not be read', { error: String(e) }); return [] }), readEnginePosture(), adsMarketLists({ currency: true }),
+    prisma.automationRule.findMany({ where: { enabled: true, domain: 'advertising', OR: [{ createdBy: 'autopilot' }, { description: 'Created by AI Advertising goal' }] }, select: { id: true, name: true, enabled: true, dryRun: true, autonomyLevel: true, trigger: true, actions: true, scopeMarketplace: true }, take: 500 }),
   ])
   const n = (rows: ReadonlyArray<{ planId: string; _count: { _all: number } }>) => new Map(rows.map((r) => [r.planId, r._count._all])), [looks, dones, weeks] = [n(answered), n(done), n(weekly)], ruleOf = (actor: string) => actor.replace(/^automation:(rule-)?/, ''), made = new Map<string, number>()
   for (const r of byRule) made.set(ruleOf(r.actor), (made.get(ruleOf(r.actor)) ?? 0) + r.n)
   const facts: GoalFacts = {
-    goals, plans, campaigns: new Map(campaigns.map((c): [string, CampaignRow] => [c.id, { id: c.id, name: c.name, status: c.status, budgetCents: Math.round(Number(c.dailyBudget) * 100), currency: c.dailyBudgetCurrency, there: !!c.externalCampaignId }])), rules: new Map(rules.map((r): [string, RuleRow] => [r.id, r])), now, before: was,
+    made: ofGoals, goals, plans, campaigns: new Map(campaigns.map((c): [string, CampaignRow] => [c.id, { id: c.id, name: c.name, status: c.status, budgetCents: Math.round(Number(c.dailyBudget) * 100), currency: c.dailyBudgetCurrency, there: !!c.externalCampaignId }])), rules: new Map(rules.map((r): [string, RuleRow] => [r.id, r])), now, before: was,
     answers: new Map(plans.map((p) => [p.id, { looks: looks.get(p.id) ?? 0, done: dones.get(p.id) ?? 0, week: weeks.get(p.id) ?? 0 }])), byRule: made, earns: new Map(earned.flatMap((m) => [...m])), currencies: new Map(lists.markets.flatMap((m) => (m.currency ? [[m.code, m.currency] as const] : []))),
   }
   return { ...pageOf(facts, q, at), account: account.posture === 'auto' ? 'alone' : account.posture === 'suggest' ? 'asks' : 'stopped' }

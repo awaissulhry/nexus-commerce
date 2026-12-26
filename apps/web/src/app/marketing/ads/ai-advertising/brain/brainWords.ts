@@ -1,5 +1,5 @@
 /** Nexus Brain in words: its parts, what works alone, what holds a part, and the bodies its buttons send. Pure (`brainWords.vitest.test.ts`). */
-import { ADS_BRAIN_LEVEL, ADS_BRAIN_MORE, ADS_BRAIN_PARTS, type AdsBrainMore, type AdsBrainPart, type AdsBrainPartNow, type AdsBrainProduct, type AdsBrainStep } from '@nexus/shared/ads-brain'
+import { ADS_BRAIN_LEVEL, ADS_BRAIN_MORE, ADS_BRAIN_PARTS, type AdsBrainPageAnswer, type AdsBrainMore, type AdsBrainPart, type AdsBrainPartNow, type AdsBrainProduct, type AdsBrainStep } from '@nexus/shared/ads-brain'
 import { adsMarketName } from '@nexus/shared/ads-places'
 
 export type Part = AdsBrainPart | AdsBrainMore
@@ -40,7 +40,7 @@ export const aloneOf = (products: readonly AdsBrainProduct[]): PartRow[] => prod
 /** Set on Auto, and held now: it goes on alone the moment what holds it is gone. */
 export const heldAlone = (products: readonly AdsBrainProduct[]): PartRow[] => products.flatMap((p) => ALL_PARTS.filter((x) => p.parts[x].step === 'AUTO' && p.parts[x].does !== 'AUTO' && p.parts[x].held !== null).map((x) => rowOf(p, x)))
 export function heldWords(n: AdsBrainPartNow): string | null {
-  return n.held === 'stopped' ? 'Stopped' : n.held === 'locked' ? 'You locked it' : n.held === 'left_out' ? 'Left out by you' : n.held === 'server' ? 'The server lets it only watch' : null
+  return n.held === 'stopped' ? (n.stop?.everywhere ? 'Stopped for every product' : 'Stopped') : n.held === 'locked' ? 'You locked it' : n.held === 'left_out' ? 'Left out by you' : n.held === 'server' ? 'The server lets it only watch' : null
 }
 
 // ── what the buttons send ───────────────────────────────────────────────────
@@ -48,10 +48,19 @@ export function heldWords(n: AdsBrainPartNow): string | null {
 export const stepBody = (r: Pick<PartRow, 'product' | 'part'>, to: AdsBrainStep) => ({ op: 'set-level' as const, productId: r.product.productId, market: r.product.market, lever: r.part, level: ADS_BRAIN_LEVEL[to], why: 'Set on the page Nexus Brain', approve: true as const })
 /** A stop works at once, without the seconds of a normal change: the Brain writes nothing there from now on. */
 export const stopBody = (r: Pick<PartRow, 'product' | 'part'>) => ({ op: 'kill' as const, productId: r.product.productId, market: r.product.market, lever: r.part, why: 'Stopped on the page Nexus Brain' })
-/** Ends the stop that holds here: the one of this product, or the one of every product. */
-export function startBody(r: PartRow) {
-  const s = r.now.stop
-  return { op: 'end' as const, lever: r.part, why: 'Started again on the page Nexus Brain', approve: true as const, ...(s?.everywhere ? (s.market ? { market: s.market } : {}) : { productId: r.product.productId, market: r.product.market }) }
+const AGAIN = { op: 'end' as const, why: 'Started again on the page Nexus Brain', approve: true as const }
+/** May this line start it again? Only when the stop is its own: a stop for every product starts again for all of them, and has its own window. */
+export const ownStop = (n: AdsBrainPartNow): boolean => n.held === 'stopped' && !n.stop?.everywhere
+/** Ends the stop of this product, and of no other. */
+export const startBody = (r: Pick<PartRow, 'product' | 'part'>) => ({ ...AGAIN, lever: r.part, productId: r.product.productId, market: r.product.market })
+/** A stop that holds for every product, of one market or of all. */
+export interface EveryStop extends Doing { part: Part; market: string | null; by: string; at: string }
+export const everyStops = (stops: AdsBrainPageAnswer['stops']): EveryStop[] => stops.map((s) => ({ id: `every:${s.part}:${s.market ?? ''}`, name: `${PART[s.part].name}, ${s.market ? `every product in ${adsMarketName(s.market)}` : 'every product'}`, part: s.part, market: s.market, by: s.by, at: s.at }))
+export const startEveryBody = (s: Pick<EveryStop, 'part' | 'market'>) => ({ ...AGAIN, lever: s.part, ...(s.market ? { market: s.market } : {}) })
+/** Every product that starts again with it, and the step each one goes on at: who works alone first. One that has a stop of its own too stays stopped. */
+export const reachedBy = (products: readonly AdsBrainProduct[], s: Pick<EveryStop, 'part' | 'market'>): PartRow[] => {
+  const order: readonly AdsBrainStep[] = ['AUTO', 'ASK', 'WATCH', 'OFF']
+  return products.filter((p) => p.parts[s.part].stop?.everywhere && (!s.market || p.market === s.market)).map((p) => rowOf(p, s.part)).sort((a, b) => order.indexOf(a.now.step) - order.indexOf(b.now.step) || a.name.localeCompare(b.name))
 }
 
 // ── limits ─────────────────────────────────────────────────────────────

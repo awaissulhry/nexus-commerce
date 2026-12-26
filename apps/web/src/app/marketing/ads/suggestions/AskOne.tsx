@@ -36,7 +36,9 @@ export interface AskOneProps {
 }
 const BEFORE: Readonly<Partial<Record<AdsTodayAsk['does'], string>>> = { bid: 'Bid now', rate: 'Rate now', budget: 'Budget a day now', place: 'More for this place now', goal: 'Bid now' }
 
-export function AskOne({ a, ids, onGo, onClose, tab, onTab, text, onText, heldYes, held, told, onYes, onNo, quiet, onAlone, more }: AskOneProps) {
+export function AskOne({ a, ids, onGo, onClose, tab, onTab, text, onText, heldYes, held, told: said, onYes, onNo, quiet, onAlone, more }: AskOneProps) {
+  // It moved: nothing was sent, so the question is open again, with its new numbers.
+  const told = said?.fresh ? undefined : said, quick = a.atOnce || a.channel === 'ebay'
   const { own, bad } = ownOf(a, text), no = noYesWords(a), month = monthWords(a), volume = volumeOf(a), n = a.numbers, proof = proofOf(a), who = askerHref(a), at = placeHref(a), eur = a.next?.unit === 'money', start = Number(boxStart(a)), value = Number((text ?? boxStart(a)).replace(',', '.')), asked = a.from === 'asked'
   return (
     <DetailModal open onClose={onClose} title={nameWords(a)} subtitle={whereWords(a)} nav={{ ids, current: a.id, onGo, noun: 'question' }} activeTab={tab} onTabChange={onTab}
@@ -48,6 +50,7 @@ export function AskOne({ a, ids, onGo, onClose, tab, onTab, text, onText, heldYe
         {onAlone && <Button onClick={onAlone}><Zap size={13} aria-hidden /> Always do this alone…</Button>}
         {more.length > 0 && <Menu triggerProps={{ className: 'nds-btn icon', 'aria-label': 'More' }} label={<Ellipsis size={14} aria-hidden />} items={more} />}
         <span className="ads-grow" />
+        {quick && !no && <span className="ads-sub">A yes goes to {shopName(a)} at once: there is no Stop</span>}
         <Button heldReason={held} onClick={onNo}>No</Button>
         <Button variant="primary" heldReason={no ?? bad ?? heldYes} onClick={onYes}><Check size={14} aria-hidden /> {yesWord(a, own)}</Button></>}>
       {tab === 'why' && <div className="ads-col ads-gap">
@@ -57,6 +60,7 @@ export function AskOne({ a, ids, onGo, onClose, tab, onTab, text, onText, heldYe
             {a.own && a.next && !told && Number.isFinite(start) ? <NumberStepper value={Number.isFinite(value) ? value : start} min={eur ? 0.01 : 0} max={eur ? 100_000 : 900} step={!eur ? 5 : a.does === 'budget' ? 0.5 : 0.01} suffix={eur ? currencySymbol(a.currency ?? 'EUR') : '%'} onChange={(x) => onText(eur ? x.toFixed(2) : String(Math.round(x)))} aria-label="New value" /> : <b title={hiddenNext(a) ? NEEDS_MONEY : undefined}>{hiddenNext(a) ? '–' : a.next ? nextWords(a, own) : a.does === 'look' ? 'Nothing to send' : 'Set by the rule'}</b>}</span>
           {month && <span className="w"><em>{a.money!.way === 'move' ? 'This money moves with it' : a.money!.way === 'less' ? 'About, less a month' : 'More a month, at most'}</em><b>{month.sum}</b></span>}
         </div>
+        {said?.fresh && <p className="ads-check warn" role="status"><CircleAlert size={15} aria-hidden /><span><b>It changed since you looked.</b> Nothing was sent. These are the new numbers: look, and say yes again.</span></p>}
         <p className="ads-t-words">{[yesDoes(a, own), ...yesNotes(a)].join(' ')}</p>
         {bad && <p className="ads-check warn"><CircleAlert size={15} aria-hidden /><span><b>{bad}.</b> Nothing is sent, and the question stays here.</span></p>}
         {!no && !told && <p className="ads-sub">{a.atOnce || a.channel === 'ebay' ? <>After your yes it is sent at once. <Planned>20 seconds to stop it: </Planned></> : `After your yes it waits. ${stopSays()}`}</p>}

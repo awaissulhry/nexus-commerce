@@ -16,24 +16,47 @@ import { newPress, pressIn, sendPress, STOPPED_WORDS, type Press } from '../_par
 import type { Queued } from '../_parts/stopTime'
 import { askSendAnyway, type OwnLimitLine } from '../_shared/sendAnyway'
 import { limitsWords, serverWords } from '../_shared/serverWords'
+import { CHANGED, mustRead, type Changed, type EbayShown, type Shown } from '../_shared/shown'
 import { nameWords, noYesWords, shopName } from './ask'
 
-export interface Told { ok: boolean; words: string; /** Until its time is over it can be stopped, with all of its press. */ queued?: Queued; /** What the server adds. */ note?: string }
+export interface Told { ok: boolean; words: string; /** Until its time is over it can be stopped, with all of its press. */ queued?: Queued; /** What the server adds. */ note?: string; /** It moved since the page was read: nothing was sent, and this is the question with its new numbers. */ fresh?: AdsTodayAsk; /** Another question stands there now: the list has to be read again. */ read?: true }
 export type Tell = ReadonlyMap<string, Told>
-type Line = { id?: string; ok?: boolean; refused?: boolean; error?: string; blocked?: string; reason?: string; note?: string; queued?: unknown[]; needsConfirmation?: { limits?: OwnLimitLine[] } }
+type Line = { id?: string; ok?: boolean; refused?: boolean; error?: string; blocked?: string; reason?: string; note?: string; queued?: unknown[]; changed?: Changed; needsConfirmation?: { limits?: OwnLimitLine[] } }
 export interface Req { method: 'POST'; path: string; body: Record<string, unknown> }
 const NO_ANSWER = 'No answer from Nexus. Look at the list again before you say it once more'
 const PART = 200
 const parts = <T,>(all: readonly T[]): T[][] => Array.from({ length: Math.ceil(all.length / PART) }, (_, i) => all.slice(i * PART, (i + 1) * PART))
+
+// ── what stood on the page goes with the yes (yes-shown.ts on the server) ──
+const cents = (v: AdsTodayAsk['now']): number | null => (v && v.unit !== 'word' && typeof v.v === 'number' ? v.v : null)
+/** A question of a rule: its numbers and its content. The budget of a goal, the bid or the budget of an idea: the value of now, because the new one is fixed. Pure. */
+export function shownWith(a: AdsTodayAsk): { shown?: Shown } {
+  const one = a.does === 'bid' || a.does === 'budget' || a.does === 'place', now = one ? cents(a.now) : null
+  if (a.from === 'rule') return { shown: { ...(one ? { now, next: cents(a.next) } : {}), stamp: a.stampMoney ?? a.stamp ?? null } }
+  return (a.from === 'goal' || a.from === 'idea') && now !== null ? { shown: { now } } : {}
+}
+export const ebayWith = (a: AdsTodayAsk): EbayShown => ({ ...a.says, stamp: a.stamp ?? null })
+/** The same question with the numbers of the answer; null: another one stands there now. Pure. */
+export function freshAsk(a: AdsTodayAsk, c: Changed | { now: string; next: string; stamp?: string } | null | undefined): AdsTodayAsk | null {
+  if (!c) return null
+  if (typeof c.now === 'string') {
+    const e = c as { now: string; next: string; stamp?: string }, n = (t: string) => Number(t.replace(/[€%\s]/g, '').replace(',', '.')), value = (t: string): AdsTodayAsk['now'] => (!Number.isFinite(n(t)) || !t.trim() ? { unit: 'word', v: t } : t.includes('€') ? { unit: 'money', v: Math.round(n(t) * 100) } : t.includes('%') ? { unit: 'percent', v: n(t) } : { unit: 'word', v: t })
+    return { ...a, now: value(e.now), next: value(e.next), says: { now: e.now, next: e.next }, stamp: e.stamp ?? a.stamp }
+  }
+  const x = c as Changed, unit = x.unit === 'place' ? 'percent' as const : 'money' as const
+  return mustRead(x) ? null : { ...a, now: { unit, v: x.now! }, next: { unit, v: x.next! }, ...(x.stamp.startsWith('m.') ? { stampMoney: x.stamp } : x.stamp ? { stamp: x.stamp } : {}) }
+}
+/** What became of a yes to something that is another one now. */
+const movedTo = (a: AdsTodayAsk, c: Parameters<typeof freshAsk>[1], why: string): Told => { const fresh = freshAsk(a, c); return fresh ? { ok: false, words: CHANGED, fresh } : { ok: false, words: why, read: true } }
 
 /** The writes of a yes to what Amazon gets, as the requests of one press. Pure. */
 export function requestsOf(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, over = false): Req[] {
   const of = (from: AdsTodayAsk['from']) => asks.filter((a) => a.from === from), req = (path: string, body: Record<string, unknown>): Req => ({ method: 'POST', path: `/api/advertising/${path}`, body: { ...body, ...(over ? { confirmOwnLimits: true } : {}) } })
   const number = (a: AdsTodayAsk) => { const v = own(a); return v === null ? {} : a.does === 'budget' ? { resultBudgetEur: v / 100 } : a.does === 'place' ? { resultPlacementPct: v } : { resultBidCents: v } }
   return [
-    ...parts(of('rule')).map((p) => req('suggestions/bulk', { ops: p.map((a) => ({ id: a.ref, kind: 'apply', ...number(a) })) })),
-    ...parts(of('goal')).map((p) => req('ai-decisions/bulk', { ops: p.map((a) => ({ id: a.ref, kind: 'approve' })) })),
-    ...parts(of('idea').filter((a) => a.apply)).map((p) => req('today/ideas', { ideas: p.map((a) => ({ id: a.ref, label: nameWords(a).slice(0, 300), ...a.apply! })) })),
+    ...parts(of('rule')).map((p) => req('suggestions/bulk', { ops: p.map((a) => ({ id: a.ref, kind: 'apply', ...shownWith(a), ...number(a) })) })),
+    ...parts(of('goal')).map((p) => req('ai-decisions/bulk', { ops: p.map((a) => ({ id: a.ref, kind: 'approve', ...shownWith(a) })) })),
+    ...parts(of('idea').filter((a) => a.apply)).map((p) => req('today/ideas', { ideas: p.map((a) => ({ id: a.ref, label: nameWords(a).slice(0, 300), ...a.apply!, ...shownWith(a) })) })),
   ]
 }
 const reasonOf = (a: AdsTodayAsk, status: number, b: Line | null | undefined): string | null =>
@@ -52,7 +75,7 @@ export function readPress(asks: readonly AdsTodayAsk[], body: unknown, now = Dat
     const l = lines.get(a.id), limits = l?.line.needsConfirmation?.limits ?? []
     if (limits.length) { past.push({ ask: a, limits }); continue }
     const why = reasonOf(a, l?.status ?? 0, l?.line)
-    if (why) { said.set(a.id, { ok: false, words: why }); continue }
+    if (why) { said.set(a.id, l?.line.changed ? movedTo(a, l.line.changed, why) : { ok: false, words: why }); continue }
     if (went?.stopped && l?.line.queued?.length) { said.set(a.id, { ok: false, words: went.why ?? STOPPED_WORDS }); continue }
     const waits = !!went?.stopAt && !!l?.line.queued?.length
     said.set(a.id, { ok: true, words: waits ? 'On its way' : 'Done', ...(l?.note ? { note: l.note } : {}), ...(waits ? { queued: { queueId: went!.pressId, pressId: went!.pressId, stopAt: went!.stopAt! } } : {}) })
@@ -80,8 +103,8 @@ async function ebay(asks: readonly AdsTodayAsk[]): Promise<Map<string, Told>> {
   const out = new Map<string, Told>()
   for (const part of parts(asks)) {
     try {
-      const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/automation/proposals/decide', body: { ids: part.map((a) => a.ref), decision: 'approve' } }), results = ((body as { results?: Array<Line & { detail?: string }> }).results ?? null)
-      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }); out.set(a.id, why ? { ok: false, words: why } : { ok: true, words: 'Done at eBay' }) }
+      const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/automation/proposals/decide', body: { ids: part.map((a) => a.ref), decision: 'approve', shown: Object.fromEntries(part.map((a) => [a.ref, ebayWith(a)])) } }), results = ((body as { results?: Array<Omit<Line, 'changed'> & { detail?: string; changed?: { now: string; next: string; stamp?: string } }> }).results ?? null)
+      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }); out.set(a.id, why ? (r?.changed ? movedTo(a, r.changed, why) : { ok: false, words: why }) : { ok: true, words: 'Done at eBay' }) }
     } catch { for (const a of part) out.set(a.id, { ok: false, words: NO_ANSWER }) }
   }
   noteChange()

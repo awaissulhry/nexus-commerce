@@ -9,6 +9,7 @@ import { BulkActionBar } from '@/design-system/patterns'
 import { Button, Checkbox } from '@/design-system/primitives'
 import { secondsLeft, waitWords } from '../_parts/stopTime'
 import { Swap } from '../_parts/Swap'
+import { changedSaid } from '../_shared/shown'
 import { sumWords } from '../_today/values'
 import { monthWords, nameWords, nextWords, noYesWords, whereWords } from './ask'
 import type { Questions } from './useQuestions'
@@ -23,12 +24,12 @@ export function YesBar({ s, picked, of, heldYes, held, test, onYes, onNo, quiet,
 }) {
   const can = picked.filter((a) => !noYesWords(a)), [look, setLook] = useState(false), busy = !!s.busy
   if (s.big) {
-    const { say, ids } = s.big, ok = ids.filter((id) => s.told.get(id)?.ok), bad = ids.length - ok.length, wait = s.canStop.filter((w) => ids.includes(w.id)), once = say === 'yes' ? ok.filter((id) => { const a = s.kept.get(id); return a && goesAtOnce(a) }).length : 0
+    const { say, ids } = s.big, ok = ids.filter((id) => s.told.get(id)?.ok), moved = ids.filter((id) => s.told.get(id)?.fresh).length, bad = ids.length - ok.length, wait = s.canStop.filter((w) => ids.includes(w.id)), once = say === 'yes' ? ok.filter((id) => { const a = s.kept.get(id); return a && goesAtOnce(a) }).length : 0
     const words = !ok.length ? 'could not be done' : say === 'no' ? 'times no, saved. Nothing goes to the shop.' : say === 'quiet' ? 'on quiet now. You find them under “Quiet”.' : test ? 'saved. Test mode: nothing goes to the shop.'
       : `${ok.length === 1 ? 'is on its' : 'are on their'} way.${wait.length ? ` You can stop ${wait.length < ok.length ? `${wait.length} of them` : wait.length === 1 ? 'it' : 'them'} for ${waitWords(secondsLeft(Math.max(...wait.map((w) => w.stopAt)), s.now))}.` : ' You can take them back later, under “Done by you”.'}`
     return (
       <div className="ads-t-yesbar"><BulkActionBar count={ok.length || bad} noun={words}>
-        {once > 0 && <span className="ads-sub">{once} went to eBay at once.</span>}{bad > 0 && ok.length > 0 && <span className="ads-t-bad">{bad} not done</span>}
+        {once > 0 && <span className="ads-sub">{once} went to eBay at once.</span>}{moved > 0 && <span className="ads-t-bad">{changedSaid(moved, ids.length)}: the new numbers stand in the list</span>}{bad > moved && ok.length > 0 && <span className="ads-t-bad">{bad - moved} not done</span>}
         {wait.length > 0 && <Button disabled={busy} onClick={onStop}><Swap icon={<Undo2 size={14} aria-hidden />} now={s.busy === 'stop' ? 'Stopping…' : wait.length === 1 ? 'Stop it' : 'Stop them'} all={['Stopping…']} /></Button>}
         {say !== 'yes' && ok.length > 0 && <Button disabled={busy} onClick={onUndo}><Swap icon={<Undo2 size={14} aria-hidden />} now={s.busy === 'again' ? 'One moment…' : 'Undo'} all={['One moment…']} /></Button>}
         <Button variant="primary" disabled={s.busy === 'stop'} onClick={onGood}>{bad > 0 ? 'See what was not done' : 'Good'}</Button>
