@@ -49,9 +49,9 @@ export function GoalPage() { const q = useSearchParams(), id = q.get('goal'); re
 function NewGoal() {
   const router = useRouter(), m = useMaker<GoalForm>('ai-goal', goalStart, (f) => ({ title: f.group || 'New goal', market: f.market || null, step: !f.products.length ? 'What to sell' : 'Words' })), { form: f, set } = m
   const markets = useAmazonMarkets(), cur = markets.currency(f.market), place = f.market ? markets.name(f.market) : 'this market'
-  useFirstMarket(markets, f.market, m.ready, (market) => set({ market }))
+  useFirstMarket(markets, f.market, m.ready, (market) => m.fill({ market }))
   const earns = useEarns(f.market, f.products), be = earns.goal, shut = goalsClosed(earns.limits, { least: 5 }), asins = useMemo(() => [...new Set(f.products.map((p) => p.asin).filter(Boolean))].sort().join(','), [f.products]), sug = useRead<Suggest>(f.market && asins ? `ai-goals/suggest?asins=${encodeURIComponent(asins)}&marketplace=${encodeURIComponent(f.market)}` : null)
-  useEffect(() => { const b = sug.data && fillBudgets(f, saidBudgets(sug.data.budgets), cur); if (b) set({ budgets: b }) }, [sug.data, f, cur, set])
+  useEffect(() => { const b = sug.data && fillBudgets(f, saidBudgets(sug.data.budgets), cur); if (b) m.fill({ budgets: b }) }, [sug.data, f, cur, m.fill])
   // What is sent and shown: with the goals closed, no aim that was picked before.
   const g = sentForm(f, shut !== null), own = goalStops(f, cur, shut !== null), body = goalBody(g, be, cur), { plan, checks, asking } = useScaffold(own.some((s) => ['products', 'market', 'acos'].includes(s.id)) ? null : body), stops = [...own, ...refusals(own.length ? null : checks)], day = dayOf(f, cur), target = shut && !f.acos.trim() ? 0 : acosOf(g, be) ?? 0
   const others = useRead<{ items: Array<{ id: string; name: string; status: string; products: Array<{ productId?: string }> }> }>(f.market ? `ai-goals?marketplace=${encodeURIComponent(f.market)}` : null), inside = (others.data?.items ?? []).filter((g) => g.id !== f.kept?.id && g.products.some((p) => f.products.some((x) => x.id === p.productId)))

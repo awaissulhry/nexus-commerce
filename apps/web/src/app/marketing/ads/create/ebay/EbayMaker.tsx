@@ -39,12 +39,12 @@ function EbayMaker({ kind }: { kind: Kind }) {
     if (f.market) return
     let old: EbayForm | null = null
     if (!q.get('draft') && !tpl) try { old = fromOld(kind, localStorage.getItem(oldDraftKey(kind, first))); localStorage.removeItem(oldDraftKey(kind, first)) } catch { /* no storage: a new form */ }
-    set(old ? { ...old, market: old.market || first } : { market: first }); setTook(!!old)
+    (old ? set : m.fill)(old ? { ...old, market: old.market || first } : { market: first }); setTook(!!old)
   }, [m.ready, f.market, first, kind, q, set, tpl])
 
   const read = useListings(kind, f.market), account = useAccount(f.market), picked = useMemo(() => f.got.flatMap((id) => read.list?.find((l) => l.itemId === id) ?? []), [f.got, read.list]), rule = gen && f.by === 'rule', fits = useFits(f.market, f.rules, rule), many = read.running >= 25, [seen, setSeen] = useState(false), s = sumOf(f, picked)
   const idea = f.market ? nameIdea(kind, f, picked.map((l) => l.productName), read.name) : ''
-  useEffect(() => { if (!f.ownName && idea && f.name !== idea && m.ready && f.market) set({ name: idea }) }, [idea, f.ownName, f.name, f.market, m.ready, set])
+  useEffect(() => { if (!f.ownName && idea && f.name !== idea && m.ready && f.market) m.fill({ name: idea }) }, [idea, f.ownName, f.name, f.market, m.ready, m.fill])
   const wait = !gen && f.market === 'ES' ? [] : read.state === 'notRead' && !rule ? [{ id: 'read', step: 'listings', words: 'Your listings could not be read. Read them again in “Listings”' }] : read.state === 'reading' && !rule ? [{ id: 'read', step: 'listings', words: 'One moment: Nexus is reading your listings' }] : []
   const stops = [...ebayStops(kind, f, picked, { today, account: accountWords(account.data), many, seen }).filter((x) => !(wait.length && x.id === 'listings')), ...wait], ready = readyOf(kind, f, picked, stops.length), day = Math.round((amount(f.day) ?? 0) * units), n = rule ? fits.data?.count ?? null : gen ? s.mine.length : picked.length, dayIdea = useDayIdea(f.market, f.got, !gen), { ideas, reading } = useSeeds(f.market, f.got, kind === 'priority')
 

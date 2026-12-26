@@ -47,15 +47,15 @@ export function useSp<T extends SpForm>(o: SpOptions<T>): SpMaker<T> {
   const m = useMaker<T>(o.maker, o.start, (f) => ({ ...o.about(f), market: f.market || null })), { form: f, set } = m
   const markets = useAmazonMarkets(), currency = markets.currency(f.market), place = f.market ? markets.name(f.market) : 'this market', number = useStartNumber(f.market)
   const [note, setNote] = useState<string | null>(null), [seen, setSeen] = useState(false)
-  useFirstMarket(markets, f.market, m.ready, (market) => set({ market } as Partial<T>))
+  useFirstMarket(markets, f.market, m.ready, (market) => m.fill({ market } as Partial<T>))
   const { numbers } = o
   // The number of the market fills the fields once. What the person wrote stays, also when they empty a field.
   const [filled, setFilled] = useState('')
   useEffect(() => {
     if (!number || !m.ready || filled === f.market) return
     setFilled(f.market)
-    if (!f.bid) set((x) => numbers(x, { bid: number.bid, day: x.day || dayFor(Number(number.bid)) }))
-  }, [number, m.ready, f.bid, f.market, filled, numbers, set])
+    if (!f.bid) m.fill((x) => numbers(x, { bid: number.bid, day: x.day || dayFor(Number(number.bid)) }))
+  }, [number, m.ready, m.fill, f.bid, f.market, filled, numbers])
 
   const own = o.stops(f, currency), body = o.body(f), { checks, checking } = useChecks(own.length || o.begun?.(f) ? null : o.url, body), run = useLaunch(() => undefined), day = o.dayCents(f, currency)
   const { answer, phase } = run, made = useMemo(() => (answer ? madeOf(answer, { name: f.group.trim(), startAt: f.startAt, dayCents: day, currency }) : null), [answer]) // eslint-disable-line react-hooks/exhaustive-deps

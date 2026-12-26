@@ -44,9 +44,9 @@ function RateBox({ f, from, to, known, onChange }: { f: CopyForm; from: string; 
 export function CopyMaker() {
   const q = useSearchParams(), m = useMaker<CopyForm>('replicate', copyStart, (f) => ({ title: f.group ? `${f.from || '?'} → ${f.group}` : 'Copy what works', market: f.market || null, step: !f.picked.length ? 'Copy from' : !f.group ? 'What and names' : !f.products.length ? 'Copy to' : 'Look' })), { form: f, set } = m
   const { readMarkets } = useAdsMarketplace(), markets = useAmazonMarkets(), cur = markets.currency(f.market), fromCur = markets.currency(f.fromMarket), place = f.market ? markets.name(f.market) : 'this market', units = unitsOf(cur)
-  useFirstMarket(markets, f.market, m.ready, (market) => set({ market }))
+  useFirstMarket(markets, f.market, m.ready, (market) => m.fill({ market }))
   const asked = (q.get('market') ?? '').toUpperCase(), first = readMarkets.includes(asked) ? asked : readMarkets.includes(markets.first) ? markets.first : readMarkets[0] ?? ''
-  useEffect(() => { if (m.ready && first && !f.fromMarket) set({ fromMarket: first }) }, [m.ready, first, f.fromMarket, set])
+  useEffect(() => { if (m.ready && first && !f.fromMarket) m.fill({ fromMarket: first }) }, [m.ready, m.fill, first, f.fromMarket])
 
   const tree = useSources(f.fromMarket), other = useSources(f.market && f.market !== f.fromMarket ? f.market : ''), sets = useSets(f.fromMarket), sum = useMemo(() => pickedOf(tree.data, f.picked), [tree.data, f.picked]), names = useMemo(() => sum.campaigns.map((c) => c.name), [sum])
   const live = useMemo(() => new Set(((f.market === f.fromMarket ? tree.data : other.data)?.portfolios ?? []).flatMap((p) => p.campaigns.map((c) => c.name.trim().toLowerCase()))), [f.market, f.fromMarket, tree.data, other.data]), guess = productWord(names)
