@@ -17,7 +17,7 @@ const DAY = 86_400_000, MOST = 20_000, SHOWN = 100
 const acos = (v: unknown): number | null => (typeof v === 'number' ? Math.round(v * 1000) / 10 : null), ruleId = (actor: string): string | null => /^automation:(?:rule-)?([a-z0-9]{20,})$/i.exec(actor)?.[1] ?? null
 interface Window { window?: { entity?: { before?: { acos?: unknown }; after?: { acos?: unknown } } | null } | null }
 
-export async function worksNow(q: { days: number; markets: readonly string[] | null }, now = new Date()): Promise<AdsWorks> {
+export async function worksNow(q: { days: number; markets?: readonly string[] | null }, now = new Date()): Promise<AdsWorks> {
   const rows = await prisma.adsAutoUndoJudgement.findMany({
     where: { final: true, verdict: { not: 'superseded' }, judgedAt: { gte: new Date(now.getTime() - q.days * DAY) }, ...(q.markets ? { marketplace: { in: [...q.markets] } } : {}) }, orderBy: { changedAt: 'desc' }, take: MOST,
     select: { id: true, actor: true, origin: true, originLabel: true, entityType: true, entityId: true, entityLabel: true, marketplace: true, lever: true, direction: true, fromValue: true, toValue: true, changedAt: true, verdict: true, outcome: true, action: true },
@@ -44,11 +44,11 @@ export async function worksBack(ids: readonly string[], look: boolean, actor: `u
   const lines: AdsWorkBack[] = []
   for (const id of new Set(ids)) {
     const p = await planJudgedUndo(id)
-    if (!p.ok) { lines.push({ id, ok: false, from: null, to: null, raises: null, error: plain(p.error), actionLogId: null }); continue }
+    if ('error' in p) { lines.push({ id, ok: false, from: null, to: null, raises: null, error: plain(p.error), actionLogId: null }); continue }
     const { restore, raises } = p.plan, line = { id, from: restore.fromValue, to: restore.toValue, raises: raises[0] ?? null }
     if (look) { lines.push({ ...line, ok: true, error: null, actionLogId: null }); continue }
     const r = await runJudgedUndo(id, { actor, reason: `A person put it back: the judge found it ${VERDICT_WORDS.worse}`, manual: true, changeSetId: `works:${key}` }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }))
-    lines.push(r.ok ? { ...line, ok: true, error: null, actionLogId: r.actionLogId } : { ...line, ok: false, error: plain(r.error), actionLogId: null })
+    lines.push('error' in r ? { ...line, ok: false, error: plain(r.error), actionLogId: null } : { ...line, ok: true, error: null, actionLogId: r.actionLogId })
   }
   return { lines }
 }

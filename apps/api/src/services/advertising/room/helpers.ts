@@ -70,7 +70,7 @@ export function engineHelper(l: EngineLever, now: Date, brain?: string): AdsRoom
 
 /** Everything of the Control room now. */
 export async function roomNow(now = new Date()): Promise<AdsRoom> {
-  const unread: string[] = [], or = <T, N>(part: string, work: Promise<T>, none: N): Promise<T | N> => work.catch((e: unknown) => { unread.push(part); logger.warn('[ads-room] a part of the Control room could not be read', { part, error: e instanceof Error ? e.message : String(e) }); return none })
+  const unread: string[] = [], or = <T>(part: string, work: Promise<T>, none: T): Promise<T> => work.catch((e: unknown) => { unread.push(part); logger.warn('[ads-room] a part of the Control room could not be read', { part, error: e instanceof Error ? e.message : String(e) }); return none })
   const today = now.toISOString().slice(0, 10), since = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * DAY), week = { gte: new Date(now.getTime() - 7 * DAY) }
   const [state, ebayState, census, ebayCampaigns, levers, board, activity, did, ebayRules, ebayWaits, ebayDid, ebayRuns, groups, alone, budgets, pools, goals, goalAsks, judge, brain] = await Promise.all([
     or('amazon', getAutomationState(), null), or('ebay', prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' } }), undefined), or('campaigns', campaignCensus(), null), or('campaigns', prisma.ebayCampaign.count({ where: { status: { notIn: ['ENDED', 'DELETED'] } } }), 0),

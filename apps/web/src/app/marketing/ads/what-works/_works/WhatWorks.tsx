@@ -8,7 +8,7 @@ import type { AdsRoom, AdsRoomHelper } from '@nexus/shared/ads-room'
 import type { AdsTodayStep } from '@nexus/shared/ads-today'
 import type { AdsWorkLesson, AdsWorks } from '@nexus/shared/ads-works'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, EmptyState, Listbox, MetricStrip } from '@/design-system/components'
+import { Banner, Listbox, MetricStrip } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, AdsPage, marketName, useWhere } from '../../_frame'
@@ -20,7 +20,7 @@ import { listOf, plural } from '../../_today/values'
 import { count } from '../../campaigns/_manager/format'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { saveStep } from '../../rules-automation/control-room/_room/saves'
-import { SAYS } from '../../rules-automation/control-room/_room/model'
+import { closedWords, SAYS } from '../../rules-automation/control-room/_room/model'
 import { BackWindow, StopWindow } from './windows'
 import { earlyWords, enoughWords, helperOf, lessonName, lessonSays, makerName, marketsOf, moreHref, stopHeld, TESTS, VERDICT } from './model'
 import './works.css'
@@ -47,7 +47,7 @@ export function WhatWorks() {
           {!total && <Banner tone="info" title="Too early to say">Nexus needs three full days after a change, and 10 cases of one kind, before it writes a lesson.{w.counts.few ? ` ${plural(w.counts.few, 'change')} had too few numbers.` : ' It judges only what a helper changed alone.'}</Banner>}
           <section className="ads-card ads-w-undo"><span className="ic"><Undo2 size={20} aria-hidden /></span>
             <div className="t"><h3>Take back what made it worse</h3><p>{!judge ? (room.error ? 'Its switch could not be read.' : 'Reading its switch…') : SAYS[judge.step]}. {w.worse.length ? <><b>{plural(w.worse.length, 'change')}</b> made it worse and still {w.worse.length === 1 ? 'stands' : 'stand'}.</> : 'No change that made it worse still stands.'}</p>{bad && <p className="ads-w-bad" role="alert">Not saved. {bad}</p>}</div>
-            {judge && (mayRules ? <StepPick value={judge.step} onChange={(s) => void move(s)} busy={busy} name="Take back what made it worse" width={150} held={{ AUTO: judge.closed?.said || 'Planned: it needs its own yes of an owner' }} /> : <StepIs step={judge.step} />)}
+            {judge && (mayRules ? <StepPick value={judge.step} onChange={(s) => void move(s)} busy={busy} name="Take back what made it worse" width={150} held={{ AUTO: closedWords(judge.closed, judge)?.why ?? 'Planned: it needs its own yes of an owner' }} /> : <StepIs step={judge.step} />)}
             {w.worse.length > 0 && <Button variant="tonal" onClick={() => put({ win: 'back' }, true)}>Look at {w.worse.length === 1 ? 'it' : `the ${w.worse.length}`}…</Button>}</section>
           <Card title="Lessons" sub="One card for each kind of change and its helper, from 10 cases on. The first answer comes about a week after the change." right={only ? <Button size="sm" onClick={() => put({ only: null })}>Show all</Button> : undefined}>
             {list.length ? <div className="ads-w-lessons">{list.map((l) => { const h = helperOf(l, room.data?.helpers ?? null); return <Lesson key={l.id} l={l} h={h} held={stopHeld(l, h, mayRules)} onStop={() => h && setStop({ l, h })} /> })}</div> : <p className="ads-sub">{only ? 'No lesson of this kind.' : 'No kind of change has 10 cases here yet. Choose more markets or more days to learn from all of them.'}</p>}

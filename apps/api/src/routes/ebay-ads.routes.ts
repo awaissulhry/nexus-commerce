@@ -484,7 +484,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: { globalMode?: 'OFF' | 'SUGGEST' | 'AUTO'; halted?: boolean; haltReason?: string } }>('/ebay-ads/automation/state', async (req, reply) => {
     const { readEbaySwitch, setEbayHalt, setEbayMode } = await import('../services/marketing/ebay-ads-rule-crud.service.js')
     const asked = readEbaySwitch(req.body)
-    if (!asked.ok) return reply.code(400).send({ error: asked.error })
+    if ('error' in asked) return reply.code(400).send({ error: asked.error })
     const by = (req as { authUser?: { id?: string } }).authUser?.id ?? null
     if (asked.mode) await setEbayMode(asked.mode, by)
     // Started again while a market is still over its month limit: it stops again at once, and the answer says why.

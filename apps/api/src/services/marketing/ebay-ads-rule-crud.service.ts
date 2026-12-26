@@ -206,7 +206,7 @@ export function readEbaySwitch(body: unknown): { ok: true; mode?: EbayMode; halt
   if (b.globalMode === undefined && b.halted === undefined) return { ok: false, error: 'Say how far eBay may go (globalMode), or stop or start it (halted).' }
   if (b.globalMode !== undefined && !(EBAY_MODES as readonly unknown[]).includes(b.globalMode)) return { ok: false, error: 'globalMode must be OFF, SUGGEST or AUTO.' }
   if (b.halted !== undefined && typeof b.halted !== 'boolean') return { ok: false, error: 'halted must be true or false.' }
-  return { ok: true, ...(b.globalMode !== undefined ? { mode: b.globalMode as EbayMode } : {}), ...(b.halted !== undefined ? { halted: b.halted } : {}), reason: typeof b.haltReason === 'string' && b.haltReason.trim() ? b.haltReason.trim().slice(0, 300) : null }
+  return { ok: true, ...(b.globalMode !== undefined ? { mode: b.globalMode as EbayMode } : {}), ...(b.halted !== undefined ? { halted: b.halted as boolean } : {}), reason: typeof b.haltReason === 'string' && b.haltReason.trim() ? b.haltReason.trim().slice(0, 300) : null }
 }
 
 /** How far eBay's rules may go, with one line that says who moved it. It never lifts a stop. */

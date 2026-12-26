@@ -55,7 +55,7 @@ const readyStages = () => sharedRead('products:ready', 600, async (): Promise<Ar
 
 const sums = <T extends { id: string }>(rows: readonly T[], ids: readonly string[], k: keyof T): number => { const own = new Set(ids); return rows.reduce((n, r) => (own.has(r.id) ? n + Number(r[k]) : n), 0) }
 export async function productBoard(now = new Date()): Promise<AdsProductBoard> {
-  const unread: string[] = [], or = <T, N>(part: string, work: Promise<T>, none: N): Promise<T | N> => work.catch((e: unknown) => { unread.push(part); logger.warn('[ads-products] a part of the products could not be read', { part, error: e instanceof Error ? e.message : String(e) }); return none })
+  const unread: string[] = [], or = <T>(part: string, work: Promise<T>, none: T): Promise<T> => work.catch((e: unknown) => { unread.push(part); logger.warn('[ads-products] a part of the products could not be read', { part, error: e instanceof Error ? e.message : String(e) }); return none })
   const all = await families(), ids = [...new Set(all.flatMap((f) => sellable(f)))], roots = all.map((f) => f.id)
   const [children, stock, next, old, fba, sold, year, back, stars, campaigns, goals, ready, markets] = await Promise.all([
     prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, basePrice: true, costPrice: true, weightedAvgCostCents: true, variantAttributes: true, categoryAttributes: true } }),
