@@ -30,6 +30,7 @@ import {
 import { NON_CHANGE_ACTION_TYPES } from './ads-engine-actors.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
 import { sameToTheCent } from './same-value.js'
+import { changedSinceSaid } from './yes-shown.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -660,7 +661,7 @@ async function currentValues(entityType: string, entityId: string): Promise<{ va
 async function refusalWords(entityType: string, entityId: string, fields: readonly string[]): Promise<string> {
   const now = await currentValues(entityType, entityId)
   const words = now ? fields.map((f) => valueWords(entityType, f, now.values[f], now.currency)).join(', ') : 'something else'
-  return `Changed since: now ${words}. Undo would overwrite that newer change, so nothing was put back.`
+  return changedSinceSaid(words)
 }
 
 /** The values a reversal's compare-and-set expects (the mutation layer's `expected`): what this change set, field by field. */
