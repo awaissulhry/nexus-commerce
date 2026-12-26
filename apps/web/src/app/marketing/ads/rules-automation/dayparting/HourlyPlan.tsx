@@ -48,6 +48,8 @@ import { firstSpecial, SpecialWindow } from './_parts/SpecialWindow'
 import { TemplatesWindow } from './_parts/TemplatesWindow'
 import { Versions } from './_parts/Versions'
 import { LevelPalette, WeekList, WeekPainter, type Bars } from './_parts/WeekPainter'
+import { NotDone } from '../../_parts/NotDone'
+import { lostWords, refusedLine } from '../../_shared/lostWords'
 import './hours.css'
 
 export const HOURLY_BIDS = '/marketing/ads/rules-automation/dayparting'
@@ -242,7 +244,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
     const { reply: res, answer, lost, off } = await savePlan(call, { id: edit ? planId : null, body: { ...planBody(stored, draft) }, specials: edit ? [] : newSpecials.map(({ id: _id, ...s }) => s) })
     if (!res.ok || !answer.ok) {
       saving.current = false; setBusy(false)
-      if (res.status === 409) { setNameError(res.error); document.getElementById('hourly-plan-name')?.focus() } else setError(res.error || 'Nexus did not say that it is saved. Look in the list before you try again.')
+      if (res.status === 409) { setNameError(res.error); document.getElementById('hourly-plan-name')?.focus() } else setError(res.error || lostWords())
       return
     }
     emitAdsChange('ads.schedule.changed')
@@ -265,13 +267,13 @@ function Maker({ start, planId, hourly }: MakerProps) {
     return null
   }
   const dropSpecial = async (s: SpecialDraft) => {
-    if (s.id) { const res = await call('DELETE', `rank-schedule-groups/${planId}/events/${s.id}`); if (!res.ok) { setError(`“${s.name}” is still there. ${res.error}`); return } emitAdsChange('ads.schedule.changed') }
+    if (s.id) { const res = await call('DELETE', `rank-schedule-groups/${planId}/events/${s.id}`); if (!res.ok) { setError(refusedLine(s.name, 'is still there.', res.error)); return } emitAdsChange('ads.schedule.changed') }
     setSpecials((all) => all.filter((x) => x !== s))
   }
   const switchSpecial = async (s: SpecialDraft, on: boolean) => {
     // On opens the window, so a person sees what changes; off counts at once.
     if (on) { setWin({ special: { ...s, enabled: true } }); if (!s.id) setSpecials((all) => all.filter((x) => x !== s)); return }
-    if (s.id) { const res = await call('PATCH', `rank-schedule-groups/${planId}/events/${s.id}`, { enabled: false }); if (!res.ok) { setError(`“${s.name}” still works. ${res.error}`); return } emitAdsChange('ads.schedule.changed') }
+    if (s.id) { const res = await call('PATCH', `rank-schedule-groups/${planId}/events/${s.id}`, { enabled: false }); if (!res.ok) { setError(refusedLine(s.name, 'still works.', res.error)); return } emitAdsChange('ads.schedule.changed') }
     setSpecials((all) => all.map((x) => (x === s ? { ...x, enabled: false } : x)))
   }
 
@@ -381,7 +383,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
       <MakerPage crumb={edit ? was.name : 'New plan'} title={edit ? was.name : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." back={HOURLY_BIDS} dirty={dirty} busy={busy}
         save={edit ? 'Save changes' : auto ? 'Create and start' : 'Create plan'} held={edit && !changed && !held ? 'Nothing is changed yet' : held} onSave={() => void save()}
         message={<span className="ads-said"><b>{d.name.trim() || 'No name yet'}</b><span><i aria-hidden>·</i>{plural(ids.length)} · {auto ? (edit && was.auto ? 'works within 15 minutes' : 'starts within 15 minutes') : edit && was.auto ? 'stops, and every low bid goes back' : 'saved, it sets nothing yet'}</span></span>}
-        notice={error ? <Banner tone="danger" title="Not saved" onDismiss={() => setError('')}>{error}</Banner> : moved ? <Banner tone="warning" title={`This plan was saved somewhere else, ${whenSaid(live!.changedAt).replace(/^[TY]/, (x) => x.toLowerCase())}`} action={<Button size="sm" onClick={() => take(live!)}>Read it again</Button>}>{changed ? 'Save writes your version over it. To see the new one first, read it again: what you changed here is lost then.' : 'You see the one of before.'}</Banner> : start.note === 'classic' ? <Banner tone="info" title="Made from an old schedule">Look at the week before you save. The old schedule goes on until you switch it off in All automations.</Banner> : undefined}
+        notice={error ? <NotDone title="Not saved" words={error} onDismiss={() => setError('')} /> : moved ? <Banner tone="warning" title={`This plan was saved somewhere else, ${whenSaid(live!.changedAt).replace(/^[TY]/, (x) => x.toLowerCase())}`} action={<Button size="sm" onClick={() => take(live!)}>Read it again</Button>}>{changed ? 'Save writes your version over it. To see the new one first, read it again: what you changed here is lost then.' : 'You see the one of before.'}</Banner> : start.note === 'classic' ? <Banner tone="info" title="Made from an old schedule">Look at the week before you save. The old schedule goes on until you switch it off in All automations.</Banner> : undefined}
         aside={<PlanLive week={d.week} rest={d.rest} levels={levels} prices={prices} now={now} auto={auto} campaigns={ids.length} touch={touch} writes={writes} engine={engine} />}
         sections={[
           { id: 'who', label: 'Campaigns', content: who }, { id: 'week', label: 'The week', content: theWeek }, { id: 'days', label: 'Special days', content: theDays }, { id: 'run', label: 'How it runs', content: run },

@@ -8,13 +8,14 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import { LEVEL_OF_MODE, MODE_WORD, oneWord, type BidMode, type BidRulesAnswer, type RuleLevel } from '../bid/rules/bidRulesModel'
-import { asksAnyway, modeSteps, refusalWords, restoreSteps, standsAt, storedBelt, withBelt, wordOf, type Belt, type ModeBefore } from './ruleChanges'
+import { asksAnyway, modeSteps, NO_ANSWER_BACK, refusalWords, restoreSteps, standsAt, storedBelt, withBelt, wordOf, type Belt, type ModeBefore } from './ruleChanges'
 import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
 import { askUndoResults, chunks, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
 import { newPress, pressIn, sendPress } from '../../_parts/press'
+import { isLost, lostWords } from '../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
 import type { ReviewResult } from '@/design-system/patterns'
@@ -47,8 +48,8 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
     const perLine = !!j && typeof j === 'object' && ('reversed' in j || Array.isArray((j as { results?: unknown }).results))
     if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j), ...(res.status >= 500 ? { lost: true as const } : {}) }
     return { ok: true, body: j }
-  } catch (e) {
-    return { ok: false, words: `No answer: ${(e as Error).message}`, lost: true }
+  } catch {
+    return { ok: false, words: lostWords(), lost: true }
   }
 }
 
@@ -178,7 +179,7 @@ async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outco
     if (a.known) return { ok: true, body: { results: ops.map((o): BulkResult => ({ id: o.id, kind: o.kind, ok: a.known!.ok, ...(a.known!.ok ? { known: a.known!.words } : { error: a.known!.words }), ...(a.known!.queue ? { queue: a.known!.queue } : {}) })) } }
     const got = (a.body as { results?: BulkResult[] } | null)?.results
     return a.status < 400 && Array.isArray(got) ? { ok: true, body: { results: withPress(got, pressIn(a.body)) } } : { ok: false, words: refusalWords(a.status, a.body) }
-  } catch (e) { return { ok: false, words: `No answer: ${(e as Error).message}` } }
+  } catch { return { ok: false, words: lostWords() } }
 }
 /**
  * POST /suggestions/bulk — a result per ask (apply / dismiss / restore; `resultBidCents`: a bid of the person's own), in calls of at most 200 (the route's limit). A
@@ -239,7 +240,7 @@ export async function restoreMode(id: string, before: { level: RuleLevel; contro
   let actions: unknown = stored.actions, at = start
   for (const step of restoreSteps(before, start)) {
     const out = step.kind === 'belt' ? await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: withBelt(actions, step.control) }) : await send(`/autonomy/rules/${encodeURIComponent(id)}`, 'PATCH', { level: step.level })
-    if (!out.ok) { if (asksAnyway(step, at, want)) break; return at === start ? out : { ...out, words: standsAt(at, want, out.words), ...(out.lost ? {} : { now: MODE_WORD[wordOf(at)] }) } }
+    if (!out.ok) { if (asksAnyway(step, at, want)) break; return at === start ? (out.lost ? { ...out, words: lostWords('back') } : out) : { ...out, words: standsAt(at, want, out.lost ? NO_ANSWER_BACK : out.words), ...(out.lost ? {} : { now: MODE_WORD[wordOf(at)] }) } }
     if (step.kind === 'belt') { actions = withBelt(actions, step.control); at = { ...at, control: step.control } } else at = { ...at, level: step.level }
   }
   return { ok: true, body: { level: before.level } }
@@ -285,7 +286,10 @@ export const saveScope = (id: string, scope: ScopeValue) => send(`/autonomy/rule
 // ── eBay: its rules and their questions have routes of their own ────────────────────────────────────────────────────
 
 async function ebay<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${getBackendUrl()}/api/ebay-ads${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
+  const write = body !== undefined
+  let res: Response
+  try { res = await fetch(`${getBackendUrl()}/api/ebay-ads${path}`, write ? { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) } : { cache: 'no-store' }) } catch (e) { throw write ? new TypeError(lostWords()) : e }
+  if (write && isLost(res) && !((await res.clone().json().catch(() => null)) as { error?: string } | null)?.error) throw new TypeError(lostWords())
   return readJson<T>(res)
 }
 export async function fetchEbayRules(): Promise<{ rules: EbayRule[]; state: EbayState | null; asks: EbayProposal[] }> {

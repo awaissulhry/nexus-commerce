@@ -14,6 +14,7 @@
  * expire and its inputs to the brain are dropped. Undo = unarchive (it comes back at Off) and the mode it had.
  */
 import type { ReviewChange, ReviewConflict } from '@/design-system/patterns'
+import { LOST_TEXT, lostWords } from '../../_shared/lostWords'
 import {
   LEVEL_OF_MODE, MODE_OF_LEVEL, MODE_WORD, heldStep, holdWord, isBrain, modeRank, plural,
   type BidMode, type BidRuleRow, type RuleLevel,
@@ -166,6 +167,7 @@ export function restoreSteps(before: { level: RuleLevel; control?: Belt | null }
 
 /** The last step up was refused, but its own switch asks already: it asks as before, so it is back. A step down is never let go. */
 export const asksAnyway = (step: ModeStep, at: ModeBefore, want: BidMode): boolean => step.kind === 'level' && LEVELS.indexOf(step.level) > LEVELS.indexOf(at.level) && want === 'ASK' && wordOf(at) === want
+export const NO_ANSWER_BACK = `no answer came. ${LOST_TEXT}`
 /** Where a rule stands when the way back stopped in the middle. */
 export const standsAt = (at: ModeBefore, want: BidMode, why: string): string => (wordOf(at) === want ? `It is on ${MODE_WORD[want]}, but not all is back: ${why}` : `It is on ${MODE_WORD[wordOf(at)]} now, not on ${MODE_WORD[want]}: ${why}`)
 
@@ -178,13 +180,15 @@ export function withBelt(actions: unknown, control: Belt | null): unknown[] {
 /** A refusal in the server's own words (a 409's `message` or `reason`, a 400's `error`), never a bare code. */
 export function refusalWords(status: number, body: unknown): string {
   const b = (body && typeof body === 'object' ? body : {}) as { message?: unknown; reason?: unknown; error?: unknown; problems?: unknown }
-  const sentence = (v: unknown) => (typeof v === 'string' && /\s/.test(v.trim()) ? v.trim() : null)
+  const sentence = (v: unknown) => (typeof v === 'string' && /\s/.test(v.trim()) && v !== 'Internal Server Error' ? v.trim() : null)
   const problems = Array.isArray(b.problems) ? b.problems.filter((p): p is string => typeof p === 'string') : []
   if (problems.length) return problems.join(' · ')
   const said = sentence(b.message) ?? sentence(b.reason) ?? sentence(b.error)
   if (said) return said
   if (status === 404) return 'Not found: it may have been archived or deleted.'
   if (status === 403 || status === 401) return 'Not allowed for your account.'
+  // The server broke, or nothing said why: nobody knows if it is saved. That is no refusal.
+  if (status === 500 || (status > 500 && !b.error)) return lostWords()
   const code = typeof b.error === 'string' && b.error ? `: ${b.error}` : ''
   return `Refused (HTTP ${status}${code}).`
 }

@@ -6,8 +6,9 @@
  * The same steps as for a bid rule (`bid/rules/ruleApi.ts`, which knows only rules of the type `bid`).
  */
 import { beltFor, LEVEL_OF, MODE_WORD, type Mode } from '../_maker/mode'
-import { asksAnyway, restoreSteps, standsAt, storedBelt, withBelt, wordOf, type ModeBefore } from '../_rules/ruleChanges'
+import { asksAnyway, NO_ANSWER_BACK, restoreSteps, standsAt, storedBelt, withBelt, wordOf, type ModeBefore } from '../_rules/ruleChanges'
 import type { Answers } from '../_rules/stands'
+import { isLost, lostWords } from '../../_shared/lostWords'
 import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { call, type Answer } from '../dayparting/_data/api'
 
@@ -16,7 +17,7 @@ type Actions = Array<{ type?: unknown; control?: unknown }>
 const OWN = new Set(['budget', 'placement'])
 export type Saved = ({ ok: true } | { ok: false; words: string; /** Nobody knows what stands there now. */ lost?: true; /** Refused in the middle, and this mode stands there. */ now?: string }) & { /** How it stood when it was read: the way back puts exactly this back. */ before?: ModeBefore }
 interface Stored { actions: Actions; own: boolean; now: ModeBefore }
-const gone = (r: Answer<unknown>) => r.status === 0 || r.status >= 500, no = (r: Answer<unknown>, words = r.error) => ({ ok: false as const, words, ...(gone(r) ? { lost: true as const } : {}) })
+const gone = isLost, no = (r: Answer<unknown>, words = r.error) => ({ ok: false as const, words, ...(gone(r) ? { lost: true as const } : {}) })
 async function read(id: string, send: Send): Promise<Stored | { ok: false; words: string }> {
   const r = await send('GET', `automation-rules/${encodeURIComponent(id)}`)
   if (!r.ok) return { ok: false, words: r.error }
@@ -44,7 +45,7 @@ export async function restoreMode(id: string, before: ModeBefore, send: Send = c
   let at = r.now
   for (const step of restoreSteps(before, r.now)) {
     const out = step.kind === 'belt' ? await setSwitch(id, r.actions, step.control, send) : await setLevel(id, step.level, send)
-    if (!out.ok) { if (asksAnyway(step, at, wordOf(before))) break; return at === r.now ? no(out) : { ...no(out, standsAt(at, wordOf(before), out.error)), ...(gone(out) ? {} : { now: MODE_WORD[wordOf(at)] }) } }
+    if (!out.ok) { if (asksAnyway(step, at, wordOf(before))) break; return at === r.now ? no(out, gone(out) ? lostWords('back') : out.error) : { ...no(out, standsAt(at, wordOf(before), gone(out) ? NO_ANSWER_BACK : out.error)), ...(gone(out) ? {} : { now: MODE_WORD[wordOf(at)] }) } }
     at = step.kind === 'belt' ? { ...at, control: step.control } : { ...at, level: step.level }
   }
   return { ok: true }

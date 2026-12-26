@@ -12,6 +12,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import { newPress, pressIn, sendPress, wasStopped } from '../../../_parts/press'
+import { lostWords } from '../../../_shared/lostWords'
 import { oneWord } from '../../bid/rules/bidRulesModel'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
@@ -33,6 +34,9 @@ export function refusalOf(status: number, body: unknown): string {
   if (typeof said === 'string' && said.trim()) return said.trim()
   return `HTTP ${status}`
 }
+
+/** The same for a write: when the server only broke, nobody knows if it is done. */
+export function noOf(status: number, body: unknown): string { const no = refusalOf(status, body); return status >= 500 && (no === `HTTP ${status}` || no === 'Internal Server Error') ? lostWords() : no }
 
 /** The query string of a candidates read (only what is set; `state` and comma lists joined). Pure, without '?'. */
 export function candidateSearch(q: CandidateQuery): string {
@@ -72,10 +76,10 @@ async function send<T>(path: string, body: unknown, slot?: CommandKey): Promise<
       r = await fetch(`${getBackendUrl()}${BASE}${path}`, init)
       j = await r.json().catch(() => null)
     }
-    if (!r.ok) return { ok: false, status: r.status, words: refusalOf(r.status, j) }
+    if (!r.ok) return { ok: false, status: r.status, words: noOf(r.status, j) }
     return { ok: true, data: j as T }
-  } catch (e) {
-    return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` }
+  } catch {
+    return { ok: false, status: 0, words: lostWords() }
   }
 }
 
@@ -133,10 +137,10 @@ export async function decideWaiting(decisions: readonly WaitingDecision[], reaso
   try {
     const a = await sendPress(`${BASE}/waiting/decide`, body, newPress())
     if (a.known) { const { ok, words, queue } = a.known; return { ok: true, data: { results: decisions.map((d) => ({ approvalId: d.approvalId, ok, ...(ok ? { queued: [], known: words } : { error: words }), ...(queue ? { queue } : {}) })) } } }
-    if (a.status >= 400) return { ok: false, status: a.status, words: refusalOf(a.status, a.body) }
+    if (a.status >= 400) return { ok: false, status: a.status, words: noOf(a.status, a.body) }
     const press = pressIn(a.body)
     return { ok: true, data: { results: ((a.body as DecideAnswer | null)?.results ?? []).map((r) => (wasStopped(press, { ...r, queued: !!r.queued?.length }) ? { approvalId: r.approvalId, ok: false, error: press!.why } : { ...r, press })) } }
-  } catch (e) { return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` } }
+  } catch { return { ok: false, status: 0, words: lostWords() } }
 }
 
 // ── rules ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -170,7 +174,7 @@ export async function takeBackApproval(approvalId: string): Promise<Sent<unknown
     const j = await r.json().catch(() => null)
     if (!r.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false)) return { ok: false, status: r.status, words: refusalOf(r.status, j) }
     return { ok: true, data: j }
-  } catch (e) {
-    return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` }
+  } catch {
+    return { ok: false, status: 0, words: lostWords('stopped') }
   }
 }

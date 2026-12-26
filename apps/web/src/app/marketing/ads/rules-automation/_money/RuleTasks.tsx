@@ -18,6 +18,7 @@ import { rulesStand, type Answers } from '../_rules/stands'
 import { restoreMode, saveMany } from './saveMode'
 import { call } from '../dayparting/_data/api'
 import { archivedSay, nextCheck, raises, type ModeDraft, type MoneyKind, type RuleLine } from './rules'
+import { refusedLine } from '../../_shared/lostWords'
 
 export interface Said { tone: 'success' | 'warning' | 'danger'; title: string; words: ReactNode; action?: { label: string; run: () => void } }
 type Task = { kind: 'modes'; draft: ModeDraft; /** How they stood when they were saved, read from the rules themselves: Undo puts exactly this back. */ before: Map<string, ModeBefore> } | { kind: 'archive' | 'back' | 'delete'; ids: string[] }
@@ -63,7 +64,7 @@ export function useRuleTasks({ kind, lines, say, after, saved }: { kind: MoneyKi
     for (const l of rs) { const r = await call('DELETE', `automation-rules/${encodeURIComponent(l.id)}`); if (!r.ok) bad.push({ l, words: r.error }) }
     setBusy(false); close()
     const n = rs.length - bad.length, again = bad.map((b) => b.l)
-    done(bad.length ? { tone: 'warning', title: `${n} of ${rs.length} ${rs.length === 1 ? 'rule' : 'rules'} ${n === 1 ? 'is' : 'are'} deleted`, words: bad.map((b) => `“${b.l.name}” is still in the list: ${b.words}`).join(' '), action: { label: 'Try again', run: () => void remove(again) } } : { tone: 'success', title: `${names(rs)} ${rs.length === 1 ? 'is' : 'are'} deleted`, words: 'What it changed stays as it is.' })
+    done(bad.length ? { tone: 'warning', title: `${n} of ${rs.length} ${rs.length === 1 ? 'rule' : 'rules'} ${n === 1 ? 'is' : 'are'} deleted`, words: bad.map((b) => refusedLine(b.l.name, 'is still in the list:', b.words)).join(' '), action: { label: 'Try again', run: () => void remove(again) } } : { tone: 'success', title: `${names(rs)} ${rs.length === 1 ? 'is' : 'are'} deleted`, words: 'What it changed stays as it is.' })
   }
 
   let win: ReactNode = null

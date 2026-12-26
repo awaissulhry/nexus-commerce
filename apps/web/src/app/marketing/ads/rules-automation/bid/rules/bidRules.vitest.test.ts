@@ -328,7 +328,7 @@ describe('mode draft and review', () => {
   it('a refusal in the server’s words', () => {
     expect(refusalWords(409, { error: 'above_ceiling', message: 'Pausing a keyword stays at Ask me.' })).toBe('Pausing a keyword stays at Ask me.')
     expect(refusalWords(400, { error: 'x', problems: ['Min bid below 0.02'] })).toBe('Min bid below 0.02')
-    expect(refusalWords(500, { error: 'boom' })).toBe('Refused (HTTP 500: boom).')
+    expect(refusalWords(500, { error: 'boom' })).toBe('No answer: it may be saved. Look in the list first, then press again.')
     expect(refusalWords(404, null)).toMatch(/Not found/)
     expect(refusalWords(409, { ok: false, reversed: 0, reason: 'Already undone.' })).toBe('Already undone.')
   })

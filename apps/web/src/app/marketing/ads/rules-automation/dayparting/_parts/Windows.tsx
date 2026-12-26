@@ -23,6 +23,7 @@ import { draftOf, hidesValues, planBody } from '../_model/planDraft'
 import { at, changedHours, DAYS, paintSpots, spotsToText, spotWindows, spotWords } from '../_model/week'
 import { WeekMini } from './bits'
 import { weekSaid } from './TemplatesWindow'
+import { NotDone } from '../../../_parts/NotDone'
 
 const NEW_PLAN = '/marketing/ads/rules-automation/dayparting/new'
 const n = (count: number, one: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : `${one}s`}`
@@ -57,7 +58,7 @@ export function AddWindow({ spots, level, plans, levels, onClose, onDone }: { sp
     <Modal open onClose={onClose} busy={busy} size="xl" title={`Put ${n(spots.size, 'hour')} in a plan`} subtitle={`${spotWords(spots)} as “${level.name}”.`}
       footer={<><span className="ads-sub">{p?.on ? 'Starts within 15 minutes. You can take it back.' : 'You can take it back.'}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={!p ? 'Choose a plan' : !changes ? 'The plan holds this level in these hours already' : null} onClick={() => void save()}>Put in the plan</Button></>}>
       <div className="ads-col ads-gap">
-        {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
+        {error && <NotDone title="Not saved" words={error} />}
         <div className="ads-pickplan">
           <div className="ads-col" role="radiogroup" aria-label="Plan">
             {plans.length > 6 && <Input size="sm" type="search" leadingIcon={<Search size={14} />} placeholder="Search plans" aria-label="Search plans" value={q} onChange={(e) => setQ(e.target.value)} />}

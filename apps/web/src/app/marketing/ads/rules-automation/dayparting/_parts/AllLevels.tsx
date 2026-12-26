@@ -16,6 +16,8 @@ import { setOwn as putOwn } from '../_model/planDraft'
 import type { Week } from '../_model/week'
 import { colour, moveIn } from './bits'
 import { GoesBack, LevelForm, OwnLine } from './LevelForm'
+import { NotDone } from '../../../_parts/NotDone'
+import { refusedLine } from '../../../_shared/lostWords'
 
 export type LevelScope = 'here' | 'one' | 'all'
 export interface OwnState { planOwn: OwnValues; campaignOwn: Record<string, OwnValues> }
@@ -78,7 +80,7 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
     }
     for (const [id, fields] of Object.entries(std)) {
       const res = await call('PATCH', `rank-targets/${id}`, { ...fields, ...(typeof fields.name === 'string' ? { name: fields.name.trim() } : {}) })
-      if (!res.ok) { setBusy(false); setError(`“${rows.find((r) => r.id === id)?.name}” could not be saved. ${res.error}`); return }
+      if (!res.ok) { setBusy(false); setError(refusedLine(rows.find((r) => r.id === id)?.name ?? '', 'could not be saved.', res.error)); return }
     }
     if (Object.keys(std).length) { emitAdsChange('ads.schedule.changed'); await onRows() }
     onOwn(own); setBusy(false); onClose()
@@ -110,7 +112,7 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
           {!row.builtIn && !isNew && <Button variant="danger-outline" onClick={() => setGone(true)}><Trash2 size={13} aria-hidden /> Delete this level…</Button>}
           <span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>{isNew ? 'Add level' : 'Save levels'}</Button>
         </>}>
-        {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
+        {error && <NotDone title="Not saved" words={error} />}
         <div className="ads-lved">
           <div className="side" role="listbox" aria-label="Levels">
             {all.map((x, i) => <div role="option" tabIndex={x.key === row.key ? 0 : -1} aria-selected={x.key === row.key} key={x.key} onClick={() => setKey(x.key)} onKeyDown={(e) => { const to = moveIn(e, i, all.length); if (to !== null) { setKey(all[to]!.key); (e.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus() } }} style={colour(levelOf(x))}><i /><span><b>{x.name || 'New level'}</b><em>{levelSays(levelOf(x, one || here ? own.planOwn[x.key] : null), prices.money ?? ((c) => (c / 100).toFixed(2)))}</em></span></div>)}
