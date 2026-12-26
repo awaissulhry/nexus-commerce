@@ -18,6 +18,7 @@ import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { MAKER_SOURCE } from '../advertising/makers/starts.js'
 import * as writes from './ebay-ads-write.service.js'
+import type { EbayCampaignDTO } from './ebay-ads-api.service.js'
 import type { ItemOutcome, OpContext, WriteMode } from './ebay-ads-write.service.js'
 
 export interface EbayLaunchBody {
@@ -41,7 +42,7 @@ export interface EbayLaunchBody {
 export interface EbayGoal { strategy: 'CPS' | 'CPC'; fallbackRatePct: number }
 
 /** Where a listing stood before. `taking`: Nexus was about to take it out · `out`: it is out · `in`: the new campaign has it · `back`: it is back · `none`: it has no ad now. */
-interface Moved { from: string; fromName: string; ratePct: number | null; state: 'taking' | 'out' | 'in' | 'back' | 'none'; why?: string }
+interface Moved { from: string; fromName: string; ratePct: number | null; state: 'taking' | 'out' | 'in' | 'back' | 'none'; /** eBay was asked to take it out. */ asked?: true; why?: string }
 interface GroupStep { id?: string; keywords?: number; negatives?: number; error?: string }
 /** What is written down of a start at eBay, beside the record of every maker. */
 export interface EbaySteps {
@@ -90,7 +91,8 @@ class Start {
   constructor(readonly id: string, readonly steps: EbaySteps, private options: Record<string, unknown>) {}
   /** After each step. A step that cannot be written down stops the start: what nobody can find again must not go on. */
   async keep(): Promise<void> {
-    this.options = { ...this.options, ebay: this.steps }
+    // What stands so far is said at each step: a server that ends now leaves a record that knows which listing is out.
+    this.options = { ...this.options, ebay: this.steps, parts: partsOf(this.steps) }
     await prisma.adBlueprintApplication.update({
       where: { id: this.id },
       data: { options: this.options as object, createdCampaignIds: this.steps.campaign ? [this.steps.campaign.id] : [], progress: { done: 0, total: 1, campaign: this.steps.body.name, at: new Date().toISOString() } as object },
@@ -114,14 +116,20 @@ class Start {
   async drop(): Promise<void> { await prisma.adBlueprintApplication.deleteMany({ where: { id: this.id, status: RUNNING } }) }
 }
 
+/** Only for a way back that eBay was asked for. */
+const notBack = (m: Moved): string => `It could not go back into “${m.fromName}”: ${m.why ?? 'eBay did not take it'}`
+
 /** What the record says about each part, in the words of the page. Pure. */
 export function partsOf(s: EbaySteps): AdsStartPart[] {
   const made = (part: string): AdsStartPart => ({ part, state: 'made', why: null }), not = (part: string, why: string | null | undefined): AdsStartPart => ({ part: part.slice(0, 80), state: 'refused', why: (why ?? 'eBay did not take it').slice(0, 400) })
-  const listings = Object.entries(s.listings), inside = listings.filter(([, l]) => l.ok).length
+  const listings = Object.entries(s.listings), inside = listings.filter(([, l]) => l.ok).length, away = Object.entries(s.moved).filter(([x]) => !s.listings[x])
   return [
     ...(s.campaign ? [made('The campaign')] : [{ part: 'The campaign', state: 'waiting' as const, why: s.unsure ?? null }]),
     ...(inside ? [made(`${inside} ${inside === 1 ? 'listing' : 'listings'}`)] : []),
     ...listings.filter(([, l]) => !l.ok).map(([id, l]) => { const m = s.moved[id]; return not(`Listing ${id}`, `${l.why ?? 'eBay did not take it'}${m?.state === 'back' ? `. It is back in “${m.fromName}”` : (m?.state === 'none' || m?.state === 'out') && !l.unknown ? '. It has no ad now' : ''}`) }),
+    // Out of its old campaign, and with no word yet about the new one.
+    ...away.filter(([, m]) => m.state === 'out' || (m.state === 'taking' && m.asked)).map(([id, m]): AdsStartPart => ({ part: `Listing ${id}`, state: 'waiting', why: m.state === 'out' ? `It left “${m.fromName}” and has no ad now. “Finish it” gives it one again` : `eBay was asked to take it out of “${m.fromName}”, and nobody knows yet if it did. “Finish it” looks at eBay first` })),
+    ...away.filter(([, m]) => m.state === 'none').map(([id, m]) => not(`Listing ${id}`, `It has no ad now. ${notBack(m)}`)),
     ...(s.endDate?.error ? [not(`Last day ${s.body.endDate ?? ''}`.trim(), s.endDate.error)] : []),
     ...Object.entries(s.groups).filter(([, g]) => g.error).map(([name, g]) => not(`Ad group ${name}`, g.error)),
     ...s.keywords.filter((k) => !k.ok).map((k) => not(`Keyword ${k.key}`, k.blocked ?? k.error)),
@@ -187,6 +195,17 @@ async function judge(s: EbaySteps): Promise<void> {
   }
 }
 
+/** A campaign that a person ended at eBay takes nothing any more, and never starts again. What came out for it goes back; the record says who ended it. */
+async function stopIfEnded(start: Start, ctx: OpContext, stands: EbayCampaignDTO | null): Promise<void> {
+  const s = start.steps
+  if (stands?.campaignStatus !== 'ENDED') return
+  for (const i of wanted(s.body)) if (!s.listings[i.listingId]?.ok) s.listings[i.listingId] = { ok: false, why: 'You ended the campaign at eBay' }
+  try { await putBack(start, ctx, true) } catch (e) { logger.error('[ebay-launch] the way back of a listing', { start: start.id, error: words(e) }) }
+  await start.end()
+  const gone = Object.entries(s.moved).filter(([, m]) => m.state === 'none' || m.state === 'out').map(([x]) => x)
+  throw new EbayLaunchRefused(`You ended “${s.body.name}” at eBay. An ended campaign never starts again: take another name for a new one.${gone.length ? ` ${gone.length === 1 ? `Listing ${gone[0]} has` : `${gone.length} listings have`} no ad now: ${notBack(s.moved[gone[0]!]!)}.` : ''}`, 409, true, start.id)
+}
+
 /** The campaign itself. It looks before it asks, and looks again when the answer is not clear. */
 async function makeCampaign(start: Start, ctx: OpContext, again: boolean): Promise<void> {
   const s = start.steps, b = s.body, cps = s.goal.strategy === 'CPS'
@@ -199,7 +218,9 @@ async function makeCampaign(start: Start, ctx: OpContext, again: boolean): Promi
     ...(b.criterion?.selectionRules?.length ? { selectionRules: b.criterion.selectionRules, autoSelectFutureInventory: b.criterion.autoSelectFutureInventory ?? false } : {}),
   }
   const isFree = async (externalId: string) => !(await prisma.ebayCampaign.findFirst({ where: { externalCampaignId: externalId, nexusManaged: true }, select: { id: true } }))
-  const take = async (externalId: string) => { const c = await writes.createCampaign(ctx, input, { externalCampaignId: externalId }); s.campaign = { id: c.campaignId, externalId: c.externalCampaignId, mode: c.mode }; await start.keep() }
+  const take = async (stands: EbayCampaignDTO) => { const c = await writes.createCampaign(ctx, input, stands); s.campaign = { id: c.campaignId, externalId: c.externalCampaignId, mode: c.mode }; await start.keep(); await stopIfEnded(start, ctx, stands) }
+  /** Of this market and this kind? A name alone is not enough: a person may have made another one by hand. */
+  const ours = (c: EbayCampaignDTO) => (!c.marketplaceId || c.marketplaceId === b.marketplace) && (!c.fundingStrategy?.fundingModel || c.fundingStrategy.fundingModel === input.fundingModel) && (cps || !c.campaignTargetingType || c.campaignTargetingType === (b.targetingType ?? 'MANUAL'))
   const look = async () => {
     try { return await writes.campaignNamed(b.name, b.marketplace) } catch (e) {
       if (s.asked) { await start.unsure(`Nexus could not look at eBay: ${words(e)}`); throw new EbayLaunchRefused(`eBay did not answer, so nobody knows yet whether “${b.name}” was made. Press “Finish it” in “Started before”: Nexus looks at eBay first, and makes no second one.`, 502, false, start.id) }
@@ -208,7 +229,7 @@ async function makeCampaign(start: Start, ctx: OpContext, again: boolean): Promi
   }
   const there = await look()
   if (there) {
-    if (s.asked && (await isFree(there.campaignId))) return take(there.campaignId)
+    if (s.asked && ours(there) && (await isFree(there.campaignId))) return take(there)
     if (!again) await start.drop(); else await start.unsure(`Another campaign has the name “${b.name}”`)
     throw new EbayLaunchRefused(`eBay has a campaign with the name “${b.name}” already. Take another name${again ? '' : ', or finish the one that is there under “Started before”'}. Nothing was made.`, 409, !again, again ? start.id : null)
   }
@@ -219,7 +240,7 @@ async function makeCampaign(start: Start, ctx: OpContext, again: boolean): Promi
   } catch (e) {
     // It was not there a moment ago, so a campaign of this name is this press's, also when eBay says "the name is taken" to a second try of the same call.
     const now = await look()
-    if (now && (await isFree(now.campaignId))) return take(now.campaignId)
+    if (now && ours(now) && (await isFree(now.campaignId))) return take(now)
     if (e instanceof writes.EbayNoAnswerError) { await start.unsure('eBay gave no answer, and it does not show the campaign yet'); throw new EbayLaunchRefused(`eBay gave no answer. Nexus looked, and “${b.name}” is not there yet. It may still come: press “Finish it” in “Started before” in some minutes. Nexus looks first, and makes no second one.`, 502, false, start.id) }
     await start.drop(); throw e
   }
@@ -240,6 +261,8 @@ async function listingsIn(start: Start, ctx: OpContext, again: boolean): Promise
     for (const x of out) s.moved[x]!.state = 'out'
     const ask = ids.filter((x) => !out.includes(x))
     if (!ask.length) continue
+    for (const x of ask) s.moved[x]!.asked = true
+    await start.keep()
     try {
       const r = await writes.removeAds(ctx, from, ask)
       for (const x of r.results) if (x.ok) s.moved[x.key]!.state = 'out'; else { s.listings[x.key] = { ok: false, why: x.error ?? 'it could not leave its old campaign' }; delete s.moved[x.key] }
@@ -270,10 +293,24 @@ async function listingsIn(start: Start, ctx: OpContext, again: boolean): Promise
   await start.keep()
 }
 
-/** A listing that left its campaign and found no new one goes back where it was, at the rate it had. */
-async function putBack(start: Start, ctx: OpContext): Promise<void> {
-  const s = start.steps, byOld = new Map<string, string[]>()
-  for (const [x, m] of Object.entries(s.moved)) if ((m.state === 'out' || m.state === 'none') && s.listings[x] && !s.listings[x]!.ok && !s.listings[x]!.unknown) byOld.set(m.from, [...(byOld.get(m.from) ?? []), x])
+/**
+ * A listing that left its campaign and found no new one goes back where it was, at the rate it had: one that the new campaign did not
+ * take, and one that a start that broke off took out and that nobody asks for any more. Where such a one is now, eBay says first.
+ */
+async function putBack(start: Start, ctx: OpContext, again: boolean): Promise<void> {
+  const s = start.steps, byOld = new Map<string, string[]>(), asks = new Set(wanted(s.body).map((i) => i.listingId))
+  if (again) {
+    // Never asked to leave: it stands where it stood.
+    for (const [x, m] of Object.entries(s.moved)) if (m.state === 'taking' && !m.asked && !asks.has(x)) delete s.moved[x]
+    const left = Object.keys(s.moved).filter((x) => { const m = s.moved[x]!, l = s.listings[x]; return !l?.ok && !l?.unknown && (m.state === 'out' || m.state === 'none' || (m.state === 'taking' && !!m.asked)) }), inside = left.length ? await writes.adsThere(s.campaign!.id, left) : null
+    for (const x of left) if (inside?.has(x)) { s.moved[x]!.state = 'in'; s.listings[x] = { ok: true, why: null } }
+    for (const from of new Set(left.map((x) => s.moved[x]!.from))) {
+      const mine = left.filter((x) => s.moved[x]!.from === from && s.moved[x]!.state !== 'in'), still = mine.length ? await writes.adsThere(from, mine) : null
+      for (const x of mine) if (still?.has(x)) { if (s.moved[x]!.state === 'taking') delete s.moved[x]; else s.moved[x]!.state = 'back' } else if (still) s.moved[x]!.state = 'out'
+    }
+    if (left.length) await start.keep()
+  }
+  for (const [x, m] of Object.entries(s.moved)) if ((m.state === 'out' || m.state === 'none') && (s.listings[x] ? !s.listings[x]!.ok && !s.listings[x]!.unknown : !asks.has(x))) byOld.set(m.from, [...(byOld.get(m.from) ?? []), x])
   for (const [from, ids] of byOld) {
     const set = (x: string, ok: boolean, why?: string | null) => { s.moved[x]!.state = ok ? 'back' : 'none'; if (!ok) s.moved[x]!.why = why ?? 'eBay did not take it back' }
     try {
@@ -338,7 +375,7 @@ async function goOn(start: Start, ctx: OpContext, again: boolean): Promise<EbayL
   await step('the ad groups', () => groupsIn(start, ctx))
   const broke = await step('the listings', () => listingsIn(start, ctx, again))
   if (broke) for (const i of wanted(b)) s.listings[i.listingId] ??= { ok: false, why: broke }
-  await step('the way back of a listing', () => putBack(start, ctx))
+  await step('the way back of a listing', () => putBack(start, ctx, again))
   await step('the rules and the ladder', () => extras(start))
   await step('the end of the record', () => start.end())
   return answerOf(start)
@@ -348,7 +385,7 @@ export function answerOf(start: { id: string; steps: EbaySteps }): EbayLaunchAns
   const s = start.steps, c = s.campaign!
   return {
     ok: true, mode: c.mode, campaignId: c.id, externalCampaignId: c.externalId, startId: start.id, endDateError: s.endDate?.error ?? null,
-    moveResults: Object.entries(s.moved).map(([listingId, m]) => (m.state === 'in' ? { listingId, ok: true } : s.listings[listingId]?.unknown ? { listingId, ok: false, error: s.listings[listingId]!.why } : { listingId, ok: false, now: m.state === 'back' ? 'old' as const : 'none' as const, error: m.state === 'back' ? `It is back in “${m.fromName}”${m.ratePct != null ? ` at ${m.ratePct}%` : ''}` : `It has no ad now. It could not go back into “${m.fromName}”: ${m.why ?? 'eBay did not take it'}` })),
+    moveResults: Object.entries(s.moved).map(([listingId, m]) => (m.state === 'in' ? { listingId, ok: true } : s.listings[listingId]?.unknown ? { listingId, ok: false, error: s.listings[listingId]!.why } : { listingId, ok: false, now: m.state === 'back' ? 'old' as const : 'none' as const, error: m.state === 'back' ? `It is back in “${m.fromName}”${m.ratePct != null ? ` at ${m.ratePct}%` : ''}` : m.state === 'none' ? `It has no ad now. ${notBack(m)}` : m.state === 'out' ? `It left “${m.fromName}” and has no ad now. Nexus did not ask eBay yet to put it back` : `Nobody knows yet if it left “${m.fromName}”` })),
     promoteResults: Object.entries(s.listings).map(([key, l]) => ({ key, ok: l.ok, mode: c.mode, id: l.id ?? null, error: l.ok || l.blocked ? null : l.why, blocked: l.blocked ? l.why : null, warning: l.warning ?? null })),
     keywordResults: s.keywords, groupResults: Object.entries(s.groups).map(([name, g]) => ({ name, ...(g.id ? { adGroupId: g.id } : {}), keywords: g.keywords ?? 0, negatives: g.negatives ?? 0, ...(g.error ? { error: g.error } : {}) })),
     rateDiscoveryArmed: !!s.discovery, rulePacksBound: s.packs,
@@ -366,7 +403,14 @@ async function run(start: Start, again: boolean, ctx: OpContext): Promise<EbayLa
     }
     await start.keep()
     await makeCampaign(start, ctx, again)
-  } else if (again) { for (const [x, l] of Object.entries(s.listings)) if (!l.ok) delete s.listings[x]; await judge(s); await start.keep() }
+  } else if (again) {
+    // What a person did at eBay since then comes first. When eBay cannot be read the steps go on: each of them asks eBay itself.
+    const stands = await writes.campaignNamed(s.body.name, s.body.marketplace, s.campaign.externalId).catch(() => null)
+    if (stands) await writes.keepStanding(s.campaign.id, stands)
+    for (const [x, l] of Object.entries(s.listings)) if (!l.ok) delete s.listings[x]
+    await stopIfEnded(start, ctx, stands)
+    await judge(s); await start.keep()
+  }
   return goOn(start, ctx, again)
 }
 
