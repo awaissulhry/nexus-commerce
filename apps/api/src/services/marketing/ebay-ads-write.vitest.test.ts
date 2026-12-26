@@ -56,6 +56,13 @@ describe('rateGuardrail (margin-aware §4.2)', () => {
     expect(rateGuardrail(15.5, 15.5, 'ESTIMATED')).toEqual({ blocked: null, warning: null })
     expect(rateGuardrail(10, 15.5, 'ESTIMATED')).toEqual({ blocked: null, warning: null })
   })
+  it('a rate on its way down passes with a warning: refusing it would keep the dearer one', () => {
+    const down = rateGuardrail(20, 15.5, 'ESTIMATED', undefined, 30)
+    expect(down.blocked).toBeNull()
+    expect(down.warning).toBe('rate 20% is still over break-even 15.5%, but lower than the 30% it has now')
+    // The same rate again, a higher one, and one whose rate of now nobody knows are held as before.
+    for (const now of [20, 12, null, undefined]) expect(rateGuardrail(20, 15.5, 'ESTIMATED', undefined, now).blocked).toMatch(/exceeds break-even/)
+  })
   it('unknown economics ⇒ allowed with a warning (manual-only binds automations, not operators)', () => {
     const g = rateGuardrail(12, null, 'MISSING_COGS')
     expect(g.blocked).toBeNull()

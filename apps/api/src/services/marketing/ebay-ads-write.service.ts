@@ -91,10 +91,16 @@ export function rateGuardrail(
   breakEvenPct: number | null,
   economicsStatus: string | null,
   override?: { reason: string },
+  /** The rate the ad has now, when a rate that stands is changed. */
+  nowPct?: number | null,
 ): { blocked: string | null; warning: string | null } {
   if (breakEvenPct != null && ratePct > breakEvenPct) {
     if (override?.reason?.trim()) {
       return { blocked: null, warning: `rate ${ratePct}% exceeds break-even ${breakEvenPct}% — override: ${override.reason.trim()}` }
+    }
+    // On its way down, not there yet: refusing it would keep the dearer rate that stands.
+    if (nowPct != null && ratePct < nowPct) {
+      return { blocked: null, warning: `rate ${ratePct}% is still over break-even ${breakEvenPct}%, but lower than the ${nowPct}% it has now` }
     }
     return { blocked: `rate ${ratePct}% exceeds break-even ${breakEvenPct}% (pass an explicit override with a reason to force)`, warning: null }
   }
@@ -545,7 +551,8 @@ export async function setAdRates(ctx: OpContext, campaignId: string, items: Arra
     if (invalid) { results.push({ key: item.listingId, ok: false, mode: decision.mode, error: invalid }); continue }
     if (!adByListing.has(item.listingId)) { results.push({ key: item.listingId, ok: false, mode: decision.mode, error: 'no ad for this listing in this campaign' }); continue }
     const eco = be.get(item.listingId)
-    const guard = rateGuardrail(item.ratePct, eco?.be ?? null, eco?.status ?? null, override)
+    const now = adByListing.get(item.listingId)!.bidPercentage ?? c.bidPercentage
+    const guard = rateGuardrail(item.ratePct, eco?.be ?? null, eco?.status ?? null, override, now == null ? null : Number(now.toString()))
     if (guard.blocked) { results.push({ key: item.listingId, ok: false, mode: decision.mode, blocked: guard.blocked }); continue }
     toPush.push(item)
     results.push({ key: item.listingId, ok: true, mode: decision.mode, warning: guard.warning ?? null })

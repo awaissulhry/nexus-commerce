@@ -151,8 +151,9 @@ async function ratesPreview(args: Record<string, unknown>): Promise<ToolResult> 
     const from = ad.ratePct ?? campaignRate
     if (from === r.ratePct) { left.same.push(r.ebayItemId); continue }
     const eco = be.get(r.ebayItemId)
-    // No override, ever: a rate above the listing's break-even is refused here, as the write layer would refuse it.
-    const guard = rateGuardrail(r.ratePct, eco?.be ?? null, eco?.status ?? null)
+    // No override, ever: a rate above the listing's break-even is refused here, as the write layer would refuse it (one that
+    // goes down passes, with the warning).
+    const guard = rateGuardrail(r.ratePct, eco?.be ?? null, eco?.status ?? null, undefined, from)
     if (guard.blocked) { left.aboveBreakEven.push({ itemId: r.ebayItemId, ratePct: r.ratePct, breakEvenPct: eco?.be ?? null }); continue }
     changes.push({ itemId: r.ebayItemId, fromPct: from, toPct: r.ratePct, breakEvenPct: eco?.be ?? null, warning: guard.warning })
   }
