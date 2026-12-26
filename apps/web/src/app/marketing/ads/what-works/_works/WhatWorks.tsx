@@ -19,6 +19,7 @@ import { useAddress } from '../../_today/useAddress'
 import { listOf, plural } from '../../_today/values'
 import { count } from '../../campaigns/_manager/format'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
+import { wordsOf } from '../../rules-automation/control-room/_room/lines'
 import { saveStep } from '../../rules-automation/control-room/_room/saves'
 import { closedWords, SAYS } from '../../rules-automation/control-room/_room/model'
 import { BackWindow, StopWindow } from './windows'
@@ -35,7 +36,7 @@ export function WhatWorks() {
   const read = useRead<AdsWorks>(where.ready && onAmazon ? `works?${new URLSearchParams({ days, ...(markets ? { markets: markets.join(',') } : {}) })}` : null), room = useRead<AdsRoom>(onAmazon ? 'room/helpers' : null), [weeks] = useState(last4weeks), orders = useRead<AdsPlacesSummary>(where.ready && onAmazon ? `places/summary?${new URLSearchParams({ ...where.query, ...weeks, channels: 'amazon' })}` : null)
   const mayRules = usePermission('ads.automation.manage'), mayAds = usePermission('ads.campaigns.manage'), w = read.data, judge = room.data?.helpers.find((h) => h.id === JUDGE) ?? null, [stop, setStop] = useState<{ l: AdsWorkLesson; h: AdsRoomHelper } | null>(null), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   const total = w ? w.counts.better + w.counts.same + w.counts.worse : 0, list = (w?.lessons ?? []).filter((l) => !only || HAS[only](l)), tile = (id: Only) => ({ active: only === id, onClick: () => put({ only: only === id ? null : id }) }), sold = orders.data?.channels.find((c) => c.channel === 'AMAZON')?.numbers.orders ?? null
-  const move = async (to: AdsTodayStep) => { if (!judge) return; setBusy(true); setBad(await saveStep(judge, judge.step, to)); setBusy(false); void room.again() }
+  const move = async (to: AdsTodayStep) => { if (!judge) return; setBusy(true); setBad(wordsOf(await saveStep(judge, judge.step, to))); setBusy(false); void room.again() }
   return (
     <AdsPage where title="What works" subtitle="Did it help, and what did we learn from it." actions={<Listbox size="sm" ariaLabel="Days" value={days} onChange={(v) => put({ days: v === '30' ? null : String(v) })} options={DAYS} />}>
       {!onAmazon ? <Card title="eBay is not judged yet" sub="eBay tells its sales up to 30 days late, so a before and after says little."><p><b>Planned:</b> the judge for eBay rates, 30 days after a change.</p><div><Button size="sm" onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button></div></Card>

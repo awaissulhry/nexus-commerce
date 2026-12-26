@@ -10,7 +10,7 @@ import { Banner, Disclosure, KeyValue, Modal } from '@/design-system/components'
 import { DetailModal, type DetailNav, type ReviewConflict } from '@/design-system/patterns'
 import { Button, Checkbox, Input, NumberStepper, SegmentedControl, Skeleton, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
-import { money, whenCap } from '../../../campaigns/_manager/format'
+import { whenCap } from '../../../campaigns/_manager/format'
 import { NotRead } from '../../../_parts/states'
 import { Table } from '../../../_parts/Table'
 import { Wraps } from '../../../_parts/Wraps'
@@ -18,34 +18,20 @@ import { plainWords } from '../../../_shared/serverWords'
 import { changeWords, titleOf, underOf, whyOf, WENT } from '../../../_today/change'
 import { plural } from '../../../_today/values'
 import { call, useRead } from '../../dayparting/_data/api'
-import { savePriority, saveScope } from '../../_rules/ruleApi'
 import type { StoredRule } from '../../_rules/ruleSettings'
 import { WhereBoxes } from '../../_rules/RuleParts'
-import { coverOf, pickedIn, sameWhere, scopeOf, whereOf, whereOpen, type WhereDraft } from '../../_rules/where'
+import { coverOf, pickedIn, sameWhere, whereOf, whereOpen, type WhereDraft } from '../../_rules/where'
 import type { ScopeOptionsAnswer } from '../../_shared/scopeFilter/scopeFilterModel'
 import '../../_rules/rules.css'
 import { asksHref } from './Helpers'
-import { ADS_ROOM_STEPS, changeOf, closedWords, ENGINE, heldWords, LIMITS, logOf, mayPick, nameOf, NOT_TAKEN, SAYS, SHOP, told, TROUBLE, underName, WORD } from './model'
+import { helperLines, LIMIT, limitTyped, saidLimit, whereSaid } from './helperLines'
+import { ADS_ROOM_STEPS, closedWords, ENGINE, heldWords, LIMITS, logOf, mayPick, nameOf, NOT_TAKEN, runSays, SAYS, SHOP, told, TROUBLE, underName, WORD } from './model'
 import { LookAndSave, type LookLine } from './LookAndSave'
-import { archiveHeld, lookNowEbay, runNow, saveStep } from './saves'
+import { archiveHeld, lookNowEbay, runNow } from './saves'
 
 export const HELPER_TABS = ['what', 'runs', 'did', 'limits'] as const
 export type HelperTab = (typeof HELPER_TABS)[number]
-/** The limits a person may set on a rule, in words. */
-export const LIMIT: Readonly<Record<string, { name: string; field?: string; none: string }>> = {
-  changes_day: { name: 'Changes a day, at most', field: 'maxWritesPerDay', none: 'No limit' }, looks_day: { name: 'Looks that may change something, a day', field: 'maxExecutionsPerDay', none: 'No limit' },
-  one_change: { name: 'One change, at most', field: 'maxValueCentsEur', none: 'No limit' }, spend_day: { name: 'Stops when the ads cost, a day', field: 'maxDailyAdSpendCentsEur', none: 'No limit' },
-  changes_look: { name: 'Changes in one look, at most', none: 'No limit' }, step_most: { name: 'One step, at most', none: 'No limit' }, least_clicks: { name: 'Only with clicks, at least', none: 'Any' }, least_spend: { name: 'Only with ads cost, at least', none: 'Any' }, rest_hours: { name: 'Hours between two changes of one ad', none: 'None' },
-}
-/** What a person typed for a limit: a number in its unit, null for no limit, undefined when it is no number. Pure. */
-export function limitTyped(text: string, unit: string): number | null | undefined {
-  const t = text.trim().replace(/^€\s*/, '').replace(',', '.')
-  if (!t) return null
-  const n = Number(t)
-  return !/^\d+(\.\d+)?$/.test(t) || !Number.isFinite(n) ? undefined : unit === 'money' ? Math.round(n * 100) : Number.isInteger(n) ? n : undefined
-}
 const typedOf = (value: number | string | null, unit: string): string => (value === null ? '' : unit === 'money' ? (Number(value) / 100).toFixed(2) : String(value))
-const saidLimit = (value: number | string | null, unit: string, none: string): string => (value === null ? none : unit === 'money' ? money(Number(value), 'EUR') : unit === 'percent' ? `${value}%` : String(value))
 const RESULT: Readonly<Record<AdsRoomRun['result'], { word: string; tone: 'positive' | 'danger' | 'neutral' | 'info' }>> = { done: { word: 'Done', tone: 'positive' }, failed: { word: 'Failed', tone: 'danger' }, nothing: { word: 'Changed nothing', tone: 'neutral' }, running: { word: 'It looks now', tone: 'info' } }
 const took = (ms: number | null): string => (ms === null ? '' : ms < 1000 ? 'under 1 s' : ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`)
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -62,18 +48,19 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
 
   // ── what is changed and not saved ──
   const limits = (o?.limits ?? []).filter((l) => l.key in typed && typedOf(l.value, l.unit) !== typed[l.key]!.trim()), wrong = limits.find((l) => limitTyped(typed[l.key]!, l.unit) === undefined), n = (step !== h.step ? 1 : 0) + (order !== null && order !== h.order ? 1 : 0) + (moved ? 1 : 0) + limits.length
-  const why = held ?? (n === 0 ? 'Nothing is changed yet' : wrong ? `“${LIMIT[wrong.key]?.name ?? wrong.key}” needs a number` : where && whereOpen(where) ? 'Pick where it may act first' : null)
-  const patch = async (body: Record<string, unknown>): Promise<string | null> => { const a = await call('PATCH', `automation-rules/${encodeURIComponent(ruleId)}`, body); return a.ok ? null : told(a.error, NOT_TAKEN) }
-  const lines = (): LookLine[] => [
-    // Where and how much first, how far last: nothing works alone before its new limits stand.
-    ...(moved && was && where && options.data ? [{ change: { id: 'where', where: name, what: 'Where it may act', now: whereSaid(was, options.data), next: whereSaid(where, options.data), ...(cover ? { note: cover.hit ? `It reaches ${plural(cover.hit, 'campaign')}` : '0 campaigns: it can do nothing' } : {}) }, save: async () => { const a = await saveScope(ruleId, scopeOf(where)); return a.ok ? null : told(a.words, NOT_TAKEN) }, back: async () => { const a = await saveScope(ruleId, scopeOf(was)); return a.ok ? null : a.words } }] : []),
-    ...limits.map((l): LookLine => { const field = LIMIT[l.key]!.field!, next = limitTyped(typed[l.key]!, l.unit) ?? null; return { change: { id: l.key, where: name, what: LIMIT[l.key]!.name, now: saidLimit(l.value, l.unit, LIMIT[l.key]!.none), next: saidLimit(next, l.unit, LIMIT[l.key]!.none), ...(l.value !== null && (next === null || next > Number(l.value)) ? { raise: true } : {}) }, save: () => patch({ [field]: next }), back: () => patch({ [field]: l.value }) } }),
-    ...(order !== null && order !== h.order ? [{ change: { id: 'order', where: name, what: 'Its place in the order', now: String(h.order ?? 100), next: String(order), note: 'The lower number goes first' }, save: async () => { const a = await savePriority(ruleId, order); return a.ok ? null : a.words }, back: async () => { const a = await savePriority(ruleId, h.order ?? 100); return a.ok ? null : a.words } }] : []),
-    ...(step !== h.step ? [{ change: { ...changeOf(h, step, dial), id: 'step' }, save: () => saveStep(h, h.step, step), back: () => saveStep(h, step, h.step, true) }] : []),
-  ]
+  const why = held ?? (n === 0 ? 'Nothing is changed yet' : wrong ? `“${LIMIT[wrong.key]?.name ?? wrong.key}” needs a number` : where && whereOpen(where) ? 'Pick where it may act first' : moved && cover?.hit === 0 ? 'The place it may act in has 0 campaigns. Pick another one' : null)
+  const lines = (): LookLine[] => helperLines({ h, name, dial, step, order, limits: limits.map((l) => ({ now: l, next: limitTyped(typed[l.key]!, l.unit) ?? null })), place: moved && was && where && options.data ? { was, next: where, options: options.data, hit: cover?.hit ?? null } : null })
+  /** All that is about to be written is read again: somebody else may have changed it a minute ago. */
   const check = async (): Promise<ReviewConflict[] | string> => {
-    const a = await call<AdsRoom>('GET', 'room/helpers'), x = a.body?.helpers.find((y) => y.id === h.id)
-    return !a.ok || !a.body ? a.error : !x ? 'It is not there any more' : x.step !== h.step ? [{ label: name, was: WORD[h.step], now: WORD[x.step] }] : x.order !== h.order ? [{ label: 'Its place in the order', was: String(h.order), now: String(x.order) }] : []
+    const [a, mine, place] = await Promise.all([call<AdsRoom>('GET', 'room/helpers'), limits.length ? call<AdsRoomOne>('GET', `room/helper?id=${encodeURIComponent(h.id)}`) : null, moved ? call<{ rule: StoredRule }>('GET', `automation-rules/${encodeURIComponent(ruleId)}`) : null]), x = a.body?.helpers.find((y) => y.id === h.id), bad = [a, mine, place].find((y) => y && (!y.ok || !y.body))
+    if (bad) return bad.error || NOT_TAKEN
+    if (!x) return 'It is not there any more'
+    const at = place?.body && options.data ? whereOf(place.body.rule, options.data) : null
+    return [
+      ...(x.step !== h.step ? [{ label: name, was: WORD[h.step], now: WORD[x.step] }] : []), ...(order !== null && x.order !== h.order ? [{ label: 'Its place in the order', was: String(h.order), now: String(x.order) }] : []),
+      ...(at && was && options.data && !sameWhere(at, was) ? [{ label: 'Where it may act', was: whereSaid(was, options.data), now: whereSaid(at, options.data) }] : []),
+      ...limits.flatMap((l) => { const n = mine?.body?.limits.find((y) => y.key === l.key), w = LIMIT[l.key]!; return n && n.value !== l.value ? [{ label: w.name, was: saidLimit(l.value, l.unit, w.none), now: saidLimit(n.value, n.unit, w.none) }] : [] }),
+    ]
   }
 
   // ── the tabs ──
@@ -143,23 +130,18 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
         </div>
       </DetailModal>
       {look && <LookAndSave lines={lines()} title={`Look and save ${plural(n, 'change')}`} saveLabel={`Save ${n}`} summary={`“${name}”. It counts from its next look. You can put it back at any time.`} ack={step === 'AUTO' && h.step !== 'AUTO' ? 'I understand: it changes my ads by itself from its next look.' : 'I understand: it may do more than now.'} check={check} onClose={() => setLook(false)}
-        onChanged={(saved) => { onSaved(saved.includes('step') ? [h.id] : []); setOrder(null); setWhere(null); setTyped({}); void one.again(); void stored.again() }} />}
-      {run && <RunWindow name={name} acts={now.step === 'AUTO' && !h.onlyTells} onClose={() => setRun(false)} go={() => (h.channel === 'ebay' ? lookNowEbay(ruleId) : runNow(o!.run!.job))} onDone={() => { setRun(false); setRan(true); onTab('runs'); window.setTimeout(() => void one.again(), 2500) }} />}
+        onChanged={(saved) => { onSaved(saved.includes('step') ? [h.id] : []); if (saved.includes('order')) setOrder(null); if (saved.includes('where')) setWhere(null); setTyped((t) => Object.fromEntries(Object.entries(t).filter(([k]) => !saved.includes(k)))); void one.again(); void stored.again() }} />}
+      {run && <RunWindow name={name} what={runSays(h, h.step, nowOf(h, h.step, dial))} onClose={() => setRun(false)} go={() => (h.channel === 'ebay' ? lookNowEbay(ruleId) : runNow(o!.run!.job))} onDone={() => { setRun(false); setRan(true); onTab('runs'); window.setTimeout(() => void one.again(), 2500) }} />}
     </>
   )
-}
-/** "Italy, one portfolio: Shoes". */
-function whereSaid(d: WhereDraft, o: ScopeOptionsAnswer): string {
-  const line = o.productLines.find((l) => l.id === d.line)
-  return [d.market ? marketName(d.market) : 'All markets', d.camps === 'port' ? o.portfolios.find((p) => p.externalPortfolioId === d.port)?.name ?? d.port : d.camps === 'camp' ? o.campaigns.find((c) => c.id === d.camp)?.name ?? d.camp : 'all campaigns', d.prod === 'all' ? null : d.prod === 'size' ? line?.children?.find((c) => c.id === d.size)?.name ?? d.size : line?.name ?? d.line].filter(Boolean).join(', ')
 }
 function Test({ v, max, w }: { v: number; max: number; w: string }) { const ok = v >= max, I = ok ? CheckCircle2 : Circle; return <span data-ok={ok}><I size={14} aria-label={ok ? 'done' : 'not yet'} /><b>{ok && v > max ? v.toLocaleString('en-GB') : `${v} of ${max}`}</b> {w}<i aria-hidden><u style={{ width: `${Math.min(100, (v / max) * 100)}%` }} /></i></span> }
 const Nothing = ({ title, text, children }: { title: string; text: string; children?: ReactNode }) => <div className="ads-cr-nothing"><CircleSlash2 size={20} aria-hidden /><b>{title}</b><span>{text}</span>{children}</div>
 /** One line of a window: what, one line that says it, the value at the right. */
 export const Line = ({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) => <div className="ads-cr-line"><span className="w"><b>{title}</b>{sub && <em>{sub}</em>}</span>{children !== undefined && <span className="c">{children}</span>}</div>
 
-function RunWindow({ name, acts, go, onClose, onDone }: { name: string; acts: boolean; go: () => Promise<string | null>; onClose: () => void; onDone: () => void }) {
+function RunWindow({ name, what, go, onClose, onDone }: { name: string; what: { says: string; ask: boolean }; go: () => Promise<string | null>; onClose: () => void; onDone: () => void }) {
   const [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
-  return <Modal open sheet onClose={() => { if (!busy) onClose() }} size="sm" title={<Wraps>{`Run “${name}” now?`}</Wraps>} footer={<><span className="grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={acts && !sure ? 'Tick the box first' : null} onClick={() => { setBusy(true); setBad(null); void go().then((why) => { setBusy(false); if (why) setBad(why); else onDone() }) }}><Play size={13} aria-hidden /> {busy ? 'Starting…' : 'Run now'}</Button></>}>
-    <div className="ads-col ads-gap">{bad && <Banner tone="danger" title="Not started">{bad}</Banner>}<p>It does the same work as at its next look, once, now. {acts ? 'Each change still stays inside your limits and your switches.' : 'It does not change your ads by itself.'}</p>{acts && <Checkbox checked={sure} onChange={(e) => setSure(e.target.checked)} label="I understand: it may change my ads now." />}</div></Modal>
+  return <Modal open sheet onClose={() => { if (!busy) onClose() }} size="sm" title={<Wraps>{`Run “${name}” now?`}</Wraps>} footer={<><span className="grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={what.ask && !sure ? 'Tick the box first' : null} onClick={() => { setBusy(true); setBad(null); void go().then((why) => { setBusy(false); if (why) setBad(why); else onDone() }) }}><Play size={13} aria-hidden /> {busy ? 'Starting…' : 'Run now'}</Button></>}>
+    <div className="ads-col ads-gap">{bad && <Banner tone="danger" title="Not started">{bad}</Banner>}<p>It does the same work as at its next look, once, now. {what.says}</p>{what.ask && <Checkbox checked={sure} onChange={(e) => setSure(e.target.checked)} label="I understand: it may change my ads now." />}</div></Modal>
 }

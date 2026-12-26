@@ -101,7 +101,7 @@ export const faultsIn = (list: readonly Camp[], d: CampDraft): Array<{ name: str
 
 // ── what is sent ─────────────────────────────────────────────────────────────────────────────────────
 
-export interface CampStep extends Step { camp: string; /** Nexus may do more after it. */ raise?: true; /** Sent last, and only when nothing else of this campaign was refused. */ last?: true }
+export interface CampStep extends Step { camp: string; /** More may happen after it. */ raise?: true; /** Sent last, and only when nothing else of this campaign was refused. */ last?: true; /** It closes the campaign for Nexus: it goes back last. */ shuts?: true }
 const patch = (c: Camp, path: string, body: Record<string, unknown>): Req => ({ method: 'PATCH', path: `/api/advertising/campaigns/${encodeURIComponent(c.line.id)}/${path}`, body })
 const looser = (was: number | null, next: number | null, up: boolean): boolean => (next === null ? was !== null : was !== null && (up ? next > was : next < was))
 const STATUS_NOTE: Partial<Record<OnOff, string>> = { sleep: 'The old bids are kept', pause: 'After a start they learn again for some days', archive: 'For good: Amazon cannot bring it back' }
@@ -112,36 +112,50 @@ export function stepsOf(list: readonly Camp[], d: CampDraft, rules: ReadonlyMap<
     const l = c.line, out: CampStep[] = [], cents = (v: number | null) => (v === null ? 'None' : money(v, l.currency)), own = (v: number | null) => (v === null ? 'Off' : `${v} ×`)
     const nexus = (id: string, what: string, now: string, next: string, req: Req, back: Req, more: Partial<CampStep> = {}) => out.push({ id: `${id}:${c.id}`, kind: 'limits', camp: c.id, line: l, what, now, next, to: 'nexus', req, back, ...more })
     const plan = (p: ReturnType<typeof planOf>, what: string, more: Partial<CampStep> = {}) => { if (p.state === 'change') { if (p.first) out.push({ ...p.first, camp: c.id, what: 'Low bids' }); out.push({ ...p.step, camp: c.id, what, ...more }) } }
-    if (e.may === false) plan(planOf(l, 'may', { may: { on: false, lowFirst: true } }), 'Nexus may change it', c.low ? { note: 'The old bids come back first' } : {})
-    if (e.target !== undefined) plan(planOf(l, 'acos', { acos: e.target }), 'Target ACoS')
+    if (e.may === false) plan(planOf(l, 'may', { may: { on: false, lowFirst: true } }), 'Nexus may change it', { shuts: true, ...(c.low ? { note: 'The old bids come back first' } : {}) })
+    if (e.target !== undefined) plan(planOf(l, 'acos', { acos: e.target }), 'Target ACoS', looser(c.target, e.target, true) ? { raise: true } : {})
     const range = (k: 'bids' | 'budgets', a: 'lo' | 'bmin', b: 'hi' | 'bmax', fields: readonly [string, string]) => {
       const words = { lo: 'Lowest bid', hi: 'Highest bid', bmin: 'Lowest budget', bmax: 'Highest budget' }
       for (const [f, field, up] of [[a, fields[0], false], [b, fields[1], true]] as const) { const next = e[f]; if (next !== undefined) nexus(`${k}-${f}`, words[f], cents(c[f]), cents(next), patch(c, 'guardrails', { [field]: next }), patch(c, 'guardrails', { [field]: c[f] }), looser(c[f], next, up) ? { raise: true } : {}) }
     }
     range('bids', 'lo', 'hi', ['minBidCents', 'maxBidCents']); range('budgets', 'bmin', 'bmax', ['minBudgetCents', 'maxBudgetCents'])
     const ownBody = (v: number | null) => (v === null ? { enabled: false } : { enabled: true, multiple: v })
-    if (e.own !== undefined) nexus('own', 'Limit for your own bids', own(c.own), own(e.own), patch(c, 'cpc-ceiling', ownBody(e.own)), patch(c, 'cpc-ceiling', ownBody(c.own)), { note: 'For you and Claude, not for the helpers' })
+    if (e.own !== undefined) nexus('own', 'Limit for your own bids', own(c.own), own(e.own), patch(c, 'cpc-ceiling', ownBody(e.own)), patch(c, 'cpc-ceiling', ownBody(c.own)), { note: 'For you and Claude, not for the helpers', ...(looser(c.own, e.own, true) ? { raise: true } : {}) })
     if (e.locks || e.note !== undefined) {
       const parts = PARTS.filter((p) => e.locks?.[p.key] !== undefined), body = (of: (p: Part) => boolean, note: string | null) => ({ ...Object.fromEntries(parts.map((p) => [p.field, of(p.key)])), ...(e.note !== undefined ? { pinNote: note || null } : {}) }), next = { ...c.locks, ...e.locks }
       nexus('locks', parts.length ? 'Locked parts' : 'Note of the lock', parts.length ? lockWords(c.locks) || 'Nothing' : c.lock?.note || 'None', parts.length ? lockWords(next) || 'Nothing' : e.note || 'None', patch(c, 'pins', body((p) => next[p], e.note ?? null)), patch(c, 'pins', body((p) => c.locks[p], c.lock?.note ?? null)), parts.some((p) => c.locks[p.key]) ? { raise: true } : {})
     }
     if (e.rules && c.rules) {
       const on = Object.keys(e.rules).filter((id) => e.rules![id]), off = Object.keys(e.rules).filter((id) => !e.rules![id]), name = (id: string) => rules.get(id)?.name ?? 'a rule'
-      plan(planOf(l, 'rule', { rule: e.rules }, { budgetRules: c.rules }), 'Budget rules', { note: [on.length ? `On: ${on.map(name).join(', ')}` : '', off.length ? `Off: ${off.map(name).join(', ')}` : ''].filter(Boolean).join('. '), ...(on.some((id) => rules.get(id)?.level === 'AUTO') ? { raise: true } : {}) })
+      plan(planOf(l, 'rule', { rule: e.rules }, { budgetRules: c.rules }), 'Budget rules', { note: [on.length ? `On: ${on.map(name).join(', ')}` : '', off.length ? `Off: ${off.map(name).join(', ')}` : ''].filter(Boolean).join('. '), ...(on.some((id) => rules.get(id)?.level === 'AUTO') ? { raise: true, last: true } : {}) })
     }
-    if (e.status) plan(planOf(l, 'onoff', { onoff: e.status }), 'Status', { ...(e.status === 'on' ? { raise: true } : {}), ...(STATUS_NOTE[e.status] ? { note: STATUS_NOTE[e.status] } : {}) })
+    if (e.status) plan(planOf(l, 'onoff', { onoff: e.status }), 'Status', { ...(e.status === 'on' ? { raise: true, last: true } : {}), ...(STATUS_NOTE[e.status] ? { note: STATUS_NOTE[e.status] } : {}) })
     if (e.may === true) plan(planOf(l, 'may', { may: { on: true, lowFirst: false } }), 'Nexus may change it', { raise: true, last: true })
     return out
   })
 }
 export const linesOf = (steps: readonly CampStep[]): ReviewChange[] => steps.map((s) => ({ id: s.id, where: s.line.name, what: s.what, now: s.now, next: s.next, ...(s.past ?? s.note ? { note: s.past ?? s.note } : {}), ...(s.raise ? { raise: true } : {}) }))
 const bad = (o: Outcome): boolean => o.state !== 'on_its_way' && o.state !== 'saved' && o.state !== 'nothing'
-/** Opening a campaign for Nexus waits for the rest of it: when a limit was refused, Nexus stays out until a person looks again. */
+/** What lets more happen in a campaign (Nexus, a rule on Auto, a start) waits for the rest of it: when a limit was refused, it is not sent until a person looks again. */
 export async function sendCamps(steps: readonly CampStep[], send: (s: readonly CampStep[]) => Promise<Outcome[]>): Promise<Outcome[]> {
   const first = await send(steps.filter((s) => !s.last)), refused = new Set(first.filter(bad).map((o) => (o.step as CampStep).camp)), last = steps.filter((s) => s.last)
-  const then = await send(last.filter((s) => !refused.has(s.camp))), left = last.filter((s) => refused.has(s.camp)).map((step): Outcome => ({ step, state: 'refused', why: 'Not sent: another change of this campaign was refused first, so Nexus stays out' }))
+  const then = await send(last.filter((s) => !refused.has(s.camp))), left = last.filter((s) => refused.has(s.camp)).map((step): Outcome => ({ step, state: 'refused', why: 'Not sent: another change of this campaign has to be saved first' }))
   const by = new Map([...first, ...then, ...left].map((o) => [o.step.id, o]))
   return steps.flatMap((s) => by.get(s.id) ?? [])
+}
+/** The way back, the other way round: what let more happen goes first, then the limits, and what closed a campaign for Nexus last. Each one only when the one before it is back. */
+export async function backCamps(out: readonly Outcome[], take: (o: readonly Outcome[]) => Promise<Outcome[]>): Promise<Outcome[]> {
+  const by = new Map(out.map((o) => [o.step.id, o])), stuck = new Set<string>(), step = (o: Outcome) => o.step as CampStep, there = (o: Outcome) => o.state === 'on_its_way' || o.state === 'saved'
+  const go = async (list: readonly Outcome[]) => {
+    const held = list.filter((o) => stuck.has(step(o).camp)), went = list.filter((o) => !stuck.has(step(o).camp))
+    for (const o of held) by.set(o.step.id, { ...o, state: 'refused', why: 'Not put back: another change of this campaign has to go back first' })
+    for (const o of went.length ? await take(went) : []) { by.set(o.step.id, o.state === 'back' ? o : { ...o, state: 'refused', why: o.why ?? 'It did not go back' }); if (o.state !== 'back') stuck.add(step(o).camp) }
+  }
+  // Nobody knows if a line without an answer stands there: it is asked to go back too.
+  await go(out.filter((o) => step(o).last && (there(o) || o.state === 'failed')).map((o) => (o.state === 'failed' ? { ...o, state: 'saved' as const } : o)))
+  await go(out.filter((o) => !step(o).last && !step(o).shuts && there(o)))
+  await go(out.filter((o) => step(o).shuts && there(o)))
+  return out.map((o) => by.get(o.step.id)!)
 }
 /** Why a status cannot be changed for these; null: it can. */
 export const statusHeld = (list: readonly Camp[]): string | null => { const why = list.map((c) => shopHeldWhy(c.line)); return why.length && why.every(Boolean) ? why[0]! : null }

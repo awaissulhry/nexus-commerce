@@ -10,23 +10,26 @@ import { noteChange } from '../../../campaigns/_manager/read'
 import { serverWords } from '../../../_shared/serverWords'
 import { backToMode, saveEbayMode, saveMode, type Outcome } from '../../_rules/ruleApi'
 import { emitAdsChange } from '../../_shared/adsBus'
+import type { Said } from './lines'
 import { DIAL_WORD, SHOP, type Shop } from './model'
 
 const LEVEL: Readonly<Record<AdsRoomStep, string>> = { OFF: 'OFF', WATCH: 'OBSERVE', ASK: 'PROPOSE', AUTO: 'AUTO' }
 const NO_ANSWER = 'Nexus did not answer. Look at the page again before you press once more'
-const why = (out: Outcome): string | null => (out.ok ? null : serverWords(out.words))
+/** What became of a write, for a line of a look. */
+export const saidOf = (out: Outcome, words: (t: string) => string = serverWords): Said => (out.ok ? null : out.lost ? { words: out.words.startsWith('No answer') ? NO_ANSWER : words(out.words), lost: true } : words(out.words))
 
 /** One helper to another step. `back`: it goes back to what it was, so a rule may go over "Ask me" to Auto. */
-export async function saveStep(h: Pick<AdsRoomHelper, 'id' | 'key' | 'switchedAt' | 'name'>, from: AdsRoomStep, to: AdsRoomStep, back = false): Promise<string | null> {
+export async function saveStep(h: Pick<AdsRoomHelper, 'id' | 'key' | 'switchedAt' | 'name'>, from: AdsRoomStep, to: AdsRoomStep, back = false): Promise<Said> {
   try {
-    if (h.switchedAt === 'rule') { const id = h.id.slice('rule:'.length); return why(back ? await backToMode(id, to, from) : await saveMode(id, to)) }
-    if (h.switchedAt === 'ebay') return why(await saveEbayMode(h.id, to))
+    if (h.switchedAt === 'rule') { const id = h.id.slice('rule:'.length); return saidOf(back ? await backToMode(id, to, from) : await saveMode(id, to)) }
+    if (h.switchedAt === 'ebay') return saidOf(await saveEbayMode(h.id, to))
     if (h.switchedAt !== 'engine' || !h.key) return 'It is switched on its own page'
     const up = roomRank(to) > roomRank(from)
     const sent = await sendCommand<{ error?: string }>(commandKeyFor(`engine-switch:${h.key}:${to}`), `${getBackendUrl()}/api/advertising/automation/engine-switch/${encodeURIComponent(h.key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: LEVEL[to], ...(up ? { confirm: true } : {}) }) })
-    if (sent.conflict) return commandConflictMessage(sent.conflict, 'switch')
-    return sent.response.ok ? null : serverWords(sent.body?.error, { status: sent.response.status })
-  } catch { return NO_ANSWER } finally { noteChange(); emitAdsChange('ads.rule.changed') }
+    if (sent.conflict) return { words: commandConflictMessage(sent.conflict, 'switch'), lost: true }
+    const no = sent.response.ok ? null : serverWords(sent.body?.error, { status: sent.response.status })
+    return no && sent.response.status >= 500 ? { words: no, lost: true } : no
+  } catch { return { words: NO_ANSWER, lost: true } } finally { noteChange(); emitAdsChange('ads.rule.changed') }
 }
 
 async function send(path: string, body: unknown): Promise<string | null> {

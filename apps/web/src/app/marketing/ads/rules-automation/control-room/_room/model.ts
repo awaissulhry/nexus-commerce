@@ -182,6 +182,11 @@ export const DIAL_MEANS: Readonly<Record<Shop, Partial<Record<AdsRoomStep, Reado
   },
   ebay: { OFF: [['Rules of eBay', 'Stop. Rates and bids stay as they are']], ASK: [['Rules of eBay on Auto', 'Ask you before each change']], AUTO: [['Rules of eBay on Auto', 'Work alone, inside your limits'], ['Rules on Off or Ask me', 'Stay where they are']] },
 }
+/** What begins when one shop alone is started again: at the step its switch has. */
+export const startSays = (shop: Shop, step: AdsRoomStep): ReadonlyArray<readonly [string, string]> => [
+  [shop === 'amazon' ? 'Rules, plans, month budget, Brain' : 'Rules of eBay', step === 'AUTO' ? 'Work alone if they are on Auto' : step === 'OFF' ? 'Stay quiet: the switch is on Off' : 'Ask you, or only watch: the switch is on Ask me'],
+  ...(shop === 'amazon' && step !== 'OFF' ? [['Bids that are low now', 'Go back to the old bid'] as const] : []), ...(shop === 'ebay' ? [['Your own changes on eBay', 'Work again'] as const] : []), ['Questions that wait', 'Still wait for you'],
+]
 /** The word of a step at the shop's own switch. */
 export const DIAL_WORD: Readonly<Record<'OFF' | 'ASK' | 'AUTO', 'OFF' | 'SUGGEST' | 'AUTO'>> = { OFF: 'OFF', ASK: 'SUGGEST', AUTO: 'AUTO' }
 
@@ -193,6 +198,17 @@ export function logOf(h: Pick<AdsRoomHelper, 'id' | 'key' | 'kind' | 'channel' |
   if (h.key === 'budget-enforce') return { query: 'maker=budget', exact: true }
   if (h.key === 'rank-defend' || h.key === 'dayparting') return { query: 'maker=plan&hourly=1', exact: true }
   return { query: `by=${encodeURIComponent((h.key ?? h.name).replace(/-/g, ' '))}`, exact: true }
+}
+/** These gave something away before and take it back also while their shop only asks; a stop still lets their bids go down. */
+const GIVES: Readonly<Record<string, { ask: string; stopped: string | null }>> = {
+  'rank-defend': { ask: 'It still gives back the bids that it had put low', stopped: 'It may still put bids to the lowest' }, dayparting: { ask: 'It still gives back the bids and places that it had put low', stopped: 'It may still put bids to the lowest' },
+  'budget-enforce': { ask: 'It still gives back the bids that it had put low', stopped: 'It may still put bids to the lowest when the money of the month is spent' }, 'budget-schedules': { ask: 'It still gives back a budget that it had changed', stopped: null },
+}
+/** What "Run now" does to the ads, and if it needs the tick. `step`: its own step; `now`: how far it goes now. */
+export function runSays(h: Pick<AdsRoomHelper, 'key' | 'onlyTells'>, step: AdsRoomStep, now: AdsRoomNow): { says: string; ask: boolean } {
+  if (now.step === 'AUTO' && !h.onlyTells) return { says: 'Each change still stays inside your limits and your switches.', ask: true }
+  const g = step === 'AUTO' && h.key ? GIVES[h.key] : undefined, still = g && (now.held === 'stopped' ? g.stopped : now.held === 'dial_ask' || now.held === 'dial_watch' ? g.ask : null)
+  return still ? { says: `It changes nothing new by itself now. ${still}.`, ask: true } : { says: 'It does not change your ads by itself.', ask: false }
 }
 export const NOT_TAKEN = 'Nexus did not take it'
 /** What the server said, in words. A sentence that only names a setting of the server has no words of its own: then `or`, never the name. */

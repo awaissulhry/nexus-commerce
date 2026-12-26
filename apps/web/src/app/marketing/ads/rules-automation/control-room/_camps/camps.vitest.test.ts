@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Line } from '../../../campaigns/_manager/changes'
 import type { Outcome } from '../../../campaigns/_manager/send'
-import { acosOf, campsOf, edit, editMany, faultOf, faultsIn, groupsOf, hasGap, helpersOf, helpsOf, inGroup, mapOf, movedOf, retidy, sendCamps, stepsOf, sumOf, type Camp, type CampStep } from './camps'
+import { acosOf, backCamps, campsOf, edit, editMany, faultOf, faultsIn, groupsOf, hasGap, helpersOf, helpsOf, inGroup, mapOf, movedOf, retidy, sendCamps, stepsOf, sumOf, type Camp, type CampStep, type Edit } from './camps'
 
 const who = (kind: string, name: string | null = null, id: string | null = null) => ({ kind, name, id, also: [] })
 const line = (id: string, o: Record<string, unknown> = {}, s: Record<string, unknown> = {}): Line => ({
@@ -35,6 +35,20 @@ describe('what is sent', () => {
     const step = (camp_: string, id: string, last?: true) => ({ id, camp: camp_, kind: 'limits', line: a.line, now: '', next: '', to: 'nexus', req: { method: 'PATCH', path: '', body: {} }, ...(last ? { last } : {}) }) as CampStep, went: string[] = []
     const out = await sendCamps([step('a', 'a1'), step('a', 'a2', true), step('b', 'b1'), step('b', 'b2', true)], async (s) => s.map((x): Outcome => { went.push(x.id); return { step: x, state: x.id === 'a1' ? 'refused' : 'saved' } }))
     expect(went).toEqual(['a1', 'b1', 'b2']); expect(out.map((o) => [o.step.id, o.state])).toEqual([['a1', 'refused'], ['a2', 'refused'], ['b1', 'saved'], ['b2', 'saved']]); expect(out[1]!.why).toMatch(/^Not sent/)
+  })
+  it('a rule on Auto and a start wait for the limits of their campaign too; a dearer goal and a wider own limit are "more"', () => {
+    const last = (c: Camp, e: Edit) => stepsOf([c], { [c.id]: e }, rules).filter((s) => s.last).map((s) => s.what)
+    expect(last(a, { rules: { b2: true }, bmax: 4000 })).toEqual(['Budget rules']); expect(last(camp(line('p', { status: 'paused' })), { status: 'on', hi: 100 })).toEqual(['Status']); expect(last(a, { rules: { b1: false } })).toEqual([])
+    const more = (c: Camp, e: Edit) => sent(c, e).map((s) => s[5]); expect([more(a, { target: 30 }), more(a, { target: null }), more(a, { target: 20 }), more({ ...a, own: 2 }, { own: 3 }), more({ ...a, own: 2 }, { own: null }), more({ ...a, own: 2 }, { own: 1 })]).toEqual([[true], [true], [false], [true], [true], [false]])
+  })
+  it('the way back: Nexus is closed out first, and only then the limits go; closed before, it is let in last', async () => {
+    const out = (camp_: string, id: string, o: object = {}) => ({ step: { id, camp: camp_, kind: 'limits', line: a.line, now: '', next: '', to: 'nexus', req: { method: 'PATCH', path: '', body: {} }, ...o }, state: 'saved' }) as Outcome
+    const run = async (list: Outcome[], no: string[] = []) => { const asked: string[][] = [], r = await backCamps(list, async (o) => { asked.push(o.map((x) => x.step.id)); return o.map((x) => (no.includes(x.step.id) ? { ...x, why: 'No' } : { ...x, state: 'back' as const })) }); return { asked, states: r.map((x) => `${x.step.id} ${x.state}`) } }
+    const opened = [out('a', 'hi'), out('a', 'may', { last: true }), out('b', 'lo')], closed = [out('c', 'may', { shuts: true }), out('c', 'hi')]
+    expect(await run(opened)).toEqual({ asked: [['may'], ['hi', 'lo']], states: ['hi back', 'may back', 'lo back'] }); expect(await run(opened, ['may'])).toEqual({ asked: [['may'], ['lo']], states: ['hi refused', 'may refused', 'lo back'] })
+    expect(await run(closed)).toEqual({ asked: [['hi'], ['may']], states: ['may back', 'hi back'] }); expect(await run(closed, ['hi'])).toEqual({ asked: [['hi']], states: ['may refused', 'hi refused'] })
+    // The answer of the opening was lost: it may stand there, so it is asked to go back before its limits do.
+    expect((await run([out('a', 'hi'), { ...out('a', 'may', { last: true }), state: 'failed' }])).asked).toEqual([['may'], ['hi']])
   })
 })
 it('what somebody else changed since is said, only for what the draft touches', () => { const d = { [a.id]: { hi: 200 } }; expect(movedOf([a], [{ ...a, hi: 140, lo: 9 }], d)).toEqual(['Lamp a, highest bid: it was €1.50, now it is €1.40']); expect(movedOf([a], [a], d)).toEqual([]); expect(movedOf([a], [], d)).toEqual(['Lamp a is not in this list any more']) })

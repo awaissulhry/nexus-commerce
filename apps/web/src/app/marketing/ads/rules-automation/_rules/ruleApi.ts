@@ -28,7 +28,8 @@ async function readJson<T>(res: Response): Promise<T> {
   return body as T
 }
 
-export type Outcome = { ok: true; body: unknown } | { ok: false; words: string }
+/** `lost`: no clear answer, or only a part of it was written: nobody knows what stands there now. */
+export type Outcome = { ok: true; body: unknown } | { ok: false; words: string; lost?: true }
 
 /** `slot`: the press's key for a route that keeps command receipts — sent through sendCommand, so a resend runs once. */
 async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot?: CommandKey): Promise<Outcome> {
@@ -43,10 +44,10 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
     }
     // `ok: false` beside an answer per line means "not all of them": the lines say which, and why.
     const perLine = !!j && typeof j === 'object' && ('reversed' in j || Array.isArray((j as { results?: unknown }).results))
-    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j) }
+    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j), ...(res.status >= 500 ? { lost: true as const } : {}) }
     return { ok: true, body: j }
   } catch (e) {
-    return { ok: false, words: `No answer: ${(e as Error).message}` }
+    return { ok: false, words: `No answer: ${(e as Error).message}`, lost: true }
   }
 }
 
@@ -213,14 +214,14 @@ export async function saveMode(id: string, next: BidMode): Promise<Outcome> {
     if (step.kind === 'belt') {
       const nextActions = withBelt(actions, step.control)
       const out = await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: nextActions })
-      if (!out.ok) return levelSaved ? { ok: false, words: `The mode is saved, but the rule may still work alone: ${out.words}` } : out
+      if (!out.ok) return levelSaved ? { ok: false, words: `The mode is saved, but the rule may still work alone: ${out.words}`, lost: true } : out
       if (step.rollbackOnFail) rollback = { control: step.rollbackOnFail }
       actions = nextActions
     } else {
       const out = await send(`/autonomy/rules/${encodeURIComponent(id)}`, 'PATCH', { level: step.level })
       if (!out.ok) {
-        if (rollback) await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: withBelt(actions, rollback.control) })
-        return out
+        const undone = rollback ? await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: withBelt(actions, rollback.control) }) : null
+        return undone && !undone.ok ? { ...out, lost: true } : out
       }
       levelSaved = true
     }
@@ -292,7 +293,7 @@ export async function fetchEbayRules(): Promise<{ rules: EbayRule[]; state: Ebay
   return { rules: r.rules ?? [], state: s, asks: p.proposals ?? [] }
 }
 export async function saveEbayMode(id: string, next: BidMode): Promise<Outcome> {
-  try { return { ok: true, body: await ebay(`/automation/rules/${encodeURIComponent(ebayIdOf(id))}`, ebayModeBody(next)) } } catch (e) { return { ok: false, words: (e as Error).message } }
+  try { return { ok: true, body: await ebay(`/automation/rules/${encodeURIComponent(ebayIdOf(id))}`, ebayModeBody(next)) } } catch (e) { return { ok: false, words: (e as Error).message, ...(e instanceof TypeError ? { lost: true as const } : {}) } }
 }
 export async function decideEbay(ids: readonly string[], yes: boolean): Promise<Array<{ id: string; ok: boolean; detail: string }>> {
   try {

@@ -43,6 +43,7 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/bid of (\d+)¢ is above your CPC ceiling of (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is over the most you pay for a click, ${cents(m[2]!, o)}`],
   [/protect(?:s|ed) (?:a )?product|a product your ads strategy protects/i, 'It is a product of yours, and your ads strategy protects it'],
   [/protected term|is protected from (?:being )?(?:negat|block)/i, 'It is one of your protected words: nothing may block it'],
+  [/have no campaign in common/, 'These choices have no campaign in common, so it could do nothing'],
   // ── the limits of the shop ──
   [/bid of (\d+)¢ is below Amazon's minimum of (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is under Amazon’s lowest bid, ${cents(m[2]!, o)}`],
   [/A (daily budget|bid) of (\S+) is below Amazon's minimum of (\S+) in/, (m) => `${m[2]} is under Amazon’s lowest ${m[1] === 'bid' ? 'bid' : 'budget'}, ${m[3]}`],
