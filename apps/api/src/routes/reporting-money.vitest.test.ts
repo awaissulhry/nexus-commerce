@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
+import { permissionForRoute, PUBLIC } from '../lib/auth/permissions-manifest.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { withWorkspace } from '../lib/workspace-context.js'
 import { REPORT_SPECS } from '../services/advertising/ads-report-specs.js'
@@ -200,6 +201,22 @@ describe('what leaves the page', () => {
     const press = async (p: ResolvedPermissions) => [(await send('POST', `schedules/${own.id}/show-money`, p)).status, (await send('POST', `shares/${link.link.id}/show-money`, p)).status]
     expect(await press(NOBODY)).toEqual([403, 403]); expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks')
     expect(await as('u2', () => press(OWNER))).toEqual([200, 200]); expect([(await goes(own.id)).head, (await opened())[0], await listed()]).toEqual(['Campaign,Market,Clicks,Spend', true, [null, null]])
+  })
+  it('🔴 somebody without a login gets the table of the link and nothing more: one answer for each link that does not open, and no word of what broke inside', async () => {
+    const { as } = await people(), c = database.client as any, made = async () => (await as('u2', () => send('POST', 'shares', OWNER, { reportId: 'campaign', query: { reportId: 'campaign', columns: ['clicks'] } }))).json as { link: { id: string }; token: string }
+    const read = async (token: string) => { const r = await ask(`/advertising/reporting/public/share/${token}`, { isOwner: false, permissions: new Set() }); return [r.status, r.json] as [number, any] }
+    const good = await made(), [status, seen] = await read(good.token); expect(status).toBe(200)
+    expect([Object.keys(seen).sort(), Object.keys(seen.result).sort()]).toEqual([['expiresAt', 'label', 'reportId', 'result', 'title'], ['columns', 'rows', 'total', 'totals']])
+    // Never one, taken back, over: the same.
+    const no = [404, { error: 'This link is not valid, or has expired' }], back = await made(), over = await made()
+    await send('DELETE', `shares/${back.link.id}`, OWNER); await inside(() => c.reportShareLink.update({ where: { id: over.link.id }, data: { expiresAt: new Date('2026-01-01T00:00:00Z') } }))
+    expect([await read(`${good.token}x`), await read(back.token), await read(over.token)]).toEqual([no, no, no])
+    // Something breaks: the words of it stay with us.
+    const broken = await made(); await inside(() => c.reportShareLink.update({ where: { id: broken.link.id }, data: { reportId: 'secret_table' } }))
+    const [code, answer] = await read(broken.token); expect([code, JSON.stringify(answer)]).toEqual([503, JSON.stringify({ error: 'This report cannot be shown now. Try again in a few minutes.' })])
+    // Without a login this one read is open, and no other of Reporting.
+    const may = (m: string, p: string) => permissionForRoute(m, `/api/advertising/reporting/${p}`) === PUBLIC
+    expect([may('GET', 'public/share/x'), may('POST', 'public/share/x'), may('DELETE', 'public/share/x'), may('GET', 'public/other'), may('GET', 'shares'), may('GET', 'run'), may('GET', 'summary'), may('GET', 'export.csv'), may('POST', 'shares/x/show-money')]).toEqual([true, ...Array(8).fill(false)])
   })
   it('🔴 a link and a mail of before, whose maker nobody wrote down, show no money until somebody with the right presses', async () => {
     const { as } = await people(), c = database.client as any, saved = await save(['clicks', 'cost'])

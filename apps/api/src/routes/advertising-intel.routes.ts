@@ -1605,9 +1605,10 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       reply.header('X-Robots-Tag', 'noindex, nofollow')
       return out
     } catch (e) {
-      const err = e as { status?: number; message?: string }
-      // Same response for missing, expired and revoked — see the service.
-      return reply.code(err.status ?? 404).send({ error: err.message ?? 'This link is not valid, or has expired' })
+      // Same response for missing, expired and revoked — see the service. The words of anything else that breaks are for us, not for a stranger.
+      if (e instanceof svc.ShareLinkError) return reply.code(e.status).send({ error: e.message })
+      request.log.error({ err: e }, 'a shared report could not be made')
+      return reply.code(503).send({ error: 'This report cannot be shown now. Try again in a few minutes.' })
     }
   })
 

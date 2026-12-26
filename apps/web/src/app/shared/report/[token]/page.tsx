@@ -19,7 +19,7 @@
 import { useEffect, useState } from 'react'
 import { use } from 'react'
 import { AlertTriangle } from 'lucide-react'
-import { fetchSharedReport } from '@/app/marketing/ads/reporting/shares-api'
+import { fetchSharedReport, NO_LINK } from '@/app/marketing/ads/reporting/shares-api'
 import './shared-report.css'
 
 type Data = Awaited<ReturnType<typeof fetchSharedReport>>
@@ -55,7 +55,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
         <div className="shr-empty" role="alert">
           <AlertTriangle size={20} aria-hidden />
           <h1>{err}</h1>
-          <p>Ask whoever sent it for a new link.</p>
+          <p>{err === NO_LINK ? 'Ask whoever sent it for a new link.' : 'The link itself is right.'}</p>
         </div>
       </div>
     )

@@ -57,6 +57,9 @@ export async function revokeShareLink(id: string): Promise<ShareLink> {
 /** It becomes the link of the person who presses, and shows what they may see. */
 export async function showMoneyInLink(id: string): Promise<void> { await call(`${base()}/${id}/show-money`, { method: 'POST' }) }
 
+/** What stands there for a link that was never one, is over, or was taken back: always the same, so that nobody who guesses learns something. */
+export const NO_LINK = 'This link is not valid, or has expired'
+
 /** The public read. No credentials — that is the entire point of the feature. */
 export async function fetchSharedReport(token: string, signal?: AbortSignal) {
   const res = await fetch(
@@ -64,7 +67,7 @@ export async function fetchSharedReport(token: string, signal?: AbortSignal) {
     { signal },
   )
   const body = await res.json().catch(() => null)
-  if (!res.ok) throw new Error((body as { error?: string })?.error ?? 'This link is not valid, or has expired')
+  if (!res.ok) throw new Error(res.status === 404 ? NO_LINK : (body as { error?: string } | null)?.error ?? 'This report cannot be shown now. Try again in a few minutes.')
   return body as {
     reportId: string
     title: string
@@ -75,7 +78,6 @@ export async function fetchSharedReport(token: string, signal?: AbortSignal) {
       rows: Array<Record<string, unknown>>
       totals?: Record<string, unknown> | null
       total: number
-      elapsedMs: number
     }
   }
 }

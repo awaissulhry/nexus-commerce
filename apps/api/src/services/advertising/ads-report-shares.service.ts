@@ -175,7 +175,8 @@ export interface ResolvedShare {
   label: string | null
   expiresAt: string
   /** Whatever runReport returns for the frozen query. */
-  result: Awaited<ReturnType<typeof runReport>>
+  /** The table, and nothing of what the report could be asked besides: not the other markets, the filters or the numbers a person wrote. */
+  result: Pick<Awaited<ReturnType<typeof runReport>>, 'columns' | 'rows' | 'totals' | 'total'>
 }
 
 /**
@@ -221,6 +222,6 @@ export async function resolveShareLink(token: string): Promise<ResolvedShare> {
     title: spec.title,
     label: row.label,
     expiresAt: row.expiresAt.toISOString(),
-    result,
+    result: { columns: result.columns, rows: result.rows, totals: result.totals, total: result.total },
   }
 }
