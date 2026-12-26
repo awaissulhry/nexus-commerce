@@ -122,6 +122,8 @@ export interface WasteRow {
   /** What waits for a person: one ask (approval or rule card) may cover several rows (`rows`). */
   waiting: null | {
     approvalId: string; by: Ref; at: string; expiresAt: string | null; rows: number
+    /** A rule's card: its content in one word, sent back with a yes. */
+    stamp?: string
     /** NFIX — the ask is a change plan: its steps (decided whole) and how many are not on this page. */
     plan?: { steps: number; offPage: number }
     /**

@@ -488,6 +488,8 @@ export function skipIds(picked: ReadonlyArray<Picked<WasteRow>>): { skip: string
 export interface Waiting {
   rowId: string
   approvalId: string
+  /** A rule's card: its content in one word, sent back with a yes. */
+  stamp?: string
   text: string
   by: string
   what?: string
@@ -547,6 +549,7 @@ export function waitingOf(rows: ReadonlyArray<Picked<WasteRow>>): Waiting[] {
     const ask = askChangeOf(r)
     out.set(r.waiting.approvalId, {
       rowId: r.id, approvalId: r.waiting.approvalId, text: ask?.text ?? r.text, by: r.waiting.by.name, places: Math.max(1, r.waiting.rows ?? 1),
+      ...(r.waiting.stamp ? { stamp: r.waiting.stamp } : {}),
       ...(r.waiting.changes != null ? { changes: r.waiting.changes } : {}),
       ...(r.waiting.level !== undefined ? { level: r.waiting.level } : {}),
       what: ask ? verbLabel(ask.action, ask.where) : undefined, place: pathOf(r),

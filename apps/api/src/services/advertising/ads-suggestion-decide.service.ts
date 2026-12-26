@@ -20,6 +20,8 @@ import { isTargetAcosBidCard, muteSuggestion, parseWouldChange, unmuteSuggestion
 import { done, refused, type ServiceOutcome } from '../automation/service-outcome.js'
 import { inPersonsWindow, stopFields, type QueuedWrite, type Yes } from './person-window.js'
 import { markAnswered, pressStoppedWords } from './yes-answered.js'
+import { changedSince, changedWords, numberOf, onlyFrom, shownIn, type OneNumber, type Shown } from './yes-shown.js'
+import { giveBack, takeSuggestion, whileMine, withCard, wroteSomething, type CardInHand } from './yes-taken.js'
 import { stopWindowOf, type StopWindow } from './stop-window.js'
 
 export type { DecideResult }
@@ -36,7 +38,7 @@ export type { DecideResult }
  *                    and `appliedResult.override` records the edit, which graduation reads as
  *                    agreement-with-correction.
  */
-export type ApplyOverride = { value?: number; resultBidCents?: number; resultBudgetEur?: number; /** The percent of a place after the change, as the person typed it. */ resultPlacementPct?: number; /** "Send anyway": their own number past their own limits. */ confirmOwnLimits?: boolean }
+export type ApplyOverride = { value?: number; resultBidCents?: number; resultBudgetEur?: number; /** The percent of a place after the change, as the person typed it. */ resultPlacementPct?: number; /** "Send anyway": their own number past their own limits. */ confirmOwnLimits?: boolean; /** What the page showed: a yes sends that, or nothing (yes-shown.ts). */ shown?: Shown }
 
 /**
  * The action an apply runs, with the operator's override (ApplyOverride) — the one translation every caller shares:
@@ -167,12 +169,44 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
   const sug = await prisma.adsRuleSuggestion.findUnique({ where: { id } })
   if (!sug) return { ok: false, httpStatus: 404, error: 'not_found' }
   const itsTurn = as.waited != null && sug.status === 'applied' && (sug.appliedResult as { waits?: { id?: unknown } } | null)?.waits?.id === as.waited.id
-  if (sug.status !== 'pending' && !itsTurn) return { ok: false, httpStatus: 409, error: `already ${sug.status}` }
+  if (sug.status !== 'pending' && !itsTurn) return { ok: false, httpStatus: 409, error: await alreadyWords(id) }
   const { isAutomationHalted } = await import('./ads-automation-state.service.js')
   if (await isAutomationHalted()) return { ok: false, httpStatus: 423, error: 'automation_halted' }
   // 4l (review 2.8) — a refusal like the gate's (SG.0 below): the row stays pending and the caller shows the sentence.
   const stale = await staleRuleSentence(sug)
   if (stale) return { ok: false, refused: true, error: stale }
+  // What makes something new waits as a whole, and is taken in the transaction that queues it (waiting-acts.ts); its turn comes once.
+  if (itsTurn || (as.stopWindow === 'person' && MAKES_NEW.has(String((sug.proposedAction as { type?: unknown } | null)?.type)) && !overriddenAction(sug.proposedAction, ov).overridden)) return answerCard(sug, null, ov, decidedBy, as)
+  // Everything else writes at once: the card is taken first, so a second yes, a no and the mark of this one can never cross (yes-taken.ts).
+  const card = await takeSuggestion(id, decidedBy, sug.appliedResult, as.person)
+  if (!card) return { ok: false, httpStatus: 409, error: await alreadyWords(id) }
+  try {
+    // Read again: the rule may have written the card anew since it was read, and from here on it is ours.
+    const taken = await prisma.adsRuleSuggestion.findUniqueOrThrow({ where: { id } })
+    const out = await withCard(card, () => answerCard(taken, card, ov, decidedBy, as))
+    if (!out.ok) await giveBack(card)
+    return out
+  } catch (e) {
+    // It fell after its line was saved: then it is answered, and the line says what became of it. Else the question waits again.
+    if (!(await wroteSomething(card).catch(() => true))) await giveBack(card)
+    throw e
+  }
+}
+
+/** "already applied": who was first, and when. */
+async function alreadyWords(id: string): Promise<string> {
+  const row = await prisma.adsRuleSuggestion.findUnique({ where: { id }, select: { status: true, decidedAt: true, appliedResult: true } })
+  const by = (row?.appliedResult as { by?: unknown; taken?: { by?: unknown } } | null), who = [by?.by, by?.taken?.by].find((x): x is string => typeof x === 'string')
+  if (!row || row.status === 'pending') return 'already answered, and it waits again: look at it once more'
+  if (row.status !== 'applied' || !who) return `already ${row.status}`
+  const { actorNames } = await import('./waste/hold.js')
+  return `already ${row.status} by ${(await actorNames([who]).catch(() => null))?.get(who) ?? 'another person'}`
+}
+
+type CardRow = NonNullable<Awaited<ReturnType<typeof prisma.adsRuleSuggestion.findUnique>>>
+/** The answer itself, for a card that is in hand (`card`), or for one that waits as a whole (null). */
+async function answerCard(sug: CardRow, card: CardInHand | null, ov: ApplyOverride, decidedBy: string, as: ApplyAs): Promise<DecideResult & { negatives?: string[] }> {
+  const id = sug.id
   // The frozen execution context is pruned after a few days. Don't hard-fail a stale
   // suggestion: budget/bid/placement actions are self-contained (they carry campaignId + op +
   // value and read current values live from the DB), so they re-apply correctly against an
@@ -197,6 +231,21 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
   // rule), not written: the brain is the campaign's one bid writer. Every other campaign is applied as before.
   const { ruleBrainInput } = await import('./bid-brain/rule-directives.js')
   const meta = { dryRun: false, ruleId: sug.ruleId, operatorApproved: as.operatorApproved ?? true, ...(approval ? { approval } : {}), ...(as.person && overrideRecord && ('resultBidCents' in overrideRecord || 'resultBudgetEur' in overrideRecord) ? { ownNumber: { actor: as.person, confirmOwnLimits: ov.confirmOwnLimits === true } } : {}) }
+  // What the page showed is compared with what this yes would do now (yes-shown.ts): the number the rule counts again, and all a card
+  // would make. Before anything is written, the note for the brain too. `number`: the value it may start from, and no other.
+  const shown = shownIn(ov.shown), look = () => handler(action as never, triggerData, { ...meta, ownNumber: undefined, dryRun: true })
+  const notAsShown = async (would: Awaited<ReturnType<typeof look>>): Promise<DecideResult | null> => {
+    const changed = shown ? changedSince(shown, sug, action, would, overridden) : null
+    if (!changed) return null
+    const { currencyOf } = await import('./money-pages/shared.js')
+    return { ok: false, refused: true, changed, error: changedWords(changed, (await currencyOf().catch(() => () => null))(sug.marketplace), overridden) }
+  }
+  let number: OneNumber | null = null
+  if (shown) {
+    const would = await look(), other = await notAsShown(would)
+    if (other) return other
+    number = numberOf(action, would)
+  }
   const trigger = typeof (triggerData as { trigger?: unknown } | null)?.trigger === 'string' ? (triggerData as { trigger: string }).trigger : null
   const brain = await ruleBrainInput(action as never, triggerData, { ruleId: sug.ruleId, trigger, dryRun: false }, (a) => handler(a as never, triggerData, { ...meta, dryRun: true }))
   // ONE BRAIN AB-6 — a lever a product's brain owns (or the Owner locked) on the campaign this change writes is left, as the
@@ -208,7 +257,7 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
   // now wait a data day. The rule's own dry run, as this approval would run it, must still ask that bid: else the card
   // is refused as out of date and stays waiting (the rule's next run refreshes or expires it). Never a different bid
   // than the one the person saw. An override (S.5) is the person's own number and is not compared.
-  if (!brain && !leverSkip && !overridden && isTargetAcosBidCard(action)) {
+  if (!brain && !leverSkip && !overridden && !shown && isTargetAcosBidCard(action)) {
     const live = await handler(action as never, triggerData, { ...meta, dryRun: true })
     const stale = staleBidCardSentence(sug.proposedAction, live)
     if (stale) return { ok: false, refused: true, error: stale, result: live }
@@ -221,14 +270,14 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
     const { queueYes } = await import('./waiting-acts.js')
     const { queued } = await inPersonsWindow({ stopWindow: 'person' }, () => queueYes({
       suggestionId: id, override: ov as Record<string, unknown>, decidedBy, operatorApproved: as.operatorApproved, actor: `automation:${sug.ruleId}`, marketplace: sug.marketplace,
-      markWaiting: async (tx, yes) => (await tx.adsRuleSuggestion.updateMany({ where: { id, status: 'pending' }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { waits: yes, output: would.output ?? null } as object } })).count > 0,
+      markWaiting: async (tx, yes) => (await tx.adsRuleSuggestion.updateMany({ where: { id, status: 'pending' }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { waits: yes, output: would.output ?? null, ...(as.person ? { by: as.person } : {}) } as object } })).count > 0,
     }), { suggestionId: id })
     const stopped = pressStoppedWords()
     if (!queued.length) return stopped ? { ok: false, refused: true, error: stopped } : { ok: false, httpStatus: 409, error: 'already decided' }
     return { ok: true, result: would, ...stopFields(queued) }
   }
   const { result, queued } = brain || leverSkip ? { result: (brain ?? leverSkip)!, queued: [] }
-    : await inPersonsWindow({ stopWindow: as.stopWindow }, () => handler(action as never, triggerData, meta), { suggestionId: id })
+    : await onlyFrom(number, () => inPersonsWindow({ stopWindow: as.stopWindow }, () => handler(action as never, triggerData, meta), { suggestionId: id }))
   /**
    * 🔴 SG.0 — a refused apply STAYS PENDING.
    *
@@ -239,14 +288,17 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
    * gets the server's own sentence to show.
    */
   if (result.ok === false) {
+    // Moved between the look and the write: the write itself said no (onlyFrom), and the person hears the new numbers.
+    const other = number ? await notAsShown(await look()) : null
+    if (other) return other
     return { ok: false, refused: true, error: result.error ?? 'refused', result, ...writeSays(result), ...(approval?.negatives.length ? { negatives: approval.negatives } : {}) }
   }
   // AA-W2-10 — a handler that passed it over wrote nothing: it is not applied. Said as a refusal, with the reason, and
   // the row keeps waiting (SG.0's rule for a refusal), never "applied" with nothing behind it.
   const skipped = skipSentence(result)
   if (skipped) return { ok: false, refused: true, skipped: true, error: skipped, result }
-  const stopped = await markAnswered(queued, (db) => db.adsRuleSuggestion.update({
-    where: { id }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { ...(result as object), ...(overridden && overrideRecord ? { override: overrideRecord } : {}), ...(queued.length ? { queued: queued.map((q) => ({ outboundQueueId: q.outboundQueueId })) } : {}) } as object },
+  const stopped = await markAnswered(queued, (db) => db.adsRuleSuggestion.updateMany({
+    where: card ? whileMine(card) : { id, status: as.waited ? 'applied' : 'pending' }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { ...(result as object), ...(as.person ? { by: as.person } : {}), ...(overridden && overrideRecord ? { override: overrideRecord } : {}), ...(queued.length ? { queued: queued.map((q) => ({ outboundQueueId: q.outboundQueueId })) } : {}) } as object },
   }))
   if (stopped) return { ok: false, refused: true, error: stopped, result }
   return { ok: true, result, ...stopFields(queued), ...writeSays(result), ...(approval?.negatives.length ? { negatives: approval.negatives } : {}) }
@@ -287,9 +339,9 @@ export function staleBidCardSentence(card: unknown, live: { ok: boolean; output?
 export async function dismissSuggestion(id: string, decidedBy = 'operator'): Promise<DecideResult> {
   const sug = await prisma.adsRuleSuggestion.findUnique({ where: { id }, select: { status: true } })
   if (!sug) return { ok: false, httpStatus: 404, error: 'not_found' }
-  if (sug.status !== 'pending') return { ok: false, httpStatus: 409, error: `already ${sug.status}` }
-  await prisma.adsRuleSuggestion.update({ where: { id }, data: { status: 'dismissed', decidedAt: new Date(), decidedBy } })
-  return { ok: true }
+  // In one statement: a yes that took it meanwhile stands.
+  const { count } = await prisma.adsRuleSuggestion.updateMany({ where: { id, status: 'pending' }, data: { status: 'dismissed', decidedAt: new Date(), decidedBy } })
+  return count ? { ok: true } : { ok: false, httpStatus: 409, error: await alreadyWords(id) }
 }
 
 // S.4 — Undo a dismiss: put a dismissed (or SG.0-expired) suggestion back to pending.
@@ -303,18 +355,17 @@ export async function restoreSuggestion(id: string): Promise<DecideResult> {
   })
   if (!sug) return { ok: false, httpStatus: 404, error: 'not_found' }
   if (sug.status === 'applied') {
+    if ((sug.appliedResult as { taken?: unknown } | null)?.taken) return { ok: false, httpStatus: 409, error: 'a yes to it is being written now: look again in a moment' }
     const { attachDeliveryData } = await import('./ads-suggestions.service.js')
     const [row] = await attachDeliveryData([sug])
     if (row.delivery.state !== 'refused' && row.delivery.state !== 'failed') {
       return { ok: false, httpStatus: 409, error: 'this change was delivered — undo it from the Change Log instead of restoring the suggestion' }
     }
     // the appliedResult (the refusal, in the server's words) stays on the row as history
-    await prisma.adsRuleSuggestion.update({ where: { id }, data: { status: 'pending', decidedAt: null, decidedBy: null } })
-    return { ok: true }
+    return (await prisma.adsRuleSuggestion.updateMany({ where: { id, status: 'applied', decidedAt: sug.decidedAt }, data: { status: 'pending', decidedAt: null, decidedBy: null } })).count ? { ok: true } : { ok: false, httpStatus: 409, error: await alreadyWords(id) }
   }
   if (sug.status !== 'dismissed' && sug.status !== 'expired') return { ok: false, httpStatus: 409, error: `cannot restore ${sug.status}` }
-  await prisma.adsRuleSuggestion.update({ where: { id }, data: { status: 'pending', decidedAt: null, decidedBy: null } })
-  return { ok: true }
+  return (await prisma.adsRuleSuggestion.updateMany({ where: { id, status: sug.status }, data: { status: 'pending', decidedAt: null, decidedBy: null } })).count ? { ok: true } : { ok: false, httpStatus: 409, error: await alreadyWords(id) }
 }
 
 export type SuggestionDecision = 'apply' | 'dismiss' | 'restore' | 'mute' | 'unmute'
@@ -324,7 +375,7 @@ export interface BulkDecideInput {
   kind?: string
   /** SG.2b — H10's staged batch: accepts and removals COMMIT TOGETHER on "Apply N Changes",
    *  each accept optionally carrying the operator's inline override. */
-  ops?: Array<{ id?: unknown; kind?: unknown; value?: unknown; resultBidCents?: unknown; resultBudgetEur?: unknown; resultPlacementPct?: unknown; confirmOwnLimits?: unknown }>
+  ops?: Array<{ id?: unknown; kind?: unknown; value?: unknown; resultBidCents?: unknown; resultBudgetEur?: unknown; resultPlacementPct?: unknown; confirmOwnLimits?: unknown; /** What the page showed (yes-shown.ts). */ shown?: unknown }>
   /** Their "Send anyway" for every line of the batch. */
   confirmOwnLimits?: unknown
   /** 'person': every yes of the batch waits 20 seconds, so it can be stopped (stop-window.ts). */
@@ -358,7 +409,7 @@ export async function decideSuggestionsBulk(b: BulkDecideInput, person?: `user:$
       const kind = String(o?.kind ?? '')
       if (!id || seen.has(id) || !KINDS.includes(kind)) continue
       seen.add(id)
-      ops.push({ id, kind: kind as Op['kind'], ov: { value: num(o.value), resultBidCents: num(o.resultBidCents), resultBudgetEur: num(o.resultBudgetEur), resultPlacementPct: num(o.resultPlacementPct), confirmOwnLimits: o.confirmOwnLimits === true || b.confirmOwnLimits === true } })
+      ops.push({ id, kind: kind as Op['kind'], ov: { value: num(o.value), resultBidCents: num(o.resultBidCents), resultBudgetEur: num(o.resultBudgetEur), resultPlacementPct: num(o.resultPlacementPct), ...(shownIn(o.shown) ? { shown: shownIn(o.shown) } : {}), confirmOwnLimits: o.confirmOwnLimits === true || b.confirmOwnLimits === true } })
     }
   } else {
     const ids = Array.isArray(b.ids) ? [...new Set(b.ids.filter((x): x is string => typeof x === 'string'))] : []
@@ -391,7 +442,7 @@ export async function decideSuggestionsBulk(b: BulkDecideInput, person?: `user:$
   await Promise.all([worker(), worker(), worker()])
   const results = ops.map(({ id, kind }) => {
     const out = byId.get(id) ?? { ok: false, error: 'not_processed' }
-    return { id, kind, ok: out.ok, ...(out.refused ? { refused: true as const } : {}), ...(out.error ? { error: out.error } : {}), ...writeSays({ output: out }), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}), ...(kind === 'apply' && out.ok && (out.result as { output?: { noChange?: unknown } } | undefined)?.output?.noChange === true ? { same: true as const } : {}) }
+    return { id, kind, ok: out.ok, ...(out.refused ? { refused: true as const } : {}), ...(out.error ? { error: out.error } : {}), ...(out.changed ? { changed: out.changed } : {}), ...writeSays({ output: out }), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}), ...(kind === 'apply' && out.ok && (out.result as { output?: { noChange?: unknown } } | undefined)?.output?.noChange === true ? { same: true as const } : {}) }
   })
   const okCount = results.filter((r) => r.ok).length
   return done({ ok: okCount === results.length, okCount, failCount: results.length - okCount, results })

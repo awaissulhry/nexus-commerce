@@ -5,6 +5,7 @@
  * run, approve / reject of asks, the Brain's Stop / Start again (after its own confirm). A rule is made and edited in the
  * bid builder (its own calls). Every refusal comes back in the server's own words.
  */
+import type { EbayShown, Shown } from '../../_shared/shown'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import type { BidMode, BidRulesAnswer } from '../bid/rules/bidRulesModel'
@@ -167,7 +168,7 @@ export async function fetchOwners(market: string, campaignIds: readonly string[]
   return out
 }
 
-type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number }
+type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number; shown?: Shown }
 /** One call. A yes waits the seconds of a person, so it can be stopped, all of the call as one press; a no stays in Nexus. */
 async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outcome> {
   const body = { ops, ...(confirm ? { confirmOwnLimits: true } : {}) }
@@ -295,9 +296,11 @@ export async function fetchEbayRules(): Promise<{ rules: EbayRule[]; state: Ebay
 export async function saveEbayMode(id: string, next: BidMode): Promise<Outcome> {
   try { return { ok: true, body: await ebay(`/automation/rules/${encodeURIComponent(ebayIdOf(id))}`, ebayModeBody(next)) } } catch (e) { return { ok: false, words: (e as Error).message, ...(e instanceof TypeError ? { lost: true as const } : {}) } }
 }
-export async function decideEbay(ids: readonly string[], yes: boolean): Promise<Array<{ id: string; ok: boolean; detail: string }>> {
+/** `shown`: the value of now that stood on the page, for each. */
+export interface EbaySaid { id: string; ok: boolean; detail: string; changed?: { now: string; next: string; stamp?: string } }
+export async function decideEbay(ids: readonly string[], yes: boolean, shown: Readonly<Record<string, EbayShown>> = {}): Promise<EbaySaid[]> {
   try {
-    const said = (await ebay<{ results?: Array<{ id: string; ok: boolean; detail: string }> } | null>('/automation/proposals/decide', { ids, decision: yes ? 'approve' : 'reject' }))?.results ?? []
+    const said = (await ebay<{ results?: EbaySaid[] } | null>('/automation/proposals/decide', { ids, decision: yes ? 'approve' : 'reject', ...(yes ? { shown } : {}) }))?.results ?? []
     return ids.map((id) => said.find((r) => r.id === id) ?? { id, ok: false, detail: 'No answer for this one' })
   } catch (e) { return ids.map((id) => ({ id, ok: false, detail: (e as Error).message })) }
 }

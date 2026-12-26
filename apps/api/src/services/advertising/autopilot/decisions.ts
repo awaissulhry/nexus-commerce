@@ -1,3 +1,5 @@
+import { changedWords, onlyFrom, type Changed, type OneNumber, type Shown } from '../yes-shown.js'
+import { giveBack, takeDecision, withCard, wroteSomething } from '../yes-taken.js'
 import { inPersonsWindow, personsWindow, stopFields } from '../person-window.js'
 import type { StopWindow } from '../stop-window.js'
 import { markAnswered } from '../yes-answered.js'
@@ -42,6 +44,8 @@ export interface DecideResult {
   outcome?: 'applied' | 'skipped'
   error?: string
   note?: string
+  /** The budget is another one now than the proposal starts from: nothing was sent. */
+  changed?: Changed
 }
 
 /** The modules `applyPlanActions` can execute today. Everything else must refuse, not pretend. */
@@ -235,7 +239,8 @@ export async function unmuteAiCampaign(campaignId: string): Promise<DecideResult
 
 // ── the verbs ───────────────────────────────────────────────────────────────
 
-export async function approveDecision(id: string): Promise<DecideResult> {
+/** `shown.now`: the budget the page showed, in cents, when it is not the one the proposal was made from any more (a person looked again). */
+export async function approveDecision(id: string, shown?: Shown): Promise<DecideResult> {
   const row = await prisma.autopilotDecision.findUnique({ where: { id }, include: { plan: true } })
   if (!row) return { ok: false, error: 'This proposal no longer exists — the plan re-evaluated and superseded it' }
   if (row.status !== 'PROPOSED') return { ok: false, error: `Already ${row.status.toLowerCase().replace('_', ' ')}` }
@@ -255,16 +260,32 @@ export async function approveDecision(id: string): Promise<DecideResult> {
   const signals = await gatherSignals([act.campaignId])
   const guardrails: Guardrails = { ...DEFAULT_GUARDRAILS, ...((plan.guardrails ?? {}) as Partial<Guardrails>) }
 
+  // The proposal is taken before anything is written: two yeses at the same moment raised a bid twice (yes-taken.ts).
+  const card = await takeDecision(id)
+  if (!card) return { ok: false, error: 'Somebody answered it a moment ago' }
+  const back = async <T>(out: T): Promise<T> => { await giveBack(card); return out }
+  // A budget is a fixed new one: "20 → 24" said yes to while somebody set 100 would be a cut nobody asked for. Compared once it is taken, and
+  // again in the write itself (onlyFrom).
+  let number: OneNumber | null = null
+  if (act.module === 'budget' && act.afterCents != null) {
+    const c = await prisma.campaign.findUnique({ where: { id: act.campaignId }, select: { dailyBudget: true, marketplace: true } }), now = c?.dailyBudget == null ? null : Math.round(Number(c.dailyBudget) * 100), saw = shown?.now ?? act.beforeCents ?? null
+    if (now != null && saw != null && now !== Math.round(saw) && now !== Math.round(act.afterCents)) {
+      const changed: Changed = { unit: 'budget', now, next: Math.round(act.afterCents), stamp: '' }, { currencyOf } = await import('../money-pages/shared.js')
+      return back({ ok: false, refused: true, changed, error: changedWords(changed, (await currencyOf().catch(() => () => null))(c!.marketplace), false) })
+    }
+    if (now != null) number = { unit: 'budget', now, next: Math.round(act.afterCents), at: { entity: 'CAMPAIGN', id: act.campaignId } }
+  }
   let res: Awaited<ReturnType<typeof applyPlanActions>>
   try {
-    res = await applyPlanActions({
+    res = await withCard(card, () => onlyFrom(number, () => applyPlanActions({
       planId: plan.id, goal: plan.goal as Goal, marketplace: plan.marketplace,
       guardrails, actions: [act], signals,
       // W0 — a target the plan stores itself is explicit (wins over the campaign's); the merged default is not.
       planSetsTargetAcos: typeof ((plan.guardrails ?? {}) as Partial<Guardrails>).targetAcosPct === 'number',
-    })
+    })))
   } catch (e) {
     logger.warn('[ai-decisions] approve failed', { id, error: (e as Error).message })
+    if (!(await wroteSomething(card).catch(() => true))) await giveBack(card)
     return { ok: false, error: `The apply failed: ${(e as Error).message}` }
   }
 
@@ -274,16 +295,16 @@ export async function approveDecision(id: string): Promise<DecideResult> {
       // The bid path pushes NO entry when the optimizer finds no bids worth moving RIGHT NOW —
       // the proposal is moot: settle the row instead of leaving a verb that will never act.
       const note = 'The optimizer found nothing to change at apply time — the proposal is settled with no write'
-      await prisma.autopilotDecision.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'SKIPPED', reason: `${row.reason} — ${note}`, at: new Date() } })
+      await prisma.autopilotDecision.updateMany({ where: { id, executionId: card.token }, data: { status: 'SKIPPED', reason: `${row.reason} — ${note}`, at: new Date(), executionId: null } })
       return { ok: true, outcome: 'skipped', note }
     }
     // budget/placement push an entry on every path EXCEPT an exception (caught + logged in
     // apply.ts) — an empty result there means the write did NOT happen. Never settle that.
-    return { ok: false, error: 'The apply did not complete — nothing was written; the row stays proposed' }
+    return back({ ok: false, error: 'The apply did not complete — nothing was written; the row stays proposed' })
   }
   if (entry.status === 'DENIED') {
     // A governed stop, in the gate's words. The row STAYS proposed (family semantics).
-    return { ok: false, refused: true, error: entry.reason }
+    return back({ ok: false, refused: true, error: entry.reason })
   }
   // APPLIED or SKIPPED: record what ACTUALLY happened (the executor's before/after/reason) so
   // the decided view describes the real event, not the stale proposal. If the 15-min tick
@@ -299,7 +320,7 @@ export async function approveDecision(id: string): Promise<DecideResult> {
     at: new Date(),
   }
   const stopped = await markAnswered(personsWindow()?.queued ?? [], async (db) => {
-    const updated = await db.autopilotDecision.updateMany({ where: { id, status: 'PROPOSED' }, data })
+    const updated = await db.autopilotDecision.updateMany({ where: { id, executionId: card.token }, data })
     if (updated.count) return
     await db.autopilotDecision.create({
       data: {
@@ -309,7 +330,7 @@ export async function approveDecision(id: string): Promise<DecideResult> {
     })
   })
   // Everything it wrote was stopped before it could be marked: the proposal waits, as after any stop (stop-writes.ts).
-  if (stopped) return { ok: false, refused: true, error: stopped }
+  if (stopped) return back({ ok: false, refused: true, error: stopped })
   return entry.status === 'APPLIED'
     ? { ok: true, outcome: 'applied', note: entry.reason }
     : { ok: true, outcome: 'skipped', note: entry.reason }
@@ -335,7 +356,7 @@ export async function restoreDecision(id: string): Promise<DecideResult> {
 }
 
 // ── the staging bar's one round trip ────────────────────────────────────────
-export interface DecisionOp { id: string; kind: 'approve' | 'dismiss' | 'restore' | 'mute' }
+export interface DecisionOp { id: string; kind: 'approve' | 'dismiss' | 'restore' | 'mute'; shown?: Shown }
 export interface DecisionOpResult extends DecideResult { id: string; kind: DecisionOp['kind'] }
 
 /** `asked`: a person's yes that can be stopped for 20 seconds (person-window.ts); each line says what it queued. */
@@ -343,12 +364,11 @@ export async function bulkDecide(ops: DecisionOp[], asked: { stopWindow?: StopWi
   const results: Array<DecisionOpResult & ReturnType<typeof stopFields>> = []
   // Sequential on purpose — clean audit ordering, and the bid path can do real work per row.
   for (const op of ops) {
-    const fn = op.kind === 'approve' ? approveDecision
-      : op.kind === 'dismiss' ? dismissDecision
+    const fn = op.kind === 'dismiss' ? dismissDecision
       : op.kind === 'mute' ? muteAiDecision
       : restoreDecision
     try {
-      const { result, queued } = await inPersonsWindow(op.kind === 'approve' ? asked : {}, () => fn(op.id), { decisionId: op.id })
+      const { result, queued } = await inPersonsWindow(op.kind === 'approve' ? asked : {}, () => (op.kind === 'approve' ? approveDecision(op.id, op.shown) : fn(op.id)), { decisionId: op.id })
       results.push({ id: op.id, kind: op.kind, ...result, ...stopFields(queued) })
     } catch (e) {
       results.push({ id: op.id, kind: op.kind, ok: false, error: (e as Error).message })

@@ -19,7 +19,7 @@ export function AskWindow({ kind, rules, lines, error, onRetry, cut, tab, onTab,
   cut: number
   tab: string; onTab: (t: string) => void; held: string | null; onAuto: (r: RuleLine) => void; onChanged: () => void; onClose: () => void
 }) {
-  const a = useAsks(onChanged), seen = useRef(new Set<string>()), all = lines ?? []
+  const a = useAsks(onChanged), seen = useRef(new Set<string>()), all = a.now(lines ?? [])
   // A rule keeps its tab after its last question is answered.
   for (const l of all) seen.current.add(l.rule)
   const groups = rules.filter((r) => seen.current.has(r.id)), at = groups.some((g) => g.id === tab) ? tab : 'all', now = at === 'all' ? all : all.filter((l) => l.rule === at), shown = a.decided?.lines ?? now, rule = groups.find((g) => g.id === at)

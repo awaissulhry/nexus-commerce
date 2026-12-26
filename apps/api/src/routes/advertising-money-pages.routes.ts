@@ -16,7 +16,7 @@
  *   POST /advertising/money-pages/set-budgets    { changes: [{ id, budget, saw }], reason?, confirmOwnLimits? }
  *   POST /advertising/money-pages/start-values   { values: [{ id, cents | null }] }: stays in Nexus
  *   POST /advertising/money-pages/set-places     { changes: [{ id, top?, rest?, page? }] }: only the places named
- *   POST /advertising/money-pages/pay-less       { campaigns: [{ id, best }], lessPct }: bids down, the best place's % up
+ *   POST /advertising/money-pages/pay-less       { campaigns: [{ id, best, saw }], lessPct }: bids down, the best place's % up
  *   POST /advertising/money-pages/rules/:kind/:id/archive | unarchive
  *
  * Every write to the shop takes `stopWindow: 'person'` and `pressId` (person-window.ts): all its lines wait 20 seconds together,
@@ -48,7 +48,7 @@ const BUDGETS = z.object({ changes: z.array(z.object({ id: ID, budget: z.number(
 const STARTS = z.object({ values: z.array(z.object({ id: ID, cents: z.number().int().min(100, 'Amazon’s smallest budget a day is 1').nullable() })).min(1).max(500) })
 const PCT = z.number().finite().min(0).max(900).optional()
 const PLACES = z.object({ changes: z.array(z.object({ id: ID, top: PCT, rest: PCT, page: PCT })).min(1).max(50), reason: z.string().trim().max(300).optional() })
-const LESS = z.object({ campaigns: z.array(z.object({ id: ID, best: z.enum(['top', 'rest', 'page']) })).min(1).max(20), lessPct: z.number().int().min(5).max(50) })
+const LESS = z.object({ campaigns: z.array(z.object({ id: ID, best: z.enum(['top', 'rest', 'page']), saw: z.object({ middleBidCents: z.number().int().nullable(), pct: z.number().int() }).optional() })).min(1).max(20), lessPct: z.number().int().min(5).max(50) })
 const CLOCKS: ReadonlySet<string> = new Set(['Europe/Rome', 'Europe/London', 'Europe/Madrid', 'Europe/Paris', 'Europe/Berlin', 'America/Los_Angeles', 'America/New_York', 'UTC'])
 
 async function answer<Q, T>(reply: FastifyReply, schema: z.ZodType<Q>, asked: unknown, work: (q: Q) => Promise<T>, gone = 'It is not there any more.') {
