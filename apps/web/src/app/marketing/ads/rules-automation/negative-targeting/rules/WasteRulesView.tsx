@@ -68,6 +68,7 @@ import {
 } from './wasteRuleChanges'
 import { RULE_PREFERENCE_COLUMNS, WasteRulesTable, type GridRow, type HandlersRef, type PanelTab, type RulesHandlers } from './WasteRulesTable'
 import { RuleDetailPending, WasteRuleModal } from './WasteRuleModal'
+import { afterBack, linesStand } from '../../_rules/stands'
 import styles from './rules.module.css'
 
 const PERSIST_KEYS: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'sort']
@@ -558,7 +559,7 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
     setUndoing(true)
     const back = await undoBack()
     setUndoing(false); setUndoBack(null)
-    setReview((r) => (r.phase === 'done' ? { phase: 'done', results: { ...r.results, ...back } } : r))
+    setReview((r) => (r.phase === 'done' ? { phase: 'done', results: afterBack(r.results, back) } : r))
     // Its button is gone: the focus goes to Done (never to the page behind; audit R5).
     requestAnimationFrame(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) => b.textContent?.trim() === 'Done')?.focus())
     await after()
@@ -772,6 +773,7 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
           open
           changes={reviewChanges}
           state={review}
+          doneLine={review.phase === 'done' ? linesStand(reviewChanges, review.results) : undefined}
           title={reviewTitle}
           summary={reviewSummary}
           problems={problems}
@@ -797,6 +799,7 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
           title={decide.review.state.phase === 'done' ? undefined : decide.review.title}
           changes={decide.review.changes}
           state={decide.review.state}
+          doneLine={decide.review.state.phase === 'done' ? linesStand(decide.review.changes, decide.review.state.results) : undefined}
           summary={decide.review.summary}
           problems={decide.review.problems}
           saveLabel={decide.review.saveLabel}

@@ -9,7 +9,7 @@ import { ChevronsLeft, ChevronsRight, GripVertical, Pencil, Workflow, X } from '
 import { Listbox, ToolbarButton } from '@/design-system/components'
 import { Button, FilterChip, Skeleton } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { MODES, kindOf, placeWords, readRules, ruleHref, setMode, type RuleOnBoard } from './rules'
+import { MODES, heldHere, kindOf, modeOf, placeWords, readRules, ruleHref, setMode, type RuleOnBoard } from './rules'
 
 const KEY = 'nexus-adock:portfolios'
 const TONE: Record<string, string> = { Bids: 'var(--nds-viz-cat-1)', Budgets: 'var(--nds-viz-cat-3)', Places: 'var(--nds-viz-cat-4)', Searches: 'var(--nds-viz-cat-2)', Other: 'var(--nds-viz-neutral)' }
@@ -44,7 +44,7 @@ export function RuleDock({ open, onOpen, onPlace }: { open: boolean; onOpen: (op
           <span className="t"><b title={r.name}>{r.name}</b><em title={placeWords(r)}>{placeWords(r)} · {r.week.acted} in 7 d</em></span>
           <ToolbarButton icon={<Pencil size={13} />} label="Change this rule" onClick={() => router.push(ruleHref(r))} />
           <span className="b">
-            <Listbox size="xs" width={94} ariaLabel={`Mode of ${r.name}`} value={r.level} disabled={busy === r.id} onChange={(v) => void mode(r, v)} options={MODES.map(([value, label], i) => { const over = i > MODES.findIndex(([v]) => v === r.ceiling); return { value, label, ...(over ? { heldReason: 'This rule makes or stops things for ever, so you decide each one' } : {}) } })} />
+            <Listbox size="xs" width={94} ariaLabel={`Mode of ${r.name}`} value={modeOf(r)} disabled={busy === r.id} onChange={(v) => void mode(r, v)} options={MODES.map(([value, label]) => { const heldReason = value === modeOf(r) ? null : heldHere(r, value); return { value, label, ...(heldReason ? { heldReason } : {}) } })} />
             <Button size="xs" onClick={() => onPlace(r.id)}>{placeWords(r) === 'whole account' ? 'Put it on…' : <><X size={11} aria-hidden /> Change its place…</>}</Button>
           </span>
         </li>

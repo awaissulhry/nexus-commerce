@@ -10,7 +10,7 @@
 import type { ReviewChange, ReviewConflict } from '@/design-system/patterns'
 import { MODES, MODE_WORD, holdWord, modeRank, type BidMode } from '../../bid/rules/bidRulesModel'
 import type { Waiting } from '../waste/wasteModel'
-import { askWhat, isPseudo, isStopWaste, plural, type WaitingAsk, type WasteRuleRow } from './wasteRulesModel'
+import { asksItself, askWhat, isPseudo, isStopWaste, plural, type WaitingAsk, type WasteRuleRow } from './wasteRulesModel'
 
 // ── the mode draft ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -21,7 +21,7 @@ export const isMode = (v: unknown): v is BidMode => typeof v === 'string' && (MO
 
 /** The draft after a pick: a pick back to the set mode drops the rule. Read-only and archived rows never enter it. */
 export function pickMode(draft: ModeDraft, row: WasteRuleRow, next: BidMode): ModeDraft {
-  if (isPseudo(row) || row.archived) return draft
+  if (isPseudo(row) || row.archived || asksItself(row, next)) return draft
   const out: Record<string, BidMode> = { ...draft }
   if (next === row.mode.set) delete out[row.id]
   else out[row.id] = next

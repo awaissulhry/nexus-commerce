@@ -105,6 +105,8 @@ export const HOLDS = {
 export interface BidRuleMode {
   /** What the Owner set (the rule's level). */
   set: BidMode
+  /** Its own switch says "ask": on Auto and on Watch it asks, whatever else holds it now. Absent: it has no such switch. */
+  asks?: true
   /** What it really does now. */
   acts: BidMode
   /** The first thing that makes `acts` differ from `set` (or turns its bid writes into brain inputs); null when nothing does. */
@@ -192,7 +194,7 @@ export function ruleMode(f: RuleModeFacts): BidRuleMode {
   }
   // R15 — no Auto lock on a rule that is Off (or on Auto already): the mode list offers Auto only to a rule that runs, so
   // a "Turn on first" chip would repeat what the list already says.
-  const done = () => ({ set, acts, heldBy, also, autoLocked: set === 'AUTO' || set === 'OFF' ? null : f.autoGate })
+  const done = () => ({ set, acts, ...(f.manualBelt ? { asks: true as const } : {}), heldBy, also, autoLocked: set === 'AUTO' || set === 'OFF' ? null : f.autoGate })
   if (set === 'OFF') return done()
 
   if (f.account.killed) hold(HOLDS.serverKill(), 'OFF')

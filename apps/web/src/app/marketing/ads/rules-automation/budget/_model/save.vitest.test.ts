@@ -14,6 +14,6 @@ describe('campaigns that move from one budget schedule to another', () => {
     const lost = await run({ lost: /b 1/ }); expect(lost.held).toEqual({ a: ['x', 'c1'], b: ['c2'] })
   })
   it('one does not take them back: it says which', async () => { const r = await run({ no: /new|a 2/ }); expect(r.held).toEqual({ a: ['x'], b: ['c2'] }); expect(r.out.words).toBe('Not now. The campaigns are back in “Sale”. “Nights” did not take 1 campaign back: it is in no schedule now, and keeps its own budget.') })
-  it('the answer of the new one is lost: it may be there, so nothing is put back', async () => { const r = await run({ lost: /new/ }); expect(r.held).toMatchObject({ a: ['x'], b: [], new: true }); expect(r.out.words).toBe('No answer. Nexus does not know if it is saved. The campaigns left “Nights” and “Sale” already: look in the list before you save again.') })
+  it('the answer of the new one is lost: it may be there, so nothing is put back', async () => { const r = await run({ lost: /new/ }); expect(r.held).toMatchObject({ a: ['x'], b: [], new: true }); expect(r.out.words).toBe('No answer: it may be saved. Look in the list first, then press again. The campaigns left “Nights” and “Sale” already.') })
   it('all goes well: the budgets that went back are counted', async () => expect((await run()).out).toMatchObject({ words: null, back: { restored: 3, kept: 0, refused: 0 } }))
 })
