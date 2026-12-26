@@ -82,6 +82,10 @@ export function ownOf(a: AdsTodayAsk, text: string | undefined): { own: number |
   if (cents > MOST[what]) return { own: null, bad: 'That is too much' }
   return cents === a.next?.v ? { own: null, bad: null } : { own: cents, bad: null }
 }
+/** From what to what, in words: "€0.35", "€0.42". Null: it has no value that moves. */
+export function stepWords(a: AdsTodayAsk, own: number | null): { now: string; next: string } | null {
+  return a.now && a.next && a.now.unit !== 'word' && !hiddenNext(a) ? { now: valueWords(a.now, a.currency, a.does === 'place'), next: `${a.does === 'goal' ? 'about ' : ''}${nextWords(a, own)}` } : null
+}
 /** The number a yes sends, in words. */
 export const nextWords = (a: AdsTodayAsk, own: number | null): string => (own === null || !a.next ? valueWords(a.next, a.currency, a.does === 'place') : valueWords({ unit: a.next.unit, v: own }, a.currency, a.does === 'place'))
 
