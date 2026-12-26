@@ -41,4 +41,9 @@ describe('🔴 pay less in the weak places', () => {
     // The bids went down and the place did not go up: a second press would lower them once more.
     expect(said(html)).toContain('4 bids went down yesterday by Kim, the place stayed: the numbers do not show it yet')
   })
+  it('🔴 where a limit holds a bid: no tick, and a yes of its own that says what it costs', () => {
+    const stay = { low: { bids: 1, atCents: 10 }, high: { bids: 0, atCents: null }, moreCents: 2 }, One = (p: { yes: boolean }) => { const s = useLess(weakOf([camp('free', 30)]), NOW); return createElement(LessBody, { s: { ...s, list: s.list.map((l) => ({ ...l, stay })), said: () => p.yes } } as never) }
+    const no = renderToStaticMarkup(createElement(One, { yes: false })), yes = renderToStaticMarkup(createElement(One, { yes: true }))
+    expect(said(no)).toContain('Do it all the same: 1 bid stays at €0.10 (your lowest). In the good place it may cost up to €0.02 more.'); expect([ticks(no), ticks(yes)]).toEqual([{ 'Pick free': false, '': false }, { 'Pick free': true, '': true }])
+  })
 })

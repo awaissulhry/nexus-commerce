@@ -9,7 +9,7 @@
  *                 the places a person changed.
  *   payLess       every bid of a campaign down and the % of its best place up by as much, together. The bids go first: when one
  *                 of them is refused, the % stays, so no click can cost more than before. A bid that a limit would refuse is known
- *                 before: then nothing of the campaign goes. It counts from the value of now, so it is
+ *                 before (lookLess): then nothing of the campaign goes, or, with a yes of its own, those bids stay at the limit. It counts from the value of now, so it is
  *                 done once: one at a time for a campaign, not while a % of it waits, and only from the numbers the page showed.
  */
 import { randomUUID } from 'node:crypto'
@@ -22,6 +22,7 @@ import { readLeverHolds } from '../brain/engine-skips.js'
 import { normalBidSql } from '../normal-bid.js'
 import { NO_LIMITS, strategyBidReader } from '../ads-strategy/bids.js'
 import { effectiveBidBounds, withStrategyBand } from '../ads-write-gate.js'
+import { lowerWithin } from '../today/repair-limits.js'
 import { getPlacementGrid } from '../placement-grid.service.js'
 import type { StopWindow } from '../stop-window.js'
 import { lines, type Line } from './budgets.js'
@@ -90,15 +91,41 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     changes: moves.map((m) => ({ campaignId: m.campaignId, day: m.day, kind: moverOf(m.actor).kind as MoverKind, week: n(m.week), month: n(m.month) })).filter((m) => m.kind !== 'plan'),
   }
 }
-/** The new bids of a campaign that the write gate would refuse for a limit of the person, each in the gate's own words. By the gate's own functions; it only reads. */
-async function outsideLimits(campaignId: string, wanted: ReadonlyArray<{ adGroupId: string; cents: number }>): Promise<string[]> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true, portfolioId: true, minBidCents: true, maxBidCents: true, minBudgetCents: true, maxBudgetCents: true } })
-  if (!campaign) return []
-  const [own, strategy] = await Promise.all([effectiveBidBounds({ campaignId, campaign, strategy: NO_LIMITS }), strategyBidReader().forAdGroups([...new Set(wanted.map((w) => w.adGroupId))].map((adGroupId) => ({ adGroupId, marketplace: campaign.marketplace })))])
-  return wanted.flatMap(({ adGroupId, cents }) => {
-    const { max, min } = withStrategyBand(own, strategy.get(adGroupId)?.limits ?? NO_LIMITS)
-    return max && cents > max.value ? [`bid ${cents}¢ exceeds the ${max.value}¢ ceiling (${max.source})`] : min && cents < min.value ? [`bid ${cents}¢ is below the ${min.value}¢ floor (${min.source})`] : []
+/** So many bids cannot go down by as much as the others, because of a limit of the person. `atCents`: where they end; null: not all at the same. */
+export interface LessStay { /** At the lowest bid, or under it: these stay. */ low: { bids: number; atCents?: number | null }; /** Over the highest bid: these go down to it. */ high: { bids: number; atCents?: number | null }; /** A click at the good place costs at most so much more than now. */ moreCents: number }
+interface LessBid { id: string; now: number; to: number; /** In the gate's own words: why it does not go down by all of it. */ no?: string }
+interface LessPlan { bids: LessBid[]; stay: LessStay | null }
+/**
+ * The bids of a campaign with so much less, inside the limits of the person, by the write gate's own functions. It only reads: the window shows it
+ * before the press, and the press counts it once more. One that stands at 2 cents already does not move, so no limit is asked about it.
+ */
+async function lessPlan(campaignId: string, lessPct: number, pct: number, next: number): Promise<LessPlan> {
+  const [campaign, rows] = await Promise.all([
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true, portfolioId: true, minBidCents: true, maxBidCents: true, minBudgetCents: true, maxBudgetCents: true } }),
+    prisma.$queryRaw<Array<{ id: string; adGroupId: string; cents: number }>>`
+      SELECT t.id, g.id AS "adGroupId", (${NORMAL_BID})::int AS cents FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
+       WHERE g."campaignId" = ${campaignId} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND t."bidCents" > 0`,
+  ])
+  if (!campaign || !rows.length) return { bids: [], stay: null }
+  const [own, strategy] = await Promise.all([effectiveBidBounds({ campaignId, campaign, strategy: NO_LIMITS }), strategyBidReader().forAdGroups([...new Set(rows.map((w) => w.adGroupId))].map((adGroupId) => ({ adGroupId, marketplace: campaign.marketplace })))])
+  const bids = rows.map((b): LessBid => {
+    const want = lowerBid(b.cents, lessPct), { max, min } = withStrategyBand(own, strategy.get(b.adGroupId)?.limits ?? NO_LIMITS), over = !!max && want > max.value, under = !!min && want < min.value
+    if (want === b.cents || (!over && !under)) return { id: b.id, now: b.cents, to: want }
+    const no = over ? `bid ${want}¢ exceeds the ${max!.value}¢ ceiling (${max!.source})` : `bid ${want}¢ is below the ${min!.value}¢ floor (${min!.source})`
+    return { id: b.id, now: b.cents, to: lowerWithin(b.cents, want, { min: min?.value ?? null, max: max?.value ?? null }) ?? b.cents, no }
   })
+  const held = bids.filter((b) => b.no), low = held.filter((b) => b.to >= lowerBid(b.now, lessPct)), high = held.filter((b) => b.to < lowerBid(b.now, lessPct))
+  const side = (of: LessBid[]) => ({ bids: of.length, atCents: new Set(of.map((b) => b.to)).size === 1 ? of[0]!.to : null })
+  return { bids, stay: held.length ? { low: side(low), high: side(high), moreCents: Math.max(0, ...held.map((b) => Math.ceil(b.to * (1 + next / 100) - b.now * (1 + pct / 100) - 1e-9))) } : null }
+}
+/** The % that Nexus holds for a place of a campaign. */
+const pctAt = (dynamicBidding: unknown, place: PlaceKey): number => ((dynamicBidding as { placementBidding?: Array<{ placement: string; percentage: number }> } | null)?.placementBidding ?? []).find((p) => p.placement === LANE_OF[place])?.percentage ?? 0
+/** "Pay less in the weak places", before the press: which bids of these campaigns a limit holds, and what that costs. */
+export async function lookLess(items: ReadonlyArray<{ id: string; best: PlaceKey }>, lessPct: number): Promise<{ lines: Array<{ id: string; of: number; stay: LessStay | null }> }> {
+  const rows = new Map((await prisma.campaign.findMany({ where: { id: { in: items.map((i) => i.id) } }, select: { id: true, dynamicBidding: true } })).map((c) => [c.id, c.dynamicBidding]))
+  const out: Array<{ id: string; of: number; stay: LessStay | null }> = []
+  for (const i of items) { const pct = pctAt(rows.get(i.id), i.best), p = await lessPlan(i.id, lessPct, pct, keepBest(pct, lessPct) ?? pct); out.push({ id: i.id, of: p.bids.length, stay: p.stay }) }
+  return { lines: out }
 }
 /** The normal bid in the middle, by campaign; null: of all. */
 const middleBids = (campaignId: string | null) => prisma.$queryRaw<Array<{ campaignId: string; middle: number }>>`
@@ -151,7 +178,8 @@ export async function setPlaces(items: readonly PlaceChange[], o: { actor: AdsAc
 export interface LessSaw { middleBidCents?: number | null; pct: number }
 type LessLine = Line & { bids: number; bidsRefused: number; /** Another one now than the page showed: nothing was sent. */ changed?: LessSaw }
 const BUSY = 'Somebody is just changing the bids or the places of this campaign. Nothing was changed. Look again in a minute.'
-export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey; saw?: LessSaw }>, o: { lessPct: number; actor: AdsActor; stopWindow?: StopWindow }): Promise<LessLine[]> {
+const sameStay = (a: LessStay, b: LessStay) => a.low.bids === b.low.bids && a.low.atCents === b.low.atCents && a.high.bids === b.high.bids && a.high.atCents === b.high.atCents && a.moreCents === b.moreCents
+export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey; saw?: LessSaw; /** The person said yes to these bids that a limit holds, as the page showed them. */ keep?: LessStay }>, o: { lessPct: number; actor: AdsActor; stopWindow?: StopWindow }): Promise<LessLine[]> {
   const { bulkUpdateAdTargetBids } = await import('../ads-mutation.service.js')
   const { updatePlacementBidding } = await import('../ads-create.service.js')
   const { takeTurn } = await import('../press-record.js')
@@ -159,24 +187,25 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey;
   const one = async (item: (typeof items)[number]): Promise<LessLine> => {
     const [c, coming, middle] = await Promise.all([prisma.campaign.findUnique({ where: { id: item.id }, select: { dynamicBidding: true } }), comingPlaces([item.id]), middleBids(item.id)])
     if (!c) return { id: item.id, ok: false, error: 'This campaign is not there any more.', bids: 0, bidsRefused: 0 }
-    const now = ((c.dynamicBidding as { placementBidding?: Array<{ placement: string; percentage: number }> } | null)?.placementBidding ?? []).find((p) => p.placement === LANE_OF[item.best])?.percentage ?? 0
+    const now = pctAt(c.dynamicBidding, item.best)
     // The % of a press before this one waits its 20 seconds: Nexus holds the old one, and the bids are lower already.
     if (PLACE_KEYS.some((k) => coming.has(`${item.id}:${k}`))) return { id: item.id, ok: false, error: BUSY, bids: 0, bidsRefused: 0 }
     const middleBidCents = middle[0]?.middle ?? null
     if (item.saw && ((item.saw.middleBidCents ?? null) !== middleBidCents || item.saw.pct !== now)) return { id: item.id, ok: false, error: 'The middle bid or the % of the best place is another one now. Nothing was changed. Look again.', changed: { middleBidCents, pct: now }, bids: 0, bidsRefused: 0 }
     const next = keepBest(now, o.lessPct)
     if (next == null) return { id: item.id, ok: false, error: `The best place would need more than +900%, the most Amazon takes. Nothing was changed.`, bids: 0, bidsRefused: 0 }
-    const bids = await prisma.$queryRaw<Array<{ id: string; adGroupId: string; cents: number }>>`
-      SELECT t.id, g.id AS "adGroupId", (${NORMAL_BID})::int AS cents FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
-       WHERE g."campaignId" = ${item.id} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND t."bidCents" > 0`
-    if (!bids.length) return { id: item.id, ok: false, error: 'No keyword of it has a bid of its own, so there is nothing to lower.', bids: 0, bidsRefused: 0 }
-    // All of it or nothing: with only a part of its bids lower and the old %, its good place would get less money too.
-    const no = await outsideLimits(item.id, bids.map((b) => ({ adGroupId: b.adGroupId, cents: lowerBid(b.cents, o.lessPct) })))
-    if (no.length) return { id: item.id, ok: false, error: `${no.length} of ${bids.length} bids would be refused (${no[0]}), so nothing of this campaign was changed.`, bids: 0, bidsRefused: no.length }
+    const plan = await lessPlan(item.id, o.lessPct, now, next), no = plan.bids.filter((b) => b.no)
+    if (!plan.bids.length) return { id: item.id, ok: false, error: 'No keyword of it has a bid of its own, so there is nothing to lower.', bids: 0, bidsRefused: 0 }
+    // All of it or nothing: with only a part of its bids lower and the old %, its good place would get less money too. Bids that a limit holds stay where
+    // they are only with a yes of their own, and only while they are the ones that the page showed.
+    if (no.length && !item.keep) return { id: item.id, ok: false, error: `${no.length} of ${plan.bids.length} bids would be refused (${no[0]!.no}), so nothing of this campaign was changed.`, bids: 0, bidsRefused: no.length }
+    if (no.length && !sameStay(item.keep!, plan.stay!)) return { id: item.id, ok: false, error: 'Your limits hold other bids now than the page showed. Nothing was changed. Look again.', bids: 0, bidsRefused: no.length }
+    const bids = plan.bids.filter((b) => b.to !== b.now)
+    if (!bids.length) return { id: item.id, ok: false, error: 'No bid of it can go lower, so nothing was changed.', bids: 0, bidsRefused: no.length }
     // One set: "Take back" puts the bids and the % back together. They leave together too, at once or after the wait of the
     // press: bids that wait behind a % that is up already would make the best place dearer.
     const changeSetId = `pay-less:${randomUUID()}`
-    const r = await bulkUpdateAdTargetBids({ entries: bids.map((b) => ({ adTargetId: b.id, bidCents: lowerBid(b.cents, o.lessPct) })), actor: o.actor, reason: words, applyImmediately: !o.stopWindow, stopWindow: o.stopWindow, changeSetId, manual: true, askGate: true, confirmOwnLimits: false })
+    const r = await bulkUpdateAdTargetBids({ entries: bids.map((b) => ({ adTargetId: b.id, bidCents: b.to })), actor: o.actor, reason: words, applyImmediately: !o.stopWindow, stopWindow: o.stopWindow, changeSetId, manual: true, askGate: true, confirmOwnLimits: false })
     const bad = r.outcomes.filter((x) => !x.ok), done = bids.length - bad.length, actionLogId = r.outcomes.find((x) => x.ok && x.actionLogId)?.actionLogId ?? null
     if (bad.length) return { id: item.id, ok: false, actionLogId, bids: done, bidsRefused: bad.length, error: `${bad.length} of ${bids.length} bids were refused (${bad[0]!.error ?? bad[0]!.needsConfirmation?.limits[0]?.reason ?? 'no reason'}), so the % of the best place stays as it was.${done ? ` ${done === 1 ? '1 bid is' : `${done} bids are`} lower now: the change log takes ${done === 1 ? 'it' : 'them'} back.` : ''}` }
     const placed = await setOne(updatePlacementBidding, { id: item.id, [item.best]: next }, { actor: o.actor, reason: `${words}: the best place keeps its price`, stopWindow: o.stopWindow }, changeSetId)
