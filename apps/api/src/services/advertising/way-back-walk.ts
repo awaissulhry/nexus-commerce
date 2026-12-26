@@ -41,10 +41,14 @@ export const TIMES_ASKED = 2
 
 interface Walk { standing: BidLine[]; wished: ReadonlySet<number>; before: number | null; refusals: ReadonlyMap<number, number>; /** Nothing above this comes back. */ most: number | null }
 
+const newestFirst = (a: BidLine, b: BidLine): number => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+/** Here the walk ends: nothing older matters, so nothing older has to be read. */
+export const endsTheWalk = (l: BidLine): boolean => l.end === 'taken' && l.what !== 'stop'
+
 function walk(lines: readonly BidLine[]): Walk {
   const standing: BidLine[] = [], wished = new Set<number>(), said = new Set<number>(), refusals = new Map<number, number>()
   let newest: BidLine | null = null, oldest: BidLine | null = null, before: number | null = null, goesWithIt = false
-  for (const l of [...lines].sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))) {
+  for (const l of [...lines].sort(newestFirst)) {
     if (l.what !== 'stop' && (l.end === 'refused' || l.end === 'limited')) said.add(l.cents)
     // A person's own press that was refused does not use up the two times of the bid from before.
     if (l.what !== 'stop' && l.what !== 'wish' && l.end === 'refused') refusals.set(l.cents, (refusals.get(l.cents) ?? 0) + 1)
@@ -52,7 +56,7 @@ function walk(lines: readonly BidLine[]): Walk {
     if (l.queued) goesWithIt = replaced || (l.what === 'wish' && l.end !== 'waits' && l.end !== 'taken')
     if (l.what === 'stop') continue
     // What Amazon took is over with all that is older. An hour's bid is no normal one, so its number is not taken from here.
-    if (l.end === 'taken') { if (!oldest && l.what === 'wish') before = l.cents; break }
+    if (endsTheWalk(l)) { if (!oldest && l.what === 'wish') before = l.cents; break }
     if (l.what !== 'wish') continue
     oldest = l
     if (!newest && l.end !== 'stopped') newest = l
@@ -86,6 +90,11 @@ export function fellAway(lines: readonly BidLine[], holds: number): boolean {
   return w.wished.has(holds) && !w.standing.some((l) => l.cents === holds) && (holds !== w.before || w.standing.length > 0)
 }
 
-/** Whose wish it was, for the words to people. */
-export const wishOf = <L extends BidLine>(lines: readonly L[], cents: number): L | undefined =>
-  [...lines].sort((a, b) => b.at - a.at).find((l) => l.what === 'wish' && l.cents === cents)
+/** Whose wish it was, for the words to people: as far as the walk goes. */
+export function wishOf<L extends BidLine>(lines: readonly L[], cents: number): L | undefined {
+  for (const l of [...lines].sort(newestFirst)) {
+    if (l.what === 'wish' && l.cents === cents) return l
+    if (endsTheWalk(l)) return undefined
+  }
+  return undefined
+}

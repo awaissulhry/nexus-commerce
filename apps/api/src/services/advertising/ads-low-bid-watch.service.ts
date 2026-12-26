@@ -576,17 +576,15 @@ async function loweringsOf(rows: readonly LowRow[]): Promise<Map<string, Lowerin
   for (const entityType of ['AD_GROUP', 'AD_TARGET'] as const) {
     const of = rows.filter((r) => r.entity === entityType)
     if (!of.length) continue
-    const writes = await prisma.adMutation.findMany({
-      where: { entityType, entityId: { in: of.map((r) => r.id) }, field: entityType === 'AD_GROUP' ? 'defaultBid' : 'bid', state: { not: 'SUPERSEDED' } },
-      orderBy: { createdAt: 'desc' }, select: { entityId: true, actor: true, createdAt: true, intendedValue: true, state: true },
-    })
-    for (const r of of) {
-      const mine = writes.filter((w) => w.entityId === r.id)
-      const at = mine.findIndex((w) => w.intendedValue === String(r.bid) && w.state !== 'CANCELLED')
-      if (at < 0) continue
-      const w = mine[at]!
-      out.set(r.id, { actor: w.actor, at: w.createdAt, cents: r.bid, askedBack: mine.slice(0, at).some((x) => Number(x.intendedValue) > r.bid) })
-    }
+    // The newest line that set the bid as it is now, and whether one after it asked for more: found in the database, a low bid may have years of lines.
+    const found = await prisma.$queryRawUnsafe<Array<{ id: string; actor: string; at: Date; askedBack: boolean }>>(`
+      SELECT r.id, l.actor, l."createdAt" AS at, EXISTS (SELECT 1 FROM "AdMutation" n WHERE n."entityType" = $1 AND n."entityId" = r.id AND n.field = $4 AND n.state <> 'SUPERSEDED' AND n."createdAt" > l."createdAt"
+                                                           AND CASE WHEN n."intendedValue" ~ '^[0-9]+(\\.[0-9]+)?$' THEN n."intendedValue"::numeric > r.bid ELSE false END) AS "askedBack"
+        FROM unnest($2::text[], $3::int[]) AS r(id, bid)
+        JOIN LATERAL (SELECT m.actor, m."createdAt" FROM "AdMutation" m WHERE m."entityType" = $1 AND m."entityId" = r.id AND m.field = $4 AND m.state NOT IN ('SUPERSEDED', 'CANCELLED') AND m."intendedValue" = r.bid::text
+                       ORDER BY m."createdAt" DESC LIMIT 1) l ON true`, entityType, of.map((r) => r.id), of.map((r) => r.bid), entityType === 'AD_GROUP' ? 'defaultBid' : 'bid')
+    const bids = new Map(of.map((r) => [r.id, r.bid]))
+    for (const l of found) out.set(l.id, { actor: l.actor, at: l.at, cents: bids.get(l.id)!, askedBack: l.askedBack })
   }
   return out
 }

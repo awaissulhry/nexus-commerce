@@ -20,7 +20,7 @@ import { logger } from '../../utils/logger.js'
 import type { MemoryMoves } from './ads-mutation.service.js'
 import { engineForActor } from './ads-engine-actors.js'
 import { ONLY_A_STOP_BIDS_THIS_LOW, bidFieldOf, bidWriteOf, finalNo, lowBidWriteOf, type BidEntity, type RefusedBid } from './low-bid-memory.js'
-import { afterRefusal, fellAway, wishOf, type BidLine } from './way-back-walk.js'
+import { afterRefusal, endsTheWalk, fellAway, wishOf, type BidLine } from './way-back-walk.js'
 
 /** The gate's refusals that judge the bid: a person's own change would hear the same. Not a campaign that is closed for Nexus: it only has to be opened. */
 const JUDGES_IT: ReadonlySet<string> = new Set(['market_limits', 'value_cap', 'entity_bounds', 'needs_confirmation', 'spend_ceiling'])
@@ -42,14 +42,14 @@ export const gateRefuses = (stored: unknown, actor: string | null | undefined, d
 interface Memory { low: number; base: number | null }
 interface Row extends Memory { id: string; bid: number }
 const normalOf = (m: Memory): number => m.base ?? m.low
-/** Queue rows are kept for 30 days: they say what each write was. */
-const LOOK_BACK_MS = 29 * 24 * 3_600_000
-
-/** What the log keeps of a wish set while the stop held the row (keepForAfterStop). */
-const memoryIn = (payload: unknown): Memory | null => {
-  const p = (payload ?? {}) as { suppressedFromBidCents?: unknown; baseBidFromCents?: unknown }
-  return typeof p.suppressedFromBidCents === 'number' ? { low: p.suppressedFromBidCents, base: typeof p.baseBidFromCents === 'number' ? p.baseBidFromCents : null } : null
-}
+/**
+ * How far back the lines are read: only until the last bid that Amazon took is found, because the walk ends there. A keyword that an
+ * hourly plan writes has it within hours, and 700 lines in a month; a stop of three weeks has it at its far end. Not further than
+ * queue rows are kept (30 days): they say what each write was.
+ */
+const HOUR = 3_600_000
+/** So far back, for so many bids together: a month of hourly lines of one bid is 700. */
+export const LOOKS = [{ ms: 12 * HOUR, bids: 100 }, { ms: 4 * 24 * HOUR, bids: 100 }, { ms: 29 * 24 * HOUR, bids: 25 }] as const
 
 /** What became of a typed row, in the words of the walk. */
 export function endOf(state: string, lastError: string | null, own: boolean): BidLine['end'] {
@@ -60,16 +60,21 @@ export function endOf(state: string, lastError: string | null, own: boolean): Bi
   return gateSaysNo(lastError.split(':')[0]) ? 'limited' : 'over'
 }
 
-export interface TypedRow { id: string; actor: string | null; state: string; intendedValue: string | null; previousValue: string | null; lastError: string | null; createdAt: Date }
-/** A typed row of the queue as a line of the walk. `said`: the memory from before it, as its log keeps it. Null: no bid. */
-export function typedLine(l: TypedRow, payload: unknown, said: Memory | null): BidLine | null {
-  const cents = Number(l.intendedValue), was = l.previousValue == null ? NaN : Number(l.previousValue), moved = (payload as Stored)?.remembered, mark = lowBidWriteOf(payload)
-  if (l.intendedValue == null || !Number.isFinite(cents)) return null
-  const own = payload != null && isOwnBid(payload, l.actor)
+/** A row of the queue with what its typed line says: only what the walk needs. `said`: the memory from before it, as its log keeps it. */
+export interface TypedRow {
+  id: string; at: number; actor: string | null; state: string; intended: string | null; previous: string | null; lastError: string | null
+  /** The queue row is still there, and what it said the write was. */
+  known: boolean; lowBid: string | null; force: boolean; remembered: MemoryMoves | null; said: Memory | null
+}
+/** It as a line of the walk. Null: no bid. */
+export function typedLine(l: TypedRow): BidLine | null {
+  const cents = Number(l.intended), was = l.previous == null ? NaN : Number(l.previous), stored = { lowBid: l.lowBid, force: l.force }, mark = lowBidWriteOf(stored)
+  if (l.intended == null || !Number.isFinite(cents)) return null
+  const own = l.known && isOwnBid(stored, l.actor)
   // The release before did not mark a stop's lines and its give-backs: both are `force`, and a stop's goes down.
-  const what = mark === 'stop' || (mark == null && (payload as Stored)?.force === true && cents <= was) ? 'stop' : mark ? 'back' : own ? 'wish' : 'other'
-  const before = said ? normalOf(said) : moved?.baseBidFromCents?.was ?? moved?.suppressedFromBidCents?.was ?? was
-  return { at: l.createdAt.getTime(), id: l.id, queued: true, what, cents, before: Number.isFinite(before) ? before : null, end: endOf(l.state, l.lastError, own) }
+  const what = mark === 'stop' || (mark == null && l.force && cents <= was) ? 'stop' : mark ? 'back' : own ? 'wish' : 'other'
+  const before = l.said ? normalOf(l.said) : l.remembered?.baseBidFromCents?.was ?? l.remembered?.suppressedFromBidCents?.was ?? was
+  return { at: l.at, id: l.id, queued: true, what, cents, before: Number.isFinite(before) ? before : null, end: endOf(l.state, l.lastError, own) }
 }
 /** A stop's low bid is never the bid from before it: the numbers its lines had set, and all that only a stop writes. */
 export function withoutTheStops<L extends BidLine>(lines: readonly L[]): L[] {
@@ -78,35 +83,71 @@ export function withoutTheStops<L extends BidLine>(lines: readonly L[]): L[] {
 }
 
 interface Told { by: string | null; why: string | null }
-/** All that is known of these bids, as lines for the walk; and per line who set it and what was said to it. */
-async function linesOf(entity: BidEntity, rows: readonly Row[], now: Date): Promise<Map<string, Array<BidLine & Told>>> {
-  const ids = rows.map((r) => r.id), since = { gte: new Date(now.getTime() - LOOK_BACK_MS) }
-  const logs = await prisma.advertisingActionLog.findMany({
-    where: { entityType: entity, entityId: { in: ids }, actionType: 'AD_BID_UPDATE', rolledBackAt: null, createdAt: since, OR: [{ outboundQueueId: null, amazonResponseStatus: { in: ['SKIPPED', 'CANCELLED'] } }, { outboundQueueId: { not: null }, amazonResponseStatus: { in: ['SKIPPED', 'FAILED'] } }] },
-    select: { id: true, entityId: true, userId: true, createdAt: true, payloadBefore: true, payloadAfter: true, outboundQueueId: true, amazonResponseStatus: true, evidence: true },
-  })
-  const typed = await prisma.adMutation.findMany({
-    where: { entityType: entity, entityId: { in: ids }, field: bidFieldOf(entity), createdAt: since },
-    select: { id: true, entityId: true, actor: true, state: true, intendedValue: true, previousValue: true, lastError: true, createdAt: true, outboundQueueId: true },
-  })
-  const stored = new Map((await prisma.outboundSyncQueue.findMany({ where: { id: { in: typed.flatMap((l) => l.outboundQueueId ?? []) } }, select: { id: true, payload: true } })).map((q) => [q.id, q.payload]))
-  const logOf = new Map(logs.flatMap((k) => (k.outboundQueueId ? [[k.outboundQueueId, k] as const] : [])))
-  const byRow = <T extends { entityId: string }>(list: readonly T[]) => { const m = new Map<string, T[]>(); for (const x of list) m.set(x.entityId, [...(m.get(x.entityId) ?? []), x]); return m }
-  const logsOf = byRow(logs.filter((k) => !k.outboundQueueId)), typedOf = byRow(typed)
-  return new Map(rows.map((row) => {
-    const kept = (logsOf.get(row.id) ?? []).flatMap((k): Array<BidLine & Told> => {
-      const line = { at: k.createdAt.getTime(), id: k.id, queued: false, by: k.userId, why: null }
-      const no = (k.evidence as { wayBackRefused?: { cents?: unknown } } | null)?.wayBackRefused?.cents
-      if (typeof no === 'number') return [{ ...line, what: 'back', cents: no, before: null, end: 'limited' }]
-      const before = memoryIn(k.payloadBefore), after = memoryIn(k.payloadAfter)
-      return k.amazonResponseStatus === 'SKIPPED' && before && after && normalOf(before) !== normalOf(after) ? [{ ...line, what: 'wish', cents: normalOf(after), before: normalOf(before), end: 'waits' }] : []
-    })
-    const queued = (typedOf.get(row.id) ?? []).flatMap((l): Array<BidLine & Told> => {
-      const line = typedLine(l, stored.get(l.outboundQueueId ?? ''), memoryIn(logOf.get(l.outboundQueueId ?? '')?.payloadBefore))
-      return line ? [{ ...line, by: l.actor, why: l.lastError }] : []
-    })
-    return [row.id, withoutTheStops([...kept, ...queued])]
-  }))
+type Read = Array<BidLine & Told>
+/** What is known of these bids, back to the last one that Amazon took, as lines for the walk; and per line who set it and what was said to it. */
+async function linesOf(entity: BidEntity, rows: readonly Row[], now: Date): Promise<Map<string, Read>> {
+  const all = await inSteps(rows.map((r) => r.id), (ids, from, to) => linesBetween(entity, ids, from, to), now)
+  return new Map([...all].map(([id, lines]) => [id, withoutTheStops(lines)]))
+}
+/** Reads step by step further back, and only for the bids whose walk has not met its end yet (way-back-walk.ts endsTheWalk). */
+export async function inSteps<L extends BidLine>(ids: readonly string[], read: (ids: string[], from: Date, to: Date | null) => Promise<Map<string, L[]>>, now: Date): Promise<Map<string, L[]>> {
+  const out = new Map<string, L[]>(ids.map((id) => [id, []]))
+  let left = [...ids], to: Date | null = null
+  for (const look of LOOKS) {
+    const from = new Date(now.getTime() - look.ms)
+    for (let i = 0; i < left.length; i += look.bids) for (const [id, lines] of await read(left.slice(i, i + look.bids), from, to)) out.get(id)!.push(...lines)
+    left = left.filter((id) => !out.get(id)!.some(endsTheWalk))
+    if (!left.length) break
+    to = from
+  }
+  return out
+}
+/** A time as the columns have it (UTC, no zone), whatever zone the connection is in. */
+const utc = (d: Date): string => d.toISOString().replace('T', ' ').replace('Z', '')
+/** The number behind this key of a JSON column, else null. */
+const num = (column: string, key: string): string => `CASE WHEN jsonb_typeof(${column}->'${key}') = 'number' THEN (${column}->>'${key}')::float8 END`
+/** Of these bids, those that a person (or a rule, while a stop was on) had set as far as the lines go back. */
+async function withAWish(entity: BidEntity, ids: readonly string[], now: Date): Promise<string[]> {
+  const since = utc(new Date(now.getTime() - LOOKS.at(-1)!.ms))
+  return (await prisma.$queryRawUnsafe<Array<{ id: string }>>(`
+    SELECT x."entityId" AS id FROM "AdMutation" x WHERE x."entityType" = $1 AND x."entityId" = ANY($2::text[]) AND x.field = $4 AND x.actor LIKE 'user:%' AND x."createdAt" >= $3::timestamp
+    UNION SELECT x."entityId" FROM "AdvertisingActionLog" x WHERE x."entityType" = $1 AND x."entityId" = ANY($2::text[]) AND x."actionType" = 'AD_BID_UPDATE' AND x."outboundQueueId" IS NULL AND x."amazonResponseStatus" = 'SKIPPED' AND x."createdAt" >= $3::timestamp`,
+  entity, [...ids], since, bidFieldOf(entity))).map((r) => r.id)
+}
+/** The lines of these bids from `from` up to, not including, `to`. */
+async function linesBetween(entity: BidEntity, ids: readonly string[], from: Date, to: Date | null): Promise<Map<string, Read>> {
+  const out = new Map<string, Read>(ids.map((id) => [id, []])), until = to ? utc(to) : 'infinity', at = `extract(epoch FROM x."createdAt")::float8 * 1000 AS at`
+  // The log of a queued line is written a moment after it: read a little further, or a line at the edge would miss its own.
+  const logs = await prisma.$queryRawUnsafe<Array<{ id: string; entityId: string; by: string | null; at: number; queue: string | null; status: string; within: boolean; low: number | null; base: number | null; low2: number | null; base2: number | null; refused: number | null }>>(`
+    SELECT x.id, x."entityId", x."userId" AS by, ${at}, x."outboundQueueId" AS queue, x."amazonResponseStatus" AS status, x."createdAt" < $4::timestamp AS within,
+           ${num('x."payloadBefore"', 'suppressedFromBidCents')} AS low, ${num('x."payloadBefore"', 'baseBidFromCents')} AS base,
+           ${num('x."payloadAfter"', 'suppressedFromBidCents')} AS low2, ${num('x."payloadAfter"', 'baseBidFromCents')} AS base2, ${num(`(x.evidence->'wayBackRefused')`, 'cents')} AS refused
+      FROM "AdvertisingActionLog" x
+     WHERE x."entityType" = $1 AND x."entityId" = ANY($2::text[]) AND x."actionType" = 'AD_BID_UPDATE' AND x."rolledBackAt" IS NULL AND x."createdAt" >= $3::timestamp AND x."createdAt" < $4::timestamp + interval '10 minutes'
+       AND ((x."outboundQueueId" IS NULL AND x."amazonResponseStatus" IN ('SKIPPED', 'CANCELLED')) OR (x."outboundQueueId" IS NOT NULL AND x."amazonResponseStatus" IN ('SKIPPED', 'FAILED') AND x."payloadBefore" ? 'suppressedFromBidCents'))`,
+  entity, [...ids], utc(from), until)
+  const said = new Map<string, Memory>()
+  for (const k of logs) {
+    const before = k.low == null ? null : { low: k.low, base: k.base }, after = k.low2 == null ? null : { low: k.low2, base: k.base2 }
+    if (k.queue) { if (before) said.set(k.queue, before); continue }
+    if (!k.within) continue
+    const line = { at: Math.round(k.at), id: k.id, queued: false, by: k.by, why: null }
+    if (k.refused != null) out.get(k.entityId)!.push({ ...line, what: 'back', cents: k.refused, before: null, end: 'limited' })
+    else if (k.status === 'SKIPPED' && before && after && normalOf(before) !== normalOf(after)) out.get(k.entityId)!.push({ ...line, what: 'wish', cents: normalOf(after), before: normalOf(before), end: 'waits' })
+  }
+  // Only what the walk needs, and the words only where somebody reads them.
+  const typed = await prisma.$queryRawUnsafe<Array<Omit<TypedRow, 'said'> & { entityId: string; queue: string | null }>>(`
+    SELECT x.id, x."entityId", ${at}, CASE WHEN x.actor LIKE 'user:%' THEN x.actor END AS actor, x.state::text AS state, x."intendedValue" AS intended, x."previousValue" AS previous,
+           CASE WHEN x.state IN ('FAILED', 'CANCELLED') THEN left(x."lastError", 400) END AS "lastError", x."outboundQueueId" AS queue,
+           q.id IS NOT NULL AS known, q.payload->>'lowBid' AS "lowBid", COALESCE(q.payload->>'force', '') = 'true' AS force, q.payload->'remembered' AS remembered
+      FROM "AdMutation" x LEFT JOIN "OutboundSyncQueue" q ON q.id = x."outboundQueueId"
+     WHERE x."entityType" = $1 AND x."entityId" = ANY($2::text[]) AND x.field = $5 AND x."createdAt" >= $3::timestamp AND x."createdAt" < $4::timestamp`,
+  entity, [...ids], utc(from), until, bidFieldOf(entity))
+  for (const l of typed) {
+    const line = typedLine({ ...l, at: Math.round(l.at), said: (l.queue && said.get(l.queue)) || null })
+    if (line) out.get(l.entityId)!.push({ ...line, by: l.actor, why: l.lastError })
+  }
+  return out
 }
 /** The memory that reads this normal bid. An hour that is on asks from it at its next look. */
 const reads = (row: Memory, cents: number): Memory => ({ low: cents, base: row.base == null ? null : cents })
@@ -176,7 +217,8 @@ const moves = (row: Memory, next: Memory): boolean => next.low !== row.low || ne
  */
 export async function wishesRefusedBefore(entity: BidEntity, ids: readonly string[], now: Date = new Date()): Promise<Set<string>> {
   return looked(entity, ids, new Set<string>(), async () => {
-    const rows = await rowsOf(entity, ids), all = await linesOf(entity, rows, now)
+    // Only a memory that was a wish can have fallen away: most bids of a stop never had one, and are not read further.
+    const wished = await withAWish(entity, ids, now), rows = wished.length ? await rowsOf(entity, wished) : [], all = await linesOf(entity, rows, now)
     const gone: Parameters<typeof goBack>[1][number][] = []
     for (const row of rows) {
       const lines = all.get(row.id) ?? [], holds = normalOf(row)
@@ -217,7 +259,6 @@ const HOURS: ReadonlySet<string> = new Set(['rank-defend', 'dayparting'])
 async function bidAtAmazon(entity: BidEntity, row: Row): Promise<number | null> {
   const of = { entityType: entity, entityId: row.id, field: bidFieldOf(entity) }
   const moves = await prisma.campaignBidHistory.findMany({ where: of, orderBy: { changedAt: 'desc' }, take: 200, select: { oldValue: true, newValue: true, changedAt: true, changedBy: true } })
-  const typed = await prisma.adMutation.findMany({ where: { ...of, state: { in: ['APPLIED', 'FAILED', 'CANCELLED', 'SUPERSEDED'] } }, select: { state: true, intendedValue: true, createdAt: true } })
   let at = row.bid
   for (const [k, m] of moves.entries()) {
     if (Number(m.newValue) !== at || m.oldValue == null) continue
@@ -227,8 +268,8 @@ async function bidAtAmazon(entity: BidEntity, row: Row): Promise<number | null> 
     // Up from a stop's low bid, it was the way back, so the normal one.
     if (setter && HOURS.has(engineForActor(setter.changedBy) ?? '') && Number(setter.oldValue) > row.bid) continue
     // The lines that set it, not a later way back to it: that one was refused, the bid itself had been there.
-    const its = typed.filter((l) => Number(l.intendedValue) === at && l.createdAt <= m.changedAt)
-    if (!its.length || its.some((l) => l.state === 'APPLIED')) return at
+    const its = { ...of, intendedValue: String(m.oldValue), createdAt: { lte: m.changedAt } }
+    if ((await prisma.adMutation.findFirst({ where: { ...its, state: 'APPLIED' }, select: { id: true } })) || !(await prisma.adMutation.findFirst({ where: { ...its, state: { in: ['FAILED', 'CANCELLED', 'SUPERSEDED'] } }, select: { id: true } }))) return at
   }
   return null
 }

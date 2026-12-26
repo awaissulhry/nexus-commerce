@@ -151,6 +151,12 @@ describe('the stop is still on, and the wish is kept for after it', () => {
     world.gate = () => OPEN; for (let k = 0; k < 8; k++) { later(900); await drain(); await inside(() => finishGiveBacks()); later(5); await drain() }
     expect(await memories(r)).toEqual([cents, null, null]); expect((atAmazon() as Json)[r.id]).toBe(cents); expect(sentOf(r)).not.toContain(r.old)
   })
+  it.each([1, 6, 20])('a stop that lasts %i days: the wishes at its beginning are found, and the higher one that was given up is not asked for', async (days) => {
+    const r = KEYWORD; await stopped(); await wish(r, 84); later(5); await wish(r, 96)
+    await inside(async () => { for (const t of ['AdMutation', 'AdvertisingActionLog', 'OutboundSyncQueue']) await db().$executeRawUnsafe(`UPDATE "${t}" SET "createdAt" = "createdAt" - interval '${days} days'`) })
+    await wish(r, 90); world.refuses.set(`X-${r.id}`, (cents) => (cents >= 90 ? 'HTTP 400 INVALID_ARGUMENT bid' : null)); later(60); await plan('hold'); await looks('hold', 4)
+    expect(await memories(r)).toEqual([84, null, null]); expect((atAmazon() as Json)[r.id]).toBe(84); expect(sentOf(r)).not.toContain(96)
+  })
   it.each([KEYWORD, DEFAULT])('a number that was refused, a next stop, and the person sets it again: a new wish does not wait for the old refusal', async (r) => {
     await stopped(); await wish(r, 72); refuse(r, over(50)); later(60); await plan('hold'); later(30); await drain(); expect(await memories(r)).toEqual([2, r.old, null])
     later(5); await plan('min'); await drain(); open(r); later(5); await wish(r, 72); later(1_200); await plan('hold'); await looks('hold', 2)

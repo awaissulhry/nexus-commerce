@@ -7,8 +7,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../db.js', () => ({ default: {} }))
-const { TIMES_ASKED, afterRefusal, fellAway } = await import('./way-back-walk.js')
-const { typedLine, withoutTheStops } = await import('./refused-wish.js')
+const { TIMES_ASKED, afterRefusal, fellAway, wishOf } = await import('./way-back-walk.js')
+const { LOOKS, inSteps, typedLine, withoutTheStops } = await import('./refused-wish.js')
 type Line = import('./way-back-walk.js').BidLine
 
 const NUMBERS = [60, 72, 96] as const, LOW = 2, BEFORE = 35, REFUSED = 'HTTP 400 INVALID_ARGUMENT bid'
@@ -24,7 +24,7 @@ interface End { who: string; payload: object; closed: string | null }
 const ALL = process.env.WALK_ALL === '1'
 let clock = 0
 const row = (l: { actor: string; cents: number; previous: number | null; state: string; error?: string; payload: object }): Line =>
-  typedLine({ id: `l${String(clock).padStart(4, '0')}`, actor: l.actor, state: l.state, intendedValue: String(l.cents), previousValue: l.previous == null ? null : String(l.previous), lastError: l.error ?? null, createdAt: new Date(++clock) }, l.payload, null)!
+  typedLine({ id: `l${String(clock).padStart(4, '0')}`, at: ++clock, actor: l.actor, state: l.state, intended: String(l.cents), previous: l.previous == null ? null : String(l.previous), lastError: l.error ?? null, known: true, lowBid: null, force: false, remembered: null, said: null, ...l.payload })!
 const STATE: Record<Fate, { state: string; error?: string }> = { taken: { state: 'APPLIED' }, refused: { state: 'FAILED', error: REFUSED }, 'not sent': { state: 'SUPERSEDED' }, stopped: { state: 'CANCELLED' } }
 const stopLine = (previous: number | null) => row({ actor: 'automation:rank-defend-s', cents: LOW, previous, state: 'APPLIED', payload: { lowBid: 'stop', force: true } })
 
@@ -161,4 +161,52 @@ describe('which bid comes back', () => {
     for (const closed of CLOSED) for (const n of [0, 1, 2, 3]) for (const c of cases(n, [null, 50], [BEFORE])) { check(c, { who, payload, closed }); count++ }
     console.log(`W ${who}: ${count}`); expect(count).toBeGreaterThan(0)
   }, 120_000)
+})
+
+describe('the lines are read in steps, only until the last bid that Amazon took: the same answers as from all lines at once', () => {
+  const NOW = new Date('2026-05-05T12:00:00Z'), ALL_OF = LOOKS.at(-1)!.ms, borders = LOOKS.map((l) => l.ms)
+  let seed = 1
+  const rnd = () => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return seed / 2_147_483_648 }, one = <T,>(of: readonly T[]) => of[Math.floor(rnd() * of.length)]!
+  /** How long ago: on a border of a step, one moment beside it, together with the line before, or anywhere. */
+  const ago = (last: number) => one([() => one(borders), () => one(borders) - 1, () => one(borders) + 1, () => last, () => Math.floor(rnd() * borders[0]!), () => Math.floor(rnd() * borders[1]!), () => Math.floor(rnd() * ALL_OF * 1.05)])()
+  type Shape = 'mixed' | 'only stops in the first step' | 'no line at all' | 'nothing taken' | 'an old wish, refused in the first step'
+  function history(shape: Shape): Line[] {
+    if (shape === 'no line at all') return []
+    const lines: Line[] = [], n = 1 + Math.floor(rnd() * 14)
+    let last = borders[1]!
+    for (let k = 0; k < n; k++) {
+      last = ago(last)
+      const what = one(['wish', 'wish', 'wish', 'back', 'stop', 'stop', 'other'] as const)
+      const line: Line = { at: NOW.getTime() - last, id: `l${String(Math.floor(rnd() * 1_000)).padStart(4, '0')}-${k}`, what, cents: what === 'stop' ? one([2, 3]) : one([60, 72, 96, 35]), before: one([null, 35, 60, 72, 96, 2]), end: one(['waits', 'taken', 'refused', 'limited', 'over', 'stopped'] as const), queued: rnd() < 0.7 }
+      if (shape === 'only stops in the first step' && last <= borders[0]!) Object.assign(line, { what: 'stop', cents: 2, end: 'taken' })
+      if (shape === 'nothing taken' && line.what !== 'stop' && line.end === 'taken') line.end = 'refused'
+      lines.push(line)
+    }
+    if (shape === 'an old wish, refused in the first step') {
+      const at = (ms: number, more: Partial<Line>): Line => ({ at: NOW.getTime() - ms, id: `x${lines.length}`, what: 'wish', cents: 84, before: 35, end: 'waits', queued: false, ...more })
+      for (const l of lines) if (l.end === 'taken' && NOW.getTime() - l.at < 6 * 86_400_000) l.end = 'over'
+      lines.push(at(5 * 86_400_000, {})); lines.push(at(3_600_000, { what: 'back', end: one(['refused', 'limited'] as const), queued: true }))
+    }
+    return lines
+  }
+  it.each(['mixed', 'only stops in the first step', 'no line at all', 'nothing taken', 'an old wish, refused in the first step'] as const)('%s', async (shape) => {
+    const count = shape === 'no line at all' ? 100 : 6_000, all = new Map<string, Line[]>(Array.from({ length: count }, (_, k) => [`b${k}`, history(shape)]))
+    const reads: Array<{ ids: number; days: number }> = [], span = { read: 0, there: 0 }
+    const got = await inSteps([...all.keys()], async (ids, from, to) => {
+      reads.push({ ids: ids.length, days: (NOW.getTime() - from.getTime()) / 86_400_000 })
+      return new Map(ids.map((id) => [id, all.get(id)!.filter((l) => l.at >= from.getTime() && (!to || l.at < to.getTime()))]))
+    }, NOW)
+    for (const [id, lines] of all) {
+      const once = withoutTheStops(lines.filter((l) => l.at >= NOW.getTime() - ALL_OF)), steps = withoutTheStops(got.get(id)!)
+      span.there += once.length; span.read += steps.length
+      for (const holds of [35, 60, 72, 84, 96, 50]) {
+        const where = () => `${id} holds ${holds}: ${JSON.stringify(lines)}`
+        for (const had of [null, 35, 50, 96]) if (afterRefusal(steps, holds, had) !== afterRefusal(once, holds, had)) throw new Error(`afterRefusal, had ${had}: ${where()}`)
+        if (fellAway(steps, holds) !== fellAway(once, holds)) throw new Error(`fellAway: ${where()}`)
+        if (wishOf(steps, holds)?.id !== wishOf(once, holds)?.id) throw new Error(`wishOf: ${where()}`)
+      }
+    }
+    for (const l of LOOKS) expect(Math.max(0, ...reads.filter((r) => r.days === l.ms / 86_400_000).map((r) => r.ids))).toBeLessThanOrEqual(l.bids)
+    console.log(`W in steps, ${shape}: ${count} bids, ${span.read} of ${span.there} lines read`); if (shape === 'mixed') expect(span.read).toBeLessThan(span.there)
+  }, 60_000)
 })
