@@ -86,6 +86,13 @@ describe('the alerts', () => {
     const h = await ask<AdsTodayHealth>('GET', 'health')
     expect([h.unread, h.holds, h.helpers?.length, h.rules]).toEqual([[], [], 9, { steps: { OFF: 0, WATCH: 0, ASK: 0, AUTO: 0 }, looks: 0, failed: 0 }])
   })
+  it('a rule on Auto whose own switch says "ask" is counted and shown on Ask me', async () => {
+    await inside(() => db().automationRule.create({ data: { id: 'asks', name: 'Asks first', domain: 'advertising', trigger: 'KEYWORD_PERFORMANCE', conditions: [], actions: [{ type: 'budget', control: 'manual' }], enabled: true, dryRun: false, autonomyLevel: 'AUTO' } as never }))
+    try {
+      const h = await ask<AdsTodayHealth>('GET', 'health'); expect([h.rules!.steps, h.helpers!.find((x) => x.id === 'rules')?.step]).toEqual([{ OFF: 0, WATCH: 0, ASK: 1, AUTO: 0 }, 'ASK'])
+      const k = await ask<{ kinds: Array<{ rules: Array<{ id: string; step: string }> }> }>('GET', 'kinds'); expect(k.kinds.flatMap((x) => x.rules).find((r) => r.id === 'asks')?.step).toBe('ASK')
+    } finally { await inside(() => db().automationRule.deleteMany({ where: { id: 'asks' } })) }
+  })
 })
 
 describe('the change log', () => {

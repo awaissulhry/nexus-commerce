@@ -13,6 +13,7 @@ import { getGraduationBoard } from '../ads-graduation-readiness.service.js'
 import { familyOf } from '../ads-suggestions.service.js'
 import { producedActionTypes } from '../ads-rule-adapter.service.js'
 import { read } from '../manager/run.js'
+import { runsAs } from '../rule-runs-as.js'
 
 const DAY = 86_400_000
 export const STEP: Record<string, AdsTodayStep> = { OFF: 'OFF', OBSERVE: 'WATCH', WATCH: 'WATCH', PROPOSE: 'ASK', SUGGEST: 'ASK', ASK: 'ASK', AUTO: 'AUTO', AUTOPILOT: 'AUTO' }
@@ -55,7 +56,7 @@ export async function kindsNow(now = new Date()): Promise<AdsTodayKinds> {
   for (const a of ebayAnswers) add(a.ruleId, a.status === 'APPLIED', a._count._all)
   const why = new Map([...(board?.ready ?? []), ...(board?.others ?? [])].map((r) => [r.ruleId, r.canGraduate ? null : r.verdict === 'capped' ? r.ceilingReason : r.summary])), of = new Map<AdsTodayKind, AdsTodayRule[]>(ADS_TODAY_KINDS.map((k) => [k, []]))
   const self = (id: string) => alone.filter((a) => a.actor === `automation:${id}` || a.actor === `automation:rule-${id}`).reduce((n, a) => n + a.n, 0), base = (id: string) => ({ id, yes: said.get(id)?.yes ?? 0, no: said.get(id)?.no ?? 0, limits: null })
-  for (const r of rules) { const step = STEP[resolveAutonomy(r)] ?? 'OFF'; of.get(kindOfActions(producedActionTypes(r)))!.push({ ...base(r.id), name: r.name, step, channel: 'amazon', from: 'rule', closed: step === 'AUTO' ? null : why.get(r.id) ?? null, alone7d: self(r.id) }) }
+  for (const r of rules) { const step = STEP[runsAs(resolveAutonomy(r), r.actions)] ?? 'OFF'; of.get(kindOfActions(producedActionTypes(r)))!.push({ ...base(r.id), name: r.name, step, channel: 'amazon', from: 'rule', closed: step === 'AUTO' ? null : why.get(r.id) ?? null, alone7d: self(r.id) }) }
   for (const p of plans) of.get('ai')!.push({ ...base(p.id), name: p.name, step: p.enabled ? STEP[p.autonomy] ?? 'OFF' : 'OFF', channel: 'amazon', from: 'goal', closed: null, alone7d: alone.filter((a) => a.actor.includes(p.id)).reduce((n, a) => n + a.n, 0) })
   for (const r of ebay) of.get(ebayKind(r.action))!.push({ ...base(r.id), name: r.name, step: r.enabled ? STEP[r.mode] ?? 'ASK' : 'OFF', channel: 'ebay', from: 'rule', closed: null, alone7d: ebayAlone.filter((a) => a.ruleId === r.id).reduce((n, a) => n + a._count._all, 0) })
   const goals = alone.filter((a) => /autopilot/.test(a.actor)).reduce((n, a) => n + a.n, 0)

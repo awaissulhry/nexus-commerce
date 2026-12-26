@@ -7,21 +7,26 @@ import { roomRank } from '@nexus/shared/ads-room'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { noteChange } from '../../../campaigns/_manager/read'
+import { lostWords } from '../../../_shared/lostWords'
 import { serverWords } from '../../../_shared/serverWords'
-import { backToMode, saveEbayMode, saveMode, type Outcome } from '../../_rules/ruleApi'
+import { fetchStoredRule, restoreMode, saveEbayMode, saveMode, type Outcome } from '../../_rules/ruleApi'
+import type { ModeBefore } from '../../_rules/ruleChanges'
+import { ruleLevel } from '../../_shared/ruleBuilderSave'
 import { emitAdsChange } from '../../_shared/adsBus'
 import type { Said } from './lines'
 import { DIAL_WORD, SHOP, type Shop } from './model'
 
 const LEVEL: Readonly<Record<AdsRoomStep, string>> = { OFF: 'OFF', WATCH: 'OBSERVE', ASK: 'PROPOSE', AUTO: 'AUTO' }
-const NO_ANSWER = 'Nexus did not answer. Look at the page again before you press once more'
+const NO_ANSWER = lostWords()
 /** What became of a write, for a line of a look. */
 export const saidOf = (out: Outcome, words: (t: string) => string = serverWords): Said => (out.ok ? null : out.lost ? { words: out.words.startsWith('No answer') ? NO_ANSWER : words(out.words), lost: true } : words(out.words))
 
-/** One helper to another step. `back`: it goes back to what it was, so a rule may go over "Ask me" to Auto. */
-export async function saveStep(h: Pick<AdsRoomHelper, 'id' | 'key' | 'switchedAt' | 'name'>, from: AdsRoomStep, to: AdsRoomStep, back = false): Promise<Said> {
+type Switched = Pick<AdsRoomHelper, 'id' | 'key' | 'switchedAt' | 'name'>
+const idOf = (h: Pick<AdsRoomHelper, 'id'>) => h.id.slice('rule:'.length)
+/** One helper to another step. */
+export async function saveStep(h: Switched, from: AdsRoomStep, to: AdsRoomStep): Promise<Said> {
   try {
-    if (h.switchedAt === 'rule') { const id = h.id.slice('rule:'.length); return saidOf(back ? await backToMode(id, to, from) : await saveMode(id, to)) }
+    if (h.switchedAt === 'rule') return saidOf(await saveMode(idOf(h), to))
     if (h.switchedAt === 'ebay') return saidOf(await saveEbayMode(h.id, to))
     if (h.switchedAt !== 'engine' || !h.key) return 'It is switched on its own page'
     const up = roomRank(to) > roomRank(from)
@@ -30,6 +35,28 @@ export async function saveStep(h: Pick<AdsRoomHelper, 'id' | 'key' | 'switchedAt
     const no = sent.response.ok ? null : serverWords(sent.body?.error, { status: sent.response.status })
     return no && sent.response.status >= 500 ? { words: no, lost: true } : no
   } catch { return { words: NO_ANSWER, lost: true } } finally { noteChange(); emitAdsChange('ads.rule.changed') }
+}
+
+/**
+ * One helper to another step, and the way back, for one line of a look. A rule goes back exactly as it stood: its level and its own switch.
+ * The first memory stays: saved once more after a lost answer, the rule may stand on the new step already.
+ */
+export function stepWays(h: Switched, from: AdsRoomStep, to: AdsRoomStep): { save: () => Promise<Said>; back: () => Promise<Said> } {
+  if (h.switchedAt !== 'rule') return { save: () => saveStep(h, from, to), back: () => saveStep(h, to, from) }
+  let before: ModeBefore | undefined
+  const told = async (work: () => Promise<Outcome>): Promise<Said> => { try { return saidOf(await work()) } catch { return { words: NO_ANSWER, lost: true } } finally { noteChange(); emitAdsChange('ads.rule.changed') } }
+  return {
+    save: () => told(async () => { const out = await saveMode(idOf(h), to); if (out.ok || out.lost) before ??= out.before; return out }),
+    back: () => told(async () => (before ? restoreMode(idOf(h), before) : { ok: false, words: 'What it was is not known: pick its step again' })),
+  }
+}
+/** Into the archive and out of it, for one line of a look. A rule keeps its own switch in there; it comes back at Off, so its level is remembered here. */
+export function shelfWays(h: Switched & Pick<AdsRoomHelper, 'job'>): { save: () => Promise<Said>; back: () => Promise<Said> } {
+  let level: ModeBefore['level'] | undefined
+  return {
+    save: async () => { if (!level) { try { level = ruleLevel(await fetchStoredRule(idOf(h))) } catch { return NO_ANSWER } } return shelve(h) },
+    back: async () => { const no = await shelve(h, true); if (no || !level || level === 'OFF') return no; try { return saidOf(await restoreMode(idOf(h), { level })) } catch { return { words: NO_ANSWER, lost: true } } finally { noteChange(); emitAdsChange('ads.rule.changed') } },
+  }
 }
 
 async function send(path: string, body: unknown): Promise<string | null> {
