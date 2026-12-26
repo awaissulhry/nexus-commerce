@@ -234,9 +234,16 @@ async function answerCard(sug: CardRow, card: CardInHand | null, ov: ApplyOverri
   // What the page showed is compared with what this yes would do now (yes-shown.ts): the number the rule counts again, and all a card
   // would make. Before anything is written, the note for the brain too. `number`: the value it may start from, and no other.
   const shown = shownIn(ov.shown), look = () => handler(action as never, triggerData, { ...meta, ownNumber: undefined, dryRun: true })
+  // With a number of the person's own, the answer still says what the RULE asks now (one that changes nothing now: the value of now). Else
+  // the page would draw their number as the rule's, and at the next look it would be nobody's own any more.
+  const ofRule = async (now: number): Promise<number> => {
+    const own = (sug.proposedAction ?? {}) as Record<string, unknown>, ask = ACTION_HANDLERS[String(own.type)]
+    return (ask && numberOf(own, await ask(own as never, triggerData, { ...meta, ownNumber: undefined, dryRun: true }))?.next) ?? now
+  }
   const notAsShown = async (would: Awaited<ReturnType<typeof look>>): Promise<DecideResult | null> => {
-    const changed = shown ? changedSince(shown, sug, action, would, overridden) : null
-    if (!changed) return null
+    const found = shown ? changedSince(shown, sug, action, would, overridden) : null
+    if (!found) return null
+    const changed = overridden && found.now != null ? { ...found, next: await ofRule(found.now) } : found
     const { currencyOf } = await import('./money-pages/shared.js')
     return { ok: false, refused: true, changed, error: changedWords(changed, (await currencyOf().catch(() => () => null))(sug.marketplace), overridden) }
   }
