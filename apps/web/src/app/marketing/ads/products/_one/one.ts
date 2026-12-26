@@ -72,7 +72,7 @@ export function tryPrice(at: Pick<AdsProductPieceAt, 'channel' | 'piece' | 'inFo
 export function salesSteps(m: AdsOverviewProduct['sums'][number], gross: number): PieceStep[] | null {
   if (m.profitAfterAdsCents === null || m.productCostCents === null || m.feesCents === null) return null
   const ads = m.ads.find((a) => a.channel === 'AMAZON')?.spendCents ?? 0, rest = gross - m.productCostCents - m.feesCents - ads - m.profitAfterAdsCents
-  return [{ id: 's', kind: 'start', label: 'Sales on Amazon', amount: gross / 100, tone: 'info' }, { id: 'c', kind: 'step', label: 'Our cost', amount: -m.productCostCents / 100 }, { id: 'f', kind: 'step', label: 'Fees, shipping, returns', amount: -m.feesCents / 100 }, { id: 'a', kind: 'step', label: 'Ads on Amazon', amount: -ads / 100 }, ...(Math.abs(rest) >= 100 ? [{ id: 'x', kind: 'step' as const, label: 'Sales without a known cost', amount: -rest / 100 }] : []), { id: 'p', kind: 'total', label: 'Profit after ads', amount: m.profitAfterAdsCents / 100, tone: 'good' }]
+  return [{ id: 's', kind: 'start', label: 'Sales on Amazon', amount: gross / 100, tone: 'info' }, { id: 'c', kind: 'step', label: 'Our cost', amount: -m.productCostCents / 100 }, { id: 'f', kind: 'step', label: 'Fees and shipping', amount: -m.feesCents / 100 }, { id: 'a', kind: 'step', label: 'Ads on Amazon', amount: -ads / 100 }, ...(Math.abs(rest) >= 100 ? [{ id: 'x', kind: 'step' as const, label: 'Sales without a known cost', amount: -rest / 100 }] : []), { id: 'p', kind: 'total', label: 'Profit after ads', amount: m.profitAfterAdsCents / 100, tone: 'good' }]
 }
 
 // ── the sizes ──
