@@ -66,8 +66,9 @@ export function usePopoverPosition(
 
       let top = a.bottom + offset
       let room = vh - m - top
-      // flip up only if there is genuinely more room there — otherwise stay put and let it scroll
-      if (top + ph > vh - m && a.top - ph - offset > m) { top = a.top - ph - offset; room = a.top - offset - m }
+      // flip up when it fits there, or when it fits on neither side and there is more room above — else stay put and let it scroll
+      const above = a.top - offset - m
+      if (top + ph > vh - m && (above > ph || above > room)) { top = a.top - offset - Math.min(ph, above); room = above }
 
       // 🔴 HORIZONTAL PLACEMENT IS ANCHOR-PINNED, NOT WIDTH-DERIVED. A right-aligned panel used to
       // be placed as `left = a.right - pw`, which is only correct while `pw` equals the width the

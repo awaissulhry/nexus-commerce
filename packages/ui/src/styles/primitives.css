@@ -884,6 +884,12 @@ input.nds-tracetree-box:focus-visible {
   position: relative;
   display: inline-flex;
 }
+/* A held button (`heldReason`) stands in this box. Where a page stretches its buttons (the foot of a phone, a grid of two), the box was
+   stretched and the button in it was not: it became smaller at the press ("Saving…" is a reason to hold it) and all beside it jumped.
+   In a box as wide as its button nothing changes. */
+.nds-tooltip > .nds-btn {
+  flex: 1 1 auto;
+}
 .nds-tooltip > .tip {
   overflow-wrap: anywhere;
   position: absolute;

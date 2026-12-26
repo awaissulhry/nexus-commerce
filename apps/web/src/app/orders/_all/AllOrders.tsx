@@ -245,7 +245,7 @@ export function AllOrders() {
               label="All orders" rows={view ? rows : read.error ? [] : null} rowId={(row) => row.id} hrefOf={(row) => orderAddress(row.id)} linkAs={RowLink} photo={(row) => ({ src: row.lines[0]?.image ?? null })} state={nothing ?? undefined}
               columns={['order', 'state', 'items', 'buyer', 'due', 'total', 'act'].map((colId) => ({ colId, headerName: { order: 'Order', state: 'State', items: 'Product', buyer: 'Buyer', due: 'Ship by', total: 'Total', act: 'Action' }[colId], valueGetter: colId === 'order' ? (p) => p.data?.number ?? '' : undefined }))}
               fields={{
-                order: { role: 'title', draw: (row) => row.number },
+                order: { role: 'title', draw: (row) => <span style={{ whiteSpace: 'nowrap' }}>{row.number}</span> },
                 state: { role: 'aside', draw: (row) => <StatePill row={row} /> },
                 items: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>} {moreLinesWords(row)}</span> },
                 buyer: { role: 'field', draw: (row) => <span className={s.tags}><ChannelMark channel={row.channel} market={row.market} /> {row.buyer ?? NOT_KNOWN}</span> },

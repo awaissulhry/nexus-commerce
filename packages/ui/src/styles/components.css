@@ -836,16 +836,21 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
   /* The title WRAPS on a phone (Outbound v2, 2026-12-11): an order number or a long name was cut to "402-88…" at 390;
      a long unbroken id breaks anywhere rather than widen the sheet. */
   .nds-modal.detail .nds-modal-h .t {
-    /* `auto`, not 0: the title asks for its own width first, so Prev / Next (order 1, patterns.css) drop to the next line
-       when the two do not fit — a short title keeps them beside it. */
-    flex: 1 1 auto;
+    /* The whole line without the room of Close: Close stands in the corner beside every title, Prev / Next on the next line.
+       A long title pushed it down to the left edge; beside a short one it stood in the middle, before Prev / Next. */
+    flex: 1 1 calc(100% - 46px);
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  .nds-modal.detail .nds-detail-nav {
+    margin-inline-start: auto;
+  }
   .nds-modal.detail .nds-modal-h .sub {
     order: 2;
     flex-basis: 100%;
+    /* A long tag in it ends in "…" instead of widening the line. */
+    min-width: 0;
     margin-top: 0;
   }
   /* 44 px to touch, but laid out as the title's line: the negative block margins keep the row as tall as the title, the
@@ -3518,7 +3523,8 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
 /* `--nds-primary`, not `--nds-focus-ring`: that token is a box-SHADOW value, so as an outline colour it was dropped whole
    and the trigger had no visible focus (DS-GAPS, fixed 2026-09-27; guard scripts/check-shadow-token-use.mjs). */
 .nds-detailpop-trigger:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
-.nds-detailpop { z-index: var(--nds-z-popover); min-width: 240px; max-width: var(--nds-popover-max-w); background: var(--nds-surface);
+/* Never higher than the room `usePopoverPosition` found on its side: its buttons stood under the edge of a phone. */
+.nds-detailpop { z-index: var(--nds-z-popover); min-width: 240px; max-width: var(--nds-popover-max-w); max-height: var(--nds-popover-room, none); overflow-y: auto; background: var(--nds-surface);
   border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); box-shadow: var(--nds-shadow-pop); padding: 12px;
   color: var(--nds-text-strong); font-size: var(--nds-font-size-sm-plus); line-height: 1.5; }
 .nds-detailpop:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
@@ -3539,12 +3545,13 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
    (7:1, never the bright fill as text), and every field is a full-width row that reads as a control — like a menu. */
 .nds-detailpop.nds-progress-pop { min-width: 300px; max-width: 380px; padding: 0; }
 .nds-progress-card { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; font-size: var(--nds-font-size-base); color: var(--nds-text-strong); }
-.nds-progress-card-head { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-12) var(--nds-space-14) var(--nds-space-4); }
+.nds-progress-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-12) var(--nds-space-14) var(--nds-space-4); }
 .nds-progress-card-swatch { flex: none; width: 22px; height: 8px; border-radius: var(--nds-radius-full); background: var(--nds-progress-track); }
 .nds-progress-card-swatch.tone-complete { background: var(--nds-progress-complete); box-shadow: inset 0 0 0 1px var(--nds-progress-complete-edge); }
 .nds-progress-card-swatch.tone-partial { background: var(--nds-progress-partial); box-shadow: inset 0 0 0 1px var(--nds-progress-partial-edge); }
 .nds-progress-card-swatch.tone-missing { background: var(--nds-progress-missing); box-shadow: inset 0 0 0 1px var(--nds-progress-missing-edge); }
-.nds-progress-card-title { font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A long name of a listing breaks in its own place, and the word of the state goes under it: on one line the card cut them both. */
+.nds-progress-card-title { max-width: calc(100% - 22px - var(--nds-space-8)); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; }
 .nds-progress-card-word { margin-left: auto; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; color: var(--nds-text-2); }
 .nds-progress-card-word.tone-missing, .nds-progress-card-gh.tone-missing { color: var(--nds-danger-text); }
 .nds-progress-card-word.tone-partial, .nds-progress-card-gh.tone-partial { color: var(--nds-warning-text); }

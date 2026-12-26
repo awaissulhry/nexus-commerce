@@ -10,7 +10,8 @@ import { GRID_SHEET_STATUS_WIDE, GridSheetStatus, UNSAVED_ROW_CLASS } from './Gr
 
 const css = readFileSync(new URL('../theme/grid.css', import.meta.url), 'utf8')
 const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`)
+  // The rule for every width stands at the start of a line; the one for a phone stands in its `@media`, before it.
+  const at = css.startsWith(`${selector} {`) ? 0 : css.indexOf(`\n${selector} {`)
   return at < 0 ? '' : css.slice(at, css.indexOf('}', at) + 1)
 }
 

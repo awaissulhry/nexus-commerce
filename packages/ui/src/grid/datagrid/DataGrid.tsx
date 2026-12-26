@@ -144,7 +144,10 @@ export function DataGrid<T>({
       const body = last ? (last.rowTop ?? 0) + (last.rowHeight ?? 0) : 0
       const header = (root.querySelector('.ag-header') as HTMLElement | null)?.offsetHeight ?? geometryRef.current.headerHeight
       const pinned = api.getPinnedBottomRow(0)?.rowHeight ?? 0
-      const hscroll = (root.querySelector('.ag-body-horizontal-scroll') as HTMLElement | null)?.offsetHeight ?? 0
+      // The bar takes room only while there is something to slide: where scrollbars lie over the page (a Mac), AG keeps a bar of
+      // 16px that is never seen, and the grid ended in an empty line.
+      const slides = root.querySelector('.ag-body-horizontal-scroll-viewport')
+      const hscroll = slides && slides.scrollWidth > slides.clientWidth ? (root.querySelector('.ag-body-horizontal-scroll') as HTMLElement).offsetHeight : 0
       const next = Math.ceil(header + body + pinned + hscroll)
       setNaturalHeight((prev) => (prev === next ? prev : next))
     })

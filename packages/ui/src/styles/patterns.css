@@ -713,6 +713,7 @@
 .nds-toggle-field {
   align-items: center;
   min-height: 32px;
+  padding-inline: var(--nds-space-10);
 }
 
 /* ── GridToolbar + grid card (Ad-Manager `.h10-am-toolbar` / `.h10-am-card`) ── */
@@ -1120,12 +1121,10 @@
 .nds-prefs-row:not(.draggable) .nds-prefs-grip {
   visibility: hidden;
 }
+/* A long name breaks, it is not cut: its end ("★ Main listing", "② Christmas listing") is what tells two columns apart. */
 .nds-prefs-lbl {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .nds-prefs-locked {
   /* The lock glyph and its word on ONE line (Matrix audit 2026-10-08: they stacked in a narrow pick row). */
@@ -1234,8 +1233,11 @@
   flex: 1;
   min-width: 0;
 }
+/* The words of the foot. Beside the buttons they need room for a line; without it (a phone) they take a line of their own above them,
+   instead of a column of one word per line. */
 .nds-modal-f .grow {
-  flex: 1;
+  flex: 1 1 220px;
+  min-width: 0;
 }
 .nds-prefs-reset {
   color: var(--nds-text-3);
@@ -1348,8 +1350,11 @@
 /* "12 of 128" keeps its width while the number changes, so ▼ does not move under the pointer. */
 .nds-detail-pos {
   min-width: 64px;
+  /* The name of the list (a saved view) is typed by a person: a long one goes into more lines, else it pressed the title of the
+     window into a column of one letter. "12 of 128" and our own names stay on one line. */
+  max-width: 220px;
+  overflow-wrap: anywhere;
   text-align: center;
-  white-space: nowrap;
   font-size: var(--nds-font-size-sm);
   font-variant-numeric: tabular-nums;
   color: var(--nds-text-2);
@@ -1384,6 +1389,13 @@
      one (before the subtitle). Beside them the title had ~86 px at 390 and an order number broke into three lines. */
   .nds-detail-nav {
     order: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* The name of the list may be long: it goes into more lines, so that Next stays in the window and the number whole. */
+  .nds-detail-pos {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .nds-detail-nav .nds-btn {
     min-width: 44px;
@@ -2093,7 +2105,9 @@
 .nds-prefs-saveview-err {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-danger-text);
-  max-width: 320px;
+  /* A line of its own above the buttons: between them a long reason stood in four short lines and pushed the foot high. */
+  flex: 1 0 100%;
+  order: -1;
 }
 
 /* WorkspaceSubheader: the toggle column ends here. The content is a sibling. */

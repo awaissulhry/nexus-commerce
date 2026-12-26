@@ -1,3 +1,19 @@
+## words-keep-their-place, second part — rows, phones and speed — 2026-12-26
+
+No new prop; nothing to change in a feature.
+- **NexusGrid, cells**: a change in one cell restyles that cell and no other. A rule `cell:not(:has(…)) > *` made the browser work out the
+  whole page at each change (Products: 2.2 s of work at opening, now 1.5). Held by `apps/web/src/app/_shared/has-rules.vitest.test.ts`.
+- **a11y.css**: under "less motion" a transition is 0 s, never 0.01 ms: with 0.01 ms every element got one and a page with a grid stood still.
+- **NexusGrid `autoHeight`, DataGrid**: rows of several lines never lie on each other while the grid measures them.
+- **Grid on a phone**: the search box, the bar and the foot of a sheet are whole; the pages of a list stand under its words.
+- **SheetToolbar**: Export and Import come back when the ticks are gone. A count and its word stay on one line.
+- **Popover**: never runs out of the screen: it scrolls inside and opens where there is more room.
+- **Modal**: words of the foot, the head with a long view name, the close button and a big sheet on a phone keep their place.
+- **Tooltip box of a held button**: the button keeps its width. **Toggle** among filters stands in its box. **Customise**: a reason has a line
+  of its own, a long column name breaks. **StageBar**, **progress card**, **section strip**, **card list**: words break between words.
+- **PerformanceGraph**: the line stands at once; before, it showed a wrong sum for 1.5 seconds.
+- **DataGrid `maxHeight`**: no empty line at the foot where scrollbars float.
+
 ## words-keep-their-place — text and controls stay inside their box after a press — 2026-12-25
 
 Found by pressing every button of the Commerce pages with long names, long errors and a phone's width. No new prop; nothing to change

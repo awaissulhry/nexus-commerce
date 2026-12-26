@@ -200,12 +200,12 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
      first; the verbs move only if the bar is still over after that (`useToolbarOverflowTier`, with the
      measured widths). With no row-height control on this bar the verbs' tier is armed from the start,
      which is exactly the old single-tier behaviour. */
-  const densityFolded = useToolbarOverflow(actionsRef)
-  const tight = useToolbarOverflowTier(actionsRef, !densityShown || densityFolded)
+  const densityFolded = useToolbarOverflow(actionsRef, selecting)
+  const tight = useToolbarOverflowTier(actionsRef, !densityShown || densityFolded, selecting)
   /* R-LX-27 — the LAST tier, armed by the one above it: only once the chips have folded and the verbs
      have moved does a bar that is still over ask its status pills for their width back. Reasoned with
      the measured 230.8px at `design-system/grid/toolbars/GridToolbarFold.tsx`. */
-  const compactStatus = useToolbarStatusCompaction(actionsRef, tight)
+  const compactStatus = useToolbarStatusCompaction(actionsRef, tight, selecting)
   /* The Rows menu's items (see the render below for the Owner's rulings). */
   const filterChips = orderLanguageChips(p.chips ?? [], p.languagesView ?? false)
   const activeFilter = filterChips.find((chip) => chip.id === p.activeChipId) ?? null

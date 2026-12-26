@@ -23,6 +23,10 @@
   flex: 1 1 11rem;
   min-width: 0;
 }
+/* With two controls beside it, the box has the first line, and the two stand together under it. */
+.nds-cardlist-bar:has(> :nth-child(3)) > .nds-cardlist-search {
+  flex-basis: 100%;
+}
 .nds-cardlist-all {
   flex: 1 1 auto;
   font-weight: var(--nds-font-weight-semibold);
@@ -165,7 +169,9 @@
 }
 .nds-cardlist-top:has(> .nds-cardlist-aside):not(:has(> .nds-cardlist-actions, > .nds-cardlist-cardmeta)) > .nds-cardlist-title {
   flex: 1 1 7rem;
-  min-width: 0;
+  /* "auto": words may break anywhere, so they need no room of their own; a number that must stay whole (white-space: nowrap) sends the
+     state under it instead of breaking in two. */
+  min-width: auto;
 }
 .nds-cardlist-top:has(> .nds-cardlist-aside):not(:has(> .nds-cardlist-actions, > .nds-cardlist-cardmeta)) > .nds-cardlist-aside {
   flex: 0 0 auto;
