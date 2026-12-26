@@ -225,7 +225,10 @@ describe('GET /advertising/places/summary', () => {
   it('profit only where fees and product cost are known, with the share they are known for', async () => {
     const s = await summary('&at=amazon-IT,amazon-UK,ebay-IT')
     // 135.00 − 40.00 − 15.00 = 80.00; ads 15.00. A cost is known for 135 of 150.
-    expect(s.shop.profit.sums).toEqual([{ currency: 'EUR', shopSalesCents: 15_000, knownSalesCents: 13_500, profitBeforeAdsCents: 8000, spendCents: 1500, profitAfterAdsCents: 6500, costKnownPct: 90, costEstimatedPct: 0 }])
+    expect(s.shop.profit.sums).toEqual([{ currency: 'EUR', shopSalesCents: 15_000, knownSalesCents: 13_500, profitBeforeAdsCents: 8000, spendCents: 1500, profitAfterAdsCents: 6500, leavesPct: 59.3, costKnownPct: 90, costEstimatedPct: 0 }])
+    // 🔴 With the tax of the market on record both numbers stand there: 135.00 with 24.34 of tax inside leave 55.66 of 110.66. Before, nobody knew it, and no pair was there.
+    const italy = (data: object) => withWorkspace(business(A), () => database.client.marketplace.updateMany({ where: { channel: 'AMAZON', code: 'IT' }, data }))
+    await italy({ vatRate: '22.00', taxInclusive: true }); expect((await summary('&at=amazon-IT')).shop.profit.sums[0]).toMatchObject({ leavesPct: 59.3, leavesTax: { withTax: 59.3, withoutTax: 50.3, held: 'off' } }); await italy({ vatRate: null, taxInclusive: false })
     expect(s.shop.profit.leftOut).toEqual([{ place: 'amazon-UK', why: 'no_sales_read' }, { place: 'ebay-IT', why: 'fees_not_known' }])
   })
 
@@ -264,7 +267,7 @@ describe('money', () => {
   it('with ad spend alone: the ads money, not the sales of the shop and not the profit', async () => {
     const s = await see([FIELDS.financialsAdspendView], () => summary('&at=amazon-IT'))
     expect(s.total.numbers.cost).toEqual([{ currency: 'EUR', spendCents: 1500 }])
-    expect(JSON.stringify(s.shop)).not.toMatch(/grossRevenueCents|previousGrossRevenueCents|revenueChangePct|profitBeforeAdsCents|profitAfterAdsCents/)
+    expect(JSON.stringify(s.shop)).not.toMatch(/grossRevenueCents|previousGrossRevenueCents|revenueChangePct|profitBeforeAdsCents|profitAfterAdsCents|leavesPct|leavesTax/)
   })
 })
 

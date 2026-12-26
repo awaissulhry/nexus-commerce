@@ -10,11 +10,13 @@
  */
 import prisma from '../../../db.js'
 import { channelLabel } from '@nexus/shared/channel-label'
+import { taxInside } from '@nexus/shared/ads-limit'
 import { adsPlaceId, adsSwitchedOff, type AdsChannelCard } from '@nexus/shared/ads-places'
 import { excludeAmsDailySql } from '../../ads-core/ams-daily.js'
 import { marketCurrency, marketCurrencyRows, type MarketCurrencyRow } from '../../pim/market-currency.js'
 import { adsMode } from '../ads-api-client.js'
 import { adsMarketCode, adsMarketLists } from '../ads-markets.service.js'
+import { amazonTax } from '../goal-limit-read.js'
 import { dateOf, dayOf, daysInside, placeRow, quietUntil, type AdsPlaceSource, type PlaceAccess, type PlaceDetail } from './source.js'
 import { hundredthsToMinor, type DayFact, type PlaceRow } from './sums.js'
 
@@ -34,6 +36,7 @@ async function places(): Promise<PlaceRow[]> {
     prisma.amazonAdsConnection.findMany({ where: { isActive: true }, select: { marketplace: true } }),
     prisma.campaign.groupBy({ by: ['marketplace'], _count: { _all: true } }),
     marketCurrencyRows(CHANNEL),
+    amazonTax(),
   ])
   const withAds = new Set(campaigns.map((c) => adsMarketCode(c.marketplace)).filter(Boolean))
   // An account without a campaign is a place without ads: its reports are empty because there is nothing to report.
@@ -122,7 +125,7 @@ interface ProfitRow { marketplace: string; date: Date; known: bigint; estimated:
 
 async function shop(places: PlaceRow[], from: string, to: string) {
   const markets = places.map((p) => p.market!)
-  const [sales, span, profit, currencies] = await Promise.all([
+  const [sales, span, profit, currencies, tax] = await Promise.all([
     prisma.dailySalesAggregate.groupBy({
       by: ['marketplace', 'day'], where: { channel: CHANNEL, marketplace: { in: markets }, day: { gte: dateOf(from), lte: dateOf(to) } }, _sum: { grossRevenue: true },
     }),
@@ -137,6 +140,7 @@ async function shop(places: PlaceRow[], from: string, to: string) {
        WHERE d.marketplace = ANY(${markets}) AND d.date BETWEEN ${from}::date AND ${to}::date AND d."trueProfitCents" IS NOT NULL
        GROUP BY 1, 2`,
     marketCurrencyRows(CHANNEL),
+    amazonTax(),
   ])
   const last = span.map((s) => s._max.day).filter((d): d is Date => !!d).map(dayOf).sort().at(-1)
   const known = new Map(span.flatMap((s) => (s._min.day && last ? [[adsPlaceId(CHANNEL, s.marketplace), { from: dayOf(s._min.day), through: quietUntil(last) }] as const] : [])))
@@ -149,7 +153,8 @@ async function shop(places: PlaceRow[], from: string, to: string) {
     known: new Map([...known].filter(([id]) => places.some((p) => p.id === id && p.currency))),
     profit: profit.map((r) => {
       const inUnits = (hundredths: bigint) => hundredthsToMinor(Number(hundredths), currencyOf(CHANNEL, r.marketplace, currencies) ?? 'EUR')
-      return { place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.date), profitBeforeAdsCents: inUnits(r.left), knownSalesCents: inUnits(r.known), estimatedSalesCents: inUnits(r.estimated) }
+      const knownSalesCents = inUnits(r.known)
+      return { place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.date), profitBeforeAdsCents: inUnits(r.left), knownSalesCents, estimatedSalesCents: inUnits(r.estimated), taxCents: taxInside(knownSalesCents, tax(r.marketplace)) }
     }),
     feesKnown: true,
   }

@@ -180,6 +180,13 @@ export interface AdsShopChange {
   previousTacos?: number | null
 }
 
+/**
+ * A number of "what a sale leaves", with the sales tax counted in and with the tax taken out, in the unit of the field it stands
+ * beside. That field holds the one in force; `held` says why it is still the one with the tax (null: the one without it is).
+ * Not there at all: the tax rate of the market is not known, so there is only the number with the tax in it.
+ */
+export interface AdsTaxPair { withTax?: number; withoutTax?: number; held: 'off' | 'not_proven' | null }
+
 /** What is left in one currency. "Known" = sales of products with a cost price. */
 export interface AdsProfitSum {
   currency: string
@@ -192,6 +199,9 @@ export interface AdsProfitSum {
   spendCents?: number
   /** Before ads minus ads. null while too few sales have a known cost (`ADS_PROFIT_MIN_KNOWN_PCT`): it would be wrong. */
   profitAfterAdsCents?: number | null
+  /** What a sale leaves for ads, percent: the number in force, and both beside it. Each market by its own tax, together by what it sold. null: too few costs are known. */
+  leavesPct?: number | null
+  leavesTax?: AdsTaxPair
   /** The share of the sales with a known product cost, 0 to 100. */
   costKnownPct: number
   /** The share of the sales whose cost is only an estimate, 0 to 100 (part of the known ones). */

@@ -3,10 +3,11 @@ import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import type { AdsPiece } from '@nexus/shared/ads-left'
 import type { AdsHappened, AdsProductColour, AdsProductLight, AdsProductPieceAt, AdsStage, AdsStageDoes, AdsStageLine } from '@nexus/shared/ads-products'
-import { count, money, percent } from '../../campaigns/_manager/format'
+import { count, money } from '../../campaigns/_manager/format'
 import { marketName } from '../../_where/whereModel'
 import { plural } from '../../_today/values'
-import { limitsOf, STAGE, type Limits } from '../_list/model'
+import { limitsOf, type Limits } from '../../_shared/leaves'
+import { STAGE } from '../_list/model'
 
 export const TABS = [{ id: 'plan', label: 'Plan' }, { id: 'sizes', label: 'Sizes and colours' }, { id: 'words', label: 'Words' }, { id: 'money', label: 'Money' }, { id: 'stock', label: 'Stock' }, { id: 'history', label: 'History' }] as const
 export type TabId = (typeof TABS)[number]['id']
@@ -93,18 +94,4 @@ export function happenedWords(h: AdsHappened): { what: string; change: string } 
   if (h.kind === 'stock') return { what: h.what === 'back' ? `Back in stock, ${many}` : `Sold out, ${many}`, change: '–' }
   if (h.kind === 'photo') return { what: h.n > 1 ? `${h.n} changes of the photos` : 'Photos changed', change: '–' }
   return { what: `Stage${h.market ? ` in ${marketName(h.market)}` : ''}`, change: `${stageName(h.before)} → ${stageName(h.after)}` }
-}
-/** Without the tax only the number with the tax in it is there. No goal is offered from that one; a person may still type a number. */
-export const NO_TAX = 'The tax of this market is not known, so Nexus cannot say what an ad may cost'
-/** Each ad sale may cost more than it leaves, on the lower number; while the tax is not known, for sure over the higher one. */
-export const mayLose = (may: number, l: Limits | null): boolean => l !== null && may > (l.safe ?? l.first)
-/** What a goal means for one sale. It is measured against both numbers, and says on which one it stands. */
-export function goalLine(may: number, l: Limits | null): string {
-  if (!l) return `The ads may cost ${percent(may, 0)} of their sales.`
-  const high = Math.max(l.first, l.second ?? l.first), kind = l.second === null ? '' : 'Without the tax, ', cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
-  if (l.safe === null) return may > high ? `So an ad sale may lose ${percent(may - high, 0)} of its price or more.` : 'As long as the tax is not known, nobody can say what stays with you.'
-  if (Math.round(may) === Math.round(l.safe)) return cap(`${kind}an ad sale earns nothing, it only brings buyers.`)
-  if (may > high) return `So an ad sale may lose ${percent(may - high, 0)} of its price or more.`
-  if (may > l.safe) return `${cap(`${kind}an ad sale may lose up to ${percent(may - l.safe, 0)}`)}.`
-  return `${cap(`${kind}at least ${percent(l.safe - may, 0)} of each sale stays with you`)}.`
 }
