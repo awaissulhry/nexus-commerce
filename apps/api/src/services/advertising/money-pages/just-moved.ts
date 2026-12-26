@@ -29,14 +29,17 @@ export async function justMoved(entityType: 'CAMPAIGN' | 'AD_TARGET', items: Rea
   })
   // A place that had no percent of its own was at 0%; an old budget or bid that nobody wrote down is not known.
   const value = (field: string, v: string | null) => (v != null ? Number(v) : field.startsWith('PLACEMENT_') ? 0 : NaN), same = (a: number, b: number) => Math.abs(a - b) < 0.005
-  // A change that was taken back is over, and so is the way back itself: what stood before the two stands again.
+  // A change that was taken back is over, and so is the way back itself: what stood before the two stands again. One whose value did not stand when the
+  // next one came, or does not stand now, never held (the shop said no): the one before it counts.
   const steps = new Map<string, Array<{ from: number; to: number; r: (typeof rows)[number] }>>()
   for (const r of rows) {
-    const key = movedKey(r.entityId, r.field), of = steps.get(key) ?? [], top = of.at(-1), from = value(r.field, r.oldValue), to = value(r.field, r.newValue)
+    const key = movedKey(r.entityId, r.field), of = steps.get(key) ?? [], from = value(r.field, r.oldValue), to = value(r.field, r.newValue)
+    if (Number.isFinite(from)) while (of.length && !same(of.at(-1)!.to, from)) of.pop()
+    const top = of.at(-1)
     if (top && same(top.from, to) && same(top.to, from)) of.pop(); else of.push({ from, to, r })
     steps.set(key, of)
   }
-  const found = items.flatMap((i) => { const key = movedKey(i.id, i.field), x = steps.get(key)?.at(-1); return x && Number.isFinite(x.from) && same(x.to, i.now) && !same(x.from, x.to) ? [{ key, ...x, who: moverOf(x.r.changedBy) }] : [] })
+  const found = items.flatMap((i) => { const key = movedKey(i.id, i.field), x = [...steps.get(key) ?? []].reverse().find((s) => same(s.to, i.now)); return x && Number.isFinite(x.from) && !same(x.from, x.to) ? [{ key, ...x, who: moverOf(x.r.changedBy) }] : [] })
   const [things, people] = await Promise.all([moverNames(found.map((f) => f.who)), peopleNames(found.map((f) => f.r.changedBy))])
   return new Map(found.map(({ key, r, from, to, who }) => [key, { at: r.changedAt.toISOString(), way: to > from ? 'up' as const : 'down' as const, kind: who.kind, name: who.id ? things.get(who.id) ?? null : people.get(r.changedBy) ?? null, from, to }]))
 }

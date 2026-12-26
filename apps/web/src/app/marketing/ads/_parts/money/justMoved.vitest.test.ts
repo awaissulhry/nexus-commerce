@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/workspaces/navigation', () => ({ useRouter: () => ({ push() {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }))
 vi.mock('./Fit', async (all) => ({ ...(await all<object>()), Name: ({ full }: { full: string }) => full }))
-const { RunsOut, driesOf } = await import('../../rules-automation/budget/_parts/RunsOut'), { LessBody, useLess } = await import('../../rules-automation/placement/_parts/Send'), { weakOf } = await import('../../rules-automation/placement/_data/places')
+const { RunsOut, driesOf } = await import('../../rules-automation/budget/_parts/RunsOut'), { LessBody, useLess } = await import('../../rules-automation/placement/_parts/Send'), { weakOf } = await import('../../rules-automation/placement/_data/places'), { justMovedWords } = await import('./justMoved')
 
 const NOW = new Date(2026, 2, 10, 12, 0), at = (daysAgo: number) => new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString()
 /** Every tick of a drawing by what it names. */
@@ -35,6 +35,7 @@ describe('🔴 pay less in the weak places', () => {
   const camp = (id: string, lost: number, moved?: object, more: object = {}) => ({ ...more, id, name: id, marketplace: 'IT', currency: 'EUR', portfolioId: null, status: 'ENABLED', targeting: 'MANUAL', middleBidCents: 50, limitAcosPct: 30, noWrite: null, brain: null, lock: null, plan: null, last: null, seenPct: null, places: { top: n(38, 20, 200, 40, moved), rest: n(0, lost, 10, 60), page: n(20, 1, 0, 3) } }) as never
   const weak = weakOf([camp('done', 90, { at: at(1), way: 'up', kind: 'you', name: 'Kim', fromPct: 10, toPct: 38 }), camp('half', 95, undefined, { paidLess: { at: at(1), way: 'down', kind: 'you', name: 'Kim', bids: 4 } }), camp('free', 30)]), Body = () => createElement(LessBody, { s: useLess(weak, NOW) } as never)
   const html = renderToStaticMarkup(createElement(Body))
+  it('🔴 in the seconds after a press the place is on its way', () => expect(justMovedWords({ at: at(0), way: 'down', kind: 'you', name: 'Kim', bids: 5, coming: true }, 'EUR', NOW)).toBe('5 bids went down today by Kim, the place is on its way: the numbers do not show it yet'))
   it('the one that was just done has no tick, stands last and says why', () => {
     expect(weak.map((w) => w.c.id)).toEqual(['free', 'half', 'done']); expect(ticks(html)).toEqual({ 'Pick free': true, 'Pick half': false, 'Pick done': false })
     expect(said(html)).toContain('Raised yesterday by Kim, +10% → +38%: the numbers do not show it yet')
