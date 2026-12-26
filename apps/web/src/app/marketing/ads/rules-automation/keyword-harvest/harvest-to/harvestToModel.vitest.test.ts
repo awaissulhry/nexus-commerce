@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { HarvestCandidateRow, HarvestDestinations, HistoryRow, PreviewAnswer, PreviewStep } from '../_shared/types'
-import { MAX_TERMS, acosWords, bidInBox, bidProblem, bidsAllTo, bidsFromCpc, buildPreviewBody, candidateParts, BUDGET_BIDS, LIMITS_HREF, WIZARD_DEFAULT_BUDGET_CENTS, anchorRow, defaultBudgetCents, currencyOfRow, keptBySaved, movedIn, shownInPlan, oneCurrency, parseMoney as parseMoneyAgain, limitWordsOf, sourceChoice, bidWhyWords, campaignReason, defaultTo, draftProblem, leftOutOf, newCampaignHold, plainReason, probeBody, rowHold, newCampaignDefaults, parseMoney, parsePercent, reviewRowsOf, scopeOf, sourceSwitch, termRowsOf, undoPlanOf } from './harvestToModel'
+import { MAX_TERMS, acosWords, bidInBox, bidProblem, bidsAllTo, bidsFromCpc, buildPreviewBody, candidateParts, BUDGET_BIDS, LIMITS_HREF, WIZARD_DEFAULT_BUDGET_CENTS, anchorRow, defaultBudgetCents, currencyOfRow, heldBids, keptBySaved, movedIn, shownInPlan, oneCurrency, parseMoney as parseMoneyAgain, limitWordsOf, sourceChoice, bidWhyWords, campaignReason, defaultTo, draftProblem, leftOutOf, newCampaignHold, plainReason, probeBody, rowHold, newCampaignDefaults, parseMoney, parsePercent, reviewRowsOf, scopeOf, sourceSwitch, termRowsOf, undoPlanOf } from './harvestToModel'
 
 // Made-up names and round numbers only (the repo is public).
 const ref = (id: string, name: string, href?: string) => ({ id, name, ...(href ? { href } : {}) })
@@ -293,7 +293,15 @@ describe('harvestToModel — the start bid in a few words, the tree read for a t
     expect(bidWhyWords('the term\'s observed cost per click, held inside the strategy\'s lowest and highest bid (no goal)')).toBe('Your CPC, inside your bid limits')
     expect(bidWhyWords('the term\'s observed cost per click (no goal)')).toBe('Your CPC')
     expect(bidWhyWords('the bid you set')).toBe('Your bid')
-    expect(bidWhyWords('the bid brain\'s goal bid — …, held by the highest bid of "Italy"')).toBe('Held at your highest bid')
+    expect(bidWhyWords('the bid brain\'s goal bid — …, held by the highest bid of "Italy"')).toBe('Held at the highest bid of “Italy”')
+    expect(bidWhyWords('the bid brain\'s goal bid — …, held by the strategy highest bid')).toBe('Held at the highest bid of your ads strategy')
+    expect(bidWhyWords('the bid brain\'s goal bid — …, held by the campaign\'s highest bid, held by the lowest bid of "Lamps"')).toBe('Raised to the lowest bid of “Lamps”')
+  })
+  it('🔴 the window says which limit decided a proposed bid, the ones that went up first; a typed bid is the person\'s', () => {
+    const item = (candidateId: string, bidWhy: string | null, ok = true) => ({ candidateId, ok, bidWhy }), up = 'the bid brain\'s goal bid — …, held by the lowest bid of "Lamps"', down = 'the bid brain\'s goal bid — …, held by the highest bid of "Italy"'
+    const plan = { items: [item('a', down), item('b', up), item('c', down), item('d', up, false), item('e', 'the bid brain\'s goal bid — …'), item('f', null)] } as never
+    expect(heldBids(plan, {})).toEqual([{ limit: { side: 'lowest', of: '“Lamps”' }, n: 1 }, { limit: { side: 'highest', of: '“Italy”' }, n: 2 }])
+    expect(heldBids(plan, { b: '0.20', c: '0.90' })).toEqual([{ limit: { side: 'highest', of: '“Italy”' }, n: 1 }])
     expect(bidWhyWords(null)).toBe(null)
     const [a] = termRowsOf([row({ id: 'IT|p1|x', bidWhy: 'the bid brain\'s goal bid …' })], {})
     expect(a).toMatchObject({ cpc: '€0.40', bidHint: 'For your target ACoS · CPC now €0.40' })
