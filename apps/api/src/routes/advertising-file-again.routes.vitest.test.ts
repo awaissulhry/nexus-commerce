@@ -66,7 +66,8 @@ beforeAll(async () => {
   await inside(async () => { await seedAdsFixture(db()); await db().marketplace.create({ data: { channel: 'AMAZON', code: 'IT', name: 'Amazon IT', region: 'EU', currency: 'EUR', language: 'it' } }) })
   const { default: ads } = await import('./advertising.routes.js')
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as unknown as { authUser: object }).authUser = { id: 'u-1' }; withWorkspace(context(), done) })
+  // The owner asks, as the sign-in says it: with business profiles on, a request without a person sees no money.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'u-1' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(context(), done) })
   await app.register(ads, { prefix: '/api' }); await app.ready()
 }, 300_000)
 afterAll(async () => { vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)

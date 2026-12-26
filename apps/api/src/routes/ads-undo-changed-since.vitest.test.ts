@@ -139,7 +139,8 @@ beforeAll(async () => {
     if (typeof who === 'string') (request as unknown as { authUser: { id: string } }).authUser = { id: who }
     done()
   })
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  // The owner asks, as the sign-in says it: with business profiles on, a request without a person sees no money.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.register(keywordActionsRoutes, { prefix: '/api' })
   await app.ready()

@@ -82,7 +82,8 @@ beforeAll(async () => {
   })
   const [{ default: makers }, { default: ebay }, { registerCommandIdempotency }] = await Promise.all([import('./advertising-makers.routes.js'), import('./ebay-ads.routes.js'), import('../lib/command-idempotency.js')])
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as unknown as { authUser: object }).authUser = { id: 'u-1' }; withWorkspace(business, done) })
+  // The owner asks, as the sign-in says it: with business profiles on, a request without a person sees no money.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'u-1' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   registerCommandIdempotency(app)
   for (const routes of [makers, ebay]) await app.register(routes, { prefix: '/api' })
   await app.ready()

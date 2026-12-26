@@ -76,7 +76,8 @@ beforeAll(async () => {
     await database.client.automationRule.create({ data: { id: 'rule-attach', name: 'Attach me', domain: 'advertising', trigger: 'SCHEDULE', conditions: [] as never, actions: [{ type: 'bid_down', campaignIds: ['x'] }] as never, enabled: false, dryRun: true, maxExecutionsPerDay: 1 } })
   })
   app = Fastify()
-  app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+  // The owner asks, as the sign-in says it: with business profiles on, a request without a person sees no money.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   const { default: routes } = await import('../../routes/advertising.routes.js')
   await app.register(routes)
   await app.ready()
