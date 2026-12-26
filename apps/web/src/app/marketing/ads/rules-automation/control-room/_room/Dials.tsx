@@ -10,7 +10,7 @@ import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, SegmentedControl, Skeleton, Tooltip } from '@/design-system/primitives'
 import { AdsLink, ChannelMark } from '../../../_frame'
 import { whenWords } from '../../../campaigns/_manager/format'
-import { DIAL_MEANS, SHOP, stopWords, WORD, type Head, type Shop } from './model'
+import { DIAL_MEANS, SHOP, stopWords, WORD, type Head, type Shop, startSays } from './model'
 import { haltShop, saveDial } from './saves'
 
 const STEPS = (['OFF', 'ASK', 'AUTO'] as const).map((value) => ({ value, label: WORD[value] }))
@@ -42,19 +42,20 @@ export function Dials({ head, room, claude, claudeUnread, held, heldClaude, onDi
 const WIDTHS = ['44%', '56%'], ALIGN = [undefined, 'left' as const]
 /** One switch: another step, or this shop alone stopped or started. Nothing is sent before a yes. */
 export function DialWindow({ shop, dial, to, held, onClose, onDone }: { shop: Shop; dial: AdsRoomDial; to: AdsRoomStep; held: string | null; onClose: () => void; onDone: (words: string) => void }) {
-  const [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
-  const name = SHOP[shop], up = roomRank(to) > roomRank(dial.step), same = to === dial.step, rows = (DIAL_MEANS[shop][to] ?? []).map(([who, what]) => ({ id: who, cells: [<b key="who">{who}</b>, what] }))
+  const [sure, setSure] = useState(false), [starts, setStarts] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
+  const name = SHOP[shop], begins = dial.stopped ? startSays(shop, dial.step) : [], up = roomRank(to) > roomRank(dial.step), same = to === dial.step, rows = (DIAL_MEANS[shop][to] ?? []).map(([who, what]) => ({ id: who, cells: [<b key="who">{who}</b>, what] }))
   const act = async (work: () => Promise<string | null>, good: string) => { if (busy) return; setBusy(true); setBad(null); const why = await work(); setBusy(false); if (why) setBad(why); else onDone(good) }
   return (
     <Modal open sheet onClose={() => { if (!busy) onClose() }} size="md" title={same ? name : `${name}: from ${WORD[dial.step]} to ${WORD[to]}?`} subtitle={same ? undefined : 'It starts at the next look of each helper.'}
       footer={<>
-        {dial.stopped ? <Button heldReason={held} disabled={busy} onClick={() => void act(() => haltShop(shop, false), `${name} is started again.`)}><Play size={13} aria-hidden /> Start only {name}</Button> : <Button variant="danger-outline" heldReason={held} disabled={busy} onClick={() => void act(() => haltShop(shop, true), `${name} is stopped.`)}><Pause size={13} aria-hidden /> Stop only {name}</Button>}
+        {dial.stopped ? <Button heldReason={held ?? (starts ? null : 'Tick the box first')} disabled={busy} onClick={() => void act(() => haltShop(shop, false), `${name} is started again.`)}><Play size={13} aria-hidden /> Start only {name}</Button> : <Button variant="danger-outline" heldReason={held} disabled={busy} onClick={() => void act(() => haltShop(shop, true), `${name} is stopped.`)}><Pause size={13} aria-hidden /> Stop only {name}</Button>}
         <span className="grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button>
         <Button variant="primary" disabled={busy} heldReason={held ?? (same ? 'It is there already' : up && !sure ? 'Tick the box first' : null)} onClick={() => void act(() => saveDial(shop, to as 'OFF' | 'ASK' | 'AUTO'), `${name} is on ${WORD[to]}.`)}>{busy ? 'Saving…' : `Put ${name} on ${WORD[to]}`}</Button>
       </>}>
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title="Not saved">{bad}</Banner>}
         {dial.stopped && <Banner tone="warning" title={`${name} is stopped`}>{stopWords(dial, dial.since ? whenWords(dial.since) : null)} The new step counts only after Start.</Banner>}
+        {dial.stopped && <><SummaryTable label="What starts" density="roomy" columns={[`Start only ${name}`, 'How']} widths={WIDTHS} align={ALIGN} rows={begins.map(([who, what]) => ({ id: who, cells: [<b key="who">{who}</b>, what] }))} /><Checkbox checked={starts} onChange={(e) => setStarts(e.target.checked)} label="I understand: after Start, helpers on Auto change my ads by themselves." /></>}
         <SummaryTable label="What it means" density="roomy" columns={['Who', 'What it means']} widths={WIDTHS} align={ALIGN} rows={rows} />
         {up && <Checkbox checked={sure} onChange={(e) => setSure(e.target.checked)} label="I understand: what they change stays changed when I lower the switch again." />}
         {shop === 'ebay' && <p className="ads-sub">How much eBay may cost in a month stands in <AdsLink className="ads-link" href="/marketing/ads/ebay/automation">the rules of eBay</AdsLink>. Stop also holds your own changes on eBay.</p>}

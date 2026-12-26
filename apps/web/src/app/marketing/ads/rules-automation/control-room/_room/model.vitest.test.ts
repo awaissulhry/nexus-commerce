@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsRoomHelper } from '@nexus/shared/ads-room'
 import type { ClaudeRule } from '@/app/settings/ai/claude/claudeWords'
 import { CLAUDE_AD_TOOLS } from '../claudeKinds'
-import { byJob, changeOf, claudeLines, claudeNow, claudeSays, closedWords, ENGINE, fits, headOf, heldWords, inPlaces, logOf, mixOf, nameOf, NONE, NOT_TAKEN, pick, pickMany, tidy, told, underName } from './model'
+import { byJob, changeOf, claudeLines, claudeNow, claudeSays, closedWords, ENGINE, fits, headOf, heldWords, inPlaces, logOf, mixOf, nameOf, NONE, NOT_TAKEN, pick, pickMany, runSays, startSays, tidy, told, underName } from './model'
 
 const h = (o: Partial<AdsRoomHelper> = {}): AdsRoomHelper => ({
   id: 'rule:a', job: 'bids', kind: 'rule', channel: 'amazon', name: 'Too expensive', key: null, step: 'ASK', steps: ['OFF', 'WATCH', 'ASK'], switchedAt: 'rule', closed: { why: 'proof', daysLeft: 5 }, atMost: null, onlyTells: false, canAsk: true,
@@ -48,6 +48,12 @@ it('a setting of the server is never shown by its name', () => {
   for (const said of ['NEXUS_ENABLE_RANK_DEFEND is not 1', 'NEXUS_ENABLE_AMAZON_ADS_CRON is off.']) { expect(told(said)).toBe('The server keeps it off'); expect(told(said, NOT_TAKEN)).toBe('Nexus did not take it') }
   expect(told('Hourly bid plans (NEXUS_ENABLE_AMAZON_ADS_CRON is off — the whole ads fleet is dormant).')).toBe('Hourly bid plans'); expect(told('12 changed, 3 asked')).toBe('12 changed, 3 asked')
 })
+it('"Run now" says what it still does while its shop only asks, or is stopped, and asks for the tick then', () => {
+  const run = (key: string | null, step: 'AUTO' | 'WATCH', now: { step: 'OFF' | 'WATCH' | 'ASK' | 'AUTO'; held: 'stopped' | 'dial_watch' | null }, onlyTells = false) => runSays({ key, onlyTells }, step, now), asks = { step: 'WATCH' as const, held: 'dial_watch' as const }, stopped = { step: 'OFF' as const, held: 'stopped' as const }
+  expect(run('budget-enforce', 'AUTO', asks)).toEqual({ says: 'It changes nothing new by itself now. It still gives back the bids that it had put low.', ask: true }); expect(run('budget-schedules', 'AUTO', asks).says).toContain('gives back a budget'); expect(run('rank-defend', 'AUTO', stopped)).toMatchObject({ says: expect.stringContaining('put bids to the lowest'), ask: true })
+  for (const no of [run('budget-schedules', 'AUTO', stopped), run('budget-enforce', 'WATCH', { step: 'WATCH', held: null }), run('auto-bid', 'AUTO', asks), run(null, 'AUTO', { step: 'AUTO', held: null }, true)]) expect(no).toEqual({ says: 'It does not change your ads by itself.', ask: false }); expect(run('auto-bid', 'AUTO', { step: 'AUTO', held: null }).ask).toBe(true)
+})
+it('one shop started again: what begins, by the step of its switch', () => { expect(startSays('amazon', 'AUTO').map((x) => x[1])).toEqual(['Work alone if they are on Auto', 'Go back to the old bid', 'Still wait for you']); expect(startSays('ebay', 'ASK').map((x) => x[0])).toEqual(['Rules of eBay', 'Your own changes on eBay', 'Questions that wait']); expect(startSays('amazon', 'OFF')[0]![1]).toContain('Stay quiet') })
 describe('Claude', () => {
   it('every kind of the ads stands in one of the four lines, also one that is new', () => { const rules = { tools: CLAUDE_AD_TOOLS.map((t) => tool(t.tool, 'ask')).concat(tool('send-buyer-message', 'ask')) }, lines = claudeLines(rules); expect(lines).toHaveLength(4); expect(lines.flatMap((l) => l.tools.map((t) => t.name)).sort()).toEqual(CLAUDE_AD_TOOLS.map((t) => t.tool).sort()); expect(claudeLines(null)).toEqual([]) })
   it('says how many ask, and what a pause does', () => { expect(claudeSays([tool('a', 'ask'), tool('b', 'ask'), tool('c', 'watch')])).toBe('2 ask you, 1 is watched'); expect(claudeSays([tool('a', 'off'), tool('b', 'off')])).toBe('All 2 are off'); expect(claudeNow(tool('a', 'auto'), true)).toBe('ASK'); expect(claudeNow(tool('a', 'auto'), false)).toBe('AUTO') })

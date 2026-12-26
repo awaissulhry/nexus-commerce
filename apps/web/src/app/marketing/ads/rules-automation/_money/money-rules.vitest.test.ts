@@ -153,7 +153,7 @@ describe('a new mode at the server', () => {
   })
   it('a rule that may still work alone after “Ask me” is never called saved', async () => {
     server((_path, method, body) => (method === 'PATCH' && body?.actions ? [500, { error: 'No answer of the store.' }] : [200, method === 'GET' ? { rule: { id: 'r', actions: [{ type: 'budget', control: 'automate' }] } } : {}]))
-    expect(await page.write.mode(auto!, 'ASK')).toEqual({ ok: false, words: 'The mode is saved, but the rule may still work alone: No answer of the store.' })
+    expect(await page.write.mode(auto!, 'ASK')).toEqual({ ok: false, words: 'The mode is saved, but the rule may still work alone: No answer of the store.', lost: true })
   })
   it('the archive is the one of these rules; back out of it, a rule gets the mode of before', async () => {
     at('manual'); await page.write.archive(ask!); expect(asked.map((q) => `${q.method} ${q.path}`)).toEqual(['POST money-pages/rules/budget/r/archive']); asked.length = 0

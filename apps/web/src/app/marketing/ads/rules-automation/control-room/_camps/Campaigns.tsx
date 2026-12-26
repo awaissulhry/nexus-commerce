@@ -24,7 +24,7 @@ import { dayWords, money, unitsOf } from '../../../campaigns/_manager/format'
 import { SHOP_SAYS, SHOP_WORDS, shopTone, STATUS_WORDS } from '../../../campaigns/_manager/levels'
 import { sendSteps, stopWaiting, takeBack, wrote, type Outcome } from '../../../campaigns/_manager/send'
 import { emitAdsChange } from '../../_shared/adsBus'
-import { edit, editMany, faultOf, faultsIn, GAPS, groupsOf, hasGap, inGroup, linesOf, locksOf, lockWords, mayOf, mayWord, movedOf, NO_GROUP, retidy, sendCamps, stepsOf, valueOf, type Camp, type CampDraft, type CampGroup, type CampStep, type Edit, type Gap, type GroupBy, type NumField } from './camps'
+import { backCamps, edit, editMany, faultOf, faultsIn, GAPS, groupsOf, hasGap, inGroup, linesOf, locksOf, lockWords, mayOf, mayWord, movedOf, NO_GROUP, retidy, sendCamps, stepsOf, valueOf, type Camp, type CampDraft, type CampGroup, type CampStep, type Edit, type Gap, type GroupBy, type NumField } from './camps'
 import { CampaignWindow, LockWindow, NumberWindow, RulesWindow, StatusWindow, type NumKind } from './CampWindows'
 import { useRoomCamps } from './useRoomCamps'
 
@@ -114,7 +114,7 @@ function CampReview({ steps, before, draft, fresh, onSent, onClose }: { steps: r
   return <Review size={'xl ads-m-top' as 'xl'} title={`Look and save ${plural(steps.length, 'change')}`} saveLabel={`Save ${go.length || steps.length}`} changes={linesOf(steps)} ackLabel="I understand: here Nexus, or your ads, may do more than now." leadHeld={moved === null ? 'Reading what stands now…' : null}
     summary={`Limits and locks stay in Nexus: the shop never sees them.${shop.length ? ` A stop, a pause or a start goes to ${shop.join(' and ')}${shop.includes('Amazon') ? `. A start waits ${waitWords()} first, so you can stop it` : ''}.` : ''}`}
     warnings={[...(unread ? ['What stands now could not be read again. The column “Now” is from a moment ago.'] : []), ...(moved?.length ? [<span key="m"><b>Somebody changed this since you looked:</b> {moved.slice(0, 5).join('. ')}{moved.length > 5 ? `, and ${moved.length - 5} more` : ''}. Save writes over it.</span>] : []), ...(past.length ? [<Checkbox key="p" checked={over} onChange={(e) => setOver(e.target.checked)} label={`Send ${past.length === 1 ? 'the one that goes' : `the ${past.length} that go`} past a limit of yours too`} />] : [])]}
-    send={async () => { const o = await sendCamps(go, (s) => sendSteps(s, { over })); told(o); return said(o) }} queued={queuedOf(out)} back={async (_went, stop) => { const o = stop ? await stopWaiting(out) : await takeBack(out); told(o); return said(o.filter((x) => wrote(x) || x.state === 'stopped')) }} onClose={onClose} />
+    send={async () => { const o = await sendCamps(go, (s) => sendSteps(s, { over })); told(o); return said(o) }} queued={queuedOf(out)} back={async (_went, stop) => { const went = new Set(out.filter(wrote).map((x) => x.step.id)), o = stop ? await stopWaiting(out) : await backCamps(out, takeBack); told(o); return said(o.filter((x) => went.has(x.step.id) || wrote(x) || x.state === 'stopped')) }} onClose={onClose} />
 }
 
 function Groups({ by, rows, onView, onOpen }: { by: GroupBy; rows: CampGroup[]; onView: (v: string) => void; onOpen: (id: string) => void }) {

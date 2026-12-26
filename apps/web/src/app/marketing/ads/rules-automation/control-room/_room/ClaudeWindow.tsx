@@ -19,13 +19,15 @@ import { plural } from '../../../_today/values'
 import { useRead } from '../../dayparting/_data/api'
 import { CLAUDE_MEANS, CLAUDE_WORD, claudeLimitRows, claudeName, claudeRaises, claudeReachWords } from '../claudeKinds'
 import { Line } from './HelperWindow'
-import { LookAndSave, type LookLine } from './LookAndSave'
+import { inOrder, type LookLine, type Said, type WayLine } from './lines'
+import { LookAndSave } from './LookAndSave'
 import type { ClaudeLine } from './model'
 
 const ICON: Readonly<Record<ClaudeTrust, LucideIcon>> = { off: Power, ask: MessageSquareText, confirm: KeyRound, watch: Eye, auto: Zap }
 export const CLAUDE_TABS = ['kinds', 'did', 'all'] as const
 export type ClaudeTab = (typeof CLAUDE_TABS)[number]
-const why = (e: unknown): string => (e instanceof Error ? e.message : 'Nexus did not answer')
+const why = (e: unknown): string => (e instanceof Error ? e.message : 'Nexus did not answer'), no = (e: unknown): Said => (e instanceof TypeError ? { words: 'Nexus did not answer. Look at it again', lost: true } : why(e))
+const CAP = 'cap'
 
 export function ClaudeWindow({ rules, watch, lines, kind, onKind, tab, onTab, mayChange, mayRaise, onPause, onClose, onSaved }: {
   rules: ClaudeRules; watch: WatchSummary | null; lines: readonly ClaudeLine[]; kind: string | null; onKind: (tool: string) => void; tab: ClaudeTab; onTab: (t: ClaudeTab) => void
@@ -37,10 +39,11 @@ export function ClaudeWindow({ rules, watch, lines, kind, onKind, tab, onTab, ma
   const set = (x: ClaudeRule, l: ClaudeTrust) => setDraft((d) => { const { [x.name]: _was, ...rest } = d; return l === x.level ? rest : { ...rest, [x.name]: l } })
   const capTo = cap === null || cap.trim() === String(a.dailyAutoCap) ? null : /^\d{1,5}$/.test(cap.trim()) ? Number(cap) : NaN, n = Object.keys(draft).length + (capTo !== null ? 1 : 0)
   const ups = tools.filter((x) => x.name in draft && claudeRaises(x.level, draft[x.name]!)), held = !mayChange ? 'Needs the permission to use the AI' : ups.length && !mayRaise ? 'A higher step needs the security permission' : n === 0 ? 'Nothing is changed yet' : Number.isNaN(capTo) ? 'The day limit needs a whole number' : null
-  const lookLines = (): LookLine[] => [
-    ...tools.filter((x) => x.name in draft).map((x): LookLine => { const to = draft[x.name]!, put = (level: ClaudeTrust) => claudeApi.setRule(x.name, { level }).then(() => null, why); return { change: { id: x.name, where: claudeName(x), what: 'Step', now: CLAUDE_WORD[x.level], next: CLAUDE_WORD[to], note: CLAUDE_MEANS[to], ...(claudeRaises(x.level, to) ? { raise: true } : {}) }, save: () => put(to), back: () => put(x.level) } }),
-    ...(capTo !== null && !Number.isNaN(capTo) ? [{ change: { id: 'cap', where: 'All kinds together', what: 'Changes alone in 24 hours, at most', now: String(a.dailyAutoCap), next: String(capTo), ...(capTo > a.dailyAutoCap ? { raise: true } : {}) }, save: () => claudeApi.setDailyCap(capTo).then(() => null, why), back: () => claudeApi.setDailyCap(a.dailyAutoCap).then(() => null, why) }] : []),
-  ]
+  // A lower limit for all goes before a kind goes up, and a higher one after a kind went down. The kinds do not wait for each other.
+  const lookLines = (): LookLine[] => inOrder([
+    ...tools.filter((x) => x.name in draft).map((x): WayLine => { const to = draft[x.name]!, put = (level: ClaudeTrust) => claudeApi.setRule(x.name, { level }).then(() => null, no); return { step: true, way: claudeRaises(x.level, to) ? 'more' : 'less', change: { id: x.name, where: claudeName(x), what: 'Step', now: CLAUDE_WORD[x.level], next: CLAUDE_WORD[to], note: CLAUDE_MEANS[to], ...(claudeRaises(x.level, to) ? { raise: true } : {}) }, save: () => put(to), back: () => put(x.level) } }),
+    ...(capTo !== null && !Number.isNaN(capTo) ? [{ way: capTo > a.dailyAutoCap ? 'more' as const : 'less' as const, change: { id: CAP, where: 'All kinds together', what: 'Changes alone in 24 hours, at most', now: String(a.dailyAutoCap), next: String(capTo), ...(capTo > a.dailyAutoCap ? { raise: true } : {}) }, save: () => claudeApi.setDailyCap(capTo).then(() => null, no), back: () => claudeApi.setDailyCap(a.dailyAutoCap).then(() => null, no) }] : []),
+  ], (x, y) => x.change.id === CAP || y.change.id === CAP)
   const check = async (): Promise<ReviewConflict[] | string> => { try { const now = await claudeApi.rules(), by = new Map(now.tools.map((x) => [x.name, x])); return tools.filter((x) => x.name in draft && by.get(x.name) && by.get(x.name)!.level !== x.level).map((x) => ({ label: claudeName(x), was: CLAUDE_WORD[x.level], now: CLAUDE_WORD[by.get(x.name)!.level] })) } catch (e) { return why(e) } }
 
   const w = watch?.kinds.find((x) => x.tool === t.name), reach = claudeReachWords(t), limits = claudeLimitRows(limitFields(t.limitsSchema, t.limits ?? t.defaultLimits))
@@ -86,7 +89,7 @@ export function ClaudeWindow({ rules, watch, lines, kind, onKind, tab, onTab, ma
           {tab === 'kinds' ? kinds : tab === 'did' ? changed : all}
         </div>
       </DetailModal>
-      {look && <LookAndSave lines={lookLines()} title={`Look and save ${plural(n, 'change')}`} saveLabel={`Save ${n}`} summary="A new step is for new requests of Claude." ack="I understand: Claude may do more than now." check={check} onClose={() => setLook(false)} onChanged={() => { setDraft({}); setCap(null); onSaved() }} />}
+      {look && <LookAndSave lines={lookLines()} title={`Look and save ${plural(n, 'change')}`} saveLabel={`Save ${n}`} summary="A new step is for new requests of Claude." ack="I understand: Claude may do more than now." check={check} onClose={() => setLook(false)} onChanged={(saved) => { setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !saved.includes(k)))); if (saved.includes(CAP)) setCap(null); onSaved() }} />}
     </>
   )
 }
