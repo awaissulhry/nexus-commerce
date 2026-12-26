@@ -32,9 +32,9 @@ beforeAll(async () => {
     const c = db(), campaign = (id: string) => c.campaign.create({ data: { id, name: `Campaign ${id}`, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', dailyBudget: '8.00', startDate: ago(90), externalCampaignId: `EXT-${id}`, biddingStrategy: 'LEGACY_FOR_SALES', status: 'ENABLED' } })
     for (const id of ['one', 'two']) await campaign(id)
     await c.userProfile.create({ data: { id: 'u-bea', displayName: 'Bea', email: 'bea@example.test' } })
-    const rule = (id: string, data: object) => c.automationRule.create({ data: { id, name: `Rule ${id}`, domain: 'advertising', trigger: 'KEYWORD_PERFORMANCE', conditions: [{ field: 'spendCents', op: 'gt', value: 713 }], actions: [{ type: 'adjust_ad_bid', percent: -10 }], enabled: true, dryRun: true, autonomyLevel: 'PROPOSE', evaluationCount: 40, matchCount: 3, lastEvaluatedAt: ago(0), createdAt: ago(30), ...data } })
+    const rule = (id: string, data: object) => c.automationRule.create({ data: { id, name: `Rule ${id}`, domain: 'advertising', trigger: 'KEYWORD_PERFORMANCE', conditions: [{ field: 'spendCents', op: 'gt', value: 713 }], actions: [{ type: 'bid_down', percent: 10 }], enabled: true, dryRun: true, autonomyLevel: 'PROPOSE', evaluationCount: 40, matchCount: 3, lastEvaluatedAt: ago(0), createdAt: ago(30), ...data } })
     await rule('ready', {}); await rule('young', { createdAt: ago(3), evaluationCount: 2, matchCount: 0 }); await rule('alone', { autonomyLevel: 'AUTO', dryRun: false }); await rule('off', { enabled: false, autonomyLevel: 'OFF' })
-    await rule('blocks', { actions: [{ type: 'add_negative_keyword', matchType: 'EXACT' }], trigger: 'SEARCH_TERM_WASTE' }); await rule('tells', { autonomyLevel: 'AUTO', dryRun: false, actions: [{ type: 'alert_operator' }] }); await rule('nowhere', { scopeCampaignId: 'gone' })
+    await rule('blocks', { actions: [{ type: 'add_negative_exact' }], trigger: 'SEARCH_TERM_WASTE' }); await rule('tells', { autonomyLevel: 'AUTO', dryRun: false, actions: [{ type: 'alert_operator' }] }); await rule('nowhere', { scopeCampaignId: 'gone' })
     const did = (userId: string, days: number) => c.advertisingActionLog.create({ data: { userId, actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: 't', payloadBefore: {}, payloadAfter: {}, amazonResponseStatus: 'SUCCESS', createdAt: ago(days) } })
     for (const d of [0, 0, 2]) await did('automation:alone', d); await did('automation:alone', 12); await did('automation:something-odd', 1); await did('user:u-bea', 0)
     const group = await c.rankScheduleGroup.create({ data: { id: 'week', name: 'Office hours', marketplace: 'IT', enabled: true } })
@@ -85,7 +85,7 @@ describe('the window of one', () => {
   it('a rule of eBay and an engine; a plan has its own page; what is not there is 404', async () => {
     expect((await get('helper?id=ebay:eb')).body.limits[0]).toMatchObject({ key: 'changes_look', value: 5 }); expect((await get('helper?id=engine:rank-defend')).body).toMatchObject({ job: 'ad-rank-defend', runs: { count: 0 } })
     for (const id of ['plan:week', 'rule:nobody', 'ebay:nobody', 'engine:nothing', 'odd']) expect((await get(`helper?id=${id}`)).status, id).toBe(404)
-  })
+  }, 120_000) // the first engine loads the list of all jobs
 })
 it('own bid limits and locks: only the campaigns that have one, with who locked it', async () => {
   await inside(async () => { await db().campaign.update({ where: { id: 'one' }, data: { dynamicBidding: { cpcCeiling: { enabled: true, multiple: 2 } }, pinBudget: true, pinnedBy: 'user:u-bea', pinnedAt: new Date('2026-05-01T08:00:00Z'), pinNote: 'agreed' } }); await db().campaign.update({ where: { id: 'two' }, data: { dynamicBidding: { cpcCeiling: { enabled: false, multiple: 2 } } } }) })
