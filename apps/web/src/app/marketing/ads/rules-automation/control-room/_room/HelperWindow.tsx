@@ -1,6 +1,7 @@
 'use client'
 
 /** One helper in one window: What it does · Last looks · What it changed · Limits. The same shape for a rule and a helper of Nexus. */
+import { Swap } from '../../../_parts/Swap'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Archive, CheckCircle2, Circle, CircleSlash2, LockKeyhole, Pencil, Play, ShieldAlert, TriangleAlert, Zap } from 'lucide-react'
 import type { AdsRoom, AdsRoomHelper, AdsRoomOne, AdsRoomRun, AdsRoomStep } from '@nexus/shared/ads-room'
@@ -146,6 +147,6 @@ export const Line = ({ title, sub, children }: { title: ReactNode; sub?: ReactNo
 
 function RunWindow({ name, what, go, onClose, onDone }: { name: string; what: { says: string; ask: boolean }; go: () => Promise<string | null>; onClose: () => void; onDone: () => void }) {
   const [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
-  return <Modal open sheet onClose={() => { if (!busy) onClose() }} size="sm" title={<Wraps>{`Run “${name}” now?`}</Wraps>} footer={<><span className="grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={what.ask && !sure ? 'Tick the box first' : null} onClick={() => { setBusy(true); setBad(null); void go().then((why) => { setBusy(false); if (why) setBad(why); else onDone() }) }}><Play size={13} aria-hidden /> {busy ? 'Starting…' : 'Run now'}</Button></>}>
+  return <Modal open sheet onClose={() => { if (!busy) onClose() }} size="sm" title={<Wraps>{`Run “${name}” now?`}</Wraps>} footer={<><span className="grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={what.ask && !sure ? 'Tick the box first' : null} onClick={() => { setBusy(true); setBad(null); void go().then((why) => { setBusy(false); if (why) setBad(why); else onDone() }) }}><Swap icon={<Play size={13} aria-hidden />} now={busy ? 'Starting…' : 'Run now'} all={['Starting…', 'Run now']} /></Button></>}>
     <div className="ads-col ads-gap">{bad && <Banner tone="danger" title="Not started">{bad}</Banner>}<p>It does the same work as at its next look, once, now. {what.says}</p>{what.ask && <Checkbox checked={sure} onChange={(e) => setSure(e.target.checked)} label="I understand: it may change my ads now." />}</div></Modal>
 }

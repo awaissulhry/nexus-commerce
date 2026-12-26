@@ -1,6 +1,7 @@
 'use client'
 
 /** The card on top: is Nexus on, how far may each shop go, one Stop. And its question before a switch moves. */
+import { Swap } from '../../../_parts/Swap'
 import { useState } from 'react'
 import { MessageSquareText, Pause, Play, Square } from 'lucide-react'
 import type { AdsRoom, AdsRoomDial, AdsRoomStep } from '@nexus/shared/ads-room'
@@ -53,7 +54,7 @@ export function DialWindow({ shop, dial, to, held, onClose, onDone }: { shop: Sh
       footer={<>
         {dial.stopped ? <Button heldReason={held ?? (starts ? null : 'Tick the box first')} disabled={busy} onClick={() => void act(() => haltShop(shop, false), `${name} is started again.`)}><Play size={13} aria-hidden /> Start only {name}</Button> : <Button variant="danger-outline" heldReason={held} disabled={busy} onClick={() => void act(() => haltShop(shop, true), `${name} is stopped.`)}><Pause size={13} aria-hidden /> Stop only {name}</Button>}
         <span className="grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={busy} heldReason={held ?? (same ? 'It is there already' : up && !sure ? 'Tick the box first' : null)} onClick={() => void put()}>{busy ? 'Saving…' : `Put ${name} on ${WORD[to]}`}</Button>
+        <Button variant="primary" disabled={busy} heldReason={held ?? (same ? 'It is there already' : up && !sure ? 'Tick the box first' : null)} onClick={() => void put()}><Swap now={busy ? 'Saving…' : `Put ${name} on ${WORD[to]}`} all={['Saving…', `Put ${name} on ${WORD[to]}`]} /></Button>
       </>}>
       <div className="ads-col ads-gap">
         {bad && <NotDone title="Not saved" words={bad} />}
