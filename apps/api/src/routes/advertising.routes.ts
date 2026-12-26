@@ -653,7 +653,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         adjustments: b.adjustments,
         partial: b.partial === true,
         biddingStrategy: b.biddingStrategy as never,
-        actor: actorFromHeaders(request.headers as Record<string, unknown>),
+        actor: personActor(request),
         reason: typeof b.reason === 'string' && b.reason.trim() ? b.reason.trim() : undefined,
         manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
         ...stopWindowOf(b.stopWindow), // it waits in the queue, and Nexus keeps the old percents until it is sent
@@ -754,7 +754,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/guardrails', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setCampaignGuardrails } = await import('../services/advertising/campaign-guardrail.service.js')
-    return answer(reply, await setCampaignGuardrails(id, request.body as never, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setCampaignGuardrails(id, request.body as never, personActor(request)))
   })
 
   /**
@@ -773,7 +773,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       where: { id: { in: ids } },
       select: { id: true, dailyBudget: true, budgetBaselineCents: true },
     })
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     let captured = 0
     let skipped = 0
     for (const c of rows) {
@@ -809,7 +809,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (ids.length === 0) { reply.code(400); return { error: 'campaignIds required' } }
     // W4-7 — moved unchanged into ads-budget-baseline.service.ts (restore-budget-baselines runs the same code).
     const { restoreBudgetBaselines } = await import('../services/advertising/ads-budget-baseline.service.js')
-    return restoreBudgetBaselines(ids, actorFromHeaders(request.headers as Record<string, unknown>))
+    return restoreBudgetBaselines(ids, personActor(request))
   })
 
   /**
@@ -835,7 +835,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       reply.code(400)
       return { error: `moving €${(cents / 100).toFixed(2)} would take “${from.name}” below Amazon's €1 floor (it holds €${(fromCents / 100).toFixed(2)})` }
     }
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     const { orNotSent, updateCampaignWithSync } = await import('../services/advertising/ads-mutation.service.js')
     const reason = (leg: string) => `budget transfer €${(cents / 100).toFixed(2)}/day: “${from.name}” → “${to.name}” (${leg})`
     // Both halves carry the same mark: a stop that nobody asked for must know them as one move (stop-writes.ts moneyThatStands).
@@ -993,7 +993,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    */
   fastify.post('/advertising/campaign-rule-assignments/bulk', async (request, reply) => {
     const { applyCampaignRuleAssignments } = await import('../services/advertising/rule-campaign-binding.service.js')
-    const out = await applyCampaignRuleAssignments(request.body as import('../services/advertising/rule-campaign-binding.service.js').CampaignRuleAssignmentsBody, actorFromHeaders(request.headers as Record<string, unknown>))
+    const out = await applyCampaignRuleAssignments(request.body as import('../services/advertising/rule-campaign-binding.service.js').CampaignRuleAssignmentsBody, personActor(request))
     if (out.status !== 200) reply.status(out.status)
     return out.body
   })
@@ -1302,7 +1302,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // opt IN to, not the thing you forget to opt out of.
       launchMode: b.launchMode === 'live' ? 'live' as const : 'floor' as const,
       dryRun: b.dryRun !== false,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
     }
     try {
       if (req.dryRun === false) {
@@ -1339,7 +1339,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const row = await saveBlueprint({
         ...b, name: b.name.trim(), productToken: b.productToken,
-        createdBy: actorFromHeaders(request.headers as Record<string, unknown>),
+        createdBy: personActor(request),
       })
       return { ok: true, id: row.id, name: row.name }
     } catch (e) {
@@ -1400,7 +1400,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // AX3.0 — the portfolio the replicated campaigns join.
       portfolioId: b.portfolioId,
       dryRun: b.dryRun !== false,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
     }
     try {
       // Refuse a live run up front so the caller gets 409 + the reasons rather
@@ -1494,7 +1494,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const { raiseApplicationBids } = await import('../services/advertising/ads-blueprint-apply.service.js')
     try {
-      return await raiseApplicationBids(id, actorFromHeaders(request.headers as Record<string, unknown>))
+      return await raiseApplicationBids(id, personActor(request))
     } catch (e) {
       const msg = (e as Error).message
       reply.code(/not found/i.test(msg) ? 404 : 400)
@@ -1506,7 +1506,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const { rollbackApplication } = await import('../services/advertising/ads-blueprint-apply.service.js')
     try {
-      return await rollbackApplication(id, actorFromHeaders(request.headers as Record<string, unknown>))
+      return await rollbackApplication(id, personActor(request))
     } catch (e) {
       const msg = (e as Error).message
       reply.code(/not found/i.test(msg) ? 404 : 400)
@@ -2275,7 +2275,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     })
     const campaigns = new Map<string, { id: string; dailyBudget: unknown }>()
     for (const a of ads) { const c = a.adGroup?.campaign; if (c?.id) campaigns.set(c.id, c) }
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     let ok = 0, failed = 0
     /** The queued writes, each with until when it can be stopped. */
     const queued: Array<{ campaignId: string; outboundQueueId: string; stopUntil: string | null }> = []
@@ -4542,7 +4542,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           onError: 'skip',
           status: 'PROCESSING',
           startedAt: new Date(),
-          createdBy: actorFromHeaders(request.headers as Record<string, unknown>),
+          createdBy: personActor(request),
         },
         select: { id: true },
       })
@@ -4781,7 +4781,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const { applyPlan } = await import('../services/advertising/bulksheet/apply.js')
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     const started = Date.now()
     let result: Awaited<ReturnType<typeof applyPlan>>
     try {
@@ -4846,7 +4846,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { rollbackByChangeSetId, rollbackSummary } = await import('../services/advertising/rollback.service.js')
     const outcome = await rollbackByChangeSetId({
       changeSetId: `import:${id}`,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: b.reason ?? `rollback of bulksheet import ${id}`,
       manual: true, // 1e — undoing an upload is a person's click (isPersonEdit)
       // Editing correctness (group 3) — never over a newer write: per entity, what changed since is refused ("Changed
@@ -5262,19 +5262,19 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // R4 — the logic lives in ads-rule-crud.service.ts (a Claude tool runs the same code); the answer is unchanged.
   fastify.post('/advertising/automation-rules', async (request, reply) => {
     const { createAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await createAdsRule(request.body as AdsRuleCreateInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await createAdsRule(request.body as AdsRuleCreateInput, personActor(request)))
   })
 
   fastify.patch('/advertising/automation-rules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { updateAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await updateAdsRule(id, request.body as AdsRuleUpdateInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await updateAdsRule(id, request.body as AdsRuleUpdateInput, personActor(request)))
   })
 
   fastify.delete('/advertising/automation-rules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { deleteAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await deleteAdsRule(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await deleteAdsRule(id, personActor(request)))
   })
 
   // ── B3 (Budget rule builder): reusable rule templates — save a rule's criteria +
@@ -5677,7 +5677,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/automation-rules/:id/graduate', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { graduateAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await graduateAdsRule(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await graduateAdsRule(id, personActor(request)))
   })
 
   fastify.post('/advertising/automation-rules/seed-templates', async (_request, _reply) => {
@@ -5986,7 +5986,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     await prisma.automationRule.update({ where: { id }, data: next })
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     logger.warn('[RA-GRAIN-RULE-SCOPE]', {
       ruleId: id, name: rule.name, ...next, campaigns: reach.campaignIds.length, actor,
     })
@@ -6120,12 +6120,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { level?: string }
     const { setAdsRuleLevel } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await setAdsRuleLevel(id, body.level, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setAdsRuleLevel(id, body.level, personActor(request)))
   })
 
   fastify.post('/advertising/autonomy/pause-all', async (request) => {
     const { pauseAllAdsRules } = await import('../services/advertising/ads-rule-crud.service.js')
-    return pauseAllAdsRules(actorFromHeaders(request.headers as Record<string, unknown>))
+    return pauseAllAdsRules(personActor(request))
   })
   fastify.post('/advertising/autonomy/resume', async (request, reply) => {
     const b = (request.body ?? {}) as { ruleIds?: string[] }
@@ -6436,7 +6436,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       reply.status(400); return { error: 'pct must be an integer percent between 1 and 500, or null to clear' }
     }
     const { setDefaultTargetAcosPct, getAutomationState } = await import('../services/advertising/ads-automation-state.service.js')
-    await setDefaultTargetAcosPct(b.pct ?? null, actorFromHeaders(request.headers as Record<string, unknown>))
+    await setDefaultTargetAcosPct(b.pct ?? null, personActor(request))
     return getAutomationState()
   })
   fastify.get('/advertising/marketing-stream/subscriptions', async (request, reply) => {
@@ -6696,7 +6696,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { rollbackByActionLogId } = await import('../services/advertising/rollback.service.js')
     const r = await rollbackByActionLogId({
       actionLogId,
-      actor: (b.userId ? `user:${b.userId}` : 'user:console') as never,
+      actor: (request as { authUser?: { id?: string } }).authUser?.id ? personActor(request) : ((b.userId ? `user:${b.userId}` : 'user:console') as never),
       // Prefixed "Undo:" — the marker /campaigns/:id/history already uses to render a row as a
       // reversal rather than as a fresh change.
       reason: `Undo: ${b.reason ?? 'operator undo from the change log'}`,
@@ -7069,7 +7069,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (!b?.kind || !b?.payload) { reply.status(400); return { error: 'kind + payload required' } }
     const { applyRecommendation } = await import('../services/advertising/ads-recommendations.service.js')
     // R2 — the person who pressed Apply; the writes said `automation:bid-optimizer` / `budget-pacing` before.
-    try { return await asked(b.stopWindow, () => applyRecommendation({ kind: b.kind!, payload: b.payload!, userId: actorFromHeaders(request.headers as Record<string, unknown>) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    try { return await asked(b.stopWindow, () => applyRecommendation({ kind: b.kind!, payload: b.payload!, userId: personActor(request) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
 
   // ── AX.10: Budget pacing ────────────────────────────────────────────
@@ -7083,7 +7083,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { applyPacing } = await import('../services/advertising/ads-budget-pacing.service.js')
     // R2 — the caller, never an actor named in the body (which could pose as a rule and spend its write cap).
     const b = (request.body ?? {}) as { changes?: Array<{ campaignId: string; proposedBudgetCents: number }>; stopWindow?: string }
-    try { return await asked(b.stopWindow, () => applyPacing({ changes: b.changes ?? [], actor: actorFromHeaders(request.headers as Record<string, unknown>) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    try { return await asked(b.stopWindow, () => applyPacing({ changes: b.changes ?? [], actor: personActor(request) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
 
   // ── AX.9: Dayparting schedules ──────────────────────────────────────
@@ -7252,7 +7252,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (!b.name) { reply.status(400); return { error: 'name required' } }
     const { createBudgetSchedule } = await import('../services/advertising/ads-budget-schedule.service.js')
     // `enabled: false`: saved and switched off in the same write, so it moves no money (the service's own way, as Claude's tool).
-    const out = await createBudgetSchedule(b, actorFromHeaders(request.headers as Record<string, unknown>), { enabled: b.enabled !== false })
+    const out = await createBudgetSchedule(b, personActor(request), { enabled: b.enabled !== false })
     if ('invalid' in out) { reply.status(400); return out.invalid } // 4b — a window value unreadable or out of range
     if ('conflict' in out) { reply.status(409); return out.conflict }
     return out
@@ -7264,7 +7264,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/budget-schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { patchBudgetSchedule } = await import('../services/advertising/ads-budget-schedule.service.js')
-    const out = await patchBudgetSchedule(id, (request.body ?? {}) as Record<string, unknown>, actorFromHeaders(request.headers as Record<string, unknown>))
+    const out = await patchBudgetSchedule(id, (request.body ?? {}) as Record<string, unknown>, personActor(request))
     if (!out) { reply.status(404); return { error: 'not found' } }
     if ('invalid' in out) { reply.status(400); return out.invalid } // 4b
     if ('conflict' in out) { reply.status(409); return out.conflict }
@@ -7274,7 +7274,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.delete('/advertising/budget-schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { deleteBudgetSchedule } = await import('../services/advertising/ads-budget-schedule.service.js')
-    const out = await deleteBudgetSchedule(id, actorFromHeaders(request.headers as Record<string, unknown>))
+    const out = await deleteBudgetSchedule(id, personActor(request))
     if (!out) { reply.status(404); return { error: 'not found' } }
     return out
   })
@@ -8714,7 +8714,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/rank-release/enabled-orphans/:campaignId/release', async (request, reply) => {
     const { campaignId } = request.params as { campaignId: string }
     const userId = (request as { authUser?: { id?: string } }).authUser?.id
-    const actor = userId ? `user:${userId}` as AdsActor : actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = userId ? `user:${userId}` as AdsActor : personActor(request)
     const { releaseEnabledOrphan } = await import('../services/advertising/rank-release.service.js')
     return answer(reply, await releaseEnabledOrphan(campaignId, actor))
   })
@@ -8904,7 +8904,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { applyBidOptimization } = await import('../services/advertising/ads-bid-optimizer.service.js')
     // R2 — the caller, never an actor named in the body (which could pose as a rule and spend its write cap).
     const b = (request.body ?? {}) as { changes?: Array<{ targetId: string; proposedBidCents: number }>; dryRun?: boolean; changeSetId?: string | null }
-    try { return await asked((b as { stopWindow?: string }).stopWindow, () => applyBidOptimization({ changes: b.changes ?? [], dryRun: b.dryRun, changeSetId: b.changeSetId, actor: actorFromHeaders(request.headers as Record<string, unknown>) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    try { return await asked((b as { stopWindow?: string }).stopWindow, () => applyBidOptimization({ changes: b.changes ?? [], dryRun: b.dryRun, changeSetId: b.changeSetId, actor: personActor(request) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
 
   // ── AX.7: Negative + keyword harvesting ─────────────────────────────
@@ -9019,7 +9019,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const { seedCoverageSet } = await import('../services/advertising/ads-coverage-sets.service.js')
     try {
-      return await seedCoverageSet({ portfolioId: id, createdBy: String(actorFromHeaders(request.headers as Record<string, unknown>)) })
+      return await seedCoverageSet({ portfolioId: id, createdBy: String(personActor(request)) })
     } catch (e) { reply.status(400); return { error: (e as Error).message } }
   })
 
@@ -9128,7 +9128,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const result = await updateCampaignWithSync({
       campaignId: id,
       patch,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
       ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
@@ -9186,13 +9186,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // R13 — add / remove live in ads-guardrail.service.ts, shared with Claude's set-ad-guardrail; answers unchanged.
   fastify.post('/advertising/keyword-protections', async (request, reply) => {
     const { addKeywordProtection } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await addKeywordProtection(request.body as KeywordProtectionInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await addKeywordProtection(request.body as KeywordProtectionInput, personActor(request)))
   })
 
   fastify.delete('/advertising/keyword-protections/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { removeKeywordProtection } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await removeKeywordProtection(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await removeKeywordProtection(id, personActor(request)))
   })
 
   fastify.patch('/advertising/ad-groups/:id', async (request, reply) => {
@@ -9223,7 +9223,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         status: body.status,
         name,
       },
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
       ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
@@ -9367,7 +9367,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const result = await updateProductAdWithSync({
       productAdId: id,
       status: body.status,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
       ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
@@ -9706,7 +9706,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       marketplace: conn.marketplace,
       from: existing.mode,
       to: conn.mode,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
     })
     return { ok: true, connection: conn }
   })
@@ -9720,7 +9720,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { setAdsProfileReading } = await import('../services/advertising/ads-read-switch.service.js')
     const result = await setAdsProfileReading(
       (request.body ?? {}) as { profileId?: unknown; isActive?: unknown },
-      actorFromHeaders(request.headers as Record<string, unknown>),
+      personActor(request),
     )
     // `=== false`, not `!`: apps/api compiles without strictNullChecks, and only equality narrows the union.
     if (result.ok === false) return reply.code(result.status).send({ error: result.error, message: result.message })
@@ -9798,7 +9798,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // failing with a constraint error the operator cannot act on.
     const saved = await prisma.adProductSet.upsert({
       where: { channel_marketplace_name: workspaceKey({ channel, marketplace, name }) },
-      create: { name, channel, marketplace, productIds, createdBy: actorFromHeaders(request.headers as Record<string, unknown>) },
+      create: { name, channel, marketplace, productIds, createdBy: personActor(request) },
       update: { productIds },
     })
     return { ok: true, id: saved.id, name: saved.name, count: saved.productIds.length }
@@ -10013,7 +10013,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       reply.code(409)
       return { error: 'rollback_window_expired' }
     }
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     const result = await rollbackByExecutionId({
       executionId,
       actor,
@@ -10135,7 +10135,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/budget-pools/:id/rebalance', async (request, reply) => {
     const { id } = request.params as { id: string }
     const q = request.query as { preview?: string }
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     const { rebalanceBudgetPool } = await import('../services/advertising/ads-budget-pool.service.js')
     const out = await asked((request.body as { stopWindow?: string } | null)?.stopWindow, () => rebalanceBudgetPool(id, { preview: q.preview === '1', actor }))
     if ('skipped' in out) {
@@ -10298,7 +10298,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/pins', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setCampaignPins } = await import('../services/advertising/campaign-guardrail.service.js')
-    return answer(reply, await setCampaignPins(id, request.body as never, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setCampaignPins(id, request.body as never, personActor(request)))
   })
 
   /**
@@ -10364,7 +10364,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { sendWeeklyDigest } = await import('../services/advertising/ads-weekly-digest-mail.service.js')
     const r = await sendWeeklyDigest({ mode, to: to.length ? to : undefined })
     if (r.status === 'FAILED') reply.code(502)
-    logger.warn('[ACR42-DIGEST-SEND]', { status: r.status, recipients: r.recipients.length, actor: actorFromHeaders(request.headers as Record<string, unknown>) })
+    logger.warn('[ACR42-DIGEST-SEND]', { status: r.status, recipients: r.recipients.length, actor: personActor(request) })
     return r
   })
 

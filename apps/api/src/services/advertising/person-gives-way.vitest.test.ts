@@ -239,7 +239,7 @@ describe('the places of one campaign belong together', () => {
     })
     it.each([false, true])('a way back that a limit refused is not asked by the finishing: as before, the next restore does (it had waited before: %s)', async (waited) => {
       await stopped(); if (waited) { const { outboundQueueId } = await person(5); at(3); await back(); at(5); await stop({ ids: [outboundQueueId] }); at(600) }
-      world.gate = () => denied('campaign_allowlist'); await back(); world.gate = () => OPEN; at(900); await inside(() => finishGiveBacks())
+      world.gate = () => denied('entity_bounds'); await back(); world.gate = () => OPEN; at(900); await inside(() => finishGiveBacks())
       expect(live()).toEqual({ [TOP]: 0, [REST]: 0 }); expect(L(await saved())).toMatchObject({ [TOP]: 50, [REST]: 30 })
       at(1800); await back(); expect(live()).toMatchObject({ [TOP]: 50, [REST]: 30 })
     })

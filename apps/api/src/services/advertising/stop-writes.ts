@@ -21,6 +21,7 @@ import type { Yes } from './person-window.js'
 import { isPressId, recordStopFirst } from './press-record.js'
 import { PERSON_STOP_WINDOW_MS } from './stop-window.js'
 import { holdAgain } from './waste/hold.js'
+import { lowBidWriteOf } from './low-bid-memory.js'
 
 /** Who stops, when a person does. Their own change always, another one's with a right that could make it. */
 export interface Stopper { id: string | null; may: (right: StopRight) => boolean }
@@ -306,6 +307,13 @@ async function putBack(tx: Tx, row: Row, lines: readonly Line[] | null, around: 
       await tx.adMutation.updateMany({ where: { id: next.id, state: 'PENDING' }, data: { previousValue: oldValue } })
       await replacesNow(tx, next.outboundQueueId, memory)
     }
+    // A stop began and ended meanwhile, and its way back to this very bid still waits: it does not leave either. The memory is
+    // the bid from before (`backTo`), and the next look asks for that.
+    const back = isBid ? around.newer.filter((n) => n.mine === row.id && n.field === c.field && n.state === 'PENDING' && lowBidWriteOf(n.payload) === 'back' && kept(n).fieldChanges?.some((f) => f.field === c.field && sameValue(f.newValue, c.newValue))).flatMap((n) => n.outboundQueueId ?? []) : []
+    if (back.length) {
+      await tx.outboundSyncQueue.updateMany({ where: { id: { in: back }, syncStatus: 'PENDING' }, data: { syncStatus: 'CANCELLED' } })
+      await tx.adMutation.updateMany({ where: { outboundQueueId: { in: back }, state: 'PENDING' }, data: { state: 'CANCELLED', settledAt: new Date(), lastError: null } })
+    }
     if (!isBid) { rest.push({ ...c, oldValue }); continue }
     const at = around.bids.get(`${entityType}:${entityId}`)
     if (at && backTo(at, Number(oldValue), Number(c.newValue), memory)) out.restored.push(c.field)
@@ -381,7 +389,8 @@ async function readBids(tx: Tx, rows: readonly Row[], lines: ReadonlyMap<string,
 /**
  * A stopped bid goes back with what the row remembers. True: the bid itself went back. When something newer holds the row (a
  * stop, the hour's plan), the bid stays, but the stopped bid is no normal bid:
- *   · a stop that came in the window remembers the stopped bid → it remembers the bid from before it;
+ *   · a stop that came in the window remembers the stopped bid → it remembers the bid from before it. Also when that stop is over
+ *     and its way back to the stopped bid still waits;
  *   · the hour's baseline the stopped bid had moved → the baseline from before it. Also when the hour ended meanwhile and the
  *     baseline is gone: the bid that goes back is the hour's, so the way to the normal bid must be known again;
  *   · a baseline that came after it and is the stopped bid itself → none, or, under the hour's bid, the bid from before.
@@ -394,7 +403,7 @@ function backTo(at: BidState, oldCents: number, stoppedCents: number, moved: Mem
   const next = {
     bidCents: back ? oldCents : at.bidCents,
     suppressedFromBidCents: low && at.suppressedFromBidCents === low.set ? low.was
-      : !back && at.suppressedFromBidCents === stoppedCents && at.bidCents < stoppedCents ? oldCents : at.suppressedFromBidCents,
+      : at.suppressedFromBidCents === stoppedCents && (back || at.bidCents < stoppedCents) ? oldCents : at.suppressedFromBidCents,
     baseBidFromCents: base && (at.baseBidFromCents === base.set || (back && at.baseBidFromCents == null)) ? base.was ?? (back ? null : oldCents) : at.baseBidFromCents,
   }
   if (next.bidCents === at.bidCents && next.suppressedFromBidCents === at.suppressedFromBidCents && next.baseBidFromCents === at.baseBidFromCents) return false
