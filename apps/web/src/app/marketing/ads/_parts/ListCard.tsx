@@ -19,6 +19,7 @@ import { GridCardList, useCardList, type CardFieldOverride } from '@/design-syst
 import { ColumnCustomizer, FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { saveCsv, saveExcel } from './listFile'
+import { boxKeys } from './fieldKeys'
 import { nameOpens } from './cardCells'
 import { withContext } from './cardContext'
 import { fitWidth } from './fitWidth'
@@ -149,9 +150,10 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   // The column of buttons measures itself. Told its first width again with every change of a row it shrank and grew back, which left a gap beside the table: it is told the width it has.
   const buttonsWidth = useRef<number | null>(null), keepsWidth = (def: ColDef<T>): ColDef<T> => ({ ...def, width: buttonsWidth.current ?? def.width })
   const hasMenu = !!p.rowMenu, verbs = useRef(p.verbs), hasVerbs = !!p.verbs; verbs.current = p.verbs
-  const allCols = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
+  const withKeys = useMemo(() => p.cols.map((c): ColDef<T> => (c.suppressKeyboardEvent || c.editable ? c : { ...c, suppressKeyboardEvent: boxKeys })), [p.cols])
+  const allCols = useMemo((): ColDef<T>[] => (hasMenu ? [...withKeys, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
     // The buttons follow the state of the row: a row that changed draws them again.
-    ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : p.cols), [p.cols, hasMenu, hasVerbs])
+    ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : withKeys), [withKeys, hasMenu, hasVerbs])
   const cols = useMemo(() => {
     const all = roomy(allCols)
     // With saved views a column only STARTS hidden: what a view or a person says later must not be put back by these.
