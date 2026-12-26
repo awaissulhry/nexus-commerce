@@ -12,6 +12,9 @@ import { requestApproval } from '../../agents/approval-gate.service.js'
 import type { UserPrincipal } from '../../agents/call-tool.js'
 import { decideFleetApproval } from '../../agent-fleet/approval-inbox.service.js'
 import { BRAIN_CAMPAIGN_TOOL, ENGINE_TOOL, HARVEST_TOOLS } from './constants.js'
+import type { HarvestCandidateRow } from './candidates.js'
+import { previewChangeSet, type PreviewBody } from './preview.js'
+import { CHANGED_SAID, movedItems, rowsNow, type ShownItem } from './shown.js'
 
 export interface RequestAnswer {
   changeSetId: string
@@ -21,9 +24,31 @@ export interface RequestAnswer {
   approve?: { ok: boolean; code?: string; error?: string }
 }
 
+/** A refusal of the page's own press. `changed`: the searches that moved since the page was read, as they are now. */
+export interface RequestRefused { error: string; status: 400 | 409; changed?: HarvestCandidateRow[] }
+
+/**
+ * What the page showed, against the plan of now (shown.ts). Null: it is the same, or nothing was named. The request is then asked with the
+ * hash of the plan that was compared, so nothing can move in between.
+ */
+async function sinceShown(args: Record<string, unknown>, items: readonly ShownItem[], person: UserPrincipal): Promise<RequestRefused | { planHash: string } | null> {
+  if (!items.some((i) => i.shown)) return null
+  const got = await previewChangeSet({ items: args.items, newCampaigns: args.newCampaigns, newPortfolios: args.newPortfolios } as PreviewBody, { actor: 'PERSON', who: { actor: `user:${person.userId}`, manual: true, confirmOwnLimits: true, changeSetId: null, reason: 'harvest preview' } })
+  // What cannot be planned at all says why itself, below.
+  if ('error' in got) return null
+  const moved = movedItems(items, got.data.items), other = typeof args.planHash === 'string' && args.planHash !== got.data.planHash
+  if (!moved.length && !other) return { planHash: got.data.planHash }
+  // Something moved that the row does not show (a budget of a new campaign): every search of the press is brought anew.
+  return { error: CHANGED_SAID, status: 409, changed: await rowsNow(moved.length ? moved : items.map((i) => i.candidateId)) }
+}
+
 /** Ask for one apply-harvest request (op harvest or undo) as this person; `approve` approves it in the same click. */
-export async function requestHarvestTool(args: Record<string, unknown>, person: UserPrincipal, opts: { approve?: boolean; code?: unknown } = {}): Promise<{ data: RequestAnswer } | { error: string; status: 400 | 409 }> {
-  const asked = await requestApproval(ENGINE_TOOL, args, person)
+export async function requestHarvestTool(args: Record<string, unknown>, person: UserPrincipal, opts: { approve?: boolean; code?: unknown } = {}): Promise<{ data: RequestAnswer } | RequestRefused> {
+  // What was shown is not a part of what is asked: the request is stored as before.
+  const items = Array.isArray(args.items) ? (args.items as ShownItem[]) : [], asks = items.length ? { ...args, items: items.map(({ shown: _, ...i }) => i) } : args
+  const same = await sinceShown(asks, items, person)
+  if (same && 'error' in same) return same
+  const asked = await requestApproval(ENGINE_TOOL, { ...asks, ...same }, person)
   if (!asked.ok || asked.mode !== 'queued' || !asked.approvalId) {
     const error = asked.error ?? 'Not queued: the request answered without a change set.'
     return { error, status: /moved since your review/.test(error) ? 409 : 400 }

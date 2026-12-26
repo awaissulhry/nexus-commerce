@@ -40,7 +40,8 @@ vi.mock('../services/advertising/harvest/index.js', async () => {
     termNumbers: rec('termNumbers', { windowDays: 60, until: '2026-05-08', items: { 'IT|p1|rain jacket': { weeks: [{ from: '2026-05-02', orders: 1, salesCents: 5000 }], places: [{ adGroupId: 'g1', clicks: 4, orders: 1, spendCents: 600, salesCents: 5000, acosPct: 12 }], firstSeen: null, firstOrder: null } } }),
     harvestDestinations: rec('harvestDestinations', { data: { market: 'IT', portfolios: [] } }),
     previewChangeSet: rec('previewChangeSet', { data: { steps: [{ i: 0, kind: 'keyword', bidCents: 35 }], planHash: 'hash-1234567890' }, plan: {} }),
-    requestHarvestTool: rec('requestHarvestTool', (args: Record<string, unknown>) => (args.planHash === 'moved-hash-0000' ? { error: 'Not queued: the plan moved since your review.', status: 409 } : { data: { changeSetId: 'ap1', status: 'queued', expiresAt: null } })),
+    SHOWN_INPUT: z.object({ bidCents: z.number().int().nullable().optional(), adGroupId: z.string().nullable().optional(), blocks: z.array(z.string()).optional() }),
+    requestHarvestTool: rec('requestHarvestTool', (args: Record<string, unknown>) => (args.planHash === 'other-bid-0000' ? { error: 'Changed since you looked. Nothing was sent. Look again.', status: 409, changed: [row] } : args.planHash === 'moved-hash-0000' ? { error: 'Not queued: the plan moved since your review.', status: 409 } : { data: { changeSetId: 'ap1', status: 'queued', expiresAt: null } })),
     skipCandidates: rec('skipCandidates', { changed: 1, until: null, forGood: true, ids: ['IT|p1|touring jacket'], refused: [] }),
     unskipCandidates: rec('unskipCandidates', { changed: 1, ids: ['IT|p1|touring jacket'], refused: [] }),
     unknownHarvests: rec('unknownHarvests', (ids: string[]) => ids.filter((id) => id.startsWith('foreign'))),
@@ -166,6 +167,22 @@ describe('writes', () => {
     expect((await post('/api/advertising/harvest/apply', { items: [item], planHash: 'moved-hash-0000' })).statusCode).toBe(409)
     expect((await post('/api/advertising/harvest/apply', { items: [item] })).statusCode).toBe(400)
     expect((await post('/api/advertising/harvest/apply', { items: [item], planHash: 'hash-1234567890' }, '')).statusCode).toBe(403)
+  })
+
+  it('🔴 apply: what the page showed goes to the engine; when it is another one by now, 409 brings the rows of now, without money for who may not see it', async () => {
+    const shown = { bidCents: 90, adGroupId: 'g1', blocks: ['g2'] }, body = { items: [{ ...item, shown }], planHash: 'other-bid-0000', approve: true }
+    const r = await post('/api/advertising/harvest/apply', body)
+    expect(r.statusCode).toBe(409)
+    expect(r.json()).toMatchObject({ error: expect.stringMatching(/^Changed since you looked/), changed: [{ id: 'IT|p1|touring jacket', startBidCents: 35 }] })
+    expect((last('requestHarvestTool') as [{ items: unknown[] }])[0].items).toEqual([{ ...item, shown }])
+    expect((await post('/api/advertising/harvest/apply', { ...body, items: [{ ...item, shown: { bidCents: 'much' } }] })).statusCode).toBe(400)
+    permissions = { isOwner: false, permissions: new Set() }
+    const poor = (await post('/api/advertising/harvest/apply', body)).json()
+    expect([poor.changed[0].id, 'startBidCents' in poor.changed[0]]).toEqual(['IT|p1|touring jacket', false])
+    permissions = { isOwner: true, permissions: new Set() }
+    // Nobody's plan is asked with it: the preview takes the search alone.
+    await post('/api/advertising/harvest/preview', { items: [{ ...item, shown }] })
+    expect((last('previewChangeSet') as [{ items: unknown[] }])[0].items).toEqual([item])
   })
 
   it('undo: ONE request (op undo) for many harvests; another business\'s harvest is 404 and nothing is asked', async () => {
