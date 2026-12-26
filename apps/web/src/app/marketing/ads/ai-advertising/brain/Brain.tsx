@@ -53,6 +53,8 @@ export function Brain({ q, put, where, markets }: { q: URLSearchParams; put: (ch
   if (read.error && !a) return <NotRead what="The Brain" onRetry={() => read.again()}>This does not mean that it is off: what it may do, it goes on doing. “Stop all” at the top works. {read.error}</NotRead>
   if (!a || !rows) return <><Skeleton height={160} /><Skeleton height={96} /><Skeleton height={320} /></>
   const alone = aloneOf(rows), waits = rows.reduce((n, r) => n + r.waiting, 0), h = head.data, products = new Set(alone.map((r) => r.product.id)).size
+  // The head counts the changes of everybody: only the lines of the Brain are its own.
+  const lost = (h?.by ?? []).filter((b) => b.maker === 'brain').reduce((n, b) => n + b.bad, 0)
   return (
     <>
       <Alone a={a} t={t} held={held} onOpen={(id) => put({ open: id }, true)} />
@@ -61,7 +63,7 @@ export function Brain({ q, put, where, markets }: { q: URLSearchParams; put: (ch
       <MetricStrip metrics={[
         { label: 'The Brain works alone on', value: plural(products, 'product'), accent: products ? 'var(--nds-warning)' : 'var(--nds-success)', hint: alone.length ? [...new Set(alone.map((r) => PART[r.part].name))].join(', ') : 'it only looks, or asks you' },
         { label: 'Questions for you', value: count(waits), accent: waits ? 'var(--nds-warning)' : 'var(--nds-success)', hint: waits ? 'on Suggestions' : 'nothing waits', ...(waits ? { onClick: () => router.push('/marketing/ads/suggestions') } : {}) },
-        { label: 'Changes of the Brain, 7 days', value: h ? count(h.makers.brain ?? 0) : head.error ? 'Not read' : '…', accent: 'var(--nds-primary)', hint: h ? (h.notArrived.held + h.notArrived.refused ? `${count(h.notArrived.held + h.notArrived.refused)} did not arrive` : 'all arrived') : undefined, onClick: () => router.push('/marketing/ads/changelog?maker=brain') },
+        { label: 'Changes of the Brain, 7 days', value: h ? count(h.makers.brain ?? 0) : head.error ? 'Not read' : '…', accent: 'var(--nds-primary)', hint: h ? (lost ? `${count(lost)} did not arrive` : h.makers.brain ? 'all arrived' : 'nothing changed') : undefined, onClick: () => router.push('/marketing/ads/changelog?maker=brain') },
         { label: 'Products with the Brain', value: count(rows.length), accent: 'var(--nds-viz-cat-1)', hint: a.sharedLive ? `and ${plural(a.sharedLive, 'campaign')} of several products` : `in ${where.words}` },
       ]} />
       <ListCard<Line> noun="products with the Brain" one="product with the Brain" rows={lines} total={rows.length} cols={cols} kind="media" pager={false} remember="ads-brain" searchWords="Search a product" searchIn={(r) => `${r.name} ${r.sku} ${marketName(r.market)}`} q={text} onQ={setText} order={order} onOpen={(r) => put({ open: r.id }, true)} rowMenu={menu} rowMenuName={(r) => `More for ${placeOf(r)}`} cardSub={(r) => `${marketName(r.market)}, ${plural(r.campaigns, 'campaign')}`}
