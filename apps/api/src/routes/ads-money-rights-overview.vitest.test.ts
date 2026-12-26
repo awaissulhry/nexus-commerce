@@ -79,6 +79,7 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/insight/hours': [['money', '?market=IT']],
   '/advertising/insight/clashes': [['money', '']],
   '/advertising/ads-settings/limits': [['money', '']],
+  '/advertising/ads-settings/older-limit': [['money', '?market=IT&max=8123'], ['none', '?market=DE']],
   '/advertising/ads-settings/connections': [['none', '']],
   '/advertising/ads-settings/trust': [['none', '']],
   '/advertising/calendar': [['none', '?from=2026-02-01&to=2026-06-30']],

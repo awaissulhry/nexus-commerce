@@ -40,6 +40,25 @@ export interface AdsLimitRow {
   /** Its category or product is gone: it holds nothing. */
   gone: string | null
 }
+/**
+ * What moves when the older lowest and highest bid of a market goes away, with these numbers in its new place (GET …/older-limit). The older
+ * one gives way to a campaign, a product line and a portfolio with a limit of its own; the new one does not. And the older one also held a
+ * category or a product with a number of its own, the new one does not.
+ */
+export type AdsBidSide = 'min' | 'max'
+export type AdsOlderBy = 'market' | 'campaign' | 'portfolio' | 'line' | 'category' | 'product'
+export interface AdsOlderMove { campaignId: string; campaign: string; side: AdsBidSide; /** The limit that holds there now, and after it; null: none. */ fromCents?: number | null; toCents?: number | null; /** Bids can go higher after it. */ up: boolean; /** Whose own limit it is, and its name. */ by: AdsOlderBy; name: string | null }
+export interface AdsOlderLook {
+  /** For an ad without a limit of its own, each side that the older limit has. */
+  plain: Array<{ side: AdsBidSide; fromCents?: number | null; toCents?: number | null; up: boolean }>
+  /** The campaigns with a limit of their own where something else happens. At most 200 of `total`; first those that can go higher. */
+  moves: AdsOlderMove[]
+  total: number
+  /** How many of them can go higher. */
+  up: number
+}
+export interface AdsOlderAnswer { /** null: no older limit holds there. */ look: AdsOlderLook | null; /** May this person let bids go higher? */ mayRaise: boolean }
+
 /** How much the daily budgets of a part may go UP in one day, all together. It says nothing about the budgets that run. */
 export interface AdsRaiseLimit { id: string; grain: 'CAMPAIGN' | 'LINE' | 'PORTFOLIO' | 'MARKET'; scopeId: string; label: string; market: string | null; currency: string; capCents?: number | null; usedCents?: number; enabled: boolean; note: string | null }
 export interface AdsStopped { id: string; at: string; /** The gate that stopped it. */ by: string; reason: string; market: string | null; campaign: { id: string; name: string } | null; entityType: string | null }

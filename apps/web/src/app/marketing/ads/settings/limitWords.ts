@@ -1,5 +1,5 @@
 /** Ads settings › Limits in words: a line and its numbers, what a limit stopped, how much of a month is over. Pure (`limitWords.vitest.test.ts`). */
-import type { AdsLimitRow, AdsLimitsAnswer, AdsLimitValue, AdsRaiseLimit } from '@nexus/shared/ads-settings'
+import type { AdsBidSide, AdsLimitRow, AdsLimitsAnswer, AdsLimitValue, AdsOlderLook, AdsOlderMove, AdsRaiseLimit } from '@nexus/shared/ads-settings'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { money, percent } from '../campaigns/_manager/format'
 
@@ -35,3 +35,30 @@ export const gateWord = (by: string): string => GATE[by] ?? 'A limit'
 export const GRAIN: Readonly<Record<AdsRaiseLimit['grain'], string>> = { MARKET: 'Market', PORTFOLIO: 'Portfolio', LINE: 'Product, all sizes', CAMPAIGN: 'Campaign' }
 /** "the IT market" was written for a sentence of the server; here a name stands. */
 export const raiseName = (c: Pick<AdsRaiseLimit, 'grain' | 'label' | 'scopeId'>): string => (c.grain === 'MARKET' ? adsMarketName(c.scopeId) : c.label.replace(/^the (.*) (portfolio|line|market)$/, '$1'))
+
+// ── the older limit of a market, taken over ──
+/** A lowest and a highest bid in cents; null: none. */
+export type BidLimits = Record<AdsBidSide, number | null>
+export const olderOf = (r: Pick<AdsLimitRow, 'older'>): BidLimits | null => (r.older && (r.older.minBidCents != null || r.older.maxBidCents != null) ? { min: r.older.minBidCents ?? null, max: r.older.maxBidCents ?? null } : null)
+/** What "Take it over" writes: on each side the stricter of the two, which is the one that holds. */
+export const takenOver = (own: BidLimits, older: BidLimits): BidLimits => ({ min: own.min === null ? older.min : older.min === null ? own.min : Math.max(own.min, older.min), max: own.max === null ? older.max : older.max === null ? own.max : Math.min(own.max, older.max) })
+/** Can a bid go higher when the older limit goes? */
+export const lifts = (l: AdsOlderLook): boolean => l.up > 0 || l.plain.some((p) => p.up)
+const SIDE: Readonly<Record<AdsBidSide, string>> = { min: 'Lowest bid', max: 'Highest bid' }, bidWords = (v: number | null | undefined, cur: string, none: string) => (v === undefined ? '–' : v === null ? none : money(v, cur))
+export interface LimitLine { id: string; what: string; now: string; next: string; more: boolean | null }
+/** The two sides for an ad without a limit of its own: from the limit that holds now, whichever of the two places it stands in. */
+export const plainLines = (l: AdsOlderLook, cur: string): LimitLine[] => l.plain.map((p) => ({ id: `old:${p.side}`, what: SIDE[p.side], now: bidWords(p.fromCents, cur, 'Not set'), next: bidWords(p.toCents, cur, 'No limit is left'), more: p.fromCents === p.toCents ? null : p.up }))
+const OWNER: Readonly<Record<AdsOlderMove['by'], string>> = { market: 'The market', campaign: 'Its own limit', portfolio: 'Portfolio', line: 'Product, all sizes', category: 'Category', product: 'Product' }
+export const moveLine = (m: AdsOlderMove, cur: string) => ({ id: `${m.campaignId}:${m.side}`, campaign: m.campaign, own: m.name ? `${OWNER[m.by]} “${m.name}”` : OWNER[m.by], what: SIDE[m.side], now: bidWords(m.fromCents, cur, 'Not set'), next: bidWords(m.toCents, cur, 'No limit'), more: m.up })
+const camps = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'campaign' : 'campaigns'}`
+/** What the button does, before it is pressed. "Nothing changes" stands here only when it is true. */
+export function takeOverSays(l: AdsOlderLook): string {
+  const does = '“Take it over” writes it here and takes the old one away with the same save'
+  if (!l.total && !l.plain.some((p) => p.fromCents !== p.toCents)) return `${does}: nothing changes for your ads, and there is one place afterwards.`
+  return `${does}. That changes something for ${camps(l.total)} with a limit of ${l.total === 1 ? 'its' : 'their'} own${l.up ? `: in ${l.up === l.total ? (l.total === 1 ? 'it' : 'all of them') : `${l.up} of them`} bids can go higher` : ''}. The old limit gives way to such a limit, the new one does not. You see each one before you save. Or leave it: then all stays as it is.`
+}
+/** The older limit goes on holding beside the new number: what it still stops. Null: the new number is the stricter one, or there is no older one. */
+export function stillHolds(older: BidLimits | null, next: BidLimits, cur: string): string | null {
+  const held = older ? [older.max !== null && (next.max === null || older.max < next.max) && `highest bid ${money(older.max, cur)}`, older.min !== null && (next.min === null || older.min > next.min) && `lowest bid ${money(older.min, cur)}`].filter(Boolean) : []
+  return held.length ? `The older limit of this market goes on holding: ${held.join(', ')}. The stricter of the two counts. To end that, press “Take it over” first.` : null
+}

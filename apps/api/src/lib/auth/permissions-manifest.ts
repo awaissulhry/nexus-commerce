@@ -530,7 +530,9 @@ export const ENTRIES: Entry[] = [
   // ads.campaigns.manage, as the questions of the rules. "When to warn me": ads.automation.manage. Named on their own.
   // Ads settings (routes/advertising-settings.routes.ts): its reads, money keys taken out there. Its writes take the right of the
   // whole ads area below (campaigns): they change the copy in Nexus, never a shop.
-  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/ads-settings\/(limits|connections|trust)$/.test(p)),
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/ads-settings\/(limits|older-limit|connections|trust)$/.test(p)),
+  // The older limit of a market goes away: the right of the limits. What lets a bid go higher asks for more, in the route.
+  P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && p === '/api/advertising/ads-settings/older-limit/drop'),
   // Analytics (routes/advertising-insight.routes.ts): its reads, money keys taken out there; "Stop the second" blocks a search or lowers bids.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/insight\/(market|search|clashes|hours)$/.test(p)),
   P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/insight\/clashes\/(stop|drop)$/.test(p)),
