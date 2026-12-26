@@ -92,11 +92,11 @@ export async function buildListingPlan(opts: {
 
   const listings: PlanListing[] = live.map((l) => {
     const e = ecoBy.get(l.itemId)
-    // A rate is offered as a part of the lower number, as every goal: without the tax. While nobody knows the tax, the plain rate.
+    // A rate is offered as a part of the lower number, as every goal: without the tax. While nobody knows the tax, the plain rate; or the
+    // part of the limit of today, when that is less: a missing tax rate never makes a start rate higher.
     const limit = storedLimit(e, tax), be = limit.pct, base = limit.tax ? Math.min(limit.tax.withTax!, limit.tax.withoutTax!) : null
-    const computedRatePct = opts.strategy === 'CPS'
-      ? base != null ? Math.min(100, Math.max(2, Math.round(base * goalFactor * 10) / 10)) : fallbackRatePct
-      : null
+    const partOf = (most: number) => Math.min(100, Math.max(2, Math.round(most * goalFactor * 10) / 10)), below = null as number | null
+    const computedRatePct = opts.strategy === 'CPS' ? base != null ? partOf(base) : below ?? fallbackRatePct : null
     const trailingSales = salesBy.get(l.itemId) ?? 0
     const conflict = conflictBy.get(l.itemId)
     const pid = l.productIds[0] ?? null
@@ -111,7 +111,7 @@ export async function buildListingPlan(opts: {
       breakEvenPct: be, ...(limit.tax ? { breakEvenTax: limit.tax } : {}),
       economicsStatus: e?.dataStatus ?? null,
       computedRatePct,
-      rateSource: base != null ? `break-even without the tax ${base}% × ${goalFactor}` : be != null ? 'default (the tax of the market is not known)' : 'default (no cost data)',
+      rateSource: base != null ? `break-even without the tax ${base}% × ${goalFactor}` : below != null ? `break-even with the tax in it ${be}% × ${goalFactor}, lower than the default (the tax of the market is not known)` : be != null ? 'default (the tax of the market is not known)' : 'default (no cost data)',
       trailingSales30dCents: trailingSales,
       forecastMonthlyFeeCents: opts.strategy === 'CPS' && computedRatePct != null ? Math.round(trailingSales * (computedRatePct / 100)) : null,
       conflict: conflict ? { campaignId: conflict.campaign.id, campaignName: conflict.campaign.name, currentRatePct: conflict.bidPercentage != null ? Number(conflict.bidPercentage.toString()) : null } : null,

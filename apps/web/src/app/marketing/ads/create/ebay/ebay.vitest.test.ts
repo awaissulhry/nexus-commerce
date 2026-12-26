@@ -12,6 +12,8 @@ describe('rates', () => {
     expect([l('1'), l('2', { breakEvenPct: null }), l('3'), l('4', { breakEvenPct: 1, breakEvenTax: { withTax: 1, withoutTax: 1, held: 'off' } })].map((x) => rateText(f, x))).toEqual(['28.0', '5', '9,5', '2.0']); expect(rateText({ ...f, tpl: 'clear', part: '100' }, l('2', { breakEvenPct: null }))).toBe('12')
     // 70% of 40, the lower number, whichever is in force; while the tax of the market is not known no part of the higher one is taken.
     expect(rateText(f, l('1', { breakEvenPct: 50, breakEvenTax: { withTax: 50, withoutTax: 40, held: 'off' } }))).toBe('28.0'); expect(rateText(f, l('1', { breakEvenTax: undefined }))).toBe('5')
+    // The tax is not known: the plain 5, or less when the limit of today gives less. 70% of 4 is 2.8; for "Clear the stock" 100% of 10 is under its 12.
+    expect(rateText(f, l('1', { breakEvenPct: 4, breakEvenTax: undefined }))).toBe('2.8'); expect(rateText({ ...f, tpl: 'clear', part: '100' }, l('1', { breakEvenPct: 10, breakEvenTax: undefined }))).toBe('10.0')
   })
   it('a listing of another campaign stays there and counts nowhere until it is moved', () => {
     const all = [l('1'), l('2', { conflict: IN }), l('3', { breakEvenPct: null })], f = form('general', { rates: { 1: '50' } })

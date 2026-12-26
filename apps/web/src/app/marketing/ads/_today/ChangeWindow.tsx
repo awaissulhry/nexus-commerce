@@ -12,7 +12,7 @@ import { whenCap } from '../campaigns/_manager/format'
 import { Swap } from '../_parts/Swap'
 import { Planned } from '../_parts/Planned'
 import { campaignPage } from '../_shared/campaignPage'
-import { askMeToo, drift, goBack, lookBefore, stopIt, type Before } from './back'
+import { askMeToo, drift, goBack, lookBefore, lookEbay, stopIt, type Before } from './back'
 import { beforeAfter, errorOf, factsOf, failed, HELP, helpWords, MAKER, makerName, mayAgain, noteLines, shopOf, thinOf, titleOf, underOf, WENT, whyOf } from './change'
 import { DaysGraph } from './DaysGraph'
 import './today.css'
@@ -26,11 +26,12 @@ export function makerHref(c: Pick<AdsTodayChange, 'maker' | 'makerId' | 'channel
 export const campaignHref = (c: { campaign: { id: string } | null; channel: 'amazon' | 'ebay' }): string | null => (c.campaign ? campaignPage(c.channel, c.campaign.id) : null)
 
 /** Before something goes back: how many go together, and a rule on Auto may do it again. */
-export function TakeBack({ from, to, together, rule, whole, moved, ask, setAsk }: { from: string; to: string; /** All that go back, this one too. */ together: number; /** What did it alone, by name: it may do it again. */ rule?: string | null; /** Opened from the look itself: there is no "this one". */ whole?: boolean; /** Changed again since then: these stay. */ moved?: number; ask: boolean; /** None: its step is not set from here. */ setAsk?: (v: boolean) => void }) {
+export function TakeBack({ from, to, together, over, rule, whole, moved, ask, setAsk }: { /** It goes over what a sale leaves for ads now, in words (`overWords`). */ over?: string | null; from: string; to: string; /** All that go back, this one too. */ together: number; /** What did it alone, by name: it may do it again. */ rule?: string | null; /** Opened from the look itself: there is no "this one". */ whole?: boolean; /** Changed again since then: these stay. */ moved?: number; ask: boolean; /** None: its step is not set from here. */ setAsk?: (v: boolean) => void }) {
   const many = together > 1 || whole
   return (
     <div className="ads-col">
       <Banner tone="info" title={whole ? `${together} changes go back` : many ? `${together} changes go back: this one and ${together - 1} more of the same look` : `It goes back from ${to} to ${from}`}>{many ? <>A look goes back as a whole, so that no half of it stays. {moved ? `${moved} of them were changed again since then: those stay as they are. ` : 'What was changed again since then stays as it is. '}</> : 'Only when the value at the shop is still the one that was sent, so nothing of yours is written over. '}<Planned>20 seconds to stop it: </Planned></Banner>
+      {over && <Banner tone="warning" title="Over what a sale leaves">{over}</Banner>}
       {rule && <Banner tone="warning" title={`“${rule}” may do it again`}>When it runs alone, it can make the same change once more at its next look.{setAsk && <div className="ads-t-asktoo"><Checkbox checked={ask} onChange={(e) => setAsk(e.target.checked)} label="Set the rule to Ask me too" /></div>}</Banner>}
     </div>
   )
@@ -43,7 +44,7 @@ export function ChangeWindow({ c, ids, onGo, onClose, onDone, held, onRun }: { c
   const [was, is] = beforeAfter(c), went = WENT[c.went], shop = shopOf(c), rule = mayAgain(c) ? makerName(c) : null, thin = thinOf(c), facts = factsOf(c), error = errorOf(c), note = c.went === 'note', [, more] = note ? noteLines(c) : ['', ''], reached = c.went === 'arrived' || c.went === 'not_known' || c.went === 'nexus' || c.went === 'changed_there'
   const act = async (work: () => Promise<string | null>, good: () => void) => { setBusy(true); setBad(null); const why = await work(); setBusy(false); if (why) setBad(why); else good() }
   const lateBack = c.back.can === 'back' && c.back.until ? Date.parse(c.back.until) < Date.now() : false
-  const askBack = async () => { if (c.back.can !== 'back') return; if (c.back.via === 'ebay') { setBefore({ ok: true, why: null, together: 1 }); setSure(true); return } setBusy(true); const b = await lookBefore(c.back.id); setBusy(false); setBefore(b); if (b.ok) setSure(true); else setBad(b.why) }
+  const askBack = async () => { if (c.back.can !== 'back') return; setBusy(true); const b = await (c.back.via === 'ebay' ? lookEbay : lookBefore)(c.back.id); setBusy(false); setBefore(b); if (b.ok) setSure(true); else setBad(b.why) }
   const doBack = () => { let left: string | null = null; void act(async () => { const r = await goBack(c.back as Extract<AdsTodayChange['back'], { can: 'back' }>); left = r.left; return r.why }, () => { const done = async () => { const no = ask && c.makerId ? await askMeToo(c.makerId) : null, note = [left && `${left}.`, no && `The rule was not set to Ask me: ${no}`].filter(Boolean).join(' '); onDone({ n: before?.together ?? 1, rule, asks: ask && !no, ...(note ? { note } : {}) }, 'back') }; void done() }) }
   const foot: ReactNode = c.back.can === 'keep' ? <>
     <span className="ads-sub">Until you choose, no rule should touch this value.</span><span className="ads-grow" />
@@ -70,7 +71,7 @@ export function ChangeWindow({ c, ids, onGo, onClose, onDone, held, onRun }: { c
         {(c.went === 'stopped' || c.went === 'replaced' || c.went === 'test') && <Banner tone="neutral" title={`${went.says}.`}>{error || (c.went === 'test' ? 'This line shows what would have been sent.' : 'The old value is still at the shop.')}</Banner>}
         {c.went === 'changed_there' && <Banner tone="warning" title="The shop and Nexus do not say the same">{is === 'Gone' ? 'Nexus had an ad on this listing. Somebody took it away at the shop. “Leave it” makes that your wish.' : `Nexus had ${was}. Somebody changed it at the shop to ${is}. “Keep” makes it your wish, and Nexus works on from there.`} Nobody told Nexus when: the time here is when Nexus set its value.</Banner>}
         {thin && <Banner tone="warning" title="This rests on few numbers">{thin}. A few more can change the picture.</Banner>}
-        {sure && before && <TakeBack from={was} to={is} together={before.together} rule={rule} ask={ask} setAsk={c.maker === 'rule' && c.makerId && c.channel === 'amazon' ? setAsk : undefined} />}
+        {sure && before && <TakeBack from={was} to={is} together={before.together} over={before.over} rule={rule} ask={ask} setAsk={c.maker === 'rule' && c.makerId && c.channel === 'amazon' ? setAsk : undefined} />}
         {note ? <p className="ads-t-words">{more || 'No more words.'}</p> : <div className="ads-t-split even">
           <div className="ads-col ads-gap">
             <div><h4 className="ads-h">Why</h4><p className="ads-t-words">{whyOf(c) || 'No reason was written.'}</p></div>

@@ -199,7 +199,7 @@ export async function getAutomationState() {
     create: { channel: 'EBAY', globalMode: 'OFF' },
     update: {},
     // The switch of ads-core/market-tax.ts: its one reader is `openTax`.
-    omit: { taxOutAt: true, taxOutBy: true },
+    omit: { taxOutAt: true, taxOutBy: true, taxOutMarkets: true },
   })
 }
 

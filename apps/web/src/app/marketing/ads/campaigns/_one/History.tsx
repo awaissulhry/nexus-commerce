@@ -14,6 +14,7 @@ import { getJson, noteChange, useAgain, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { resendStep } from './plans'
 import { SHOP_SAYS, backFor, fits, fromTo, whatWords, whoWords, type HistoryKind } from './history'
+import { lookEbay } from '../../_today/back'
 import { leftWords } from '../../_shared/leftOut'
 import { plainWords, serverWords } from '../../_shared/serverWords'
 import { whyWords } from '../_manager/why'
@@ -21,7 +22,7 @@ import { whyWords } from '../_manager/why'
 export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, allHref }: { stamp?: number; /** Where it stands, for a number that is sent once more. */ line: { channel: string; access: AdsManagerAccess }; held: string | null; onSteps: (s: Step[]) => void; of: 'campaign' | 'group' | 'portfolio'; id: string; ebay: boolean; onChanged: () => void; allHref: string }) {
   const read = useRead<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id })}`, { strict: true })
   useAgain(read, stamp)
-  const [older, setOlder] = useState<AdsOneChange[]>([]), [next, setNext] = useState<string | null>(null), [since, setSince] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<Record<string, string>>({})
+  const [older, setOlder] = useState<AdsOneChange[]>([]), [next, setNext] = useState<string | null>(null), [since, setSince] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<Record<string, string>>({}), [asks, setAsks] = useState<Record<string, string>>({})
   const [who, setWho] = useState('all'), [kind, setKind] = useState<HistoryKind>('all'), [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   if (read.error && !read.data) return <NotRead what="The history" why={read.error} again={() => read.again()} />
   if (!read.data) return <Reading label="the history" rows={6} />
@@ -35,6 +36,11 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
   const back = async (c: AdsOneChange) => {
     if (c.back.can === 'no') return
     setBusy(c.id)
+    // An eBay rate that goes back over what a sale leaves now: that is said first, and a second press does it.
+    if (c.back.can === 'rule' && !asks[c.id]) {
+      const before = await lookEbay(c.back.id)
+      if (!before.ok || before.over) { setBusy(null); if (before.ok) setAsks((a) => ({ ...a, [c.id]: before.over! })); else setError((e) => ({ ...e, [c.id]: before.why ?? '' })); return }
+    }
     try {
       const { status, body } = await post({ method: 'POST', path: c.back.can === 'back' ? `/api/advertising/changes/${encodeURIComponent(c.back.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(c.back.id)}/rollback`, body: {} })
       noteChange()
@@ -44,7 +50,7 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
   const wayBack = (c: AdsOneChange) => {
     if (gone.has(c.id)) return error[c.id] ? <span className="am-ends"><Tag tone="info">Taken back</Tag><span className="am-small am-warnword">{error[c.id]}</span></span> : <Tag tone="info">Taken back</Tag>
     const at = backFor(c), again = resendStep(c, line)
-    if (at === 'back' || at === 'rule') return <span className="am-ends"><Go size="sm" busy={busy === c.id} onClick={() => void back(c)} aria-label={`Take back: ${whatWords(c)}`}>Take back</Go>{error[c.id] && <span className="am-small am-warnword">{error[c.id]}</span>}</span>
+    if (at === 'back' || at === 'rule') return <span className="am-ends">{asks[c.id] && <span className="am-small am-warnword">{asks[c.id]}</span>}<Go size="sm" busy={busy === c.id} onClick={() => void back(c)} aria-label={`${asks[c.id] ? 'Yes, take back' : 'Take back'}: ${whatWords(c)}`}>{asks[c.id] ? 'Yes, take it back' : 'Take back'}</Go>{error[c.id] && <span className="am-small am-warnword">{error[c.id]}</span>}</span>
     if (again) return <Button size="sm" heldReason={held ?? undefined} onClick={() => onSteps([again])} aria-label={`${c.resend!.way === 'again' ? 'Send again' : 'Set back'}: ${whatWords(c)}`}>{c.resend!.way === 'again' ? 'Send again…' : `Set it back to ${again.next}…`}</Button>
     if (at === 'late') return <span className="am-small am-muted">Too late</span>
     const why = c.back.can === 'no' && c.shop !== 'stopped' ? plainWords(c.back.why) : ''

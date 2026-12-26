@@ -1,9 +1,12 @@
 /** The way back of changes, for the pages of today: one change, a whole look of a rule, a change at eBay. Each says why when it could not. */
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import type { AdsTodayChange } from '@nexus/shared/ads-today'
+import { percent } from '../campaigns/_manager/format'
 import { noteChange } from '../campaigns/_manager/read'
 import { post } from '../campaigns/_manager/send'
 import { getBackendUrl } from '@/lib/backend-url'
 import { stopAll } from '../_parts/press'
+import { leavesWords, limitsFrom } from '../_shared/leaves'
 import { leftWords } from '../_shared/leftOut'
 import { plainWords, serverWords } from '../_shared/serverWords'
 
@@ -27,12 +30,27 @@ async function tell(path: string, body: Record<string, unknown>, shop: 'Amazon' 
 }
 
 /** Before it goes back: does it go at all, and how many go with it? */
-export interface Before { ok: boolean; why: string | null; /** All that go back together, this one too. */ together: number }
+export interface Before { ok: boolean; why: string | null; /** All that go back together, this one too. */ together: number; /** It goes back over what a sale leaves for ads now. */ over?: string | null }
 export async function lookBefore(id: string): Promise<Before> {
   try {
     const r = await fetch(`${getBackendUrl()}/api/advertising/changes/${encodeURIComponent(id)}/undo-preview`, { cache: 'no-store' }), b = (await r.json()) as { eligible?: boolean; reason?: string; groupedWith?: number }
     return b.eligible ? { ok: true, why: null, together: b.groupedWith ?? 1 } : { ok: false, why: plainWords(b.reason) || 'It cannot go back', together: 1 }
   } catch { return { ok: false, why: 'Nexus could not look if this can go back. Try again', together: 1 } }
+}
+/** What the server says before an eBay rate goes back (GET …/rollback). */
+export interface EbayOver { over: number; of: number; ratePct: number; breakEvenAdRatePct?: number; breakEvenTax?: AdsTaxPair }
+/** "40% is over what a sale leaves for ads." with both numbers; null: nothing is over it, or this person may not see it. Pure. */
+export function overWords(o: EbayOver | null | undefined): string | null {
+  const l = limitsFrom(o?.breakEvenAdRatePct, o?.breakEvenTax)
+  if (!o || !l) return null
+  return `${o.of > 1 ? `${o.over} of ${o.of} rates go back over the limit. The one most over: ${percent(o.ratePct, 0)}.` : `${percent(o.ratePct, 0)} is over the limit.`} ${leavesWords(l)} It goes back because you ask for it. A rule that works by this limit can lower it again.`
+}
+/** An eBay change can always go back, one at a time. The limit can have come down since: that is said first. */
+export async function lookEbay(id: string): Promise<Before> {
+  try {
+    const r = await fetch(`${getBackendUrl()}/api/ebay-ads/automation/proposals/${encodeURIComponent(id)}/rollback`, { cache: 'no-store' }), b = (await r.json()) as { over?: EbayOver | null; error?: string }
+    return { ok: true, why: null, together: 1, over: r.ok ? overWords(b.over) : 'Nexus could not read what a sale leaves for ads here, so it cannot say if this goes over it.' }
+  } catch { return { ok: false, why: 'Nexus could not look what goes back. Try again', together: 1 } }
 }
 /** `why`: it did not go back; null when it did. `left`: a part of it stayed, and why (eBay: many ads in one yes). */
 export async function goBack(back: Extract<AdsTodayChange['back'], { can: 'back' }>): Promise<{ why: string | null; left: string | null }> {

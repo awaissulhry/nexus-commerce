@@ -2,6 +2,7 @@
  * The switches of tax-switch.service.ts on a PostgreSQL with several connections and the row policies of production:
  *
  *   race       many people press in the same moment: one press, one line in the log, no error, also when nothing was ever saved there
+ *   writers    the nightly run read the switch before the press and writes its limits after it: at the end the limits of the press stand
  *   business   a second business has its own switch: its press works, and the switch of the first one stays
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -9,12 +10,23 @@ import { concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/co
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof concurrentDatabase>>
+const hold = vi.hoisted(() => ({ at: null as { reached: () => void; go: Promise<void> } | null }))
 vi.mock('../../db.js', async () => {
   const { contextualDatabase } = await import('../../lib/database-context.js')
   let wrapped: object | null = null
-  return { default: new Proxy({}, { get: (_t, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property) }) }
+  return {
+    default: new Proxy({}, {
+      get: (_t, property) => {
+        const real = Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property)
+        // The first read behind the switch waits here, when a test asks for it.
+        return property === 'ebayAdsDailyPerformance' && hold.at ? { groupBy: async () => { const at = hold.at!; hold.at = null; at.reached(); await at.go; return [] } } : real
+      },
+    }),
+  }
 })
 vi.mock('./ads-cache.js', async (original) => ({ ...await original<object>(), flushAdsCache: async () => undefined }))
+import prisma from '../../db.js'
+import { rebuildEbayListingEconomics } from '../ads-core/ebay-margin.js'
 import { pressTaxSwitch, readTaxSwitch, taxLook } from './tax-switch.service.js'
 
 const FIRST = LEGACY_WORKSPACE_ID, SECOND = 'business_two'
@@ -51,4 +63,23 @@ describe.skipIf(!concurrentDatabaseUrl())('the switches on real PostgreSQL', () 
     expect(await press(SECOND, false)).toMatchObject({ changed: true, switch: { on: false } })
     expect([await isOn(FIRST), await isOn(SECOND)]).toEqual([true, false])
   })
+
+  it('🔴 the nightly run that started before the press does not leave its old limits behind it; the same for "off"', async () => {
+    await inside(FIRST, async () => {
+      await prisma.marketplace.create({ data: { channel: 'EBAY', code: 'IT', name: 'eBay IT', region: 'EU', currency: 'EUR', language: 'it', marketplaceId: 'EBAY_IT', vatRate: '22.00', taxInclusive: true } as never })
+      const { id } = await prisma.product.create({ data: { sku: 'TEST-LAMP', name: 'lamp', basePrice: 122, costPrice: '40.00' } as never, select: { id: true } })
+      await prisma.ebayListingIndex.create({ data: { marketplace: 'IT', itemId: 'lamp', title: 'lamp', price: '122.00', currency: 'EUR', quantity: 5, productIds: [id] } as never })
+      const account = await prisma.channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, accountLabel: 'Test', externalAccountId: 'TEST' } as never, select: { id: true } })
+      await prisma.ebayCampaign.create({ data: { channelConnectionId: account.id, marketplace: 'EBAY_IT', externalCampaignId: 'E1', name: 'c', fundingStrategy: 'STANDARD', fundingModel: 'COST_PER_SALE', status: 'RUNNING', startDate: new Date() } as never })
+      const limit = async () => Number((await prisma.ebayListingEconomics.findFirstOrThrow({ where: { itemId: 'lamp' } })).breakEvenAdRatePct), press = async (on: boolean) => pressTaxSwitch('EBAY', { on, seen: (await taxLook('EBAY', on ? 'on' : 'off')).seen, understood: true }, 'user:1')
+      if ((await readTaxSwitch('EBAY')).on) await press(false)
+      await rebuildEbayListingEconomics(); expect(await limit()).toBe(55.43)
+      for (const [on, then] of [[true, 37.39], [false, 55.43]] as const) {
+        let release = () => {}; const reached = new Promise<void>((r) => { hold.at = { reached: r, go: new Promise<void>((go) => { release = go }) } })
+        const nightly = rebuildEbayListingEconomics(); await reached
+        expect(await press(on)).toMatchObject({ ok: true, changed: true }); expect(await limit()).toBe(then)
+        release(); await nightly; expect(await limit()).toBe(then)
+      }
+    })
+  }, 60_000)
 })

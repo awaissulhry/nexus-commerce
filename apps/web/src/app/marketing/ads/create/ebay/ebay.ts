@@ -83,8 +83,16 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 export const comesAlong = (f: Pick<EbayForm, 'moves'>, l: Listing): boolean => !l.conflict || f.moves.includes(l.itemId)
 /** What a sale of it leaves for ads, both numbers; null: no cost is known. */
 export const leavesOf = (l: Pick<Listing, 'breakEvenPct' | 'breakEvenTax'>): Limits | null => limitsFrom(l.breakEvenPct, l.breakEvenTax)
-/** Without a rate of its own: a part of the lower number, or a plain one when Nexus does not know its cost, or the tax of the market. */
-export const rateText = (f: Pick<EbayForm, 'rates' | 'part' | 'tpl'>, l: Listing): string => f.rates[l.itemId] ?? (leavesOf(l)?.safe == null ? String(f.tpl ? TPL[f.tpl].noCost : 5) : Math.min(100, Math.max(2, round1((leavesOf(l)!.safe! * (readNumber(f.part) ?? 0)) / 100))).toFixed(1))
+/** The rate of a listing whose limit Nexus does not know. */
+const plainRate = (f: Pick<EbayForm, 'tpl'>): number => (f.tpl ? TPL[f.tpl].noCost : 5)
+/**
+ * Without a rate of its own: a part of the lower number, or the plain one when Nexus does not know its cost. When only the tax is not known,
+ * the plain one or the part of the limit of today, whichever is less: a missing tax rate never makes a rate higher.
+ */
+export function rateText(f: Pick<EbayForm, 'rates' | 'part' | 'tpl'>, l: Listing): string {
+  const l1 = leavesOf(l), partOf = (most: number) => Math.min(100, Math.max(2, round1((most * (readNumber(f.part) ?? 0)) / 100)))
+  return f.rates[l.itemId] ?? (!l1 ? String(plainRate(f)) : l1.safe !== null ? partOf(l1.safe).toFixed(1) : partOf(l1.first) < plainRate(f) ? partOf(l1.first).toFixed(1) : String(plainRate(f)))
+}
 export const rateWhy = (v: string): string | null => { const n = readNumber(v); return n != null && n >= 2 && n <= 100 ? null : 'From 2 to 100%' }
 /** The highest rate this listing can get: its own one, or the limit of eBay's. */
 export const worst = (f: EbayForm, l: Listing): number => (f.way === 'dyn' ? readNumber(f.cap) : readNumber(rateText(f, l))) ?? 0

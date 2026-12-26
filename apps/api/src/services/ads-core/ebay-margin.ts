@@ -150,7 +150,7 @@ export function estimateEbayFeesCents(adFeeBaseCentsValue: number): number {
 
 /** The limit of one listing, both numbers and the one in force. `grossCents`: the whole amount eBay takes its rate from. Pure. */
 export function listingLimit(l: { marketplace: string; grossCents: number; costsCents: number }, tax: TaxView): LimitForAds | null {
-  return limitForAds({ shop: 'EBAY', grossCents: l.grossCents, costsCents: l.costsCents, taxCents: taxInside(l.grossCents, tax.rate(l.marketplace)), taxOnFees: VAT_ON_FEES, on: tax.on })
+  return limitForAds({ shop: 'EBAY', grossCents: l.grossCents, costsCents: l.costsCents, taxCents: taxInside(l.grossCents, tax.rate(l.marketplace)), taxOnFees: VAT_ON_FEES, on: tax.onIn(l.marketplace) })
 }
 
 /** What the product costs, from its cost price, else the average of its stock; null when neither says more than 0. Pure. */
@@ -162,15 +162,27 @@ export function knownCostCents(p: { costPrice: { toString(): string } | null; we
 // ── Materializer ─────────────────────────────────────────────────────────────
 export interface EconomicsRebuildReport { listings: number; ok: number; estimated: number; missingCogs: number; missingPrice: number }
 
+/**
+ * Writes the limits of all listings again. Two can write at once: the nightly run, and the press of the switch. One that read the switch
+ * before the press would leave its old limits behind it. So each reads the switch again when it is done, and writes once more when the
+ * switch, its markets or a tax rate changed meanwhile: the last one that writes has counted with what holds now.
+ */
 export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildReport> {
+  for (let tax = await openTax('EBAY'), n = 1; ; n++) {
+    const report = await writeLimits(tax), now = await openTax('EBAY')
+    if (now) return report
+    if (n === MOST_ROUNDS) throw new Error(`The switch of the tax changed ${n} times while the limits were written`)
+    tax = now
+  }
+}
+const MOST_ROUNDS = 5
+
+async function writeLimits(tax: TaxView): Promise<EconomicsRebuildReport> {
   const report: EconomicsRebuildReport = { listings: 0, ok: 0, estimated: 0, missingCogs: 0, missingPrice: 0 }
-  const [live, tax] = await Promise.all([
-    prisma.ebayListingIndex.findMany({
-      where: { endedAt: null },
-      select: { marketplace: true, itemId: true, price: true, currency: true, productIds: true },
-    }),
-    openTax('EBAY'),
-  ])
+  const live = await prisma.ebayListingIndex.findMany({
+    where: { endedAt: null },
+    select: { marketplace: true, itemId: true, price: true, currency: true, productIds: true },
+  })
 
   // Trailing 30d listing-grain facts for CVR (break-even CPC).
   const since = new Date(); since.setUTCDate(since.getUTCDate() - 30)
@@ -211,7 +223,7 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
     const taxCents = known ? taxInside(base, tax.rate(l.marketplace)) : null
     const limit = known ? listingLimit({ marketplace: l.marketplace, grossCents: base, costsCents: cogsCents! + (fees ?? 0) }, tax) : null
     const inForce = limit && !limit.held ? limit.inForce : null
-    const marginCents = known ? Math.round(moneyLeft(eco.contributionMarginCents!, taxCents, tax.on).inForce) : null
+    const marginCents = known ? Math.round(moneyLeft(eco.contributionMarginCents!, taxCents, tax.onIn(l.marketplace)).inForce) : null
     const numbers = {
       contributionMarginCents: marginCents,
       contributionMarginPct: inForce != null ? ((marginCents! / (base! * (1 + VAT_ON_FEES))) * 100).toFixed(2) : eco.contributionMarginPct?.toFixed(2) ?? null,

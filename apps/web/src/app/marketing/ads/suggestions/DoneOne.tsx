@@ -10,7 +10,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink } from '../_frame'
 import { whenCap } from '../campaigns/_manager/format'
 import { Swap } from '../_parts/Swap'
-import { goBack, lookBefore, type Before } from '../_today/back'
+import { goBack, lookBefore, lookEbay, type Before } from '../_today/back'
 import { TakeBack } from '../_today/ChangeWindow'
 import { DaysGraph } from '../_today/DaysGraph'
 import { valueWords } from '../_today/values'
@@ -22,7 +22,7 @@ export function DoneOne({ a, view, ids, held, onGo, onClose, onAgain, onBack }: 
   const [before, setBefore] = useState<Before | null>(null), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   useEffect(() => { setBefore(null); setBad(null) }, [a.id])
   const d = a.done, plus = a.does === 'place', was = valueWords(d?.from ?? a.now, a.currency, plus), is = valueWords(d?.to ?? a.next, a.currency, plus), failed = d?.shop === 'held' || d?.shop === 'refused', shop = shopName(a), who = askerHref(a), at = placeHref(a), back = d?.back && !d.returned && (!d.back.until || Date.parse(d.back.until) > Date.now()) ? d.back : null
-  const ask = async () => { if (!back) return; setBusy(true); setBad(null); const b = back.via === 'ebay' ? { ok: true, why: null, together: 1 } : await lookBefore(back.id); setBusy(false); if (b.ok) setBefore(b); else setBad(b.why) }
+  const ask = async () => { if (!back) return; setBusy(true); setBad(null); const b = await (back.via === 'ebay' ? lookEbay : lookBefore)(back.id); setBusy(false); if (b.ok) setBefore(b); else setBad(b.why) }
   const go = async () => { if (!back) return; setBusy(true); const { why, left } = await goBack({ can: 'back', ...back }); setBusy(false); if (why) setBad(why); else onBack(left) }
   return (
     <DetailModal open onClose={onClose} title={nameWords(a)} subtitle={whereWords(a)} nav={{ ids, current: a.id, onGo, noun: 'answer' }} meta={<><Tag tone="info">{KIND_LABEL[a.kind]}</Tag><Tag>{byWords(a)}</Tag>{view === 'you' && <Tag tone={SHOP[d?.shop ?? 'not_known'].tone}>{SHOP[d?.shop ?? 'not_known'].word}</Tag>}</>}
@@ -35,7 +35,7 @@ export function DoneOne({ a, view, ids, held, onGo, onClose, onAgain, onBack }: 
         {bad && <Banner tone="danger" title="Not all of it went back">{bad}</Banner>}
         <div className="ads-t-big"><span><em>Before</em><b>{was}</b></span><ArrowRight size={20} aria-hidden /><span><em>{failed || view !== 'you' ? 'Wanted' : 'After'}</em><b>{is}</b></span><span className="w"><em>{view === 'you' ? d?.who ?? 'Answered' : 'Answered'}</em><b className="ads-t-when">{whenCap(d?.at ?? a.askedAt)}</b></span></div>
         {failed && <Banner tone={d!.shop === 'held' ? 'warning' : 'danger'} title={d!.shop === 'held' ? 'Nexus held it back: nothing was sent' : 'The shop refused it'}>{shopHint(a) ?? 'No reason was written.'}</Banner>}
-        {before && <TakeBack from={was} to={is} together={before.together} ask={false} />}
+        {before && <TakeBack from={was} to={is} together={before.together} over={before.over} ask={false} />}
         {d?.note && <p className="ads-sub">{d.note}</p>}
         <div className="ads-t-split even"><div><h4 className="ads-h">What happened</h4><Timeline label="What happened" steps={[
           { key: 'q', label: `${byName(a)} asked`, tone: 'info', when: whenCap(a.askedAt), detail: whyWords(a) },

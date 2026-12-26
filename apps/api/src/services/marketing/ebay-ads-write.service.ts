@@ -185,6 +185,8 @@ async function authForCampaign(c: { id: string; channelConnectionId: string }): 
 }
 
 const SHORT = EBAY_MARKETPLACE_SHORT // D3 — one shared map
+/** The market of a campaign as the limits of its listings are stored: the one that `setAdRates` checks a rate against. */
+export const shortMarket = (marketplace: string): string => SHORT[marketplace] ?? 'IT'
 
 /**
  * The currency a campaign's money (its daily budget, its bids) is sent to eBay in: its marketplace's own

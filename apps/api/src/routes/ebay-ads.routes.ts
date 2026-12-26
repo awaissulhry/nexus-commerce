@@ -594,6 +594,13 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     // A bid that moved is money: a person who may not see it hears that it changed, and no amount. A rate is a part of a sale.
     return { results: rightsOf(req).adSpend ? results : results.map((r) => (r.changed?.now.startsWith('€') ? { id: r.id, ok: false, detail: 'It changed since the rule asked. Nothing was sent. Look again.' } : r)) }
   })
+  // Before "Take back": does a rate go back over what a sale leaves for ads now. Only for a person who may see both.
+  app.get<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req, reply) => {
+    const may = rightsOf(req), p = await prisma.ebayAdsProposal.findUnique({ where: { id: req.params.id } })
+    if (!p) return reply.code(404).send({ error: 'This question is not there any more.' })
+    reply.header('Cache-Control', 'no-store')
+    return { over: may.adSpend && may.margins ? await (await import('../services/marketing/ebay-take-back.js')).overAfter(p) : null }
+  })
   app.post<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req, reply) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js'), { NotTakenBack } = await import('../services/marketing/ebay-take-back.js')
     // A person who may not see money sees no bid and no rate in the history (one/history.ts): so none in this answer either.

@@ -28,14 +28,15 @@ import { asksOf } from '../advertising/today/asks.js'
 import { buildListingPlan } from './ebay-ads-builder.service.js'
 import { diffOps } from './ebay-ads-csv.service.js'
 import { ebayCampaignDetail } from './ebay-ads-read.service.js'
-import { decideProposals, evaluateEbayAdsRules, stepDownForTax, type RuleAction, type RuleTrigger } from './ebay-ads-automation.service.js'
+import { overAfter } from './ebay-take-back.js'
+import { decideProposals, evaluateEbayAdsRules, rollbackProposal, stepDownForTax, type RuleAction, type RuleTrigger } from './ebay-ads-automation.service.js'
 
 const db = () => database.client as any
 const row = (itemId = 'lamp', marketplace = 'IT') => db().ebayListingEconomics.findFirst({ where: { itemId, marketplace } })
 const limits = async (itemId?: string, marketplace?: string) => { const r = await row(itemId, marketplace); return [r.breakEvenAdRatePct, r.breakEvenTodayPct, r.breakEvenWithoutTaxPct].map((x: unknown) => (x == null ? null : Number(x))) }
 /** Price 122.00 with 22 % tax inside, cost 40.00, eBay's fees 14.38 (estimated): 55.43 % of the price seems left, 37.39 % is. */
 const [TODAY, WITHOUT] = [55.43, 37.39]
-const switchTo = (on: boolean) => db().marketingAutomationState.updateMany({ where: { channel: 'EBAY' }, data: { taxOutAt: on ? new Date() : null, taxOutBy: on ? 'user:test' : null } }).then(() => rebuildEbayListingEconomics())
+const switchTo = (on: boolean) => db().marketingAutomationState.updateMany({ where: { channel: 'EBAY' }, data: { taxOutAt: on ? new Date() : null, taxOutBy: on ? 'user:test' : null, taxOutMarkets: on ? ['IT'] : [] } }).then(() => rebuildEbayListingEconomics())
 
 beforeAll(async () => {
   database = await formulaDatabase()
@@ -97,6 +98,16 @@ describe('the hours after the migration: the two columns are there, and no run h
     expect(written).toEqual({ campaign: both, maker: both, file: both, list: both, overview: both, question: both })
     await unwritten()
     expect(await pages()).toEqual(written)
+  })
+  it('🔴 a start rate never goes up because nobody knows the tax: the plain one, or less when the limit of today gives less', async () => {
+    const start = async (goalFactor: number, fallbackRatePct: number) => (await buildListingPlan({ marketplace: 'EBAY_IT', strategy: 'CPS', goalFactor, fallbackRatePct, listingIds: ['lamp', 'costless'] })).listings.sort((a, b) => b.itemId.localeCompare(a.itemId)).map((l) => [l.computedRatePct, l.rateSource])
+    expect(await start(0.7, 12)).toEqual([[26.2, 'break-even without the tax 37.39% × 0.7'], [12, 'default (no cost data)']])
+    await db().marketplace.updateMany({ where: { channel: 'EBAY' }, data: { vatRate: null } }); await rebuildEbayListingEconomics()
+    try {
+      expect(await start(0.7, 12)).toEqual([[12, 'default (the tax of the market is not known)'], [12, 'default (no cost data)']])
+      // 55.43 × 0.1 = 5.5: the plain 12 would be more than the page offered before.
+      expect(await start(0.1, 12)).toEqual([[5.5, 'break-even with the tax in it 55.43% × 0.1, lower than the default (the tax of the market is not known)'], [12, 'default (no cost data)']])
+    } finally { await db().marketplace.updateMany({ where: { channel: 'EBAY' }, data: { vatRate: '22.00' } }) }
   })
   it('where nobody knows the tax there is one number, before the run and after it', async () => {
     await db().marketplace.updateMany({ where: { channel: 'EBAY' }, data: { vatRate: null } }); await rebuildEbayListingEconomics()
@@ -190,5 +201,29 @@ describe('stepDownForTax', () => {
   it('a rate of now that nobody knows, or a row with one number: the goal at once', () => {
     expect(stepDownForTax(null, 20, 40)).toBe(20)
     expect(stepDownForTax(50, 20, null)).toBe(20)
+  })
+})
+
+describe('"Take back" while the switch is on', () => {
+  /** A rule asked to bring the rate down, a person said yes. */
+  const yes = async (was: number, set: number) => {
+    await db().ebayAd.create({ data: { campaignId: 'c', marketplace: 'EBAY_IT', listingId: 'lamp', status: 'ACTIVE', bidPercentage: set.toFixed(1) } })
+    return db().ebayAdsProposal.create({ data: { kind: 'adjust_ad_rate', proposedKey: `back-${was}`, entityRef: { campaignId: 'c', listingId: 'lamp', marketplace: 'EBAY_IT' }, proposedAction: { from: `${was}%`, to: `${set}%`, inverse: { type: 'set_rate', ratePct: was } }, reasoning: {}, status: 'APPLIED', decidedAt: new Date(), appliedResult: { detail: 'done', did: { rates: { lamp: { was, set } } } } } })
+  }
+  const rate = async () => Number((await db().ebayAd.findFirst({ where: { listingId: 'lamp' } })).bidPercentage)
+  it('🔴 a rate that is over the lower limit goes back all the same, and it is said before', async () => {
+    const q = await yes(40, 30); await switchTo(true)
+    expect(await overAfter(q)).toEqual({ over: 1, of: 1, ratePct: 40, breakEvenAdRatePct: WITHOUT, breakEvenTax: { withTax: TODAY, withoutTax: WITHOUT, held: null } })
+    expect(await rollbackProposal('ann', q.id)).toBe('rate restored to 40%'); expect(await rate()).toBe(40)
+    expect(api.bulkUpdateAdsBidApi).toHaveBeenCalledWith('test', 'E1', [{ listingId: 'lamp', bidPercentage: '40.0' }])
+  })
+  it('under the limit, with nothing to put back, or without a known cost there is nothing to say', async () => {
+    const q = await yes(40, 30); expect(await overAfter(q)).toBeNull()
+    await switchTo(true); expect(await overAfter({ ...q, appliedResult: { did: { rates: { lamp: { was: 35, set: 30 } } } } })).toBeNull(); expect(await overAfter({ ...q, appliedResult: { did: { rates: { lamp: { was: null, set: 30 } } } } })).toBeNull(); expect(await overAfter({ ...q, appliedResult: { did: { rates: { costless: { was: 90, set: 30 } } } } })).toBeNull()
+  })
+  it('an ad that comes back with its old rate, and several rates at once: the one that is most over', async () => {
+    const q = await yes(40, 30); await switchTo(true)
+    expect(await overAfter({ ...q, appliedResult: { did: { stopped: { lamp: 50 } } } })).toMatchObject({ over: 1, of: 1, ratePct: 50 })
+    expect(await overAfter({ ...q, appliedResult: { did: { rates: { lamp: { was: 38, set: 30 }, costless: { was: 60, set: 30 }, other: { was: 20, set: 10 } } } } })).toMatchObject({ over: 1, of: 3, ratePct: 38 })
   })
 })
