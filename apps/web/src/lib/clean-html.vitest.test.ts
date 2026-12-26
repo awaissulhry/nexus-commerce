@@ -45,7 +45,7 @@ describe('shown text is cleaned like saved text', () => {
     expect(takenOut('<img src="a">')).toEqual({ words: '1 picture', one: true })
     expect(takenOut('<img src="a"><img src="b">')).toEqual({ words: '2 pictures', one: false })
     expect(takenOut('<p style="color:red">One</p>')?.words).toBe('styles (colours, sizes, places)')
-    expect(takenOut('<a href="/pages/sizes">Sizes</a>')?.words).toBe('1 link that is not a full web address')
+    expect(takenOut('<a href="sizes.html">Sizes</a>')?.words).toBe('1 link that is not a full web address')
     expect(takenOut('<h2>One</h2><hr><h2>Two</h2>')?.words).toBe('other marks (h2, hr)')
     expect(takenOut('<style>p{}</style><table></table><video></video>')?.words).toBe('1 table, 1 video or frame and styles (colours, sizes, places)')
   })
