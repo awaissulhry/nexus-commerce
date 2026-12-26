@@ -119,7 +119,7 @@
 .ads-m-held { display: inline-block; min-width: var(--w, 56px); padding-right: var(--nds-space-8); color: var(--nds-text-2); text-align: right; font-variant-numeric: tabular-nums; }
 .ads-m-low { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; line-height: 1.2; }
 .ads-m-low .nds-btn { margin-left: -2px; }
-.ads-m-low em { font-style: normal; white-space: nowrap; }
+.ads-m-low em { max-width: 100%; font-style: normal; white-space: normal; }
 .ads-m-wrapall, .ads-m-wrapall > * { white-space: normal !important; }
 .ads-m-win2 > div { min-width: 0; }
 @media (max-width: 760px) {
