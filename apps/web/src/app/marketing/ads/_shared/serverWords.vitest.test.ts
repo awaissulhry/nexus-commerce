@@ -22,6 +22,7 @@ describe('a limit of the person', () => {
   })
 })
 
+it('🔴 the unit a tool counts in never comes onto a page', () => expect([plainWords('Raises the market strategy for IT: Lowest bid (cents) 5 to 30; it raises Lowest bid (cents), Most changes (actions)'), serverWords('Highest bid (cents) is too low.', eur)].filter((t) => /\((?:cents|actions|days|%)\)/.test(t))).toEqual([]))
 describe('a refusal', () => {
   it('known ones have their own words', () => {
     expect(serverWords('campaign fxc1 is not on the live-write allowlist (Campaign.liveBidWritesEnabled=false)')).toBe('“Nexus may write” is off for this campaign')

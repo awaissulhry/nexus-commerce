@@ -9,6 +9,7 @@ import { validateImpact } from '@/design-system/grid/actions/registry'
 import type { ClaudeEntry, FieldEntry, HistoryVersion, StrategyChange, StrategyRowOut } from './strategyApi'
 import { STAGE } from '../../../products/_list/model'
 import {
+  EDITABLE,
   GOALS,
   barWords,
   categoryChoices,
@@ -82,10 +83,10 @@ describe('values in words, in the market\'s money', () => {
 describe('where a value comes from', () => {
   it('set here, inherited from the market, a category or a parent product', () => {
     expect(sourceWords(marketSource, MARKET)).toBe('Set here')
-    expect(sourceWords(marketSource, CATEGORY)).toBe('Inherited from the market')
+    expect(sourceWords(marketSource, CATEGORY)).toBe('From the market')
     expect(sourceWords(categorySource, CATEGORY)).toBe('Set here')
-    expect(sourceWords(categorySource, PRODUCT)).toBe('Inherited from the category Full face')
-    expect(sourceWords({ level: 'product', scopeId: 'p-parent', label: 'TEST-HELMET (IT)', version: 1, strategyId: 's-p', via: 'parent' }, PRODUCT)).toBe('Inherited from its parent product TEST-HELMET')
+    expect(sourceWords(categorySource, PRODUCT)).toBe('From the category Full face')
+    expect(sourceWords({ level: 'product', scopeId: 'p-parent', label: 'TEST-HELMET (IT)', version: 1, strategyId: 's-p', via: 'parent' }, PRODUCT)).toBe('From its main product TEST-HELMET')
     expect(sourceWords(null, MARKET)).toBeNull()
     expect(plainLabel('Full face (IT)')).toBe('Full face')
   })
@@ -94,23 +95,23 @@ describe('where a value comes from', () => {
     const target: FieldEntry = { field: 'target', label: 'Target', targetKind: 'ACOS', targetPct: 30, source: marketSource, readBy: [] }
     // Set here: the field shows its value; the line says nothing more unless something else binds beside it.
     expect(inForceLine('target', target, MARKET, 'EUR')).toBeNull()
-    expect(inForceLine('target', target, CATEGORY, 'EUR')).toBe('Inherited from the market: ACoS 30 %.')
+    expect(inForceLine('target', target, CATEGORY, 'EUR')).toBe('From the market: ACoS 30 %.')
     const none: FieldEntry = { field: 'target', label: 'Target', targetKind: null, targetPct: null, source: null, readBy: [] }
     expect(inForceLine('target', none, MARKET, 'EUR')).toBe('Not set.')
     const maxBid: FieldEntry = { field: 'maxBidCents', label: 'Highest bid', maxBidCents: null, source: null, readBy: [], alsoInForce: [{ setting: "the market's bid policy", maxBidCents: 120 }] }
-    expect(inForceLine('maxBidCents', maxBid, MARKET, 'EUR')).toBe("Not set in the strategy. Also in force: the market's bid policy, €1.20.")
-    expect(inForceLine('stop', undefined, MARKET, 'EUR')).toBe("Not set: a stop lowers bids to Nexus's own floor (€0.02).")
+    expect(inForceLine('maxBidCents', maxBid, MARKET, 'EUR')).toBe('Not set here. An older limit holds too: €1.20.')
+    expect(inForceLine('stop', undefined, MARKET, 'EUR')).toBe('Not set: a stop puts bids at €0.02.')
     const bounded: FieldEntry = { ...maxBid, maxBidCents: 150, source: marketSource, stricter: { from: "the market's bid policy" } }
-    expect(inForceLine('maxBidCents', bounded, MARKET, 'EUR')).toBe("Also in force: the market's bid policy, €1.20. The stricter one binds: the market's bid policy.")
+    expect(inForceLine('maxBidCents', bounded, MARKET, 'EUR')).toBe('An older limit holds too: €1.20.')
     const harvest: FieldEntry = { field: 'harvest', label: 'Harvest', source: null, readBy: ['x'], alsoInForce: [{ setting: 'the harvest defaults (no harvest policy saved)', harvestMinOrders: 2, harvestMinClicks: 3, harvestMaxAcosPct: 45, harvestWindowDays: 60 }] }
-    expect(inForceLine('harvest', harvest, MARKET, 'EUR')).toBe('Not set. In force today: the harvest defaults (no harvest policy saved): 2 orders · 3 clicks · ACoS at most 45 % · last 60 days.')
+    expect(inForceLine('harvest', harvest, MARKET, 'EUR')).toBe('Not set. Nexus takes 2 orders · 3 clicks · ACoS at most 45 % · last 60 days.')
     expect(inForceLine('claudeAutonomy', undefined, MARKET, 'EUR')).toBeNull()
   })
 
   it('a monthly cap is never inherited: each scope\'s own cap binds on its own spend', () => {
     const cap: FieldEntry = { field: 'monthlySpendCapCents', label: 'Monthly spend cap', readBy: [], caps: [{ ...marketSource, monthlySpendCapCents: 500000 }] }
-    expect(inForceLine('monthlySpendCapCents', cap, MARKET, 'EUR')).toBe("In force: €5,000.00 a month on this market's own spend.")
-    expect(inForceLine('monthlySpendCapCents', cap, CATEGORY, 'EUR')).toBe("Not set: no monthly cap of its own. Also binds: the market's cap, €5,000.00 a month.")
+    expect(inForceLine('monthlySpendCapCents', cap, MARKET, 'EUR')).toBe('€5,000.00 a month holds for all ads of this market.')
+    expect(inForceLine('monthlySpendCapCents', cap, CATEGORY, 'EUR')).toBe('Not set here. The month limit of the market holds too: €5,000.00.')
   })
 
   it('who reads a field: the registry\'s readers, or "stored only" — never a reader the API did not list', () => {
@@ -195,9 +196,9 @@ describe('the save: one table, the raise list, the counted button', () => {
   it('every row from → to in words, with inherited values named, and raise or lower', () => {
     expect(changeRows(changes, 'EUR').map(({ setting, now, next, effect, tone }) => ({ setting, now, next, effect, tone }))).toEqual([
       { setting: 'Highest bid', now: '€1.50', next: '€2.00', effect: 'Raises', tone: 'warning' },
-      { setting: 'Target', now: 'ACoS 30 %', next: 'Not set (inherits ACoS 35 %)', effect: 'Raises', tone: 'warning' },
-      { setting: 'Monthly spend cap', now: 'Not set', next: '€4,000.00 a month', effect: 'Lowers', tone: 'success' },
-      { setting: 'Own target ACoS of “Test helmets”', now: '28 %', next: 'None: the strategy applies', effect: 'Lowers', tone: 'success' },
+      { setting: 'Target', now: 'ACoS 30 %', next: 'Not set here: ACoS 35 % from above', effect: 'Raises', tone: 'warning' },
+      { setting: 'Money a month', now: 'Not set', next: '€4,000.00 a month', effect: 'Lowers', tone: 'success' },
+      { setting: 'Own target ACoS of “Test helmets”', now: '28 %', next: 'None: the limits here hold', effect: 'Lowers', tone: 'success' },
     ])
   })
 
@@ -211,15 +212,15 @@ describe('the save: one table, the raise list, the counted button', () => {
   it('what happens when it lands: what it covers, what binds at once and who reads it, what is stored only, Nexus only', () => {
     const lines = effectLines(changes, { maxBidCents: [], target: [], monthlySpendCapCents: [] }, 'IT', { campaigns: 9 })
     expect(lines).toEqual([
-      'It covers the whole IT market: 9 campaigns.',
-      'Highest bid, Target, Monthly spend cap: stored and shown only — no engine reads them yet, so no bid or budget moves.',
-      "1 campaign loses its own target ACoS: Nexus's bid optimiser then aims at the account default, profit data or 30 % for it.",
-      'Nexus only: nothing is sent to Amazon IT by this change.',
+      'Italy: 9 campaigns.',
+      'Highest bid, Target, Money a month: only written down. No helper reads them yet, so no bid and no budget moves.',
+      '1 campaign loses its own target. Nexus then aims at the target of the account, at what a sale earns, or at 30%.',
+      'Nothing is sent to Amazon by this step.',
     ])
     const claude: StrategyChange = { field: 'claudeAutonomy', label: 'What Claude may do', from: null, to: { bid: 'ask' }, direction: 'lower' }
     expect(effectLines([claude], { claudeAutonomy: ["Claude's door (every ad change Claude asks for)"] }, 'IT', { campaigns: 2, products: 3 }).slice(0, 2)).toEqual([
-      'It covers 3 products and the 2 campaigns in IT that advertise them.',
-      "What Claude may do: binds at once — read by Claude, on every ad change it asks for.",
+      'Italy: 3 products, and the 2 campaigns that advertise them.',
+      'What Claude may do: holds from the next change on.',
     ])
   })
 
@@ -260,7 +261,7 @@ describe('what Claude may do alone', () => {
 
   it('a category inherits the market\'s level until it sets its own', () => {
     const inherited = entry({ strategy: 'off', source: marketSource })
-    expect(claudeRow(inherited, '', CATEGORY)).toMatchObject({ inherited: 'Inherited from the market: Off', inheritedLevel: 'off', result: 'Off' })
+    expect(claudeRow(inherited, '', CATEGORY)).toMatchObject({ inherited: 'From the market: Off', inheritedLevel: 'off', result: 'Off' })
     expect(claudeRow(inherited, 'ask', CATEGORY)).toMatchObject({ result: 'Ask me' })
   })
 })
@@ -293,8 +294,18 @@ describe('the history', () => {
   it('who, how and what, from → to; amounts hidden from a person who may not see ad spend say so', () => {
     const out = historyLine(version([{ field: 'maxBidCents', direction: 'raise', maxBidCents: { from: 150, to: 200, effectiveFrom: 150, effectiveTo: 200 } }]), 'EUR')
     expect(out.head).toMatch(/^Version 4 · .+ · Test Owner \(on this screen, with code\)$/)
-    expect(out.changes).toEqual(['Highest bid: €1.50 → €2.00 (raise)'])
-    expect(historyLine(version([{ field: 'maxBidCents', direction: 'raise' }]), 'EUR').changes).toEqual(['Highest bid: changed, amounts hidden (raise)'])
+    expect(out.changes).toEqual(['Highest bid: €1.50 → €2.00 (more)'])
+    expect(historyLine(version([{ field: 'maxBidCents', direction: 'raise' }]), 'EUR').changes).toEqual(['Highest bid: changed, amounts hidden (more)'])
+  })
+})
+
+describe('🔴 no word of the engine room on a page', () => {
+  const ENGINE = /binds|in force|inherit|strategy|bid policy|optimiser|write gate|read by|engine|stored|\bcap\b|\(cents\)|\bIT market\b/i
+  it('in no line under a field, no row, no sentence of a save and no line of the log', () => {
+    const older = (f: string, v: number) => ({ field: f, label: f, [f]: null, source: null, readBy: ['the write gate (every bid)'], alsoInForce: [{ setting: "the market's bid policy", [f]: v }] }) as never, bare = (f: string) => ({ field: f, label: f, source: null, readBy: [] }) as never
+    const lines = [...EDITABLE.flatMap((f) => [inForceLine(f, bare(f), MARKET, 'EUR'), inForceLine(f, undefined, CATEGORY, 'EUR')]), inForceLine('minBidCents', older('minBidCents', 30), MARKET, 'EUR'), inForceLine('maxBidCents', older('maxBidCents', 90), CATEGORY, 'EUR'), inForceLine('maxChangePct', older('maxChangePct', 20), MARKET, 'EUR')]
+    const changes: StrategyChange[] = EDITABLE.map((field) => ({ field, label: `${field} (cents)`, from: null, to: null, direction: 'raise' })), said = [...effectLines(changes, Object.fromEntries(EDITABLE.map((f) => [f, ['the write gate: every bid', 'the bid optimiser']])), 'IT', { campaigns: 106 }), ...effectLines(changes, {}, 'IT', { campaigns: 1, products: 1 }), ...changeRows(changes, 'EUR').flatMap((r) => [r.setting, r.now, r.next]), ...raiseList(changes)]
+    expect([...lines, ...said].filter((l): l is string => !!l && ENGINE.test(l))).toEqual([])
   })
 })
 

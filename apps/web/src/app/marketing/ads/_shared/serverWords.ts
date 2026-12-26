@@ -136,7 +136,8 @@ function fromJson(text: string): string {
 }
 /** Money, dates, no brackets with code, no part that still holds code. */
 function clean(text: string, o: Told): string {
-  let s = datesIn(fromJson(text)).replace(/(\d+)¢/g, (_, n: string) => cents(n, o))
+  // "Lowest bid (cents)": the unit a tool counts in, no word for a person.
+  let s = datesIn(fromJson(text)).replace(/\s\((?:cents|actions|days|%)\)/g, '').replace(/(\d+)¢/g, (_, n: string) => cents(n, o))
   for (let i = 0; i < 3; i++) s = s.replace(/\s*[([][^()[\]]*[)\]]/g, (b) => (hasCode(b) ? '' : b))
   if (hasCode(s)) s = s.split(/(?<=[.;])\s+|\s+—\s+|:\s+/).filter((part) => !hasCode(part)).join('. ')
   s = s.replace(/\s+—\s+/g, ', ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;])/g, '$1').replace(/[.;,:\s]+$/, '').trim()

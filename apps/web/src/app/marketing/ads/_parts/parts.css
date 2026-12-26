@@ -7,6 +7,9 @@
 .ads-nowrap { flex-wrap: nowrap; }
 .ads-col { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
 .ads-gap { gap: var(--nds-space-16); }
+/* What a window says after a press (useNews): no room for it while it says nothing. */
+.ads-news { display: flex; flex-direction: column; gap: var(--nds-space-12); scroll-margin: var(--nds-space-16); }
+.ads-news:empty { display: none; }
 .ads-muted { color: var(--nds-text-3); }
 .ads-small { font-size: var(--nds-font-size-sm); }
 .ads-h { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
