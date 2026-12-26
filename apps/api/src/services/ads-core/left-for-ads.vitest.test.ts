@@ -1,6 +1,6 @@
 /** What a sale leaves for ads, with the tax taken out: two shops, two formulas, one rule (never above the number of today). */
 import { describe, expect, it } from 'vitest'
-import { blendLimits, limitForAds, taxInside, type AdSalesCount, type LimitForAds, type TaxedShop } from './left-for-ads.js'
+import { goalTogether, limitForAds, taxInside, type AdSalesCount, type LimitForAds, type SoldPart, type TaxedShop } from './left-for-ads.js'
 
 const amazon = (o: Partial<Parameters<typeof limitForAds>[0]> = {}) => limitForAds({ shop: 'AMAZON', grossCents: 12_200, costsCents: 5_830, taxCents: 2_200, counts: 'without_tax', on: true, ...o })!
 const ebay = (o: Partial<Parameters<typeof limitForAds>[0]> = {}) => limitForAds({ shop: 'EBAY', grossCents: 12_200, costsCents: 5_938, taxCents: 2_200, on: true, ...o })!
@@ -91,12 +91,13 @@ describe('what holds the number of today', () => {
 
 describe('never above the number of today', () => {
   const r = random(20_261_226)
-  const one = (shop: TaxedShop): { limit: LimitForAds; gross: number } => {
+  const one = (shop: TaxedShop): { limit: LimitForAds; part: SoldPart } => {
     const gross = Math.round(r.between(1, 60_000))
     // Costs over the price, a rate that is no rate, a tax over the price: what bad data can bring.
     const rate = r.pick([null, 0, 0.04, 0.1, 0.19, 0.22, 0.27, r.between(0, 0.99), -0.3, 22])
     const taxCents = r.next() < 0.05 ? r.pick([-500, gross * 2, Number.NaN]) : taxInside(gross, rate)
-    return { gross, limit: limitForAds({ shop, grossCents: gross, costsCents: Math.round(r.between(-0.2, 1.4) * gross), taxCents, taxOnFees: r.pick([0, 0.22]), counts: r.pick<AdSalesCount>(['without_tax', 'with_tax', null]), on: r.next() < 0.8 })! }
+    const costsCents = Math.round(r.between(-0.2, 1.4) * gross), counts = r.pick<AdSalesCount>(['without_tax', 'with_tax', null]), on = r.next() < 0.8
+    return { part: { id: 'p', grossCents: gross, leftCents: gross - costsCents, taxCents, counts, on }, limit: limitForAds({ shop, grossCents: gross, costsCents, taxCents, taxOnFees: r.pick([0, 0.22]), counts, on })! }
   }
 
   it('100,000 products in each shop', () => {
@@ -112,34 +113,53 @@ describe('never above the number of today', () => {
     }
   })
 
-  it('60,000 blends of products with different rates', () => {
-    let lower = 0
+  it('60,000 groups of products with different rates, switches and proofs; off, it is the mean of before to the last digit', () => {
+    let lower = 0, off = 0
     for (let i = 0; i < 60_000; i++) {
-      const parts = Array.from({ length: 1 + Math.floor(r.next() * 5) }, () => one(r.pick(['AMAZON', 'EBAY'] as const)))
-      const b = blendLimits(parts.map((p) => ({ limit: p.limit, weight: p.gross })))!
-      if (!(b.inForce <= b.today + 1e-12) || (b.withoutTax != null && b.withoutTax > b.today + 1e-12)) throw new Error(`blend ${i}: ${JSON.stringify({ parts, b })}`)
-      if (b.inForce < b.today) lower++
+      const shop = r.pick(['AMAZON', 'EBAY'] as const), parts = Array.from({ length: 1 + Math.floor(r.next() * 5) }, () => one(shop).part)
+      const { limit: g } = goalTogether(parts, { shop }), before = mean(parts, shop)
+      if (!g || g.today !== before || !(g.inForce <= g.today) || !(g.inForce >= 0) || (g.withoutTax != null && !(g.withoutTax <= g.today && g.withoutTax >= 0))) throw new Error(`group ${i}: ${JSON.stringify({ parts, g, before })}`)
+      if (g.inForce < g.today) lower++
+      const still = goalTogether(parts.map((p) => ({ ...p, on: false })), { shop }).limit!
+      if (still.inForce !== before || !still.held) throw new Error(`off ${i}: ${JSON.stringify({ parts, still, before })}`); else off++
     }
-    expect(lower).toBeGreaterThan(20_000)
+    expect(lower).toBeGreaterThan(20_000); expect(off).toBe(60_000)
   })
 })
 
-describe('blendLimits', () => {
-  const l = (today: number, withoutTax: number | null, inForce = withoutTax ?? today): LimitForAds => ({ today, withoutTax, inForce, held: withoutTax == null ? 'no_rate' : null })
-  it('weighs by what was sold, the bigger seller counting more', () => {
-    expect(blendLimits([{ limit: l(0.5, 0.4), weight: 300 }, { limit: l(0.1, 0), weight: 100 }])).toEqual({ today: 0.4, withoutTax: expect.closeTo(0.3, 10), inForce: expect.closeTo(0.3, 10), held: null })
+/** What the engines did before: the mean of the single limits, the bigger seller counting more. */
+function mean(parts: readonly SoldPart[], shop: TaxedShop): number {
+  let sum = 0, weight = 0
+  for (const p of parts) { sum += limitForAds({ shop, grossCents: p.grossCents, costsCents: p.grossCents - p.leftCents, taxCents: p.taxCents, counts: p.counts, on: false })!.today * p.grossCents; weight += p.grossCents }
+  return sum / weight
+}
+describe('several products under one limit', () => {
+  const part = (id: string, euros: number, costs: number, rate: number | null, o: Partial<SoldPart> = {}): SoldPart => ({ id, grossCents: euros * 100, leftCents: (euros - costs) * 100, taxCents: taxInside(euros * 100, rate), on: true, counts: 'without_tax', ...o })
+  const say = (parts: SoldPart[]) => { const { limit: l, losing } = goalTogether(parts); const pct = (x: number | null) => (x === null ? null : Math.round(x * 1000) / 10); return [pct(l!.today), pct(l!.withoutTax), pct(l!.inForce), l!.held, l!.loses ?? 0, losing.map((x) => x.id)] }
+  it('🔴 one of them loses money: off, it counts as 0 as before (20%); on, the loss takes from the other (0%, not 13%)', () => {
+    const at = (on: boolean) => [part('good', 1000, 600, 0.22, { on }), part('bad', 1000, 1200, 0.22, { on })]
+    expect(say(at(false))).toEqual([20, 0, 20, 'off', 1, ['bad']]); expect(say(at(true))).toEqual([20, 0, 0, null, 1, ['bad']])
   })
-  it('the weights are the sales WITH tax: with weights without tax this pair would go up, from 4.5% to 5.4%', () => {
-    const free = limitForAds({ shop: 'AMAZON', grossCents: 100, costsCents: 50, taxCents: 0, counts: 'without_tax', on: true })!
-    const taxed = limitForAds({ shop: 'AMAZON', grossCents: 1_000, costsCents: 1_100, taxCents: taxInside(1_000, 0.22), counts: 'without_tax', on: true })!
-    const b = blendLimits([{ limit: free, weight: 100 }, { limit: taxed, weight: 1_000 }])!
-    expect(b.inForce).toBe(b.today)
+  it('🔴 a small loss beside a good seller: 37.9% as before, 24.3% without the tax and with the loss', () => {
+    // 2,000 less 360.66 of tax is 1,639.34; costs of 400 and 841 leave 398.34.
+    expect(say([part('good', 1000, 400, 0.22), part('bad', 1000, 841, 0.22)])).toEqual([38, 24.3, 24.3, null, 1, ['bad']])
   })
-  it('one product without a rate: the blend has no new number, and each part keeps its own in force', () => {
-    const b = blendLimits([{ limit: l(0.5, 0.4), weight: 100 }, { limit: l(0.3, null), weight: 100 }])!
-    expect(b.withoutTax).toBeNull()
-    expect(b.inForce).toBeCloseTo(0.35, 10)
-    expect(b.held).toBe('no_rate')
+  it('🔴 one market loses money: its loss counts too, each market with its own tax', () => {
+    expect(say([part('DE', 1000, 500, 0.19), part('IT', 1000, 950, 0.22)])).toEqual([27.5, 12.7, 12.7, null, 1, ['IT']])
   })
-  it('nothing to blend', () => { expect(blendLimits([])).toBeNull(); expect(blendLimits([{ limit: l(0.5, 0.4), weight: 0 }])).toBeNull() })
+  it('it loses only once the tax is out: that is a loss too, the biggest one first', () => {
+    expect(say([part('a', 100, 85, 0.22), part('b', 100, 95, 0.22), part('c', 100, 20, 0.22)])).toMatchObject({ 4: 2, 5: ['b', 'a'] })
+  })
+  it('without a loss and with one tax it is what each of them alone would say, the bigger seller counting more', () => {
+    expect(say([part('a', 300, 150, 0), part('b', 100, 90, 0)])).toEqual([40, 40, 40, null, 0, []])
+  })
+  it('one product alone is no mean: nothing to explain', () => expect(say([part('bad', 1000, 1200, 0.22)])).toEqual([0, 0, 0, null, 0, ['bad']]))
+  it('one market is not proven: it keeps the number of today, the other one counts without the tax', () => {
+    // DE keeps 50%; IT alone is 39%: together 44.5%.
+    expect(say([part('DE', 1000, 500, 0.19, { counts: null }), part('IT', 1000, 500, 0.22)])).toEqual([50, 39.8, 44.5, 'not_proven', 0, []])
+  })
+  it('one product without a rate: no new number for all of them, and the others keep theirs in force', () => {
+    const [today, without, inForce, held] = say([part('a', 100, 50, 0.22), part('b', 100, 70, null)]); expect([today, without, inForce, held]).toEqual([40, null, 34.5, 'no_rate'])
+  })
+  it('nothing sold, nothing to say', () => { expect(goalTogether([])).toEqual({ limit: null, losing: [] }); expect(goalTogether([part('a', 0, 0, 0.22)]).limit).toBeNull() })
 })

@@ -4,8 +4,8 @@
  */
 import prisma from '../../../db.js'
 import { adsMarketCode, adsMarketLists } from '../ads-markets.service.js'
-import { blendLimits, taxPair, type LimitForAds } from '../../ads-core/left-for-ads.js'
-import { breakevenByProduct } from '../ads-target-acos.service.js'
+import { taxPair, type LimitForAds } from '../../ads-core/left-for-ads.js'
+import { breakevenByProduct, togetherOf } from '../ads-target-acos.service.js'
 import { marketCurrency, marketCurrencyRows } from '../../pim/market-currency.js'
 import { adProductOf } from '@nexus/shared/ads-ad-product'
 import type { AdsTaxPair } from '@nexus/shared/ads-places'
@@ -58,7 +58,7 @@ export async function limitsOf(campaigns: ReadonlyArray<{ id: string; marketplac
   for (const [id, ps] of products) { const m = marketOf.get(id); if (m) { const s = byMarket.get(m) ?? new Set<string>(); ps.forEach((p) => s.add(p)); byMarket.set(m, s) } }
   const even = new Map(await Promise.all([...byMarket].map(async ([m, ps]) => [m, await breakevenByProduct([...ps], [m, ...(adsMarketCode(m) ? [adsMarketCode(m)!] : [])])] as const)))
   for (const [id, ps] of products) {
-    const limit = blendLimits([...ps].flatMap((p) => { const k = even.get(marketOf.get(id) ?? '')?.get(p); return k ? [{ limit: k.limit, weight: k.grossRevenueCents }] : [] }))
+    const limit = togetherOf([...ps].flatMap((p) => even.get(marketOf.get(id) ?? '')?.get(p) ?? []))
     if (limit) out.set(id, limit)
   }
   return out

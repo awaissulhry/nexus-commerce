@@ -22,6 +22,7 @@
  *                    rest is a fixed number of queries per market, whatever the number of products.
  */
 import prisma from '../../../db.js'
+import type { ProductBreakeven } from '../ads-target-acos.service.js'
 import { logger } from '../../../utils/logger.js'
 import { EXCLUDE_AMS_DAILY } from '../../ads-core/ams-daily.js'
 import { taxInside } from '../../ads-core/left-for-ads.js'
@@ -91,12 +92,12 @@ async function marketSpellings(market: string): Promise<string[]> {
 async function productFacts(list: ReadonlyArray<{ productId: string; members: string[]; own: string[] }>, spellings: readonly string[]): Promise<Map<string, ProductFacts>> {
   const memberIds = [...new Set(list.flatMap((p) => p.members))]
   if (!memberIds.length) return new Map()
-  const { breakevenByProduct } = await import('../ads-target-acos.service.js')
+  const { breakevenByProduct, togetherOf } = await import('../ads-target-acos.service.js')
   const [tax, products, categories, margins] = await Promise.all([
     openTax('AMAZON'),
     prisma.product.findMany({ where: { id: { in: memberIds } }, select: { id: true, name: true, basePrice: true, costPrice: true } }),
     prisma.productCategory.findMany({ where: { productId: { in: memberIds }, isPrimary: true }, select: { productId: true, categoryId: true } }),
-    breakevenByProduct(memberIds, spellings, 90).catch((err: unknown) => { logger.warn('[ads-brain] proof: the margins could not be read', { error: msg(err) }); return new Map<string, { breakevenAcos: number; grossRevenueCents: number }>() }),
+    breakevenByProduct(memberIds, spellings, 90).catch((err: unknown) => { logger.warn('[ads-brain] proof: the margins could not be read', { error: msg(err) }); return new Map<string, ProductBreakeven>() }),
   ])
   const byId = new Map(products.map((p) => [p.id, p]))
   // A list price is what the buyer pays: with the switch on, the margin over it is over the price without tax too.
@@ -106,12 +107,7 @@ async function productFacts(list: ReadonlyArray<{ productId: string; members: st
     const ordered = [p.productId, ...p.members.filter((m) => m !== p.productId).sort()]
     const price = ordered.map((id) => Math.round(Number(byId.get(id)?.basePrice ?? 0) * 100)).find((c) => c > 0) ?? null
     const category = categories.find((c) => c.productId === p.productId)?.categoryId ?? categories.filter((c) => ordered.includes(c.productId)).sort((a, b) => a.productId.localeCompare(b.productId))[0]?.categoryId ?? null
-    let revenue = 0, weighted = 0
-    for (const id of ordered) {
-      const m = margins.get(id)
-      if (m && m.grossRevenueCents > 0) { revenue += m.grossRevenueCents; weighted += m.breakevenAcos * m.grossRevenueCents }
-    }
-    let margin: number | null = revenue > 0 ? weighted / revenue : null
+    let margin: number | null = togetherOf(ordered.flatMap((id) => margins.get(id) ?? []))?.inForce ?? null
     let source: MarginSource = margin != null ? 'true-profit' : 'none'
     if (margin == null) {
       const withCost = ordered.map((id) => byId.get(id)).find((x) => x && Number(x.costPrice ?? 0) > 0 && Number(x.basePrice ?? 0) > 0)

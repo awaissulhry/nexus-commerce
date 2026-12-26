@@ -122,6 +122,51 @@ describe('the playbook, at enrolment', () => {
   })
 })
 
+/**
+ * One product of several loses money before any ad. The lamp leaves 6,370 of 12,200; the sink costs 12,830 for the same price. The mean
+ * of the single limits counts the sink as "nothing left": 26.1 %. Added up, without the tax, 1,340 of 20,000 are left: 6.7 %.
+ */
+describe('🔴 a product that loses money, together with one that earns', () => {
+  const OLD = 6_370 / 12_200 / 2, RIGHT = 1_340 / 20_000
+  beforeAll(async () => {
+    await db().product.create({ data: { id: 'sink', sku: 'SINK', name: 'sink', basePrice: 122 } })
+    await db().productProfitDaily.create({ data: { productId: 'sink', marketplace: 'IT', date: day(5), ...SALE, cogsCents: 11_000, trueProfitCents: -630, coverage: { hasCostPrice: true } } })
+    await db().campaign.create({ data: { id: 'c2', name: 'c2', type: 'SP', status: 'ENABLED', dailyBudget: '5.00', startDate: day(60), marketplace: 'IT', externalCampaignId: 'X2' } })
+    await db().adGroup.create({ data: { id: 'g2', campaignId: 'c2', name: 'g2', defaultBidCents: 30 } })
+    for (const p of ['lamp', 'sink']) await db().adProductAd.create({ data: { id: `ad2-${p}`, adGroupId: 'g2', productId: p, asin: `A2-${p}` } })
+  })
+  const target = async () => (await computeAdGroupTargetAcos('g2', { marketplace: 'IT', mode: 'profit' })).targetAcos!
+  const brain = async () => loadOverrideSources(
+    { market: 'IT', adGroups: new Map([['g2', { id: 'g2', campaignId: 'c2', productIds: ['lamp', 'sink'], families: ['lamp', 'sink'] }]]), campaigns: new Map(), targets: [], evidence: new Map(), prices: new Map() } as never,
+    { campaignIds: ['c2'], groupIds: ['g2'], strategy: new Map(), previous: new Map(), marketplaces: ['IT'] },
+  )
+  it('off: every engine takes the number of today, to the last digit', async () => {
+    // The mean of the targets: the sink counts there with the lowest one, 5 %.
+    expect(await target()).toBe(((6_370 / 12_200) * 0.65 * 12_200 + 0.05 * 12_200) / 24_400)
+    expect((await brain()).breakEven!.get('g2')).toBe(Math.round(OLD * 10_000) / 10_000)
+    expect(limitAnswer((await limitsOf([{ id: 'c2', marketplace: 'IT' }])).get('c2'))).toEqual({ limitAcosPct: 26.1, limitAcosTax: { withTax: 26.1, withoutTax: 6.7, held: 'off', loses: 1 } })
+  })
+  it('on: the loss takes from the other product', async () => {
+    switchOn()
+    expect(await target()).toBeCloseTo(0.05, 10)
+    const s = await brain(); expect([s.breakEven!.get('g2'), s.breakEvenToday!.get('g2')]).toEqual([RIGHT, Math.round(OLD * 10_000) / 10_000])
+    expect(limitAnswer((await limitsOf([{ id: 'c2', marketplace: 'IT' }])).get('c2'))).toEqual({ limitAcosPct: 6.7, limitAcosTax: { withTax: 26.1, withoutTax: 6.7, held: null, loses: 1 } })
+  })
+  it('on, but the market is not proven: the number of today, the loss still not counted', async () => {
+    const was = [await target(), (await brain()).breakEven!.get('g2')]; switchOn({})
+    expect([await target(), (await brain()).breakEven!.get('g2')]).toEqual(was)
+  })
+  it('the playbook, for a product with two sizes, one of them with a loss', async () => {
+    await db().product.updateMany({ where: { id: { in: ['lamp', 'sink'] } }, data: { parentId: 'vase' } })
+    await db().productProfitDaily.updateMany({ where: { productId: 'vase' }, data: { marketplace: 'XX' } })
+    try {
+      expect((await recipeFacts('IT', 'AMAZON', 'vase', null)).facts.breakEvenPct).toBe(26); switchOn(); expect((await recipeFacts('IT', 'AMAZON', 'vase', null)).facts.breakEvenPct).toBe(7)
+    } finally {
+      await db().product.updateMany({ where: { id: { in: ['lamp', 'sink'] } }, data: { parentId: null } }); await db().productProfitDaily.updateMany({ where: { productId: 'vase' }, data: { marketplace: 'IT' } })
+    }
+  })
+})
+
 describe('the pages', () => {
   const place = (market: string): ManagerPlace => ({ id: `amazon-${market}`, channel: 'AMAZON', market, currency: 'EUR', raws: [market] }) as unknown as ManagerPlace
   it('"loses money over": both numbers, and the one in force', async () => {
@@ -146,8 +191,8 @@ describe('the pages', () => {
   })
   it('the profit of a place carries the tax inside its sales, and says when it is out', async () => {
     const facts = async () => (await amazonPlaces.shop!([{ id: 'amazon-IT', channel: 'AMAZON', market: 'IT', currency: 'EUR', hasAds: true }], day(30).toISOString().slice(0, 10), day(0).toISOString().slice(0, 10))).profit[0]!
-    // The rows with a known profit: 12,200 + 36,600 + 12,200.
-    expect(await facts()).toMatchObject({ profitBeforeAdsCents: 14_850, knownSalesCents: 61_000, taxCents: expect.closeTo(11_000, 6), taxOut: false })
+    // The rows with a known profit: 12,200 + 36,600 + 12,200, and 12,200 that lost 630.
+    expect(await facts()).toMatchObject({ profitBeforeAdsCents: 14_220, knownSalesCents: 73_200, taxCents: expect.closeTo(13_200, 6), taxOut: false })
     switchOn({})
     // Money needs no proof of what the ads report counts: the tax is not ours either way.
     expect((await facts()).taxOut).toBe(true)

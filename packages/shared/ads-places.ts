@@ -185,7 +185,15 @@ export interface AdsShopChange {
  * beside. That field holds the one in force; `held` says why it is still the one with the tax (null: the one without it is).
  * Not there at all: the tax rate of the market is not known, so there is only the number with the tax in it.
  */
-export interface AdsTaxPair { withTax?: number; withoutTax?: number; held: 'off' | 'not_proven' | null }
+export interface AdsTaxPair {
+  withTax?: number
+  withoutTax?: number
+  held: 'off' | 'not_proven' | null
+  /** Several products or markets together, and so many of them lose money: `withTax` counts them as 0, `withoutTax` as a loss. */
+  loses?: number
+}
+/** A market or a product that loses money before any ad, once the tax in its sales is taken out: what it sold with that tax, its costs, and the tax. */
+export interface AdsLosing { id: string; soldCents: number; costsCents: number; taxCents: number }
 
 /** What is left in one currency. "Known" = sales of products with a cost price. */
 export interface AdsProfitSum {
@@ -204,6 +212,8 @@ export interface AdsProfitSum {
   /** What a sale leaves for ads, percent: the number in force, and both beside it. Each market by its own tax, together by what it sold. null: too few costs are known. */
   leavesPct?: number | null
   leavesTax?: AdsTaxPair
+  /** The places of it that lose money before any ad, the biggest loss first. */
+  losing?: AdsLosing[]
   /** The share of the sales with a known product cost, 0 to 100. */
   costKnownPct: number
   /** The share of the sales whose cost is only an estimate, 0 to 100 (part of the known ones). */

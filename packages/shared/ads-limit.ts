@@ -21,7 +21,7 @@
  * A rate that is not known keeps the number of today. "Not known" would send every reader to its next source (a flat 30 %,
  * no ceiling at all), and most of those are higher.
  */
-import type { AdsTaxPair } from './ads-places.js'
+import type { AdsLosing, AdsTaxPair } from './ads-places.js'
 
 export type TaxedShop = 'AMAZON' | 'EBAY'
 /** What the shop's ad sales count; null: not proven against our own orders yet (the API's market-tax.ts). */
@@ -35,6 +35,8 @@ export interface LimitForAds {
   inForce: number
   /** Why the number of today is still in force; null: the number without tax is. */
   held: TaxHeld | null
+  /** Only of several products or markets together: how many of them lose money. `today` counts them as 0, `withoutTax` as a loss. */
+  loses?: number
 }
 
 /** A tax rate as a fraction (0.22); 0 = the prices carry no tax; null = not known. */
@@ -60,18 +62,23 @@ export interface SaleMoney {
   on: boolean
 }
 
+/** What is kept of the sale without the tax, below zero for a loss, and the amount the shop measures the ads against. Null: the tax is not known. */
+function withoutTaxOf(m: SaleMoney): { kept: number; base: number } | null {
+  // A tax below zero or as big as the price is a broken number, not a tax.
+  if (m.taxCents == null || !(m.taxCents >= 0) || m.taxCents >= m.grossCents) return null
+  const net = m.grossCents - m.taxCents
+  return { kept: net - m.costsCents, base: m.shop === 'EBAY' || m.counts === 'with_tax' ? baseOf(m) : net }
+}
+const baseOf = (m: SaleMoney): number => (m.shop === 'EBAY' ? m.grossCents * (1 + (m.taxOnFees ?? 0)) : m.grossCents)
+/** Costs below zero (a credit bigger than the fees) would turn the formula round: held at the number of today. */
+const partOf = (x: { kept: number; base: number }, today: number): number => Math.min(today, Math.max(0, x.kept / x.base))
+
 /** Null without a sale to reason about. */
 export function limitForAds(m: SaleMoney): LimitForAds | null {
-  const { grossCents: gross, costsCents: costs } = m
-  if (!(gross > 0)) return null
-  const base = m.shop === 'EBAY' ? gross * (1 + (m.taxOnFees ?? 0)) : gross
-  const today = Math.max(0, (gross - costs) / base)
-  // A tax below zero or as big as the price is a broken number, not a tax.
-  const tax = m.taxCents != null && m.taxCents >= 0 && m.taxCents < gross ? m.taxCents : null
-  if (tax == null) return { today, withoutTax: null, inForce: today, held: 'no_rate' }
-  const net = gross - tax
-  // Costs below zero (a credit bigger than the fees) would turn the formula round: held at the number of today.
-  const withoutTax = Math.min(today, Math.max(0, (net - costs) / (m.shop === 'EBAY' || m.counts === 'with_tax' ? base : net)))
+  if (!(m.grossCents > 0)) return null
+  const today = Math.max(0, (m.grossCents - m.costsCents) / baseOf(m)), x = withoutTaxOf(m)
+  if (!x) return { today, withoutTax: null, inForce: today, held: 'no_rate' }
+  const withoutTax = partOf(x, today)
   const held: TaxHeld | null = !m.on ? 'off' : m.shop === 'AMAZON' && !m.counts ? 'not_proven' : null
   return { today, withoutTax, inForce: held ? today : withoutTax, held }
 }
@@ -92,23 +99,40 @@ export const onePct = (part: number): number => Math.round(part * 1000) / 10
 
 /** Both numbers for an answer, in the unit of `of`; nothing while there is only the one with the tax in it (AdsTaxPair). */
 export function taxPair(l: LimitForAds | MoneyLeft | null, of: (x: number) => number): AdsTaxPair | undefined {
-  return l?.withoutTax == null || l.held === 'no_rate' ? undefined : { withTax: of(l.today), withoutTax: of(l.withoutTax), held: l.held }
+  return l?.withoutTax == null || l.held === 'no_rate' ? undefined : { withTax: of(l.today), withoutTax: of(l.withoutTax), held: l.held, ...('loses' in l && l.loses ? { loses: l.loses } : {}) }
 }
 
+/** What one product, or one market, sold in all and what was left of it before ads, the tax still in both: below zero for a loss. */
+export interface SoldPart { id: string; grossCents: number; leftCents: number; /** The tax inside `grossCents`; null: not known. */ taxCents: number | null; /** The switch, and what its market's ad sales count. */ on?: boolean; counts?: AdSalesCount }
+
 /**
- * The limit of several products together, each weighing what it sold. The weight is the sale WITH tax, as it always was:
- * weighing by the sale without tax shifts the blend toward the products with the lower tax, and it can then go UP.
+ * Several products (or markets) under one limit or one goal.
+ *
+ *   today        as the engines took it before the tax went out: the mean of the single limits, the bigger seller counting more. A part
+ *                that loses money counts there as "nothing left", not as a loss, so the mean is too high by that loss.
+ *   withoutTax   added up first, then counted once: a loss takes from the others. Null as soon as one tax is not known.
+ *   losing       the parts that lose money before any ad once the tax is out, the biggest loss first: why the two are so far apart.
+ *
+ * `withoutTax` is never above `today`: every loss and every tax only takes away. A part whose market still counts with the number of
+ * today keeps it in `inForce`, whatever the others do.
  */
-export function blendLimits(parts: ReadonlyArray<{ limit: LimitForAds; weight: number }>): LimitForAds | null {
-  const known = parts.filter((p) => p.weight > 0)
-  const sum = known.reduce((n, p) => n + p.weight, 0)
-  if (!(sum > 0)) return null
-  const blend = (of: (l: LimitForAds) => number) => known.reduce((n, p) => n + of(p.limit) * p.weight, 0) / sum
-  const today = blend((l) => l.today)
+export function goalTogether(parts: readonly SoldPart[], how: Pick<SaleMoney, 'shop' | 'taxOnFees'> = { shop: 'AMAZON' }): { limit: LimitForAds | null; losing: AdsLosing[] } {
+  const all = parts.filter((p) => p.grossCents > 0).map((p) => {
+    const m: SaleMoney = { ...how, grossCents: p.grossCents, costsCents: p.grossCents - p.leftCents, taxCents: p.taxCents, counts: p.counts, on: p.on ?? false }
+    return { p, x: withoutTaxOf(m), limit: limitForAds(m)! }
+  })
+  const sum = (list: typeof all, of: (a: (typeof all)[number]) => number) => list.reduce((n, a) => n + of(a), 0), sold = (list: typeof all) => sum(list, (a) => a.p.grossCents)
+  if (!all.length) return { limit: null, losing: [] }
+  const today = sum(all, (a) => a.limit.today * a.p.grossCents) / sold(all), once = (list: typeof all, most = today) => partOf({ kept: sum(list, (a) => a.x!.kept), base: sum(list, (a) => a.x!.base) }, most)
+  const free = all.filter((a) => !a.limit.held), held = all.filter((a) => a.limit.held), loss = (p: SoldPart) => p.leftCents - (p.taxCents ?? 0), losing = all.map((a) => a.p).filter((p) => loss(p) < 0)
   return {
-    today,
-    withoutTax: known.every((p) => p.limit.withoutTax != null) ? blend((l) => l.withoutTax!) : null,
-    inForce: Math.min(today, blend((l) => l.inForce)),
-    held: known.find((p) => p.limit.held)?.limit.held ?? null,
+    limit: {
+      today,
+      withoutTax: all.every((a) => a.x) ? once(all) : null,
+      inForce: Math.min(today, !free.length ? today : !held.length ? once(free) : (sum(held, (a) => a.limit.today * a.p.grossCents) + once(free, 1) * sold(free)) / sold(all)),
+      held: held[0]?.limit.held ?? null,
+      ...(losing.length && all.length > 1 ? { loses: losing.length } : {}),
+    },
+    losing: losing.sort((a, b) => loss(a) - loss(b)).map((p) => ({ id: p.id, soldCents: Math.round(p.grossCents), costsCents: Math.round(p.grossCents - p.leftCents), taxCents: Math.round(p.taxCents ?? 0) })),
   }
 }

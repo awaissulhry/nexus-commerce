@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blendLimits, limitForAds, onePct, taxInside, taxPair, type LimitForAds } from '@nexus/shared/ads-limit'
+import { goalTogether, limitForAds, onePct, taxInside, taxPair, type LimitForAds } from '@nexus/shared/ads-limit'
 import { adsPiece, pieceLimit } from '@nexus/shared/ads-left'
 import { taxView } from '../ads-core/market-tax.js'
 import { taxOf } from './products/pure.js'
@@ -25,8 +25,9 @@ describe('the number that every page counts a goal from', () => {
   it('the tax of a market: an empty row is not "no tax", but in North America; GB is UK', () => {
     const at = taxAt([row('IT'), row('UK', { vatRate: '20' }), row('DE', { vatRate: null, taxInclusive: false }), row('US', { vatRate: null, taxInclusive: false, region: 'NA' })]); expect([at('IT'), at('GB'), at('UK'), at('DE'), at('US'), at('SE'), at(null)]).toEqual([0.22, 0.2, 0.2, null, 0, null, null])
   })
-  it('several markets: each by its own tax, together by what it sold; one without a tax on record, and there is no pair', () => {
-    const it22 = goalLimit({ grossCents: 12200, leftCents: 6380, taxCents: 2200 })!, us = goalLimit({ grossCents: 12200, leftCents: 6380, taxCents: 0 })!, none = goalLimit({ grossCents: 100, leftCents: 50, taxCents: null })!
-    const both = blendLimits([{ limit: it22, weight: 12200 }, { limit: us, weight: 12200 }]); expect(pairPct(both)).toEqual({ withTax: 52.3, withoutTax: 47.0, held: 'off' }); expect(onePct(both!.inForce)).toBe(52.3); expect(pairPct(blendLimits([{ limit: it22, weight: 12200 }, { limit: none, weight: 100 }]))).toBeUndefined()
+  it('several markets: each by its own tax, added up and counted once; one without a tax on record, and there is no pair', () => {
+    const at = (id: string, taxCents: number | null) => ({ id, grossCents: 12200, leftCents: 6380, taxCents }), both = goalTogether([at('IT', 2200), at('US', 0)]).limit
+    // 24,400 less 2,200 of tax is 22,200; 10,560 of it are left.
+    expect(pairPct(both)).toEqual({ withTax: 52.3, withoutTax: 47.6, held: 'off' }); expect(onePct(both!.inForce)).toBe(52.3); expect(pairPct(goalTogether([at('IT', 2200), at('SE', null)]).limit)).toBeUndefined()
   })
 })

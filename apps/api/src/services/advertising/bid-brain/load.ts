@@ -38,7 +38,7 @@ import { MAX_WINDOW_DAYS, type Evidence } from './estimator.js'
 import { stockFactOf, type DirectiveRow, type AdGroupRow, type CampaignRow, type MarketRows, type PlaybookFact, type RunRows, type StockFact, type StrategyRead, type TargetRow } from './facts.js'
 import { giveBackKey, LOWERING_LAYERS, UNLOWERED_LAYERS, type DecisionLayer, type GiveBack } from './decide.js'
 import { readStockAdGroups } from '../ads-stock-risk.service.js'
-import { breakevenByProduct } from '../ads-target-acos.service.js'
+import { breakevenByProduct, togetherOf } from '../ads-target-acos.service.js'
 import { DEFAULT_STOP_BID_CENTS } from '../ads-strategy/fields.js'
 import { PHASE_FLOOR_KIND } from '../ads-playbook/phase.js'
 import { STOP_FLOOR_KIND } from '../ads-playbook/held.js'
@@ -525,8 +525,8 @@ export function readGiveBack(v: unknown): GiveBack | null {
 }
 
 /**
- * Each ad group's break-even ACoS: its products' (with usable profit data), weighted by their revenue. `breakEvenToday`: the
- * same with the tax counted in, only for the ad groups where the one in force is another number.
+ * Each ad group's break-even ACoS: its products' (with usable profit data) together, `togetherOf`. `breakEvenToday`: the
+ * number of today, only for the ad groups where the one in force is another number.
  */
 async function loadBreakEven(m: MarketRows, groupIds: readonly string[], marketplaces: readonly string[]): Promise<{ breakEven: Map<string, number>; breakEvenToday?: Map<string, number> }> {
   const breakEven = new Map<string, number>(), breakEvenToday = new Map<string, number>()
@@ -536,20 +536,10 @@ async function loadBreakEven(m: MarketRows, groupIds: readonly string[], marketp
   if (!be.size) return { breakEven }
   const round = (x: number) => Math.round(x * 10_000) / 10_000
   for (const id of groupIds) {
-    let w = 0
-    let sum = 0
-    let today = 0
-    for (const p of m.adGroups.get(id)?.productIds ?? []) {
-      const r = be.get(p)
-      if (!r) continue
-      const weight = Math.max(1, r.grossRevenueCents)
-      sum += r.breakevenAcos * weight
-      today += r.limit.today * weight
-      w += weight
-    }
-    if (!(w > 0)) continue
-    breakEven.set(id, round(sum / w))
-    if (round(today / w) !== round(sum / w)) breakEvenToday.set(id, round(today / w))
+    const limit = togetherOf((m.adGroups.get(id)?.productIds ?? []).flatMap((p) => be.get(p) ?? []))
+    if (!limit) continue
+    breakEven.set(id, round(limit.inForce))
+    if (round(limit.today) !== round(limit.inForce)) breakEvenToday.set(id, round(limit.today))
   }
   return { breakEven, ...(breakEvenToday.size ? { breakEvenToday } : {}) }
 }

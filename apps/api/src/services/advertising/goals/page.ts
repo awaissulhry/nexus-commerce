@@ -16,8 +16,8 @@ import type { GoalProduct } from '../ai-product-goal.service.js'
 import { GOAL_PRESETS, limitsInForce } from '../autopilot/presets.js'
 import { readEnginePosture } from '../ads-engine-guard.js'
 import { adsMarketLists } from '../ads-markets.service.js'
-import { blendLimits, taxPair, type LimitForAds } from '../../ads-core/left-for-ads.js'
-import { breakevenByProduct, type ProductBreakeven } from '../ads-target-acos.service.js'
+import { taxPair, type LimitForAds } from '../../ads-core/left-for-ads.js'
+import { breakevenByProduct, togetherOf, type ProductBreakeven } from '../ads-target-acos.service.js'
 import { read } from '../manager/run.js'
 
 const DAY = 86_400_000, WEEK = 7
@@ -39,8 +39,8 @@ export function daysBefore(q: Pick<GoalsQuery, 'from' | 'to'>): { from: string; 
   return { from: iso(from - days * DAY), to: iso(from - DAY), days }
 }
 /** The part of a sale that is left before ads, of all products of a goal: the one that sells more counts more. Null: not known for one that sells nothing else. */
-export function earnsOf(ids: readonly string[], of: ReadonlyMap<string, Pick<ProductBreakeven, 'limit' | 'grossRevenueCents'>>): LimitForAds | null {
-  return blendLimits(ids.flatMap((id) => { const x = of.get(id); return x ? [{ limit: x.limit, weight: Math.max(0, x.grossRevenueCents) }] : [] }))
+export function earnsOf(ids: readonly string[], of: ReadonlyMap<string, Pick<ProductBreakeven, 'sold'>>): LimitForAds | null {
+  return togetherOf(ids.flatMap((id) => of.get(id) ?? []))
 }
 /** What the ads left: their sales times the part that is left of a sale, minus what they cost. */
 export const earnedOf = (n: Pick<Required<AdsGoalNumbers>, 'spendCents' | 'salesCents'>, earns: number | null): number | null => (earns === null ? null : Math.round(n.salesCents * earns) - n.spendCents)
@@ -61,7 +61,7 @@ export interface GoalFacts {
   answers: ReadonlyMap<string, { looks: number; done: number; week: number }>
   /** Changes of the last week that a goal's rules made, by rule. */
   byRule: ReadonlyMap<string, number>
-  earns: ReadonlyMap<string, Pick<ProductBreakeven, 'limit' | 'grossRevenueCents'>>
+  earns: ReadonlyMap<string, Pick<ProductBreakeven, 'sold'>>
   /** By market. */
   currencies: ReadonlyMap<string, string>
 }

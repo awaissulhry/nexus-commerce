@@ -19,7 +19,7 @@
  */
 
 import prisma from '../../db.js'
-import { limitForAds, taxInside, type LimitForAds } from '../ads-core/left-for-ads.js'
+import { goalTogether, limitForAds, taxInside, type LimitForAds, type SoldPart } from '../ads-core/left-for-ads.js'
 import { openTax, taxMarket, type TaxView } from '../ads-core/market-tax.js'
 import { costIsKnown } from './profit-coverage.js'
 
@@ -36,14 +36,9 @@ export interface ProfitComponents {
 export type AcosMode = 'profit' | 'balanced' | 'growth'
 export const FALLBACK_TARGET_ACOS = 0.3
 
-/**
- * Break-even ACOS as a fraction of revenue (0..1). null when there's no
- * revenue to reason about; 0 when the non-ad cost stack already exceeds
- * revenue (no room for ad spend → bid to the floor). Pure.
- */
-export function breakevenAcos(c: ProfitComponents): number | null {
-  if (c.grossRevenueCents <= 0) return null
-  const contributionBeforeAds =
+/** What the sales leave before ads, in money: below zero for a loss. Pure. */
+export function leftBeforeAds(c: ProfitComponents): number {
+  return (
     c.grossRevenueCents -
     c.cogsCents -
     c.referralFeesCents -
@@ -51,6 +46,17 @@ export function breakevenAcos(c: ProfitComponents): number | null {
     c.fbaStorageFeesCents -
     c.returnsRefundsCents -
     c.otherFeesCents
+  )
+}
+
+/**
+ * Break-even ACOS as a fraction of revenue (0..1). null when there's no
+ * revenue to reason about; 0 when the non-ad cost stack already exceeds
+ * revenue (no room for ad spend → bid to the floor). Pure.
+ */
+export function breakevenAcos(c: ProfitComponents): number | null {
+  if (c.grossRevenueCents <= 0) return null
+  const contributionBeforeAds = leftBeforeAds(c)
   if (contributionBeforeAds <= 0) return 0
   return contributionBeforeAds / c.grossRevenueCents
 }
@@ -65,6 +71,16 @@ export function limitOfProfit(c: ProfitComponents, tax: TaxView, market: string 
     costsCents: c.cogsCents + c.referralFeesCents + c.fbaFulfillmentFeesCents + c.fbaStorageFeesCents + c.returnsRefundsCents + c.otherFeesCents,
   })
 }
+
+/** One product as a part of several (`togetherOf`): in money, so that a loss stays a loss. */
+export function soldOf(id: string, c: ProfitComponents, tax: TaxView, market: string | null): SoldPart {
+  return { id, grossCents: c.grossRevenueCents, leftCents: leftBeforeAds(c), taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), on: tax.on, counts: tax.counts(market) }
+}
+/**
+ * The limit of several products of Amazon under one bid, goal or plan. Off, it is the mean that it always was; on, they are added up
+ * first and counted once, so a product that loses money takes from the others (ads-limit.ts `goalTogether`). Null: no cost is known.
+ */
+export const togetherOf = (list: ReadonlyArray<Pick<ProductBreakeven, 'sold'>>): LimitForAds | null => goalTogether(list.map((x) => x.sold)).limit
 
 /**
  * Whether a product's profit rows over a window may set a bid target (computeProductTargetAcos): rows exist, it sold
@@ -82,8 +98,8 @@ export function profitDataUsable(w: { dataPoints: number; grossRevenueCents: num
  * `marketplaces`: the values the market's rows may carry (its code and its campaigns' own spelling).
  * `breakevenAcos` is the number in force; `limit` holds it beside the other one, with and without the tax.
  */
-export interface ProductBreakeven { breakevenAcos: number; grossRevenueCents: number; limit: LimitForAds }
-export async function breakevenByProduct(productIds: readonly string[], marketplaces: readonly string[], windowDays = 30): Promise<Map<string, ProductBreakeven>> {
+export interface ProductBreakeven { breakevenAcos: number; grossRevenueCents: number; limit: LimitForAds; sold: SoldPart }
+export async function breakevenByProduct(productIds: readonly string[], marketplaces: readonly string[], windowDays = 30, known?: TaxView): Promise<Map<string, ProductBreakeven>> {
   const ids = [...new Set(productIds)]
   const out = new Map<string, ProductBreakeven>()
   if (!ids.length || !marketplaces.length) return out
@@ -102,7 +118,7 @@ export async function breakevenByProduct(productIds: readonly string[], marketpl
       .catch((): Array<{ productId: string; _count: { _all: number } }> => []),
   ])
   if (!sums.length) return out
-  const tax = await openTax('AMAZON')
+  const tax = known ?? await openTax('AMAZON')
   const codes = new Set(marketplaces.map((m) => taxMarket('AMAZON', m)))
   const market = codes.size === 1 ? [...codes][0]! : null
   const estimatedOf = new Map<string, number>(estimated.map((e): [string, number] => [e.productId, e._count._all]))
@@ -114,7 +130,7 @@ export async function breakevenByProduct(productIds: readonly string[], marketpl
     }
     if (!profitDataUsable({ dataPoints: r._count._all, grossRevenueCents: c.grossRevenueCents, cogsCents: c.cogsCents, rowsWithEstimate: estimatedOf.get(r.productId) ?? 0 })) continue
     const limit = limitOfProfit(c, tax, market)
-    if (limit) out.set(r.productId, { breakevenAcos: limit.inForce, grossRevenueCents: c.grossRevenueCents, limit })
+    if (limit) out.set(r.productId, { breakevenAcos: limit.inForce, grossRevenueCents: c.grossRevenueCents, limit, sold: soldOf(r.productId, c, tax, market) })
   }
   return out
 }
@@ -282,12 +298,16 @@ export async function computeAdGroupTargetAcos(
   let weightedAcos = 0
   let withData = 0
   const tax = opts.tax ?? await openTax('AMAZON')
+  // Without the tax: one limit for all of them, then its target. Else the mean of their targets, as it always was: there a product
+  // that loses money counts with the lowest target, 5 %.
+  if (tax.on && opts.marketplace) {
+    const all = togetherOf([...(await breakevenByProduct(productIds, [opts.marketplace], opts.windowDays, tax)).values()])
+    if (all && !all.held) return { targetAcos: targetFromBreakeven(all.inForce, { mode: opts.mode }), products: productIds.length }
+  }
   for (const pid of productIds) {
     const r = await computeProductTargetAcos({ productId: pid, marketplace: opts.marketplace, windowDays: opts.windowDays, mode: opts.mode, tax })
     if (r.basis !== 'profit-data') continue
-    // Revenue weight, the tax inside (floor 1 so zero-rev profit rows still count a little). Weighing by revenue without tax
-    // moves the blend toward products with a lower tax, and it can then go up (ads-core/left-for-ads.ts blendLimits).
-    const w = Math.max(1, r.grossRevenueCents)
+    const w = Math.max(1, r.grossRevenueCents) // revenue weight (floor 1 so zero-rev profit rows still count a little)
     weightedAcos += r.targetAcos * w
     wSum += w
     withData += 1
