@@ -171,7 +171,8 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey;
        WHERE g."campaignId" = ${item.id} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND t."bidCents" > 0`
     if (!bids.length) return { id: item.id, ok: false, error: 'No keyword of it has a bid of its own, so there is nothing to lower.', bids: 0, bidsRefused: 0 }
     // All of it or nothing: with only a part of its bids lower and the old %, its good place would get less money too.
-    const no = await outsideLimits(item.id, bids.map((b) => ({ adGroupId: b.adGroupId, cents: lowerBid(b.cents, o.lessPct) })))
+    // One that stands at 2 cents already does not move, so no limit is asked about it.
+    const no = await outsideLimits(item.id, bids.map((b) => ({ adGroupId: b.adGroupId, cents: lowerBid(b.cents, o.lessPct), now: b.cents })).filter((b) => b.cents !== b.now))
     if (no.length) return { id: item.id, ok: false, error: `${no.length} of ${bids.length} bids would be refused (${no[0]}), so nothing of this campaign was changed.`, bids: 0, bidsRefused: no.length }
     // One set: "Take back" puts the bids and the % back together. They leave together too, at once or after the wait of the
     // press: bids that wait behind a % that is up already would make the best place dearer.
