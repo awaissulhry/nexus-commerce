@@ -20,6 +20,8 @@ import { getJson, linesPath } from '../read'
 import type { WindowProps } from './Windows'
 import { Planned } from '../../../_parts/Planned'
 import { NEEDS_MARGINS, whole } from '../../../_shared/whole'
+import { leavesWords, limitsFrom } from '../../../_shared/leaves'
+import { TwoLimits } from '../../../_parts/TwoLimits'
 
 const GOALS: Array<[string, string]> = [['Earn', 'Every order should leave money. Few ads, only what pays.'], ['Balance', 'Sell more and still earn.'], ['Grow', 'Be seen first. An order may leave almost nothing.']]
 const MODES: Array<[string, string]> = [['Off', 'Nexus changes nothing.'], ['Watch', 'Nexus looks and tells you.'], ['Ask me', 'Nexus asks before each change.'], ['Auto', 'Nexus changes it, inside your limits.']]
@@ -73,12 +75,12 @@ export function ProductWindow({ id, tab: t0, view, query, answer, onClose, onOpe
       {p && tab === 'money' && <div className="am-col am-gap">
         {steps ? <Waterfall label={`From sales to profit, ${days} days`} format={(v: number) => money(v * 100, shop!.currency, true)} steps={steps} /> : <p className="am-help"><Info size={14} aria-hidden /><span>{!p.profit || (shop && sold === undefined) || spent === null ? `${NEEDS_MARGINS}.` : !shop ? 'The shop sales of this product are not known here, so nobody can say if it earns.' : `The cost of ${profit ? `only ${percent(profit.knownPct, 0)}` : 'none'} of its sales is known. Give the product its cost in Commerce, then the profit stands here.`}</span></p>}
         {p.sales.length > 0 ? <SummaryTable label="By channel" density="roomy" stackOnPhone columns={['Channel', 'Ads cost', 'Sales from ads', 'ACoS', 'Loses money over', 'A sale counts']} align={[undefined, 'right', 'right', 'right', 'right', undefined]}
-          rows={p.sales.map((s) => { const card = answer?.channels.find((c) => c.channel === s.channel); return { id: `${s.channel}${s.currency}`, cells: [<b key="n">{channelLabel(s.channel)}</b>, money(s.spendCents, s.currency), money(s.salesCents, s.currency), s.acos == null ? acosWords(s.acos) : <span key="a" className={profit?.losesOverPct != null && s.acos > profit.losesOverPct ? 'am-over' : undefined}>{percent(s.acos)}</span>, percent(profit?.losesOverPct, 0), <span key="w" className="am-sub">{card ? RULE_WORDS[card.salesRule] : '–'}</span>] } })} /> : <p className="am-sub">It has no ads in the chosen places.</p>}
+          rows={p.sales.map((s) => { const card = answer?.channels.find((c) => c.channel === s.channel); return { id: `${s.channel}${s.currency}`, cells: [<b key="n">{channelLabel(s.channel)}</b>, money(s.spendCents, s.currency), money(s.salesCents, s.currency), s.acos == null ? acosWords(s.acos) : <span key="a" className={profit?.losesOverPct != null && s.acos > profit.losesOverPct ? 'am-over' : undefined}>{percent(s.acos)}</span>, <TwoLimits key="l" l={limitsFrom(profit?.losesOverPct, profit?.losesOverTax)} />, <span key="w" className="am-sub">{card ? RULE_WORDS[card.salesRule] : '–'}</span>] } })} /> : <p className="am-sub">It has no ads in the chosen places.</p>}
         <p className="am-sub">Each channel counts a sale in its own way, so there is no one ACoS for all.{shop?.tacos != null && <> The honest total: <b>{percent(shop.tacos)}</b> of all shop sales went to ads.</>}{p.made.sharedPct >= 1 && ` ${percent(p.made.sharedPct, 0)} of the ads cost is shared out: it comes from campaigns with several products.`} VAT and returns are not taken off.</p>
       </div>}
       {p && tab === 'vars' && <Variations id={p.id} days={days} />}
       {p && tab === 'goal' && <div className="am-col am-gap">
-        <div><h4 className="am-h">What is set today</h4>{p.goals.length ? <SummaryTable label="Targets" density="roomy" columns={['Market', 'Goal of the ads strategy', 'Target ACoS']} align={[undefined, undefined, 'right']} rows={p.goals.map((g) => ({ id: g.market, cells: [<b key="m">{adsMarketName(g.market)}</b>, g.goal ?? '–', percent(g.targetAcosPct, 0)] }))} /> : <p className="am-sub">The ads strategy has no goal for this product.</p>}{profit?.losesOverPct != null && <p className="am-sub">Without ads it earns {percent(profit.losesOverPct, 0)} of each sale. When the ads cost more than that, an order loses money.</p>}</div>
+        <div><h4 className="am-h">What is set today</h4>{p.goals.length ? <SummaryTable label="Targets" density="roomy" columns={['Market', 'Goal of the ads strategy', 'Target ACoS']} align={[undefined, undefined, 'right']} rows={p.goals.map((g) => ({ id: g.market, cells: [<b key="m">{adsMarketName(g.market)}</b>, g.goal ?? '–', percent(g.targetAcosPct, 0)] }))} /> : <p className="am-sub">The ads strategy has no goal for this product.</p>}{profit?.losesOverPct != null && <p className="am-sub">{leavesWords(limitsFrom(profit.losesOverPct, profit.losesOverTax)!)} When the ads cost more than that, an order loses money.</p>}</div>
         <GoalPart />
         <div className="am-row"><Button size="sm" onClick={() => onOpen({ kind: 'change', products: [p.id], what: 'acos' })}>Set one target ACoS for its campaigns…</Button></div>
       </div>}
@@ -92,7 +94,7 @@ export function GoalWindow({ products, onClose }: { products: AdsManagerProductL
     <Modal className="am-win" open onClose={onClose} size="lg" title={products.length === 1 ? `Goal and mode of ${products[0]!.name}` : `Goal and mode of ${products.length} products`} subtitle={`For all their ${count(n)} campaigns, on every channel.`} footer={<><span className="am-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}>
       <div className="am-col am-gap">
         <GoalPart />
-        <SummaryTable label="Products" density="roomy" stackOnPhone columns={['Product', 'Target ACoS now', 'Loses money over']} align={[undefined, 'right', 'right']} rows={products.map((p) => ({ id: p.id, cells: [<b key="b">{p.name}</b>, p.goals.length ? p.goals.map((g) => `${g.market} ${percent(g.targetAcosPct, 0)}`).join(' · ') : 'None', percent(p.profit?.[0]?.losesOverPct, 0)] }))} />
+        <SummaryTable label="Products" density="roomy" stackOnPhone columns={['Product', 'Target ACoS now', 'Loses money over']} align={[undefined, 'right', 'right']} rows={products.map((p) => ({ id: p.id, cells: [<b key="b">{p.name}</b>, p.goals.length ? p.goals.map((g) => `${g.market} ${percent(g.targetAcosPct, 0)}`).join(' · ') : 'None', <TwoLimits key="l" l={limitsFrom(p.profit?.[0]?.losesOverPct, p.profit?.[0]?.losesOverTax)} />] }))} />
       </div>
     </Modal>
   )

@@ -39,6 +39,7 @@ import { partOf, type Cockpit } from './pageone'
 import { PORTFOLIO_TABS, TAB_WORDS, type Tab } from './tabs'
 import { useRecord } from './useRecord'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
+import { besideWords, limitsFrom, losesWords } from '../../_shared/leaves'
 import '../_manager/manager.css'
 import './one.css'
 
@@ -94,7 +95,7 @@ export function OnePortfolio({ id }: { id: string }) {
     const base = oneTiles({ n: head.line.numbers, currency: head.line.currency, summary: head.summary, ebay: false, about, whole: true }).slice(0, 4)
     const plain = (key: string, label: string, value: string, hint: string): Tile => ({ key: key as MetricKey, label, value, hint, change: null, values: [], graph: true })
     return [...base, plain('pageone', 'Seen on page one', part == null ? (cockpit.data || cockpit.error ? '–' : '…') : percent(part, 0), part == null ? (cockpit.error ? 'could not be read' : cockpit.data ? 'Amazon did not measure it yet' : 'reading') : `of ${count(cockpit.data!.coverage!.rows.length)} searches Amazon measured`),
-      plain('loses', 'Loses money over', loses ? (loses.min === loses.max || Math.round(loses.min) === Math.round(loses.max) ? percent(loses.min, 0) : `${percent(loses.min, 0)} to ${percent(loses.max, 0)}`) : '–', loses ? 'ACoS where an order earns nothing' : about ? (about.losesOver === undefined ? NEEDS_MARGINS : 'no product cost is known') : 'reading')]
+      plain('loses', 'Loses money over', loses ? (loses.min === loses.max || Math.round(loses.min) === Math.round(loses.max) ? percent(loses.min, 0) : `${percent(loses.min, 0)} to ${percent(loses.max, 0)}`) : '–', loses ? (loses.min === loses.max && besideWords(limitsFrom(loses.min, about?.losesOverTax)!)) || 'ACoS where an order earns nothing' : about ? (about.losesOver === undefined ? NEEDS_MARGINS : 'no product cost is known') : 'reading')]
   }, [head, about, part, loses, cockpit.data, cockpit.error])
   const [lines, setLines] = useState<MetricKey[]>(['spend', '']), onGraph = useMemo(() => (head ? twoLines(metricsOf(head.summary), lines).map((m) => m.key) : []), [head, lines])
   const press = useCallback((key: MetricKey) => { if ((key as string) === 'pageone') { go('pageone'); return } if ((key as string) === 'loses') { go('products'); return } setLines(onGraph.includes(key) ? onGraph : [key, onGraph[0]!]); set({ graph: true }) }, [onGraph, set, go])
@@ -166,7 +167,7 @@ function Products({ id, days, product, onEarn }: { id: string; days: ManagerView
     <Card title="Products in these ads" sub={`${count(d.products.length)} variations. A variation without stock stays in: Amazon does not show it, and it starts again by itself.`} right={product && <Button size="sm" onClick={() => onEarn(product)}>Do I earn with it?</Button>}>
       {!d.products.length ? <EmptyState title="No product has an ad here" description="Put campaigns in, or add products to its campaigns." /> : <Table min={820} label="Products" density="roomy" stackOnPhone columns={['Product', 'In campaigns', 'Spend', 'Sales', 'ACoS', 'Stock']} widths={[undefined, '110px', '126px', '126px', '96px', '90px']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={d.products.slice(0, most).map((p) => ({ id: p.id, cells: [
         <span key="p" className="am-prod4"><GridDensityProvider value="compact"><Thumbnail src={p.imageUrl} alt="" /></GridDensityProvider><span className="am-two"><b title={p.name}>{p.name}</b><em><Codes>{[p.sku, p.shopItem].filter(Boolean).join(' · ')}</Codes></em></span></span>, `${p.campaigns} of ${d.campaigns}`, money(p.spendCents, d.currency), money(p.salesCents, d.currency),
-        p.acos == null ? <span key="a" className="am-muted">{p.acos === null && p.spendCents ? 'No sale' : '–'}</span> : <span key="a" className={p.losesOverPct != null && p.acos > p.losesOverPct ? 'am-over' : undefined} title={p.losesOverPct != null ? `Loses money over ${percent(p.losesOverPct, 0)}` : undefined}>{percent(p.acos)}</span>, p.stock == null ? <span key="s" className="am-muted">–</span> : p.stock > 0 ? count(p.stock) : <Tag key="s" tone="warning">None</Tag>,
+        p.acos == null ? <span key="a" className="am-muted">{p.acos === null && p.spendCents ? 'No sale' : '–'}</span> : <span key="a" className={p.losesOverPct != null && p.acos > p.losesOverPct ? 'am-over' : undefined} title={p.losesOverPct != null ? losesWords(limitsFrom(p.losesOverPct, p.losesOverTax)!) : undefined}>{percent(p.acos)}</span>, p.stock == null ? <span key="s" className="am-muted">–</span> : p.stock > 0 ? count(p.stock) : <Tag key="s" tone="warning">None</Tag>,
       ] }))} />}
       {d.products.length > most && <div className="am-row"><Button size="sm" onClick={() => setMost(d.products.length)}>See all {count(d.products.length)}</Button></div>}
     </Card>

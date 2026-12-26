@@ -242,7 +242,8 @@ function useListings(lines: readonly Line[], wanted: boolean): { rows: Listing[]
   return got
 }
 const newRate = (was: number, how: BudgetMode, value: number) => Math.min(100, Math.max(2, Math.round((how === 'set' ? value : was * (1 + (how === 'incPct' ? value : -value) / 100)) * 10) / 10))
-const overEarn = (rows: Listing[] | null, how: BudgetMode, value: number) => !!rows?.some((r) => r.listing?.ratePct != null && r.losesOverPct != null && newRate(r.listing.ratePct, how, value) > r.losesOverPct)
+/** A new rate over what the listing leaves for ads needs a reason; one that goes down does not, also when it is still over (rateGuardrail). */
+const overEarn = (rows: Listing[] | null, how: BudgetMode, value: number) => !!rows?.some((r) => r.listing?.ratePct != null && r.losesOverPct != null && newRate(r.listing.ratePct, how, value) > r.losesOverPct && !(newRate(r.listing.ratePct, how, value) < r.listing.ratePct))
 function ratePlan(l: Line, rows: Listing[] | null, how: BudgetMode, value: number, reason: string): ReturnType<typeof planOf> | null {
   const now = nowWords(l, 'rate')
   if (l.kind !== 'ebay_general') return { state: 'out', now, why: 'only eBay General has a rate' }

@@ -4,21 +4,23 @@
 import { useMemo, useState } from 'react'
 import { Check, Plus, Search, Trash2, X } from 'lucide-react'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
+import { limitsFrom, losesWords } from '../../../_shared/leaves'
 import { Banner, Field, Modal, Thumbnail, ToolbarButton } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, NumberStepper, SegmentedControl, Textarea } from '@/design-system/primitives'
 import { isTest, type Step } from '../../_manager/changes'
 import { listingGroups, type EbayListing, type WireListings } from '../../_manager/ebayListings'
-import { count, money, percent } from '../../_manager/format'
+import { count, money } from '../../_manager/format'
 import { Go, GoesTo, NotRead, Reading } from '../../_manager/parts'
 import { useRead } from '../../_manager/read'
 import type { Outcome } from '../../_manager/send'
-import { BlindReason, Unknown, promoteStep } from '../../_manager/windows/EbayWindows'
+import { BlindReason, losesSaid, Unknown, promoteStep } from '../../_manager/windows/EbayWindows'
 import { DoneFoot, Results, outcomeWords, useFlow } from '../../_manager/windows/flow'
 import { marketplaceOf } from '../listings'
 
-interface Pick_ { id: string; name: string; imageUrl: string | null; losesOver: number | null | undefined; priceCents: number | null; currency: string }
-const pickOf = (l: EbayListing): Pick_ => ({ id: l.itemId, name: l.title, imageUrl: l.imageUrl, losesOver: l.losesOver, priceCents: l.priceCents, currency: l.currency })
+interface Pick_ { id: string; name: string; imageUrl: string | null; losesOver: number | null | undefined; losesOverTax?: AdsTaxPair; priceCents: number | null; currency: string }
+const pickOf = (l: EbayListing): Pick_ => ({ id: l.itemId, name: l.title, imageUrl: l.imageUrl, losesOver: l.losesOver, losesOverTax: l.losesOverTax, priceCents: l.priceCents, currency: l.currency })
 const MOST = 60
 
 export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManagerCampaignLine; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
@@ -36,7 +38,7 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
       {done ? <Results outcomes={flow.outcomes} noun="Listing" /> : (
         <div className="am-col am-gap">
           {general && (shopRate ? <p className="am-sub">eBay sets the rate of each listing, every day, up to your limit.</p> : <div className="am-setbox"><Field label="Rate" hint="Each one can get its own rate later"><NumberStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>)}
-          {over.length > 0 && <><Banner tone="warning" title="This rate loses money">{over.length === 1 ? `“${over[0]!.name}” loses money over ${percent(over[0]!.losesOver, 0)}.` : `${over.length} of these listings lose money at this rate.`}</Banner><Field label="Why do you want this?"><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: a push of two weeks" /></Field></>}
+          {over.length > 0 && <><Banner tone="warning" title="This rate loses money">{over.length === 1 ? `“${over[0]!.name}” ${losesSaid(over[0]!)}` : `${over.length} of these listings lose money at this rate.`}</Banner><Field label="Why do you want this?"><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: a push of two weeks" /></Field></>}
           {general && !shopRate && <BlindReason list={list} why={why} onChange={setWhy} />}
           <div className="am-pick">
             <div className="am-pick-l">
@@ -47,7 +49,7 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
             </div>
             <div className="am-pick-r">
               <div className="am-pick-head"><b>{list.length} picked</b><Button size="xs" variant="quiet" heldReason={list.length ? undefined : 'Nothing is picked'} onClick={() => setList([])}><Trash2 size={12} aria-hidden /> Remove all</Button></div>
-              <ul className="am-pick-list">{list.map((l) => <li key={l.id} className="am-pick-row"><span className="am-pick-name am-two"><b title={l.name}>{l.name}</b><em>{l.losesOver != null ? <span className={over.includes(l) ? 'am-over' : ''}>loses over {percent(l.losesOver, 0)}</span> : l.losesOver === undefined ? '' : 'Cost not known'}</em>{general && !shopRate && l.losesOver == null && <Unknown losesOver={l.losesOver} />}</span><ToolbarButton icon={<X size={13} />} label={`Remove ${l.name}`} onClick={() => setList((x) => x.filter((y) => y !== l))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
+              <ul className="am-pick-list">{list.map((l) => <li key={l.id} className="am-pick-row"><span className="am-pick-name am-two"><b title={l.name}>{l.name}</b><em>{l.losesOver != null ? <span className={over.includes(l) ? 'am-over' : ''}>{losesWords(limitsFrom(l.losesOver, l.losesOverTax)!, 'loses over')}</span> : l.losesOver === undefined ? '' : 'Cost not known'}</em>{general && !shopRate && l.losesOver == null && <Unknown losesOver={l.losesOver} />}</span><ToolbarButton icon={<X size={13} />} label={`Remove ${l.name}`} onClick={() => setList((x) => x.filter((y) => y !== l))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
             </div>
           </div>
         </div>

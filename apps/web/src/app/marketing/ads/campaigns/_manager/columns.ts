@@ -13,12 +13,13 @@ import { cdnSquare } from '@/design-system/lib'
 import { COLUMN, PORTFOLIO_COLS, columnsOf, type SetId } from './columnSets'
 import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy, span, typeWords } from './changes'
 import { DASH, count, dayWords, money, ordersWords, percent, ratio, whenWords } from './format'
-import { act, attrs, button, domCell, h, icon, link, mark, muted, nameButton, nameWords, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
+import { act, attrs, button, domCell, h, icon, link, losesCell, mark, muted, nameButton, nameWords, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
 import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, lowShort, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { stamp } from './stamps'
 import { plainWords } from '../../_shared/serverWords'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
+import { limitsFrom, losesWords } from '../../_shared/leaves'
 
 /** What the cells need from the page: links, and what is changed but not saved yet. Read when a cell is drawn. */
 export interface CellWorld {
@@ -378,7 +379,7 @@ export function adColumns(w: World, o: { phone: boolean; onlyEbay: boolean; sort
     ...(own ? [] : [{ id: 'camp', head: 'Campaign', width: 260, value: val<A>('ads', (l) => l.campaign.name), draw: of<A>('ads', (l) => h('span', 'am-lv', mark(l.channel), link(w.current.campaignHref({ channel: l.channel, id: l.campaign.id }), l.campaign.name, 'am-name am-small'))) } satisfies ColumnIn]),
     ...(own && w.current.inside === 'campaign' && !o.onlyEbay ? [{ id: 'g', head: 'Ad group', width: 126, hide: true, value: val<A>('ads', (l) => l.group?.name ?? null), draw: of<A>('ads', (l) => (l.group ? link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small') : muted(DASH))) } satisfies ColumnIn] : []),
     ...(rates ? [{ id: 'rate', head: 'Rate', width: own ? 106 : 92, right: true, value: val<A>('ads', (l) => `${l.listing?.ratePct ?? ''}|${by ?? ''}`), draw: rate } satisfies ColumnIn] : []),
-    ...(rates && own ? [{ id: 'be', head: 'Loses over', width: 108, right: true, value: val<A>('ads', (l) => l.losesOverPct ?? null), draw: of<A>('ads', (l) => (l.losesOverPct === undefined ? notForYou(NEEDS_MARGINS) : l.losesOverPct == null ? small(l.product ? 'Add cost' : 'Match…', l.product ? 'cost' : 'match', `${l.product ? 'Add the cost of' : 'Match'} ${l.name}`) : button('am-link am-num', 'cost', `Loses money over ${percent(l.losesOverPct, 0)}. Change the cost`, percent(l.losesOverPct, 0)))) } satisfies ColumnIn] : []),
+    ...(rates && own ? [{ id: 'be', head: 'Loses over', width: 112, hint: 'Over this part of a sale the ads cost more than it leaves. The first number is the one Nexus works with', right: true, value: val<A>('ads', (l) => l.losesOverPct ?? null), draw: of<A>('ads', (l) => (l.losesOverPct === undefined ? notForYou(NEEDS_MARGINS) : l.losesOverPct == null ? small(l.product ? 'Add cost' : 'Match…', l.product ? 'cost' : 'match', `${l.product ? 'Add the cost of' : 'Match'} ${l.name}`) : losesCell(limitsFrom(l.losesOverPct, l.losesOverTax), (words) => button('am-link am-num', 'cost', `${losesWords(limitsFrom(l.losesOverPct, l.losesOverTax)!)} Change the cost`, words)))) } satisfies ColumnIn] : []),
     { id: 'price', head: 'Price', width: 88, right: true, hide: !o.onlyEbay && !own, value: val<A>('ads', (l) => l.priceCents), draw: of<A>('ads', (l) => (l.priceCents == null ? muted(DASH, 'Nexus has no price of it here') : h('span', 'am-num', money(l.priceCents, l.currency)))) },
     ...(own && o.onlyEbay ? [] : [runsCol<A>('ads')]),
     { id: 'stock', head: 'Stock', width: 84, right: !own, value: val<A>('ads', (l) => `${l.stock}|${l.listing?.hidden ?? ''}|${l.listing?.gone ?? ''}`), draw: of<A>('ads', (l) => (l.listing?.gone ? tag('danger', 'Gone') : l.listing?.hidden || l.stock === 0 ? tag('warning', 'None', l.listing ? 'eBay hides the ad until there is stock again' : 'Nothing in stock: Amazon does not show it') : l.stock == null ? muted(DASH, 'Nexus does not know this product') : h('span', 'am-num', count(l.stock)))) },

@@ -12,7 +12,7 @@ import { Button, Checkbox, Input, NumberStepper, SegmentedControl, Tag, Toggle }
 import { useRouter } from '@/lib/workspaces/navigation'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { GOAL_WORDS, TYPE_WORDS, heldWhy, isBrand, isEbay, shopHeldWhy, typeWords, type BidGoal, type BiddingType, type Lane, type Step } from '../_manager/changes'
-import { count, dayWords, money, percent, readNumber } from '../_manager/format'
+import { count, dayWords, money, readNumber } from '../_manager/format'
 import { isGoingBack } from '../_manager/levels'
 import { Card, GoesTo, NotRead, useCopy } from '../_manager/parts'
 import { useRead } from '../_manager/read'
@@ -20,6 +20,7 @@ import { post } from '../_manager/send'
 import { NumberOrNone } from '../_manager/windows/ChangeWindow'
 import { WhoTag, rateSpan } from './FactBar'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
+import { leavesWords, limitsFrom, losesWords } from '../../_shared/leaves'
 import { CODE, openShop, euro, groupSteps, stepsOf, wayNow, wrongIn, type Form, type Pair } from './settings'
 import { Planned } from '../../_parts/Planned'
 
@@ -75,7 +76,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
   const [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), drop = () => { setForm({}); setRound((n) => n + 1) }, put = (x: Form) => setForm((f) => ({ ...f, ...x }))
   // After a save the page has the new values: the form starts again from them.
   const now = JSON.stringify([l.name, l.portfolio, s]); useAfterFirst(drop, now)
-  const loses = about?.losesOver?.min ?? null, bad = wrongIn(form, l), steps = stepsOf(l, form, e, loses), brand = isBrand(l), planned = l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain'
+  const loses = about?.losesOver?.min ?? null, leaves = limitsFrom(loses, about?.losesOverTax), bad = wrongIn(form, l), steps = stepsOf(l, form, e, loses), brand = isBrand(l), planned = l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain'
   // The server took the money out of the settings: this person sees that they are there, and changes none of them.
   const see = s.budgetCents !== undefined, noCost = about && about.losesOver === undefined ? <span className="am-sub">{NEEDS_MARGINS}, to know what a sale earns</span> : about ? <span className="am-warnword">Nexus does not know what a sale earns. Add the cost first.</span> : null
   const ends = form.ends === undefined ? s.ends : form.ends, limits: Pair = form.limits ?? [euro(s.minBudgetCents), euro(s.maxBudgetCents)], bids: Pair = form.bids ?? [euro(s.minBidCents), euro(s.maxBidCents)], acos = form.acos === undefined ? (s.targetAcosPct == null ? null : String(s.targetAcosPct)) : form.acos
@@ -92,8 +93,8 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
       </div></Card>
 
       {general ? <Card title="Rate" sub="You pay a part of the price, only when the ad brings a sale."><div>
-        <Line name="How" who={YOU} to="eBay">{!see ? <NotForYou /> : <SegmentedControl size="sm" wrap ariaLabel="Rate" value={way} onChange={(v) => { const by = v as 'fixed' | 'shop'; if (by === was.by) { setForm(({ way: _way, ...f }) => f); return } put({ way: { by, pct: by === 'shop' ? String(Math.max(2, Math.floor(loses ?? 12))) : String(s.ratePct ?? 8) } }) }} options={[{ value: 'fixed', label: 'My own rates' }, { value: 'shop', label: 'eBay’s rate, up to a limit' }]} />}</Line>
-        {!see ? null : way === 'shop' ? <Line name="Never over" sub="eBay moves the rate each day" who={YOU} to="eBay"><NumberStepper size="sm" value={readNumber(form.way?.pct ?? '') ?? (was.by === 'shop' ? was.cap : 12)} min={2} max={100} step={0.5} suffix="%" onChange={(v) => put({ way: { by: 'shop', pct: String(v) } })} aria-label="Never over" /><Bad why={bad.way} />{loses != null ? <span className="am-sub">A sale earns {percent(loses, 0)} before ads: over that you pay for each sale.</span> : noCost}</Line>
+        <Line name="How" who={YOU} to="eBay">{!see ? <NotForYou /> : <SegmentedControl size="sm" wrap ariaLabel="Rate" value={way} onChange={(v) => { const by = v as 'fixed' | 'shop'; if (by === was.by) { setForm(({ way: _way, ...f }) => f); return } put({ way: { by, pct: by === 'shop' ? String(Math.max(2, Math.floor(leaves?.safe ?? loses ?? 12))) : String(s.ratePct ?? 8) } }) }} options={[{ value: 'fixed', label: 'My own rates' }, { value: 'shop', label: 'eBay’s rate, up to a limit' }]} />}</Line>
+        {!see ? null : way === 'shop' ? <Line name="Never over" sub="eBay moves the rate each day" who={YOU} to="eBay"><NumberStepper size="sm" value={readNumber(form.way?.pct ?? '') ?? (was.by === 'shop' ? was.cap : 12)} min={2} max={100} step={0.5} suffix="%" onChange={(v) => put({ way: { by: 'shop', pct: String(v) } })} aria-label="Never over" /><Bad why={bad.way} />{leaves ? <span className="am-sub">{leavesWords(leaves)} Over the first number you pay for each sale.</span> : noCost}</Line>
           : was.by === 'shop' || rule ? <Line name="One rate for all listings" sub={rule ? 'By a rule: one rate for all' : 'Each listing starts with it'} who={l.setBy} to="eBay"><NumberStepper size="sm" value={readNumber(form.way?.pct ?? '') ?? s.ratePct ?? 8} min={2} max={100} step={0.5} suffix="%" onChange={(v) => put({ way: { by: 'fixed', pct: String(v) } })} aria-label="Rate for all" /><Bad why={bad.way} />{rule && <span className="am-warnword"><AlertTriangle size={13} aria-hidden /> Nexus does not guard each listing here</span>}{loses == null && noCost}</Line>
             : <Line name="Rate of each listing" sub="Each listing has its own" who={l.setBy} to="eBay"><b className="am-num">{rateSpan(e?.rates)}</b><span className="am-sub">{count(s.products)} listings</span><Button size="sm" onClick={onRates}>Change the rates…</Button></Line>}
         <Line name="Which listings" sub="Cannot change after the start" top>{rule ? <Picks head={head} onCopy={onCopy} /> : <><Tag>By hand</Tag><span className="am-sub">{count(s.products)} listings picked. To let eBay pick by a rule, make a new campaign.</span></>}</Line>
@@ -102,7 +103,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
         {!ebay && <>
           <Line name="Budget limits" sub="For rules and helpers" who={YOU} to="Nexus">{!see ? <NotForYou /> : <>{number('Lowest budget', limits[0], 'No lowest', (v) => put({ limits: [v, limits[1]] }), { prefix: sign })}{number('Highest budget', limits[1], 'No highest', (v) => put({ limits: [limits[0], v] }), { prefix: sign })}<Bad why={bad.limits} /></>}</Line>
           <Line name="Bid limits" sub="For rules and helpers" who={YOU} to="Nexus">{!see ? <NotForYou /> : <>{number('Lowest bid', bids[0], 'No lowest', (v) => put({ bids: [v, bids[1]] }), { prefix: sign })}{number('Highest bid', bids[1], 'No highest', (v) => put({ bids: [bids[0], v] }), { prefix: sign })}<Bad why={bad.bids} /><span className="am-sub">Rules never go outside. When you do it by hand, you get a question first.</span></>}</Line>
-          <Line name="Target ACoS" sub={about && about.losesOver === undefined ? undefined : loses == null ? 'No product cost: Nexus does not know where it loses' : `This product loses over ${percent(loses, 0)}`} who={YOU} to="Nexus">{!see ? <NotForYou /> : <>{number('Target ACoS', acos, 'None', (v) => put({ acos: v }), { suffix: '%' })}<Bad why={bad.acos} /><span className="am-sub">This number moves the bids: rules and the Brain work towards it.</span></>}</Line>
+          <Line name="Target ACoS" sub={about && about.losesOver === undefined ? undefined : loses == null ? 'No product cost: Nexus does not know where it loses' : losesWords(leaves!, 'This product loses over')} who={YOU} to="Nexus">{!see ? <NotForYou /> : <>{number('Target ACoS', acos, 'None', (v) => put({ acos: v }), { suffix: '%' })}<Bad why={bad.acos} /><span className="am-sub">This number moves the bids: rules and the Brain work towards it.</span></>}</Line>
           <Line name={<>Bid goal <Planned /></>} sub="Only noted" who={YOU} to="Nexus"><SegmentedControl size="sm" wrap ariaLabel="Bid goal" value={algo} onChange={(v) => put({ algo: v === 'none' ? null : (v as BidGoal) })} options={[...Object.entries(GOAL_WORDS).map(([value, label]) => ({ value, label })), { value: 'none', label: 'None' }]} /><span className="am-sub">No engine reads it yet: no bid changes by it. Do you want bids that stay? Take the target ACoS away, or lock the bids.</span></Line>
         </>}
         {smart && <Line name="Highest price of a click" sub="Fixed since the start"><b className="am-num">{e && e.maxClickCents === undefined ? NEEDS_MONEY : e?.maxClickCents != null ? money(e.maxClickCents, cur) : 'Not read: eBay does not give it to Nexus yet'}</b><span className="am-sub">eBay lets nobody change it after the start here. To change it, copy the campaign with a new price. <Planned /></span></Line>}

@@ -14,8 +14,9 @@ import { Button } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
 import { NEEDS_MARGINS, NEEDS_MONEY, whole as sumOfAll } from '../../_shared/whole'
+import { limitsFrom, losesWords } from '../../_shared/leaves'
 import { thumb, type Col } from './columns'
-import { attrs, button, domCell, h, icon, link, muted, nameWords, reactCell, tag, twoLines, type Draw } from './dom'
+import { attrs, button, domCell, h, icon, link, losesCell, muted, nameWords, reactCell, tag, twoLines, type Draw } from './dom'
 import { LISTING_FILTERS, askListings, generalRate, listingGroups, ratesOf, type EbayListing, type ListingGroup, type WireListings } from './ebayListings'
 import { DASH, count, money, percent } from './format'
 import { ManagerList } from './ManagerList'
@@ -150,7 +151,7 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
         const over = r.listing.losesOver != null && rate > r.listing.losesOver
         return button('am-edit', 'rate', `Rate of ${r.name}: ${percent(rate, 1)}. Change`, icon('pen', 'pen'), over ? twoLines(h('b', 'am-num am-over', percent(rate, 1)), 'loses money') : h('b', 'am-num', percent(rate, 1)))
       }, { right: true }),
-      col('be', 'Loses over', 100, (r) => (r.kind === 'listing' ? `${r.listing.losesOver}${r.listing.hasCost}` : null), (r) => { if (r.kind !== 'listing') return null; const l = r.listing; return !l.matched ? muted(DASH, 'Match the listing first') : l.losesOver === undefined ? muted(DASH, NEEDS_MARGINS) : l.losesOver == null ? small(l.hasCost ? 'Not known' : 'Add cost…', 'cost', `Cost of ${r.name}`) : button('am-link am-num', 'cost', `Loses money over ${percent(l.losesOver, 0)}. Change its cost`, percent(l.losesOver, 0)) }, { right: true, hint: 'The ads may take this part of a sale before it loses money' }),
+      col('be', 'Loses over', 100, (r) => (r.kind === 'listing' ? `${r.listing.losesOver}${r.listing.hasCost}` : null), (r) => { if (r.kind !== 'listing') return null; const l = r.listing; return !l.matched ? muted(DASH, 'Match the listing first') : l.losesOver === undefined ? muted(DASH, NEEDS_MARGINS) : l.losesOver == null ? small(l.hasCost ? 'Not known' : 'Add cost…', 'cost', `Cost of ${r.name}`) : losesCell(limitsFrom(l.losesOver, l.losesOverTax)!, (words) => button('am-link am-num', 'cost', `${losesWords(limitsFrom(l.losesOver, l.losesOverTax)!)} Change its cost`, words)) }, { right: true, hint: 'The ads may take this part of a sale before it loses money. The first number is the one Nexus works with' }),
       col('price', 'Price', 80, (r) => (r.kind === 'listing' ? r.listing.priceCents : null), (r) => (r.kind === 'listing' ? h('span', 'am-num', money(r.listing.priceCents, r.listing.currency)) : null), { right: true }),
       col('stock', 'Stock', 78, (r) => (r.kind === 'listing' ? r.listing.stock : null), (r) => (r.kind !== 'listing' ? null : r.listing.stock == null ? muted(DASH) : r.listing.stock === 0 ? tag('warning', 'None') : h('span', 'am-num', count(r.listing.stock))), { right: true, hide: true }),
       n('views', 'Views', 82, (l) => l.views, (v) => count(v), 'views'), n('clicks', 'Clicks', 72, (l) => l.clicks, (v) => count(v), 'clicks'), n('orders', 'Orders', 74, (l) => l.orders, (v) => count(v), 'orders'), n('spend', 'Ad fees', 100, (l) => l.feesCents, (v, c) => money(v, c), 'spendCents'), n('sales', 'Sales', 88, (l) => l.salesCents, (v, c) => money(v, c, true), 'salesCents'),

@@ -4,6 +4,7 @@
  * cost and sales. Pure (`ebayListings.vitest.test.ts`); read by `GET /ebay-ads/products` and the ads of the manager's list.
  */
 import type { AdsManagerAdLine } from '@nexus/shared/ads-manager'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import { whole } from '../../_shared/whole'
 
 /** One listing of `GET /ebay-ads/products`. */
@@ -11,7 +12,7 @@ export interface WireListing {
   itemId: string; marketplace: string; title: string | null; priceCents: number | null; currency: string; quantity: number | null; matchStatus: string; imageUrl: string | null
   listing: { linked: boolean; productId?: string | null; name?: string | null; aliasId: string | null; label: string } | null
   /** Not there: this person may not see margins. The same for the cost (costs) and the fees and sales of the ads (ad spend). */
-  breakEvenAdRatePct?: number | null; economicsStatus: string | null
+  breakEvenAdRatePct?: number | null; /** Both numbers, with the tax and without; not there while the tax is not known. */ breakEvenTax?: AdsTaxPair; economicsStatus: string | null
   campaigns: Array<{ id: string; name: string; fundingModel: string; adHidden: boolean }>
   metrics: { impressions: number; clicks: number; adFeesCents?: number; salesCents?: number; soldQty: number; acosPct?: number | null }
 }
@@ -22,6 +23,7 @@ export interface EbayListing {
   matched: boolean; productId: string | null; hasCost: boolean; /** undefined: this person may not see costs. */ costCents: number | null | undefined
   /** The ads may take this part of a sale before it loses money. null: the cost is not known. undefined: this person may not see margins. */
   losesOver: number | null | undefined
+  losesOverTax?: AdsTaxPair
   runs: Array<{ id: string; name: string; general: boolean; hidden: boolean; ratePct: number | null }>
   views: number; clicks: number; orders: number; /** null: not read, or not for this person. */ feesCents: number | null; salesCents: number | null; acos: number | null
 }
@@ -39,7 +41,7 @@ export function ratesOf(ads: readonly AdsManagerAdLine[]): Map<string, number> {
 export function listingGroups(wire: WireListings, rates: ReadonlyMap<string, number>): ListingGroup[] {
   const one = (l: WireListing, p: WireListings['products'][number] | null): EbayListing => ({
     key: `${l.marketplace}:${l.itemId}`, itemId: l.itemId, marketplace: l.marketplace, market: marketOf(l.marketplace), title: l.title ?? l.itemId, label: l.listing?.label ?? 'Listing', main: !l.listing?.aliasId && !!l.listing?.linked,
-    priceCents: l.priceCents, currency: l.currency, stock: l.quantity, imageUrl: l.imageUrl, matched: !!p, productId: l.listing?.productId ?? p?.productId ?? null, hasCost: !!p?.hasCost, costCents: p ? p.costPriceCents : null, losesOver: l.breakEvenAdRatePct,
+    priceCents: l.priceCents, currency: l.currency, stock: l.quantity, imageUrl: l.imageUrl, matched: !!p, productId: l.listing?.productId ?? p?.productId ?? null, hasCost: !!p?.hasCost, costCents: p ? p.costPriceCents : null, losesOver: l.breakEvenAdRatePct, losesOverTax: l.breakEvenTax,
     runs: l.campaigns.map((c) => ({ id: c.id, name: c.name, general: c.fundingModel === 'COST_PER_SALE', hidden: c.adHidden, ratePct: rates.get(`${c.id}:${l.itemId}`) ?? null })),
     views: l.metrics.impressions, clicks: l.metrics.clicks, orders: l.metrics.soldQty, feesCents: l.metrics.adFeesCents ?? null, salesCents: l.metrics.salesCents ?? null, acos: l.metrics.acosPct ?? null,
   })

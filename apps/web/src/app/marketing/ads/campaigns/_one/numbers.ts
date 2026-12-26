@@ -5,6 +5,7 @@ import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { DASH, count, money, percent } from '../_manager/format'
 import { RULE_WORDS, type Tile } from '../_manager/overview'
 import { NEEDS_MONEY } from '../../_shared/whole'
+import { limitsFrom, secondWords } from '../../_shared/leaves'
 
 export const shortName = (name: string): string => { const first = name.split(/[ ,|]/)[0] ?? name; return first.length > 16 ? 'this product' : first }
 
@@ -27,7 +28,7 @@ export function oneTiles({ n, currency, summary: s, ebay, about, whole, goal, of
   const d = sides(s), channel = s.channels[0]?.channel ?? (ebay ? 'EBAY' : 'AMAZON'), shop = ebay ? 'eBay' : 'Amazon'
   const change = (by: number | null | undefined, up: boolean | null, unit: '%' | 'pts' = '%'): Tile['change'] => (by == null ? null : { by, unit, good: up == null || Math.abs(by) < 0.05 ? null : up ? by > 0 : by < 0 })
   const m = (v: number | null | undefined) => money(v, currency, whole), name = about?.product ? shortName(about.product.name) : null
-  const limit = about?.losesOver ? `loses money over ${percent(about.losesOver.min, 0)}` : null
+  const both = limitsFrom(about?.losesOver?.min, about?.losesOverTax), limit = both ? `loses money over ${percent(both.first, 0)}${secondWords(both) ? `, ${secondWords(both)}` : ''}` : null
   const tiles: Array<Omit<Tile, 'values' | 'accent'>> = [
     { key: 'spend', label: ebay ? 'Ad fees' : 'Spend', value: m(n.spendCents), hint: offsite ? 'on Google and other sites' : name && about?.sharePct != null ? `${percent(about.sharePct, 0)} of ${name} on ${shop}` : `${s.window.days} days`, change: change(d?.cost, null), graph: true },
     { key: `sales:${channel}`, label: 'Sales from ads', value: m(n.salesCents), hint: s.channels[0] ? RULE_WORDS[s.channels[0].salesRule] : '', change: change(d?.sales, true), graph: true },
