@@ -35,7 +35,7 @@ export interface AdsTodayNumbers { days: number; views: number | null; clicks: n
 /** `cents`: a month. `pure`: it brought no sale at all, so a yes costs none. `most`: the upper end, not a forecast. */
 export interface AdsTodayMoney { cents: number; way: 'less' | 'more' | 'move'; pure?: true; most?: true }
 
-export interface AdsTodayLand { campaign: string | null; group: string | null; match: string | null; bidCents: number | null }
+export interface AdsTodayLand { campaign: string | null; group: string | null; match: string | null; bidCents?: number | null }
 
 /** What became of a yes at the shop. `held`: Nexus' own check said no. `skipped`: there was nothing to send any more. */
 export type AdsTodayShop = 'arrived' | 'on_its_way' | 'held' | 'refused' | 'skipped' | 'not_known' | 'test'

@@ -14,6 +14,7 @@ import { useRead } from '../rules-automation/dayparting/_data/api'
 import { mainCurrency } from './_model/numbers'
 import { asked, shopsOf, type PartProps } from './parts'
 import { seesCost } from '../campaigns/_manager/overview'
+import { NEEDS_MONEY } from '../_shared/whole'
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 export function Today({ where, summary, go }: PartProps) {
@@ -24,11 +25,12 @@ export function Today({ where, summary, go }: PartProps) {
     <section aria-label="Today so far">
       <div className="ads-o-hd"><h3>Today so far</h3><span className="ads-small ads-sub">Amazon{one}{t?.until ? `, until ${clock(t.until)}` : ''}</span><InfoTip tip="Amazon tells us each hour, about one hour late. eBay tells us the day after. This block always shows today; the rest of the page follows the dates above." /><Button size="xs" variant="quiet" aria-label="Read today again" title="Read today again" onClick={again}><RefreshCw size={13} aria-hidden /></Button></div>
       {read.error && !t ? <p className="ads-sub">The hours could not be read. <Button size="sm" variant="link" onClick={again}>Try again</Button></p> : !t ? <Skeleton width="100%" height={150} />
-        : !m || !t.until ? <p className="ads-sub">Amazon has told no hour of today yet. {m ? `Last ${weekday} the whole day cost ${euro0(m.usualDayCents, m.currency)}.` : ''}</p> : <>
+        : m && t.until && m.spendCents === undefined ? <><div className="ads-o-trio"><span><em>Orders</em><b>{int(t.orders)}</b><i>from {many(t.clicks, 'click')}</i></span><span><em>Seen</em><b>{int(t.views)}</b><i>times today</i></span></div><p className="ads-small ads-sub">{NEEDS_MONEY}: the cost and the sales are hidden from you.</p></>
+        : !m || !t.until ? <p className="ads-sub">Amazon has told no hour of today yet. {m?.usualDayCents !== undefined ? `Last ${weekday} the whole day cost ${euro0(m.usualDayCents, m.currency)}.` : ''}</p> : <>
           <div className="ads-o-trio"><span><em>Ads cost</em><b>{euro0(m.spendCents, m.currency)}</b><i>last {weekday} {euro0(m.usualCents, m.currency)}</i></span><span><em>Sales from ads</em><b>{euro0(m.salesCents, m.currency)}</b><i>late sales come later</i></span><span><em>Orders</em><b>{int(t.orders)}</b><i>from {many(t.clicks, 'click')}</i></span></div>
-          <DayBars height={76} labels={{ idle: 'Point at an hour to see its cost.', idleTouch: 'Tap an hour to see its cost.' }} label={`Ads cost by hour today, ${euro0(m.spendCents, m.currency)}`} start="0:00" end="23:00" marker={nextHour(m.hours)} days={m.hours.map((h) => ({ id: `h${h.h}`, value: (h.spendCents ?? h.usualCents) / 100, label: `${h.h}:00: ${euro(h.spendCents ?? h.usualCents, m.currency)}${h.spendCents == null ? ` last ${weekday}` : ''}` }))} />
+          <DayBars height={76} labels={{ idle: 'Point at an hour to see its cost.', idleTouch: 'Tap an hour to see its cost.' }} label={`Ads cost by hour today, ${euro0(m.spendCents, m.currency)}`} start="0:00" end="23:00" marker={nextHour(m.hours)} days={m.hours.map((h) => ({ id: `h${h.h}`, value: (h.spendCents ?? h.usualCents ?? 0) / 100, label: `${h.h}:00: ${euro(h.spendCents ?? h.usualCents, m.currency)}${h.spendCents == null ? ` last ${weekday}` : ''}` }))} />
           {others.length > 0 && <p className="ads-small ads-sub">Beside it: {others.map((o) => `${euro0(o.spendCents, o.currency)} of ads, ${euro0(o.salesCents, o.currency)} of sales`).join('; ')}.</p>}
-          <p className="ads-small ads-sub">{many(t.views, 'view')}, ACoS {m.salesCents ? pct((m.spendCents / m.salesCents) * 100) : 'not yet'}.{top.length > 1 && ` Views by market: ${top.map((x) => `${marketName(x.market)} ${pct(x.pct)}`).join(', ')}.`} <AdsLink className="ads-link" href="/marketing/ads/reporting">By the hour</AdsLink></p>
+          <p className="ads-small ads-sub">{many(t.views, 'view')}, ACoS {m.salesCents ? pct(((m.spendCents ?? 0) / m.salesCents) * 100) : 'not yet'}.{top.length > 1 && ` Views by market: ${top.map((x) => `${marketName(x.market)} ${pct(x.pct)}`).join(', ')}.`} <AdsLink className="ads-link" href="/marketing/ads/reporting">By the hour</AdsLink></p>
         </>}
     </section>
   )

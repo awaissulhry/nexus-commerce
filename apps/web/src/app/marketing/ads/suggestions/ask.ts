@@ -67,6 +67,8 @@ export const volumeOf = (a: Pick<AdsTodayAsk, 'volume'>): { n: number; week: str
 // ── a number of one's own ───────────────────────────────────────────────────────────────────────
 
 /** What stands in the box from the start: "0.58", "24". */
+/** The new value was taken out: this person may not see money. */
+export const hiddenNext = (a: AdsTodayAsk): boolean => !a.next && (a.own || a.noYes === 'no_money')
 export const boxStart = (a: AdsTodayAsk): string => (!a.next || typeof a.next.v !== 'number' ? '' : a.next.unit === 'money' ? (a.next.v / 100).toFixed(2) : String(a.next.v))
 const MOST = { bid: 100_000, budget: 10_000_000, place: 900 }
 /** The number a person wrote, in the unit of the question; why it cannot be sent. Null number: nothing was written, or it is the same one. */
@@ -85,8 +87,14 @@ export const nextWords = (a: AdsTodayAsk, own: number | null): string => (own ==
 
 // ── what a yes does ─────────────────────────────────────────────────────────────────────────────
 
+const WITHOUT_NUMBERS = {
+  bid: (a: AdsTodayAsk) => `“${a.name}” gets another bid.`, rate: (a: AdsTodayAsk) => `“${a.name}” gets another ad rate.`, budget: () => 'The campaign gets another budget a day.',
+  place: (a: AdsTodayAsk) => `For “${LANE[a.lane ?? ''] ?? 'this place'}” you pay another part on top of the bid. The bid itself stays, and the other places stay too.`,
+} as const
 export function yesDoes(a: AdsTodayAsk, own: number | null): string {
   const to = nextWords(a, own), now = valueWords(a.now, a.currency, a.does === 'place'), at = a.campaign?.name || 'its campaign', shop = shopName(a), up = typeof a.now?.v === 'number' && typeof (own ?? a.next?.v) === 'number' && Number(own ?? a.next!.v) > a.now.v
+  // Who may not see money reads what a yes would do, without a number on either side.
+  if (hiddenNext(a) && a.does in WITHOUT_NUMBERS) return WITHOUT_NUMBERS[a.does as keyof typeof WITHOUT_NUMBERS](a)
   switch (a.does) {
     case 'bid': return !a.next ? `The rule sets a new bid for “${a.name}”.` : `You pay at most ${to} for a click on “${a.name}” instead of ${now}. ${up ? 'You are seen more often.' : 'You may be seen a little less.'}`
     case 'rate': return `eBay takes ${to} of the price when “${a.name}” is sold over this ad, instead of ${now}. ${up ? 'It may be shown more often.' : 'It may be shown a little less.'}`

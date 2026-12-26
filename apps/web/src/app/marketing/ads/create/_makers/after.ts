@@ -55,7 +55,7 @@ export function backWhy(s: Of, list: readonly AdsStartCampaign[], how: How): str
 export function madeFrom(d: AdsStartDetail): Made {
   const says = (c: AdsStartCampaign): string => d.problems.filter((p) => p.startsWith(`${c.name}: `)).map((p) => p.slice(c.name.length + 2)).join('; ')
   return {
-    name: d.name, startId: d.id, startAt: d.startAt ?? 'full', dayCents: d.dailyBudgetCents, currency: d.currency, readBack: null, ids: reachable(d.campaigns).map((c) => c.id),
+    name: d.name, startId: d.id, startAt: d.startAt ?? 'full', dayCents: d.dailyBudgetCents ?? null, currency: d.currency, readBack: null, ids: reachable(d.campaigns).map((c) => c.id),
     lines: d.campaigns.map((c): MadeLine => ({ key: c.id, name: c.name, channel: d.channel, state: !c.shopId ? 'refused' : says(c) ? 'part' : 'arrived', says: !c.shopId ? c.why ?? (says(c) || `${d.channel === 'ebay' ? 'eBay' : 'Amazon'} did not take it`) : isGone(c) ? (d.channel === 'ebay' ? 'It has ended' : 'Archived since') : says(c) })),
   }
 }

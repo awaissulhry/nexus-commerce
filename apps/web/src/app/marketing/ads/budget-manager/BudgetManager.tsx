@@ -24,9 +24,10 @@ import { useLeave } from '../_parts/money/parts'
 import { NotRead, ReadingLines } from '../_parts/states'
 import { emitAdsChange, useAdsSync } from '../rules-automation/_shared/adsBus'
 import { useRead } from '../rules-automation/dayparting/_data/api'
-import { monthLong, monthName, sumWords } from './_model/month'
+import { monthLong, monthName, sumWords, withoutMoney } from './_model/month'
 import { hourWords } from './_parts'
 import { MonthTab, type Said } from './_month/MonthTab'
+import { WithoutMoney } from './_month/WithoutMoney'
 
 // The month stands first; the other parts, and the windows, come when they are asked for.
 const later = <P extends object>(load: () => Promise<React.ComponentType<P>>, rows = 8) => dynamic(load, { ssr: false, loading: () => <ReadingLines rows={rows} label="the page" /> }), quiet = <P extends object>(load: () => Promise<React.ComponentType<P>>) => dynamic(load, { ssr: false })
@@ -59,7 +60,7 @@ export function BudgetManager() {
   const clean = Object.fromEntries(OWN.map((k) => [k, null])), go = (next: Record<string, string | null>) => leave.guard(() => { setSaid(null); put({ ...clean, ...next }) })
   const here = now.data?.month ?? null, at = wanted ?? here, before = at && adsMonthPlus(at, -1), after = at && adsMonthPlus(at, 1), first = now.data?.firstMonth ?? null, last = here && adsMonthPlus(here, AHEAD), older = !!(before && first && before >= first), later1 = !!(after && last && after <= last), open = (x: string) => go({ m: x === here ? null : x, tab: null })
   const nav = at && <span className="ads-m-monthnav"><ToolbarButton size="sm" icon={<ChevronLeft size={15} />} label={older ? `Open ${monthLong(before!)}` : 'No older month'} disabled={!older} onClick={() => open(before!)} /><b>{monthLong(at)}</b><ToolbarButton size="sm" icon={<ChevronRight size={15} />} label={later1 ? `Open ${monthLong(after!)}` : 'No later month'} disabled={!later1} onClick={() => open(after!)} />{wanted && <Button size="sm" onClick={() => open(here!)}>This month</Button>}</span>
-  const near = m ? m.rows.filter((r) => where.has(r.channel, r.market)) : [], row = tab === 'month' && m && q.get('open') ? near.find((r) => r.id === q.get('open')) ?? null : null
+  const near = m ? m.rows.filter((r) => where.has(r.channel, r.market)) : [], blind = withoutMoney((now.data ?? m)?.rows ?? []), row = tab === 'month' && m && !blind && q.get('open') ? near.find((r) => r.id === q.get('open')) ?? null : null
   // Google and Meta alone: Nexus reads what they cost, and cannot set their budgets.
   const looks = where.ready && where.list.state === 'read' && !where.has('AMAZON') && !where.has('EBAY'), props = { q, put, held, onDirty: setDirty }
 
@@ -68,14 +69,14 @@ export function BudgetManager() {
       actions={<>{nav}<ToolbarButton size="sm" icon={<RefreshCw size={15} />} label={`Read again${readAt ? `. Last read ${hourWords(readAt)}` : ''}`} onClick={() => { again(); emitAdsChange('ads.budget.changed') }} /><Button size="sm" onClick={() => put({ win: 'help' })}><CircleHelp size={13} aria-hidden /> How it works</Button></>}>
       <Tabs size="lg" overflow="scroll" ariaLabel="Parts of the Budget Manager" active={tab} onChange={(t) => go({ tab: t === 'month' ? null : t })} tabs={[{ id: 'month', label: wanted ? monthName(wanted, here ?? wanted) : 'This month' }, { id: 'campaigns', label: 'Campaigns', count: counts.campaigns }, { id: 'pools', label: 'Shared money', count: counts.pools }, { id: 'moves', label: 'Who moved it' }]} />
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} action={said.back ? <Button size="sm" onClick={() => { const back = said.back!; setSaid(null); back() }}><Undo2 size={13} aria-hidden /> Take back</Button> : undefined}>{said.words}</Banner>}
-      {!where.ready ? <ReadingLines rows={8} label="the budgets" /> : tab === 'pools' ? <PoolsTab {...props} /> : tab === 'moves' ? <MovesTab {...props} held={campaigns ? null : LOOK_ONLY} /> : looks ? <OnlyLook /> : tab === 'campaigns' ? <CampaignsTab key={JSON.stringify(where.query)} {...props} held={heldCamps} />
+      {!where.ready ? <ReadingLines rows={8} label="the budgets" /> : blind && tab !== 'moves' && !looks ? (m ? <WithoutMoney key={tab} tab={tab} rows={near} /> : <ReadingLines rows={8} label="the budgets" />) : tab === 'pools' ? <PoolsTab {...props} /> : tab === 'moves' ? <MovesTab {...props} held={campaigns ? null : LOOK_ONLY} /> : looks ? <OnlyLook /> : tab === 'campaigns' ? <CampaignsTab key={JSON.stringify(where.query)} {...props} held={heldCamps} />
         : read.error && !m ? <NotRead what="The budgets of the month" onRetry={again}>They are as before, and the two helpers go on.</NotRead> : !m ? <ReadingLines rows={8} label="the budgets" />
         : m.kind === 'now' ? <MonthTab answer={m} read={read} {...props} say={setSaid} /> : <OtherMonth key={m.month} answer={m} read={read} now={now} {...props} />}
       {read.error && m && tab === 'month' && <p className="ads-small ads-sub" role="status">The newest numbers could not be read. These are from {hourWords(readAt)}.</p>}
       {row && m && <MonthWindow key={`${m.month}|${row.id}`} m={m} row={row} ids={near.map((r) => r.id)} tab={q.get('t')} held={held} onGo={(id) => put({ open: id })} onTab={(t) => put({ t })} onClose={() => put({ open: null, t: null })} onSaved={(s) => { setSaid(s); put({ open: null, t: null }); again() }} />}
       {q.get('win') === 'help' && <HelpWindow onClose={() => put({ win: null })} />}
       {q.get('win') === 'msg' && <EarlyWindow onClose={() => put({ win: null })} />}
-      {q.get('win') === 'give' && m && <GiveBack rows={near.filter((r) => (q.get('market') ?? '').split(',').includes(r.id))} held={heldCamps} onChanged={again} onClose={() => put({ win: null, market: null })} />}
+      {q.get('win') === 'give' && m && !blind && <GiveBack rows={near.filter((r) => (q.get('market') ?? '').split(',').includes(r.id))} held={heldCamps} onChanged={again} onClose={() => put({ win: null, market: null })} />}
       {leave.window}
     </AdsPage>
   )

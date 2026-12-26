@@ -10,8 +10,9 @@ import { ChannelMark, marketName } from '../_frame'
 import { count, money, percent, whenCap } from '../campaigns/_manager/format'
 import { currencySymbol } from '../rules-automation/bid/_shared/format'
 import { plainWords, serverWords } from '../_shared/serverWords'
+import { NEEDS_MONEY } from '../_shared/whole'
 import { ageWords, daysAgo, valueWords } from '../_today/values'
-import { acosOf, boxStart, byName, byWords, groupOf, KIND_ONE, monthWords, nameWords, nextWords, ownOf, shopName, volumeOf, whereWords, WHO, whyWords, type Group } from './ask'
+import { acosOf, boxStart, byName, byWords, groupOf, hiddenNext, KIND_ONE, monthWords, nameWords, nextWords, ownOf, shopName, volumeOf, whereWords, WHO, whyWords, type Group } from './ask'
 import type { Told } from './send'
 
 export const KIND_ICON: Readonly<Record<AdsTodayKind, LucideIcon>> = { bid: Target, budget: CalendarClock, place: LayoutGrid, new: Sprout, block: ShieldBan, ai: Sparkles, other: MessageSquareText }
@@ -24,6 +25,7 @@ type P = { data: AdsTodayAsk; context: { current: Hands } }
 function NewValue({ a, hands }: { a: AdsTodayAsk; hands: Hands }) {
   const first = boxStart(a), [v, setV] = useState(() => hands.textOf(a.id) ?? first), told = hands.toldOf(a.id), { own, bad } = ownOf(a, v)
   const put = (t: string) => { setV(t); hands.onText(a.id, t) }
+  if (hiddenNext(a)) return <span className="ads-muted" title={NEEDS_MONEY}>–</span>
   if (!a.own || told) return a.does === 'goal' && a.next ? <Tooltip label="A goal counts it again when you say yes. So you cannot write your own number here" portal><span tabIndex={0}><b>about {nextWords(a, null)}</b></span></Tooltip> : a.next ? <b title={nextWords(a, own)}>{nextWords(a, own)}</b> : <span className="ads-muted" title={a.does === 'keyword' || a.does === 'place' || a.does === 'bid' ? 'The rule counts it when you say yes, inside its limits' : undefined}>{a.does === 'look' ? '–' : 'Set by the rule'}</span>
   const eur = a.next!.unit === 'money', was = nextWords(a, null)
   return (
@@ -35,6 +37,7 @@ function NewValue({ a, hands }: { a: AdsTodayAsk; hands: Hands }) {
 }
 function Month({ a }: { a: AdsTodayAsk }) {
   const m = monthWords(a)
+  if (!m && a.noYes === 'no_money') return <span className="ads-muted" title={NEEDS_MONEY}>–</span>
   if (!m) return <span className="ads-muted" title={a.numbers ? 'From these numbers no sum for a month can be told' : 'Nobody measured this one, so nothing can be counted'}>No numbers yet</span>
   return <span className="ads-two-line ads-t-end"><b className="ads-num">{a.money!.pure && <Diamond size={10} fill="currentColor" className="ads-t-pure" role="img" aria-label="Pure waste" />}{m.sum}</b><em>{m.under}</em></span>
 }

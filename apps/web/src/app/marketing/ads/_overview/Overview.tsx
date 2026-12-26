@@ -34,6 +34,7 @@ import { DaysCard } from './Days'
 import { MonthCard } from './Month'
 import { Movers } from './Movers'
 import { Plan } from './Plan'
+import { seesSpend } from '../campaigns/_manager/overview'
 import { asked, shopsOf, type Days, type PartProps } from './parts'
 import { Gaps, Stands } from './Stands'
 import { TableCard, TABLES, type TableView } from './TableCard'
@@ -87,7 +88,7 @@ export function Overview() {
           <p className="ads-small ads-sub">{ageOf(sum, where.list.answer?.places ?? [])}{sum.choice.noMarket.length > 0 && ' Google and Meta tell no market, so they are not in these numbers.'}</p></div>}
       <div className="ads-t-split ads-o-wrap"><DaysCard {...part} view={chart} onView={(v: ChartView) => put({ chart: v === 'money' ? null : v })} /><MonthCard {...part} month={month} held={held} /></div>
       {go ? <TableCard {...part} view={by} month={month} onProduct={product} /> : <Skeleton width="100%" height={320} />}
-      <div className="ads-t-split wide ads-o-wrap"><Movers where={where} go={go} onProduct={(id) => product(id)} /><Waste where={where} put={put} waste={waste} held={held} win={win === 'block'} /></div>
+      <div className="ads-t-split wide ads-o-wrap"><Movers where={where} go={go} blind={!!sum && !seesSpend(sum)} onProduct={(id) => product(id)} /><Waste where={where} put={put} waste={waste} held={held} win={win === 'block'} /></div>
       <div className="ads-t-split even"><Stands where={where} days={days} go={go} /><Gaps where={where} gaps={gaps} put={put} held={held} /></div>
       {win === 'mail' && <MailWindow held={held} onClose={() => put({ win: null })} />}
       {win === 'plan' && <GoalWindow summary={sum} held={held} onClose={() => put({ win: null })} />}

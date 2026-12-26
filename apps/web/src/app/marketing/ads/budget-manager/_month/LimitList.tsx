@@ -48,7 +48,7 @@ export function LimitList({ by, m, held, onView, onDirty }: { by: 'products' | '
 
   const rows = useMemo((): Row[] | null => {
     if (product) return limits.data?.items.filter((x) => where.has('AMAZON', x.market)).map((x): Row => ({
-      id: x.key, name: x.name, sub: x.level === 'category' ? `Category, ${marketName(x.market)}` : x.sku ?? '', market: x.market, currency: x.currency, imageUrl: x.imageUrl, limit: x.limitCents, spent: x.spendCents, also: x.also, category: x.level === 'category',
+      id: x.key, name: x.name, sub: x.level === 'category' ? `Category, ${marketName(x.market)}` : x.sku ?? '', market: x.market, currency: x.currency, imageUrl: x.imageUrl, limit: x.limitCents ?? null, spent: x.spendCents ?? null, also: x.also, category: x.level === 'category',
       held: x.noWrite ?? (x.level === 'category' ? 'A limit of a category is changed in Ads settings' : null),
       save: x.level === 'category' ? null : async (cents) => {
         const body: StrategyChangeBody = { channel: 'AMAZON', market: x.market, level: 'product', productId: x.scopeId, op: 'set', values: { monthlySpendCapCents: cents }, expectVersion: x.version, reason: 'Set on the page Budget Manager' }

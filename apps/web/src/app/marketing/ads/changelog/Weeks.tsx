@@ -13,6 +13,7 @@ import { BarList } from '@/design-system/charts/bar-list'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, EmptyState, MetricStrip } from '@/design-system/components'
 import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, ChannelMark, marketName, type Where } from '../_frame'
 import { count, dayWords, money, percent, whenCap } from '../campaigns/_manager/format'
 import { useRead, useSteadyQuery, useSummary } from '../campaigns/_manager/read'
@@ -22,6 +23,7 @@ import { NotRead, ReadingLines } from '../_parts/states'
 import { Swap } from '../_parts/Swap'
 import { Table } from '../_parts/Table'
 import { plainWords, serverWords } from '../_shared/serverWords'
+import { NEEDS_MONEY } from '../_shared/whole'
 import { titleOf as alertTitle } from '../health/alert'
 import { listOf, plural } from '../_today/values'
 import { weekSays, weekWords } from './log'
@@ -36,7 +38,7 @@ const LEVEL: Readonly<Record<string, string>> = { OFF: 'Off', OBSERVE: 'Watch', 
 const Delta = ({ v }: { v: number | null }) => (v == null ? <span className="ads-muted">–</span> : <span className={v >= 0 ? 'ads-t-good' : 'ads-t-bad'}>{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v).toFixed(0)}%</span>)
 
 export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Where; views: Array<{ value: string; label: string }>; asked: string | null; onWeek: (monday: string) => void; onView: (v: string) => void; held: string | null }) {
-  const list = useRead<{ weeks: AdsTodayWeek[] }>('/advertising/today/weeks'), weeks = list.data?.weeks ?? null, at = weeks?.find((w) => w.monday === asked) ?? weeks?.[0] ?? null
+  const seesMoney = usePermission('financials.adspend.view'), list = useRead<{ weeks: AdsTodayWeek[] }>('/advertising/today/weeks'), weeks = list.data?.weeks ?? null, at = weeks?.find((w) => w.monday === asked) ?? weeks?.[0] ?? null
   const query = useSteadyQuery(where), days = at ? { from: at.monday, to: at.sunday } : null, markets = useSummary(query, days, 'market', !!at && where.ready), sum: AdsPlacesSummary | null = markets.data
   const read = useRead<Week>(at ? `/advertising/today/week?monday=${at.monday}` : null, { strict: true }), w = read.data, d = w?.digest ?? null, alerts = useRead<AdsTodayAlerts>('/advertising/today/alerts?days=7')
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState<string | null>(null), [win, setWin] = useState<'monday' | 'send' | 'letter' | null>(null), [said, setSaid] = useState<{ words: string; good: boolean } | null>(null)
@@ -70,7 +72,7 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
               <Table label="Numbers of the week" columns={['Shop', 'Ads cost', 'Sales from ads', 'ACoS', 'Clicks', 'Views', 'Orders', 'Sales, week before']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right', 'right']} rows={shops.flatMap((c) => (c.numbers.cost ?? []).map((m, i) => { const s = c.sales.find((x) => x.currency === m.currency); return row(`${c.key}${m.currency}`, [<span key="n" className="ads-t-kindcell"><ChannelMark channel={c.key} size={15} /><b>{c.label}{(c.numbers.cost?.length ?? 0) > 1 ? `, ${m.currency}` : ''}</b></span>, money(m.spendCents, m.currency, true), s ? money(s.salesCents, m.currency, true) : '–', s?.acos == null ? '–' : percent(s.acos, 0), i ? '' : count(c.numbers.clicks), i ? '' : count(c.numbers.views), i ? '' : count(c.numbers.orders), <Delta key="d" v={s?.salesChangePct ?? null} />]) }))} />
               {sum.parts.length > 1 && <Table label="By market" columns={['Market', 'Ads cost', 'Clicks', 'Orders', 'Cost, week before']} align={[undefined, 'right', 'right', 'right', 'right']} rows={sum.parts.map((p) => row(p.key, [<b key="m">{p.key && p.key !== 'none' ? marketName(p.key) : 'Without a market'}</b>, (p.numbers.cost ?? []).map((c) => money(c.spendCents, c.currency, true)).join(' + ') || '–', count(p.numbers.clicks), count(p.numbers.orders), (() => { const v = p.compare?.cost?.[0]?.spendChangePct ?? null; return v == null ? <span key="v" className="ads-muted">–</span> : <span key="v">{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v).toFixed(0)}%</span> })()]))} />}</>}
           </Card>
-          {read.error ? <NotRead what="What Nexus did in this week" onRetry={() => read.again()}>{read.error}</NotRead> : !w || !d ? <ReadingLines rows={6} label="the week" /> : <>
+          {read.error && !seesMoney ? <p className="ads-sub">{NEEDS_MONEY}: what Nexus did in a week is told with its amounts. The single changes are in the list “Changes”.</p> : read.error ? <NotRead what="What Nexus did in this week" onRetry={() => read.again()}>{read.error}</NotRead> : !w || !d ? <ReadingLines rows={6} label="the week" /> : <>
             <MetricStrip minTileWidth={150} linkAs={AdsLink} metrics={[
               { label: 'Done alone', value: count(d.totals.acted), hint: 'Looks of rules that changed something', accent: 'var(--nds-primary)' }, { label: 'You decided', value: count(d.totals.applied + d.totals.denied), hint: `${d.totals.applied} yes, ${d.totals.denied} no`, accent: 'var(--nds-viz-cat-4)' },
               { label: 'Day budgets moved', value: `${d.effect.budgetDeltaCents > 0 ? '+' : d.effect.budgetDeltaCents < 0 ? '−' : ''}${money(Math.abs(d.effect.budgetDeltaCents), 'EUR', true)}`, hint: `Over ${plural(d.effect.budgetMoves, 'change')}`, accent: 'var(--nds-viz-cat-3)' }, { label: 'Questions waiting', value: count(d.proposals.pending), hint: `${money(d.proposals.recoverableCents, 'EUR', true)} without a sale in them, now`, accent: 'var(--nds-warning)', href: '/marketing/ads/suggestions' },

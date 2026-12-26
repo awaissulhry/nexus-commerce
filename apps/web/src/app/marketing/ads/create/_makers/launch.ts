@@ -107,12 +107,12 @@ export const allRight = (m: Made): boolean => m.lines.length > 0 && m.lines.ever
 
 /** Used when nobody can say what a click costs here. */
 export const PLAIN_BID = 0.75, CLICKS_A_DAY = 50
-export interface StartNumber { bid: string; /** The middle price of a click in this market, from the business's own clicks; null when there is none. */ own: number | null }
+export interface StartNumber { bid: string; /** The middle price of a click in this market, from the business's own clicks; null when there is none. */ own: number | null; /** There may be one: this person may not see it. */ hidden?: true }
 /** `GET /campaign-builder/auto-bid-suggestions`: the start bid, and whether it comes from own clicks. */
 export function startNumber(answer: unknown): StartNumber {
   const a = answer as { baseCents?: unknown; accountMedianCpcCents?: unknown } | null
   const own = typeof a?.accountMedianCpcCents === 'number' && a.accountMedianCpcCents > 0 ? a.accountMedianCpcCents / 100 : null
   const base = typeof a?.baseCents === 'number' && a.baseCents > 0 ? a.baseCents / 100 : PLAIN_BID
-  return { bid: base.toFixed(2), own }
+  return { bid: base.toFixed(2), own, ...(a && !('accountMedianCpcCents' in a) ? { hidden: true as const } : {}) }
 }
 export const dayFor = (bid: number): string => (Math.max(1, bid * CLICKS_A_DAY)).toFixed(2)

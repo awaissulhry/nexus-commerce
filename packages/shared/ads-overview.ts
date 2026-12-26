@@ -3,7 +3,8 @@
  * up and down, the profit of each day, what is not set up yet, and the money of one product.
  *
  * The same rules: a number nobody read is null, money of two currencies is never added, the sales of two channels are never one
- * number, percent is in points, money is in the smallest unit of its currency.
+ * number, percent is in points, money is in the smallest unit of its currency. A money key with `?` is not there for a person who
+ * may not see it (ads-manager.ts).
  */
 
 /** Amazon tells its ads by the hour, about an hour late. The other channels tell a day later, and are not in it. */
@@ -15,13 +16,13 @@ export interface AdsOverviewToday {
   /** One amount per currency, the largest first. */
   money: Array<{
     currency: string
-    spendCents: number
-    salesCents: number
+    spendCents?: number
+    salesCents?: number
     /** The ads cost of the same weekday a week ago: until the same hour, and the whole day. */
-    usualCents: number
-    usualDayCents: number
+    usualCents?: number
+    usualDayCents?: number
     /** 24 hours. `spendCents` null: not told yet. */
-    hours: Array<{ h: number; spendCents: number | null; usualCents: number }>
+    hours: Array<{ h: number; spendCents?: number | null; usualCents?: number }>
   }>
   orders: number
   clicks: number
@@ -42,12 +43,12 @@ export interface AdsOverviewMover {
   currency: string | null
   /** The campaign of a keyword; the campaign itself. */
   campaign: { id: string; name: string } | null
-  salesCents: number
+  salesCents?: number
   /** An average day of the 14 days before, of those that were read. */
-  usualCents: number
-  spendCents: number
+  usualCents?: number
+  spendCents?: number
   orders: number
-  acos: number | null
+  acos?: number | null
 }
 export interface AdsOverviewMovers {
   by: AdsOverviewBy
@@ -63,7 +64,7 @@ export interface AdsOverviewProfit {
   places: string[]
   /** The share of the sales with a known product cost, 0 to 100; under 80 no profit is said. */
   knownPct: number | null
-  days: Array<{ date: string; sums: Array<{ currency: string; profitCents: number | null; spendCents: number }> }>
+  days: Array<{ date: string; sums: Array<{ currency: string; profitCents?: number | null; spendCents?: number }> }>
 }
 
 export const ADS_OVERVIEW_COST = ['all', 'known', 'missing'] as const
@@ -72,14 +73,14 @@ export const ADS_OVERVIEW_DAY_SORTS = ['date', 'units', 'sales', 'product', 'fee
 export type AdsOverviewDaySort = (typeof ADS_OVERVIEW_DAY_SORTS)[number]
 export interface AdsOverviewDaySums {
   units: number
-  grossRevenueCents: number
-  productCostCents: number
+  grossRevenueCents?: number
+  productCostCents?: number
   /** Referral, shipping, storage, returns and other fees. */
-  feesCents: number
-  spendCents: number
+  feesCents?: number
+  spendCents?: number
   /** null: the product cost is not known. */
-  profitAfterAdsCents: number | null
-  marginPct: number | null
+  profitAfterAdsCents?: number | null
+  marginPct?: number | null
 }
 /** One product (one size and colour) on one day in one market: all its orders, with and without ads. */
 export interface AdsOverviewDay extends AdsOverviewDaySums {
@@ -119,13 +120,13 @@ export interface AdsOverviewGapLine {
   currency: string | null
   priceCents: number | null
   /** The part of a sale an ad may cost before the sale loses money. */
-  earnsPct: number | null
+  earnsPct?: number | null
   /** Pieces sold in 30 days (eBay listings), or the ads cost of 30 days (products, campaigns). */
   sold: number | null
-  spendCents: number | null
-  acos: number | null
+  spendCents?: number | null
+  acos?: number | null
   /** cost: what the other sizes of the same product cost. */
-  nearCents: number | null
+  nearCents?: number | null
 }
 export interface AdsOverviewGap {
   id: AdsOverviewGapId
@@ -141,12 +142,12 @@ export interface AdsOverviewGaps {
   /** Listings of eBay with an ad, of those for sale; null: no eBay here. */
   covered: { withAd: number; live: number } | null
   /** Ads of eBay whose rate is higher than what the sale earns, and the highest rate that still earns. */
-  rates: { over: number; worst: { name: string; ratePct: number; earnsPct: number } | null; highest: { name: string; ratePct: number; earnsPct: number | null } | null } | null
+  rates: { over: number; worst: { name: string; ratePct?: number; earnsPct?: number } | null; highest: { name: string; ratePct?: number; earnsPct?: number | null } | null } | null
 }
 export interface AdsOverviewGapLines { id: AdsOverviewGapId; lines: AdsOverviewGapLine[]; total: number }
 
 /** Where the ads of Amazon stood. `page`: on the page of a product. One line for each place and currency. */
-export interface AdsOverviewStand { place: 'top' | 'rest' | 'page'; currency: string; spendCents: number; salesCents: number; orders: number; clicks: number; views: number; acos: number | null }
+export interface AdsOverviewStand { place: 'top' | 'rest' | 'page'; currency: string; spendCents?: number; salesCents?: number; orders: number; clicks: number; views: number; acos?: number | null }
 export interface AdsOverviewStands { places: AdsOverviewStand[]; /** Clicks at a place that Nexus does not know by its name. */ unknown: number }
 
 /**
@@ -168,16 +169,16 @@ export interface AdsOverviewProduct {
   sums: Array<{
     currency: string
     /** All sales in the shops of these places. */
-    grossRevenueCents: number
+    grossRevenueCents?: number
     /** Of the sales with a known cost: what the product cost, and the fees. null: too little is known. */
-    productCostCents: number | null
-    feesCents: number | null
+    productCostCents?: number | null
+    feesCents?: number | null
     /** The ads, by channel. */
-    ads: Array<{ channel: string; spendCents: number; salesCents: number; acos: number | null }>
-    profitAfterAdsCents: number | null
+    ads: Array<{ channel: string; spendCents?: number; salesCents?: number; acos?: number | null }>
+    profitAfterAdsCents?: number | null
     knownPct: number
     losesOverPct: number | null
-    tacos: number | null
+    tacos?: number | null
   }>
   days: Array<AdsOverviewDaySums & { date: string; currency: string }>
   /** The newest day whose ads were read: later days have only their sales yet. */

@@ -25,6 +25,7 @@ import { Card } from '../_parts/Card'
 import { NotRead, ReadingLines } from '../_parts/states'
 import { Table } from '../_parts/Table'
 import { serverWords } from '../_shared/serverWords'
+import { NEEDS_MONEY } from '../_shared/whole'
 import { StepIs, stepWord } from '../_today/Step'
 import { useAddress } from '../_today/useAddress'
 import { listOf, plural, sumWords } from '../_today/values'
@@ -45,7 +46,7 @@ type View = 'open' | 'quiet' | 'fixed'
 
 export function Health() {
   const [q, put] = useAddress(), where = useWhere(), facts = useFrameFacts(), ready = where.ready && where.list.state !== 'reading'
-  const mayCampaigns = usePermission('ads.campaigns.manage'), mayRules = usePermission('ads.automation.manage'), held = mayCampaigns ? null : 'Needs the permission to change campaigns', heldRules = mayRules ? null : 'Needs the permission to change ads automation'
+  const seesMoney = usePermission('financials.adspend.view'), mayCampaigns = usePermission('ads.campaigns.manage'), mayRules = usePermission('ads.automation.manage'), held = mayCampaigns ? null : 'Needs the permission to change campaigns', heldRules = mayRules ? null : 'Needs the permission to change ads automation'
   const days = (['7', '14', '30'].includes(q.get('days') ?? '') ? q.get('days')! : '7') as '7' | '14' | '30', view: View = q.get('view') === 'quiet' || q.get('view') === 'fixed' ? (q.get('view') as View) : 'open', win = q.get('win'), openId = q.get('open')
   const { read, mark, no, setNo, all, listed, open, here } = useAlerts(where, days), healthRead = useRead<AdsTodayHealth>('/advertising/today/health'), limitsRead = useRead<{ limits: AdsTodayLimit[] }>(win === 'settings' ? '/advertising/today/limits' : null), bar = useRead<AdsTopBar>('/advertising/top-bar'), test = bar.data?.channels.amazon?.testMode === true
   const health = healthRead.data, [starting, setStarting] = useState(false), halted = facts.state?.halted === true
@@ -68,7 +69,7 @@ export function Health() {
       {goneId && <Banner tone="info" title="This alert is over" onDismiss={() => put({ open: null })}>It is not true any more, or it is older than the days you look at.</Banner>}
       <MetricStrip minTileWidth={200} metrics={[
         { label: 'Need a repair', value: read.data ? unmarked.length : read.error ? '–' : '…', accent: 'var(--nds-danger)', hint: read.data ? (unmarked.length ? `${unmarked.filter((a) => a.serious).length} serious, ${unmarked.filter((a) => !a.serious).length} to look at` : read.data.unread.length ? 'Not all of it was read' : 'Nothing is wrong') : read.error ? 'Could not be read' : 'Reading…', onClick: () => to('alerts') },
-        { label: 'Money they cost', value: read.data ? (cost.length ? `About ${sumWords(cost)}` : '–') : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: read.data && !cost.length ? 'Nothing that can be counted' : 'If nobody does anything. Lost sales are not in it', onClick: () => to('alerts') },
+        { label: 'Money they cost', value: read.data ? (cost.length ? `About ${sumWords(cost)}` : '–') : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: read.data && !cost.length && !seesMoney ? NEEDS_MONEY : read.data && !cost.length ? 'Nothing that can be counted' : 'If nobody does anything. Lost sales are not in it', onClick: () => to('alerts') },
         { label: 'Stock and buy box', value: health ? (health.holds ? (health.holds.length ? plural(health.holds.length, 'product') : 'Fine') : '–') : healthRead.error ? '–' : '…', accent: 'var(--nds-primary)', hint: health?.holds ? (health.holds.length ? `${plural(health.holds.filter((h) => h.trouble === 'sold_out').length, 'product')} sold out, ${health.holds.filter((h) => h.trouble === 'back').length} may have the bids back` : 'Every product with ads can be sold') : health || healthRead.error ? 'Could not be read' : 'Reading…', onClick: () => to('stock') },
         { label: 'Helpers of Nexus', value: health?.helpers ? `${fine} of ${health.helpers.length} fine` : health || healthRead.error ? '–' : '…', accent: 'var(--nds-success)', hint: health?.helpers ? troubleWords(health.helpers.find((h) => h.trouble) ?? { trouble: null }) ?? 'All of them work' : health || healthRead.error ? 'Could not be read' : 'Reading…', onClick: () => to('helpers') },
         { label: 'Health', value: score && (health || healthRead.error) ? `${score.now} of 100` : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: score && (health || healthRead.error) ? (score.unread.length ? 'Too good: not all was read. What is in it?' : score.now === 100 ? 'Good' : `${healthWords(score.now)}. What pulls it down?`) : read.error ? 'No reading: the alerts are missing' : 'Reading…', onClick: () => { if (score) put({ win: 'score' }, true) } },

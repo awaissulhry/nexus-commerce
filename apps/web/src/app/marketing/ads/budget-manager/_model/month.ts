@@ -31,7 +31,7 @@ export type MonthField = 'budget' | 'next' | 'pace' | 'stop'
 export type MonthDraft = Readonly<Record<string, number | boolean | null>>
 export const draftKey = (id: string, field: MonthField): string => `${id}:${field}`
 const partsOfKey = (key: string): [string, MonthField] => { const i = key.lastIndexOf(':'); return [key.slice(0, i), key.slice(i + 1) as MonthField] }
-export const storedOf = (r: AdsMonthRow, f: MonthField): number | boolean | null => (f === 'budget' ? r.plan.budgetCents : f === 'next' ? r.next?.budgetCents ?? null : f === 'pace' ? r.plan.pace ?? false : r.plan.stop)
+export const storedOf = (r: AdsMonthRow, f: MonthField): number | boolean | null | undefined => (f === 'budget' ? r.plan.budgetCents : f === 'next' ? (r.next ? r.next.budgetCents : null) : f === 'pace' ? r.plan.pace ?? false : r.plan.stop)
 /** A change back to the stored value is no change. */
 export function withChange(draft: MonthDraft, r: AdsMonthRow, field: MonthField, value: number | boolean | null): MonthDraft {
   const { [draftKey(r.id, field)]: _was, ...rest } = draft
@@ -41,11 +41,15 @@ export function withChange(draft: MonthDraft, r: AdsMonthRow, field: MonthField,
 /** Can the helpers do something now? With the main switch on "ask me" nothing new is stopped. */
 export const stopsNow = (engine: AdsMonthEngineState): boolean => engine === 'on' || engine === 'stopped'
 
+/** The amounts were taken out: this person may not see money (WithoutMoney.tsx). */
+export const withoutMoney = (rows: readonly AdsMonthRow[]): boolean => rows.length > 0 && rows.every((r) => r.spendCents === undefined)
+
 export interface MonthLine {
   id: string
   row: AdsMonthRow
-  budget: number | null
-  next: number | null
+  /** Not there: hidden from this person. null: no budget. */
+  budget?: number | null
+  next?: number | null
   /** `NONE`: the channel has no such helper. */
   pace: 'AUTO' | 'OFF' | 'NONE'
   stop: boolean
@@ -63,9 +67,9 @@ export const TAG_HELD = 'No helper reads a second budget inside a market. It is 
 export function lineOf(r: AdsMonthRow, draft: MonthDraft, at: Pick<AdsMonthAnswer, 'days' | 'done'> & { engine: Pick<AdsMonthAnswer['engine'], 'state'> }): MonthLine {
   const of = <T,>(f: MonthField, stored: T): T => (draftKey(r.id, f) in draft ? (draft[draftKey(r.id, f)] as T) : stored)
   const typed = of('budget', r.plan.budgetCents), budget = typed, stop = of('stop', r.plan.stop), pace = of<boolean | null>('pace', r.plan.pace)
-  const good = Number.isNaN(budget) ? r.plan.budgetCents : budget, now: AdsMonthRow = { ...r, plan: { ...r.plan, budgetCents: good != null && good > 0 ? good : null, stop } }
+  const good = Number.isNaN(budget) ? r.plan.budgetCents : budget, now: AdsMonthRow = { ...r, plan: { ...r.plan, budgetCents: good === undefined ? undefined : good !== null && good > 0 ? good : null, stop } }
   const cap = adsMonthCap(now), stops = adsMonthStops(now) && stopsNow(at.engine.state), look = adsMonthOutlook({ days: at.days, done: at.done, dailySpendCents: r.dailySpendCents, capCents: cap, stops })
-  return { id: r.id, row: r, budget, next: of('next', r.next?.budgetCents ?? null), pace: pace === null ? 'NONE' : pace ? 'AUTO' : 'OFF', stop, cap, look, fits: adsMonthFits(look, cap), stops, held: r.noWrite }
+  return { id: r.id, row: r, budget, next: of('next', r.next ? r.next.budgetCents : null), pace: pace === null ? 'NONE' : pace ? 'AUTO' : 'OFF', stop, cap, look, fits: adsMonthFits(look, cap), stops, held: r.noWrite }
 }
 
 /** What is wrong with a month budget, in one sentence. An empty box is right: no budget. */
@@ -80,7 +84,7 @@ export function firstFault(rows: readonly AdsMonthRow[], draft: MonthDraft): str
 
 export const sumWords = (sums: ReadonlyArray<{ currency: string; cents: number }>): string => (sums.length ? sideBySide(sums.map((s) => euro0(s.cents, s.currency))) : '–')
 /** A second budget of a market is a part of its first: it is not added again. */
-export const sums = (lines: readonly MonthLine[], of: (l: MonthLine) => number | null) => sumByCurrency(lines.filter((l) => !l.row.tag).map((l) => ({ currency: l.row.currency, v: of(l) })), (x) => x.v)
+export const sums = (lines: readonly MonthLine[], of: (l: MonthLine) => number | null | undefined) => sumByCurrency(lines.filter((l) => !l.row.tag).map((l) => ({ currency: l.row.currency, v: of(l) ?? null })), (x) => x.v)
 
 // ── the curve ────────────────────────────────────────────────────────────────────
 
@@ -92,7 +96,7 @@ export function curveOf(lines: readonly MonthLine[], days: number, done: number)
   return Array.from({ length: days }, (_, i) => {
     const day = i + 1
     plan += lines.reduce((a, l, j) => a + (l.cap ?? 0) * (shares[j]![i]! / 100), 0)
-    if (day <= done) run += lines.reduce((a, l) => a + (l.row.dailySpendCents[i] ?? 0), 0)
+    if (day <= done) run += lines.reduce((a, l) => a + (l.row.dailySpendCents?.[i] ?? 0), 0)
     return { day, actual: day <= done ? Math.round(run / 100) : null, expected: Math.round((cap ? plan : 0) / 100), forecast: done > 0 && day >= done ? Math.round((run + rate * (day - done)) / 100) : null }
   })
 }
@@ -144,7 +148,7 @@ export function reviewOf(lines: readonly MonthLine[], draft: MonthDraft, month: 
   return Object.entries(draft).flatMap(([key, v]): ReviewChange[] => {
     const [id, f] = partsOfKey(key), l = lines.find((x) => x.id === id)
     if (!l) return []
-    const r = l.row, was = storedOf(r, f), say = (x: number | boolean | null) => (typeof x === 'boolean' ? (f === 'pace' ? (x ? 'Auto' : 'Off') : x ? 'On' : 'Off') : x == null ? (f === 'next' ? 'Not set' : 'No limit') : euro(x, r.currency))
+    const r = l.row, was = storedOf(r, f), say = (x: number | boolean | null | undefined) => (typeof x === 'boolean' ? (f === 'pace' ? (x ? 'Auto' : 'Off') : x ? 'On' : 'Off') : x == null ? (f === 'next' ? 'Not set' : 'No limit') : euro(x, r.currency))
     const note = f === 'stop' && v ? (l.look.emptyDay ? `Its ads get very low bids from about ${dayWords(month, l.look.emptyDay)}` : 'It fits now, so nothing stops')
       : f === 'stop' && !v && r.settingsLimitCents != null ? `Your limit of ${euro0(r.settingsLimitCents, r.currency)} in Ads settings stops it all the same`
       : f === 'pace' && v ? 'It acts only when the month would go over'
@@ -157,7 +161,7 @@ export function reviewOf(lines: readonly MonthLine[], draft: MonthDraft, month: 
 // ── what the page says on top ─────────────────────────────────────────────────────────
 
 /** Markets with a plan for no month at all are only read; they are not warned about. */
-export const withoutPlan = (lines: readonly MonthLine[], of: (l: MonthLine) => number | null): MonthLine[] => lines.filter((l) => !l.row.standing && !l.row.tag && !l.held && of(l) == null && (l.row.last.budgetCents != null || l.row.plan.budgetCents != null))
+export const withoutPlan = (lines: readonly MonthLine[], of: (l: MonthLine) => number | null | undefined): MonthLine[] => lines.filter((l) => !l.row.standing && !l.row.tag && !l.held && of(l) === null && (l.row.last.budgetCents != null || l.row.plan.budgetCents != null))
 
 /** "Amazon Germany: no money left from about 26 December, then very low bids until 1 January". */
 export function troubleWords(l: MonthLine, month: string): string {

@@ -38,7 +38,7 @@ export function YesBar({ s, picked, of, heldYes, held, test, onYes, onNo, quiet,
   if (!picked.length) return null
   return (
     <div className="ads-t-yesbar">
-      <BulkActionBar count={picked.length} noun={`of ${of} picked · about ${sums(picked, 'less')} a month less waste · up to ${sums(picked, 'more')} a month more for what sells`}>
+      <BulkActionBar count={picked.length} noun={`of ${of} picked${picked.some((a) => a.noYes === 'no_money') ? '' : ` · about ${sums(picked, 'less')} a month less waste · up to ${sums(picked, 'more')} a month more for what sells`}`}>
         <Menu align="right" triggerProps={{ className: 'nds-btn', disabled: busy || !!held }} label={<><VolumeX size={14} aria-hidden /> Quiet</>} items={quiet} />
         <Button heldReason={held} disabled={busy} onClick={onNo}>No to {picked.length}</Button>
         <Button variant="primary" disabled={busy} heldReason={heldYes ?? (can.length ? null : 'None of these has a yes')} onClick={() => (can.some(goesAtOnce) ? setLook(true) : onYes(can))}><Swap icon={<Check size={14} aria-hidden />} now={s.busy === 'yes' ? 'Sending…' : `Yes to ${can.length}`} all={['Sending…', `Yes to ${of}`]} /></Button>

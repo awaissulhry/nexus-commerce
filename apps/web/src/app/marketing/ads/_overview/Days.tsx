@@ -12,6 +12,8 @@ import { euro0, int, pct } from '../_parts/money/format'
 import { NotRead } from '../_parts/states'
 import { useRead } from '../rules-automation/dayparting/_data/api'
 import { CHARTS, COST, colorOf, enough, mainCurrency, marksOf, partsOf, rowsOf, type Mark, type ChartView, type Row } from './_model/numbers'
+import { seesSpend } from '../campaigns/_manager/overview'
+import { NEEDS_MONEY } from '../_shared/whole'
 import { asked, type PartProps } from './parts'
 
 const HEIGHT = 262, PART = [1, 2, 4, 5, 6, 3].map((i) => `var(--nds-viz-cat-${i})`)
@@ -42,7 +44,7 @@ export function DaysCard({ where, days, summary, go, view, onView }: PartProps &
     <Card title="Day by day" sub={<>{sub}{more && view !== 'clicks' && view !== 'views' ? ` In ${currency}: the other money is in the numbers above.` : ''}</>} right={<SegmentedControl size="sm" overflow="scroll" ariaLabel="Show" value={view} onChange={(v) => onView(v as ChartView)} options={CHARTS.map((c) => ({ ...c }))} />}>
       {!s ? summary.error ? <NotRead what="The days" onRetry={() => void summary.again()}>This does not mean that nothing was sold. Your ads go on as before.</NotRead> : <Skeleton width="100%" height={HEIGHT} />
         : view === 'profit' && !profit.data ? profit.error ? <NotRead what="The profit of the days" onRetry={() => void profit.again()}>The numbers above are fine.</NotRead> : <Skeleton width="100%" height={HEIGHT} />
-        : silent ? <Empty>{silent}{known != null && known < 80 && <> <Button size="sm" variant="link" onClick={() => onView('money')}>Show the sales</Button></>}</Empty> : !sides || !enough(rows, keys) ? <Empty>{view === 'share' && !first ? 'No sale from an ad in these days.' : 'Too few days are read for a chart. Pick more days above.'}</Empty>
+        : silent ? <Empty>{silent}{known != null && known < 80 && <> <Button size="sm" variant="link" onClick={() => onView('money')}>Show the sales</Button></>}</Empty> : !sides || !enough(rows, keys) ? <Empty>{(view === 'money' || view === 'share') && s && !seesSpend(s) ? `${NEEDS_MONEY}. Clicks and views are here for you.` : view === 'share' && !first ? 'No sale from an ad in these days.' : 'Too few days are read for a chart. Pick more days above.'}</Empty>
         : <Marked marks={marks} days={rows.length}><Graph data={rows as Row[]} xKey="day" height={HEIGHT} left={sides[0]} right={sides[1]} /></Marked>}
     </Card>
   )

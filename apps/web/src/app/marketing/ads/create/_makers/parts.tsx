@@ -52,7 +52,7 @@ export function Numbers({ bid, day, onBid, onDay, currency, start, market, each,
       {start?.own != null && <Button size="sm" onClick={() => onBid(start.own!.toFixed(2))}>Use {say(start.own)}</Button>}
       <MoneyField label={each ? 'Budget a day, each' : 'Budget a day'} aria="Budget a day" required currency={currency} value={day} onChange={onDay} error={dayWhy(day, currency)} />
       <Button size="sm" heldReason={idea ? null : 'Set a start bid first'} onClick={() => idea && onDay(idea)}>Use {idea ? say(Number(idea)) : '…'}</Button>
-      <span className="ads-sub say">{!start ? 'Reading what a click costs here…' : start.own != null ? `Your middle price of a click in ${market} is ${say(start.own)}.` : `You have no clicks in ${market} yet, so this is a plain start number.`} {idea && `${say(Number(idea))} pays for ${CLICKS_A_DAY} clicks a day at this bid.`}</span>
+      <span className="ads-sub say">{!start ? 'Reading what a click costs here…' : start.own != null ? `Your middle price of a click in ${market} is ${say(start.own)}.` : start.hidden ? 'What a click costs here is hidden from you, so this is a plain start number.' : `You have no clicks in ${market} yet, so this is a plain start number.`} {idea && `${say(Number(idea))} pays for ${CLICKS_A_DAY} clicks a day at this bid.`}</span>
     </div>
   )
 }

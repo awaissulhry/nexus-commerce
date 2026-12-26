@@ -18,9 +18,9 @@ export function DaysCard({ m, row, budgetCents, value, onChange, held, day, onDa
   budgetCents: number | null
   value: DaysValue; onChange: (v: DaysValue) => void; held: boolean; day: number; onDay: (d: number) => void
 }) {
-  const past = m.kind === 'past', lastMonth = adsMonthPlus(m.month, -1), spent = row.spendCents ?? 0, rest = Math.max(0, (budgetCents ?? 0) - spent), left = m.days - m.done
+  const past = m.kind === 'past', costs = row.dailySpendCents ?? [], lastMonth = adsMonthPlus(m.month, -1), spent = row.spendCents ?? 0, rest = Math.max(0, (budgetCents ?? 0) - spent), left = m.days - m.done
   const last = useRead<AdsMonthAnswer>(past ? null : `money-pages/month?month=${lastMonth}`), before = last.data?.rows.find((r) => r.id === row.id)?.dailySpendCents ?? null
-  const parts = restParts(value.weights, past ? m.days : m.done), top = past ? Math.max(1, ...row.dailySpendCents.map((v) => v ?? 0)) : Math.max(0.001, ...parts), money = (d: number) => (parts[d - 1]! / 100) * rest, say = (c: number | null) => (c == null ? 'Not read' : euro0(c, row.currency))
+  const parts = restParts(value.weights, past ? m.days : m.done), top = past ? Math.max(1, ...costs.map((v) => v ?? 0)) : Math.max(0.001, ...parts), money = (d: number) => (parts[d - 1]! / 100) * rest, say = (c: number | null) => (c == null ? 'Not read' : euro0(c, row.currency))
   const pick = (shape: Shape) => onChange({ shape, weights: weightsOf(shape, m.month, m.days, before, lastMonth) }), at = Math.max(m.done + 1, Math.min(m.days, day))
   const shapes: Array<{ value: Shape; label: string; heldReason?: string }> = [{ value: 'same', label: 'Same every day' }, { value: 'weekend', label: 'More at weekends' }, { value: 'last', label: `Like ${monthName(lastMonth, m.month)}`, ...(before?.some((v) => v != null) ? {} : { heldReason: 'No day of that month was read' }) }, { value: 'quiet', label: quietName(m.month) }]
   return (
@@ -31,7 +31,7 @@ export function DaysCard({ m, row, budgetCents, value, onChange, held, day, onDa
         {Array.from({ length: adsMonthFirstWeekday(m.month) }, (_, i) => <span key={`b${i}`} />)}
         {Array.from({ length: m.days }, (_, i) => {
           const d = i + 1, over = past || d <= m.done
-          return over ? <span className="d past" key={d} style={past ? ({ '--p': Math.round(((row.dailySpendCents[i] ?? 0) / top) * 30) } as never) : undefined}><em>{d}</em>{say(row.dailySpendCents[i] ?? null)}</span>
+          return over ? <span className="d past" key={d} style={past ? ({ '--p': Math.round(((costs[i] ?? 0) / top) * 30) } as never) : undefined}><em>{d}</em>{say(costs[i] ?? null)}</span>
             : <Button variant="ghost" key={d} className="d" aria-pressed={at === d} onClick={() => onDay(d)} aria-label={`${dayWords(m.month, d)}: ${say(money(d))}`} style={{ '--p': Math.round((parts[i]! / top) * 30) } as never}><em>{d}{m.kind === 'now' && d === m.done + 1 ? ' today' : ''}</em><b>{say(money(d))}</b></Button>
         })}
       </div>

@@ -4,6 +4,8 @@
  *
  *   draft   a maker's form that is not finished, of one person in one business. Nothing of it is at a shop.
  *   start   one press of "Build": which campaigns it asked for, what arrived, and how the campaigns are now.
+ *
+ * A money key with `?` is not there for a person who may not see it (ads-manager.ts).
  */
 export const ADS_MAKERS = [
   'simple', 'super-wizard', 'quick', 'guided', 'single', 'replicate', 'sponsored-brands', 'sponsored-display', 'ai-goal',
@@ -54,7 +56,7 @@ export interface AdsStart {
   /** The bids as they are now, over the campaigns that still live. */
   bids: 'low' | 'full' | 'paused' | 'mixed' | 'gone'
   startAt: AdsStartAt | null
-  dailyBudgetCents: number | null
+  dailyBudgetCents?: number | null
   currency: string
   campaignIds: string[]
   /** Its copy came from this saved set. */
@@ -75,9 +77,9 @@ export interface AdsStartCampaign {
   status: string
   low: boolean
   /** The bids that wait behind the low ones, lowest and highest, of its ad groups. */
-  plannedBidCents: { from: number; to: number } | null
-  bidNowCents: number | null
-  dailyBudgetCents: number | null
+  plannedBidCents?: { from: number; to: number } | null
+  bidNowCents?: number | null
+  dailyBudgetCents?: number | null
   why: string | null
 }
 export interface AdsStartDetail extends AdsStart {

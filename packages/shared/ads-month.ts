@@ -8,6 +8,7 @@
  *   · Today is never counted: a shop tells the cost of a day the next morning. A day nobody read is null, not zero.
  *   · Money of two currencies is never added. `sumByCurrency` gives one amount for each.
  *   · A budget of 0 is no budget at all (null), as the engine reads it.
+ *   · A money key with `?` is not there for a person who may not see it (ads-manager.ts): that is not "nobody set one", which is null.
  *   · eBay has no month budgets: it has ONE limit per market that stands for every month, and at the limit only Nexus stops.
  */
 import { budgetDayStart } from './ads-budget-day.js'
@@ -20,7 +21,7 @@ export interface AdsMonthDay { day: number; pct: number }
 export interface AdsMonthPlan {
   id: string | null
   /** null: no budget is set, so nothing guards the month. */
-  budgetCents: number | null
+  budgetCents?: number | null
   /** Keep the pace. null: the channel has no such helper. */
   pace: boolean | null
   /** Stop at the limit. */
@@ -45,13 +46,13 @@ export interface AdsMonthRow {
   /** The month after; null when the answer is not about this month. */
   next: AdsMonthPlan | null
   /** The month before. */
-  last: { spendCents: number | null; budgetCents: number | null }
+  last: { spendCents?: number | null; budgetCents?: number | null }
   /** The market's own month limit in the ads settings (Amazon): it stops the market too, whatever the switch here says. */
-  settingsLimitCents: number | null
+  settingsLimitCents?: number | null
   /** What the read days of the month cost; null: no day of it was read. */
-  spendCents: number | null
+  spendCents?: number | null
   /** One entry for each finished day, the first day first; null: that day was not read. */
-  dailySpendCents: Array<number | null>
+  dailySpendCents?: Array<number | null>
   campaigns: number
   /** Of them those with a budget a day: an eBay campaign that pays a rate has none. */
   withBudget: number
@@ -137,14 +138,14 @@ export interface AdsMonthOutlook {
 export interface OutlookInput {
   days: number
   done: number
-  dailySpendCents: readonly (number | null)[]
+  dailySpendCents?: readonly (number | null)[]
   /** The limit in force: the lower of the month's budget and the limit of the settings. */
   capCents: number | null
   /** Something really stops the ads at the limit. */
   stops: boolean
 }
 export function adsMonthOutlook(x: OutlookInput): AdsMonthOutlook {
-  const read = x.dailySpendCents.slice(0, x.done).filter((v): v is number => v != null)
+  const read = (x.dailySpendCents ?? []).slice(0, x.done).filter((v): v is number => v != null)
   const spent = read.reduce((a, b) => a + b, 0), cap = x.capCents != null && x.capCents > 0 ? x.capCents : null
   const left = x.days - x.done
   const leftPerDayCents = cap == null || left <= 0 ? null : Math.max(0, Math.round((cap - spent) / left))
@@ -152,7 +153,7 @@ export function adsMonthOutlook(x: OutlookInput): AdsMonthOutlook {
   const rate = spent / read.length, line = Math.round(rate * x.days)
   // The day it is used up: seen on the real days first, then on the line.
   let run = 0, emptyDay: number | null = null
-  if (cap != null) for (let d = 1; d <= x.days; d++) { run += d <= x.done ? x.dailySpendCents[d - 1] ?? rate : rate; if (run >= cap) { emptyDay = d; break } }
+  if (cap != null) for (let d = 1; d <= x.days; d++) { run += d <= x.done ? x.dailySpendCents?.[d - 1] ?? rate : rate; if (run >= cap) { emptyDay = d; break } }
   return {
     readDays: read.length, perDayCents: Math.round(rate), lineCents: line,
     endsCents: cap != null && x.stops ? Math.max(spent, Math.min(cap, line)) : line,
@@ -162,7 +163,7 @@ export function adsMonthOutlook(x: OutlookInput): AdsMonthOutlook {
 
 /** The end of the month when each day that is left costs what the last `n` read days did. */
 export function adsMonthEndAt(x: Pick<OutlookInput, 'days' | 'done' | 'dailySpendCents'>, n: number): number | null {
-  const read = x.dailySpendCents.slice(0, x.done).filter((v): v is number => v != null)
+  const read = (x.dailySpendCents ?? []).slice(0, x.done).filter((v): v is number => v != null)
   if (!read.length) return null
   const last = read.slice(-n), rate = last.reduce((a, b) => a + b, 0) / last.length
   return Math.round(read.reduce((a, b) => a + b, 0) + rate * (x.days - read.length))
@@ -175,7 +176,7 @@ export const adsMonthCap = (r: Pick<AdsMonthRow, 'plan' | 'settingsLimitCents'>)
 }
 /** Does something stop the ads of this market at its limit? On eBay only Nexus stops, the ads go on. */
 export const adsMonthStops = (r: Pick<AdsMonthRow, 'plan' | 'settingsLimitCents' | 'standing' | 'noWrite' | 'tag'>): boolean =>
-  !r.standing && !r.noWrite && !r.tag && ((r.plan.stop && r.plan.budgetCents != null) || r.settingsLimitCents != null)
+  !r.standing && !r.noWrite && !r.tag && ((r.plan.stop && r.plan.budgetCents !== null) || r.settingsLimitCents != null)
 
 /**
  * A market is "too fast" when its line goes past the limit by more than one part in a hundred: a line is a guess, and a
@@ -222,7 +223,7 @@ export function sumByCurrency<T extends { currency: string | null }>(rows: reado
  * same        nothing to change
  */
 export type AdsLookDoes = 'down' | 'up' | 'refused' | 'closed' | 'brain' | 'person' | 'same'
-export interface AdsNextLookLine { id: string; name: string; spendCents: number | null; budgetCents: number; nextCents: number | null; does: AdsLookDoes; why: string }
+export interface AdsNextLookLine { id: string; name: string; spendCents?: number | null; budgetCents?: number; nextCents?: number | null; does: AdsLookDoes; why: string }
 export interface AdsNextLookMarket {
   place: string
   name: string
@@ -231,8 +232,8 @@ export interface AdsNextLookMarket {
   acts: boolean
   paceOn: boolean
   /** All campaigns together may cost this today. */
-  todayCents: number | null
-  leftCents: number | null
+  todayCents?: number | null
+  leftCents?: number | null
   daysLeft: number
   /** Campaigns that get very low bids, and campaigns that get their bids back. */
   stops: number
@@ -255,12 +256,12 @@ export interface AdsMonthLimit {
   place: string
   market: string
   currency: string | null
-  limitCents: number | null
-  spendCents: number
+  limitCents?: number | null
+  spendCents?: number
   /** Products whose ads stand in the same ad groups: at the limit they stop too. */
   also: string[]
   /** The version of the stored row (0: there is none yet). */
   version: number
   noWrite: string | null
 }
-export interface AdsMonthLimits { month: string; days: number; done: number; items: AdsMonthLimit[]; unattributed: Array<{ currency: string; spendCents: number }> }
+export interface AdsMonthLimits { month: string; days: number; done: number; items: AdsMonthLimit[]; unattributed: Array<{ currency: string; spendCents?: number }> }

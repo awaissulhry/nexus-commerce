@@ -57,6 +57,8 @@ describe('checks and start numbers', () => {
   it('no checks in the answer is not "all fine"', () => { expect(readChecks({ ok: true })).toBeNull(); expect(readChecks({ checks: { refusals: ['a', 1, ' '], warnings: null } })).toEqual({ refusals: ['a'], warnings: [] }) })
   it('own clicks, or the plain start', () => {
     expect(startNumber({ baseCents: 44, accountMedianCpcCents: 44 })).toEqual({ bid: '0.44', own: 0.44 })
+    // Taken out for who may not see money: the page may not say that there are no clicks.
+    expect(startNumber({ ok: true })).toEqual({ bid: '0.75', own: null, hidden: true });
     expect(startNumber({ baseCents: 75, accountMedianCpcCents: null })).toEqual({ bid: '0.75', own: null }); expect(startNumber(null)).toEqual({ bid: '0.75', own: null })
     expect([dayFor(0.4), dayFor(0.01)]).toEqual(['20.00', '1.00'])
   })
