@@ -56,7 +56,7 @@ function File({ file, onPhoto }: { file: MessageFileView; onPhoto?: (file: Messa
 export function ChatThread({ label, messages, now, ticked, onTick, onCopy, noteOf, onEarlier, loadingEarlier, onPhoto }: ChatThreadProps) {
   return (
     <div className={s.wrap}>
-      {onEarlier && <div className={s.day}><Button size="sm" variant="quiet" onClick={onEarlier} heldReason={loadingEarlier ? 'Reading…' : null}><History size={14} aria-hidden /><SteadyWords now={loadingEarlier ? 'Reading the earlier messages…' : 'Show earlier messages'} all={['Show earlier messages', 'Reading the earlier messages…']} /></Button></div>}
+      {onEarlier && <div className={s.day}><Button size="sm" variant="quiet" onClick={onEarlier} heldReason={loadingEarlier ? 'Reading…' : null}><History size={14} aria-hidden /><SteadyWords now={loadingEarlier ? 'Reading…' : 'Show earlier messages'} all={['Show earlier messages', 'Reading…']} /></Button></div>}
       <ol className={s.list} aria-label={label}>
         {byDay(messages, now).map((day) => (
           <Fragment key={day.key}>

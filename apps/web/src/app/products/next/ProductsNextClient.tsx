@@ -10,7 +10,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import Link from '@/lib/workspaces/Link'
-import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Printer, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
@@ -27,7 +26,7 @@ import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import type { ProductRow, Tag as ProductTag } from '@/app/products/_types'
 
-import { Button, FilterChip, Input } from '@/design-system/primitives'
+import { Button, FilterChip, Input, Spinner } from '@/design-system/primitives'
 import { Banner, EmptyState, Menu, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { DetailHeader, GridToolbar, PreferencesModal, type PreferencesValue } from '@/design-system/patterns'
 import { LiveNote } from '@/design-system/patterns/LiveNote'
@@ -1648,7 +1647,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       {!phone && <Button size="sm" aria-label="Customise" title="Customise columns" onClick={openCustomize} disabled={!gridApi || !layoutBootstrapped}><SlidersHorizontal size={13} aria-hidden /> <span className={sheetStyles.roomyWords}>Customise</span></Button>}
       {!phone && viewsMenu}
       {!phone && <Button size="sm" aria-label={exporting ? 'Exporting…' : 'Export'} onClick={() => void runExport()} disabled={!gridApi || !totalCount || exporting} title="Export: download the filtered table as a CSV file. Use Import & export for a catalog workbook you can edit.">
-        <Download size={13} aria-hidden /> <span className={sheetStyles.roomyWords}><SteadyWords now={exporting ? 'Exporting…' : 'Export'} all={['Export', 'Exporting…']} /></span>
+        {exporting ? <Spinner size={13} /> : <Download size={13} aria-hidden />} <span className={sheetStyles.roomyWords}>Export</span>
       </Button>}
       {!phone && bin}
     </>
