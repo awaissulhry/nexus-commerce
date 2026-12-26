@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { Prisma } from '@nexus/database'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * E5 (eBay Ads) — the automation engine + weekly digest.
@@ -520,8 +522,34 @@ export async function evaluateEbayAdsRules(onlyRuleId?: string): Promise<Evaluat
 }
 
 // ── Proposal decisions + rollback ────────────────────────────────────────────
-export async function decideProposals(actorUserId: string | null, ids: string[], decision: 'approve' | 'reject', snoozeDays?: number): Promise<Array<{ id: string; ok: boolean; detail: string }>> {
-  const out: Array<{ id: string; ok: boolean; detail: string }> = []
+/** What a page showed as the value of now, by question: the person looked again after it had moved. */
+export type EbayShown = Readonly<Record<string, { now?: string | null } | undefined>>
+export interface ProposalDecided { id: string; ok: boolean; detail: string; /** The value moved since the rule asked: nothing was sent, and this is what it is now. */ changed?: { now: string; next: string } }
+
+/**
+ * The rate or the bid this question starts from, as eBay has it by Nexus' last look; null: this kind has none, or it is not known. The
+ * new value is a fixed one, so a yes never adds up; but "6% → 8%" said yes to while it stands at 12% would be a cut nobody asked for.
+ */
+async function valueNow(p: { kind: string; entityRef: unknown }): Promise<string | null> {
+  const ref = p.entityRef as { campaignId?: string; listingId?: string; keywordId?: string }
+  if (p.kind === 'adjust_ad_rate' && ref.campaignId && ref.listingId) {
+    const ad = await prisma.ebayAd.findFirst({ where: { campaignId: ref.campaignId, listingId: ref.listingId }, select: { bidPercentage: true } })
+    return ad?.bidPercentage == null ? null : `${Number(ad.bidPercentage)}%`
+  }
+  if (p.kind === 'bid_down_keyword' && ref.keywordId) {
+    const k = await prisma.ebayKeyword.findUnique({ where: { id: ref.keywordId }, select: { bidCents: true } })
+    return k?.bidCents == null ? null : `€${(k.bidCents / 100).toFixed(2)}`
+  }
+  return null
+}
+const amount = (v: unknown): number => Number(String(v ?? '').replace(/[€%\s]/g, '').replace(',', '.'))
+
+/**
+ * Each question gets one answer: it is taken in one statement before anything is written, so a second yes, or a no at the same moment,
+ * hears that it is answered. When eBay refuses, or the process ends in between (`settleLeftCards`, advertising/yes-taken.ts), it waits again.
+ */
+export async function decideProposals(actorUserId: string | null, ids: string[], decision: 'approve' | 'reject', snoozeDays?: number, shown: EbayShown = {}): Promise<ProposalDecided[]> {
+  const out: ProposalDecided[] = []
   for (const id of ids) {
     const p = await prisma.ebayAdsProposal.findUnique({ where: { id } })
     if (!p || p.status !== 'PENDING') { out.push({ id, ok: false, detail: 'not pending' }); continue }
@@ -531,15 +559,24 @@ export async function decideProposals(actorUserId: string | null, ids: string[],
       // creation stamps every proposal with a +14d PENDING expiry, which would
       // otherwise read as a two-week snooze.
       const snooze = snoozeDays && snoozeDays > 0 ? new Date(Date.now() + Math.min(snoozeDays, 3650) * 86_400_000) : null
-      await prisma.ebayAdsProposal.update({ where: { id }, data: { status: 'REJECTED', decidedBy: actorUserId, decidedAt: new Date(), expiresAt: snooze } })
-      out.push({ id, ok: true, detail: snooze ? `snoozed until ${snooze.toISOString().slice(0, 10)}` : 'rejected' })
+      const { count } = await prisma.ebayAdsProposal.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'REJECTED', decidedBy: actorUserId, decidedAt: new Date(), expiresAt: snooze } })
+      out.push(count ? { id, ok: true, detail: snooze ? `snoozed until ${snooze.toISOString().slice(0, 10)}` : 'rejected' } : { id, ok: false, detail: 'not pending' })
       continue
     }
+    const act = (p.proposedAction ?? {}) as { from?: unknown; to?: unknown }, now = await valueNow(p), saw = shown[id]?.now ?? act.from
+    if (now !== null && Number.isFinite(amount(saw)) && Math.abs(amount(saw) - amount(now)) > 0.0049) {
+      out.push({ id, ok: false, detail: `It is ${now} now, not ${String(saw)}, and this yes would set ${String(act.to)}. Nothing was sent. Look again.`, changed: { now, next: String(act.to) } })
+      continue
+    }
+    const token = randomUUID(), mine = { id, status: 'APPLIED', appliedResult: { path: ['taken', 'id'], equals: token } }
+    const { count } = await prisma.ebayAdsProposal.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'APPLIED', decidedBy: actorUserId, decidedAt: new Date(), appliedResult: { taken: { id: token } } } })
+    if (!count) { out.push({ id, ok: false, detail: 'not pending' }); continue }
     try {
       const detail = await applyProposalAction(actorUserId, p)
-      await prisma.ebayAdsProposal.update({ where: { id }, data: { status: 'APPLIED', decidedBy: actorUserId, decidedAt: new Date(), appliedResult: { detail } as object } })
+      await prisma.ebayAdsProposal.updateMany({ where: mine, data: { status: 'APPLIED', decidedBy: actorUserId, decidedAt: new Date(), appliedResult: { detail } as object } })
       out.push({ id, ok: true, detail })
     } catch (e) {
+      await prisma.ebayAdsProposal.updateMany({ where: mine, data: { status: 'PENDING', decidedBy: null, decidedAt: null, appliedResult: p.appliedResult ?? Prisma.DbNull } })
       out.push({ id, ok: false, detail: (e as Error).message })
     }
   }
