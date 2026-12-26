@@ -132,6 +132,8 @@ export function AskSaid({ shown, a }: { shown: readonly AskLine[]; a: Asks }) {
 const stopping = (d: Decided, went: number, now: number): string => { const can = queueOf(d).filter((q) => q.stopAt > now); return can.length ? ` ${stopSays(can.length, secondsLeft(Math.max(...can.map((q) => q.stopAt)), now), went)}` : '' }
 /** What of the last yes can still be stopped. */
 export const queueOf = (d: Decided | null): Queued[] => Object.values(d?.results ?? {}).flatMap((r) => r.queue ?? [])
+/** Every line moved since the page was read: nothing went, and the way on is to look at the new numbers in this window. */
+export const nothingWent = (d: Decided): boolean => { const all = Object.values(d.results); return all.some((r) => r.changed) && !all.some((r) => r.ok) }
 /** After the yes or the no: what happened, in one sentence, and how long it can be stopped or go back. `now`: the clock. */
 export function DecidedSaid({ d, now, back }: { d: Decided; now: number; back: boolean }) {
   const all = Object.entries(d.results), moved = all.filter(([, r]) => r.changed).length, ok = all.filter(([, r]) => r.ok), stopped = ok.filter(([, r]) => r.words === STOPPED).length, brain = d.lines.filter((l) => l.brain && d.results[l.id]?.ok).length, bad = all.length - ok.length - moved, went = ok.length - brain - stopped

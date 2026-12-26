@@ -8,7 +8,7 @@ import { DetailModal } from '@/design-system/patterns'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { useStopClock } from '../../_parts/stopChange'
 import { Swap } from '../../_parts/Swap'
-import { AskSaid, AskTable, DecidedSaid, queueOf, useAsks, type AskCalls, type Asks } from './AskTable'
+import { AskSaid, AskTable, DecidedSaid, nothingWent, queueOf, useAsks, type AskCalls, type Asks } from './AskTable'
 import type { AskLine } from './asks'
 import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import type { RulePage } from './page'
@@ -16,7 +16,7 @@ import type { Waiting } from './useWaiting'
 
 export function AskFoot({ shown, a, held, onClose, more }: { shown: readonly AskLine[]; a: Asks; held: string | null; onClose: () => void; more?: React.ReactNode }) {
   const c = a.count(shown), why = held ?? a.busy ?? null, queued = queueOf(a.decided), now = useStopClock(queued), canStop = queued.some((q) => q.stopAt > now)
-  if (a.decided) return <><DecidedSaid d={a.decided} now={now} back={!!a.back} /><span className="ads-grow" />{canStop ? <Button heldReason={a.busy} onClick={() => void a.stop()}><Swap icon={<Undo2 size={14} aria-hidden />} now={a.busy ?? 'Stop'} all={['Stopping…']} /></Button> : a.back && <Button heldReason={a.busy} onClick={() => void a.back!()}><Swap icon={<Undo2 size={14} aria-hidden />} now={a.busy ?? 'Take back'} all={['Taking back…']} /></Button>}<Button variant="primary" onClick={onClose}>Done</Button></>
+  if (a.decided) return <><DecidedSaid d={a.decided} now={now} back={!!a.back} /><span className="ads-grow" />{canStop ? <Button heldReason={a.busy} onClick={() => void a.stop()}><Swap icon={<Undo2 size={14} aria-hidden />} now={a.busy ?? 'Stop'} all={['Stopping…']} /></Button> : a.back && <Button heldReason={a.busy} onClick={() => void a.back!()}><Swap icon={<Undo2 size={14} aria-hidden />} now={a.busy ?? 'Take back'} all={['Taking back…']} /></Button>}{nothingWent(a.decided) ? <><Button onClick={onClose}>Close</Button><Button variant="primary" onClick={a.clear}>Look again</Button></> : <Button variant="primary" onClick={onClose}>Done</Button>}</>
   return <><AskSaid shown={shown} a={a} />{more}<span className="ads-grow" />
     <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to {c.picked.length}</Button>
     <Button variant="primary" heldReason={why ?? (c.bad ? 'One number is not a bid' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Swap icon={<Check size={14} aria-hidden />} now={a.busy ?? `Yes to ${c.can.length}`} all={['Sending…', `Yes to ${shown.length}`]} /></Button></>

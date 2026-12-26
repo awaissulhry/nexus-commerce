@@ -43,6 +43,8 @@
 .ads-b-new em[data-bad] { color: var(--nds-danger-text, var(--nds-danger)); }
 .ads-b-pick { display: flex; align-self: start; }
 .ads-b-shut { display: inline-flex; align-items: center; gap: 2px; color: var(--nds-text-3); }
+/* The buttons stay in the first row; a long line of what happened breaks beside them. */
+@media (min-width: 761px) { .nds-modal-f > .ads-b-said { flex: 100 1 0; min-width: 0; } }
 .ads-b-said { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-b-said b { color: var(--nds-success-strong, var(--nds-success)); }
 .ads-b-said[data-bad='true'] b { color: var(--nds-text-strong); }
