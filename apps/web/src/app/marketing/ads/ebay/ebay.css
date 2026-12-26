@@ -226,7 +226,7 @@
 /* The name in a list begins at its first letter and ends in "…": as a flex box its words stood in the middle and were cut on both sides. */
 .nmw > a.t.nds-btn.link { display: block; padding-inline: 0; text-align: left; }
 /* The change log: the time is read whole, the name of the campaign gives way. */
-.nmw > .eb-when { flex: none; color: var(--nds-text-link); font-size: var(--nds-font-size-base); font-weight: 600; white-space: nowrap; }
+.nmw > .eb-when { flex: none; color: var(--nds-primary); font-size: var(--nds-font-size-base); font-weight: 600; white-space: nowrap; }
 .nmw > .eb-where { display: block; flex: 0 1 auto; min-width: 0; height: 19px; padding: 1px var(--nds-space-6); overflow: hidden; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); color: var(--nds-text-muted); font-size: var(--nds-font-size-micro-plus); line-height: 15px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .eb-nmw-thumb { display: flex; align-items: flex-start; gap: 8px; }
 .eb-nmw-thumb > .body { flex: 1; min-width: 0; display: block; overflow: hidden; }
