@@ -12,7 +12,7 @@ import { percent } from '../../campaigns/_manager/format'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../../rules-automation/control-room/strategy/strategyApi'
 import { leavesWords, type Limits } from '../_list/model'
-import { goalLine } from './one'
+import { goalLine, mayLose } from './one'
 import { NotDone } from '../../_parts/NotDone'
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -33,7 +33,7 @@ export function GoalWindow({ id, name, market, now, leaves, target, onClose, onS
     <Modal open sheet onClose={() => { if (!busy) onClose() }} size="md" title={`New goal for ${name}`} subtitle={`${marketName(market)}, Amazon. Look first, then say yes.`}
       footer={<><span className="ads-grow" /><Button disabled={busy} onClick={onClose}>Not now</Button><Button variant="primary" disabled={busy} heldReason={!look ? 'Nexus is still looking' : look.direction === 'same' ? 'It is this already' : raise && !look.mayRaise ? 'To let ads cost more needs the right to raise limits' : null} onClick={() => void save()}><Check size={14} aria-hidden /> {busy ? 'Saving…' : 'Yes, save it'}</Button></>}>
       <div className="ads-col ads-gap">
-        <div className="ads-p-cap" data-loss={target > leaves.safe || undefined}><div><em>Ads may take</em><span>{now !== null && now !== target && <s>{percent(now, 0)}</s>} <b>{percent(target, 0)} of a sale</b></span></div><p>{leavesWords(leaves)} {goalLine(target, leaves)}</p></div>
+        <div className="ads-p-cap" data-loss={mayLose(target, leaves) || undefined}><div><em>Ads may take</em><span>{now !== null && now !== target && <s>{percent(now, 0)}</s>} <b>{percent(target, 0)} of a sale</b></span></div><p>{leavesWords(leaves)} {goalLine(target, leaves)}</p></div>
         {bad && look && <NotDone title="Not saved" words={bad} />}
         {!look && (bad ? <NotRead what="What it would change" onRetry={() => setRound((n) => n + 1)}>{bad}</NotRead> : <p className="ads-check"><Spinner size={14} /> <span>Nexus looks at what it would change…</span></p>)}
         {look && <><p className="ads-check"><span><b>{plural(look.affects.campaigns, 'campaign')}</b> {look.affects.campaigns === 1 ? 'follows' : 'follow'} it. No bid jumps: the helpers that you allowed go there in small steps.</span></p>

@@ -206,6 +206,10 @@
       "types": "./dist/ads-calendar.d.ts",
       "default": "./dist/ads-calendar.js"
     },
+    "./ads-goal-part": {
+      "types": "./dist/ads-goal-part.d.ts",
+      "default": "./dist/ads-goal-part.js"
+    },
     "./ads-left": {
       "types": "./dist/ads-left.d.ts",
       "default": "./dist/ads-left.js"
