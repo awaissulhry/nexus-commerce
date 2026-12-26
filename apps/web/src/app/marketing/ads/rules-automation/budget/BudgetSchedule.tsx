@@ -33,7 +33,8 @@ import { READY, sumAt, type MoneyLevel } from './_model/levels'
 import { monthLeft, type MonthAnswer } from './_model/month'
 import { bodyOf, datesFault, draftOf, isDirty, missing, newDraft, sameMoneyWeek, windowsFrom, type Draft, type StoredCampaign, type StoredSchedule } from './_model/schedule'
 import { startersOf } from './_model/starters'
-import { backWords, dateWords, saysOf, type GiveBack } from './_model/words'
+import { saveSchedule, type Move } from './_model/save'
+import { backWords, dateWords, saysOf } from './_model/words'
 import { levelOf, MoneyList, MoneyPainter, MoneyPalette, MoneyWeek } from './_parts/bits'
 import { AllLevels, LevelBox, overCount, type LevelKit } from './_parts/LevelBox'
 import { ScheduleLive } from './_parts/ScheduleLive'
@@ -147,22 +148,17 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
   const save = async () => {
     if (busy) return
     setBusy(true); setError(''); setTaken(null)
-    let back: GiveBack = { restored: 0, kept: 0, refused: 0 }; const sum = (r: GiveBack | null | undefined) => { if (r) back = { restored: back.restored + r.restored, kept: back.kept + r.kept, refused: back.refused + r.refused } }
-    // First out of the other schedule: it gives the budget back, and only then this one may hold the campaign.
-    for (const p of [...new Set(going.map((c) => c.plan))]) {
-      const gone = new Set(going.filter((c) => c.plan === p).map((c) => c.campaign)), r = await call<{ restore?: GiveBack | null }>('PATCH', `budget-schedules/${encodeURIComponent(p.id)}`, { campaigns: (p.stored.campaigns as StoredCampaign[]).filter((c) => !gone.has(String(c.id))) })
-      if (!r.ok) { setBusy(false); setError(`Nothing is saved: “${p.name}” did not let go of ${many(gone.size, 'campaign')}. ${r.error}`); return }
-      sum(r.body?.restore)
-    }
-    const r = await call<{ error?: string; campaignIds?: string[]; scheduleName?: string; restore?: GiveBack | null; schedule?: { id: string }; id?: string }>(edit ? 'PATCH' : 'POST', edit ? `budget-schedules/${encodeURIComponent(id!)}` : 'budget-schedules', bodyOf(d, stored))
-    if (!r.ok) {
+    const moves = [...new Set(going.map((c) => c.plan))].map((p): Move => { const gone = new Set(going.filter((c) => c.plan === p).map((c) => c.campaign)), all = p.stored.campaigns as StoredCampaign[]; return { id: p.id, name: p.name, n: gone.size, keep: all.filter((c) => !gone.has(String(c.id))), all } })
+    const { reply, back, words } = await saveSchedule(call, { id: edit ? id! : null, body: bodyOf(d, stored), moves })
+    if (words !== null) {
       setBusy(false)
-      if (r.status === 409 && r.body?.campaignIds?.length) setTaken({ ids: r.body.campaignIds, words: `${r.body.campaignIds.map((x) => `“${nameOf(x)}”`).join(', ')} ${r.body.campaignIds.length === 1 ? 'is' : 'are'} already in “${r.body.scheduleName}”. A campaign can be in one schedule that is on. Schedules that are Off do not count.` })
-      else setError(r.error)
+      const said = reply?.body as { campaignIds?: string[]; scheduleName?: string } | null | undefined
+      if (reply?.status === 409 && said?.campaignIds?.length) setTaken({ ids: said.campaignIds, words: `${said.campaignIds.map((x) => `“${nameOf(x)}”`).join(', ')} ${said.campaignIds.length === 1 ? 'is' : 'are'} already in “${said.scheduleName}”. A campaign can be in one schedule that is on. Schedules that are Off do not count.${words.slice(reply.error.length)}` })
+      else setError(words)
       if (going.length) void data.board.again()
       return
     }
-    sum(r.body?.restore); emitAdsChange('ads.schedule.changed')
+    emitAdsChange('ads.schedule.changed')
     const w = back.restored + back.kept + back.refused ? backWords(back) : null, name = d.name.trim(), on = d.auto
     try { window.sessionStorage.setItem('nexus.ads.budget.saved', JSON.stringify({ tone: w?.tone ?? 'success', title: edit ? `“${name}” is saved` : on ? `“${name}” is made, and on` : `“${name}” is made. It is Off`, words: [!on ? 'It moves no money until you switch it to Auto.' : later ? `It starts on ${later}.` : edit ? 'The new week counts within 15 minutes.' : 'It starts within 15 minutes.', going.length ? `${many(going.length, 'campaign')} moved here.` : '', w?.words ?? ''].filter(Boolean).join(' ') })) } catch { /* the list says it all the same */ }
     setWas(d); router.push(`${LIST}&done=1`)
