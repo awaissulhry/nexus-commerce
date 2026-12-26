@@ -9,8 +9,7 @@ import {
   type AdsChange, type AdsChannelCard, type AdsChannelPart, type AdsCompare, type AdsCost, type AdsNumbers, type AdsPart, type AdsPlaceSplit,
   type AdsPlace, type AdsPlacesDay, type AdsPlacesShop, type AdsPlacesSummary, type AdsRead, type AdsShopGap,
 } from '@nexus/shared/ads-places'
-import { blendLimits, type LimitForAds } from '@nexus/shared/ads-limit'
-import { goalLimit, onePct, pairPct } from '../goal-limit.js'
+import { goalTogether, onePct, pairPct, type SoldPart } from '../goal-limit.js'
 import { currencyExponent, microsToMinor } from '../../marketing/meta-ads/money.js'
 
 /** A place as the sums need it. */
@@ -342,7 +341,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
   // Profit: the same places and days, only where fees and product cost are known.
   const profitGaps: AdsPlacesShop['profit']['leftOut'] = [...leftOut]
   const profitPlaces: PlaceRow[] = []
-  const byCurrency = new Map<string, { before: number; known: number; estimated: number; sales: number; spend: bigint; limits: Array<{ limit: LimitForAds; weight: number }> }>()
+  const byCurrency = new Map<string, { before: number; known: number; estimated: number; sales: number; spend: bigint; parts: SoldPart[] }>()
   const profitRows = new Map(data.profit.map((r) => [`${r.place}|${r.date}`, r]))
   for (const p of inShop) {
     const counted = days.filter((day) => counts(p, day))
@@ -352,12 +351,10 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     if (!data.profitChannels.has(p.channel)) { profitGaps.push({ place: p.id, why: 'fees_not_known' }); continue }
     if (!currency || !rows.some((r) => r.knownSalesCents > 0)) { profitGaps.push({ place: p.id, why: 'cost_not_known' }); continue }
     profitPlaces.push(p)
-    const at = byCurrency.get(currency) ?? { before: 0, known: 0, estimated: 0, sales: 0, spend: 0n, limits: [] }
+    const at = byCurrency.get(currency) ?? { before: 0, known: 0, estimated: 0, sales: 0, spend: 0n, parts: [] }
     for (const r of rows) { at.before += r.profitBeforeAdsCents; at.known += r.knownSalesCents; at.estimated += r.estimatedSalesCents }
-    // One limit for each place: each market has its own tax.
-    const all = (of: (r: ProfitFact) => number) => rows.reduce((n, r) => n + of(r), 0), grossCents = all((r) => r.knownSalesCents)
-    const limit = goalLimit({ grossCents, leftCents: all((r) => r.profitBeforeAdsCents), taxCents: rows.some((r) => r.taxCents == null) ? null : all((r) => r.taxCents!) })
-    if (limit) at.limits.push({ limit, weight: grossCents })
+    const all = (of: (r: ProfitFact) => number) => rows.reduce((n, r) => n + of(r), 0)
+    at.parts.push({ id: p.id, grossCents: all((r) => r.knownSalesCents), leftCents: all((r) => r.profitBeforeAdsCents), taxCents: rows.some((r) => r.taxCents == null) ? null : all((r) => r.taxCents!) })
     for (const r of sales) at.sales += r.grossRevenueCents
     for (const day of counted) for (const r of facts.rows(p.id, day)) if (r.currency === currency) at.spend += r.costMicros
     byCurrency.set(currency, at)
@@ -366,7 +363,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     const spendCents = microsToMinor(x.spend, currencyExponent(currency))
     // The known sales are counted without postage, all sales with it: never more than the whole.
     const known = Math.min(100, share(x.known, Math.max(x.sales, x.known)) ?? 0)
-    const leaves = known >= ADS_PROFIT_MIN_KNOWN_PCT ? blendLimits(x.limits) : null, leavesTax = pairPct(leaves)
+    const said = known >= ADS_PROFIT_MIN_KNOWN_PCT ? goalTogether(x.parts) : null, leaves = said?.limit ?? null, leavesTax = pairPct(leaves)
     return {
       currency,
       shopSalesCents: Math.max(x.sales, x.known),
@@ -376,6 +373,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
       profitAfterAdsCents: known >= ADS_PROFIT_MIN_KNOWN_PCT ? x.before - spendCents : null,
       leavesPct: leaves ? onePct(leaves.inForce) : null,
       ...(leavesTax ? { leavesTax } : {}),
+      ...(said?.losing.length ? { losing: said.losing } : {}),
       costKnownPct: known,
       costEstimatedPct: Math.min(known, share(x.estimated, Math.max(x.sales, x.known)) ?? 0),
     }

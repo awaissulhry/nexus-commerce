@@ -20,7 +20,7 @@ export const MAKERS_MONEY: Readonly<Record<string, string>> = {
   // eBay: the rate of an ad and what a sale carries, as the tool that reads eBay ads for Claude has them.
   ...keys(FIELDS.financialsAdspendView, ['ratePct', 'computedRatePct', 'currentRatePct', 'breakEvenPct', 'breakEvenAdRatePct', 'forecastMonthlyFeeCents', 'trailingSales30dCents', 'formula']),
   // What is left of a sale, and what a product sold: not the money of the ads.
-  ...keys(FIELDS.financialsMarginsView, ['earns', 'earnsTax', 'earnsPct']), ...keys(FIELDS.financialsRevenueView, ['soldCents']),
+  ...keys(FIELDS.financialsMarginsView, ['earns', 'earnsTax', 'earnsPct', 'losing']), ...keys(FIELDS.financialsRevenueView, ['soldCents']),
 }
 const SAID = new Set(['error', 'message', 'reason', 'why', 'blocked', 'problems', 'warnings', 'refusals', 'blockers', 'errorSummary', 'summary', 'timeline', 'note', 'rateSource'])
 const AMOUNT = /(?:[€£$¥]|\b(?:EUR|GBP|USD|SEK|PLN|JPY)\b)\s?[-−]?\d[\d.,]*|\d[\d.,]*\s?(?:[€£$¥%¢]|(?:EUR|GBP|USD|SEK|PLN|JPY|kr|zł)(?![\w]))/g

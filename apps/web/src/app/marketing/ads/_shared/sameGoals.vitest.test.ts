@@ -17,10 +17,10 @@ const piece = (taxPct: number | null) => ({ ...adsPiece({ priceCents: 12200, tax
 const summary = (leavesTax?: object) => ({ shop: { sums: [], profit: { sums: [{ currency: 'EUR', spendCents: 1, costKnownPct: 100, leavesPct: 52.3, ...(leavesTax ? { leavesTax } : {}) }] } } }) as unknown as AdsPlacesSummary
 
 it('🔴 it is 20 / 29 / 41 on every page: counted from the number without the tax', () => {
-  const made = together({ p: { earns: 0.523, earnsTax: PAIR, soldCents: 1 } })!.safe! / 100, all = leavesOf(summary({ withTax: 52.3, withoutTax: 41.8, held: 'off' }))
+  const made = together({ all: { earns: 0.523, earnsTax: PAIR, soldCents: 1 } })!.safe! / 100, all = leavesOf(summary({ withTax: 52.3, withoutTax: 41.8, held: 'off' }))
   expect(GOALS.map((g) => goalPct(limitsOf(piece(22))!.safe!, g))).toEqual([20, 29, 41])
   expect(GOALS.map((g) => targetFor(g, made))).toEqual([20, 29, 41]); expect(GOALS.map((g) => acosFor(g, made))).toEqual([20, 29, 41]); expect(GOALS.map((g) => goalTarget(all, g))).toEqual([20, 29, 41])
 })
 it('🔴 the tax is not known: nothing to count from, on every page', () => {
-  expect([limitsOf(piece(null))!.safe, together({ p: { earns: 0.523, soldCents: 1 } })!.safe, leavesOf(summary())!.safe]).toEqual([null, null, null]); expect(goalTarget(leavesOf(summary()), 'grow')).toBeNull()
+  expect([limitsOf(piece(null))!.safe, together({ all: { earns: 0.523, soldCents: 1 } })!.safe, leavesOf(summary())!.safe]).toEqual([null, null, null]); expect(goalTarget(leavesOf(summary()), 'grow')).toBeNull()
 })
