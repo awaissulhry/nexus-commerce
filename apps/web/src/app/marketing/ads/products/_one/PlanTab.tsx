@@ -14,9 +14,9 @@ import { Card } from '../../_parts/Card'
 import { plural } from '../../_today/values'
 import { dayWords, money, percent, whenWords } from '../../campaigns/_manager/format'
 import type { Read } from '../../rules-automation/dayparting/_data/api'
-import { ADS, mainOf, STAGE } from '../_list/model'
+import { ADS, leavesWords, mainOf, STAGE } from '../_list/model'
 import { StagePath, Rules } from './StageWindow'
-import { doesLines, goalLine, LIGHT_STATE, lightWords, mayPct, TABS } from './one'
+import { doesLines, goalLine, LIGHT_STATE, leavesAt, lightWords, TABS } from './one'
 import { DoNow, Got, More, Piece, SizeRun } from './parts'
 
 const Graph = dynamic(() => import('../../_parts/money/Fit').then((m) => m.Graph), { ssr: false, loading: () => <Skeleton height={220} /> })
@@ -52,7 +52,7 @@ export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, 
       <Got read={plan} what="its plan">{(p) => <StageCard p={p} money={cash} market={market} onMarket={onMarket} onStage={onStage} onTab={onTab} />}</Got>
       <div className="ads-p-two">
         <DoNow id={id} facts={facts} onCost={onCost} />
-        <Got read={cash} what="what one piece leaves">{(m) => { const x = m.places.find((q) => q.channel === 'AMAZON' && q.market === market) ?? m.places[0], may = x && mayPct(x); return <Card title={!x ? 'What stays of one piece' : may === null || may === undefined ? 'What stays of one piece' : `An ad sale may cost up to ${percent(may, 0)}`} sub={x ? `One piece on ${x.channel === 'EBAY' ? 'eBay' : 'Amazon'}, ${marketName(x.market)}. More than that loses money.` : 'It sold nothing in 90 days, so there are no fees to count with.'} right={<More href={`${at}?tab=money`}>Money</More>}>{x ? <Piece at={x} /> : <p className="ads-sub">Its price and its cost stand under Money.</p>}</Card> }}</Got>
+        <Got read={cash} what="what one piece leaves">{(m) => { const x = m.places.find((q) => q.channel === 'AMAZON' && q.market === market) ?? m.places[0], l = x ? leavesAt(x) : null; return <Card title={l ? leavesWords(l) : 'What stays of one piece'} sub={x ? `One piece on ${x.channel === 'EBAY' ? 'eBay' : 'Amazon'}, ${marketName(x.market)}. An ad that costs more loses money.` : 'It sold nothing in 90 days, so there are no fees to count with.'} right={<More href={`${at}?tab=money`}>Money</More>}>{x ? <Piece at={x} /> : <p className="ads-sub">Its price and its cost stand under Money.</p>}</Card> }}</Got>
       </div>
       <div className="ads-p-two wide">
         <DaysCard read={days} onWhy={onWhy} currency={shop?.currency ?? days.data?.sums[0]?.currency ?? 'EUR'} />
@@ -67,13 +67,13 @@ export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, 
 function StageCard({ p, money: cash, market, onMarket, onStage, onTab }: { p: AdsProductPlan; money: Read<AdsProductMoney>; market: string | null; onMarket: (m: string) => void; onStage: (to: string | null) => void; onTab: PlanProps['onTab'] }) {
   const at: AdsProductPlanAt | undefined = p.markets.find((m) => m.market === market) ?? p.markets[0]
   if (!at) return <Card title="No stage yet" sub="A stage says how the ads of a product work: be seen, sell more, keep the money, keep the place, or sell old stock."><EmptyState title="Nobody chose a stage for it" description="Its ads follow the rules and the limits of the market." action={<Button asChild><AdsLink href={`${ADS}/ai-advertising/new-goal`}>Start a plan for it</AdsLink></Button>} /></Card>
-  const place = cash.data?.places.find((x) => x.channel === 'AMAZON' && x.market === at.market), earns = place?.piece.ofNetPct ?? null, does = at.does.find((d) => d.stage === at.stage)
+  const place = cash.data?.places.find((x) => x.channel === 'AMAZON' && x.market === at.market), leaves = place ? leavesAt(place) : null, does = at.does.find((d) => d.stage === at.stage)
   return (
     <Card title={at.stage ? `Stage: ${STAGE[at.stage].name}` : 'No stage yet'} sub={at.stage ? `${STAGE[at.stage].long}${at.since ? ` Since ${whenWords(at.since)}${at.days === null ? '' : `, ${plural(at.days, 'day')}`}.` : ''}` : 'A target is set, but no stage.'}
       right={<span className="ads-row">{p.markets.length > 1 && <Listbox size="sm" ariaLabel="Market" value={at.market} onChange={(v) => onMarket(String(v))} options={p.markets.map((m) => ({ value: m.market, label: marketName(m.market) }))} />}<Button size="sm" onClick={() => onStage('')}><Pencil size={13} aria-hidden /> {at.stage ? 'Change stage…' : 'Choose a stage…'}</Button></span>}>
       <StagePath now={at.stage} pick={at.stage} ready={at.ready} onPick={(s) => onStage(s)} />
       <div className="ads-p-goal">
-        <div><h4>Its goal in {marketName(at.market)}</h4><p className="big">{at.targetAcosPct === null ? 'No goal of its own' : <>Ads may take <b>{percent(at.targetAcosPct, 0)}</b> of a sale</>}</p><p>{at.targetAcosPct === null ? 'It follows the goal of its category or of the market.' : goalLine(at.targetAcosPct, earns)}</p><div><Button size="xs" variant="link" onClick={() => onTab('money')}>Change the goal</Button></div></div>
+        <div><h4>Its goal in {marketName(at.market)}</h4><p className="big">{at.targetAcosPct === null ? 'No goal of its own' : <>Ads may take <b>{percent(at.targetAcosPct, 0)}</b> of a sale</>}</p><p>{at.targetAcosPct === null ? 'It follows the goal of its category or of the market.' : goalLine(at.targetAcosPct, leaves)}</p><div><Button size="xs" variant="link" onClick={() => onTab('money')}>Change the goal</Button></div></div>
         <div><h4>What Nexus does in this stage</h4>{does ? <ul className="ads-p-does">{doesLines(does).map(([k, v]) => <li key={k}><span>{k}</span><b>{v}</b></li>)}</ul> : <p>Nothing of its own.</p>}{does && !at.playbook && <p className="ads-small ads-muted">Numbers a playbook starts with. This product has none yet.</p>}</div>
         <div><h4>{at.ready ? `Ready for ${STAGE[at.ready].name}` : 'When does it move on?'}</h4><Rules at={at} />{at.heldDays > 0 && <p className="ads-small ads-muted">Nexus waits {plural(at.heldDays, 'more day')} before it proposes another one.</p>}</div>
       </div>

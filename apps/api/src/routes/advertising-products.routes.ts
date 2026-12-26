@@ -5,7 +5,7 @@
  *
  *   GET /advertising/products/costs?product=   AdsProductCosts: the sizes without a cost, and what their sisters cost
  *   GET /advertising/products/plan?id=          AdsProductPlan: its stage in each market, what leads on, what each stage does, the lights
- *   GET /advertising/products/money?id=         AdsProductMoney: one piece in each shop and market, the true way and as the engines count
+ *   GET /advertising/products/money?id=         AdsProductMoney: one piece in each shop and market, without the tax and as the engines count
  *   GET /advertising/products/stock?id=         AdsProductStock · /sizes?id=  AdsProductSizes
  *   GET /advertising/products/words?id=&market=            AdsProductWords: what buyers search, our part of it, what our ads did
  *   GET /advertising/products/history?id=&from=&to=        AdsProductHistory: ads, price, stock, photos, stage on one line

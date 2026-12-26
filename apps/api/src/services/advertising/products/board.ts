@@ -17,6 +17,8 @@ import { agedUnits, arrivals } from '../today/stock.js'
 import { sharedRead } from '../today/shared-read.js'
 import { coloursOf, daysOf, servedOf, stepsOf, type Child } from './pure.js'
 
+/** The engines still leave the tax in the price. The repair that takes it out says it for each shop and market, and is read here then. */
+export const IN_FORCE = 'today' as const
 const OLD_DAYS = 180, PLAYBOOKS = 40
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ') : null)
 const COLOUR = /^(colou?r|colore|farbe|couleur)$/i
@@ -91,9 +93,9 @@ export function pieceOf(ids: readonly string[], sold: readonly Sold[] | null, by
   const market = [...units].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null, m = market ? markets.get(market) : undefined, here = own.filter((s) => s.market === market), n = here.reduce((x, s) => x + s.units, 0), sum = (k: 'gross' | 'cost' | 'costed' | 'fee' | 'ship' | 'back') => here.reduce((x, s) => x + s[k], 0), each = (v: number, of = n) => (v > 0 && of > 0 ? Math.round(v / of) : null)
   if (market && n > 0) {
     const p = { priceCents: each(sum('gross')), taxPct: taxPctOf(m?.vatRate), taxInside: m?.taxInclusive ?? true, costCents: each(sum('cost'), sum('costed')), feeCents: each(sum('fee')), shippingCents: each(sum('ship')), returnsCents: each(sum('back')) }
-    return { ...adsPiece(p), market, currency: m?.currency ?? 'EUR', todayPct: adsPieceToday(p), from: 'orders' }
+    return { ...adsPiece(p), market, currency: m?.currency ?? 'EUR', todayPct: adsPieceToday(p), inForce: IN_FORCE, from: 'orders' }
   }
   const middle = (xs: number[]): number | null => (xs.length ? xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]! : null), kids = ids.flatMap((id) => byId.get(id) ?? [])
   const p = { priceCents: middle(kids.map((k) => Math.round(Number(k.basePrice ?? 0) * 100)).filter((x) => x > 0)), taxPct: null, taxInside: true, costCents: middle(kids.map((k) => k.weightedAvgCostCents ?? Math.round(Number(k.costPrice ?? 0) * 100)).filter((x) => x > 0)), feeCents: null, shippingCents: null, returnsCents: null }
-  return { ...adsPiece(p), market: null, currency: 'EUR', todayPct: null, from: 'price' }
+  return { ...adsPiece(p), market: null, currency: 'EUR', todayPct: null, inForce: IN_FORCE, from: 'price' }
 }

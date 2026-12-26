@@ -19,7 +19,7 @@ import { plural } from '../../_today/values'
 import { ymd } from '../../campaigns/_manager/format'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { CostWindow } from '../_list/CostWindow'
-import { PRODUCTS, stepWords } from '../_list/model'
+import { PRODUCTS, stepWords, type Limits } from '../_list/model'
 import { useProducts } from '../_list/useProducts'
 import { GoalWindow } from './GoalWindow'
 import { HistoryTab } from './HistoryTab'
@@ -30,7 +30,7 @@ import { StageWindow } from './StageWindow'
 import { StockTab } from './StockTab'
 import { WhyWindow } from './WhyWindow'
 import { WordsTab } from './WordsTab'
-import { tabOf, TABS } from './one'
+import { leavesAt, tabOf, TABS } from './one'
 import '../products.css'
 import '../one.css'
 
@@ -42,8 +42,8 @@ export function ProductPage({ id }: { id: string }) {
   const stock = useRead<AdsProductStock>(is('stock') ? `products/stock?id=${one}` : null), sizes = useRead<AdsProductSizes>(is('sizes') ? `products/sizes?id=${one}` : null), history = useRead<AdsProductHistory>(is('history') ? `products/history?${new URLSearchParams({ id, ...span })}` : null)
   const markets = useMemo(() => { const own = new Set([...(facts?.piece.market ? [facts.piece.market] : []), ...(facts?.stages ?? []).map((s) => s.market), ...(where.list.answer?.places ?? []).filter((p) => p.channel === 'AMAZON' && p.market).map((p) => p.market!)]); return [...own] }, [facts, where.list.answer]), market = markets.includes(q.get('m') ?? '') ? q.get('m')! : markets[0] ?? null
   const words = useRead<AdsProductWords>(is('words') && market ? `products/words?${new URLSearchParams({ id, market })}` : null)
-  const mayCost = usePermission('pricing.costs.edit'), mayGoal = usePermission('ads.automation.manage'), [said, setSaid] = useState<{ words: string; undo?: () => Promise<string | null>; bad?: boolean } | null>(null), [busy, setBusy] = useState(false), [goal, setGoal] = useState<{ market: string; target: number; earns: number; now: number | null } | null>(null)
-  const win = q.get('win'), stageTo = q.get('to_stage'), planAt = plan.data?.markets.find((m) => m.market === market) ?? plan.data?.markets[0], name = row?.line.name ?? plan.data?.name ?? 'This product', others = list.rows ?? [], at = others.findIndex((r) => r.id === id), step = (by: number) => { const r = others[(at + by + others.length) % others.length]; if (r) router.push(`${PRODUCTS}/${encodeURIComponent(r.id)}?${new URLSearchParams([...q].filter(([k]) => k !== 'win' && k !== 'm' && k !== 'to_stage'))}`) }
+  const mayCost = usePermission('pricing.costs.edit'), mayGoal = usePermission('ads.automation.manage'), [said, setSaid] = useState<{ words: string; undo?: () => Promise<string | null>; bad?: boolean } | null>(null), [busy, setBusy] = useState(false), [goal, setGoal] = useState<{ market: string; target: number; leaves: Limits; now: number | null } | null>(null)
+  const win = q.get('win'), stageTo = q.get('to_stage'), planAt = plan.data?.markets.find((m) => m.market === market) ?? plan.data?.markets[0], stageAt = cash.data?.places.find((p) => p.channel === 'AMAZON' && p.market === planAt?.market), name = row?.line.name ?? plan.data?.name ?? 'This product', others = list.rows ?? [], at = others.findIndex((r) => r.id === id), step = (by: number) => { const r = others[(at + by + others.length) % others.length]; if (r) router.push(`${PRODUCTS}/${encodeURIComponent(r.id)}?${new URLSearchParams([...q].filter(([k]) => k !== 'win' && k !== 'm' && k !== 'to_stage'))}`) }
   const gone = [plan, cash, stock, sizes, words, history].some((r) => !r.data && r.error === GONE), open = (words: { win: string; to_stage?: string | null }) => put(words, true), cost = () => open({ win: 'cost' }), count = (t: string) => (facts?.steps ?? []).filter((s) => { const w = stepWords(s, id); return w.cost ? t === 'money' : w.href?.endsWith(`tab=${t}`) }).length || undefined
   const undo = async () => { if (!said?.undo) return; setBusy(true); const bad = await said.undo(); setBusy(false); setSaid(bad ? { words: bad, bad: true } : { words: 'The goal is as before.' }); void plan.again(); list.again() }
   return (
@@ -58,14 +58,14 @@ export function ProductPage({ id }: { id: string }) {
         {tab === 'plan' && <PlanTab id={id} at={`${PRODUCTS}/${one}`} facts={facts} line={row?.line ?? null} plan={plan} money={cash} days={sales} market={market} onMarket={(m) => put({ m })} onTab={(t) => put({ tab: t === 'plan' ? null : t }, true)} onStage={(s) => open({ win: 'stage', to_stage: s || null })} onCost={cost} onWhy={() => open({ win: 'why' })} />}
         {tab === 'sizes' && <SizesTab id={id} facts={facts} read={sizes} onCost={cost} />}
         {tab === 'words' && <WordsTab id={id} read={words} market={market} markets={markets} onMarket={(m) => put({ m })} />}
-        {tab === 'money' && <MoneyTab id={id} facts={facts} line={row?.line ?? null} read={cash} plan={plan} days={sales} at={q.get('shop')} onAt={(shop) => put({ shop })} held={mayGoal ? null : 'Needs the permission to change automation'} onGoal={(m, target, earns, now) => setGoal({ market: m, target, earns, now })} onCost={cost} />}
+        {tab === 'money' && <MoneyTab id={id} facts={facts} line={row?.line ?? null} read={cash} plan={plan} days={sales} at={q.get('shop')} onAt={(shop) => put({ shop })} held={mayGoal ? null : 'Needs the permission to change automation'} onGoal={(m, target, leaves, now) => setGoal({ market: m, target, leaves, now })} onCost={cost} />}
         {tab === 'stock' && <StockTab id={id} name={name} facts={facts} read={stock} />}
         {tab === 'history' && <HistoryTab id={id} read={history} what={q.get('show') === 'ads' || q.get('show') === 'shop' ? (q.get('show') as 'ads') : 'all'} onWhat={(v) => put({ show: v === 'all' ? null : v })} />}
       </>}
       {win === 'cost' && <CostWindow product={id} name={name} held={mayCost ? null : 'Needs the permission to change costs'} onClose={() => put({ win: null })} onDone={(n) => { put({ win: null }); setSaid({ words: `${plural(n, 'cost')} saved, in Commerce too. The profit follows with the next count.` }); void cash.again(); void plan.again(); list.again() }} />}
       {win === 'why' && <WhyWindow id={id} name={name} onClose={() => put({ win: null })} />}
-      {win === 'stage' && planAt && <StageWindow key={`${planAt.market}${stageTo}`} name={name} at={planAt} earns={cash.data?.places.find((p) => p.channel === 'AMAZON' && p.market === planAt.market)?.piece.ofNetPct ?? null} to={isAdsStage(stageTo) ? (stageTo as AdsStage) : null} onClose={() => put({ win: null, to_stage: null })} />}
-      {goal && <GoalWindow id={id} name={name} market={goal.market} now={goal.now} earns={goal.earns} target={goal.target} onClose={() => setGoal(null)} onSaved={(words, undoIt) => { setGoal(null); setSaid({ words, undo: undoIt }); void plan.again(); list.again() }} />}
+      {win === 'stage' && planAt && <StageWindow key={`${planAt.market}${stageTo}`} name={name} at={planAt} leaves={stageAt ? leavesAt(stageAt) : null} to={isAdsStage(stageTo) ? (stageTo as AdsStage) : null} onClose={() => put({ win: null, to_stage: null })} />}
+      {goal && <GoalWindow id={id} name={name} market={goal.market} now={goal.now} leaves={goal.leaves} target={goal.target} onClose={() => setGoal(null)} onSaved={(words, undoIt) => { setGoal(null); setSaid({ words, undo: undoIt }); void plan.again(); list.again() }} />}
     </AdsPage>
   )
 }

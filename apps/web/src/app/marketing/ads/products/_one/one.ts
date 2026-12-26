@@ -5,7 +5,7 @@ import type { AdsHappened, AdsProductColour, AdsProductLight, AdsProductPieceAt,
 import { count, money, percent } from '../../campaigns/_manager/format'
 import { marketName } from '../../_where/whereModel'
 import { plural } from '../../_today/values'
-import { STAGE } from '../_list/model'
+import { limitsOf, STAGE, type Limits } from '../_list/model'
 
 export const TABS = [{ id: 'plan', label: 'Plan' }, { id: 'sizes', label: 'Sizes and colours' }, { id: 'words', label: 'Words' }, { id: 'money', label: 'Money' }, { id: 'stock', label: 'Stock' }, { id: 'history', label: 'History' }] as const
 export type TabId = (typeof TABS)[number]['id']
@@ -55,17 +55,18 @@ export function pieceSteps(at: Pick<AdsProductPieceAt, 'channel' | 'market' | 'p
     ...(p.leftCents === null ? [] : [{ id: 'left', kind: 'total' as const, label: 'Left before ads', amount: p.leftCents / 100, tone: 'good' as const }]),
   ]
 }
-/** "42 of each 100": the part an ad sale may cost, the way the shop counts it. */
-export const mayPct = (at: Pick<AdsProductPieceAt, 'channel' | 'piece'>): number | null => (at.channel === 'EBAY' ? at.piece.ofPricePct : at.piece.ofNetPct)
+/** What a sale at this place leaves for ads, both numbers. */
+export const leavesAt = (at: Pick<AdsProductPieceAt, 'channel' | 'piece' | 'todayPct' | 'inForce'>): Limits | null => limitsOf({ ...at.piece, todayPct: at.todayPct }, at.channel, at.inForce)
 const MISSING: Record<AdsPiece['missing'][number], string> = { price: 'its price', tax: 'the tax of the market', cost: 'its cost', fee: 'the fee of the shop', shipping: 'shipping', returns: 'returns' }
 /** Why nobody can say what is left; null when it is said. */
 export const whyNotLeft = (p: AdsPiece): string | null => { if (p.leftCents !== null) return null; const m = p.missing.filter((x) => x !== 'shipping' && x !== 'returns').map((x) => MISSING[x]); return `Nexus does not know ${m.length > 1 ? `${m.slice(0, -1).join(', ')} and ${m.at(-1)}` : m[0] ?? 'enough'}.` }
 /** The same piece at another price. The tax and the fee follow the price; shipping, returns and cost stay. */
-export function tryPrice(at: Pick<AdsProductPieceAt, 'channel' | 'piece'>, cents: number): { leftCents: number; mayPct: number } | null {
+export function tryPrice(at: Pick<AdsProductPieceAt, 'channel' | 'piece' | 'inForce'>, cents: number): { leftCents: number; leaves: Limits } | null {
   const p = at.piece
   if (p.leftCents === null || !p.priceCents || !p.netCents || p.feeCents === null || p.costCents === null || cents <= 0) return null
   const net = Math.round(cents * (p.netCents / p.priceCents)), fee = Math.round(p.feeCents * (cents / p.priceCents)), left = net - fee - p.costCents - (p.shippingCents ?? 0) - (p.returnsCents ?? 0)
-  return { leftCents: left, mayPct: Math.max(0, Math.round((left / (at.channel === 'EBAY' ? cents : net)) * 1000) / 10) }
+  const part = (cash: number, of: number) => Math.max(0, Math.round((cash / of) * 1000) / 10), without = part(left, at.channel === 'EBAY' ? cents : net)
+  return { leftCents: left, leaves: limitsOf({ ofNetPct: without, ofPricePct: without, todayPct: part(left + cents - net, cents) }, at.channel, at.inForce)! }
 }
 /** All sales of Amazon in the days, down to the profit. Null: the cost of too few of them is known. */
 export function salesSteps(m: AdsOverviewProduct['sums'][number], gross: number): PieceStep[] | null {
@@ -92,4 +93,12 @@ export function happenedWords(h: AdsHappened): { what: string; change: string } 
   if (h.kind === 'photo') return { what: h.n > 1 ? `${h.n} changes of the photos` : 'Photos changed', change: '–' }
   return { what: `Stage${h.market ? ` in ${marketName(h.market)}` : ''}`, change: `${stageName(h.before)} → ${stageName(h.after)}` }
 }
-export const goalLine = (may: number, earns: number | null): string => (earns === null ? `The ads may cost ${percent(may, 0)} of their sales.` : earns < may ? `So an ad sale may lose up to ${percent(may - earns, 0)} of its price.` : Math.round(earns) === Math.round(may) ? 'So an ad sale earns nothing, it only brings buyers.' : `So at least ${percent(earns - may, 0)} of each sale stays with you.`)
+/** What a goal means for one sale. It is measured against both numbers, and says on which one it stands. */
+export function goalLine(may: number, l: Limits | null): string {
+  if (!l) return `The ads may cost ${percent(may, 0)} of their sales.`
+  const high = Math.max(l.first, l.second ?? l.first), kind = l.second === null ? '' : 'Without the tax, ', cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+  if (Math.round(may) === Math.round(l.safe)) return cap(`${kind}an ad sale earns nothing, it only brings buyers.`)
+  if (may > high) return `So an ad sale may lose ${percent(may - high, 0)} of its price or more.`
+  if (may > l.safe) return `${cap(`${kind}an ad sale may lose up to ${percent(may - l.safe, 0)}`)}.`
+  return `${cap(`${kind}at least ${percent(l.safe - may, 0)} of each sale stays with you`)}.`
+}

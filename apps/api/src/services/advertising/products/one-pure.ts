@@ -41,7 +41,7 @@ export interface Economics { marketplace: string; priceCents: number | null; cur
 /** One listing of eBay as one piece. Its price has the tax in it, wherever it is sold. Pure. */
 export function ebayPiece(e: Economics, tax: number | null, pieces: number): AdsProductPieceAt {
   const p = { priceCents: e.priceCents, taxPct: tax, taxInside: true, costCents: e.cogsCents, feeCents: e.ebayFeesCents, shippingCents: e.shippingCostCents, returnsCents: null }
-  return { channel: 'EBAY', market: ebayMarket(e.marketplace) ?? e.marketplace, currency: e.currency, pieces, from: 'listing', piece: adsPiece(p), todayPct: adsPieceToday(p) }
+  return { channel: 'EBAY', market: ebayMarket(e.marketplace) ?? e.marketplace, currency: e.currency, pieces, from: 'listing', piece: adsPiece(p), todayPct: adsPieceToday(p), inForce: 'today' }
 }
 // ── sizes ──
 export interface Kid { id: string; size: string | null; colour: string | null }

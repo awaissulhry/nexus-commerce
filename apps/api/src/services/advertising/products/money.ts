@@ -1,5 +1,5 @@
 /**
- * GET /advertising/products/money?id= — what is left of one piece in each shop and market, the true way (the tax off) and as the engines
+ * GET /advertising/products/money?id= — what is left of one piece in each shop and market, without the tax and as the engines
  * count today. Amazon from its orders of 90 days; eBay from the listing that sells most, as the eBay numbers of Nexus keep it.
  */
 import type { AdsProductMoney, AdsProductPieceAt } from '@nexus/shared/ads-products'
@@ -18,8 +18,8 @@ export async function productMoney(id: string): Promise<AdsProductMoney | null> 
   ])
   const byId = new Map(children.map((c) => [c.id, c])), amazon = new Map<string, Place>(markets.filter((m) => m.channel === 'AMAZON').map((m) => [m.code, m])), places: AdsProductPieceAt[] = []
   for (const market of [...new Set(sold.map((s) => s.market))]) {
-    const here = sold.filter((s) => s.market === market), { market: _at, currency, todayPct, from: _from, ...piece } = pieceOf(own, here, byId, amazon)
-    places.push({ channel: 'AMAZON', market, currency, pieces: here.reduce((n, s) => n + s.units, 0), from: 'orders', piece, todayPct })
+    const here = sold.filter((s) => s.market === market), { market: _at, currency, todayPct, inForce, from: _from, ...piece } = pieceOf(own, here, byId, amazon)
+    places.push({ channel: 'AMAZON', market, currency, pieces: here.reduce((n, s) => n + s.units, 0), from: 'orders', piece, todayPct, inForce })
   }
   const economics = listings.length ? await prisma.ebayListingEconomics.findMany({ where: { OR: listings.map((l) => ({ itemId: l.itemId, marketplace: l.marketplace })) }, select: { itemId: true, marketplace: true, priceCents: true, currency: true, cogsCents: true, ebayFeesCents: true, shippingCostCents: true } }) : []
   for (const market of [...new Set(listings.map((l) => l.marketplace))]) {

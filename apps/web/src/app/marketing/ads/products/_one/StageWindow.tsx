@@ -10,7 +10,7 @@ import { Button, RadioCard } from '@/design-system/primitives'
 import { Table } from '../../_parts/Table'
 import { marketName } from '../../_frame'
 import { percent } from '../../campaigns/_manager/format'
-import { STAGE } from '../_list/model'
+import { leavesWords, STAGE, type Limits } from '../_list/model'
 import { STAGE_ICON, StageTag } from '../_list/parts'
 import { doesLines, goalLine, lineWords } from './one'
 
@@ -23,7 +23,7 @@ export function Rules({ at }: { at: AdsProductPlanAt }) {
   return <div className="ads-col ads-p-rulesets">{at.next.map((r, i) => <div key={i}>{at.next.length > 1 && <em className="ads-small ads-muted">{i ? 'Or ' : ''}{r.to === 'ask' ? 'Nexus asks you' : `to ${STAGE[r.to].name}`}, when all of these are true</em>}<ul className="ads-p-rules">{r.lines.map((l) => { const w = lineWords(l); return <li key={l.metric} data-ok={l.met === true || undefined}>{l.met ? <Check size={13} aria-label="True" /> : <i aria-label={l.met === null ? 'Not known' : 'Not yet'} role="img" />}<span>{w.says}</span><b>{w.now}</b></li> })}</ul></div>)}</div>
 }
 
-export function StageWindow({ name, at, earns, to: first, onClose }: { name: string; at: AdsProductPlanAt; earns: number | null; to: AdsStage | null; onClose: () => void }) {
+export function StageWindow({ name, at, leaves, to: first, onClose }: { name: string; at: AdsProductPlanAt; leaves: Limits | null; to: AdsStage | null; onClose: () => void }) {
   const [to, setTo] = useState<AdsStage>(first ?? at.ready ?? at.stage ?? 'LAUNCH'), a = at.stage ? at.does.find((d) => d.stage === at.stage) ?? null : null, b = at.does.find((d) => d.stage === to)!, same = to === at.stage
   const was = a && new Map(doesLines(a)), lines = doesLines(b).map(([k, v]) => ({ k, now: was?.get(k) ?? '–', then: v })), moved = lines.filter((l) => l.now !== l.then), stay = lines.filter((l) => l.now === l.then), may = b.targetAcosPct, mayNow = at.targetAcosPct
   return (
@@ -33,7 +33,7 @@ export function StageWindow({ name, at, earns, to: first, onClose }: { name: str
         <StagePath now={at.stage} pick={to} ready={at.ready} onPick={setTo} />
         <div className="ads-p-from"><StageTag stage={at.stage} /><ArrowRight size={16} aria-label="becomes" /><StageTag stage={to} /><p>{STAGE[to].long}</p></div>
         {to === at.ready && <Rules at={{ ...at, next: at.next.filter((n) => n.to === to && n.met) }} />}
-        <div className="ads-p-cap" data-loss={(may !== null && earns !== null && may > earns) || undefined}><div><em>Ads may take</em><span>{!same && mayNow !== null && <s>{percent(mayNow, 0)}</s>} <b>{may === null ? 'Not known yet' : `${percent(may, 0)} of a sale`}</b></span></div><p>{may === null ? `Nexus counts it when a playbook is made for this product. ${earns === null ? '' : `It earns ${percent(earns, 0)} before ads.`}` : `${earns === null ? '' : `It earns ${percent(earns, 0)} before ads. `}${goalLine(may, earns)}`}</p></div>
+        <div className="ads-p-cap" data-loss={(may !== null && leaves !== null && may > leaves.safe) || undefined}><div><em>Ads may take</em><span>{!same && mayNow !== null && <s>{percent(mayNow, 0)}</s>} <b>{may === null ? 'Not known yet' : `${percent(may, 0)} of a sale`}</b></span></div><p>{may === null ? `Nexus counts it when a playbook is made for this product. ${leaves ? leavesWords(leaves) : ''}` : `${leaves ? `${leavesWords(leaves)} ` : ''}${goalLine(may, leaves)}`}</p></div>
         <Table label="What changes" density="roomy" stackOnPhone columns={['What changes', 'Now', `In ${STAGE[to].name}`]} widths={['44%', '28%', '28%']} align={[undefined, undefined, 'left']} rows={(moved.length ? moved : lines).map((l) => ({ id: l.k, cells: [l.k, <span key="a" className="ads-sub">{l.now}</span>, <b key="b">{l.then}</b>] }))} />
         <p className="ads-check ok"><ShieldCheck size={14} aria-hidden /><span><b>Stays as it is:</b> {!same && a && stay.length ? `${stay.map((l) => l.k.charAt(0).toLowerCase() + l.k.slice(1)).join(', ')}; ` : ''}prices, bidding type (down only), all sizes in the campaigns. Nothing is paused.</span></p>
         {!at.playbook && <p className="ads-sub">These are the numbers that a new playbook starts with. This product has none of its own yet.</p>}

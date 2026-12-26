@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, Star } from 'lucide-react'
 import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
-import { ADS_STAGES, type AdsProductStepKind } from '@nexus/shared/ads-products'
+import { ADS_STAGES, type AdsProductFacts, type AdsProductStepKind } from '@nexus/shared/ads-products'
 import { Banner, EmptyState, MetricStrip, Thumbnail } from '@/design-system/components'
 import type { ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
@@ -21,7 +21,7 @@ import { useAddress } from '../../_today/useAddress'
 import { listOf, plural, sumWords } from '../../_today/values'
 import { count, money, percent, ymd } from '../../campaigns/_manager/format'
 import { CostWindow } from './CostWindow'
-import { hasAds, inTile, mainOf, namesOf, PRODUCTS, STAGE, stageOf, stepWords, sumBy, type ProductRow, type Tile } from './model'
+import { hasAds, inTile, limitsOf, mainOf, namesOf, PRODUCTS, secondWords, STAGE, stageOf, stepWords, sumBy, type ProductRow, type Tile } from './model'
 import { SizeMini, StageTag, StockBar } from './parts'
 import { useProducts } from './useProducts'
 
@@ -29,6 +29,7 @@ const VIEWS = [{ value: 'plan', label: 'Plan' }, { value: 'money', label: 'Money
 const ON: Readonly<Record<string, readonly string[]>> = { plan: ['name', 'stage', 'ads', 'profit', 'stock', 'sizes', 'next'], money: ['name', 'price', 'tax', 'fee', 'ship', 'back', 'cost', 'left', 'spend', 'profit'], stock: ['name', 'stock', 'pieces', 'atamz', 'old', 'sizes', 'stars', 'returns', 'next'] }
 const STEP: Readonly<Record<AdsProductStepKind, string>> = { sold_out: 'Sold out, ads run', cost: 'Cost missing', ends_soon: 'Ends soon', sizes: 'Main sizes gone', stage: 'Ready for a new stage', old_stock: 'Old stock', no_ads: 'No ads' }
 type Cell = { data: ProductRow }
+const leavesOf = (p: AdsProductFacts['piece'] | undefined): string => { const l = limitsOf(p, 'AMAZON', p?.inForce); return l ? `${percent(l.first, 0)} for ads${l.second !== null ? ` · ${secondWords(l)}` : l.firstIs === 'without_tax' ? ', without the tax' : ''}` : '' }
 const none = <span className="ads-muted">–</span>
 
 export function Products() {
@@ -70,7 +71,7 @@ export function Products() {
       num('price', 'Price', 92, (r) => p(r)?.priceCents, (v, r) => money(v, cur(r)), { headerTooltip: 'The middle price of its orders of 90 days, in the market it sells most in' }), num('tax', 'Tax', 92, (r) => p(r)?.taxCents, less), num('fee', 'Shop fee', 100, (r) => p(r)?.feeCents, less), num('ship', 'Shipping', 98, (r) => p(r)?.shippingCents, less),
       num('back', 'Returns', 104, (r) => p(r)?.returnsCents, less, { headerTooltip: 'What returns cost on each piece. “Not known” until Nexus reads it: it never says 0', cellRenderer: ({ data: r }: Cell) => { const v = p(r)?.returnsCents; return v == null ? <span className="ads-muted">Not known</span> : <span className="ads-num">{less(v, r)}</span> } }),
       num('cost', 'Our cost', 116, (r) => p(r)?.costCents, less, { cellRenderer: ({ data: r }: Cell) => (r.facts?.costMissing ? <Button size="xs" variant="danger-outline" aria-label={`Fill in ${plural(r.facts.costMissing, 'cost')} of ${r.line.name}`} onClick={() => cost.current(r.id)}>Fill in {r.facts.costMissing}</Button> : p(r)?.costCents == null ? none : <span className="ads-num">{less(p(r)!.costCents!, r)}</span>) }),
-      num('left', 'Left before ads', 150, (r) => p(r)?.leftCents, (v, r) => two(money(v, cur(r)), `${percent(p(r)!.ofNetPct, 0)} of a sale${p(r)!.todayPct !== null && p(r)!.todayPct !== p(r)!.ofNetPct ? `, today ${percent(p(r)!.todayPct, 0)}` : ''}`, true), { headerTooltip: 'After the tax. “Today”: the part that the engines of Nexus still work with, where the tax is not taken off' }),
+      num('left', 'Left before ads', 150, (r) => p(r)?.leftCents, (v, r) => two(money(v, cur(r)), leavesOf(p(r)), true), { headerTooltip: 'The money of one piece, with the tax taken off. Under it the part of a sale that is left for ads: first the number that the engines of Nexus use, then the other one' }),
       num('spend', 'Ads cost', 110, (r) => mainOf(r.line.cost, r.line.cost)?.spendCents, (_v, r) => sums(r.line.cost.map((x) => ({ currency: x.currency, cents: x.spendCents })))), num('shopall', 'All shop sales', 132, (r) => mainOf(r.line.shop, r.line.cost)?.grossRevenueCents, (_v, r) => sums(r.line.shop.map((x) => ({ currency: x.currency, cents: x.grossRevenueCents })))), num('tacos', 'Ads of all sales', 136, (r) => mainOf(r.line.shop, r.line.cost)?.tacos, (v) => percent(v, 1)),
       num('acos', 'ACoS, Amazon', 128, (r) => mainOf(r.line.sales.filter((s) => s.channel === 'AMAZON'), r.line.cost)?.acos, (v) => percent(v, 0)), num('pieces', 'Pieces', 92, (r) => r.facts?.stock?.units, (v) => count(v)), num('atamz', 'At Amazon', 108, (r) => r.facts?.stock?.atAmazon, (v) => count(v)), num('old', 'Old stock', 104, (r) => r.facts?.stock?.old, (v) => (v ? <Tag tone="warning">{count(v)}</Tag> : '0'), { headerTooltip: 'Over 180 days at Amazon' }),
       num('stars', 'Stars', 96, (r) => r.facts?.stars?.avg, (v, r) => <span className="ads-lv" title={plural(r.facts!.stars!.n, 'review')}><Star size={12} aria-hidden /> {v.toFixed(1)}</span>), num('returns', 'Came back', 112, (r) => r.facts?.returnsPct, (v) => percent(v, 1), { headerTooltip: 'Pieces that came back of 100 sold, in 12 months. A dash: not known' }), num('camps', 'Campaigns', 118, (r) => Object.values(r.line.campaigns).reduce((a, b) => a + b, 0), (v) => count(v)),
