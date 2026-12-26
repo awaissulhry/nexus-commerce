@@ -12,6 +12,8 @@ No new prop; nothing to change in a feature.
 - **Tooltip box of a held button**: the button keeps its width. **Toggle** among filters stands in its box. **Customise**: a reason has a line
   of its own, a long column name breaks. **StageBar**, **progress card**, **section strip**, **card list**: words break between words.
 - **Pill, Tag, FilterChip, Button in a cell of a grid or a table**: no cap any more: the column takes its width from the words, and the cap cut them.
+- **No slow `:has()`** (guard `check-css-has-ratchet`): the body says that a window is open (`data-nds-has-window`, `data-nds-has-detail`, lib/bodyHolds.ts), so a
+  message stands beside it; a card whose state stands alone beside its title has the class `aside-alone`.
 - **Modal foot**: an empty gap takes no line of its own.
 - **Button `sm` with `wrap` on a phone**: 44 px high, as every other button.
 - **Workspace head on a phone**: the button of the side menu stands in the line of the title and takes no column.

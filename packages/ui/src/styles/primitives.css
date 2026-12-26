@@ -43,15 +43,16 @@
 /* A button of words alone that is wider than its whole container ends in "…" instead of standing outside it. Only the
    container's width caps it: in a row, a table or a grid it keeps all its words, as before. Text in a flex box cannot end
    in "…", so these buttons are a block; `clip`, not `hidden`, keeps the tails of the letters, the baseline and the least
-   width. A label that must be read whole takes `wrap`. No specificity is added: a page's own rule still wins. */
-.nds-btn:where(:not(:has(> *)):not(.wrap, .block, .inline)) {
+   width. A label that must be read whole takes `wrap`. No specificity is added: a page's own rule still wins.
+   "Of words alone" names the tags a button can hold, never `*`. Measured with 5,000 cells and 400 changes: 48 ms with, 50 without. */
+.nds-btn:where(.nds-btn:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)), .wrap, .block, .inline)) {
   display: inline-block;
   align-content: center;
   text-align: center;
   overflow-x: clip;
   text-overflow: ellipsis;
 }
-.nds-btn:where(:not(:has(> *), .wrap, .block, .inline, .ag-cell *, td *, th *)) { max-width: calc(100% + 1px); }
+.nds-btn:where(.nds-btn:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)), .wrap, .block, .inline, .ag-cell *, td *, th *)) { max-width: calc(100% + 1px); }
 /* A button shaped like a row of a list: its words go on in the next line. */
 .nds-btn.block { height: auto; white-space: normal; overflow-wrap: anywhere; }
 .nds-btn.block.sm { min-height: var(--nds-control-h-sm); }
@@ -252,7 +253,7 @@
    Never in a cell of a grid or a table: there the column takes its width from the words, and a cap in percent makes the column
    too thin for its own state ("Under maint…", seen in the Factory, 26 December 2026). The same for Tag, FilterChip and Button. */
 .nds-pill:where(:not(.ag-cell *, td *, th *)) { max-width: calc(100% + 1px); }
-.nds-pill:not(:has(> *)) { display: inline-block; align-content: center; overflow-x: clip; text-overflow: ellipsis; }
+.nds-pill:where(.nds-pill:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)))) { display: inline-block; align-content: center; overflow-x: clip; text-overflow: ellipsis; }
 .nds-pill:where(:not(.ag-cell *, td *, th *)) > .nds-pill-text { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 /* In a cell the words hold the column open, and break where the page lets a pill break, as words without a box of their own do. */
 :is(.ag-cell, td, th) .nds-pill:not(.is-truncated) > .nds-pill-text { flex: 0 1 auto; min-width: auto; max-width: none; overflow: visible; }
@@ -1427,7 +1428,7 @@ input.nds-tracetree-box:focus-visible {
 /* Wider than its whole container, the label ends in "…" and the count stays whole. */
 .nds-fchip:where(:not(.ag-cell *, td *, th *)) { max-width: calc(100% + 1px); }
 .nds-fchip > :is(.c, .b) { flex: none; }
-.nds-fchip .t:not(:has(> *)), .nds-fchip-full { display: block; min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
+.nds-fchip .t:where(.t:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)))), .nds-fchip-full { display: block; min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 .nds-fchip:hover:not(:disabled):not([aria-pressed='true'], [aria-checked='true']) {
   background: var(--nds-surface-hover);
   border-color: var(--nds-border-strong);
@@ -1575,7 +1576,7 @@ input.nds-tracetree-box:focus-visible {
   text-overflow: ellipsis;
 }
 /* Words alone: in a flex box they are cut in the middle of a letter; in a block they end in "…". */
-.nds-token > .t:not(:has(> *)) { display: block; }
+.nds-token > .t:where(.t:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)))) { display: block; }
 button.nds-token > .t,
 .nds-token > button.t {
   cursor: pointer;

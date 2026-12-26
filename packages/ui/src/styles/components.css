@@ -1281,14 +1281,15 @@ body.nds-drawer-resizing * {
 }
 .nds-toast > span:not(.dot) { min-width: 0; }
 /* Over an open window the message stands at the left and is narrower: beside a small window, not on it. A window that takes
-   the whole width has no free side; there it stands above the foot, so it lies on no button. */
+   the whole width has no free side; there it stands above the foot, so it lies on no button. The body says that a window is
+   open (lib/bodyHolds.ts). */
 @media (min-width: 761px) {
-  body:has(> :is(.nds-backdrop, .nds-drawer-bd)) .nds-toasts { align-items: flex-start; }
-  body:has(> :is(.nds-backdrop, .nds-drawer-bd)) .nds-toast { max-width: 336px; }
-  body:has(> .nds-backdrop.detail) .nds-toasts { bottom: 92px; inset-inline-start: 84px; }
+  body[data-nds-has-window] .nds-toasts { align-items: flex-start; }
+  body[data-nds-has-window] .nds-toast { max-width: 336px; }
+  body[data-nds-has-detail] .nds-toasts { bottom: 92px; inset-inline-start: 84px; }
 }
 @media (max-width: 760px) {
-  body:has(> :is(.nds-backdrop, .nds-drawer-bd)) .nds-toasts { bottom: 92px; }
+  body[data-nds-has-window] .nds-toasts { bottom: 92px; }
 }
 .nds-toast .dot {
   width: 8px;

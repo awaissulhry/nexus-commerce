@@ -24,7 +24,7 @@
   min-width: 0;
 }
 /* With two controls beside it, the box has the first line, and the two stand together under it. */
-.nds-cardlist-bar:has(> :nth-child(3)) > .nds-cardlist-search {
+.nds-cardlist-search:first-child:nth-last-child(n + 3) {
   flex-basis: 100%;
 }
 .nds-cardlist-all {
@@ -163,17 +163,17 @@
   text-align: end;
 }
 /* Without a menu button or a meta beside it, it goes under the title as a whole when the title would get less than 7rem. */
-.nds-cardlist-top:has(> .nds-cardlist-aside):not(:has(> .nds-cardlist-actions, > .nds-cardlist-cardmeta)) {
+.nds-cardlist-top.aside-alone {
   flex-wrap: wrap;
   row-gap: var(--nds-space-4);
 }
-.nds-cardlist-top:has(> .nds-cardlist-aside):not(:has(> .nds-cardlist-actions, > .nds-cardlist-cardmeta)) > .nds-cardlist-title {
+.nds-cardlist-top.aside-alone > .nds-cardlist-title {
   flex: 1 1 7rem;
   /* "auto": words may break anywhere, so they need no room of their own; a number that must stay whole (white-space: nowrap) sends the
      state under it instead of breaking in two. */
   min-width: auto;
 }
-.nds-cardlist-top:has(> .nds-cardlist-aside):not(:has(> .nds-cardlist-actions, > .nds-cardlist-cardmeta)) > .nds-cardlist-aside {
+.nds-cardlist-top.aside-alone > .nds-cardlist-aside {
   flex: 0 0 auto;
   max-width: 100%;
 }

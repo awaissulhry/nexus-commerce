@@ -2205,8 +2205,10 @@
   /* The toggle stands in the line of the title. As a column of its own it took 48 px from every line of the head, and a chip fell alone
      into a line more (the product studio: 156 px of 844, now 123). */
   .nds-workspace-subheader:not(.pinned) { position: relative; }
-  .nds-workspace-subheader-toggle:has(+ .nds-workspace-subheader-main > .nds-detailhdr.dense:not(.has-tabs)) { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 52px; height: 40px; border-right: 0; }
-  .nds-workspace-subheader-toggle + .nds-workspace-subheader-main > .nds-detailhdr.dense:not(.has-tabs) .nds-detailhdr-title { padding-inline-start: 40px; }
+  .nds-workspace-subheader-toggle:has(+ .nds-workspace-subheader-main > .nds-detailhdr.dense) { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 52px; height: 40px; border-right: 0; }
+  .nds-workspace-subheader-toggle:has(+ .nds-workspace-subheader-main > .nds-detailhdr.dense.has-tabs) { position: static; width: auto; height: auto; border-right: 1px solid var(--nds-border-subtle); }
+  /* Not in the Factory's two bands: they make this room themselves, and twice left a hole of 40 px. */
+  .nds-workspace-subheader-toggle + .nds-workspace-subheader-main > .nds-detailhdr.dense:not(.has-tabs) .nds-detailhdr-title:where(:not(.fw-office-subheader *, .fw-pband *)) { padding-inline-start: 40px; }
   .nds-workspace-subheader .nds-detailhdr.dense { height: auto; }
   .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-row { height: auto; min-height: var(--nds-space-48); flex-wrap: wrap; padding-block: var(--nds-space-8); gap: var(--nds-space-8); }
   .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-title { flex: 1 0 100%; flex-wrap: wrap; }
