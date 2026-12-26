@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { Prisma } from '@nexus/database'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
@@ -23,6 +23,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { ebayStamp } from '../advertising/yes-shown.js'
 import * as writes from './ebay-ads-write.service.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { marketplaceShort } from '../ads-core/ebay-marketplace.js'
@@ -522,11 +523,6 @@ export async function evaluateEbayAdsRules(onlyRuleId?: string): Promise<Evaluat
 export type EbayShown = Readonly<Record<string, { now?: string | null; stamp?: string | null } | undefined>>
 export interface ProposalDecided { id: string; ok: boolean; detail: string; /** It is another one now: nothing was sent, and this is what it is. */ changed?: { now: string; next: string; stamp: string } }
 
-/** What a question is about, as one short word: a guard writes its question anew at each look (2 listings, then 9). No amount of money in it. Pure. */
-export function ebayStamp(p: { kind: string; entityRef: unknown; proposedAction: unknown }): string {
-  const r = (p.entityRef ?? {}) as Record<string, unknown>, to = String((p.proposedAction as { to?: unknown } | null)?.to ?? '')
-  return createHash('sha256').update(JSON.stringify([p.kind, r.campaignId, r.listingId, r.keywordId, Array.isArray(r.listingIds) ? r.listingIds.map(String).sort() : null, to.includes('€') ? '' : to])).digest('base64url').slice(0, 22)
-}
 /**
  * Asks, or asks again. Left as they are: a question somebody says yes to at this moment, and a no whose time still runs. `refresh`: a question
  * that waits already is written anew with what is true now.

@@ -56,6 +56,12 @@ export function stampOf(card: Card, money: boolean): string {
   return `${money ? 'm' : 'n'}.${createHash('sha256').update(JSON.stringify([says, makesOf(a, money)])).digest('base64url').slice(0, 22)}`
 }
 
+/** What a question of eBay is about, as one short word (marketing/ebay-ads-automation.service.ts): a guard writes its question anew at each look (2 listings, then 9). No amount of money in it. Pure. */
+export function ebayStamp(p: { kind: string; entityRef: unknown; proposedAction: unknown }): string {
+  const r = (p.entityRef ?? {}) as Record<string, unknown>, to = String((p.proposedAction as { to?: unknown } | null)?.to ?? '')
+  return createHash('sha256').update(JSON.stringify([p.kind, r.campaignId, r.listingId, r.keywordId, Array.isArray(r.listingIds) ? r.listingIds.map(String).sort() : null, to.includes('€') ? '' : to])).digest('base64url').slice(0, 22)
+}
+
 const same = (a: number | null | undefined, b: number) => a != null && Math.round(a) === Math.round(b)
 /**
  * Null: it does what the page showed. `card`: the question as it is in the database now; `live`: its dry run of now. `own`: the person

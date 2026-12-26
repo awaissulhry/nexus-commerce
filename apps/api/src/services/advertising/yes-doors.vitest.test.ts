@@ -155,7 +155,7 @@ describe('a question on eBay', () => {
     const listings = (n: number) => inside(async () => { await db().ebayListingIndex.deleteMany({}); for (let k = 0; k < n; k++) await db().ebayListingIndex.create({ data: { itemId: `i${k}`, title: `Item ${k}`, marketplace: 'IT' } as never }) })
     const guard = () => inside(async () => (await import('../marketing/ebay-ads-automation.service.js')).runCoverageGuard())
     const q = () => inside(async () => db().ebayAdsProposal.findFirstOrThrow({ where: { kind: 'enroll_catch_all' } })), say = async (decision: 'approve' | 'reject', shown: object = {}, days?: number) => { const id = (await q()).id; return (await inside(async () => (await import('../marketing/ebay-ads-automation.service.js')).decideProposals('u-1', [id], decision, days, { [id]: shown })))[0] as Json }
-    const stamp = async () => (await import('../marketing/ebay-ads-automation.service.js')).ebayStamp(await q())
+    const stamp = async () => (await import('./yes-shown.js')).ebayStamp(await q())
     beforeEach(async () => { await ask(); await inside(async () => { const d = db(); await d.ebayAdsProposal.deleteMany({}); await d.ebayAd.deleteMany({}); await d.ebayCampaign.update({ where: { id: 'ec' }, data: { name: 'catch_all-test', nexusManaged: true, fundingModel: 'COST_PER_SALE' } }) }) })
     it('🔴 a yes to 2 starts no ads for 9: by the stamp, and by the words of the page alone', async () => {
       await listings(2); await guard(); const two = { now: String(((await q()).proposedAction as Json).from), stamp: await stamp() }

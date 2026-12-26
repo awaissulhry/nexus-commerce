@@ -587,7 +587,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { status?: string } }>('/ebay-ads/automation/proposals', async (req) => {
     const proposals = await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 })
     // `stamp`: what each question is about, sent back with a yes (ebayStamp).
-    const { ebayStamp } = await import('../services/marketing/ebay-ads-automation.service.js')
+    const { ebayStamp } = await import('../services/advertising/yes-shown.js')
     const stamped = proposals.map((p) => ({ ...p, stamp: ebayStamp(p) }))
     return { proposals: rightsOf(req).adSpend ? stamped : stamped.map(questionWithoutMoney) }
   })
