@@ -19,7 +19,8 @@ describe('the hourly plans', () => {
   it('a plan that holds the same all day is no event', () => expect(planLines(plan({ members: [{ windows: [], defaultTargetKey: 'rest' }] }), lib, now)).toEqual([]))
 })
 describe('the budget schedules', () => {
-  const s = (o: object = {}) => ({ id: 's', name: 'Evening money', type: 'CAMPAIGN_BUDGET', windows: [{ day: 3, start: '18:00', end: '22:30', adj: 'incPct', value: 50 }], timezone: 'Europe/Rome', campaigns: [{ id: 'a' }, { id: 'b' }], startDate: null, endDate: null, neverExpire: true, excludeDates: [], ...o })
+  const s = (o: object = {}) => ({ id: 's', name: 'Evening money', type: 'campaign-budget', windows: [{ day: 3, start: '18:00', end: '22:30', adj: 'incPct', value: 50 }], timezone: 'Europe/Rome', campaigns: [{ id: 'a' }, { id: 'b' }], startDate: null, endDate: null, neverExpire: true, excludeDates: [], ...o })
   it('opens with its change, and gives the old budget back to the minute', () => expect(scheduleLines(s(), now).map((l) => [l.at.slice(11, 16), l.change, l.back, l.n])).toEqual([['16:00', { how: 'incPct', value: 50 }, false, 2], ['20:30', null, true, 2]]))
+  it('a plan that multiplies the budget says how many times', () => expect(scheduleLines(s({ type: 'budget-multiplier', windows: [{ day: 4, start: '', end: '', adj: 'mult', value: '1,5' }] }), now).map((l) => [l.change, l.back])).toEqual([[{ how: 'times', value: 1.5 }, false]]))
   it('a day it is kept out of, or one after its end, has none', () => { expect(scheduleLines(s({ excludeDates: [{ start: '2026-05-13', end: '2026-05-13' }] }), now)).toEqual([]); expect(scheduleLines(s({ neverExpire: false, endDate: new Date('2026-05-01') }), now)).toEqual([]) })
 })

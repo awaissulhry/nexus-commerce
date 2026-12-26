@@ -42,7 +42,7 @@ export function planLines(p: PlanIn, targets: ReadonlyMap<string, Next24Target>,
 
 export interface ScheduleIn { id: string; name: string; type: string; windows: unknown; timezone: string; campaigns: unknown; startDate: Date | null; endDate: Date | null; neverExpire: boolean; excludeDates: unknown }
 type Windowed = NonNullable<ReturnType<typeof activeWindow>>
-const changeOf = (type: string, w: Windowed['win']): AdsRoomNextLine['change'] => { const value = Number(String(w.value ?? '').replace(',', '.')); return !Number.isFinite(value) ? null : type === 'BUDGET_MULTIPLIER' ? { how: 'times', value } : w.adj === 'set' || w.adj === 'incPct' || w.adj === 'decPct' ? { how: w.adj, value } : null }
+const changeOf = (type: string, w: Windowed['win']): AdsRoomNextLine['change'] => { const value = Number(String(w.value ?? '').replace(',', '.')); return !Number.isFinite(value) ? null : type === 'budget-multiplier' ? { how: 'times', value } : w.adj === 'set' || w.adj === 'incPct' || w.adj === 'decPct' ? { how: w.adj, value } : null }
 /** The changes of one budget schedule: when one of its windows opens, and when the old budget comes back. Pure. */
 export function scheduleLines(s: ScheduleIn, now: Date): AdsRoomNextLine[] {
   const from = Math.floor(now.getTime() / QUARTER) * QUARTER, windows = (Array.isArray(s.windows) ? s.windows : []) as Parameters<typeof activeWindow>[0], n = Array.isArray(s.campaigns) ? s.campaigns.length : 0, at = (t: number) => { const d = new Date(t); return dateActive(s, d) ? activeWindow(windows, s.timezone, d) : null }, out: AdsRoomNextLine[] = []
@@ -58,7 +58,7 @@ export function scheduleLines(s: ScheduleIn, now: Date): AdsRoomNextLine[] {
 const firesOf = (words: string, next: Date | null, now: Date): number => { const ms = /^hourly$/i.test(words) ? HOUR : everyMs(words); return ms && ms < DAY ? Math.round(DAY / ms) : next && next.getTime() <= now.getTime() + DAY ? 1 : 0 }
 
 export async function roomNext(now = new Date()): Promise<AdsRoomNext> {
-  const unread: string[] = [], or = <T, N>(part: string, work: Promise<T>, none: N): Promise<T | N> => work.catch((e: unknown) => { unread.push(part); logger.warn('[ads-room] a part of the next 24 hours could not be read', { part, error: e instanceof Error ? e.message : String(e) }); return none }), until = new Date(now.getTime() + DAY + HOUR)
+  const unread: string[] = [], or = <T>(part: string, work: Promise<T>, none: T): Promise<T> => work.catch((e: unknown) => { unread.push(part); logger.warn('[ads-room] a part of the next 24 hours could not be read', { part, error: e instanceof Error ? e.message : String(e) }); return none }), until = new Date(now.getTime() + DAY + HOUR)
   const [groups, alone, targets, budgets, rules, levers, ahead, ebay] = await Promise.all([
     or('hourly plans', prisma.rankScheduleGroup.findMany({ where: { enabled: true }, select: { id: true, name: true, timezone: true, schedules: { where: { enabled: true }, select: { windows: true, defaultTargetKey: true } }, events: { where: { enabled: true, startsAt: { lt: until }, endsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, select: { name: true, startsAt: true, endsAt: true, windows: true, defaultTargetKey: true } } } }), []),
     or('hourly plans', prisma.adSchedule.findMany({ where: { enabled: true, groupId: null }, select: { id: true, name: true, timezone: true, windows: true, defaultTargetKey: true } }), []), or('hourly plans', prisma.rankTarget.findMany(), []),
