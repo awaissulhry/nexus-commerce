@@ -5,7 +5,7 @@
  * map of the money. A change is a draft until "Look and save"; what is ticked is changed together.
  */
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type ComponentType, useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRightLeft, Layers, Undo2 } from 'lucide-react'
 import { Banner, EmptyState, Menu, type Metric } from '@/design-system/components'
 import { EditModeBar } from '@/design-system/patterns'
@@ -26,7 +26,7 @@ import type { Outcome } from '../../campaigns/_manager/send'
 import { useAdsSync } from '../../rules-automation/_shared/adsBus'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { relativeWords, whenSaid } from '../../rules-automation/dayparting/_model/clock'
-import { BarNum, LowTag } from '../_parts'
+import { BarNum, LowTag, Unsaved } from '../_parts'
 import { useCamps } from '../_data/useCamps'
 import { campKey, changed, daySums, faultOf, faultsOf, loses, stepsOf, valueOf, WHOS, type Camp, type CampDraft, type CampField } from '../_model/camps'
 import { changesOf, type Draft, type StagedChange } from '../_model/drafts'
@@ -78,7 +78,7 @@ export function CampaignsTab({ q, put, held, onDirty }: Pick<TabProps, 'q' | 'pu
   const cols = useMemo((): ColDef<Row>[] => {
     const box = (f: 'budget' | 'start' | 'low' | 'high', headerName: string, width: number, w: number, tip?: string): ColDef<Row> => ({ colId: f, headerName, headerTooltip: tip, width: Math.max(width, room[f] + 28), ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data && valueOf<number | null>(p.data, f, mine), cellRenderer: ({ data: c }: { data: Row }) => (f === 'start' && c.start === undefined ? <span className="ads-muted">{c.line.channel === 'AMAZON' ? '…' : '–'}</span> : f !== 'budget' && c.line.channel !== 'AMAZON' ? <span className="ads-muted" title="eBay has no such limit in Nexus">–</span>
       : <EditNum value={valueOf<number | null>(c, f, mine)} was={f === 'budget' ? c.budget : f === 'start' ? c.start ?? null : f === 'low' ? c.low : c.high} quiet none="None" bad={faultOf(c, f, mine)} held={c.held ?? held} unit="€" currency={c.line.currency} w={Math.max(w, room[f])} label={`${headerName}, ${c.line.name}`} onChange={(v) => edit(c, f, v)} />) })
-    const sw = switchColumn<Row>('mayNow', { header: 'Nexus may', label: (c) => `Nexus may change the budget of ${c.line.name}`, disabledReason: (c) => c.held ?? held, pending: (c) => campKey(c.id, 'may') in mine }), text = (colId: string, headerName: string, width: number, f: (c: Row) => string | number | null, more: ColDef<Row> = {}): ColDef<Row> => ({ colId, headerName, width, hide: true, valueGetter: (p) => p.data && f(p.data), ...more })
+    const sw = switchColumn<Row>('mayNow', { header: 'Nexus may', label: (c) => `Nexus may change the budget of ${c.line.name}`, disabledReason: (c) => c.held ?? held }), May = sw.cellRenderer as ComponentType<Record<string, unknown>>, text = (colId: string, headerName: string, width: number, f: (c: Row) => string | number | null, more: ColDef<Row> = {}): ColDef<Row> => ({ colId, headerName, width, hide: true, valueGetter: (p) => p.data && f(p.data), ...more })
     const P = (k: 'top' | 'rest' | 'page') => (c: Row) => (c.line.settings?.places ? `+${c.line.settings.places[k]}%` : '–')
     return ([
       { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 316, cellClass: CELL, valueGetter: (p) => p.data?.line.name, cellRenderer: ({ data: c }: { data: Row }) => <span className="ads-m-rn"><ChannelMark channel={c.line.channel.toLowerCase()} size={18} /><span className="ads-two-line"><b><Name full={c.line.name} /></b><em>{c.sleeps ? <span className="ads-m-lowcard"><LowTag says={`Since ${dayWord(c.sleeps.since)}`} title={`Very low bids since ${whenSaid(c.sleeps.since)}, by ${c.sleeps.by}`} /><Button size="xs" variant="link" onClick={() => start('back', [c.id])}>Give bids back…</Button></span> : <>{euro0(c.line.numbers.spendCents, c.line.currency)} spent{c.line.numbers.acos == null ? '' : ` · ACoS ${pct(c.line.numbers.acos)}`}{c.earnsTo == null ? '' : `, earns to ${pct(c.earnsTo)}`}</>}</em></span></span> },
@@ -86,7 +86,7 @@ export function CampaignsTab({ q, put, held, onDirty }: Pick<TabProps, 'q' | 'pu
       { colId: 'used', headerName: 'Used', width: 146, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.used?.pct, cellRenderer: ({ data: c }: { data: Row }) => (c.line.status === 'paused' ? <span className="ads-muted">Paused</span> : !c.used ? <span className="ads-muted" title="The shop does not say it for this campaign">Not told</span> : <BarNum value={pct(c.used.pct)} sub={c.empty ? <span className="ads-m-bad">empty now</span> : c.used.day} part={c.used.pct} bad={c.empty || c.used.pct >= 100} />) },
       { colId: 'who', headerName: 'Who sets it', width: 184, cellClass: CELL, valueGetter: (p) => p.data?.who.word, cellRenderer: ({ data: c }: { data: Row }) => (c.who.name ? <span className="ads-two-line"><span><WhoTag who={c.who.word} /></span><em><Name full={c.who.name} /></em></span> : <WhoTag who={c.who.word} title={c.held ?? undefined} />) },
       text('low-bids', 'Very low bids', 210, (c) => (c.sleeps ? `Since ${dayWord(c.sleeps.since)}, by ${c.sleeps.by}` : 'No')),
-      { width: 124, ...SLIM, ...sw },
+      { width: 124, ...SLIM, ...sw, cellRenderer: (p: { data: Row }) => <span className="ads-m-sw"><May {...(sw.cellRendererParams as object)} {...(p as object)} />{campKey(p.data.id, 'may') in mine && <Unsaved />}</span> },
       text('last', 'Last move', 190, (c) => moveOf(c)?.last?.at ?? '', { cellClass: 'nds-ag-cell', cellRenderer: ({ data: c }: { data: Row }) => { const m = moveOf(c)?.last; return !moves ? <span className="ads-muted">…</span> : m ? <span className="ads-two-line"><b>{euro(Math.round(Number(m.from) * 100), c.line.currency)} → {euro(Math.round(Number(m.to) * 100), c.line.currency)}</b><em>{relativeWords(m.at)}, {m.who === 'You' ? 'you' : m.who}</em></span> : <span className="ads-muted">None in 7 days</span> } }),
       text('diff', 'Moved in 7 days', 140, (c) => moveOf(c)?.diff ?? 0, { type: 'rightAligned', valueFormatter: (p) => { const d = Number(p.value ?? 0); return !moves ? '…' : d ? `${d > 0 ? '+' : '−'}${euro(Math.abs(d), p.data?.line.currency)}` : '–' } }), text('times', 'Moves, 7 d', 116, (c) => moveOf(c)?.n ?? 0, { type: 'rightAligned' }),
       text('type', 'Bidding type', 130, (c) => (c.line.channel === 'AMAZON' ? { down_only: 'Down only', up_and_down: 'Up and down', fixed: 'Fixed', rule_based: 'By a rule at Amazon' }[c.line.settings?.biddingType ?? ''] ?? '–' : '–')), text('goal', 'Goal ACoS', 116, (c) => c.line.settings?.targetAcosPct ?? null, { type: 'rightAligned', valueFormatter: (p) => (p.value == null ? 'None' : pct(p.value as number)) }),

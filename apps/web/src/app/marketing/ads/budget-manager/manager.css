@@ -18,6 +18,7 @@
 .ads-m-sw { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; height: 100%; line-height: 1.15; }
 .ads-m-sw > * { min-height: 0; }
 .ads-m-sw em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); white-space: nowrap; }
+.ads-m-sw em.ads-m-new { font-weight: var(--nds-font-weight-semibold); color: var(--nds-info-text); }
 
 /* The windows: a switch with its sentence, the calendar of a month. */
 .ads-m-switch { display: flex; align-items: flex-start; gap: var(--nds-space-12); padding: var(--nds-space-12) 0; }
@@ -95,6 +96,7 @@
   .ads-m-parts li > .ads-two-line em { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .ads-m-map { height: 900px; }
   .ads-m-mapwrap { padding: var(--nds-space-12); }
+  .ads-m-mapwrap .ads-picked-line > b { flex: 1 0 100%; max-width: 100%; }
   .ads-m-ideas li { grid-template-columns: minmax(0, 1fr) auto; }
   .ads-m-ideas .ads-num { grid-column: 1; grid-row: 2; }
 }
