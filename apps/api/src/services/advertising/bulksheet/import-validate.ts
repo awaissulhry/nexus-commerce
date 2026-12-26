@@ -221,8 +221,8 @@ export async function validateBulksheet(buf: Buffer): Promise<ValidationResult> 
   let sheets: ParsedSheet[]
   try {
     sheets = await reader.read(buf)
-  } catch (e) {
-    return { ...empty, structuralError: `Could not read the file: ${(e as Error).message}` }
+  } catch {
+    return { ...empty, structuralError: 'Nexus cannot read this file. Open it in Excel, choose "Save as", keep it as a new .xlsx file, and upload that one.' }
   }
 
   const sheet = pickDataSheet(sheets)

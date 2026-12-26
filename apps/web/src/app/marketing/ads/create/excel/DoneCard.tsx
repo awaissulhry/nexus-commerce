@@ -8,6 +8,7 @@ import { Tiles } from '../../_parts/money/Tiles'
 import { Button } from '@/design-system/primitives'
 import { Card } from '../../_parts/Card'
 import { secondsLeft, waitWords } from '../../_parts/stopTime'
+import { limitsWords } from '../../_shared/serverWords'
 import { count, whenWords } from '../../campaigns/_manager/format'
 import { ChangesTable } from './ChangesTable'
 import { backOf, backParts, MOST_LINES, sentLine } from './look'
@@ -38,7 +39,7 @@ export function DoneCard({ run, phase, ask, words, onStop, onBack, onChecked, on
       {phase.words && <Banner tone="warning" title="Not sent">{phase.words}</Banner>}
       {rest > 0 && !gone && <Banner tone="warning" title={`${n(rest, 'line')} not sent`} action={<Button size="sm" heldReason={busy} onClick={onAgain}>Look and send {rest === 1 ? 'it' : 'them'}</Button>}>Nothing is wrong with {rest === 1 ? 'it' : 'them'}: it was stopped before {rest === 1 ? 'its' : 'their'} turn, or {rest === 1 ? 'it needs' : 'they need'} your yes.</Banner>}
       {stayed.length > 0 && <Banner tone="warning" title={`${n(stayed.length, 'change')} not sent: past your own limits`} action={stayed.length > 1 ? <Button size="sm" heldReason={busy} onClick={() => void run.send({ ...ask, anyway: stayed.map((s) => s.rowIndex) })}>Send all {count(stayed.length)} anyway</Button> : undefined}>
-        <ul className="mk-list xl-stayed">{stayed.map((s) => <li key={s.rowIndex}><span>Line {count(s.rowIndex)}, <b className="xl-name">{s.label}</b>: {s.message}</span> <Button size="xs" heldReason={busy} onClick={() => void run.send({ ...ask, anyway: [s.rowIndex] })}>Send anyway</Button></li>)}</ul></Banner>}
+        <ul className="mk-list xl-stayed">{stayed.map((s) => <li key={s.rowIndex}><span>Line {count(s.rowIndex)}, <b className="xl-name">{s.label}</b>: {limitsWords([s.message], { currency: s.currency })}.</span> <Button size="xs" heldReason={busy} onClick={() => void run.send({ ...ask, anyway: [s.rowIndex] })}>Send anyway</Button></li>)}</ul></Banner>}
       {needs.length > 0 && <Banner tone="warning" title={`${n(needs.length, 'campaign')} stayed on “Down only”`} action={<Button size="sm" heldReason={busy} onClick={onAgain}>Look at the file again</Button>}>You gave no yes for {needs.length === 1 ? 'it' : 'them'}, so nothing of {needs.length === 1 ? 'its line' : 'their lines'} was sent: {needs.slice(0, 5).map((x) => x.label).join(', ')}{needs.length > 5 && ` and ${count(needs.length - 5)} more`}.</Banner>}
       {(w || job.failedRows > 0 || rest > 0) && <Tiles size="sm" metrics={[...(w?.waits ? [{ label: 'Wait', value: count(w.waits), accent: 'var(--nds-info)' }] : []), { label: 'Arrived', value: count((w?.arrived ?? 0) + (w?.made ?? 0)), accent: 'var(--nds-success)' }, ...(w?.refused ? [{ label: 'Refused by Amazon', value: count(w.refused), accent: 'var(--nds-danger)' }] : []), ...(w?.stopped ? [{ label: 'Stopped', value: count(w.stopped) }] : []),
         ...(w?.back ? [{ label: 'Went back', value: count(w.back) }] : []), ...(job.failedRows ? [{ label: 'Not sent, a mistake', value: count(job.failedRows), accent: 'var(--nds-danger)' }] : []), ...(rest ? [{ label: 'Not sent yet', value: count(rest), accent: 'var(--nds-warning)' }] : []), ...(stayed.length ? [{ label: 'Past your limits', value: count(stayed.length), accent: 'var(--nds-danger)' }] : [])]} />}

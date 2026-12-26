@@ -4348,7 +4348,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     for (const c of campaigns) {
       const product = PROD[c.adProduct ?? ''] ?? 'Sponsored Products'
       if (c.marketplace) marketplaces.add(c.marketplace)
-      const campRef = { Product: product, 'Campaign ID': c.externalCampaignId ?? '' }
+      // The names stand on every line, as in Amazon's own file: a line with only the numbers of its campaign cannot be
+      // found by a person who filters or looks for one.
+      const campRef = { Product: product, 'Campaign ID': c.externalCampaignId ?? '', 'Campaign name (Informational only)': c.name, 'Campaign state (Informational only)': st(c.status) }
       // AX-IE.0 (E4) — targeting type is READ, never guessed. It used to be inferred
       // by regex on the campaign name, which mislabelled 12 of the 176 campaigns
       // Amazon reports on. Blank when Amazon hasn't told us yet: a bulksheet that
@@ -4363,7 +4365,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       for (const g of c.adGroups) {
-        const agRef = { ...campRef, 'Ad group ID': g.externalAdGroupId ?? '' }
+        const agRef = { ...campRef, 'Ad group ID': g.externalAdGroupId ?? '', 'Ad group name (Informational only)': g.name, 'Ad Group State (Informational only)': st(g.status) }
         push({ ...agRef, Entity: 'Ad group', [ROW_KEY_HEADER]: rowKey('Ad group', g.externalAdGroupId, g.id), 'Ad group name': g.name, State: st(g.status), 'Ad Group Default Bid': normalDefaultBidCents(g) / 100, ...perf(g.id) })
 
         const shownAds = g.productAds.length > AD_CAP ? g.productAds.slice(0, AD_CAP) : g.productAds
@@ -4385,7 +4387,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
             ...agRef,
             // A campaign-level negative has no ad group; leaving the id in would
             // claim a parent it does not have.
-            ...(t.negativeLevel === 'CAMPAIGN' ? { 'Ad group ID': '' } : {}),
+            ...(t.negativeLevel === 'CAMPAIGN' ? { 'Ad group ID': '', 'Ad group name (Informational only)': '', 'Ad Group State (Informational only)': '' } : {}),
             Entity: entity,
             [ROW_KEY_HEADER]: rowKey(entity, t.externalTargetId, t.id),
             [idField]: t.externalTargetId ?? '',
@@ -4874,7 +4876,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       throw e
     } finally { sent() }
 
-    const failedRows = result.failed + (b.onlyRows ? job.failedRows : 0)
+    // From the lines too: a line that could not be read is still not sent after the others went.
+    const failedRows = await prisma.importJobRow.count({ where: { jobId: id, status: 'FAILED' } })
     await prisma.importJob.update({
       where: { id },
       data: {
