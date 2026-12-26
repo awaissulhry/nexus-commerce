@@ -268,7 +268,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
         productId: pid,
         sku: pById.get(pid)?.sku ?? null,
         name: pById.get(pid)?.name ?? null,
-        hasCost: pById.get(pid)?.costPrice != null,
+        hasCost: Number(pById.get(pid)?.costPrice ?? 0) > 0,
         costPriceCents: pById.get(pid)?.costPrice != null ? Math.round(Number(pById.get(pid)!.costPrice!.toString()) * 100) : null,
         listings: rows,
         metrics: derive(sumRows(rows)),

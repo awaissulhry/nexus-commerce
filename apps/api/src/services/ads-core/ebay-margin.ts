@@ -115,6 +115,12 @@ export function estimateEbayFeesCents(adFeeBaseCentsValue: number): number {
   return Math.round(adFeeBaseCentsValue * FVF_PCT) + FEE_FIXED_CENTS
 }
 
+/** What the product costs, from its cost price, else the average of its stock; null when neither says more than 0. Pure. */
+export function knownCostCents(p: { costPrice: { toString(): string } | null; weightedAvgCostCents: number | null } | null): number | null {
+  const own = p?.costPrice == null ? 0 : Math.round(Number(p.costPrice.toString()) * 100)
+  return own > 0 ? own : (p?.weightedAvgCostCents ?? 0) > 0 ? p!.weightedAvgCostCents! : null
+}
+
 // ── Materializer ─────────────────────────────────────────────────────────────
 export interface EconomicsRebuildReport { listings: number; ok: number; estimated: number; missingCogs: number; missingPrice: number }
 
@@ -149,8 +155,9 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
       // cost master (Product.weightedAvgCostCents, fed by StockCostLayer).
       // Whichever gets populated first lights up break-evens — no code change.
       const p = await prisma.product.findUnique({ where: { id: productId }, select: { costPrice: true, weightedAvgCostCents: true } })
-      if (p?.costPrice != null) cogsCents = Math.round(Number(p.costPrice.toString()) * 100)
-      else if ((p?.weightedAvgCostCents ?? 0) > 0) cogsCents = p!.weightedAvgCostCents!
+      // A cost of 0 is a missing cost, not a free product (as profit-coverage.ts judges it on Amazon): counted as a cost, it
+      // left about 88 % of the price for ads.
+      cogsCents = knownCostCents(p)
     }
     // Buyer-paid shipping is not yet captured per listing (no shipping column
     // on EbayListingIndex), so S = 0 and A == price for now. When it lands,
