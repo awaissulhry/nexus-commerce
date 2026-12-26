@@ -29,6 +29,9 @@
 .ads-t-short .nm > .ads-link { display: block; }
 .ads-t-short .nm b, .ads-t-short .nm .ads-link { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); text-align: left; }
 .ads-t-short .nm em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+/* The name in the middle gets shorter, what stands at its two sides is always read. */
+.ads-t-short .nm .ads-t-fit { display: flex; white-space: pre; }
+.ads-t-short .nm .ads-t-fit > i { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
 .ads-t-short .vl { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.35; }
 .ads-t-short .vl b { display: block; }
 .ads-t-short .vl em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
@@ -52,6 +55,7 @@
 .ads-t-step-cell { min-width: 0; padding: var(--nds-space-12) var(--nds-space-14) var(--nds-space-14); display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .ads-t-step-cell + .ads-t-step-cell { border-left: 1px solid var(--nds-border-subtle); }
 .ads-t-step-cell > em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); line-height: 1.4; }
+.ads-t-step-cell > em svg { display: inline; vertical-align: -1px; }
 .ads-t-stepline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-8) var(--nds-space-20); padding: var(--nds-space-14) var(--nds-space-18); background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); }
 .ads-t-stepline .q { display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .ads-t-stepline .q > span { font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
@@ -158,6 +162,8 @@
 }
 .ads-t-who { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--nds-radius-round); background: var(--nds-primary-soft); color: var(--nds-primary); }
 .ads-t-who[data-you='true'] { background: var(--nds-surface-sunken); color: var(--nds-text-2); box-shadow: inset 0 0 0 1px var(--nds-border); }
+/* Two lines of a row; a card on a phone has room for all of it. */
+.ads-phone-list .ads-t-cut { display: block; }
 .ads-t-cut { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.35; font-size: var(--nds-font-size-sm-plus); }
 .ads-t-else { margin-top: var(--nds-space-12); }
 .ads-t-keys { margin-left: auto; }

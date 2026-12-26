@@ -19,7 +19,7 @@ import { Name, Tiles } from '../../_parts/money/Fit'
 import { headRoom } from '../../_parts/money/room'
 import { euro, euro0, many, pct } from '../../_parts/money/format'
 import { moneyChanges, type ChangeRow } from '../../_parts/money/changes'
-import { EditNum, WhoTag } from '../../_parts/money/parts'
+import { boxOf, EditNum, WhoTag } from '../../_parts/money/parts'
 import { ListCard } from '../../_parts/ListCard'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import type { Outcome } from '../../campaigns/_manager/send'
@@ -73,9 +73,11 @@ export function CampaignsTab({ q, put, held, onDirty }: Pick<TabProps, 'q' | 'pu
   const toggle = (key: string): FilterDimension => ({ key, label: TESTS[key]!.label, kind: 'toggle', value: only === key, onChange: (v) => put({ f: v ? key : null }) }), clear = () => put({ ...Object.fromEntries(FILTERS.map((k) => [k, null])), f: null })
 
   const edit = (c: Camp, f: CampField, v: number | boolean | null) => setDraft((d) => changed(d, c, f, v)), show = (id: string, t?: string) => put({ open: id, t: t ?? null }), start = (kind: Win, ids: string[]) => setWin({ kind, ids })
+  /** The box of the longest number that is saved, and its column: they stand still while somebody types. */
+  const room = useMemo(() => Object.fromEntries((['budget', 'start', 'low', 'high'] as const).map((f) => [f, boxOf((camps ?? []).map((c) => valueOf<number | null>(c, f, {})), 0)])) as Record<'budget' | 'start' | 'low' | 'high', number>, [camps])
   const cols = useMemo((): ColDef<Row>[] => {
-    const box = (f: 'budget' | 'start' | 'low' | 'high', headerName: string, width: number, w: number, tip?: string): ColDef<Row> => ({ colId: f, headerName, headerTooltip: tip, width, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data && valueOf<number | null>(p.data, f, mine), cellRenderer: ({ data: c }: { data: Row }) => (f === 'start' && c.start === undefined ? <span className="ads-muted">{c.line.channel === 'AMAZON' ? '…' : '–'}</span> : f !== 'budget' && c.line.channel !== 'AMAZON' ? <span className="ads-muted" title="eBay has no such limit in Nexus">–</span>
-      : <EditNum value={valueOf<number | null>(c, f, mine)} was={f === 'budget' ? c.budget : f === 'start' ? c.start ?? null : f === 'low' ? c.low : c.high} quiet none="None" bad={faultOf(c, f, mine)} held={c.held ?? held} unit="€" currency={c.line.currency} w={w} label={`${headerName}, ${c.line.name}`} onChange={(v) => edit(c, f, v)} />) })
+    const box = (f: 'budget' | 'start' | 'low' | 'high', headerName: string, width: number, w: number, tip?: string): ColDef<Row> => ({ colId: f, headerName, headerTooltip: tip, width: Math.max(width, room[f] + 28), ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data && valueOf<number | null>(p.data, f, mine), cellRenderer: ({ data: c }: { data: Row }) => (f === 'start' && c.start === undefined ? <span className="ads-muted">{c.line.channel === 'AMAZON' ? '…' : '–'}</span> : f !== 'budget' && c.line.channel !== 'AMAZON' ? <span className="ads-muted" title="eBay has no such limit in Nexus">–</span>
+      : <EditNum value={valueOf<number | null>(c, f, mine)} was={f === 'budget' ? c.budget : f === 'start' ? c.start ?? null : f === 'low' ? c.low : c.high} quiet none="None" bad={faultOf(c, f, mine)} held={c.held ?? held} unit="€" currency={c.line.currency} w={Math.max(w, room[f])} label={`${headerName}, ${c.line.name}`} onChange={(v) => edit(c, f, v)} />) })
     const sw = switchColumn<Row>('mayNow', { header: 'Nexus may', label: (c) => `Nexus may change the budget of ${c.line.name}`, disabledReason: (c) => c.held ?? held, pending: (c) => campKey(c.id, 'may') in mine }), text = (colId: string, headerName: string, width: number, f: (c: Row) => string | number | null, more: ColDef<Row> = {}): ColDef<Row> => ({ colId, headerName, width, hide: true, valueGetter: (p) => p.data && f(p.data), ...more })
     const P = (k: 'top' | 'rest' | 'page') => (c: Row) => (c.line.settings?.places ? `+${c.line.settings.places[k]}%` : '–')
     return ([
@@ -90,7 +92,7 @@ export function CampaignsTab({ q, put, held, onDirty }: Pick<TabProps, 'q' | 'pu
       text('type', 'Bidding type', 130, (c) => (c.line.channel === 'AMAZON' ? { down_only: 'Down only', up_and_down: 'Up and down', fixed: 'Fixed', rule_based: 'By a rule at Amazon' }[c.line.settings?.biddingType ?? ''] ?? '–' : '–')), text('goal', 'Goal ACoS', 116, (c) => c.line.settings?.targetAcosPct ?? null, { type: 'rightAligned', valueFormatter: (p) => (p.value == null ? 'None' : pct(p.value as number)) }),
       text('top', 'Top of search', 126, P('top')), text('rest', 'Rest of search', 130, P('rest')), text('page', 'Product pages', 128, P('page')), text('portfolio', 'Portfolio', 160, (c) => c.line.portfolio?.name ?? 'None'), text('product', 'Product', 190, (c) => c.line.products.first.map((p) => p.name).join(', ') || 'Not known'), text('market', 'Market', 110, (c) => c.line.market && marketName(c.line.market)), text('status', 'Status', 100, (c) => ({ on: 'On', sleeping: 'On, very low', paused: 'Paused' } as Record<string, string>)[c.line.status] ?? c.line.status),
     ] satisfies ColDef<Row>[]).map((c): ColDef<Row> => ({ ...headRoom(c), equals: () => false }))
-  }, [mine, held, moves, moveOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mine, held, moves, moveOf, room]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── what is ticked ──
   const pick = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? [])
