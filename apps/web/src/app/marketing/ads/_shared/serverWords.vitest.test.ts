@@ -24,6 +24,7 @@ describe('a limit of the person', () => {
 
 describe('a refusal', () => {
   it('known ones have their own words', () => {
+    expect(serverWords("Socks | SD | Remarketing | IT is not a Sponsored Products campaign (it is Sponsored Display). Nexus makes this change for Sponsored Products campaigns only, so nothing was sent to Amazon; make it in Amazon's advertising console")).toBe('Nexus cannot change this of Sponsored Display yet. Change it at Amazon')
     expect(serverWords('campaign fxc1 is not on the live-write allowlist (Campaign.liveBidWritesEnabled=false)')).toBe('“Nexus may write” is off for this campaign')
     expect(serverWords("A bid of €0.01 is below Amazon's minimum of €0.02 in IT, so nothing was sent to Amazon.", eur)).toBe('€0.01 is under Amazon’s lowest bid, €0.02')
     expect(serverWords('Changed since: now bid 45¢ (the screen showed bid 40¢). Nothing was written, so the newer value stands.', eur)).toBe('Somebody changed it meanwhile. It is €0.45 now, and that stays')
