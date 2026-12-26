@@ -144,7 +144,7 @@ export async function sendShopifyLine(line: SendLine, targets: ShopifyTarget[], 
   try {
     const { graphql } = await shopifyAdmin(line.accountId), schema = await readShopifyMappingSchema(line.accountId)
     const locale = schema.locales.find(l => l.primary)?.locale
-    if (!locale) return failed('The main language of the Shopify store could not be read. Refresh the store in Connections.')
+    if (!locale) return failed('The main language of the Shopify store could not be read. Refresh the store in Channels.')
     const language = (tag: string) => tag.toLowerCase().split('-')[0], translate = !schema.native || schema.native.scopes.includes('write_translations')
     const ids = [...new Set(targets.flatMap(t => t.assetIds))]
     const files = new Map((await prisma.productImage.findMany({ where: { id: { in: ids } }, select: { id: true, url: true, alt: true, fileName: true, altByLanguage: true, mediaType: true } })).map(f => [f.id, f]))

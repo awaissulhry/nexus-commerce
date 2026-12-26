@@ -22,7 +22,7 @@ const { FULFILLMENT_MOVES } = require('../../_area/moves.cjs') as {
 type Row = { label: string; href?: string; badge?: number; children?: Row[] }
 const flat = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...flat(row.children ?? [])])
 
-const nav = buildAppNav({ operations: { pendingOrders: 7, shipQueue: 12 } }, { amazon: true, ebay: true }) as Row[]
+const nav = buildAppNav({ operations: { shipQueue: 12 }, orders: { needsYou: 7 } }, { amazon: true, ebay: true }) as Row[]
 const outboundRow = () => nav.find((row) => row.label === 'Outbound')!
 const pathOf = (href: string) => href.split(/[?#]/)[0]
 
@@ -31,7 +31,7 @@ describe('app rail — one Outbound row', () => {
     expect(outboundRow().href).toBe(OUTBOUND_ROOT)
     expect(outboundRow().children).toBeUndefined()
     expect(outboundRow().badge).toBe(12)
-    const none = buildAppNav({ operations: { pendingOrders: 7 } }, { amazon: true, ebay: true }) as Row[]
+    const none = buildAppNav({ orders: { needsYou: 7 } }, { amazon: true, ebay: true }) as Row[]
     expect(none.find((row) => row.label === 'Outbound')!.badge).toBeUndefined()
   })
 
@@ -45,9 +45,9 @@ describe('app rail — one Outbound row', () => {
     expect(flat(nav).map((row) => row.label)).not.toContain('Carriers')
   })
 
-  it('the listing push queue row leads on to the page that holds the queue now (Channels › Activity)', () => {
-    const row = flat(nav).find((r) => r.href === '/sync-logs/outbound-queue')!
-    expect(row.label).toBe('Listing push queue')
+  it('the listing push queue has no row of its own: Channels › Activity holds it, and its old address leads there', () => {
+    expect(flat(nav).filter((r) => r.href?.startsWith('/channels/activity')).map((r) => r.label)).toEqual(['Activity'])
+    expect(flat(nav).some((r) => r.href?.startsWith('/sync-logs'))).toBe(false)
     const moves = readFileSync(join(__dirname, '../../../channels/_lib/channelsMoves.cjs'), 'utf8')
     expect(moves).toMatch(/source: '\/sync-logs\/outbound-queue', destination: `\$\{ACTIVITY\}\?kind=push`/)
   })
@@ -112,7 +112,7 @@ describe('nav permissions — the rail row is gated like its pages', () => {
     }
   })
 
-  it('without that permission the Outbound row is hidden; the push queue follows Sync Logs', () => {
+  it('without that permission the Outbound row is hidden; the old address of the push queue follows Channels', () => {
     const kept = filterNavByPermission(nav, (perm) => perm !== 'pages.fulfillment')
     expect(kept.find((row) => row.label === 'Outbound')).toBeUndefined()
     expect(navPagePermission('/sync-logs/outbound-queue')).toBe('pages.syncLogs')

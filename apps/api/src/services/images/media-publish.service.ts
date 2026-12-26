@@ -54,7 +54,7 @@ const namesOf = (ctx: Pick<MediaContext, 'destinations'>) => new Map(ctx.destina
 /** Why this place cannot be sent photos, or null. The same words on the place, in the window and at the send. */
 export function cannotSend(d: Destination, layout: { checks: Array<{ severity: string; message: string }> } | null): string | null {
   if (!d.targetable) return d.refusal ?? 'This place cannot receive photos.'
-  if (!d.accountActive) return 'This account is paused. Connect it again in Connections, then publish.'
+  if (!d.accountActive) return 'This account is paused. Connect it again in Channels, then publish.'
   if (d.channel === 'ETSY') return 'Nexus does not send photos to Etsy yet. Change them in the Etsy shop.'
   const mode = d.channel === 'AMAZON' ? getAmazonPublishMode() : d.channel === 'EBAY' ? getEbayPublishMode() : getShopifyPublishMode()
   if (mode !== 'live') return `Sending to ${placeWords({ channel: d.channel, marketplace: 'GLOBAL' }).split(' · ')[0]} is turned off on this server. Nothing can be sent.`

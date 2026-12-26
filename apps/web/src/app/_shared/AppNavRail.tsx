@@ -16,9 +16,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { filterNavByPermission } from '@/lib/auth/nav-permissions'
 import { useProfileScope } from './ProfileScope'
 import { railPerson } from './railPerson'
+import { rowsFor } from './railRights'
 import { ChevronDown, Pin, PinOff } from 'lucide-react'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -325,7 +325,7 @@ export function AppNavRail() {
   const supply = useSupplyBadges(true)
   const builtNav = buildAppNav(counts, conn, supply.badges)
   const navItems = useMemo(
-    () => (status === 'anon' ? builtNav : filterNavByPermission(builtNav, has)),
+    () => (status === 'anon' ? builtNav : rowsFor(builtNav, has)),
     [status, has, builtNav],
   )
 

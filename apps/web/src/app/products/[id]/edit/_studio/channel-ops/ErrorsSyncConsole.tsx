@@ -114,7 +114,7 @@ export function ErrorsSyncConsole({ productId, channel, marketplace, accountId, 
           </ul>
         )}
         {page && page.rows.length < page.causesTotal && (
-          <p className={styles.muted}>These are the {page.rows.length.toLocaleString('en-GB')} newest of {page.causesTotal.toLocaleString('en-GB')}. Sync Logs has them all.</p>
+          <p className={styles.muted}>These are the {page.rows.length.toLocaleString('en-GB')} newest of {page.causesTotal.toLocaleString('en-GB')}. Channels › Activity has them all.</p>
         )}
         {/* Always there, also when the list is empty: an empty list must not read as "all is well everywhere". */}
         {page?.scope.coverageNote && <p className={styles.muted}>{page.scope.coverageNote}{(page.sources ?? []).filter((s) => !s.queried).map((s) => ` ${s.sentence}`).join('')}</p>}

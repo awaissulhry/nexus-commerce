@@ -44,8 +44,10 @@ const NAV_PERMS: Array<[string, string]> = [
   ['/performance', 'pages.performance'],
   ['/admin', 'pages.admin'],
   ['/settings', 'pages.settings'],
+  // Change history (the old Audit Log): the right that the API asks for it.
+  ['/settings/history', 'audit.view'],
+  ['/channels', 'pages.syncLogs'],
   ['/channels/mapping', 'pages.settings'],
-  ['/channels/ebay', 'pages.products'],
   ['/channels/listing-presets', 'pages.listings'],
 ]
 

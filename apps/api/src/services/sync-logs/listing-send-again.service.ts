@@ -84,7 +84,7 @@ const LISTING_SELECT = {
 } satisfies Prisma.ChannelListingSelect
 type Listing = Prisma.ChannelListingGetPayload<{ select: typeof LISTING_SELECT }>
 
-const ACCOUNT_DOWN = 'The sign-in of this account ended, or the account is switched off. Sign in again in Connections first.'
+const ACCOUNT_DOWN = 'The sign-in of this account ended, or the account is switched off. Sign in again in Channels first.'
 const DELETED = 'The product is deleted. Restore the product first.'
 const PARENT = 'A main product has no stock and no price of its own. Its sizes send theirs.'
 const DRAFT = 'A draft that was never published. Publish sends it.'
@@ -255,7 +255,7 @@ export async function sendListingsAgain(listingIds: readonly string[], actor: st
     const { writeChannelPrices } = await import('../pim/channel-price-write.service.js')
     const written = await writeChannelPrices({
       targets: priced.map((l) => ({ listingId: l.channelListingId, resend: true, unguardedReason: 'pricing-push' })),
-      actor, source: 'MANUAL_OVERRIDE', reason: 'Send again (Sync Logs)',
+      actor, source: 'MANUAL_OVERRIDE', reason: 'Send again (Channels)',
     })
     const outcomes = new Map(written.results.map((r) => [r.listingId, r]))
     for (const line of priced) {

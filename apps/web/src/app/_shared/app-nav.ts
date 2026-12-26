@@ -26,12 +26,8 @@ import {
   FileText,
   Tag,
   BarChart3,
-  Inbox,
-  Activity,
   Plug,
-  Shuffle,
   Settings,
-  Trash2,
   Bot,
 } from 'lucide-react'
 import type { RailNavItem, RailMarketItem } from './AppRail'
@@ -39,20 +35,21 @@ import { NO_SUPPLY_BADGES, railBadge, type SupplyBadges } from '@/components/not
 
 /** Shape of GET /api/sidebar/counts (mirrors AppSidebar's SidebarCounts). */
 export interface SidebarCounts {
-  catalog?: { products?: number; pimPending?: number }
+  catalog?: { products?: number }
   listings?: {
     total?: number
     byChannel?: Record<string, { total: number; markets: Record<string, number> }>
   }
-  /** pendingOrders: every PENDING order (the Orders badge until 2026-12-24). shipQueue: Outbound's badge (Ready + Waiting for stock). */
-  operations?: { pendingOrders?: number; shipQueue?: number }
+  /** shipQueue: Outbound's badge (Ready + Waiting for stock). */
+  operations?: { shipQueue?: number }
   /** Orders › Needs you: the orders that wait for a person, the number on its tab and on Today. */
   orders?: { needsYou?: number }
   /** Messages: chats that wait for an answer, and how many of them are red (late for the channel's score, or not sent). */
   messages?: { toAnswer?: number; red?: number }
-  monitoring?: { syncIssues?: number }
-  system?: { connectedChannels?: number }
-  inbox?: { critical?: number; warn?: number; total?: number }
+  /** Returns › To do: the returns that wait for a person, the number on its tab and on Today. null = not read. */
+  returns?: { toDo?: number | null }
+  /** Channels: problems and ended sign-ins to act on, the number on its tab. null = not read. */
+  channels?: { toSolve?: number | null }
   /** Approvals grid: requests that need a person (waiting + back to you). */
   approvals?: { needsYou?: number }
   /** Reviews area: reviews that need a reply (fixture rows never count). */
@@ -132,12 +129,6 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: Su
       badge: n(counts.catalog?.products),
       children: [
         { label: 'Categories', href: '/catalog/categories' },
-        { label: 'Drafts', href: '/products/drafts' },
-        {
-          label: 'Organize',
-          href: '/catalog/organize',
-          indicator: (counts.catalog?.pimPending ?? 0) > 0 ? 'warning' : undefined,
-        },
         { label: 'Bulk Operations', href: '/bulk-operations' },
       ],
     },
@@ -189,11 +180,8 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: Su
       label: 'Returns',
       href: '/fulfillment/returns',
       Icon: Undo2,
-      children: [
-        { label: 'Returns Analytics', href: '/fulfillment/returns/analytics' },
-        { label: 'Returns Automation', href: '/fulfillment/returns/automation' },
-        { label: 'Return Policies', href: '/fulfillment/returns/policies' },
-      ],
+      badge: n(counts.returns?.toDo ?? undefined),
+      indicator: (counts.returns?.toDo ?? 0) > 0 ? 'action' : undefined,
     },
 
     // ── Operations ───────────────────────────────────────────────
@@ -295,41 +283,29 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: Su
       ],
     },
 
-    // ── Monitoring ───────────────────────────────────────────────
+    // ── Channels and settings (2026-12-26) ───────────────────────
+    // Inbox, Sync Logs, Sync Health, the push queue, Connections and Mappings all led to the one area Channels; Audit Log and the
+    // Recycle Bin to Settings › Change history. Now each page has one row. The old addresses still lead there.
     {
-      label: 'Inbox',
-      href: '/inbox',
-      Icon: Inbox,
-      badge: n(counts.inbox?.total),
-      indicator:
-        (counts.inbox?.critical ?? 0) > 0
-          ? 'action'
-          : (counts.inbox?.warn ?? 0) > 0
-            ? 'warning'
-            : undefined,
-    },
-    {
-      label: 'Sync Logs',
-      href: '/sync-logs',
-      Icon: Activity,
-      indicator: (counts.monitoring?.syncIssues ?? 0) > 0 ? 'warning' : undefined,
+      label: 'Channels',
+      href: '/channels',
+      Icon: Plug,
+      badge: n(counts.channels?.toSolve ?? undefined),
+      indicator: (counts.channels?.toSolve ?? 0) > 0 ? 'action' : undefined,
       children: [
-        { label: 'Sync Health', href: '/dashboard/health' },
-        { label: 'Audit Log', href: '/audit-log' },
-        { label: 'Listing push queue', href: '/sync-logs/outbound-queue' },
+        { label: 'Activity', href: '/channels/activity' },
+        { label: 'Field mapping', href: '/channels/mapping' },
         { label: 'Reconciliation', href: '/reconciliation' },
       ],
     },
-
-    // ── System ───────────────────────────────────────────────────
     {
-      label: 'Connections',
-      href: '/settings/channels',
-      Icon: Plug,
-      badge: n(counts.system?.connectedChannels),
+      label: 'Settings',
+      href: '/settings',
+      Icon: Settings,
+      children: [
+        { label: 'Change history', href: '/settings/history' },
+        { label: 'Deleted', href: '/settings/history?tab=deleted' },
+      ],
     },
-    { label: 'Mappings', href: '/channels/mapping', Icon: Shuffle },
-    { label: 'Settings', href: '/settings', Icon: Settings },
-    { label: 'Recycle Bin', href: '/admin/recycle-bin', Icon: Trash2 },
   ]
 }

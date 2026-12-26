@@ -20,6 +20,7 @@ export type { RailMarketItem, RailNavItem, RailSubItem } from '@/design-system/p
 export type AppRailProps = Omit<ShellRailProps, 'LinkComponent' | 'pathname'>
 
 export function AppRail(props: AppRailProps) {
-  const pathname = usePathname() || ''
+  // Families is a tab of Products and kept its address: the row "Products" lights there.
+  const path = usePathname() || '', pathname = path === '/catalog/organize' ? '/products' : path
   return <ShellRail {...props} pathname={pathname} LinkComponent={Link} />
 }

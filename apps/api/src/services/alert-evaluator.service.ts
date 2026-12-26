@@ -214,7 +214,7 @@ export function overdueCronsDetail(jobs: readonly string[]): AlertDetail | undef
     status: 'fail',
     message: `${jobs.length === 1 ? '1 scheduled job has' : `${jobs.length} scheduled jobs have`} not run for more than three times ${jobs.length === 1 ? 'its' : 'their'} usual interval: ${shown.join(', ')}${jobs.length > shown.length ? ` and ${jobs.length - shown.length} more` : ''}.`,
     likelyCause: 'The scheduler skipped them (a restart or an out-of-memory kill: node-cron does not replay a missed time), or each was switched off or moved. Jobs quiet by design are not counted (utils/cron-quiet.ts).',
-    nextStep: 'Open the Sync Logs hub (cron status) for those jobs and the platform health check "Scheduled jobs"; press Run now for any that should have run.',
+    nextStep: 'Open Channels › Activity (jobs) for those jobs and the platform health check "Scheduled jobs"; press Run now for any that should have run.',
   }
 }
 

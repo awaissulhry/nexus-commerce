@@ -298,7 +298,7 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
 }
 
 export const TEST_MODE_HELD = 'Coming later: test or live labels is a server setting today, not a switch.'
-export const AMAZON_TEST_HELD = 'Amazon Buy Shipping has no test call: it uses the Amazon seller connection, which Settings › Connections checks.'
+export const AMAZON_TEST_HELD = 'Amazon Buy Shipping has no test call: it uses the Amazon seller connection, which Channels checks.'
 
 export interface Notice { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; description: string; secret?: string }
 

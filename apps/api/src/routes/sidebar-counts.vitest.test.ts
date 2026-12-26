@@ -3,7 +3,7 @@
  * policies): GET /sidebar/counts → operations.shipQueue equals the Ship queue's Ready + Waiting for stock totals
  * (GET /fulfillment/outbound/pending-orders?tab=… counts.tabs) for the same orders. Snoozed, on hold, a live shipment,
  * shipped and Amazon-ships orders are left out; an order whose only shipment is in the bin is back in the queue.
- * operations.pendingOrders (the Orders badge) is unchanged; orders.needsYou beside it is the number of Orders › Needs you.
+ * orders.needsYou is the number of Orders › Needs you, channels.toSolve the number beside Channels.
  * Invented ids, names and dates only.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -101,6 +101,9 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
     await app.register(fulfillmentRoutes, { prefix: '/api' })
     await app.register(marketplacesRoutes, { prefix: '/api' })
     await app.register((await import('./orders-desk.routes.js')).default, { prefix: '/api' })
+    await app.register((await import('./channel-desk.routes.js')).default, { prefix: '/api' })
+    // A channel whose sign-in ended.
+    await inside(() => database.client.channelConnection.create({ data: { channelType: 'EBAY', managedBy: 'oauth', isActive: true, isPrimary: true, accountLabel: 'Shop', authStatus: 'needs_reauth' } as never }))
     await app.ready()
     // The first answer loads every tool of Claude (the approvals count): seconds, on a busy machine more than a test may take.
     await get('/sidebar/counts')
@@ -123,10 +126,16 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
     expect(body.operations.shipQueue).toBe(3) // b-ready, b-binned (its shipment is in the bin), b-short
   })
 
-  it('keeps pendingOrders (the Orders badge) as it was: every PENDING order', async () => {
+  it('channels.toSolve is the number beside Channels: problems and ended sign-ins', async () => {
     const { body } = await get('/sidebar/counts')
-    expect(body.operations.pendingOrders).toBe(2) // b-short, b-fba
-    expect(Object.keys(body.operations).sort()).toEqual(['pendingOrders', 'shipQueue'])
+    const { body: desk } = await get('/channel-desk/accounts')
+    expect(desk.toSolve).toBeGreaterThan(0)
+    expect(body.channels).toEqual({ toSolve: desk.toSolve })
+  })
+
+  it('counts only what the menu shows', async () => {
+    const { body } = await get('/sidebar/counts')
+    expect(Object.keys(body).sort()).toEqual(['approvals', 'catalog', 'channels', 'listings', 'messages', 'operations', 'orders', 'returns', 'reviews'])
   })
 
   it('orders.needsYou is the number of Needs you: the open orders that wait for a person, never one Amazon ships', async () => {
@@ -136,7 +145,7 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
     expect(body.orders.needsYou).toBe(needs.count)
     expect(needs.rows.map((r: { number: string }) => r.number)).toContain('TEST-B-SHORT')
     expect(needs.rows.map((r: { number: string }) => r.number)).not.toContain('TEST-B-FBA')
-    expect(Object.keys(body.operations).sort()).toEqual(['pendingOrders', 'shipQueue'])
+    expect(Object.keys(body.operations)).toEqual(['shipQueue'])
   })
 
   it('Products and Listings count what their pages show: a deleted product, its listings and an eBay listing shell are left out (2026-12-24)', async () => {
@@ -152,7 +161,7 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
       }
     })
     const after = (await get('/sidebar/counts')).body
-    expect(after.catalog).toEqual({ products: before.catalog.products + 1, pimPending: before.catalog.pimPending })
+    expect(after.catalog).toEqual({ products: before.catalog.products + 1 })
     expect(after.listings.total).toBe(before.listings.total + 1)
     expect(after.listings.byChannel.EBAY).toEqual({ total: 1, markets: { IT: 1 } })
   })

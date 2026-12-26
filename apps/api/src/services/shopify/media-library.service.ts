@@ -20,7 +20,7 @@ function source(connection: ConnectionRow): ShopifyMediaSource {
   const readIssue = !domain ? 'Reconnect this store to verify its Shopify address.'
     : connection.authStatus !== 'connected' ? 'Reconnect this Shopify store before loading its files.'
     : !['read_files', 'write_files'].some(scope => scopes.includes(scope)) ? 'Reconnect this store and grant access to Shopify Files.' : null
-  const uploadIssue = readIssue ?? (!scopes.includes('write_files') ? 'Grant permission to upload Shopify files in Connections.'
+  const uploadIssue = readIssue ?? (!scopes.includes('write_files') ? 'Grant permission to upload Shopify files in Channels.'
     : getShopifyPublishMode() !== 'live' ? 'Shopify uploads are disabled by the server’s publish settings.' : null)
   return { accountId: connection.id, label: connection.accountLabel || connection.displayName || domain || 'Shopify store', domain, isPrimary: connection.isPrimary && isOwnConnection(connection), readIssue, uploadIssue }
 }
@@ -36,7 +36,7 @@ export async function mediaSources(): Promise<MediaSourcesResponse> {
 
 export async function defaultShopifyMediaAccount(): Promise<string | null> {
   const { defaultSource } = await mediaSources()
-  if (defaultSource === null) throw new ShopifyMediaError('Choose a Shopify store in the media library to upload there, or mark one store as primary in Connections.')
+  if (defaultSource === null) throw new ShopifyMediaError('Choose a Shopify store in the media library to upload there, or mark one store as primary in Channels.')
   return defaultSource === 'nexus' ? null : defaultSource
 }
 

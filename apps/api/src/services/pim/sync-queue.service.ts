@@ -348,7 +348,7 @@ export async function getProductSyncQueue(input: {
       marketplace: input.marketplace ?? null,
       filter,
       coverageNote:
-        destination ? 'Updates of this product on this market and account. Old updates that did not record their account are only in Sync Logs.' : 'Updates of this product and its variants on every channel. Updates that name no product are only in Sync Logs.',
+        destination ? 'Updates of this product on this market and account. Old updates that did not record their account are only in Channels › Activity.' : 'Updates of this product and its variants on every channel. Updates that name no product are only in Channels › Activity.',
     },
     counts: { all, dead, retrying, stuck },
     stuckThresholdHours: STUCK_THRESHOLD_HOURS,
