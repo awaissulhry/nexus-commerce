@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { SYSTEM_ROLES } from '@nexus/shared/permissions'
 import { buildAppNav, type SidebarCounts } from './app-nav'
 import { rowsFor } from './railRights'
 import { resolveActiveNav } from './app-rail-active'
@@ -59,5 +60,11 @@ describe('who sees which row', () => {
     expect(lines('Channels', seen('pages.syncLogs'))).toEqual(['Activity'])
     expect(row('Channels', seen('pages.listings'))).toMatchObject({ href: '/reconciliation' })
     expect(row('Channels', seen('pages.syncLogs', 'pages.listings', 'pages.settings'))).toMatchObject({ href: '/channels' })
+  })
+  it('🔴 an Operations Manager opens Field mapping; the roles without the right to the catalog do not', () => {
+    const can = (role: keyof typeof SYSTEM_ROLES) => { const all = SYSTEM_ROLES[role].permissions as readonly string[]; return (right: string) => all.includes(right) }
+    const mapping = (role: keyof typeof SYSTEM_ROLES) => lines('Channels', rowsFor(menu(), can(role)))!.includes('Field mapping')
+    expect(mapping('OPS_MANAGER')).toBe(true)
+    for (const role of ['FULFILLMENT', 'FINANCE', 'VIEWER'] as const) expect([role, mapping(role)]).toEqual([role, false])
   })
 })

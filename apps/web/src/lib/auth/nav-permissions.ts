@@ -47,7 +47,8 @@ const NAV_PERMS: Array<[string, string]> = [
   // Change history (the old Audit Log): the right that the API asks for it.
   ['/settings/history', 'audit.view'],
   ['/channels', 'pages.syncLogs'],
-  ['/channels/mapping', 'pages.settings'],
+  // The right that the API asks for it, so an Operations Manager opens the page too.
+  ['/channels/mapping', 'pim.manage'],
   ['/channels/listing-presets', 'pages.listings'],
 ]
 
