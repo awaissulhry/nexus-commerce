@@ -127,6 +127,6 @@ function Past({ place, currency, standing }: { place: string; currency: string |
   if (!read.data) return <ReadingLines rows={4} label="the months before" />
   if (!read.data.items.length) return <p className="ads-sub">No month before this one was read.</p>
   const what = (x: (typeof read.data.items)[number]) => (x.budgetCents == null ? (standing ? 'The limit of then is not kept' : 'No budget was set') : x.spendCents > x.budgetCents ? (x.stop ? 'Over the limit, the stop was on' : 'Over the limit, no stop was set') : 'Fits')
-  return <Table narrow label="Past months" density="roomy" stackOnPhone columns={['Month', 'Budget', 'Spent', 'Used', 'What happened']} align={[undefined, 'right', 'right', 'right', 'left']} widths={['20%', '15%', '15%', '12%', '38%']}
+  return <Table label="Past months" density="roomy" stackOnPhone columns={['Month', 'Budget', 'Spent', 'Used', 'What happened']} align={[undefined, 'right', 'right', 'right', 'left']} widths={['20%', '15%', '15%', '12%', '38%']}
     rows={read.data.items.map((x) => ({ id: x.month, cells: [<b key="b">{monthLong(x.month)}</b>, x.budgetCents == null ? '–' : euro0(x.budgetCents, currency), euro0(x.spendCents, currency), x.budgetCents ? pct((x.spendCents / x.budgetCents) * 100) : '–', `${what(x)}${x.readDays < x.days ? `. Only ${x.readDays} of ${x.days} days were read` : ''}`] }))} />
 }

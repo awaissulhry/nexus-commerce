@@ -60,7 +60,7 @@ const FAQ: ReadonlyArray<readonly [string, string]> = [
   ['Where do I see what changed?', 'In the tab “Who moved it”: every budget, from → to, who, why, and the way back.'],
 ]
 export function HelpWindow({ onClose }: { onClose: () => void }) {
-  return <Modal open onClose={onClose} size="lg" title="How the Budget Manager works" footer={<><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}><div className="ads-m-faq">{FAQ.map(([a, b]) => <div key={a}><b>{a}</b><p>{b}</p></div>)}<div><b>What can the line on top say?</b><Table narrow label="What the line can say" density="roomy" stackOnPhone columns={['It says', 'What it means']} widths={['32%', '68%']} align={[undefined, 'left']} rows={Object.entries(ENGINE).map(([k, [w, t, tone]]) => ({ id: k, cells: [<Tag key="a" tone={tone}>{w}</Tag>, t] }))} /></div></div></Modal>
+  return <Modal open onClose={onClose} size="lg" title="How the Budget Manager works" footer={<><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}><div className="ads-m-faq">{FAQ.map(([a, b]) => <div key={a}><b>{a}</b><p>{b}</p></div>)}<div><b>What can the line on top say?</b><Table label="What the line can say" density="roomy" stackOnPhone columns={['It says', 'What it means']} widths={['32%', '68%']} align={[undefined, 'left']} rows={Object.entries(ENGINE).map(([k, [w, t, tone]]) => ({ id: k, cells: [<Tag key="a" tone={tone}>{w}</Tag>, t] }))} /></div></div></Modal>
 }
 
 /** Nothing sends such a message yet, so the window shows the plan and has no button that saves nothing. */
