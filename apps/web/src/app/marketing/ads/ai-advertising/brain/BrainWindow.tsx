@@ -17,7 +17,7 @@ import { waitWords } from '../../_parts/stopTime'
 import { plainWords } from '../../_shared/serverWords'
 import { changeWords, titleOf, underOf, whyOf } from '../../_today/change'
 import { ChangeWindow } from '../../_today/ChangeWindow'
-import { StepIs, StepPick } from '../../_today/Step'
+import { Planned, StepIs, StepPick } from '../../_today/Step'
 import { plural } from '../../_today/values'
 import { count, whenCap } from '../../campaigns/_manager/format'
 import { useRead } from '../../campaigns/_manager/read'
@@ -69,6 +69,8 @@ export function BrainWindow({ p, ids, tab: asked, currency, t, held, onTab, onGo
   )
 }
 
+/** Buttons of this window that are not built yet: they stand here with their reason. */
+const LOCK_WHY = 'Planned: a lock cannot end by itself yet', DO_WHY = 'Planned. The Brain has no “once”: today a part asks you, or works alone', NEVER_WHY = 'Planned. The Brain cannot remember a no for one idea yet. A lock holds a word, an hour, a place or a campaign'
 function WouldDo({ of, currency }: { of: string; currency: string }) {
   const o = { strict: true }, m = useRead<Parameters<typeof wouldMoney>[0]>(`${VIEW}/money?${of}`, o), n = useRead<Parameters<typeof wouldNegatives>[0]>(`${VIEW}/negatives?${of}&limit=100`, o), h = useRead<Parameters<typeof wouldHarvest>[0]>(`${VIEW}/harvest?${of}&limit=100`, o), s = useRead<Parameters<typeof wouldState>[0]>(`${VIEW}/state?${of}`, o), w = useRead<Parameters<typeof wouldHours>[0]>(`${VIEW}/hours?${of}`, o), b = useRead<Parameters<typeof wouldStructure>[0]>(`${VIEW}/structure?${of}`, o)
   const parts = [['Harvest', h], ['Budgets', m], ['Blocked words', n], ['On and off', s], ['Hourly plan', w], ['New campaigns', b]] as const, reading = parts.filter(([, r]) => !r.data && !r.error), bad = parts.filter(([, r]) => r.error && !r.data), list = joined([h.data ? wouldHarvest(h.data, currency) : null, m.data ? wouldMoney(m.data, currency) : null, n.data ? wouldNegatives(n.data) : null, s.data ? wouldState(s.data) : null, w.data ? wouldHours(w.data) : null, b.data ? wouldStructure(b.data) : null].flatMap((x) => (x ? [x] : [])))
@@ -77,6 +79,8 @@ function WouldDo({ of, currency }: { of: string; currency: string }) {
     <p className="ads-sub">Decided now, only to look: nothing is sent and nothing is asked. Set a part to “Ask me”, and each of these becomes a question on Suggestions.</p>
     {list.lines.length > 0 && <Table label="It would do" columns={['What', 'Why', 'Now', 'New']} widths={['40%', '28%', '14%', '18%']} rows={list.lines.map((l) => ({ id: l.id, cells: [<span key="w" className="ads-two-line ads-i-long"><b>{l.what}</b><em>{PART[l.part].name}{l.asked ? ', it asked you already' : ''}</em></span>, l.why, l.now, <b key="n">{l.next}</b>] }))} />}
     {reading.length > 0 ? <div className="ads-col" role="status" aria-label="Reading"><Skeleton height={40} /><Skeleton height={40} /><p className="ads-sub">Still looking at: {reading.map(([name]) => name.toLowerCase()).join(', ')}.</p></div> : !list.lines.length && !bad.length && <p className="ads-sub">Nothing now. It needs about 14 days of clicks for a new product.</p>}
+    {list.lines.length > 0 && <div className="ads-row"><span className="ads-sub ads-grow">To let it do them today: set the part to “Ask me” and say yes on Suggestions, or lock what it must not touch.</span>
+      <Planned><Button size="sm" heldReason={NEVER_WHY}>Never do these</Button> <Button size="sm" variant="primary" heldReason={DO_WHY}>Do these {list.lines.length} now</Button> </Planned></div>}
     {list.held > 0 && <p className="ads-small ads-sub">{plural(list.held, 'more idea')} it holds back itself: a limit, a lock, or too few clicks.</p>}
   </>
 }
@@ -160,7 +164,7 @@ function AddLock({ p, campaigns, onLock, onClose }: { p: AdsBrainProduct; campai
           : kind === 'hourCell' ? <div className="ads-two"><Field label="Day"><Listbox width="100%" ariaLabel="Day" value={day} onChange={setDay} options={DAYS.map(([value, label]) => ({ value, label }))} /></Field><Field label="Hour"><Listbox width="100%" ariaLabel="Hour" value={hour} onChange={setHour} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, '0')}:00` }))} /></Field></div>
             : kind === 'lane' ? <Field label="Which place"><Listbox width="100%" ariaLabel="Which place" value={lane} onChange={setLane} options={['TOP_OF_SEARCH', 'PRODUCT_PAGE', 'REST_OF_SEARCH'].map((x) => ({ value: x, label: lockWords(`lane:${x}`) }))} /></Field>
               : <Field label="Which campaign" hint="The Brain leaves its bids alone"><Listbox width="100%" ariaLabel="Which campaign" value={camp} onChange={setCamp} options={own.map((c) => ({ value: c.campaignId, label: c.name }))} /></Field>}
-        <p className="ads-sub">A lock holds until you open it.</p>
+        <Field label="Until" hint="Today a lock holds until you open it"><Listbox width="100%" value="i" onChange={() => {}} options={[{ value: 'i', label: 'I open it again' }, { value: '7', label: '7 days', heldReason: LOCK_WHY }, { value: '30', label: '30 days', heldReason: LOCK_WHY }]} /></Field>
       </div>
     </Modal>
   )

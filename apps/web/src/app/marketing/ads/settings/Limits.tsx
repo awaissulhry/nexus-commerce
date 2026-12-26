@@ -19,6 +19,7 @@ import { NotRead } from '../_parts/states'
 import { Table } from '../_parts/Table'
 import { currencySymbol } from '../_shell/adsMarkets'
 import { plainWords } from '../_shared/serverWords'
+import { Planned } from '../_today/Step'
 import { plural } from '../_today/values'
 import type { AddressChange } from '../_today/useAddress'
 import { count, money, readNumber, whenCap } from '../campaigns/_manager/format'
@@ -81,6 +82,8 @@ function Raises({ a, held, again }: { a: AdsLimitsAnswer | null; held: string | 
       {error && <Banner tone="danger" title="Not saved" onDismiss={() => setError(null)}>{error}</Banner>}
       {!a ? <Skeleton height={140} /> : !a.raises.length ? <p className="ads-sub">No limit of this kind yet. The month limits in the table hold all the same.</p>
         : <Table label="How much budgets may go up" columns={['On', 'Holds for', 'Up at most', 'Up today', '']} widths={['12%', '36%', '20%', '14%', '18%']} align={[undefined, undefined, 'right', 'right', 'right']} rows={a.raises.map((c) => ({ id: c.id, cells: [<Toggle key="t" checked={c.enabled} disabled={!!wait || c.capCents === undefined} onChange={(v) => void run(c.id, () => saveRaise(body(c, { enabled: v })))} aria-label={`${raiseName(c)} on`} />, <span key="n" className="ads-two-line ads-i-long"><b>{raiseName(c)}</b><em>{GRAIN[c.grain]}</em></span>, c.capCents === undefined ? 'Hidden' : c.capCents === null ? 'Not set' : <span key="m"><b>{money(c.capCents, c.currency, true)}</b> a day</span>, c.usedCents === undefined ? 'Hidden' : money(c.usedCents, c.currency, true), sure === c.id ? <span key="s" className="ads-row tight ads-i-end"><Button size="xs" variant="danger" heldReason={wait} onClick={() => void run(c.id, () => dropRaise(c))}>Delete it</Button><Button size="xs" onClick={() => setSure(null)}>Keep</Button></span> : <Button key="d" size="sm" heldReason={wait} aria-label={`Delete the limit of ${raiseName(c)}`} onClick={() => setSure(c.id)}>Delete…</Button>] }))} />}
+      {/* On the picture, not built yet: a limit of eBay can stop Nexus, and nothing here pauses an ad. */}
+      <SetRow title="A month limit for eBay" sub="Its ads cost only when they sell. Pause them one by one in the Ad Manager."><Planned><Button size="sm" heldReason="Planned: Nexus cannot pause all eBay ads of a market with one press yet">Pause ads…</Button></Planned></SetRow>
       {add && a && <AddRaise a={a} busy={!!busy} onClose={() => setAdd(false)} onSave={async (b) => { if (await run('new', () => saveRaise(b))) setAdd(false) }} />}
     </Card>
   )
@@ -104,6 +107,7 @@ function Stopped({ a, rows, put }: { a: AdsLimitsAnswer | null; rows: readonly A
     <Card title="What your limits stopped" sub={s ? (s.total ? `${s.days} days: Nexus held ${plural(s.total, 'change')} back. Nothing was sent, the old value stays. That is what a limit is for.` : `${s.days} days: no limit stopped anything.`) : 'Nothing was sent, the old value stays.'} right={s && s.lines.length > 4 ? <Button size="sm" variant="link" onClick={() => setAll(!all)}>{all ? 'Show the newest 4' : `Show ${s.lines.length}`}</Button> : undefined}>
       {!s ? <Skeleton height={140} /> : s.total > 0 && <Table label="Stopped changes" columns={['Limit', 'What it said', '']} widths={['30%', '50%', '20%']} align={[undefined, undefined, 'right']} rows={lines.map((l) => { const at = rows?.find((r) => r.level === 'MARKET' && r.market === l.market); return { id: l.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{gateWord(l.by)}</b><em>{l.market ? `${marketName(l.market)}, ` : ''}{whenCap(l.at)}</em></span>, <span key="w" className="ads-two-line ads-i-long"><span>{plainWords(l.reason)}</span>{l.campaign && <em>{l.campaign.name}</em>}</span>, l.by === 'keyword_protected' || l.by === 'spend_ceiling' || !at ? (l.campaign ? <Button key="c" size="sm" asChild><AdsLink href={`/marketing/ads/campaigns/${encodeURIComponent(l.campaign.id)}`}>Campaign</AdsLink></Button> : '') : <Button key="b" size="sm" onClick={() => put({ open: at.id }, true)}>Limit…</Button>] } })} />}
       <div className="ads-row"><span className="ads-sub ads-grow">Questions that want more than a limit wait on Suggestions, and say so there.</span><Button size="sm" asChild><AdsLink href="/marketing/ads/suggestions">Suggestions</AdsLink></Button></div>
+      <SetRow title="Ideas that want more than a limit" sub="They wait on Suggestions. At your yes the limit asks you again."><Planned><Button size="sm" heldReason="Planned: Nexus cannot cut the ideas that wait yet. Write your own number on Suggestions">Cut them to the limit…</Button></Planned></SetRow>
     </Card>
   )
 }
