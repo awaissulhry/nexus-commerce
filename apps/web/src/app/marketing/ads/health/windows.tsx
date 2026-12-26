@@ -21,7 +21,7 @@ import { Table } from '../_parts/Table'
 import { Planned } from '../_parts/Planned'
 import { campaignHref } from '../_today/ChangeWindow'
 import { valueWords } from '../_today/values'
-import { atOnce, blockHref, HOLD, inAll, MORE_HEAD, moneyOf, nextWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
+import { atOnce, blockHref, HOLD, inAll, MORE_HEAD, moneyOf, nextWords, outWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
 import { markOf, type Mark } from './mark'
 import { stepsOf } from './repair'
 import { useWarn, WarnLines } from './WarnLines'
@@ -40,6 +40,7 @@ export function Lines({ a, c, off, onOff, label = 'What changes' }: { a: AdsToda
     <Table label={label} columns={['Pick', 'What', ...words, ...(c.more ? [MORE_HEAD[c.more]] : [])]} widths={['52px', '44%']} align={[undefined, undefined, 'right', 'right', 'right']} rows={c.lines.slice(0, 200).map((l) => ({ id: l.id, cells: [
       <Checkbox key="c" checked={!off.has(l.id)} aria-label={`Pick ${keywordWords(l.name)}`} onChange={(e) => onOff([l.id], !e.target.checked)} />,
       <span key="w" className="ads-two-line"><b>{l.campaign && l.campaign.id === l.id ? <AdsLink className="ads-link" href={campaignHref({ channel: a.channel, campaign: l.campaign })!}>{l.name}</AdsLink> : keywordWords(l.name)}</b>{l.campaign && l.campaign.id !== l.id && l.campaign.name !== l.name && <em>{l.campaign.name}</em>}</span>, ...heldLine(l, c, a.currency)] }))} />
+    {outWords(c) && <p className="ads-sub">{outWords(c)}</p>}
   </div>
 }
 export const flip = (s: ReadonlySet<string>, ids: readonly string[], put: boolean): Set<string> => { const n = new Set(s); for (const id of ids) { if (put) n.add(id); else n.delete(id) } return n }

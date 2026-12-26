@@ -130,7 +130,7 @@ async function goalAsks(view: AdsTodayView, now: Date): Promise<Part> {
 
 async function ideaAsks(view: AdsTodayView, now: Date): Promise<Part> {
   if (view === 'waiting') {
-    const feed = await buildRecommendations(), found = await ideaFacts(feed.recommendations), places = await placesOf({ amazon: [...found.values()].map((f) => f.campaign?.id) }), at = new Date(feed.generatedAt)
+    const feed = await buildRecommendations({ pages: true }), found = await ideaFacts(feed.recommendations), places = await placesOf({ amazon: [...found.values()].map((f) => f.campaign?.id) }), at = new Date(feed.generatedAt)
     const items = feed.recommendations.map((r) => { const f = found.get(r.id) ?? EMPTY; return ideaAsk(r, feed.windowDays, f, places.amazon(f.campaign?.id), at) })
     putCached(IDEAS_COUNT, items.length, 3600)
     return { items, total: items.length, ...(feed.leftOut?.total ? { leftOut: { total: feed.leftOut.total, by: feed.leftOut.byReason as Record<string, number> } } : {}) }
