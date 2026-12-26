@@ -176,10 +176,10 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
         stock: i?.quantity ?? null, priceCents: cents(i?.price), losesOverPct: eco?.breakEvenAdRatePct == null ? null : round2(Number(eco.breakEvenAdRatePct)),
       }
     }
-    const x = ad.get(r.id)
+    const x = ad.get(r.id), over = x?.product ? loses(x.product.id, r.place) : null
     return {
       ...base, product: productOf(x?.product), sku: x?.sku ?? x?.product?.sku ?? null, shopItem: x?.asin ?? null, listing: null,
-      stock: x?.product ? stock.get(x.product.id)?.units ?? null : null, priceCents: x?.product ? priceOf.get(`${x.product.id}|${r.place}`) ?? null : null, losesOverPct: x?.product ? loses(x.product.id, r.place) : null,
+      stock: x?.product ? stock.get(x.product.id)?.units ?? null : null, priceCents: x?.product ? priceOf.get(`${x.product.id}|${r.place}`) ?? null : null, losesOverPct: over?.pct ?? null, ...(over?.tax ? { losesOverTax: over.tax } : {}),
     }
   })
 }

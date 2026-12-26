@@ -38,8 +38,8 @@ import { payLess, placeDays, placesBoard, setPlaces } from '../services/advertis
 import { listMoneyRules, moneyRuleDays, setMoneyRuleArchived } from '../services/advertising/money-pages/rules.js'
 import { MONEY_PAGES_KEYS } from '../services/advertising/money-pages/shared.js'
 
-/** `limitAcosPct`: up to which ACoS its products earn, so what a sale leaves. */
-const MONEY = { ...Object.fromEntries(MONEY_PAGES_KEYS.map((k) => [k, FIELDS.financialsAdspendView])), limitAcosPct: FIELDS.financialsMarginsView }
+/** `limitAcosPct`: up to which ACoS its products earn, so what a sale leaves; `limitAcosTax` the same with and without the tax. */
+export const MONEY_PAGES_MONEY = { ...Object.fromEntries(MONEY_PAGES_KEYS.map((k) => [k, FIELDS.financialsAdspendView])), limitAcosPct: FIELDS.financialsMarginsView, limitAcosTax: FIELDS.financialsMarginsView }
 const ID = z.string().trim().min(1).max(64)
 const KIND = z.enum(['budget', 'placement'])
 const DAYS = (d: number, max = 90) => z.object({ days: z.coerce.number().int().min(7).max(max).default(d) })
@@ -76,7 +76,7 @@ const params = (request: FastifyRequest) => request.params as { id?: string; kin
 const RULE = z.object({ kind: KIND, id: ID })
 
 const advertisingMoneyPagesRoutes: FastifyPluginAsync = async (app) => {
-  app.addHook('preSerialization', financialFilterHookWith(MONEY))
+  app.addHook('preSerialization', financialFilterHookWith(MONEY_PAGES_MONEY))
   app.addHook('onRequest', async (_request, reply) => { reply.header('Cache-Control', 'no-store') })
   pressHooks(app) // one press, one time, one id
   // The reads other pages keep for some minutes begin again after a write, as after the one-campaign routes.

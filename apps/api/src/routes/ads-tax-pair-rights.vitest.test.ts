@@ -1,0 +1,31 @@
+/**
+ * "What a sale leaves for ads" is said twice now, with and without the sales tax. Whoever may not see margins gets neither, in every
+ * answer that carries the pair.
+ */
+import { FIELDS } from '@nexus/shared/permissions'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../db.js', () => ({ default: {} }))
+import { financialPayloadCopy } from '../lib/auth/field-filter.js'
+import { ADS_MANAGER_MONEY } from './advertising-manager.routes.js'
+import { MONEY_PAGES_MONEY } from './advertising-money-pages.routes.js'
+import { ADS_ONE_MONEY } from './advertising-one.routes.js'
+import { ADS_PLACES_MONEY } from './advertising-places.routes.js'
+
+const pair = { withTax: 52.21, withoutTax: 41.7, held: 'off' }
+const may = (...permissions: string[]) => ({ isOwner: false, permissions: new Set(permissions) })
+const ANSWERS = [
+  ['the places', ADS_PLACES_MONEY, { shop: { profit: { sums: [{ currency: 'EUR', profitAfterAdsCents: 1, profitAfterAdsTax: pair }] } } }],
+  ['the lists', ADS_MANAGER_MONEY, { lines: [{ losesOverPct: 52.21, losesOverTax: pair, profit: [{ profitAfterAdsTax: pair, losesOverTax: pair }] }] }],
+  ['one campaign', ADS_ONE_MONEY, { losesOver: { min: 52.21, max: 52.21 }, losesOverTax: pair, products: [{ losesOverPct: 52.21, losesOverTax: pair }] }],
+  ['budgets and placements', MONEY_PAGES_MONEY, { campaigns: [{ limitAcosPct: 52.2, limitAcosTax: pair }] }],
+] as const
+
+describe.each(ANSWERS)('%s', (_name, keys, answer) => {
+  it('without the right for margins neither number is there, whatever else a person may see', () => {
+    for (const who of [may(), may(FIELDS.financialsAdspendView, FIELDS.financialsRevenueView)]) expect(JSON.stringify(financialPayloadCopy(answer, who, keys))).not.toMatch(/withTax|withoutTax|52\.2|41\.7/)
+  })
+  it('with it both are', () => {
+    expect(financialPayloadCopy(answer, may(FIELDS.financialsAdspendView, FIELDS.financialsRevenueView, FIELDS.financialsMarginsView), keys)).toEqual(answer)
+  })
+})

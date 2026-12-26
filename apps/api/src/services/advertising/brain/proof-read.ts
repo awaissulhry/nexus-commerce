@@ -24,6 +24,8 @@
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { EXCLUDE_AMS_DAILY } from '../../ads-core/ams-daily.js'
+import { taxInside } from '../../ads-core/left-for-ads.js'
+import { openTax } from '../../ads-core/market-tax.js'
 import { strategyMarket } from '../ads-strategy/bids.js'
 import { settledEnd } from '../ads-settled-window.js'
 import { readSnapshot } from '../bid-brain/enrollment.js'
@@ -90,12 +92,15 @@ async function productFacts(list: ReadonlyArray<{ productId: string; members: st
   const memberIds = [...new Set(list.flatMap((p) => p.members))]
   if (!memberIds.length) return new Map()
   const { breakevenByProduct } = await import('../ads-target-acos.service.js')
-  const [products, categories, margins] = await Promise.all([
+  const [tax, products, categories, margins] = await Promise.all([
+    openTax('AMAZON'),
     prisma.product.findMany({ where: { id: { in: memberIds } }, select: { id: true, name: true, basePrice: true, costPrice: true } }),
     prisma.productCategory.findMany({ where: { productId: { in: memberIds }, isPrimary: true }, select: { productId: true, categoryId: true } }),
     breakevenByProduct(memberIds, spellings, 90).catch((err: unknown) => { logger.warn('[ads-brain] proof: the margins could not be read', { error: msg(err) }); return new Map<string, { breakevenAcos: number; grossRevenueCents: number }>() }),
   ])
   const byId = new Map(products.map((p) => [p.id, p]))
+  // A list price is what the buyer pays: with the switch on, the margin over it is over the price without tax too.
+  const kept = (price: number) => price - (tax.on ? taxInside(price, tax.rate(spellings[0])) ?? 0 : 0)
   const out = new Map<string, ProductFacts>()
   for (const p of list) {
     const ordered = [p.productId, ...p.members.filter((m) => m !== p.productId).sort()]
@@ -110,7 +115,7 @@ async function productFacts(list: ReadonlyArray<{ productId: string; members: st
     let source: MarginSource = margin != null ? 'true-profit' : 'none'
     if (margin == null) {
       const withCost = ordered.map((id) => byId.get(id)).find((x) => x && Number(x.costPrice ?? 0) > 0 && Number(x.basePrice ?? 0) > 0)
-      if (withCost) { margin = Math.max(-1, Math.min(1, 1 - Number(withCost.costPrice) / Number(withCost.basePrice))); source = 'cost-price' }
+      if (withCost) { margin = Math.max(-1, Math.min(1, 1 - Number(withCost.costPrice) / kept(Number(withCost.basePrice)))); source = 'cost-price' }
     }
     out.set(p.productId, { productId: p.productId, name: byId.get(p.productId)?.name ?? null, members: p.members, own: p.own, categoryId: category, priceCents: price, margin, marginSource: source })
   }

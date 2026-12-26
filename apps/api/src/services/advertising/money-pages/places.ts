@@ -22,7 +22,7 @@ import { getPlacementGrid } from '../placement-grid.service.js'
 import type { StopWindow } from '../stop-window.js'
 import { lines, type Line } from './budgets.js'
 import { keepBest, LANE_OF, lowerBid, moverOf, planRange, PLACE_KEYS, type MoverKind, type PlaceKey, type PlaceRange } from './pure.js'
-import { currencyOf, limitAcosOf, moverNames, writeRule } from './shared.js'
+import { currencyOf, limitAnswer, limitsOf, moverNames, writeRule } from './shared.js'
 
 const DAY = 86_400_000
 const NORMAL_BID = Prisma.raw(normalBidSql('t'))
@@ -52,7 +52,7 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, portfolioId: true, liveBidWritesEnabled: true, marketplace: true, targetingType: true, pinPlacement: true, pinBids: true, pinBudget: true, pinnedAt: true, pinnedBy: true, pinNote: true } }),
     prisma.rankTarget.findMany({ select: { key: true, placement: true, biasPct: true, pause: true, lanes: true } }),
     readLeverHolds(ids, { actor: 'automation:placement-rule' }, 'placements-page'),
-    limitAcosOf(rows.filter((r) => r.laneKey === 'top').map((r) => ({ id: r.campaignId, marketplace: r.marketplace }))),
+    limitsOf(rows.filter((r) => r.laneKey === 'top').map((r) => ({ id: r.campaignId, marketplace: r.marketplace }))),
     moverNames([...moves, ...newest].map((m) => moverOf(m.actor))),
   ])
   const levels = new Map(targets.map((t) => [t.key, t])), factOf = new Map(facts.map((f) => [f.id, f])), bidOf = new Map(bids.map((b) => [b.campaignId, b.middle])), newestOf = new Map(newest.map((m) => [m.campaignId, m]))
@@ -69,7 +69,7 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     const holder = brain.peek(id, 'placements')
     return {
       id, name: r.name, marketplace: r.marketplace, currency: currency(r.marketplace), portfolioId: f?.portfolioId ?? null, status: r.status, targeting: f?.targetingType ?? null,
-      middleBidCents: bidOf.get(id) ?? null, limitAcosPct: limits.get(id) ?? null, noWrite: f ? mayWrite(f) : null, brain: holder ? holder.reason : null,
+      middleBidCents: bidOf.get(id) ?? null, ...limitAnswer(limits.get(id)), noWrite: f ? mayWrite(f) : null, brain: holder ? holder.reason : null,
       lock: f?.pinPlacement || f?.pinBids || f?.pinBudget ? { places: f.pinPlacement, bids: f.pinBids, budget: f.pinBudget, at: f.pinnedAt?.toISOString() ?? null, by: f.pinnedBy ? people.get(f.pinnedBy) ?? null : null, note: f.pinNote } : null,
       plan, last: last ? { kind: who!.kind, id: who!.id, name: who!.id ? names.get(who!.id) ?? null : null, at: last.at.toISOString() } : null,
       seenPct: top?.topOfSearchIS == null ? null : Math.round(Number(top.topOfSearchIS) * 1000) / 10,

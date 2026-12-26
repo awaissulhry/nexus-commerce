@@ -44,7 +44,7 @@ export const ADS_MANAGER_MONEY: MoneyKeys = {
     'cpcCents', 'cpaCents', 'aovCents', 'aspCents', 'lowNowCents', 'floorCents', 'minBidCents', 'maxBidCents', 'minBudgetCents', 'maxBudgetCents', 'budgetsCents', 'amountCents', 'ratePct', 'usedPct', 'targetAcosPct',
     'sameProductSalesCents', 'otherSalesCents', 'bookMoneyCents', 'cost',
   ]),
-  ...money(FIELDS.financialsMarginsView, ['losesOverPct', 'profit']),
+  ...money(FIELDS.financialsMarginsView, ['losesOverPct', 'losesOverTax', 'profit']),
 }
 
 export const DAY = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day written YYYY-MM-DD').refine((d) => { const at = new Date(`${d}T00:00:00Z`); return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(d) }, 'no such day')

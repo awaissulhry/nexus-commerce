@@ -20,6 +20,8 @@
  * A rate that is not known keeps the number of today. "Not known" would send every reader to its next source (a flat 30 %,
  * no ceiling at all), and most of those are higher.
  */
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
+
 export type TaxedShop = 'AMAZON' | 'EBAY'
 /** What the shop's ad sales count; null: not proven against our own orders yet (market-tax.ts). */
 export type AdSalesCount = 'without_tax' | 'with_tax' | null
@@ -71,6 +73,22 @@ export function limitForAds(m: SaleMoney): LimitForAds | null {
   const withoutTax = Math.min(today, Math.max(0, (net - costs) / (m.shop === 'EBAY' || m.counts === 'with_tax' ? base : net)))
   const held: TaxHeld | null = !m.on ? 'off' : m.shop === 'AMAZON' && !m.counts ? 'not_proven' : null
   return { today, withoutTax, inForce: held ? today : withoutTax, held }
+}
+
+/**
+ * What sales left in money, below zero for a loss: the same three numbers. The tax is not ours whatever the shop's ad sales
+ * count, so this one needs no proof.
+ */
+export interface MoneyLeft { today: number; withoutTax: number | null; inForce: number; held: 'off' | 'no_rate' | null }
+export function moneyLeft(leftCents: number, taxCents: number | null, on: boolean): MoneyLeft {
+  const tax = taxCents != null && taxCents >= 0 ? taxCents : null
+  if (tax == null) return { today: leftCents, withoutTax: null, inForce: leftCents, held: 'no_rate' }
+  return { today: leftCents, withoutTax: leftCents - tax, inForce: on ? leftCents - tax : leftCents, held: on ? null : 'off' }
+}
+
+/** Both numbers for an answer, in the unit of `of`; nothing while there is only the one with the tax in it (AdsTaxPair). */
+export function taxPair(l: LimitForAds | MoneyLeft | null, of: (x: number) => number): AdsTaxPair | undefined {
+  return l?.withoutTax == null || l.held === 'no_rate' ? undefined : { withTax: of(l.today), withoutTax: of(l.withoutTax), held: l.held }
 }
 
 /**

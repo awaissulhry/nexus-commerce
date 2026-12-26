@@ -4,9 +4,11 @@
  */
 import prisma from '../../../db.js'
 import { adsMarketCode, adsMarketLists } from '../ads-markets.service.js'
+import { blendLimits, taxPair, type LimitForAds } from '../../ads-core/left-for-ads.js'
 import { breakevenByProduct } from '../ads-target-acos.service.js'
 import { marketCurrency, marketCurrencyRows } from '../../pim/market-currency.js'
 import { adProductOf } from '@nexus/shared/ads-ad-product'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import type { MoverKind } from './pure.js'
 
 /** Money keys of these answers the shared registry does not name. */
@@ -44,8 +46,8 @@ export async function currencyOf(): Promise<(marketplace: string | null) => stri
  * Up to which ACoS a campaign earns: the break-even of the products it advertises (30 days, their real costs), the bigger
  * seller counting more. A campaign without a product with a known cost is absent: not known is not zero.
  */
-export async function limitAcosOf(campaigns: ReadonlyArray<{ id: string; marketplace: string | null }>): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
+export async function limitsOf(campaigns: ReadonlyArray<{ id: string; marketplace: string | null }>): Promise<Map<string, LimitForAds>> {
+  const out = new Map<string, LimitForAds>()
   if (!campaigns.length) return out
   const marketOf = new Map(campaigns.map((c) => [c.id, c.marketplace]))
   const ads = await prisma.adProductAd.findMany({ where: { productId: { not: null }, adGroup: { campaignId: { in: [...marketOf.keys()] } } }, select: { productId: true, adGroup: { select: { campaignId: true } } } })
@@ -55,10 +57,21 @@ export async function limitAcosOf(campaigns: ReadonlyArray<{ id: string; marketp
   for (const [id, ps] of products) { const m = marketOf.get(id); if (m) { const s = byMarket.get(m) ?? new Set<string>(); ps.forEach((p) => s.add(p)); byMarket.set(m, s) } }
   const even = new Map(await Promise.all([...byMarket].map(async ([m, ps]) => [m, await breakevenByProduct([...ps], [m, ...(adsMarketCode(m) ? [adsMarketCode(m)!] : [])])] as const)))
   for (const [id, ps] of products) {
-    const known = [...ps].flatMap((p) => even.get(marketOf.get(id) ?? '')?.get(p) ?? []), sales = known.reduce((n, k) => n + k.grossRevenueCents, 0)
-    if (sales > 0) out.set(id, Math.round((known.reduce((n, k) => n + k.breakevenAcos * k.grossRevenueCents, 0) / sales) * 1000) / 10)
+    const limit = blendLimits([...ps].flatMap((p) => { const k = even.get(marketOf.get(id) ?? '')?.get(p); return k ? [{ limit: k.limit, weight: k.grossRevenueCents }] : [] }))
+    if (limit) out.set(id, limit)
   }
   return out
+}
+
+/** One of them as an answer names it: the number in force, and both beside it. */
+export function limitAnswer(l: LimitForAds | undefined): { limitAcosPct: number | null; limitAcosTax?: AdsTaxPair } {
+  const pct = (x: number) => Math.round(x * 1000) / 10, tax = l && taxPair(l, pct)
+  return { limitAcosPct: l ? pct(l.inForce) : null, ...(tax ? { limitAcosTax: tax } : {}) }
+}
+
+/** Only the number in force, in percent. */
+export async function limitAcosOf(campaigns: ReadonlyArray<{ id: string; marketplace: string | null }>): Promise<Map<string, number>> {
+  return new Map([...(await limitsOf(campaigns))].map(([id, l]) => [id, limitAnswer(l).limitAcosPct!]))
 }
 
 /** The names of the rules, budget schedules and hourly plans behind a list of movers. */

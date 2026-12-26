@@ -12,7 +12,7 @@
  *   · A money key with `?` is not there for a person who may not see that money: the server takes it out. A page says so (a
  *     dash, which permission is missing), never "0", "none" or "no sale".
  */
-import type { AdsChannelCard, AdsRead } from './ads-places.js'
+import type { AdsChannelCard, AdsRead, AdsTaxPair } from './ads-places.js'
 
 export const ADS_MANAGER_LEVELS = ['products', 'portfolios', 'campaigns', 'groups', 'keywords', 'searches', 'ads'] as const
 export type AdsManagerLevel = (typeof ADS_MANAGER_LEVELS)[number]
@@ -313,6 +313,7 @@ export interface AdsManagerAdLine extends LineBelowCampaign {
   priceCents: number | null
   /** The ads may cost this part of a sale before the sale loses money; null when the product cost is not known. */
   losesOverPct?: number | null
+  losesOverTax?: AdsTaxPair
   made: AdsManagerMade | null
 }
 
@@ -354,10 +355,12 @@ export interface AdsManagerProductLine {
     currency: string
     /** null: too few of its sales have a known cost (ADS_PROFIT_MIN_KNOWN_PCT), so it would be wrong. */
     profitAfterAdsCents?: number | null
+    profitAfterAdsTax?: AdsTaxPair
     /** The share of its sales the profit is known for, 0 to 100. */
     knownPct: number
     /** The ads may cost this part of a sale before it loses money. */
     losesOverPct?: number | null
+    losesOverTax?: AdsTaxPair
   }>
   /** `days` null: nobody knows how fast it sells. */
   stock: { units: number; days: number | null } | null

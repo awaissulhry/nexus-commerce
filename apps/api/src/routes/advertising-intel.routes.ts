@@ -14,7 +14,9 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import type { FastifyPluginAsync } from 'fastify'
 import { Prisma } from '@prisma/client'
+import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
+import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import { answer } from '../services/automation/service-outcome.js'
 import type { BidPolicyInput, SpendCeilingInput } from '../services/advertising/ads-guardrail.service.js'
 import { computeProductTargetAcos, computeFleetTargetAcos, type AcosMode } from '../services/advertising/ads-target-acos.service.js'
@@ -72,7 +74,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // Per-product profit-native target ACOS + break-even + TACOS/TACoP.
-  fastify.get('/advertising/target-acos', async (request, reply) => {
+  const LIMIT_MONEY = { preSerialization: financialFilterHookWith({ breakevenAcos: FIELDS.financialsMarginsView, limit: FIELDS.financialsMarginsView, marginPct: FIELDS.financialsMarginsView }) }
+  fastify.get('/advertising/target-acos', LIMIT_MONEY, async (request, reply) => {
     const q = request.query as { productId?: string; marketplace?: string; windowDays?: string; mode?: string }
     if (!q.productId) { reply.status(400); return { error: 'productId required' } }
     const result = await computeProductTargetAcos({
@@ -1210,7 +1213,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // Fleet view — every advertised product's target ACOS, revenue-ranked.
-  fastify.get('/advertising/target-acos/fleet', async (request, reply) => {
+  fastify.get('/advertising/target-acos/fleet', LIMIT_MONEY, async (request, reply) => {
     const q = request.query as { marketplace?: string; windowDays?: string; mode?: string }
     const items = await computeFleetTargetAcos({
       marketplace: q.marketplace ?? null,

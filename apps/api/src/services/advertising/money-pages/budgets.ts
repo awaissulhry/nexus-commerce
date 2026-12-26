@@ -24,7 +24,7 @@ import { budgetDayMoveBounds } from '../ads-write-gate.js'
 import { isCampaignOutOfBudget, isOutOfBudget, outOfBudgetWords } from '../delivery-reasons.js'
 import type { StopWindow } from '../stop-window.js'
 import { beforeAfter, emptyGrid, moverOf, ownBudgetCents, scheduleStates, usualEmptyAt, type EmptyDay, type MoverKind } from './pure.js'
-import { currencyOf, limitAcosOf, moverNames, programOf, writeRule } from './shared.js'
+import { currencyOf, limitAnswer, limitsOf, moverNames, programOf, writeRule } from './shared.js'
 
 const HOME = 'Europe/Rome', DAY = 86_400_000
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0)
@@ -63,7 +63,7 @@ export async function budgetBoard(now: Date = new Date()) {
   const queueIds = [...new Set(schedules.flatMap((s) => Object.values(recordsOf(s.lastApplied)).flatMap((r) => (r?.outboundQueueId ? [r.outboundQueueId] : []))))]
   const [queued, limits] = await Promise.all([
     queueIds.length ? prisma.outboundSyncQueue.findMany({ where: { id: { in: queueIds } }, select: { id: true, syncStatus: true, errorMessage: true } }) : Promise.resolve([]),
-    limitAcosOf(campaigns),
+    limitsOf(campaigns),
   ])
   const queue = new Map(queued.map((r) => [r.id, { syncStatus: String(r.syncStatus), errorMessage: r.errorMessage }]))
   const moneyOf = new Map(money.map((m) => [m.id, m]))
@@ -84,7 +84,7 @@ export async function budgetBoard(now: Date = new Date()) {
       return {
         id: c.id, name: c.name, program: programOf(c), marketplace: c.marketplace, currency: currency(c.marketplace), portfolioId: c.portfolioId, status: String(c.status), targeting: c.targetingType,
         budgetCents: live, ownBudgetCents: ownBudgetCents(live, holding.get(c.id) ?? []), startCents: c.budgetBaselineCents, minCents: c.minBudgetCents, maxCents: c.maxBudgetCents,
-        spendCents: Math.round(n(m?.cost) / 10_000), salesCents: n(m?.sales), orders: n(m?.orders), clicks: n(m?.clicks), spent7d: n(m?.week) > 0, limitAcosPct: limits.get(c.id) ?? null,
+        spendCents: Math.round(n(m?.cost) / 10_000), salesCents: n(m?.sales), orders: n(m?.orders), clicks: n(m?.clicks), spent7d: n(m?.week) > 0, ...limitAnswer(limits.get(c.id)),
         noWrite: no, locked: c.pinBudget, lowSince: c.bidsSuppressedAt?.toISOString() ?? null, outNow: isCampaignOutOfBudget(c.deliveryReasons), outWhy: isOutOfBudget(c.deliveryReasons) ? outOfBudgetWords(c.deliveryReasons) : null,
       }
     }),

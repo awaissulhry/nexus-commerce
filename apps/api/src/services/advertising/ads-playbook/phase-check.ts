@@ -225,7 +225,7 @@ export interface PhaseCheck extends PhaseCheckCore {
     targetAcosPct: number | null
     targetFrom: string | null
     stock: { sellableUnits: number | null; unitsPerDay: number | null; daysOfCover: number | null; products: number; outOfStock: number; lowStock: number; shared: boolean; note?: string }
-    costs: { breakEvenAcosPct: number | null; breakEvenFrom: string }
+    costs: { breakEvenAcosPct: number | null; breakEvenAcosWithTaxPct?: number; breakEvenAcosWithoutTaxPct?: number; breakEvenFrom: string }
   }
   notMeasured: string
   note: string
@@ -298,7 +298,11 @@ export async function loadPhaseCheck(args: { market: string; channel?: string; p
         shared,
         ...(shared ? { note: "Some of it is another business's shared stock: that business's sales are not in this pace, so the cover is overstated." } : {}),
       },
-      costs: { breakEvenAcosPct: costs.facts.breakEvenPct, breakEvenFrom: costs.from.breakEvenFrom },
+      costs: {
+        breakEvenAcosPct: costs.facts.breakEvenPct, breakEvenFrom: costs.from.breakEvenFrom,
+        ...(costs.from.breakEvenAcosWithTaxPct != null ? { breakEvenAcosWithTaxPct: costs.from.breakEvenAcosWithTaxPct } : {}),
+        ...(costs.from.breakEvenAcosWithoutTaxPct != null ? { breakEvenAcosWithoutTaxPct: costs.from.breakEvenAcosWithoutTaxPct } : {}),
+      },
     },
     notMeasured: NOT_MEASURED,
     note: phase

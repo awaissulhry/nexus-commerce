@@ -281,7 +281,7 @@ export const PLAYBOOK_MONEY: Readonly<Record<string, string>> = {
   ...Object.fromEntries(['dailyBudgetCents', 'baseBidCents', 'minPerSlotCents', 'startBidCents', 'ladderBidCents',
     // PB-6c — a term's ACoS in the winners view. PB-9 — a phase check's ad sales and ACoS (ad performance is ad-spend money), its ACoS against the target, and the
     // break-even ACoS beside them (it tells the margin).
-    'salesCents', 'acosPct', 'acosToTargetPct', 'breakEvenAcosPct'].map((key) => [key, FIELDS.financialsAdspendView])),
+    'salesCents', 'acosPct', 'acosToTargetPct', 'breakEvenAcosPct', 'breakEvenAcosWithTaxPct', 'breakEvenAcosWithoutTaxPct'].map((key) => [key, FIELDS.financialsAdspendView])),
 }
 
 // ── Checks across sections ────────────────────────────────────────────────────────────────────────

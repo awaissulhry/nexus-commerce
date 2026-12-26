@@ -12,6 +12,8 @@ import prisma from '../../../db.js'
 import { channelLabel } from '@nexus/shared/channel-label'
 import { adsPlaceId, adsSwitchedOff, type AdsChannelCard } from '@nexus/shared/ads-places'
 import { excludeAmsDailySql } from '../../ads-core/ams-daily.js'
+import { taxInside } from '../../ads-core/left-for-ads.js'
+import { openTax } from '../../ads-core/market-tax.js'
 import { marketCurrency, marketCurrencyRows, type MarketCurrencyRow } from '../../pim/market-currency.js'
 import { adsMode } from '../ads-api-client.js'
 import { adsMarketCode, adsMarketLists } from '../ads-markets.service.js'
@@ -122,7 +124,7 @@ interface ProfitRow { marketplace: string; date: Date; known: bigint; estimated:
 
 async function shop(places: PlaceRow[], from: string, to: string) {
   const markets = places.map((p) => p.market!)
-  const [sales, span, profit, currencies] = await Promise.all([
+  const [sales, span, profit, currencies, tax] = await Promise.all([
     prisma.dailySalesAggregate.groupBy({
       by: ['marketplace', 'day'], where: { channel: CHANNEL, marketplace: { in: markets }, day: { gte: dateOf(from), lte: dateOf(to) } }, _sum: { grossRevenue: true },
     }),
@@ -137,6 +139,7 @@ async function shop(places: PlaceRow[], from: string, to: string) {
        WHERE d.marketplace = ANY(${markets}) AND d.date BETWEEN ${from}::date AND ${to}::date AND d."trueProfitCents" IS NOT NULL
        GROUP BY 1, 2`,
     marketCurrencyRows(CHANNEL),
+    openTax('AMAZON'),
   ])
   const last = span.map((s) => s._max.day).filter((d): d is Date => !!d).map(dayOf).sort().at(-1)
   const known = new Map(span.flatMap((s) => (s._min.day && last ? [[adsPlaceId(CHANNEL, s.marketplace), { from: dayOf(s._min.day), through: quietUntil(last) }] as const] : [])))
@@ -149,7 +152,11 @@ async function shop(places: PlaceRow[], from: string, to: string) {
     known: new Map([...known].filter(([id]) => places.some((p) => p.id === id && p.currency))),
     profit: profit.map((r) => {
       const inUnits = (hundredths: bigint) => hundredthsToMinor(Number(hundredths), currencyOf(CHANNEL, r.marketplace, currencies) ?? 'EUR')
-      return { place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.date), profitBeforeAdsCents: inUnits(r.left), knownSalesCents: inUnits(r.known), estimatedSalesCents: inUnits(r.estimated) }
+      const knownSalesCents = inUnits(r.known)
+      return {
+        place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.date), profitBeforeAdsCents: inUnits(r.left), knownSalesCents, estimatedSalesCents: inUnits(r.estimated),
+        taxCents: taxInside(knownSalesCents, tax.rate(r.marketplace)), taxOut: tax.on,
+      }
     }),
     feesKnown: true,
   }

@@ -37,6 +37,8 @@ import { AMS_DAILY_MARKER, EXCLUDE_AMS_DAILY } from '../services/ads-core/ams-da
 import { adsRefreshExpiry } from '../services/ads-core/ads-token-expiry.js'
 import { allocate, microsToCents, toEurCents } from '../services/ads-core/metrics-math.js'
 import { PROFIT_UNKNOWN_REASON } from '../services/advertising/profit-coverage.js'
+import { addProfit, profitShown } from '../services/advertising/profit-shown.js'
+import { openTax } from '../services/ads-core/market-tax.js'
 import { getFxRate } from '../services/fx-rate.service.js'
 import {
   runFbaStorageAgeIngestOnce,
@@ -1718,8 +1720,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         product: { select: { id: true, sku: true, name: true } },
       },
     })
+    const shown = await profitShown(rows)
     reply.header('Cache-Control', 'private, max-age=120')
-    return { items: rows, count: rows.length }
+    return {
+      // The stored margin is of the stored profit; where the profit is shown without the tax, so is its margin.
+      items: shown.map(({ keptCents, ...r }, i) => (r.trueProfitCents === rows[i]!.trueProfitCents ? r : { ...r, trueProfitMarginPct: keptCents > 0 ? r.trueProfitCents! / keptCents : null })),
+      count: rows.length,
+    }
   })
 
   // ── GET /advertising/summary ────────────────────────────────────────
@@ -1747,10 +1754,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           advertisingSpendCents: true,
         },
       }),
-      prisma.productProfitDaily.aggregate({
+      prisma.productProfitDaily.groupBy({
+        by: ['marketplace'],
         where: { date: { gte: thirtyDaysAgo }, trueProfitCents: { not: null }, ...inMarket },
         _sum: { grossRevenueCents: true, trueProfitCents: true },
-        _count: true,
+        _count: { _all: true },
       }),
       // ACR.4 — how much of that profit rests on the interim cost ESTIMATE rather than on a real
       // cost price. Without this the headline margin reads as measured, which is the exact
@@ -1767,12 +1775,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     ])
 
     const grossCents = agg._sum.grossRevenueCents ?? 0
-    const knownRows = covered._count ?? 0
-    const knownGrossCents = covered._sum.grossRevenueCents ?? 0
-    const trueProfitCents = knownRows > 0 ? (covered._sum.trueProfitCents ?? 0) : null
+    const knownRows = covered.reduce((n, r) => n + r._count._all, 0)
+    const knownGrossCents = covered.reduce((n, r) => n + (r._sum.grossRevenueCents ?? 0), 0)
+    const { profitCents: trueProfitCents, keptCents } = addProfit(await profitShown(covered.map((r) => ({ marketplace: r.marketplace, grossRevenueCents: r._sum.grossRevenueCents, trueProfitCents: r._sum.trueProfitCents ?? 0 }))))
     const marginPct =
-      trueProfitCents != null && knownGrossCents > 0
-        ? (trueProfitCents / knownGrossCents) * 100
+      trueProfitCents != null && keptCents > 0
+        ? (trueProfitCents / keptCents) * 100
         : null
 
     reply.header('Cache-Control', 'private, max-age=120')
@@ -2219,10 +2227,14 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       adByVariant.set(pid, cur)
     }
     const ppd = await prisma.productProfitDaily.groupBy({
-      by: ['productId'], where: { productId: { in: childIds }, date: { gte: since }, ...(mkt ? { marketplace: mkt } : {}) },
+      by: ['productId', 'marketplace'], where: { productId: { in: childIds }, date: { gte: since }, ...(mkt ? { marketplace: mkt } : {}) },
       _sum: { advertisingSpendCents: true, grossRevenueCents: true, trueProfitCents: true, unitsSold: true },
     })
-    const ppdBy = new Map(ppd.map((g) => [g.productId, g]))
+    const shownProfit = await profitShown(ppd.map((g) => ({ productId: g.productId, marketplace: g.marketplace, grossRevenueCents: g._sum.grossRevenueCents, trueProfitCents: g._sum.trueProfitCents })))
+    const ppdBy = new Map(childIds.flatMap((id) => {
+      const own = ppd.filter((g) => g.productId === id), add = (of: (s: (typeof ppd)[number]['_sum']) => number | null) => own.reduce((n, g) => n + (of(g._sum) ?? 0), 0)
+      return own.length ? [[id, { spend: add((s) => s.advertisingSpendCents), gross: add((s) => s.grossRevenueCents), units: add((s) => s.unitsSold), ...addProfit(shownProfit.filter((g) => g.productId === id)) }] as const] : []
+    }))
     const structBy = new Map<string, { campaigns: Set<string>; markets: Set<string>; asin: string | null }>()
     for (const a of ads) {
       if (!a.productId) continue
@@ -2232,17 +2244,17 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
     const rows = children.flatMap((c) => {
       const ad = adByVariant.get(c.id), p = ppdBy.get(c.id), st = structBy.get(c.id)
-      const spend = ad ? ad.spendC : (p?._sum.advertisingSpendCents ?? 0)
+      const spend = ad ? ad.spendC : (p?.spend ?? 0)
       // Only variants with ad activity or sales are interesting in the expansion.
-      if (spend === 0 && (p?._sum.grossRevenueCents ?? 0) === 0) return []
-      const rev = p?._sum.grossRevenueCents ?? 0, sales = ad?.salesC ?? 0
+      if (spend === 0 && (p?.gross ?? 0) === 0) return []
+      const rev = p?.gross ?? 0, sales = ad?.salesC ?? 0
       return [{
         id: c.id, sku: c.sku, name: c.name, asin: st?.asin ?? null,
         photoUrl: pickFaceImage(c.images), photoCount: c.images.length,
-        adSpendCents: spend, adSalesCents: sales, revenueCents: rev, profitCents: p?._sum.trueProfitCents ?? 0, units: p?._sum.unitsSold ?? 0,
+        adSpendCents: spend, adSalesCents: sales, revenueCents: rev, profitCents: p?.profitCents ?? 0, units: p?.units ?? 0,
         acos: ad && sales > 0 ? Math.round((spend / sales) * 1000) / 10 : null,
         tacos: rev > 0 ? Math.round((spend / rev) * 1000) / 10 : null,
-        marginPct: rev > 0 ? Math.round(((p?._sum.trueProfitCents ?? 0) / rev) * 1000) / 10 : null,
+        marginPct: p && p.keptCents > 0 ? Math.round(((p.profitCents ?? 0) / p.keptCents) * 1000) / 10 : null,
         impressions: ad?.impr ?? 0, clicks: ad?.clicks ?? 0,
         campaignCount: st?.campaigns.size ?? 0, marketCount: st?.markets.size ?? 0,
         isParent: false, childCount: 0,
@@ -9517,6 +9529,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       trueProfitMarginPct: number | null
       productCount: number
     }> = []
+    const tax = await openTax('AMAZON')
     for (const c of campaigns) {
       const productIds = Array.from(
         new Set(
@@ -9548,8 +9561,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         where: profitWhere,
         _sum: { trueProfitCents: true, grossRevenueCents: true },
       })
-      const tp = profit._sum.trueProfitCents ?? 0
-      const gr = profit._sum.grossRevenueCents ?? 0
+      const [shown] = await profitShown([{ marketplace: c.marketplace, ...profit._sum }], tax)
+      const tp = shown!.trueProfitCents ?? 0
+      const gr = shown!.keptCents
       items.push({
         campaignId: c.id,
         name: c.name,

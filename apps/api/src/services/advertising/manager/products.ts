@@ -23,7 +23,8 @@ import { LineSql, reportsOf, type SqlTotal } from './line-sql.js'
 import { frameOf, narrowedBy, totalsOf } from './lines.service.js'
 import { readNumbers, type NumbersWindow } from './numbers.js'
 import { compareValues } from './portfolios.js'
-import { breakEvenPct, profitRows } from './profit.js'
+import { moneyLeft, taxPair } from '../../ads-core/left-for-ads.js'
+import { profitRows, saleLimit, taxOf } from './profit.js'
 import type { ManagerQuery, ManagerRights } from './query.js'
 import { read } from './run.js'
 import { managerScope, type ManagerPlace, type ManagerScope } from './scope.js'
@@ -253,14 +254,15 @@ function lineOf(f: Family, ads: FamilyAds[], sold: Sold[], profit: Awaited<Retur
   const amazon = [...places.values()].filter((p) => p.channel === 'AMAZON' && p.currency && shopKnown.has(p.id))
   const profits = [...group(amazon, (p) => p.currency)].flatMap(([currency, own]) => {
     const inside = new Set(own.map((p) => p.id))
-    const known = profit.filter((r) => inside.has(r.place)).reduce((n, r) => n + r.knownCents, 0)
-    const left = profit.filter((r) => inside.has(r.place)).reduce((n, r) => n + r.leftCents, 0)
+    const here = profit.filter((r) => inside.has(r.place)), known = here.reduce((n, r) => n + r.knownCents, 0)
     const gross = Math.max(known, sold.filter((s) => inside.has(s.place)).reduce((n, s) => n + s.cents, 0))
     const paid = costIn(ads.filter((r) => inside.has(r.place)))
     if (!gross && !paid) return []
     // Without a sale the ads are the whole loss, and that is known.
     const knownPct = gross ? pct(known, gross)! : 100
-    return [{ currency, profitAfterAdsCents: knownPct >= ADS_PROFIT_MIN_KNOWN_PCT ? Math.round(left - paid) : null, knownPct, losesOverPct: breakEvenPct(known, left, gross) }]
+    const left = moneyLeft(here.reduce((n, r) => n + r.leftCents, 0), taxOf(here), here.every((r) => r.taxOut)), said = knownPct >= ADS_PROFIT_MIN_KNOWN_PCT, limit = saleLimit(here, gross)
+    const [afterTax, overTax] = [said && known > 0 ? taxPair(left, (x) => Math.round(x - paid)) : undefined, limit?.tax]
+    return [{ currency, profitAfterAdsCents: said ? Math.round(left.inForce - paid) : null, ...(afterTax ? { profitAfterAdsTax: afterTax } : {}), knownPct, losesOverPct: limit?.pct ?? null, ...(overTax ? { losesOverTax: overTax } : {}) }]
   })
   return {
     level: 'products', key: f.id, id: f.id, name: f.name, sku: f.sku, imageUrl: null, variations: f.members.length > 1 ? f.members.length - 1 : 0, campaigns, cost,

@@ -38,6 +38,8 @@ import { MARKET_SCOPE, fractionToPct, type StrategyLevel } from '../ads-strategy
 import { openStrategy } from '../ads-strategy/effective.js'
 import { findCategory, findLiveProduct, loadCatalog, productFamily } from '../ads-strategy/load.js'
 import { accountDefaultFraction, readOwnerTargets } from '../ads-target-acos-resolver.js'
+import { blendLimits, type LimitForAds } from '../../ads-core/left-for-ads.js'
+import { openTax } from '../../ads-core/market-tax.js'
 import { computeProductTargetAcos } from '../ads-target-acos.service.js'
 import { captureTemplate } from './capture.js'
 import {
@@ -302,11 +304,15 @@ function directionOf(field: string, effect: Effect): Direction {
 
 /** The facts a product's phase recipes are made absolute from, and where each came from (PB-9: its phase check shows them). */
 export async function recipeFacts(market: string, channel: string, productId: string, baseBidCents: number | null) {
-  const family = await productFamily(productId)
-  const results = await Promise.all(family.map((id) => computeProductTargetAcos({ productId: id, marketplace: market, windowDays: 90 })))
+  const [family, tax] = await Promise.all([productFamily(productId), openTax('AMAZON')])
+  const results = await Promise.all(family.map((id) => computeProductTargetAcos({ productId: id, marketplace: market, windowDays: 90, tax })))
   const known = results.filter((r) => r.basis === 'profit-data' && r.breakevenAcos != null && r.grossRevenueCents > 0)
   const revenue = known.reduce((n, r) => n + r.grossRevenueCents, 0)
   const breakEvenPct = revenue > 0 ? Math.round((known.reduce((n, r) => n + r.breakevenAcos! * r.grossRevenueCents, 0) / revenue) * 100) : null
+  // The number that is not in force, where the market's tax rate is known.
+  const other = (l: LimitForAds | null): { breakEvenAcosWithTaxPct?: number; breakEvenAcosWithoutTaxPct?: number } =>
+    (l?.withoutTax == null ? {} : l.held ? { breakEvenAcosWithoutTaxPct: Math.round(l.withoutTax * 100) } : { breakEvenAcosWithTaxPct: Math.round(l.today * 100) })
+  const both = blendLimits(known.flatMap((r) => (r.limit ? [{ limit: r.limit, weight: r.grossRevenueCents }] : [])))
   const strategy = await openStrategy(market, channel)
   const marketPct = strategy.forMarket().values.targetAcosPct
   const account = accountDefaultFraction((await readOwnerTargets([])).accountDefaultPct)
@@ -315,6 +321,7 @@ export async function recipeFacts(market: string, channel: string, productId: st
     facts: { breakEvenPct, marketTargetPct, baseBidCents },
     from: {
       breakEvenAcosPct: breakEvenPct,
+      ...other(both),
       breakEvenFrom: breakEvenPct == null ? 'no cost data for this product or its variations (the last 90 days)' : `profit data of ${known.length} of ${family.length} products, the last 90 days, weighted by revenue`,
       marketTargetPct,
       marketTargetFrom: marketPct != null ? `the ads strategy of ${market}` : typeof account === 'number' ? "the account's default target ACoS" : 'no target set: 30 %',
