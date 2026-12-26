@@ -148,9 +148,9 @@ function Page() {
   }, [said])
 
   // ── the tiles: one number for one word, on both views ──
-  const onlyEbay = !amazon && ebay
+  const onlyEbay = !amazon && ebay, noEbay = onlyEbay ? eb.error : null
   const tiles = bidTiles({
-    rules: rules !== null && !eb.reading ? plain : null, clash: clash.data, clashError: clash.error, onlyEbay, aloneOn: view === 'rules' && modes.join() === 'AUTO', changedOn: view === 'keywords' && kShows.includes('changed'),
+    rules: rules !== null && !eb.reading && !noEbay ? plain : null, rulesError: noEbay, clash: clash.data, clashError: clash.error, onlyEbay, aloneOn: view === 'rules' && modes.join() === 'AUTO', changedOn: view === 'keywords' && kShows.includes('changed'),
     acts: {
       waiting: () => { const only = plain.filter((r) => r.waiting > 0); show({ asks: only.length === 1 ? only[0]!.id : '1' }) }, order: () => show({ win: 'order' }),
       alone: () => (view === 'rules' ? put({ mode: modes.join() === 'AUTO' ? null : 'AUTO' }) : goView('rules', { mode: 'AUTO' })), changed: () => (view === 'keywords' ? put({ show: kShows.includes('changed') ? null : 'changed' }) : goView('keywords', { show: 'changed' })),

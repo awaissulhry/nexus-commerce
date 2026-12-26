@@ -99,7 +99,7 @@ describe('the questions', () => {
   it('counts, and sends the person’s number as the result, never as a new percent', () => {
     expect(countAsks(list, all(list), { s1: '9' })).toMatchObject({ shut: 1, own: 1, bad: 0 })
     expect([opsOf('budget', [list[0]!], true, own({})), opsOf('budget', [list[0]!], true, own({ s1: '9,50' })), opsOf('budget', list, false, own({ s1: '9' }))])
-      .toEqual([[{ id: 's1', kind: 'apply' }], [{ id: 's1', kind: 'apply', resultBudgetEur: 9.5 }], [{ id: 's1', kind: 'dismiss' }, { id: 's2', kind: 'dismiss' }]])
+      .toEqual([[{ id: 's1', kind: 'apply', shown: { now: 800, next: 960, stamp: null } }], [{ id: 's1', kind: 'apply', shown: { now: 800, next: 960, stamp: null }, resultBudgetEur: 9.5 }], [{ id: 's1', kind: 'dismiss' }, { id: 's2', kind: 'dismiss' }]])
     expect(ownSaid(list[0]!, { s1: '9,50' })).toBe('€9.50')
   })
   const lane = (o: Partial<Suggestion>, camp = camps) => askLines('placement', [{ ...ask('s4', 'c1'), ruleId: 'p1', current: { placementPct: 30 }, suggested: { placementPct: 21 }, ...o }], rowsOf('placement', [place], names), camp, now)[0]!
@@ -107,7 +107,7 @@ describe('the questions', () => {
     const p = lane({ proposedAction: { type: 'placement_apply', placement: 'PLACEMENT_REST_OF_SEARCH', wouldChange: '30% → 21%' } })
     expect([p.sub, p.now, p.next, boxText(p, {}), means(p, {})]).toEqual(['Rest of search', '30%', '21%', '21', 'A click there costs about 7% less'])
     expect([boxProblem(p, { s4: '12.5' }), boxProblem(p, { s4: '250' })]).toEqual(['Type a whole number', 'The highest of this rule is 200%'])
-    expect(opsOf('placement', [p], true, own({ s4: '10' }))).toEqual([{ id: 's4', kind: 'apply', resultPlacementPct: 10 }])
+    expect(opsOf('placement', [p], true, own({ s4: '10' }))).toEqual([{ id: 's4', kind: 'apply', shown: { now: 30, next: 21, stamp: null }, resultPlacementPct: 10 }])
   })
   it('a place that an hourly plan sets gets no yes: the server passes it over', () => {
     const planned = new Map<string, AskCampaign>([['c1', { ...camps.get('c1')!, planned: ['Top of search', 'Rest of search'] }]]), q = (placement: string) => lane({ proposedAction: { type: 'placement_apply', placement } }, planned).held

@@ -26,7 +26,7 @@ export function askLines(rows: readonly Row[], held: string | null): AskLine[] {
       id, target: first.id, group: askerId(first), ebay: false, name: other ? words! : nameOf(w), match: null,
       campaign: { name: `${w.campaign.name}${more}`, href: w.campaign.href ?? null }, adGroup: null,
       why: w.askOnly ? 'Look at it before you say yes' : `${plural(w.d?.clicks ?? 0, 'click')}, ${expectSaid(expectOf(w))}${expectOf(w).sales === null || expectOf(w).orders ? '' : ' sales'}`, age: askedSaid(w), now: w.askOnly ? '–' : cash(w, spent), next: doesSaid(first), nowCents: null, nextCents: null, currency: curOf(w),
-      own: false, brain: false, held: first.block ? onlyRead(w) : held, effect: less ? `About ${cash(w, less, true)} less a month` : isOwn(w) ? 'The keyword stops' : '',
+      own: false, brain: false, shown: { stamp: a.stamp ?? null }, held: first.block ? onlyRead(w) : held, effect: less ? `About ${cash(w, less, true)} less a month` : isOwn(w) ? 'The keyword stops' : '',
       also: all > 1 || lines.length ? { tag: reachesSaid(w) ?? `One yes: ${plural(all, 'change')}`, lines: [...lines, ...(off ? [`${plural(off, 'more change')} of this question ${off === 1 ? 'stands' : 'stand'} on another page: open the row to read ${off === 1 ? 'it' : 'them'}`] : [])] } : undefined,
     }
   })
@@ -37,7 +37,7 @@ export const negativeAsks: AskCalls = {
   decide: async (lines, yes) => {
     const out: Record<string, Answered> = {}
     for (let i = 0; i < lines.length; i += MOST) {
-      const part = lines.slice(i, i + MOST), sent = await decide(part.map((l) => ({ approvalId: l.id, decide: yes ? 'approve' as const : 'reject' as const })))
+      const part = lines.slice(i, i + MOST), sent = await decide(part.map((l) => ({ approvalId: l.id, decide: yes ? 'approve' as const : 'reject' as const, ...(yes && l.shown?.stamp ? { shown: { stamp: l.shown.stamp } } : {}) })))
       for (const l of part) { const a = sent.ok ? sent.data.results.find((x) => x.approvalId === l.id) : null, r = a ? answered(a, yes) : null; out[l.id] = r ? { ...r.said, words: r.said.ok ? r.said.words : serverWords(r.said.words), ...(r.known ? { known: true as const } : {}), ...(r.queued.length ? { queue: r.queued } : {}) } : { ok: false, words: sent.ok ? 'No answer for this one' : serverWords(sent.words) } }
     }
     return out

@@ -12,7 +12,7 @@ const { placeBox } = await import('./asks')
 
 const line = (id: string, o: Partial<AskLine> = {}): AskLine => ({ id, target: 'c1', group: 'p1', ebay: false, name: `Lumen ${id}`, href: '/marketing/ads/campaigns/c1', sub: 'Top of search', match: null, box: placeBox({ low: null, high: null }), campaign: null, adGroup: null, why: '3 orders, ACoS 16% in 30 days', age: 'Asked 2 h ago', now: '100%', next: '115%', nowCents: 100, nextCents: 115, currency: 'EUR', own: true, brain: false, held: null, ...o })
 const lines = [line('a'), line('b', { own: false, held: 'New % not known. The next check of the rule asks again', next: '–', nextCents: null })]
-const asks = (text: Record<string, string>, decided: Decided | null = null): Asks => { const yes = new Set(['a', 'b']), no = () => undefined; return { yes, flip: no, text, write: no, count: (shown) => countAsks(shown, yes, text), decided, busy: null, decide: async () => undefined, back: null, stop: async () => undefined, noun: 'Campaign', no: 'A no keeps the %.', clear: no } }
+const asks = (text: Record<string, string>, decided: Decided | null = null): Asks => { const yes = new Set(['a', 'b']), no = () => undefined; return { lines, yes, flip: no, text, write: no, count: (shown) => countAsks(shown, yes, text), decided, busy: null, decide: async () => undefined, back: null, stop: async () => undefined, noun: 'Campaign', no: 'A no keeps the %.', clear: no } }
 const draw = (a: Asks) => renderToStaticMarkup(createElement(AskTable, { label: 'Waiting', lines, a }))
 
 describe('the table', () => {

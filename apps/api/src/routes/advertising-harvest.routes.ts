@@ -74,7 +74,7 @@ const SKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).min
 const UNSKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).min(1).max(5000) })
 /** R6 (release review) — every decision is its own request's: many are decided in one call, one by one (a page of 2,000). */
 const MAX_DECISIONS = 2000
-const DECIDE_BODY = z.object({ decisions: z.array(z.object({ approvalId: ID, decide: z.enum(['approve', 'reject']), code: z.string().trim().max(16).optional() })).min(1).max(MAX_DECISIONS), reason: z.string().trim().max(500).optional(), stopWindow: z.string().max(16).optional() })
+const DECIDE_BODY = z.object({ decisions: z.array(z.object({ approvalId: ID, decide: z.enum(['approve', 'reject']), code: z.string().trim().max(16).optional(), shown: z.object({ stamp: z.string().max(60) }).optional() })).min(1).max(MAX_DECISIONS), reason: z.string().trim().max(500).optional(), stopWindow: z.string().max(16).optional() })
 const HISTORY_QUERY = z.object({ market: MARKET, productId: ID.optional(), days: z.coerce.number().int().min(1).max(365).optional(), actor: z.string().trim().max(10).optional(), verdict: z.enum(['better', 'worse', 'too-early', 'none']).optional(), /** Only these harvests, however old. */ ids: ID_LIST.optional() })
 const UNDO_BODY = z.object({ harvestIds: z.array(ID).min(1).max(200), why: z.string().trim().max(300).optional(), approve: z.boolean().optional(), code: z.string().trim().max(16).optional() })
 const RULES_QUERY = z.object({ market: z.string().trim().min(2).max(20).optional() })

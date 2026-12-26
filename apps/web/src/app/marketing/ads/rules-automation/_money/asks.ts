@@ -14,6 +14,7 @@ import { decideAsks, type AskOp } from '../_rules/ruleApi'
 import { queueOfYes } from '../_rules/waitingModel'
 import type { MoneyKind, MoneyRow } from './rules'
 import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
+import { CHANGED } from '../../_shared/shown'
 
 export interface Suggestion {
   id: string; ruleId: string; entityType: string; entityId: string; entityName: string | null; marketplace: string | null; createdAt: string
@@ -22,6 +23,8 @@ export interface Suggestion {
   metrics?: { windowDays: number; clicks: number; orders: number; spendCents?: number; salesCents?: number; acos?: number | null } | null
   current?: { dailyBudgetEur?: number | null; placementPct?: number | null } | null
   suggested?: { budgetEur?: number | null; placementPct?: number | null } | null
+  /** The content of the card in one word: it goes back with a yes. */
+  stamp?: string | null
 }
 /** What the page knows about a campaign, for the words of a line. */
 export interface AskCampaign { name: string; market: string | null; currency: string | null; startCents?: number | null; /** Nexus may not write there. */ noWrite: { why: string } | null; locked: string | null; /** The Brain sets its places. */ brain?: boolean; /** The places an hourly plan sets: the server passes a yes over there. */ planned?: readonly string[] }
@@ -70,7 +73,7 @@ export function askLines(kind: MoneyKind, items: readonly Suggestion[], rows: re
     const held = rule.mode.set === 'OFF' ? 'Its rule is off' : c?.noWrite?.why ?? c?.locked ?? (place && c?.planned?.includes(place) ? 'An hourly plan sets this place, every 15 minutes' : null) ?? blind, box = budget ? budgetBox(currency, ends, c?.startCents != null) : placeBox(ends), say = (v: number | null) => (v == null ? '–' : box.say(v))
     return [{
       id: s.id, target: id, group: s.ruleId, ebay: false, name: c?.name ?? s.source?.campaignName ?? s.entityName ?? 'A campaign', href: `/marketing/ads/campaigns/${id}`, sub: place ?? (spend != null ? `${euro0(spend, currency)} spent in ${m!.windowDays} days` : c?.market ?? s.marketplace ?? ''), match: null, campaign: null, adGroup: null, box,
-      why: `${facts.join(', ')}${m ? ` in ${m.windowDays} days` : ''}`, age: `Asked ${relativeWords(s.createdAt, now)}`, now: say(from), next: say(next), nowCents: from, nextCents: next, currency, own: next != null && !held, brain: !!c?.brain && !budget, held,
+      why: `${facts.join(', ')}${m ? ` in ${m.windowDays} days` : ''}`, age: `Asked ${relativeWords(s.createdAt, now)}`, now: say(from), next: say(next), nowCents: from, nextCents: next, currency, own: next != null && !held, brain: !!c?.brain && !budget, held, shown: { now: from, next, stamp: s.stamp ?? null },
     }]
   })
 }
@@ -78,7 +81,7 @@ export function askLines(kind: MoneyKind, items: readonly Suggestion[], rows: re
 const plain = (e: string | undefined) => (!e ? 'no reason was given' : /automation_halted/.test(e) ? 'everything is stopped now' : /\s/.test(e) ? e : e.replace(/_/g, ' '))
 /** A yes on `lines`; `own` in the unit of the page. Pure. */
 export const opsOf = (kind: MoneyKind, lines: readonly AskLine[], yes: boolean, own: (l: AskLine) => number | null): AskOp[] =>
-  lines.map((l) => { const mine = yes ? own(l) : null; return { id: l.id, kind: yes ? 'apply' as const : 'dismiss' as const, ...(mine == null ? {} : kind === 'budget' ? { resultBudgetEur: mine / 100 } : { resultPlacementPct: mine }) } })
+  lines.map((l) => { const mine = yes ? own(l) : null; return { id: l.id, kind: yes ? 'apply' as const : 'dismiss' as const, ...(yes && l.shown ? { shown: l.shown } : {}), ...(mine == null ? {} : kind === 'budget' ? { resultBudgetEur: mine / 100 } : { resultPlacementPct: mine }) } })
 
 const asksOf = (kind: MoneyKind): AskCalls => ({
   noun: 'Campaign', no: kind === 'budget' ? 'A no keeps the budget.' : 'A no keeps the %.', later: 'To take one back, open the History of its rule.',
@@ -89,7 +92,7 @@ const asksOf = (kind: MoneyKind): AskCalls => ({
       const r = sent.ok ? sent.results.find((x) => x.id === l.id) : null, queue = r && yes ? queueOfYes(r) : []
       out[l.id] = !sent.ok ? { ok: false, words: `Refused: ${sent.words}` } : !r ? { ok: false, words: 'No answer for this one' }
         : r.ok ? { ok: true, words: !yes ? 'No, saved' : r.known ?? (r.same ? 'It has this already' : l.brain ? 'Given to the Brain' : 'On its way'), ...(r.known ? { known: true as const } : {}), ...(queue.length ? { queue } : {}) }
-          : { ok: false, words: /^(Not sent|Stopped|Nexus stopped)/.test(r.error ?? '') ? r.error! : `Refused: ${plain(r.error)}` }
+          : r.changed ? { ok: false, words: CHANGED, changed: r.changed } : { ok: false, words: /^(Not sent|Stopped|Nexus stopped)/.test(r.error ?? '') ? r.error! : `Refused: ${plain(r.error)}` }
     }
     return out
   },

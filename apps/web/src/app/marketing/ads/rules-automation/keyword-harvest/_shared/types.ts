@@ -84,6 +84,8 @@ export type CandidateDestination =
 /** A harvest request waiting for a person: a change set, or a harvest rule's ask (`kind: 'rule-ask'`, its suggestion id). */
 export interface CandidateWaiting {
   approvalId: string
+  /** A rule's card: its content in one word; `stampBid` with its bids, for who may see money. */
+  stamp?: string | null; stampBid?: string | null
   /** A keyword of its own, or a harvest that goes back. */
   op?: 'harvest' | 'undo'
   kind?: 'request' | 'rule-ask'
@@ -337,6 +339,8 @@ export type SkipDays = 7 | 30 | null
 export interface SkipAnswer { changed: number; until: string | null; forGood: boolean; ids: string[]; refused: Array<{ id: string; why: string }> }
 
 export type { DecideAnswer, WaitingDecision } from '../../_searches/requests'
+/** What stands on the page of a rule's card, sent back with a yes: other content is no yes. */
+export const shownStamp = (w: Pick<CandidateWaiting, 'stamp' | 'stampBid'> | null | undefined): { shown?: { stamp: string } } => { const stamp = w?.stampBid ?? w?.stamp; return stamp ? { shown: { stamp } } : {} }
 
 // ── history ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 

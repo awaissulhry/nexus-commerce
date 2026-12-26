@@ -44,7 +44,7 @@ export const plainly = <T,>(out: Sent<T>): Sent<T> => (out.ok && (out.data as { 
 
 // ── yes and no ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface WaitingDecision { approvalId: string; decide: 'approve' | 'reject'; code?: string }
+export interface WaitingDecision { approvalId: string; decide: 'approve' | 'reject'; code?: string; /** With a yes to a rule's question: the stamp of what stood on the page. Other content since, and nothing is sent. */ shown?: { stamp: string } }
 /** `queued`: what the yes to a rule put in the queue, and until when it can be stopped; `executeAfter`: when a request runs. */
 export interface Decided {
   approvalId: string; ok: boolean; status?: string; executeAfter?: string | null; error?: string; code?: string

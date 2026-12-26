@@ -179,7 +179,7 @@ describe('what waits for a yes', () => {
   })
   it('eBay: the listing by its name, a cut by the limit, and what is not the same there', () => {
     const names = new Map([['25', 'Trail Boot, 43']])
-    expect(ebayAsk({ id: 'p', kind: 'adjust_ad_rate', entityRef: { listingId: '25' }, proposedAction: { from: '10.5%', to: '12.0%' }, reasoning: { rule: 'Margin', clampNote: 'Cut to 12%' } }, names)).toEqual({ id: 'p', from: 'ebay', what: 'Rate of “Trail Boot, 43”', why: 'Margin', now: '10.5%', next: '12.0%', warn: 'Cut to 12%' })
+    expect(ebayAsk({ id: 'p', kind: 'adjust_ad_rate', entityRef: { listingId: '25' }, proposedAction: { from: '10.5%', to: '12.0%' }, reasoning: { rule: 'Margin', clampNote: 'Cut to 12%' } }, names)).toEqual({ id: 'p', from: 'ebay', what: 'Rate of “Trail Boot, 43”', why: 'Margin', now: '10.5%', next: '12.0%', seen: { now: '10.5%', next: '12.0%', stamp: null }, warn: 'Cut to 12%' })
     expect(ebayAsk({ id: 'p', kind: 'pause_ad', entityRef: { listingId: '25' }, proposedAction: { from: 'ACTIVE', to: 'removed from campaign' }, reasoning: null }, names)).toMatchObject({ now: 'Runs', next: 'Out of the ads' })
     expect(driftWords({ campaignId: 'e1', kind: 'ad_rate', listingId: '25', nexusValue: 9, ebayValue: 11 }, names, 'EUR')).toEqual({ what: 'Rate of “Trail Boot, 43”', nexus: '9.0%', ebay: '11.0%' })
     expect(driftWords({ campaignId: 'e1', kind: 'ad_removed', listingId: '25', nexusValue: 9, ebayValue: null }, names, 'EUR').ebay).toBe('Gone from it')

@@ -17,7 +17,7 @@ const { db, applyMock, gatherMock } = vi.hoisted(() => {
       findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(),
       create: vi.fn(), deleteMany: vi.fn(),
     },
-    campaign: { findMany: vi.fn() },
+    campaign: { findMany: vi.fn(), findUnique: vi.fn() },
     outboundSyncQueue: { findMany: vi.fn() },
     advertisingActionLog: { findMany: vi.fn() },
     adsSuggestionMute: { findMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
@@ -44,7 +44,18 @@ const ROW = {
 beforeEach(() => {
   vi.clearAllMocks()
   db.autopilotDecision.updateMany.mockResolvedValue({ count: 1 })
+  db.campaign.findUnique.mockResolvedValue({ dailyBudget: 5, marketplace: 'IT' })
 })
+/** The proposal as the database holds it: a write reaches it only in the state, and in the hand, that it asks for. `gone`: the look of every 15 minutes deleted it. */
+const held = { row: null as Record<string, unknown> | null }
+const stand = (row: Record<string, unknown>) => {
+  held.row = { executionId: null, ...row }
+  db.autopilotDecision.findUnique.mockImplementation(async () => (held.row ? { ...held.row } : null))
+  db.autopilotDecision.updateMany.mockImplementation(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+    if (!held.row || Object.entries(where).some(([k, v]) => held.row![k] !== v)) return { count: 0 }
+    Object.assign(held.row, data); return { count: 1 }
+  })
+}
 
 describe('actionFromDecision', () => {
   it('reconstructs the conductor action with cents unpacked', () => {
@@ -59,23 +70,22 @@ describe('actionFromDecision', () => {
 
 describe('approveDecision', () => {
   it('applies through the AUTO engine and settles the row with the executor outcome', async () => {
-    db.autopilotDecision.findUnique.mockResolvedValue(ROW)
+    stand(ROW)
     applyMock.mockResolvedValue({ applied: 1, denied: 0, decisions: [{ module: 'budget', campaignId: 'c1', action: 'BUDGET_UP', before: { cents: 500 }, after: { cents: 650 }, reason: 'Budget €5.00 → €6.50', status: 'APPLIED' }] })
     const res = await approveDecision('d1')
     expect(res).toMatchObject({ ok: true, outcome: 'applied' })
     expect(applyMock).toHaveBeenCalledWith(expect.objectContaining({ planId: 'p1', actions: [expect.objectContaining({ campaignId: 'c1' })] }))
-    expect(db.autopilotDecision.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 'd1', status: 'PROPOSED' },
-      data: expect.objectContaining({ status: 'APPLIED', reason: 'Budget €5.00 → €6.50' }),
-    }))
+    expect(held.row).toMatchObject({ status: 'APPLIED', reason: 'Budget €5.00 → €6.50' })
+    // No trace of the hand that held it: the tab reads this as the handle of the write.
+    expect(String(held.row!.executionId)).not.toMatch(/^taken:/)
   })
   it('a gate DENIED keeps the row proposed and returns the refusal in the gate’s words', async () => {
-    db.autopilotDecision.findUnique.mockResolvedValue(ROW)
+    stand(ROW)
     applyMock.mockResolvedValue({ applied: 0, denied: 1, decisions: [{ module: 'budget', campaignId: 'c1', action: 'BUDGET_UP', reason: 'Out of budget — blocked: campaign is not live-write enabled', status: 'DENIED' }] })
     const res = await approveDecision('d1')
     expect(res).toMatchObject({ ok: false, refused: true })
     expect(res.error).toContain('blocked')
-    expect(db.autopilotDecision.updateMany).not.toHaveBeenCalled()
+    expect(held.row).toMatchObject({ status: 'PROPOSED', executionId: null, reason: 'Out of budget' })
   })
   it('refuses a disabled plan BEFORE touching the engine (stale proposals; preview-row guard)', async () => {
     db.autopilotDecision.findUnique.mockResolvedValue({ ...ROW, plan: { ...PLAN, enabled: false, autonomy: 'OFF' } })
@@ -97,9 +107,8 @@ describe('approveDecision', () => {
     expect((await approveDecision('d1')).error).toContain('superseded')
   })
   it('the tick race cannot lose the audit: landed write + deleted row → fresh decided row', async () => {
-    db.autopilotDecision.findUnique.mockResolvedValue(ROW)
-    applyMock.mockResolvedValue({ applied: 1, denied: 0, decisions: [{ module: 'budget', campaignId: 'c1', action: 'BUDGET_UP', reason: 'r', status: 'APPLIED' }] })
-    db.autopilotDecision.updateMany.mockResolvedValue({ count: 0 })
+    stand(ROW)
+    applyMock.mockImplementation(async () => { held.row = null; return { applied: 1, denied: 0, decisions: [{ module: 'budget', campaignId: 'c1', action: 'BUDGET_UP', reason: 'r', status: 'APPLIED' }] } })
     const res = await approveDecision('d1')
     expect(res.ok).toBe(true)
     expect(db.autopilotDecision.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -107,21 +116,19 @@ describe('approveDecision', () => {
     }))
   })
   it('a bid approve with nothing to move settles SKIPPED — not a failure, not a live verb', async () => {
-    db.autopilotDecision.findUnique.mockResolvedValue({ ...ROW, module: 'bid', action: 'BID_RAISE' })
+    stand({ ...ROW, module: 'bid', action: 'BID_RAISE' })
     applyMock.mockResolvedValue({ applied: 0, denied: 0, decisions: [] })
     const res = await approveDecision('d1')
     expect(res).toMatchObject({ ok: true, outcome: 'skipped' })
-    expect(db.autopilotDecision.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: 'SKIPPED' }),
-    }))
+    expect(held.row).toMatchObject({ status: 'SKIPPED', executionId: null })
   })
   it('a budget approve whose write threw (empty executor result) keeps the row proposed', async () => {
-    db.autopilotDecision.findUnique.mockResolvedValue(ROW)
+    stand(ROW)
     applyMock.mockResolvedValue({ applied: 0, denied: 0, decisions: [] })
     const res = await approveDecision('d1')
     expect(res.ok).toBe(false)
     expect(res.error).toContain('did not complete')
-    expect(db.autopilotDecision.updateMany).not.toHaveBeenCalled()
+    expect(held.row).toMatchObject({ status: 'PROPOSED', executionId: null })
   })
 })
 

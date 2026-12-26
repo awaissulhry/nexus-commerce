@@ -60,6 +60,7 @@ export const previewItems = (items: readonly WasteItem[]): Promise<Sent<PreviewA
 /** 200 done · 202 on its way or waiting · 409 something moved since the look. */
 export const applyItems = (planHash: string, items: readonly WasteItem[], code?: string): Promise<Sent<ApplyAnswer>> => send(`${WASTE}/apply`, { planHash, items, ...(code ? { code } : {}) }, `waste-apply:${planHash}`)
 
+/** A yes to a rule's card carries its stamp (`shown`): other content since, and nothing is sent. */
 export const decide = (decisions: readonly WaitingDecision[], reason?: string) => decideAt(DECIDE, decisions, reason)
 /** How a thing of this page is stopped (`_searches/requests.ts`); `follow:` a protection that goes, with the blocks that wait for it. */
 const stopPlain = stopWith((id) => dropOwn(id, DECIDE, 'Stopped on the page Negative targeting before it ran'))

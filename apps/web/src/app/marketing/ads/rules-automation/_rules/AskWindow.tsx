@@ -42,7 +42,7 @@ export function AskWindow({ page, calls, title, subtitle, note, rules, w, tab, o
   onAuto: (r: BidRuleRow) => void
   news?: React.ReactNode; onChanged: () => void; onClose: () => void
 }) {
-  const lines = useMemo(() => w.lines ?? [], [w.lines]), a = useAsks(w.lines, onChanged, calls)
+  const a = useAsks(w.lines, onChanged, calls), lines = useMemo(() => a.lines ?? [], [a.lines])
   // A rule keeps its tab after its last question is answered. Opened from a link, the window is there before the rules are read.
   const asked = useRef(new Set<string>())
   for (const r of rules) if (r.waiting > 0) asked.current.add(r.id)

@@ -2,12 +2,14 @@
  * "Waiting for you": what a rule wants to change here, in plain words, from the three places that hold such questions:
  * the rules of Amazon (`/advertising/suggestions`), the rules of eBay and the guards of page one. Pure (`one.vitest.test.ts`).
  */
+import { ebayShown, shownOf, type Changed, type EbayShown, type Shown } from '../../_shared/shown'
 import type { Suggestion } from '../../suggestions/_shared/types'
 import { count, money, percent } from '../_manager/format'
 import { plainWords } from '../../_shared/serverWords'
 import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
 
-export interface Ask_ { id: string; from: 'rule' | 'ebay' | 'guard'; what: string; why: string; now: string; next: string; /** Something to look at first. */ warn?: string; /** The campaign, on a page with many. */ where?: string; /** Why it cannot get a yes from this person. */ held?: string }
+/** `shown`: what stands on the page, sent back with a yes; `seen`: the one of a question of eBay, in its words. */
+export interface Ask_ { shown?: Shown; seen?: EbayShown; /** Its money, for the numbers of an answer. */ cur?: string | null; id: string; from: 'rule' | 'ebay' | 'guard'; what: string; why: string; now: string; next: string; /** Something to look at first. */ warn?: string; /** The campaign, on a page with many. */ where?: string; /** Why it cannot get a yes from this person. */ held?: string }
 
 const LANE: Record<string, string> = { PLACEMENT_TOP: 'Top of search', PLACEMENT_REST_OF_SEARCH: 'Rest of search', PLACEMENT_PRODUCT_PAGE: 'Product pages' }
 const cents = (eur: number | null | undefined, cur: string | null) => (eur == null ? '–' : money(Math.round(eur * 100), cur))
@@ -21,7 +23,7 @@ function whyOf(s: Suggestion, cur: string | null): string {
 }
 export function ruleAsk(s: Suggestion, cur: string | null): Ask_ {
   const a = (s.proposedAction ?? {}) as { type?: string; placement?: string; query?: string; matchType?: string; to?: string }, name = s.entityType === 'SEARCH_TERM' ? s.source?.keyword ?? a.query ?? s.entityName ?? s.entityId.split(':').at(-1)! : s.entityName ?? s.source?.keyword ?? s.source?.label ?? ''
-  const base = { id: s.id, from: 'rule' as const, why: whyOf(s, cur), ...(s.source?.campaignName ? { where: s.source.campaignName } : s.entityType === 'CAMPAIGN' && s.entityName ? { where: s.entityName } : {}) }
+  const base = { id: s.id, from: 'rule' as const, shown: shownOf(s), cur, why: whyOf(s, cur), ...(s.source?.campaignName ? { where: s.source.campaignName } : s.entityType === 'CAMPAIGN' && s.entityName ? { where: s.entityName } : {}) }
   switch (s.family) {
     case 'bids': return { ...base, what: `Bid of “${name}”`, now: money(s.current?.bidCents, cur), next: money(s.suggested?.bidCents, cur), ...(s.suggested?.bidCents == null && askHidden(s, true) ? { held: NEEDS_MONEY } : {}) }
     case 'budget': return { ...base, what: 'Budget a day', now: cents(s.current?.dailyBudgetEur, cur), next: cents(s.suggested?.budgetEur, cur), ...(s.suggested?.budgetEur == null && askHidden(s) ? { held: NEEDS_MONEY } : {}) }
@@ -32,7 +34,7 @@ export function ruleAsk(s: Suggestion, cur: string | null): Ask_ {
   }
 }
 
-export interface EbayProposal { id: string; kind: string; entityRef: { listingId?: string; keywordText?: string; campaignId?: string }; /** null: taken out for a person who may not see money. */ proposedAction: { from?: string | number | null; to?: string | number | null }; reasoning: { rule?: string; why?: string; clampNote?: string | null; facts?: Record<string, unknown> } | null; status?: string }
+export interface EbayProposal { /** What it is about, in one word: it goes back with a yes. */ stamp?: string; id: string; kind: string; entityRef: { listingId?: string; keywordText?: string; campaignId?: string }; /** null: taken out for a person who may not see money. */ proposedAction: { from?: string | number | null; to?: string | number | null }; reasoning: { rule?: string; why?: string; clampNote?: string | null; facts?: Record<string, unknown> } | null; status?: string }
 const EBAY: Record<string, (name: string) => string> = {
   adjust_ad_rate: (n) => `Rate of ${n}`, step_ad_rate: (n) => `Rate of ${n}`, bid_down_keyword: (n) => `Bid of ${n}`, bid_up_keyword: (n) => `Bid of ${n}`, adjust_bid: (n) => `Bid of ${n}`, pause_ad: (n) => `Take ${n} out`, pause_keyword: (n) => `Pause ${n}`, add_negative_keyword: (n) => `Block ${n}`, raise_budget: () => 'Budget a day', lower_budget: () => 'Budget a day',
 }
@@ -41,7 +43,17 @@ const said = (v: string | number | null | undefined): string => (v == null || v 
 /** `names`: the titles of the listings, by their number. */
 export function ebayAsk(p: EbayProposal, names: ReadonlyMap<string, string>): Ask_ {
   const item = p.entityRef.listingId, name = p.entityRef.keywordText ? `“${p.entityRef.keywordText}”` : item ? `“${names.get(item) ?? item}”` : 'all listings'
-  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? ((n: string) => `A change of ${n}`))(name), why: plainWords(p.reasoning?.why ?? p.reasoning?.rule, { shop: 'eBay' }) || 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), ...(p.proposedAction.to === null ? { held: NEEDS_MONEY } : {}), ...(p.reasoning?.clampNote ? { warn: plainWords(p.reasoning.clampNote, { shop: 'eBay' }) } : {}) }
+  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? ((n: string) => `A change of ${n}`))(name), why: plainWords(p.reasoning?.why ?? p.reasoning?.rule, { shop: 'eBay' }) || 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), seen: ebayShown(p), ...(p.proposedAction.to === null ? { held: NEEDS_MONEY } : {}), ...(p.reasoning?.clampNote ? { warn: plainWords(p.reasoning.clampNote, { shop: 'eBay' }) } : {}) }
+}
+
+/** The same question with the numbers of the answer; null: another card, it has to be read again. Pure. */
+export function askWith(a: Ask_, c: Changed | { now: string; next: string; stamp?: string } | null | undefined): Ask_ | null {
+  if (!c) return null
+  if (typeof c.now === 'string') return { ...a, now: said(c.now), next: said(c.next as string), seen: { now: c.now, next: c.next as string, stamp: c.stamp ?? null } }
+  const { unit, now, next, stamp } = c as Changed
+  if (!unit || now == null || next == null) return null
+  const say = (v: number) => (unit === 'place' ? `+${v}%` : money(v, a.cur ?? null))
+  return { ...a, now: say(now), next: say(next), shown: { now, next, stamp } }
 }
 
 export interface Drift { campaignId: string; kind: string; listingId: string | null; nexusValue: number | null; ebayValue: number | null }

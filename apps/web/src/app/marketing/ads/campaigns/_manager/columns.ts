@@ -282,7 +282,7 @@ type Below = AdsManagerGroupLine | AdsManagerKeywordLine | AdsManagerAdLine
 const campOff = (l: Below) => (l.campaignStatus !== 'on' && l.campaignStatus !== 'sleeping' && l.status === 'on' ? `, campaign ${STATUS_WORDS[l.campaignStatus].toLowerCase()}` : '')
 const runsCol = <L extends Below>(level: L['level'], word?: (l: L) => string | undefined): ColumnIn => ({
   id: 'on', head: 'Runs', width: 100, sort: 'status', value: val<L>(level, (l) => `${l.status}${l.campaignStatus}${word?.(l) ?? ''}`),
-  draw: of<L>(level, (l) => { const w = word?.(l); if (w) return attrs(button('am-tagbtn am-small am-sub', 'kept', `${l.name} is kept off by you. Turn on`, icon('lock'), ` ${w}`), { title: w }); return attrs(runs({ on: l.status === 'on' || l.status === 'sleeping', held: l.status === 'archived' || l.status === 'ended' ? `${STATUS_WORDS[l.status]} for ever` : shopHeldWhy(l), name: l.name }) as HTMLElement, { title: campOff(l) ? `It is on${campOff(l)}: nothing is shown` : shopHeldWhy(l) }) }),
+  draw: of<L>(level, (l) => { const w = word?.(l); if (w) return attrs(button('am-tagbtn am-small am-sub', 'kept', `${keywordWords(l.name)} is kept off by you. Turn on`, icon('lock'), ` ${w}`), { title: w }); return attrs(runs({ on: l.status === 'on' || l.status === 'sleeping', held: l.status === 'archived' || l.status === 'ended' ? `${STATUS_WORDS[l.status]} for ever` : shopHeldWhy(l), name: keywordWords(l.name) }) as HTMLElement, { title: campOff(l) ? `It is on${campOff(l)}: nothing is shown` : shopHeldWhy(l) }) }),
 })
 /**
  * What the shop has now is the big number, and what a person set stands under it while the two differ:

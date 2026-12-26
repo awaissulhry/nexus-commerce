@@ -51,7 +51,7 @@ export interface RuleWindowProps {
 
 export function RuleWindow(p: RuleWindowProps) {
   const { rule: r, tab } = p, ebay = isEbay(r), at = r.market ?? (p.market !== 'all' ? p.market : null), acts = r.mode.acts !== r.mode.set
-  const lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(lines, p.onChanged, bidAsks), edit = `${EBAY_RULES}/rules/${encodeURIComponent(r.id.slice(5))}`
+  const mine = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(mine, p.onChanged, bidAsks), lines = a.lines, edit = `${EBAY_RULES}/rules/${encodeURIComponent(r.id.slice(5))}`
   return (
     <RuleFrame {...p} onTab={(t) => { a.clear(); p.onTab(t as RuleTab) }}
       tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: (lines ? lines.length : r.waiting) || undefined }, { id: 'try', label: 'Try it' }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
@@ -109,7 +109,7 @@ function Try({ rule: r, own }: { rule: BidRuleRow; own: string | null }) {
       {d.note && <Banner tone="info" title={d.note} />}
       {d.sample.length > 0 ? <SummaryTable label="Would change" columns={['Keyword', 'Now', 'New', 'What happens']} widths={['44%', '14%', '14%', '28%']} align={[undefined, 'right', 'right', 'left']} density="roomy" stackOnPhone rows={d.sample.map((s, i) => {
         const f = sampleFromTo(s, own), hold = sampleHold(s)
-        return { id: `${s.target?.id ?? ''}${i}`, tone: s.held && s.held !== 'brain' ? 'muted' as const : undefined, cells: [<span key="k" className="ads-two-line"><b title={s.target?.name}>{s.target?.name ? keywordSaid(s.target.name) : s.adGroup?.name ?? '–'}</b><em>{s.campaign?.href ? <AdsLink className="ads-link" href={s.campaign.href}>{s.campaign.name}</AdsLink> : s.campaign?.name}</em></span>, f.from, <b key="t">{f.to}</b>, hold ? <Tooltip key="h" label={plainWhy(hold.reason)!} portal><span tabIndex={0}><Tag tone={hold.tone}>{hold.label}</Tag></span></Tooltip> : <span key="h" className="ads-sub">{NEXT_SAYS[r.mode.acts]}</span>] }
+        return { id: `${s.target?.id ?? ''}${i}`, tone: s.held && s.held !== 'brain' ? 'muted' as const : undefined, cells: [<span key="k" className="ads-two-line"><b title={s.target?.name && keywordSaid(s.target.name)}>{s.target?.name ? keywordSaid(s.target.name) : s.adGroup?.name ?? '–'}</b><em>{s.campaign?.href ? <AdsLink className="ads-link" href={s.campaign.href}>{s.campaign.name}</AdsLink> : s.campaign?.name}</em></span>, f.from, <b key="t">{f.to}</b>, hold ? <Tooltip key="h" label={plainWhy(hold.reason)!} portal><span tabIndex={0}><Tag tone={hold.tone}>{hold.label}</Tag></span></Tooltip> : <span key="h" className="ads-sub">{NEXT_SAYS[r.mode.acts]}</span>] }
       })} /> : !d.note && <p className="ads-sub">Nothing would change now.</p>}
     </div>
   )
@@ -136,8 +136,8 @@ export function Help({ rule: r, market, own }: { rule: BidRuleRow; market: strin
       <div className="ads-row tight"><Tag>{plural(e.keywords, 'keyword')} it changed</Tag><Tag>{plural(each, 'day')} before, {plural(each, 'day')} after</Tag><Tooltip label="Amazon still adds sales to the last 7 days, so the days end here" portal><span tabIndex={0}><Tag>Up to {dayWords(e.window.settledThrough)}</Tag></span></Tooltip>{e.tooEarly > 0 && <Tooltip label="Fewer than 3 full days after the change: not counted yet" portal><span tabIndex={0}><Tag tone="warning">{e.tooEarly} too early to say</Tag></span></Tooltip>}</div>
       <MetricStrip size="sm" metrics={[
         { label: 'ACoS', value: b.acosPct === undefined ? 'Hidden' : b.acosPct !== null ? whole(b.acosPct) : 'No sale', hint: a.acosPct === undefined ? undefined : `was ${a.acosPct !== null ? whole(a.acosPct) : 'no sale'}`, delta: known ? by(Math.round(a.acosPct!), Math.round(b.acosPct!), (v) => `${v} pts`, b.acosPct! < a.acosPct!) : undefined },
-        { label: 'Spend', value: cash(b.spendCents), hint: `was ${cash(a.spendCents)}`, delta: by(a.spendCents, b.spendCents, (v) => money(v, currency), null) },
-        { label: 'Sales', value: cash(b.salesCents), hint: `was ${cash(a.salesCents)}`, delta: by(a.salesCents, b.salesCents, (v) => money(v, currency), (b.salesCents ?? 0) > (a.salesCents ?? 0)) },
+        { label: 'Spend', value: cash(b.spendCents), hint: a.spendCents == null ? undefined : `was ${cash(a.spendCents)}`, delta: by(a.spendCents, b.spendCents, (v) => money(v, currency), null) },
+        { label: 'Sales', value: cash(b.salesCents), hint: a.salesCents == null ? undefined : `was ${cash(a.salesCents)}`, delta: by(a.salesCents, b.salesCents, (v) => money(v, currency), (b.salesCents ?? 0) > (a.salesCents ?? 0)) },
         { label: 'Orders', value: b.orders, hint: `was ${a.orders}`, delta: by(a.orders, b.orders, String, b.orders > a.orders) }, { label: 'Clicks', value: b.clicks.toLocaleString('en-GB'), hint: `was ${a.clicks.toLocaleString('en-GB')}` },
       ]} />
       {graph.some((g) => 'acos' in g) && <PerformanceGraph data={graph} xKey="day" height={210} left={{ key: 'acos', label: 'ACoS of the keywords it changed', color: 'var(--nds-viz-cat-1)', axis: 'left', format: (v) => `${v.toFixed(0)}%` }} right={{ key: 'changes', label: 'Bids it changed', color: 'var(--nds-viz-cat-2)', axis: 'right', shape: 'bar' }} />}

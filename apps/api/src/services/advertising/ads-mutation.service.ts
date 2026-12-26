@@ -43,6 +43,8 @@ import { isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
 import { inPress, personsWindow, type Press, type Yes } from './person-window.js'
+import { mustBe } from './yes-shown.js'
+import { CARD_GONE, CardGone, stillMine } from './yes-taken.js'
 import { PressStopped, stillOpen, stopWords } from './press-record.js'
 import { NO_LIMITS, bidLimitsFor, limitSources, strategyWords, stepClamp, type StrategyBidLimits, type WriteSources } from './ads-strategy/bids.js'
 import { isPersonApprovedRun } from '../agents/tool-types.js'
@@ -829,6 +831,7 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Qu
         if (yieldsToPerson(args) && (await personsChangeWaits(tx, args.entityType, args.entityId, args.fieldChanges.map((c) => c.field))).size) throw new PersonsTurn()
         const id = await createQueueRow(tx, args, holdUntil, press)
         await recordAdMutations(tx, id, args, holdUntil, press)
+        await stillMine(tx, id) // the question this is the yes to is still in this yes' hand, and notes the line
         return { id, stopUntil: holdUntil.getTime() > Date.now() ? holdUntil.toISOString() : null, jobDelayMs: press ? null : jobDelayMs }
       })
       if (queued && press) press.waiting.push({ id: queued.id, syncType: args.syncType })
@@ -836,6 +839,7 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Qu
       return queued
     } catch (err) {
       if (err instanceof PressStopped) return pressStopped(window!.press)
+      if (err instanceof CardGone) return { refused: { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: CARD_GONE } }
       if (err instanceof PersonsTurn) return { refused: { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: PERSONS_TURN } }
       if (neverBegan(err) && tries < TRIES_TO_BEGIN) continue
       logger.warn('[ads-mutation] a change was not saved — nothing was written, nothing is sent', { entityType: args.entityType, entityId: args.entityId, fields: args.fieldChanges.map((c) => c.field), actor: args.actor, tries, error: err instanceof Error ? err.message : String(err) })
@@ -1727,6 +1731,8 @@ export async function updateCampaignWithSync(args: {
     return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'not_found' }
   }
   // Editing correctness (group 3) — see `expected`: judged on the row just read, before anything is asked or written.
+  const seen = args.patch.dailyBudget == null ? undefined : mustBe('CAMPAIGN', args.campaignId, 'budget') // a yes: from the value the page showed, or not at all
+  if (seen !== undefined) args = { ...args, expected: { ...args.expected, dailyBudget: seen / 100 } }
   const movedNow = movedField(args.expected, existing)
   if (movedNow) return changedSinceOutcome(movedNow, (existing as Record<string, unknown>)[movedNow], args.expected![movedNow], existing.dailyBudgetCurrency)
   // 6a — see adProductRefused. W4-11 — the write, described from the patch, for a caller that may change SB/SD.
@@ -2027,6 +2033,8 @@ export async function updateAdGroupWithSync(args: {
     return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'not_found' }
   }
   // Editing correctness (group 3) — see `expected`.
+  const seen = args.patch.defaultBidCents == null ? undefined : mustBe('AD_GROUP', args.adGroupId, 'bid') // a yes: from the value the page showed, or not at all
+  if (seen !== undefined) args = { ...args, expected: { ...args.expected, defaultBidCents: seen } }
   const movedNow = movedField(args.expected, existing)
   if (movedNow) return changedSinceOutcome(movedNow, (existing as Record<string, unknown>)[movedNow], args.expected![movedNow])
   // 6a — see adProductRefused. P2b — the write, described from the patch, for a caller that may change SD.
@@ -2410,6 +2418,8 @@ export async function updateAdTargetWithSync(args: {
     return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'not_found' }
   }
   // Editing correctness (group 3) — see `expected` (updateCampaignWithSync): before anything is judged, asked or written.
+  const seen = args.patch.bidCents == null ? undefined : mustBe('AD_TARGET', args.adTargetId, 'bid') // a yes: from the value the page showed, or not at all
+  if (seen !== undefined) args = { ...args, expected: { ...args.expected, bidCents: seen } }
   const movedNow = movedField(args.expected, existing)
   if (movedNow) return changedSinceOutcome(movedNow, (existing as Record<string, unknown>)[movedNow], args.expected![movedNow])
   // 6a — see adProductRefused. Before the orphan check below, which may itself clear a mark (a local write), and

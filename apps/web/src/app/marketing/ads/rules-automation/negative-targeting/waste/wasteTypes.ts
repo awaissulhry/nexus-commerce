@@ -68,6 +68,8 @@ export interface WasteRow {
   /** `rows`: how many rows this one ask covers (one ask, several places). */
   waiting: null | {
     approvalId: string; by: Ref; at: string; expiresAt: string | null; rows?: number
+    /** A rule's card: its content in one word, sent back with a yes. */
+    stamp?: string
     /** NFIX — the ask is a change plan: its steps (approved together) and how many are not on this page. */
     plan?: { steps: number; offPage: number }
     /**

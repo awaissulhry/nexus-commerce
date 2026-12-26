@@ -75,9 +75,9 @@ export async function sendNow(list: readonly Sending[], always = false): Promise
 
 /** Yes or no to the questions of these rows; the yeses of one press stop together. */
 export async function decideRows(rows: readonly Row[], yes: boolean): Promise<Answer> {
-  const out: Answer = { rows: {}, queued: [], codes: [] }, by = new Map(questions(rows).map((id) => [id, rows.filter((r) => r.w.waiting?.approvalId === id).map((r) => r.id)]))
+  const out: Answer = { rows: {}, queued: [], codes: [] }, stampOf = new Map(rows.flatMap((r) => (r.w.waiting?.stamp ? [[r.w.waiting.approvalId, r.w.waiting.stamp] as const] : []))), by = new Map(questions(rows).map((id) => [id, rows.filter((r) => r.w.waiting?.approvalId === id).map((r) => r.id)]))
   for (const ids of parts([...by.keys()], MOST)) {
-    const sent = await decide(ids.map((approvalId) => ({ approvalId, decide: yes ? 'approve' as const : 'reject' as const })))
+    const sent = await decide(ids.map((approvalId) => ({ approvalId, decide: yes ? 'approve' as const : 'reject' as const, ...(yes && stampOf.has(approvalId) ? { shown: { stamp: stampOf.get(approvalId)! } } : {}) })))
     for (const id of ids) {
       const a = sent.ok ? sent.data.results.find((x) => x.approvalId === id) : null, mine = by.get(id)!, r = a ? answered(a, yes) : null
       Object.assign(out.rows, all(mine, r ? { ...r.said, words: r.said.ok ? r.said.words : serverWords(r.said.words) } : { ok: false, words: sent.ok ? NO_ANSWER : serverWords(sent.words) }))

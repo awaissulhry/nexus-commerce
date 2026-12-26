@@ -1,3 +1,4 @@
+import { numberOf, type Changed } from './yes-shown.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * ES1 — Manual-rule Suggestions.
@@ -790,6 +791,8 @@ export async function attachDecisionData<T extends DecisionRow>(
     let metrics: SuggestionMetrics | null = null
     const current: SuggestionCurrent = {}
     const suggested: SuggestionSuggested = {}
+    // What the rule's own dry run wrote on the card, inside every limit it has: it stands while the value it began from does.
+    const card = numberOf(action, { ok: true, output: action }), asked = (unit: 'bid' | 'budget' | 'place', now: number | null | undefined) => (card?.unit === unit && now != null && Math.round(now) === card.now ? card.next : null)
     let volume: number | null = null
     let searchVolumeWeekStart: string | null = null
     if (it.entityType === 'AD_TARGET') {
@@ -802,7 +805,7 @@ export async function attachDecisionData<T extends DecisionRow>(
         const p = t.externalTargetId ? perfByExtTarget.get(t.externalTargetId) : undefined
         if (p) metrics = derive(p)
       }
-      suggested.bidCents = projectBidCents(action, current.bidCents ?? null)
+      suggested.bidCents = asked('bid', current.bidCents) ?? projectBidCents(action, current.bidCents ?? null)
     } else if (it.entityType === 'CAMPAIGN') {
       const c = campaignById.get(it.entityId)
       if (c) {
@@ -820,8 +823,9 @@ export async function attachDecisionData<T extends DecisionRow>(
           current.placementPct = Number.isFinite(Number(pct)) ? Number(pct) : 0
         }
       }
-      suggested.budgetEur = projectBudgetEur(action, current.dailyBudgetEur ?? null, c?.budgetBaselineCents != null ? c.budgetBaselineCents / 100 : null)
-      suggested.placementPct = projectPlacementPct(action, current.placementPct ?? null)
+      const budget = asked('budget', current.dailyBudgetEur == null ? null : current.dailyBudgetEur * 100)
+      suggested.budgetEur = budget != null ? budget / 100 : projectBudgetEur(action, current.dailyBudgetEur ?? null, c?.budgetBaselineCents != null ? c.budgetBaselineCents / 100 : null)
+      suggested.placementPct = asked('place', current.placementPct) ?? projectPlacementPct(action, current.placementPct ?? null)
     } else if (it.entityType === 'SEARCH_TERM') {
       const p = perfByTermPair.get(it.entityId)
       if (p) metrics = derive(p)
@@ -1246,6 +1250,8 @@ export type DecideResult = {
   needsConfirmation?: { limits: Array<{ limit: string; reason: string }> }
   /** What to know about a number that was written as it was typed. */
   warnings?: string[]
+  /** It is not what the page showed any more: nothing was written, and this is what a yes would do now (yes-shown.ts). */
+  changed?: Changed
   /** The rule's own number was held to the largest step: what it wanted, and what was written. */
   stepped?: { wantedCents: number; bidCents: number }
 }

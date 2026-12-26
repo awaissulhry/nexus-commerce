@@ -19,7 +19,7 @@ export function askLines(rows: readonly Row[], held: string | null, now = Date.n
       id, target: first.id, group: askerId(first), ebay: false, name: mine.length > 1 ? `${nameOf(c)} and ${mine.length - 1} more` : nameOf(c), match: null,
       to: 'To', campaign: to ? { name: to.campaign, href: to.campaignHref } : null, adGroup: null,
       why: `${plural(c.metrics.orders, 'order')}, ACoS ${pct(c.metrics.acosPct)}`, age: askedSaid(c, now), now: 'No bid', next: cash(c, c.startBidCents), nowCents: null, nextCents: c.startBidCents ?? null, currency: curOf(c),
-      own: false, brain: false, held: stale ? stateOf(stale, now).why : first.block ?? held, effect: `${matchWord(c)}, ${plural(blocks, 'block')}`,
+      own: false, brain: false, shown: { stamp: c.waiting?.stampBid ?? c.waiting?.stamp ?? null }, held: stale ? stateOf(stale, now).why : first.block ?? held, effect: `${matchWord(c)}, ${plural(blocks, 'block')}`,
       also: changes.length > 1 ? { tag: `One yes: ${mine.length > 1 ? `${searches(mine.length)}, ` : ''}${changes.length} changes${camps.length ? `, ${camps.length === 1 ? '1 is a new campaign' : `${camps.length} are new campaigns`}, ${camps.map((w) => w.change.split(',')[0]).join(' and ')}` : ''}`, lines: changes } : undefined,
     }
   })
@@ -30,7 +30,7 @@ export const harvestAsks: AskCalls = {
   decide: async (lines, yes) => {
     const out: Record<string, Answered> = {}
     for (let i = 0; i < lines.length; i += 200) {
-      const part = lines.slice(i, i + 200), sent = await decideWaiting(part.map((l) => ({ approvalId: l.id, decide: yes ? 'approve' as const : 'reject' as const })))
+      const part = lines.slice(i, i + 200), sent = await decideWaiting(part.map((l) => ({ approvalId: l.id, decide: yes ? 'approve' as const : 'reject' as const, ...(yes && l.shown?.stamp ? { shown: { stamp: l.shown.stamp } } : {}) })))
       for (const l of part) { const a = sent.ok ? sent.data.results.find((x) => x.approvalId === l.id) : null; const r = a ? answered(a, yes) : null; out[l.id] = r ? { ...r.said, ...(r.known ? { known: true as const } : {}), ...(r.queued.length ? { queue: r.queued } : {}) } : { ok: false, words: sent.ok ? 'No answer for this one' : sent.words } }
     }
     return out
