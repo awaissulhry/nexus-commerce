@@ -61,5 +61,5 @@ it('🔴 every way back of the ads pages goes through the question', () => {
   const root = fileURLToPath(new URL('..', import.meta.url)), files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !e.name.includes('.test.') ? [join(dir, e.name)] : []))
   const back = /(?:changes\/\$\{[^`]*\}\/undo`|keyword-actions\/undo`|actions\/\$\{[^`]*\}\/rollback`|bulk\/import\/\$\{[^`]*\}\/rollback`)/
   const found = files(root).map((f) => ({ f: relative(root, f), text: readFileSync(f, 'utf8') })).filter(({ text }) => back.test(text.replace(/\/api\/claude\/changes\/[^`]*`/g, '')))
-  expect(found.length).toBeGreaterThan(9); expect(found.filter(({ text }) => !/askedBacks?\(/.test(text)).map((x) => x.f)).toEqual([])
+  expect(found.length).toBeGreaterThan(9); expect(found.filter(({ text }) => !/askedBacks?[<(]/.test(text)).map((x) => x.f)).toEqual([])
 })

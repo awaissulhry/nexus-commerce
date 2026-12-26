@@ -16,7 +16,7 @@
  * takes all of them back, or none. What must not wait (a stop, everything of eBay, what stays in Nexus) goes beside it.
  */
 import { getBackendUrl } from '@/lib/backend-url'
-import { askedBacks } from '../../_shared/askedBack'
+import { askedBacks, type BackAnswer } from '../../_shared/askedBack'
 import { confirmed, readNeedsConfirmation } from '../../_shared/sendAnyway'
 import { limitsWords, plainWords, serverWords, type Told } from '../../_shared/serverWords'
 import { newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, type KnownPress, type Press, type PressIn } from '../../_parts/press'
@@ -174,15 +174,19 @@ export async function stopWaiting(outcomes: readonly Outcome[]): Promise<Outcome
 const NOT_BACK = 'Not taken back'
 /** Put the old values back: by the change log where it can, else by writing the old value again. */
 export async function takeBack(outcomes: readonly Outcome[], send: Post = post): Promise<Outcome[]> {
-  const own = backSteps(outcomes.filter((o) => wrote(o) && !o.logId).map((o) => o.step))
-  const [again, undone] = await Promise.all([
-    run(jobsOf(own), { send, over: true }),
-    askedBacks(outcomes.filter((o) => wrote(o) && o.logId), (o, yes) => send({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(o.logId!)}/undo`, body: { reason: 'taken back in the Ad Manager', ...yes } }).catch(() => ({ status: 0, body: {} as Answer })))
-      .then((all) => [...all].map(([o, { status, body }]): Outcome => (!status ? { ...o, why: `${NOT_BACK}: no answer from Nexus. Look at it again` } : wentBack(status, body) ? { ...o, state: 'back' } : { ...o, why: `${NOT_BACK}: ${serverWords(whyNotBack(body), { ...told(o.step), status })}` }))),
-  ])
+  const own = backSteps(outcomes.filter((o) => wrote(o) && !o.logId).map((o) => o.step)), again = new Map<string, Outcome>(), logged = outcomes.filter((o) => wrote(o) && o.logId)
+  // The old values that are written again. Without a yes first: one that is past a limit of the person waits for it, in the same question as the others.
+  const write = async (yes: boolean): Promise<BackAnswer> => {
+    const got = await run(jobsOf(yes ? own.filter((s) => again.get(s.id)?.state === 'waits') : own), { send, over: yes }), waits = got.filter((o) => o.state === 'waits'), money = new Set(waits.map((o) => o.step.line.currency))
+    for (const o of got) again.set(o.step.id, o)
+    return { status: waits.length ? 409 : 200, went: got.filter(wrote).length, body: { needsConfirmation: { limits: waits.flatMap((o) => o.limits ?? []).map((reason) => ({ limit: '', reason })), changes: waits.length, currency: money.size === 1 ? [...money][0] : null } } }
+  }
+  const said = await askedBacks<Outcome | 'own', BackAnswer>([...logged, ...(own.length ? ['own' as const] : [])], (o, yes) => (o === 'own' ? write(!!yes.confirmOwnLimits)
+    : send({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(o.logId!)}/undo`, body: { reason: 'taken back in the Ad Manager', ...yes } }).catch(() => ({ status: 0, body: {} }))))
+  const undone = logged.map((o): Outcome => { const { status, body } = said.get(o)!; return !status ? { ...o, why: `${NOT_BACK}: no answer from Nexus. Look at it again` } : wentBack(status, body) ? { ...o, state: 'back' } : { ...o, why: `${NOT_BACK}: ${serverWords(whyNotBack(body), { ...told(o.step), status })}` } })
   noteChange()
   // An undo that did not work leaves its line as it was, and that is one that was sent: only an old value that was written again is "back" by being sent.
-  const byId = new Map<string, Outcome>([...undone.map((o) => [o.step.id, o] as const), ...again.map((o): [string, Outcome] => [o.step.id.replace(/^back:/, ''), wrote(o) ? { ...o, state: 'back' } : o])])
+  const byId = new Map<string, Outcome>([...undone.map((o) => [o.step.id, o] as const), ...[...again.values()].map((o): [string, Outcome] => [o.step.id.replace(/^back:/, ''), wrote(o) ? { ...o, state: 'back' } : o])])
   return outcomes.map((o) => { const b = byId.get(o.step.id); return !b ? o : b.state === 'back' ? { ...o, state: 'back' as const, why: undefined } : { ...o, why: b.why && !b.why.startsWith(NOT_BACK) ? `${NOT_BACK}: ${b.why}` : b.why ?? NOT_BACK } })
 }
 /** Can this be stopped, or taken back? */
