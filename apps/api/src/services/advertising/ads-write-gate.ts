@@ -1346,7 +1346,7 @@ export async function authorisedIncreasesTodayCents(campaignIds: string[], since
  *
  * ── Where the day's opening value comes from ─────────────────────────────────────────────────
  * The earliest `payloadBefore.dailyBudget` logged for this campaign today — A7's ledger, read the
- * same way, with the same unit. ⚠ `payloadBefore/payloadAfter.dailyBudget` is in EUROS, not cents,
+ * same way, with the same unit, and also when that change was taken back since. ⚠ `payloadBefore/payloadAfter.dailyBudget` is in EUROS, not cents,
  * unlike every neighbouring ads money field; assuming cents inflates this 100× and produced a
  * spectacular false reading once already (BUD §2.5). No rows today ⇒ opening is the value before
  * this write (6.1 below), so the bound applies from the first write of the day.
@@ -1398,6 +1398,17 @@ export function loggedDayOpeningCents(todayOldestFirst: readonly BudgetLogStep[]
   const first = todayOldestFirst[0]
   if (!first) return null
   return budgetScheduleIdOf(first.actor) ? dayOpeningCents(todayOldestFirst, beforeTodayNewestFirst) : first.beforeCents
+}
+
+/**
+ * The day began with a change that was taken back since: then it opened at the budget from before that change. Without this the day seemed to open at the
+ * raised budget (`history` leaves out what was taken back), and the way back itself was too far for one day: "Take back" said yes and Amazon kept the
+ * raised one. Null: today's first change stands, or it is a budget schedule's (that day is read by loggedDayOpeningCents, as before).
+ */
+async function takenBackOpeningCents(history: Prisma.AdvertisingActionLogWhereInput, midnightUtc: Date): Promise<number | null> {
+  const { rolledBackAt: _standsOnly, ...all } = history
+  const first = await prisma.advertisingActionLog.findFirst({ where: { ...all, createdAt: { gte: midnightUtc } }, orderBy: { createdAt: 'asc' }, select: { userId: true, payloadBefore: true, payloadAfter: true, rolledBackAt: true } })
+  return first?.rolledBackAt && !budgetScheduleIdOf(first.userId) ? budgetLogStepOf(first).beforeCents : null
 }
 
 export async function budgetDayMoveDenial(args: {
@@ -1457,7 +1468,7 @@ export async function budgetDayMoveDenial(args: {
   const beforeToday = opensOnSchedule
     ? await prisma.advertisingActionLog.findMany({ where: { ...history, createdAt: { lt: midnightUtc } }, orderBy: { createdAt: 'desc' }, take: GIVE_BACK_LOOKBACK, select })
     : []
-  const loggedOpening = loggedDayOpeningCents(today.map(budgetLogStepOf), beforeToday.map(budgetLogStepOf))
+  const loggedOpening = await takenBackOpeningCents(history, midnightUtc) ?? loggedDayOpeningCents(today.map(budgetLogStepOf), beforeToday.map(budgetLogStepOf))
   const openingCents = loggedOpening ?? previousCents ?? args.currentBudgetCents
   if (openingCents <= 0) return null // nothing to measure a move against
 
