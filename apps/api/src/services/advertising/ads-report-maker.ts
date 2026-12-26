@@ -51,5 +51,13 @@ export async function changeRefusal(sees: Sees, savedReportId: string, query: un
   return refusalFor(toReportQuery(stored, 1), sees)
 }
 
-/** "Show money here too": a person who may see all of its numbers becomes the maker of this mail. Null: it is gone. */
-export async function takeMail(id: string, person: string | null): Promise<{ ok: true } | null> { return (await prisma.reportSchedule.updateMany({ where: { id }, data: { createdBy: person } })).count ? { ok: true } : null }
+/**
+ * "Show money here too": a person who may see all of its numbers becomes the maker of this mail. Null: it is gone. Where nothing is hidden it
+ * stays with its maker: else somebody without the right could take it, and money that is added later would be hidden for all who get it.
+ */
+export async function takeMail(id: string, person: string | null): Promise<{ ok: true } | null> {
+  const mail = await prisma.reportSchedule.findUnique({ where: { id }, select: { createdBy: true, savedReport: { select: { query: true } } } })
+  if (!mail) return null
+  if (await hiddenHere(toReportQuery(mail.savedReport.query as unknown as SavedQuery, 1), mail.createdBy, await seesOfMaker(mail.createdBy))) await prisma.reportSchedule.updateMany({ where: { id }, data: { createdBy: person } })
+  return { ok: true }
+}

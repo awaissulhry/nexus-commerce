@@ -131,7 +131,7 @@ export interface RunResult {
  * "Send now" button — one path, so a manual test exercises exactly what the
  * cron will do rather than a convenient approximation.
  */
-export async function runSchedule(scheduleId: string, now = new Date(), /** A person presses "Send now": what they may see. Else the maker of the mail is asked, each time anew. */ presser: Sees | null = null): Promise<RunResult> {
+export async function runSchedule(scheduleId: string, now = new Date(), /** A person presses "Send now": what they may see. The mail is the same as at its hour, so its maker is asked too. */ presser: Sees | null = null): Promise<RunResult> {
   const started = Date.now()
   const schedule = await prisma.reportSchedule.findUnique({
     where: { id: scheduleId },
@@ -153,7 +153,7 @@ export async function runSchedule(scheduleId: string, now = new Date(), /** A pe
 
   try {
     if (!recipients.length) throw new Error('No recipients configured')
-    const sees = presser ?? await seesOfMaker(schedule.createdBy), hidden = await hiddenHere(toReportQuery(query, null), schedule.createdBy, sees)
+    const maker = await seesOfMaker(schedule.createdBy), sees: Sees = (right) => maker(right) && (!presser || presser(right)), hidden = await hiddenHere(toReportQuery(query, null), schedule.createdBy, sees)
 
     const [out, fresh] = await Promise.all([
       exportReport(toReportQuery(query, null), format, sees),

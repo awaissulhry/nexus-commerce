@@ -161,10 +161,11 @@ export async function revokeShareLink(id: string): Promise<ShareLinkDto> {
 
 /** The question of a link that still opens. Null: there is none. */
 export async function openShareQuery(id: string): Promise<ReportQuery | null> { const row = await prisma.reportShareLink.findUnique({ where: { id } }); return row && !row.revokedAt && row.expiresAt.getTime() > Date.now() ? (row.query as unknown as ReportQuery) : null }
-/** "Show money here too": a person who may see all of its numbers becomes the maker of this link. */
+/** "Show money here too": a person who may see all of its numbers becomes the maker of this link. Where nothing is hidden it stays with its maker (`takeMail`). */
 export async function takeShare(id: string, person: string | null, sees: Sees): Promise<ShareLinkDto> {
   const row = await prisma.reportShareLink.findUnique({ where: { id } })
   if (!row) throw new ShareLinkError('Share link not found', 404)
+  if (!(await hiddenHere(row.query as unknown as ReportQuery, row.createdBy, await seesOf(row)))) return toDto(row)
   return toDto(await prisma.reportShareLink.update({ where: { id }, data: { createdBy: person ?? NO_MAKER, query: { ...(row.query as object), without: lacks(sees) } } }))
 }
 

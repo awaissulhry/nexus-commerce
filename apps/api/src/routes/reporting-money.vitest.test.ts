@@ -169,13 +169,16 @@ describe('what leaves the page', () => {
     expect((await send('POST', `saved/${plain}/restore`, NOBODY, { version: old.version })).status).toBe(403)
   })
   it('🔴 nor because somebody with the right adds it, to the report or to a number of their own: the mail shows what its maker may see', async () => {
-    const { may } = await people(); await may(NOBODY)
+    const { may, as } = await people(); await may(NOBODY)
     const rate = (await send('POST', 'custom-metrics', OWNER, { reportId: 'campaign', name: 'My rate', formula: 'clicks / impressions' })).json.id as string, report = await save(['clicks', 'cm_my_rate']), own = await mail(report, NOBODY)
     expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks,My rate')
     expect((await send('PATCH', `custom-metrics/${rate}`, OWNER, { formula: 'cost / clicks' })).status).toBe(200)
     expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks')
     expect((await send('PATCH', `saved/${report}`, OWNER, { query: { reportId: 'campaign', columns: ['clicks', 'cost'] } })).status).toBe(200)
     const now = await goes(own.id); expect(now.head).toBe('Campaign,Market,Clicks'); expect(now.words).toMatch(/Hidden: Spend\./)
+    // "Send now" of the owner is the same mail as at its hour, not one with the rights of the owner.
+    post.sent.length = 0; expect((await as('u2', () => send('POST', `schedules/${own.id}/run`, OWNER))).status).toBe(200)
+    expect(String(post.sent[0]!.attachments![0]!.content).replace('\uFEFF', '').split(/\r?\n/)[0]).toBe('Campaign,Market,Clicks'); expect(post.sent[0]!.html).toMatch(/Hidden: Spend\./)
     // Two names, one id: the second would stand in the place of the first.
     expect((await send('POST', 'custom-metrics', OWNER, { reportId: 'campaign', name: 'My rate!', formula: 'cost / clicks' })).status).toBe(409)
   })
@@ -190,6 +193,9 @@ describe('what leaves the page', () => {
     expect([(await goes(own.id)).head, await opened(), await listed()]).toEqual(['Campaign,Market,Clicks', [false, true, ['cost']], [gone, gone]])
     await may(SPEND); expect([(await goes(own.id)).head, (await opened())[0]]).toEqual(['Campaign,Market,Clicks,Spend', true])
     await leaves(); expect([(await goes(own.id)).head, (await opened())[0]]).toEqual(['Campaign,Market,Clicks', false])
+    // Where nothing is hidden there is nothing to take: a harmless one of the owner stays theirs, and shows the money they add later.
+    const theirs = await save(['clicks']), harmless = await as('u2', () => mail(theirs, OWNER)); expect((await send('POST', `schedules/${harmless.id}/show-money`, NOBODY)).status).toBe(200)
+    await send('PATCH', `saved/${theirs}`, OWNER, { query: { reportId: 'campaign', columns: ['clicks', 'cost'] } }); expect((await goes(harmless.id)).head).toBe('Campaign,Market,Clicks,Spend')
     // "Show money here too": only who may see it, and then it is theirs.
     const press = async (p: ResolvedPermissions) => [(await send('POST', `schedules/${own.id}/show-money`, p)).status, (await send('POST', `shares/${link.link.id}/show-money`, p)).status]
     expect(await press(NOBODY)).toEqual([403, 403]); expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks')
