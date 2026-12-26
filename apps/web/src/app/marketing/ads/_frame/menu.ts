@@ -82,7 +82,7 @@ export const PARTS: readonly AdsPart[] = [
     { id: 'analytics', label: 'Analytics', hideLabel: true, rows: [
       { id: 'numbers', label: 'Numbers', href: `${ADS_ROOT}/analytics`, icon: ChartColumn },
       { id: 'works', label: 'What works', href: `${ADS_ROOT}/what-works`, icon: FlaskConical, where: true },
-      { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, planned: true },
+      { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, where: true },
     ] },
     old([
       { id: 'amc', label: 'AMC insights', href: `${ADS_ROOT}/amc`, icon: Atom },
