@@ -35,13 +35,15 @@ export interface LaunchAnswer {
   campaignId?: string | null; externalCampaignId?: string | null; rules?: Array<{ id: string; name: string }>
 }
 
-export type Outcome<T> = { state: 'done'; body: T } | { state: 'lost' } | { state: 'refused'; words: string }
+export type Outcome<T> = { state: 'done'; body: T } | { state: 'lost' } | { state: 'refused'; words: string; /** False: something may stand, or stands. Never said as “nothing was built”. */ sure?: false }
 /** What one answer says about the press. A launch that ran answers `launch`, also when something of it failed: that is a result. */
 export function outcomeOf<T>(status: number, body: unknown, conflict: 'running' | 'reused' | null): Outcome<T> {
   if (conflict === 'running') return { state: 'lost' }
   if (conflict) return { state: 'refused', words: commandConflictMessage(conflict, 'start') }
-  const b = (body ?? {}) as { ok?: unknown; error?: unknown; launch?: unknown }
+  const b = (body ?? {}) as { ok?: unknown; error?: unknown; launch?: unknown; sure?: unknown }
   if ((status >= 200 && status < 300 && body != null && b.ok !== false) || (b.launch && typeof b.launch === 'object')) return { state: 'done', body: body as T }
+  // The server knows what it did, also when the shop gave no answer: its own words, not "no answer".
+  if (typeof b.sure === 'boolean' && typeof b.error === 'string') return { state: 'refused', words: b.error, ...(b.sure ? {} : { sure: false as const }) }
   if (keepsKey(status, body)) return { state: 'lost' }
   return { state: 'refused', words: typeof b.error === 'string' && b.error.trim() ? b.error : `Nothing was built (the server answered ${status}).` }
 }

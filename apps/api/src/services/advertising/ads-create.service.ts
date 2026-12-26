@@ -218,6 +218,8 @@ export interface NewCampaign {
    */
   manual?: boolean
   confirmOwnLimits?: boolean
+  /** Amazon has it already, under this id: a start whose server ended after Amazon made it (makers/goes-on.ts). Nothing is sent. */
+  standsAs?: string
 }
 
 /**
@@ -289,7 +291,7 @@ async function createCampaignOnce(input: NewCampaign): Promise<CampaignCreateRes
     if (!brandEntityId) throw new Error(`SB campaigns need a brandEntityId and none could be resolved from an existing SB campaign in ${input.marketplace} — check Brand Registry for that marketplace`)
   }
 
-  if (ctx) {
+  if (input.standsAs) { externalId = input.standsAs; mode = 'live'; notSent = null } else if (ctx) {
     // CC-14 — a Sponsored Products budget is judged against Amazon's range in the market, as a budget edit is.
     const budgetCents = Math.round(input.dailyBudgetEur * 100)
     // AB-5 — the structure lever, named. A new campaign advertises nothing yet, so no product's brain owns it and the gate

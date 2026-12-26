@@ -26,8 +26,8 @@ export const dayWords = (s: AdsStart): string => (s.dailyBudgetCents == null ? (
 
 /** The last start that still wants something from the person: not all arrived, or its bids are still low. Not older than two weeks. */
 export function openStart(list: readonly AdsStart[], now = Date.now()): { start: AdsStart; says: string } | null {
-  const start = list.find((s) => now - Date.parse(s.at) < 14 * 86_400_000 && s.mine && s.live > 0 && (s.arrived < s.asked || s.state === 'part' || s.bids === 'low' || s.bids === 'paused'))
-  return start ? { start, says: `Built ${whenCap(start.at, new Date(now)).replace(/^./, (x) => x.toLowerCase())}, ${start.bids === 'low' ? 'its bids are still very low' : start.bids === 'paused' ? 'it is still paused' : 'something is missing'}` } : null
+  const start = list.find((s) => now - Date.parse(s.at) < 14 * 86_400_000 && (s.finish || (s.mine && s.live > 0 && (s.arrived < s.asked || s.state === 'part' || s.bids === 'low' || s.bids === 'paused'))))
+  return start ? { start, says: `Built ${whenCap(start.at, new Date(now)).replace(/^./, (x) => x.toLowerCase())}, ${start.state === 'stopped' ? 'it broke off in the middle' : start.bids === 'low' ? 'its bids are still very low' : start.bids === 'paused' ? 'it is still paused' : 'something is missing'}` } : null
 }
 /** The maker this business uses most, when there is a clear one: at least three starts, and more than any other. */
 export function mostUsed(list: readonly AdsStart[]): AdsMaker | null {

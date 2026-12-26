@@ -72,6 +72,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   // instead of building the campaigns a second time.
   '/api/advertising/campaign-builder/sp-super-wizard/launch': 'ads-spw-launch',
   '/api/advertising/campaign-builder/single/launch': 'ads-single-launch',
+  '/api/advertising/makers/starts/:id/finish': 'ads-start-finish',
   '/api/advertising/blueprints/replicate': 'ads-replicate',
   '/api/advertising/ai-goals': 'ads-goal-create',
   '/api/advertising/ai-goals/:id/materialize': 'ads-goal-materialize',
@@ -90,6 +91,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   // eBay ads — one press, one new campaign (eBay bills it from the start); one file, one run of its lines. Both write at eBay
   // inside the request, so an answer that is lost on the way is asked for again with the same key.
   '/api/ebay-ads/builder/launch': 'ebay-ads-launch',
+  '/api/ebay-ads/builder/finish': 'ebay-ads-finish',
   '/api/ebay-ads/import': 'ebay-ads-import',
   // Step 4 Send to FBA — one "Add to draft" press, one change of the draft; one "Send to Amazon" press, one plan and one
   // set of holds; one pick confirmed at Amazon; one cancel, one "Try again", one "Mark shipped" (one stock movement) per

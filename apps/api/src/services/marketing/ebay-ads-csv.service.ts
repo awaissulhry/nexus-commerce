@@ -5,6 +5,7 @@
  * through the audited write service (gate + guardrails + audit).
  */
 
+import { parseMoney } from '@nexus/shared/ads-bulksheet'
 import prisma from '../../db.js'
 import * as writes from './ebay-ads-write.service.js'
 
@@ -94,10 +95,11 @@ function splitCsvLine(line: string): string[] {
   return out
 }
 
-const num = (s: string | undefined): number | null => {
+/** Read as the Amazon file reads it: "1,234" can be two numbers, so it is refused with a sentence and never guessed. Null: nothing is written there. */
+const num = (s: string | undefined): number | string | null => {
   if (s == null || s.trim() === '') return null
-  const n = Number(s.replace(',', '.'))
-  return Number.isFinite(n) ? n : null
+  const read = parseMoney(s)
+  return 'error' in read ? read.error : read.value
 }
 
 export function parseAdsOpsCsv(csv: string): CsvParseResult {
@@ -121,6 +123,7 @@ export function parseAdsOpsCsv(csv: string): CsvParseResult {
       if (!listingId) { result.errors.push({ row: r + 1, error: 'AD row needs listing_id' }); continue }
       if (action === 'remove') { result.ops.push({ kind: 'AD_REMOVE', campaignExternalId, listingId, row: r + 1 }); continue }
       const rate = num(col('ad_rate_pct', cells) ?? col('new_ad_rate_pct', cells))
+      if (typeof rate === 'string') { result.errors.push({ row: r + 1, error: rate }); continue }
       if (rate == null) { result.errors.push({ row: r + 1, error: 'AD row needs ad_rate_pct (or action=remove)' }); continue }
       result.ops.push({ kind: action === 'add' ? 'AD_ADD' : 'AD_RATE', campaignExternalId, listingId, ratePct: rate, row: r + 1 })
     } else if (entity === 'KEYWORD') {
@@ -131,6 +134,7 @@ export function parseAdsOpsCsv(csv: string): CsvParseResult {
         continue
       }
       const bid = num(col('bid_eur', cells) ?? col('new_bid_eur', cells))
+      if (typeof bid === 'string') { result.errors.push({ row: r + 1, error: bid }); continue }
       if (bid == null) { result.errors.push({ row: r + 1, error: 'KEYWORD row needs bid_eur (or action=pause|resume)' }); continue }
       result.ops.push({ kind: 'KEYWORD_BID', campaignExternalId, keywordExternalId, bidCents: Math.round(bid * 100), row: r + 1 })
     } else if (entity === 'CAMPAIGN') {
@@ -139,6 +143,7 @@ export function parseAdsOpsCsv(csv: string): CsvParseResult {
         continue
       }
       const budget = num(col('daily_budget_eur', cells) ?? col('new_daily_budget_eur', cells))
+      if (typeof budget === 'string') { result.errors.push({ row: r + 1, error: budget }); continue }
       if (budget != null) { result.ops.push({ kind: 'CAMPAIGN_BUDGET', campaignExternalId, dailyBudgetCents: Math.round(budget * 100), row: r + 1 }); continue }
       result.errors.push({ row: r + 1, error: 'CAMPAIGN row needs action=pause|resume|end or daily_budget_eur' })
     } else {

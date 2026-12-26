@@ -27,6 +27,10 @@ describe('the press', () => {
     expect(outcomeOf(422, { error: REUSED_ERROR }, 'reused').state).toBe('refused')
     expect(outcomeOf(500, null, null).state).toBe('lost')
   })
+  it('a start that broke off is never "nothing was built": the server says that it is not sure', () => {
+    for (const status of [400, 409, 502]) expect(outcomeOf(status, { ok: false, sure: false, startId: 's1', error: 'Amazon cannot be read now' }, null)).toEqual({ state: 'refused', words: 'Amazon cannot be read now', sure: false })
+    expect(outcomeOf(502, { sure: true, error: 'eBay cannot be read, so nothing was sent' }, null)).toEqual({ state: 'refused', words: 'eBay cannot be read, so nothing was sent' })
+  })
 })
 
 describe('what was made', () => {

@@ -45,7 +45,7 @@ export interface CampaignSelector {
 }
 
 /** Resolve a selector to the live campaigns, in name order. */
-export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ campaigns: SourceCampaign[]; ids: string[]; marketplace: string | null }> {
+export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ campaigns: SourceCampaign[]; ids: string[]; marketplace: string | null; /** Of all of them: a pick can go over markets. */ marketplaces: string[] }> {
   const where: Record<string, unknown> = {}
   // An explicit ad-group selection resolves its own parents, so a caller can
   // hand-pick ad groups without also naming their campaigns.
@@ -126,7 +126,7 @@ export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ camp
     })),
   }))
 
-  return { campaigns, ids: kept.map((r) => r.id), marketplace: kept[0]?.marketplace ?? null }
+  return { campaigns, ids: kept.map((r) => r.id), marketplace: kept[0]?.marketplace ?? null, marketplaces: [...new Set(kept.flatMap((r) => r.marketplace ?? []))] }
 }
 
 /**
@@ -217,11 +217,11 @@ export interface ExtractRequest extends CampaignSelector {
   competitorTokens?: string[]
 }
 
-export async function previewBlueprint(req: ExtractRequest): Promise<{ doc: BlueprintDoc; sourceCampaignIds: string[]; marketplace: string | null }> {
-  const { campaigns, ids, marketplace } = await loadSourceCampaigns(req)
+export async function previewBlueprint(req: ExtractRequest): Promise<{ doc: BlueprintDoc; sourceCampaignIds: string[]; marketplace: string | null; marketplaces: string[] }> {
+  const { campaigns, ids, marketplace, marketplaces } = await loadSourceCampaigns(req)
   if (!campaigns.length) throw new Error('no campaigns matched the selector')
   const doc = extractBlueprint(campaigns, { productToken: req.productToken, competitorTokens: req.competitorTokens })
-  return { doc, sourceCampaignIds: ids, marketplace }
+  return { doc, sourceCampaignIds: ids, marketplace, marketplaces }
 }
 
 export async function saveBlueprint(req: ExtractRequest & { name: string; description?: string; createdBy?: string }) {

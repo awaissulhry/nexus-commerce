@@ -14,6 +14,8 @@ export interface LaunchRun<T> {
   answer: T | null
   /** Why nothing was built; it goes away with the next press. */
   words: string | null
+  /** False with `words`: it is not known yet, or a part of it stands. */
+  sure: boolean
   press: (url: string, body: unknown) => void
   /** The same press once more: the same key, the same body. */
   again: () => void
@@ -24,7 +26,7 @@ const POLL_MS = 1500
 export function useLaunch<T = LaunchAnswer>(onMade: (a: T) => void): LaunchRun<T> {
   const key = useCommandKey(), sent = useRef<{ url: string; body: unknown } | null>(null), made = useRef(onMade); made.current = onMade
   const [phase, setPhase] = useState<LaunchRun<T>['phase']>('idle'), [progress, setProgress] = useState<AdsStartProgress | null>(null)
-  const [answer, setAnswer] = useState<T | null>(null), [words, setWords] = useState<string | null>(null), busy = useRef(false)
+  const [answer, setAnswer] = useState<T | null>(null), [words, setWords] = useState<string | null>(null), [sure, setSure] = useState(true), busy = useRef(false)
 
   const run = useCallback(async () => {
     if (busy.current || !sent.current) return
@@ -33,7 +35,7 @@ export function useLaunch<T = LaunchAnswer>(onMade: (a: T) => void): LaunchRun<T
     busy.current = false
     if (out.state === 'lost') { setPhase('lost'); return }
     sent.current = null; setProgress(null)
-    if (out.state === 'refused') { setPhase('idle'); setWords(out.words); return }
+    if (out.state === 'refused') { setPhase('idle'); setWords(out.words); setSure(out.sure !== false); return }
     setAnswer(out.body); setPhase('done'); made.current(out.body)
   }, [key])
   /** While the answer of a press is not known, another body cannot go: the next press asks for that answer. */
@@ -46,7 +48,7 @@ export function useLaunch<T = LaunchAnswer>(onMade: (a: T) => void): LaunchRun<T
     const t = setInterval(() => void look(), POLL_MS)
     return () => { alive = false; clearInterval(t) }
   }, [phase, key])
-  return { phase, progress, answer, words, press, again: useCallback(() => void run(), [run]), close: useCallback(() => { setPhase((p) => (p === 'building' ? p : 'idle')) }, []) }
+  return { phase, progress, answer, words, sure, press, again: useCallback(() => void run(), [run]), close: useCallback(() => { setPhase((p) => (p === 'building' ? p : 'idle')) }, []) }
 }
 
 /** What the shop would refuse and what goes past a limit of one's own, asked half a second after the last change. `body` null: nothing to ask yet. */
@@ -83,3 +85,7 @@ export function useStartNumber(market: string): StartNumber | null {
 export const SP_LAUNCH = () => `${getBackendUrl()}/api/advertising/campaign-builder/sp-super-wizard/launch`
 export const SINGLE_LAUNCH = () => `${getBackendUrl()}/api/advertising/campaign-builder/single/launch`
 export const EBAY_LAUNCH = () => `${getBackendUrl()}/api/ebay-ads/builder/launch`
+/** "Finish it": a start that broke off goes on where it stopped. */
+export const finishOf = (channel: 'amazon' | 'ebay', startId: string): { url: string; body: object } => (channel === 'ebay'
+  ? { url: `${getBackendUrl()}/api/ebay-ads/builder/finish`, body: { startId } }
+  : { url: `${getBackendUrl()}/api/advertising/makers/starts/${encodeURIComponent(startId)}/finish`, body: {} })

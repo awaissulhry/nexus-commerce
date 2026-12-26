@@ -54,6 +54,8 @@ export const NEXUS_STOPPED = 'not sent: Nexus heard nothing of this for minutes 
 export const IT_IS_SENT = 'It is sent. Look at both budgets.'
 const SENT_WITHOUT_THIS = 'not sent: Nexus heard nothing of this for minutes while it was being sent. The money that it had moved between two budgets is sent, this is not. Look at both budgets'
 export const stopWords = (press: Pick<Press, 'stopped'>): string => (press.stopped === 'sent' ? SENT_WITHOUT_THIS : press.stopped === 'nexus' ? NEXUS_STOPPED : PRESS_STOPPED)
+/** The words of a line that a stop reached before it was sent, as a list keeps them: it is not a mistake, it can be sent again. */
+export const neverSent = (words: string | null | undefined): boolean => !!words && (words.endsWith(PRESS_STOPPED) || words.endsWith(NEXUS_STOPPED) || words.endsWith(SENT_WITHOUT_THIS))
 export class PressStopped extends Error {}
 
 /** Asked by the process that has the press open. A person's stop leaves it open; only Nexus closes it from outside, and it is no stop when its money stands. */

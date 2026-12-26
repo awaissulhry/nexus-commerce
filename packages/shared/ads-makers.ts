@@ -59,6 +59,8 @@ export interface AdsStart {
   campaignIds: string[]
   /** Its copy came from this saved set. */
   setId: string | null
+  /** Its steps are written down: a press goes on where it stopped, and makes no second campaign. */
+  finish: boolean
   /** Whether this page may raise its bids and take it back. */
   mine: boolean
 }
