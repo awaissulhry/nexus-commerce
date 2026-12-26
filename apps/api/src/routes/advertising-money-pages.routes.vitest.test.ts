@@ -16,7 +16,7 @@ vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampai
 const { log, bids, hooks } = vi.hoisted(() => ({ log: vi.fn(), bids: vi.fn(), hooks: vi.fn() }))
 vi.mock('../services/advertising/person-window.js', () => ({ pressHooks: hooks }))
 vi.mock('../services/advertising/press-record.js', () => ({ takeTurn: async () => async () => undefined }))
-vi.mock('../db.js', () => ({ default: { adMutation: { findMany: async () => [] }, advertisingActionLog: { findFirst: log }, campaign: { findUnique: async () => ({ dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }] } }) }, $queryRaw: async () => [{ id: 't1', cents: 50 }, { id: 't2', cents: 100 }] } }))
+vi.mock('../db.js', () => ({ default: { adBidPolicy: { findMany: async () => [] }, adMutation: { findMany: async () => [] }, advertisingActionLog: { findFirst: log }, campaign: { findUnique: async () => ({ dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }] } }) }, $queryRaw: async () => [{ id: 't1', cents: 50 }, { id: 't2', cents: 100 }] } }))
 vi.mock('../services/advertising/ads-create.service.js', () => ({ updatePlacementBidding: (a: never) => place(a) }))
 vi.mock('../services/advertising/campaign-guardrail.service.js', () => ({ setCampaignGuardrails: (id: string, b: never) => guardrails(id, b) }))
 vi.mock('../services/advertising/ads-cache.js', async (all) => ({ ...(await all<object>()), flushAdsCache: vi.fn(async () => undefined) }))

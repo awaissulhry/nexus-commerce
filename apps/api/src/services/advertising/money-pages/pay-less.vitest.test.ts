@@ -1,0 +1,56 @@
+/**
+ * "Pay less in the weak places" is one thing for a campaign: all of its bids go down and the % of its best place goes up, or nothing changes.
+ * On the production schema (PGlite), business profiles ON; the two writes are caught here. Names and numbers are made up.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
+const { bids, place } = vi.hoisted(() => ({ bids: vi.fn(), place: vi.fn() }))
+vi.mock('../ads-mutation.service.js', () => ({ bulkUpdateAdTargetBids: bids, updateCampaignWithSync: vi.fn() }))
+vi.mock('../ads-create.service.js', () => ({ updatePlacementBidding: place }))
+vi.mock('../press-record.js', () => ({ takeTurn: async () => async () => undefined }))
+const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work), c = () => database.client as any
+const { payLess, placesBoard } = await import('./places.js')
+
+const KEYS = [['a', 50], ['b', 40], ['c', 12]] as const, less = () => inside(() => payLess([{ id: 'lamp', best: 'top' }], { lessPct: 20, actor: 'user:kim' })), sent = () => bids.mock.calls.flatMap(([x]) => x.entries.map((e: { adTargetId: string; bidCents: number }) => [e.adTargetId, e.bidCents]))
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await inside(async () => {
+    await c().userProfile.create({ data: { id: 'kim', email: 'kim@example.test', displayName: 'Kim', passwordHash: 'x' } })
+    await c().campaign.create({ data: { id: 'lamp', name: 'lamp', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'x-lamp', startDate: new Date('2026-01-01'), dailyBudget: 10, dailyBudgetCurrency: 'EUR', dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 10 }] } } })
+    await c().adGroup.create({ data: { id: 'g', campaignId: 'lamp', name: 'group', defaultBidCents: 50 } })
+    for (const [id, bidCents] of KEYS) await c().adTarget.create({ data: { id, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `lamp ${id}`, bidCents, status: 'ENABLED' } })
+  })
+}, 180_000)
+afterAll(async () => { await database?.close() })
+beforeEach(() => inside(async () => {
+  vi.clearAllMocks(); place.mockResolvedValue({ ok: true }); bids.mockImplementation(async (x: { entries: unknown[] }) => ({ applied: x.entries.length, outcomes: x.entries.map((_, i) => ({ ok: true, actionLogId: `log${i}` })) }))
+  await c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: null, maxBidCents: null } }); await c().adsStrategy.deleteMany({}); await c().campaignBidHistory.deleteMany({})
+}))
+
+describe('all of a campaign, or nothing', () => {
+  it('every bid is inside the limits: all go down, and then the best place up', async () => {
+    expect(await less()).toMatchObject([{ id: 'lamp', ok: true, bids: 3 }]); expect(sent()).toEqual([['a', 40], ['b', 32], ['c', 10]]); expect(place).toHaveBeenCalledTimes(1)
+  })
+  it('🔴 one bid would go under the lowest bid of the campaign: nothing is sent, and the line says why', async () => {
+    await inside(() => c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 11 } }))
+    const [l] = await less(); expect([bids.mock.calls.length, place.mock.calls.length]).toEqual([0, 0])
+    expect(l).toMatchObject({ ok: false, bids: 0, bidsRefused: 1, error: '1 of 3 bids would be refused (bid 10¢ is below the 11¢ floor (Campaign.minBidCents on lamp)), so nothing of this campaign was changed.' })
+  })
+  it('🔴 the limits of the ads settings count too, the highest bid as well', async () => {
+    await inside(() => c().adsStrategy.create({ data: { market: 'IT', level: 'MARKET', scopeId: '*', label: 'IT market', updatedBy: 'user:kim', maxBidCents: 35 } }))
+    const [l] = await less(); expect(bids).not.toHaveBeenCalled(); expect(l).toMatchObject({ ok: false, error: expect.stringMatching(/^1 of 3 bids would be refused \(bid 40¢ exceeds the 35¢ ceiling \(.*\)\), so nothing of this campaign was changed\.$/) })
+  })
+})
+describe('something stopped it halfway all the same (a limit of writes a day, a shop that says no)', () => {
+  const went = (entityId: string, from: number, to: number, days = 1, reason = 'pay 20% less in the weak places') => c().campaignBidHistory.create({ data: { entityType: 'AD_TARGET', entityId, field: 'bid', oldValue: String(from), newValue: String(to), changedBy: 'user:kim', reason, changedAt: new Date(Date.now() - days * 86_400_000) } }), board = async () => (await inside(() => placesBoard({ days: 30 }))).campaigns[0]!
+  it('🔴 the page knows how many bids went down, who and when', async () => {
+    await inside(async () => { await went('a', 63, 50); await went('b', 50, 40) }); expect((await board()).paidLess).toMatchObject({ way: 'down', kind: 'you', name: 'Kim', bids: 2 })
+  })
+  it('not one that was taken back, that is older, or that was lowered for another reason', async () => {
+    await inside(async () => { await went('a', 50, 40); await went('b', 50, 40, 5); await went('c', 15, 12, 1, 'Bid page: change bid') }); expect((await board()).paidLess).toBeNull()
+  })
+})
