@@ -44,6 +44,7 @@ import {
   type BulkPlan, type DecideLine, type SoldItem, type Waiting,
 } from './wasteModel'
 import { ranResult, skipUndoRow } from './recordModel'
+import { afterBack } from '../../_rules/stands'
 import type { ApplyAnswer, FollowUpView, HistoryItem, PreviewAnswer, PreviewStep, ReachTotal, Ref, WaitingSteps, WasteItem } from './wasteTypes'
 import styles from './record.module.css'
 
@@ -581,7 +582,7 @@ export function useWasteReview({ market, after }: { market: string | null; after
     setReview({ ...v, undoing: true })
     const back = await v.undo()
     setReview((cur) => (cur && cur.ask === v.ask && cur.state.phase === 'done'
-      ? { ...cur, undoing: false, undo: null, undoLabel: null, noUndo: null, summary: undefined, state: { phase: 'done', results: { ...cur.state.results, ...back } } }
+      ? { ...cur, undoing: false, undo: null, undoLabel: null, noUndo: null, summary: undefined, state: { phase: 'done', results: afterBack(cur.state.results, back) } }
       : cur))
     await after()
   }, [review, after])
