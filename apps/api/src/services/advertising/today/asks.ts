@@ -146,9 +146,11 @@ async function goalAsks(view: AdsTodayView, now: Date): Promise<Part> {
 async function ideaAsks(view: AdsTodayView, now: Date): Promise<Part> {
   if (view === 'waiting') {
     const feed = await buildRecommendations({ pages: true }), found = await ideaFacts(feed.recommendations), places = await placesOf({ amazon: [...found.values()].map((f) => f.campaign?.id) }), at = new Date(feed.generatedAt)
-    const items = feed.recommendations.map((r) => { const f = found.get(r.id) ?? EMPTY; return ideaAsk(r, feed.windowDays, f, places.amazon(f.campaign?.id), at) })
+    // The yes here goes the way of a rule: what that way would refuse is not asked.
+    const hand = feed.recommendations.filter((r) => r.byHand).length, by = { ...feed.leftOut?.byReason, ...(hand ? { overOwnLimit: hand } : {}) } as Record<string, number>, left = (feed.leftOut?.total ?? 0) + hand
+    const items = feed.recommendations.filter((r) => !r.byHand).map((r) => { const f = found.get(r.id) ?? EMPTY; return ideaAsk(r, feed.windowDays, f, places.amazon(f.campaign?.id), at) })
     keepIdeas(items.length)
-    return { items, total: items.length, ...(feed.leftOut?.total ? { leftOut: { total: feed.leftOut.total, by: feed.leftOut.byReason as Record<string, number> } } : {}) }
+    return { items, total: items.length, ...(left ? { leftOut: { total: left, by } } : {}) }
   }
   // An idea is counted new at each read: of an old one only its name and what was said about it are left.
   const mutes = await prisma.adsSuggestionMute.findMany({ where: { scope: 'recommendations', entityType: 'RECOMMENDATION' }, orderBy: { createdAt: 'desc' }, take: ASKS_MOST })

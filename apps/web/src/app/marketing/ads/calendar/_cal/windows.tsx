@@ -14,6 +14,7 @@ import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call } from '../../rules-automation/dayparting/_data/api'
 import { checkWords, inDays, KIND, longDay, saysOf, spanWords } from './model'
 import { NotDone } from '../../_parts/NotDone'
+import { Swap } from '../../_parts/Swap'
 
 const MARKETS = ['IT', 'DE', 'FR', 'ES', 'UK']
 export function DateWindow({ d, ready, during, today, onOpen, onClose }: { d: AdsCalDate; ready: AdsCalReady | null; during: readonly AdsCalDate[]; today: string; onOpen: (d: AdsCalDate) => void; onClose: () => void }) {
@@ -46,7 +47,7 @@ export function NewDateWindow({ today, onClose, onMade }: { today: string; onClo
     setBusy(false); if (a.ok) onMade(); else setBad(serverWords(a.error, { status: a.status }))
   }
   return (
-    <Modal open sheet onClose={() => { if (!busy) onClose() }} size="md" title="New date" subtitle="Sale days, a fair, a week when the shop is closed. It stands in Commerce too." footer={<><span className="ads-sub">No ad changes from it.</span><span className="ads-grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={held ?? undefined} onClick={() => void save()}>{busy ? 'Saving…' : 'Save it'}</Button></>}>
+    <Modal open sheet onClose={() => { if (!busy) onClose() }} size="md" title="New date" subtitle="Sale days, a fair, a week when the shop is closed. It stands in Commerce too." footer={<><span className="ads-sub">No ad changes from it.</span><span className="ads-grow" /><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={held ?? undefined} onClick={() => void save()}><Swap now={busy ? 'Saving…' : 'Save it'} all={['Saving…', 'Save it']} /></Button></>}>
       <div className="ads-col ads-gap">
         {bad && <NotDone title="Not saved" words={bad} />}
         <Field label="Name"><Input data-autofocus value={name} maxLength={120} placeholder="Spring sale" onChange={(e) => setName(e.target.value)} /></Field>

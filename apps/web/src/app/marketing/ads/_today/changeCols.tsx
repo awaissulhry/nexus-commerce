@@ -36,7 +36,7 @@ const back = (open: (c: AdsTodayChange) => void): Col => ({ colId: 'back', heade
   return <span className="ads-muted ads-small">{late ? 'Too late' : backWords(c)}</span>
 } })
 
-export const aloneCols = (open: (c: AdsTodayChange) => void): Col[] => [NAME, WHEN, CHANGE, { ...WHY, cellRenderer: (p: P) => whyOf(p.data).length > 46 ? <span className="ads-t-cut" title={`${whyOf(p.data)} (${makerName(p.data)})`}>{whyOf(p.data)}</span> : <span className="ads-two-line"><span title={whyOf(p.data)}>{whyOf(p.data) || 'No reason written'}</span><em title={makerName(p.data)}>{makerName(p.data)}</em></span> }, HELPED, SHOP, back(open)]
+export const aloneCols = (open: (c: AdsTodayChange) => void): Col[] => [NAME, WHEN, CHANGE, { ...WHY, cellRenderer: (p: P) => whyOf(p.data).length > 34 ? <span className="ads-t-cut" title={`${whyOf(p.data)} (${makerName(p.data)})`}>{whyOf(p.data)}</span> : <span className="ads-two-line"><span title={whyOf(p.data)}>{whyOf(p.data) || 'No reason written'}</span><em title={makerName(p.data)}>{makerName(p.data)}</em></span> }, HELPED, SHOP, back(open)]
 export const logCols = (open: (c: AdsTodayChange) => void): Col[] => [NAME, WHEN, WHO, CHANGE, WHY,
   { colId: 'market', headerName: 'Market', width: 110, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.market ? marketName(p.data.market) : '–') }, { colId: 'tries', headerName: 'Times sent', width: 112, hide: true, type: 'rightAligned', valueGetter: (p) => p.data?.tries ?? null, valueFormatter: (p) => (p.value == null ? '–' : String(p.value)) }, { colId: 'count', headerName: 'Changes in one', width: 130, hide: true, type: 'rightAligned', valueGetter: (p) => p.data?.count ?? 1 }, { ...HELPED, hide: true },
   SHOP, back(open)]

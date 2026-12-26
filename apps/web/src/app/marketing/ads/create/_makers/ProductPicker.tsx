@@ -14,6 +14,7 @@ import { addProducts, MOST_TYPED, plain, refused, variationName, type Family, ty
 import type { Product } from './plans'
 import { forgetSet, listSets, openSet, ROWS, saveSet, SORTS, useProducts, type ProductSet, type Search } from './useProducts'
 import './makers.css'
+import { Swap } from '../../_parts/Swap'
 
 const TONE = { yes: ['positive', Check], warn: ['warning', TriangleAlert], no: ['danger', CircleX], ask: ['neutral', HelpCircle] } as const
 const HOVER: Partial<Record<Word, string>> = { ask: 'Amazon gave no answer. It does not mean “yes”', no: 'Amazon does not take it now' }
@@ -99,7 +100,7 @@ export function ProductPicker({ market, marketWords, value, onChange, most, each
         </> : (
           <div className="mk-paste">
             <Textarea rows={9} value={text} onChange={(e) => setText(e.target.value)} placeholder={`One name, SKU or ASIN on each line, at most ${MOST_TYPED}`} aria-label="Products to add" />
-            <div className="do"><Button size="sm" variant="primary" heldReason={!market ? 'Pick a market first' : !text.trim() ? 'Type something first' : busy ? 'Looking…' : null} onClick={() => void paste()}>{busy ? 'Looking…' : 'Add these products'}</Button><span className="ads-small ads-sub">Nexus looks in {marketWords || 'your market'} only.</span></div>
+            <div className="do"><Button size="sm" variant="primary" heldReason={!market ? 'Pick a market first' : !text.trim() ? 'Type something first' : busy ? 'Looking…' : null} onClick={() => void paste()}><Swap now={busy ? 'Looking…' : 'Add these products'} all={['Looking…', 'Add these products']} /></Button><span className="ads-small ads-sub">Nexus looks in {marketWords || 'your market'} only.</span></div>
           </div>
         )}
       </div>

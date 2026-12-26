@@ -20,6 +20,7 @@ import { BIDS, byWords, dayWords, makerHref, makerName, stateOf } from '../_make
 import { Finish } from './Finish'
 import { setWords, useSets, useSources, type SavedSet } from './sets'
 import '../_makers/makers.css'
+import { Swap } from '../../_parts/Swap'
 
 const SHOW = 25
 export function Before({ starts, onNew }: { starts: Read<Starts>; onNew: () => void }) {
@@ -96,7 +97,7 @@ function Fit({ sets }: { sets: readonly SavedSet[] }) {
       <Field label="Set"><Listbox size="sm" width={190} ariaLabel="Set" value={set.id} onChange={(v) => { setId(v); setOut(null) }} options={sets.map((s) => ({ value: s.id, label: s.name }))} /></Field>
       <Field label="Product word"><Input size="sm" value={word} placeholder="Its word in the names" onChange={(e) => setWord(e.target.value)} /></Field>
       <Field label="Its campaigns start with"><Input size="sm" value={start} placeholder={`${word.trim() || 'Word'} | ${set.marketplace}`} onChange={(e) => setStart(e.target.value)} /></Field>
-      <Button size="sm" variant={out ? undefined : 'primary'} heldReason={busy ? 'One moment…' : !word.trim() ? 'Type the product word first' : !start.trim() ? 'Say how its campaigns start' : null} onClick={() => void run()}>{busy ? 'Comparing…' : 'Compare'}</Button>
+      <Button size="sm" variant={out ? undefined : 'primary'} heldReason={busy ? 'One moment…' : !word.trim() ? 'Type the product word first' : !start.trim() ? 'Say how its campaigns start' : null} onClick={() => void run()}><Swap now={busy ? 'Comparing…' : 'Compare'} all={['Comparing…', 'Compare']} /></Button>
     </div>
     {bad && <Banner tone="warning" title="Not compared">{bad}.</Banner>}
     {out && (out.conforms ? <p className="ads-check ok"><CircleCheck size={15} aria-hidden /><span><b>It fits.</b> {out.matched} campaigns are like the ones of the set.</span></p> : <>

@@ -2,6 +2,7 @@
 import type { AdsOneChange } from '@nexus/shared/ads-one'
 import type { AdsTodayChange, AdsTodayHelp, AdsTodayMaker, AdsTodayWent } from '@nexus/shared/ads-today'
 import { fromTo, whatWords } from '../campaigns/_one/history'
+import { keywordWords } from '../campaigns/_manager/levels'
 import { evidenceValue, isThin, type Evidence } from '../changelog/evidence'
 import { dayWords, money, percent } from '../campaigns/_manager/format'
 import { plainWords, serverWords } from '../_shared/serverWords'
@@ -22,10 +23,10 @@ export const HELP: Readonly<Record<AdsTodayHelp, { word: string; tone: 'positive
 export const helpWords = (h: NonNullable<AdsTodayChange['help']>): string | null => (h.was == null && h.is == null ? null : `ACoS ${h.was == null ? 'no sale' : percent(h.was, 0)} → ${h.is == null ? 'no sale' : percent(h.is, 0)}`)
 
 /** The words of a kind of change are the ones of a campaign's history. */
-const asOne = (c: AdsTodayChange): AdsOneChange => ({ ...c, about: c.name && c.name !== c.campaign?.name ? c.name : null, who: { kind: 'engine', name: c.by }, shop: 'nexus', back: { can: 'no', why: '' } }) as AdsOneChange
+const asOne = (c: AdsTodayChange): AdsOneChange => ({ ...c, about: c.name && c.name !== c.campaign?.name ? keywordWords(c.name) : null, who: { kind: 'engine', name: c.by }, shop: 'nexus', back: { can: 'no', why: '' } }) as AdsOneChange
 /** A note is its first line; the rest stands in its window. */
 export const noteLines = (c: AdsTodayChange): [string, string] => { const [first = '', ...rest] = c.name.split('\n'); return [first, rest.join('\n').trim()] }
-export const titleOf = (c: AdsTodayChange): string => (c.went === 'note' ? noteLines(c)[0] : c.name || c.campaign?.name || whatWords(asOne(c)))
+export const titleOf = (c: AdsTodayChange): string => (c.went === 'note' ? noteLines(c)[0] : keywordWords(c.name) || c.campaign?.name || whatWords(asOne(c)))
 /** "Bid · Lamp exact": under the title. */
 export function underOf(c: AdsTodayChange): string {
   if (c.went === 'note') return c.campaign?.name ? `Note · ${c.campaign.name}` : 'Note'

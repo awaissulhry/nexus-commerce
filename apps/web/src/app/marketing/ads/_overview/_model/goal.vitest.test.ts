@@ -23,8 +23,8 @@ describe('the ideas', () => {
 
 describe('what is not in the list', () => {
   const words = (total: number, byReason: Record<string, number> = {}) => leftOutWords({ leftOut: { total, byReason }, recommendations: [] })
-  it('says what a person can do about it; the rest is counted', () => expect([words(26, { otherAds: 23, atOwnLimit: 1, notEnabled: 2 }), words(1, { leverHeld: 1 }), words(0), leftOutWords({ recommendations: [] })]).toEqual([
-    '23 ideas are for Sponsored Brands or Display: change them at Amazon. 1 idea is at a limit of yours already. 2 ideas are left out.', '1 idea is left out.', '', '']))
+  it('says what a person can do about it; the rest is counted', () => expect([words(28, { otherAds: 23, atOwnLimit: 1, lately: 2, notEnabled: 2 }), words(1, { leverHeld: 1 }), words(0), leftOutWords({ recommendations: [] })]).toEqual([
+    '23 ideas are for Sponsored Brands or Display: change them at Amazon. 1 idea is at a limit of yours already. 2 wait: their bids were changed in the last 3 days. 2 ideas are left out.', '1 idea is left out.', '', '']))
 })
 describe('what happened to each bid', () => {
   const on = ['a', 'b', 'c'].map((targetId, i) => ({ id: String(i + 1), targetId, currency: 'GBP' }))

@@ -23,6 +23,8 @@ import { boxKeys } from './fieldKeys'
 import { nameOpens } from './cardCells'
 import { withContext } from './cardContext'
 import { fitWidth } from './fitWidth'
+import { growHeads } from './growHeads'
+import { growNumbers } from './growNumbers'
 import { Swap } from './Swap'
 import { menuNow, verbsNow } from './verbsNow'
 import './parts.css'
@@ -225,10 +227,16 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   }, [])
   const off = p.picks?.off
   useEffect(() => { if (off && api.current) tick(api.current) }, [off, shown, tick])
+  /** The columns whose width a person set. */
+  const byHand = useRef(new Set<string>())
   // One object for the life of the list: the grid sets itself up again for each new option it is given.
   const grid = useMemo((): Partial<ComponentProps<typeof NexusGrid<T>>> => {
     /** A cell or a place on it that has a control of its own does not open the row. */
     const CONTROL = 'button, a, input, [role=switch], .ag-selection-checkbox, .nds-cell-mode'
+    /** When the rows that can be seen stand still: their numbers get the room they need. */
+    let soon: Array<ReturnType<typeof setTimeout>> = []
+    // Twice: what a cell draws itself (two shops in one cell) can come after the first look.
+    const grow = (a: GridApi<T>) => { soon.forEach(clearTimeout); soon = [setTimeout(() => { uncut(a); growNumbers(a, byHand.current) }, 80), setTimeout(() => growNumbers(a, byHand.current), 400)] }
     return {
       getRowId: (x) => x.data.id, onGridPreDestroyed: () => { api.current = null; if (table) table.current = null },
       onGridReady: (e) => {
@@ -240,8 +248,10 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       },
       onPaginationChanged: (e) => { setPage(e.api.paginationGetCurrentPage() + 1); setPages(Math.max(1, e.api.paginationGetTotalPages())); tellSeen(e.api) },
       onModelUpdated: (e) => tellSeen(e.api),
-      onColumnResized: (e) => { const c = e.api.getColumn('actions'); if (!c) return; buttonsWidth.current = c.getActualWidth(); if (e.source !== 'uiColumnResized') requestAnimationFrame(() => uncut(e.api)) },
-      onFirstDataRendered: (e) => { tick(e.api); requestAnimationFrame(() => uncut(e.api)) },
+      onRowDataUpdated: (e) => grow(e.api), onViewportChanged: (e) => grow(e.api),
+      onColumnResized: (e) => { if (e.source === 'uiColumnResized') for (const c of e.columns ?? []) byHand.current.add(c.getColId()); const c = e.api.getColumn('actions'); if (!c) return; buttonsWidth.current = c.getActualWidth(); if (e.source !== 'uiColumnResized') requestAnimationFrame(() => uncut(e.api)) },
+      onFirstDataRendered: (e) => { tick(e.api); requestAnimationFrame(() => uncut(e.api)); grow(e.api) },
+      onSortChanged: (e) => { requestAnimationFrame(() => growHeads(e.api)) },
       onSelectionChanged: (e) => {
         if (!ticks.current) { setPicked(e.api.getSelectedRows()); return }
         if (e.source === 'api') return

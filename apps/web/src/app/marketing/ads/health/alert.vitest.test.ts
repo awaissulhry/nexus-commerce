@@ -51,10 +51,11 @@ describe('what a button writes', () => {
   })
   it('what is left out is said, with its reason', () => {
     const lower = (out: AdsTodayChoice['out']) => outWords(choice('bids_down', { out }))
-    expect([lower({ other: 3, limit: 0 }), lower({ other: 0, limit: 1 }), outWords(choice('budget_more', { out: { other: 1, limit: 2 } })), lower(undefined)]).toEqual([
-      '3 keywords of Sponsored Brands or Display are not in it: change them at Amazon.', '1 keyword is not in it: it cannot go lower inside your own limits.',
+    expect([lower({ other: 3, limit: 0, lately: 0 }), lower({ other: 0, limit: 1, lately: 12 }), outWords(choice('budget_more', { out: { other: 1, limit: 2, lately: 0 } })), lower(undefined)]).toEqual([
+      '3 keywords of Sponsored Brands or Display are not in it: change them at Amazon.', '1 keyword is not in it: it cannot go lower inside your own limits. 12 keywords were lowered in the last 3 days: the numbers do not show it yet.',
       '1 campaign of Sponsored Brands or Display is not in it: change it at Amazon. 2 campaigns are not in it: they cannot go higher inside your own limits.', ''])
   })
+  it('nothing left to lower: the way on says why', () => expect(repairWords(alert(), choice('look', { lines: [], out: { other: 0, limit: 0, lately: 1 } })).says).toBe('1 keyword was lowered in the last 3 days: the numbers do not show it yet.'))
   it('🔴 repaired is what went, and only after the question about the limits is answered', () => {
     const of = (...states: Happened[]) => markOf(states.map((state) => ({ state }) as Outcome))
     expect([of('on_its_way', 'on_its_way'), of('saved'), of('on_its_way', 'waits'), of('refused', 'refused'), of('waits'), of('on_its_way', 'refused', 'failed'), of('on_its_way', 'on_its_way', 'refused'), of('on_its_way', 'not_sent')]).toEqual(['fixed', 'fixed', null, null, null, null, 'fixed', 'fixed'])

@@ -168,9 +168,10 @@ export function PastLimits({ flow }: { flow: Flow }) {
     <Modal className="am-win" open onClose={() => flow.answer(false)} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
       footer={<><span className="am-grow" /><Button onClick={() => flow.answer(false)}>Do not send {one ? 'it' : 'them'}</Button><Button variant="primary" onClick={() => flow.answer(true)}>Send anyway</Button></>}>
       <div className="am-col am-gap">
+        {/* First: its seconds run while the person reads the lines under it. */}
+        <Underway n={flow.gone.length} queued={flow.gone.flatMap((o) => (o.stopAt && o.queueId ? [{ queueId: o.queueId, stopAt: o.stopAt, pressId: o.pressId }] : []))} onStop={flow.stopGone} />
         <ul className="am-past">{past.slice(0, 12).map((p) => <li key={p.id}><TriangleAlert size={15} aria-hidden /><span>{p.says}</span></li>)}{past.length > 12 && <li><span>and {past.length - 12} more</span></li>}</ul>
         <p className="am-sub">{one ? 'It is your limit, so you can go over it by hand.' : 'They are your limits, so you can go over them by hand.'} Nexus itself never does. The limits of the shop still hold.</p>
-        <Underway n={flow.gone.length} queued={flow.gone.flatMap((o) => (o.stopAt && o.queueId ? [{ queueId: o.queueId, stopAt: o.stopAt, pressId: o.pressId }] : []))} onStop={flow.stopGone} />
       </div>
     </Modal>
   )

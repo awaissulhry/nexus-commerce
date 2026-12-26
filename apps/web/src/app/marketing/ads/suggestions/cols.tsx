@@ -49,7 +49,8 @@ export function Name({ a, icon }: { a: AdsTodayAsk; icon: boolean }) {
 /** Two lines of words, all of them for the pointer and the keyboard. */
 export const Sentence = ({ words, more, bad }: { words: string; /** What a pointer reads beside it. */ more?: string; bad?: boolean }) => <Tooltip label={more ? `${words}. ${more}` : words} portal><span className={bad ? 'ads-t-cut ads-t-bad' : 'ads-t-cut'} tabIndex={0}>{words}</span></Tooltip>
 /** A yes that was refused says why here, where there is room for the reason. A reason that is a sentence has both lines; who asks then stands in its words. */
-const Why = ({ a, told }: { a: AdsTodayAsk; told?: Told }) => (told && !told.ok ? <Sentence words={told.words} bad /> : whyWords(a).length > 46 ? <Sentence words={whyWords(a)} more={byWords(a)} />
+/** `line`: how many letters stand in one line of its column; a longer reason takes the line of the maker too. */
+const Why = ({ a, told, line = 44 }: { a: AdsTodayAsk; told?: Told; line?: number }) => (told && !told.ok ? <Sentence words={told.words} bad /> : whyWords(a).length > line ? <Sentence words={whyWords(a)} more={byWords(a)} />
   : <span className="ads-two-line"><span title={plainWords(a.why, { currency: a.currency, shop: shopName(a) }) || whyWords(a)}>{whyWords(a)}</span><em title={byWords(a)}>{byWords(a)}</em></span>)
 /** ACoS beside the goal it is measured against: green under it, red over it. */
 function Acos({ a }: { a: AdsTodayAsk }) {
@@ -72,8 +73,8 @@ function colsOf(all: boolean, group: Group): Col[] {
       const before = p.node?.rowIndex ? p.api?.getDisplayedRowAtIndex(p.node.rowIndex - 1)?.data : undefined // a card on a phone has no table: it says its group
       return before && by(before) === by(p.data) ? <span className="ads-muted" aria-label={by(p.data)}>·</span> : <b title={by(p.data)}>{by(p.data)}</b>
     } } satisfies Col]),
-    { colId: 'name', headerName: 'What', width: group === 'none' ? 330 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
-    { colId: 'why', headerName: 'Why', width: 296, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), equals: () => false, cellRenderer: (p: P) => <Why a={p.data} told={p.context.current.toldOf(p.data.id)} /> },
+    { colId: 'name', headerName: 'What', width: group === 'none' ? 322 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
+    { colId: 'why', headerName: 'Why', width: 304, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), equals: () => false, cellRenderer: (p: P) => <Why a={p.data} told={p.context.current.toldOf(p.data.id)} /> },
     { colId: 'now', headerName: 'Now', width: 100, type: right, valueGetter: (p) => (p.data ? valueWords(p.data.now, p.data.currency, p.data.does === 'place') : ''), cellRenderer: (p: P) => <span className="ads-num">{valueWords(p.data.now, p.data.currency, p.data.does === 'place')}</span> },
     { colId: 'next', headerName: 'New', width: 148, valueGetter: (p) => (p.data ? nextWords(p.data, null) : ''), cellClass: cell, cellRenderer: (p: P) => <NewValue key={`${p.data.id}|${boxStart(p.data)}|${p.context.current.toldOf(p.data.id) ? 1 : 0}`} a={p.data} hands={p.context.current} /> },
     { colId: 'money', headerName: 'A month', width: 124, type: right, valueGetter: (p) => p.data?.money?.cents ?? null, cellRenderer: (p: P) => <Month a={p.data} /> },
@@ -116,7 +117,7 @@ export function doneCols(view: string, act: (a: AdsTodayAsk) => void, now: () =>
     { colId: 'name', headerName: 'What', flex: 1, minWidth: 250, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon /> },
     { colId: 'when', headerName: 'When', width: 142, cellClass: cell, sort: 'desc', valueGetter: (p) => p.data?.done?.at ?? p.data?.askedAt, cellRenderer: (p: P) => whenCap(p.data.done?.at ?? p.data.askedAt) },
     { colId: 'change', headerName: 'From → to', width: 190, cellClass: cell, valueGetter: (p) => (p.data ? `${valueWords(p.data.done?.from ?? p.data.now, p.data.currency, p.data.does === 'place')} → ${valueWords(p.data.done?.to ?? p.data.next, p.data.currency, p.data.does === 'place')}` : ''), cellRenderer: (p: P) => { const { data: a } = p, plus = a.does === 'place', from = a.done?.from ?? a.now; return <span className="ads-t-ba" title={a.done?.note ?? undefined}>{from && from.v !== 'shown' && <>{valueWords(from, a.currency, plus)} → </>}<b>{valueWords(a.done?.to ?? a.next, a.currency, plus)}</b></span> } },
-    { colId: 'why', headerName: 'Why', width: 244, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), cellRenderer: (p: P) => <Why a={p.data} /> },
+    { colId: 'why', headerName: 'Why', width: 244, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), cellRenderer: (p: P) => <Why a={p.data} line={34} /> },
     ...(view === 'you' ? [
       { colId: 'by', headerName: 'Who said yes', width: 130, hide: true, cellClass: cell, valueGetter: (p) => p.data?.done?.who ?? 'Not known' } as Col,
       { colId: 'shop', headerName: 'At the shop', width: 126, cellClass: cell, valueGetter: (p) => (p.data?.done?.shop ? SHOP[p.data.done.shop].word : 'Not known'), cellRenderer: (p: P) => { const s = SHOP[p.data.done?.shop ?? 'not_known']; return <Tag tone={s.tone} title={shopHint(p.data)}>{s.word}</Tag> } } as Col,

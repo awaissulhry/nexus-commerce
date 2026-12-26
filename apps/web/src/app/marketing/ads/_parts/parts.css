@@ -109,7 +109,7 @@
 .ads-lv { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; max-width: 100%; white-space: nowrap; }
 .ads-lv .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* In a table, a card and a sentence there is room to go on in the next line; a row of a grid has one line. */
-:is(td, .nds-cardlist-card, .ads-lpanel) .ads-lv .nm { white-space: normal; overflow-wrap: anywhere; }
+:is(td, .nds-cardlist-card, .ads-lpanel) .ads-lv :is(.nm, b) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ads-lv i { flex: none; width: 10px; height: 10px; border-radius: var(--nds-radius-xs); background: var(--lv); }
 .ads-table { container-type: inline-size; min-width: 0; }
 @container (max-width: 780px) {

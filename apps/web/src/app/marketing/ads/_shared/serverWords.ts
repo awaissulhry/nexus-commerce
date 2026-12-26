@@ -112,6 +112,8 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/placement restore failed/, 'The old places could not be set. Nothing went back'],
   [/unsupported entityType|cannot invert a create/, 'This kind of change has no way back'],
   [/holds the way back from (\d+)¢ to (\d+)¢ at (\d+)¢/, (m, o) => `The largest step you allow in one change ends at ${cents(m[3]!, o)}, so ${cents(m[2]!, o)} cannot come back in one step. Set it by hand`],
+  // The server's own word for "something broke": how far it came is not known.
+  [/^internal server error$/i, 'Nexus did not answer. Look at it again before you send it once more'],
   // ── the shop itself ──
   [/\b429\b|throttl|too many requests|rate limit/i, (_, o) => `${shopOf(o)} is very busy now. Try again in a few minutes`],
   [/\b(?:500|502|503|504)\b|timed? ?out|ETIMEDOUT|ECONNRESET|fetch failed|socket hang up/i, (_, o) => `${shopOf(o)} did not answer. Look at it again before you send it once more`],

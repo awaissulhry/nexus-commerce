@@ -8,6 +8,7 @@ import { waitsNow, normalBid, type BidGridRow } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { LOW_NOW } from './adjustModel'
 import { limitWords } from '../../../_shared/limitWords'
+import { plainWords } from '../../../_shared/serverWords'
 import { saysStopped } from '../../../_parts/press'
 import { waitWords, wayBackSays, type Queued } from '../../../_parts/stopTime'
 import { applyPlan, skipWords, type SentBid, type SuggestedCell } from './suggestedModel'
@@ -54,7 +55,7 @@ export function sentSaid(s: Pick<SentBid, 'ok' | 'words' | 'queued' | 'kept' | '
   const past = /own limits: (.*?)(?:\. Choose "Send anyway".*)?$/.exec(s.words)
   if (past) return `Not sent. ${past[1]!.split('; ').map(limitWords).join('. ')}`
   if (/^not sent:/i.test(s.words)) return `Not sent: ${s.words.replace(/^not sent:\s*/i, '').replace(/\s*\([^()]*\)\.?$/, '').replace(/\.$/, '')}. Try again`
-  return `Refused: ${s.words}`
+  return `Refused: ${plainWords(s.words, { currency }) || s.words}`
 }
 
 /**
