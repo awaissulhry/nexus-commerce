@@ -281,6 +281,7 @@ import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
 import { preflightAddressIssues, type PreflightAddressIssue } from '../services/address-validation/index.js'
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 import { readReplenishmentFlow } from '../services/replenishment/flow-counts.service.js'
+import { sendPaper } from '../lib/api-content-security-policy.js'
 
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
 
@@ -1201,10 +1202,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 </body>
 </html>`
 
-      reply
-        .header('Content-Type', 'text/html; charset=utf-8')
-        .header('Cache-Control', 'no-store')
-        .send(html)
+      return sendPaper(reply, html)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/pack-slip] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -2083,13 +2081,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         '../services/customs-declaration.service.js'
       )
       const result = await customsDeclarationHtml(id, { category })
-      return reply
-        .header('Content-Type', 'text/html; charset=utf-8')
-        .header(
-          'X-Customs-Form-Type',
-          result.formType,
-        )
-        .send(result.html)
+      return sendPaper(reply.header('X-Customs-Form-Type', result.formType), result.html)
     } catch (error: any) {
       const msg = error?.message ?? String(error)
       const status =
