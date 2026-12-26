@@ -263,7 +263,7 @@
   .ads-pick-row > .do { min-width: 62px; justify-content: flex-end; }
   .ads-pick-row .kind { grid-row: 2; grid-column: 2; min-width: 0; text-align: left; }
   .ads-pick-row .mt { display: none; }
-  .ads-pick-row > .nds-tag { grid-row: 3; grid-column: 2; justify-self: start; }
+  .ads-pick-row > .nds-tag:not(:first-child) { grid-row: 3; grid-column: 2; justify-self: start; }
   .ads-pick-row > :first-child, .ads-pick-row > .do { grid-row: 1 / span 2; }
   .ads-pick-row > .do { grid-column: 3; }
 }

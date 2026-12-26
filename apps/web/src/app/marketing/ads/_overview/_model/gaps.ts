@@ -1,6 +1,12 @@
 /** What the server said about each line of "Not set up yet", in plain words, and what must be looked at again before a save. Pure (`gaps.vitest.test.ts`). */
+import type { AdsOverviewGapId } from '@nexus/shared/ads-overview'
 import { serverWords } from '../../_shared/serverWords'
+import { NEEDS_MARGINS } from '../../_shared/whole'
 
+/** Why this person cannot fill it; null: they can. A cost is hidden from who may not see margins, so "nothing is missing" would not be true. */
+export const gapShut = (id: AdsOverviewGapId, seesMargins: boolean): string | null => (id === 'cost' && !seesMargins ? NEEDS_MARGINS : null)
+/** The rules of eBay were not read: a right that is missing, or no answer. */
+export const rulesWords = (error: string): string => (/denied|forbidden|may not|permission/i.test(error) ? 'You need the permission to see the rules of eBay. Ask the owner of the business.' : 'The rules of eBay were not read, so none can be picked here. Try again in a minute.')
 export type Said = Record<string, { ok: boolean; words: string }>
 /** One line of the answer of a start of ads: `key` is the listing. */
 export interface AdSaid { key: string; ok: boolean; error?: string | null; blocked?: string | null; warning?: string | null }
