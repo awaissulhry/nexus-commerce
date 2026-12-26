@@ -91,6 +91,7 @@ const READS: Record<string, Array<[Says, string]>> = {
 const ELSEWHERE = /^\/advertising\/(money-pages\/(month|pools)|waste\/protected-words)(\/|$)/
 /** The reads of changes, of what waits and of the saved plans, from the large route files: only these are asked here. */
 const CHANGES: Record<string, Array<[Says, string]>> = {
+  '/advertising/control-room/today': [['money', '']],
   '/advertising/changes': [['money', ''], ['money', '?campaignId=words']],
   '/advertising/changes.csv': [['money', '']],
   '/advertising/changes/:actionLogId/undo-preview': [['none', 'log-bid']],

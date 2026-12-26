@@ -22,6 +22,8 @@ export const topThree = (all: readonly AdsTodayAsk[]): AdsTodayAsk[] => [...once
 export function Decisions({ amazon, ebay, held }: { amazon: boolean; ebay: boolean; held: string | null }) {
   const rules = useRead<AdsTodayAsks>(amazon ? 'today/questions?from=rule&view=waiting' : null), shop = useRead<AdsTodayAsks>(ebay ? 'today/questions?from=ebay&view=waiting' : null), [said, setSaid] = useState<Readonly<Record<string, Said>>>({}), [busy, setBusy] = useState<string | null>(null), [kept, setKept] = useState<AdsTodayAsk[] | null>(null)
   const all = useMemo(() => [...(rules.data?.items ?? []), ...(shop.data?.items ?? [])], [rules.data, shop.data]), ready = (!amazon || rules.data || rules.error) && (!ebay || shop.data || shop.error), asks = kept ?? topThree(all), now = useStopClock(Object.values(said).flatMap((s) => s.told.queued ?? [])), left = asks.filter((a) => !said[a.id]?.told.ok).length
+  // Questions that this person cannot answer here (their money is hidden, a yes is closed) still wait: "nothing to decide" would not be true.
+  const shut = asks.length ? 0 : once(all).lines.length
   const say = async (a: AdsTodayAsk, what: 'yes' | 'no') => { setKept(asks); setBusy(a.id); const t = (what === 'yes' ? await sayYes([a], () => null) : await answer('no', [a])).get(a.id) ?? { ok: false, words: 'Nexus did not answer' }; setSaid((s) => ({ ...s, [a.id]: { what, told: t } })); setBusy(null) }
   const back = async (a: AdsTodayAsk, s: Said) => {
     setBusy(a.id)
@@ -30,7 +32,7 @@ export function Decisions({ amazon, ebay, held }: { amazon: boolean; ebay: boole
   }
   const bad = [rules.error && !rules.data ? 'Amazon' : null, shop.error && !shop.data ? 'eBay' : null].filter((x): x is string => !!x)
   return (
-    <Card title={!ready ? 'Decisions for you' : left ? `${plural(left, 'decision')} for you` : asks.length ? 'All decided. Have a good week' : bad.length ? 'Decisions for you' : 'Nothing to decide'} sub={!ready ? 'Reading…' : left ? 'Never more than three. All other questions wait in Suggestions.' : asks.length ? 'Nexus does the rest.' : bad.length ? undefined : 'No question waits for you now.'} right={<AdsLink className="ads-link" href={SUGGESTIONS}>All questions</AdsLink>}>
+    <Card title={!ready ? 'Decisions for you' : left ? `${plural(left, 'decision')} for you` : asks.length ? 'All decided. Have a good week' : bad.length ? 'Decisions for you' : shut ? `${plural(shut, 'question')} ${shut === 1 ? 'waits' : 'wait'}` : 'Nothing to decide'} sub={!ready ? 'Reading…' : left ? 'Never more than three. All other questions wait in Suggestions.' : asks.length ? 'Nexus does the rest.' : bad.length ? undefined : shut ? 'You cannot say yes to them from here. Suggestions says why for each one.' : 'No question waits for you now.'} right={<AdsLink className="ads-link" href={SUGGESTIONS}>All questions</AdsLink>}>
       {bad.length > 0 && <NotRead what={`The questions of ${bad.join(' and ')}`} onRetry={() => { void rules.again(); void shop.again() }}>They still wait in Suggestions.</NotRead>}
       {asks.map((a, i) => { const s = said[a.id], money = monthWords(a), why = whyWords(a), stop = s?.told.queued && s.told.queued.stopAt > now; return (
         <article key={a.id}><b><span>{i + 1}</span><span className="ads-l-ask">{nameWords(a)}: {yesDoes(a, null)}</span></b>

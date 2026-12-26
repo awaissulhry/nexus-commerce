@@ -210,10 +210,10 @@ export function helpsOf(c: Camp, stepOf: ReadonlyMap<string, AdsRoomStep>): AdsR
   const steps = [...(c.line.auto?.rules ?? []).map((r) => stepOf.get(`rule:${r.id}`) ?? 'OFF'), ...[c.line.setBy, c.line.auto?.budgetSetBy].flatMap((s) => (s ? [s, ...s.also] : [])).filter((s) => s.kind === 'plan' || s.kind === 'brain' || s.kind === 'engine').map((): AdsRoomStep => 'AUTO')]
   return steps.reduce<AdsRoomStep>((a, b) => (roomRank(b) > roomRank(a) ? b : a), 'OFF')
 }
-export interface Sum { spendCents: number; salesCents: number; orders: number; clicks: number; views: number; /** Two currencies are never added. */ currency: string | null; mixed: boolean; unread: number }
+export interface Sum { spendCents: number; salesCents: number; orders: number; clicks: number; views: number; /** Two currencies are never added. */ currency: string | null; mixed: boolean; unread: number; /** This person may not see the money. */ hidden: boolean }
 export function sumOf(list: readonly Camp[]): Sum {
   const sums = new Set(list.filter((c) => c.line.numbers.spendCents).map((c) => c.line.currency)), add = (k: 'spendCents' | 'salesCents' | 'orders' | 'clicks' | 'views') => list.reduce((s, c) => s + (c.line.numbers[k] ?? 0), 0)
-  return { spendCents: add('spendCents'), salesCents: add('salesCents'), orders: add('orders'), clicks: add('clicks'), views: add('views'), currency: sums.size === 1 ? [...sums][0]! : list[0]?.line.currency ?? null, mixed: sums.size > 1, unread: list.filter((c) => c.line.numbers.spendCents === null).length }
+  return { spendCents: add('spendCents'), salesCents: add('salesCents'), orders: add('orders'), clicks: add('clicks'), views: add('views'), currency: sums.size === 1 ? [...sums][0]! : list[0]?.line.currency ?? null, mixed: sums.size > 1, hidden: list.some((c) => c.line.numbers.spendCents === undefined), unread: list.filter((c) => c.line.numbers.spendCents === null).length }
 }
 export const acosOf = (s: Pick<Sum, 'spendCents' | 'salesCents' | 'mixed'>): number | null => (s.mixed || !s.salesCents ? null : (s.spendCents / s.salesCents) * 100)
 export const acosTone = (a: number | null): 'good' | 'mid' | 'bad' => (a === null || a > 30 ? 'bad' : a > 22 ? 'mid' : 'good')

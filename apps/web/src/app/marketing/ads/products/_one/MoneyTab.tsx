@@ -8,11 +8,13 @@ import type { AdsProductFacts, AdsProductMoney, AdsProductPieceAt, AdsProductPla
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, EmptyState, Listbox } from '@/design-system/components'
 import { Button, NumberStepper, RadioCard } from '@/design-system/primitives'
+import { FIELDS } from '@nexus/shared/permissions'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../../_frame'
 import { Card } from '../../_parts/Card'
 import { Table } from '../../_parts/Table'
 import { plural } from '../../_today/values'
-import { NEEDS_MARGINS } from '../../_shared/whole'
+import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 import { money, percent } from '../../campaigns/_manager/format'
 import type { Read } from '../../rules-automation/dayparting/_data/api'
 import { ADS, leavesWords, secondWords, type Limits } from '../_list/model'
@@ -22,6 +24,7 @@ import { DoNow, Got, Piece } from './parts'
 const keyOf = (x: AdsProductPieceAt) => `${x.channel}-${x.market}`, shopName = (x: Pick<AdsProductPieceAt, 'channel'>) => (x.channel === 'EBAY' ? 'eBay' : 'Amazon')
 export interface MoneyProps { id: string; facts: AdsProductFacts | null; line: AdsManagerProductLine | null; read: Read<AdsProductMoney>; plan: Read<AdsProductPlan>; days: Read<AdsOverviewProduct>; at: string | null; onAt: (k: string) => void; held: string | null; onGoal: (market: string, target: number, leaves: Limits, now: number | null) => void; onCost: () => void }
 export function MoneyTab({ id, facts, line, read, plan, days, at, onAt, held, onGoal, onCost }: MoneyProps) {
+  const [seesAds, seesLeft] = [usePermission(FIELDS.financialsAdspendView), usePermission(FIELDS.financialsMarginsView)], hidden = !seesAds ? NEEDS_MONEY : !seesLeft ? NEEDS_MARGINS : null
   return (
     <>
       <DoNow id={id} facts={facts} only={['cost']} onCost={onCost} />
@@ -42,7 +45,7 @@ export function MoneyTab({ id, facts, line, read, plan, days, at, onAt, held, on
                 <Places m={m} />
               </div>
               <div className="ads-col ads-gap ads-p-fill">
-                {x.channel === 'AMAZON' && <Goal key={keyOf(x)} leaves={l} now={goal} held={held} market={x.market} onGoal={onGoal} />}
+                {x.channel === 'AMAZON' && <Goal key={keyOf(x)} leaves={l} now={goal} held={held ?? hidden} hidden={hidden} market={x.market} onGoal={onGoal} />}
                 <Try key={`t${keyOf(x)}`} at={x} />
               </div>
             </div>
@@ -58,13 +61,13 @@ function Places({ m }: { m: AdsProductMoney }) {
   if (m.places.length < 2) return null
   return <Card title="Each shop and market" sub="Each shop counts its ads its own way: Amazon against the sale without tax, eBay against the whole price."><Table label="Each shop and market" density="roomy" stackOnPhone columns={['Shop', 'Price', 'Left before ads', 'A sale leaves for ads', 'The other way']} widths={['28%', '14%', '18%', '20%', '20%']} align={[undefined, 'right', 'right', 'right', 'right']} rows={m.places.map((p) => { const l = leavesAt(p); return { id: keyOf(p), cells: [`${shopName(p)}, ${marketName(p.market)}`, money(p.piece.priceCents, p.currency), p.piece.leftCents === null ? 'Not known' : <b key="l">{money(p.piece.leftCents, p.currency)}</b>, l ? <b key="m">{percent(l.first, 0)}</b> : 'Not known', (l && secondWords(l)) ?? 'Not known'] } })} /></Card>
 }
-function Goal({ leaves, now, held, market, onGoal }: { leaves: Limits | null; now: number | null; held: string | null; market: string; onGoal: MoneyProps['onGoal'] }) {
+function Goal({ leaves, now, held, hidden, market, onGoal }: { leaves: Limits | null; now: number | null; held: string | null; /** The goal of now, or what a sale leaves, is not for this person. */ hidden: string | null; market: string; onGoal: MoneyProps['onGoal'] }) {
   // Counted from the lower number: a goal from the higher one could make ads dearer than a sale can carry.
   const safe = leaves?.safe ?? null, is = goalOf(now, safe), [pick, setPick] = useState<GoalId | null>(is), to = pick && safe ? goalPct(safe, pick) : null
   return (
     <Card title="Your goal" sub={`How much of it may the ads take in ${marketName(market)}?`} right={<Button size="sm" variant="primary" heldReason={held ?? (!leaves ? 'First Nexus must know what a piece leaves' : !to ? 'Pick a goal' : to === now ? 'It is this already' : null)} onClick={() => { if (to && leaves) onGoal(market, to, leaves, now) }}>Look and save…</Button>}>
       <div className="ads-p-goalpick" role="radiogroup" aria-label="Goal">{GOALS.map((g) => { const n = safe ? goalPct(safe, g.id) : null; return <RadioCard key={g.id} name="ads-goal" checked={pick === g.id} selected={pick === g.id} onChange={() => setPick(g.id)} title={g.name} description={g.says} aside={n === null ? '–' : `Ads up to ${n}%`} /> })}</div>
-      <p className="ads-sub">{now === null ? 'It has no goal of its own: it follows its category or the market.' : is ? `Now: ${percent(now, 0)}.` : `Now: ${percent(now, 0)}, a number of your own.`}{leaves && leaves.second !== null && ` A goal here is counted from ${percent(leaves.safe, 0)}, the lower of the two numbers.`}</p>
+      <p className="ads-sub">{hidden ? `${hidden}.` : now === null ? 'It has no goal of its own: it follows its category or the market.' : is ? `Now: ${percent(now, 0)}.` : `Now: ${percent(now, 0)}, a number of your own.`}{leaves && leaves.second !== null && ` A goal here is counted from ${percent(leaves.safe, 0)}, the lower of the two numbers.`}</p>
     </Card>
   )
 }

@@ -23,10 +23,13 @@ const ONE: AdsManagerNumbers = { spendCents: null, salesCents: null, acos: null,
 export function sumOf(lines: ReadonlyArray<{ currency: string | null; numbers: AdsManagerNumbers; loses?: number | null }>): Sum {
   const by = new Map<string, Sum['money'][number]>(), out = { orders: 0, clicks: 0, views: 0 }
   for (const l of lines) {
-    const n = l.numbers ?? ONE, currency = l.currency ?? 'EUR', at = by.get(currency) ?? { currency, spend: 0, sales: 0, earned: 0 }, spend = n.spendCents ?? 0, sales = n.salesCents ?? 0
+    const n = l.numbers ?? ONE
+    out.orders += n.orders ?? 0; out.clicks += n.clicks ?? 0; out.views += n.views ?? 0
+    // Hidden from this person: no money at all in the sum, so that a line says "–" and never 0.
+    if (n.spendCents === undefined && n.salesCents === undefined) continue
+    const currency = l.currency ?? 'EUR', at = by.get(currency) ?? { currency, spend: 0, sales: 0, earned: 0 }, spend = n.spendCents ?? 0, sales = n.salesCents ?? 0
     const earned = !spend && !sales ? 0 : l.loses == null ? null : (sales * l.loses) / 100 - spend
     by.set(currency, { currency, spend: at.spend + spend, sales: at.sales + sales, earned: at.earned === null || earned === null ? null : at.earned + earned })
-    out.orders += n.orders ?? 0; out.clicks += n.clicks ?? 0; out.views += n.views ?? 0
   }
   return { money: [...by.values()].sort((a, b) => b.spend - a.spend), ...out }
 }

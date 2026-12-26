@@ -8,6 +8,9 @@ import { ADS_STAGES } from '@nexus/shared/ads-products'
 import type { Read } from '../../rules-automation/dayparting/_data/api'
 
 vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/products/lamp', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: () => {}, replace: () => {}, prefetch: () => {} }) }))
+/** The person of these tests sees all money; one test takes that right away. */
+const may = vi.hoisted(() => ({ money: true }))
+vi.mock('@/lib/auth/AuthProvider', async (original) => ({ ...(await original<typeof import('@/lib/auth/AuthProvider')>()), usePermission: () => may.money }))
 vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest }: { href: string; children?: unknown; prefetch?: boolean }) => createElement('a', { href, ...rest }, children as never) }))
 vi.mock('next/dynamic', () => ({ default: () => () => createElement('i', { 'data-graph': true }) }))
 vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: ({ title, subtitle, footer, children }: Record<string, never>) => createElement('section', {}, title, subtitle, children, footer) }))
@@ -29,6 +32,10 @@ describe('Plan', () => {
 describe('Money', () => {
   it('the number in force stands first, the one without the tax beside it, each with its name', () => { const html = draw(MoneyTab, moneyProps()); for (const t of ['a sale leaves 52% for ads. Without the tax: 42%.', 'With the tax, in force', '<b>52%</b>', '<b>42%</b>', 'still being checked with your own orders', 'counted from 42%, the lower of the two', 'without the tax 34%', 'Not known, so it is not taken off', 'Ads up to 29%', 'Amazon, Italy', 'eBay, Italy']) expect(html).toContain(t) })
   it('without a cost nobody says what is left, and there is no price to try', () => { const p = adsPiece({ priceCents: 12200, taxPct: 22, taxInside: true, costCents: null, feeCents: 1220, shippingCents: 600, returnsCents: null }), html = draw(MoneyTab, moneyProps({ read: got({ ...cash, costMissing: 2, places: [{ ...cash.places[0], piece: p, todayPct: null }] }) })); expect(html).toContain('2 sizes have no cost'); expect(html).toContain('What is left is not known.'); expect(html).not.toContain('Try another price'); expect(html).not.toContain('Left before ads') })
+  it('hidden is not the same as not known: who may not see it reads which permission is missing', () => {
+    const piece = { ...cash.places[0]!.piece, feeCents: null, costCents: null, shippingCents: null, returnsCents: null, leftCents: null, missing: [] }; may.money = false
+    try { const html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [{ ...cash.places[0], piece, todayPct: null }] }) })); expect(html).toContain('You need the permission to see margins: the cost, the fees'); for (const t of ['not known', 'Not known', 'no goal of its own']) expect(html).not.toContain(t) } finally { may.money = true }
+  })
   it('nothing sold yet', () => expect(draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [] }) }))).toContain('It sold nothing in 90 days'))
 })
 describe('Stock', () => {

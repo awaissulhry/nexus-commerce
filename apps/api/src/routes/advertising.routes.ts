@@ -5943,10 +5943,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     return listControlChanges({ days: q.days ? Number(q.days) : undefined, limit: q.limit ? Number(q.limit) : undefined })
   })
 
-  fastify.get('/advertising/control-room/today', async (_request, reply) => {
-    const { getTodayBoard } = await import('../services/advertising/ads-today-board.service.js')
+  fastify.get('/advertising/control-room/today', async (request, reply) => {
+    const { getTodayBoard, todayBoardWithoutMoney } = await import('../services/advertising/ads-today-board.service.js')
     reply.header('Cache-Control', 'no-store')
-    return getTodayBoard()
+    const board = await getTodayBoard()
+    return rightsOf(request).adSpend ? board : todayBoardWithoutMoney(board)
   })
 
   /**

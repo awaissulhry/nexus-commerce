@@ -9,6 +9,8 @@ import type { AdsTodayLog } from '@nexus/shared/ads-today'
 import { Banner, Disclosure, KeyValue, Modal } from '@/design-system/components'
 import { DetailModal, type DetailNav, type ReviewConflict } from '@/design-system/patterns'
 import { Button, Checkbox, Input, NumberStepper, SegmentedControl, Skeleton, Tag, Tooltip } from '@/design-system/primitives'
+import { FIELDS } from '@nexus/shared/permissions'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../../../_frame'
 import { whenCap } from '../../../campaigns/_manager/format'
 import { NotRead } from '../../../_parts/states'
@@ -28,6 +30,7 @@ import { helperLines, LIMIT, limitTyped, saidLimit, whereSaid } from './helperLi
 import { ADS_ROOM_STEPS, closedWords, ENGINE, heldWords, LIMITS, logOf, mayPick, nameOf, NOT_TAKEN, runSays, SAYS, SHOP, told, TROUBLE, underName, WORD } from './model'
 import { LookAndSave, type LookLine } from './LookAndSave'
 import { archiveHeld, lookNowEbay, runNow } from './saves'
+import { NEEDS_MONEY } from '../../../_shared/whole'
 
 export const HELPER_TABS = ['what', 'runs', 'did', 'limits'] as const
 export type HelperTab = (typeof HELPER_TABS)[number]
@@ -40,6 +43,7 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
   h: AdsRoomHelper; room: AdsRoom; /** What was picked in the list and is not saved. */ step: AdsRoomStep; nav: DetailNav; tab: HelperTab; onTab: (t: HelperTab) => void
   held: string | null; /** Why it cannot be started by hand. */ heldRun: string | null; onClose: () => void; onArchive: () => void; onSaved: (steps: readonly string[]) => void
 }) {
+  const seesMoney = usePermission(FIELDS.financialsAdspendView)
   const one = useRead<AdsRoomOne>(`room/helper?id=${encodeURIComponent(h.id)}`, { keep: false }), log = logOf(h), did = useRead<AdsTodayLog>(tab === 'did' && log.exact ? `today/log?${log.query}&per=20` : null, { keep: false })
   const rule = h.kind === 'rule' && h.channel === 'amazon', ruleId = h.id.slice(h.id.indexOf(':') + 1), whereHere = rule && h.job !== 'harvest', stored = useRead<{ rule: StoredRule }>(whereHere ? `automation-rules/${encodeURIComponent(ruleId)}` : null, { keep: false }), options = useRead<ScopeOptionsAnswer>(whereHere && tab === 'what' ? 'scope-options' : null)
   const [step, setStep] = useState(drafted), [order, setOrder] = useState<number | null>(null), [where, setWhere] = useState<WhereDraft | null>(null), [typed, setTyped] = useState<Readonly<Record<string, string>>>({}), [look, setLook] = useState(false), [run, setRun] = useState(false), [ran, setRan] = useState(false)
@@ -101,8 +105,8 @@ export function HelperWindow({ h, room, step: drafted, nav, tab, onTab, held, he
       : <Nothing title="It changed nothing in 7 days" text={h.step === 'WATCH' ? 'It only watches.' : h.step === 'OFF' ? 'It is off.' : h.waits ? 'What it wants waits for your yes.' : 'It looked, and found nothing to change.'} />
   const limitsTab = (
     <div className="ads-cr-two">
-      <div className="ads-cr-box"><section><h4>Its own limits</h4>{!o ? <Skeleton height={90} /> : o.limits.length ? <div>{o.limits.map((l) => { const w = LIMIT[l.key] ?? { name: l.key, none: 'Not known' }, bad = l.key in typed && limitTyped(typed[l.key]!, l.unit) === undefined
-        return <Line key={l.key} title={w.name} sub={bad ? <span className="ads-cr-bad">A number, please</span> : l.edit ? 'Empty: no limit' : undefined}>{l.edit && w.field && !held ? <span className="ads-cr-num"><Input size="sm" inputMode="decimal" value={typed[l.key] ?? typedOf(l.value, l.unit)} placeholder="No limit" aria-label={w.name} aria-invalid={bad || undefined} leadingIcon={l.unit === 'money' ? <span aria-hidden>€</span> : undefined} onChange={(e) => setTyped((t) => ({ ...t, [l.key]: e.target.value }))} /></span> : saidLimit(l.value, l.unit, w.none)}</Line> })}</div>
+      <div className="ads-cr-box"><section><h4>Its own limits</h4>{!o ? <Skeleton height={90} /> : o.limits.length ? <div>{o.limits.map((l) => { const w = LIMIT[l.key] ?? { name: l.key, none: 'Not known' }, bad = l.key in typed && limitTyped(typed[l.key]!, l.unit) === undefined, hidden = l.unit === 'money' && !seesMoney
+        return <Line key={l.key} title={w.name} sub={hidden ? NEEDS_MONEY : bad ? <span className="ads-cr-bad">A number, please</span> : l.edit ? 'Empty: no limit' : undefined}>{hidden ? '–' : l.edit && w.field && !held ? <span className="ads-cr-num"><Input size="sm" inputMode="decimal" value={typed[l.key] ?? typedOf(l.value, l.unit)} placeholder="No limit" aria-label={w.name} aria-invalid={bad || undefined} leadingIcon={l.unit === 'money' ? <span aria-hidden>€</span> : undefined} onChange={(e) => setTyped((t) => ({ ...t, [l.key]: e.target.value }))} /></span> : saidLimit(l.value, l.unit, w.none)}</Line> })}</div>
         : <p className="say">Its limits are set for all of Nexus. You see them in “Limits of the account”.</p>}{h.channel === 'ebay' && h.href && <span><Button size="sm" asChild><AdsLink href={h.href}>Change them on its page</AdsLink></Button></span>}</section></div>
       <div className="ads-cr-box">
         <section><h4>It never goes further than</h4><div><Line title="The switch on top" sub={dial ? `${SHOP[h.channel]}: ${dial.stopped ? 'stopped' : WORD[dial.step]}` : 'Not read'} /><Line title="The limits of each campaign" sub="Lowest and highest bid, locked parts" /><Line title="The limits of the account" sub="How much may change and cost in one hour" /></div><span><Button size="sm" asChild><AdsLink href={`${LIMITS}&view=brakes`}>Limits of the account</AdsLink></Button></span></section>

@@ -26,6 +26,7 @@ import { Asks } from './Asks'
 import { Did } from './Did'
 import { autoWhy, daysOf, goalDoing, MODE, ROLE, RULES_AT, STATE, targetOf, testOf, WANT, wantName, WATCH_WHY, worksAt } from './goalWords'
 import type { GoalActs } from './useGoalActs'
+import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 
 export const GOAL_TABS = ['now', 'waiting', 'built', 'did', 'limits'] as const
 export type GoalTab = (typeof GOAL_TABS)[number]
@@ -60,12 +61,12 @@ function Now({ g, a, t, wait }: { g: AdsGoalLine; a: AdsGoalsAnswer; t: GoalActs
   const says = { OFF: 'Does nothing. Its campaigns stay on.', WATCH: WATCH_WHY, ASK: 'Shows you each change first.', AUTO: g.mode === 'AUTO' ? 'Does it alone, inside its limits.' : autoWhy(g) } as const, steps = ['OFF', 'WATCH', 'ASK', 'AUTO'] as const, checks = testOf(g)
   return <RecordLayout asideLabel="How it runs" main={<div className="ads-col ads-gap">
     <MetricStrip size="sm" metrics={[
-      { label: 'Spend', value: money(n.spendCents, cur), hint: g.budget.usedPct === null ? 'no day is read yet' : `${g.budget.usedPct}% of the budget on the last day` }, { label: 'Sales from ads', value: money(n.salesCents, cur), hint: plural(n.orders, 'order') },
+      { label: 'Spend', value: money(n.spendCents, cur), hint: n.spendCents === undefined ? NEEDS_MONEY : g.budget.usedPct === null ? 'no day is read yet' : `${g.budget.usedPct}% of the budget on the last day` }, { label: 'Sales from ads', value: money(n.salesCents, cur), hint: plural(n.orders, 'order') },
       { label: 'ACoS', value: percent(n.acosPct), hint: `goal ${target}%${works ? `, it works at ${works}%` : ''}`, ...(over === null ? {} : { delta: { value: over > 0 ? `${over.toFixed(0)} pts over` : 'Under the goal', positive: over <= 0 } }) },
-      { label: 'Ads earned', value: money(g.earnedCents, cur), hint: g.earnedCents == null ? 'the cost of the product is not known' : 'after product cost, fees and ads' },
+      { label: 'Ads earned', value: money(g.earnedCents, cur), hint: g.earnedCents === undefined ? NEEDS_MARGINS : g.earnedCents === null ? 'the cost of the product is not known' : 'after product cost, fees and ads' },
     ]} />
     {days.length > 1 ? <Graph data={days} xKey="day" height={226} left={{ key: 'spend', label: 'Spend', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v) => money(Math.round(v * unitsOf(cur)), cur, true) }} right={{ key: 'acos', label: 'ACoS', color: 'var(--nds-viz-cat-2)', axis: 'right', format: (v) => `${v.toFixed(0)}%` }} /> : <p className="ads-sub">{draft ? 'It has no numbers yet: its campaigns are not built.' : 'The first numbers come one day after the start.'}</p>}
-    <div className="ads-i-tree"><Thumbnail src={g.product.imageUrl} alt="" /><span className="ads-two-line ads-i-long"><b>{g.product.name}</b><em>{g.products > 1 ? `and ${plural(g.products - 1, 'more product')}. ` : ''}{g.earns == null ? 'What a sale leaves is not known' : `A sale leaves ${Math.round(g.earns * 100)}% before ads`}</em></span></div>
+    <div className="ads-i-tree"><Thumbnail src={g.product.imageUrl} alt="" /><span className="ads-two-line ads-i-long"><b>{g.product.name}</b><em>{g.products > 1 ? `and ${plural(g.products - 1, 'more product')}. ` : ''}{g.earns === undefined ? '' : g.earns === null ? 'What a sale leaves is not known' : `A sale leaves ${Math.round(g.earns * 100)}% before ads`}</em></span></div>
     <KeyValue columns={3} dense labelCase="sentence" phoneColumns={2} items={[
       { label: 'Budget', value: draft ? `${money(g.budget.goalCents, cur)} a day, planned` : `${money(g.budget.nowCents, cur)} a day`, hint: g.budget.shared ? 'one for all products' : 'each product its own' }, { label: 'Started', value: g.startedAt ? dayWords(g.startedAt) : 'Not yet' },
       { label: 'Last look', value: g.lastLookAt ? whenCap(g.lastLookAt) : 'None yet', hint: draft || g.mode === 'OFF' ? undefined : 'it looks every 15 minutes' }, { label: 'Changes in 7 days', value: count(g.changes7d) },
@@ -98,7 +99,9 @@ function Limits({ g, t, wait, onBudget }: { g: AdsGoalLine; t: GoalActs; wait: s
   const cur = g.currency, units = unitsOf(cur), sign = currencySymbol(cur), text = (c: number | null | undefined) => (c == null ? '' : (c / units).toFixed(2)), was = { acos: g.targetPct === null ? '' : String(g.targetPct), least: text(g.minBidCents), most: text(g.maxBidCents) }, [f, setF] = useState(was), at = RULES_AT[g.aim] ?? RULES_AT.SALES!
   const cents = (v: string) => { const n = readNumber(v); return v.trim() && n !== null ? Math.round(n * units) : null }, pct = (v: string) => { const n = readNumber(v); return v.trim() && n !== null ? Math.round(n) : null }
   const change = { ...(pct(f.acos) !== pct(was.acos) ? { targetAcosPct: pct(f.acos) } : {}), ...(cents(f.least) !== cents(was.least) ? { bidMinCents: cents(f.least) } : {}), ...(cents(f.most) !== cents(was.most) ? { bidMaxCents: cents(f.most) } : {}) }, n = Object.keys(change).length, bad = limitStops({ group: g.name, aim: 'balance', ...f }, cur)[0]?.words ?? null, works = worksAt(g)
-  const box = (k: keyof typeof f, label: string, hint: string, unit: { prefix?: string; suffix?: string }, none: string) => <Field label={label} hint={hint}><Input {...unit} inputMode="decimal" value={f[k]} placeholder={none} aria-label={label} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} /></Field>
+  /** The limits were taken out for this person: an empty box would say that there are none. */
+  const hides = g.minBidCents === undefined
+  const box = (k: keyof typeof f, label: string, hint: string, unit: { prefix?: string; suffix?: string }, none: string) => { const blind = hides && k !== 'acos'; return <Field label={label} hint={blind ? NEEDS_MONEY : hint}><Input {...unit} inputMode="decimal" value={f[k]} placeholder={blind ? '–' : none} disabled={blind} aria-label={label} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} /></Field> }
   return <div className="ads-i-split">
     <div className="ads-col ads-gap">
       <div className="ads-two">

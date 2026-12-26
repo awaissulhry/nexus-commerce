@@ -4,6 +4,8 @@ import { ArrowRight } from 'lucide-react'
 import type { AdsProductColour, AdsProductFacts, AdsProductPieceAt } from '@nexus/shared/ads-products'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Button, Tooltip } from '@/design-system/primitives'
+import { FIELDS } from '@nexus/shared/permissions'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink } from '../../_frame'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { plural } from '../../_today/values'
@@ -12,6 +14,7 @@ import type { Read } from '../../rules-automation/dayparting/_data/api'
 import { stepWords } from '../_list/model'
 import { Card } from '../../_parts/Card'
 import { goneWords, LINE, partIn, pieceSteps, servedIn, whyNotLeft } from './one'
+import { NEEDS_MARGINS } from '../../_shared/whole'
 
 /** Reading, not read, or the thing itself. A read that fails later keeps what it showed. */
 export function Got<T>({ read, what, rows = 5, children }: { read: Read<T>; what: string; rows?: number; children: (data: T) => ReactNode }) {
@@ -40,8 +43,9 @@ export function SizeRun({ colours, compact, action }: { colours: readonly AdsPro
 }
 
 export function Piece({ at }: { at: AdsProductPieceAt }) {
-  const why = whyNotLeft(at.piece), steps = pieceSteps(at)
-  return <>{steps.length > 0 && <Waterfall label="What is left of one piece" format={(v) => money(Math.round(v * 100), at.currency)} steps={steps} />}{why && <p className="ads-check warn"><span><b>What is left is not known.</b> {why}</span></p>}</>
+  // Who may not see margins gets the price and the tax: every buyer knows them. The rest is hidden, which is not the same as not known.
+  const hidden = !usePermission(FIELDS.financialsMarginsView) && at.piece.leftCents === null, why = hidden ? null : whyNotLeft(at.piece), steps = pieceSteps(at).filter((s) => !hidden || s.amount !== null)
+  return <>{hidden && <p className="ads-sub">{NEEDS_MARGINS}: the cost, the fees and what is left of a piece.</p>}{steps.length > 0 && <Waterfall label="What is left of one piece" format={(v) => money(Math.round(v * 100), at.currency)} steps={steps} />}{why && <p className="ads-check warn"><span><b>What is left is not known.</b> {why}</span></p>}</>
 }
 
 /** What a person should do next, the most urgent first. */

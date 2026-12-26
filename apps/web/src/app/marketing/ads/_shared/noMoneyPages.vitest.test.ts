@@ -96,6 +96,10 @@ const pages: Record<string, () => Promise<unknown>> = {
   overview: async () => (await import('../_overview/Overview')).Overview, month: async () => (await import('../budget-manager/BudgetManager')).BudgetManager, asks: async () => (await import('../suggestions/Suggestions')).Suggestions,
   log: async () => (await import('../changelog/ChangeLog')).ChangeLog, health: async () => (await import('../health/Health')).Health, rank: async () => (await import('../rules-automation/keyword-tracker/RankShare')).RankShare,
   create: async () => (await import('../create/_start/Create')).Create, start: async () => (await import('../create/makers')).MakerAt,
+  products: async () => (await import('../products/_list/Products')).Products, product: async () => (await import('../products/_one/ProductPage')).ProductPage, works: async () => (await import('../what-works/_works/WhatWorks')).WhatWorks,
+  letter: async () => (await import('../letter/_letter/Letter')).Letter, calendar: async () => (await import('../calendar/_cal/Calendar')).Calendar, room: async () => (await import('../rules-automation/control-room/_room/ControlRoom')).ControlRoom,
+  goals: async () => (await import('../ai-advertising/AiAdvertising')).AiAdvertising, goal: async () => (await import('../ai-advertising/new-goal/GoalMaker')).GoalPage, analytics: async () => (await import('../analytics/Analytics')).Analytics,
+  reporting: async () => (await import('../reporting/Reporting')).Reporting, settings: async () => (await import('../settings/Settings')).Settings,
 }
 const SHEET = 'name,on,budget,spend,sales,acos,orders,roas,cpc,who,bwho,ads,portfolio,place,used,usedAvg,views,clicks,ctr,cvr,top,may,rules,goal,bids,limits,places,type,units,cpa,aov,asp,sameSales,other,otherPct,nS,kM'
 const one = (id: string, channel = 'AMAZON', groupId?: string) => ({ id, channel, ...(groupId ? { groupId } : {}) })
@@ -118,13 +122,23 @@ const VIEWS: View[] = [
   ['log', `${P}/changelog`], ...each(['view=runs', 'view=controls', 'view=weeks', 'view=weeks&week=2026-03-09'], (q) => ['log', `${P}/changelog?${q}`]), ['health', `${P}/health`], ...each(['days=30', 'view=quiet', 'view=fixed'], (q) => ['health', `${P}/health?${q}`]),
   ...each(['view=keywords', 'view=market', 'view=rules'], (q) => ['rank', `${R}/keyword-tracker?at=IT&${q}`]),
   ['create', `${P}/create`], ...each(['before', 'excel'], (t) => ['create', `${P}/create?tab=${t}`]), ...each(['simple', 'super-wizard', 'quick', 'guided', 'single', 'replicate', 'sponsored-brands', 'sponsored-display', 'ebay-general', 'ebay-priority', 'ebay-smart', 'ebay-offsite'], (m) => ['start', `${P}/create/${m}`, { maker: m }]),
+  ['products', `${P}/products`], ...each(['view=money', 'view=ads', 'win=cost'], (q) => ['products', `${P}/products?${q}`]), ...each(['plan', 'sizes', 'words', 'money', 'stock', 'history'], (t) => ['product', `${P}/products/lamp?tab=${t}`, { id: 'lamp' }]), ['product', `${P}/products/lamp?win=stage`, { id: 'lamp' }],
+  ['works', `${P}/what-works`], ['letter', `${P}/letter`], ['letter', `${P}/letter?week=2026-03-02`], ['calendar', `${P}/calendar`],
+  ['room', `${R}/control-room`], ...each(['tab=campaigns', 'tab=campaigns&by=portfolio', 'tab=next', 'tab=map', 'win=trouble', 'win=nobody', 'open=rule:r-bid', 'open=rule:r-bid&in=limits', 'open=rule:r-bid&in=did'], (q) => ['room', `${R}/control-room?${q}`]),
+  ['goals', `${P}/ai-advertising`], ...each(['open=lamps', 'open=lamps&gtab=waiting', 'open=lamps&gtab=built', 'open=lamps&gtab=did', 'open=lamps&gtab=limits', 'asks=1', 'tab=brain', 'tab=brain&open=lamp:IT', 'tab=brain&open=lamp:IT&btab=would', 'tab=brain&open=lamp:IT&btab=camps', 'tab=brain&open=lamp:IT&btab=limits'], (q) => ['goals', `${P}/ai-advertising?${q}`]),
+  ['goal', `${P}/ai-advertising/new-goal`], ['goal', `${P}/ai-advertising/new-goal?mode=edit&goal=lamps`],
+  ...each(['market', 'ours', 'audiences'], (t) => ['analytics', `${P}/analytics?tab=${t}`]), ...each(['business', 'brand', 'explorer', 'hours', 'reports'], (t) => ['reporting', `${P}/reporting?tab=${t}`, { reports: 12 }]),
+  ...each(['start', 'connections', 'trust', 'limits', 'limits&open=IT', 'automation', 'alerts', 'people'], (t) => ['settings', `${P}/settings?tab=${t}`]),
 ]
-/** What a person wrote into a rule is no number of the business: its limits and its checks stay readable. So does the price in the shop. */
-const READABLE = /€\s?(163\.63|873\.83|14\.09|61\.13|427\.93|513\.71)/g
+/**
+ * What a person wrote into a rule or a plan is no number of the business: its limits, its checks and the budget it sets stay readable. So does
+ * the price in the shop, also without the tax of the country, and the brakes that Nexus has from the start (500 in one hour, or in one change).
+ */
+const READABLE = /€\s?(163\.63|873\.83|14\.09|61\.13|427\.93|513\.71|19\.13|389\.41|509\.59|167\.64)|[−-]€0\.00|€500(?!\d)/g
 /** The rule maker's own words, and what the shops take at least: the same for everybody. */
-const EXAMPLE = /For example|under 20 clicks or €10|(of|out of) (€100|100 €)|Often used|€5 spent|on €50|at (least|most) €\d|Set to €10\b|or €10\)|lowest is €1\b|under €1\.00|€0\.0[25]\b/
+const EXAMPLE = /For example|under 20 clicks or €10|(of|out of) (€100|100 €)|Often used|€5 spent|Spent in 60 days €20 |on €50|at (least|most) €\d|Set to €10\b|or €10\)|lowest is €1\b|under €1\.00|€0\.0[25]\b/
 /** What a new campaign starts with before anybody typed: the same plain numbers for everybody. No amount of the test's business is one of them. */
-const START = /€\s?(0\.00|0|0\.40|5\.00|6|12|12\.00|20|30|37\.50|150\.00|152|365|412\.50|1,140|4,560|12,540)(?![\d.]*\d)/g
+const START = /€\s?(0\.00|0\.05|3\.00|0|0\.40|5\.00|6|12|12\.00|20|30|37\.50|150\.00|152|365|412\.50|1,140|4,560|12,540)(?![\d.]*\d)/g
 const AMOUNT = /[€£$]\s?\d|\d\s?€/, ZERO = /€\s?0(\.00)?(?![\d.])/g, NONSENSE = /\bNaN\b|\bundefined\b|\bnull\b|Infinity|[–—] → [–—]|\[object/
 const count = (t: string, w: RegExp) => (t.match(w) ?? []).length
 
@@ -139,7 +153,7 @@ describe('the pages of the ads, for who may see all, some and none of the money'
       for (const [w, what] of [[ZERO, 'a zero'], [/no sale\b/gi, '"no sale"']] as const) expect(count(whole, w), `${who}: ${what} more often than the owner sees it`).toBeLessThanOrEqual(count(owner, w))
       // A rule is changed with its money limit: who did not get it reads why the save is held, and never a start value in its place.
       if (of === 'maker') { expect([who, whole.includes(CHANGE_NEEDS_MONEY)]).toEqual([who, who === 'none']); if (who === 'none') expect(whole).not.toMatch(/\[?100\.00\]?/) }
-      if (who === 'none') expect(lines.filter((l) => AMOUNT.test(l.replace(READABLE, '').replace(of === 'start' ? START : /$^/, '')) && !EXAMPLE.test(l)), 'an amount of money').toEqual([])
+      if (who === 'none') expect(lines.filter((l) => AMOUNT.test(l.replace(READABLE, '').replace(of === 'start' || of === 'goal' ? START : /$^/, '')) && !EXAMPLE.test(l)), 'an amount of money').toEqual([])
     }
     if (!writes) expect([...fresh], 'questions without an answer in the file').toEqual([])
   }, 60_000)

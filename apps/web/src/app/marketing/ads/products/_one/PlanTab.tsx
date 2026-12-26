@@ -9,6 +9,8 @@ import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import type { AdsProductFacts, AdsProductMoney, AdsProductPlan, AdsProductPlanAt } from '@nexus/shared/ads-products'
 import { EmptyState, Listbox, MetricStrip } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { FIELDS } from '@nexus/shared/permissions'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../../_frame'
 import { Card } from '../../_parts/Card'
 import { plural } from '../../_today/values'
@@ -42,7 +44,7 @@ function Watches({ f }: { f: AdsProductFacts }) {
 export interface PlanProps { id: string; at: string; facts: AdsProductFacts | null; line: AdsManagerProductLine | null; plan: Read<AdsProductPlan>; money: Read<AdsProductMoney>; days: Read<AdsOverviewProduct>; market: string | null; onMarket: (m: string) => void; onTab: (t: (typeof TABS)[number]['id']) => void; onStage: (to: string | null) => void; onCost: () => void; onWhy: () => void }
 export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, onMarket, onTab, onStage, onCost, onWhy }: PlanProps) {
   const sale = (ch: string) => mainOf((line?.sales ?? []).filter((s) => s.channel === ch), line?.cost ?? []), shop = mainOf(line?.shop ?? [], line?.cost ?? []), profit = mainOf(line?.profit ?? [], line?.cost ?? []), s = facts?.stock
-  const ads = (ch: string, name: string) => { const x = sale(ch), n = line?.campaigns[ch as keyof typeof line.campaigns] ?? 0; return { label: `${name}: sales from ads`, value: !line ? '–' : x ? money(x.salesCents, x.currency, true) : n ? 'Not read' : 'No ads', accent: ch === 'EBAY' ? 'var(--nds-viz-cat-2)' : 'var(--nds-viz-cat-1)', hint: x ? `cost ${money(x.spendCents, x.currency, true)}, ${ch === 'EBAY' ? '30 days after any click' : 'days after a click'}` : n ? 'Its numbers are not here yet' : 'Nobody pays to show it' } }
+  const ads = (ch: string, name: string) => { const x = sale(ch), n = line?.campaigns[ch as keyof typeof line.campaigns] ?? 0; return { label: `${name}: sales from ads`, value: !line ? '–' : x ? money(x.salesCents, x.currency, true) : n ? 'Not read' : 'No ads', accent: ch === 'EBAY' ? 'var(--nds-viz-cat-2)' : 'var(--nds-viz-cat-1)', hint: x && x.spendCents === undefined ? NEEDS_MONEY : x ? `cost ${money(x.spendCents, x.currency, true)}, ${ch === 'EBAY' ? '30 days after any click' : 'days after a click'}` : n ? 'Its numbers are not here yet' : 'Nobody pays to show it' } }
   return (
     <>
       <MetricStrip minTileWidth={180} metrics={[
@@ -66,6 +68,7 @@ export function PlanTab({ id, at, facts, line, plan, money: cash, days, market, 
 }
 
 function StageCard({ p, money: cash, market, onMarket, onStage, onTab }: { p: AdsProductPlan; money: Read<AdsProductMoney>; market: string | null; onMarket: (m: string) => void; onStage: (to: string | null) => void; onTab: PlanProps['onTab'] }) {
+  const seesAds = usePermission(FIELDS.financialsAdspendView)
   const at: AdsProductPlanAt | undefined = p.markets.find((m) => m.market === market) ?? p.markets[0]
   if (!at) return <Card title="No stage yet" sub="A stage says how the ads of a product work: be seen, sell more, keep the money, keep the place, or sell old stock."><EmptyState title="Nobody chose a stage for it" description="Its ads follow the rules and the limits of the market." action={<Button asChild><AdsLink href={`${ADS}/ai-advertising/new-goal`}>Start a plan for it</AdsLink></Button>} /></Card>
   const place = cash.data?.places.find((x) => x.channel === 'AMAZON' && x.market === at.market), leaves = place ? leavesAt(place) : null, does = at.does.find((d) => d.stage === at.stage)
@@ -74,7 +77,7 @@ function StageCard({ p, money: cash, market, onMarket, onStage, onTab }: { p: Ad
       right={<span className="ads-row">{p.markets.length > 1 && <Listbox size="sm" ariaLabel="Market" value={at.market} onChange={(v) => onMarket(String(v))} options={p.markets.map((m) => ({ value: m.market, label: marketName(m.market) }))} />}<Button size="sm" onClick={() => onStage('')}><Pencil size={13} aria-hidden /> {at.stage ? 'Change stage…' : 'Choose a stage…'}</Button></span>}>
       <StagePath now={at.stage} pick={at.stage} ready={at.ready} onPick={(s) => onStage(s)} />
       <div className="ads-p-goal">
-        <div><h4>Its goal in {marketName(at.market)}</h4><p className="big">{at.targetAcosPct === null ? 'No goal of its own' : <>Ads may take <b>{percent(at.targetAcosPct, 0)}</b> of a sale</>}</p><p>{at.targetAcosPct === null ? 'It follows the goal of its category or of the market.' : goalLine(at.targetAcosPct, leaves)}</p><div><Button size="xs" variant="link" onClick={() => onTab('money')}>Change the goal</Button></div></div>
+        <div><h4>Its goal in {marketName(at.market)}</h4><p className="big">{at.targetAcosPct === null ? (seesAds ? 'No goal of its own' : '–') : <>Ads may take <b>{percent(at.targetAcosPct, 0)}</b> of a sale</>}</p><p>{at.targetAcosPct === null ? (seesAds ? 'It follows the goal of its category or of the market.' : `${NEEDS_MONEY}.`) : goalLine(at.targetAcosPct, leaves)}</p><div><Button size="xs" variant="link" onClick={() => onTab('money')}>Change the goal</Button></div></div>
         <div><h4>What Nexus does in this stage</h4>{does ? <ul className="ads-p-does">{doesLines(does).map(([k, v]) => <li key={k}><span>{k}</span><b>{v}</b></li>)}</ul> : <p>Nothing of its own.</p>}{does && !at.playbook && <p className="ads-small ads-muted">Numbers a playbook starts with. This product has none yet.</p>}</div>
         <div><h4>{at.ready ? `Ready for ${STAGE[at.ready].name}` : 'When does it move on?'}</h4><Rules at={at} />{at.heldDays > 0 && <p className="ads-small ads-muted">Nexus waits {plural(at.heldDays, 'more day')} before it proposes another one.</p>}</div>
       </div>

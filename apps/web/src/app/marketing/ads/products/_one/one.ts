@@ -47,7 +47,7 @@ export const goalOf = (target: number | null, earns: number | null): GoalId | nu
 // ── the money of one piece ──
 export interface PieceStep { id: string; kind: 'start' | 'step' | 'total'; label: string; amount: number | null; note?: string; tone?: 'good' | 'info' }
 export function pieceSteps(at: Pick<AdsProductPieceAt, 'channel' | 'market' | 'piece'>): PieceStep[] {
-  const p = at.piece, off = (v: number | null) => (v === null ? null : -v / 100), shop = at.channel === 'EBAY' ? 'eBay' : 'Amazon', part = (id: string, label: string, v: number | null, note?: string): PieceStep => ({ id, kind: 'step', label, amount: off(v), ...(v === null ? { note: 'Not known, so it is not taken off' } : note ? { note } : {}) })
+  const p = at.piece, off = (v: number | null | undefined) => (v == null ? null : -v / 100), shop = at.channel === 'EBAY' ? 'eBay' : 'Amazon', part = (id: string, label: string, v: number | null | undefined, note?: string): PieceStep => ({ id, kind: 'step', label, amount: off(v), ...(v == null ? { note: 'Not known, so it is not taken off' } : note ? { note } : {}) })
   if (p.priceCents === null) return []
   const tax = p.taxCents !== null && p.netCents ? Math.round((p.taxCents / p.netCents) * 1000) / 10 : null
   return [

@@ -23,7 +23,7 @@ export const MAKERS_MONEY: Readonly<Record<string, string>> = {
   ...keys(FIELDS.financialsMarginsView, ['earns', 'earnsPct']), ...keys(FIELDS.financialsRevenueView, ['soldCents']),
 }
 const SAID = new Set(['error', 'message', 'reason', 'why', 'blocked', 'problems', 'warnings', 'refusals', 'blockers', 'errorSummary', 'summary', 'timeline', 'note', 'rateSource'])
-const AMOUNT = /(?:[€£$¥]|\b(?:EUR|GBP|USD|SEK|PLN|JPY)\b)\s?[-−]?\d[\d.,]*|\d[\d.,]*\s?(?:[€£$¥%]|(?:EUR|GBP|USD|SEK|PLN|JPY|kr|zł)(?![\w]))/g
+const AMOUNT = /(?:[€£$¥]|\b(?:EUR|GBP|USD|SEK|PLN|JPY)\b)\s?[-−]?\d[\d.,]*|\d[\d.,]*\s?(?:[€£$¥%¢]|(?:EUR|GBP|USD|SEK|PLN|JPY|kr|zł)(?![\w]))/g
 /** Pure. */
 export const withoutAmounts = (words: string): string => words.replace(AMOUNT, '(hidden)')
 const plain = (value: unknown, said: boolean): unknown =>
