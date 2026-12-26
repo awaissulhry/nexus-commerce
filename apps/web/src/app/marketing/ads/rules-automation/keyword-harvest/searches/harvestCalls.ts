@@ -4,6 +4,8 @@
  * block where a search was found is written only after its keyword stands at Amazon. Nothing here throws.
  */
 import { stopChange, type Stopped } from '../../../_parts/stopChange'
+import { STOP_LOST } from '../../../_parts/stopTime'
+import { saysLost } from '../../../_shared/lostWords'
 import { byPress, queuedIn } from '../../../_parts/press'
 import { stopAtOf, type Queued } from '../../../_parts/stopTime'
 import { decideAsks } from '../../_rules/ruleApi'
@@ -46,7 +48,9 @@ export async function stopOne(id: string): Promise<Stopped> {
   const out = way === 'own' ? await takeBack(of, 'scheduled') : await takeBackApproval(of)
   if (out.ok) return { ok: true, sent: false, words: way === 'own' ? 'Stopped. Nothing was sent' : 'Stopped. It waits for you again' }
   const late = /too late|already (executing|executed|applied|done)|going to Amazon/i.test(out.words)
-  return { ok: false, sent: late, words: late ? 'Too late to stop it: Amazon gets it now' : out.words }
+  // No answer, or Nexus could not do it: nothing is decided, and Stop stays.
+  if (!late && ('status' in out ? !out.status || out.status >= 500 : saysLost(out.words))) return { ok: false, sent: false, again: true, words: STOP_LOST }
+  return { ok: false, sent: late, words: late ? 'Too late to stop it: Amazon gets it now' : `Not stopped: ${out.words}` }
 }
 
 /** What an approved request says: on its way until then, or why not. */
