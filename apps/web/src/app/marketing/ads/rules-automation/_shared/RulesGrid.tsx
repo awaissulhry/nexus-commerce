@@ -108,6 +108,8 @@ import { NoDataIllus } from './NoDataIllus'
 import { HistoryDrawer } from '../tabs/RuleListTab'
 import { emitAdsChange, useAdsSync } from './adsBus'
 import { ANY_MARKET_CHIP, ANY_MARKET_WHY, hiddenRulesLine, rulesForMarket } from './ruleMarket'
+import { waysAround } from '../_rules/step'
+import { higher, StepUp, type Higher } from '../_rules/StepUp'
 
 const BUILDER_SLUGS = new Set(RULE_TYPES.map((r) => r.slug))
 
@@ -696,6 +698,8 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
   const [pending, setPending] = useState<Set<string>>(new Set())
   /** The last refusal, in the server's own words. Cleared when the next write is attempted. */
   const [notice, setNotice] = useState<string | null>(null)
+  /** Why the last switch was refused. */
+  const said = useRef('')
   /**
    * An explanation the operator has to scroll to find is the defect this file just fixed, one step
    * removed: the toggle they clicked can be row 40, and the banner renders above the grid.
@@ -851,7 +855,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
       return true
     } catch (e) {
       setRows((rs) => rs.map((r) => (r.id === id ? { ...r, automation: !on } : r)))
-      setNotice((e as Error).message)
+      said.current = (e as Error).message; setNotice(said.current)
       return false
     } finally {
       setPending((s) => { const n = new Set(s); n.delete(id); return n })
@@ -864,6 +868,8 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
    * covers them, and since the ceiling went op-aware a pausing Bid rule is capped while a
    * value-moving one is not. The old `!isBuilderRule` exclusion predates the unified toggle.
    */
+  /** The look of one switch from Off to On. Made once for each rule, so that it remembers how the rule stood. */
+  const [up, setUp] = useState<Higher | null>(null)
   const isCapped = useCallback((id: string): boolean =>
     (ceilings.get(id)?.ceiling ?? 'AUTO') !== 'AUTO', [ceilings])
 
@@ -1061,7 +1067,9 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
               // A held toggle ANSWERS instead of writing: no doomed request, and the reason lands
               // where the operator is looking rather than in a tooltip they have to discover.
               if (held) { setNotice(`“${r.name}” — ${why}`); return }
-              void setAutomation(r.id, !r.automation)
+              // Off goes at once. On lets it act alone: that is looked at and ticked first.
+              if (r.automation) void setAutomation(r.id, false)
+              else setUp({ ...higher(r, r.enabled ? (r.level === 'OBSERVE' ? 'WATCH' : 'ASK') : 'OFF', 'AUTO'), ...waysAround(r.id, async () => ((await setAutomation(r.id, true)) ? null : said.current || 'It was not changed')) })
             }}
           />
         )
@@ -1274,6 +1282,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
           </span>
         )}
       />
+      {up && <StepUp up={up} onChanged={() => setReloadNonce((n) => n + 1)} onClose={() => setUp(null)} />}
       {bulk && (
         <BulkModal
           kind={bulk.kind}
