@@ -24,6 +24,7 @@ describe('a question in words', () => {
     expect(yesDoes(ask(), 60)).toContain('You are seen more often.')
     expect([yesWord(ask(), null), yesWord(ask(), 45), yesWord(ask({ does: 'pause' }), null)]).toEqual(['Yes, change to €0.40', 'Yes, change to €0.45', 'Yes, pause it'])
   })
+  it('🔴 a new keyword says its start bid before the yes', () => expect(yesDoes(ask({ kind: 'new', does: 'keyword', now: null, next: { unit: 'money', v: 43 }, own: false }), null)).toBe('“red lamp” becomes a keyword of its own. It starts with a bid of €0.43.'))
   it('a month: what it saves, what it may cost, and money that brought nothing', () => {
     expect([monthWords(ask()), monthWords(ask({ money: { cents: 3000, way: 'less', pure: true } })), monthWords(ask({ money: { cents: 3000, way: 'more', most: true } })), monthWords(ask({ money: null }))]).toEqual([{ sum: '−€6', under: 'less spend' }, { sum: '−€30', under: 'pure waste' }, { sum: '+€30', under: 'at most' }, null])
   })
