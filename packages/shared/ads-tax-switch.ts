@@ -115,14 +115,14 @@ export function taxSwitchSays(s: Pick<AdsTaxSwitch, 'shop' | 'on' | 'markets'>):
 }
 
 const things = (shop: AdsTaxShop, n: number) => (shop === 'EBAY' ? (n === 1 ? 'listing' : 'listings') : n === 1 ? 'product' : 'products')
-const whole = (n: number) => `${Math.round(n)}%`
+const whole = (n: number) => `${Math.round(n)}%`, many = (n: number) => n.toLocaleString('en-GB')
 /** The first line of the window: how many numbers move, which way, and the one that moves most. Numbers only for a person who may see them. */
 export function taxLookHead(l: Pick<AdsTaxLook, 'shop' | 'to' | 'counts' | 'most' | 'unread'>): string {
   if (l.unread) return 'Ads may cost more again. Nexus could not read how many numbers go up.'
   const n = l.to === 'off' ? l.counts.up : l.counts.down, top = l.most[0], from = l.to === 'off' ? top?.limitTax?.withoutTax : top?.limitTax?.withTax, then = l.to === 'off' ? top?.limitTax?.withTax : top?.limitTax?.withoutTax
   const most = top && from !== undefined && then !== undefined ? `, ${l.to === 'off' ? 'highest rise' : 'biggest fall'}: ${top.name}, ${whole(from)} → ${whole(then)}` : ''
-  if (l.to === 'off') return n ? `Ads may cost more again: ${n} ${n === 1 ? 'number goes' : 'numbers go'} up${most}.` : 'No number goes up now.'
-  return n ? `Ads may cost less: ${n} ${things(l.shop, n)} ${n === 1 ? 'gets' : 'get'} a lower number${most}.` : 'No number goes down now.'
+  if (l.to === 'off') return n ? `Ads may cost more again: ${many(n)} ${n === 1 ? 'number goes' : 'numbers go'} up${most}.` : 'No number goes up now.'
+  return n ? `Ads may cost less: ${many(n)} ${things(l.shop, n)} ${n === 1 ? 'gets' : 'get'} a lower number${most}.` : 'No number goes down now.'
 }
 
 /**

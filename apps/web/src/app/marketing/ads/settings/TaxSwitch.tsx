@@ -17,7 +17,7 @@ import { NotRead } from '../_parts/states'
 import { Table } from '../_parts/Table'
 import { isLost, lostWords } from '../_shared/lostWords'
 import { serverWords } from '../_shared/serverWords'
-import { percent, whenCap } from '../campaigns/_manager/format'
+import { count, percent, whenCap } from '../campaigns/_manager/format'
 import { noteChange, useRead } from '../campaigns/_manager/read'
 import { post } from '../campaigns/_manager/send'
 import { lineRow, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
@@ -47,7 +47,7 @@ function TaxWindow({ shop, to, onClose, onDone, onUnsure }: { shop: AdsTaxShop; 
   const read = useRead<AdsTaxLookAnswer>(`${PATH}/${shop.toLowerCase()}/look?to=${to}`)
   if (read.data) return <TaxLook key={read.data.look.seen} answer={read.data} onAgain={() => read.again(true)} onClose={onClose} onDone={onDone} onUnsure={onUnsure} />
   return (
-    <Modal open size="lg" initialFocus="dialog" onClose={onClose} title={titleOf(shop, to)} subtitle="First look at what it changes." footer={<><span className="ads-grow" /><Button onClick={onClose}>Not now</Button></>}>
+    <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={titleOf(shop, to)} subtitle="First look at what it changes." footer={<><span className="ads-grow" /><Button onClick={onClose}>Not now</Button></>}>
       {read.error ? <NotRead what="What this changes" onRetry={() => read.again(true)}>The switch stands as before. {read.error}</NotRead> : <Skeleton height={320} />}
     </Modal>
   )
@@ -71,13 +71,13 @@ export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: {
     setBusy(false)
   }
   return (
-    <Modal open size="lg" initialFocus="dialog" onClose={() => { if (!busy) onClose() }} title={titleOf(look.shop, to)} subtitle={to === 'on' ? 'Look first, then say yes. You can switch it off again.' : 'Look first, then say yes. Ads may cost more after this.'}
+    <Modal open size="xl" initialFocus="dialog" onClose={() => { if (!busy) onClose() }} title={titleOf(look.shop, to)} subtitle={to === 'on' ? 'Look first, then say yes. You can switch it off again.' : 'Look first, then say yes. Ads may cost more after this.'}
       footer={<><Button heldReason={busy ? 'One moment…' : null} onClick={onClose}>Not now</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : closed ?? (look.raises && !sure ? 'Tick the box first' : null)} onClick={() => void press()}>{busy ? 'Switching…' : to === 'on' ? 'Yes, take the tax out' : 'Yes, put the tax back in'}</Button></>}>
       <div className="ads-col ads-gap">
         {no && <NotDone title="Not switched" words={no} />}
         <Banner tone={to === 'off' ? 'warning' : 'info'} title={taxLookHead(look)} action={look.unread ? <Button size="sm" onClick={onAgain}>Try again</Button> : undefined}><Lines list={look.says} /></Banner>
         {closed && <Banner tone="info" title="You cannot press this">{closed}</Banner>}
-        {look.markets.length > 0 && <Block title="Each market" note={ebay ? 'How many listings with an ad get another number.' : 'How many products with an ad get another number.'}><Table label="Each market" columns={['Market', 'Down', 'Up', 'The same', 'What holds there']} widths={['20%', '10%', '10%', '14%', '46%']} align={[undefined, 'right', 'right', 'right', undefined]} rows={marketRows(look).map((m) => ({ id: m.id, cells: [<b key="m">{m.market}</b>, m.down, m.up, m.same, <span key="h" className="ads-sub">{m.holds}</span>] }))} /></Block>}
+        {look.markets.length > 0 && <Block title="Each market" note={ebay ? 'How many listings with an ad get another number.' : 'How many products with an ad get another number.'}><Table label="Each market" columns={['Market', 'Down', 'Up', 'The same']} widths={['61%', '13%', '13%', '13%']} align={[undefined, 'right', 'right', 'right']} rows={marketRows(look).map((m) => ({ id: m.id, cells: [<span key="m" className="ads-two-line ads-i-long"><b>{m.market}</b><em>{m.holds}</em></span>, count(m.down), count(m.up), count(m.same)] }))} /></Block>}
         {look.movers.length > 0 && <Block title="What takes this number"><Table label="What takes this number" columns={['Name', 'How']} widths={['60%', '40%']} rows={look.movers.map((m) => ({ m, r: moverRow(m) })).map(({ m, r }) => ({ id: `${m.kind}:${m.id}`, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{r.name}</b><em>{r.under}</em></span>, <Tag key="h" tone={r.tone}>{r.how}</Tag>] }))} /></Block>}
         {most.length > 0 && <Block title={mostTitle(look)} note="What a sale leaves for ads.">
           <Table label={mostTitle(look)} columns={[ebay ? 'Listing' : 'Product', 'Market', 'Now', moves ? 'After' : 'Then', ...(ebay ? ['Its rate'] : [])]} widths={ebay ? ['40%', '16%', '11%', '11%', '22%'] : ['50%', '22%', '14%', '14%']} align={[undefined, undefined, 'right', 'right', ...(ebay ? ['right' as const] : [])]}
@@ -88,4 +88,4 @@ export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: {
     </Modal>
   )
 }
-const Block = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => <section className="ads-col ads-gap"><h4 className="ads-h">{title}</h4>{note && <p className="ads-sub">{note}</p>}{children}</section>
+const Block = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => <section className="ads-col"><h4 className="ads-h">{title}</h4>{note && <p className="ads-sub">{note}</p>}{children}</section>

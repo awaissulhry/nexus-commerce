@@ -27,9 +27,9 @@ describe('the window before the tax goes out', () => {
   it('names the numbers: how many go down, and for each market how many go down, up, or stay, and why one keeps its number', () => {
     const t = text(draw(on))
     expect(t).toContain('Ads may cost less: 14 products get a lower number, biggest fall: Lamp a, 52% → 42%.')
-    expect(t).toMatch(/Italy 14 0 1 22% tax goes out of the number/)
-    expect(t).toMatch(/Germany 0 0 2 Keeps the number of today: not proven yet that Amazon counts ad sales there without the tax/)
-    expect(t).toMatch(/France 0 0 4 Keeps the number of today: the tax rate is not known/)
+    expect(t).toMatch(/Italy 22% tax goes out of the number 14 0 1/)
+    expect(t).toMatch(/Germany Keeps the number of today: not proven yet that Amazon counts ad sales there without the tax 0 0 2/)
+    expect(t).toMatch(/France Keeps the number of today: the tax rate is not known 0 0 4/)
     expect(t).toMatch(/The 2 products that change most, of 14/)
     expect(t).toMatch(/Lamp a L-a IT 52% 42%/)
     expect(t).toMatch(/Bid to what it earns Rule Alone Nexus Brain Bids for 3 campaigns Stands still now/)
@@ -44,8 +44,8 @@ describe('the window before the tax comes back', () => {
   it('🔴 ads may cost more again: how many, the highest rise, the rule that can raise at once, the rates that stay down; the tick is asked', () => {
     const html = draw(off), t = text(html)
     expect(t).toContain('Ads may cost more again: 3 numbers go up, highest rise: Lamp a, 37% → 55%.')
-    expect(t).toMatch(/Italy 0 3 0 22% tax comes back into the number/)
-    expect(t).toContain('To the limit Rule Alone, and can raise a rate at once')
+    expect(t).toMatch(/Italy 22% tax comes back into the number 0 3 0/)
+    expect(t).toContain('To the limit Rule. It can raise a rate up to the limit in one step Alone')
     expect(t).toMatch(/Lamp a 1001 60\.0% 45\.0%/)
     expect(html).toContain('I understand: ads may cost more after this.')
     expect(button(html)).toMatch(/disabled/)

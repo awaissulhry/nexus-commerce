@@ -224,8 +224,8 @@ describe('GET /advertising/places/summary', () => {
 
   it('profit only where fees and product cost are known, with the share they are known for', async () => {
     const s = await summary('&at=amazon-IT,amazon-UK,ebay-IT')
-    // 135.00 − 40.00 − 15.00 = 80.00; ads 15.00. A cost is known for 135 of 150.
-    expect(s.shop.profit.sums).toEqual([{ currency: 'EUR', shopSalesCents: 15_000, knownSalesCents: 13_500, profitBeforeAdsCents: 8000, spendCents: 1500, profitAfterAdsCents: 6500, costKnownPct: 90, costEstimatedPct: 0 }])
+    // 135.00 − 40.00 − 15.00 = 80.00; ads 15.00. A cost is known for 135 of 150. 80 of 135 is what a sale leaves; no tax rate is known here, so no second number stands beside it.
+    expect(s.shop.profit.sums).toEqual([{ currency: 'EUR', shopSalesCents: 15_000, knownSalesCents: 13_500, profitBeforeAdsCents: 8000, spendCents: 1500, profitAfterAdsCents: 6500, costKnownPct: 90, costEstimatedPct: 0, leavesPct: 59.26 }])
     expect(s.shop.profit.leftOut).toEqual([{ place: 'amazon-UK', why: 'no_sales_read' }, { place: 'ebay-IT', why: 'fees_not_known' }])
   })
 

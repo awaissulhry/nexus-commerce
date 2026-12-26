@@ -19,8 +19,8 @@ export const marketRows = (l: AdsTaxLook) => l.markets.map((m) => ({ id: m.marke
 const KIND: Readonly<Record<AdsTaxMover['kind'], string>> = { rule: 'Rule', plan: 'Plan', brain: 'Bids for', rate_search: 'Search for the best rate' }
 export function moverRow(m: AdsTaxMover): { name: string; under: string; how: string; tone: 'info' | 'neutral' | 'warning' } {
   return {
-    name: m.name, under: m.kind === 'brain' ? `${KIND.brain} ${m.campaigns} ${m.campaigns === 1 ? 'campaign' : 'campaigns'}` : KIND[m.kind],
-    how: m.mode === 'stopped' ? 'Stands still now' : m.mode === 'ask' ? 'Asks you first' : m.lifts ? 'Alone, and can raise a rate at once' : 'Alone', tone: m.mode === 'auto' ? (m.lifts ? 'warning' : 'info') : 'neutral',
+    name: m.name, under: `${m.kind === 'brain' ? `${KIND.brain} ${m.campaigns} ${m.campaigns === 1 ? 'campaign' : 'campaigns'}` : KIND[m.kind]}${m.lifts ? '. It can raise a rate up to the limit in one step' : ''}`,
+    how: m.mode === 'stopped' ? 'Stands still now' : m.mode === 'ask' ? 'Asks you first' : 'Alone', tone: m.mode === 'auto' ? (m.lifts ? 'warning' : 'info') : 'neutral',
   }
 }
 /** One of the ten: its number now and after the press; null for a person who may not see it. */
