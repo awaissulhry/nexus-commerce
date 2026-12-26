@@ -17,6 +17,7 @@ vi.mock('../fulfillment/ship-readiness.js', async (original) => {
 import type { NeedsYouView } from '@nexus/shared/orders'
 import { setManualReviewState } from '../customers/customer-update.service.js'
 import { shipQueueTab, shipQueueToShipCount } from '../fulfillment/shipment-read.service.js'
+import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
 import { snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
 import { needsYou, needsYouCount } from './needs-you.js'
 import { tagOrders } from './order-update.service.js'
@@ -27,6 +28,8 @@ const db = () => database.client as any
 const HOUR = 3_600_000
 const NOW = new Date()
 const at = (h: number) => new Date(NOW.getTime() + h * HOUR)
+/** In one hour, but still today: after 23:00 one hour more is tomorrow, and tomorrow is amber. */
+const SOON = new Date(Math.min(at(1).getTime(), urgencyWindows(NOW).tomorrowStart.getTime() - 1))
 const owner = { can: () => true, seesMoney: true, userId: 'user-1' }
 const read = (query = {}, viewer: Parameters<typeof needsYou>[0] = owner) => inside(() => needsYou(viewer, query, NOW))
 const reasons = (view: NeedsYouView) => Object.fromEntries(view.rows.map((r) => [r.number, r.need!.kind]))
@@ -59,7 +62,7 @@ beforeAll(async () => {
     await db().product.create({ data: { id: 'glove', sku: 'glove', name: 'Guanto', basePrice: '1' } })
     await db().stockLevel.create({ data: { productId: 'glove', locationId: 'here', quantity: 9, available: 9 } })
     await order('OK-1', 'boots-42')
-    await order('SHORT-1', 'boots-43', { shipByDate: at(1) })
+    await order('SHORT-1', 'boots-43', { shipByDate: SOON })
     await order('LATE-1', 'boots-44', { shipByDate: at(-30) })
     await order('NOLINK-1', null)
     const wrote = await order('WROTE-1', 'boots-42'); await thread(wrote)
