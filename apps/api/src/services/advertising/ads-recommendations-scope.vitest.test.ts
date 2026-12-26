@@ -157,6 +157,23 @@ describe('C5 — the running scope (the default)', () => {
   })
 })
 
+describe('for a page', () => {
+  it('🔴 only ads that a page can change, and each new bid inside the limits of the person; Claude\'s tools still get every line', async () => {
+    await inside(async () => {
+      await db().campaign.create({ data: { id: 'it-sb', name: 'it-sb', type: 'SB', adProduct: 'SPONSORED_BRANDS', marketplace: 'IT', externalCampaignId: 'EXT-it-sb', status: 'ENABLED', dailyBudget: '10.00', startDate: new Date('2026-01-01T00:00:00Z'), dynamicBidding: { targetAcos: 0.25 } } })
+      await db().adGroup.create({ data: { id: 'it-sb-g', campaignId: 'it-sb', name: 'it-sb-g', defaultBidCents: 40 } })
+      for (const [id, g] of [['sb-t', 'it-sb-g'], ['up-t', 'it-on-g'], ['at-t', 'it-on-g']]) await db().adTarget.create({ data: { id, adGroupId: g, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `${id} kw`, bidCents: 50 } })
+      await db().campaign.update({ where: { id: 'it-on' }, data: { maxBidCents: 60, minBidCents: 45 } })
+    })
+    h.bids = [proposal('sb-t', 'campaign', 0.25), proposal('it-on-t', 'campaign', 0.25), { ...proposal('up-t', 'campaign', 0.25), proposedBidCents: 75, deltaCents: 25 }, { ...proposal('at-t', 'campaign', 0.25), currentBidCents: 45, proposedBidCents: 36, deltaCents: -9 }]; h.negatives = []; h.graduations = []
+    const bids = (f: Awaited<ReturnType<typeof feed>>) => Object.fromEntries(f.recommendations.filter((r) => r.category === 'bid').map((r) => [r.id, [r.change!.nextCents, (r.apply!.payload as any).changes[0].proposedBidCents]]))
+    const page = await feed({ pages: true }); expect(bids(page)).toEqual({ 'bid:it-on-t': [45, 45], 'bid:up-t': [60, 60] })
+    expect(page.recommendations.find((r) => r.id === 'bid:up-t')!.detail).toContain('€0.50 → €0.60'); expect(page.leftOut).toEqual({ total: 2, byReason: { otherAds: 1, atOwnLimit: 1 } })
+    expect(bids(await feed())).toEqual({ 'bid:sb-t': [40, 40], 'bid:it-on-t': [40, 40], 'bid:up-t': [75, 75], 'bid:at-t': [36, 36] })
+    await inside(async () => { await db().campaign.update({ where: { id: 'it-on' }, data: { maxBidCents: null, minBidCents: null } }); await db().adTarget.deleteMany({ where: { id: { in: ['sb-t', 'up-t', 'at-t'] } } }); await db().adGroup.delete({ where: { id: 'it-sb-g' } }); await db().campaign.delete({ where: { id: 'it-sb' } }) })
+  })
+})
+
 describe('the money of a line', () => {
   it('is in the currency of its market, in the words and beside them; two currencies are never added', async () => {
     h.bids = [proposal('it-on-t', 'campaign', 0.25), { ...proposal('uk-on-t', 'campaign', 0.25), reason: 'Goal 40¢ (€1.20 sales a click)' }]

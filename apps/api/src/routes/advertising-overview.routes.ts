@@ -33,7 +33,9 @@ import { ADS_MANAGER_MONEY, answer, DAY, rightsOf } from './advertising-manager.
 export const ADS_OVERVIEW_MONEY: MoneyKeys = {
   ...ADS_MANAGER_MONEY,
   ...Object.fromEntries(['usualCents', 'usualDayCents'].map((k) => [k, FIELDS.financialsAdspendView])),
-  ...Object.fromEntries(['profitCents', 'productCostCents', 'feesCents', 'marginPct', 'earnsPct', 'nearCents'].map((k) => [k, FIELDS.financialsMarginsView])),
+  ...Object.fromEntries(['profitCents', 'productCostCents', 'feesCents', 'earnsPct', 'nearCents'].map((k) => [k, FIELDS.financialsMarginsView])),
+  // The profit out of the sales, beside the profit, says how much was sold: both rights.
+  marginPct: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView],
 }
 const LIST = (ok: (x: string) => boolean, what: string) => z.string().trim().max(4000).optional().transform((s, ctx) => {
   const items = [...new Set((s ?? '').split(',').map((x) => x.trim()).filter(Boolean))]
@@ -58,7 +60,7 @@ const advertisingOverviewRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/overview/movers', (request, reply) => answer(reply, CHOICE.extend({ by: z.enum(ADS_OVERVIEW_MOVERS).default('products') }), request.query, async (q) => { if (!rightsOf(request).adSpend) throw new ManagerForbidden(HIDDEN); return overviewMovers(q) }))
   app.get('/advertising/overview/profit', (request, reply) => answer(reply, WINDOW, request.query, (q) => overviewProfit(q)))
   app.get('/advertising/overview/days', (request, reply) => answer(reply, DAYS, request.query, (q) => {
-    const r = rightsOf(request), may = q.sort === 'date' || q.sort === 'units' || (q.sort === 'sales' ? r.revenue : q.sort === 'ads' ? r.adSpend : r.margins)
+    const r = rightsOf(request), may = q.sort === 'date' || q.sort === 'units' || (q.sort === 'sales' ? r.revenue : q.sort === 'ads' ? r.adSpend : q.sort === 'margin' ? r.margins && r.revenue : r.margins)
     return overviewDays(may ? q : { ...q, sort: 'date', dir: 'desc' })
   }))
   app.get('/advertising/overview/places', (request, reply) => answer(reply, WINDOW, request.query, (q) => overviewStands(q)))

@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Clock, FileDown, NotebookPen, Undo2 } from 'lucide-react'
 import { ADS_TODAY_MAKERS, type AdsTodayChange, type AdsTodayLog, type AdsTodayLogHead, type AdsTodayMaker, type AdsTodayRun, type AdsTodayStep } from '@nexus/shared/ads-today'
-import { Banner, EmptyState, MetricStrip } from '@/design-system/components'
+import { Banner, EmptyState } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import { GridPager, type ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, Pill, Tag } from '@/design-system/primitives'
@@ -99,7 +100,7 @@ export function ChangeLog() {
       {facts.state?.halted && <Banner tone="danger" title={`Everything is stopped ${sinceWords(facts.state.haltedAt)}`} action={<Button size="sm" onClick={() => setStarting(true)}>Start again</Button>}>Nexus changes nothing alone now. You can still take a change back.</Banner>}
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
       {view === 'weeks' ? <Weeks where={where} views={VIEWS} asked={q.get('week')} onWeek={(week) => put({ week })} onView={setView} held={held} /> : <>
-        <MetricStrip minTileWidth={200} metrics={[
+        <Tiles minTileWidth={200} metrics={[
           { label: 'Changes today', value: h ? count(h.today) : head.error ? '–' : '…', accent: 'var(--nds-primary)', hint: h ? (h.newest ? `Newest ${whenCap(h.newest).toLowerCase().replace(/^today /, '')}` : 'Nothing in these days') : head.error ? 'Could not be read' : 'Reading…', trend, onClick: () => put({ ...CLEAR, view: null }) },
           { label: 'By hand', value: h ? count(h.byYou) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-4)', hint: h?.people ? `By ${plural(h.people, 'person', 'people')}, in these days` : 'In these days', onClick: () => choose({ maker: c.maker.includes('you') ? null : 'you', view: null }), active: c.maker.includes('you') },
           { label: 'On their way', value: h ? count(h.onTheirWay) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-1)', hint: h?.onTheirWay ? 'What has not left can be stopped' : 'Nothing is on its way', onClick: () => flip('on_its_way'), active: only('on_its_way') },

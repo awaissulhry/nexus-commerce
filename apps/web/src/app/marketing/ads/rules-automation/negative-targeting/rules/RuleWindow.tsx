@@ -7,7 +7,8 @@
  */
 import { useMemo, useState, type ReactNode } from 'react'
 import { ExternalLink, RotateCw, Undo2 } from 'lucide-react'
-import { Banner, Card, KeyValue, MetricStrip, SummaryTable } from '@/design-system/components'
+import { Banner, Card, KeyValue, SummaryTable } from '@/design-system/components'
+import { Tiles } from '../../../_parts/money/Tiles'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
@@ -95,7 +96,7 @@ function Try({ rule: r }: { rule: NegRow }) {
   const at = { AUTO: 'Done at its next check', ASK: 'You are asked', WATCH: 'Only written down', OFF: 'Nothing: it is off' }[r.mode.acts]
   return (
     <div className="ads-col ads-gap">
-      <MetricStrip size="sm" metrics={[{ label: 'Would stop now', value: d.wouldChange }, { label: 'Would ask you', value: d.wouldAsk }, { label: 'Left out', value: d.refused.length, hint: d.refused.length ? 'the list says why' : undefined }, ...(d.windowDays ? [{ label: 'Looks at', value: `${d.windowDays} days` }] : [])]} />
+      <Tiles size="sm" metrics={[{ label: 'Would stop now', value: d.wouldChange }, { label: 'Would ask you', value: d.wouldAsk }, { label: 'Left out', value: d.refused.length, hint: d.refused.length ? 'the list says why' : undefined }, ...(d.windowDays ? [{ label: 'Looks at', value: `${d.windowDays} days` }] : [])]} />
       <div className="ads-row"><span className="ads-sub ads-grow">A test with the real numbers of today. Nothing is changed.</span><Button size="sm" heldReason={read.loading ? 'Testing…' : null} onClick={() => void read.again()}><RotateCw size={13} aria-hidden /> Test again</Button></div>
       {d.note && <Banner tone="info" title={said(d.note)}>{''}</Banner>}
       {d.sample.length ? <SummaryTable label="Would stop" density="roomy" stackOnPhone columns={['What', 'Where', 'Change', 'Why', 'What happens']} widths={['22%', '24%', '16%', '20%', '18%']} align={[undefined, undefined, undefined, undefined, 'left']} rows={d.sample.map((s, i) => ({ id: `${i}:${s.row.id}`, cells: [<b key="q" className="ads-h-wrap">{s.row.name}</b>, <Place key="p" campaign={s.campaign} adGroup={s.adGroup} />, DOES[s.action] ?? s.action, <span key="y" className="ads-h-wrap">{plainText(said(s.why))}</span>, <span key="t" className="ads-two-line ads-h-long"><b>{s.alone && r.mode.acts === 'AUTO' ? at : r.mode.acts === 'AUTO' ? 'You are asked' : at}</b>{s.asks && r.mode.acts === 'AUTO' && <em>{said(s.asks)}</em>}</span>] }))} /> : <p className="ads-sub">It would stop nothing now.</p>}
@@ -131,7 +132,7 @@ function Help({ rule: r, halted, onStopped }: NegRuleProps) {
   const s = r.saved, early = mine.filter((x) => savedOf(x.s).word === 'Too early').length, known = mine.filter((x) => savedParts(x.s)), day = [...mine].sort((a, b) => (savedOf(b.s).cents ?? -1e9) - (savedOf(a.s).cents ?? -1e9))
   return (
     <div className="ads-col ads-gap">
-      <MetricStrip size="sm" metrics={[{ label: 'Stopped now', value: mine.length }, { label: 'Waste a month, before', value: s ? savedSaid(s).from : '–', hint: s ? undefined : 'Not known yet' }, { label: 'Waste a month, now', value: s ? savedSaid(s).to : '–', hint: s ? `from ${plural(known.length, 'stop')}` : 'Nexus compares after 14 days' }, { label: 'Too early to say', value: early }]} />
+      <Tiles size="sm" metrics={[{ label: 'Stopped now', value: mine.length }, { label: 'Waste a month, before', value: s ? savedSaid(s).from : '–', hint: s ? undefined : 'Not known yet' }, { label: 'Waste a month, now', value: s ? savedSaid(s).to : '–', hint: s ? `from ${plural(known.length, 'stop')}` : 'Nexus compares after 14 days' }, { label: 'Too early to say', value: early }]} />
       <SummaryTable label="Did it help?" density="roomy" stackOnPhone columns={['What', 'How', 'Since', 'Saved, about', '']} widths={[undefined, '22%', '14%', '114px', '92px']} align={[undefined, undefined, undefined, 'right', 'right']} rows={day.slice(0, 50).map((x) => ({ id: x.id, cells: [<span key="q" className="ads-two-line ads-h-long"><b>{stopName(x.s)}</b><em>{x.s.campaign.name}</em></span>, howSaid(x.s).a, x.s.since ? dayWords(x.s.since) : 'day not known', <span key="v" className="ads-n-saved" data-tone={savedOf(x.s).tone}>{savedOf(x.s).word}</span>, <Button key="o" size="sm" onClick={() => onStopped(x.id)}>Open</Button>] }))} />
       {day.length > 50 && <p className="ads-sub">The first 50 of {day.length}. All of them stand in the list “Stopped”.</p>}
       <p className="ads-sub">Saved = what it cost a day before, times the days since, minus what it still cost there. A season or a new price moves it too, so it says “about”.</p>

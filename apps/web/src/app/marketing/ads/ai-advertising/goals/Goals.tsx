@@ -10,7 +10,8 @@ import { Archive, Plus, Target } from 'lucide-react'
 import type { AdsGoalLine, AdsGoalsAnswer } from '@nexus/shared/ads-goals'
 import type { AdsTodayFrom } from '@nexus/shared/ads-today'
 import type { AdsTopBar } from '@nexus/shared/ads-top-bar'
-import { Banner, EmptyState, Listbox, MetricStrip, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { Banner, EmptyState, Listbox, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { modeColumn, type ColDef } from '@/design-system/grid'
 import { DetailModal, EditModeBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
@@ -70,7 +71,7 @@ export function Goals({ q, put, where, markets }: { q: URLSearchParams; put: (ch
   const cols = useMemo((): ColDef<Line>[] => {
     const own = (r: Line) => r.id !== TOTALS_ID, cash = (r: Line, v: number | null | undefined) => (r.currency ? money(v, r.currency, true) : '–')
     return [
-      { colId: 'name', headerName: 'Goal', flex: 1, minWidth: 240, valueGetter: (p) => p.data?.name, cellRenderer: (p: { data: Line }) => (own(p.data) ? <span className="ads-i-tree"><Thumbnail src={p.data.product.imageUrl} alt="" /><span className="ads-two-line nm"><b title={p.data.name}>{p.data.name}</b><em>{wantName(p.data.aim)}, {p.data.market ? marketName(p.data.market) : 'no market'}, {p.data.state === 'draft' ? 'not built yet' : plural(p.data.campaigns.length, 'campaign')}</em></span></span> : <b>{p.data.name}</b>) },
+      { colId: 'name', headerName: 'Goal', flex: 1, minWidth: 264, valueGetter: (p) => p.data?.name, cellRenderer: (p: { data: Line }) => (own(p.data) ? <span className="ads-i-tree"><Thumbnail src={p.data.product.imageUrl} alt="" /><span className="ads-two-line nm"><b title={p.data.name}>{p.data.name}</b><em>{wantName(p.data.aim)}, {p.data.market ? marketName(p.data.market) : 'no market'}, {p.data.state === 'draft' ? 'not built yet' : plural(p.data.campaigns.length, 'campaign')}</em></span></span> : <b>{p.data.name}</b>) },
       { width: 132, ...modeColumn<Line>('mode', { header: 'Step', steps: STEPS, value: (r) => r.picked ?? r.mode, pending: (r) => r.picked !== null, heldOption: (r, step) => heldStep(r, step), lockReason: (r) => (!own(r) ? 'All goals together' : r.state === 'draft' ? 'Start the goal first' : held) }) },
       { colId: 'waits', headerName: 'For you', width: 116, cellClass: cell, valueGetter: (p) => p.data?.waits, cellRenderer: (p: { data: Line }) => (!own(p.data) ? <b>{p.data.waits === null ? '…' : count(p.data.waits)}</b> : p.data.state === 'draft' ? <Button size="xs" variant="tonal" heldReason={held} onClick={() => act.current.start(p.data.id)}>Start…</Button> : p.data.waits === null ? <span className="ads-muted">…</span> : p.data.waits ? <Button size="xs" variant="tonal" onClick={() => act.current.waits(p.data.id)}>{plural(p.data.waits, 'question')}</Button> : <span className="ads-muted">0</span>) },
       { colId: 'budget', headerName: 'Budget a day', width: 130, type: right, valueGetter: (p) => ((p.data?.state === 'draft' ? p.data.budget.goalCents : p.data?.budget.nowCents) ?? 0) / 100, cellRenderer: (p: { data: Line }) => <Two a={cash(p.data, p.data.state === 'draft' ? p.data.budget.goalCents : p.data.budget.nowCents)} b={!own(p.data) ? null : p.data.state === 'draft' ? 'planned' : p.data.budget.nowCents === undefined ? null : p.data.budget.usedPct === null ? 'not read yet' : `${p.data.budget.usedPct}% used`} /> },
@@ -97,7 +98,7 @@ export function Goals({ q, put, where, markets }: { q: URLSearchParams; put: (ch
     <>
       <Working a={a} t={t} held={held} heldBack={held} onOpen={(id, at) => go(id, at ?? null)} />
       {part.length > 0 && <Banner tone="warning" title={part.length === 1 ? `“${part[0]!.name}”: Amazon did not take all its campaigns` : `${part.length} goals: Amazon did not take all their campaigns`} action={<Button size="sm" onClick={() => go(part[0]!.id, 'built')}>See which</Button>}>What is there runs. What is missing does not.</Banner>}
-      <MetricStrip metrics={[
+      <Tiles metrics={[
         { label: 'Waiting for you', value: knownAsks ? count(waits) : s.broken.length ? 'Not read' : '…', accent: waits ? 'var(--nds-warning)' : 'var(--nds-success)', hint: waits ? 'look, and say yes or no' : 'nothing waits here', ...(waits ? { onClick: () => put({ asks: '1' }, true) } : {}) },
         { label: 'Goals', value: count(a.goals.length), accent: 'var(--nds-primary)', hint: modesWords(a.goals) || (a.goals.length ? 'not started' : `in ${where.words}`) },
         { label: 'Spend', value: money(main?.now.spendCents, cur, true), hint: others.length ? `and ${others.map((o) => money(o.now.spendCents, o.currency, true)).join(', ')}` : built.some((g) => g.budget.nowCents === undefined) ? NEEDS_MONEY : `up to ${money(built.reduce((n, g) => n + (g.budget.nowCents ?? 0), 0), cur, true)} a day`, delta: against(main?.now.spendCents, main?.before.spendCents, false), onClick: () => put({ line: null }) },

@@ -3,7 +3,8 @@
 /** Words: what buyers search, our part of what they see, click and buy, and what the ads did with the same word. */
 import { useMemo, useState } from 'react'
 import type { AdsProductWord, AdsProductWords } from '@nexus/shared/ads-products'
-import { EmptyState, Listbox, MetricStrip } from '@/design-system/components'
+import { EmptyState, Listbox } from '@/design-system/components'
+import { Tiles } from '../../_parts/money/Tiles'
 import { Button, Input } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../_frame'
 import { Card } from '../../_parts/Card'
@@ -24,7 +25,7 @@ export function WordsTab({ id, read, market, markets, onMarket }: { id: string; 
     <Got read={read} what="its words" rows={9}>{(d) => { const t = wordTiles(d.words); return (
       <>
         {d.unread.length > 0 && <NotRead what={listOf(d.unread).replace(/^./, (c) => c.toUpperCase())} onRetry={() => void read.again()}>What stands below is right, but not all of it is here.</NotRead>}
-        <MetricStrip minTileWidth={180} metrics={[{ label: 'Searches with a click', value: count(t.clicked), accent: 'var(--nds-viz-cat-1)', hint: 'on its ads, 30 days' }, { label: 'Best 2 words bring', value: t.best === null ? '–' : percent(t.best, 0), accent: 'var(--nds-success)', hint: t.best === null ? 'No orders from ads' : 'of the orders from ads' }, { label: 'Seen too little', value: count(t.little), accent: 'var(--nds-warning)', hint: 'They buy it, but few see it' }, { label: 'Clicks, no sale', value: count(t.empty), accent: 'var(--nds-danger)', hint: t.emptyCents === null ? 'Ten clicks and more' : `cost ${money(t.emptyCents, d.currency)}` }]} />
+        <Tiles minTileWidth={180} metrics={[{ label: 'Searches with a click', value: count(t.clicked), accent: 'var(--nds-viz-cat-1)', hint: 'on its ads, 30 days' }, { label: 'Best 2 words bring', value: t.best === null ? '–' : percent(t.best, 0), accent: 'var(--nds-success)', hint: t.best === null ? 'No orders from ads' : 'of the orders from ads' }, { label: 'Seen too little', value: count(t.little), accent: 'var(--nds-warning)', hint: 'They buy it, but few see it' }, { label: 'Clicks, no sale', value: count(t.empty), accent: 'var(--nds-danger)', hint: t.emptyCents === null ? 'Ten clicks and more' : `cost ${money(t.emptyCents, d.currency)}` }]} />
         <Card title="Where do we win and lose the buyer?" sub={d.week ? `Our part of the market for each search on Amazon, the week from ${dayWords(d.week)}. The longer the bar, the bigger our part.` : 'Amazon sent no report about our part of the market yet. The orders and clicks of the ads are here.'}
           right={<span className="ads-row">{markets.length > 1 && <Listbox size="sm" ariaLabel="Market" value={market} onChange={(v) => onMarket(String(v))} options={markets.map((m) => ({ value: m, label: marketName(m) }))} />}<Input size="sm" type="search" placeholder="Find a word" aria-label="Find a word" value={q} onChange={(e) => setQ(e.target.value)} /><Button size="sm" asChild><AdsLink href={`${ADS}/campaigns?level=keywords&product=${encodeURIComponent(id)}`}>Its keywords</AdsLink></Button></span>}>
           {!d.words.length ? <EmptyState title="No words yet" description={`Nobody clicked on its ads in ${marketName(market)} in 30 days, and Amazon sent no report.`} /> : !fit.length ? <p className="ads-sub">No word fits “{q}”.</p> : <ul className="ads-p-words">

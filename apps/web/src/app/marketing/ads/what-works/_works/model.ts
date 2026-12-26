@@ -12,6 +12,8 @@ export const marketsOf = (c: Pick<WhereChoice, 'markets' | 'places'> | null | un
 export const VERDICT: Readonly<Record<AdsWorkVerdict, { word: string; tone: 'positive' | 'neutral' | 'warning' | 'danger' }>> = { helps: { word: 'Helps', tone: 'positive' }, mixed: { word: 'Up and down', tone: 'neutral' }, little: { word: 'Does little', tone: 'warning' }, worse: { word: 'Makes it worse', tone: 'danger' } }
 const WHAT = { bid: ['Higher bids', 'Lower bids'], budget: ['More budget', 'Less budget'], place: ['Pay more for a place', 'Pay less for a place'] } as const
 export const lessonName = (l: Pick<AdsWorkLesson, 'lever' | 'up'>): string => WHAT[l.lever][l.up ? 0 : 1]
+/** One change by its two values; when they are hidden nobody can say which way it went. */
+export const changeName = (w: Pick<AdsWorkWorse, 'lever' | 'from' | 'to'>): string => (w.from === null || w.to === null ? { bid: 'Another bid', budget: 'Another budget', place: 'Another amount for a place' }[w.lever] : lessonName({ lever: w.lever, up: w.to > w.from }))
 export const makerName = (m: AdsWorkLesson['maker']): string => (m.kind === 'engine' && m.id && ENGINE[m.id]?.name) || m.name
 /** What a person can take from it, in one sentence. */
 export function lessonSays(l: AdsWorkLesson): string {
@@ -26,7 +28,8 @@ export const lowerSteps = (h: AdsRoomHelper): AdsRoomStep[] => (['ASK', 'OFF'] a
 export const stopHeld = (l: AdsWorkLesson, h: AdsRoomHelper | null, may: boolean): string | null => (l.maker.kind === 'claude' ? 'Claude is set by kind, in the Control room' : !h ? 'This helper is not there any more' : !may ? 'Needs the permission to change automation' : !lowerSteps(h).length ? 'It does nothing alone now' : null)
 
 export const valueOf = (w: Pick<AdsWorkWorse, 'lever' | 'currency'>, v: number | null): string => (v === null ? 'Hidden' : w.lever === 'place' ? percent(v, 0) : money(v, w.currency))
-export const worseWords = (w: AdsWorkWorse): { name: string; under: string; changed: string; was: string; is: string } => ({ name: w.name, under: [w.campaign && w.campaign.name !== w.name ? w.campaign.name : null, w.market ? marketName(w.market) : null, w.maker].filter(Boolean).join(' · '), changed: `${dayWords(w.at)}: ${valueOf(w, w.from)} → ${valueOf(w, w.to)}`, was: w.acosWas === null ? 'Not known' : `ACoS ${percent(w.acosWas, 0)}`, is: w.acosIs === null ? 'No sale' : `ACoS ${percent(w.acosIs, 0)}` })
+/** `sees`: this person may see what ads cost. Without it both numbers are hidden: no number then says nothing of a sale. */
+export const worseWords = (w: AdsWorkWorse, sees: boolean): { name: string; under: string; changed: string; was: string; is: string } => ({ name: w.name, under: [w.campaign && w.campaign.name !== w.name ? w.campaign.name : null, w.market ? marketName(w.market) : null, w.maker].filter(Boolean).join(' · '), changed: `${dayWords(w.at)}: ${valueOf(w, w.from)} → ${valueOf(w, w.to)}`, was: !sees ? 'Hidden' : w.acosWas === null ? 'Not known' : `ACoS ${percent(w.acosWas, 0)}`, is: !sees ? 'Hidden' : w.acosIs === null ? 'No sale' : `ACoS ${percent(w.acosIs, 0)}` })
 /** Does the way back raise a bid or a budget? When the money is hidden nobody can say, so it is asked. */
 export const goesUp = (w: Pick<AdsWorkWorse, 'from' | 'to'>): boolean => w.from === null || w.to === null || w.from > w.to
 /** What the server says when the old value is over a limit, for a person; null: it only goes up again, and the line shows that. */

@@ -21,14 +21,15 @@ import { Card } from '../../_parts/Card'
 import { ListCard } from '../../_parts/ListCard'
 import { Tiles } from '../../_parts/money/Fit'
 import { headRoom } from '../../_parts/money/room'
+import { fitWidth } from '../../_parts/fitWidth'
 import { euro0, many, pct } from '../../_parts/money/format'
-import { EditNum, Num2 } from '../../_parts/money/parts'
+import { boxOf, EditNum, Num2 } from '../../_parts/money/parts'
 import { Review } from '../../_parts/money/Review'
 import { useRead, type Read } from '../../rules-automation/dayparting/_data/api'
 import { BarNum, Curve, LowTag } from '../_parts'
 import { sendSaves } from '../_data/save'
 import {
-  campaignWords, curveOf, dayWords, endAt, firstFault, lineOf, listWords, monthFault, monthName, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, troubleWords, withChange, withoutPlan,
+  campaignWords, curveOf, dayWords, endAt, firstFault, lineOf, listWords, monthFault, monthLong, monthName, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, troubleWords, withChange, withoutPlan,
   type MonthDraft, type MonthField, type MonthLine, type MonthSave,
 } from '../_model/month'
 import { EngineLine } from './Engine'
@@ -54,18 +55,18 @@ export interface Said { tone: 'success' | 'warning' | 'danger'; title: string; w
 /** The columns that both this month and a month to come have. */
 export function modeCol(held: string | null, pending: (l: MonthLine) => boolean): ColDef<MonthLine> {
   const mode = modeColumn<MonthLine>('pace', { header: 'Keep the pace', steps: STEPS, pending }), Cell = ModeCell as unknown as ComponentType<Record<string, unknown>>
-  return { width: 146, ...mode, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.pace === 'NONE' ? <span className="ads-muted">Not on {shopOf(p.data.row.channel)}</span> : p.data.row.tag ? <span className="ads-muted" title={TAG_HELD}>Only counted</span> : p.data.held ? <span className="ads-muted" title={p.data.held}>Only read</span> : held ? <span className="ads-muted" title={held}>{p.data.pace === 'AUTO' ? 'Auto' : 'Off'}</span> : <Cell {...(mode.cellRendererParams as object)} {...(p as object)} />) }
+  return { ...mode, width: 128, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.pace === 'NONE' ? <span className="ads-muted">Not on {shopOf(p.data.row.channel)}</span> : p.data.row.tag ? <span className="ads-muted" title={TAG_HELD}>Only counted</span> : p.data.held ? <span className="ads-muted" title={p.data.held}>Only read</span> : held ? <span className="ads-muted" title={held}>{p.data.pace === 'AUTO' ? 'Auto' : 'Off'}</span> : <Cell {...(mode.cellRendererParams as object)} {...(p as object)} />) }
 }
 export function stopCol(held: string | null, pending: (l: MonthLine) => boolean): ColDef<MonthLine> {
   const sw = switchColumn<MonthLine>('stop', { header: 'Stop at limit', label: (l) => `Stop at the limit, ${placeWords(l.row)}`, disabledReason: (l) => l.held ?? (l.row.tag ? TAG_HELD : held), pending }), Cell = sw.cellRenderer as ComponentType<Record<string, unknown>>
-  return { width: 138, ...SLIM, ...sw, cellRenderer: (p: { data: MonthLine }) => (p.data.row.standing ? <span className="ads-muted" title="At the limit Nexus changes nothing more on eBay. The ads go on.">{p.data.cap ? 'Only Nexus stops' : 'No limit'}</span>
+  return { ...sw, width: 116, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.row.standing ? <span className="ads-muted" title="At the limit Nexus changes nothing more on eBay. The ads go on.">{p.data.cap ? 'Only Nexus stops' : 'No limit'}</span>
     : <span className="ads-m-sw"><Cell {...(sw.cellRendererParams as object)} {...(p as object)} />{p.data.row.settingsLimitCents != null && !p.data.stop && <em title={`This switch is Off, but your month limit of ${euro0(p.data.row.settingsLimitCents, p.data.row.currency)} in Ads settings stops the market too`}>limit {euro0(p.data.row.settingsLimitCents, p.data.row.currency)} stops</em>}</span>) }
 }
-export const whereCol = (minWidth = 212): ColDef<MonthLine> => ({ colId: 'name', headerName: 'Where', flex: 1, minWidth, cellClass: CELL, valueGetter: (p) => p.data && placeWords(p.data.row), cellRenderer: (p: { data: MonthLine }) => <span className="ads-m-rn"><ChannelMark channel={p.data.row.channel.toLowerCase()} size={18} /><span className="ads-two-line"><b>{shopOf(p.data.row.channel)} {p.data.row.name}</b><em>{p.data.row.tag ? `“${p.data.row.tag}”, only counted` : campaignWords(p.data.row)}</em></span></span> })
+export const whereCol = (minWidth = 176): ColDef<MonthLine> => ({ colId: 'name', headerName: 'Where', flex: 1, minWidth, cellClass: CELL, valueGetter: (p) => p.data && placeWords(p.data.row), cellRenderer: (p: { data: MonthLine }) => <span className="ads-m-rn"><ChannelMark channel={p.data.row.channel.toLowerCase()} size={18} /><span className="ads-two-line"><b>{shopOf(p.data.row.channel)} {p.data.row.name}</b><em>{p.data.row.tag ? `“${p.data.row.tag}”, only counted` : campaignWords(p.data.row)}</em></span></span> })
 /** A box of a budget in the list. The cell holds no state: it asks for the draft of its line. */
-export const budgetCol = (field: 'budget' | 'next', header: string, none: string, held: string | null, edit: (l: MonthLine, f: MonthField, v: number | null) => void): ColDef<MonthLine> => ({
-  colId: field, headerName: header, width: 132, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.[field],
-  cellRenderer: (p: { data: MonthLine }) => { const l = p.data, was = (field === 'budget' ? l.row.plan.budgetCents : l.row.next?.budgetCents) ?? null; return <EditNum value={l[field] ?? null} was={was} quiet bad={monthFault(l[field])} held={l.held ?? held} none={none} unit="€" currency={l.row.currency} w={92} label={`${header} budget, ${placeWords(l.row)}`} onChange={(v) => edit(l, field, v)} /> },
+export const budgetCol = (field: 'budget' | 'next', header: string, none: string, held: string | null, edit: (l: MonthLine, f: MonthField, v: number | null) => void, box = 92): ColDef<MonthLine> => ({
+  colId: field, headerName: header, width: box + 28, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.[field],
+  cellRenderer: (p: { data: MonthLine }) => { const l = p.data, was = (field === 'budget' ? l.row.plan.budgetCents : l.row.next?.budgetCents) ?? null; return <EditNum value={l[field] ?? null} was={was} quiet bad={monthFault(l[field])} held={l.held ?? held} none={none} unit="€" currency={l.row.currency} w={box} label={`${header} budget, ${placeWords(l.row)}`} onChange={(v) => edit(l, field, v)} /> },
 })
 
 export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabProps) {
@@ -83,11 +84,11 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
   const paceOf = (l: MonthLine) => l.pace, stopOf = (l: MonthLine) => (l.stop ? 'on' : 'off'), fitsFilter = (l: MonthLine, skip?: string) => (skip === 'pace' || !flags.pace.length || flags.pace.includes(paceOf(l))) && (skip === 'stop' || !flags.stop.length || flags.stop.includes(stopOf(l))) && (!flags.bad || !l.fits)
   const shown = lines.filter((l) => fitsFilter(l)), count = (f: (l: MonthLine) => boolean, skip: string) => lines.filter((l) => fitsFilter(l, skip) && f(l)).length
   const pending = useMemo(() => (f: MonthField) => (l: MonthLine) => `${l.id}:${f}` in draft, [draft])
-  const cols = useMemo((): ColDef<MonthLine>[] => ([
+  const cols = useMemo((): ColDef<MonthLine>[] => { /* as wide as what is saved: a column does not move while somebody types */ const still = m.rows.map((r) => lineOf(r, {}, m)), wide = (min: number, big: (l: MonthLine) => string | null, small: (l: MonthLine) => string | null) => Math.max(fitWidth(still.map(big), { min }), fitWidth(still.map(small), { min: 0, px: 11.5, weight: 400 })), cash = (l: MonthLine, v: number | null | undefined) => (v == null ? null : euro0(v, l.row.currency)); return ([
     whereCol(),
-    budgetCol('budget', name, 'No limit', held, edit),
-    { colId: 'spent', headerName: 'Spent', width: 148, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.row.spendCents, cellRenderer: ({ data: l }: { data: MonthLine }) => { if (l.row.tag) return <span className="ads-muted" title={TAG_HELD}>Not counted alone</span>; if (l.row.spendCents == null) return <span className="ads-muted">{m.done ? 'Not read' : 'Known tomorrow'}</span>; const part = l.cap ? (l.row.spendCents / l.cap) * 100 : null; return <BarNum value={euro0(l.row.spendCents, l.row.currency)} sub={part == null ? 'no limit' : pct(part)} part={part} mark={(m.done / m.days) * 100} bad={!l.fits} /> } },
-    { colId: 'end', headerName: 'Ends at', width: 140, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.look.endsCents, cellRenderer: ({ data: l }: { data: MonthLine }) => {
+    budgetCol('budget', name, 'No limit', held, edit, boxOf(still.map((l) => l.budget))),
+    { colId: 'spent', headerName: 'Spent', width: wide(136, (l) => `${cash(l, l.row.spendCents) ?? ''} 0000%`, () => null), ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.row.spendCents, cellRenderer: ({ data: l }: { data: MonthLine }) => { if (l.row.tag) return <span className="ads-muted" title={TAG_HELD}>Not counted alone</span>; if (l.row.spendCents == null) return <span className="ads-muted">{m.done ? 'Not read' : 'Known tomorrow'}</span>; const part = l.cap ? (l.row.spendCents / l.cap) * 100 : null; return <BarNum value={euro0(l.row.spendCents, l.row.currency)} sub={part == null ? 'no limit' : pct(part)} part={part} mark={(m.done / m.days) * 100} bad={!l.fits} /> } },
+    { colId: 'end', headerName: 'Ends at', width: wide(126, (l) => cash(l, l.look.endsCents), (l) => `else ${cash(l, Math.abs(l.look.overCents ?? 0))} over`), ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.look.endsCents, cellRenderer: ({ data: l }: { data: MonthLine }) => {
       const { currency, stopped } = l.row, over = l.look.overCents
       if (stopped) return <span className="ads-m-low"><LowTag says={`Stopped, ${dayShort(stopped.since)}`} title={`Its ads have very low bids. They come back on ${first}, or when you raise the budget.`} /><Button size="xs" variant="link" onClick={() => put({ win: 'give', market: l.id })}>Give bids back…</Button></span>
       if (l.look.endsCents == null) return <span className="ads-muted">Not known yet</span>
@@ -96,14 +97,14 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
       const day = l.look.emptyDay ? dayShortOf(m.month, l.look.emptyDay) : null
       return l.stops ? <Num2 v={<span className="ads-m-bad">Empty {day}</span>} s={`else ${euro0(over, currency)} over`} /> : <Num2 v={<span className="ads-m-bad">{euro0(over, currency)} over</span>} s={day ? `limit ${day}` : undefined} />
     } },
-    { colId: 'left', headerName: 'Left a day', width: 112, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.look.leftPerDayCents, cellRenderer: ({ data: l }: { data: MonthLine }) => (l.look.leftPerDayCents == null ? <span className="ads-muted">–</span> : <Num2 v={euro0(l.look.leftPerDayCents, l.row.currency)} s={l.look.perDayCents == null ? undefined : `now ${euro0(l.look.perDayCents, l.row.currency)}`} />) },
+    { colId: 'left', headerName: 'Left a day', width: wide(100, (l) => cash(l, l.look.leftPerDayCents), (l) => (l.look.perDayCents == null ? null : `now ${cash(l, l.look.perDayCents)}`)), ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.look.leftPerDayCents, cellRenderer: ({ data: l }: { data: MonthLine }) => (l.look.leftPerDayCents == null ? <span className="ads-muted">–</span> : <Num2 v={euro0(l.look.leftPerDayCents, l.row.currency)} s={l.look.perDayCents == null ? undefined : `now ${euro0(l.look.perDayCents, l.row.currency)}`} />) },
     modeCol(held, pending('pace')), stopCol(held, pending('stop')),
-    budgetCol('next', next, 'Not set', held, edit),
-    { colId: 'repeat', headerName: 'Every month', width: 118, ...SLIM, sortable: false, valueGetter: () => 'Planned', cellRenderer: () => <span className="ads-muted" title="Nothing copies a month today. Until then, copy it with the arrow to the next month">Planned</span> },
-    { colId: 'last', headerName: monthName(adsMonthPlus(m.month, -1), m.month), headerTooltip: 'Spent, and how much of its budget', width: 122, ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.row.last.spendCents, cellRenderer: ({ data: l }: { data: MonthLine }) => (l.row.last.spendCents == null ? <span className="ads-muted">–</span> : <Num2 v={euro0(l.row.last.spendCents, l.row.currency)} s={l.row.last.budgetCents ? `${pct((l.row.last.spendCents / l.row.last.budgetCents) * 100)} used` : 'no budget'} />) },
+    budgetCol('next', monthName(after), 'Not set', held, edit, boxOf(still.map((l) => l.next))),
+    { colId: 'repeat', headerName: 'Every month', width: 102, ...SLIM, sortable: false, valueGetter: () => 'Planned', cellRenderer: () => <span className="ads-muted" title="Nothing copies a month today. Until then, copy it with the arrow to the next month">Planned</span> },
+    { colId: 'last', headerName: monthName(adsMonthPlus(m.month, -1)), headerTooltip: `Spent in ${monthLong(adsMonthPlus(m.month, -1))}, and how much of its budget`, width: wide(106, (l) => cash(l, l.row.last.spendCents), () => '1000% used'), ...SLIM, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.row.last.spendCents, cellRenderer: ({ data: l }: { data: MonthLine }) => (l.row.last.spendCents == null ? <span className="ads-muted">–</span> : <Num2 v={euro0(l.row.last.spendCents, l.row.currency)} s={l.row.last.budgetCents ? `${pct((l.row.last.spendCents / l.row.last.budgetCents) * 100)} used` : 'no budget'} />) },
     { colId: 'limits', headerName: 'Campaigns with a limit', width: 170, hide: true, type: 'rightAligned', valueGetter: (p) => p.data?.row.withLimit }, { colId: 'pct', headerName: 'Used, %', width: 110, hide: true, type: 'rightAligned', valueGetter: (p) => (p.data?.cap && p.data.row.spendCents != null ? Math.round((p.data.row.spendCents / p.data.cap) * 100) : null), valueFormatter: (p) => pct(p.value as number | null) },
     { colId: 'state', headerName: 'Against the plan', width: 156, hide: true, valueGetter: (p) => p.data && planWords(p.data, m) },
-  ] satisfies ColDef<MonthLine>[]).map((c): ColDef<MonthLine> => ({ ...headRoom(c), equals: () => false })), [m, name, next, first, held, pending, put]) // eslint-disable-line react-hooks/exhaustive-deps
+  ] satisfies ColDef<MonthLine>[]).map((c): ColDef<MonthLine> => ({ ...headRoom(c), equals: () => false })) }, [m, name, next, first, held, pending, put]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── what the page reads after the list ──
   const money = useRead<AdsPlacesSummary>(`places/summary?${new URLSearchParams(where.query)}`), tacos = money.data?.shop.sums ?? null

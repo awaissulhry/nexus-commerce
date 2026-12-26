@@ -10,7 +10,7 @@
  *   GET    /advertising/makers/starts/key/:key   { progress }: how far the launch of one press is; null when nothing runs
  *   PATCH  /advertising/makers/starts/:id/parts  { parts }: what is there of a campaign that is made piece by piece
  *   POST   /advertising/makers/starts/:id/finish  a start whose server ended goes on: only what is missing is made (with a key)
- *   GET    /advertising/makers/earns?market=&products=a,b   { items: { [productId]: { earns, earnsTax, soldCents } } }: the part of a sale that is left
+ *   GET    /advertising/makers/earns?market=&products=a,b   { items: { [productId]: { earns, earnsTax, soldCents } }, all: { …, losing } }: the part of a sale that is left
  *                                                 before ads, 90 days; a product whose cost is not really known is not in it
  *
  * Only `finish` writes to a shop, as the launch it goes on with. The launches are `campaign-builder/…`, `blueprints/replicate`, `campaigns/create`,
@@ -51,7 +51,7 @@ const advertisingMakersRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { market?: string; products?: string } }>('/advertising/makers/earns', money, (request, reply) => answer(reply, async () => {
     const market = request.query.market?.trim().toUpperCase(), ids = (request.query.products ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 300)
     if (!market || !ids.length) return reply.code(400).send({ error: 'market and products are needed' })
-    return { items: await earnsOf(ids, market) }
+    return earnsOf(ids, market)
   }))
   app.get<{ Querystring: { market?: string } }>('/advertising/makers/starts', money, (request, reply) => answer(reply, async () => ({ items: await listStarts({ market: request.query.market?.trim().toUpperCase() || undefined, viewer: viewerOf(request) }) })))
   app.get<{ Params: { key: string } }>('/advertising/makers/starts/key/:key', money, (request, reply) => answer(reply, async () => ({ progress: await progressOf(request.params.key) })))

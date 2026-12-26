@@ -108,8 +108,8 @@ function kept(name: string): Kept[] | null {
 }
 const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 
-/** A column is as wide as its own name with the sort arrow and the menu beside it, so that a press on it never cuts the name. */
-const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: c.sortable === false ? 56 : 74, px: 12 })) } : c))
+/** A column is as wide as its own name with what stands beside it (the sort arrow, the button of the menu), so that a press on it never cuts the name. */
+const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: 30 + (c.sortable === false ? 0 : 16) + (c.suppressHeaderMenuButton ? 0 : 24), px: 11.5, weight: 700 })) } : c))
 
 /**
  * The first list of a page can be drawn a moment before its style is there: the buttons then measure a cell without its
@@ -294,13 +294,13 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       )}
       <GridCard
         toolbar={
-          <GridToolbar wrap count={bulk ? undefined : count} right={bulk ? undefined : <>
+          <GridToolbar wrap count={bulk ? undefined : count} right={bulk ? undefined : <span className="ads-lv-right">
             <ToolbarButton icon={<Columns3 size={14} />} label={hidden ? `Columns, ${hidden} more` : 'Columns'} onClick={() => setColumnsOpen(true)} />
             {p.onFile ? <ToolbarButton label="Export…" icon={<Download size={14} aria-hidden />} onClick={p.onFile} /> : <Menu align="right" label={<Download size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': 'Export' }} items={[
               { id: 'x', label: 'This list, Excel', onSelect: () => file('xlsx') }, { id: 'c', label: 'This list, CSV', onSelect: () => file('csv') }, { id: 'a', label: 'With all columns, Excel', onSelect: () => file('all') },
             ]} />}
             {p.actions}
-          </>}>
+          </span>}>
             {bulk
               ? <GridSelectionActions><b className="ads-picked">{ticked.length} picked</b>{p.bulk!(ticked, clear)}<Button size="sm" variant="link" onClick={clear}>Clear</Button></GridSelectionActions>
               : <>{views}<span className="ads-search">{search}</span>{bar}</>}

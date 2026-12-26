@@ -147,12 +147,28 @@ const TOO: Readonly<Record<string, (v: string, l: string) => string>> = {
 }
 export const tooMuch = (list: readonly Breach[]): string[] => list.map((b) => TOO[b.metric]?.(count(b.value), count(b.limit)) ?? b.message)
 
+/** What Nexus noticed while it read the file. Its own sheets are in every file, and the mistakes stand in the yellow box. */
+export function noteWords(note: string | null | undefined): string | null {
+  const said = (note ?? '').split(' · ').flatMap((x) => {
+    if (!x || /^\d+ row\(s\) with errors$/.test(x) || /^(?:README|Dictionary|_meta) sheet not read/i.test(x)) return []
+    const columns = /^ignored unknown columns: (.+)$/.exec(x)?.[1], sheet = /^(.+?) sheet not read/.exec(x)?.[1], most = /^issue list capped at (\d+)$/.exec(x)?.[1]
+    if (columns) return [`Nexus does not know these columns and did not read them: ${columns}`]
+    if (sheet) return [`Nexus did not read the sheet “${sheet}”`]
+    if (most) return [`Only the first ${count(Number(most))} mistakes are listed`]
+    if (/^File was produced with schema/.test(x)) return ['The file comes from an older download. Nexus finds the columns by their names, so look at the changes well']
+    return [x]
+  })
+  return said.length ? `${said.join('. ')}.` : null
+}
+/** How many lines of a file ask for something: known from its look until it is sent. */
+export const askedOf = (j: FileJob): number => (j.status === 'PENDING_PREVIEW' && j.planSummary?.counts ? (j.planSummary.counts.total ?? 0) + (j.planSummary.counts.errorRows ?? 0) : j.successRows + j.failedRows + (j.open ?? 0))
+
 // ── after ────────────────────────────────────────────────────────────────────
 
 export type JobStatus = 'PROCESSING' | 'PENDING_PREVIEW' | 'APPLYING' | 'COMPLETED' | 'FAILED_PARTIAL' | 'FAILED' | 'ROLLED_BACK'
 export interface Way { waits: number; arrived: number; refused: number; stopped: number; made: number; back: number }
 export interface WireJob { id: string; filename: string | null; status: string; totalRows: number; successRows: number; failedRows: number; skippedRows: number; errorSummary: string | null; createdAt: string; completedAt: string | null; way: Way | null; /** Lines that ask for something and were not sent: a stop came first, or they wait for a yes. */ open?: number }
-export interface FileJob extends WireJob { by: { name: string | null; you: boolean } | null }
+export interface FileJob extends WireJob { by: { name: string | null; you: boolean } | null; /** What the look found. */ planSummary?: { counts?: { total?: number; errorRows?: number } } | null }
 export interface SentRow { rowIndex: number; status: string; errorMessage: string | null; before: Record<string, string> | null; after: Record<string, string> | null; went: { state: 'made' | 'arrived' | 'back' | 'stopped' | 'waits' | 'refused'; why?: string } | null; entity: string; operation: string; values?: Record<string, string> }
 export interface SentLine { row: number; name: string; changes: Change[]; words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral'; says: string }
 

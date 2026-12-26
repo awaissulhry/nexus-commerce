@@ -75,7 +75,11 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => { if (writes) writeFileSync(FILE, `{\n${[...asked].sort().map((k) => `${JSON.stringify(k)}: ${JSON.stringify(answers[k] ?? null)}`).join(',\n')}\n}\n`); vi.useRealTimers() })
 
-const settle = async () => { let was = '', same = 0; for (let i = 0; i < 400 && same < 3; i++) { await act(async () => { await new Promise((r) => setTimeout(r, 5)) }); const now = dom.document.body.textContent; if (waits === 0 && page.parts === 0 && now === was) same++; else same = 0; was = now } }
+/**
+ * Until nothing moves any more. While a part of the page is still loaded or a question is still open it goes on waiting, however slow the
+ * machine is (the time of the test itself ends it); a page that only keeps moving gets 400 looks.
+ */
+const settle = async () => { let was = '', same = 0; const open = () => waits > 0 || page.parts > 0; for (let looks = 0, all = 0; same < 3 && looks < 400 && all < 20_000; all++) { if (!open()) looks++; await act(async () => { await new Promise((r) => setTimeout(r, 5)) }); const now = dom.document.body.textContent; if (!open() && now === was) same++; else same = 0; was = now } }
 async function draw(who: string, href: string, of: ReactElement): Promise<{ words: string; said: string[]; broke: string[] }> {
   const { createRoot } = await import('react-dom/client'), { WhereProvider } = await import('../_where/WhereProvider'), { AdsMarketplaceProvider } = await import('../_shell/MarketplaceContext')
   // One that broke may break once more when it goes: the next one starts on an empty page anyway.

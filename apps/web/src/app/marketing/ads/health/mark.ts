@@ -4,9 +4,11 @@ import type { AdsTodayAlert, AdsTodayTrouble } from '@nexus/shared/ads-today'
 import type { Outcome } from '../campaigns/_manager/send'
 
 export type Mark = (state: 'seen' | 'quiet' | 'fixed' | 'open', alerts: readonly AdsTodayAlert[], days?: number | null, note?: string) => Promise<string | null>
-/** Repaired as soon as one of its changes went; not repaired any more when all of them were stopped or taken back. */
+/** Repaired when most of its changes went, and only after the person answered the question about their limits; not repaired any more when all that went was stopped or taken back. */
 export function markOf(o: readonly Outcome[]): 'fixed' | 'open' | null {
-  if (o.some((x) => x.state === 'on_its_way' || x.state === 'saved')) return 'fixed'
+  if (o.some((x) => x.state === 'waits')) return null
+  const went = o.filter((x) => x.state === 'on_its_way' || x.state === 'saved').length, no = o.filter((x) => x.state === 'refused' || x.state === 'failed').length
+  if (went) return went > no ? 'fixed' : null
   return o.some((x) => x.state === 'stopped' || x.state === 'back') ? 'open' : null
 }
 

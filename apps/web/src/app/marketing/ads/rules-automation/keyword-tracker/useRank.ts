@@ -6,6 +6,8 @@
  * chip or the brand words cost no read. The numbers come once a week, so nothing is read again by itself; a bid that changed is.
  */
 import { useCallback, useMemo } from 'react'
+import { FIELDS } from '@nexus/shared/permissions'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { useOne, type One } from '../_searches/useOne'
 import { useAdsSync } from '../_shared/adsBus'
 import { rowsOf, type Row } from './rank'
@@ -18,6 +20,7 @@ export function useRank({ on, market, week, adDays, scope, rules, block, paused 
   const share = useOne(on, `${key}|${adDays}`, () => readShare(asked, adDays)), weeks = useOne(on, key, () => readWeeks(asked)), numbers = useOne(rules, 'rules', readRuleNumbers)
   const load = useCallback(async () => { await Promise.all([share.load(), weeks.load(), numbers.load()]) }, [share.load, weeks.load, numbers.load])
   useAdsSync(['ads.rule.changed', 'ads.bid.changed'], () => { void load() }, paused || !on)
-  const rows = useMemo(() => (share.a && weeks.a ? rowsOf(share.a, weeks.a, block) : null), [share.a, weeks.a, block])
+  // A search without an ad cost has no line in the answer: that is 0 only for who may see it.
+  const money = usePermission(FIELDS.financialsAdspendView), rows = useMemo(() => (share.a && weeks.a ? rowsOf(share.a, weeks.a, block, [], money) : null), [share.a, weeks.a, block, money])
   return { share, weeks, numbers, rows, error: share.error ?? weeks.error, reading: share.reading || weeks.reading, at: share.at, load }
 }

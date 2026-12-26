@@ -44,7 +44,8 @@ export interface Row {
   other: boolean; ask: Ask | null
   best: { asin: string; name: string; image: string | null; share: number | null } | null
   products: number
-  spentCents: number | null | undefined
+  /** What our ads cost in the week, and in the days of the ads numbers. 0: nothing. Undefined: hidden from this person, which is not 0. */
+  spentCents: number | null | undefined; adCents: number | undefined
   /** What these ads brought in the same week. */
   adClicks: number; adOrders: number
   /** Nexus may only read this market. */
@@ -54,7 +55,7 @@ export interface Weeks { weeks: WeekFact[]; at: number; before: number }
 
 const BRAND = (words: readonly string[]) => (q: string) => words.includes(q)
 /** Every search of the report of this week, and every word of a list that it does not hold. */
-export function rowsOf(a: ShareAnswer, x: WeeksAnswer, block: string | null, brand: readonly string[] = []): Row[] {
+export function rowsOf(a: ShareAnswer, x: WeeksAnswer, block: string | null, brand: readonly string[] = [], money = true): Row[] {
   const last = x.weeks.length - 1, before = a.period.prior.asOf ? x.weeks.findIndex((w) => w.week === a.period.prior.asOf) : -1, gap = a.period.prior.gapDays ? Math.round(a.period.prior.gapDays / 7) : 1
   const on = new Map<string, string[]>(); for (const l of x.lists) for (const w of l.words) on.set(w, [...(on.get(w) ?? []), l.id])
   const other = new Set(x.other), asks = new Map([...x.waiting].reverse().map((k) => [k.term, k])), isBrand = BRAND(brand)
@@ -69,7 +70,7 @@ export function rowsOf(a: ShareAnswer, x: WeeksAnswer, block: string | null, bra
       searches: r?.marketVolume ?? w?.searches[last] ?? null, before: before >= 0 ? w?.searches[before] ?? null : null, views: r?.marketImpressions ?? null,
       bids: x.bids[key] ?? null, branded: r?.branded ?? isBrand(key), watched: on.get(key) ?? [], other: other.has(key), ask: asks.get(key) ?? null,
       best: best ? { asin: best.asin, name: p?.sku ?? best.asin, image: p?.image ?? null, share: best.share } : null, products: w?.products ?? r?.asinsCompeting ?? 0,
-      spentCents: x.spent[key] ? x.spent[key]!.spendCents : 0, adClicks: x.spent[key]?.clicks ?? 0, adOrders: x.spent[key]?.orders ?? 0, block,
+      spentCents: !money ? undefined : x.spent[key] ? x.spent[key]!.spendCents : 0, adCents: !money ? undefined : r?.ad ? r.ad.spendCents : 0, adClicks: x.spent[key]?.clicks ?? 0, adOrders: x.spent[key]?.orders ?? 0, block,
     }
   }
   const rows = a.rows.map((r) => one(r.query, r)), have = new Set(rows.map((r) => r.id))

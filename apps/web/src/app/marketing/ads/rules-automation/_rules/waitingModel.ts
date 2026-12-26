@@ -60,6 +60,8 @@ export interface BidOwnerInfo { kind: string; name: string }
 export type AskGate = 'brain' | 'brainStopped' | null
 
 export interface WaitingAsk {
+  /** The object of the server's answer that it is from (_shared/waitingList.ts). */
+  read?: object
   id: string
   keyword: string
   /** "Exact", "Phrase", "Broad", "Auto" — null when the ask is not on a keyword. */
@@ -191,6 +193,7 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
   const change = askChange(s, s.marketplace ?? c.market), cents = askCents(s)
   const seen = s.lastSeenAt ? new Date(s.lastSeenAt).getTime() : NaN
   return {
+    read: s,
     id: s.id,
     keyword: src.keyword ?? s.entityName ?? src.label ?? s.entityId,
     match: matchWord(src.matchType),
@@ -207,6 +210,9 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
     held: c.ruleHeld ?? (gate === 'brainStopped' ? GATE_MEANS.brainStopped : change.what === 'Bid' && cents.nextCents === null && askHidden(s, true) ? NEEDS_MONEY : null),
   }
 }
+
+/** Were the questions of all these rules in one reading? One that was not read is not "nothing waits". */
+export const readsAll = (read: readonly string[], asked: readonly string[]): boolean => asked.every((id) => read.includes(id))
 
 /** The rule's waiting asks, newest first. `capped`: the list the page read was cut at the server's limit. */
 export function waitingOf(items: readonly WaitingSuggestion[], ruleId: string): WaitingSuggestion[] {

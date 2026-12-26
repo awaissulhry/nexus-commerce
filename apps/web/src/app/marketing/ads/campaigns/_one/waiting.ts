@@ -9,7 +9,7 @@ import { plainWords } from '../../_shared/serverWords'
 import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
 
 /** `shown`: what stands on the page, sent back with a yes; `seen`: the one of a question of eBay, in its words. */
-export interface Ask_ { shown?: Shown; seen?: EbayShown; /** Its money, for the numbers of an answer. */ cur?: string | null; id: string; from: 'rule' | 'ebay' | 'guard'; what: string; why: string; now: string; next: string; /** Something to look at first. */ warn?: string; /** The campaign, on a page with many. */ where?: string; /** Why it cannot get a yes from this person. */ held?: string }
+export interface Ask_ { /** The object of the server's answer that it is from (_shared/waitingList.ts). */ read?: object; shown?: Shown; seen?: EbayShown; /** Its money, for the numbers of an answer. */ cur?: string | null; id: string; from: 'rule' | 'ebay' | 'guard'; what: string; why: string; now: string; next: string; /** Something to look at first. */ warn?: string; /** The campaign, on a page with many. */ where?: string; /** Why it cannot get a yes from this person. */ held?: string }
 
 const LANE: Record<string, string> = { PLACEMENT_TOP: 'Top of search', PLACEMENT_REST_OF_SEARCH: 'Rest of search', PLACEMENT_PRODUCT_PAGE: 'Product pages' }
 const cents = (eur: number | null | undefined, cur: string | null) => (eur == null ? '–' : money(Math.round(eur * 100), cur))
@@ -23,7 +23,7 @@ function whyOf(s: Suggestion, cur: string | null): string {
 }
 export function ruleAsk(s: Suggestion, cur: string | null): Ask_ {
   const a = (s.proposedAction ?? {}) as { type?: string; placement?: string; query?: string; matchType?: string; to?: string }, name = s.entityType === 'SEARCH_TERM' ? s.source?.keyword ?? a.query ?? s.entityName ?? s.entityId.split(':').at(-1)! : s.entityName ?? s.source?.keyword ?? s.source?.label ?? ''
-  const base = { id: s.id, from: 'rule' as const, shown: shownOf(s), cur, why: whyOf(s, cur), ...(s.source?.campaignName ? { where: s.source.campaignName } : s.entityType === 'CAMPAIGN' && s.entityName ? { where: s.entityName } : {}) }
+  const base = { read: s, id: s.id, from: 'rule' as const, shown: shownOf(s), cur, why: whyOf(s, cur), ...(s.source?.campaignName ? { where: s.source.campaignName } : s.entityType === 'CAMPAIGN' && s.entityName ? { where: s.entityName } : {}) }
   switch (s.family) {
     case 'bids': return { ...base, what: `Bid of “${name}”`, now: money(s.current?.bidCents, cur), next: money(s.suggested?.bidCents, cur), ...(s.suggested?.bidCents == null && askHidden(s, true) ? { held: NEEDS_MONEY } : {}) }
     case 'budget': return { ...base, what: 'Budget a day', now: cents(s.current?.dailyBudgetEur, cur), next: cents(s.suggested?.budgetEur, cur), ...(s.suggested?.budgetEur == null && askHidden(s) ? { held: NEEDS_MONEY } : {}) }
@@ -43,7 +43,7 @@ const said = (v: string | number | null | undefined): string => (v == null || v 
 /** `names`: the titles of the listings, by their number. */
 export function ebayAsk(p: EbayProposal, names: ReadonlyMap<string, string>): Ask_ {
   const item = p.entityRef.listingId, name = p.entityRef.keywordText ? `“${p.entityRef.keywordText}”` : item ? `“${names.get(item) ?? item}”` : 'all listings'
-  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? ((n: string) => `A change of ${n}`))(name), why: plainWords(p.reasoning?.why ?? p.reasoning?.rule, { shop: 'eBay' }) || 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), seen: ebayShown(p), ...(p.proposedAction.to === null ? { held: NEEDS_MONEY } : {}), ...(p.reasoning?.clampNote ? { warn: plainWords(p.reasoning.clampNote, { shop: 'eBay' }) } : {}) }
+  return { read: p, id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? ((n: string) => `A change of ${n}`))(name), why: plainWords(p.reasoning?.why ?? p.reasoning?.rule, { shop: 'eBay' }) || 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), seen: ebayShown(p), ...(p.proposedAction.to === null ? { held: NEEDS_MONEY } : {}), ...(p.reasoning?.clampNote ? { warn: plainWords(p.reasoning.clampNote, { shop: 'eBay' }) } : {}) }
 }
 
 /** The same question with the numbers of the answer; null: another card, it has to be read again. Pure. */

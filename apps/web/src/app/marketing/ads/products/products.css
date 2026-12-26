@@ -29,6 +29,7 @@
 .ads-p-stock .bar .truck { top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: var(--nds-radius-xs); background: var(--nds-text-strong); }
 .ads-p-mini { display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.3; }
 .ads-p-mini .r { display: flex; gap: 2px; overflow: hidden; }
+.ads-p-mini .r i { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-p-mini i { flex: 0 0 auto; min-width: 18px; height: 17px; padding: 0 2px; display: grid; place-items: center; border-radius: var(--nds-radius-xs); font-style: normal; font-size: var(--nds-font-size-micro); font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--nds-success) 17%, var(--nds-surface)); color: var(--nds-text); }
 .ads-p-mini i[data-l='low'] { background: color-mix(in srgb, var(--nds-warning) 24%, var(--nds-surface)); }
 .ads-p-mini i[data-l='gone'] { border: 1px dashed var(--nds-danger); background: none; color: var(--nds-danger-strong, var(--nds-danger)); text-decoration: line-through; }

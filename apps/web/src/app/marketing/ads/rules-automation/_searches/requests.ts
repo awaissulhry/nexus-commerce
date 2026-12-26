@@ -13,7 +13,7 @@ import type { RowSaid } from './useActs'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 /** A write's answer: the body, or the refusal in the server's words with its status (409: something moved since the look). */
-export type Sent<T> = { ok: true; data: T } | { ok: false; status: number; words: string }
+export type Sent<T> = { ok: true; data: T } | { ok: false; status: number; words: string; /** The refusal as it came: some say what moved. */ body?: unknown }
 
 /** The server's own words from a refusal, else "HTTP <status>". Pure. */
 export function refusalOf(status: number, body: unknown): string {
@@ -33,7 +33,7 @@ export async function send<T>(path: string, body: unknown, once?: string, method
   try {
     const init: RequestInit = { method, cache: 'no-store', ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }) }, url = `${getBackendUrl()}${path}`
     const [r, j] = once ? await sendCommand(commandKeyFor(once), url, init).then((x) => [x.response, x.body] as const) : await fetch(url, init).then(async (x) => [x, await x.json().catch(() => null)] as const)
-    return r.ok ? { ok: true, data: j as T } : { ok: false, status: r.status, words: noOf(r.status, j) }
+    return r.ok ? { ok: true, data: j as T } : { ok: false, status: r.status, words: noOf(r.status, j), body: j }
   } catch {
     return { ok: false, status: 0, words: lostWords() }
   }

@@ -21,7 +21,7 @@
 import { describe, it, expect } from 'vitest'
 import type { PrismaClient } from '@prisma/client'
 import { buildPreview } from './preview.js'
-import { buildRowKey } from '@nexus/shared/ads-bulksheet'
+import { buildRowKey, computeBaseline } from '@nexus/shared/ads-bulksheet'
 
 type Rec = Record<string, unknown>
 
@@ -223,5 +223,23 @@ describe('product ads resolve on both keys too', () => {
       productAds: [AD],
     }), 'job')
     expect(p.rows[0].status).toBe('UNCHANGED')
+  })
+})
+
+describe('a value that changed at Amazon since the file was made', () => {
+  const before = computeBaseline('Keyword', (h) => ({ State: 'enabled', Bid: '0.40' } as Record<string, string>)[h] ?? '')
+  const see = async (bid: string) => {
+    const row = staged(0, 'Keyword', { 'Keyword ID': 'ext_1', State: 'enabled', Bid: bid }), target = { ...TARGET, externalTargetId: 'ext_1', isNegative: false }
+    const p = await buildPreview(fakePrisma({ staged: [{ ...row, parsedValues: { ...(row.parsedValues as Rec), baseline: before } }], targets: [target] }), 'job')
+    return p.rows[0]
+  }
+
+  it('is a question when the file wants another one', async () => {
+    expect(await see('0.50')).toMatchObject({ status: 'CONFLICT', diffs: [{ field: 'Bid', current: '0.45', next: '0.50' }] })
+  })
+  it('is none when the file wants what stands there already: the same file, sent a second time', async () => {
+    const row = await see('0.450')
+    expect(row).toMatchObject({ status: 'UNCHANGED' })
+    expect(row!.note).toBeUndefined()
   })
 })

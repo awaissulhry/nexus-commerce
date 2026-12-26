@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AIMS, byRole, changesOf, copyOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, overMost, ownStops, overSays, PLAIN_BID, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
+import { AIMS, byRole, changesOf, copyOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, overMost, ownStops, sentForm, overSays, PLAIN_BID, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
 
 const p = (id: string) => ({ id, name: `Alfa ${id}`, sku: id, asin: `B0ALFA000${id}`, imageUrl: null, parentId: null, stock: 1 })
 const form = (o: Partial<GoalForm> = {}): GoalForm => ({ ...goalStart(), market: 'IT', group: 'Alfa', products: [p('1'), p('2')], budgets: { 1: '12', 2: '15' }, ...o }), ids = (o: Partial<GoalForm>) => goalStops(form(o), 'EUR').map((s) => s.id)
@@ -25,6 +25,9 @@ describe('a goal that runs', () => {
   it('🔴 a copy is a new goal: another name, it asks, it begins low, and it is not the goal that is kept', () => { expect(copyOf(d, 'EUR')).toMatchObject({ aim: 'earn', acos: '26', ask: true, startAt: 'low', kept: null, group: `${d.goal.name}, copy` }); expect(copyOf({ ...d, goal: { ...d.goal, name: 'Alfa, copy' } }, 'EUR').group).toBe('Alfa, copy') })
   it('🔴 the tax is not known: a new goal needs a number of the person\'s own and the tick; one that runs keeps its number without it', () => {
     const ids = (o: Partial<GoalForm>, was?: string) => ownStops({ market: 'IT', acos: '', sure: '', ...o }, true, was).map((x) => x.id); expect([ids({}), ids({ acos: '33' }), ids({ acos: '33', sure: 'IT 33' }), ids({ acos: '33', sure: 'DE 33' }), ids({ acos: '33' }, '33'), ids({ acos: '40' }, '33')]).toEqual([['acos'], ['sure'], [], ['sure'], [], ['sure']]); expect(ownStops({ market: 'IT', acos: '', sure: '' }, false)).toEqual([])
+  })
+  it('🔴 an aim that is closed is not sent: "Sell out" would work at 2.5 times the own number', () => {
+    const f = form({ aim: 'sellout', acos: '30' }); expect(goalBody(sentForm(f, true), null, 'EUR')).toMatchObject({ aiTarget: 'SALES', targetAcosPct: 30 }); expect(goalBody(sentForm(f, false), 0.4, 'EUR')).toMatchObject({ aiTarget: 'LIQUIDATE' }); expect(f.aim).toBe('sellout')
   })
   it('🔴 a goal that is saved keeps its number: the numbers of a new goal do not reach it, whatever its products earn', () => {
     const old = { ...d, goal: { ...d.goal, targetAcosPct: 33 } }, f = fromGoal(old, 'EUR'); expect(f.acos).toBe('33'); expect(targetFor('earn', 0.51)).toBe(25); expect(goalBody(f, 0.51, 'EUR')).toMatchObject({ targetAcosPct: 33 }); expect(changesOf(f, f, 'EUR')).toEqual({}); expect(changesOf(f, { ...f, group: 'Beta' }, 'EUR')).toEqual({ name: 'Beta' })

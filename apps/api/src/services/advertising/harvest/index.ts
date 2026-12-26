@@ -10,6 +10,7 @@ export { previewChangeSet, ITEM_INPUT, NEW_CAMPAIGN_INPUT, NEW_PORTFOLIO_INPUT, 
 export { executeChangeSet } from './execute.js'
 export { runRuleHarvest } from './rule-run.js'
 export { requestHarvestTool, decideHarvestRequests } from './request.js'
+export { SHOWN_INPUT } from './shown.js'
 export { skipCandidates, unskipCandidates } from './skip.js'
 export { harvestHistory } from './history.js'
 export { termNumbers, MAX_NUMBER_TERMS } from './numbers.js'

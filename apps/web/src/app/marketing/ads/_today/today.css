@@ -25,7 +25,8 @@
 .ads-t-short > li { display: flex; align-items: center; gap: var(--nds-space-10); min-height: 40px; padding: var(--nds-space-5) 0; font-size: var(--nds-font-size-sm-plus); }
 .ads-t-short > li + li { border-top: 1px solid var(--nds-border-subtle); }
 .ads-t-short .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
-.ads-t-short .nm > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-t-short .nm > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-t-short .nm > .ads-link { display: block; }
 .ads-t-short .nm b, .ads-t-short .nm .ads-link { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); text-align: left; }
 .ads-t-short .nm em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-t-short .vl { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.35; }

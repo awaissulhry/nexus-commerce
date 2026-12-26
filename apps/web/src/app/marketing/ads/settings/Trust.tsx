@@ -6,7 +6,8 @@ import { ArrowDownToLine, CheckCheck, RefreshCw, Send, TriangleAlert, Undo2 } fr
 import type { AdsTrustAnswer } from '@nexus/shared/ads-settings'
 import type { AdsTodayLog, AdsTodayLogHead } from '@nexus/shared/ads-today'
 import { FEATURES } from '@nexus/shared/permissions'
-import { Banner, Disclosure, EmptyState, MetricStrip, Modal, type MenuItemDef } from '@/design-system/components'
+import { Banner, Disclosure, EmptyState, Modal, type MenuItemDef } from '@/design-system/components'
+import { Tiles } from '../_parts/money/Tiles'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import type { ColDef } from '@/design-system/grid'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
@@ -70,7 +71,7 @@ export function Trust({ q, put }: { q: URLSearchParams; put: (change: AddressCha
         action={<span className="ads-row tight"><Button variant="quiet" onClick={() => setSigns(true)}>What the signs mean</Button>{takable.length > 1 && <Button heldReason={held} onClick={() => setAct({ what: 'theirs', rows: takable })}>Take theirs for {takable.length === needs.length ? `all ${needs.length}` : takable.length}</Button>}<Button variant="primary" heldReason={held ?? (running || asked ? 'Nexus compares now' : null)} onClick={() => void compare()}><RefreshCw size={13} aria-hidden /> {running || asked ? 'Compares…' : 'Compare all now'}</Button></span>} />
       {error && <Banner tone="danger" title="It did not work" onDismiss={() => setError(null)}>{error}</Banner>}
       {ebay.error && !ebay.data && <NotRead what="What differs on eBay" onRetry={() => ebay.again()}>The list below is only Amazon.</NotRead>}
-      <MetricStrip metrics={[
+      <Tiles metrics={[
         { label: 'Not the same', value: blind && !needs.length ? 'Not known' : count(needs.length), accent: blind || needs.length ? 'var(--nds-warning)' : 'var(--nds-success)', hint: needs.length ? [['theirs', 'changed at the shop'], ['not_taken', 'not taken']].flatMap(([w, s]) => { const n = needs.filter((r) => r.why === w).length; return n ? [`${n} ${s}`] : [] }).join(', ') : blind ? 'nothing was compared' : 'nothing needs you', onClick: () => put({ view: 'now' }) },
         { label: `Put right, ${t.days} days`, value: count(done.length), accent: 'var(--nds-primary)', hint: done.length ? `${count(done.filter((r) => !r.by).length)} by itself, ${count(done.filter((r) => r.by).length)} by a person` : 'nothing yet', onClick: () => put({ view: 'done' }) },
         { label: 'Our changes on the way', value: h ? count(h.onTheirWay) : head.error ? 'Not read' : '…', accent: 'var(--nds-primary)', hint: old.data ? (old.data.writes.stuckOverADay ? `${count(old.data.writes.stuckOverADay)} older than a day` : 'none older than a day') : undefined },
