@@ -10,9 +10,8 @@ import { Button, Input, Pill } from '@/design-system/primitives'
 import { useEffect, useState } from 'react'
 import { postEbayAds, eurC } from '../_lib'
 import { pillTone } from '../../_shared/pillTone'
-import { lostWords } from '../../_shared/lostWords'
-import type { Said } from '../../rules-automation/_rules/inOrder'
-import { StepUp } from '../../rules-automation/_rules/StepUp'
+import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
+import { ebayWrite, pressSwitch } from './_lib/press'
 
 export interface StatePayload {
   state: { globalMode: string; halted: boolean; haltReason: string | null }
@@ -25,7 +24,7 @@ const MODE_HELP: Record<string, string> = {
   AUTO: 'Rule modes decide — PROPOSE suggests, AUTOPILOT applies within guardrails',
 }
 
-const RANK = ['OFF', 'SUGGEST', 'AUTO'], WORD: Record<string, string> = { OFF: 'Off', SUGGEST: 'Suggest', AUTO: 'Auto' }
+const WORD: Record<string, string> = { OFF: 'Off', SUGGEST: 'Suggest', AUTO: 'Auto' }
 export function PostureBand({ state, busy, act }: {
   state: StatePayload | null
   busy: boolean
@@ -38,21 +37,24 @@ export function PostureBand({ state, busy, act }: {
   }, [state])
 
   // Down goes at once. Up lets rules do more on all of eBay: that is looked at and ticked first.
-  const [up, setUp] = useState<string | null>(null), now = state?.state.globalMode
-  const to = async (m: string): Promise<Said> => { try { await postEbayAds('/automation/state', { globalMode: m }); return null } catch (e) { return e instanceof TypeError ? { words: lostWords(), lost: true } : (e as Error).message } }
+  const [up, setUp] = useState<Higher | null>(null)
+  const press = (m: string) => void act(async () => {
+    const asks = await pressSwitch(m)
+    if (asks) setUp({
+      id: 'ebay', name: 'eBay automation', what: 'The switch of eBay', now: WORD[asks.up] ?? asks.up, next: WORD[m]!, note: MODE_HELP[m]!, ack: m === 'AUTO' ? 'I understand: rules on Auto change my eBay ads by themselves.' : 'I understand: rules may do more than now.',
+      save: () => ebayWrite('/automation/state', { globalMode: m }), back: () => ebayWrite('/automation/state', { globalMode: asks.up }),
+    })
+  })
   return (
     <div className="eb-posture-band">
-      {up && now !== undefined && <StepUp onChanged={() => {}} onClose={() => { setUp(null); void act(async () => undefined) }} up={{
-        id: 'ebay', name: 'eBay automation', what: 'The switch of eBay', now: WORD[now] ?? now, next: WORD[up]!, note: MODE_HELP[up]!, ack: up === 'AUTO' ? 'I understand: rules on Auto change my eBay ads by themselves.' : 'I understand: rules may do more than now.',
-        save: () => to(up), back: () => to(now),
-      }} />}
+      {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); void act(async () => undefined) }} />}
       <section className="eb-posture-seg" aria-label="Posture">
         <h4>Posture</h4>
         <div className="eb-posture-dial">
           {(['OFF', 'SUGGEST', 'AUTO'] as const).map((m) => (
             <Button key={m} active={state?.state.globalMode === m} aria-pressed={state?.state.globalMode === m} disabled={busy || !state}
  title={MODE_HELP[m]}
- onClick={() => (now !== undefined && RANK.indexOf(m) > RANK.indexOf(now) ? setUp(m) : void act(() => postEbayAds('/automation/state', { globalMode: m }), `mode → ${m}`))}>
+ onClick={() => press(m)}>
               {m === 'OFF' ? 'Off' : m === 'SUGGEST' ? 'Suggest' : 'Auto'}
             </Button>
           ))}

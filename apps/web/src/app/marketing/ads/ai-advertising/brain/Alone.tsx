@@ -17,13 +17,14 @@ import { plural } from '../../_today/values'
 import { whenCap } from '../../campaigns/_manager/format'
 import { NewsLine } from '../../rules-automation/_searches/parts'
 import { useRead } from '../../campaigns/_manager/read'
-import { setSteps, startEvery, startParts, stopParts } from './brainApi'
+import { saveBrainSteps, startEvery, startParts, stopParts } from './brainApi'
 import { aloneOf, closedOf, everyStops, heldAlone, heldWords, otherStop, ownStop, PART, placeOf, reachedBy, type EveryStop, type PartRow } from './brainWords'
+import { StartAgain, worksAloneAgain } from './LookSteps'
 import type { BrainActs } from './useBrainActs'
 
 export function Alone({ a, t, held, onOpen }: { a: AdsBrainPageAnswer; t: BrainActs; held: string | null; onOpen: (id: string) => void }) {
-  const alone = aloneOf(a.products), paused = heldAlone(a.products), [ask, setAsk] = useState(false), [every, setEvery] = useState(false), rows = [...alone, ...paused], wait = held ?? (t.busy ? 'One moment…' : null)
-  const step = (r: PartRow, to: 'ASK' | 'WATCH') => void t.run('step', [r], () => setSteps([r], () => to)), stop = (list: PartRow[]) => t.run('stop', list, () => stopParts(list)), start = (r: PartRow) => void t.run('start', [r], () => startParts([r]))
+  const alone = aloneOf(a.products), paused = heldAlone(a.products), [ask, setAsk] = useState(false), [every, setEvery] = useState(false), [again, setAgain] = useState<PartRow | null>(null), rows = [...alone, ...paused], wait = held ?? (t.busy ? 'One moment…' : null)
+  const step = (r: PartRow, to: 'ASK' | 'WATCH') => void t.run('step', [r], () => saveBrainSteps([r], () => to)), stop = (list: PartRow[]) => t.run('stop', list, () => stopParts(list)), go = (r: PartRow) => { setAgain(null); void t.run('start', [r], () => startParts([r])) }, start = (r: PartRow) => (worksAloneAgain([r]) ? setAgain(r) : go(r))
   const lower = (r: PartRow): 'ASK' | 'WATCH' => (closedOf(r.part, r.now, 'ASK') ? 'WATCH' : 'ASK')
   return (
     <Card title={<span className="ads-row tight"><IconTile tone={alone.length ? 'warning' : 'success'}>{alone.length ? <Bot size={16} aria-hidden /> : <CheckCircle2 size={16} aria-hidden />}</IconTile>{alone.length ? `The Brain does ${plural(alone.length, 'thing')} alone now` : 'The Brain does nothing alone now'}</span>}
@@ -37,6 +38,7 @@ export function Alone({ a, t, held, onOpen }: { a: AdsBrainPageAnswer; t: BrainA
         <Tag key="s" tone={busy ? 'info' : does ? 'warning' : r.now.held === 'stopped' ? 'danger' : 'neutral'}>{busy ? t.acts[r.id]!.words : does ? 'Alone' : heldWords(r.now)}</Tag>,
         <span key="b" className="ads-row tight ads-i-end">{does && <Button size="sm" variant="danger-outline" heldReason={wait} onClick={() => void stop([r])}>Stop now</Button>}{r.product.enrolled ? <Button size="sm" heldReason={wait} onClick={() => step(r, lower(r))}>{lower(r) === 'ASK' ? 'Ask me' : 'Only watch'}</Button> : <Button size="sm" onClick={() => onOpen(r.product.id)}>Campaigns…</Button>}{ownStop(r.now) && <Button size="sm" heldReason={wait} onClick={() => start(r)}><Play size={13} aria-hidden /> Start again</Button>}</span>] } })} />}
       <div className="ads-row"><span className="ads-sub ads-grow">What it did, with the way back: bids and a whole look for 24 hours, a budget for 7 days.</span><Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?maker=brain">What it did</AdsLink></Button></div>
+      {again && <StartAgain rows={[again]} onStart={() => go(again)} onClose={() => setAgain(null)} />}
       {every && <StartEvery stops={everyStops(a.stops)} onClose={() => setEvery(false)} onStart={(list) => { setEvery(false); void t.run('start', list, () => startEvery(list)) }} />}
       {ask && <StopAllParts rows={alone} onClose={() => setAsk(false)} onStop={async (list) => { setAsk(false); await stop(list) }} />}
     </Card>

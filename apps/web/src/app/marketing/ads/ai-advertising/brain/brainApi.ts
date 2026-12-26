@@ -26,7 +26,7 @@ async function each<R extends Doing>(rows: readonly R[], bodies: (r: R) => Reado
   for (const r of rows) for (const b of bodies(r)) { const a = await ask(b.path, b.body, b.once, r.id), had = out.rows[r.id]; if (!had || had.ok) out.rows[r.id] = a.said; if (a.stop) out.queued.push(a.stop) }
   return out
 }
-export const setSteps = (rows: readonly PartRow[], to: (r: PartRow) => AdsBrainStep) => each(rows, (r) => [{ path: CONTROL, body: stepBody(r, to(r)), once: `brain-step:${r.id}:${to(r)}` }])
+export const saveBrainSteps = (rows: readonly PartRow[], to: (r: PartRow) => AdsBrainStep) => each(rows, (r) => [{ path: CONTROL, body: stepBody(r, to(r)), once: `brain-step:${r.id}:${to(r)}` }])
 export const stopParts = (rows: readonly PartRow[]) => each(rows, (r) => [{ path: KILL, body: stopBody(r), once: `brain-stop:${r.id}` }])
 export const startParts = (rows: readonly PartRow[]) => each(rows, (r) => [{ path: KILL, body: startBody(r), once: `brain-start:${r.id}` }])
 /** A stop for every product ends for all of them. */

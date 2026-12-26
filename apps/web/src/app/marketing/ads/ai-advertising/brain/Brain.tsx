@@ -25,7 +25,7 @@ import { count } from '../../campaigns/_manager/format'
 import { useRead } from '../../campaigns/_manager/read'
 import { Alone } from './Alone'
 import { AddProduct, Leave } from './AddProduct'
-import { setSteps } from './brainApi'
+import { saveBrainSteps } from './brainApi'
 import { BrainWindow } from './BrainWindow'
 import { aloneOf, closedOf, heldWords, PART, placeOf, rowOf, STEP, type PartRow } from './brainWords'
 import { Learned } from './Learned'
@@ -71,7 +71,7 @@ export function Brain({ q, put, where, markets }: { q: URLSearchParams; put: (ch
         foot={<p className="ads-small ads-sub">Watch = the Brain writes down what it would do and changes nothing. Your own lock or bid always wins. The Brain never deletes a campaign, and the bidding type stays “down only”.</p>} />
       <Learned rows={rows} />
       {changed.length > 0 && <EditModeBar message={<><b>{plural(changed.length, 'part')}</b> with a new step, not saved</>} count={changed.length} applyLabel="Look and save…" onApply={() => setLook(true)} onDiscard={() => setDraft({})} />}
-      {look && <LookSteps list={changed} onClose={() => setLook(false)} onSave={() => { setLook(false); setDraft({}); void t.run('step', changed.map((c) => c.row), () => setSteps(changed.map((c) => c.row), (r) => changed.find((c) => c.row.id === r.id)!.to)) }} />}
+      {look && <LookSteps list={changed} onClose={() => setLook(false)} onSave={() => { setLook(false); setDraft({}); void t.run('step', changed.map((c) => c.row), () => saveBrainSteps(changed.map((c) => c.row), (r) => changed.find((c) => c.row.id === r.id)!.to)) }} />}
       {add && <AddProduct where={where} have={rows} t={t} onClose={() => setAdd(false)} />}
       {away && <Leave p={away} t={t} onClose={() => setAway(null)} />}
       {open && <BrainWindow key={open.id} p={open} ids={order.current().length ? order.current() : rows.map((r) => r.id)} tab={q.get('btab') ?? 'parts'} currency={where.places.find((x) => x.channel === 'AMAZON' && x.market === open.market)?.currency ?? 'EUR'} t={t} held={held} onTab={(id) => put({ btab: id === 'parts' ? null : id })} onGo={(id) => put({ open: id })} onClose={() => put({ open: null, btab: null })} onLeave={() => { put({ open: null, btab: null }); setAway(open) }} />}

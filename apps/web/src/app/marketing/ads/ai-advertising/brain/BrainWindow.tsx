@@ -8,7 +8,7 @@ import { ADS_BRAIN_MORE, ADS_BRAIN_PARTS } from '@nexus/shared/ads-brain'
 import type { AdsTodayChange, AdsTodayLog } from '@nexus/shared/ads-today'
 import { Banner, Field, Listbox, Modal, Thumbnail } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, Input, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../_frame'
 import { SetRow } from '../../_insight/parts'
 import { NotRead } from '../../_parts/states'
@@ -24,9 +24,9 @@ import { count, whenCap } from '../../campaigns/_manager/format'
 import { useRead } from '../../campaigns/_manager/read'
 import { NewsLine } from '../../rules-automation/_searches/parts'
 import type { BrainDiffDay } from '../../rules-automation/_rules/ruleApi'
-import { setCampaigns, setLocks, setNumbers, setSteps, startParts, stopParts, type CampaignRow, type CampaignStep, type LockRow } from './brainApi'
-import { ALL_PARTS, closedOf, heldWords, lockWords, numberFor, ownStop, PART, placeOf, rowOf, SETTINGS, type LockKind, type Part } from './brainWords'
-import { LookSteps } from './LookSteps'
+import { setCampaigns, setLocks, setNumbers, saveBrainSteps, startParts, stopParts, type CampaignRow, type CampaignStep, type LockRow } from './brainApi'
+import { ALL_PARTS, closedOf, heldWords, lockWords, numberFor, ownStop, PART, placeOf, rowOf, SETTINGS, type LockKind, type Part, type PartRow } from './brainWords'
+import { ALONE, LookSteps, StartAgain, worksAloneAgain } from './LookSteps'
 import type { BrainActs } from './useBrainActs'
 import { joined, wouldHarvest, wouldHours, wouldMoney, wouldNegatives, wouldState, wouldStructure } from './would'
 
@@ -39,18 +39,19 @@ type Tab = 'parts' | 'would' | 'camps' | 'did' | 'clash' | 'help' | 'limits'
 
 export function BrainWindow({ p, ids, tab: asked, currency, t, held, onTab, onGo, onClose, onLeave }: { p: AdsBrainProduct; ids: readonly string[]; tab: string; currency: string; t: BrainActs; held: string | null; onTab: (id: string) => void; onGo: (id: string) => void; onClose: () => void; onLeave: () => void }) {
   const tab = (['parts', 'would', 'camps', 'did', 'clash', 'help', 'limits'].includes(asked) ? asked : 'parts') as Tab, of = `market=${p.market}&productId=${encodeURIComponent(p.productId)}`, map = useRead<MapView>(tab === 'camps' || tab === 'limits' ? `${VIEW}/map?${of}` : null, { strict: true })
-  const [picks, setPicks] = useState<Partial<Record<Part, AdsBrainStep>>>({}), [look, setLook] = useState(false), [halt, setHalt] = useState(false), wait = held ?? (t.busy ? 'One moment…' : null)
+  const [picks, setPicks] = useState<Partial<Record<Part, AdsBrainStep>>>({}), [look, setLook] = useState(false), [halt, setHalt] = useState(false), [again, setAgain] = useState<readonly PartRow[] | null>(null), wait = held ?? (t.busy ? 'One moment…' : null)
   const changed = ALL_PARTS.flatMap((x) => (picks[x] && picks[x] !== p.parts[x].step ? [{ row: rowOf(p, x), to: picks[x]! }] : [])), alone = ALL_PARTS.filter((x) => p.parts[x].does === 'AUTO').map((x) => rowOf(p, x)), stopped = ALL_PARTS.filter((x) => p.parts[x].held === 'stopped').map((x) => rowOf(p, x)), mine = stopped.filter((r) => ownStop(r.now))
+  const go = (rows: readonly PartRow[]) => { setAgain(null); void t.run('start', [...rows], () => startParts(rows)) }, start = (rows: readonly PartRow[]) => (worksAloneAgain(rows) ? setAgain(rows) : go(rows))
   const part = (x: Part) => { const n = p.parts[x], r = rowOf(p, x), act = t.acts[r.id]; return (
     <SetRow key={x} title={PART[x].name} sub={<>{PART[x].says}{PART[x].why && !n.may.includes('AUTO') ? `. ${PART[x].why}` : ''}{n.held ? <>. <b>{heldWords(n)}{n.stop ? ` by ${n.stop.by}, ${whenCap(n.stop.at)}` : ''}</b>{n.stop?.everywhere ? '. It starts again for all of them, in the red line of the page' : ''}</> : ''}{act ? <>. <b>{act.words}</b></> : ''}</>}>
       {n.does === 'AUTO' && <Button size="sm" variant="danger-outline" heldReason={wait} onClick={() => void t.run('stop', [r], () => stopParts([r]))}>Stop now</Button>}
-      {ownStop(n) && <Button size="sm" heldReason={wait} onClick={() => void t.run('start', [r], () => startParts([r]))}><Play size={13} aria-hidden /> Start again</Button>}
+      {ownStop(n) && <Button size="sm" heldReason={wait} onClick={() => start([r])}><Play size={13} aria-hidden /> Start again</Button>}
       {p.enrolled && n.may.length > 1 ? <StepPick value={picks[x] ?? n.step} onChange={(s) => setPicks((d) => ({ ...d, [x]: s }))} name={PART[x].name} busy={t.busy} width={138} held={Object.fromEntries(STEPS_ALL.flatMap((s) => { const why = held ?? closedOf(x, n, s); return why && s !== n.step ? [[s, why]] : [] }))} /> : <StepIs step={n.step} />}
     </SetRow>) }
   return (
     <DetailModal open fixedHeight onClose={onClose} title={`Nexus Brain: ${p.name}`} subtitle="One Brain for all campaigns of this product in one market." nav={{ ids: [...ids], current: p.id, onGo, noun: 'product' }} activeTab={tab} onTabChange={onTab}
       meta={<><Thumbnail src={p.imageUrl} alt="" /><Tag tone={alone.length ? 'warning' : stopped.length ? 'danger' : 'info'}>{alone.length ? `Does ${plural(alone.length, 'thing')} alone` : stopped.length ? `${plural(stopped.length, 'part')} stopped` : 'Only watches, or asks'}</Tag><Tag>{marketName(p.market)}</Tag><Tag>{plural(p.campaigns, 'campaign')}</Tag></>}
-      actions={alone.length > 0 ? <Button size="sm" variant="danger-outline" heldReason={wait} onClick={() => setHalt(true)}><CircleStop size={13} aria-hidden /> Stop the Brain…</Button> : mine.length > 0 ? <Button size="sm" heldReason={wait} onClick={() => void t.run('start', mine, () => startParts(mine))}><Play size={13} aria-hidden /> Start again</Button> : undefined}
+      actions={alone.length > 0 ? <Button size="sm" variant="danger-outline" heldReason={wait} onClick={() => setHalt(true)}><CircleStop size={13} aria-hidden /> Stop the Brain…</Button> : mine.length > 0 ? <Button size="sm" heldReason={wait} onClick={() => start(mine)}><Play size={13} aria-hidden /> Start again</Button> : undefined}
       tabs={[{ id: 'parts', label: 'Parts' }, { id: 'would', label: 'It would do' }, { id: 'camps', label: 'Campaigns', count: p.campaigns }, { id: 'did', label: 'What it did' }, { id: 'clash', label: 'Clashes' }, { id: 'help', label: 'Did it help?' }, { id: 'limits', label: 'Limits and locks' }]}
       footer={tab === 'parts' ? <>{p.enrolled && <Button variant="danger-outline" heldReason={wait} onClick={onLeave}>Take away from the Brain…</Button>}<span className="ads-sub">Your own choice always wins over the Brain.</span><span className="ads-grow" />{changed.length > 0 && <Button onClick={() => setPicks({})}>Undo</Button>}<Button variant="primary" heldReason={wait ?? (changed.length ? null : 'Nothing is changed')} onClick={() => setLook(true)}>Look and save…</Button></> : tab === 'camps' ? <span className="ads-sub">Auto = the Brain is the only one that sets the bids of this campaign. Rules step back.</span> : undefined}>
       <div className="ads-col ads-gap">
@@ -64,7 +65,8 @@ export function BrainWindow({ p, ids, tab: asked, currency, t, held, onTab, onGo
         {tab === 'help' && <Help of={of} />}
         {tab === 'limits' && (map.error && !map.data ? <NotRead what="The limits" onRetry={() => map.again()}>They hold as before. {map.error}</NotRead> : !map.data ? <Skeleton height={320} /> : <Limits key={p.id} p={p} map={map.data} t={t} wait={wait} after={() => map.again()} />)}
       </div>
-      {look && <LookSteps list={changed} onClose={() => setLook(false)} onSave={() => { const list = changed; setLook(false); setPicks({}); void t.run('step', list.map((c) => c.row), () => setSteps(list.map((c) => c.row), (r) => list.find((c) => c.row.id === r.id)!.to)) }} />}
+      {look && <LookSteps list={changed} onClose={() => setLook(false)} onSave={() => { const list = changed; setLook(false); setPicks({}); void t.run('step', list.map((c) => c.row), () => saveBrainSteps(list.map((c) => c.row), (r) => list.find((c) => c.row.id === r.id)!.to)) }} />}
+      {again && <StartAgain rows={again} onStart={() => go(again)} onClose={() => setAgain(null)} />}
       {halt && <Modal open size="sm" initialFocus="dialog" onClose={() => setHalt(false)} title="Stop the Brain here?" subtitle={`${placeOf(p)}. It stops at once: ${alone.map((r) => PART[r.part].name.toLowerCase()).join(', ')}.`} footer={<><Button onClick={() => setHalt(false)}>Keep it on</Button><span className="ads-grow" /><Button variant="danger" onClick={() => { setHalt(false); void t.run('stop', alone, () => stopParts(alone)) }}><CircleStop size={13} aria-hidden /> Stop now</Button></>}><p className="ads-sub">Bids, budgets and words stay as they are. Your rules, plans and your own changes go on. You can start it again at any time.</p></Modal>}
     </DetailModal>
   )
@@ -87,16 +89,16 @@ function WouldDo({ of, currency }: { of: string; currency: string }) {
 }
 
 function Campaigns({ p, map, t, wait, after }: { p: AdsBrainProduct; map: MapView; t: BrainActs; wait: string | null; after: () => void }) {
-  const [ask, setAsk] = useState<CampaignRow | null>(null), stepOf = (c: MapView['campaigns'][number]): CampaignStep => (c.excluded ? 'OUT' : c.bidBrain === 'LIVE' ? 'AUTO' : 'WATCH'), WORD = { AUTO: 'Auto', WATCH: 'Watch', OUT: 'Left out' } as const
+  const [ask, setAsk] = useState<CampaignRow | null>(null), [sure, setSure] = useState(false), stepOf = (c: MapView['campaigns'][number]): CampaignStep => (c.excluded ? 'OUT' : c.bidBrain === 'LIVE' ? 'AUTO' : 'WATCH'), WORD = { AUTO: 'Auto', WATCH: 'Watch', OUT: 'Left out' } as const
   const send = async (r: CampaignRow) => { setAsk(null); await t.run('save', [r], () => setCampaigns(p, [r])); after() }, lock = async (c: MapView['campaigns'][number], on: boolean) => { const r: LockRow = { id: `lock:${c.campaignId}`, name: `“${c.name}”`, op: on ? 'lock' : 'unlock', kind: 'campaign', what: c.campaignId }; await t.run('save', [r], () => setLocks(p, [r])); after() }
   if (!map.campaigns.length) return <p className="ads-sub">This product has no campaign in {marketName(p.market)} yet.</p>
   return <>
     <Table label="Campaigns of the Brain" columns={['Campaign', 'The Brain', 'Who else is there', 'Lock the bids']} widths={['38%', '20%', '28%', '14%']} align={[undefined, undefined, undefined, 'right']} rows={map.campaigns.map((c) => { const now = stepOf(c), shared = c.ownedBy === 'shared', others = [...new Set(c.levers.bids.writers.filter((w) => w.kind !== 'brain' && w.state !== 'off').map((w) => plainWords(w.who)))]; return { id: c.campaignId, cells: [
       <span key="a" className="ads-two-line ads-i-long"><AdsLink className="ads-link" href={`/marketing/ads/campaigns/${encodeURIComponent(c.campaignId)}`}>{c.name}</AdsLink>{c.status !== 'ENABLED' && <em>{c.status === 'PAUSED' ? 'Paused' : 'Archived'}</em>}</span>,
-      shared ? <span key="s" className="ads-two-line ads-i-long"><span>Never</span><em>It has several products</em></span> : <Listbox key="l" size="sm" width={136} disabled={!!wait} ariaLabel={`The Brain in ${c.name}`} value={now} onChange={(v) => { if (v !== now) setAsk({ id: c.campaignId, name: `“${c.name}”`, from: now, to: v as CampaignStep }) }} options={[{ value: 'AUTO', label: 'Auto', note: 'It sets the bids, nobody else' }, { value: 'WATCH', label: 'Watch', note: 'It decides and writes it down' }, { value: 'OUT', label: 'Left out', note: 'No part of the Brain works here' }]} />,
+      shared ? <span key="s" className="ads-two-line ads-i-long"><span>Never</span><em>It has several products</em></span> : <Listbox key="l" size="sm" width={136} disabled={!!wait} ariaLabel={`The Brain in ${c.name}`} value={now} onChange={(v) => { setSure(false); if (v !== now) setAsk({ id: c.campaignId, name: `“${c.name}”`, from: now, to: v as CampaignStep }) }} options={[{ value: 'AUTO', label: 'Auto', note: 'It sets the bids, nobody else' }, { value: 'WATCH', label: 'Watch', note: 'It decides and writes it down' }, { value: 'OUT', label: 'Left out', note: 'No part of the Brain works here' }]} />,
       <span key="w" className="ads-sub">{now === 'AUTO' ? (others.length ? others.join(', ') : 'Nobody') : others.length ? others.join(', ') : 'Nobody sets the bids alone'}</span>,
       <Toggle key="t" checked={!!c.levers.bids.ownerLock} disabled={!!wait || shared} onChange={(v) => void lock(c, v)} aria-label={`Lock the bids of ${c.name}`} />] } })} />
-    {ask && <Modal open size="sm" initialFocus="dialog" onClose={() => setAsk(null)} title={`${ask.name}: ${WORD[ask.from]} → ${WORD[ask.to]}?`} subtitle={`You can stop it for ${waitWords()}.`} footer={<><Button onClick={() => setAsk(null)}>Go back</Button><span className="ads-grow" /><Button variant="primary" onClick={() => void send(ask)}>Save</Button></>}><p>{ask.to === 'AUTO' ? 'The Brain then sets the bids of this campaign alone, inside your limits. Your bid rules step back there.' : ask.to === 'OUT' ? 'No part of the Brain touches this campaign any more. Your rules and plans go on.' : ask.from === 'AUTO' ? 'The Brain sets no bids here any more. The bids stay as they are, and your rules set them again.' : 'The Brain looks at this campaign again and writes down what it would do.'}</p></Modal>}
+    {ask && <Modal open size="sm" initialFocus="dialog" onClose={() => setAsk(null)} title={`${ask.name}: ${WORD[ask.from]} → ${WORD[ask.to]}?`} subtitle={`You can stop it for ${waitWords()}.`} footer={<><Button onClick={() => setAsk(null)}>Go back</Button><span className="ads-grow" /><Button variant="primary" heldReason={ask.to === 'AUTO' && !sure ? 'Tick the box first' : null} onClick={() => void send(ask)}>Save</Button></>}><div className="ads-col ads-gap"><p>{ask.to === 'AUTO' ? 'The Brain then sets the bids of this campaign alone, inside your limits. Your bid rules step back there.' : ask.to === 'OUT' ? 'No part of the Brain touches this campaign any more. Your rules and plans go on.' : ask.from === 'AUTO' ? 'The Brain sets no bids here any more. The bids stay as they are, and your rules set them again.' : 'The Brain looks at this campaign again and writes down what it would do.'}</p>{ask.to === 'AUTO' && <Checkbox checked={sure} onChange={(e) => setSure(e.target.checked)} label={ALONE} />}</div></Modal>}
   </>
 }
 
