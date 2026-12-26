@@ -9,6 +9,7 @@ import { criteriaProblems, type RuleNumberKey, type ThenKind } from '../_shared/
 import { sectionProblems } from '../_shared/builder/stopWasteSectionModel'
 import { allGroups, makes, needsValue, numbersOf, type Part, type RuleDraft } from './draft'
 import { KINDS, metricOf, plural } from './kinds'
+import { LOSES_MONEY } from '../../_shared/whole'
 
 export type NumberKey = 'low' | 'high' | 'things' | 'writes' | 'spend' | 'bidValue' | 'protect' | 'every'
 export type WasteKey = 'windowDays' | 'minClicks' | 'cpaMultiple' | 'spendFloor'
@@ -84,6 +85,7 @@ export function pathGap(d: RuleDraft, groups: ReturnType<typeof allGroups>): str
 export interface HoldInput { out: number; noNumbers: boolean; noSource: string[] }
 /** Why "Create" waits, in one line; null when it can go. */
 export function holdOf(d: RuleDraft, o: HoldInput): string | null {
+  if (d.blind) return LOSES_MONEY
   if (d.onlyCampaignIds.length) return 'Nexus keeps this rule by a list of campaigns. This page cannot save it without losing that list'
   if (o.noNumbers) return 'There are no search numbers yet, so this rule can do nothing'
   const gone = missing(d)

@@ -6,6 +6,9 @@ import { Copy, Pencil, Undo2 } from 'lucide-react'
 import { Banner, Listbox, MetricStrip, Modal, Sparkline, SummaryTable } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
+import { LOSES_MONEY } from '../../../_shared/whole'
+import { hidesValues } from '../_model/planDraft'
 import { AdsLink } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
 import { Table } from '../../../_parts/Table'
@@ -167,7 +170,7 @@ function DidTab({ p, mine, may, onChanged }: { p: Plan; mine: readonly CampaignR
 }
 
 function CampsTab({ p, mine, board, rows, may, onChanged }: { p: Plan; mine: readonly CampaignRow[]; board: Board; rows: readonly LevelRow[]; may: boolean; onChanged: () => void }) {
-  const [look, setLook] = useState<CampaignRow | null>(null), [busy, setBusy] = useState(''), [error, setError] = useState('')
+  const seesMoney = usePermission('financials.adspend.view'), [look, setLook] = useState<CampaignRow | null>(null), [busy, setBusy] = useState(''), [error, setError] = useState('')
   const closed = mine.filter((c) => c.c.whyNoWrite), byKey = new Map(rows.map((r) => [r.key, r]))
   const clear = async (c: CampaignRow) => {
     setBusy(c.id); setError('')
@@ -188,7 +191,7 @@ function CampsTab({ p, mine, board, rows, may, onChanged }: { p: Plan; mine: rea
         rows={[...mine.map((c) => { const acos = acosOf({ spend: c.c.spendCents ?? null, sales: c.c.salesCents ?? null }), words = own(c); return { id: c.id, cells: [
           <AdsLink key="a" className="ads-link" href={`/marketing/ads/campaigns/${c.id}`}>{c.c.name}</AdsLink>,
           c.c.whyNoWrite || !p.on || !c.level || c.c.middleBidCents == null ? '–' : cents(clickCosts(c.level, c.c.middleBidCents), c.c.currency), c.c.today.changes,
-          words.length ? <span key="o" className="ads-row tight" title={words.map((w) => w.words).join(' · ')}><Tag tone="info">{words[0]!.short}</Tag>{words.length > 1 && <span className="ads-sub">+{words.length - 1}</span>}{may && <Button size="xs" heldReason={busy ? 'One moment…' : null} onClick={() => void clear(c)} aria-label={`Take the own values of ${c.c.name} away`}>Take it away</Button>}</span> : <span key="o" className="ads-muted">None</span>,
+          words.length ? <span key="o" className="ads-row tight" title={words.map((w) => w.words).join(' · ')}><Tag tone="info">{words[0]!.short}</Tag>{words.length > 1 && <span className="ads-sub">+{words.length - 1}</span>}{may && <Button size="xs" heldReason={busy ? 'One moment…' : hidesValues(p.stored, seesMoney) ? LOSES_MONEY : null} onClick={() => void clear(c)} aria-label={`Take the own values of ${c.c.name} away`}>Take it away</Button>}</span> : <span key="o" className="ads-muted">None</span>,
           cents(c.c.spendCents, c.c.currency, 0), acos == null ? '–' : `${Math.round(acos)}%`, <AtAmazon key="t" row={c} timezone={p.timezone} onLook={() => setLook(c)} />] } }),
         ...p.strays.map((c) => ({ id: c.id, cells: [c.name, '–', 0, '', '–', '–', <Tag key="t">{statusOf(c.status) === 'archived' ? 'Archived' : 'Not possible here'}</Tag>] }))]} />
       {look && <CampaignLook row={look} test={board.test} onClose={() => setLook(null)} />}

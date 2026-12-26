@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Checkbox, FilterChip, Input, Pill } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import Link from '@/lib/workspaces/Link'
 import { Plus, X } from 'lucide-react'
@@ -19,7 +20,9 @@ import {
   type AutomationRule, type RuleCondition, type RuleTrigger, type RuleActionDef, type RuleTemplate, type RuleVersionRow,
   METRIC_LABELS, OP_LABELS, BENCH_LABELS, ACTIONS_FOR_SCOPE, ACTION_LABELS, CENTS_METRICS, PCT_METRICS,
   type RuleMetric, type RuleOp, type RuleBenchmark, conditionSentence, actionSentence, conditionValueLabel,
+  ruleHides,
 } from '../_lib/rules'
+import { LOSES_MONEY } from '../../../_shared/whole'
 import { pillTone } from '../../../_shared/pillTone'
 import { Listbox } from '@/design-system/components'
 
@@ -41,7 +44,9 @@ const unitFor = (m: RuleMetric): string => (CENTS_METRICS.includes(m) ? '€' : 
 
 export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; template?: string; fromRuleId?: string }) {
   const router = useRouter()
-  const isEdit = !!ruleId
+  const isEdit = !!ruleId, seesMoney = usePermission('financials.adspend.view')
+  // The rule was read without something that this person may not see: a save would write it like that.
+  const [hides, setHides] = useState(false)
   const [name, setName] = useState('')
   const [marketplace, setMarketplace] = useState<string | null>('EBAY_IT')
   const [scopeIds, setScopeIds] = useState<string[]>([])
@@ -80,17 +85,17 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
         setCampaigns(camps.campaigns)
         if (ruleId) {
           const r = await getEbayAds<AutomationRule>(`/automation/rules/${ruleId}`)
-          applyRule(r); setEnabled(r.enabled); setCurrentVersion(r.version ?? null); setLoaded(true)
+          applyRule(r); setHides(ruleHides(r, seesMoney)); setEnabled(r.enabled); setCurrentVersion(r.version ?? null); setLoaded(true)
         } else if (fromRuleId) {
           const r = await getEbayAds<AutomationRule>(`/automation/rules/${fromRuleId}`)
-          applyRule(r, `${r.name} (copy)`); setLoaded(true)
+          applyRule(r, `${r.name} (copy)`); setHides(ruleHides(r, seesMoney)); setLoaded(true)
         } else if (template) {
           const t = tpl.templates.find((x) => x.name === template)
           if (t) applyRule({ ...t, marketplace: 'EBAY_IT', scope: null })
         }
       } catch (e) { setError((e as Error).message); setLoaded(true) }
     })()
-  }, [ruleId, fromRuleId, template, applyRule])
+  }, [ruleId, fromRuleId, template, applyRule, seesMoney])
 
   const wireBody = useMemo(() => ({
     name: name.trim(),
@@ -306,7 +311,7 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
           )}
           {action.type === 'bid_down_keyword' && (
             <div><label>Bid step %</label>
-              <Input size="sm" fieldClassName="eb-cond-num wide" type="number" min={-90} max={-1} step={1} value={action.bidDeltaPct ?? -20}
+              <Input size="sm" fieldClassName="eb-cond-num wide" type="number" min={-90} max={-1} step={1} disabled={hides} placeholder={hides ? '–' : undefined} value={hides ? '' : action.bidDeltaPct ?? -20}
                 onChange={(e) => { setAction((a) => ({ ...a, bidDeltaPct: Number(e.target.value) })); setPreview(null) }} />
             </div>
           )}
@@ -383,7 +388,7 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
     <Button disabled={busy} onClick={() => router.push('/marketing/ads/ebay/automation')}>Cancel</Button>
         <span style={{ flex: 1 }} />
     <Button disabled={busy || !name.trim()} title="Dry-run the rule against live data — no proposals, no cooldowns" onClick={() => void doPreview()}>{busy ? '…' : 'Preview matches'}</Button>
-    <Button variant="primary" disabled={busy || !name.trim()} onClick={() => void doSave()}>{isEdit ? 'Save rule' : 'Create rule (disabled + PROPOSE)'}</Button>
+    <Button variant="primary" disabled={!hides && (busy || !name.trim())} heldReason={hides ? LOSES_MONEY : null} onClick={() => void doSave()}>{isEdit ? 'Save rule' : 'Create rule (disabled + PROPOSE)'}</Button>
       </div>
       <p className="eb-be-hint" style={{ marginTop: 6 }}>
         New rules are created <b>disabled</b> in <b>PROPOSE</b> — enable them on the hub when ready. Suggested for fee/sales windows: exclude the last 3 days (eBay reconciles attribution for ~72h).

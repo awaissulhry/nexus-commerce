@@ -35,7 +35,7 @@ import { classicDraft, type ClassicSchedule } from './_model/classic'
 import { CLOCKS, clockOf, daySaid, whenSaid } from './_model/clock'
 import { addUp, bestHours, bestOf, ENOUGH_ORDERS, HOUR_NUMBERS, hourCell, hourGrid, isHourNumber, needsMoney, sameDaySales, sureWords, type HourCellWire, type HourGrid, type HourNumber } from './_model/hourNumbers'
 import { levelIn, levelOf, levelSays, type LevelRow } from './_model/levels'
-import { draftOf, isDirty, newDraft, planBody, saveHeld, splitValues, type PlanDraft } from './_model/planDraft'
+import { draftOf, hidesValues, isDirty, newDraft, planBody, saveHeld, splitValues, type PlanDraft, type StoredPlan } from './_model/planDraft'
 import { oneLevel, type SpecialDraft } from './_model/special'
 import { readyWeeks, type WeekTemplate } from './_model/starters'
 import { copyDay, DAYS_LONG, emptyWeek, hh, HOURS, lowTooOften, momentIn, paint, paintSpots, sameWeek, spotsFromText, weekOf, windowsToSave, type Week } from './_model/week'
@@ -64,7 +64,7 @@ function useSettled<T>(value: T, ms: number): T {
   return settled
 }
 
-interface Start { draft: PlanDraft; specials: SpecialDraft[]; note?: 'classic' }
+interface Start { draft: PlanDraft; specials: SpecialDraft[]; note?: 'classic'; /** The plan it began with, to change or to copy. */ source?: StoredPlan }
 
 export function HourlyPlan() {
   const params = useSearchParams(), planId = params?.get('plan') || null, copyId = params?.get('copy') || null, classicId = params?.get('scheduleId') || null, templateId = params?.get('template') || null
@@ -81,9 +81,9 @@ export function HourlyPlan() {
     const rest = rows.some((r) => r.key === 'rest-of-search') ? 'rest-of-search' : ''
     const hours = spotsFromText(params?.get('hours') ?? null), level = params?.get('level') || 'own-top', asked = (params?.get('campaigns') ?? '').split(',').filter((id) => board.data!.campaigns.some((c) => c.id === id))
     const specials = (events.data?.items ?? []).map((e) => ({ id: e.id, name: e.name, startsAt: e.startsAt, endsAt: e.endsAt, windows: e.windows, defaultTargetKey: e.defaultTargetKey, enabled: e.enabled }))
-    if (stored && planId) start.current = { of, draft: draftOf(stored), specials }
+    if (stored && planId) start.current = { of, draft: draftOf(stored), specials, source: stored }
     // A campaign can be in one plan only: a copy takes the week and the values, not the campaigns.
-    else if (stored) start.current = { of, draft: { ...draftOf(stored), name: '', campaignIds: [], campaignOwn: {}, portfolioId: '', auto: false }, specials: specials.filter((s) => new Date(s.endsAt).getTime() > Date.now()).map(({ id: _id, ...s }) => ({ ...s, enabled: false })) }
+    else if (stored) start.current = { of, source: stored, draft: { ...draftOf(stored), name: '', campaignIds: [], campaignOwn: {}, portfolioId: '', auto: false }, specials: specials.filter((s) => new Date(s.endsAt).getTime() > Date.now()).map(({ id: _id, ...s }) => ({ ...s, enabled: false })) }
     else if (classic.data) start.current = { of, draft: classicDraft(classic.data.rule, newDraft(rest), new Set(board.data.campaigns.map((c) => c.id))), specials: [], note: 'classic' }
     else {
       const d = newDraft(rest), ready = templateId ? [...readyWeeks(new Set(rows.map((r) => r.key))), ...(templates.data?.items ?? [])].find((t) => t.id === templateId) : undefined
@@ -230,7 +230,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
   const now = momentIn(d.timezone, new Date(board.now)), engine = engineWords(board.engine), auto = d.auto === true
   const twin = plans.some((p) => p.id !== planId && p.name.trim().toLowerCase() === d.name.trim().toLowerCase() && (p.stored.portfolioId ?? '') === d.portfolioId)
   // The values of its levels hold prices: the server took them out for who may not see money, so a save (or a copy) would lose them.
-  const blind = !seesMoney && Object.keys({ ...was.planOwn, ...was.campaignOwn }).length > 0
+  const blind = hidesValues(start.source ?? stored, seesMoney)
   const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : blind ? LOSES_MONEY : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
   const newSpecials = specials.filter((s) => !s.id)
   const changed = isDirty(was, d)

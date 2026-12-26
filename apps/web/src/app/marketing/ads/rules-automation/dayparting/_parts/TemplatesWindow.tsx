@@ -9,12 +9,14 @@ import { useMemo, useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { Banner, EmptyState, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, Skeleton, Tag } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { Steady } from '../../../_parts/Steady'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { call, useRead } from '../_data/api'
 import type { Plan } from '../_data/board'
 import { levelIn, type Level } from '../_model/levels'
-import { draftOf, planBody } from '../_model/planDraft'
+import { LOSES_MONEY } from '../../../_shared/whole'
+import { draftOf, hidesValues, planBody } from '../_model/planDraft'
 import { readyWeeks, type WeekTemplate } from '../_model/starters'
 import { changedHours, sameWeek, weekOf, weekWords, windowsOf, type Week } from '../_model/week'
 import { moveIn, WeekMini } from './bits'
@@ -42,7 +44,7 @@ export interface TemplatesWindowProps {
 type Doing = null | 'save' | 'rename' | 'over' | 'delete' | 'use'
 
 export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, picked, onClose, onDone, onNew }: TemplatesWindowProps) {
-  const read = useRead<{ items: WeekTemplate[] }>('rank-templates')
+  const read = useRead<{ items: WeekTemplate[] }>('rank-templates'), seesMoney = usePermission('financials.adspend.view')
   const all = useMemo(() => [...readyWeeks(new Set(levels.map((l) => l.key))), ...(read.data?.items ?? [])], [levels, read.data])
   const [chosen, setChosen] = useState(''), [doing, setDoing] = useState<Doing>(saveOf || picked ? 'save' : null), [name, setName] = useState(''), [from, setFrom] = useState(saveOf ?? plans[0]?.id ?? '')
   const [to, setTo] = useState<readonly string[]>(ticked), [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -95,7 +97,7 @@ export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, pick
     const week = weekOf(t.windows)
     return (
       <Modal open onClose={onClose} busy={busy} size="lg" title={`Use “${t.name}” in plans`} subtitle="The plans keep their campaigns and their own values. A plan that is off stays off."
-        footer={<><Button onClick={() => setDoing(null)}>Back</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={to.length ? null : 'Pick at least one plan'} onClick={() => void useIn()}><span>Use it in <Steady n={to.length} most={plans.length} /> plan<span className={to.length === 1 ? 'ads-ghost' : undefined}>s</span></span></Button></>}>
+        footer={<><Button onClick={() => setDoing(null)}>Back</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={!to.length ? 'Pick at least one plan' : t.ready && plans.some((p) => to.includes(p.id) && hidesValues(p.stored, seesMoney)) ? LOSES_MONEY : null} onClick={() => void useIn()}><span>Use it in <Steady n={to.length} most={plans.length} /> plan<span className={to.length === 1 ? 'ads-ghost' : undefined}>s</span></span></Button></>}>
         <div className="ads-col ads-gap">
           {error && <Banner tone="danger" title="Not everything was saved">{error}</Banner>}
           <WeekMini size="lg" week={week} rest={t.defaultTargetKey ?? ''} levels={levels} label={weekSaid(week, t.defaultTargetKey ?? '', levels)} />
