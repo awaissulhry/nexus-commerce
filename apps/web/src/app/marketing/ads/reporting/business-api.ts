@@ -81,7 +81,11 @@ export async function fetchBusinessContext(q: BusinessContextQuery, signal?: Abo
     // button can hand back a stale answer and look like it worked.
     cache: 'no-store',
   })
-  if (!res.ok) throw new Error(`Business context unavailable (${res.status})`)
+  if (!res.ok) {
+    // The server says in words why, for example which permission is missing.
+    const body = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(body?.error ?? `Business context unavailable (${res.status})`)
+  }
   return (await res.json()) as BusinessContext
 }
 
