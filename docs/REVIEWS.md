@@ -162,7 +162,7 @@ The **Sentiment funnel** tile on the dashboard shows pending / positive / negati
 | `NEXUS_ENABLE_DELIVERED_REPORT_FETCH=1` (optional) | Also fetch the real Amazon all-orders report for authoritative Delivered dates in the daily backfill | Off — heuristic-only (the report returns ~0 Delivered rows for FBA and is slow). |
 | `NEXUS_ALERT_EMAIL` (optional) | Where the seeded reliability alerts (review starvation + stopped crons, RRL.7) email | Falls back to `NEXUS_SUPPORT_INBOX`, then to a fixed address in `alert-evaluator.service.ts`. |
 | `NEXUS_SUPPORT_INBOX` (optional) | Where the first business gets the mail about a "what went wrong?" answer | Each business's own reply address (Settings › Company). No address: no mail, the answer stands in Messages. |
-| `NEXUS_PUBLIC_LINK_SECRET` | Signs parcel links (goods) and "send them again" after an unsubscribe. Its own long random text | Empty: no goods on the parcel page, no way back after a stop. |
+| `NEXUS_PUBLIC_LINK_SECRET` | Signs parcel links (goods) and "send them again" after an unsubscribe. Its own long random text | Empty: a key worked out from `NEXUS_CREDENTIAL_ENC_KEY`; without that one too: no goods on the parcel page, no way back after a stop. |
 | `NEXUS_WEB_URL` (optional) | Base URL for `/r/[token]/*` landing pages | Defaults to `https://nexus-commerce-three.vercel.app`. |
 | `SHOPIFY_REVIEW_DOMAIN` (optional) | Shopify review landing | Field blank in email. |
 
