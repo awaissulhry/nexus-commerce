@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Listing } from '../ebay/ebay'
 import type { Made } from '../_makers/launch'
-import { acosFor, ebayForm, ebayPart, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, toGuided, together, type EbayNow, type SimpleForm } from './simple'
+import { acosFor, ebayForm, ebayPart, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, targetOf, toGuided, together, type EbayNow, type SimpleForm } from './simple'
 
 const p = (id: string, name: string, parentId: string | null = null) => ({ id, name, sku: id, asin: `B0${id}`, imageUrl: null, parentId, stock: 1 })
 const l = (itemId: string, productId: string | null, o: Partial<Listing> = {}): Listing => ({ itemId, title: itemId, priceCents: 5000, quantity: 1, imageUrl: null, productId, productName: null, breakEvenPct: 40, trailingSales30dCents: 0, conflict: null, ...o })
@@ -33,6 +33,10 @@ describe('eBay beside them', () => {
     const mine = [l('a', '1'), l('b', '1', { conflict: { campaignId: 'c', campaignName: 'Old', currentRatePct: 5 } })]
     expect(simpleEbay(form(), mine)).toMatchObject({ name: 'Alfa Glove | IT | eBay general', items: [{ listingId: 'a', ratePct: 28, resolution: 'include' }, { listingId: 'b', resolution: 'skip' }] }); expect(simpleEbay(form({ rate: '11' }), mine).items[0]).toMatchObject({ ratePct: 11 }); expect(ebayForm(form({ ask: false }), mine).packs).toEqual([])
   })
+})
+it('🔴 the tax is not known: no goal is offered, so the four need a number of the person\'s own and the tick; without rules nothing aims at one', () => {
+  const ids = (o: Partial<SimpleForm>) => { const f = form(o); return simpleStops(f, simplePlans(f, IDEAS, 'EUR'), 'EUR', NOW, true).map((s) => s.id) }
+  expect([ids({}), ids({ acos: '33' }), ids({ acos: '33', sure: 'IT 33' }), ids({ acos: '400', sure: 'IT 400' }), ids({ ask: false }), ids({ amazon: false })]).toEqual([['acos'], ['sure'], [], ['acos'], [], []]); expect([targetOf(form({}), null, true), targetOf(form({ acos: '33' }), null, true), targetOf(form({ acos: '33' }), 0.418, false)]).toEqual([null, 33, 29])
 })
 it('what holds it', () => {
   const ids = (o: Partial<SimpleForm>, e: Partial<EbayNow> = {}) => { const f = form(o); return simpleStops(f, simplePlans(f, IDEAS, 'EUR'), 'EUR', { ...NOW, ...e }).map((s) => s.id) }

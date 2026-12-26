@@ -9,6 +9,8 @@
  *   · The two shops count the ads against another amount. Amazon counts the sales of the ads without the tax, eBay takes its rate
  *     from the whole price. So the part of a sale that the ads may take is said for each.
  */
+import { limitForAds, type TaxedShop } from './ads-limit.js'
+
 export interface AdsPieceIn {
   priceCents: number | null
   /** Percent of tax of the market; null: not known. */
@@ -42,9 +44,11 @@ export function adsPiece(p: AdsPieceIn): AdsPiece {
   const known = p.taxInside ? (rate ? rate : null) : 0, net = price === null || known === null ? null : Math.round(price / (1 + known / 100)), cost = p.costCents !== null && p.costCents > 0 ? p.costCents : null
   const fee = positive(p.feeCents), shipping = positive(p.shippingCents), returns = p.returnsCents !== null && p.returnsCents > 0 ? p.returnsCents : null
   const left = net === null || cost === null || fee === null ? null : net - fee - cost - (shipping ?? 0) - (returns ?? 0)
+  // The formula of the limit (ads-limit.ts), as every page that offers a goal: what is left, against what the shop counts.
+  const leaves = (shop: TaxedShop): number | null => { const l = left === null || price === null || net === null ? null : limitForAds({ shop, grossCents: price, costsCents: net - left, taxCents: price - net, on: false }); return l?.withoutTax == null ? null : Math.round(l.withoutTax * 1000) / 10 }
   return {
     priceCents: price, taxCents: price === null || net === null ? null : price - net, netCents: net, feeCents: fee, shippingCents: shipping, returnsCents: returns, costCents: cost, leftCents: left,
-    ofNetPct: left === null || net === null ? null : pct(left, net), ofPricePct: left === null || price === null ? null : pct(left, price),
+    ofNetPct: leaves('AMAZON'), ofPricePct: leaves('EBAY'),
     missing: [...(price === null ? ['price' as const] : []), ...(known === null ? ['tax' as const] : []), ...(cost === null ? ['cost' as const] : []), ...(fee === null ? ['fee' as const] : []), ...(shipping === null ? ['shipping' as const] : []), ...(returns === null ? ['returns' as const] : [])],
   }
 }

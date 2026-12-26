@@ -12,9 +12,10 @@ import { usePermission } from '@/lib/auth/AuthProvider'
 import { Table } from '../../_parts/Table'
 import { marketName } from '../../_frame'
 import { percent } from '../../campaigns/_manager/format'
-import { leavesWords, STAGE, type Limits } from '../_list/model'
+import { goalLine, leavesWords, mayLose, type Limits } from '../../_shared/leaves'
+import { STAGE } from '../_list/model'
 import { STAGE_ICON, StageTag } from '../_list/parts'
-import { doesLines, goalLine, lineWords, mayLose } from './one'
+import { doesLines, lineWords } from './one'
 import { NEEDS_MONEY } from '../../_shared/whole'
 
 /** The five stages as one path. The one of now stands out; a press looks at another one before anything moves. */

@@ -220,9 +220,16 @@ describe('ads cost out of all sales, and profit', () => {
     const s = sum([amazonIT, ebayIT, google], facts)
     expect(s.shop.profit).toEqual({
       places: ['amazon-IT'], leftOut: [{ place: 'google', why: 'no_own_shop' }, { place: 'ebay-IT', why: 'fees_not_known' }],
-      sums: [{ currency: 'EUR', shopSalesCents: 10_000, knownSalesCents: 9000, profitBeforeAdsCents: 3000, spendCents: 1000, profitAfterAdsCents: 2000, costKnownPct: 90, costEstimatedPct: 10 }],
+      sums: [{ currency: 'EUR', shopSalesCents: 10_000, knownSalesCents: 9000, profitBeforeAdsCents: 3000, spendCents: 1000, profitAfterAdsCents: 2000, leavesPct: 33.3, costKnownPct: 90, costEstimatedPct: 10 }],
       notTakenOff: ['vat', 'returns'],
     })
+  })
+
+  it('🔴 what a sale leaves for ads: both numbers, each place by its own tax; one place without a tax on record, and only the number with the tax is there', () => {
+    const of = (places: PlaceRow[], rows: Array<Partial<ProfitFact>>) => { const { leavesPct, leavesTax } = sum(places, { ...facts, profit: rows.map((o) => ({ ...profit[0]!, ...o })) }).shop.profit!.sums[0]!; return { leavesPct, leavesTax } }
+    // 90.00 of known sales with 9.00 of tax inside leave 30.00: 33.3% with the tax, 21 of 81 without it.
+    expect(of([amazonIT], [{ taxCents: 900 }])).toEqual({ leavesPct: 33.3, leavesTax: { withTax: 33.3, withoutTax: 25.9, held: 'off' } }); expect(of([amazonIT], [{ taxCents: null }])).toEqual({ leavesPct: 33.3, leavesTax: undefined }); expect(of([amazonIT], [{ taxCents: 0 }]).leavesTax).toEqual({ withTax: 33.3, withoutTax: 33.3, held: 'off' })
+    expect(of([amazonIT], [{ taxCents: 900, knownSalesCents: 7900 }])).toEqual({ leavesPct: null, leavesTax: undefined })
   })
 
   it('too few sales with a known cost: no profit after ads', () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { adsPiece } from '@nexus/shared/ads-left'
 import type { AdsHappened, AdsProductColour, AdsStageLine } from '@nexus/shared/ads-products'
-import { doesLines, goalOf, goalLine, goalPct, goneWords, happenedWords, lightWords, leavesAt, lineWords, partIn, pieceSteps, salesSteps, servedIn, tabOf, tryPrice, whyNotLeft } from './one'
-import { limitsOf } from '../_list/model'
+import { doesLines, goalOf, goalPct, goneWords, happenedWords, lightWords, leavesAt, lineWords, partIn, pieceSteps, salesSteps, servedIn, tabOf, tryPrice, whyNotLeft } from './one'
+import { goalLine, limitsOf } from '../../_shared/leaves'
 
 const l = (o: Partial<AdsStageLine>): AdsStageLine => ({ metric: 'daysInPhase', op: 'gte', value: 21, windowDays: null, now: 9, met: false, ...o })
 const piece = adsPiece({ priceCents: 12200, taxPct: 22, taxInside: true, costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null }), at = { channel: 'AMAZON' as const, market: 'IT', piece }
