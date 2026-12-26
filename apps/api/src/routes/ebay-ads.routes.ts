@@ -581,10 +581,9 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { status?: string } }>('/ebay-ads/automation/proposals', async (req) => {
     const proposals = await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 })
     // `stamp`: what each question is about, sent back with a yes (ebayStamp).
-    const { ebayStamp } = await import('../services/advertising/yes-shown.js'), { stoodAt } = await import('../services/marketing/ebay-take-back.js')
-    // One with a yes says what stood there at the yes: that is what "Take back" sends. How it is kept (`did`) stays on the server.
-    const from = (p: (typeof proposals)[number]) => { const at = stoodAt(p), { did: _did, ...result } = (p.appliedResult ?? {}) as Record<string, unknown>; return { ...(at ? { proposedAction: { ...(p.proposedAction as object), from: at } } : {}), ...(p.appliedResult ? { appliedResult: result } : {}) } }
-    const stamped = proposals.map((p) => ({ ...p, ...from(p), stamp: ebayStamp(p) }))
+    const { ebayStamp } = await import('../services/advertising/yes-shown.js'), { asSaid } = await import('../services/marketing/ebay-take-back.js')
+    // One with a yes says what stood there at the yes: that is what "Take back" sends.
+    const stamped = proposals.map((p) => ({ ...asSaid(p), stamp: ebayStamp(p) }))
     return { proposals: rightsOf(req).adSpend ? stamped : stamped.map(questionWithoutMoney) }
   })
   app.post<{ Body: { ids: string[]; decision: 'approve' | 'reject'; snoozeDays?: number; shown?: Record<string, { now?: string | null; next?: string | null; stamp?: string | null }> } }>('/ebay-ads/automation/proposals/decide', async (req) => {
@@ -795,7 +794,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string } }>('/ebay-ads/campaigns/:id/automation', async (req, reply) => {
     const c = await prisma.ebayCampaign.findUnique({ where: { id: req.params.id }, include: { automationPolicy: true } })
     if (!c) return reply.code(404).send({ error: 'campaign not found' })
-    const auto = await import('../services/marketing/ebay-ads-automation.service.js')
+    const auto = await import('../services/marketing/ebay-ads-automation.service.js'), { asSaid } = await import('../services/marketing/ebay-take-back.js')
     const [allRules, proposals, applied, drifts, state, discovery] = await Promise.all([
       prisma.ebayAdsRule.findMany({ orderBy: { name: 'asc' } }),
       prisma.ebayAdsProposal.findMany({ where: { status: 'PENDING', entityRef: { path: ['campaignId'], equals: c.id } }, orderBy: { createdAt: 'desc' }, take: 50 }),
@@ -815,7 +814,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
         bidCapCents: c.automationPolicy.bidCapCents, bidFloorCents: c.automationPolicy.bidFloorCents,
       } : { posture: 'INHERIT', protected: false, rateCapPct: null, rateFloorPct: null, bidCapCents: null, bidFloorCents: null },
       globalMode: state.globalMode, halted: state.halted,
-      rules, proposals, applied, drifts,
+      rules, proposals, applied: applied.map(asSaid), drifts,
       // ER2 — Rate Discovery progress for the Automation tab
       rateDiscovery: discovery ? {
         status: discovery.status,

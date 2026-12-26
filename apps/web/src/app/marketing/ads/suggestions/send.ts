@@ -14,12 +14,14 @@ import { noteChange } from '../campaigns/_manager/read'
 import { noteIn, post } from '../campaigns/_manager/send'
 import { newPress, pressIn, sendPress, STOPPED_WORDS, type Press } from '../_parts/press'
 import type { Queued } from '../_parts/stopTime'
+import { saysLost } from '../_shared/lostWords'
 import { askSendAnyway, type OwnLimitLine } from '../_shared/sendAnyway'
 import { limitsWords, serverWords } from '../_shared/serverWords'
+import { leftWords } from '../_shared/leftOut'
 import { CHANGED, mustRead, type Changed, type EbayShown, type Shown } from '../_shared/shown'
 import { nameWords, noYesWords, shopName } from './ask'
 
-export interface Told { ok: boolean; words: string; /** Until its time is over it can be stopped, with all of its press. */ queued?: Queued; /** What the server adds. */ note?: string; /** It moved since the page was read: nothing was sent, and this is the question with its new numbers. */ fresh?: AdsTodayAsk; /** Another question stands there now: the list has to be read again. */ read?: true }
+export interface Told { ok: boolean; words: string; /** Until its time is over it can be stopped, with all of its press. */ queued?: Queued; /** What the server adds. */ note?: string; /** It moved since the page was read: nothing was sent, and this is the question with its new numbers. */ fresh?: AdsTodayAsk; /** And this one is what the person had seen. */ seen?: AdsTodayAsk; /** Another question stands there now: the list has to be read again. */ read?: true }
 export type Tell = ReadonlyMap<string, Told>
 type Line = { id?: string; ok?: boolean; refused?: boolean; error?: string; blocked?: string; reason?: string; note?: string; queued?: unknown[]; changed?: Changed; needsConfirmation?: { limits?: OwnLimitLine[] } }
 export interface Req { method: 'POST'; path: string; body: Record<string, unknown> }
@@ -55,7 +57,15 @@ export function freshAsk(a: AdsTodayAsk, c: Changed | { now: string; next: strin
   return mustRead(x) ? null : { ...a, now: { unit, v: x.now! }, next: { unit, v: x.next! }, ...(x.stamp.startsWith('m.') ? { stampMoney: x.stamp } : x.stamp ? { stamp: x.stamp } : {}) }
 }
 /** What became of a yes to something that is another one now. */
-const movedTo = (a: AdsTodayAsk, c: Parameters<typeof freshAsk>[1], why: string): Told => { const fresh = freshAsk(a, c); return fresh ? { ok: false, words: CHANGED, fresh } : { ok: false, words: why, read: true } }
+const movedTo = (a: AdsTodayAsk, c: Parameters<typeof freshAsk>[1], why: string): Told => { const fresh = freshAsk(a, c); return fresh ? { ok: false, words: CHANGED, fresh, seen: a } : { ok: false, words: why, read: true } }
+
+/**
+ * May it be sent once more from where its answer stands? Only what was refused for another reason (the shop is busy), with the number that
+ * stood there. What moved is looked at in the list first, and so is one without an answer: it may have gone. Pure.
+ */
+export const mayTryAgain = (t: Told | undefined): boolean => !!t && !t.ok && !t.fresh && !t.read && !saysLost(t.words)
+/** What stands in the fields after these moved: a number of the person's own stays, never replaced in silence. Any other text was the old value of the rule. Pure. */
+export const ownKept = (texts: Readonly<Record<string, string>>, moved: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null): Record<string, string> => { const gone = new Set(moved.filter((a) => own(a) === null).map((a) => a.id)); return Object.fromEntries(Object.entries(texts).filter(([id]) => !gone.has(id))) }
 
 /** The writes of a yes to what Amazon gets, as the requests of one press. Pure. */
 export function requestsOf(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, over = false): Req[] {
@@ -112,7 +122,7 @@ async function ebay(asks: readonly AdsTodayAsk[]): Promise<Map<string, Told>> {
   for (const part of parts(asks)) {
     try {
       const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/automation/proposals/decide', body: { ids: part.map((a) => a.ref), decision: 'approve', shown: Object.fromEntries(part.map((a) => [a.ref, ebayWith(a)])) } }), results = ((body as { results?: Array<Omit<Line, 'changed'> & { detail?: string; changed?: { now: string; next: string; stamp?: string } }> }).results ?? null)
-      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }); out.set(a.id, why ? (r?.changed ? movedTo(a, r.changed, why) : { ok: false, words: why }) : { ok: true, words: 'Done at eBay' }) }
+      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }), left = leftWords(r?.detail); out.set(a.id, why ? (r?.changed ? movedTo(a, r.changed, why) : { ok: false, words: why }) : { ok: true, words: 'Done at eBay', ...(left ? { note: left } : {}) }) }
     } catch { for (const a of part) out.set(a.id, { ok: false, words: NO_ANSWER }) }
   }
   noteChange()

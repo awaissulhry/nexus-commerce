@@ -25,7 +25,7 @@ describe('an Undo or a rollback some rows of which changed since says so (the an
     expect(notBack(200, { ok: true, reversed: 3 }, 'Amazon')).toBeNull()
   })
   it('the windows of a yes and of a change stay open with those words: only a null closes them', () => {
-    expect(src('suggestions/DoneOne.tsx')).toContain('if (why) setBad(why); else onBack()')
+    expect(src('suggestions/DoneOne.tsx')).toContain('if (why) setBad(why); else onBack(left)')
     expect(src('_today/ChangeWindow.tsx')).toContain('if (why) setBad(why); else good()')
   })
 })

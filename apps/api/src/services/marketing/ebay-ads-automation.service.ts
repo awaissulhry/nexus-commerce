@@ -376,8 +376,8 @@ async function candidatesForRule(rule: { id: string; marketplace: string | null;
           ...base, kind: 'reactivate_ad', from: 'STALE', to: 're-promoted', forcePropose,
           inverse: { type: 'remove_ad', listingId: ad.listingId! },
           apply: async () => {
-            const { answer: r, started } = await startAds(ctx, ad.campaign.id, [{ listingId: ad.listingId!, ratePct: ratePct ?? undefined }])
-            return { ok: !!r.results[0]?.ok, detail: r.results[0]?.blocked ?? r.results[0]?.error ?? `re-promoted (${r.mode})`, did: { started } }
+            const { answer: r, started, no } = await startAds(ctx, ad.campaign.id, [{ listingId: ad.listingId!, ratePct: ratePct ?? undefined }])
+            return no ? { ok: false, detail: no } : { ok: true, detail: `re-promoted (${r.mode})`, did: { started } }
           },
         })
       } else if (action.type === 'alert') {
@@ -623,8 +623,8 @@ async function applyProposalAction(actorUserId: string | null, p: { kind: string
     return { detail: `ad removed (${r.mode})`, did: { stopped: Object.fromEntries(was) } }
   }
   if (p.kind === 'reactivate_ad' && ref.listingId) {
-    const { answer: r, started } = await startAds(ctx, ref.campaignId, [{ listingId: ref.listingId }])
-    if (!r.results[0]?.ok) throw new Error(r.results[0]?.blocked ?? r.results[0]?.error ?? 'failed')
+    const { answer: r, started, no } = await startAds(ctx, ref.campaignId, [{ listingId: ref.listingId }])
+    if (no) throw new Error(no)
     return { detail: `re-promoted (${r.mode})`, did: { started } }
   }
   if (p.kind === 'pause_keyword' && ref.keywordId) {
@@ -661,9 +661,10 @@ async function applyProposalAction(actorUserId: string | null, p: { kind: string
     const ref2 = p.entityRef as { campaignId: string; listingIds?: string[] }
     const listingIds = ref2.listingIds ?? []
     if (!ref2.campaignId || !listingIds.length) throw new Error('nothing to enroll')
-    const { answer: r, started } = await startAds(ctx, ref2.campaignId, listingIds.map((listingId) => ({ listingId })))
-    const ok = r.results.filter((x) => x.ok).length
-    return { detail: `enrolled ${ok}/${listingIds.length} listing(s) (${r.mode})${ok < listingIds.length ? ' — see campaign for per-item blocks' : ''}`, did: { started } }
+    const { answer: r, started, left, no } = await startAds(ctx, ref2.campaignId, listingIds.map((listingId) => ({ listingId })))
+    if (no) throw new Error(no)
+    const ok = Object.keys(started).length, blocked = r.results.some((x) => !x.ok)
+    return { detail: `enrolled ${ok}/${listingIds.length} listing(s) (${r.mode})${left ? `. ${left}` : ''}${blocked ? ' — see campaign for per-item blocks' : ''}`, did: { started } }
   }
   if (p.kind === 'alert') return { detail: 'acknowledged' }
   throw new Error(`unsupported proposal kind ${p.kind}`)

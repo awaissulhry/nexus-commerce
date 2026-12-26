@@ -12,7 +12,7 @@ import type { AdsTopBar } from '@nexus/shared/ads-top-bar'
 import { Banner, Disclosure, EmptyState, Listbox, Modal, Tabs, type MenuItemDef } from '@/design-system/components'
 import { useNarrow } from '@/design-system/components/useNarrow'
 import type { GridApi, RowVerb } from '@/design-system/grid'
-import { BulkResultModal, type FilterDimension } from '@/design-system/patterns'
+import { type FilterDimension } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
@@ -44,10 +44,11 @@ import { columnsBefore } from './columnsBefore'
 import { DoneOne } from './DoneOne'
 import { LimitsWindow } from './LimitsWindow'
 import { APPROVALS, RULES } from './links'
-import { answer, keyword } from './send'
+import { NotDone } from './NotDone'
+import { answer, keyword, ownKept } from './send'
 import { Judge, StepCells, StepLine } from './Steps'
 import { useQuestions } from './useQuestions'
-import { goesAtOnce, YesBar } from './YesBar'
+import { BigYes, goesAtOnce, YesBar } from './YesBar'
 import '../_today/today.css'
 
 type View = AdsTodayView | 'alone'
@@ -83,7 +84,7 @@ export function Suggestions() {
   const [patient, setPatient] = useState(true)
   useEffect(() => { if (!ready) return; setPatient(true); const t = window.setTimeout(() => setPatient(false), 5000); return () => window.clearTimeout(t) }, [ready, lists])
   const nothingYet = !ready || (s.reading.length > 0 && (patient || !parts.some((p) => p.data?.items.length))), allBroken = ready && broken.length > 0 && s.reading.length === 0 && !parts.some((p) => p.data)
-  const [off, setOff] = useState(NONE), [text, setText] = useState<Record<string, string>>({}), [result, setResult] = useState(false), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; more?: ReactNode } | null>(null), [doing, setDoing] = useState<string | null>(null), busy = !!s.busy || !!doing
+  const [off, setOff] = useState(NONE), [text, setText] = useState<Record<string, string>>({}), [result, setResult] = useState(false), /** To be tried again, with eBay among them: its window first. */ [sure, setSure] = useState<AdsTodayAsk[] | null>(null), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; more?: ReactNode } | null>(null), [doing, setDoing] = useState<string | null>(null), busy = !!s.busy || !!doing
   const place = `${tab}|${view}`, lastPlace = useRef(place), { settle } = s
   useEffect(() => { if (lastPlace.current !== place) { lastPlace.current = place; settle(); setSaid(null) } }, [place, settle])
 
@@ -109,11 +110,11 @@ export function Suggestions() {
   // ── the answers ──
   const own = useCallback((a: AdsTodayAsk) => ownOf(a, text[a.id]).own, [text])
   const lookAgain = () => { setSaid(null); s.lookAgain(); rulesAgain() }
-  /** What moved loses its tick and the number that was typed for it: both were for the value of before. */
+  /** What moved loses its tick: the yes was one to the value of before. A number of the person's own stays in its field. */
   const yes = async (asks: readonly AdsTodayAsk[], many = false) => {
     setSaid(null)
-    const t = await s.yes(asks, own, many), moved = [...t].flatMap(([id, x]) => (x.fresh || x.read ? [id] : []))
-    if (moved.length) { setOff((o) => new Set([...o, ...moved])); setText((x) => Object.fromEntries(Object.entries(x).filter(([id]) => !moved.includes(id)))) }
+    const t = await s.yes(asks, own, many), moved = asks.filter((a) => t.get(a.id)?.fresh || t.get(a.id)?.read)
+    if (moved.length) { setOff((o) => new Set([...o, ...moved.map((a) => a.id)])); setText((x) => ownKept(x, moved, own)) }
     return t
   }
   /** One yes from the list. What goes at once, without a Stop, opens its window first: there it says so beside the button. */
@@ -145,7 +146,7 @@ export function Suggestions() {
   const aloneQuery = new URLSearchParams({ ...where.query, ...days, maker: tab === 'ai' ? 'goal' : ALONE, ...(tab !== 'all' && ALONE_KIND[tab] ? { what: ALONE_KIND[tab] } : {}), ...(help ? { help } : {}), per: '200', page: String(alonePage) })
   const log = useRead<AdsTodayLog>(view === 'alone' && ready ? `/advertising/today/log?${aloneQuery}` : null, { strict: true }), change = view === 'alone' && openId ? log.data?.items.find((c) => c.id === openId) ?? null : null
   useEffect(() => { setAlonePage(1) }, [tab, help, where.query])
-  const wentBack = (w: WentBack | null, words: string) => { go(null); log.again(); setSaid(w ? { tone: 'success', title: w.n === 1 ? '1 change went back' : `${w.n} changes of this look went back`, more: w.asks ? `“${w.rule}” is on Ask me now.` : w.note ?? (w.rule ? `“${w.rule}” may do the same again at its next look.` : 'The old value is on its way to the shop.') } : { tone: 'success', title: words }) }
+  const wentBack = (w: WentBack | null, words: string) => { go(null); log.again(); setSaid(w ? { tone: 'success', title: w.n === 1 ? '1 change went back' : `${w.n} changes of this look went back`, more: w.asks ? `“${w.rule}” is on Ask me now.${w.note ? ` ${w.note}` : ''}` : w.note ?? (w.rule ? `“${w.rule}” may do the same again at its next look.` : 'The old value is on its way to the shop.') } : { tone: 'success', title: words }) }
   const [judging, setJudging] = useState(false)
   const setJudge = async (s: AdsTodayStep) => { setJudging(true); const mode = { OFF: 'OFF', WATCH: 'OBSERVE', ASK: 'PROPOSE', AUTO: 'AUTO' }[s], { status, body } = await post({ method: 'POST', path: '/api/advertising/automation/engine-switch/auto-undo', body: { mode, confirm: true } }).catch(() => ({ status: 0, body: {} as Record<string, unknown> })); setJudging(false); if (status >= 200 && status < 300) judgeRead.again(); else setSaid({ tone: 'danger', title: 'The switch did not move', more: serverWords((body as { error?: string }).error, { status }) }) }
 
@@ -240,10 +241,10 @@ export function Suggestions() {
 
       {one && view === 'waiting' && <AskOne a={one} ids={order.current()} onGo={(id) => put({ open: id })} onClose={() => go(null)} tab={q.get('t') ?? 'why'} onTab={(t) => put({ t: t === 'why' ? null : t })} text={text[one.id]} onText={(t) => setText((x) => ({ ...x, [one.id]: t }))} heldYes={stopped ?? (busy ? 'One moment' : null)} held={held} told={told.get(one.id)}
         onYes={() => void yes([one]).then((t) => { if (t.get(one.id)?.ok) go(null) })} onNo={() => void say('no', [one]).then((t) => { if (t.get(one.id)?.ok) go(null) })} quiet={quiet((d) => void say('quiet', [one], d).then(() => go(null)))} onAlone={heldRules ? null : alone(one)} more={forKeyword(one)} />}
-      {one && view !== 'waiting' && view !== 'alone' && <DoneOne a={one} view={view} ids={doneOrder.current()} held={held} onGo={(id) => put({ open: id })} onClose={() => go(null)} onAgain={() => void wake([one])} onBack={() => { go(null); s.again(); setSaid({ tone: 'success', title: '1 yes went back', more: 'The old value is on its way to the shop.' }) }} />}
+      {one && view !== 'waiting' && view !== 'alone' && <DoneOne a={one} view={view} ids={doneOrder.current()} held={held} onGo={(id) => put({ open: id })} onClose={() => go(null)} onAgain={() => void wake([one])} onBack={(left) => { go(null); s.again(); setSaid({ tone: 'success', title: left ? '1 yes went back, not all of it' : '1 yes went back', more: left ? `${left}.` : 'The old value is on its way to the shop.' }) }} />}
       {change && <ChangeWindow c={change} ids={aloneOrder.current()} onGo={(id) => put({ open: id })} onClose={() => go(null)} held={held} onDone={wentBack} />}
-      {result && <BulkResultModal open onClose={() => { setResult(false); settle(); s.again() }} title={`${wentWell} ${wentWell === 1 ? 'is' : 'are'} done, ${notDone.length} could not be done`} subtitle={`${wentWell ? 'The others are on their way. ' : ''}${notDone.length === 1 ? 'This one stays' : `These ${notDone.length} stay`} in your list.`} rows={notDone.map((id) => ({ id, label: nameWords(s.kept.get(id)!), ok: false, reason: told.get(id)!.words }))}
-        {...(s.big?.say === 'yes' ? { retry: { label: notDone.length === 1 ? 'Try it again' : `Try the ${notDone.length} again`, onRetry: (ids: string[]) => { const list = ids.flatMap((id) => s.kept.get(id) ?? []); setResult(false); void yes(list, true) } } } : {})} />}
+      {result && <NotDone went={wentWell} lines={notDone.map((id) => { const a = s.kept.get(id)!, t = told.get(id)!; return { ask: a, told: t, own: own(t.seen ?? a) } })} onLook={() => { setResult(false); settle(); s.again() }} onAgain={s.big?.say === 'yes' ? (asks) => { setResult(false); if (asks.some(goesAtOnce)) setSure(asks); else void yes(asks, true) } : null} />}
+      {sure && <BigYes asks={sure} onClose={() => { setSure(null); setResult(true) }} onYes={(asks) => { setSure(null); void yes(asks, true) }} />}
       {limits && <LimitsWindow kind={limits} onKind={(k) => put({ win: `limits-${k}` })} kinds={kindsRead.data?.kinds ?? null} error={kindsRead.error} onRetry={() => kindsRead.again()} asks={all.filter(open_)} held={heldRules} onClose={() => put({ win: null })} onAuto={(rule, kind) => { put({ win: null }); setAloneRule({ rule, kind }) }} onSaid={(title, bad) => setSaid({ tone: bad ? 'danger' : 'success', title })} onChanged={() => { kindsRead.again(); s.again() }} />}
       {aloneRule && <AloneWindow rule={aloneRule.rule} kind={aloneRule.kind} judge={judgeRead.data} held={heldRules} onClose={() => setAloneRule(null)} onLimits={() => { const { kind } = aloneRule; setAloneRule(null); put({ win: `limits-${kind}` }, true) }} onDone={(title) => { setAloneRule(null); kindsRead.again(); setSaid({ tone: 'success', title }) }} />}
       {pausing && <Modal open onClose={() => setPausing(null)} size="sm" title={`Pause “${pausing.name}”?`} subtitle={pausing.campaign?.name} footer={<><Button onClick={() => setPausing(null)}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => void byHand(pausing, { status: 'PAUSED', applyImmediately: true }, `“${pausing.name}” is paused.`)}>Pause it</Button></>}><p>It stops at Amazon at once, until you start it again. The lowest bid does almost the same: the ad stays on and costs almost nothing.</p></Modal>}

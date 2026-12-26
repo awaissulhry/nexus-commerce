@@ -82,6 +82,10 @@ export function ownOf(a: AdsTodayAsk, text: string | undefined): { own: number |
   if (cents > MOST[what]) return { own: null, bad: 'That is too much' }
   return cents === a.next?.v ? { own: null, bad: null } : { own: cents, bad: null }
 }
+/** From what to what, in words: "€0.35", "€0.42". Null: it has no value that moves. */
+export function stepWords(a: AdsTodayAsk, own: number | null): { now: string; next: string } | null {
+  return a.now && a.next && a.now.unit !== 'word' && !hiddenNext(a) ? { now: valueWords(a.now, a.currency, a.does === 'place'), next: `${a.does === 'goal' ? 'about ' : ''}${nextWords(a, own)}` } : null
+}
 /** The number a yes sends, in words. */
 export const nextWords = (a: AdsTodayAsk, own: number | null): string => (own === null || !a.next ? valueWords(a.next, a.currency, a.does === 'place') : valueWords({ unit: a.next.unit, v: own }, a.currency, a.does === 'place'))
 
@@ -100,7 +104,7 @@ export function yesDoes(a: AdsTodayAsk, own: number | null): string {
     case 'rate': return `eBay takes ${to} of the price when “${a.name}” is sold over this ad, instead of ${now}. ${up ? 'It may be shown more often.' : 'It may be shown a little less.'}`
     case 'budget': return up ? `The campaign may spend up to ${to} a day instead of ${now}. It spends more only when people click.` : `The campaign may spend at most ${to} a day instead of ${now}.`
     case 'place': return a.next ? `For “${LANE[a.lane ?? ''] ?? 'this place'}” you pay ${to} on top of the bid instead of ${now}. The bid itself stays, and the other places stay too.` : `The rule moves what you pay on top of the bid for “${LANE[a.lane ?? ''] ?? 'this place'}”. The number comes with the yes, inside the limits of the rule.`
-    case 'keyword': return places(a).length > 1 ? `“${a.name}” becomes a keyword of its own in ${places(a).length} campaigns, each with its own start bid.` : `“${a.name}” becomes a keyword of its own${a.next?.unit === 'money' ? `, with a bid of ${to}` : ''}.`
+    case 'keyword': return places(a).length > 1 ? `“${a.name}” becomes a keyword of its own in ${places(a).length} campaigns, each with its own start bid.` : `“${a.name}” becomes a keyword of its own${a.next?.unit === 'money' ? `. It starts with a bid of ${to}` : ''}.`
     case 'block': return `Your ads ${places(a).length > 1 ? `in ${places(a).length} campaigns ` : a.campaign ? `in ${at} ` : ''}are no longer shown for ${a.next?.v === 'block_phrase' ? `searches with “${a.name}” in them` : `the search “${a.name}”`}. All other searches stay.`
     case 'pause': return `The keyword “${a.name}” stops at ${shop} until you start it again. The lowest bid does almost the same, and it comes back in a minute.`
     case 'start': return `“${a.name}” is shown again, as before.`

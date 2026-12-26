@@ -2,7 +2,7 @@
 
 /** Under the list: one yes, no or quiet for all ticked questions, then what became of them and their one Stop. */
 import { useState, type ReactNode } from 'react'
-import { Check, Undo2, VolumeX } from 'lucide-react'
+import { ArrowRight, Check, Undo2, VolumeX } from 'lucide-react'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { Menu, Modal, type MenuItemDef } from '@/design-system/components'
 import { BulkActionBar } from '@/design-system/patterns'
@@ -11,7 +11,7 @@ import { secondsLeft, waitWords } from '../_parts/stopTime'
 import { Swap } from '../_parts/Swap'
 import { changedSaid } from '../_shared/shown'
 import { sumWords } from '../_today/values'
-import { monthWords, nameWords, nextWords, noYesWords, whereWords } from './ask'
+import { monthWords, nameWords, nextWords, noYesWords, stepWords, whereWords } from './ask'
 import type { Questions } from './useQuestions'
 
 /** eBay takes a change at once: nothing can stop it. */
@@ -52,6 +52,7 @@ export function YesBar({ s, picked, of, heldYes, held, test, onYes, onNo, quiet,
 /** Before a yes to many with eBay among them: what can be stopped is ticked, what goes at once is not. */
 export function BigYes({ asks, onClose, onYes, extra }: { asks: readonly AdsTodayAsk[]; onClose: () => void; onYes: (asks: AdsTodayAsk[]) => void; extra?: ReactNode }) {
   const slow = asks.filter((a) => !goesAtOnce(a)), quick = asks.filter(goesAtOnce), [on, setOn] = useState<ReadonlySet<string>>(new Set()), chosen = [...slow, ...quick.filter((a) => on.has(a.id))], all = quick.every((a) => on.has(a.id))
+  const step = (a: AdsTodayAsk) => { const s = stepWords(a, null); return s ? <>{s.now} <ArrowRight size={12} aria-label="to" /> {s.next}</> : nextWords(a, null) }
   const flip = (ids: readonly string[], put: boolean) => setOn((s) => { const n = new Set(s); for (const id of ids) { if (put) n.add(id); else n.delete(id) } return n })
   return (
     <Modal open onClose={onClose} size="lg" title={`Yes to ${asks.length}: ${quick.length} of them ${quick.length === 1 ? 'goes' : 'go'} at once`} subtitle="eBay takes a change at once, and nothing can stop it. So those wait here for a tick of their own."
@@ -61,7 +62,7 @@ export function BigYes({ asks, onClose, onYes, extra }: { asks: readonly AdsToda
         {slow.length > 0 && <div><h4 className="ads-h">Amazon: {slow.length}</h4><p className="ads-sub ads-t-words">They wait {waitWords()}. In that time you can stop all of them with one press.</p></div>}
         <div><h4 className="ads-h">eBay: {quick.length}, {quick.length === 1 ? 'goes' : 'go'} at once</h4>
           {quick.length > 1 && <div className="ads-t-words"><Checkbox checked={all} ref={(el) => { if (el) el.indeterminate = !all && quick.some((a) => on.has(a.id)) }} onChange={(e) => flip(quick.map((a) => a.id), e.target.checked)} label={`All ${quick.length}`} /></div>}
-          <ul className="ads-t-short words">{quick.map((a) => <li key={a.id}><Checkbox checked={on.has(a.id)} aria-label={`Yes to ${nameWords(a)}`} onChange={(e) => flip([a.id], e.target.checked)} /><span className="nm"><b>{nameWords(a)}</b><em>{whereWords(a)}</em></span><span className="vl"><b>{nextWords(a, null)}</b>{monthWords(a)?.sum ?? ''}</span></li>)}</ul></div>
+          <ul className="ads-t-short words">{quick.map((a) => <li key={a.id}><Checkbox checked={on.has(a.id)} aria-label={`Yes to ${nameWords(a)}`} onChange={(e) => flip([a.id], e.target.checked)} /><span className="nm"><b>{nameWords(a)}</b><em>{whereWords(a)}</em></span><span className="vl"><b>{step(a)}</b>{monthWords(a)?.sum ?? ''}</span></li>)}</ul></div>
       </div>
     </Modal>
   )

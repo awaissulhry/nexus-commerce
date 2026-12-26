@@ -144,7 +144,7 @@ beforeAll(async () => {
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.register(keywordActionsRoutes, { prefix: '/api' })
   await app.ready()
-  for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'b1', 'b2', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'h1', 'h2', 'n1', 'n2', 'n3']) await seedCampaign(id)
+  for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'b1', 'b2', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'h1', 'h2', 'n1', 'n2', 'n3', 'w1']) await seedCampaign(id)
 }, 180_000)
 afterAll(async () => { await app?.close(); await database?.close() })
 beforeEach(() => { cache.reads = [] })
@@ -161,7 +161,7 @@ describe('1 — a person\'s Undo never puts an old value over a newer write', ()
     const r = await undo(String(mine.body.actionLogId))
     expect(r.status).toBe(409)
     expect(r.body).toMatchObject({ ok: false, reversed: 0, changedSince: 1 })
-    expect(String(r.body.reason)).toBe(`Changed since: now bid €${(now / 100).toFixed(2)}. Undo would overwrite that newer change, so nothing was put back.`)
+    expect(String(r.body.reason)).toBe(`Changed since: now bid €${(now / 100).toFixed(2)}, set by “Hourly bid plans”. Undo would overwrite that newer change, so nothing was put back.`)
     expect((await bidOf('u1-t1')).bidCents).toBe(now) // the engine's bid stands
     expect((await logOf(String(mine.body.actionLogId))).rolledBackAt).toBeNull()
   })
@@ -182,6 +182,15 @@ describe('1 — a person\'s Undo never puts an old value over a newer write', ()
     expect(r.status).toBe(200)
     expect(r.body).toMatchObject({ ok: true, reversed: 1 })
     expect(await bidOf('u3-t1')).toEqual({ bidCents: 35, status: 'PAUSED' })
+  })
+
+  it('🔴 the answer says who set it: a person by their name, a rule by its name', async () => {
+    const mine = await send('PATCH', '/advertising/ad-targets/w1-t1', { bidCents: 50, applyImmediately: true }), rule = await inside(async () => {
+      await database.client.userProfile.create({ data: { id: 'kim-test', displayName: 'Kim', email: 'kim@example.test' } as never })
+      return database.client.automationRule.create({ data: { name: 'Too dear', trigger: 'SCHEDULE', domain: 'advertising' } as never, select: { id: true } })
+    }), said = async () => (await undo(String(mine.body.actionLogId))).body.reason
+    await inside(() => updateAdTargetWithSync({ adTargetId: 'w1-t1', patch: { bidCents: 60 }, actor: 'user:kim-test', applyImmediately: true, manual: true })); expect(await said()).toMatch(/^Changed since: now bid €0\.60, set by Kim\. Undo would/)
+    await inside(() => updateAdTargetWithSync({ adTargetId: 'w1-t1', patch: { bidCents: 65 }, actor: `automation:${rule.id}` as never, applyImmediately: true, force: true })); expect(await said()).toMatch(/^Changed since: now bid €0\.65, set by the rule “Too dear”\. Undo would/)
   })
 
   it('a value that moved with no record (an Amazon read) refuses it too', async () => {
@@ -352,7 +361,7 @@ describe('group 3 review — every person-clicked rollback is guarded and says w
     const r = await send('POST', '/advertising/keyword-actions/undo', { actionLogId: row.id, userId: 'owner-test' })
     expect(r.status).toBe(200)
     expect(r.body).toMatchObject({ reversed: 1, changedSince: 1 })
-    expect(String(r.body.reason)).toMatch(/^1 of 2 changes not undone\. Changed since: now bid €0\.75\./)
+    expect(String(r.body.reason)).toMatch(/^1 of 2 changes not undone\. Changed since: now bid €0\.75, set by “Hourly bid plans”\./)
   })
 
   it('the bulk-sheet upload\'s rollback: the change made since stays, the rest of the upload is put back', async () => {
@@ -364,7 +373,7 @@ describe('group 3 review — every person-clicked rollback is guarded and says w
     await inside(() => updateAdTargetWithSync({ adTargetId: 'r8-t2', patch: { bidCents: 75 }, actor: ENGINE, applyImmediately: true, force: true }))
     const r = await send('POST', `/advertising/bulk/import/${job.id}/rollback`, {})
     expect(r.body).toMatchObject({ reversed: 1, changedSince: 1 })
-    expect(String(r.body.reason)).toMatch(/Changed since: now bid €0\.75\./)
+    expect(String(r.body.reason)).toMatch(/Changed since: now bid €0\.75, set by “Hourly bid plans”\./)
     expect([(await bidOf('r8-t1')).bidCents, (await bidOf('r8-t2')).bidCents]).toEqual([35, 75])
     // Re-review (b) — not marked rolled back while part of it stands: its Undo stays, and the summary says so.
     expect(r.body.summary).toBe('Rolled back 1 of 2; 1 changed since and was not put back')

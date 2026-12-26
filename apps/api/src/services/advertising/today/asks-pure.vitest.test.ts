@@ -60,6 +60,13 @@ describe('the others', () => {
     expect(ideaAsk(idea, 30, { market: 'IT', campaign: { id: 'c', name: 'Kettles' }, group: null, nowCents: 50, match: 'EXACT' }, NO_PLACE, at)).toMatchObject({ name: 'red kettle', now: { v: 50 }, next: { v: 40 }, apply: { kind: 'bid' }, noYes: null, strong: 'high' })
     expect(ideaAsk({ ...idea, id: 'sov:outbid:IT:kettle', category: 'sov', apply: null }, 30, { market: 'IT', campaign: null, group: null, nowCents: null, match: null }, NO_PLACE, at)).toMatchObject({ kind: 'other', does: 'look', noYes: 'only_an_idea' })
   })
+  it('🔴 an idea to make a keyword says the bid it starts with, and its yes carries that one', () => {
+    const g = { query: 'red kettle', externalAdGroupId: 'x', clicks: 40, costCents: 1700, orders: 3 }, idea = (more: object = {}) => ideaAsk({ id: 'grad:x:red kettle', category: 'graduate' as const, severity: 'medium' as const, title: 'Graduate converting term “red kettle” to exact', detail: 'd', estImpactCents: 1, apply: { kind: 'harvest-graduate', payload: { graduations: [{ ...g, ...more }] } } }, 30, { market: 'IT', campaign: null, group: null, nowCents: null, match: 'EXACT' }, NO_PLACE, at)
+    const sent = (a: ReturnType<typeof idea>) => (a.apply!.payload as { graduations: Array<{ query: string; bidEur?: number }> }).graduations[0]
+    expect(idea()).toMatchObject({ does: 'keyword', next: { unit: 'money', v: 43 } }); expect(sent(idea())).toMatchObject({ query: 'red kettle', bidEur: 0.43 })
+    // Never under 0.05, as the harvest does it; its own bid stays; without a click there is no number to say, and none is made up.
+    expect([idea({ costCents: 40 }).next, idea({ bidEur: 0.6 }).next, idea({ clicks: 0, costCents: 0 }).next]).toEqual([{ unit: 'money', v: 5 }, { unit: 'money', v: 60 }, { unit: 'word', v: 'exact' }]); expect(sent(idea({ clicks: 0, costCents: 0 }))?.bidEur).toBeUndefined()
+  })
   it('a rate of eBay is a percent, goes at once, and its week is told as a month', () => {
     const a = ebayAsk({ id: 'p', ruleId: 'r', kind: 'adjust_ad_rate', entityRef: { campaignId: 'e', campaignName: 'General', listingId: '11', marketplace: 'EBAY_DE' }, proposedAction: { from: '12%', to: '8.5%' }, reasoning: { windowDays: 30, facts: { clicks: 10, adFeesCents: 900, salesCents: 5000 } }, estimatedImpact: { feesDeltaCentsPerWeek: -70 }, status: 'PENDING', createdAt: at }, 'Kettle', 'Rate rule', NO_PLACE)
     expect(a).toMatchObject({ channel: 'ebay', market: 'DE', name: 'Kettle', does: 'rate', atOnce: true, now: { unit: 'percent', v: 12 }, next: { v: 8.5 }, money: { cents: 300, way: 'less' }, noYes: null })
