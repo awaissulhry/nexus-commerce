@@ -2,6 +2,7 @@
  * An AI goal: which products, what the person wants, what it may cost, words to begin with. What the form holds, what is sent
  * (`ai-goals`, then `ai-goals/:id/materialize`), and what a goal that runs can still change. Pure.
  */
+import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsStartAt } from '@nexus/shared/ads-makers'
 import { readNumber, unitsOf } from '../../campaigns/_manager/format'
 import type { PlaceFormPart } from '../../create/_makers/common'
@@ -9,20 +10,20 @@ import { amount, bidWhy, dayWhy, type Product, type Stop } from '../../create/_m
 
 export type Aim = 'earn' | 'balance' | 'grow' | 'seen' | 'sellout' | 'top'
 /**
- * `keep`: this part of what a sale earns stays with the person. `up`: the plan works at so many times the target while the aim
+ * `part`: of what a sale earns, for the ads. `up`: the plan works at so many times the target while the aim
  * runs (autopilot presets). `plain`: the target when Nexus does not know what a sale earns.
  */
-export const AIMS: Readonly<Record<Aim, { api: string; name: string; says: string; keep: number; up: number; plain: number; find: [number, number] }>> = {
-  earn: { api: 'ROAS', name: 'Earn', says: 'Fewer orders, but you keep more of each one.', keep: 0.35, up: 1, plain: 20, find: [3, 30] },
-  balance: { api: 'SALES', name: 'Balance', says: 'More orders, and still money left on each one.', keep: 0.2, up: 1, plain: 30, find: [2, 20] },
-  grow: { api: 'SALES', name: 'Grow', says: 'As many orders as you can get without losing money.', keep: 0.05, up: 1, plain: 40, find: [2, 20] },
-  seen: { api: 'IMPRESSION', name: 'Be seen', says: 'Many people see a new product. It costs more than it earns at first.', keep: 0.2, up: 1.6, plain: 30, find: [1, 10] },
-  sellout: { api: 'LIQUIDATE', name: 'Sell out', says: 'Old stock goes. The ads may cost more than an order leaves.', keep: 0.2, up: 2.5, plain: 30, find: [1, 10] },
-  top: { api: 'RANK', name: 'Own the top', says: 'Hold the first place in the search. Today it works like Balance.', keep: 0.2, up: 1, plain: 30, find: [2, 20] },
+export const AIMS: Readonly<Record<Aim, { api: string; name: string; says: string; part: number; up: number; plain: number; find: [number, number] }>> = {
+  earn: { api: 'ROAS', name: 'Earn', says: 'Fewer orders, but you keep more of each one.', part: ADS_GOAL_PART.aiGoal.earn, up: 1, plain: 20, find: [3, 30] },
+  balance: { api: 'SALES', name: 'Balance', says: 'More orders, and still money left on each one.', part: ADS_GOAL_PART.aiGoal.balance, up: 1, plain: 30, find: [2, 20] },
+  grow: { api: 'SALES', name: 'Grow', says: 'As many orders as you can get without losing money.', part: ADS_GOAL_PART.aiGoal.grow, up: 1, plain: 40, find: [2, 20] },
+  seen: { api: 'IMPRESSION', name: 'Be seen', says: 'Many people see a new product. It costs more than it earns at first.', part: 0.8, up: 1.6, plain: 30, find: [1, 10] },
+  sellout: { api: 'LIQUIDATE', name: 'Sell out', says: 'Old stock goes. The ads may cost more than an order leaves.', part: 0.8, up: 2.5, plain: 30, find: [1, 10] },
+  top: { api: 'RANK', name: 'Own the top', says: 'Hold the first place in the search. Today it works like Balance.', part: ADS_GOAL_PART.aiGoal.balance, up: 1, plain: 30, find: [2, 20] },
 }
 export const MAIN: readonly Aim[] = ['earn', 'balance', 'grow'], SPECIAL: readonly Aim[] = ['seen', 'sellout', 'top']
 /** The target of an aim, from 5 to 300: a part of what a sale earns, or a plain number. */
-export const targetFor = (a: Aim, earns: number | null): number => (earns == null ? AIMS[a].plain : Math.min(300, Math.max(5, Math.round(earns * 100 * (1 - AIMS[a].keep)))))
+export const targetFor = (a: Aim, earns: number | null): number => (earns == null ? AIMS[a].plain : Math.min(300, Math.max(5, adsGoalPct(earns * 100, AIMS[a].part))))
 
 export interface GoalForm extends PlaceFormPart {
   aim: Aim

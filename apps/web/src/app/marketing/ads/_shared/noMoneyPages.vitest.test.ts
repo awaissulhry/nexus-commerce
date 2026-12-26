@@ -132,9 +132,9 @@ const VIEWS: View[] = [
 ]
 /**
  * What a person wrote into a rule or a plan is no number of the business: its limits, its checks and the budget it sets stay readable. So does
- * the price in the shop, also without the tax of the country, and the brakes that Nexus has from the start (500 in one hour, or in one change).
+ * the price in the shop, the tax of the country in it and the price without it, and the brakes that Nexus has from the start (500 in one hour, or in one change).
  */
-const READABLE = /€\s?(163\.63|873\.83|14\.09|61\.13|427\.93|513\.71|19\.13|389\.41|509\.59|167\.64)|[−-]€0\.00|€500(?!\d)/g
+const READABLE = /€\s?(163\.63|873\.83|14\.09|61\.13|427\.93|513\.71|19\.13|389\.41|509\.59|167\.64|91\.89|417\.70|30\.23|137\.41)|[−-]€0\.00|€500(?!\d)/g
 /** The rule maker's own words, and what the shops take at least: the same for everybody. */
 const EXAMPLE = /For example|under 20 clicks or €10|(of|out of) (€100|100 €)|Often used|€5 spent|Spent in 60 days €20 |on €50|at (least|most) €\d|Set to €10\b|or €10\)|lowest is €1\b|under €1\.00|€0\.0[25]\b/
 /** What a new campaign starts with before anybody typed: the same plain numbers for everybody. No amount of the test's business is one of them. */

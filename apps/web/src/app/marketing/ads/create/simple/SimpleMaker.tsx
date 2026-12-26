@@ -24,7 +24,7 @@ import { useIdeas } from '../_makers/WordsPanel'
 import type { Idea } from '../_makers/words'
 import { currencyAt, ebayMade, MARKETS, notTaken, rateText, sumOf, type EbayAnswer } from '../ebay/ebay'
 import { accountWords, useAccount, useListings } from '../ebay/useEbay'
-import { acosFor, ebayForm, ebayName, GOALS, hasEbay, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, together, toGuided, type Own, type SimpleForm } from './simple'
+import { acosFor, ebayForm, ebayName, ebayPart, GOALS, hasEbay, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, together, toGuided, type Own, type SimpleForm } from './simple'
 
 const MODE = { OFF: 'Only you change them.', ASK: 'Nexus shows you each change. You say yes or no.' } as const
 const JOB: Readonly<Record<string, string>> = { 'q-auto': 'Amazon picks the searches for you', 'q-product-target': 'Your ad on pages of similar products. It fills when you say yes to a find' }
@@ -81,6 +81,7 @@ export function SimpleMaker() {
           <Card step={2} done={!own.some((x) => x.step === 'goal')} title="What do you want from it?" sub="The goal says how much of your profit the ads may use.">
             <div className="ads-three">{GOALS.map((g) => <RadioCard key={g.goal} name={goalName} checked={f.goal === g.goal} selected={f.goal === g.goal} onChange={() => set({ goal: g.goal })} title={g.goal === 'balance' ? <span className="mk-lv">{g.title} <Tag tone="info">Start here</Tag></span> : g.title} description={`${g.says} ACoS up to ${acosFor(g.goal, be)}%.`} />)}</div>
             {f.products.length > 0 && be == null && <Sub>{earns.state === 'reading' ? 'Reading what a sale earns…' : earns.hidden ? `${NEEDS_MARGINS}, so these are plain numbers.` : 'Nexus does not know what a sale of this product earns, so these are plain numbers. Give the product a cost, and they follow your profit.'}</Sub>}
+            {eb && ebayPart(f, be) && <Sub>{ebayPart(f, be)}</Sub>}
             {f.amazon && <div className="mk-setbox"><Field label="Budget a day on Amazon" error={own.find((x) => x.id === 'day')?.words}><NumberStepper size="sm" value={readNumber(f.day) ?? ''} min={4} max={500} step={1} suffix={currencySymbol(cur)} onChange={(v) => set({ day: String(v), own: Object.fromEntries(Object.entries(f.own).map(([k, o]) => [k, { bid: o.bid }])) })} aria-label="Budget a day" /></Field><SegmentedControl size="sm" ariaLabel="Quick budgets" value={f.day} onChange={(v) => set({ day: v })} options={['6', '12', '20', '30'].map((v) => ({ value: v, label: `${currencySymbol(cur)}${v}` }))} /><span className="ads-sub say">Not over {money(Math.round((day ?? 0) * 30.4), cur, true)} a month.{eb && ' eBay needs no budget.'}</span></div>}
           </Card>) },
         { id: 'build', label: 'What will be built', content: (

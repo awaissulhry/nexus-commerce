@@ -2,13 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Listing } from '../ebay/ebay'
 import type { Made } from '../_makers/launch'
-import { acosFor, ebayForm, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, toGuided, together, type EbayNow, type SimpleForm } from './simple'
+import { acosFor, ebayForm, ebayPart, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, toGuided, together, type EbayNow, type SimpleForm } from './simple'
 
 const p = (id: string, name: string, parentId: string | null = null) => ({ id, name, sku: id, asin: `B0${id}`, imageUrl: null, parentId, stock: 1 })
 const l = (itemId: string, productId: string | null, o: Partial<Listing> = {}): Listing => ({ itemId, title: itemId, priceCents: 5000, quantity: 1, imageUrl: null, productId, productName: null, breakEvenPct: 40, trailingSales30dCents: 0, conflict: null, ...o })
 const IDEAS = ['a b', 'c d', 'e f', 'g h', 'i j', 'k l'].map((text) => ({ text, from: '', bidCents: null })), form = (o: Partial<SimpleForm> = {}): SimpleForm => ({ ...simpleStart(), market: 'IT', group: 'Alfa Glove', bid: '0.40', products: [p('1', 'Alfa Glove black')], ...o }), NOW: EbayNow = { state: 'ready', account: '', mine: [l('e1', '1')] }
 
-it('the goal is a part of what a sale earns; without a cost it is a plain number', () => { expect(['earn', 'balance', 'grow'].map((g) => acosFor(g as 'earn', 0.5))).toEqual([33, 40, 48]); expect(acosFor('balance', null)).toBe(30); expect(acosFor('earn', 0.01)).toBe(5) })
+it('the goal is a part of what a sale earns; without a cost it is a plain number', () => { expect(['earn', 'balance', 'grow'].map((g) => acosFor(g as 'earn', 0.5))).toEqual([25, 35, 50]); expect(acosFor('balance', null)).toBe(30); expect(acosFor('earn', 0.01)).toBe(5) })
 it('the name is what all products begin with, cut at a word', () => {
   expect(nameOf([p('1', 'Alfa Glove, black'), p('2', 'Alfa Glove, red')])).toBe('Alfa Glove'); expect(nameOf([p('1', 'Uno'), p('2', 'Due')])).toBe('Uno'); expect(nameOf([])).toBe(''); expect(nameOf([p('1', 'Alfa very long name of a glove that never ends at all')])).toBe('Alfa very long name of a glove that')
 })
@@ -25,6 +25,10 @@ describe('the four at Amazon', () => {
 })
 describe('eBay beside them', () => {
   it('takes the listings of the products, also those of the family, and of nothing else', () => expect(listingsOf({ products: [p('1', 'x', 'fam')] }, [l('a', '1'), l('b', 'fam'), l('c', '2'), l('d', null)]).map((x) => x.itemId)).toEqual(['a', 'b']))
+  it('the page says which part the rate on eBay is: the same name is another number there', () => {
+    expect(ebayPart(form({ goal: 'earn' }), 0.5)).toBe('On Amazon the ads may take 50% of what a sale earns. On eBay the rate is 40% of what each listing earns.'); expect(ebayPart(form({ goal: 'grow' }), null)).toBe('On eBay the rate is 90% of what each listing earns.'); expect(ebayPart(form({ amazon: false }), 0.5)).toBe('On eBay the rate is 70% of what each listing earns.'); expect(ebayPart(form({ rate: '11' }), 0.5)).toBeNull()
+    expect(simpleEbay(form({ goal: 'earn' }), [l('a', '1')]).items[0]).toMatchObject({ ratePct: 16 })
+  })
   it('each has its own rate by the goal, or one for all; what runs elsewhere stays there', () => {
     const mine = [l('a', '1'), l('b', '1', { conflict: { campaignId: 'c', campaignName: 'Old', currentRatePct: 5 } })]
     expect(simpleEbay(form(), mine)).toMatchObject({ name: 'Alfa Glove | IT | eBay general', items: [{ listingId: 'a', ratePct: 28, resolution: 'include' }, { listingId: 'b', resolution: 'skip' }] }); expect(simpleEbay(form({ rate: '11' }), mine).items[0]).toMatchObject({ ratePct: 11 }); expect(ebayForm(form({ ask: false }), mine).packs).toEqual([])

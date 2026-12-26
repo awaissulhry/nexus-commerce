@@ -14,7 +14,7 @@ import { marketName } from '../../_frame'
 import { percent } from '../../campaigns/_manager/format'
 import { leavesWords, STAGE, type Limits } from '../_list/model'
 import { STAGE_ICON, StageTag } from '../_list/parts'
-import { doesLines, goalLine, lineWords } from './one'
+import { doesLines, goalLine, lineWords, mayLose } from './one'
 import { NEEDS_MONEY } from '../../_shared/whole'
 
 /** The five stages as one path. The one of now stands out; a press looks at another one before anything moves. */
@@ -36,7 +36,7 @@ export function StageWindow({ name, at, leaves, to: first, onClose }: { name: st
         <StagePath now={at.stage} pick={to} ready={at.ready} onPick={setTo} />
         <div className="ads-p-from"><StageTag stage={at.stage} /><ArrowRight size={16} aria-label="becomes" /><StageTag stage={to} /><p>{STAGE[to].long}</p></div>
         {to === at.ready && <Rules at={{ ...at, next: at.next.filter((n) => n.to === to && n.met) }} />}
-        <div className="ads-p-cap" data-loss={(may !== null && leaves !== null && may > leaves.safe) || undefined}><div><em>Ads may take</em><span>{!same && mayNow !== null && <s>{percent(mayNow, 0)}</s>} <b>{may === null ? (seesAds ? 'Not known yet' : '–') : `${percent(may, 0)} of a sale`}</b></span></div><p>{may === null && !seesAds ? `${NEEDS_MONEY}.` : may === null ? `Nexus counts it when a playbook is made for this product. ${leaves ? leavesWords(leaves) : ''}` : `${leaves ? `${leavesWords(leaves)} ` : ''}${goalLine(may, leaves)}`}</p></div>
+        <div className="ads-p-cap" data-loss={(may !== null && mayLose(may, leaves)) || undefined}><div><em>Ads may take</em><span>{!same && mayNow !== null && <s>{percent(mayNow, 0)}</s>} <b>{may === null ? (seesAds ? 'Not known yet' : '–') : `${percent(may, 0)} of a sale`}</b></span></div><p>{may === null && !seesAds ? `${NEEDS_MONEY}.` : may === null ? `Nexus counts it when a playbook is made for this product. ${leaves ? leavesWords(leaves) : ''}` : `${leaves ? `${leavesWords(leaves)} ` : ''}${goalLine(may, leaves)}`}</p></div>
         <Table label="What changes" density="roomy" stackOnPhone columns={['What changes', 'Now', `In ${STAGE[to].name}`]} widths={['44%', '28%', '28%']} align={[undefined, undefined, 'left']} rows={(moved.length ? moved : lines).map((l) => ({ id: l.k, cells: [l.k, <span key="a" className="ads-sub">{l.now}</span>, <b key="b">{l.then}</b>] }))} />
         <p className="ads-check ok"><ShieldCheck size={14} aria-hidden /><span><b>Stays as it is:</b> {!same && a && stay.length ? `${stay.map((l) => l.k.charAt(0).toLowerCase() + l.k.slice(1)).join(', ')}; ` : ''}prices, bidding type (down only), all sizes in the campaigns. Nothing is paused.</span></p>
         <p className="ads-sub">The harvest, the check of the stage, Claude and the Brain read the stage. Where the Brain sets the bids alone, they follow at its next look.</p>
