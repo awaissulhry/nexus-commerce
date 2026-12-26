@@ -532,7 +532,7 @@ export function useWasteReview({ market, after }: { market: string | null; after
         }
       }
     } else if (a.kind === 'decide') {
-      const out = await decideWaiting(a.waits.map((w) => ({ approvalId: w.approvalId, decide: a.decide })))
+      const out = await decideWaiting(a.waits.map((w) => ({ approvalId: w.approvalId, decide: a.decide, ...(a.decide === 'approve' && w.stamp ? { shown: { stamp: w.stamp } } : {}) })))
       // A request is decided whole: each of its lines (every step of a plan) carries its result.
       const linesOf = (approvalId: string) => { const ids = (v.lines ?? []).filter((l) => l.approvalId === approvalId).map((l) => l.id); return ids.length ? ids : [approvalId] }
       const whole = (v.lines ?? []).some((l) => l.id !== l.approvalId)

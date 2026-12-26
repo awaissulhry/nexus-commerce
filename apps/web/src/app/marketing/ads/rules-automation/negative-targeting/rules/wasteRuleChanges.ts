@@ -123,7 +123,7 @@ export function waitsOf(asks: readonly WaitingAsk[]): Waiting[] {
     // HONEST 10 / 11 — the ask's own words; how far it reaches goes to the review as counts (decideLines words them).
     const w = r.waiting
     return [{
-      rowId: r.id, approvalId: a.approvalId,
+      rowId: r.id, approvalId: a.approvalId, ...(w?.stamp ? { stamp: w.stamp } : {}),
       text: (w?.text ?? '').trim() || r.text, places: a.rows.length,
       ...(w?.changes != null ? { changes: w.changes } : {}), ...(w?.level !== undefined ? { level: w.level } : {}),
       by: w?.by.name ?? '', what: askWhat(a), place: [r.portfolio, r.campaign, r.adGroup].map(pageRef),

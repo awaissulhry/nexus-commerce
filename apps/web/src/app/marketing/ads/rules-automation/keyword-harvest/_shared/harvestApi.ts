@@ -125,7 +125,8 @@ export const skipTerms = (ids: readonly string[], days: SkipDays): Promise<Sent<
 /** POST /unskip — show skipped terms again. */
 export const unskipTerms = (ids: readonly string[]): Promise<Sent<SkipAnswer>> => send('/unskip', { ids })
 
-/** POST /waiting/decide — approve / reject harvest requests as the person on the page (the Approvals page's own path). */
+/** POST /waiting/decide — approve / reject harvest requests as the person on the page (the Approvals page's own path).
+ *  A yes to a rule's card carries its stamp (`shown`): other content since, and nothing is sent. */
 export async function decideWaiting(decisions: readonly WaitingDecision[], reason?: string): Promise<Sent<DecideAnswer>> {
   const body = { decisions, ...(reason ? { reason } : {}) }
   if (!decisions.some((d) => d.decide === 'approve')) return send('/waiting/decide', body)

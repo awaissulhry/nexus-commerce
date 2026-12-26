@@ -394,7 +394,7 @@ export interface WaitingRow {
   d: { clicks: number; orders: number; spendCents?: number; xCpa?: number | null }
   /** HONEST 10 / 11 — `action` … `keepPaused`: the ask's own change at this row; `changes`: how many its ask holds. */
   waiting: null | {
-    approvalId: string; by: { id: string | null; name: string }; at: string; expiresAt: string | null
+    approvalId: string; by: { id: string | null; name: string }; at: string; expiresAt: string | null; stamp?: string
     action?: string; level?: 'AD_GROUP' | 'CAMPAIGN' | null; text?: string | null; keepPaused?: boolean; changes?: number
   }
 }
