@@ -27,7 +27,7 @@ export function WhoChanged({ channel, accountId, onDone, onFailed, onChanged }: 
         const at = new Date(r.at), day = dayWords(at, now)
         return (
           <div key={r.id} className={s.changeRow}>
-            <span className={s.changeTop}><b>{r.who.name}</b> <span className={s.muted}>{day === 'Today' ? clock(at) : day}</span></span>
+            <span className={s.changeTop}><b title={r.who.name}>{r.who.name}</b> <span className={s.muted}>{day === 'Today' ? clock(at) : day}</span></span>
             <span className={s.changeWhat}>{[r.title, r.detail].filter(Boolean).join(' · ')}</span>
             {r.changes[0].from !== null || r.changes[0].to !== null ? <ChangeValue changes={r.changes.slice(0, 1).map(changeLine)} more={r.changes.length - 1 || undefined} /> : <span>{r.changes[0].label}</span>}
             {r.undo.can ? <span className={s.changeUndo}><Button size="sm" heldReason={turn.busy === r.id ? 'One moment' : null} onClick={() => void turn.undo(r.id)}><Undo2 size={12} aria-hidden /> {r.undo.label ?? 'Undo'}</Button></span>

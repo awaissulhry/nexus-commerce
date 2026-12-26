@@ -234,7 +234,7 @@ export function PricesPage() {
   // "€1,259.90" fits 74 px; a longer number makes the columns wider: it is never cut.
   const limitWidth = useMemo(() => {
     const highest = (data?.rows ?? []).reduce((m, row) => row.sizes.reduce((k, z) => Math.max(k, z.costCents ?? 0, z.floorCents ?? 0, z.ceilingCents ?? 0, z.masterCents ?? 0), m), 0)
-    return 74 + Math.max(0, money(highest, data?.master ?? 'EUR').length - 9) * 8
+    return 74 + Math.max(0, money(highest, data?.master ?? 'EUR').length - 9) * 10
   }, [data?.rows, data?.master])
   const gridColumns = useMemo<(ColDef<GridRow> | ColGroupDef<GridRow>)[]>(() => {
     const on = (c: PriceColumn) => shown.includes(c.key) && (!channels.length || channels.includes(c.channel))

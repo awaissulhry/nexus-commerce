@@ -13,7 +13,9 @@
 .own { display: grid; flex: 1; grid-template-columns: minmax(150px, 1.3fr) minmax(110px, 0.8fr) 110px minmax(150px, 1fr); align-items: center; gap: var(--nds-space-10); min-inline-size: 0; }
 .lines { margin: 0; padding-inline-start: var(--nds-space-20); list-style: disc; }
 @media (max-width: 760px) {
-  /* Two lines for each: name and kind, then "Needed" and where. */
-  .own { grid-template-columns: minmax(0, 1fr) minmax(0, max-content); gap: var(--nds-space-4) var(--nds-space-8); padding-block: var(--nds-space-4); }
+  /* Three lines for each: the name, then its kind and "Needed", then where. Beside the box of the places a name had room for one letter. */
+  .own { grid-template-columns: minmax(0, 1fr) max-content; gap: var(--nds-space-6) var(--nds-space-8); padding-block: var(--nds-space-4); }
+  .own > :first-child, .own > :last-child { grid-column: 1 / -1; }
+  .where { inline-size: 100%; }
   .head > :last-child { margin-inline-start: 0; }
 }

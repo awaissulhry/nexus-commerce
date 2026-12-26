@@ -201,8 +201,9 @@
 }
 
 @media (max-width: 760px) {
+  /* The frame has its own edge already. */
   .page {
-    padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-24);
+    padding: var(--nds-space-8) 0 var(--nds-space-24);
   }
 
   .facts,

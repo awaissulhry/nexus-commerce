@@ -30,5 +30,6 @@
 @media (max-width: 760px) {
   .line { grid-template-columns: minmax(0, 1fr); padding: var(--nds-space-10) var(--nds-space-12); }
   .verbs { justify-content: flex-start; }
+  .search { flex: 1 1 100%; inline-size: 100%; }
   .pair { grid-template-columns: minmax(0, 1fr); }
 }

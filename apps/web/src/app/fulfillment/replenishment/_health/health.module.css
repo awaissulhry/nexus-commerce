@@ -177,6 +177,8 @@
 }
 
 @media (max-width: 760px) {
+  /* The frame has its own edge already: with a second one the two dates of a time did not fit. */
+  .page { padding-inline: 0; }
   .pair,
   .three,
   .four {

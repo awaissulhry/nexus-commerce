@@ -148,7 +148,7 @@ const ChangeCell = memo(function ChangeCell({ data }: Cell) {
 
 const TrendCell = memo(function TrendCell({ data }: Cell) {
   if (!data) return null
-  if (!data.trend) return <span className={shared.sub}>too few to trend</span>
+  if (!data.trend) return <span className={shared.sub} title="Too few mentions to draw a line">too few</span>
   return <Sparkline values={data.trend} label={trendLabel(data)} width={96} height={24} />
 })
 
@@ -182,13 +182,13 @@ function FitTableView({ fit, scope }: { fit: FitTable; scope: InsightsScope | nu
   const min = fit.summary.minimum
   return (
     <div className={s.fitScroll}>
-      <div className={s.fitInner} style={{ '--fit-min': `${420 + fit.sizes.length * 130}px` } as CSSProperties}>
+      <div className={s.fitInner} style={{ '--fit-min': `${400 + fit.sizes.length * 124}px` } as CSSProperties}>
         <SummaryTable
           label="Fit by product family and size"
           stackOnPhone
           columns={['Family', ...fit.sizes, 'What to tell buyers']}
           align={['left', ...fit.sizes.map(() => 'left' as const), 'left']}
-          widths={['180px', ...fit.sizes.map(() => undefined), '240px']}
+          widths={['180px', ...fit.sizes.map(() => undefined), '220px']}
           rows={fit.families.map((f) => ({
             id: f.familyId,
             cells: [

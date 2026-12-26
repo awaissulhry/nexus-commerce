@@ -148,12 +148,13 @@
 }
 
 .productSub {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--nds-space-6);
+  inline-size: 100%;
   min-width: 0;
-  max-width: 100%;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 /* One line: the SKU and the tag stay whole. The channels end in "…", also when there is room for that sign only: nothing goes
@@ -166,6 +167,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Beside a long SKU only one letter of the channels was left: a narrow column shows the sign alone, the hint tells them. */
+.productSub > .productMore { display: none; }
+@container (max-width: 230px) {
+  .productSub > .productChannels { display: none; }
+  .productSub > .productMore { display: inline; }
 }
 
 .familyName {
@@ -194,8 +201,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--nds-space-2) var(--nds-space-16);
-  min-width: 300px;
-  max-width: 380px;
+  min-width: 0;
   font-size: var(--nds-font-size-sm);
 }
 
@@ -225,7 +231,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
-  min-width: 320px;
+  /* No width of its own: with 320 px it was wider than the room in the small window, and slid sideways. */
+  min-width: 0;
 }
 
 .basisRow {

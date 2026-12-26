@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Banner, EmptyState, MultiSelect, OrderedList, ResourcePickerDialog, SummaryTable } from '@/design-system/components'
-import { Button, Checkbox, Skeleton, ToolbarButton } from '@/design-system/primitives'
+import { Button, Checkbox, Skeleton, ToolbarButton, TooltipPortalProvider } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { get, send, useRead } from '../../../../channels/_lib/api'
@@ -84,10 +84,10 @@ export function FamilyClient({ id }: { id: string }) {
                 <span className={p.name}><b>{link.attribute.label}</b><span className={`${p.sub} ${p.mono}`}>{link.attribute.code}</span></span>
                 <span className={p.sub}>{kindWords(link.attribute.type)}</span>
                 <Checkbox checked={link.required} label="Needed" aria-label={`${link.attribute.label} is needed`} onChange={(e) => patch(link, { required: e.target.checked })} />
-                <MultiSelect size="sm" ariaLabel={`${link.attribute.label} is needed on`} heldReason={link.required ? null : 'Tick “Needed” first.'} placeholder="Everywhere" options={channelChoices(link.channels)} value={link.channels} onChange={(channels) => patch(link, { channels })} formatLabel={(value) => (value.length ? value.map(channelWord).join(', ') : 'Everywhere')} />
+                <MultiSelect size="sm" className={c.where} ariaLabel={`${link.attribute.label} is needed on`} heldReason={link.required ? null : 'Tick “Needed” first.'} placeholder="Everywhere" options={channelChoices(link.channels)} value={link.channels} onChange={(channels) => patch(link, { channels })} formatLabel={(value) => (value.length ? value.map(channelWord).join(', ') : 'Everywhere')} />
               </span>
             ) }}
-            renderTrailing={(one) => { const link = byId.get(one)!; return <ToolbarButton icon={<Trash2 size={13} aria-hidden />} label={`Take ${link.attribute.label} out of the family`} onClick={() => void takeOut(link)} /> }} />}
+            renderTrailing={(one) => { const link = byId.get(one)!; return <TooltipPortalProvider><ToolbarButton icon={<Trash2 size={13} aria-hidden />} label={`Take ${link.attribute.label} out of the family`} onClick={() => void takeOut(link)} /></TooltipPortalProvider> }} />}
       </section>
       {above.length > 0 && (
         <section className={c.part} aria-label="From the families above">

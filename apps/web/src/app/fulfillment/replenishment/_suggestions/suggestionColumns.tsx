@@ -117,6 +117,7 @@ function ProductCell({ data, verbs }: Cell) {
           <span className={s.mono}>{r.sku}</span>
           <Tag tone={r.fulfillmentMethod === 'FBA' ? 'info' : 'neutral'}>{short}</Tag>
           <span className={s.productChannels}>{channelsWords(r)}</span>
+          {channelsWords(r) && <span className={s.productMore} aria-hidden>…</span>}
         </span>
       )}
     />
@@ -203,7 +204,7 @@ function SuggestedCell({ data, verbs }: Cell) {
   if (!data || !v) return null
   if (data.kind === 'family') {
     const f = data.family
-    return <Stack num main={<span className={s.strong}>{f.orderQty}</span>} sub={Number.isNaN(f.valueCents) ? 'cost hidden · sum to order' : `${euros(f.valueCents)}${f.noCost ? ` + ${f.noCost} no cost` : ''} · sum to order`} />
+    return <Stack num main={<span className={s.strong}>{f.orderQty}</span>} sub={Number.isNaN(f.valueCents) ? 'cost hidden · sum to order' : f.noCost ? `${euros(f.valueCents)} + ${f.noCost} no cost` : `${euros(f.valueCents)} · sum to order`} />
   }
   const r = data.row
   const held = draftHoldWords(r)

@@ -1,6 +1,6 @@
 .scroll { overflow-x: auto; scrollbar-width: thin; }
 .table { min-width: 100%; width: max-content; font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; }
-.row { display: grid; grid-template-columns: 60px repeat(var(--sizes), minmax(30px, 1fr)); align-items: stretch; }
+.row { display: grid; grid-template-columns: 60px repeat(var(--sizes), minmax(28px, 1fr)); align-items: stretch; }
 .label { position: sticky; inset-inline-start: 0; z-index: 1; display: flex; align-items: center; background: var(--nds-surface); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-muted); white-space: nowrap; }
 .cell { display: flex; align-items: center; justify-content: center; padding: 3px 1px; line-height: 17px; text-align: center; color: var(--nds-text-2); }
 .row[data-kind='head'] .cell { padding-top: 5px; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }

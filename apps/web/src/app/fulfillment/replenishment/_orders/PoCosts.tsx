@@ -126,7 +126,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk, onFail }: { w: Ord
         <Card header="What this changes">
           <div className={s.col}>
             <SummaryTable stackOnPhone label="New cost by product" columns={['Product', 'Cost now', 'New cost', 'Profit of one sale']} align={[undefined, 'right', 'right', 'right']} widths={['30%']} rows={costs.changes.map((c) => ({
-              id: c.key, cells: [<span key="p" className={s.stack}><b>{c.name}</b><span className={s.sub}>{c.colour}</span></span>, amount(c.nowCents, 'EUR'), <b key="n">{amount(c.newCents, 'EUR')}</b>, <Profit key="m" now={c.profitNowCents} next={c.profitNewCents} />],
+              id: c.key, cells: [<span key="p" className={s.stack}><b title={c.name}>{c.name}</b><span className={s.sub}>{c.colour}</span></span>, amount(c.nowCents, 'EUR'), <b key="n">{amount(c.newCents, 'EUR')}</b>, <Profit key="m" now={c.profitNowCents} next={c.profitNewCents} />],
             }))} />
             <label className={`${s.row} ${s.tall}`}><Toggle checked={use && canUse} disabled={!canUse || !!held} onChange={setUse} aria-label="Use the new cost" /><span className={s.stack}><b>Use the new cost</b><span className={`${s.sub} ${s.whole}`}>{canUse ? 'In Profit, Pricing and Replenishment. Old orders keep their cost.' : 'Possible when the first pieces are here. Until then the costs are only kept.'}</span></span></label>
             <Button touch={narrow} heldReason={held ?? (busy ? 'Saving…' : hidden ? 'You need the right to see what we pay suppliers.' : bad ? 'Look at the red field first' : costs.piece === null && !typed.rate ? why : !changed && !(use && canUse) ? 'Nothing was changed' : null)} onClick={() => void save()}><Save size={14} aria-hidden /> <SteadyWords now={busy ? 'Saving…' : 'Save costs'} all={['Save costs', 'Saving…']} /></Button>
@@ -144,7 +144,7 @@ function Profit({ now, next }: { now: Cents; next: Cents }) {
   if (now === undefined || next === undefined) return <>{HIDDEN}</>
   if (now === null || next === null) return <span className={s.muted}>{NOT_KNOWN}</span>
   const d = next - now
-  return <span className={s.stack} style={{ alignItems: 'flex-end' }}><b>{amount(next, 'EUR')}</b>{d !== 0 && <span className={`${s.sub} ${d < 0 ? s.bad : s.good}`}>{d < 0 ? '−' : '+'}{amount(Math.abs(d), 'EUR')}</span>}</span>
+  return <span className={`${s.stack} ${s.profit}`}><b>{amount(next, 'EUR')}</b>{d !== 0 && <span className={`${s.sub} ${d < 0 ? s.bad : s.good}`}>{d < 0 ? '−' : '+'}{amount(Math.abs(d), 'EUR')}</span>}</span>
 }
 
 const INVOICE_TYPES = '.pdf,.jpg,.jpeg,.png,.webp,.heic'

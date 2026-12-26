@@ -40,7 +40,7 @@ export function BusinessesClient() {
         {step === 'set-up' && <Banner tone="warning" title={c.factorSet} action={<Button size="sm" variant="primary" asChild><a href="/settings/profile">{c.factorSet}</a></Button>}>{c.factorSetS}</Banner>}
         {error && !step && <Banner tone="danger" title={c.failed} action={<Button size="sm" onClick={() => void refresh()}>Try again</Button>}>{error}</Banner>}
         <div className={p.above}>
-          <Input type="search" size="sm" value={query} maxLength={80} aria-label={c.search} placeholder={c.search} onChange={(event) => setQuery(event.target.value)} />
+          <Input type="search" size="sm" fieldClassName={p.search} value={query} maxLength={80} aria-label={c.search} placeholder={c.search} onChange={(event) => setQuery(event.target.value)} />
           <FilterChip pressed={!archived} onClick={() => setArchived(false)}>In use</FilterChip>
           <FilterChip pressed={archived} onClick={() => setArchived(true)}>Archived</FilterChip>
           <span className={p.count}>{!loading && profiles.length > 0 && list.page === 1 && !list.nextCursor && `${profiles.length} ${profiles.length === 1 ? 'business' : 'businesses'}`}</span>

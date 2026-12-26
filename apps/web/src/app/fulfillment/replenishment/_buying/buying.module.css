@@ -134,6 +134,8 @@
 .stack > .whole { white-space: normal; overflow-wrap: anywhere; }
 .addMail { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
 .gapTop { margin-block-start: var(--nds-space-8); }
+.profit { align-items: flex-end; }
+@media (max-width: 760px) { .profit { align-items: flex-start; } }
 @media (max-width: 760px) {
   .picker { inline-size: 100%; }
   .place { grid-template-columns: repeat(2, minmax(0, 1fr)); }

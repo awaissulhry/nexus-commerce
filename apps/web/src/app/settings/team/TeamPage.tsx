@@ -45,7 +45,7 @@ export default function TeamPage() {
 
   const columns = useMemo<PlainColumn<Person>[]>(() => [
     { id: 'name', head: 'Person', grow: 1.4, min: 210, first: 'asc', by: (one) => one.name, phone: 'title', draw: (one) => <span className={p.name}><b className={one.on ? undefined : p.quiet}>{one.name}</b>{one.name !== one.email && <span className={`${p.sub} ${p.oneLine}`} title={one.email}>{one.email}</span>}</span> },
-    { id: 'roles', head: 'May do', grow: 1.2, min: 170, by: (one) => one.roles.map((r) => r.name).join(), draw: (one) => <span className={p.facts}>{one.roles.length ? one.roles.map((r) => <Tag key={r.id} tone={r.key === 'OWNER' ? 'info' : 'neutral'}>{r.name}</Tag>) : <span className={p.warn}>No role: nothing</span>}</span> },
+    { id: 'roles', head: 'May do', grow: 1.2, min: 170, by: (one) => one.roles.map((r) => r.name).join(), draw: (one) => <span className={p.facts}>{one.roles.length ? one.roles.map((r) => <Tag key={r.id} tone={r.key === 'OWNER' ? 'info' : 'neutral'} title={r.name}>{r.name}</Tag>) : <span className={p.warn}>No role: nothing</span>}</span> },
     ...(BUSINESSES ? [{ id: 'shops', head: 'Shops', width: 130, help: 'Which accounts on Amazon, eBay, Shopify and Etsy this person reaches', draw: (one: Person) => (shops ? shopsWords(one, shops.access.find((a) => a.membershipId === one.id), shops.shops) : <span className={p.quiet}>—</span>) }]
       : [{ id: 'two', head: 'Two-step sign-in', width: 130, by: (one: Person) => Number(one.twoStep), draw: (one: Person) => (one.twoStep ? 'On' : <span className={p.warn}>Off</span>) }, { id: 'seen', head: 'Last sign-in', width: 130, by: (one: Person) => one.lastSeen, draw: (one: Person) => (one.lastSeen ? agoWords(new Date(one.lastSeen), new Date()) : <span className={p.quiet}>Never</span>) }]),
     { id: 'state', head: 'State', width: 120, by: (one) => Number(!one.on), phone: 'aside', draw: (one) => <Pill size="sm" dot tone={one.on ? 'success' : 'neutral'}>{one.on ? 'Works here' : 'Taken out'}</Pill> },
@@ -69,7 +69,7 @@ export default function TeamPage() {
           {team.invitations.length > 0 && (
             <section id="set-invite" className={c.part} aria-label="Open invitations"><header><h3>Open invitations <small className={p.count}>{team.invitations.length}</small></h3></header>
               <Lines label="Open invitations">{team.invitations.map((one) => (
-                <Line key={one.id} name={one.email} facts={<>{one.roles.map((r) => <Tag key={r}>{r}</Tag>)}<span>can be used until {dateWords(new Date(one.endsAt))}</span></>}>
+                <Line key={one.id} name={one.email} facts={<>{one.roles.map((r) => <Tag key={r} title={r}>{r}</Tag>)}<span>can be used until {dateWords(new Date(one.endsAt))}</span></>}>
                   <Button size="sm" heldReason={held} onClick={() => setAsk({ title: `Take back the invitation for ${one.email}?`, verb: 'Take it back', words: 'The link stops working at once. You can invite them again.', run: async () => { const no = await takeBack(one.id); if (!no) say('The invitation is taken back.'); return no } })}>Take back…</Button>
                 </Line>
               ))}</Lines>
@@ -190,7 +190,7 @@ function RoleWindow({ open, roles, held, onClose, onSaved }: { open: { role: Rol
             : <Field label="Start from" hint="Its ticks come in; then change them."><Listbox ariaLabel="Start from" width="100%" value="" placeholder="An empty role" onChange={(id) => setRights(roles.find((one) => one.id === id)?.permissions ?? [])} options={roles.filter((one) => !one.owner).map((one) => ({ value: one.id, label: one.name }))} /></Field>}
           {!role && <div className={p.wide}><Field label="What it is for"><Input value={words} maxLength={500} onChange={(e) => setWords(e.target.value)} /></Field></div>}
         </div>
-        <div className={p.above}><Input type="search" size="sm" aria-label="Find a right" placeholder="Find a right" value={search} onChange={(e) => setSearch(e.target.value)} /><span className={p.count}>{all ? 'every right' : `${rights.length} ticked`}</span></div>
+        <div className={p.above}><Input type="search" size="sm" fieldClassName={p.search} aria-label="Find a right" placeholder="Find a right" value={search} onChange={(e) => setSearch(e.target.value)} /><span className={p.count}>{all ? 'every right' : `${rights.length} ticked`}</span></div>
         <div className={c.rights}>{groups.map((group) => { const keys = group.items.map((one) => one.key), full = all || keys.every((key) => rights.includes(key)); return (
           <section key={group.id} aria-label={group.label}>
             <header><b>{group.label}</b> {group.what && <span className={p.sub}>{group.what}</span>}{!look && <Button size="xs" variant="link" onClick={() => flip(keys, !full)}><SteadyWords now={full ? 'None' : 'All'} all={['None', 'All']} /></Button>}</header>
