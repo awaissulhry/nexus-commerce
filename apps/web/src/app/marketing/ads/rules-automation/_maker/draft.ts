@@ -76,6 +76,8 @@ export interface RuleDraft {
   openedOnTick: boolean
   closed: Closed | null
   was: Was | null
+  /** The most it may add in a day was taken out of the answer: this person may not see it. The save is held (problems.ts). */
+  blind?: true
 }
 
 let nextKey = 1
@@ -146,6 +148,8 @@ export function draftOf(kind: RuleKind, answer: StoredAnswer): RuleDraft {
   const was: Was = { id: rule.id, mode: modeOf(rule), belt: storedBelt(rule), market: rule.scopeMarketplace || '', harvestAuto: a.harvestAuto ?? null, createdAt: rule.createdAt ?? null }
   d.was = was; d.name = rule.name ?? ''; d.market = was.market; d.mode = was.mode
   if (rule.maxDailyAdSpendCentsEur != null) n.spend = (rule.maxDailyAdSpendCentsEur / 100).toFixed(2)
+  // Not there at all: the start value of a new rule would stand in for the real one, and a save would write it.
+  else if (rule.maxDailyAdSpendCentsEur === undefined) { d.blind = true; n.spend = '' }
   if (rule.maxWritesPerDay != null) n.writes = String(rule.maxWritesPerDay)
   if (rule.maxExecutionsPerDay != null) n.things = String(rule.maxExecutionsPerDay)
   // A stored rule starts from what is stored, not from the first ready rule. These are the start values of a rule whose field is missing.

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { RULE_KINDS } from '@nexus/shared/ads-rule-maker'
 import { bodyOf, beltOf, draftOf, newDraft, partsOf, sameDraft, templateOf, withTemplate, withTerms, type DraftGroup, type RuleDraft, type StoredAnswer } from './draft'
 import { KINDS, type RuleKind } from './kinds'
+import { LOSES_MONEY } from '../../_shared/whole'
 import { modeToSend } from './mode'
 import { holdOf, numberProblems, wrongCount } from './problems'
 
@@ -104,6 +105,12 @@ describe('the parts of a save that move', () => {
     expect(bodyOf(d).maxDailyAdSpendCentsEur).toBe(1250)
     d.numbers.spend = '1o'
     expect([bodyOf(d).maxDailyAdSpendCentsEur, Object.keys(numberProblems(d)), hold(d)]).toEqual([undefined, ['spend'], 'Repair 1 number first'])
+  })
+  it('a money limit that was taken out holds the save with that reason: the start value of a new rule never stands in for it', () => {
+    const { answer } = stored('mk-budget'), free = { out: 0, noNumbers: false, noSource: [] }, { maxDailyAdSpendCentsEur: _taken, ...rule } = { ...answer.rule, maxDailyAdSpendCentsEur: 4_321 }
+    const seen = draftOf('budget', { ...answer, rule: { ...rule, maxDailyAdSpendCentsEur: 4_321 } }), blind = draftOf('budget', { ...answer, rule })
+    expect([seen.numbers.spend, holdOf(seen, free)]).toEqual(['43.21', null])
+    expect([blind.numbers.spend, holdOf(blind, free), 'maxDailyAdSpendCentsEur' in wire(bodyOf(blind))]).toEqual(['', LOSES_MONEY, false])
   })
   it('all markets is sent as nothing chosen, so that a rule can become wider again', () => {
     const d = draftOf('bid', stored('mk-bid').answer)

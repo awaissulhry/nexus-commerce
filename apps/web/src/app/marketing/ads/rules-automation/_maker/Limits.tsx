@@ -6,6 +6,7 @@ import { Field, Listbox } from '@/design-system/components'
 import { Input, Select } from '@/design-system/primitives'
 import { EVERY_TICK, frequencyReadsTime } from '../_shared/ruleBuilderValues'
 import { roomFor } from '../../_parts/fieldRoom'
+import { NEEDS_MONEY } from '../../_shared/whole'
 import { Fixed, Line } from './bits'
 import type { BidMode, Numbers, Rhythm, RuleDraft } from './draft'
 import { KINDS, loose } from './kinds'
@@ -41,7 +42,7 @@ export function Limits({ d, sign, bad, onNumber, onBidMode, topBidCents, pauses,
       {!closed && k.high && <Field label={k.high} hint={high} error={bad.high}>{box('high', { ...unit, placeholder: 'No limit' })}</Field>}
       <Field label={`Most ${pauses ? 'keywords' : k.things} a day`} hint="It stops here and goes on tomorrow" error={bad.things}>{box('things', { placeholder: '10', inputMode: 'numeric' })}</Field>
       <Field label="Most changes a day" hint="After that it only asks you" error={bad.writes}>{box('writes', { placeholder: 'No limit', inputMode: 'numeric' })}</Field>
-      <Field label="Most extra spend a day" hint={k.moves === 'negative' ? (pauses ? 'A pause adds no spend' : 'A block adds no spend') : k.moves === 'harvest' ? 'What this rule may add in one day' : 'What its raises may add in one day'} error={bad.spend}>{box('spend', { prefix: '€', placeholder: '100.00' })}</Field>
+      <Field label="Most extra spend a day" hint={d.blind ? NEEDS_MONEY : k.moves === 'negative' ? (pauses ? 'A pause adds no spend' : 'A block adds no spend') : k.moves === 'harvest' ? 'What this rule may add in one day' : 'What its raises may add in one day'} error={bad.spend}>{box('spend', { prefix: '€', placeholder: d.blind ? '–' : '100.00', disabled: readOnly || !!d.blind })}</Field>
       {!closed && k.moves === 'harvest' && (
         <Field label="Bid of the new keyword" hint={bidHint} error={plus || own ? bad.bidValue : undefined} htmlFor="new-keyword-bid">
           <span className="ads-r-num2">
