@@ -94,6 +94,8 @@ function Built({ g, onBudget, held }: { g: AdsGoalLine; onBudget: () => void; he
   </>
 }
 
+/** What a plan works with when nobody set a highest bid (DEFAULT_GUARDRAILS on the server). */
+const PLAIN_MOST = 300
 function Limits({ g, t, wait, onBudget }: { g: AdsGoalLine; t: GoalActs; wait: string | null; onBudget: () => void }) {
   const cur = g.currency, units = unitsOf(cur), sign = currencySymbol(cur), text = (c: number | null | undefined) => (c == null ? '' : (c / units).toFixed(2)), was = { acos: g.targetPct === null ? '' : String(g.targetPct), least: text(g.minBidCents), most: text(g.maxBidCents) }, [f, setF] = useState(was), at = RULES_AT[g.aim] ?? RULES_AT.SALES!
   const cents = (v: string) => { const n = readNumber(v); return v.trim() && n !== null ? Math.round(n * units) : null }, pct = (v: string) => { const n = readNumber(v); return v.trim() && n !== null ? Math.round(n) : null }
@@ -104,7 +106,7 @@ function Limits({ g, t, wait, onBudget }: { g: AdsGoalLine; t: GoalActs; wait: s
       <div className="ads-two">
         {box('acos', 'Target ACoS', works ? `“${wantName(g.aim)}” works at ${works}%: over the target, on purpose` : 'Nexus takes 30 when it is empty', { suffix: '%' }, '30')}
         <Field label="Budget a day" hint="Its campaigns together"><Button onClick={onBudget} heldReason={g.campaigns.length ? null : 'It has no campaign yet'}>{money(g.budget.nowCents ?? g.budget.goalCents, cur)}, change…</Button></Field>
-        {box('least', 'Lowest bid', 'No bid is set under it', { prefix: sign }, '0.05')}{box('most', 'Highest bid', 'No bid is raised over it', { prefix: sign }, 'No limit')}
+        {box('least', 'Lowest bid', 'No bid is set under it', { prefix: sign }, '0.05')}{box('most', 'Highest bid', `No bid is raised over it. Nexus takes ${text(PLAIN_MOST)} when it is empty`, { prefix: sign }, text(PLAIN_MOST))}
       </div>
       <p className="ads-sub">Each word starts at the price that Nexus found for it. That can be above your highest bid: the limit holds every change after the start.</p>
       {bad && n > 0 && <p className="ads-check warn" role="status"><span>{bad}</span></p>}
