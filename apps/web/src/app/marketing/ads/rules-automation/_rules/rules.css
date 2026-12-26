@@ -93,3 +93,9 @@
 .ads-phone-list .ads-b-rn { height: auto; align-items: flex-start; }
 .ads-phone-list .ads-b-ba { flex-wrap: wrap; }
 .ads-phone-list .ads-b-rn b, .ads-phone-list .ads-b-rn em { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+
+/* "Look and save": one long word in the name of a rule goes on the next line, so what the server answered keeps its place in the window. */
+@media (min-width: 761px) {
+  .ads-long-words .nds-review-table .nds-summary-table :is(th, td):first-child { min-width: 130px; overflow-wrap: anywhere; }
+  .ads-long-words .nds-review-table .nds-summary-table :is(th, td):last-child { min-width: 124px; }
+}

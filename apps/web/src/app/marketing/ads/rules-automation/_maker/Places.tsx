@@ -20,7 +20,7 @@ const STATE: Record<string, string> = { ENABLED: 'Enabled', PAUSED: 'Paused', AR
 const stateSaid = (s: string) => STATE[s.toUpperCase()] ?? s
 
 function Row({ g, neg, held, readOnly, onChange, onRemove }: { g: DraftGroup; neg: boolean; held: Held | null; readOnly?: boolean; onChange: (u: Partial<DraftGroup>) => void; onRemove: () => void }) {
-  const where = `${g.name}, ${g.campaignName ?? 'its campaign'}`
+  const where = [g.name, g.campaignName ?? 'its campaign'].filter(Boolean).join(', ')
   return (
     <li className="ads-r-ag">
       <span className="who"><b><span className="nm">{g.name}</span>{g.status.toUpperCase() !== 'ENABLED' && <Tag tone="warning">{stateSaid(g.status)}</Tag>}{g.paused && <Tag>Path stopped</Tag>}</b><em>{g.campaignName ?? 'Campaign not in the rule’s own list'}</em></span>

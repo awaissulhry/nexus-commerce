@@ -230,12 +230,12 @@ export function AiAdvertisingDashboard() {
       },
     },
     {
-      key: 'spend', label: 'Spend', metric: true, sortable: true, sortValue: (g) => perfByGoal.get(g.id)?.spendCents ?? -1, filterValue: (g) => (perfByGoal.get(g.id)?.spendCents ?? 0) / 100,
+      key: 'spend', label: 'Spend', width: 124, metric: true, sortable: true, sortValue: (g) => perfByGoal.get(g.id)?.spendCents ?? -1, filterValue: (g) => (perfByGoal.get(g.id)?.spendCents ?? 0) / 100,
       render: (g) => { const p = perfByGoal.get(g.id); return p ? money(p.spendCents) : '—' },
       total: (rows) => money(rows.reduce((n, r) => n + (perfByGoal.get(r.id)?.spendCents ?? 0), 0)),
     },
     {
-      key: 'sales', label: 'Sales', metric: true, sortable: true, sortValue: (g) => perfByGoal.get(g.id)?.salesCents ?? -1,
+      key: 'sales', label: 'Sales', width: 124, metric: true, sortable: true, sortValue: (g) => perfByGoal.get(g.id)?.salesCents ?? -1,
       render: (g) => { const p = perfByGoal.get(g.id); return p ? money(p.salesCents) : '—' },
       total: (rows) => money(rows.reduce((n, r) => n + (perfByGoal.get(r.id)?.salesCents ?? 0), 0)),
     },

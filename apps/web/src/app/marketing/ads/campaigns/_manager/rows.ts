@@ -5,6 +5,7 @@ import type { AdsManagerAnswer, AdsManagerCampaignLine, AdsManagerLine, AdsManag
 import { channelLabel } from '@nexus/shared/channel-label'
 import type { AdsOneBlocked } from '@nexus/shared/ads-one'
 import type { EbayListing, ListingGroup } from './ebayListings'
+import { keywordWords } from './levels'
 
 export interface TotalRow { kind: 'total'; /** One channel, inside one campaign: only the words. */ plain?: boolean; key: string; name: string; channel: string; currency: string | null; lines: number; numbers: AdsManagerNumbers; total: AdsManagerTotal }
 /** One product opened: its channels, their largest campaigns, and the way to all of them. */
@@ -22,7 +23,7 @@ export interface ListingMoreRow { kind: 'listing-more'; key: string; name: strin
 export interface BlockedRow { kind: 'blocked'; key: string; name: string; blocked: AdsOneBlocked; currency: string | null }
 export type Row = BlockedRow | ListingMoreRow | LineRow | TotalRow | ChannelRow | MoreRow | ReadingRow | ProductTotalRow | ListingRow | ListingGroupRow
 
-export const lineRow = <L extends AdsManagerLine>(line: L): LineRow<L> => ({ kind: 'line', key: line.key, name: line.name, line })
+export const lineRow = <L extends AdsManagerLine>(line: L): LineRow<L> => ({ kind: 'line', key: line.key, name: line.level === 'keywords' ? keywordWords(line.name) : line.name, line })
 /** Lines a person can tick. */
 export const isPickable = (r: Row | undefined | null): boolean => r?.kind === 'line' || r?.kind === 'listing' || r?.kind === 'blocked'
 export const isLine = (r: Row | undefined | null): r is LineRow => r?.kind === 'line'
