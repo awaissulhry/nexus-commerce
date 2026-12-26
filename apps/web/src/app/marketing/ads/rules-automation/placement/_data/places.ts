@@ -1,10 +1,11 @@
 /** `GET /advertising/money-pages/places`: the three places of every Sponsored Products campaign, and what the page makes of them. Pure. */
 import { addUsefulKinds, type Sums } from '../_model/sums'
 import type { MoverKind } from '../../budget/_data/board'
+import type { JustMoved } from '../../../_parts/money/justMoved'
 import { NEEDS_MONEY } from '../../../_shared/whole'
 
 export type PlaceKey = 'top' | 'rest' | 'page'
-export interface PlaceNumbers { pct: number; /** A new percent a person sent that waits or is on its way: `at` gives it as the percent of now, and `old` is the one Amazon still has. */ coming?: number; old?: number; /** Money is left out for a person who may not see it. */ spendCents?: number; salesCents?: number; clicks: number; orders: number; views: number; /** Amazon sent a report for it. */ read: boolean }
+export interface PlaceNumbers { pct: number; /** A new percent a person sent that waits or is on its way: `at` gives it as the percent of now, and `old` is the one Amazon still has. */ coming?: number; old?: number; /** Somebody changed it in the last days. */ moved?: JustMoved; /** Money is left out for a person who may not see it. */ spendCents?: number; salesCents?: number; clicks: number; orders: number; views: number; /** Amazon sent a report for it. */ read: boolean }
 export interface PlaceCamp {
   id: string; name: string; marketplace: string | null; currency: string | null; portfolioId: string | null; status: string; targeting: string | null
   middleBidCents?: number | null; limitAcosPct?: number | null; noWrite: { kind: 'read' | 'closed'; why: string } | null
@@ -81,13 +82,16 @@ export function splitOf(cs: readonly PlaceCamp[]): Split {
 }
 /** Places with 20 clicks or more and no sale. */
 export const deadOf = (cs: readonly PlaceCamp[]) => cs.flatMap((c) => PLACES.filter((p) => verdictOf(c, p.key) === 'noSale').map((p) => ({ c, key: p.key, spend: at(c, p.key).spendCents ?? 0 })))
+/** The change of the last days, of its best place first. */
+export const movedOf = (c: PlaceCamp, best: PlaceKey | null): JustMoved | null => (best && c.places[best]?.moved) || (PLACES.map((p) => c.places[p.key]?.moved).find((m) => !!m) ?? null)
+export interface Weak { c: PlaceCamp; best: PlaceKey; lost: number; /** One of its places was changed in the last days: these numbers are of before that. */ moved: JustMoved | null }
 /** Campaigns that sell well at one place and lose money at another: there the bids can go down while the good place keeps its price. */
-export function weakOf(cs: readonly PlaceCamp[]): Array<{ c: PlaceCamp; best: PlaceKey; lost: number }> {
+export function weakOf(cs: readonly PlaceCamp[]): Weak[] {
   return cs.flatMap((c) => {
     const best = bestOf(c), bad = PLACES.filter((p) => p.key !== best && ['loses', 'noSale'].includes(verdictOf(c, p.key)))
     if (!best || !bad.length || shutForAll(c) || verdictOf(c, best) !== 'fine') return []
-    return [{ c, best, lost: bad.reduce((a, p) => a + (at(c, p.key).spendCents ?? 0), 0) }]
-  }).sort((a, b) => b.lost - a.lost)
+    return [{ c, best, lost: bad.reduce((a, p) => a + (at(c, p.key).spendCents ?? 0), 0), moved: movedOf(c, best) }]
+  }).sort((a, b) => Number(!!a.moved) - Number(!!b.moved) || b.lost - a.lost)
 }
 /** Why the bids and the places of a campaign cannot change together; null: they can. */
 export function shutForAll(c: PlaceCamp): string | null {

@@ -14,6 +14,7 @@ import { stopAtOf, type Queued } from '../../../_parts/stopTime'
 import { Underway } from '../../../_parts/Underway'
 import { Name } from '../../../_parts/money/Fit'
 import { acosOf, budgetFault, clock, euro, many, oneCurrency, pct } from '../../../_parts/money/format'
+import { justMovedWords, movedCount, type JustMoved } from '../../../_parts/money/justMoved'
 import { DayTrack, EditNum, resultsOf, type Line } from '../../../_parts/money/parts'
 import { allFailed, Review, type Results } from '../../../_parts/money/Review'
 import { NotRead, ReadingLines } from '../../../_parts/states'
@@ -23,15 +24,15 @@ import { momentIn } from '../../dayparting/_model/week'
 import type { Board, Camp, RunsOut as Runs } from '../_data/board'
 
 export const RUNS_OUT = 'ads-m-empties'
-export interface Dry { c: Camp; days: number; of: number; topPct: number; guessed: boolean; minute: number | null; emptySince: string | null; next: number | null; acos: number | null; /** null: nobody can say. */ earns: boolean | null }
+export interface Dry { c: Camp; days: number; of: number; topPct: number; guessed: boolean; minute: number | null; emptySince: string | null; next: number | null; /** Somebody changed its budget in the last days. */ moved: JustMoved | null; acos: number | null; /** null: nobody can say. */ earns: boolean | null }
 const isFree = (d: Dry) => !d.c.noWrite && !d.c.locked && d.next != null
 export function driesOf(read: Runs | null, byId: ReadonlyMap<string, Camp>): Dry[] {
   return (read?.rows ?? []).flatMap((r): Dry[] => {
     const c = byId.get(r.campaignId), acos = c ? acosOf(c.spendCents, c.salesCents) : null
-    return !c ? [] : [{ c, days: r.days, of: r.of, topPct: r.topPct, guessed: r.guessed, minute: r.minute, emptySince: r.emptySince, next: r.nextCents ?? null, acos, earns: c.salesCents === undefined ? null : acos == null ? false : c.limitAcosPct == null ? null : acos <= c.limitAcosPct }]
-  }).sort((a, b) => Number(isFree(b)) - Number(isFree(a)) || Number(b.earns ?? false) - Number(a.earns ?? false) || b.days - a.days || (a.minute ?? 1440) - (b.minute ?? 1440))
+    return !c ? [] : [{ c, days: r.days, of: r.of, topPct: r.topPct, guessed: r.guessed, minute: r.minute, emptySince: r.emptySince, next: r.nextCents ?? null, moved: r.moved ?? null, acos, earns: c.salesCents === undefined ? null : acos == null ? false : c.limitAcosPct == null ? null : acos <= c.limitAcosPct }]
+  }).sort((a, b) => Number(!!a.moved) - Number(!!b.moved) || Number(isFree(b)) - Number(isFree(a)) || Number(b.earns ?? false) - Number(a.earns ?? false) || b.days - a.days || (a.minute ?? 1440) - (b.minute ?? 1440))
 }
-/** The lines a person sees at once; only these are picked for them, never one that is out of sight. */
+/** The lines a person sees at once; only these are picked for them, never one that is out of sight or that was changed in the last days. */
 const FIRST = 8
 /** The money lasted until the last hour: the day ended first. */
 const lasts = (d: Dry) => d.minute != null && d.minute >= 1439
@@ -40,13 +41,13 @@ export function RunsOut({ read, dries, board, hourly, where, held, onStart, onCh
 }) {
   const router = useRouter(), [flip, setFlip] = useState<Record<string, boolean>>({}), [next, setNext] = useState<Record<string, number | null>>({}), [all, setAll] = useState(false), [look, setLook] = useState(false), [refused, setRefused] = useState<Record<string, { v: number | null; words: string }>>({})
   const now = useMemo(() => { const m = new Date(board.now), h = momentIn('Europe/Rome', m).hour; return h * 60 + m.getUTCMinutes() }, [board.now]), top = Math.max(1, ...(hourly?.at ?? [0]))
-  const value = (d: Dry) => (d.c.id in next ? next[d.c.id]! : d.next), first = new Set(dries.slice(0, FIRST).map((d) => d.c.id)), on = dries.filter((d) => isFree(d) && (flip[d.c.id] ?? (d.earns === true && first.has(d.c.id)))), changes = on.filter((d) => value(d) !== d.c.budgetCents)
+  const value = (d: Dry) => (d.c.id in next ? next[d.c.id]! : d.next), first = new Set(dries.slice(0, FIRST).map((d) => d.c.id)), on = dries.filter((d) => isFree(d) && (flip[d.c.id] ?? (d.earns === true && !d.moved && first.has(d.c.id)))), changes = on.filter((d) => value(d) !== d.c.budgetCents)
   const wrong = on.map((d) => budgetFault(value(d))).find(Boolean) ?? null, currency = oneCurrency(on.map((d) => d.c)), more = wrong ? 0 : on.reduce((a, d) => a + (value(d) ?? 0) - (d.c.budgetCents ?? 0), 0), shown = all ? dries : dries.slice(0, FIRST), money = board.campaigns.some((c) => c.budgetCents !== undefined)
   const start = <Button size="sm" onClick={onStart}><RotateCcw size={13} aria-hidden /> Start values…</Button>, title = 'Campaigns that run out of money'
   if (!read.data) return read.error ? <Card id={RUNS_OUT} title={title} right={start}><NotRead what="Which campaigns run out of money" onRetry={() => void read.again()} /></Card> : <div id={RUNS_OUT}><ReadingLines rows={4} label="which campaigns run out of money" /></div>
   if (!dries.length) return <Card id={RUNS_OUT} title={title} right={start} sub={read.data.usable ? `In ${where} none ran out in the last ${read.data.days} days.` : `Nexus has no full day of numbers for ${where} yet, so it cannot say.`} />
   return (
-    <Card id={RUNS_OUT} title={title} right={start} sub={`When the money of the day is gone, the ads stop until midnight. Last ${read.data.days} days${read.data.usable < read.data.days ? `, ${read.data.usable} of them with numbers` : ''}.`}>
+    <Card id={RUNS_OUT} title={title} right={start} sub={`When the money of the day is gone, the ads stop until midnight. Last ${read.data.days} days${read.data.usable < read.data.days ? `, ${read.data.usable} of them with numbers` : ''}. ${movedCount(dries.filter((d) => d.moved).length)}`.trim()}>
       {read.error && <Banner tone="warning" title="These days are older" action={<Button size="sm" onClick={() => void read.again()}>Try again</Button>}>Newer ones could not be read.</Banner>}
       <ul className="ads-m-empty">
         <li className="head" aria-hidden><span /><span>Campaign</span><span className="hours">{hourly && <><em>Your {hourly.of} by hour</em><span className="sales">{hourly.at.map((v, h) => <i key={h} style={{ height: `${Math.round((v / top) * 34)}px` }} />)}</span></>}<span className="ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></span></span><span>Empty at</span><span className="ads-m-num2 r">Budget a day</span></li>
@@ -54,7 +55,7 @@ export function RunsOut({ read, dries, board, hourly, where, held, onStart, onCh
           const { c } = d, held1 = c.noWrite?.why ?? (c.locked ? 'You locked its budget' : null), yes = on.includes(d), limit = c.limitAcosPct != null ? `, limit ${pct(c.limitAcosPct)}` : ''
           return (
             <li key={c.id}><Checkbox checked={yes} disabled={!!held1 || d.next == null} aria-label={`Raise ${c.name}${held1 ? `: ${held1}` : ''}`} title={held1 ?? undefined} onChange={(e) => setFlip({ ...flip, [c.id]: e.target.checked })} />
-              <span className="ads-two-line nm"><b><Name full={c.name} href={`/marketing/ads/campaigns/${c.id}`} /></b><em>{d.earns === true ? `Earns: ACoS ${pct(d.acos)}${limit}` : d.earns === false ? <span className="ads-warn">{d.acos == null ? 'No sale in 30 days' : `Loses money: ACoS ${pct(d.acos)}${limit}`}</span> : d.acos != null ? `ACoS ${pct(d.acos)}. Its limit is not known` : `${many(c.orders, 'order')} in 30 days`}</em></span>
+              <span className="ads-two-line nm"><b><Name full={c.name} href={`/marketing/ads/campaigns/${c.id}`} /></b><em>{d.moved ? justMovedWords(d.moved, c.currency, new Date(board.now)) : d.earns === true ? `Earns: ACoS ${pct(d.acos)}${limit}` : d.earns === false ? <span className="ads-warn">{d.acos == null ? 'No sale in 30 days' : `Loses money: ACoS ${pct(d.acos)}${limit}`}</span> : d.acos != null ? `ACoS ${pct(d.acos)}. Its limit is not known` : `${many(c.orders, 'order')} in 30 days`}</em></span>
               <span className="trk"><DayTrack at={lasts(d) ? null : d.minute} now={now} /></span>
               <span className="when"><b>{d.minute == null ? 'Not known' : lasts(d) ? 'Midnight' : clock(d.minute)}</b><em title={`The highest day used ${d.topPct}% of the budget. More than 100% is normal: Amazon lets a day go over, and evens it out over the month.${d.guessed ? ' ≈ = Nexus does not know the old budget of this campaign, so it counts with the budget of today.' : ''}`}>{d.guessed ? '≈ ' : ''}{d.days} of {d.of} days, top {d.topPct}%</em></span>
               <span className="money">{euro(c.budgetCents, c.currency)}{d.next != null && <><ArrowRight size={12} aria-label="to" /><EditNum value={value(d)} unit="€" w={74} currency={c.currency} held={held1} bad={(yes ? budgetFault(value(d)) : null) ?? (refused[c.id] && refused[c.id]!.v === value(d) ? refused[c.id]!.words : null)} label={`New budget of ${c.name}`} onChange={(v) => setNext({ ...next, [c.id]: v })} /></>}</span></li>

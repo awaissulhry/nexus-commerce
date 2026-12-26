@@ -23,7 +23,8 @@ import { getPlacementGrid } from '../placement-grid.service.js'
 import type { StopWindow } from '../stop-window.js'
 import { lines, type Line } from './budgets.js'
 import { keepBest, LANE_OF, lowerBid, moverOf, planRange, PLACE_KEYS, type MoverKind, type PlaceKey, type PlaceRange } from './pure.js'
-import { currencyOf, limitAcosOf, moverNames, writeRule } from './shared.js'
+import { justMoved, movedKey, movedPlace } from './just-moved.js'
+import { currencyOf, limitAcosOf, moverNames, peopleNames, writeRule } from './shared.js'
 
 const DAY = 86_400_000
 const NORMAL_BID = Prisma.raw(normalBidSql('t'))
@@ -54,13 +55,15 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     limitAcosOf(rows.filter((r) => r.laneKey === 'top').map((r) => ({ id: r.campaignId, marketplace: r.marketplace }))),
     moverNames([...moves, ...newest].map((m) => moverOf(m.actor))),
   ])
+  const pctOf = (r: (typeof rows)[number]) => coming.get(`${r.campaignId}:${KEY_OF[r.laneKey]}`) ?? r.multiplierPct
+  const moved = await justMoved('CAMPAIGN', rows.map((r) => ({ id: r.campaignId, field: LANE_OF[KEY_OF[r.laneKey]], now: pctOf(r) })), now)
   const levels = new Map(targets.map((t) => [t.key, t])), factOf = new Map(facts.map((f) => [f.id, f])), bidOf = new Map(bids.map((b) => [b.campaignId, b.middle])), newestOf = new Map(newest.map((m) => [m.campaignId, m]))
   const planOf = new Map<string, { id: string | null; name: string; range: PlaceRange }>()
   for (const s of schedules) {
     const range = planRange(s, levels), sets = new Set(contested.get(s.campaignId) ?? [])
     planOf.set(s.campaignId, { id: s.groupId, name: s.group?.name ?? s.name, range: Object.fromEntries(PLACE_KEYS.filter((k) => sets.has(LANE_OF[k])).map((k) => [k, range[k] ?? { from: 0, to: 0 }])) })
   }
-  const people = await namesOf(facts.map((f) => f.pinnedBy))
+  const people = await peopleNames(facts.map((f) => f.pinnedBy))
   const by = new Map<string, typeof rows>()
   for (const r of rows) by.set(r.campaignId, [...(by.get(r.campaignId) ?? []), r])
   const campaigns = [...by].map(([id, mine]) => {
@@ -72,7 +75,7 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
       lock: f?.pinPlacement || f?.pinBids || f?.pinBudget ? { places: f.pinPlacement, bids: f.pinBids, budget: f.pinBudget, at: f.pinnedAt?.toISOString() ?? null, by: f.pinnedBy ? people.get(f.pinnedBy) ?? null : null, note: f.pinNote } : null,
       plan, last: last ? { kind: who!.kind, id: who!.id, name: who!.id ? names.get(who!.id) ?? null : null, at: last.at.toISOString() } : null,
       seenPct: top?.topOfSearchIS == null ? null : Math.round(Number(top.topOfSearchIS) * 1000) / 10,
-      places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, ...(coming.has(`${id}:${KEY_OF[x.laneKey]}`) ? { coming: coming.get(`${id}:${KEY_OF[x.laneKey]}`)! } : {}), spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow }])) as Record<PlaceKey, { pct: number; coming?: number; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
+      places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, ...(coming.has(`${id}:${KEY_OF[x.laneKey]}`) ? { coming: coming.get(`${id}:${KEY_OF[x.laneKey]}`)! } : {}), spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow, ...(moved.has(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])) ? { moved: movedPlace(moved.get(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])))! } : {}) }])) as Record<PlaceKey, { pct: number; coming?: number; moved?: NonNullable<ReturnType<typeof movedPlace>>; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
     }
   })
   const engine = moves.filter((m) => moverOf(m.actor).kind === 'plan')
@@ -95,11 +98,6 @@ async function comingPlaces(ids: readonly string[]): Promise<Map<string, number>
   const out = new Map<string, number>()
   for (const r of rows) { const key = PLACE_KEYS.find((k) => LANE_OF[k] === r.field), pct = Number(r.intendedValue); if (key && r.intendedValue != null && Number.isFinite(pct)) out.set(`${r.entityId}:${key}`, Math.round(pct)) }
   return out
-}
-async function namesOf(actors: ReadonlyArray<string | null>): Promise<Map<string, string>> {
-  const users = [...new Set(actors.flatMap((a) => (a?.startsWith('user:') ? [a.slice(5)] : [])))]
-  const rows = users.length ? await prisma.userProfile.findMany({ where: { id: { in: users } }, select: { id: true, displayName: true } }) : []
-  return new Map(rows.filter((r) => r.displayName).map((r) => [`user:${r.id}`, r.displayName]))
 }
 
 export async function placeDays(campaignId: string, days: number, now: Date = new Date()) {
