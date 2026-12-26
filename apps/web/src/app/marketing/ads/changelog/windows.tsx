@@ -1,9 +1,9 @@
 'use client'
 
-/** The windows of the Change log: one look of a rule or plan · a rule that gets a higher step back · a note · the letter of a week. */
+/** The windows of the Change log: one look of a rule or plan · a note · the letter of a week. */
 import { useEffect, useMemo, useState } from 'react'
 import { Mail, Undo2 } from 'lucide-react'
-import type { AdsTodayChange, AdsTodayRun, AdsTodayStep } from '@nexus/shared/ads-today'
+import type { AdsTodayChange, AdsTodayRun } from '@nexus/shared/ads-today'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, DateField, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Input, Skeleton, Textarea } from '@/design-system/primitives'
@@ -22,11 +22,6 @@ import { TakeBack, type WentBack } from '../_today/ChangeWindow'
 import { plural } from '../_today/values'
 import { runBackWords, runIdOf } from './log'
 import { NotDone } from '../_parts/NotDone'
-import { LookAndSave } from '../rules-automation/control-room/_room/LookAndSave'
-import { SAYS } from '../rules-automation/control-room/_room/model'
-import { levelWays } from '../rules-automation/control-room/_room/saves'
-import { runsNow } from '../suggestions/step'
-import { stepWord } from '../_today/Step'
 
 export const runName = (r: Pick<AdsTodayRun, 'by' | 'maker'>): string => r.by || MAKER[r.maker]
 export function RunWindow({ r, held, onClose, onDone }: { r: AdsTodayRun; held: string | null; onClose: () => void; onDone: (what: WentBack | null, words: string) => void }) {
@@ -98,12 +93,4 @@ export function LetterWindow({ onClose }: { onClose: () => void }) {
       {bad ? <NotRead what="The letter" onRetry={() => setRound((n) => n + 1)}>The numbers of the week stand on the page.</NotRead> : html === null ? <Skeleton height={360} /> : <iframe title="The letter" className="ads-t-letter" sandbox="" srcDoc={html} />}
     </Modal>
   )
-}
-/** `to`: the step of before in the list; `next`: how the rule runs with it (one that asks by its own switch asks on). */
-export interface Raise { id: string; name: string; to: AdsTodayStep; now: AdsTodayStep; next: AdsTodayStep }
-/** A higher step out of the list of switches: from what to what, the tick, the answer, and the way back. */
-export function RaiseWindow({ r, onClose, onChanged }: { r: Raise; onClose: () => void; onChanged: () => void }) {
-  const check = async () => { const now = await runsNow(r.id); return now === null ? 'The rule could not be read.' : now === r.now ? [] : [{ label: r.name, was: stepWord(r.now), now: stepWord(now) }] }
-  return <LookAndSave title={`Set “${r.name}” back to ${stepWord(r.next)}?`} saveLabel="Set it back" doneVerb="set back" summary="It counts from the next look of the rule. You can put it back at any time." ack={r.next === 'AUTO' ? 'I understand: it changes my ads by itself from its next look.' : 'I understand: it may do more than now.'} check={check} onClose={onClose} onChanged={onChanged}
-    lines={[{ change: { id: r.id, where: r.name, what: 'Step', now: stepWord(r.now), next: stepWord(r.next), raise: true, note: SAYS[r.next] }, ...levelWays(r.id, r.to) }]} />
 }
