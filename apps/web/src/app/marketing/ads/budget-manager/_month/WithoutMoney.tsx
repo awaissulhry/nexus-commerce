@@ -29,11 +29,11 @@ export function WithoutMoney({ tab, rows }: { tab: 'month' | 'campaigns' | 'pool
       {tab === 'month' ? 'The budgets of a month, what was spent and where it ends are hidden from you.' : tab === 'campaigns' ? 'The budgets of the campaigns are hidden from you. The campaigns themselves are in the Ad Manager.' : 'The amounts that campaigns share are hidden from you.'} Nexus goes on as before. Ask the owner of the business.
     </Banner>
     {tab === 'month' && <Card title="What works without you" sub="The two helpers of each market.">
-      <Table label="The markets" density="roomy" stackOnPhone columns={['Where', 'Keep the pace', 'Stop at the limit', 'Now']} widths={['37%', '18%', '18%', '27%']} rows={rows.filter((r) => !r.tag).map((r) => ({ id: r.id, cells: [
+      <Table narrow label="The markets" density="roomy" stackOnPhone columns={['Where', 'Keep the pace', 'Stop at the limit', 'Now']} widths={['37%', '18%', '18%', '27%']} rows={rows.filter((r) => !r.tag).map((r) => ({ id: r.id, cells: [
         name(r.channel, placeWords(r), campaignWords(r)), r.plan.pace === null ? quiet('Not on this shop') : r.plan.pace ? 'Auto' : 'Off', r.standing ? quiet('Only Nexus stops') : r.plan.stop ? 'On' : 'Off',
         r.stopped ? <LowTag key="s" says={`Very low bids since ${dayWords(r.stopped.since.slice(0, 10))}`} title="Its money is spent" /> : quiet(r.noWrite ? 'Nexus only reads it' : 'Runs'),
       ] }))} /></Card>}
     {tab === 'pools' && (pools.error && !pools.data ? <NotRead what="The shared money" onRetry={() => void pools.again()}>It goes on as before.</NotRead> : !pools.data ? <ReadingLines rows={4} label="the shared money" /> : <Card title="Shared money" sub={pools.data.pools.length ? 'One amount a day for several campaigns.' : 'There is none yet.'}>
-      {pools.data.pools.length > 0 && <Table label="Shared money" density="roomy" stackOnPhone columns={['Name', 'Mode', 'Moved in 7 days']} widths={['50%', '20%', '30%']} rows={pools.data.pools.map((p) => ({ id: p.key, cells: [name(p.campaigns[0]?.channel ?? 'AMAZON', p.name, many(p.campaigns.length, 'campaign')), MODE[p.mode].w, many(p.moved7d, 'time')] }))} />}</Card>)}
+      {pools.data.pools.length > 0 && <Table narrow label="Shared money" density="roomy" stackOnPhone columns={['Name', 'Mode', 'Moved in 7 days']} widths={['50%', '20%', '30%']} rows={pools.data.pools.map((p) => ({ id: p.key, cells: [name(p.campaigns[0]?.channel ?? 'AMAZON', p.name, many(p.campaigns.length, 'campaign')), MODE[p.mode].w, many(p.moved7d, 'time')] }))} />}</Card>)}
   </>
 }

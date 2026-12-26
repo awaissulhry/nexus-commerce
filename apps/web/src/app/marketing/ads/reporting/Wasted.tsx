@@ -48,7 +48,7 @@ export function Wasted({ where }: { where: Where }) {
       <NewsLine<Any, Kind> t={t} />
       {!rows.length ? <p className="ads-check ok">Nothing is wasted here now.</p>
         : !first.length ? <p className="ads-sub">Nothing of it can be stopped with one press now: some wait for your yes, others have a reason to stay. Negative targeting says it for each.</p>
-          : <Table label="Wasted money" columns={['What', 'Clicks', 'Cost', '']} widths={['52%', '12%', '15%', '21%']} align={[undefined, 'right', 'right', 'right']} rows={first.map((r) => { const act = t.acts[r.id]; return { id: r.id, cells: [<Two key="w" a={nameOf(r.w)} b={`${r.w.campaign.name} · ${marketName(r.w.market)}`} />, r.w.d?.clicks ?? '–', cash(r.w, r.w.d?.spendCents), act ? <ActCell key="a" act={act} /> : <Button key="b" size="sm" heldReason={held} onClick={() => void t.stopRows([r])}>{verbWord(r.w)}</Button>] } })} />}
+          : <Table narrow label="Wasted money" columns={['What', 'Clicks', 'Cost', '']} widths={['52%', '12%', '15%', '21%']} align={[undefined, 'right', 'right', 'right']} rows={first.map((r) => { const act = t.acts[r.id]; return { id: r.id, cells: [<Two key="w" a={nameOf(r.w)} b={`${r.w.campaign.name} · ${marketName(r.w.market)}`} />, r.w.d?.clicks ?? '–', cash(r.w, r.w.d?.spendCents), act ? <ActCell key="a" act={act} /> : <Button key="b" size="sm" heldReason={held} onClick={() => void t.stopRows([r])}>{verbWord(r.w)}</Button>] } })} />}
       <p className="ads-small ads-sub">No sale is not the same as a loss. What a sale leaves for you stands beside this.</p>
       {win && <StopWindow rows={win} t={t} onClose={() => setWin(null)} />}
       {t.node}
