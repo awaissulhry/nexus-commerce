@@ -7,16 +7,23 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../db.js', () => ({ default: {} }))
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
+import { MAKERS_MONEY } from '../services/advertising/makers/money.js'
+import { GOALS_MONEY } from './advertising-ai.routes.js'
 import { ADS_MANAGER_MONEY } from './advertising-manager.routes.js'
 import { MONEY_PAGES_MONEY } from './advertising-money-pages.routes.js'
 import { ADS_ONE_MONEY } from './advertising-one.routes.js'
+import { ADS_OVERVIEW_MONEY } from './advertising-overview.routes.js'
 import { ADS_PLACES_MONEY } from './advertising-places.routes.js'
 import { EBAY_ADS_MONEY } from './ebay-ads.routes.js'
 
 const pair = { withTax: 52.21, withoutTax: 41.7, held: 'off' }
 const may = (...permissions: string[]) => ({ isOwner: false, permissions: new Set(permissions) })
 const ANSWERS = [
-  ['the places', ADS_PLACES_MONEY, { shop: { profit: { sums: [{ currency: 'EUR', profitAfterAdsCents: 1, profitAfterAdsTax: pair }] } } }],
+  ['the places', ADS_PLACES_MONEY, { shop: { profit: { sums: [{ currency: 'EUR', profitAfterAdsCents: 1, profitAfterAdsTax: pair, leavesPct: 52.21, leavesTax: pair }] } } }],
+  ['the Overview', ADS_OVERVIEW_MONEY, { rates: { worst: { name: 'a', earnsPct: 52.21, earnsTax: pair } }, lines: [{ earnsPct: 52.21, earnsTax: pair }], sums: [{ losesOverPct: 52.21, losesOverTax: pair, profitAfterAdsTax: pair }] }],
+  ['the AI goals', GOALS_MONEY, { goals: [{ earns: 0.522, earnsTax: pair }] }],
+  ['the makers', MAKERS_MONEY, { items: { a: { earns: 0.522, earnsTax: pair } }, listings: [{ breakEvenTax: pair }] }],
+  ['the file of eBay', EBAY_ADS_MONEY, { diff: [{ earnsPctTax: pair }] }],
   ['the lists', ADS_MANAGER_MONEY, { lines: [{ losesOverPct: 52.21, losesOverTax: pair, profit: [{ profitAfterAdsTax: pair, losesOverTax: pair }] }] }],
   ['one campaign', ADS_ONE_MONEY, { losesOver: { min: 52.21, max: 52.21 }, losesOverTax: pair, products: [{ losesOverPct: 52.21, losesOverTax: pair }] }],
   ['eBay', EBAY_ADS_MONEY, { ads: [{ breakEvenAdRatePct: 52.21, breakEvenTax: pair }], listings: [{ breakEvenPct: 52.21, breakEvenTax: pair }] }],
