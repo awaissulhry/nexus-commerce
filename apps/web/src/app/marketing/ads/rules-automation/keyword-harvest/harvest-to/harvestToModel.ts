@@ -568,6 +568,8 @@ export function bidWhyWords(why: string | null | undefined): string | null {
   const w = (why ?? '').toLowerCase()
   if (!w) return null
   if (w.startsWith('the bid you set')) return 'Your bid'
+  const at = /held by the (highest|lowest) bid of/.exec(w)?.[1]
+  if (at) return `Held at your ${at} bid`
   if (w.includes('goal bid')) return 'For your target ACoS'
   if (w.includes('cost per click')) return w.includes('held inside') ? 'Your CPC, inside your bid limits' : 'Your CPC'
   return null

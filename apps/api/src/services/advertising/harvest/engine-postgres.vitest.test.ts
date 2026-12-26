@@ -73,6 +73,7 @@ vi.mock('../ads-api-client.js', async (original) => ({
 
 const { harvestCandidates, harvestDestinations, harvestHistory, skipCandidates, unskipCandidates, previewChangeSet, judgeDueHarvests, applyHarvestTool, runRuleHarvest, harvestSources, listHarvestRules, setHarvestRulesMode, setHarvestRuleArchived, executeChangeSet, decideHarvestRequests, previewHarvestRule } = await import('./index.js')
 const { brainScheduleWords } = await import('./rules.js')
+const { preflightHarvest } = await import('./write.js')
 const { setAutonomy } = await import('../ads-automation-state.service.js')
 const { requestApproval, decideApproval } = await import('../../agents/approval-gate.service.js')
 const { harvestUndo } = await import('../brain/harvest-undo.js')
@@ -478,6 +479,39 @@ describe.skipIf(!concurrentDatabaseUrl())('HARVEST ENGINE — one engine for eve
       const asked = await inW(() => applyHarvestTool.handler({ items: [{ candidateId: cid(JACKET, 'vent jacket'), bidCents: 60 }], planHash: pv.data.planHash }, { userId: 'owner', via: 'app', can: () => true } as never))
       expect(asked).toMatchObject({ ok: true, preview: { pastOwnLimits: [expect.objectContaining({ limit: 'entity_bounds' })] } })
     } finally { await inW(() => db.campaign.update({ where: { id: C('jk-exact') }, data: { maxBidCents: null } })) }
+  })
+
+  it('the older highest bid of a market (a bid policy): a rule stops at it; the page suggests a person that bid, and what they type past it goes when they saw it', async () => {
+    const db = database.client, item = { candidateId: cid(JACKET, 'zip jacket') }, who = { actor: 'user:owner', manual: true, confirmOwnLimits: true, changeSetId: null, reason: 'preview' }
+    await inW(() => db.amazonAdsSearchTerm.createMany({ data: [st('jk-auto', 'zip jacket', 100, 4, 2000, 32_000), st('jk-auto', 'zip vest', 100, 4, 2000, 32_000)] }))
+    // The Brain holds the new keywords of this product here; without it the limit alone decides (it is put back after).
+    const lever = (level: 'OFF' | 'AUTO') => inW(() => setLever({ productId: JACKET, market: 'IT', by: 'user:owner', reason: 'test', lever: 'harvest', level }))
+    await lever('OFF')
+    const plan = async (own: object = {}) => { const p = await inW(() => previewChangeSet({ items: [{ ...item, ...own }] }, { actor: 'PERSON', who })); if ('error' in p) throw new Error(p.error); return p.data }
+    const gate = (as: object) => inW(() => preflightHarvest({ term: 'zip jacket', isAsin: false, destAdGroupId: G('jk-exact'), bidCents: bid, keyword: 'create', blocks: [] }, { ...who, ...as }))
+    const free = await plan(), bid = free.items[0].bidCents!
+    expect(free).toMatchObject({ items: [{ ok: true, warnings: [] }], pastOwnLimits: [] })
+    expect(await Promise.all([gate({}), gate({ confirmOwnLimits: false }), gate({ actor: 'automation:rule-limit', manual: false, confirmOwnLimits: false })])).toEqual([{ ok: true, warnings: [] }, { ok: true, warnings: [] }, { ok: true, warnings: [] }])
+    const policy = (grain: string, scopeId: string, label: string, maxBidCents: number) => inW(() => db.adBidPolicy.create({ data: { grain, scopeId, label, maxBidCents } }))
+    await policy('MARKET', 'IT', 'Italy', bid - 1)
+    try {
+      // The list and the plan name the bid of the limit; nothing is past it.
+      expect(await rowOf('zip jacket')).toMatchObject({ state: 'READY', startBidCents: bid - 1 })
+      expect(await plan()).toMatchObject({ items: [{ ok: true, bidCents: bid - 1, warnings: [], bidWhy: expect.stringMatching(/held by the highest bid of "Italy"/) }], pastOwnLimits: [] })
+      // A portfolio speaks before its market, and a line of products before both.
+      await policy('PORTFOLIO', PF, 'Jackets', bid - 2); expect((await plan()).items[0].bidCents).toBe(bid - 2)
+      await policy('LINE', JACKET, 'The jacket line', bid - 3); expect((await plan()).items[0].bidCents).toBe(bid - 3)
+      expect(await gate({ confirmOwnLimits: false })).toMatchObject({ half: 'keyword', deniedAt: 'needs_confirmation' })
+      expect(await gate({ actor: 'automation:rule-limit', manual: false, confirmOwnLimits: false })).toMatchObject({ half: 'keyword', deniedAt: 'entity_bounds' })
+      const sent = amz.keywords.length, ran = await inW(() => runRuleHarvest({ ruleId: 'rule-limit', terms: [{ query: 'zip vest', externalAdGroupId: `EXT-${G('jk-auto')}` }] }))
+      expect([ran.harvested, amz.keywords.length - sent]).toEqual([0, 0])
+      // Their own number past it: the plan says so, and then it goes as typed.
+      const own = await plan({ bidCents: bid })
+      expect(own).toMatchObject({ items: [{ ok: true, bidCents: bid, warnings: [expect.objectContaining({ half: 'keyword', limit: 'entity_bounds' })] }], pastOwnLimits: [{ limit: 'entity_bounds', reason: expect.stringMatching(/exceeds the \d+¢ ceiling \(The jacket line\)/) }] })
+      const asked = await inW(() => requestApproval('apply-harvest', { items: [{ ...item, bidCents: bid }], planHash: own.planHash }, person() as never))
+      expect(await inW(() => decideApproval(asked.approvalId!, 'approve', person() as never))).toMatchObject({ ok: true, status: 'executed', result: { harvested: 1 } })
+      expect(amz.keywords.at(-1)).toMatchObject({ keywordText: 'zip jacket', bid: bid / 100 })
+    } finally { await inW(() => db.adBidPolicy.deleteMany({ where: { scopeId: { in: ['IT', PF, JACKET] } } })); await lever('AUTO') }
   })
 
   it('polish M4 + M5 — every waiting request is a row with the plan it writes; a rule ask is decided on the page', async () => {

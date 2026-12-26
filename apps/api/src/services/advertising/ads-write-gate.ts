@@ -1199,18 +1199,18 @@ export async function resolveBidPolicy(
     select: { grain: true, scopeId: true, label: true, minBidCents: true, maxBidCents: true },
   })
   if (rows.length === 0) return { min: null, max: null }
-  let candidates = rows
-  const lineRows = rows.filter((r) => r.grain === 'LINE')
-  if (lineRows.length > 0) {
-    const ads = await prisma.adProductAd.findMany({
-      where: { adGroup: { campaignId } },
-      select: { product: { select: { parentId: true } } },
-    })
-    const parents = new Set(ads.map((a) => a.product?.parentId).filter((x): x is string => !!x))
-    candidates = rows.filter((r) => r.grain !== 'LINE' || parents.has(r.scopeId))
-  }
+  const ads = rows.some((r) => r.grain === 'LINE') ? await prisma.adProductAd.findMany({
+    where: { adGroup: { campaignId } },
+    select: { product: { select: { parentId: true } } },
+  }) : []
+  return pickBidPolicy(rows, new Set(ads.map((a) => a.product?.parentId).filter((x): x is string => !!x)))
+}
+
+export interface BidPolicyRow { grain: string; scopeId: string; label: string; minBidCents: number | null; maxBidCents: number | null }
+/** The policy half for one campaign, of the rows that reach its portfolio, its market and any line; `parents`: the lines it advertises. Pure. */
+export function pickBidPolicy(rows: readonly BidPolicyRow[], parents: ReadonlySet<string>): { min: { cents: number; label: string } | null; max: { cents: number; label: string } | null } {
   const ORDER: Record<string, number> = { LINE: 0, PORTFOLIO: 1, MARKET: 2 }
-  candidates.sort((a, b) => (ORDER[a.grain] ?? 9) - (ORDER[b.grain] ?? 9))
+  const candidates = rows.filter((r) => r.grain !== 'LINE' || parents.has(r.scopeId)).sort((a, b) => (ORDER[a.grain] ?? 9) - (ORDER[b.grain] ?? 9))
   const min = candidates.find((r) => r.minBidCents != null)
   const max = candidates.find((r) => r.maxBidCents != null)
   return {

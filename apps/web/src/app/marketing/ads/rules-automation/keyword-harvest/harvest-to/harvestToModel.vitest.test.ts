@@ -277,6 +277,7 @@ describe('harvestToModel — the start bid in a few words, the tree read for a t
     expect(bidWhyWords('the term\'s observed cost per click, held inside the strategy\'s lowest and highest bid (no goal)')).toBe('Your CPC, inside your bid limits')
     expect(bidWhyWords('the term\'s observed cost per click (no goal)')).toBe('Your CPC')
     expect(bidWhyWords('the bid you set')).toBe('Your bid')
+    expect(bidWhyWords('the bid brain\'s goal bid — …, held by the highest bid of "Italy"')).toBe('Held at your highest bid')
     expect(bidWhyWords(null)).toBe(null)
     const [a] = termRowsOf([row({ id: 'IT|p1|x', bidWhy: 'the bid brain\'s goal bid …' })], {})
     expect(a).toMatchObject({ cpc: '€0.40', bidHint: 'For your target ACoS · CPC now €0.40' })
