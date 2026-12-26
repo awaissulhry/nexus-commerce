@@ -61,7 +61,7 @@ import { useRankTasks, type Kind } from './useRankTasks'
 import '../_rules/rules.css'
 import './rank.css'
 
-const TITLE = 'Rank & share', SUB = 'People search. Do they see you, or somebody else?', PLACEMENTS = '/marketing/ads/rules-automation/placement', LIMITS = '/marketing/ads/rules-automation/control-room?tab=limits'
+const TITLE = 'Rank & share', SUB = 'People search. Do they see you, or somebody else?', PLACEMENTS = '/marketing/ads/rules-automation/placement', LIMITS = '/marketing/ads/settings?tab=limits'
 const VIEWS = [{ value: 'keywords', label: 'Keywords' }, { value: 'market', label: 'Market share' }, { value: 'rules', label: 'Rules' }], WHERE = { only: ['amazon', 'ebay'] } as const
 const OPEN = ['word', 'rule', 'asks', 'win'] as const, SHUT: Record<string, string | null> = { word: null, rule: null, asks: null, win: null, tab: null }
 

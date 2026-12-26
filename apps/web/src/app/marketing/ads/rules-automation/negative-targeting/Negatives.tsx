@@ -34,7 +34,6 @@ import { useScopeFilter } from '../_shared/scopeFilter/useScopeFilter'
 import { dayWords, relWords } from '../bid/_shared/format'
 import { scopeDims } from '../bid/_shared/scopeDims'
 import { BRAIN_ID, isBrain, MODE_WORD, type BidRuleRow } from '../bid/rules/bidRulesModel'
-import { tabHref } from '../control-room/roomTabs'
 import { kindsOf, modernAddress, rowTabOf, ruleShowOf, ruleTabOf, safeTabOf, showOf, stopShowOf, stopTabOf, viewOf, wordShowOf, wordTabOf, type RuleShow, type View } from './address'
 import { askerId, askLines, negativeAsks } from './negativeAsks'
 import { negativePage } from './rules/negativePage'
@@ -195,7 +194,7 @@ function Page() {
   const empty = nothingWastes ? <EmptyState icon={<Ban size={26} aria-hidden />} title="Nothing wastes money now" description="A search shows up here when it cost more than your limits and never sold. Nexus looks again with the next numbers of Amazon." action={<Button onClick={() => goView('stopped')}>See what is stopped</Button>} /> : counts && counts[show] === 0 ? <EmptyState title={EMPTY[show]} description="When there is one, it stands here." action={<Button size="sm" onClick={() => goShow('wasting')}>Show what wastes</Button>} /> : undefined
   const connect = <EmptyState icon={<Store size={26} aria-hidden />} title="Connect your Amazon Ads account first" description="Nexus reads your searches from Amazon Ads. It takes about 2 minutes, and the first numbers come in a few hours." action={<Button variant="primary" asChild><AdsLink href={ACCOUNTS}>Connect Amazon Ads</AdsLink></Button>} />
   const news = !opened && !win && <News t={t} />, limits = n.work.a?.criteria
-  const say = view === 'stopped' ? <>Saved = what it cost a day before, times the days since, minus what it still cost. The first 14 days are too early. <b>So we say “about”.</b></> : view === 'words' ? <>One word can waste money in many searches. <b>Block the word once</b>, and all of them stop.</> : <>Waste = <b>no sale</b>, and more clicks and money than your limits{limits?.source === 'strategy' ? <> from <AdsLink className="ads-link" href={tabHref('limits')}>Ads settings</AdsLink></> : ''}. {days} days{until ? <>, <b>until {dayWords(until)}</b></> : ''}.</>
+  const say = view === 'stopped' ? <>Saved = what it cost a day before, times the days since, minus what it still cost. The first 14 days are too early. <b>So we say “about”.</b></> : view === 'words' ? <>One word can waste money in many searches. <b>Block the word once</b>, and all of them stop.</> : <>Waste = <b>no sale</b>, and more clicks and money than your limits{limits?.source === 'strategy' ? <> from <AdsLink className="ads-link" href="/marketing/ads/settings?tab=limits">Ads settings</AdsLink></> : ''}. {days} days{until ? <>, <b>until {dayWords(until)}</b></> : ''}.</>
 
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=block"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>

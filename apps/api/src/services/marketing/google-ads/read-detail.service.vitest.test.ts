@@ -438,7 +438,7 @@ describe('brand — the protected terms for every market', () => {
     expect(brand.brandTerms).toEqual({ terms: ['acme'], source: 'protected_terms', editHref: BRAND_TERMS_HREF })
     expect([brand.isBrand('ACME shoes'), brand.isBrand('running shoes')]).toEqual([true, false])
     expect(googleBrandOf([]).isBrand('acme')).toBeNull()
-    expect(BRAND_TERMS_HREF).toBe('/marketing/ads/rules-automation/control-room?tab=limits&view=terms')
+    expect(BRAND_TERMS_HREF).toBe('/marketing/ads/rules-automation/negative-targeting?protected=1')
   })
 })
 

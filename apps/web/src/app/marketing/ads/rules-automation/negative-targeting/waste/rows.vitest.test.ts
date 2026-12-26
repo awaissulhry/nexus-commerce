@@ -38,9 +38,8 @@ describe('the money', () => {
   it('a search inside a wasting keyword is counted once, and currencies are never added', () => {
     const kw = waste({ id: 'kw:t9', kind: 'KEYWORD', text: 'tent', d: { ...waste().d!, spendCents: 5000 } }), inside = waste({ via: { id: 't9', name: 'tent' } }), uk = waste({ id: 'uk', market: 'UK', currency: 'GBP', d: { ...waste().d!, spendCents: 300 } })
     const said = wastedOf([kw, inside, uk].map((w) => rowOf(w, null)))!
-    expect(said).toContain('50')
-    expect(said).toContain('and £3.00')
-    expect(said).not.toContain('70')
+    // Two currencies stand beside each other, in the words of every page (`sideBySide`).
+    expect(said).toBe('€50.00 + £3.00')
   })
   it('hidden money is not zero', () => {
     expect(wastedOf([rowOf(waste({ d: { ...waste().d!, spendCents: undefined } }), null)])).toBeNull()

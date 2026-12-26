@@ -9,7 +9,6 @@ import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink, ChannelMark, marketName } from '../../../_frame'
 import { Wraps } from '../../../_parts/Wraps'
 import { dayWords, relWords } from '../../bid/_shared/format'
-import { tabHref } from '../../control-room/roomTabs'
 import { Go, HowTag } from '../../_searches/parts'
 import type { RowTab } from '../address'
 import { Drop, Expected, Place, StateCell } from '../parts'
@@ -28,7 +27,7 @@ export interface WasteWindowProps {
   t: WasteTasks; opens: Opens; held: string | null; freeHeld: string | null; protectHeld: string | null; onSafe: () => void; onStopped: (id: string) => void
   onClose: () => void; returnFocusTo?: () => HTMLElement | null
 }
-const LIMITS = tabHref('limits')
+const LIMITS = '/marketing/ads/settings?tab=limits'
 const Say = ({ title, ...rest }: ComponentProps<typeof Banner>) => <Banner {...rest} title={<Wraps>{title}</Wraps>} />
 
 export function WasteWindow(p: WasteWindowProps) {

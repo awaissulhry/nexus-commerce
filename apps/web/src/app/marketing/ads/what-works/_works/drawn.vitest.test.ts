@@ -19,7 +19,7 @@ const works: AdsWorks = { days: 30, at: '', counts: { better: 9, same: 1, worse:
 const helper = (id: string, step: string, steps: string[]) => ({ id, step, steps, name: 'x', key: null, closed: null, switchedAt: 'engine' })
 it('the counts, a lesson with its helper, what is too early, and the tests as planned', () => {
   state.works = works; state.room = { helpers: [helper('engine:auto-undo', 'WATCH', ['OFF', 'WATCH', 'ASK']), helper('rule:r1', 'AUTO', ['OFF', 'WATCH', 'ASK', 'AUTO'])] }; const html = draw()
-  for (const t of ['60 of 100 helped', 'Higher bids', '<b>12 times.</b> 9 better, 1 the same, 2 worse', 'open=rule%3Ar1&amp;tab=limits', 'Too early to say, under 10 cases', 'more budget by Up when it sells (3)', '<b>1 change</b> made it worse and still stands', 'Look at it…', 'Nexus cannot run one yet', 'needs 60 orders in 4 weeks, you have 50', 'It writes down what it would do']) expect(html).toContain(t)
+  for (const t of ['60 of 100 helped', 'Higher bids', '<b>12 times.</b> 9 better, 1 the same, 2 worse', 'open=rule%3Ar1&amp;in=limits', 'Too early to say, under 10 cases', 'more budget by Up when it sells (3)', '<b>1 change</b> made it worse and still stands', 'Look at it…', 'Nexus cannot run one yet', 'needs 60 orders in 4 weeks, you have 50', 'It writes down what it would do']) expect(html).toContain(t)
 })
 it('the window of the worse ones, a choice that has none, and nothing judged yet', () => {
   const back = draw('win=back'); expect(back).toContain('1 change made it worse'); expect(back).toContain('8 May: €0.40 → €0.60'); expect(back).toContain('ACoS 50%'); expect(draw('only=worse')).toContain('No lesson of this kind')

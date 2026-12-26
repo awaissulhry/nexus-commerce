@@ -44,7 +44,7 @@ export function StopWindow({ l, h, onClose, onChanged }: { l: AdsWorkLesson; h: 
     <Modal open onClose={onClose} size="md" title="Stop doing this?" subtitle={`${lessonName(l)}, by ${name}`} footer={<><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => setLook(true)}>Look and save…</Button></>}>
       <div className="ads-col ads-gap"><p><b>{l.n} times:</b> {l.better} better, {l.same} the same, {l.worse} worse. It stands on <b>{WORD[from]}</b> now.</p>
         <div className="ads-col" role="radiogroup" aria-label="How far it may go">{steps.map((s) => <RadioCard key={s} name="ads-stop" checked={to === s} selected={to === s} onChange={() => setTo(s)} title={WORD[s]} description={SAYS[s]} />)}</div>
-        <p className="ads-check"><ArrowRight size={14} aria-hidden /><span>Only smaller steps? Its limits stand in the <AdsLink className="ads-link" href={`${ROOM}?open=${encodeURIComponent(h.id)}&tab=limits`}>Control room</AdsLink>.</span></p></div>
+        <p className="ads-check"><ArrowRight size={14} aria-hidden /><span>Only smaller steps? Its limits stand in the <AdsLink className="ads-link" href={`${ROOM}?open=${encodeURIComponent(h.id)}&in=limits`}>Control room</AdsLink>.</span></p></div>
     </Modal>
   )
 }

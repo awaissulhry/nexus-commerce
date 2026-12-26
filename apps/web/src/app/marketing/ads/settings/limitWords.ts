@@ -28,9 +28,6 @@ export const inOrder = (a: Pick<AdsLimitsAnswer, 'markets' | 'rows'>): AdsLimitR
 /** Money goes faster than the days: more than 5 points ahead. */
 export const tooFast = (spent: number, cap: number, day: number, days: number): boolean => cap > 0 && days > 0 && spent / cap > day / days + 0.05
 
-export const STAGE: Readonly<Record<string, string>> = { LAUNCH: 'Launch', GROW: 'Grow', PROFIT: 'Earn', CLEAR_STOCK: 'Sell out', DEFEND: 'Defend' }
-export const stageWord = (s: string | null): string => (s ? STAGE[s] ?? s : 'Not set')
-
 const GATE: Readonly<Record<string, string>> = {
   value_cap: 'Biggest single change', portfolio_cap_limit: 'Limit of a portfolio', daily_cap: 'Most changes in a day', entity_bounds: 'Lowest or highest bid, or budget', keyword_protected: 'Protected word', product_protected: 'Protected product', spend_ceiling: 'Budgets up in a day', budget_day_move: 'A budget in one day, −30% to +50%', needs_confirmation: 'Your own limit, by your own hand',
 }

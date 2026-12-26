@@ -29,8 +29,6 @@ import { listOf, plural } from '../../../_today/values'
 import { money, rowAmounts } from '../todayAmounts'
 import { Campaigns } from '../_camps/Campaigns'
 import { AdsMap } from '../_camps/Map'
-import { LimitsTab } from '../LimitsTab'
-import { readLimitsView } from '../roomTabs'
 import type { Board } from '../todayBoard'
 import { call, useRead } from '../../dayparting/_data/api'
 import { goesTo, readRoom, showOf, showWord, tabOf, type RoomTab } from './address'
@@ -83,8 +81,8 @@ export function ControlRoom() {
   const done = (words: string) => { setSaid({ tone: 'success', title: words }); again(); void facts.readState() }
   const pauseClaude = async (pause: boolean): Promise<string | null> => { try { if (pause) { const r = await claudeApi.pause('Paused in the Control room'); done(r.handedBack ? `Claude asks you each time. ${plural(r.handedBack, 'change')} went back to you.` : 'Claude asks you each time.') } else { await claudeApi.resume(); done('Claude goes on.') } setClaudeAsk(null); return null } catch (e) { return e instanceof Error ? e.message : 'Nexus did not answer' } }
 
-  const num = (v: number | null | undefined, error: boolean) => (v == null ? (error ? '–' : '…') : v.toLocaleString('en-GB')), failed = !!read.error && !room, tabs: ReadonlyArray<{ id: RoomTab; label: string; count?: number }> = [{ id: 'helpers', label: 'Helpers', ...(list ? { count: list.length + lines.length } : {}) }, { id: 'campaigns', label: 'Campaigns' }, { id: 'next', label: 'Next 24 hours' }, { id: 'map', label: 'Map' }, { id: 'limits', label: 'Limits' }]
-  if (away) return <AdsPage title="Control room" subtitle="This part is in the change log now."><ReadingLines rows={4} label="the change log" /></AdsPage>
+  const num = (v: number | null | undefined, error: boolean) => (v == null ? (error ? '–' : '…') : v.toLocaleString('en-GB')), failed = !!read.error && !room, tabs: ReadonlyArray<{ id: RoomTab; label: string; count?: number }> = [{ id: 'helpers', label: 'Helpers', ...(list ? { count: list.length + lines.length } : {}) }, { id: 'campaigns', label: 'Campaigns' }, { id: 'next', label: 'Next 24 hours' }, { id: 'map', label: 'Map' }]
+  if (away) return <AdsPage title="Control room" subtitle="This part has a page of its own now."><ReadingLines rows={4} label="that page" /></AdsPage>
   return (
     <AdsPage where title="Control room" subtitle="Who may change your ads by itself, how far, and what comes next." actions={<Button size="sm" asChild><AdsLink href={LIMITS}><SlidersHorizontal size={13} aria-hidden /> Limits</AdsLink></Button>}>
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
@@ -111,7 +109,6 @@ export function ControlRoom() {
       {(tab === 'campaigns' || campsSeen) && <div className="ads-col ads-gap" hidden={tab !== 'campaigns'}><Campaigns q={q} put={put} held={mayCampaigns ? null : 'Needs the permission to change campaigns'} onDirty={setCampsDirty} /></div>}
       {tab === 'next' && <Next room={room} list={list} onOpen={open} />}
       {tab === 'map' && <AdsMap q={q} put={put} held={mayCampaigns ? null : 'Needs the permission to change campaigns'} room={room} />}
-      {tab === 'limits' && <LimitsTab view={readLimitsView(q.get('view'))} onView={(view) => put({ view: view === 'strategy' ? null : view })} />}
 
       {(win === 'stop' || win === 'start') && <StopWindow mode={win} onClose={() => put({ win: null })} onDone={async () => { await facts.readState(); again() }} />}
       {win === 'trouble' && <TroubleWindow lines={nobody ? [...trouble, ...troubleOf([], [], nobody)] : trouble} unread={unread} reading={!list || (!board.data && !board.error)} again={() => { again(); void board.again() }} onHelper={open} onNobody={() => put({ win: 'nobody' })} onClose={() => put({ win: null })} />}

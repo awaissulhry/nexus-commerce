@@ -14,7 +14,6 @@ import { Wraps } from '../../_parts/Wraps'
 import type { ScopeIndex } from '../_shared/scopeFilter/scopeFilterModel'
 import { sums } from '../_searches/words'
 import { dayWords } from '../bid/_shared/format'
-import { tabHref } from '../control-room/roomTabs'
 import type { SafeTab } from './address'
 import { Later } from './parts'
 import { News, ReadingRows } from './tabs'
@@ -62,7 +61,7 @@ export function SafeWindow({ read, error, again, first, tab, onTab, rows, market
   const asked = ask ? list.find((x) => x.id === ask) ?? null : null, mine = asked ? keeps.get(asked.id) ?? [] : []
   return (
     <DetailModal open fixedHeight onClose={onClose} title="Protected words" subtitle="Nexus never blocks a search with one of these words, and never pauses such a keyword. This holds for rules, the Brain and Claude." activeTab={tab} onTabChange={(x) => onTab(x as SafeTab)} tabs={[{ id: 'words', label: 'Words', count: read ? list.length : undefined }, { id: 'kept', label: 'Kept safe now', count: safe?.length }, { id: 'history', label: 'History' }]}
-      footer={<><Later>The same list as in <AdsLink className="ads-link" href={tabHref('limits')}>Ads settings, Limits</AdsLink>.</Later><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>}>
+      footer={<><Later>The same list as in <AdsLink className="ads-link" href="/marketing/ads/settings?tab=limits">Ads settings, Limits</AdsLink>.</Later><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>}>
       {error && !read ? <NotRead what="The protected words" onRetry={() => void again()}>They protect as before. {error}</NotRead> : !read ? <ReadingRows label="the protected words" n={5} /> : tab === 'words' ? <div className="ads-col ads-gap">
         {!held && <form className="ads-n-add" onSubmit={(e) => { e.preventDefault(); if (noAdd) return; void run('add', () => add(names.map((term) => ({ term, matchType: how, marketplace: place === 'all' || place === 'one' ? null : place, campaignId: place === 'one' ? camp : null, reason: why.trim() || null })))).then((s) => { if (s.tone === 'success') { setTyped(''); setWhy('') } }) }}>
           <Field label="Add a word"><Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="One word, or many with a comma" data-autofocus /></Field>

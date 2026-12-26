@@ -6,7 +6,7 @@ import { ArrowRight, Ban, Bot, FlaskConical, HandCoins, Info, LayoutGrid, Messag
 import type { AdsTodayChange, AdsTodayHelp, AdsTodayJudge, AdsTodayKind, AdsTodayKinds, AdsTodayLog, AdsTodayStep } from '@nexus/shared/ads-today'
 import { FEATURES } from '@nexus/shared/permissions'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner } from '@/design-system/components'
+import { Banner, Disclosure, KeyValue } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink } from '../_frame'
@@ -26,7 +26,7 @@ import { StepIs, StepPick } from '../_today/Step'
 import { count, whenCap } from '../campaigns/_manager/format'
 import { useRead } from '../campaigns/_manager/read'
 import { post } from '../campaigns/_manager/send'
-import type { EngineLimit, Guardrails } from '../rules-automation/control-room/limitsWords'
+import { serverFacts, type EngineLimit, type Guardrails } from '../rules-automation/control-room/limitsWords'
 import { KIND_LABEL } from '../suggestions/ask'
 import { closedOf, stepsWords } from '../suggestions/Steps'
 
@@ -94,7 +94,8 @@ function ServerCard() {
       {read.error && !g ? <NotRead what="What the server says" onRetry={() => read.again()}>{read.error}</NotRead> : !g ? <Skeleton height={150} /> : <div>
         <SetRow title="Works on your real shops" sub={g.adsMode === 'live' ? 'Not a test' : 'Nexus plays Amazon: your real campaigns do not change'}><Tag tone={g.adsMode === 'live' ? 'positive' : 'warning'}>{g.adsMode === 'live' ? 'Yes' : 'No, a test'}</Tag></SetRow>
         <SetRow title="Emergency switch of Nexus" sub="Stops all helpers of the ads at once"><Tag tone={g.envKill ? 'danger' : 'neutral'}>{g.envKill ? 'On: all is stopped' : 'Not used'}</Tag></SetRow>
-        {more.data && <SetRow title="Rules, hourly plans and the Brain look" sub="Budgets of the month: every 30 minutes"><b>every 15 minutes</b></SetRow>}</div>}
+        {more.data && <SetRow title="Rules, hourly plans and the Brain look" sub="Budgets of the month: every 30 minutes"><b>every 15 minutes</b></SetRow>}
+        <Disclosure summary="For whoever runs the server"><KeyValue items={[...serverFacts(g).map((f) => ({ label: f.label, value: f.technical })), { label: 'Most changes of each helper', value: 'NEXUS_ADS_ENGINE_CAPS' }]} /></Disclosure></div>}
     </Card>
   )
 }

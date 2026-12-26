@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest'
 import { canConfirmAction } from '@/design-system/components/ActionConfirm'
 import { validateImpact } from '@/design-system/grid/actions/registry'
 import type { ClaudeEntry, FieldEntry, HistoryVersion, StrategyChange, StrategyRowOut } from './strategyApi'
+import { STAGE } from '../../../products/_list/model'
 import {
+  GOALS,
   barWords,
   categoryChoices,
   effectLines,
@@ -295,3 +297,5 @@ describe('the history', () => {
     expect(historyLine(version([{ field: 'maxBidCents', direction: 'raise' }]), 'EUR').changes).toEqual(['Highest bid: changed, amounts hidden (raise)'])
   })
 })
+
+it('a stage has one name everywhere: here, in the limits and on the page Products', () => { expect(GOALS.map((g) => [g.value, g.label]).sort()).toEqual(Object.entries(STAGE).map(([k, v]) => [k, v.name]).sort()) })

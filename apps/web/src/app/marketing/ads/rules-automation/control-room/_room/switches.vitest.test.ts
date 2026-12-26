@@ -26,7 +26,7 @@ function reach(page: string): string {
   const text = [...all].map((f) => readFileSync(f, 'utf8')).join('\n'); texts.set(page, text); return text
 }
 
-const ROOM = 'rules-automation/control-room', LISTS = 'rules-automation/automations', EBAY = 'ebay/automation'
+const ROOM = 'rules-automation/control-room', SETTINGS = 'settings', LISTS = 'rules-automation/automations', EBAY = 'ebay/automation'
 /** What it is · where it is done now · the calls it needs. */
 const SWITCHES: ReadonlyArray<readonly [number, string, string, readonly RegExp[]]> = [
   [1, 'How far Amazon may go', ROOM, [/advertising\/automation\/autonomy'/]],
@@ -50,10 +50,10 @@ const SWITCHES: ReadonlyArray<readonly [number, string, string, readonly RegExp[
   [19, 'Start, pause, archive', ROOM, [/status: 'ENABLED'/, /status: 'PAUSED'/, /status: 'ARCHIVED'/]],
   [21, 'Budget of many campaigns', ROOM, [/dailyBudget: next\.value/, /what=\{act\.what\}/]],
   [22, 'Which budget rules hold for which campaigns', ROOM, [/campaign-rule-assignments\/bulk`/]],
-  [24, 'Brakes: changes and euros an hour', ROOM, [/automation\/thresholds`/]],
-  [25, 'The strategy of a market, a kind, a product', ROOM, [/automation\/strategy/]],
+  [24, 'Brakes: changes and euros an hour', SETTINGS, [/advertising\/automation\/thresholds'/]],
+  [25, 'The strategy of a market, a kind, a product, with its stage', SETTINGS, [/automation\/strategy/, /ariaLabel="Stage"/, /ariaLabel=\{`Claude: /]],
   [26, 'What the ads may cost a day', LISTS, [/spend-ceilings`/]],
-  [27, 'What only the server sets', ROOM, [/control-room\/guardrails/]],
+  [27, 'What only the server sets', SETTINGS, [/control-room\/guardrails/, /technical/]],
   [28, 'Take a change back, send the week', 'changelog', [/\/undo/, /digest\/weekly\/send/]],
   [29, 'How far eBay may go', ROOM, [/ebay-ads\/automation\/state', \{ globalMode/]],
   [30, 'Stop and start eBay', ROOM, [/ebay-ads\/automation\/state', \{ halted/]],

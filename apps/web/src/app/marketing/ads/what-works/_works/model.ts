@@ -20,7 +20,7 @@ export function lessonSays(l: AdsWorkLesson): string {
 }
 /** The helper of a lesson, as the Control room knows it. */
 export const helperOf = (l: Pick<AdsWorkLesson, 'maker'>, helpers: readonly AdsRoomHelper[] | null): AdsRoomHelper | null => helpers?.find((h) => (l.maker.kind === 'rule' ? h.id === `rule:${l.maker.id}` : l.maker.kind === 'engine' && h.id === `engine:${l.maker.id}`)) ?? null
-export const moreHref = (h: AdsRoomHelper): string => `${ROOM}?open=${encodeURIComponent(h.id)}&tab=limits`
+export const moreHref = (h: AdsRoomHelper): string => `${ROOM}?open=${encodeURIComponent(h.id)}&in=limits`
 /** Steps under the one of now: "Ask me" and "Off", when it has them. */
 export const lowerSteps = (h: AdsRoomHelper): AdsRoomStep[] => (['ASK', 'OFF'] as const).filter((s) => h.steps.includes(s) && s !== h.step && !(s === 'ASK' && (h.step === 'OFF' || h.step === 'WATCH')))
 export const stopHeld = (l: AdsWorkLesson, h: AdsRoomHelper | null, may: boolean): string | null => (l.maker.kind === 'claude' ? 'Claude is set by kind, in the Control room' : !h ? 'This helper is not there any more' : !may ? 'Needs the permission to change automation' : !lowerSteps(h).length ? 'It does nothing alone now' : null)
