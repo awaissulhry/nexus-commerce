@@ -107,6 +107,14 @@ describe('a printed paper with the header of the server', () => {
     expect(html).toMatch(/\.packing-slip-page \{ page-break-after: always/)
     expect(html).toContain('2 packing slips ready')
   })
+  it('🔴 the slip of a parcel comes whole also to a browser that takes packed answers, with the name of its own business', async () => {
+    const { html } = await open('/api/fulfillment/shipments/parcel-one/pack-slip.html')
+    expect(html).toContain('<div class="brand">Test Issuer</div>')
+    expect(html).not.toContain('Xavia')
+    const source = readFileSync(new URL('./fulfillment.routes.ts', import.meta.url), 'utf8')
+    // Without `return` the packed answer went out before the page was in it: 0 letters in every browser.
+    expect(source.slice(source.indexOf("'/fulfillment/shipments/:id/pack-slip.html'")).slice(0, 7000)).toMatch(/return sendPaper\(reply, html\)/)
+  })
   it('🔴 what a buyer writes stays words, in every paper', async () => {
     for (const address of ['/api/orders/bad/invoice.html', '/api/orders/bad/packing-slip.html', '/api/orders/bulk-packing-slips.html?ids=bad,one', '/api/fulfillment/shipments/parcel-bad/pack-slip.html', '/api/fulfillment/shipments/parcel-badswiss/customs-declaration.html']) {
       const { html } = await open(address)

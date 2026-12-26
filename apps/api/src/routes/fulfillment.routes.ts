@@ -282,6 +282,8 @@ import { preflightAddressIssues, type PreflightAddressIssue } from '../services/
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 import { readReplenishmentFlow } from '../services/replenishment/flow-counts.service.js'
 import { sendPaper } from '../lib/api-content-security-policy.js'
+import { noPaper } from '../lib/paper-prints.js'
+import { MissingBusinessIdentityError, requireCompanyIdentity } from '../services/business-identity.service.js'
 
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
 
@@ -1080,7 +1082,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // ── O.37: pack slip print ──────────────────────────────────────────
   // GET /api/fulfillment/shipments/:id/pack-slip.html — server-rendered
   // printable HTML pack slip. Operator opens in a new tab + Cmd+P.
-  // Contains: Xavia branding, order #, ship-to, line items with
+  // Contains: the name of the business, order #, ship-to, line items with
   // quantities + SKUs, weight + dimensions, carrier/service, barcode-
   // friendly tracking. Designed to print on standard A4 with the line
   // items as a table the picker uses to verify before sealing the box.
@@ -1107,6 +1109,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
 
       const shipTo = shipToOf(shipment.order ?? {})
+      // The sender is the business of the parcel, as on the packing slip of its order; without a name there is no paper.
+      const sender = await requireCompanyIdentity(['name'], 'the packing slip').catch((error: unknown) => { if (error instanceof MissingBusinessIdentityError) return error; throw error })
+      if (sender instanceof MissingBusinessIdentityError) return sendPaper(reply, noPaper('This paper could not be made', sender.message), 409)
       const escape = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
       })[c]!)
@@ -1144,7 +1149,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 <body>
   <div class="header">
     <div>
-      <div class="brand">Xavia</div>
+      <div class="brand">${escape(sender.name)}</div>
       <div style="font-size:11px;color:#64748b;margin-top:4px;">Pack slip · ${escape(shipment.order?.channel ?? '')}</div>
     </div>
     <div class="meta">
