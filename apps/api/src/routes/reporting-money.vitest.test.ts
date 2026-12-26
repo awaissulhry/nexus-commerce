@@ -218,6 +218,11 @@ describe('what leaves the page', () => {
     const may = (m: string, p: string) => permissionForRoute(m, `/api/advertising/reporting/${p}`) === PUBLIC
     expect([may('GET', 'public/share/x'), may('POST', 'public/share/x'), may('DELETE', 'public/share/x'), may('GET', 'public/other'), may('GET', 'shares'), may('GET', 'run'), may('GET', 'summary'), may('GET', 'export.csv'), may('POST', 'shares/x/show-money')]).toEqual([true, ...Array(8).fill(false)])
   })
+  it('🔴 a link and a mail show ACoS and ROAS too, for their maker may see them', async () => {
+    const { as } = await people(), token = (await as('u2', () => send('POST', 'shares', OWNER, { reportId: 'campaign', query: { reportId: 'campaign', from: '2026-02-15', to: '2026-03-20', columns: ['clicks', 'acos', 'roas'] } }))).json.token as string
+    const r = ((await ask(`/advertising/reporting/public/share/${token}`, NOBODY)).json as { result: Run }).result; expect(inRun(r).map((x) => x.split(' ')[0])).toEqual(expect.arrayContaining(['acos', 'roas']))
+    const own = await as('u2', async () => mail(await save(['clicks', 'acos', 'roas']), OWNER)); expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks,ACOS,ROAS')
+  })
   it('🔴 a link and a mail of before, whose maker nobody wrote down, show no money until somebody with the right presses', async () => {
     const { as } = await people(), c = database.client as any, saved = await save(['clicks', 'cost'])
     const old = await inside(async () => ({ mail: (await c.reportSchedule.create({ data: { savedReportId: saved, recipients: 'reader@example.test', frequency: 'weekly', format: 'csv' } })).id as string, link: (await send('POST', 'shares', OWNER, { reportId: 'campaign', query: { reportId: 'campaign', columns: ['clicks', 'cost'] } })).json as { link: { id: string }; token: string } }))

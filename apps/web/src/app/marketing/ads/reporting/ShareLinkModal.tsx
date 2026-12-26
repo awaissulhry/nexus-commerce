@@ -21,7 +21,7 @@ import { Pill } from '@/design-system/primitives/Pill'
 import { Input } from '@/design-system/primitives/Input'
 import { Select } from '@/design-system/primitives/Select'
 import {
-  createShareLink, listShareLinks, revokeShareLink, showMoneyInLink, shareUrl, type ShareLink,
+  createShareLink, dayInWords, listShareLinks, revokeShareLink, showMoneyInLink, shareUrl, type ShareLink,
 } from './shares-api'
 import { MoneyHidden } from './MoneyHidden'
 
@@ -107,7 +107,7 @@ export function ShareLinkModal({
   const windowLabel = (() => {
     const from = query.from as string | undefined
     const to = query.to as string | undefined
-    return from && to ? `${from} → ${to}` : 'all dates'
+    return from && to ? `${dayInWords(from)} to ${dayInWords(to)}` : 'all dates'
   })()
 
   return (
@@ -170,7 +170,7 @@ export function ShareLinkModal({
               <div className="rpt-share-meta">
                 <b>{l.label || l.reportId}</b>
                 <span>
-                  {l.revokedAt ? 'revoked' : l.isExpired ? 'expired' : `expires ${l.expiresAt.slice(0, 10)}`}
+                  {l.revokedAt ? 'revoked' : l.isExpired ? 'expired' : `expires ${dayInWords(l.expiresAt)}`}
                   {' · '}
                   {l.viewCount} view{l.viewCount === 1 ? '' : 's'}
                 </span>

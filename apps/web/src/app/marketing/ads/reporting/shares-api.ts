@@ -30,6 +30,11 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+/** "5 January 2027": the day of an address or of a stamp, in words. */
+export const dayInWords = (day: string): string => new Date(`${day.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+/** How many of the lines stand there. `total`: the row of sums under them counts all lines, not only these. */
+export const linesInWords = (shown: number, all: number, total: boolean): string => (shown < all ? `The first ${shown.toLocaleString('en-GB')} of ${all.toLocaleString('en-GB')} rows${total ? ', the total counts all of them' : ''}` : `${all.toLocaleString('en-GB')} row${all === 1 ? '' : 's'}`)
+
 export async function listShareLinks(): Promise<ShareLink[]> {
   const r = await call<{ items: ShareLink[] }>(base())
   return r.items
