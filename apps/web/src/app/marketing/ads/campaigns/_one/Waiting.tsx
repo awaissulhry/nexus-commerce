@@ -42,10 +42,14 @@ async function yesTo(path: string, bodyOf: (ids: readonly string[]) => Body, ids
     if (!lines && ids.length > 1) return all({ said: 'bad', words: reasonOf(status, said) ?? NO })
     const lineOf = (id: string) => (lines ? lines.find((l) => l.id === id) : (said as Line)), limits = (id: string) => lineOf(id)?.needsConfirmation?.limits ?? []
     // Past a limit of the person: the same question as everywhere ("Send anyway"), once for all of them, and then a new press.
-    const past = over ? [] : ids.filter((id) => limits(id).length), yes = past.length > 0 && (await askSendAnyway(past.flatMap(limits), past.length))
+    const past = over ? [] : ids.filter((id) => limits(id).length)
+    // The others of this press went already: the question says until when they can be stopped.
+    const gone = went?.stopAt && !test ? ids.filter((id) => !past.includes(id) && Array.isArray(lineOf(id)?.queued) && (lineOf(id)!.queued as unknown[]).length > 0) : [], stopped = new Set<string>()
+    const yes = past.length > 0 && (await askSendAnyway(past.flatMap(limits), past.length, { n: gone.length, queued: gone.map(() => ({ queueId: went!.pressId, pressId: went!.pressId, stopAt: went!.stopAt! })), stopped: () => { for (const id of gone) stopped.add(id) } }))
     const again = yes ? await yesTo(path, bodyOf, past, test, true) : null
     return new Map(ids.map((id): [string, Answered] => {
       if (past.includes(id)) return [id, again?.get(id) ?? { said: 'bad', words: limitsWords(limits(id).map((l) => l.reason), { currency: 'EUR' }) }]
+      if (stopped.has(id)) return [id, { said: 'bad', words: STOPPED_WORDS }]
       const line = lineOf(id), why = line ? reasonOf(lines ? 200 : status, line) : NO
       const waits = !!went?.stopAt && !test && (Array.isArray(line?.queued) ? line.queued.length > 0 : !lines)
       return [id, line?.changed && !mustRead(line.changed) ? { said: 'bad', words: CHANGED, changed: line.changed } : why ? { said: 'bad', words: why, ...(mustRead(line?.changed) ? { read: true as const } : {}) } : { said: 'yes', words: test ? 'Saved' : 'On its way', ...(note ? { note } : {}), ...(waits ? { queued: { queueId: went.pressId, pressId: went.pressId, stopAt: went.stopAt! } } : {}) }]

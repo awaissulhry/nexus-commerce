@@ -19,7 +19,7 @@ export const leavesOf = (s: AdsPlacesSummary): Limits | null => { const p = bigg
 export const losingOf = (s: AdsPlacesSummary): string[] => { const p = biggest(s); return losingWords(p?.losing ?? [], (id) => adsMarketName(id.replace(/^[^-]*-/, '')), (c) => euro0(c, p?.currency)) }
 /** The target of a goal, a whole percent, from the lower number; null: nothing to count it from. */
 export const goalTarget = (l: Limits | null, g: GoalId): number | null => (l?.safe ? adsGoalPct(l.safe, GOALS.find((x) => x.id === g)!.part) : null)
-export interface IdeasAnswer { leftOut?: { total: number }; recommendations: Array<{ id: string; category: string; title: string; currency: string; /** The bid of now, and the one Nexus proposes. */ change?: { nowCents: number; nextCents: number }; metrics?: { clicks?: number; spendCents?: number; salesCents?: number; acos?: number | null }; apply: { kind: string; payload: unknown } | null }> }
+export interface IdeasAnswer { leftOut?: { total: number; byReason?: Partial<Record<string, number>> }; recommendations: Array<{ id: string; category: string; title: string; currency: string; /** The bid of now, and the one Nexus proposes. */ change?: { nowCents: number; nextCents: number }; metrics?: { clicks?: number; spendCents?: number; salesCents?: number; acos?: number | null }; apply: { kind: string; payload: unknown } | null }> }
 export interface GoalLine { id: string; targetId: string; name: string; match: string; currency: string; nowCents: number; nextCents: number; clicks: number; spendCents: number; salesCents: number; acos: number | null }
 const MATCH: Readonly<Record<string, string>> = { EXACT: 'Exact', PHRASE: 'Phrase', BROAD: 'Broad' }
 /** The ideas about bids, the most expensive keywords first. One without the two bids is left out, never guessed. */
@@ -30,11 +30,17 @@ export function linesOfGoal(a: IdeasAnswer): GoalLine[] {
   }).sort((x, y) => y.spendCents - x.spendCents)
 }
 
+/** What is not in the list, with the reason that a person can do something about. '' when nothing is left out. */
+export function leftOutWords(a: IdeasAnswer): string {
+  const total = a.leftOut?.total ?? 0, { otherAds = 0, atOwnLimit = 0 } = a.leftOut?.byReason ?? {}, rest = total - otherAds - atOwnLimit, are = (n: number) => `${n} ${n === 1 ? 'idea is' : 'ideas are'}`
+  return [otherAds > 0 && `${are(otherAds)} for Sponsored Brands or Display: change them at Amazon.`, atOwnLimit > 0 && `${are(atOwnLimit)} at a limit of yours already.`, rest > 0 && `${are(rest)} left out.`].filter(Boolean).join(' ')
+}
+
 /** A bid that did not change, as the server names it; `why` null: it was that bid already. */
 export interface BidStayed { targetId: string; why: string | null }
 /** What happened to each line. When fewer went than were sent and the server does not say which, no line claims that it went. */
-export function bidsSaid(lines: ReadonlyArray<Pick<GoalLine, 'id' | 'targetId'>>, r: { applied?: number; stayed?: readonly BidStayed[] }, words: string): Record<string, { ok: boolean; words: string }> {
+export function bidsSaid(lines: ReadonlyArray<Pick<GoalLine, 'id' | 'targetId' | 'currency'>>, r: { applied?: number; stayed?: readonly BidStayed[] }, words: string): Record<string, { ok: boolean; words: string }> {
   const stayed = new Map((r.stayed ?? []).map((x) => [x.targetId, x.why])), known = lines.length - stayed.size, unsure = r.applied !== undefined && r.applied < known
   return Object.fromEntries(lines.map((l) => { const why = stayed.get(l.targetId)
-    return [l.id, why !== undefined ? { ok: false, words: why === null ? 'It was this bid already' : serverWords(why, { shop: 'Amazon' }) } : unsure ? { ok: false, words: `Only ${r.applied} of ${lines.length} went. The change log says which` } : { ok: true, words }] }))
+    return [l.id, why !== undefined ? { ok: false, words: why === null ? 'It was this bid already' : serverWords(why, { shop: 'Amazon', currency: l.currency }) } : unsure ? { ok: false, words: `Only ${r.applied} of ${lines.length} went. The change log says which` } : { ok: true, words }] }))
 }

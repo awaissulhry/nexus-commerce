@@ -79,7 +79,7 @@ export function repairWords(a: AdsTodayAlert, c: AdsTodayChoice): { label: strin
   const n = c.lines.length, one = c.lines[0], some = (k: number, x: string) => plural(k, x), low = c.lines.reduce((s, l) => s + (typeof l.next?.v === 'number' && typeof l.now?.v === 'number' ? l.next.v - l.now.v : 0), 0)
   switch (c.repair) {
     case 'bids_low': return { label: `Put ${some(n, 'campaign')} very low`, says: 'The ads stay on and cost almost nothing. The old bids are kept, and you can give them back.' }
-    case 'bids_down': return a.channel === 'ebay' ? { label: `Lower ${some(n, 'rate')}`, says: 'Each rate goes down to what its listing earns before ads.' } : { label: `Lower ${some(n, 'bid')} by 20%`, says: 'Only keywords over the goal, with enough clicks to say so. You may be seen a little less.' }
+    case 'bids_down': return a.channel === 'ebay' ? { label: `Lower ${some(n, 'rate')}`, says: 'Each rate goes down to what its listing earns before ads.' } : { label: `Lower ${some(n, 'bid')} by 20%`, says: 'Only keywords over the goal, with enough clicks to say so. Never past a limit of yours. You may be seen a little less.' }
     case 'give_back': return { label: `Give ${some(n, 'campaign')} the old bids back`, says: 'The bids of before the stop come back.' }
     case 'budget_more': return { label: `More budget for ${some(n, 'campaign')}`, says: `Up to ${money(low, a.currency, true)} a day more in all. It is spent only when people click.` }
     case 'budget_down': return a.trouble === 'month_budget' ? { label: `Slow down ${aboutOf(a)}`, says: 'Every day budget goes down by 30%, your limit for one day. If it is still too much tomorrow, this alert comes back.' } : { label: `Lower ${some(n, 'budget')} by 30%`, says: 'They may cost less a day. The bids stay.' }
@@ -89,6 +89,11 @@ export function repairWords(a: AdsTodayAlert, c: AdsTodayChoice): { label: strin
     case 'drift_keep': return { label: n === 1 ? (one!.now?.v === 'gone' ? 'Leave it without an ad' : `Keep ${valueWords(one!.now, a.currency)}`) : `Keep ${n} values of eBay`, says: 'It becomes your wish, and Nexus works on from there. Nothing is sent.' }
     case 'look': return { label: 'Look at it…', says: 'Nexus cannot repair this alone: it needs you.' }
   }
+}
+/** What is not in the list of a repair, and why. '' when nothing is missing. */
+export function outWords(c: AdsTodayChoice): string {
+  const { other = 0, limit = 0 } = c.out ?? {}, bids = c.repair === 'bids_down', what = (k: number) => plural(k, bids ? 'keyword' : 'campaign'), up = c.repair === 'budget_more'
+  return [other > 0 && `${what(other)} of Sponsored Brands or Display ${other === 1 ? 'is' : 'are'} not in it: change ${other === 1 ? 'it' : 'them'} at Amazon.`, limit > 0 && `${what(limit)} ${limit === 1 ? 'is' : 'are'} not in it: ${limit === 1 ? 'it cannot' : 'they cannot'} go ${up ? 'higher' : 'lower'} inside your own limits.`].filter(Boolean).join(' ')
 }
 /** The head of the number that explains a line. */
 export const MORE_HEAD: Readonly<Record<NonNullable<AdsTodayChoice['more']>, string>> = { acos: 'ACoS', cost: 'Ads cost', clicks: 'Clicks', sales: 'Sales', limit: 'At most', empty_at: 'Empty at' }
