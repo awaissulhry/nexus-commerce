@@ -1312,6 +1312,8 @@
   .rpx-prov, .rpt-summary-hd { flex-wrap: wrap; }
   .rpt-seg { margin-left: 0; }
   .rpx-prov-fresh { flex-wrap: wrap; }
+  .rpx-ratio-grid { overflow-x: auto; }
+  .rpx-ratio-grid .cell.c { min-width: 60px; }
   .rpx .nds-tabs, .rpt .nds-tabs { flex-wrap: wrap; }
   .rpt-today > .hd > a { white-space: nowrap; }
 }
