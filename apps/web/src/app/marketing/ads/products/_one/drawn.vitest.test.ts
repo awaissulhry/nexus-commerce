@@ -47,6 +47,10 @@ describe('Money', () => {
     expect(draw(GoalWindow, { id: 'lamp', name: 'Lamp', market: 'IT', now: 29, leaves: leavesAt(cash.places[0]!), target: 33, onClose: no, onSaved: no })).not.toContain('I understand')
     const up = { direction: 'raise', mayRaise: true } as never; expect([goalHeld(up, true, false), goalHeld(up, true, true), goalHeld(up, false, false), goalHeld(null, true, true)]).toEqual(['Tick the box first', null, null, 'Nexus is still looking'])
   })
+  it('a sale that leaves nothing: the goals are closed, and the button says that, not "Pick a goal"', () => {
+    const p = adsPiece({ priceCents: 12200, taxPct: 22, taxInside: true, costCents: 9000, feeCents: 1220, shippingCents: 600, returnsCents: null }), html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [{ ...cash.places[0], piece: p, todayPct: 11.3 }] }) })), card = html.slice(html.indexOf('Your goal'))
+    expect(card).toContain('A sale leaves nothing for ads'); expect(card).not.toContain('Pick a goal'); expect(card).not.toContain('Ads up to'); expect(card.match(/<input[^>]*type="radio"[^>]*>/g)!.every((x) => x.includes('disabled'))).toBe(true)
+  })
   it('nothing sold yet', () => expect(draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [] }) }))).toContain('It sold nothing in 90 days'))
 })
 describe('Stock', () => {
