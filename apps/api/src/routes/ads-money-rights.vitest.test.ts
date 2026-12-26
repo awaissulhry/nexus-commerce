@@ -109,6 +109,7 @@ const PLANS: Record<string, Array<[Says, string]>> = {
   '/advertising/automation-rules/:id': [['none', 'r-bid']],
   '/advertising/suggestions': [['money', ''], ['money', '?status=applied']],
   '/advertising/dayparting/heatmap': [['none', '']],
+  '/advertising/campaigns/:id/product-dayparting': [['none', 'words']],
   '/advertising/rank-release/enabled-orphans': [['none', '']],
   '/advertising/rank-schedule-groups/write-projection': [['none', '?campaignIds=words']],
   '/advertising/portfolios/:id/coverage-set': [['none', 'PF-1']],
@@ -121,6 +122,24 @@ const PLANS: Record<string, Array<[Says, string]>> = {
   '/advertising/budget-schedules/:id': [['none', 'plan']],
   '/advertising/budget-schedules/hourly-performance': [['money', '']],
   '/advertising/budget-schedules/context': [['none', '']],
+}
+/** The reads of eBay that the lists use. */
+const EBAY: Record<string, Array<[Says, string]>> = {
+  '/ebay-ads/campaigns': [['money', '']],
+  '/ebay-ads/campaigns/:id': [['money', 'keys']],
+  '/ebay-ads/campaigns/:id/automation': [['money', 'keys']],
+  '/ebay-ads/products': [['money', '?marketplace=EBAY_IT']],
+  '/ebay-ads/actions': [['money', '']],
+  '/ebay-ads/automation/state': [['money', '']],
+  '/ebay-ads/automation/proposals': [['money', '']],
+  '/ebay-ads/reconciliation': [['none', '']],
+  '/ebay-ads/export.csv': [['money', '']],
+  '/ebay-ads/summary': [['money', '']],
+  '/ebay-ads/trend': [['money', '']],
+  '/ebay-ads/dashboard': [['money', '']],
+  '/ebay-ads/products/match-candidates': [['none', '?itemId=1001&marketplace=EBAY_IT']],
+  '/ebay-ads/automation/rules': [['none', '']],
+  '/ebay-ads/automation/anomalies': [['none', '']],
 }
 /** Questions with a body: they only count. The last two write only in Nexus. */
 const COUNTS: Array<[Says, string, object]> = [
@@ -163,7 +182,7 @@ beforeAll(async () => {
   app.addHook('onRequest', (request, _reply, done) => { (request as any).__rbacResolved = who; (request as any).authUser = { id: 'u1', roleKeys: [], permissionsVersion: 1 }; void inside(async () => done()) })
   app.addHook('preSerialization', financialFilterHook)
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
-  for (const f of ['advertising', 'advertising-intel']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
+  for (const f of ['advertising', 'advertising-intel', 'ebay-ads']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
@@ -181,5 +200,5 @@ describe('the lists of the ads', () => {
   it('who may see the money of the ads sees every change as it was: the same answer as the owner', async () => {
     for (const a of reads(CHANGES)) expect([a.url, (await ask(a.url, SPEND)).body]).toEqual([a.url, (await ask(a.url, OWNER)).body])
   })
-  it.each([...reads(READS), ...reads(CHANGES), ...reads(PLANS), ...COUNTS.map(([says, route, body]): Asked => ({ says, route, url: route, body }))])('$url: $says', async (a) => expect(await moneySeen(ask, a, ALLOWED)).toEqual([]))
+  it.each([...reads(READS), ...reads(CHANGES), ...reads(PLANS), ...reads(EBAY), ...COUNTS.map(([says, route, body]): Asked => ({ says, route, url: route, body }))])('$url: $says', async (a) => expect(await moneySeen(ask, a, ALLOWED)).toEqual([]))
 })

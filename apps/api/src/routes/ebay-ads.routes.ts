@@ -13,7 +13,11 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 
 import type { FastifyPluginAsync } from 'fastify'
+import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
+import { financialFilterHookWith, type MoneyKeys } from '../lib/auth/field-filter.js'
+import { questionWithoutMoney, snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
+import { rightsOf } from './advertising-manager.routes.js'
 import type { EbayRuleCreateInput, EbayRuleUpdateInput } from '../services/marketing/ebay-ads-rule-crud.service.js'
 import { answer } from '../services/automation/service-outcome.js'
 import { resolveRange } from '../services/ads-core/date-range.js'
@@ -54,7 +58,20 @@ type WindowQuery = ReadWindowQuery
 const ACCOUNT_HEALTH_TTL_MS = 5 * 60_000
 const accountHealthCache = new WorkspaceCache<string, { at: number; value: Record<string, unknown> }>()
 
+/** Money of these answers that the shared list does not name. What a product costs and what a sale leaves have rights of their own. */
+export const EBAY_ADS_MONEY: MoneyKeys = {
+  ...Object.fromEntries(
+    ['adFeesCents', 'adFeesPct', 'acosPct', 'dailyBudgetCents', 'monthlyCapCents', 'capCents', 'mtdCents', 'projectedCents', 'ydayFeesCents', 'monthlyCents', 'feesDeltaCentsPerWeek', 'forecastMonthlyFeeCents',
+      'bidFloorCents', 'bidCapCents', 'fromBidCents', 'toBidCents', 'suggestedCents', 'avgCostPerClickCents', 'feesCents'].map((k) => [k, FIELDS.financialsAdspendView]),
+  ),
+  trailingSales30dCents: FIELDS.financialsRevenueView, salesAtRiskCentsPerWeek: FIELDS.financialsRevenueView,
+  costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView,
+}
+
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
+  const withoutKeys = financialFilterHookWith(EBAY_ADS_MONEY)
+  // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …").
+  app.addHook('preSerialization', async (req, reply, body) => { const left = await withoutKeys(req, reply, body); return rightsOf(req).adSpend ? left : wordsWithoutAmounts(left) })
   /**
    * Nothing on this surface may reach an operator as "Internal Server Error".
    *
@@ -464,8 +481,8 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   })
 
   // CSV round-trip
-  app.get('/ebay-ads/export.csv', async (_req, reply) => {
-    const csv = await exportAdsCsv()
+  app.get('/ebay-ads/export.csv', async (req, reply) => {
+    const csv = await exportAdsCsv(rightsOf(req))
     reply.header('Content-Type', 'text/csv; charset=utf-8')
     reply.header('Content-Disposition', `attachment; filename="ebay-ads-${new Date().toISOString().slice(0, 10)}.csv"`)
     return csv
@@ -567,9 +584,10 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')
     return auto.installStarterRules()
   })
-  app.get<{ Querystring: { status?: string } }>('/ebay-ads/automation/proposals', async (req) => ({
-    proposals: await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 }),
-  }))
+  app.get<{ Querystring: { status?: string } }>('/ebay-ads/automation/proposals', async (req) => {
+    const proposals = await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 })
+    return { proposals: rightsOf(req).adSpend ? proposals : proposals.map(questionWithoutMoney) }
+  })
   app.post<{ Body: { ids: string[]; decision: 'approve' | 'reject'; snoozeDays?: number } }>('/ebay-ads/automation/proposals/decide', async (req) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')
     return { results: await auto.decideProposals((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.body.ids, req.body.decision, req.body.snoozeDays) }
@@ -888,7 +906,11 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   // Audit trail for the console's activity panels (immutable event log —
   // pass entityId=<externalCampaignId> for one campaign's history; `before`
   // = createdAt cursor for pagination — ER1)
-  app.get<{ Querystring: EbayActionsQuery }>('/ebay-ads/actions', async (req) => ebayAdsActions(req.query))
+  app.get<{ Querystring: EbayActionsQuery }>('/ebay-ads/actions', async (req) => {
+    const found = await ebayAdsActions(req.query)
+    // The snapshots hold rates, bids and budgets under many names: without the right to see ad spend only their words are left.
+    return rightsOf(req).adSpend ? found : { ...found, actions: found.actions.map((a) => ({ ...a, payloadBefore: snapshotWithoutMoney(a.payloadBefore), payloadAfter: snapshotWithoutMoney(a.payloadAfter) })) }
+  })
 
   // ═══ ER1 — campaign detail v2 endpoints ═════════════════════════════════
 

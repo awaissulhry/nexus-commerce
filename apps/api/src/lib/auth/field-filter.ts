@@ -56,8 +56,8 @@ export function filterFinancialPayload(
   return walk(payload, resolved.permissions, 0)
 }
 
-/** Money keys of one route: the permission that reveals each. A list: all of them (a share of two numbers gives the other one away). */
-export type MoneyKeys = Readonly<Record<string, string | readonly string[]>>
+/** Money keys of one route: the permission that reveals each. A list: all of them (a share of two numbers gives the other one away); an empty one is no right at all, so nobody. */
+export type MoneyKeys = Readonly<Record<string, string | readonly [string, ...string[]]>>
 
 /**
  * The same strip as {@link filterFinancialPayload}, on a copy. The approval gate needs it: it stores the
@@ -98,7 +98,7 @@ function copyWalk(
       : extra && own(extra, key)
         ? extra[key]
         : undefined
-    if (gate && !(typeof gate === 'string' ? perms.has(gate) : gate.every((g) => perms.has(g)))) continue
+    if (gate && !(typeof gate === 'string' ? perms.has(gate) : gate.length > 0 && gate.every((g) => perms.has(g)))) continue
     out[key] = copyWalk(item, perms, extra, depth + 1)
   }
   return out

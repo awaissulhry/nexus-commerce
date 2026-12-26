@@ -21,6 +21,8 @@ import { workspaceKey, workspaceContext } from '@nexus/database/workspace-contex
  */
 
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import { FIELDS } from '@nexus/shared/permissions'
+import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import { rightsOf } from './advertising-manager.routes.js'
 import { changeWithoutMoney, questionWithoutMoney, withoutAmounts } from '../services/advertising/one/history.js'
 import prisma from '../db.js'
@@ -723,14 +725,15 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         }
       } catch (e) { _diag.reconcileError = (e as Error).message }
     }
-    return {
+    // What the family sold in each hour is the money of the shop, not of the ads: its own right.
+    return financialFilterHookWith({ revenueCents: FIELDS.financialsRevenueView, revenueEur: FIELDS.financialsRevenueView })(request, reply, {
       marketplace: fam.marketplace ?? marketplace, parentProductId: fam.parentProductId, parentName: fam.parentName, productIds: fam.productIds, asins: fam.asins,
       campaigns: fam.campaigns,
       demand: { totals: d.raw.totals, hourProfile: d.raw.hourProfile, weekdayProfile: d.raw.weekdayProfile, grid: d.raw.grid, hasData: d.hasData, familyOrders: d.familyOrders, windowDays, timezone: d.timezone, metric: d.metric },
       smoothed: { totals: d.totals, hourProfile: d.hourProfile, weekdayProfile: d.weekdayProfile, grid: d.grid, blended: d.blended, timezone: d.timezone, metric: d.metric },
       recommended,
       ...(_diag ? { _diag } : {}),
-    }
+    })
   })
 
   // ── Apex A.2a: per-campaign bid guardrails (max-change-% + writes/day) ──

@@ -13,6 +13,7 @@ import type { FilterDimension } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
+import { NEEDS_MARGINS, NEEDS_MONEY, whole as sumOfAll } from '../../_shared/whole'
 import { thumb, type Col } from './columns'
 import { attrs, button, domCell, h, icon, link, muted, nameWords, reactCell, tag, twoLines, type Draw } from './dom'
 import { LISTING_FILTERS, askListings, generalRate, listingGroups, ratesOf, type EbayListing, type ListingGroup, type WireListings } from './ebayListings'
@@ -33,7 +34,7 @@ interface AdsPage { lines: AdsManagerAdLine[]; page: { pages: number } }
 const NEAR = 3
 /** Groups on one page. */
 const SIZE = 25
-const SORTS: Record<'spend' | 'sales' | 'orders' | 'clicks' | 'views', (l: EbayListing) => number> = { spend: (l) => l.feesCents, sales: (l) => l.salesCents, orders: (l) => l.orders, clicks: (l) => l.clicks, views: (l) => l.views }
+const SORTS: Record<'spend' | 'sales' | 'orders' | 'clicks' | 'views', (l: EbayListing) => number> = { spend: (l) => l.feesCents ?? 0, sales: (l) => l.salesCents ?? 0, orders: (l) => l.orders, clicks: (l) => l.clicks, views: (l) => l.views }
 
 export function EbayListings({ q, onWords, markets, days, phone, testMode, tools, onChanged }: { q: string; onWords: (q: string) => void; markets: ReadonlySet<string> | null; days: Days; phone: boolean; testMode: boolean; tools: ReactNode; onChanged: (o: readonly Outcome[]) => void }) {
   const router = useRouter(), inBusiness = useWorkspaceHref()
@@ -59,9 +60,9 @@ export function EbayListings({ q, onWords, markets, days, phone, testMode, tools
   }), [shown, shut, wide, phone]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const cols = useColumns(shut, phone, sort, all.some((l) => !l.matched)), idle = all.filter((l) => !l.runs.length).length
-  const sums = all.reduce((a, l) => ({ fees: a.fees + l.feesCents, sales: a.sales + l.salesCents, orders: a.orders + l.orders, clicks: a.clicks + l.clicks, views: a.views + l.views }), { fees: 0, sales: 0, orders: 0, clicks: 0, views: 0 })
+  const sum = (of: (l: EbayListing) => number) => all.reduce((a, l) => a + of(l), 0), sums = { fees: sumOfAll(all, (l) => l.feesCents), sales: sumOfAll(all, (l) => l.salesCents), orders: sum((l) => l.orders), clicks: sum((l) => l.clicks), views: sum((l) => l.views) }
   const cur = all[0]?.currency ?? 'EUR', one = new Set(all.map((l) => l.currency)).size <= 1
-  const totals: Row[] = all.length && one ? [{ kind: 'total', key: 'total', name: `All ${count(all.length)} listings shown`, channel: 'EBAY', currency: cur, lines: all.length, numbers: { spendCents: sums.fees, salesCents: sums.sales, acos: sums.sales ? (sums.fees / sums.sales) * 100 : null, roas: null, orders: sums.orders, clicks: sums.clicks, views: sums.views, cpcCents: null, ctr: null, cvr: null, cpaCents: null, aovCents: null }, total: { channel: 'EBAY', currency: cur, lines: all.length, numbers: {} as never } }] : []
+  const totals: Row[] = all.length && one ? [{ kind: 'total', key: 'total', name: `All ${count(all.length)} listings shown`, channel: 'EBAY', currency: cur, lines: all.length, numbers: { spendCents: sums.fees, salesCents: sums.sales, acos: sums.sales && sums.fees != null ? (sums.fees / sums.sales) * 100 : null, roas: null, orders: sums.orders, clicks: sums.clicks, views: sums.views, cpcCents: null, ctr: null, cvr: null, cpaCents: null, aovCents: null }, total: { channel: 'EBAY', currency: cur, lines: all.length, numbers: {} as never } }] : []
 
   const again = (o: readonly Outcome[]) => { read.again(); ads.again(); setPicked([]); onChanged(o) }
   const dims: FilterDimension[] = Object.entries(LISTING_FILTERS).map(([key, f]) => ({ key, label: f.label, kind: 'multiselect', value: picks[key] ?? [], options: f.options.map(([value, label]) => ({ value, label })), onChange: (v) => setPicks((p) => ({ ...p, [key]: v })) }))
@@ -116,12 +117,12 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
   const closed = useRef(shut); closed.current = shut
   return useMemo(() => {
     type D = Draw<Row>
-    const sumOf = (r: Row, f: (l: EbayListing) => number) => (r.kind === 'listing' ? f(r.listing) : r.kind === 'listing-group' ? r.group.listings.reduce((a, l) => a + f(l), 0) : null), cur = (r: Row) => (r.kind === 'listing' ? r.listing.currency : r.kind === 'listing-group' ? r.group.listings[0]!.currency : r.kind === 'total' ? r.currency : 'EUR')
+    const sumOf = (r: Row, f: (l: EbayListing) => number | null) => (r.kind === 'listing' ? f(r.listing) : r.kind === 'listing-group' ? sumOfAll(r.group.listings, f) : null), cur = (r: Row) => (r.kind === 'listing' ? r.listing.currency : r.kind === 'listing-group' ? r.group.listings[0]!.currency : r.kind === 'total' ? r.currency : 'EUR')
     const col = (id: string, head: string, width: number, value: (r: Row) => string | number | null, draw: D, o: { right?: boolean; sort?: string; hide?: boolean; flex?: boolean; hint?: string; pin?: 'right' } = {}): Col => ({
       colId: id, headerName: head, headerTooltip: o.hint, hide: o.hide, ...(o.flex ? { flex: 1, minWidth: width } : { width }), ...(o.pin ? { pinned: o.pin } : {}), valueGetter: (p) => (!p.data ? null : phone && id === 'name' ? p.data.name : value(p.data)), cellRenderer: phone ? reactCell(draw) : domCell(draw), ...(o.right ? { type: 'rightAligned', cellClass: 'nds-ag-cell am-r' } : { cellClass: 'nds-ag-cell' }),
       suppressHeaderMenuButton: true, sortable: !!o.sort, comparator: () => 0, sortingOrder: ['desc', 'asc'], sort: o.sort && o.sort === sort.sort ? sort.dir : null, context: { sort: o.sort, value, draw, right: o.right },
     })
-    const n = (id: string, head: string, width: number, f: (l: EbayListing) => number, show: (v: number, c: string | null) => string, key: 'spendCents' | 'salesCents' | 'orders' | 'clicks' | 'views', o: { hide?: boolean } = {}) => col(id, head, width, (r) => (r.kind === 'total' ? r.numbers[key] : sumOf(r, f)), (r) => { const v = r.kind === 'total' ? r.numbers[key] : sumOf(r, f); return v == null ? null : h(r.kind === 'listing' ? 'span' : 'b', 'am-num', show(v, cur(r))) }, { right: true, sort: id, ...o })
+    const n = (id: string, head: string, width: number, f: (l: EbayListing) => number | null, show: (v: number, c: string | null) => string, key: 'spendCents' | 'salesCents' | 'orders' | 'clicks' | 'views', o: { hide?: boolean } = {}) => col(id, head, width, (r) => (r.kind === 'total' ? r.numbers[key] : sumOf(r, f)), (r) => { const v = r.kind === 'total' ? r.numbers[key] : sumOf(r, f); return v == null ? (r.kind === 'listing-more' ? null : muted(DASH, NEEDS_MONEY)) : h(r.kind === 'listing' ? 'span' : 'b', 'am-num', show(v, cur(r))) }, { right: true, sort: id, ...o })
     const name: D = (r) => {
       if (r.kind === 'total') return h('b', '', r.name)
       if (r.kind === 'listing-group') { const g = r.group, open = !closed.current.has(g.key); return attrs(h('span', 'am-tree', attrs(button('am-x', 'shut', `${open ? 'Hide' : 'Show'} the listings of ${g.name}`, icon(open ? 'open' : 'shut')), { 'aria-expanded': String(open) }), h('span', 'am-prod', thumb(g.imageUrl), h('span', '', h('b', '', g.name), h('em', '', `${adsMarketName(g.market)} · ${g.listings.length} listings · one stock: ${g.stock == null ? 'not known' : g.stock || 'none'}`)))), { 'data-depth': '0' }) }
@@ -149,11 +150,11 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
         const over = r.listing.losesOver != null && rate > r.listing.losesOver
         return button('am-edit', 'rate', `Rate of ${r.name}: ${percent(rate, 1)}. Change`, icon('pen', 'pen'), over ? twoLines(h('b', 'am-num am-over', percent(rate, 1)), 'loses money') : h('b', 'am-num', percent(rate, 1)))
       }, { right: true }),
-      col('be', 'Loses over', 100, (r) => (r.kind === 'listing' ? `${r.listing.losesOver}${r.listing.hasCost}` : null), (r) => { if (r.kind !== 'listing') return null; const l = r.listing; return !l.matched ? muted(DASH, 'Match the listing first') : l.losesOver == null ? small(l.hasCost ? 'Not known' : 'Add cost…', 'cost', `Cost of ${r.name}`) : button('am-link am-num', 'cost', `Loses money over ${percent(l.losesOver, 0)}. Change its cost`, percent(l.losesOver, 0)) }, { right: true, hint: 'The ads may take this part of a sale before it loses money' }),
+      col('be', 'Loses over', 100, (r) => (r.kind === 'listing' ? `${r.listing.losesOver}${r.listing.hasCost}` : null), (r) => { if (r.kind !== 'listing') return null; const l = r.listing; return !l.matched ? muted(DASH, 'Match the listing first') : l.losesOver === undefined ? muted(DASH, NEEDS_MARGINS) : l.losesOver == null ? small(l.hasCost ? 'Not known' : 'Add cost…', 'cost', `Cost of ${r.name}`) : button('am-link am-num', 'cost', `Loses money over ${percent(l.losesOver, 0)}. Change its cost`, percent(l.losesOver, 0)) }, { right: true, hint: 'The ads may take this part of a sale before it loses money' }),
       col('price', 'Price', 80, (r) => (r.kind === 'listing' ? r.listing.priceCents : null), (r) => (r.kind === 'listing' ? h('span', 'am-num', money(r.listing.priceCents, r.listing.currency)) : null), { right: true }),
       col('stock', 'Stock', 78, (r) => (r.kind === 'listing' ? r.listing.stock : null), (r) => (r.kind !== 'listing' ? null : r.listing.stock == null ? muted(DASH) : r.listing.stock === 0 ? tag('warning', 'None') : h('span', 'am-num', count(r.listing.stock))), { right: true, hide: true }),
       n('views', 'Views', 82, (l) => l.views, (v) => count(v), 'views'), n('clicks', 'Clicks', 72, (l) => l.clicks, (v) => count(v), 'clicks'), n('orders', 'Orders', 74, (l) => l.orders, (v) => count(v), 'orders'), n('spend', 'Ad fees', 100, (l) => l.feesCents, (v, c) => money(v, c), 'spendCents'), n('sales', 'Sales', 88, (l) => l.salesCents, (v, c) => money(v, c, true), 'salesCents'),
-      col('acos', 'ACoS', 78, (r) => (r.kind === 'listing' ? r.listing.acos : r.kind === 'total' ? r.numbers.acos : null), (r) => { const v = r.kind === 'listing' ? (r.listing.salesCents ? (r.listing.feesCents / r.listing.salesCents) * 100 : null) : r.kind === 'total' ? r.numbers.acos : undefined; return v === undefined ? null : v == null ? muted('No sale') : h('span', 'am-num', percent(v)) }, { right: true, hide: true }),
+      col('acos', 'ACoS', 78, (r) => (r.kind === 'listing' ? r.listing.acos : r.kind === 'total' ? r.numbers.acos : null), (r) => { const v = r.kind === 'listing' ? (r.listing.salesCents && r.listing.feesCents != null ? (r.listing.feesCents / r.listing.salesCents) * 100 : null) : r.kind === 'total' ? r.numbers.acos : undefined; return v === undefined ? null : v == null ? ((r.kind === 'listing' ? r.listing.salesCents : r.kind === 'total' ? r.numbers.salesCents : 0) == null ? muted(DASH, NEEDS_MONEY) : muted('No sale')) : h('span', 'am-num', percent(v)) }, { right: true, hide: true }),
       col('actions', '', 60, (r) => (r.kind === 'total' ? null : r.key), (r) => { if (r.kind === 'total' || r.kind === 'listing-more') return null; const el = stamp('more'); return attrs(el, { 'data-act': 'menu', 'aria-label': `More for ${r.name}`, 'aria-haspopup': 'menu' }) }, { pin: 'right' }),
     ]
   }, [phone, sort.sort, sort.dir, unmatched])
