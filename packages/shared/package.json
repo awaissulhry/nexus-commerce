@@ -174,6 +174,10 @@
       "types": "./dist/ads-one.d.ts",
       "default": "./dist/ads-one.js"
     },
+    "./ads-goals": {
+      "types": "./dist/ads-goals.d.ts",
+      "default": "./dist/ads-goals.js"
+    },
     "./ads-insight": {
       "types": "./dist/ads-insight.d.ts",
       "default": "./dist/ads-insight.js"

@@ -406,4 +406,19 @@ export async function archiveProductGoal(id: string) {
   return goal
 }
 
+/**
+ * An archived goal comes back, switched off: nothing works before a person says so. The mark of the archive leaves its two rules, so
+ * "Ask me" switches them on with the goal; one that a person had switched off keeps its off. Null: it is not in the archive.
+ */
+export async function restoreProductGoal(id: string) {
+  const g = await prisma.adProductGoal.findFirst({ where: { id, status: 'ARCHIVED' } })
+  if (!g) return null
+  const goal = await prisma.adProductGoal.update({ where: { id }, data: { status: 'ACTIVE' } }), plan = g.planId ? await prisma.autopilotPlan.findUnique({ where: { id: g.planId }, select: { id: true, linkedRuleIds: true } }) : null
+  if (!plan) return goal
+  const links = (Array.isArray(plan.linkedRuleIds) ? plan.linkedRuleIds : []) as Array<Record<string, unknown>>
+  await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { enabled: true, autonomy: 'OFF', linkedRuleIds: links.map(({ offBy: _, ...l }) => ({ ...l, syncedEnabled: l.personOff ? l.syncedEnabled : false })) as never } })
+  await (await import('./autopilot/coordination.js')).followPlan(plan.id)
+  return goal
+}
+
 export class ValidationError extends Error {}
