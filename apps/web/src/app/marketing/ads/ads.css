@@ -84,6 +84,8 @@
   .h10-am-fpanel .ffield.wide { grid-column: span 1; }
 }
 @media (max-width: 760px) { .h10-am-fpanel .frow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A phone: one field in a line, or a list and the "Max" of a range do not fit in theirs. */
+@media (max-width: 480px) { .h10-am-fpanel .frow { grid-template-columns: minmax(0, 1fr); } }
 
 /* native selects with a custom chevron (matches the H10 control height) */
 .h10-fsel { position: relative; }
@@ -2671,4 +2673,22 @@ a.h10-rc-bud.one:focus-visible { outline: 2px solid var(--nds-blue-600); outline
 }
 .h10-am-fpanel .ffield .nds-ms-btn {
   border-color: var(--nds-grey-300);
+}
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .h10-spw-steps { overflow-x: auto; }
+  .h10-spw-steps > * { flex: none; }
+  .h10-spw-s1, .h10-spw-ps { grid-template-columns: minmax(0, 1fr); }
+  .h10-spw-s1 > *, .h10-spw-ps > * { min-width: 0; }
+  .h10-spw-ps-right { border-top: 1px solid var(--nds-grey-100); border-left: 0; }
+  .h10-spw-ps-rh, .h10-spw-ps .id { flex-wrap: wrap; }
+  .h10-spw .h10-spw-ps-left > .nds-tabs { flex-wrap: wrap; overflow: visible; }
+  .h10-rep-row .meta { flex-wrap: wrap; min-width: 0; white-space: normal; }
+  .h10-rep-policy > * { min-width: 0; max-width: 100%; }
+  .h10-rep-policy .rep-modes { flex-wrap: wrap; height: auto; }
+  .h10-spw-bidstrat, .h10-rep-scope .grid, .h10-cb-cards { grid-template-columns: minmax(0, 1fr); }
+  .h10-rep-row { flex-wrap: wrap; }
+  .h10-rep-destrow > * { min-width: 0; flex: 1 1 100%; }
+  .h10-cb-desc { max-width: 100%; }
+  .h10-cb-exit { white-space: nowrap; }
 }

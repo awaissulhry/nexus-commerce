@@ -442,7 +442,7 @@ function AllMarkets({ data }: { data: BrandStrategy }) {
         header="Distance from each market's own median"
         description="Every cell is our figure divided by the median brand in that market's category tree. Comparable across markets; the raw counts are not."
       >
-        <div className="rpx-ratio-grid" style={{ gridTemplateColumns: `minmax(160px, 1.2fr) repeat(${data.byMarket.length}, minmax(0, 1fr))` }}>
+        <div className="rpx-ratio-grid" style={{ gridTemplateColumns: `minmax(160px, 1.2fr) repeat(${data.byMarket.length}, minmax(84px, 1fr))` }}>
           <div className="hd">Metric</div>
           {data.byMarket.map((m) => <div key={m.marketplace} className="hd c">{m.marketplace}</div>)}
           {RATIO_ROWS.map((row) => (

@@ -1307,3 +1307,12 @@
 }
 .rpx-viewsave p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--nds-text-2); }
 .rpx-viewsave p.mute { color: var(--nds-text-3); }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .rpx-prov, .rpt-summary-hd { flex-wrap: wrap; }
+  .rpt-seg { margin-left: 0; }
+  .rpx-prov-fresh { flex-wrap: wrap; }
+  .rpx-ratio-grid { overflow-x: auto; }
+  .rpx .nds-tabs, .rpt .nds-tabs { flex-wrap: wrap; }
+  .rpt-today > .hd > a { white-space: nowrap; }
+}

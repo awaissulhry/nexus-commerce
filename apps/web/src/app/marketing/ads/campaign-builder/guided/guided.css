@@ -65,3 +65,4 @@
       need at these call sites. No colours, borders or fonts: those are the DS's. */
 .h10-gcb-set-row .num .h10-gcb-moneyfield { width: 150px; }
 .h10-gcb-advrow { margin-top: 14px; }
+@media (max-width: 760px) { .h10-gcb-bidcfg .mm-fields { flex-wrap: wrap; } }
