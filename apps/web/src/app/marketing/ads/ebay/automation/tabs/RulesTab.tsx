@@ -10,9 +10,10 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { MoreHorizontal } from 'lucide-react'
 import { postEbayAds, getEbayAds } from '../../_lib'
 import { type AutomationRule, conditionSentence, actionSentence, scopeLabel } from '../_lib/rules'
+import { pressRule } from '../_lib/press'
 import { Button, Pill, Toggle } from '@/design-system/primitives'
 import type { BidMode } from '../../../rules-automation/bid/rules/bidRulesModel'
-import { EBAY_ID, setMode } from '../../../rules-automation/_rules/ebayRules'
+import { EBAY_ID } from '../../../rules-automation/_rules/ebayRules'
 import { saidOf } from '../../../rules-automation/_rules/inOrder'
 import { saveEbayMode } from '../../../rules-automation/_rules/ruleApi'
 import { higher, StepUp, type Higher } from '../../../rules-automation/_rules/StepUp'
@@ -55,7 +56,10 @@ export function RulesTab({ busy, act, bump }: { busy: boolean; act: (fn: () => P
   useEffect(() => { void reload() }, [reload, bump])
   /** Down goes at once; up only after the look and its tick. */
   const [up, setUp] = useState<Higher | null>(null)
-  const stepUp = (r: AutomationRule, next: BidMode) => { const now = setMode(r), to = async (m: BidMode) => saidOf(await saveEbayMode(`${EBAY_ID}${r.id}`, m)); setUp({ ...higher(r, now, next), save: () => to(next), back: () => to(now) }) }
+  const press = (r: AutomationRule, change: Parameters<typeof pressRule>[1]) => void act(async () => {
+    const asks = await pressRule(r.id, change), to = async (m: BidMode) => saidOf(await saveEbayMode(`${EBAY_ID}${r.id}`, m))
+    if (asks) { const { now, next } = asks.up; setUp({ ...higher(r, now, next), save: () => to(next), back: () => to(now) }) }
+  })
 
   if (error) return <div className="nds-card h10-cardstack" style={{ padding: 24 }}><p className="eb-be-hint">Rules failed to load: {error}</p></div>
   if (rules == null) return <div className="nds-card h10-cardstack" style={{ padding: 24 }}><p className="eb-be-hint">Loading rules…</p></div>
@@ -83,7 +87,7 @@ export function RulesTab({ busy, act, bump }: { busy: boolean; act: (fn: () => P
                 checked={r.enabled}
                 disabled={busy}
                 aria-label={r.enabled ? `Disable ${r.name}` : `Enable ${r.name}`}
-                onChange={() => (r.enabled ? void act(() => postEbayAds(`/automation/rules/${r.id}`, { enabled: false })) : stepUp(r, r.mode === 'AUTOPILOT' ? 'AUTO' : 'ASK'))}
+                onChange={() => press(r, { enabled: !r.enabled })}
               />
               <Button variant="link" inline className="eb-rule-name" onClick={() => router.push(`/marketing/ads/ebay/automation/rules/${r.id}`)} title="Edit rule">{r.name}</Button>
               <Pill
@@ -92,7 +96,7 @@ export function RulesTab({ busy, act, bump }: { busy: boolean; act: (fn: () => P
                 disabled={busy}
                 title="Click to toggle PROPOSE ↔ AUTOPILOT (autopilot applies within guardrails when the dial is on Auto)"
                 // A rule that is off only learns which step it will have: switching it on asks.
-                onClick={() => (r.enabled && r.mode !== 'AUTOPILOT' ? stepUp(r, 'AUTO') : void act(() => postEbayAds(`/automation/rules/${r.id}`, { mode: r.mode === 'AUTOPILOT' ? 'PROPOSE' : 'AUTOPILOT' })))}
+                onClick={() => press(r, { mode: r.mode === 'AUTOPILOT' ? 'PROPOSE' : 'AUTOPILOT' })}
               >
                 {r.mode}
               </Pill>
