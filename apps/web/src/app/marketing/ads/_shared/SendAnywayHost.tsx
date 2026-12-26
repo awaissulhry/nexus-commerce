@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { stopAll } from '../_parts/press'
-import { Underway } from '../_parts/Underway'
+import { STOPPING, Underway } from '../_parts/Underway'
 import { limitWords } from './limitWords'
 import { plainWords } from './serverWords'
 
@@ -28,7 +28,7 @@ async function stopGone(gone: readonly Gone[]): Promise<string | null> {
 }
 
 export function SendAnywayHost() {
-  const [ask, setAsk] = useState<SendAnywayAsk | null>(null)
+  const [ask, setAsk] = useState<SendAnywayAsk | null>(null), [stopping, setStopping] = useState(false), held = stopping ? STOPPING : null
   const answer = useRef<((yes: boolean) => void) | null>(null)
 
   useEffect(() => {
@@ -48,18 +48,18 @@ export function SendAnywayHost() {
   return (
     <Modal
       open={ask != null}
-      onClose={() => close(false)}
+      onClose={() => { if (!stopping) close(false) }}
       size="sm"
       title="This goes past your own limits"
       footer={<>
-        <Button onClick={() => close(false)}>Cancel</Button>
-        <Button variant="primary" onClick={() => close(true)}>Send anyway</Button>
+        <Button heldReason={held} onClick={() => close(false)}>Cancel</Button>
+        <Button variant="primary" heldReason={held} onClick={() => close(true)}>Send anyway</Button>
       </>}
     >
       {ask && (
         <div className="ads-col ads-gap">
           {/* First: its seconds run while the person reads the lines under it. */}
-          {ask.gone && <Underway n={ask.gone.reduce((n, g) => n + g.n, 0)} queued={ask.gone.flatMap((g) => g.queued)} onStop={() => stopGone(ask.gone!)} />}
+          {ask.gone && <Underway n={ask.gone.reduce((n, g) => n + g.n, 0)} queued={ask.gone.flatMap((g) => g.queued)} onStop={() => stopGone(ask.gone!)} onBusy={setStopping} />}
           <p>
             {ask.changes === 1 ? 'This change goes' : `${ask.changes} changes go`} past limits you set yourself. They are
             your limits, so you can send {ask.changes === 1 ? 'it' : 'them'} anyway; Amazon&apos;s own limits still apply.
