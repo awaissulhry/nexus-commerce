@@ -2,7 +2,7 @@
  * An AI goal: which products, what the person wants, what it may cost, words to begin with. What the form holds, what is sent
  * (`ai-goals`, then `ai-goals/:id/materialize`), and what a goal that runs can still change. Pure.
  */
-import { ADS_GOAL_PART } from '@nexus/shared/ads-goal-part'
+import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsStartAt } from '@nexus/shared/ads-makers'
 import { readNumber, unitsOf } from '../../campaigns/_manager/format'
 import type { PlaceFormPart } from '../../create/_makers/common'
@@ -23,7 +23,7 @@ export const AIMS: Readonly<Record<Aim, { api: string; name: string; says: strin
 }
 export const MAIN: readonly Aim[] = ['earn', 'balance', 'grow'], SPECIAL: readonly Aim[] = ['seen', 'sellout', 'top']
 /** The target of an aim, from 5 to 300: a part of what a sale earns, or a plain number. */
-export const targetFor = (a: Aim, earns: number | null): number => (earns == null ? AIMS[a].plain : Math.min(300, Math.max(5, Math.round(earns * 100 * AIMS[a].part))))
+export const targetFor = (a: Aim, earns: number | null): number => (earns == null ? AIMS[a].plain : Math.min(300, Math.max(5, adsGoalPct(earns * 100, AIMS[a].part))))
 
 export interface GoalForm extends PlaceFormPart {
   aim: Aim

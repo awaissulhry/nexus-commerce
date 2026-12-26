@@ -13,7 +13,7 @@ describe('what a sale leaves before ads', () => {
   })
   it('without the tax of the market there is one number, and no goal is counted from it', () => expect(leavesOf({ ...summary(40, 100), shop: { ...summary(40, 100).shop, profit: { sums: [{ currency: 'EUR', spendCents: 1, leavesPct: 40, costKnownPct: 100, costEstimatedPct: 0 }] } } } as unknown as AdsPlacesSummary)).toMatchObject({ first: 40, second: null }))
   it('is not known with too few costs, and a loss is no goal', () => { expect(leavesOf(summary(40, 10))).toBeNull(); expect(leavesOf(summary(null, 100))).toBeNull(); expect(leavesOf(summary(0, 100, { ...off, withTax: 0, withoutTax: 0 }))).toBeNull() })
-  it('the goals are parts of it, never more than all of it', () => expect(GOALS.map((g) => g.part)).toEqual([0.7, 0.85, 1]))
+  it('the goals are parts of it, never more than all of it', () => expect(GOALS.map((g) => g.part)).toEqual([0.5, 0.7, 1]))
 })
 describe('the ideas', () => {
   it('a bid of now and next, the most expensive keyword first', () => {

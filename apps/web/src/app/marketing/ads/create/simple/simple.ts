@@ -2,7 +2,7 @@
  * Simple: a product, a goal, a budget a day, and one press for both shops. Four campaigns at Amazon that work together, one at
  * eBay that costs only when it sells. What the form holds and what the two starts send. Pure.
  */
-import { ADS_GOAL_PART } from '@nexus/shared/ads-goal-part'
+import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsStartAt } from '@nexus/shared/ads-makers'
 import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
 import type { Made } from '../_makers/launch'
@@ -18,11 +18,11 @@ export type Goal = 'earn' | 'balance' | 'grow'
 export const GOALS: ReadonlyArray<{ goal: Goal; title: string; says: string; plain: number }> = [
   { goal: 'earn', title: 'Earn', says: 'Keep most of the profit. Bid only where it pays.', plain: 20 },
   { goal: 'balance', title: 'Balance', says: 'Grow, but always earn on every order.', plain: 30 },
-  { goal: 'grow', title: 'Grow', says: 'Sell more. The ads may eat nearly all the profit of an order.', plain: 40 },
+  { goal: 'grow', title: 'Grow', says: 'Sell more. The ads may eat all the profit of an order.', plain: 40 },
 ]
 const goalOf = (g: Goal) => GOALS.find((x) => x.goal === g)!
 /** The target ACoS of a goal: a part of what a sale earns before ads (0 to 1), or a plain number when Nexus does not know it. */
-export const acosFor = (g: Goal, earns: number | null): number => (earns == null ? goalOf(g).plain : Math.min(100, Math.max(5, Math.round(earns * 100 * ADS_GOAL_PART.simple[g]))))
+export const acosFor = (g: Goal, earns: number | null): number => (earns == null ? goalOf(g).plain : Math.min(100, Math.max(5, adsGoalPct(earns * 100, ADS_GOAL_PART.simple[g]))))
 
 /** What each of the four is for, its part of the budget, and its bid beside the start bid. */
 export const FOUR: ReadonlyArray<{ id: string; role: string; title: string; kind: Plan['kind']; match: string; share: number; bid: number }> = [
@@ -77,6 +77,9 @@ export const simpleBody = (f: SimpleForm, plans: readonly Plan[], acos: number) 
 export const hasEbay = (m: string): boolean => (MARKETS as readonly string[]).includes(m)
 /** The listings of the picked products: a listing can stand under a variation or under the family. */
 export const listingsOf = (f: Pick<SimpleForm, 'products'>, all: readonly Listing[]): Listing[] => { const ids = new Set(f.products.flatMap((p) => [p.id, ...(p.parentId ? [p.parentId] : [])])); return all.filter((l) => l.productId != null && ids.has(l.productId)) }
+const whole = (part: number): string => `${Math.round(part * 100)}%`
+/** The same goal is another part on eBay: the page says both, or only the one of eBay. Null: the person wrote the rate. */
+export const ebayPart = (f: SimpleForm, earns: number | null): string | null => (f.rate.trim() ? null : `${f.amazon && earns != null ? `On Amazon the ads may take ${whole(ADS_GOAL_PART.simple[f.goal])} of what a sale earns. ` : ''}On eBay the rate is ${whole(ADS_GOAL_PART.simpleEbay[f.goal])} of what each listing earns.`)
 export const ebayForm = (f: SimpleForm, mine: readonly Listing[]): EbayForm => ({ ...ebayStart('general'), market: f.market, name: ebayName(f), got: mine.map((l) => l.itemId), part: String(Math.round(ADS_GOAL_PART.simpleEbay[f.goal] * 100)), rates: f.rate.trim() ? Object.fromEntries(mine.map((l) => [l.itemId, f.rate.trim()])) : {}, ack: true, packs: f.ask ? ebayStart('general').packs : [] })
 export const simpleEbay = (f: SimpleForm, mine: readonly Listing[]) => ebayBody('general', ebayForm(f, mine), mine)
 

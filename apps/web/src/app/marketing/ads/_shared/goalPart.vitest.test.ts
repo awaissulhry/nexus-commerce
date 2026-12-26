@@ -10,3 +10,7 @@ it('no page writes its own number for Earn, Balance or Grow: they stand in one p
   const own = files(ADS).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\{[^{}]*['"](?:Earn|Balance|Grow)['"][^{}]*\}/g)].filter((m) => /\b(?:part|keep|share|factor): *['"]?\d/.test(m[0])).map((m) => `${relative(ADS, f)}: ${m[0].slice(0, 60)}`))
   expect(own).toEqual([])
 })
+it('🔴 the server never reads them: they fill in a new goal on a page, and a goal that is saved does not move by itself', () => {
+  const server = files(join(ADS, '../../../../../api/src'))
+  expect(server.length).toBeGreaterThan(1000); expect(server.filter((f) => readFileSync(f, 'utf8').includes('ads-goal-part'))).toEqual([])
+}, 30_000)
