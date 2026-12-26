@@ -14,6 +14,7 @@ import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../.
 import { goalLine, leavesWords, mayLose, NO_TAX, type Limits } from '../../_shared/leaves'
 import { NotDone } from '../../_parts/NotDone'
 import { isWithoutTax, MAY_LOSE } from '../../_shared/ownNumber'
+import { Swap } from '../../_parts/Swap'
 
 /** Why the yes waits. Without the tax nobody can say if the goal loses money: it needs the tick. */
 export const goalHeld = (look: Pick<StrategyPreview, 'direction' | 'mayRaise'> | null, noTax: boolean, sure: boolean): string | null => (!look ? 'Nexus is still looking' : look.direction === 'same' ? 'It is this already' : look.direction === 'raise' && !look.mayRaise ? 'To let ads cost more needs the right to raise limits' : noTax && !sure ? 'Tick the box first' : null)
@@ -33,7 +34,7 @@ export function GoalWindow({ id, name, market, now, leaves, target, onClose, onS
   }
   return (
     <Modal open sheet onClose={() => { if (!busy) onClose() }} size="md" title={`New goal for ${name}`} subtitle={`${marketName(market)}, Amazon. Look first, then say yes.`}
-      footer={<><span className="ads-grow" /><Button disabled={busy} onClick={onClose}>Not now</Button><Button variant="primary" disabled={busy} heldReason={goalHeld(look, noTax, sure)} onClick={() => void save()}><Check size={14} aria-hidden /> {busy ? 'Saving…' : 'Yes, save it'}</Button></>}>
+      footer={<><span className="ads-grow" /><Button disabled={busy} onClick={onClose}>Not now</Button><Button variant="primary" disabled={busy} heldReason={goalHeld(look, noTax, sure)} onClick={() => void save()}><Check size={14} aria-hidden /> <Swap now={busy ? 'Saving…' : 'Yes, save it'} all={['Saving…', 'Yes, save it']} /></Button></>}>
       <div className="ads-col ads-gap">
         <div className="ads-p-cap" data-loss={mayLose(target, leaves) || undefined}><div><em>Ads may take</em><span>{now !== null && now !== target && <s>{percent(now, 0)}</s>} <b>{percent(target, 0)} of a sale</b></span></div><p>{leavesWords(leaves)} {goalLine(target, leaves)}</p></div>
         {noTax && <><p className="ads-check warn"><span><b>{NO_TAX}.</b> This is a number of your own.</span></p><Checkbox checked={sure} disabled={busy} onChange={(e) => setSure(e.target.checked)} label={MAY_LOSE} /></>}

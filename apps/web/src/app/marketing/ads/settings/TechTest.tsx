@@ -13,6 +13,7 @@ import { plainWords } from '../_shared/serverWords'
 import { count, whenCap } from '../campaigns/_manager/format'
 import { useRead } from '../campaigns/_manager/read'
 import { call } from './settingsApi'
+import { Swap } from '../_parts/Swap'
 
 interface Profile { profileId: string; marketplace: string; region: string; accountLabel: string | null; mode: string; isActive: boolean }
 interface Answer { id: string; description: string; method: string; path: string; status: number; ok: boolean; durationMs: number; responseSnippet: string; responseHeaders: Record<string, string>; requestHeaders: Record<string, string> }
@@ -25,7 +26,7 @@ export function TechTest() {
   const run = async () => { setBusy(true); setError(null); setReport(null); try { setReport(await call<Report>('POST', '/advertising/debug/probe-endpoints', { profileId: id })) } catch (e) { setError(plainWords(e instanceof Error ? e.message : String(e))) } finally { setBusy(false) } }
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('The browser did not let Nexus copy.') } }
   return (
-    <Card title="Technical test" sub="Asks Amazon about 12 questions and looks if it answers. It only reads." right={open ? <Button size="sm" variant="primary" heldReason={busy ? 'It asks now' : !id ? 'Choose a market first' : null} onClick={() => void run()}><FlaskConical size={13} aria-hidden /> {busy ? 'Asks…' : 'Test now'}</Button> : <Button size="sm" onClick={() => setOpen(true)}><FlaskConical size={13} aria-hidden /> Open the test</Button>}>
+    <Card title="Technical test" sub="Asks Amazon about 12 questions and looks if it answers. It only reads." right={open ? <Button size="sm" variant="primary" heldReason={busy ? 'It asks now' : !id ? 'Choose a market first' : null} onClick={() => void run()}><FlaskConical size={13} aria-hidden /> <Swap now={busy ? 'Asks…' : 'Test now'} all={['Asks…', 'Test now']} /></Button> : <Button size="sm" onClick={() => setOpen(true)}><FlaskConical size={13} aria-hidden /> Open the test</Button>}>
       {!open ? <p className="ads-sub">For the day when Nexus gets no numbers and you want to know why: is it Amazon, the login, or Nexus?</p>
         : names.error && !names.data ? <NotRead what="The accounts" onRetry={() => names.again()}>{names.error}</NotRead> : !names.data ? <Skeleton height={120} /> : !items.length ? <Banner tone="info" title="No account with a login" action={<Button size="sm" asChild><AdsLink href="/marketing/ads/settings?tab=connections">Connections</AdsLink></Button>}>Sign in at Amazon first.</Banner>
           : <div className="ads-col ads-gap">

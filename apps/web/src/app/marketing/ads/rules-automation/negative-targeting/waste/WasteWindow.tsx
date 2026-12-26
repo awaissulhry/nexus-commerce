@@ -21,6 +21,7 @@ import { ACCOUNTS, askedSaid, asker, badBlock, cash, checksOf, clashSaid, expect
 import type { WasteTasks } from './useWasteTasks'
 import { readRow, readSteps } from './wasteApi'
 import type { Opens } from './WasteList'
+import { Swap } from '../../../_parts/Swap'
 
 export interface WasteWindowProps {
   r: Row | null; loading: boolean; error?: string | null; onRetry: () => void; tab: RowTab; onTab: (t: RowTab) => void; nav?: DetailNav; all: Row[]
@@ -39,7 +40,7 @@ export function WasteWindow(p: WasteWindowProps) {
   if (!r) return <DetailModal open fixedHeight onClose={p.onClose} title="Search or keyword" loading={p.loading} error={p.loading ? undefined : p.error ?? 'It is not in this list: your filters leave it out, or it is gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
   const { w, group } = r, own = isOwn(w), act = t.acts[r.id] ?? null, lock = lockOf(r, held), mine = together([r], p.all), changes = w.waiting?.changes ?? w.waiting?.plan?.steps ?? 1, bad = badBlock(w), verb = `${verbWord(w)} it`, hold = group === 'held' ? holdOf(w.verb.held) : null, then = group === 'protected' ? freeHeldOf(r) : null
   const skip = mayskip(r) && group !== 'protected' && <Drop label="Skip" name="Skip this one for" held={lock} items={[...SKIPS.map((s) => ({ id: String(s.days), label: s.label, onSelect: () => void t.skip([r], s.days) })), { id: 'x', label: 'For good', disabled: true, description: NO_FOREVER }]} />
-  const another = <Button heldReason={lock ?? stopHeld(r)} onClick={() => opens.stop([r])}>{own ? 'Pause until…' : 'Block another way…'}</Button>
+  const another = <Button heldReason={lock ?? stopHeld(r)} onClick={() => opens.stop([r])}><Swap now={own ? 'Pause until…' : 'Block another way…'} all={['Pause until…', 'Block another way…']} /></Button>
   const foot = act ? <><span className="ads-grow" /><Button variant="primary" onClick={p.onClose}>Done</Button></> : <>
     {skip}<Button size="sm" heldReason={group === 'protected' ? null : p.protectHeld} onClick={() => (group === 'protected' ? p.onSafe() : opens.protect([termOf(w)]))}><ShieldCheck size={13} aria-hidden /> {group === 'protected' ? 'Protected words' : 'Protect it…'}</Button><span className="ads-grow" />
     {group === 'read' ? <Button variant="primary" asChild><AdsLink href={ACCOUNTS}>Open {marketName(w.market)}…</AdsLink></Button>

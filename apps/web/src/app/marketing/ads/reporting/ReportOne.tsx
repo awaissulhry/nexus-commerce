@@ -32,6 +32,7 @@ import { listSchedules, type Schedule } from './schedules-api'
 import { listShareLinks } from './shares-api'
 import '../campaigns/_manager/manager.css'
 import '../_insight/insight.css'
+import { Swap } from '../_parts/Swap'
 
 type Row = Record<string, unknown> & { id: string }
 const HOME = '/marketing/ads/reporting', WINDOWS = ['mail', 'share', 'numbers', 'versions', 'save', 'rename', 'delete'] as const, MODE = { before: 'previous', year: 'yoy', none: 'none' } as const, TILES = 6
@@ -95,7 +96,7 @@ function Made({ reportId }: { reportId: string }) {
               {(saved ?? []).map((r) => <SavedChip key={r.id} label={r.name} meta={`v${r.version}`} active={r.id === active?.id} onSelect={() => show(r)} actions={[{ icon: <History size={12} aria-hidden />, label: `Versions of ${r.name}`, onClick: () => { if (r.id !== active?.id) show(r); open('versions') } }]} />)}
               {active && <Button size="sm" variant="link" onClick={() => { opened.current = null; setOwn((o) => ({ ...o, markets: null, adProducts: [], search: '', groupBy: [], columns: [], sortCol: null, page: 1 })); setText(''); put({ saved: null, from: null, to: null }) }}>The ready report</Button>}
               {changed && <><Tag tone="warning">Changed</Tag><Button size="sm" heldReason={work ? 'One moment…' : null} onClick={() => void act('save', async () => { const r = await updateSaved(active!.id, { query: { ...now, marketplaces: own.markets ?? [] } }); await readSaved(); return `“${r.name}” is saved: version ${r.version}.` })}>Save changes</Button></>}
-              <Button size="sm" onClick={() => open('save')}>{active ? 'Save as a new one…' : 'Save as…'}</Button>
+              <Button size="sm" onClick={() => open('save')}><Swap now={active ? 'Save as a new one…' : 'Save as…'} all={['Save as a new one…', 'Save as…']} /></Button>
               <span className="ads-grow" /><Listbox size="sm" width={226} ariaLabel="Compare with" value={how} onChange={(v) => put({ cmp: v === 'before' ? null : v })} options={COMPARES(n)} /><Button size="sm" onClick={() => setRound((x) => x + 1)}><RefreshCw size={13} aria-hidden /> Read again</Button><Button size="sm" onClick={() => open('numbers')}><Sigma size={13} aria-hidden /> Your numbers…</Button></div>
             {(!ready || waitsForSaved) && <Skeleton height={104} />}
             {reads && <Numbers summary={summary} error={noTiles} again={() => setRound((x) => x + 1)} noun={said.weekly ? 'Week by week' : 'Day by day'} onCurrency={setCur} />}
