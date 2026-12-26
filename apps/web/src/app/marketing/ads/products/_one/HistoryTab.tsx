@@ -13,6 +13,7 @@ import { Table } from '../../_parts/Table'
 import { changeWords, MAKER, titleOf, underOf } from '../../_today/change'
 import { listOf } from '../../_today/values'
 import { count, whenCap } from '../../campaigns/_manager/format'
+import { keywordWords } from '../../campaigns/_manager/levels'
 import type { Read } from '../../rules-automation/dayparting/_data/api'
 import { ADS } from '../_list/model'
 import { happenedWords, KIND } from './one'
@@ -20,7 +21,7 @@ import { Got } from './parts'
 
 const HELP = { better: ['positive', 'Better'], same: ['neutral', 'The same'], worse: ['danger', 'Worse'], early: ['info', 'Too early'] } as const
 /** A change of the ads has the words of the Change log. */
-const asLog = (h: AdsHappened): AdsTodayChange => ({ id: h.id, at: h.at, channel: 'amazon', market: h.market, currency: h.currency, maker: (h.maker ?? 'engine') as AdsTodayChange['maker'], by: h.by, makerId: null, what: h.what, name: h.name ?? '', campaign: h.campaignId ? { id: h.campaignId, name: h.name ?? '' } : null, unit: h.unit, before: h.before, after: h.after, why: null, evidence: null, went: h.what === 'note' ? 'note' : 'arrived', error: null, tries: null, back: { can: 'no', why: '' }, count: h.n, run: null })
+const asLog = (h: AdsHappened): AdsTodayChange => ({ id: h.id, at: h.at, channel: 'amazon', market: h.market, currency: h.currency, maker: (h.maker ?? 'engine') as AdsTodayChange['maker'], by: h.by, makerId: null, what: h.what, name: keywordWords(h.name ?? ''), campaign: h.campaignId ? { id: h.campaignId, name: h.name ?? '' } : null, unit: h.unit, before: h.before, after: h.after, why: null, evidence: null, went: h.what === 'note' ? 'note' : 'arrived', error: null, tries: null, back: { can: 'no', why: '' }, count: h.n, run: null })
 export function happenedLine(h: AdsHappened): { what: string; under: string; change: string; by: string } {
   const by = h.by ?? (h.maker ? MAKER[h.maker as keyof typeof MAKER] ?? h.maker : h.kind === 'stock' ? '–' : 'Nobody wrote down who')
   if (h.kind !== 'ads') return { ...happenedWords(h), under: '', by }

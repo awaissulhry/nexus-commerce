@@ -1,4 +1,5 @@
 /** The ready reports in the words of a person: their names, their columns, why they have the days they have, and when a mail goes out. Pure (`reportWords.vitest.test.ts`). */
+import { keywordWords } from '../campaigns/_manager/levels'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { money, percent, count, dayWords } from '../campaigns/_manager/format'
 import { listOf, plural } from '../_today/values'
@@ -93,6 +94,7 @@ export function valueSaid(v: unknown, c: Pick<ColumnMeta, 'id' | 'format'>, curr
   if (c.id === 'placement') return PLACE.find(([re]) => re.test(String(v)))?.[1] ?? String(v)
   if (c.id === 'weekday' && /^\d$/.test(String(v))) return DAY[(Number(v) + 6) % 7]!
   if (c.id === 'categoryNodeName') { const p = String(v).split('/').filter(Boolean); return (p.length > 1 ? p.slice(1) : p).join(' › ') }
+  if (c.format === 'text') return keywordWords(String(v)) // the four aims of an automatic campaign come as codes
   return numberSaid(v, c.id, c.format, currency)
 }
 export function numberSaid(v: unknown, id: string, format: ColumnFormat, currency: string, whole = false): string {

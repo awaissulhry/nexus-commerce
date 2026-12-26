@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { waste } from './fixtures'
-import { actsOf, aMonth, askedSaid, badBlock, checksOf, countsOf, expectOf, expectSaid, fits, groupOf, holdFrom, holdOf, noteOf, ownerWord, reachesSaid, rowOf, spanSaid, stateOf, stopHeld, stopItem, together, unblockItem, underState, untilDay, wastedOf, type Show } from './rows'
+import { actsOf, aMonth, askedSaid, badBlock, checksOf, countsOf, expectOf, expectSaid, fits, groupOf, holdFrom, holdOf, nameOf, noteOf, ownerWord, reachesSaid, rowOf, spanSaid, stateOf, stopHeld, stopItem, together, unblockItem, underState, untilDay, wastedOf, type Show } from './rows'
 import type { WasteRow } from './wasteTypes'
 
 const ask = (over: Partial<NonNullable<WasteRow['waiting']>> = {}): NonNullable<WasteRow['waiting']> => ({ approvalId: 'suggestion:s1', by: { id: 'r1', name: 'Clear waste' }, at: '2026-12-01T06:00:00Z', expiresAt: null, action: 'NEGATE_EXACT', match: 'EXACT', level: 'AD_GROUP', text: 'cheap tent', changes: 1, ...over })
@@ -124,5 +124,11 @@ describe('words', () => {
   it('knows every chip', () => { for (const s of ['wasting', 'waiting', 'ready', 'on', 'clash', 'held', 'protected', 'read', 'skipped', 'all'] as Show[]) expect(typeof fits(rowOf(waste(), null), s)).toBe('boolean') })
   it('a place whose numbers cover other days than the table says which', () => {
     expect([spanSaid({ d: {}, windowDays: 90 }, 60), spanSaid({ d: {}, windowDays: 60 }, 60), spanSaid({ d: null, windowDays: 90 }, 60), spanSaid({ d: {} }, 60), spanSaid({ d: {}, windowDays: 60 }, null)]).toEqual(['in 90 days', null, null, null, 'in 60 days'])
+  })
+})
+
+describe('the name of a row', () => {
+  it('the four aims of an automatic campaign have words; a search and a page keep theirs', () => {
+    expect([nameOf({ kind: 'KEYWORD', text: 'QUERY_BROAD_REL_MATCHES', match: 'AUTO' } as never), nameOf({ kind: 'SEARCH_TERM', text: 'garden lamp', match: 'EXACT' } as never)]).toEqual(['Loose match', 'garden lamp'])
   })
 })

@@ -46,7 +46,7 @@
 .ads-i-grp { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .ads-i-grp .ads-two-line { flex: 1; }
 .ads-i-price { width: 104px; }
-.ads-i-price > input { min-width: 0; width: 100%; }
+.ads-i-price > * { min-width: 0; width: 100%; }
 /* A name in the table of a window goes to a second line, it is never cut there. */
 .ads-i-long b, .ads-i-long em { white-space: normal; overflow-wrap: anywhere; }
 
