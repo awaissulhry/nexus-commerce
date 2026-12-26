@@ -45,16 +45,17 @@ export function useBidRuleTasks(shared: SharedTasks, { market, byId, after }: { 
   }
 
   // ── one campaign of the Brain. It runs some seconds after the press: until then the way back stops it, after that the step of before is asked again. ──
-  const brainSaid = (pick: BrainPick, r: ReviewResult, asked: string | null) => ({
+  /** `lost`: no answer came. It may run all the same, so the way back is there too. */
+  const brainSaid = (pick: BrainPick, r: ReviewResult, asked: string | null, lost = false) => ({
     results: { [pick.id]: r }, words: `In ${BRAIN_SECONDS} seconds the Brain is on ${MODE_WORD[pick.to]} in “${pick.name}”.`,
-    undo: r.ok ? async (): Promise<Results> => (asked && await withdrawApproval(asked) ? { [pick.id]: { ok: true, words: 'Taken back' } } : { [pick.id]: await answered(await askEnrollment(pick.id, pick.from === 'AUTO' ? 'live' : 'shadow')) }) : null,
+    undo: r.ok || lost ? async (): Promise<Results> => (asked && await withdrawApproval(asked) ? { [pick.id]: { ok: true, words: 'Taken back' } } : { [pick.id]: await answered(await askEnrollment(pick.id, pick.from === 'AUTO' ? 'live' : 'shadow')) }) : null,
   })
   const askBrain = (pick: BrainPick) => void shared.askLook({
     title: `The Brain in “${pick.name}”`, lines: [brainPickChange(pick)], summary: 'It counts from the next look of the Brain. Nothing goes to Amazon now.', saveLabel: 'Save 1', verb: 'saved', ack: 'I understand: the Brain then sets the bids of this campaign alone.',
     save: async () => {
       const out = await askEnrollment(pick.id, pick.to === 'AUTO' ? 'live' : 'shadow')
       if (out.ok && !out.body.approve?.ok && out.body.needsCode) { setCode({ approvalId: out.body.approvalId, pick, busy: false, error: null }); return null }
-      return brainSaid(pick, await answered(out), out.ok ? out.body.approvalId : null)
+      return brainSaid(pick, await answered(out), out.ok ? out.body.approvalId : null, !out.ok && !!out.lost)
     },
   })
 

@@ -36,7 +36,7 @@ function pageOf(kind: MoneyKind): RulePage {
     sure: (many) => (many ? `I understand: from their next check these rules change ${things}, alone or with my yes.` : `I understand: from its next check this rule changes ${things}, alone or with my yes.`),
     stays: (one) => `${budget ? 'Budgets' : 'Places'} ${one ? 'it' : 'they'} changed stay as they are now`,
     write: {
-      mode: async (row, next) => { const out = await saveMode(row.id, next); return out.ok ? { ...out, back: () => backToMode(row.id, row.mode.set, next) } : out },
+      mode: async (row, next) => { const out = await saveMode(row.id, next); return out.ok || out.lost ? { ...out, back: () => backToMode(row.id, row.mode.set, next) } : out },
       archive: (row) => move(row.id, 'archive'), unarchive: (row) => move(row.id, 'unarchive'),
       // Out of the archive it is Off: then it gets the mode of before.
       restore: async (row) => { const out = await move(row.id, 'unarchive'); if (!out.ok || row.mode.set === 'OFF') return out; const m = await backToMode(row.id, row.mode.set, 'OFF'); return m.ok ? m : { ok: false, words: `It is back, but not as before: ${m.words}` } },

@@ -179,9 +179,9 @@ describe('saving', () => {
     expect((await run([made], { mode: 'OFF' })).sent).toHaveLength(1)
     expect((await run([made, { ok: true, body: { results: [{ ok: true }] } }], { kind: 'keyword-harvesting', mode: 'WATCH' })).sent[1]).toBe('POST harvest/rules/mode {"ids":["new"],"mode":"WATCH"}')
   })
-  it('a changed rule: one request when the mode stays', async () => {
+  it('a changed rule: one request when the mode stays; a lower mode goes first', async () => {
     expect((await run([{ ok: true }], { id: 'r', mode: 'AUTO', was: 'AUTO' })).sent).toEqual(['PATCH automation-rules/r {"name":"x"}'])
-    expect((await run([{ ok: true }, { ok: true }], { id: 'r', mode: 'OFF', was: 'ASK' })).sent[1]).toBe('PATCH autonomy/rules/r {"level":"OFF"}')
+    expect((await run([{ ok: true }, { ok: true }], { id: 'r', mode: 'OFF', was: 'ASK' })).sent).toEqual(['PATCH autonomy/rules/r {"level":"OFF"}', 'PATCH automation-rules/r {"name":"x"}'])
   })
   it('a refusal is said in the server\'s own words, each one on its line', async () => {
     const { out, sent } = await run([{ ok: false, body: { error: 'One. Two.', problems: ['One.', 'Two.'] } }])

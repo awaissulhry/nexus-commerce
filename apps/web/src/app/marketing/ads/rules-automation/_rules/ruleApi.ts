@@ -10,6 +10,7 @@ import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import type { BidMode, BidRulesAnswer } from '../bid/rules/bidRulesModel'
 import { LEVEL_OF_MODE } from '../bid/rules/bidRulesModel'
 import { modeSteps, refusalWords, withBelt } from './ruleChanges'
+import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
@@ -97,7 +98,7 @@ export interface BrainAsk {
  * back to Watch (`shadow`). Asked and approved by this person in one click (no code since 2026-10-12); when the approve
  * is refused the request waits (its id comes back): approved with a code when the API asks one (`needsCode`), or rejected.
  */
-export async function askEnrollment(campaignId: string, op: 'live' | 'shadow'): Promise<{ ok: true; body: BrainAsk } | { ok: false; words: string }> {
+export async function askEnrollment(campaignId: string, op: 'live' | 'shadow'): Promise<{ ok: true; body: BrainAsk } | { ok: false; words: string; lost?: true }> {
   const out = await send('/automation/brain/bid-brain/enrollment', 'POST', { campaignId, op, approve: true, why: 'set on the Bid page' }, commandKeyFor(`brain-bid-enrollment:${campaignId}:${op}`))
   if (!out.ok) return out
   const body = out.body as BrainAsk | null
@@ -210,11 +211,11 @@ export async function saveMode(id: string, next: BidMode): Promise<Outcome> {
   try { stored = await fetchStoredRule(id) } catch (e) { return { ok: false, words: (e as Error).message } }
   let actions: unknown = stored.actions
   let rollback: { control: 'manual' | 'automate' } | null = null, levelSaved = false
-  for (const step of modeSteps(next, actions)) {
+  for (const step of modeSteps(next, actions, ruleLevel(stored))) {
     if (step.kind === 'belt') {
       const nextActions = withBelt(actions, step.control)
       const out = await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: nextActions })
-      if (!out.ok) return levelSaved ? { ok: false, words: `The mode is saved, but the rule may still work alone: ${out.words}`, lost: true } : out
+      if (!out.ok) return levelSaved ? { ok: false, words: `The mode is saved, but the rule may still ${step.control === 'manual' ? 'work alone' : 'ask you'}: ${out.words}`, lost: true } : out
       if (step.rollbackOnFail) rollback = { control: step.rollbackOnFail }
       actions = nextActions
     } else {

@@ -34,7 +34,7 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
     setBusy(true); setBad(null)
     const next = prioritiesFor(order, rules), was = new Map([...next.keys()].map((id) => [id, byId.get(id)?.priority ?? 100])), out = await put(next)
     setBusy(false)
-    const back = async () => { const r = await put(new Map([...was].filter(([id]) => out.done.includes(id)))); return r.words ? { tone: 'warning' as const, words: r.words } : { tone: 'success' as const, words: 'The order of before is back.' } }
+    const left = new Set(out.done), back = async (): Promise<Said> => { const r = await put(new Map([...was].filter(([id]) => left.has(id)))); r.done.forEach((id) => left.delete(id)); return r.words ? { tone: 'warning', words: r.words, back } : { tone: 'success', words: 'The order of before is back.' } }
     if (out.words) { setBad(`Not all of the order is saved. ${out.words}`); if (out.done.length) onSaved({ tone: 'warning', words: 'A part of the new order is saved.', back }); return }
     onSaved({ tone: 'success', words: 'The new order is saved. It counts from the next check.', back }); onClose()
   }
