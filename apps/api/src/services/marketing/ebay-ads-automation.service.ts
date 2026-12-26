@@ -546,8 +546,8 @@ async function askAgain(proposedKey: string, data: Omit<Prisma.EbayAdsProposalUn
 async function valueNow(p: { kind: string; entityRef: unknown }): Promise<string | null> {
   const ref = p.entityRef as { campaignId?: string; listingId?: string; keywordId?: string }
   if (p.kind === 'adjust_ad_rate' && ref.campaignId && ref.listingId) {
-    const ad = await prisma.ebayAd.findFirst({ where: { campaignId: ref.campaignId, listingId: ref.listingId }, select: { bidPercentage: true } })
-    return ad?.bidPercentage == null ? null : `${Number(ad.bidPercentage)}%`
+    const rate = (await ratesOf(ref.campaignId, [ref.listingId])).get(ref.listingId)
+    return rate == null ? null : `${rate}%`
   }
   if (p.kind === 'bid_down_keyword' && ref.keywordId) {
     const k = await prisma.ebayKeyword.findUnique({ where: { id: ref.keywordId }, select: { bidCents: true } })

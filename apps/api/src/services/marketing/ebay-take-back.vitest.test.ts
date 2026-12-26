@@ -76,6 +76,35 @@ describe('what stood there at the yes comes back', () => {
     expect((await yes('p'))[0]!.ok).toBe(true); expect(await rates()).toEqual({ l1: 10, l2: 10 }); await setRate('l2', 15)
     const r = await back(); expect([r.status, await rates()]).toEqual([200, { l1: 12, l2: 15 }]); expect(r.body.detail).toContain('1 changed since and was not put back')
   })
+  it('🔴 an ad without a rate of its own: it has the one of its campaign, 7%, and goes back to it; in one step for all ads too', async () => {
+    const none = () => inside(() => db().ebayAd.updateMany({ data: { bidPercentage: null } })); await none()
+    await ask('p', 'adjust_ad_rate', l1, { from: '7%', to: '8%', inverse: { type: 'set_rate', listingId: 'l1', ratePct: 7 } }); await yes('p'); expect((await rates()).l1).toBe(8)
+    expect([(await back()).status, (await rates()).l1]).toEqual([200, 7]); await none()
+    await ask('q', 'rate_discovery_step', { campaignId: 'ec' }, { from: 'launch rates', to: '10% (all ads)', targetPct: 10, inverse: { type: 'discovery_rates', rates: { l1: null, l2: null } } }); await yes('q')
+    expect([(await back('q')).status, await rates()]).toEqual([200, { l1: 7, l2: 7 }])
+  })
+  it('🔴 and a yes says that the rate of its campaign moved: 7% to 12%, before "8%" is sent', async () => {
+    await inside(async () => { await db().ebayAd.updateMany({ data: { bidPercentage: null } }); await db().ebayCampaign.update({ where: { id: 'ec' }, data: { bidPercentage: 12 } }) })
+    await ask('p', 'adjust_ad_rate', l1, { from: '7%', to: '8%', inverse: { type: 'set_rate', listingId: 'l1', ratePct: 7 } })
+    expect((await yes('p', { p: { now: '7%', next: '8%' } }))[0]).toMatchObject({ ok: false, changed: { now: '12%', next: '8%' } })
+  })
+  it('🔴 what stood there is not known: it says so, and not that nothing changed', async () => {
+    await inside(async () => { await db().ebayAd.updateMany({ data: { bidPercentage: null } }); await db().ebayCampaign.update({ where: { id: 'ec' }, data: { bidPercentage: null } }) })
+    await ask('p', 'adjust_ad_rate', l1, RATE); await yes('p'); const r = await back()
+    expect([r.status, r.body.error, (await rates()).l1]).toEqual([409, 'Nexus does not know what stood there before this yes, so it cannot put it back. Set it by hand.', 8])
+  })
+  it('🔴 the lists say the number that the button sends', async () => {
+    await ask('p', 'adjust_ad_rate', l1, RATE); await setRate('l1', 12); await yes('p', { p: { now: '12%' } }); await ask('r', 'bid_down_keyword', ek, BID); await setBid(80); await yes('r', { r: { now: '€0.80' } })
+    const list = (await app.inject({ method: 'GET', url: '/api/ebay-ads/automation/proposals?status=APPLIED' })).json() as Json, of = (id: string) => list.proposals.find((x: Json) => x.id === id)
+    expect([of('p').proposedAction.from, of('r').proposedAction.from, of('p').appliedResult]).toEqual(['12%', '€0.80', { detail: 'rate → 8% (sandbox)' }])
+    const h = await inside(async () => (await import('../advertising/one/history.js')).historyOf({ campaign: 'ec', from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000), limit: 50 }, { adSpend: true, revenue: true, margins: true }))
+    expect(['p', 'r'].map((id) => { const c = h!.changes.find((x) => x.id === `p:${id}`)!; return [c.before, c.after] })).toEqual([['12%', '8%'], ['€0.80', '€0.40']])
+  })
+  it('a question that is asked again after a "Take back" says its own number', async () => {
+    await ask('p', 'adjust_ad_rate', l1, RATE); await setRate('l1', 12); await yes('p', { p: { now: '12%' } }); await back()
+    await inside(() => db().ebayAdsProposal.update({ where: { id: 'p' }, data: { status: 'PENDING', proposedAction: { ...RATE, from: '9%' } } }))
+    expect(((await app.inject({ method: 'GET', url: '/api/ebay-ads/automation/proposals' })).json() as Json).proposals[0].proposedAction.from).toBe('9%')
+  })
   it('a yes of before this was kept goes back as it did: to the value of the question', async () => {
     await ask('p', 'adjust_ad_rate', l1, RATE); await yes('p'); await ask('r', 'bid_down_keyword', ek, BID); await yes('r')
     await inside(() => db().ebayAdsProposal.updateMany({ data: { appliedResult: { detail: 'older' } } }))
@@ -105,9 +134,12 @@ describe('what somebody changed after the yes stays', () => {
     await ask('p', 'adjust_ad_rate', l1, RATE); await yes('p'); await inside(() => db().ebayAdsProposal.updateMany({ data: { appliedResult: { detail: 'older' } } })); await setRate('l1', 15)
     expect([(await back()).status, (await rates()).l1]).toEqual([409, 15])
   })
-  it('🔴 who may not see money hears that it changed, and no amount of a bid', async () => {
-    await ask('p', 'bid_down_keyword', ek, BID); await yes('p'); await setBid(70); adSpend = false; vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
-    try { expect((await back()).body.error).toBe('Changed since. Undo would overwrite that newer change, so nothing was put back.') } finally { vi.unstubAllEnvs() }
+  it('🔴 who may not see money hears that it changed, and no bid and no rate', async () => {
+    await ask('p', 'bid_down_keyword', ek, BID); await yes('p'); await setBid(70); await ask('q', 'adjust_ad_rate', l1, RATE); await yes('q'); await setRate('l1', 15); adSpend = false; vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
+    try {
+      for (const id of ['p', 'q']) expect((await back(id)).body.error).toBe('Changed since. Undo would overwrite that newer change, so nothing was put back.')
+      await setRate('l1', 8); expect((await back('q')).body).toEqual({ detail: 'rate restored' })
+    } finally { vi.unstubAllEnvs() }
   })
   it('🔴 a yes that is just at eBay is not taken back at the same moment', async () => {
     await ask('p', 'adjust_ad_rate', l1, RATE); await inside(() => db().ebayAdsProposal.updateMany({ data: { status: 'APPLIED', decidedAt: new Date(), appliedResult: { taken: { id: 'k' } } } }))
@@ -128,6 +160,15 @@ describe('the way back undoes what the yes did, and not what was there before', 
   it('🔴 "start this ad again" where the ad is there already: the yes started nothing, so nothing is taken away', async () => {
     await inside(() => db().ebayAd.update({ where: { id: 'ad-l1' }, data: { status: 'STALE' } })); await ask('p', 'reactivate_ad', l1, { from: 'STALE', to: 're-promoted', inverse: { type: 'remove_ad', listingId: 'l1' } }); await yes('p'); const n = await asked()
     const r = await back(); expect([r.status, r.body.error, (await rates()).l1, await asked()]).toEqual([409, 'This yes changed nothing at eBay, so there is nothing to take back.', 6, n])
+  })
+  it('🔴 an older yes of that kind started nothing either: an ad that came back by itself stays', async () => {
+    await ask('p', 'reactivate_ad', l1, { from: 'STALE', to: 're-promoted', inverse: { type: 'remove_ad', listingId: 'l1' } }); await inside(() => db().ebayAdsProposal.updateMany({ data: { status: 'APPLIED', decidedAt: new Date(), appliedResult: { detail: 're-promoted (live)' } } }))
+    expect([(await back()).status, (await rates()).l1]).toEqual([409, 6])
+  })
+  it('🔴 ads that eBay gives a rate by itself: the first one that is read is no change of somebody', async () => {
+    await inside(() => db().ebayCampaign.update({ where: { id: 'ec' }, data: { adRateStrategy: 'DYNAMIC', bidPercentage: null } })); await ask('p', 'enroll_catch_all', listings(['n1']), START(['n1'])); await yes('p')
+    await inside(() => db().ebayAd.updateMany({ where: { listingId: 'n1' }, data: { bidPercentage: 5 } }))
+    expect([(await back()).status, await rates()]).toEqual([200, { l1: 6, l2: 5 }])
   })
   it('🔴 an ad that was taken out comes back with the rate of the yes; one that somebody started again stays as it is', async () => {
     const OUT = { from: 'ACTIVE', to: 'removed from campaign', inverse: { type: 'promote', listingId: 'l1', ratePct: 6 } }

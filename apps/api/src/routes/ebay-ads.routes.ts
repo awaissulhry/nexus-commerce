@@ -587,8 +587,10 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Querystring: { status?: string } }>('/ebay-ads/automation/proposals', async (req) => {
     const proposals = await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 })
     // `stamp`: what each question is about, sent back with a yes (ebayStamp).
-    const { ebayStamp } = await import('../services/advertising/yes-shown.js')
-    const stamped = proposals.map((p) => ({ ...p, stamp: ebayStamp(p) }))
+    const { ebayStamp } = await import('../services/advertising/yes-shown.js'), { stoodAt } = await import('../services/marketing/ebay-take-back.js')
+    // One with a yes says what stood there at the yes: that is what "Take back" sends. How it is kept (`did`) stays on the server.
+    const from = (p: (typeof proposals)[number]) => { const at = stoodAt(p), { did: _did, ...result } = (p.appliedResult ?? {}) as Record<string, unknown>; return { ...(at ? { proposedAction: { ...(p.proposedAction as object), from: at } } : {}), ...(p.appliedResult ? { appliedResult: result } : {}) } }
+    const stamped = proposals.map((p) => ({ ...p, ...from(p), stamp: ebayStamp(p) }))
     return { proposals: rightsOf(req).adSpend ? stamped : stamped.map(questionWithoutMoney) }
   })
   app.post<{ Body: { ids: string[]; decision: 'approve' | 'reject'; snoozeDays?: number; shown?: Record<string, { now?: string | null; next?: string | null; stamp?: string | null }> } }>('/ebay-ads/automation/proposals/decide', async (req) => {
@@ -599,12 +601,14 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   })
   app.post<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req, reply) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js'), { NotTakenBack } = await import('../services/marketing/ebay-take-back.js')
+    // A person who may not see money sees no bid and no rate in the history (one/history.ts): so none in this answer either.
+    const may = rightsOf(req).adSpend
     try {
-      return { detail: await auto.rollbackProposal((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.params.id) }
+      const detail = await auto.rollbackProposal((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.params.id)
+      return { detail: may ? detail : detail.replace(/^(rate restored) to [\d.]+%/, '$1') }
     } catch (e) {
       if (!(e instanceof NotTakenBack)) throw e
-      // The bid that stands there now is money: a person who may not see it hears that it changed.
-      const words = e.since && e.message.includes('€') && !rightsOf(req).adSpend ? e.message.replace(/^Changed since: .*?\. (?=Undo )/, 'Changed since. ') : e.message
+      const words = e.since && !may ? e.message.replace(/^Changed since: .*?\. (?=Undo )/, 'Changed since. ') : e.message
       return reply.code(409).send({ ok: false, ...(e.since ? { changedSince: true } : {}), error: words })
     }
   })
