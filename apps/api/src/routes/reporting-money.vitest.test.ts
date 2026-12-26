@@ -201,9 +201,10 @@ describe('what leaves the page', () => {
     expect(await press(NOBODY)).toEqual([403, 403]); expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks')
     expect(await as('u2', () => press(OWNER))).toEqual([200, 200]); expect([(await goes(own.id)).head, (await opened())[0], await listed()]).toEqual(['Campaign,Market,Clicks,Spend', true, [null, null]])
   })
-  it('🔴 a link shows ACoS and ROAS too, for its maker may see them', async () => {
+  it('🔴 a link and a mail show ACoS and ROAS too, for their maker may see them', async () => {
     const { as } = await people(), token = (await as('u2', () => send('POST', 'shares', OWNER, { reportId: 'campaign', query: { reportId: 'campaign', from: '2026-02-15', to: '2026-03-20', columns: ['clicks', 'acos', 'roas'] } }))).json.token as string
     const r = ((await ask(`/advertising/reporting/public/share/${token}`, NOBODY)).json as { result: Run }).result; expect(inRun(r).map((x) => x.split(' ')[0])).toEqual(expect.arrayContaining(['acos', 'roas']))
+    const own = await as('u2', async () => mail(await save(['clicks', 'acos', 'roas']), OWNER)); expect((await goes(own.id)).head).toBe('Campaign,Market,Clicks,ACOS,ROAS')
   })
   it('🔴 a link and a mail of before, whose maker nobody wrote down, show no money until somebody with the right presses', async () => {
     const { as } = await people(), c = database.client as any, saved = await save(['clicks', 'cost'])

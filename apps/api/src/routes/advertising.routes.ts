@@ -115,7 +115,7 @@ import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { keptValues, WHOLE_PLAN } from '../services/advertising/hourly-plans/values.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
-import { adMoneyOnly } from '../lib/auth/sees-money.js'
+import { adMoneyOnly, seesRight } from '../lib/auth/sees-money.js'
 
 /**
  * The older reads that the pages of one portfolio, of the limits and of page one use: what the server's list of money names does not know
@@ -5934,9 +5934,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * POST /advertising/automation/thresholds; adding a second write path here would give the
    * same setting two doors and eventually two behaviours.
    */
-  fastify.get('/advertising/control-room/guardrails', async () => {
+  fastify.get('/advertising/control-room/guardrails', async (request) => {
     const { getAccountGuardrails } = await import('../services/advertising/ads-control-room.service.js')
-    return getAccountGuardrails()
+    const g = await getAccountGuardrails()
+    if (seesRight(request)(FIELDS.financialsAdspendView)) return g
+    // A limit in money is money, as in the table of the limits: absent, never 0. These three have names that the filter by field names does not know.
+    const { spendPerHourCents: _hour, maxWriteValueCents: _one, maxPortfolioCapCents: _portfolio, ...rest } = g
+    return rest
   })
 
   /**

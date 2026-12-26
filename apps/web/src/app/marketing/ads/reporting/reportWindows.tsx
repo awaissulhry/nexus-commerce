@@ -6,6 +6,7 @@ import { CheckCircle2, Link2, Mail, Play, Trash2 } from 'lucide-react'
 import { Banner, Field, FileDropzone, Listbox, Modal, Tabs } from '@/design-system/components'
 import { Button, Input, SegmentedControl, Select, Skeleton, Tag, TagInput, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { AdsLink } from '../_frame'
+import { NotRead } from '../_parts/states'
 import { Table } from '../_parts/Table'
 import { plural } from '../_today/values'
 import { count, dayWords, whenCap } from '../campaigns/_manager/format'
@@ -30,7 +31,17 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h)
 // ── by mail ─────────────────────────────────────────────────────────────────────
 
 /** `saved`: a report of a person. Without it the ready report becomes one first (`name`, `query`): only a saved report can be sent. */
-export function MailWindow({ name, saved, query, plan, start = 'plan', onClose, onChanged }: { name: string; saved: SavedReport | null; query: SavedQuery; plan: Schedule | null; start?: 'plan' | 'log'; onClose: () => void; onChanged: () => void }) {
+interface MailAsked { name: string; saved: SavedReport | null; query: SavedQuery; plan: Schedule | null; start?: 'plan' | 'log'; onClose: () => void; onChanged: () => void }
+/** `plan` undefined: the mails are not read yet. The window waits for them: it would show the wrong hour and no address, and a Save would write that over the plan. */
+export function MailWindow({ plan, failed, again, ...p }: Omit<MailAsked, 'plan'> & { plan: Schedule | null | undefined; failed?: string | null; again: () => void }) {
+  if (plan !== undefined) return <MailForm {...p} plan={plan} />
+  return (
+    <Modal open size="lg" initialFocus="dialog" onClose={p.onClose} title={`“${p.saved?.name ?? p.name}” by mail`} subtitle="Nexus makes the file new each time and sends it." footer={<Button onClick={p.onClose}>Close</Button>}>
+      {failed ? <NotRead what="The mails" onRetry={again}>They go on as before. {failed}</NotRead> : <Skeleton height={260} />}
+    </Modal>
+  )
+}
+function MailForm({ name, saved, query, plan, start = 'plan', onClose, onChanged }: MailAsked) {
   const w = useWork(), [tab, setTab] = useState(start), [f, setF] = useState({ frequency: plan?.frequency ?? 'weekly', hourLocal: plan?.hourLocal ?? 8, dayOfWeek: plan?.dayOfWeek ?? 1, dayOfMonth: plan?.dayOfMonth ?? 1, windowMode: plan?.windowMode ?? 'last30', format: plan?.format ?? 'xlsx', isActive: plan?.isActive ?? true })
   const [to, setTo] = useState<string[]>(plan ? people(plan.recipients) : []), [title, setTitle] = useState(saved?.name ?? name), [log, setLog] = useState<Delivery[] | null>(null), [sure, setSure] = useState(false), bad = to.filter((x) => !isMail(x)), off = plan?.lastDelivery?.status === 'DRY_RUN'
   useEffect(() => { if (tab === 'log' && plan) listDeliveries(plan.id).then(setLog, (e: unknown) => { setLog([]); w.setSaid({ bad: true, words: (e as Error).message }) }) }, [tab, plan?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -137,11 +148,11 @@ export function RenameWindow({ saved, onClose, onSaved }: { saved: SavedReport; 
   const w = useWork(), [name, setName] = useState(saved.name)
   return <Modal open size="sm" initialFocus="dialog" onClose={onClose} title="Another name" footer={<><Button onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={w.wait ?? (!name.trim() ? 'Give it a name' : null)} onClick={() => void w.run(async () => { onSaved(await updateSaved(saved.id, { name: name.trim() })) })}>Save</Button></>}><div className="ads-col ads-gap">{w.note}<Field label="Name"><Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-autofocus /></Field></div></Modal>
 }
-export function DeleteWindow({ names, readyName, mails, links, onClose, onYes }: { names: readonly string[]; readyName?: string; mails: readonly Schedule[]; /** Open links of these reports. */ links: number; onClose: () => void; onYes: () => Promise<void> }) {
-  const w = useWork(), on = mails.filter((m) => m.isActive), one = names.length === 1
+export function DeleteWindow({ names, readyName, mails, links, onClose, onYes }: { names: readonly string[]; readyName?: string; /** null: not read, and the window does not say that there is none. */ mails: readonly Schedule[] | null; /** Open links of these reports. */ links: number; onClose: () => void; onYes: () => Promise<void> }) {
+  const w = useWork(), on = mails?.filter((m) => m.isActive) ?? [], one = names.length === 1
   return (
     <Modal open size="md" initialFocus="dialog" onClose={onClose} title={one ? `Delete “${names[0]}”?` : `Delete ${names.length} reports?`} subtitle={one && readyName ? `The ready report “${readyName}” stays.` : 'The ready reports stay.'} footer={<><Button onClick={onClose}>{one ? 'Keep it' : 'Keep them'}</Button><span className="ads-grow" /><Button variant="danger" heldReason={w.wait} onClick={() => void w.run(onYes)}>Delete</Button></>}>
-      <div className="ads-col ads-gap">{w.note}<p>{on.length ? <><b>{on.length === 1 ? 'Its mail stops too' : `${on.length} mails stop too`}</b>: {on.map((m) => `${planTitle(m).toLowerCase()}, to ${people(m.recipients).length === 1 ? '1 person' : `${people(m.recipients).length} people`}`).join('; ')}.</> : 'No mail goes out with it.'}</p>{links > 0 && <p className="ads-sub">{links === 1 ? 'A link that you shared goes on working until its day.' : `${links} links that you shared go on working until their day.`} You close them under “Links you shared”.</p>}</div>
+      <div className="ads-col ads-gap">{w.note}<p>{on.length ? <><b>{on.length === 1 ? 'Its mail stops too' : `${on.length} mails stop too`}</b>: {on.map((m) => `${planTitle(m).toLowerCase()}, to ${people(m.recipients).length === 1 ? '1 person' : `${people(m.recipients).length} people`}`).join('; ')}.</> : mails ? 'No mail goes out with it.' : 'Nexus could not read the mails now. If one goes out with it, that stops too.'}</p>{links > 0 && <p className="ads-sub">{links === 1 ? 'A link that you shared goes on working until its day.' : `${links} links that you shared go on working until their day.`} You close them under “Links you shared”.</p>}</div>
     </Modal>
   )
 }

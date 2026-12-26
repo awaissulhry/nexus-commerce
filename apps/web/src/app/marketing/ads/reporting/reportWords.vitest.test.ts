@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReportingCoverage } from './coverage'
 import type { SavedReport } from './saved-api'
 import type { Schedule } from './schedules-api'
-import { columnSaid, dateSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid } from './reportWords'
+import { columnSaid, dateSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
 
 const day = (rows: number, lag: number, over = {}) => ({ rows, firstDay: '2026-09-01', lastDay: '2026-12-24', days: 115, spanDays: 115, lagDays: lag, byMarket: rows ? [{ marketplace: 'IT', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag }, { marketplace: 'DE', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag + 6 }] : [], ...over })
 const coverage = (reports: Record<string, unknown>, enabled = 5): ReportingCoverage => ({ asOf: '', reports, campaigns: [{ adProduct: 'SPONSORED_PRODUCTS', enabled, paused: 2, other: 0 }], ebayEconomicsStatus: [{ status: 'MISSING_COGS', rows: 12 }], pipeline: { reportJobs: [{ status: 'DONE', jobs: 7, rowsIngested: 1 }], reportTypes: [], exportJobFailures: 0, dataKioskJobs: 0 }, warnings: [] }) as unknown as ReportingCoverage
@@ -43,4 +43,12 @@ describe('mails', () => {
   })
   it('the four aims of an automatic campaign have words, a search keeps its own', () => { expect(['QUERY_HIGH_REL_MATCHES', 'ASIN_ACCESSORY_RELATED', 'garden lamp'].map((v) => valueSaid(v, { id: 'targetingText', format: 'text' }, 'EUR'))).toEqual(['Close match', 'Products bought with it', 'garden lamp']) })
   it('made and not sent is not "sent"', () => { expect(['SENT', 'DRY_RUN', 'FAILED', null].map(mailState)).toEqual(['Sent', 'Mails are off', 'Not sent', null]) })
+})
+
+describe('the mail of a saved report', () => {
+  const mail = { id: 'm1', savedReportId: 'r1' }
+  it('🔴 a mail that is not read yet is not "no mail": a Save would write a new plan over it', () => {
+    expect([planOf('r1', null, false), planOf(null, null, true)]).toEqual([undefined, undefined])
+    expect([planOf('r1', [mail], false), planOf('r2', [mail], false), planOf(null, null, false)]).toEqual([mail, null, null])
+  })
 })

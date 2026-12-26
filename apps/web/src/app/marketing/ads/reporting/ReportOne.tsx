@@ -25,7 +25,7 @@ import { BesideShop, OnlyByAds } from './BesideShop'
 import { REPORT_CATALOGUE } from './catalogue'
 import { Graph } from './Graph'
 import { downloadReport, runReport, type ColumnMeta, type ReportParams, type ReportResult } from './report-api'
-import { columnSaid, linesSaid, notMade, numberSaid, reportSaid, valueSaid } from './reportWords'
+import { columnSaid, linesSaid, notMade, numberSaid, reportSaid, valueSaid, planOf } from './reportWords'
 import { DeleteWindow, MailWindow, NumbersWindow, RenameWindow, SaveWindow, ShareWindow, VersionsWindow } from './reportWindows'
 import { archiveSaved, listSaved, paramsToQuery, queryDiffers, queryToParams, updateSaved, type SavedQuery, type SavedReport } from './saved-api'
 import { fetchSummary, type KpiMetric, type SummaryResult } from './summary-api'
@@ -62,8 +62,8 @@ function Made({ reportId }: { reportId: string }) {
   const change = useCallback((next: Partial<typeof own>) => setOwn((o) => ({ ...o, ...next, page: next.page ?? 1 })), [])
   useEffect(() => { const t = window.setTimeout(() => setOwn((o) => (o.search === text.trim() ? o : { ...o, search: text.trim(), page: 1 })), 350); return () => window.clearTimeout(t) }, [text])
   // ── saved ones, their mails and links ──
-  const [saved, setSaved] = useState<SavedReport[] | null>(null), [mails, setMails] = useState<Schedule[]>([]), [links, setLinks] = useState(0), active = saved?.find((r) => r.id === savedId) ?? null, opened = useRef<string | null>(null)
-  const readSaved = useCallback(async () => { try { setSaved(await listSaved(reportId)) } catch { setSaved([]) } void listSchedules().then(setMails, () => {}); void listShareLinks().then((l) => setLinks(l.filter((x) => x.isActive && x.reportId === reportId).length), () => {}) }, [reportId])
+  const [saved, setSaved] = useState<SavedReport[] | null>(null), [mails, setMails] = useState<Schedule[] | null>(null), [noMails, setNoMails] = useState<string | null>(null), [links, setLinks] = useState(0), active = saved?.find((r) => r.id === savedId) ?? null, opened = useRef<string | null>(null)
+  const readSaved = useCallback(async () => { try { setSaved(await listSaved(reportId)) } catch { setSaved([]) } void listSchedules().then((m) => { setMails(m); setNoMails(null) }, (e: unknown) => setNoMails((e as Error).message)); void listShareLinks().then((l) => setLinks(l.filter((x) => x.isActive && x.reportId === reportId).length), () => {}) }, [reportId])
   useEffect(() => { void readSaved() }, [readSaved])
   const show = useCallback((r: SavedReport) => {
     const p = queryToParams(r.query, { ...params, ...daysOf(new URLSearchParams()) }); opened.current = r.id
@@ -81,7 +81,7 @@ function Made({ reportId }: { reportId: string }) {
   const [work, setWork] = useState<string | null>(null), [note, setNote] = useState<{ bad: boolean; words: string } | null>(null)
   const act = async (key: string, does: () => Promise<string | void>) => { setWork(key); setNote(null); try { const words = await does(); if (words) setNote({ bad: false, words }) } catch (e) { setNote({ bad: true, words: e instanceof Error ? e.message : String(e) }) } finally { setWork(null) } }
   const query: SavedQuery = { ...paramsToQuery(params), marketplaces: markets }, moves = !q.get('from'), now: SavedQuery = moves ? { ...query, from: null, to: null } : query, changed = !!active && opened.current === active.id && queryDiffers({ ...active.query, marketplaces: active.query.marketplaces }, { ...now, marketplaces: own.markets ?? [] })
-  const file = (format: 'csv' | 'xlsx') => act(format, () => downloadReport(params, format)), n = lengthOf(days), name = active?.name ?? said.name, mail = mails.find((m) => m.savedReportId === active?.id) ?? null, open = (w: (typeof WINDOWS)[number]) => put({ win: w }), shut = () => put({ win: null })
+  const file = (format: 'csv' | 'xlsx') => act(format, () => downloadReport(params, format)), n = lengthOf(days), name = active?.name ?? said.name, mail = planOf(active?.id ?? null, mails, waitsForSaved), open = (w: (typeof WINDOWS)[number]) => put({ win: w }), shut = () => put({ win: null })
   const more: MenuItemDef[] = [{ id: 'c', label: 'CSV file', onSelect: () => void file('csv') }, { id: 'l', label: 'Share a link…', onSelect: () => open('share') }, ...(active ? [{ id: 'v', label: 'Versions…', onSelect: () => open('versions') }, { id: 'r', label: 'Another name…', onSelect: () => open('rename') }, { id: 'd', label: 'Delete this report…', tone: 'danger' as const, onSelect: () => open('delete') }] : [])]
   const reads = on && !waitsForSaved
   return (
@@ -106,13 +106,13 @@ function Made({ reportId }: { reportId: string }) {
               <Lines key={reportId} result={result} busy={busy} noun={said.noun} reportId={reportId} text={text} onText={setText} own={own} markets={markets} onChange={change} asksToday={params.to >= new Date().toISOString().slice(0, 10)} /></>)}
             {reads && reportId === 'campaign' && <div className="ads-i-split"><BesideShop days={days} markets={markets} /><OnlyByAds /></div>}
           </>}
-      {win === 'mail' && <MailWindow key={active?.id ?? 'ready'} name={name} saved={active} query={now} plan={mail} onClose={shut} onChanged={() => void readSaved()} />}
+      {win === 'mail' && <MailWindow key={active?.id ?? 'ready'} name={name} saved={active} query={now} plan={mail} failed={noMails} again={() => { setNoMails(null); void readSaved() }} onClose={shut} onChanged={() => void readSaved()} />}
       {win === 'share' && <ShareWindow name={name} reportId={reportId} query={query} onClose={shut} onChanged={() => void readSaved()} />}
       {win === 'numbers' && result && <NumbersWindow reportId={reportId} reportName={said.name} columns={result.options.columns} onClose={shut} onChanged={() => setRound((x) => x + 1)} />}
       {win === 'versions' && active && <VersionsWindow saved={active} onClose={shut} onBack={(r) => { setSaved((all) => all?.map((x) => (x.id === r.id ? r : x)) ?? all); show(r) }} />}
       {win === 'rename' && active && <RenameWindow saved={active} onClose={shut} onSaved={() => { shut(); void readSaved() }} />}
       {win === 'save' && <SaveWindow query={query} taken={(saved ?? []).map((r) => r.name)} start={active ? `${active.name}, copy` : ''} days={`${dayWords(days.from)} to ${dayWords(days.to)}`} onClose={shut} onSaved={(r) => { setSaved((all) => [r, ...(all ?? [])]); opened.current = r.id; put({ win: null, saved: r.id, ...(r.query.from ? {} : { from: null, to: null }) }); setNote({ bad: false, words: `“${r.name}” is saved.` }) }} />}
-      {win === 'delete' && active && <DeleteWindow names={[active.name]} readyName={said.name} mails={mails.filter((m) => m.savedReportId === active.id)} links={links} onClose={shut} onYes={async () => { await archiveSaved(active.id); router.push(`${HOME}?tab=reports`) }} />}
+      {win === 'delete' && active && <DeleteWindow names={[active.name]} readyName={said.name} mails={mails?.filter((m) => m.savedReportId === active.id) ?? null} links={links} onClose={shut} onYes={async () => { await archiveSaved(active.id); router.push(`${HOME}?tab=reports`) }} />}
     </AdsPage>
   )
 }

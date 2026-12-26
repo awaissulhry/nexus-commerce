@@ -97,3 +97,9 @@ export function daysOf(a: Pick<AdsGoalsAnswer, 'days' | 'window' | 'through'>, c
   }
   return out
 }
+
+/** All lines as one, of one currency. A number that this person may not see in a line is not in the sum either: absent, never 0. */
+export function sumOf<L extends AdsGoalLine & { picked: 'OFF' | 'ASK' | null; waits: number | null }>(rows: readonly L[], id: string, name: string): L {
+  const n = (f: (g: L) => number | null | undefined) => rows.reduce((x, g) => x + (f(g) ?? 0), 0), cash = (f: (g: L) => number | undefined) => (rows.some((g) => f(g) === undefined) ? undefined : n(f)), spendCents = cash((g) => g.numbers.spendCents), salesCents = cash((g) => g.numbers.salesCents), known = rows.filter((g) => g.earnedCents != null)
+  return { ...rows[0]!, id, name, state: 'runs', picked: null, waits: rows.some((g) => g.waits === null) ? null : n((g) => g.waits), products: n((g) => g.products), budget: { nowCents: cash((g) => (g.state === 'draft' ? 0 : g.budget.nowCents)), shared: false, usedPct: null }, numbers: { spendCents, salesCents, acosPct: spendCents === undefined || salesCents === undefined ? undefined : salesCents ? Math.round((spendCents / salesCents) * 1000) / 10 : null, orders: n((g) => g.numbers.orders), clicks: n((g) => g.numbers.clicks), views: n((g) => g.numbers.views) }, earnedCents: rows.some((g) => g.earnedCents === undefined) ? undefined : known.length === rows.filter((g) => g.state !== 'draft').length ? n((g) => g.earnedCents) : null, changes7d: n((g) => g.changes7d) }
+}

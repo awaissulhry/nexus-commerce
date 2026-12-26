@@ -64,7 +64,7 @@ export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: 
     setBusy('yes')
     const tell = await sayYes(asks, own, newPress(), test), also = behind(asks, tell)
     // What moved stays in its place with its new numbers. Another question where one stood: the list is read again.
-    const after = afterAnswer<AskLine>(asks, (a) => tell.get(a.id)?.fresh ?? null)
+    const after = afterAnswer(asks, (a) => tell.get(a.id)?.fresh ?? null)
     if (after.moved.length) setNewer(numbers.add(after.newer))
     put(after.lines, tell); if (many) setBig({ say: 'yes', ids: asks.map((a) => a.id) }); setBusy(null)
     if (also.length) void answer('done', also)
