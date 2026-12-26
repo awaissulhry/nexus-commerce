@@ -9,7 +9,7 @@
  *   • set credentials: 'include' (send the session + CSRF cookies), and
  *   • add the x-nexus-csrf header on mutating methods (double-submit).
  * Non-API requests pass through untouched. Idempotent + client-only.
- * EventSource and XMLHttpRequest get the same rule below (streams; uploads).
+ * EventSource and XMLHttpRequest get the same rule below (streams; uploads), and so do links and new tabs (papers, exports).
  * Each answer of the API, or its silence, is told to `nexus-answers.ts`: the page says it when Nexus does not answer. A 401 is told to
  * AuthProvider (`REFUSED`): it asks whether the sign-in ended.
  *
@@ -104,6 +104,39 @@ export function installAuthFetch(): void {
     P.OPEN = OrigES.OPEN
     P.CLOSED = OrigES.CLOSED
     window.EventSource = PatchedES
+  }
+
+  // A link or a new tab carries no header, so the business stands in its address, as in a stream's. Without it a person with
+  // two businesses read {"error":"Select a business profile."} instead of the invoice, the pack slip or the export (2026-12-25).
+  // `fileUrl()` (lib/file-url.ts) writes it into our own links; this is the net under all others (the advertising pages, a link in a text).
+  // Only addresses of the API get it; the API looks at the person's membership each time.
+  if (WORKSPACES_ENABLED && typeof document !== 'undefined' && document.addEventListener) {
+    const apiPath = `${new URL(getBackendUrl()).pathname.replace(/\/$/, '')}/api/`
+    const named = (address: string): string => {
+      try {
+        const url = new URL(address, window.location.href), workspaceId = browserWorkspaceId()
+        if (!workspaceId || url.origin !== apiOrigin || !url.pathname.startsWith(apiPath) || url.searchParams.has('workspaceId')) return address
+        url.search += `${url.search ? '&' : '?'}workspaceId=${encodeURIComponent(workspaceId)}`
+        return url.href
+      } catch {
+        return address
+      }
+    }
+    // What the page wrote and what stands there now: after a change of the business the link gets the new one.
+    const marked = new WeakMap<Element, { from: string; to: string }>()
+    const mark = (event: Event) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+      const now = link?.getAttribute('href')
+      if (!link || !now) return
+      const before = marked.get(link), from = before?.to === now ? before.from : now, to = named(from)
+      if (to === now) return
+      link.setAttribute('href', to)
+      marked.set(link, { from, to })
+    }
+    // `click` is also Enter on the link; `auxclick` is the middle button; `contextmenu` is "open in a new tab" and "copy the link".
+    for (const kind of ['click', 'auxclick', 'contextmenu']) document.addEventListener(kind, mark, true)
+    const open = window.open
+    if (open) window.open = (url?: string | URL, ...rest: [string?, string?]) => open.call(window, url === undefined ? url : named(String(url)), ...rest)
   }
 
   // XMLHttpRequest isn't window.fetch either. The uploads use it for byte progress (media library files and ZIPs,

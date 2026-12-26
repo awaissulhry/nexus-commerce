@@ -10,7 +10,8 @@ import { expect, it } from 'vitest'
 
 const ROOT = join(__dirname, '..', '..', '..', '..', '..')
 const files = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (['node_modules', 'generated', 'proto'].includes(e.name) ? [] : files(`${dir}/${e.name}`)) : /\.tsx?$/.test(e.name) && !/\.test\.|\.d\.ts$|^(meta|google)-ads/.test(e.name) ? [`${dir}/${e.name}`] : []))
-const NAME = "'([a-z][A-Za-z]*(?:\\.[A-Za-z]+)+)'"
+// The first word has two letters or more: `params.has('f.plan')` asks an address, not a right.
+const NAME = "'([a-z][A-Za-z]+(?:\\.[A-Za-z]+)+)'"
 const ASKS = [new RegExp(`\\b(?:has|can|may|need|usePermission|requirePermission|requireWebPermission|assertRequestPermission)\\(\\s*(?:\\w+,\\s*)?${NAME}`, 'g'), new RegExp(`\\b(?:permission|right)\\??:\\s*${NAME}`, 'g'), /permission="([a-z][A-Za-z]*(?:\.[A-Za-z]+)+)"/g]
 
 it('🔴 every right that the code asks for is in the registry', () => {
