@@ -50,6 +50,9 @@ import { StaleBanner } from '../_shared/StaleBanner'
 import { AdsFilterBar } from '../../campaigns/_grid/AdsFilterBar'
 import { useMergedFilters } from '../_shared/useMergedFilters'
 import { money } from '../../campaigns/_grid/format'
+import { MODE_OF_LEVEL, MODE_WORD } from '../bid/rules/bidRulesModel'
+import { useStep } from '../_rules/StepUp'
+import { refusedLine } from '../../_shared/lostWords'
 
 interface Rule extends DetailRule {
   category: string
@@ -257,27 +260,11 @@ export function AutomationsClient() {
     [scopeOptions],
   )
 
-  const setLevel = async (rule: Rule, level: Level) => {
-    if (busy || level === rule.level) return
-    setBusy(rule.id); setErr(null); setNote(null)
-    try {
-      const r = await fetch(`${getBackendUrl()}/api/advertising/autonomy/rules/${rule.id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
-      })
-      if (!r.ok) {
-        const j = (await r.json().catch(() => ({}))) as { message?: string; error?: string }
-        // 409 is the ceiling refusing, which is policy rather than failure — so it gets the
-        // policy's own words. The route returns them on `message`; reading `reason` here would
-        // have fallen back to generic copy forever.
-        throw new Error(r.status === 409
-          ? (j.message ?? 'That mode is above this rule’s ceiling.')
-          : (j.error ?? `Could not change mode (${r.status})`))
-      }
-      await load()
-      // RT.1 — a rule mode, scope or bulk change moves every tab badge and every page's rule section.
-      emitAdsChange('ads.rule.changed')
-      setNote(`“${rule.name}” is now ${LEVEL_WORD[level]}.`)
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(null) }
+  /** Down with one press; up only after the look and its tick. The refusal of a ceiling comes in the policy's own words. */
+  const step = useStep(load, (why, name) => setErr(refusedLine(name, 'was not changed:', why)), (runs, name) => setNote(`“${name}” is now ${MODE_WORD[runs]}.`))
+  const setLevel = (rule: Rule, level: Level) => {
+    if (busy || step.busy || level === rule.level) return
+    setErr(null); setNote(null); void step.pick(rule, MODE_OF_LEVEL[level])
   }
 
   const setScope = async (rule: Rule, scope: ScopeValue) => {
@@ -418,10 +405,10 @@ export function AutomationsClient() {
             ceiling={r.ceiling}
             ceilingReason={r.ceilingReason}
             ruleName={r.name}
-            busy={busy === r.id}
+            busy={step.busy === r.id}
             earnedAuto={!!g?.canGraduate}
             earnedWhy={g?.summary}
-            onSet={(lv) => void setLevel(r, lv)}
+            onSet={(lv) => setLevel(r, lv)}
             /* U13 — a notch above the ceiling now says so instead of refusing in silence. It
                reuses this page's own banner, so the refusal reads the same whether the ceiling
                stopped it here or the server's 409 did. */
@@ -582,7 +569,7 @@ export function AutomationsClient() {
       },
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [grad, busy])
+  ], [grad, busy, step.busy])
 
   const renderFirst = (a: ActorRow) => {
     if (a.k === 'engine') {
@@ -1051,6 +1038,7 @@ export function AutomationsClient() {
         return e ? <EngineDetail engine={e} onClose={() => setEngineKey(null)} /> : null
       })()}
 
+      {step.window}
       {bulk && (
         <Modal
           open

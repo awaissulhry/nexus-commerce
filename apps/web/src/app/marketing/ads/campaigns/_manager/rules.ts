@@ -34,10 +34,6 @@ const TAB: Record<string, string> = { bid: 'bid', budget: 'budget', placement: '
 /** Today's page of the rule's kind; there it is opened and changed. */
 export const ruleHref = (r: Pick<RuleOnBoard, 'id' | 'category'>): string => (TAB[r.category] ? `/marketing/ads/rules-automation/${TAB[r.category]}?rule=${encodeURIComponent(r.id)}` : `/marketing/ads/rules-automation/automations?rule=${encodeURIComponent(r.id)}`)
 
-/** Null when it worked, else the reason. */
-export async function setMode(id: string, level: string): Promise<string | null> {
-  try { const { status, body } = await post({ method: 'PATCH', path: `/api/advertising/autonomy/rules/${encodeURIComponent(id)}`, body: { level } }); return status < 300 && body.ok !== false ? null : serverWords(body.message ?? body.error, { status }) } catch { return 'No answer from Nexus.' }
-}
 export interface Place { scopeMarketplace: string | null; scopePortfolioId: string | null; scopeCampaignId: string | null; scopeProductId: string | null }
 export const EVERYWHERE: Place = { scopeMarketplace: null, scopePortfolioId: null, scopeCampaignId: null, scopeProductId: null }
 /** Where it works now, whole, so "Take back" gives all of it back. Null: it names its campaigns itself. */

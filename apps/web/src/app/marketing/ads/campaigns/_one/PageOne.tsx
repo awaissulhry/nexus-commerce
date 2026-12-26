@@ -12,20 +12,29 @@ import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
 import { getJson, noteChange, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { ENOUGH_VIEWS, bidWords, canGuard, guardWords, nextStep, partOf, seenWords, type Cockpit, type CoverageSet, type LogRow, type Preview, type Term, type WeekRow } from './pageone'
+import { NotDone } from '../../_parts/NotDone'
+import type { Said } from '../../rules-automation/_rules/inOrder'
+import { StepUp } from '../../rules-automation/_rules/StepUp'
+import { lostWords } from '../../_shared/lostWords'
 import { serverWords } from '../../_shared/serverWords'
 import { NEEDS_MONEY } from '../../_shared/whole'
 
 const GUARD = { off: { word: 'Off', tone: 'neutral' as const }, observe: { word: 'Watch', tone: 'info' as const }, auto: { word: 'Auto', tone: 'positive' as const } }
 /** One write; null when it worked. */
 async function write(method: 'POST' | 'PATCH', path: string, body: Record<string, unknown> = {}): Promise<string | null> {
-  try { const { status, body: b } = await post({ method, path: `/api/advertising${path}`, body }); noteChange(); return status < 300 && b.ok !== false && !b.error ? null : serverWords(b.error, { currency: 'EUR', status }) } catch { return 'No answer from Nexus. Look at it again.' }
+  try { const { status, body: b } = await post({ method, path: `/api/advertising${path}`, body }); noteChange(); return status < 300 && b.ok !== false && !b.error ? null : serverWords(b.error, { currency: 'EUR', status }) } catch { return lostWords() }
 }
+/** For the look: after a lost answer it may be on, so it can be switched off again there. */
+const told = (why: string | null): Said => (why === lostWords() ? { words: why, lost: true } : why)
+const plural = (n: number) => `${n} ${n === 1 ? 'search' : 'searches'}`
 const cents = (text: string): number | null => { const n = readNumber(text); return n == null || n <= 0 ? null : Math.round(n * 100) }
 
 export function PageOne({ head, cockpit, cockpitError, held, onCockpit }: { head: AdsOnePortfolio; cockpit: Cockpit | null; cockpitError: string | null; held: string | null; onCockpit: () => void }) {
   const id = head.line.id, cur = head.line.currency, sign = '€', read = useRead<CoverageSet>(`/advertising/portfolios/${encodeURIComponent(id)}/coverage-set`), none = !!read.missing, set = read.data
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [limits, setLimits] = useState<{ cap?: string; acos?: string }>({}), [bids, setBids] = useState<Record<string, string>>({}), [now, setNow] = useState<Preview | null>(null), [pick, setPick] = useState<string[] | null>(null)
   const act = async (key: string, run: () => Promise<string | null>) => { setBusy(key); const why = await run(); setBusy(null); setError(why); read.again() }
+  // Switched on it raises and lowers bids by itself: that is looked at and ticked first. Off goes at once.
+  const guardTo = (v: boolean) => write('PATCH', `/coverage-sets/${encodeURIComponent(set!.id)}`, { enabled: v }), [ask, setAsk] = useState(false)
   const term = (t: Term, patch: Record<string, unknown>) => void act(t.id, () => write('PATCH', `/coverage-terms/${encodeURIComponent(t.id)}`, patch))
   const look = async () => { if (now) { setNow(null); return } setBusy('look'); try { const { status, body } = await post({ method: 'POST', path: `/api/advertising/coverage-sets/${encodeURIComponent(set!.id)}/preview`, body: {} }); if (status < 300) { setNow(body as unknown as Preview); setError(null) } else setError(serverWords(body.error, { currency: 'EUR', status })) } catch { setError('No answer from Nexus. Try again.') } finally { setBusy(null) } }
   if (read.error && !none && !set) return <NotRead what="Page one" why={read.error} again={() => read.again()} />
@@ -38,8 +47,8 @@ export function PageOne({ head, cockpit, cockpitError, held, onCockpit }: { head
   return (
     <div className="am-col am-gap">
       <Card title={<>Be seen on page one <Tag tone={guard.tone} title="What the guard may do in the whole business">{guard.word}</Tag></>} sub="You name the searches that matter. Nexus raises or lowers their bids to hold your part of page one, inside two limits."
-        right={set ? <span className="am-lv"><Toggle checked={on} disabled={!!held || busy === 'on'} onChange={(v) => void act('on', () => write('PATCH', `/coverage-sets/${encodeURIComponent(set.id)}`, { enabled: v }))} aria-label="Page one guard" /> <b>{on ? 'On' : 'Off'}</b></span> : undefined}>
-        {error && <Banner tone="danger" title="That did not work">{error}</Banner>}
+        right={set ? <span className="am-lv"><Toggle checked={on} disabled={!!held || busy === 'on'} onChange={(v) => (v ? setAsk(true) : void act('on', () => guardTo(false)))} aria-label="Page one guard" /> <b>{on ? 'On' : 'Off'}</b></span> : undefined}>
+        {error && <NotDone title="That did not work" words={error} />}
         {!set ? <EmptyState title="No searches are named yet" description={`Pick the searches that matter to this product, from Amazon’s own weekly report. Nothing is changed before you turn the guard on.`} action={add} /> : <>
           <div className="am-setbox"><Field label="At most a day" hint="Empty = no limit"><span className="am-w140"><Input size="sm" prefix={sign} inputMode="decimal" value={cap} disabled={!!shut} onChange={(e) => setLimits((x) => ({ ...x, cap: e.target.value }))} aria-label="At most a day" /></span></Field><Field label="Stop over ACoS" hint="Empty = no limit"><span className="am-w128"><Input size="sm" suffix="%" inputMode="decimal" value={acos} disabled={!!shut} onChange={(e) => setLimits((x) => ({ ...x, acos: e.target.value }))} aria-label="Stop over ACoS" /></span></Field>
             {hidden && <span className="am-sub">{NEEDS_MONEY}.</span>}
@@ -61,6 +70,11 @@ export function PageOne({ head, cockpit, cockpitError, held, onCockpit }: { head
       </Card>
       <Week cockpit={cockpit} error={cockpitError} again={onCockpit} set={set} held={held} onGuard={(w) => { const t = set?.terms.find((x) => x.term.toLowerCase() === w.toLowerCase() && x.status !== 'RETIRED'); if (t) term(t, { status: 'ACTIVE' }); else setPick([w]) }} />
       <Log campaigns={cockpit?.campaigns.map((c) => c.name) ?? null} currency={cur} on={on} />
+      {ask && <StepUp onChanged={() => read.again()} onClose={() => setAsk(false)} up={{
+        id: 'guard', name: `Page one guard of ${head.line.name}`, what: 'Page one guard', now: 'Off', next: 'On', ack: 'I understand: it may raise bids by itself to hold my part of page one.',
+        note: `${plural(terms.filter((t) => t.status === 'ACTIVE').length)}. ${head.guard === 'auto' ? 'It raises and lowers their bids by itself, inside your two limits' : head.guard === 'observe' ? 'It only watches now: so it is set for the whole business' : 'It does nothing now: it is off for the whole business'}`,
+        save: async () => told(await guardTo(true)), back: async () => told(await guardTo(false)),
+      }} />}
       {pick && <TermWindow id={id} rows={free} start={pick} set={set} onClose={() => setPick(null)} onDone={() => read.again()} />}
     </div>
   )
