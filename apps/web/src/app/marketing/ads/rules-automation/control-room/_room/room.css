@@ -155,7 +155,7 @@
 }
 
 /* — the map: a bigger box is more money — */
-.ads-cr-map { --box: 74px; display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+.ads-cr-map { --box: 80px; display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
 .ads-cr-map > section { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
 .ads-cr-map > section > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--nds-space-8); }
 .ads-cr-map > section > header span { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
