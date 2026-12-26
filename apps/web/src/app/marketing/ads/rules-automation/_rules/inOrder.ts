@@ -5,13 +5,14 @@
  * goes the other way round, with the same care: the step down first, the wider place last. A line that is refused, or whose answer is
  * lost, holds only the lines that wait for it: lines of different helpers never wait for each other.
  */
-import type { ReviewChange, ReviewResult } from '@/design-system/patterns'
+import type { ReviewChange } from '@/design-system/patterns'
 import type { Outcome, ScopeValue } from './ruleApi'
+import type { Answers, Stands } from './stands'
 
-/** Null: it worked. Words: it was refused. `lost`: nobody knows if it stands there, so the way back asks for it too. */
-export type Said = string | null | { words: string; lost: true }
+/** Null: it worked. Words: it was refused. `lost`: nobody knows if it stands there, so the way back asks for it too. `now`: what stands there all the same, in words. */
+export type Said = string | null | { words: string; lost?: true; now?: string }
 export const wordsOf = (s: Said): string | null => (s && typeof s === 'object' ? s.words : s)
-export const saidOf = (out: Outcome): Said => (out.ok ? null : out.lost ? { words: out.words, lost: true } : out.words)
+export const saidOf = (out: Outcome): Said => (out.ok ? null : out.lost || out.now ? { words: out.words, ...(out.lost ? { lost: true as const } : {}), ...(out.now ? { now: out.now } : {}) } : out.words)
 
 export interface OrderLine {
   change: ReviewChange
@@ -25,13 +26,15 @@ export interface OrderLine {
 }
 
 /** One after the other. `stands`: what is there after it, or may be there. */
-export async function runLines(lines: readonly OrderLine[], which: 'save' | 'back', tell: (done: number) => void = () => {}): Promise<{ results: Record<string, ReviewResult>; stands: string[] }> {
-  const results: Record<string, ReviewResult> = {}, stands = new Set<string>(), name = new Map(lines.map((l) => [l.change.id, l.change.what])), back = which === 'back'
+export async function runLines(lines: readonly OrderLine[], which: 'save' | 'back', tell: (done: number) => void = () => {}): Promise<{ results: Answers; stands: string[] }> {
+  const results: Answers = {}, stands = new Set<string>(), name = new Map(lines.map((l) => [l.change.id, l.change.what])), back = which === 'back'
   for (const [i, l] of (back ? [...lines].reverse() : lines).entries()) {
     const id = l.change.id, first = l.after?.[which]?.find((x) => results[x] && !results[x]!.ok)
-    const said: Said = first ? `${back ? 'Not put back' : 'Not sent'}: “${name.get(first) ?? first}” has to ${back ? 'go back' : 'be saved'} first` : await l[which](), why = wordsOf(said)
-    results[id] = { ok: !why, words: why ?? l.good?.[which] ?? (back ? 'Put back' : 'Saved'), ...(back ? { verb: 'put back' } : {}) }
-    if (back ? why : !why || typeof said === 'object') stands.add(id)
+    const said: Said = first ? `${back ? 'Not put back' : 'Not sent'}: “${name.get(first) ?? first}” has to ${back ? 'go back' : 'be saved'} first` : await l[which](), why = wordsOf(said), more = said && typeof said === 'object' ? said : null
+    // Refused on the way back: it stands as it stood, and only the save knows how. The host puts the two together (`stands.ts` afterBack).
+    const at: Stands | undefined = !why ? (back ? 'old' : 'new') : more?.now ? { now: more.now } : more?.lost ? 'unknown' : back ? undefined : 'old'
+    results[id] = { ok: !why, words: why ?? l.good?.[which] ?? (back ? 'Put back' : 'Saved'), ...(back ? { verb: 'put back' } : {}), ...(at ? { stands: at } : {}) }
+    if (back ? why : !why || more) stands.add(id)
     tell(i + 1)
   }
   return { results, stands: lines.map((l) => l.change.id).filter((id) => stands.has(id)) }

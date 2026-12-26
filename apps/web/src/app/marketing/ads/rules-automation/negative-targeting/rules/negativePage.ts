@@ -13,8 +13,10 @@ import { HARVEST_ID, isNeg, lineSaid, noteSaid, stopped7, stopped7Said } from '.
 
 const out = (s: Sent<unknown>): Outcome => (s.ok ? { ok: true, body: s.data } : { ok: false, words: serverWords(s.words) })
 const NEXT: Readonly<Record<BidMode, string>> = { OFF: 'It does nothing', WATCH: 'It only writes down what it would do', ASK: 'You say yes or no to each one', AUTO: 'Alone, inside its limits of a day' }
+/** Its own switch says "ask": this list sets the level only, so on Watch or Auto it would go on asking. Only its maker sets the switch. */
+const ASKS_ITSELF = 'This rule is set to ask first. Open the rule to change that'
 /** Why a step is closed, in plain words. */
-const closed = (r: BidRuleRow, step: string): string | null => { const h = heldStep(r, step); return h ? said(h) : null }
+const closed = (r: BidRuleRow, step: string): string | null => { if (r.mode.asks && (step === 'AUTO' || step === 'WATCH')) return ASKS_ITSELF; const h = heldStep(r, step); return h ? said(h) : null }
 
 /** The questions of a rule that wait now, by number. None when they cannot be read: then only the rule comes back. */
 const asksOf = async (rule: string): Promise<string[]> => { try { const a = await readRows({ market: 'all', show: 'waiting' }); return [...new Set(a.rows.flatMap((w) => (w.waiting?.by.id === rule && w.waiting.approvalId.startsWith('suggestion:') ? [w.waiting.approvalId.slice(11)] : [])))] } catch { return [] } }
@@ -26,7 +28,7 @@ export const negativePage: RulePage = {
   says: (r) => (isNeg(r) ? lineSaid(r.neg) : r.sentence),
   modes: { OFF: 'Does nothing.', WATCH: 'Notes what it would stop. Changes nothing.', ASK: 'Shows you each one. You say yes or no.', AUTO: 'Blocks and pauses by itself, inside its limits of a day.' },
   closed, locked: (r) => (r.id === HARVEST_ID ? 'Harvest is set on the page Keyword harvest' : r.kind === 'brain' ? 'Set per product: the Brain’s product settings' : r.archived ? 'Archived: bring it back first' : null),
-  shown: shownMode, pick: pickMode, many: (rows) => bulkModeOptions(rows).map((o) => ({ ...o, ...(o.note ? { note: said(o.note) } : {}), ...(o.heldReason ? { heldReason: said(o.heldReason) } : {}) })),
+  shown: shownMode, pick: (d, r, next) => pickMode(d, r, next, closed), many: (rows) => bulkModeOptions(rows, closed).map((o) => ({ ...o, ...(o.note ? { note: said(o.note) } : {}), ...(o.heldReason ? { heldReason: said(o.heldReason) } : {}) })),
   note: noteSaid,
   changed: (r) => { const l = r.last7d, w = isNeg(r) ? r.neg : null; return { n: w ? stopped7(w) : 0, under: l.refused ? `${l.refused} refused` : l.asks ? `${l.asks} asked` : null, bad: l.refused > 0, title: [w ? stopped7Said(w) || 'Nothing stopped' : '', l.asks ? `${l.asks} asked` : '', l.applied ? `${l.applied} with your yes` : '', w?.last7d.askedByCaps ? `${w.last7d.askedByCaps} over its limit of a day, so it asked` : '', l.refused ? `${l.refused} refused` : '', l.runs ? plural(l.runs, 'check') : 'no check'].filter(Boolean).join(', ') } },
   helped: (r) => { const s = isNeg(r) ? r.saved : null; return s && s.from > 0 ? { from: s.from, to: s.to, by: Math.round(((s.to - s.from) / s.from) * 100), good: s.to === s.from ? null : s.to < s.from, unit: '%', say: (v) => cash(s, v, true) } : null },

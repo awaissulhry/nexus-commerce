@@ -3,7 +3,7 @@
 /** The goal of one product in one market: what the ads may take of a sale. First the look (nothing is saved), then one press; it can be taken back here. */
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
-import { Banner, Modal } from '@/design-system/components'
+import { Modal } from '@/design-system/components'
 import { Button, Spinner } from '@/design-system/primitives'
 import { marketName } from '../../_frame'
 import { NotRead } from '../../_parts/states'
@@ -13,6 +13,7 @@ import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../../rules-automation/control-room/strategy/strategyApi'
 import { leavesWords, type Limits } from '../_list/model'
 import { goalLine } from './one'
+import { NotDone } from '../../_parts/NotDone'
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function GoalWindow({ id, name, market, now, leaves, target, onClose, onSaved }: { id: string; name: string; market: string; now: number | null; leaves: Limits; target: number; onClose: () => void; onSaved: (words: string, undo: () => Promise<string | null>) => void }) {
@@ -33,7 +34,7 @@ export function GoalWindow({ id, name, market, now, leaves, target, onClose, onS
       footer={<><span className="ads-grow" /><Button disabled={busy} onClick={onClose}>Not now</Button><Button variant="primary" disabled={busy} heldReason={!look ? 'Nexus is still looking' : look.direction === 'same' ? 'It is this already' : raise && !look.mayRaise ? 'To let ads cost more needs the right to raise limits' : null} onClick={() => void save()}><Check size={14} aria-hidden /> {busy ? 'Saving…' : 'Yes, save it'}</Button></>}>
       <div className="ads-col ads-gap">
         <div className="ads-p-cap" data-loss={target > leaves.safe || undefined}><div><em>Ads may take</em><span>{now !== null && now !== target && <s>{percent(now, 0)}</s>} <b>{percent(target, 0)} of a sale</b></span></div><p>{leavesWords(leaves)} {goalLine(target, leaves)}</p></div>
-        {bad && look && <Banner tone="danger" title="Not saved">{bad}</Banner>}
+        {bad && look && <NotDone title="Not saved" words={bad} />}
         {!look && (bad ? <NotRead what="What it would change" onRetry={() => setRound((n) => n + 1)}>{bad}</NotRead> : <p className="ads-check"><Spinner size={14} /> <span>Nexus looks at what it would change…</span></p>)}
         {look && <><p className="ads-check"><span><b>{plural(look.affects.campaigns, 'campaign')}</b> {look.affects.campaigns === 1 ? 'follows' : 'follow'} it. No bid jumps: the helpers that you allowed go there in small steps.</span></p>
           {own > 0 && <p className="ads-check warn"><span><b>{plural(own, 'campaign')} {own === 1 ? 'has a goal' : 'have a goal'} of {own === 1 ? 'its' : 'their'} own</b> and {own === 1 ? 'keeps' : 'keep'} it.</span></p>}{(look.warnings ?? []).map((w) => <p key={w} className="ads-check warn"><span>{w}</span></p>)}</>}

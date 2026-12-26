@@ -28,6 +28,7 @@ import { GOAL_KEYS, GOAL_LABEL, goalBody, goalChanges, goalHeld, goalRaises, goa
 import type { HistoryLine } from './historyModel'
 import type { SuggestedCell } from './suggestedModel'
 import { withdrawApproval } from '../../_rules/ruleApi'
+import { afterBack, linesStand } from '../../_rules/stands'
 import type { Said } from '../../_rules/useRuleTasks'
 
 export type Task =
@@ -226,10 +227,10 @@ function Look({ task: t, market, canGoal, onChanged, onClose, onSaid, clearMay }
       })
     }
   }
-  const undo = async () => { if (!way || undoing) return; setUndoing(true); const r = await way(); setUndoing(false); setWay(null); setState((s) => (s.phase === 'done' ? { phase: 'done', results: { ...s.results, ...r } } : s)); await onChanged() }
+  const undo = async () => { if (!way || undoing) return; setUndoing(true); const r = await way(); setUndoing(false); setWay(null); setState((s) => (s.phase === 'done' ? { phase: 'done', results: afterBack(s.results, r) } : s)); await onChanged() }
   const n = lines.length
   return (
-    <ReviewChangesModal open onClose={onClose} onDone={onClose} changes={lines} state={state} problems={problems} onSave={() => void save()} onRetry={() => void read()} onUndo={way ? () => void undo() : undefined} undoing={undoing} labels={{ undo: 'Take back' }}
+    <ReviewChangesModal open onClose={onClose} onDone={onClose} changes={lines} state={state} doneLine={state.phase === 'done' ? linesStand(lines, state.results) : undefined} problems={problems} onSave={() => void save()} onRetry={() => void read()} onUndo={way ? () => void undo() : undefined} undoing={undoing} labels={{ undo: 'Take back' }}
       title={t.kind === 'back' ? 'Take back 1 change' : t.kind === 'lock' ? (t.lock ? 'Lock all bids of this campaign?' : 'Open all bids of this campaign?') : t.kind === 'goal' ? `The goal of “${t.row.text}”` : undefined}
       summary={state.phase === 'done' ? note : t.kind === 'back' ? (isLowNow(t.row) ? '1 bid is saved now and goes to Amazon when the stop ends.' : '1 bid goes to Amazon now.') : t.kind === 'lock' ? (t.lock ? 'No rule, plan or Brain changes them. “Min bid” hours and a stop still work, then your old bid comes back. You still can change them. Nothing goes to Amazon now.' : 'Rules, plans and the Brain may change them again. Nothing goes to Amazon now.') : t.kind === 'goal' ? `Saved in Nexus ${BRAIN_SECONDS} seconds after you press. The Brain follows it from its next look, in 15 minutes, and never bids over the highest bid. Nothing goes to Amazon now.` : 'Saved in Nexus. Nothing goes to the shop now.'}
       saveLabel={t.kind === 'back' ? 'Take back 1' : t.kind === 'lock' ? (t.lock ? 'Lock them' : 'Open them') : `Save ${n}`} doneVerb={t.kind === 'back' ? 'taken back' : 'saved'}

@@ -3,6 +3,7 @@
  * first. When the new one is not saved, the campaigns go back: nobody asked for them to be in no schedule. Pure: `call` sends.
  */
 import { many } from '../../../_parts/money/format'
+import { isLost, lostWords } from '../../../_shared/lostWords'
 import type { GiveBack } from './words'
 
 export interface Reply { ok: boolean; status: number; body: unknown; error: string }
@@ -15,7 +16,7 @@ const at = (id: string) => `budget-schedules/${encodeURIComponent(id)}`
 export async function saveSchedule(call: Call, o: { id: string | null; body: unknown; moves: readonly Move[] }): Promise<Saved> {
   let back: GiveBack = { restored: 0, kept: 0, refused: 0 }
   const sum = (body: unknown) => { const r = (body as { restore?: GiveBack | null } | null)?.restore; if (r) back = { restored: back.restored + r.restored, kept: back.kept + r.kept, refused: back.refused + r.refused } }
-  const lost = (r: Reply) => r.status === 0 || r.status >= 500, quoted = (ms: readonly Move[]) => ms.map((m) => `“${m.name}”`).join(' and ')
+  const quoted = (ms: readonly Move[]) => ms.map((m) => `“${m.name}”`).join(' and ')
   /** Into the old schedules again, and what to say about it. */
   const putBack = async (ms: readonly Move[]): Promise<string> => {
     const ok: Move[] = [], no: Move[] = []
@@ -26,11 +27,11 @@ export async function saveSchedule(call: Call, o: { id: string | null; body: unk
   for (const m of o.moves) {
     const r = await call('PATCH', at(m.id), { campaigns: m.keep })
     // Without a clear answer they may be out of it already: this one is put back too.
-    if (!r.ok) return { reply: null, back, words: `Nothing is saved: “${m.name}” did not let go of ${many(m.n, 'campaign')}. ${r.error}${await putBack(lost(r) ? [...gone, m] : gone)}` }
+    if (!r.ok) return { reply: null, back, words: `Nothing is saved: “${m.name}” ${isLost(r) ? 'did not answer when it had to let' : 'did not let'} go of ${many(m.n, 'campaign')}.${isLost(r) ? '' : ` ${r.error}`}${await putBack(isLost(r) ? [...gone, m] : gone)}` }
     gone.push(m); sum(r.body)
   }
   const reply = await call(o.id ? 'PATCH' : 'POST', o.id ? at(o.id) : 'budget-schedules', o.body)
-  if (!reply.ok) return { reply, back, words: !gone.length ? reply.error : lost(reply) ? `${reply.error} Nexus does not know if it is saved. The campaigns left ${quoted(gone)} already: look in the list before you save again.` : `${reply.error}${await putBack(gone)}` }
+  if (!reply.ok) return { reply, back, words: isLost(reply) ? `${lostWords()}${gone.length ? ` The campaigns left ${quoted(gone)} already.` : ''}` : !gone.length ? reply.error : `${reply.error}${await putBack(gone)}` }
   sum(reply.body)
   return { reply, back, words: null }
 }

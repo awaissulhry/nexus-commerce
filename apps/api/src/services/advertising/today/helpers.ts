@@ -10,6 +10,7 @@ import { resolveAutonomy } from '../ads-autonomy.js'
 import { autoUndoLevel } from '../ads-auto-undo.service.js'
 import { getEngineLevers, type EngineLever } from '../ads-control-room.service.js'
 import { read } from '../manager/run.js'
+import { runsAs } from '../rule-runs-as.js'
 import { STEP, stepsOf } from './kinds.js'
 import { limitsNow } from './marks.js'
 import { holdsNow } from './stock.js'
@@ -50,11 +51,11 @@ export async function healthNow(now = new Date()): Promise<AdsTodayHealth> {
 async function rulesNow(now: Date): Promise<NonNullable<AdsTodayHealth['rules']>> {
   const since = new Date(now.getTime() - 30 * DAY)
   const [rules, ebay, runs, ebayRuns] = await Promise.all([
-    prisma.automationRule.findMany({ where: { domain: 'advertising' }, select: { enabled: true, dryRun: true, autonomyLevel: true } }), prisma.ebayAdsRule.findMany({ select: { enabled: true, mode: true } }),
+    prisma.automationRule.findMany({ where: { domain: 'advertising' }, select: { enabled: true, dryRun: true, autonomyLevel: true, actions: true } }), prisma.ebayAdsRule.findMany({ select: { enabled: true, mode: true } }),
     prisma.automationRuleExecution.groupBy({ by: ['status'], where: { rule: { domain: 'advertising' }, startedAt: { gte: since } }, _count: { _all: true } }), prisma.ebayAdsRuleExecution.groupBy({ by: ['status'], where: { createdAt: { gte: since } }, _count: { _all: true } }),
   ])
   const all = [...runs, ...ebayRuns], n = (f: (s: string) => boolean) => all.filter((r) => f(r.status)).reduce((x, r) => x + r._count._all, 0)
-  return { steps: stepsOf([...rules.map((r) => ({ step: STEP[resolveAutonomy(r)] ?? 'OFF' as const })), ...ebay.map((r) => ({ step: r.enabled ? STEP[r.mode] ?? 'ASK' as const : 'OFF' as const }))]).steps, looks: n(() => true), failed: n((s) => s === 'FAILED' || s === 'PARTIAL') }
+  return { steps: stepsOf([...rules.map((r) => ({ step: STEP[runsAs(resolveAutonomy(r), r.actions)] ?? 'OFF' as const })), ...ebay.map((r) => ({ step: r.enabled ? STEP[r.mode] ?? 'ASK' as const : 'OFF' as const }))]).steps, looks: n(() => true), failed: n((s) => s === 'FAILED' || s === 'PARTIAL') }
 }
 
 async function helpersNow(now: Date): Promise<AdsTodayHelper[]> {
@@ -63,12 +64,12 @@ async function helpersNow(now: Date): Promise<AdsTodayHelper[]> {
     getEngineLevers(), read<{ job: string; at: Date; status: string }>(`SELECT DISTINCT ON ("jobName") "jobName" AS job, "startedAt" AS at, status::text AS status FROM "CronRun" WHERE "jobName" = ANY($1::text[]) ORDER BY "jobName", "startedAt" DESC`, [HELPERS.flatMap((h) => h.jobs)]),
     read<{ actor: string; n: number }>(`SELECT COALESCE("userId", '') AS actor, COUNT(*)::int AS n FROM "AdvertisingActionLog" WHERE "createdAt" >= $1 AND ("amazonResponseStatus" IS NULL OR "amazonResponseStatus" IN ('SUCCESS', 'PENDING')) GROUP BY 1`, [today]),
     prisma.ebayAdsProposal.count({ where: { status: 'APPLIED', decidedBy: { startsWith: 'automation' }, decidedAt: { gte: today } } }), prisma.ebayAdsRule.findMany({ select: { enabled: true, mode: true } }), prisma.autopilotPlan.findMany({ select: { enabled: true, autonomy: true } }),
-    prisma.automationRule.findMany({ where: { domain: 'advertising' }, select: { id: true, enabled: true, dryRun: true, autonomyLevel: true } }), autoUndoLevel(), prisma.outboundSyncQueue.count({ where: { syncType: { startsWith: 'AD_' }, isDead: true, createdAt: { gte: new Date(now.getTime() - 7 * DAY) } } }),
+    prisma.automationRule.findMany({ where: { domain: 'advertising' }, select: { id: true, enabled: true, dryRun: true, autonomyLevel: true, actions: true } }), autoUndoLevel(), prisma.outboundSyncQueue.count({ where: { syncType: { startsWith: 'AD_' }, isDead: true, createdAt: { gte: new Date(now.getTime() - 7 * DAY) } } }),
   ])
   const ruleIds = new Set(rules.map((r) => r.id)), modes = new Map(levers.map((l: EngineLever) => [l.key, STEP[l.mode] ?? 'OFF' as const])), stopped = global.halted || global.envKill
   const count = (f: (actor: string) => boolean) => did.filter((d) => f(d.actor.replace(/^(automation:)+/, 'automation:'))).reduce((n, d) => n + d.n, 0), rule = (a: string) => ruleIds.has(a.replace(/^automation:(rule-)?/, ''))
   const own: Record<string, { step?: AdsTodayStep; today: number }> = {
-    rules: { step: strongest(rules.map((r) => STEP[resolveAutonomy(r)] ?? 'OFF')), today: count(rule) }, hourly: { today: count((a) => /^automation:(rank-(defend|plan)|dayparting)/.test(a)) }, brain: { today: count((a) => /^automation:.*brain/.test(a)) },
+    rules: { step: strongest(rules.map((r) => STEP[runsAs(resolveAutonomy(r), r.actions)] ?? 'OFF')), today: count(rule) }, hourly: { today: count((a) => /^automation:(rank-(defend|plan)|dayparting)/.test(a)) }, brain: { today: count((a) => /^automation:.*brain/.test(a)) },
     budget: { today: count((a) => /^automation:budget/.test(a)) }, ebay: { step: strongest(ebayRules.map((r) => (r.enabled ? STEP[r.mode] ?? 'ASK' : 'OFF'))), today: ebay }, goals: { step: strongest(goals.map((g) => (g.enabled ? STEP[g.autonomy] ?? 'OFF' : 'OFF'))), today: count((a) => /^automation:(autopilot|ad-autopilot)|claude|^agent:/.test(a)) },
     judge: { step: STEP[judge.level] ?? 'OFF', today: count((a) => a === 'automation:auto-undo') }, brake: { today: 0 }, send: { today: did.reduce((n, d) => n + d.n, 0) },
   }

@@ -16,6 +16,7 @@ import type { Board, Camp, Move, MoverKind } from '../_data/board'
 import { SetBudgets } from './RunsOut'
 import { Steady } from '../../../_parts/Steady'
 import { Table } from '../../../_parts/money/Fit'
+import { notDone } from '../../../_shared/lostWords'
 
 export const WHO: Record<MoverKind, string> = { you: 'You', rule: 'Rule', schedule: 'Schedule', plan: 'Hourly plan', manager: 'Budget Manager', pool: 'Budget pool', brain: 'Brain', claude: 'Claude', other: 'Nexus' }
 export type StartView = 'moved' | 'none' | 'all'
@@ -33,7 +34,7 @@ export function StartWindow({ board, inside, first, held, onAnchor, onSaid, onCl
     setBusy(true)
     const r = await call<{ lines: Line[] }>('POST', 'money-pages/start-values', { values: Object.entries(v).map(([id, cents]) => ({ id, cents })) }), failed = (r.body?.lines ?? []).filter((l) => !l.ok)
     setBusy(false)
-    if (!r.body?.lines) { setBad({}); onSaid({ tone: 'danger', title: 'The start values are not saved', words: r.error }); return }
+    if (!r.body?.lines) { setBad({}); const no = notDone('The start values are not saved', r.error); onSaid({ tone: no.tone, title: no.title, words: no.text }); return }
     emitAdsChange('ads.schedule.changed')
     const ok = r.body.lines.length - failed.length
     if (failed.length) { setBad(Object.fromEntries(failed.map((l) => [l.id, l.error ?? 'Not saved']))); setV((o) => Object.fromEntries(Object.entries(o).filter(([id]) => failed.some((l) => l.id === id)))); onSaid({ tone: 'warning', title: `${ok} of ${r.body.lines.length} start values are saved`, words: failed.map((l) => `“${all.find((c) => c.id === l.id)?.name}”: ${l.error}`).join('. ') }); return }

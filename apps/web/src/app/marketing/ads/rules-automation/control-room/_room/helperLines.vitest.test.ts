@@ -8,17 +8,18 @@ import { inOrder, runLines, saveAll, wayOfPlace, type WayLine } from './lines'
 
 type Stored = { level: string; auto: boolean; market: string | null; portfolio: string | null; most: number | null }
 let rule: Stored, asked: string[] = [], refuse: RegExp | null = null, lose: RegExp | null = null, trace: Stored[] = []
-const actions = () => [{ type: 'adjust_ad_bid', ...(rule.auto ? { control: 'automate' } : { control: 'manual' }) }]
+let type = 'adjust_ad_bid'
+const actions = () => [{ type, ...(rule.auto ? { control: 'automate' } : { control: 'manual' }) }]
 vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   const path = String(url).replace(/^.*\/api\/advertising\//, ''), body = init?.body ? JSON.parse(String(init.body)) : null, what = body ? (path.endsWith('/scope') ? 'place' : body.level ? `step ${body.level}` : body.actions ? 'belt' : 'limit') : 'read'
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status })
-  if (!body) return json({ rule: { id: 'r', name: 'Rule', actions: actions() } })
+  if (!body) return json({ rule: { id: 'r', name: 'Rule', enabled: rule.level !== 'OFF', autonomyLevel: rule.level, actions: actions() } })
   asked.push(what); if (refuse?.test(what)) return json({ error: 'These choices have no campaign in common' }, 409)
   if (what === 'place') rule = { ...rule, market: body.scopeMarketplace, portfolio: body.scopePortfolioId }; else if (body.level) rule = { ...rule, level: body.level }; else if (body.actions) rule = { ...rule, auto: JSON.stringify(body.actions).includes('automate') }; else rule = { ...rule, most: body.maxWritesPerDay }
   trace.push(rule); if (lose?.test(what)) throw new TypeError('network')
   return json({ ok: true })
 })
-afterEach(() => { asked = []; refuse = null; lose = null; trace = [] })
+afterEach(() => { asked = []; refuse = null; lose = null; trace = []; type = 'adjust_ad_bid' })
 
 const all: WhereDraft = { market: '', camps: 'all', port: '', camp: '', prod: 'all', line: '', size: '' }, italy: WhereDraft = { ...all, market: 'IT' }, one: WhereDraft = { ...italy, camps: 'port', port: 'P' }, options = { campaigns: [], portfolios: [], productLines: [] } as unknown as ScopeOptionsAnswer
 const helper = (step: AdsRoomStep) => ({ id: 'rule:r', job: 'bids', kind: 'rule', channel: 'amazon', name: 'Rule', key: null, step, steps: ['OFF', 'WATCH', 'ASK', 'AUTO'], switchedAt: 'rule', order: 100, reach: null, perDay: null, onlyTells: false }) as unknown as AdsRoomHelper
@@ -28,7 +29,7 @@ const start = (o: Partial<Stored> = {}) => { rule = { level: 'PROPOSE', auto: fa
 describe('to Auto, with a new place and a new limit', () => {
   it('the place is refused: it stays on Ask me', async () => {
     start(); refuse = /place/; const r = await saveAll(look('ASK', 'AUTO', [all, one], null), 'save')
-    expect(r.where!.ok).toBe(false); expect(r.step).toEqual({ ok: false, words: 'Not sent: “Where it may act” has to be saved first' }); expect(rule).toMatchObject({ level: 'PROPOSE', auto: false }); expect(asked).toEqual(['place'])
+    expect(r.where!.ok).toBe(false); expect(r.step).toEqual({ ok: false, words: 'Not sent: “Where it may act” has to be saved first', stands: 'old' }); expect(rule).toMatchObject({ level: 'PROPOSE', auto: false }); expect(asked).toEqual(['place'])
   })
   it('the answer of the limit is lost: it stays on Ask me, and "Put back" asks for the limit too', async () => {
     start(); lose = /limit/; const { results, stands } = await runLines(look('ASK', 'AUTO', [all, italy], [null, 5]), 'save')
@@ -60,4 +61,16 @@ it('a place: smaller, wider, or somewhere else; more than now needs the tick', (
 it('lines of different helpers never wait for each other', async () => {
   const went: string[] = [], l = (id: string, way: WayLine['way'], ok = true): WayLine => ({ way, step: true, change: { id, what: id, now: '', next: '' }, save: async () => { went.push(id); return ok ? null : 'No' }, back: async () => null })
   await saveAll(inOrder([l('a', 'more'), l('b', 'less', false), l('cap', 'less'), l('c', 'more')], (x, y) => x.change.id === 'cap' || y.change.id === 'cap'), 'save'); expect([...went].sort()).toEqual(['a', 'b', 'c', 'cap'])
+})
+describe('a rule on Auto that asks by its own switch', () => {
+  // The Control room shows it on "Ask me": what it does. The level behind it is Auto, and only its switch holds it.
+  const works = (r: Stored) => r.level === 'AUTO' && r.auto
+  for (const next of ['WATCH', 'OFF', 'AUTO'] as const) it(`from Ask me to ${next} and put back: it asks again, and on the way back it never works alone`, async () => {
+    type = 'budget'; start({ level: 'AUTO', auto: false }); const lines = look('ASK', next, null, null); expect((await saveAll(lines, 'save')).step!.ok).toBe(true)
+    trace = []; const { results, stands } = await runLines(lines, 'back'); expect([results.step!.ok, stands]).toEqual([true, []]); expect(rule).toMatchObject({ level: 'AUTO', auto: false }); expect(trace.some(works)).toBe(false)
+  })
+  it('saved once more after a lost answer, "Put back" still knows how it stood at first', async () => {
+    type = 'budget'; start({ level: 'PROPOSE', auto: false }); const lines = look('ASK', 'AUTO', null, null); lose = /step AUTO/; expect((await saveAll(lines, 'save')).step!.ok).toBe(false); expect(rule.level).toBe('AUTO')
+    lose = null; expect((await saveAll(lines, 'save')).step!.ok).toBe(true); expect((await saveAll(lines, 'back')).step!.ok).toBe(true); expect(rule).toMatchObject({ level: 'PROPOSE', auto: false })
+  })
 })

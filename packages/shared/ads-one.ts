@@ -117,7 +117,10 @@ export interface AdsOneWorker {
   id: string
   name: string
   kind: 'plan' | 'rule' | 'nexus' | 'brain'
+  /** How it runs: a rule that asks by its own switch is on PROPOSE, also when Auto or Watch is stored. */
   level: 'OFF' | 'OBSERVE' | 'PROPOSE' | 'AUTO'
+  /** Its own switch says "ask": Auto and Watch cannot be picked here, only in the rule. */
+  asks?: true
   /** bids · budget · places · words · blocked · other */
   changes: 'bids' | 'budget' | 'places' | 'words' | 'blocked' | 'other'
   /** Where it works. `campaigns`: on how many of the asked ones. */

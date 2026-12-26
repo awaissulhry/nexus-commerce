@@ -39,7 +39,7 @@ import { HELPER_TABS, HelperWindow, type HelperTab } from './HelperWindow'
 import { LookAndSave, type LookLine } from './LookAndSave'
 import { looksOf, troubleOf, type Clashes } from './looks'
 import { ADS, changeOf, claudeLines, claudeNow, headOf, inPlaces, LIMITS, nameOf, NONE, pick, pickMany, tidy, WORD, type Chosen, type Draft, type Shop, type Show } from './model'
-import { archiveHeld, saveStep, shelve } from './saves'
+import { archiveHeld, shelfWays, stepWays } from './saves'
 import { useRoom } from './useRoom'
 import { Next } from './Next'
 import { NewWindow, TroubleWindow } from './Windows'
@@ -75,7 +75,7 @@ export function ControlRoom() {
   const inTab = q.get('in'), helperTab: HelperTab = (HELPER_TABS as readonly string[]).includes(inTab ?? '') ? (inTab as HelperTab) : 'what', claudeTab: ClaudeTab = (CLAUDE_TABS as readonly string[]).includes(inTab ?? '') ? (inTab as ClaudeTab) : 'kinds'
   const open = useCallback((id: string) => put({ tab: null, open: id, in: null, win: null }, true), [put]), shut = () => put({ open: null, in: null, kind: null }), setShow = (s: Show) => put({ show: showWord(s), tab: null }), flip = (s: Exclude<Show, null>) => setShow(tab === 'helpers' && show === s ? null : s)
   const ids = Object.keys(draft), changed = ids.flatMap((id) => { const h = byId.get(id); return h ? [h] : [] })
-  const reviewLines = (): LookLine[] => changed.map((h) => { const to = draft[h.id]!; return { change: changeOf(h, to, room![h.channel]), save: () => saveStep(h, h.step, to), back: () => saveStep(h, to, h.step, true) } })
+  const reviewLines = (): LookLine[] => changed.map((h) => { const to = draft[h.id]!; return { change: changeOf(h, to, room![h.channel]), ...stepWays(h, h.step, to) } })
   /** What stands now, read again: a step that somebody else moved is named. */
   const check = async (rows: readonly AdsRoomHelper[]): Promise<ReviewConflict[] | string> => { const a = await call<AdsRoom>('GET', 'room/helpers'); if (!a.ok || !a.body) return a.error; const now = new Map(a.body.helpers.map((h) => [h.id, h])); return rows.flatMap((h) => { const x = now.get(h.id); return !x ? [{ label: nameOf(h), was: WORD[h.step], now: 'Not there any more' }] : x.step !== h.step ? [{ label: nameOf(h), was: WORD[h.step], now: WORD[x.step] }] : [] }) }
   const done = (words: string) => { setSaid({ tone: 'success', title: words }); again(); void facts.readState() }
@@ -130,5 +130,5 @@ function Shelf({ rows, check, onClose, onChanged }: { rows: readonly AdsRoomHelp
   const can = rows.filter((h) => !archiveHeld(h)), waits = can.reduce((s, h) => s + h.waits, 0)
   if (!can.length) return <Modal open size="sm" onClose={onClose} title="Not here" footer={<><span className="grow" /><Button onClick={onClose}>Close</Button></>}>{archiveHeld(rows[0]!)}</Modal>
   return <LookAndSave title={can.length === 1 ? `Archive “${can[0]!.name}”?` : `Archive ${can.length} rules?`} saveLabel={`Archive ${can.length}`} doneVerb="archived" summary={`They stop now. What they changed before stays.${waits ? ` ${plural(waits, 'question')} that ${waits === 1 ? 'waits is' : 'wait are'} closed.` : ''}`} check={check} onClose={onClose} onChanged={onChanged}
-    lines={can.map((h) => ({ change: { id: h.id, where: h.name, what: 'Rule', now: WORD[h.step], next: 'Archived', ...(h.week ? { note: `${plural(h.week, 'change')} in 7 days` } : {}) }, save: () => shelve(h), back: async () => (await shelve(h, true)) ?? (h.step === 'OFF' ? null : await saveStep(h, 'OFF', h.step, true)) }))} />
+    lines={can.map((h) => ({ change: { id: h.id, where: h.name, what: 'Rule', now: WORD[h.step], next: 'Archived', ...(h.week ? { note: `${plural(h.week, 'change')} in 7 days` } : {}) }, ...shelfWays(h) }))} />
 }

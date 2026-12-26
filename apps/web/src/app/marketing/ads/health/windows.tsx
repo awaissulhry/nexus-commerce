@@ -25,6 +25,7 @@ import { atOnce, blockHref, HOLD, inAll, MORE_HEAD, moneyOf, nextWords, pageOf, 
 import { markOf, type Mark } from './mark'
 import { stepsOf } from './repair'
 import { useWarn, WarnLines } from './WarnLines'
+import { NotDone } from '../_parts/NotDone'
 
 const DAY_CHART = { cost: 'Ads cost', sales: 'Sales', acos: 'ACoS', clicks: 'Clicks', rate: 'Rate', fees: 'Ad fees' } as const
 export const chartWords = (a: AdsTodayAlert): string => (a.chart ? DAY_CHART[a.chart.what] : '')
@@ -63,7 +64,7 @@ export function AlertWindow({ a, days, ids, pick, held, test, onGo, onClose, onM
         {c.repair === 'block' ? <Button variant="primary" asChild><AdsLink href={blockHref(a)}>Choose the searches</AdsLink></Button> : c.repair === 'look' ? <Button variant="primary" asChild><AdsLink href={pageOf(a)}>Open the page</AdsLink></Button>
           : <Go variant="primary" busy={flow.phase === 'sending'} heldReason={held ?? c.held ?? (steps.length ? null : 'Pick at least one line')} onClick={() => flow.start(steps)}><Check size={14} aria-hidden /> {lines.length === c.lines.length ? words.label : repairWords(a, { ...c, lines }).label}</Go>}</>}>
       {done ? <Results outcomes={flow.outcomes} noun="What" /> : <>
-        {no && <Banner tone="danger" title="Not saved">{no}</Banner>}
+        {no && <NotDone title="Not saved" words={no} />}
         {tab === 'do' && <div className="ads-col ads-gap">
           {a.choices.length > 1 && <div className={a.choices.length > 2 ? 'ads-three' : 'ads-two'}>{a.choices.map((x, i) => { const w = repairWords(a, x); return <RadioCard key={x.repair} name="repair" checked={at === i} selected={at === i} onChange={() => { setAt(i); setOff(NONE) }} title={<>{w.label}{i === 0 && <> <Tag tone="info">Our pick</Tag></>}</>} description={w.says} /> })}</div>}
           {a.choices.length === 1 && <p className="ads-t-words">{words.says}</p>}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { oneWord } from '../../bid/rules/bidRulesModel'
 import { lineOf } from '../../_rules/RulesList'
 import { stopped } from '../waste/fixtures'
 import { stoppedOf } from '../waste/stopped'
@@ -32,6 +33,11 @@ describe('a rule in the shared list', () => {
     expect([h.kind, h.name, negativePage.locked(h)]).toEqual(['brain', 'Harvest', 'Harvest is set on the page Keyword harvest'])
     expect(negativePage.pick({}, h, 'AUTO')).toEqual({})
     expect(lineOf(negativePage, h, {}, null, null).pending).toBe(false)
+  })
+  it('a rule that asks by its own switch is on "Ask me"; Auto and Watch would do nothing here, so they are closed and it says where to change that', () => {
+    const r = rowOfRule(oneWord(rule({ mode: { set: 'AUTO', acts: 'ASK', asks: true, heldBy: { kind: 'manual', label: 'Rule asks first', reason: '' }, also: [], autoLocked: null } })), null)
+    expect(r.mode).toMatchObject({ set: 'ASK', heldBy: null }); expect(['OFF', 'WATCH', 'ASK', 'AUTO'].map((s) => !!negativePage.closed(r, s))).toEqual([false, true, false, true]); expect(negativePage.closed(r, 'AUTO')).toMatch(/Open the rule/)
+    expect(negativePage.pick({}, r, 'AUTO')).toEqual({}); expect(negativePage.pick({}, r, 'OFF')).toEqual({ r1: 'OFF' }); expect(negativePage.many([r]).filter((o) => o.heldReason).map((o) => o.value)).toEqual(['WATCH', 'AUTO'])
   })
   it('a yes that can block or pause needs the tick', () => {
     const rows = new Map([['r1', rowOfRule(rule({ mode: { set: 'WATCH', acts: 'WATCH', heldBy: null, also: [], autoLocked: null } }), null)]])

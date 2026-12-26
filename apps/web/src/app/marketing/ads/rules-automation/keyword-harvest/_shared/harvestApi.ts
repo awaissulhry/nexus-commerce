@@ -9,7 +9,8 @@
  * Nothing here writes to Amazon: apply and undo are ONE approval request each; skip / unskip and the rules / sources
  * writes are Nexus settings.
  */
-import { decideAt, getJson as readJson, refusalOf, send as sendTo, takeBackApproval, type DecideAnswer, type Sent, type WaitingDecision } from '../../_searches/requests'
+import { decideAt, getJson as readJson, noOf, refusalOf, send as sendTo, takeBackApproval, type DecideAnswer, type Sent, type WaitingDecision } from '../../_searches/requests'
+import { oneWord } from '../../bid/rules/bidRulesModel'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, HarvestDestinations, HarvestMatch,
@@ -20,7 +21,7 @@ import type {
 
 const BASE = '/api/advertising/harvest'
 
-export { refusalOf, type Sent }
+export { noOf, refusalOf, type Sent }
 
 /** The query string of a candidates read (only what is set; `state` and comma lists joined). Pure, without '?'. */
 export function candidateSearch(q: CandidateQuery): string {
@@ -99,7 +100,7 @@ export const decideWaiting = (decisions: readonly WaitingDecision[], reason?: st
 
 const marketParam = (market: string | null | undefined) => (market && market !== 'all' ? `?market=${encodeURIComponent(market)}` : '')
 
-export const readHarvestRules = (market: string | null): Promise<HarvestRulesAnswer> => getJson(`/rules${marketParam(market)}`)
+export const readHarvestRules = async (market: string | null): Promise<HarvestRulesAnswer> => { const a = await getJson<HarvestRulesAnswer>(`/rules${marketParam(market)}`); return { ...a, rules: (a.rules ?? []).map(oneWord) } }
 
 export const archiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/archive`, {})
 export const unarchiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/unarchive`, {})

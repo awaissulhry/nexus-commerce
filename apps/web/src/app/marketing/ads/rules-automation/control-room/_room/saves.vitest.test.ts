@@ -28,10 +28,10 @@ describe('each switch goes where it always went', () => {
     expect(archiveHeld({ kind: 'rule', channel: 'amazon', job: 'guards' })).toMatch(/planned/); expect(archiveHeld({ kind: 'rule', channel: 'amazon', job: 'bids' })).toBeNull()
   })
   it('a no of the server comes back in words, and an answer that got lost never says "saved"', async () => {
-    answer = () => ({ status: 403, body: { error: 'forbidden' } }); expect(await saveDial('amazon', 'AUTO')).toBeTruthy(); vi.stubGlobal('fetch', async () => { throw new TypeError('network') }); expect(await saveDial('amazon', 'AUTO')).toMatch(/did not answer/)
+    answer = () => ({ status: 403, body: { error: 'forbidden' } }); expect(await saveDial('amazon', 'AUTO')).toBeTruthy(); vi.stubGlobal('fetch', async () => { throw new TypeError('network') }); expect(await saveDial('amazon', 'AUTO')).toMatch(/^No answer: it may be saved/)
   })
 })
 it('one that is refused never holds the next one back, and each has its own answer', async () => {
   const change = (id: string) => ({ id, what: 'Step', now: 'Off', next: 'Auto' }), line = (id: string, why: string | null) => ({ change: change(id), save: async () => why, back: async () => null })
-  expect(await saveAll([line('a', null), line('b', 'Too young'), line('c', null)], 'save')).toEqual({ a: { ok: true, words: 'Saved' }, b: { ok: false, words: 'Too young' }, c: { ok: true, words: 'Saved' } })
+  expect(await saveAll([line('a', null), line('b', 'Too young'), line('c', null)], 'save')).toEqual({ a: { ok: true, words: 'Saved', stands: 'new' }, b: { ok: false, words: 'Too young', stands: 'old' }, c: { ok: true, words: 'Saved', stands: 'new' } })
 })

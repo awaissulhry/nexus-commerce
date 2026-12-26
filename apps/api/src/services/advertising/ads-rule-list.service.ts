@@ -8,6 +8,7 @@
  */
 import { isLegacyRule } from '@nexus/shared/ads-rule-legacy'
 import prisma from '../../db.js'
+import { runsAs as howItRuns } from './rule-runs-as.js'
 
 /** GET /advertising/autonomy/rules — the rule board. */
 export async function listAdsRuleBoard() {
@@ -192,8 +193,7 @@ export async function listAdsRuleBoard() {
      * says (`evaluateRule`, automation-rule.service.ts): on Auto or on Observe it proposes. Display only — `level` stays
      * what was set, and nothing here changes how the rule runs.
      */
-    const manual = (Array.isArray(r.actions) ? (r.actions[0] as { control?: unknown } | undefined) : undefined)?.control === 'manual'
-    const runsAs = manual && (level === 'AUTO' || level === 'OBSERVE') ? 'PROPOSE' as const : level
+    const runsAs = howItRuns(level, r.actions)
     return {
       id: r.id,
       name: r.name,

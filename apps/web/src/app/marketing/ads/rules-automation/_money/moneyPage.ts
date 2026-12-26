@@ -1,9 +1,10 @@
 /** What the pages Budgets and Placements bring to the shared list of rules and their windows (`_rules/page.ts`): the words of a budget or a place, and their routes. */
 import { headRoom } from '../../_parts/money/room'
+import { isLost } from '../../_shared/lostWords'
 import { call } from '../dayparting/_data/api'
-import { heldStep, type BidMode, type BidRuleRow } from '../bid/rules/bidRulesModel'
+import { heldStep, LEVEL_OF_MODE, type BidMode, type BidRuleRow } from '../bid/rules/bidRulesModel'
 import type { RulePage } from '../_rules/page'
-import { backToMode, saveMode, type Outcome } from '../_rules/ruleApi'
+import { restoreMode, saveMode, type Outcome } from '../_rules/ruleApi'
 import { bulkModeOptions, modeReviewChanges, pickMode, shownMode } from '../_rules/ruleChanges'
 import { helpedCell, modeNote } from '../_rules/ruleLines'
 import { changesCell, lineFacts, moneyOf, nextCheck, notHelpedYet, type MoneyKind } from './rules'
@@ -17,7 +18,7 @@ export function modeWill(r: BidRuleRow, next: BidMode): string {
 
 function pageOf(kind: MoneyKind): RulePage {
   const budget = kind === 'budget', things = budget ? 'budgets' : 'places', facts = (id: string, name: string, width: number, says: (typeof lineFacts)[keyof typeof lineFacts]) => ({ id, name, width: headRoom({ headerName: name, width }).width, says: (r: BidRuleRow) => says(moneyOf(r)) })
-  const move = async (id: string, into: 'archive' | 'unarchive'): Promise<Outcome> => { const r = await call('POST', `money-pages/rules/${kind}/${encodeURIComponent(id)}/${into}`, {}); return r.ok ? { ok: true, body: r.body } : { ok: false, words: r.error } }
+  const move = async (id: string, into: 'archive' | 'unarchive'): Promise<Outcome> => { const r = await call('POST', `money-pages/rules/${kind}/${encodeURIComponent(id)}/${into}`, {}); return r.ok ? { ok: true, body: r.body } : { ok: false, words: r.error, ...(isLost(r) ? { lost: true as const } : {}) } }
   return {
     maker: kind,
     list: {
@@ -36,10 +37,10 @@ function pageOf(kind: MoneyKind): RulePage {
     sure: (many) => (many ? `I understand: from their next check these rules change ${things}, alone or with my yes.` : `I understand: from its next check this rule changes ${things}, alone or with my yes.`),
     stays: (one) => `${budget ? 'Budgets' : 'Places'} ${one ? 'it' : 'they'} changed stay as they are now`,
     write: {
-      mode: async (row, next) => { const out = await saveMode(row.id, next); return out.ok || out.lost ? { ...out, back: () => backToMode(row.id, row.mode.set, next) } : out },
+      mode: async (row, next) => { const out = await saveMode(row.id, next), { before } = out; return (out.ok || out.lost) && before ? { ...out, back: () => restoreMode(row.id, before) } : out },
       archive: (row) => move(row.id, 'archive'), unarchive: (row) => move(row.id, 'unarchive'),
-      // Out of the archive it is Off: then it gets the mode of before.
-      restore: async (row) => { const out = await move(row.id, 'unarchive'); if (!out.ok || row.mode.set === 'OFF') return out; const m = await backToMode(row.id, row.mode.set, 'OFF'); return m.ok ? m : { ok: false, words: `It is back, but not as before: ${m.words}` } },
+      // Out of the archive it is Off: then it gets the level of before. Its own switch stayed in there.
+      restore: async (row) => { const out = await move(row.id, 'unarchive'); if (!out.ok || row.mode.set === 'OFF') return out; const m = await restoreMode(row.id, { level: LEVEL_OF_MODE[row.mode.stored ?? row.mode.set] }); return m.ok ? m : { ok: false, words: `It is back, but not as before: ${m.words}` } },
     },
   }
 }

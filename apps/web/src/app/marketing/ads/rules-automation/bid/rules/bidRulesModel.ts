@@ -21,7 +21,8 @@ export type RuleLevel = 'OFF' | 'OBSERVE' | 'PROPOSE' | 'AUTO'
 export interface Ref { id: string; name: string; href?: string | null }
 /** One thing that holds a mode: a short `label` for the chip and a one-line `reason` for its hover (the API's HOLDS). */
 export interface Hold { kind: string; label: string; reason?: string | null }
-export interface BidRuleMode { set: BidMode; acts: BidMode; heldBy: Hold | null; also: Hold[]; autoLocked: Hold | null }
+/** `asks`: its own switch says "ask", so on Auto and on Watch it asks. `stored`: the mode of its level, when the page says another word for it (`oneWord`). */
+export interface BidRuleMode { set: BidMode; acts: BidMode; asks?: boolean; stored?: BidMode; heldBy: Hold | null; also: Hold[]; autoLocked: Hold | null }
 export interface RefSet { portfolios: Ref[]; campaigns: Ref[]; adGroups: Ref[] }
 /** How many there are in all, per kind (the API's lists stop at 100). Ad groups may be missing on an older answer. */
 export interface RefCounts { portfolios: number; campaigns: number; adGroups?: number }
@@ -151,6 +152,19 @@ export function autoLockOf(row: BidRuleRow): Hold | null {
  * once — whatever the answer says about Auto's own hold (the API sends none for an Off rule: use audit A5, the save would
  * be refused) — so the plain next step says so.
  */
+/** These hold only Auto back: a rule on "Ask me" does not feel them. */
+const ONLY_AUTO = new Set(['Account: Ask me', 'Always asks', 'Amazon test mode'])
+/**
+ * ONE WORD FOR ONE STATE. A rule on Auto, or on Watch, whose own switch says "ask" asks before each change: it is on "Ask me", in the list,
+ * in its window, in the maker and after "Take back". Every read of rules goes through here. Pure.
+ */
+export function oneWord<T extends { mode: BidRuleMode }>(row: T): T {
+  const m = row.mode, holds = [m.heldBy, ...(m.also ?? [])].filter((h): h is Hold => !!h), own = m.asks ?? holds.some((h) => h.kind === 'manual')
+  if (!own || (m.set !== 'AUTO' && m.set !== 'WATCH')) return row
+  const rest = holds.filter((h) => h.kind !== 'manual' && !ONLY_AUTO.has(h.label))
+  return { ...row, mode: { ...m, set: 'ASK', stored: m.set, heldBy: rest[0] ?? null, also: rest.slice(1) } }
+}
+
 export function heldStep(row: BidRuleRow, step: string): string | null {
   if (step !== 'AUTO' || row.mode.set === 'AUTO') return null
   if (row.mode.set === 'OFF') return 'Pick Watch or Ask me first'

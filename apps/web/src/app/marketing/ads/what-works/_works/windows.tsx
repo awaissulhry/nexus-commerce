@@ -13,10 +13,11 @@ import { plural } from '../../_today/values'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { LookAndSave, type LookLine } from '../../rules-automation/control-room/_room/LookAndSave'
 import { ROOM, SAYS, WORD } from '../../rules-automation/control-room/_room/model'
-import { saveStep } from '../../rules-automation/control-room/_room/saves'
+import { stepWays } from '../../rules-automation/control-room/_room/saves'
 import { call } from '../../rules-automation/dayparting/_data/api'
 import { AdsLink } from '../../_frame'
 import { goesUp, lessonName, lowerSteps, makerName, overWords, valueOf, worseWords } from './model'
+import { isLost } from '../../_shared/lostWords'
 
 type Lines = { lines: AdsWorkBack[] }
 export function BackWindow({ list: now, held, onClose, onChanged }: { list: readonly AdsWorkWorse[]; held: string | null; onClose: () => void; onChanged: () => void }) {
@@ -27,7 +28,7 @@ export function BackWindow({ list: now, held, onClose, onChanged }: { list: read
     save: async () => { const a = await call<Lines>('POST', 'works/back', { ids: [w.id] }), l = a.body?.lines[0]; emitAdsChange('ads.bid.changed'); if (l?.ok && l.actionLogId) done.set(w.id, l.actionLogId); return l?.ok ? null : serverWords(l?.error ?? a.error, { status: a.status }) },
     back: async () => { const id = done.get(w.id); if (!id) return 'Take it back in the Change log'; const a = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(id)}/undo`, {}); emitAdsChange('ads.bid.changed'); return a.ok && a.body?.reversed ? null : serverWords(a.body?.reason ?? a.error, { status: a.status }) },
   } })
-  const check = async () => { const a = await call<Lines>('POST', 'works/back', { ids: picked.map((w) => w.id), look: true }); setNotes(Object.fromEntries((a.body?.lines ?? []).flatMap((l) => { const over = overWords(l.raises); return over ? [[l.id, over]] : [] }))); return !a.ok || !a.body ? a.error || 'Nexus did not answer' : a.body.lines.filter((l) => !l.ok).map((l) => { const w = picked.find((x) => x.id === l.id)!; return { label: w.name, was: valueOf(w, w.to), now: `not possible. ${l.error ?? ''}` } }) }
+  const check = async () => { const a = await call<Lines>('POST', 'works/back', { ids: picked.map((w) => w.id), look: true }); setNotes(Object.fromEntries((a.body?.lines ?? []).flatMap((l) => { const over = overWords(l.raises); return over ? [[l.id, over]] : [] }))); return !a.ok || !a.body ? (isLost(a) ? 'Nexus did not answer. Try again in a minute.' : a.error || 'Nexus did not answer') : a.body.lines.filter((l) => !l.ok).map((l) => { const w = picked.find((x) => x.id === l.id)!; return { label: w.name, was: valueOf(w, w.to), now: `not possible. ${l.error ?? ''}` } }) }
   if (look) return <LookAndSave lines={lines} title={`Put back ${plural(picked.length, 'change')}`} saveLabel={`Yes, put back ${picked.length}`} doneVerb="put back" summary="The old value goes to Amazon again. Only what nobody touched since goes back." ack="I understand: some bids or budgets go up again, to the value of before." notes={notes} check={check} onClose={onClose} onChanged={onChanged} />
   return (
     <Modal open sheet onClose={onClose} size="xxl" title={`${plural(list.length, 'change')} made it worse`} subtitle="Nexus compared the days before with the days after. It waits about a week, so that late sales are counted in."
@@ -39,7 +40,7 @@ export function BackWindow({ list: now, held, onClose, onChanged }: { list: read
 
 export function StopWindow({ l, h, onClose, onChanged }: { l: AdsWorkLesson; h: AdsRoomHelper; onClose: () => void; onChanged: () => void }) {
   const steps = lowerSteps(h), [from] = useState(h.step), [to, setTo] = useState<AdsRoomStep>(steps[0]!), [look, setLook] = useState(false), name = makerName(l.maker)
-  if (look) return <LookAndSave lines={[{ change: { id: h.id, where: name, what: 'How far it may go', now: WORD[from], next: WORD[to] }, save: () => saveStep(h, from, to), back: () => saveStep(h, to, from, true) }]} title={`${name}: ${WORD[to]}`} saveLabel="Yes, save it" summary="It holds for all that this helper does, not only for this kind of change." check={async () => []} onClose={onClose} onChanged={onChanged} />
+  if (look) return <LookAndSave lines={[{ change: { id: h.id, where: name, what: 'How far it may go', now: WORD[from], next: WORD[to] }, ...stepWays(h, from, to) }]} title={`${name}: ${WORD[to]}`} saveLabel="Yes, save it" summary="It holds for all that this helper does, not only for this kind of change." check={async () => []} onClose={onClose} onChanged={onChanged} />
   return (
     <Modal open onClose={onClose} size="md" title="Stop doing this?" subtitle={`${lessonName(l)}, by ${name}`} footer={<><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => setLook(true)}>Look and save…</Button></>}>
       <div className="ads-col ads-gap"><p><b>{l.n} times:</b> {l.better} better, {l.same} the same, {l.worse} worse. It stands on <b>{WORD[from]}</b> now.</p>

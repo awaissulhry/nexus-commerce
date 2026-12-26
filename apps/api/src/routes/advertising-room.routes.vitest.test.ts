@@ -66,6 +66,14 @@ describe('one list for both shops', () => {
     expect(at('blocks')).toMatchObject({ job: 'blocks', steps: ['OFF', 'WATCH', 'ASK'], closed: { why: 'no_words' } }); expect(r.noWords).toBe(true); expect(at('nowhere')).toMatchObject({ trouble: 'no_campaign', reach: { n: 0 } }); expect(at('tells')).toMatchObject({ onlyTells: true, job: 'guards' })
     expect(one(r, 'ebay:eb')).toMatchObject({ channel: 'ebay', market: 'DE', steps: ['OFF', 'ASK', 'AUTO'], closed: { why: 'no_watch' }, waits: 1, week: 1 })
   })
+  it('a rule on Auto whose own switch says "ask" is on Ask me; Auto stays closed only where a step saved here cannot open that switch', async () => {
+    const make = (id: string, actions: object[], level: string) => db().automationRule.create({ data: { id, name: id, domain: 'advertising', trigger: 'KEYWORD_PERFORMANCE', conditions: [], actions, enabled: true, dryRun: level !== 'AUTO', autonomyLevel: level, evaluationCount: 40, matchCount: 3, lastEvaluatedAt: ago(0), createdAt: ago(30) } as never })
+    await inside(async () => { for (const level of ['AUTO', 'OBSERVE', 'PROPOSE']) { await make(`own-${level}`, [{ type: 'budget', control: 'manual', op: 'incPct', value: 10 }], level); await make(`neg-${level}`, [{ type: 'negative-targeting', control: 'manual' }], level) } })
+    try {
+      const r = await room()
+      for (const level of ['AUTO', 'OBSERVE', 'PROPOSE']) { const own = one(r, `rule:own-${level}`), neg = one(r, `rule:neg-${level}`); expect([level, own.step, own.closed?.why === 'said', neg.step, neg.steps, neg.closed?.why, neg.ready]).toEqual([level, 'ASK', false, 'ASK', ['OFF', 'ASK'], 'said', false]) }
+    } finally { await inside(() => db().automationRule.deleteMany({ where: { OR: [{ id: { startsWith: 'own-' } }, { id: { startsWith: 'neg-' } }] } })) }
+  })
   it('counts the changes of 7 days for each, by day for each job, and shows a writer that nobody can switch', async () => {
     const r = await room(); expect(one(r, 'rule:alone').week).toBe(3); expect(one(r, 'plan:week').week).toBe(1); expect(one(r, 'goal:goal').waits).toBe(1)
     const bids = r.jobs.find((j) => j.job === 'bids')!.days!; expect(bids).toHaveLength(7); expect([bids[6], bids[4]]).toEqual([3, 1]); expect(r.jobs.find((j) => j.job === 'claude')!.days).toBeNull()

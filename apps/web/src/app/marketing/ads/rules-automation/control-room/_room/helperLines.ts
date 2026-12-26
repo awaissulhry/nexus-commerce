@@ -13,7 +13,7 @@ import { scopeOf, type WhereDraft } from '../../_rules/where'
 import type { ScopeOptionsAnswer } from '../../_shared/scopeFilter/scopeFilterModel'
 import { inOrder, wayOfPlace, type LookLine, type Said, type WayLine } from './lines'
 import { changeOf, NOT_TAKEN, told } from './model'
-import { saidOf, saveStep } from './saves'
+import { saidOf, stepWays } from './saves'
 
 /** The limits a person may set on a rule, in words. */
 export const LIMIT: Readonly<Record<string, { name: string; field?: string; none: string }>> = {
@@ -50,6 +50,6 @@ export function helperLines({ h, name, dial, step, order, place, limits }: Helpe
   if (place) { const { was, next, options, hit } = place, way = wayOfPlace(was, next); out.push({ way, change: { id: 'where', where: name, what: 'Where it may act', now: whereSaid(was, options), next: whereSaid(next, options), ...(hit === null ? {} : { note: `It reaches ${plural(hit, 'campaign')}` }), ...(way === 'more' || way === 'both' ? { raise: true } : {}) }, save: () => put(next), back: () => put(was) }) }
   for (const { now, next } of limits) { const w = LIMIT[now.key]!, more = now.value !== null && (next === null || next > Number(now.value)); out.push({ way: more ? 'more' : 'less', change: { id: now.key, where: name, what: w.name, now: saidLimit(now.value, now.unit, w.none), next: saidLimit(next, now.unit, w.none), ...(more ? { raise: true } : {}) }, save: () => patch({ [w.field!]: next }), back: () => patch({ [w.field!]: now.value }) }) }
   if (order !== null && order !== h.order) out.push({ way: 'same', change: { id: 'order', where: name, what: 'Its place in the order', now: String(h.order ?? 100), next: String(order), note: 'The lower number goes first' }, save: () => rank(order), back: () => rank(h.order ?? 100) })
-  if (step !== h.step) out.push({ way: roomRank(step) > roomRank(h.step) ? 'more' : 'less', step: true, change: { ...changeOf(h, step, dial), id: 'step' }, save: () => saveStep(h, h.step, step), back: () => saveStep(h, step, h.step, true) })
+  if (step !== h.step) out.push({ way: roomRank(step) > roomRank(h.step) ? 'more' : 'less', step: true, change: { ...changeOf(h, step, dial), id: 'step' }, ...stepWays(h, h.step, step) })
   return inOrder(out)
 }

@@ -31,7 +31,7 @@ import { ChangeWindow, type WentBack } from '../_today/ChangeWindow'
 import { stepWord } from '../_today/Step'
 import { useAddress, type AddressChange } from '../_today/useAddress'
 import { plural } from '../_today/values'
-import { saveStep } from '../suggestions/step'
+import { setLevelBack } from '../suggestions/step'
 import { choiceOf, CLEAR, doesMore, fromOld, isNarrowed, queryOf, RESULT, runBackWords, stepOf, WENT_CHOICE, WHAT, withBefore, type Control } from './log'
 import { Weeks } from './Weeks'
 import { NoteWindow, runName, RunWindow } from './windows'
@@ -69,7 +69,7 @@ export function ChangeLog() {
   const one = openId ? log.data?.items.find((l) => l.id === openId) ?? null : null, run = win?.startsWith('run-') ? runs.data?.runs.find((r) => r.id === win.slice(4)) ?? null : null
   const openChange = useRef<(l: AdsTodayChange) => void>(() => {}), openRun = useRef<(r: AdsTodayRun) => void>(() => {}), setBack = useRef<(x: Control) => void>(() => {}), order = useRef<() => string[]>(() => [])
   openChange.current = (l) => put({ open: l.id }, true); openRun.current = (r) => put({ win: `run-${r.id}` }, true)
-  setBack.current = (x) => { const step = stepOf(x.from); if (heldRules || !step || !x.ruleId) { if (heldRules) setSaid({ tone: 'danger', title: 'Not changed', more: heldRules }); return } void saveStep({ id: x.ruleId, channel: 'amazon' }, step).then((why) => { setSaid(why ? { tone: 'danger', title: 'It was not set back', more: why } : { tone: 'success', title: `${x.what.replace(/^Rule: /, '“')}” is on ${stepWord(step)} again.` }); if (!why) controls.again() }) }
+  setBack.current = (x) => { const step = stepOf(x.from); if (heldRules || !step || !x.ruleId) { if (heldRules) setSaid({ tone: 'danger', title: 'Not changed', more: heldRules }); return } void setLevelBack(x.ruleId, step).then((r) => { const name = `${x.what.replace(/^Rule: /, '“')}”`; setSaid('why' in r ? { tone: 'danger', title: 'It was not set back', more: r.why } : r.runs === step ? { tone: 'success', title: `${name} is on ${stepWord(step)} again.` } : { tone: 'success', title: `${name} is on ${stepWord(r.runs)}.`, more: `The rule is set to ask first. Open the rule to put it on ${stepWord(step)}.` }); if (!('why' in r)) controls.again() }) }
   // The order is the time, over all pages: a sort of one page would tell something else.
   const cols = useMemo(() => logCols((l) => openChange.current(l)).map((x) => ({ ...x, sortable: false })), []), rcols = useMemo(() => runCols(openRun), []), ccols = useMemo(() => controlCols(setBack), [])
   const done = (w: WentBack | null, words: string) => { put({ open: null, win: null }); again(); setSaid(w ? { tone: 'success', title: w.n === 1 ? '1 change went back' : `${w.n} changes of this look went back`, more: `They stand in this list as new changes, made by hand. ${w.asks ? `“${w.rule}” is on Ask me now.` : w.note ?? (w.rule ? `“${w.rule}” may do the same again at its next look.` : '')}` } : { tone: 'success', title: words }) }

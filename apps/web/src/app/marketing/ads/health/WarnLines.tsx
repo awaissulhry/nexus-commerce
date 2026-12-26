@@ -6,6 +6,7 @@ import type { AdsTodayLimit, AdsTodayTrouble } from '@nexus/shared/ads-today'
 import { Banner } from '@/design-system/components'
 import { Button, Input, Skeleton, Toggle } from '@/design-system/primitives'
 import { post } from '../campaigns/_manager/send'
+import { NotDone } from '../_parts/NotDone'
 import { serverWords } from '../_shared/serverWords'
 import { limitOf, limitText, LIMITS, TROUBLE } from './alert'
 import '../_today/today.css'
@@ -27,7 +28,7 @@ const GROUPS = ['Money', 'Products', 'eBay', 'Nexus'] as const
 export function WarnLines({ w, limits, error, held, shop, onRetry }: { w: ReturnType<typeof useWarn>; limits: readonly AdsTodayLimit[] | null; error: string | null; held: string | null; shop?: 'amazon' | 'ebay' | null; onRetry: () => void }) {
   const groups = GROUPS.filter((g) => (shop === 'ebay' ? g !== 'Products' : shop === 'amazon' ? g !== 'eBay' : true))
   return <>
-    {w.no && <Banner tone="danger" title="Not saved">{w.no}</Banner>}
+    {w.no && <NotDone title="Not saved" words={w.no} />}
     {error && !limits ? <Banner tone="danger" title="Your limits could not be read" action={<Button size="sm" onClick={onRetry}>Try again</Button>}>{error}</Banner> : !limits ? <Skeleton height={320} /> : groups.map((g) => <section key={g}><h4 className="ads-h">{g}</h4><ul className="ads-t-short words ads-t-cols2">{w.rows.filter((r) => r.l.group === g).map(({ l, box, t, on: is, bad: wrong }) => <li key={l.trouble}>
       <Toggle checked={is} disabled={!!held} onChange={() => w.flip(l.trouble, !is)} aria-label={TROUBLE[l.trouble]} />
       <span className="nm"><b>{TROUBLE[l.trouble]}</b><span className="ads-t-say">{l.say.map((x, i) => (x === 'n' ? <span key={i} className="ads-t-inl"><Input size="xs" inputMode="decimal" maxLength={6} disabled={!is || !!held} aria-label={`${TROUBLE[l.trouble]}: the limit`} aria-invalid={(wrong && is) || undefined} title={wrong ? `From ${l.min} to ${l.max}` : undefined} value={t} prefix={l.unit?.before} suffix={l.unit?.after} onChange={(e) => w.put(l.trouble, e.target.value)} /></span> : <span key={i}>{x} </span>))}</span>{box && wrong && is && <em className="ads-t-bad">A number from {l.min} to {l.max}</em>}</span></li>)}</ul></section>)}

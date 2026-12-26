@@ -3,7 +3,7 @@
 /** A special day: its name, from and to with the hour, one level or a whole week, and what changes before it is saved. */
 import { useMemo, useState } from 'react'
 import { AlertTriangle, ShieldCheck } from 'lucide-react'
-import { Banner, DateTimeField, Field, Listbox, Modal } from '@/design-system/components'
+import { DateTimeField, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard } from '@/design-system/primitives'
 import { useRead } from '../_data/api'
 import { clockOf, daySaid, isDay } from '../_model/clock'
@@ -13,6 +13,7 @@ import { readyWeeks, type WeekTemplate } from '../_model/starters'
 import { emptyWeek, type Week } from '../_model/week'
 import { WeekMini } from './bits'
 import { weekSaid } from './TemplatesWindow'
+import { NotDone } from '../../../_parts/NotDone'
 
 const HOUR = 3_600_000
 /** From the next midnight, for two days: a first answer a person changes. */
@@ -57,7 +58,7 @@ export function SpecialWindow({ start, others, plan, timezone, levels, prices, c
   return (
     <Modal open onClose={onClose} busy={busy} size="xl" title="Special day" subtitle="These hours replace the week. After them the week goes on by itself."
       footer={<><Checkbox checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} label="It works when its time comes" /><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>Save special day</Button></>}>
-      {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
+      {error && <NotDone title="Not saved" words={error} />}
       <div className="ads-special">
         <div>
           <Field label="Name"><Input value={s.name} maxLength={80} placeholder="For example: Winter sales" onChange={(e) => setS({ ...s, name: e.target.value })} /></Field>

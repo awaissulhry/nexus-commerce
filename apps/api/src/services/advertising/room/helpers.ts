@@ -18,6 +18,7 @@ import { GRADUATION_GATE } from '../ads-rule-crud.service.js'
 import { adsRuleActivity, listAdsRuleBoard } from '../ads-rule-list.service.js'
 import { read } from '../manager/run.js'
 import { poolBoard } from '../money-pages/pools.js'
+import { asksItself } from '../rule-runs-as.js'
 import { kindOfActions, STEP } from '../today/kinds.js'
 import { actorNames } from '../waste/hold.js'
 import { ebayJob, engineAt, engineSteps, everyMs, inOrder, jobOfKind, lookTrouble, ownerOf, proofLeft, ruleSteps, weekOf, type LogCount } from './pure.js'
@@ -41,11 +42,13 @@ type Board = Awaited<ReturnType<typeof listAdsRuleBoard>>['items'][number]
 type Base = Pick<AdsRoomHelper, 'trouble' | 'ready' | 'order' | 'rule' | 'perDay' | 'reach' | 'market' | 'lastAt' | 'week' | 'waits' | 'key' | 'atMost' | 'closed' | 'onlyTells' | 'canAsk' | 'madeBy' | 'channel'>
 const PLAIN: Base = { trouble: null, ready: false, order: null, rule: null, perDay: null, reach: null, market: null, lastAt: null, week: null, waits: 0, key: null, atMost: null, closed: null, onlyTells: false, canAsk: false, madeBy: 'person', channel: 'amazon' }
 
+/** A step saved here sets the own switch of these kinds too (`_rules/ruleApi.ts` saveMode), so nothing holds them on asking. */
+const SWITCH_HERE: ReadonlySet<unknown> = new Set(['bid', 'budget', 'placement']), kindOfFirst = (actions: unknown): unknown => (Array.isArray(actions) ? (actions[0] as { type?: unknown } | undefined)?.type : null)
 /** A rule of Amazon as the list shows it. Pure. */
 export function ruleHelper(r: Board, did: { writes7d: number; pending: number } | undefined, noWords: boolean): AdsRoomHelper {
   const shown = { days: r.ageDays, checks: r.lifetime.evaluations, finds: r.lifetime.matches }, job = r.writes ? jobOfKind(kindOfActions(r.actionTypes)) : 'guards'
-  const ceiling = step(r.ceiling, 'AUTO'), at = step(r.runsAs), byHand = r.runsAs !== r.level // its own page keeps it on asking, whatever its step says
-  const own = byHand ? { steps: ['OFF', 'WATCH', 'ASK'] as AdsRoomStep[], closed: { why: 'said' as const, said: 'Its own page says that a person decides each time. Change that there first.' } } : ruleSteps({ step: at, ceiling, ceilingSaid: r.ceilingReason ?? '', noWords: noWords && /no protected terms/i.test(r.ceilingReason ?? ''), shown, need: GRADUATION_GATE })
+  const ceiling = step(r.ceiling, 'AUTO'), at = step(r.runsAs), byHand = asksItself(r.actions) && !SWITCH_HERE.has(kindOfFirst(r.actions)) // its own switch keeps it on asking, and only its maker opens that switch
+  const own = byHand ? { steps: ['OFF', 'ASK'] as AdsRoomStep[], closed: { why: 'said' as const, said: 'Its own page says that a person decides each time. Change that there first.' } } : ruleSteps({ step: at, ceiling, ceilingSaid: r.ceilingReason ?? '', noWords: noWords && /no protected terms/i.test(r.ceilingReason ?? ''), shown, need: GRADUATION_GATE })
   const looks = r.week.acted + r.week.proposed + r.week.failed, off = at === 'OFF'
   const trouble: AdsRoomTrouble | null = r.scope.product?.missing ? 'product_gone' : off ? null : r.reach?.campaigns === 0 ? 'no_campaign' : looks > 0 && r.week.failed / looks > 0.2 ? 'failed' : !r.lastEvaluatedAt && r.ageDays >= 1 ? 'never_ran' : null
   return {

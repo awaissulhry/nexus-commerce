@@ -149,14 +149,21 @@ describe('a new mode at the server', () => {
   })
   it('a refused level puts the switch back, and says why', async () => {
     at('manual', 'autonomy')
-    expect(await page.write.mode(ask!, 'AUTO')).toEqual({ ok: false, words: 'Not yet, it needs more days.' }); expect(sent()).toEqual(['switch automate', 'level AUTO', 'switch manual'])
+    expect(await page.write.mode(ask!, 'AUTO')).toEqual({ ok: false, words: 'Not yet, it needs more days.', before: { level: 'PROPOSE', control: 'manual' } }); expect(sent()).toEqual(['switch automate', 'level AUTO', 'switch manual'])
   })
   it('a rule that may still work alone after “Ask me” is never called saved', async () => {
     server((_path, method, body) => (method === 'PATCH' && body?.actions ? [500, { error: 'No answer of the store.' }] : [200, method === 'GET' ? { rule: { id: 'r', actions: [{ type: 'budget', control: 'automate' }] } } : {}]))
-    expect(await page.write.mode(auto!, 'ASK')).toEqual({ ok: false, words: 'The mode is saved, but the rule may still work alone: No answer of the store.', lost: true, back: expect.any(Function) })
+    expect(await page.write.mode(auto!, 'ASK')).toEqual({ ok: false, words: 'The mode is saved, but the rule may still work alone: No answer of the store.', lost: true, before: { level: 'PROPOSE', control: 'automate' }, back: expect.any(Function) })
+  })
+  it('a step up whose answer is lost may stand there, so it has its way back: to the level and the switch of before', async () => {
+    let level = 'PROPOSE', control = 'manual', deaf = true
+    server((_path, method, body) => { if (method === 'GET') return [200, { rule: { id: 'r', enabled: true, autonomyLevel: level, actions: [{ type: 'budget', control }] } }]; if (body?.level) { level = String(body.level); return deaf ? [502, {}] : [200, {}] } control = (body!.actions as Array<{ control: string }>)[0]!.control; return [200, {}] })
+    const out = await page.write.mode(ask!, 'AUTO'); expect(out).toMatchObject({ ok: false, lost: true }); deaf = false; expect((await out.back!()).ok).toBe(true); expect([level, control]).toEqual(['PROPOSE', 'manual'])
   })
   it('the archive is the one of these rules; back out of it, a rule gets the mode of before', async () => {
     at('manual'); await page.write.archive(ask!); expect(asked.map((q) => `${q.method} ${q.path}`)).toEqual(['POST money-pages/rules/budget/r/archive']); asked.length = 0
+    // Out of the archive it is Off, and its own switch is what it was.
+    server((_path, method) => [200, method === 'GET' ? { rule: { id: 'r', enabled: false, autonomyLevel: 'OFF', actions: [{ type: 'budget', control: 'manual' }] } } : {}])
     expect((await page.write.restore(ask!, { ok: true, body: null })).ok).toBe(true); expect([asked[0]!.path, sent()]).toEqual(['money-pages/rules/budget/r/unarchive', ['level PROPOSE']])
   })
 })
