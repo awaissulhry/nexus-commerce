@@ -85,7 +85,7 @@ export function splitOf(cs: readonly PlaceCamp[]): Split {
 /** Places with 20 clicks or more and no sale. */
 export const deadOf = (cs: readonly PlaceCamp[]) => cs.flatMap((c) => PLACES.filter((p) => verdictOf(c, p.key) === 'noSale').map((p) => ({ c, key: p.key, spend: at(c, p.key).spendCents ?? 0 })))
 /** The change of the last days: of its best place, of another one, or bids that went down without a place. */
-export const movedOf = (c: PlaceCamp, best: PlaceKey | null): JustMoved | null => (best && c.places[best]?.moved) || (PLACES.map((p) => c.places[p.key]?.moved).find((m) => !!m) ?? c.paidLess ?? null)
+export const movedOf = (c: PlaceCamp, best: PlaceKey | null): JustMoved | null => (best && c.places[best]?.moved) || (PLACES.flatMap((p) => { const m = c.places[p.key]?.moved; return m ? [{ ...m, ...(best ? { place: p.name } : {}) }] : [] })[0] ?? c.paidLess ?? null)
 export interface Weak { c: PlaceCamp; best: PlaceKey; lost: number; /** One of its places was changed in the last days: these numbers are of before that. */ moved: JustMoved | null }
 /** Campaigns that sell well at one place and lose money at another: there the bids can go down while the good place keeps its price. */
 export function weakOf(cs: readonly PlaceCamp[]): Weak[] {
