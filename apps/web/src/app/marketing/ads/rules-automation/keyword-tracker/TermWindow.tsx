@@ -11,6 +11,7 @@ import { AdsLink, marketName } from '../../_frame'
 import { NotRead } from '../../_parts/states'
 import { Swap } from '../../_parts/Swap'
 import { Wraps } from '../../_parts/Wraps'
+import { NEEDS_MONEY } from '../../_shared/whole'
 import { ActCell, Go, NewsLine, ProductCell, ReadingRows } from '../_searches/parts'
 import { useDetail } from '../_searches/useDetail'
 import { cash, plural } from '../_searches/words'
@@ -81,7 +82,7 @@ function Overview({ r, a }: { r: Row; a: TermAnswer }) {
         { label: 'Searches that week', value: int(r.searches), ...(grew ? { delta: { value: grew, tone: 'neutral' as const } } : {}), hint: r.views === null ? 'no number of views' : `${int(r.views)} views, all sellers` },
         { label: 'Our share of views', value: pct(r.share), hint: r.move === null ? 'no week to compare' : `${pts(r.move)} pts in ${r.gapWeeks ? `${r.gapWeeks} weeks` : 'a week'}` },
         { label: 'Our share of clicks', value: pct(r.click), hint: r.click === null || r.share === null ? 'no number' : r.click >= r.share ? 'who sees us, clicks us' : 'seen, but clicked less' },
-        { label: 'Spent that week', value: cash(r, r.spentCents), hint: n ? `in ${plural(n, 'campaign')}` : 'no bid' },
+        { label: 'Spent that week', value: cash(r, r.spentCents), hint: r.spentCents === undefined ? NEEDS_MONEY : n ? `in ${plural(n, 'campaign')}` : 'no bid' },
       ]} />
       <Card header="12 weeks" headingLevel={3} description={`The line is our share. The bars are ${cost ? 'what our ads cost that week' : 'all searches in the market'}.`} headerAction={<SegmentedControl size="sm" ariaLabel="The bars" value={cost ? 'cost' : 'volume'} onChange={setBars} options={[{ value: 'volume', label: 'Searches' }, { value: 'cost', label: 'What we spent', ...(hidden ? { disabled: true } : {}) }]} />}>
         {drawn ? <PerformanceGraph height={216} xKey="week" data={data as Array<Record<string, number | string>>}

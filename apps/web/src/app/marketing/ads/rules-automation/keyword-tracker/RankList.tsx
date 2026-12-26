@@ -15,6 +15,7 @@ import { marketName } from '../../_frame'
 import { fitWidth } from '../../_parts/fitWidth'
 import { ListCard } from '../../_parts/ListCard'
 import { ShowChips } from '../../_parts/ShowChips'
+import { NEEDS_MONEY } from '../../_shared/whole'
 import { ProductCell, Two } from '../_searches/parts'
 import { useShowViews } from '../_searches/useShowViews'
 import { cash, plural } from '../_searches/words'
@@ -77,8 +78,8 @@ export function RankList(p: RankListProps) {
       { colId: 'share', headerName: 'Our share of views', width: wide(164, (l) => [l.r.gapWeeks && l.r.share != null ? '10.0% +10.0 in 3 weeks' : null], 24), type: 'rightAligned', cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.share, comparator: byShare((r) => r.share, (r) => !!r.r?.lowConfidence) as ColDef<Line>['comparator'], valueFormatter: (x) => pct(x.data?.r.share), cellRenderer: ({ data: l }: Cell) => <ShareCell r={l.r} /> },
       { colId: 'click', headerName: 'Of clicks', width: 108, type: 'rightAligned', valueGetter: (x) => x.data?.r.click, comparator: byShare((r) => r.click, (r) => !!r.r?.lowConfidenceClicks) as ColDef<Line>['comparator'], valueFormatter: (x) => pct(x.data?.r.click) },
       ...(market ? [{ colId: 'best', headerName: 'Best product', width: 132, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.best?.name ?? '', cellRenderer: ({ data: l }: Cell) => (l.r.best ? <ProductCell name={l.r.best.name} src={l.r.best.image} under={l.r.products > 1 ? `${pct(l.r.best.share)} alone` : 'the only one'} /> : <span className="ads-muted">None</span>) }] satisfies ColDef<Line>[] : []),
-      { colId: 'camps', headerName: 'Our ads', width: wide(150, (l) => [bidsSaid(l.r)], 32), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.bids?.campaigns ?? 0, valueFormatter: (x) => (x.data ? bidsSaid(x.data.r) : ''), cellRenderer: ({ data: l }: Cell) => (l.r.bids ? <Two a={bidsSaid(l.r)} b={market ? `${cash(l.r, l.r.r?.ad ? l.r.r.ad.spendCents : 0)} in ${p.adDays} days` : `${cash(l.r, l.r.spentCents)} that week`} /> : <span className="ads-muted">No bid</span>) },
-      num('spendWeek', 'Spent that week', 150, (r) => r.spentCents, (r, v) => cash(r, v)), num('spend', `Spent, ${p.adDays} days`, 144, (r) => (r.r?.ad ? r.r.ad.spendCents : 0), (r, v) => cash(r, v)), num('cpc', 'Price of a click', 144, (r) => (r.r?.ad ? r.r.ad.cpcCents : null), (r, v) => cash(r, v)),
+      { colId: 'camps', headerName: 'Our ads', width: wide(150, (l) => [bidsSaid(l.r)], 32), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.bids?.campaigns ?? 0, valueFormatter: (x) => (x.data ? bidsSaid(x.data.r) : ''), cellRenderer: ({ data: l }: Cell) => (l.r.bids ? <Two a={bidsSaid(l.r)} b={(market ? l.r.adCents : l.r.spentCents) === undefined ? <span title={NEEDS_MONEY}>cost hidden</span> : market ? `${cash(l.r, l.r.adCents)} in ${p.adDays} days` : `${cash(l.r, l.r.spentCents)} that week`} /> : <span className="ads-muted">No bid</span>) },
+      num('spendWeek', 'Spent that week', 150, (r) => r.spentCents, (r, v) => cash(r, v)), num('spend', `Spent, ${p.adDays} days`, 144, (r) => r.adCents, (r, v) => cash(r, v)), num('cpc', 'Price of a click', 144, (r) => (r.r?.ad ? r.r.ad.cpcCents : null), (r, v) => cash(r, v)),
       num('score', 'Amazon’s search score', 180, (r) => r.r?.bestSearchQueryScore, (_, v) => int(v)),
       { colId: 'asof', headerName: 'Week of the number', width: 162, hide: true, cellClass: 'nds-ag-cell', valueGetter: (x) => (!x.data ? '' : x.data.r.share != null ? (p.week ? weekWords(p.week) : '') : x.data.r.seen ? `last ${lastDay(x.data.r.seen.week)}` : 'Never') },
       { colId: 'market', headerName: 'Market', width: 110, hide: true, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && marketName(x.data.r.market) },

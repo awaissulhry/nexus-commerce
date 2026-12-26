@@ -36,5 +36,8 @@ describe('the file of a list', () => {
   it('money that this person may not see is written as hidden', () => {
     const hidden = rowsOf(a, weeks({ 'race jacket': week() }, { spent: { 'race jacket': { clicks: 1, orders: 0 } } }), null), spent = columnsOf(f()).find((c) => c.head === 'Ads spent that week')!
     expect(spent.of(hidden[0]!)).toBe('hidden')
+    // No line of cost at all is 0 for who may see it, and hidden for who may not: "€0.00" would be a fact about hidden money.
+    const none = (money: boolean) => { const r = rowsOf(share([search('wool socks', { ad: null })]), weeks({ 'wool socks': week() }), null, [], money)[0]!; return columnsOf(f()).filter((c) => /^(Ads spent|Part of our ads money)/.test(c.head)).map((c) => c.of(r)) }
+    expect([none(true), none(false)]).toEqual([[0, 0, null], ['hidden', 'hidden', 'hidden']])
   })
 })
