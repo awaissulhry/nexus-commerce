@@ -6,7 +6,7 @@
  *   Queued     not sent yet (PENDING, QUEUED). Not "Waiting": on this page that word means asks waiting for a person's
  *              approval (lead decision on audit R6)
  *   Sent       on its way to Amazon (IN_FLIGHT)
- *   Live       Amazon has it (APPLIED, SUCCESS)
+ *   Live       Amazon has it (APPLIED, CONFIRMED, SUCCESS)
  *   Undone     put back since (the feed: "Already undone.", or the op row "rolled back")
  *   Failed     Amazon or the gate refused it (FAILED, REFUSED)
  *   Cancelled  stopped before it was sent (CANCELLED, SKIPPED)
@@ -56,7 +56,7 @@ export function changeStateOf(f: ChangeFacts): ChangeState | null {
   if ((f.undoBlocked && ALREADY_UNDONE.test(f.undoBlocked)) || f.reason?.trim().toLowerCase() === 'rolled back') return 'undone'
   const s = f.delivery?.trim().toUpperCase()
   if (!s) return null
-  if (s === 'APPLIED' || s === 'SUCCESS' || s === 'DONE' || s === 'LANDED') return 'live'
+  if (s === 'APPLIED' || s === 'CONFIRMED' || s === 'SUCCESS' || s === 'DONE' || s === 'LANDED') return 'live'
   if (s === 'IN_FLIGHT' || s === 'SENT') return 'sent'
   if (s === 'PENDING' || s === 'QUEUED' || s === 'WAITING') return 'waiting'
   if (s === 'FAILED' || s === 'REFUSED') return 'failed'

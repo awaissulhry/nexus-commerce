@@ -8,6 +8,7 @@
 
 import { useCallback, useState } from 'react'
 import { BarChart3, Wallet, TrendingUp, MousePointerClick, Info } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { KpiStrip, type KpiTileSpec } from '@/app/_shared/grid-lens'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useMarketingEvents } from '@/lib/sync/use-marketing-events'
@@ -106,7 +107,7 @@ export function AnalyticsClient({ initial }: { initial: AnalyticsData }) {
           tone="warning"
           className="mb-4"
           title="Amazon figures below are mirrored, and the mirror is out of date"
-          action={<a href="/marketing/ads/campaigns" className="text-sm font-medium underline whitespace-nowrap">Open Ad Manager</a>}
+          action={<Link href="/marketing/ads/campaigns" className="text-sm font-medium underline whitespace-nowrap">Open Ad Manager</Link>}
         >
           {data.amazonShadow.shadowCount !== data.amazonShadow.canonicalCount
             ? `The mirror holds ${data.amazonShadow.shadowCount} Amazon campaigns against ${data.amazonShadow.canonicalCount} live in Ad Manager. `

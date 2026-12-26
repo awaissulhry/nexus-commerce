@@ -12,6 +12,8 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { liveCall, adsMode, type AdsRegion } from './ads-api-client.js'
 import { syncHoldBack, type SyncHoldBack } from './ads-sync-hold-back.js'
+import { syncAdGroupDefaultBids } from './ads-ad-group-bid-sync.service.js'
+import { SYNC_BID_SELECT, keepStopMemory } from './low-bid-memory.js'
 // Negative Targeting (2026-10-11, PLAN D2; review M3) — a KEPT-PAUSED target Amazon reports ENABLED is never a silent
 // flip: waste/hold.ts keptPausedTurnedOn (the v1 export ingest asks the same, whichever reads it first).
 import { HOLD_SELECT, keptPausedTurnedOn } from './waste/hold.js'
@@ -125,7 +127,7 @@ export async function syncTargetsForAdGroups(opts: { profileId: string; region: 
     ? await prisma.adTarget.findMany({
         where: { adGroupId: { in: ags.map((g) => g.id) }, externalTargetId: { in: clauseIds }, isNegative: false },
         // Negative Targeting — with the kept-paused hold (keptPausedTurnedOn).
-        select: { id: true, adGroupId: true, externalTargetId: true, updatedAt: true, status: true, isNegative: true, expressionValue: true, ...HOLD_SELECT, adGroup: { select: { campaign: { select: { marketplace: true } } } } },
+        select: { id: true, adGroupId: true, externalTargetId: true, updatedAt: true, status: true, isNegative: true, expressionValue: true, ...SYNC_BID_SELECT, ...HOLD_SELECT, adGroup: { select: { bidsSuppressedFloorCents: true, campaign: { select: { marketplace: true, bidsSuppressedFloorCents: true } } } } },
       })
     : []
   const rowsByKey = new Map<string, typeof localRows>()
@@ -142,6 +144,7 @@ export async function syncTargetsForAdGroups(opts: { profileId: string; region: 
       try {
         turnedOnElsewhere += await keptPausedTurnedOn(row, STATE_MAP(c.state), row.adGroup?.campaign?.marketplace ?? null)
         const data = await hb.without(row.id, row.updatedAt, { bidCents, status: STATE_MAP(c.state), lastSyncedAt: new Date(), lastSyncStatus: 'SUCCESS' as const, lastSyncError: null })
+        await keepStopMemory('AD_TARGET', row, Number.isFinite(bidNum) ? Math.round(bidNum * 100) : null, [row.adGroup?.bidsSuppressedFloorCents, row.adGroup?.campaign?.bidsSuppressedFloorCents], data)
         const r = await prisma.adTarget.updateMany({ where: { id: row.id, updatedAt: row.updatedAt }, data })
         if (r.count) updated += r.count
         else hb.raced++
@@ -201,11 +204,13 @@ export async function syncKeywordsForAdGroups(opts: { profileId: string; region:
       const existing = await prisma.adTarget.findFirst({
         where: { externalTargetId: r.ext, adGroupId: localAg },
         // Negative Targeting — with the kept-paused hold (keptPausedTurnedOn).
-        select: { id: true, updatedAt: true, status: true, isNegative: true, externalTargetId: true, expressionValue: true, ...HOLD_SELECT, adGroup: { select: { campaign: { select: { marketplace: true } } } } },
+        select: { id: true, updatedAt: true, status: true, isNegative: true, externalTargetId: true, expressionValue: true, ...SYNC_BID_SELECT, ...HOLD_SELECT, adGroup: { select: { bidsSuppressedFloorCents: true, campaign: { select: { marketplace: true, bidsSuppressedFloorCents: true } } } } },
       })
       if (existing) {
         if (!r.neg) turnedOnElsewhere += await keptPausedTurnedOn(existing, data.status, existing.adGroup?.campaign?.marketplace ?? null)
-        const w = await prisma.adTarget.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt }, data: await hb.without(existing.id, existing.updatedAt, data) })
+        const write = await hb.without(existing.id, existing.updatedAt, data)
+        if (!r.neg) await keepStopMemory('AD_TARGET', existing, data.bidCents, [existing.adGroup?.bidsSuppressedFloorCents, existing.adGroup?.campaign?.bidsSuppressedFloorCents], write)
+        const w = await prisma.adTarget.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt }, data: write })
         if (!w.count) { hb.raced++; continue }
       } else await prisma.adTarget.create({ data })
       upserted += 1
@@ -345,10 +350,13 @@ export async function resyncAllCampaignKeywords(opts: { chunk?: number } = {}): 
     agsByProfile.set(conn.profileId, bucket)
   }
 
+  let adGroupBids = 0
   let adGroups = 0, positives = 0, negatives = 0, upserted = 0, targetsUpdated = 0, campaignNegatives = 0, archived = 0
   for (const [profileId, { region, ids, campaignIds }] of agsByProfile) {
     const all = [...ids]
     adGroups += all.length
+    // The ad groups' own default bids first: a target with no bid of its own takes it (syncTargetsForAdGroups).
+    adGroupBids += (await syncAdGroupDefaultBids({ profileId, region, externalCampaignIds: [...campaignIds] })).updated
     for (let i = 0; i < all.length; i += chunk) {
       const slice = all.slice(i, i + chunk)
       const [kw, tg] = await Promise.all([
@@ -376,7 +384,7 @@ export async function resyncAllCampaignKeywords(opts: { chunk?: number } = {}): 
     FROM "AdGroup" ag
     WHERE t."adGroupId" = ag.id AND t."isNegative" = false
       AND t.status = 'ENABLED' AND t."bidCents" <= 0 AND ag."defaultBidCents" > 0`
-  logger.info('[kw-resync-all] done', { profiles: agsByProfile.size, adGroups, positives, negatives, upserted, targetsUpdated, campaignNegatives, archived, stampedDefault: stamped })
+  logger.info('[kw-resync-all] done', { profiles: agsByProfile.size, adGroups, positives, negatives, upserted, targetsUpdated, campaignNegatives, archived, adGroupBids, stampedDefault: stamped })
   return { profiles: agsByProfile.size, adGroups, positives, negatives, upserted, targetsUpdated, campaignNegatives, archived, stampedDefault: stamped, mode }
 }
 

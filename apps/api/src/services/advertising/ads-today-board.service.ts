@@ -33,6 +33,7 @@ import { settledEndText, settledWhere } from './ads-settled-window.js'
 import { primeSettledWindow } from './ads-settled-facts.js'
 import { ENGINE_ACTORS } from './ads-engine-actors.js'
 import { engineActivity } from './ads-control-room.service.js'
+import { withoutAmounts } from './one/history.js'
 
 export type Severity = 'critical' | 'warning' | 'info'
 
@@ -56,6 +57,12 @@ export interface Exception {
   /** Oldest instance, so "how long has this been true" is answerable. */
   since: string | null
 }
+
+/** For a person who may not see ad spend: what is wrong and where, without what it costs, also in the sentence. Pure. */
+export const todayBoardWithoutMoney = (b: TodayBoard): TodayBoard => ({
+  ...b, headline: { ...b.headline, wastedSpend30dCents: null, wasted: [], note: withoutAmounts(b.headline.note) },
+  exceptions: b.exceptions.map(({ amounts: _all, ...e }) => ({ ...e, detail: withoutAmounts(e.detail), amountCents: null, amountNote: e.amountCents === null ? e.amountNote : 'hidden: you may not see money' })),
+})
 
 export interface TodayBoard {
   generatedAt: string

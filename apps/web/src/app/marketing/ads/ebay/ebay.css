@@ -2,29 +2,13 @@
    Everything structural comes from ads.css (global under /marketing/ads);
    these are only the pieces the shared CSS doesn't carry. All selectors are
    eb-* scoped so nothing can restyle the Amazon pages. */
+@import './_lib/modal.css';
 
 /* status dropdown must never sit in row flow (row-height bug fix) */
 .eb-statusrel { position: relative; display: inline-flex; align-items: center; gap: 4px; }
 .eb-statusfix { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; display: flex; flex-direction: column; min-width: 120px; background: var(--nds-white); border: 1px solid var(--nds-grey-200); border-radius: var(--nds-radius-lg); box-shadow: 0 10px 28px rgba(20, 28, 38, 0.16); padding: 4px; }
 .eb-statusfix button { border: none; background: none; text-align: left; font-size: 12.5px; color: var(--nds-grey-900); padding: 6px 10px; border-radius: var(--nds-radius-sm); cursor: pointer; }
 .eb-statusfix button:hover { background: var(--nds-blue-50); color: var(--nds-blue-600); }
-
-/* forms inside h10 modals */
-.eb-form { display: flex; flex-direction: column; gap: 12px; padding: 10px 6px; }
-.eb-form label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #667085; margin-bottom: 4px; }
-.eb-form-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
-
-/* per-item write results */
-.eb-results { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow-y: auto; }
-.eb-results li { font-size: 12px; color: var(--nds-grey-800); padding: 5px 9px; border-radius: var(--nds-radius-sm); background: var(--nds-grey-25); border-left: 3px solid var(--nds-grey-200); }
-.eb-results li code { font-size: 11px; background: var(--nds-grey-100); padding: 1px 4px; border-radius: 4px; }
-.eb-results li.ok { border-left-color: #2d9d5f; }
-.eb-results li.warn { border-left-color: var(--nds-amber-600); }
-.eb-results li.err, .eb-results li.blocked { border-left-color: var(--nds-red-500); }
-
-/* sandbox banner (light, amber) */
-.eb-sandbox { border: 1px solid #f0d9a8; background: #fdf3d3; color: #9a6700; border-radius: var(--nds-radius-lg); padding: 8px 12px; font-size: 12px; }
-.eb-sandbox code { font-size: 11px; background: rgba(122, 91, 0, 0.08); padding: 1px 4px; border-radius: 4px; }
 
 /* The freshness footnote under a grid. It had no rule at all, so it rendered at the browser
    default 16px — larger than every other string on these pages, which run 11 to 15 — flush
@@ -42,9 +26,6 @@
 .eb-headstats { display: flex; gap: 26px; flex-wrap: wrap; }
 .eb-headstats .k { display: block; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--nds-text-2); margin-bottom: 2px; }
 .eb-headstats .v { display: block; font-size: 15px; font-weight: 700; color: var(--nds-grey-900); }
-
-/* CSV dry-run diff table (inside the import modal) */
-.eb-difftable { width: 100%; font-size: 12px; }
 
 
 /* digest page (light) */
@@ -107,7 +88,7 @@
 /* `Button variant="link" inline` supplies the reset and the inline box. The rule name reads as a
    heading until hovered, so it keeps its own ink rather than taking the DS link blue — at two
    classes deep, so `.nds-btn.link`'s primary cannot win it on stylesheet order. */
-.nds-btn.eb-rule-name { font-size: 13px; font-weight: 600; color: var(--nds-grey-900); }
+.nds-btn.eb-rule-name { flex: 0 1 auto; min-width: 0; max-width: 100%; height: auto; font-size: 13px; font-weight: 600; color: var(--nds-grey-900); text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .nds-btn.eb-rule-name:hover { color: var(--nds-blue-600); text-decoration: underline; }
 .eb-rule-sentence { font-size: 12.5px; color: var(--nds-grey-700); line-height: 1.55; margin: 6px 0 0; }
 .eb-rule-sentence b { color: var(--nds-grey-900); }
@@ -213,7 +194,7 @@
 
 /* ER4 E2 — digest per-marketplace strip */
 .eb-mkt-split { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; border-top: 1px dashed var(--nds-grey-100); padding-top: 10px; }
-.eb-mkt-chip { font-size: 11.5px; color: #475467; background: var(--nds-grey-50); border-radius: var(--nds-radius-full); padding: 3px 10px; }
+.eb-mkt-chip { font-size: 11.5px; color: #475467; background: var(--nds-grey-50); border-radius: var(--nds-radius-full); padding: 3px 10px; white-space: nowrap; }
 .eb-mkt-chip b { color: var(--nds-grey-900); margin-right: 2px; }
 
 /* ER4 E3 — estimated weekly impact on suggestions */
@@ -242,6 +223,12 @@
 .h10-cd-field > .nds-field { width: 100%; }
 
 /* EV2 — listing thumbnails (Products grid) + picker resolution select */
+.eb-halted { margin: var(--nds-space-8) 0 var(--nds-space-12); }
+/* The name in a list begins at its first letter and ends in "…": as a flex box its words stood in the middle and were cut on both sides. */
+.nmw > a.t.nds-btn.link { display: block; padding-inline: 0; text-align: left; }
+/* The change log: the time is read whole, the name of the campaign gives way. */
+.nmw > .eb-when { flex: none; color: var(--nds-primary); font-size: var(--nds-font-size-base); font-weight: 600; white-space: nowrap; }
+.nmw > .eb-where { display: block; flex: 0 1 auto; min-width: 0; height: 19px; padding: 1px var(--nds-space-6); overflow: hidden; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); color: var(--nds-text-muted); font-size: var(--nds-font-size-micro-plus); line-height: 15px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .eb-nmw-thumb { display: flex; align-items: flex-start; gap: 8px; }
 .eb-nmw-thumb > .body { flex: 1; min-width: 0; display: block; overflow: hidden; }
 .eb-thumb { flex: 0 0 34px; width: 34px; height: 34px; border-radius: var(--nds-radius-sm); border: 1px solid var(--nds-grey-150); overflow: hidden; background: var(--nds-grey-25); display: inline-flex; align-items: center; justify-content: center; }
@@ -369,3 +356,8 @@
    fixes it — filed in DS-GAPS. `.eb-rule-head` is `flex-wrap: wrap`, so the oversized pill was
    also a wrap risk on a narrow viewport. */
 .eb-rule-head .nds-pill.btn { font-size: 11px; font-weight: 600; }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .eb-dash-views, .eb-editor-footer { flex-wrap: wrap; }
+  .eb-mkt-chip { max-width: 100%; border-radius: var(--nds-radius-lg); white-space: normal; }
+}

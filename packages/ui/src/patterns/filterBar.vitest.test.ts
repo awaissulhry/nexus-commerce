@@ -103,6 +103,29 @@ describe('FilterBar', () => {
   })
 })
 
+/** 2026-12-24 — `headEnd`, and a `count` in words. */
+describe('FilterBar headEnd and counts in words', () => {
+  const headEnd = createElement('button', { type: 'button', id: 'split' }, 'By market')
+  it('stays in the head, open or closed, before the toggle and after Clear', () => {
+    const words = (html: string) => buttons(html).filter((b) => /Clear|By market|Show|Hide/.test(b.body) && !b.attrs.includes('nds-ms-btn')).map((b) => b.body.replace(/<[^>]+>/g, ''))
+    expect(words(render({ open: false, headEnd }))).toEqual(['Clear', 'By market', 'Show'])
+    const open = render({ open: true, headEnd })
+    expect(words(open).slice(0, 2)).toEqual(['By market', 'Hide'])
+    expect(open.indexOf('id="split"')).toBeLessThan(open.indexOf('nds-fpanel-body'))
+  })
+  it('without it the head is as before', () => {
+    const ids = (html: string) => html.replace(/«[^»]*»|_[rR]_?\w*_/g, '')
+    expect(ids(render({ open: false, headEnd: undefined }))).toBe(ids(render({ open: false })))
+  })
+  it('an option may carry an amount: drawn as a count is', () => {
+    const sheet = renderToStaticMarkup(createElement(FilterBar, {
+      layout: 'chips', onClear: noop, dimensions: [{ key: 'm', label: 'Market', kind: 'multiselect', value: ['IT'], onChange: noop, options: [{ value: 'IT', label: 'Italy', count: '€1,240' }] }],
+    }))
+    expect(sheet).toContain('Market')
+    expect(filterSummary([{ key: 'm', label: 'Market', kind: 'multiselect', value: ['IT'], onChange: noop, options: [{ value: 'IT', label: 'Italy', count: '€1,240' }] }])).toBe('Market: Italy')
+  })
+})
+
 describe('OptionList searchText', () => {
   const counted = createElement('span', null, 'Boots ', createElement('span', { className: 'nds-ms-count' }, '3'))
   const list = (searchText?: string) => renderToStaticMarkup(createElement(OptionList, {

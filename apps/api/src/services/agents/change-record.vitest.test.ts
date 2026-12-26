@@ -263,6 +263,44 @@ describe('C2 — undo never overwrites a later change', { timeout: DB_TEST_TIMEO
   })
 })
 
+describe('a change that ran only partly', { timeout: DB_TEST_TIMEOUT }, () => {
+  /** The tool's run answers this once, as a tool that could change some of what it was asked to. */
+  const answersOnce = (raw: Data) => vi.spyOn(getTool('set-price')!, 'execute' as never).mockResolvedValueOnce(raw as never)
+
+  it('what ran is recorded and can be undone, what did not is named; it does not wait to run a second time', async () => {
+    const queued = await ask(CLAUDE(), 'set-price', { productId: ids.price, price: 155 })
+    answersOnce({ ok: false, error: 'Partly run: 1 set, 1 refused — the second (no answer).', change: { before: { productId: ids.price, sku: 'TEST-UNDO-PRICE', price: 100 }, after: { productId: ids.price, price: 155 } } })
+    const ran = await approveAndRun(queued.approvalId!)
+    await setPriceDirectly(ids.price, '155.00')
+    expect(ran).toMatchObject({ ok: true, status: 'executed', partly: true, error: expect.stringContaining('the second (no answer)') })
+    expect(await approvalOf(queued.approvalId!)).toMatchObject({ status: 'executed', reason: expect.stringMatching(/^partly run — .*the second \(no answer\)/) })
+    expect(await changeOf(queued.approvalId!)).toMatchObject({ toolName: 'set-price', via: 'claude', before: { price: 100 }, after: { price: 155 }, undoneAt: null })
+    const undo = await ask(ALL(), 'undo-change', { approvalId: queued.approvalId! })
+    expect(undo, undo.error).toMatchObject({ ok: true, mode: 'queued' })
+    expect(await approveAndRun(undo.approvalId!)).toMatchObject({ ok: true, status: 'executed' })
+    expect(await priceOf(ids.price)).toBe(100)
+  })
+
+  it('an undo that put back only a part leaves the change not undone, so the rest can still be put back', async () => {
+    const approvalId = await askAndRun('set-price', { productId: ids.price, price: 160 })
+    const undo = await ask(ALL(), 'undo-change', { approvalId })
+    answersOnce({ ok: false, error: 'Partly undone: 1 put back, 1 not.', change: { before: { productId: ids.price, price: 160 }, after: { productId: ids.price, price: 160 } } })
+    expect(await approveAndRun(undo.approvalId!)).toMatchObject({ ok: true, partly: true })
+    expect((await changeOf(approvalId)).undoneAt).toBeNull()
+    const again = await ask(ALL(), 'undo-change', { approvalId })
+    expect(await approveAndRun(again.approvalId!)).toMatchObject({ ok: true, status: 'executed' })
+    expect((await changeOf(approvalId)).undoneAt).toBeInstanceOf(Date); expect(await priceOf(ids.price)).toBe(100)
+  })
+
+  it('a run that changed nothing is still a failed run: it waits again and records nothing', async () => {
+    const queued = await ask(ALL(), 'set-price', { productId: ids.price, price: 170 })
+    answersOnce({ ok: false, error: 'Not run: refused.' })
+    expect(await approveAndRun(queued.approvalId!)).toMatchObject({ ok: false })
+    expect(await approvalOf(queued.approvalId!)).toMatchObject({ status: 'pending', reason: 'execution failed: Not run: refused.' })
+    expect(await inside(() => db().agentChange.count({ where: { approvalId: queued.approvalId! } }))).toBe(0)
+  })
+})
+
 describe('C2 — one undo at a time, and only what can be undone', { timeout: DB_TEST_TIMEOUT }, () => {
   it('a second undo while one waits is refused; an undone change is not undone twice', async () => {
     const approvalId = await askAndRun('set-price', { productId: ids.price, price: 150 })

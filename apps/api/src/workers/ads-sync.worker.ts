@@ -19,7 +19,11 @@ import { type Job } from 'bullmq'
 import { marketLimitsOf } from '@nexus/shared/ads-market-limits'
 import { WorkspaceWorker as Worker } from '../lib/workspace-jobs.js'
 import prisma from '../db.js'
-import { claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
+import { WAITING_ACTS, claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
+import { finalNo, hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
+import { gateRefuses, wishRefusedAtDispatch } from '../services/advertising/refused-wish.js'
+import { pressNeverClosed, stopLeftPresses } from '../services/advertising/left-presses.js'
+import { settleLeftCards } from '../services/advertising/yes-taken.js'
 import { isRetryableSyncError } from '../services/advertising/ads-write-reconcile.service.js'
 import { AD_SYNC_TYPES, ADS_STALE_INTENT_MS, classifyCrashedWrite } from '../services/ads-core/ad-mutation-state.js'
 import { redis } from '../lib/queue.js'
@@ -659,6 +663,11 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     return { status: 'NOT_DUE', queueId }
   }
 
+  if (await pressNeverClosed(row)) {
+    logger.warn('[ads-sync.worker] not sent — a line of a press that never closed (left-presses.ts stops it)', { queueId })
+    return { status: 'NOT_DUE', queueId }
+  }
+
   // AX-ZD.1e — serialise writes per entity. Amazon answers two concurrent writes
   // to one entity with HTTP 423 ConcurrentModificationException, and this worker
   // runs at concurrency 2. Defer rather than fail: the row stays PENDING with a
@@ -715,6 +724,31 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     const now = await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { syncStatus: true } })
     logger.info('[ads-sync.worker] not sent — the row changed before it was taken', { queueId, status: now?.syncStatus ?? null })
     return { status: now?.syncStatus === 'CANCELLED' ? 'CANCELLED' : 'SKIPPED', queueId }
+  }
+
+  // What waits as a whole is done now, by its own path: percents of places, and the yes to a question (waiting-acts.ts).
+  if (WAITING_ACTS.has(row.syncType)) {
+    const { doWaitingAct } = await import('../services/advertising/waiting-acts.js')
+    const end = await doWaitingAct(row)
+    if (end.status === 'WAITS') {
+      await prisma.outboundSyncQueue.update({ where: { id: queueId }, data: { syncStatus: 'PENDING', holdUntil: new Date(Date.now() + ACT_WAITS_MS), errorMessage: end.why } })
+      await settleAdMutations(queueId, 'PENDING')
+      return { status: 'DEFERRED', queueId }
+    }
+    const why = end.status === 'SUCCESS' ? null : end.why
+    const status = end.status === 'SUPERSEDED' ? 'CANCELLED' as const : end.status
+    // Not over an act that wrote its end itself, with what it did (waiting-acts.ts followThePrice).
+    await prisma.outboundSyncQueue.updateMany({
+      where: { id: queueId, syncStatus: 'IN_PROGRESS' },
+      data: {
+        syncStatus: status, syncedAt: new Date(), errorMessage: why,
+        errorCode: end.status === 'SUPERSEDED' ? 'ADS_SUPERSEDED' : end.status === 'SKIPPED' ? 'WRITE_GATE_DENIED' : end.status === 'FAILED' ? 'ADS_ACT_FAILED' : null,
+        // Never sent a second time by itself: a yes could make the same thing twice, and undelivered percents have their own sweep.
+        ...(end.status === 'FAILED' ? { isDead: true, diedAt: new Date(), retryCount: { increment: 1 } } : {}),
+      },
+    })
+    await settleAdMutations(queueId, status, { isDead: end.status === 'FAILED', error: why })
+    return { status, queueId }
   }
 
   // AX-ZD.1f — dispatch from the typed rows, which are now authoritative. The
@@ -820,7 +854,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // 4k — a refused write leaves no local change. Nexus wrote its own copy when the write was queued, so each refused
     // field still holding the refused value goes back to the value it replaced (putBackRefusedWrite); a newer change
     // stays. Inside the entity claim, before settling. Never fails the worker.
-    await putBackRefusedWrite(payload, { queueId }).then(
+    await putBackRefusedWrite(payload, { queueId, refused: gateRefuses(row.payload, payload.actor, gate.deniedAt) }).then(
       (r) => {
         if (r.restored.length || r.kept.length) {
           logger.info('[ads-sync.worker] refused write put back in Nexus', {
@@ -832,7 +866,9 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
         queueId, entityType: payload.entityType, entityId: payload.entityId, error: err instanceof Error ? err.message : String(err),
       }),
     )
+    await keepLostGiveBack(payload, row.payload)
     await settleAdMutations(queueId, 'SKIPPED', { error: `${gate.deniedAt}: ${gate.reason}` })
+    await wishRefusedAtDispatch(payload, row.payload, { gate: gate.deniedAt }, gate.reason)
     await stampEntitySync(payload, 'SKIPPED', `${gate.deniedAt}: ${gate.reason}`)
     return { status: 'SKIPPED', queueId }
   }
@@ -858,6 +894,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
       .catch(() => { /* audit-update failure must not break the worker */ })
     // CM-17 — nothing reached Amazon: the value it replaced comes back, as below.
     await putBackRefusedWrite(payload, { queueId }).catch(() => { /* best-effort, as every put-back */ })
+    await keepLostGiveBack(payload, row.payload)
     return { status: 'FAILED', queueId }
   }
 
@@ -903,6 +940,8 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // Amazon, so mark it SKIPPED and do NOT count it as a live write (the counter must mean
     // "reached Amazon", not merely "processed").
     await stampEntitySync(payload, localOnly ? 'SKIPPED' : 'SUCCESS', localOnly ? `local-only: ${localOnly}` : null)
+    // Only now is a stop's remembered bid forgotten: Amazon holds the bid again (low-bid-memory.ts).
+    await settleLowBidWrite(payload, lowBidWriteOf(row.payload))
     if (gate.mode === 'live' && !localOnly) {
       await recordSuccessfulWrite(marketplace)
       // Apex A.2a — count this against the campaign's daily live-write cap.
@@ -929,7 +968,12 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
    * failure keeps today's retry behaviour and this cannot make a transient fault terminal.
    */
   const permanent = !isRetryableSyncError(result.error)
-  const terminal = permanent || nextRetry >= row.maxRetries
+  // A stop's low bid and its give-back keep asking for as long as the row is worth sending (a day): Amazon busy for ten
+  // minutes left a campaign serving at full bids, or at 2¢, until somebody noticed. The same row, so nothing piles up.
+  // (The bid brain's own give-back is asked again by its next run, from its log: no longer tries for it here.)
+  const kind = lowBidWriteOf(row.payload)
+  const lowBid = kind === 'brain-back' ? null : kind
+  const terminal = permanent || (!lowBid && nextRetry >= row.maxRetries)
   if (permanent) {
     logger.warn('[ads-sync] permanent write rejection — not retrying', {
       queueId, entityType: payload.entityType, entityId: payload.entityId, attempt: nextRetry, error: result.error?.slice(0, 200),
@@ -946,7 +990,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
       // console filters on this code — keep them distinguishable.
       errorCode: permanent ? 'AMAZON_PERMANENT_REJECTION' : 'AMAZON_API_ERROR',
       retryCount: nextRetry,
-      nextRetryAt: terminal ? null : new Date(Date.now() + Math.pow(2, nextRetry) * 60 * 1000),
+      nextRetryAt: terminal ? null : new Date(Date.now() + Math.min(Math.pow(2, nextRetry), LOW_BID_RETRY_MAX_MINUTES) * 60 * 1000),
     },
   })
   // AX-ZD.1 — a retryable transient is still in flight, so the typed rows stay
@@ -969,11 +1013,14 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     await stampEntitySync(payload, 'FAILED', result.error) // A2 — surface the failure on the entity itself
     // CM-17 — Amazon rejected it for good, so Nexus shows the value it replaced again (as for a gate refusal above): field
     // by field, only where Nexus still holds the rejected value. An ad group's default bid has no sync to correct it. A
-    // transient failure that ran out of retries keeps the value: the failed-write reconcile sweep sends it again.
-    if (permanent) {
-      await putBackRefusedWrite(payload, { queueId }).catch((err) => logger.warn('[ads-sync.worker] could not put back a rejected write', {
+    // transient failure that ran out of retries keeps the value: the failed-write reconcile sweep sends it again — but not a
+    // bid a stop's memory stands behind: that one shows what Amazon holds, and is asked again.
+    if (permanent || (await hasBidMemory(payload, lowBid)) || isLoneGiveBack(payload, row.payload)) {
+      await putBackRefusedWrite(payload, { queueId, refused: permanent && finalNo(result.error) }).catch((err) => logger.warn('[ads-sync.worker] could not put back a rejected write', {
         queueId, entityType: payload.entityType, entityId: payload.entityId, error: err instanceof Error ? err.message : String(err),
       }))
+      await keepLostGiveBack(payload, row.payload)
+      await wishRefusedAtDispatch(payload, row.payload, { amazon: result.error }, `Amazon says ${result.error ?? 'no'}`)
     }
     /**
      * BID.S9 — a write that terminally failed must not wait to be discovered on page-load: the
@@ -996,11 +1043,29 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
       }))
       .catch(() => { /* a notification failure never breaks settlement */ })
   }
+  // A stop's bid that is still being asked says so once, when an ordinary write would have given up.
+  if (!terminal && lowBid && nextRetry === row.maxRetries) {
+    void import('../services/advertising/ads-automation-notify.service.js')
+      .then(({ notifyAutomation }) => notifyAutomation({
+        type: 'ads_low_bids_waiting',
+        severity: 'warn',
+        title: lowBid === 'stop' ? 'Amazon is busy: low bids are not in force yet' : 'Amazon is busy: bids have not come back yet',
+        body: `Nexus asks again every ${LOW_BID_RETRY_MAX_MINUTES} minutes until Amazon takes them · ${(result.error ?? 'no error text').slice(0, 140)}`,
+        href: '/marketing/ads/rules-automation/automations?view=ledger',
+        meta: { queueId, entityType: payload.entityType, entityId: payload.entityId },
+      }))
+      .catch(() => { /* a notification failure never breaks settlement */ })
+  }
   return { status: 'FAILED', queueId }
 }
 
+/** The longest wait between two tries of one write: 2, 4, 8 and then every 15 minutes (only a stop's bids go past the third). */
+const LOW_BID_RETRY_MAX_MINUTES = 15
+
 /** How long a deferred row waits before the drain retries it. Short: the
  *  blocking write is a single Amazon call, normally done in seconds. */
+/** What a waiting act waits for is not there yet (a person's change still on its way): looked at again after this. */
+const ACT_WAITS_MS = 60_000
 const SERIALISE_DEFER_MS = Number(process.env.NEXUS_ADS_SERIALISE_DEFER_MS ?? 20_000)
 
 let worker: Worker | null = null
@@ -1077,15 +1142,25 @@ export async function reclaimCrashedAdWrites(
   // the decision in query filters where it cannot be tested.
   const stuck = await prisma.outboundSyncQueue.findMany({
     where: { syncType: { in: AD_SYNC_TYPE_LIST }, syncStatus: 'IN_PROGRESS' },
-    select: { id: true, createdAt: true, updatedAt: true },
+    select: { id: true, createdAt: true, updatedAt: true, syncType: true, payload: true },
     take: 500,
   })
   const thresholds = {
     reclaimAfterMs: RECLAIM_IN_PROGRESS_AFTER_MS,
     staleAfterMs: ADS_STALE_INTENT_MS,
   }
-  const stale = stuck.filter((r) => classifyCrashedWrite(r, thresholds, now) === 'DEAD_LETTER')
-  const fresh = stuck.filter((r) => classifyCrashedWrite(r, thresholds, now) === 'RECLAIM')
+  // The yes that makes something new: nobody knows how far it came, and a second run could make it twice. Never sent again by
+  // itself (waiting-acts.ts lookWhatWasMade).
+  const yeses = stuck.filter((r) => r.syncType === 'AD_SUGGESTION_APPLY' && classifyCrashedWrite(r, thresholds, now) != null && classifyCrashedWrite(r, thresholds, now) !== 'LEAVE')
+  for (const r of yeses) {
+    const taken = await prisma.outboundSyncQueue.updateMany({ where: { id: r.id, syncStatus: 'IN_PROGRESS' }, data: { syncStatus: 'FAILED', isDead: true, diedAt: now, errorCode: 'ADS_ACT_CRASHED', errorMessage: 'the worker ended in the middle of this yes: never run a second time by itself' } })
+    if (!taken.count) continue
+    const { lookWhatWasMade } = await import('../services/advertising/waiting-acts.js')
+    const words = await lookWhatWasMade(r, 'the worker ended')
+    await settleAdMutations(r.id, 'FAILED', { isDead: true, error: words })
+  }
+  const stale = stuck.filter((r) => r.syncType !== 'AD_SUGGESTION_APPLY' && classifyCrashedWrite(r, thresholds, now) === 'DEAD_LETTER')
+  const fresh = stuck.filter((r) => r.syncType !== 'AD_SUGGESTION_APPLY' && classifyCrashedWrite(r, thresholds, now) === 'RECLAIM')
 
   if (stale.length) {
     const reason = 'ads-drain: crashed mid-dispatch and the intent is now stale — not re-applied'
@@ -1097,6 +1172,7 @@ export async function reclaimCrashedAdWrites(
       },
     })
     for (const r of stale) await settleAdMutations(r.id, 'FAILED', { isDead: true, error: reason })
+    await putBackUnsentBids(stale.map((r) => r.id))
     logger.warn('[ads-sync.worker] dead-lettered stale IN_PROGRESS ad writes', { count: stale.length })
     // BID.S9 — one summarised notice per sweep, not one per row: the count is the story here.
     void import('../services/advertising/ads-automation-notify.service.js')
@@ -1129,6 +1205,25 @@ export async function reclaimCrashedAdWrites(
 }
 
 /**
+ * Writes that expired unsent: a bid a stop's memory stands behind (its low bid or its give-back, one of an older release
+ * too) goes back to the bid it was to replace, so Nexus does not read as given back while Amazon holds 2¢, and the next
+ * give-back asks again. Every other field keeps its value, as before.
+ */
+async function putBackUnsentBids(queueIds: readonly string[]): Promise<void> {
+  for (const queueId of queueIds) {
+    try {
+      const payload = await dispatchPayloadFromMutations(queueId)
+      if (!payload) continue
+      const stored = (await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }))?.payload
+      if (await hasBidMemory(payload, lowBidWriteOf(stored))) await putBackRefusedWrite(payload, { queueId })
+      else if (isLoneGiveBack(payload, stored)) { await putBackRefusedWrite(payload, { queueId }); await keepLostGiveBack(payload, stored) }
+    } catch (err) {
+      logger.warn('[ads-sync.worker] could not put back an expired bid write', { queueId, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+}
+
+/**
  * 1a (CM-4) — a PENDING ad write older than ADS_STALE_INTENT_MS is dead-lettered, never sent.
  *
  * The rule reclaimCrashedAdWrites applies to a crashed write, for the same reason: a write pushes the value decided
@@ -1144,7 +1239,7 @@ export async function expireStalePendingAdWrites(now: Date = new Date()): Promis
       syncStatus: 'PENDING',
       createdAt: { lt: new Date(now.getTime() - ADS_STALE_INTENT_MS) },
     },
-    select: { id: true },
+    select: { id: true, syncType: true, payload: true },
     take: 500,
   })
   if (!stale.length) return 0
@@ -1155,6 +1250,9 @@ export async function expireStalePendingAdWrites(now: Date = new Date()): Promis
     data: { syncStatus: 'FAILED', isDead: true, diedAt: now, errorCode: 'ADS_STALE_PENDING', errorMessage: reason },
   })
   for (const id of ids) await settleAdMutations(id, 'FAILED', { isDead: true, error: reason })
+  await putBackUnsentBids(ids)
+  // A yes that waited as a whole did nothing: its question waits again, it does not read as answered.
+  for (const r of stale.filter((x) => WAITING_ACTS.has(x.syncType))) await (await import('../services/advertising/waiting-acts.js')).askAgain(r, 'It was not done within a day, so nothing was changed. Say yes again if it still holds.')
   await prisma.advertisingActionLog
     .updateMany({ where: { outboundQueueId: { in: ids }, amazonResponseStatus: 'PENDING' }, data: { amazonResponseStatus: 'FAILED' } })
     .catch(() => { /* audit-update failure must not stop the drain */ })
@@ -1192,6 +1290,10 @@ export async function drainAdsSyncOnce(limit = 50): Promise<{
     })
     return 0
   })
+  // Before anything is sent: a press whose process ended is not sent half (pressNeverClosed holds its lines when this fails).
+  await stopLeftPresses().catch((err) => logger.warn('[ads-sync.worker] presses that were left open could not be stopped; the next minute looks again', { error: err instanceof Error ? err.message : String(err) }))
+  // A question a yes had taken when its process ended waits again (yes-taken.ts). After the presses: a stop of one asks its questions again itself.
+  await settleLeftCards().catch((err) => logger.warn('[ads-sync.worker] questions a yes left behind could not be settled; the next minute looks again', { error: err instanceof Error ? err.message : String(err) }))
   const now = new Date()
   const candidates = await prisma.outboundSyncQueue.findMany({
     where: {

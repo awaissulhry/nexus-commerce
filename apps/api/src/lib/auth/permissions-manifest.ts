@@ -444,6 +444,9 @@ export const ENTRIES: Entry[] = [
   // 2a — what deleting or pausing a rank schedule would give back: a read (it writes nothing), named on its own so no
   // reorder of the rules below can make the delete dialog need a write permission to show it.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/rank-schedule-groups\/[^/]+\/release-preview$/.test(p)),
+  // Hourly bids (2026-12-24, routes/advertising-hourly-plans.routes.ts) — what an unsaved plan would touch and send: three POSTs
+  // that write nothing (the question holds up to 2,000 campaign ids), so ads.view, like the page's other reads.
+  P(F.adsView, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/hourly-plans\/(touch|hours|writes)$/.test(p)),
   // Owner 2026-10-04 — live campaigns rank left bids changed on, waiting for a person: the list is a read; giving one
   // back changes bids, so it asks for what changing a rank schedule asks for (ads.campaigns.manage). Named on their own
   // for the same reason as the preview above.
@@ -459,14 +462,14 @@ export const ENTRIES: Entry[] = [
   // Bid page (2026-10-10) — the bid rules (routes/advertising-bid-rules.routes.ts): the list, a rule's history and the preview
   // of a rule body (a POST that writes nothing) are reads (ads.view); archive and unarchive change a rule
   // (ads.automation.manage). Named on their own so the /bid rule below can never hand them ads.bids.edit.
-  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/bid-rules(\/[^/]+\/history)?$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/bid-rules/preview')),
+  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/bid-rules(\/[^/]+\/(history|days))?$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/bid-rules/preview')),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bid-rules\/[^/]+\/(archive|unarchive)$/.test(p)),
   // Keyword Harvest page (2026-10-10, lane HCORE) — the harvest engine (routes/advertising-harvest.routes.ts): its reads and
-  // the two previews (POSTs that write nothing) need ads.view; a harvest change set, its undo, a skip and a decision on a
+  // the two previews and the numbers of a few terms (POSTs that write nothing) need ads.view; a harvest change set, its undo, a skip and a decision on a
   // waiting harvest need ads.campaigns.manage (the gate checks the apply-harvest tool's own permissions again); rules and
   // sources change automation (ads.automation.manage). Named on their own, before the /advertising rules below.
   P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/harvest\/(candidates|destinations|history|rules|rules\/[^/]+\/history|sources)$/.test(p))
-    || (m.toUpperCase() === 'POST' && /^\/api\/advertising\/harvest\/(preview|rules\/preview)$/.test(p))),
+    || (m.toUpperCase() === 'POST' && /^\/api\/advertising\/harvest\/(preview|rules\/preview|numbers)$/.test(p))),
   P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/harvest\/(apply|undo|skip|unskip|waiting\/decide)$/.test(p)),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/harvest\/(rules\/mode|rules\/[^/]+\/(archive|unarchive)|sources\/(assign|detach|pause|resume))$/.test(p)),
   // Negative Targeting page, RULES block (routes/advertising-waste.routes.ts): the list, a rule's history, the starters and
@@ -487,9 +490,36 @@ export const ENTRIES: Entry[] = [
   // Negative Targeting, Words view (step 4, 2026-10-25): the words, every id that matches, one word. Reads, ads.view; money
   // keys stripped without financials.adspend.view. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/waste\/(words(\/ids)?|word\/[^/]+)$/.test(p)),
+  // The places of the advertising pages and the numbers of a choice of them (routes/advertising-places.routes.ts): reads,
+  // ads.view; money keys stripped without the financials permissions. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/places(\/summary)?$/.test(p)),
+  // A person's own quick picks of the bar "Where" (routes/advertising-place-picks.routes.ts): their own rows and nobody else's, so
+  // seeing the ads is enough to keep one and to take it away, as for the saved views of Reporting.
+  P(F.adsView, (m, p) => /^\/api\/advertising\/places\/picks(\/[^/]+)?$/.test(p)),
+  // Stopping a change that still waits (services/advertising/stop-writes.ts): who made it may stop it, so seeing the ads opens
+  // the door; the service itself refuses somebody else's change without a right that could make it (`not_yours`).
+  P(F.adsView, (m, p) => (m === 'POST' && p === '/api/advertising/mutations/stop') || (m === 'DELETE' && /^\/api\/advertising\/mutations\/[^/]+$/.test(p))),
+  // Many changes as one press (routes/advertising-press.routes.ts): each goes to its own route with the same person, who needs the
+  // right of that route as well. Named on its own, so that no wider rule below hands it another one.
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && p === '/api/advertising/press'),
+  // The lists of the Ad Manager (routes/advertising-manager.routes.ts): reads, ads.view; money keys stripped without the
+  // financials permissions, and nothing sorted or filtered by them. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
+  // The page of one campaign, ad group or portfolio (routes/advertising-one.routes.ts): reads, ads.view; its money keys the same way.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/one\//.test(p)),
+  // The page "New rule" (routes/advertising-rule-maker.routes.ts): what a rule can be given, and the test of a rule that is
+  // not saved (a POST that writes nothing). Reads, ads.view; money keys stripped. Named on their own.
+  P(F.adsView, (m, p) => (isRead(m) && p === '/api/advertising/rule-maker/places') || (m.toUpperCase() === 'POST' && p === '/api/advertising/rule-maker/try')),
+  // The pages Budgets and Placements (routes/advertising-money-pages.routes.ts). Reads: ads.view, money keys stripped (the
+  // hours of some campaigns are a POST only because their list is too long for an address). Many budgets, start values,
+  // places or bids and a place together: ads.campaigns.manage, as the one-campaign routes (the last one asks ads.bids.edit
+  // too, in the route). Archive and bring back a rule: ads.automation.manage. Named on their own, before the /budget rule.
+  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/money-pages\/(budgets|runs-out|places|places\/[^/]+\/days|schedules\/[^/]+\/(effect|history)|rules\/(budget|placement)(\/[^/]+\/days)?)$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/money-pages/empty-hours')),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/(set-budgets|start-values|set-places|pay-less)$/.test(p)),
+  P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/rules\/(budget|placement)\/[^/]+\/(archive|unarchive)$/.test(p)),
   // KAPI-B — one keyword's Auto / Manual (routes/advertising-bid-mode.routes.ts): a hold of its bid or the hand-back,
   // ads.bids.edit, named on its own so no reorder of the broader rules below can hand it another permission.
-  P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/[^/]+\/mode$/.test(p)),
+  P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/([^/]+\/mode|modes)$/.test(p)),
   P(F.adsView, (m, p) => isRead(m) && pfx('/api/advertising')(m, p)),
   // Ads wave 4a — which Amazon Ads accounts Nexus reads is part of connecting the account (ads.connect, as the
   // /api/amazon-ads/auth sign-in): named on its own so it never falls through to ads.campaigns.manage below.

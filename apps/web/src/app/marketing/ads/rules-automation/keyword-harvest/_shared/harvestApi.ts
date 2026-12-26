@@ -11,19 +11,23 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
+import { newPress, pressIn, sendPress, wasStopped } from '../../../_parts/press'
+import { lostWords } from '../../../_shared/lostWords'
+import { CHANGED } from '../../../_shared/shown'
+import { oneWord } from '../../bid/rules/bidRulesModel'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
-  HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, PreviewAnswer, PreviewBody,
-  RuleArchiveAnswer, RuleHistoryAnswer, RulePreviewAnswer, RulePreviewBody, SkipAnswer, SkipDays,
+  HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, NumbersAnswer, PreviewAnswer, PreviewBody,
+  HarvestCandidateRow, RuleArchiveAnswer, SkipAnswer, SkipDays,
   SourcesAssignAnswer, SourcesDetachAnswer, SourcesPauseAnswer, SourcesResumeAnswer, UndoAnswer, UndoBody, WaitingDecision,
 } from './types'
 
 const BASE = '/api/advertising/harvest'
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
-/** A write's answer: the body, or the refusal in the server's words with its status (409: the plan moved). */
-export type Sent<T> = { ok: true; data: T } | { ok: false; status: number; words: string }
+/** A write's answer: the body, or the refusal in the server's words with its status (409: the plan moved; `changed`: these rows, as they are now). */
+export type Sent<T> = { ok: true; data: T } | { ok: false; status: number; words: string; changed?: HarvestCandidateRow[] }
 
 /** The server's own words from a refusal body, else "HTTP <status>". Pure. */
 export function refusalOf(status: number, body: unknown): string {
@@ -31,6 +35,9 @@ export function refusalOf(status: number, body: unknown): string {
   if (typeof said === 'string' && said.trim()) return said.trim()
   return `HTTP ${status}`
 }
+
+/** The same for a write: when the server only broke, nobody knows if it is done. */
+export function noOf(status: number, body: unknown): string { const no = refusalOf(status, body); return status >= 500 && (no === `HTTP ${status}` || no === 'Internal Server Error') ? lostWords() : no }
 
 /** The query string of a candidates read (only what is set; `state` and comma lists joined). Pure, without '?'. */
 export function candidateSearch(q: CandidateQuery): string {
@@ -70,10 +77,11 @@ async function send<T>(path: string, body: unknown, slot?: CommandKey): Promise<
       r = await fetch(`${getBackendUrl()}${BASE}${path}`, init)
       j = await r.json().catch(() => null)
     }
-    if (!r.ok) return { ok: false, status: r.status, words: refusalOf(r.status, j) }
+    const changed = r.status === 409 ? (j as { changed?: HarvestCandidateRow[] } | null)?.changed : undefined
+    if (!r.ok) return { ok: false, status: r.status, words: changed ? CHANGED : noOf(r.status, j), ...(changed ? { changed } : {}) }
     return { ok: true, data: j as T }
-  } catch (e) {
-    return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` }
+  } catch {
+    return { ok: false, status: 0, words: lostWords() }
   }
 }
 
@@ -91,6 +99,13 @@ export function readDestinations(by: { candidateId: string; match?: HarvestMatch
   return getJson(`/destinations?${qs}`)
 }
 
+/** POST /numbers — the weeks and the places of at most 100 terms (writes nothing). */
+export async function readNumbers(items: ReadonlyArray<{ id: string; term: string; adGroupIds: readonly string[] }>): Promise<NumbersAnswer> {
+  const out = await send<NumbersAnswer>('/numbers', { items })
+  if (!out.ok) throw new Error(out.words)
+  return out.data
+}
+
 /** GET /history — harvest records (every actor), judged, with undo availability. */
 export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
   const qs = new URLSearchParams({ market: q.market && q.market.trim() ? q.market.trim() : 'all' })
@@ -98,6 +113,7 @@ export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
   if (q.days) qs.set('days', String(q.days))
   if (q.actor) qs.set('actor', q.actor)
   if (q.verdict) qs.set('verdict', q.verdict)
+  if (q.ids?.length) qs.set('ids', q.ids.join(','))
   return getJson(`/history?${qs}`)
 }
 
@@ -105,7 +121,7 @@ export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
 export const previewHarvest = (body: PreviewBody): Promise<Sent<PreviewAnswer>> => send('/preview', body)
 
 /** POST /apply — ONE apply-harvest request (202). 409: the plan moved since the preview → preview again. */
-export const applyHarvest = (body: ApplyBody): Promise<Sent<ApplyAnswer>> => send('/apply', body, commandKeyFor(`harvest-apply:${body.planHash}`))
+export const applyHarvest = (body: ApplyBody): Promise<Sent<ApplyAnswer>> => send('/apply', body, commandKeyFor(`harvest-apply:${body.planHash}:${JSON.stringify(body.items.map((i) => i.shown ?? null))}`))
 
 /** POST /undo — ONE request: lift the blocks each harvest added, then pause its keyword (never archive). */
 export const undoHarvests = (body: UndoBody): Promise<Sent<UndoAnswer>> => send('/undo', body, commandKeyFor(`harvest-undo:${body.harvestIds.join(',')}`))
@@ -116,26 +132,26 @@ export const skipTerms = (ids: readonly string[], days: SkipDays): Promise<Sent<
 /** POST /unskip — show skipped terms again. */
 export const unskipTerms = (ids: readonly string[]): Promise<Sent<SkipAnswer>> => send('/unskip', { ids })
 
-/** POST /waiting/decide — approve / reject harvest requests as the person on the page (the Approvals page's own path). */
-export const decideWaiting = (decisions: readonly WaitingDecision[], reason?: string): Promise<Sent<DecideAnswer>> =>
-  send('/waiting/decide', { decisions, ...(reason ? { reason } : {}) })
+/** POST /waiting/decide — approve / reject harvest requests as the person on the page (the Approvals page's own path).
+ *  A yes to a rule's card carries its stamp (`shown`): other content since, and nothing is sent. */
+export async function decideWaiting(decisions: readonly WaitingDecision[], reason?: string): Promise<Sent<DecideAnswer>> {
+  const body = { decisions, ...(reason ? { reason } : {}) }
+  if (!decisions.some((d) => d.decide === 'approve')) return send('/waiting/decide', body)
+  try {
+    const a = await sendPress(`${BASE}/waiting/decide`, body, newPress())
+    if (a.known) { const { ok, words, queue } = a.known; return { ok: true, data: { results: decisions.map((d) => ({ approvalId: d.approvalId, ok, ...(ok ? { queued: [], known: words } : { error: words }), ...(queue ? { queue } : {}) })) } } }
+    if (a.status >= 400) return { ok: false, status: a.status, words: noOf(a.status, a.body) }
+    const press = pressIn(a.body)
+    return { ok: true, data: { results: ((a.body as DecideAnswer | null)?.results ?? []).map((r) => (wasStopped(press, { ...r, queued: !!r.queued?.length }) ? { approvalId: r.approvalId, ok: false, error: press!.why } : { ...r, press })) } }
+  } catch { return { ok: false, status: 0, words: lostWords() } }
+}
 
 // ── rules ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const marketParam = (market: string | null | undefined) => (market && market !== 'all' ? `?market=${encodeURIComponent(market)}` : '')
 
-export const readHarvestRules = (market: string | null): Promise<HarvestRulesAnswer> => getJson(`/rules${marketParam(market)}`)
+export const readHarvestRules = async (market: string | null): Promise<HarvestRulesAnswer> => { const a = await getJson<HarvestRulesAnswer>(`/rules${marketParam(market)}`); return { ...a, rules: (a.rules ?? []).map(oneWord) } }
 
-export function readRuleHistory(id: string, opts: { market?: string | null; days?: number; limit?: number } = {}): Promise<RuleHistoryAnswer> {
-  const qs = new URLSearchParams()
-  if (opts.market && opts.market !== 'all') qs.set('market', opts.market)
-  if (opts.days) qs.set('days', String(opts.days))
-  if (opts.limit) qs.set('limit', String(opts.limit))
-  const s = qs.toString()
-  return getJson(`/rules/${encodeURIComponent(id)}/history${s ? `?${s}` : ''}`)
-}
-
-export const previewHarvestRule = (body: RulePreviewBody): Promise<Sent<RulePreviewAnswer>> => send('/rules/preview', body)
 export const archiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/archive`, {})
 export const unarchiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/unarchive`, {})
 
@@ -161,7 +177,7 @@ export async function takeBackApproval(approvalId: string): Promise<Sent<unknown
     const j = await r.json().catch(() => null)
     if (!r.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false)) return { ok: false, status: r.status, words: refusalOf(r.status, j) }
     return { ok: true, data: j }
-  } catch (e) {
-    return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` }
+  } catch {
+    return { ok: false, status: 0, words: lostWords('stopped') }
   }
 }

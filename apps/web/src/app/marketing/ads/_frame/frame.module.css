@@ -1,0 +1,74 @@
+/* The frame of Nexus Advertising. Layout, and the few words the top bar has of its own; every control is the design
+   system's, every colour a token. */
+
+/* ── the window: the rail over its own strip, the page beside it ── */
+.host { position: relative; display: flex; flex: 1; min-height: 0; padding-left: var(--rail-reserve, 66px); }
+/* The light shell of the pages of today, without the rail it used to hold. */
+.host > .shell { flex: 1; min-width: 0; height: 100%; padding-left: 0; }
+
+/* ── the top bar ── */
+.brand { width: auto; justify-content: flex-start; padding: 0 var(--nds-space-10) 0 19px; }
+.word { margin-left: var(--nds-space-10); color: var(--nds-topbar-fg-strong); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); letter-spacing: -0.01em; white-space: nowrap; }
+.context { flex: 1 0 auto; }
+/* Nothing in the bar is ever covered or cut. When the room gets short it gives way in this order: the search field, down
+   to its icon; the second words of the state; the words about Amazon, down to their mark (a screen reader and the pointer
+   still get them); the platform's name. "Nexus is on" and Stop stay whole. */
+.search { container-type: inline-size; min-width: calc(32px + 2 * var(--nds-space-12)); }
+@container (max-width: 236px) {
+  .search > :global(.nds-searchtrigger) { display: none; }
+  .search > :global(.nds-topbar-search-compact) { display: flex; }
+  @media (min-width: 720px) { .search > :global(.nds-topbar-search-compact) { margin-left: auto; } }
+}
+.state { display: inline-flex; align-items: center; gap: var(--nds-space-14); min-width: 0; color: var(--nds-topbar-fg); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.fact { position: relative; display: inline-flex; align-items: center; gap: var(--nds-space-6); color: inherit; text-decoration: none; }
+.fact svg { flex: none; }
+.fact b { font-weight: var(--nds-font-weight-semibold); }
+.fact:hover { text-decoration: underline; }
+.fact:focus-visible { outline: 2px solid var(--nds-topbar-fg-strong); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
+/* The bar is dark in both themes, so the marks take the dark theme's tones. The words say it too. */
+.fact[data-tone='good'] svg { color: var(--nds-success); }
+.fact[data-tone='bad'] svg { color: var(--nds-warning); }
+.stop.stop { flex: none; background: transparent; border-color: currentColor; color: var(--nds-topbar-fg-strong); }
+.stop.stop:hover { background: var(--nds-chrome-item-hover); }
+@media (max-width: 1240px) { .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 1080px) { .same span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 900px) { .word { display: none; } }
+
+/* The room of the scroll bar is always there: a page that gets shorter does not move sideways. */
+.shell > :global(.h10-main) { scrollbar-gutter: stable; }
+
+/* ── the head band: from edge to edge over the page's gutter (`.h10-main`: 26px and `--h10-gutter-x`) ── */
+.band { margin: -26px calc(var(--h10-gutter-x) * -1) var(--nds-space-18); }
+.band :global(.nds-workspace-subheader-main > .nds-pagehdr) { padding: var(--nds-space-16) var(--h10-gutter-x); }
+.band[data-menu] :global(.nds-workspace-subheader-main > .nds-pagehdr) { padding-left: var(--nds-space-20); }
+.barSlot { padding: 0 var(--h10-gutter-x) var(--nds-space-12); }
+.band[data-menu] .barSlot { padding-left: var(--nds-space-20); }
+.band :global(.nds-workspace-subheader-main > .nds-pagehdr):has(+ .barSlot) { padding-bottom: var(--nds-space-10); }
+.band :global(.nds-workspace-subheader-toggle) { padding-bottom: var(--ads-bar-more, 0px); }
+.ownHead { padding: var(--nds-space-14) var(--h10-gutter-x) 0; }
+.band[data-menu] .ownHead { padding-left: var(--nds-space-20); }
+.trail { display: flex; align-items: center; min-height: var(--nds-space-40); padding: 0 var(--h10-gutter-x); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-2); }
+.band[data-menu] .trail { padding-left: var(--nds-space-20); }
+@media (max-width: 760px) {
+  .band :global(.nds-workspace-subheader-main > .nds-pagehdr), .band[data-menu] :global(.nds-workspace-subheader-main > .nds-pagehdr) { padding: var(--nds-space-10) var(--nds-space-16); }
+  /* A page of today: the crumbs get the whole row and the controls stand under them (the design system puts icon controls
+     beside a title, which is right for a title alone). */
+  .band :global(.nds-workspace-subheader-main > .nds-pagehdr:not(.phone-compact)) { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .band :global(.nds-pagehdr:not(.phone-compact) > .nds-pagehdr-actions > .nds-btn.icon + :not(.nds-btn)) { margin-left: var(--nds-space-8); }
+  .barSlot, .band[data-menu] .barSlot, .trail, .band[data-menu] .trail, .ownHead, .band[data-menu] .ownHead { padding-inline: var(--nds-space-16); }
+}
+
+/* ── a page built new: its own ground over the whole room, so a dark page has no light edge. While "Ask AI" floats the
+   room ends with a strip for it (shared-shell.css); the shadow paints that strip, without one more `:root:has()`. ── */
+.page { box-sizing: border-box; min-height: calc(100% + 52px); margin: -26px calc(var(--h10-gutter-x) * -1); padding: 26px var(--h10-gutter-x); box-shadow: 0 var(--nds-fab-reserve-block) 0 var(--nds-bg); font-size: var(--nds-font-size-base); }
+.content { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+
+/* ── windows and the planned page ── */
+.window { display: flex; flex-direction: column; gap: var(--nds-space-16); }
+.note { display: flex; align-items: center; gap: var(--nds-space-8); margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.note svg { flex: none; color: var(--nds-success); }
+.today { display: flex; flex-direction: column; gap: var(--nds-space-14); margin: 0; padding: 0; list-style: none; }
+.today li { display: flex; flex-direction: column; gap: var(--nds-space-2); }
+.today a { display: inline-flex; align-items: center; gap: var(--nds-space-6); align-self: flex-start; color: var(--nds-text-link); text-decoration: none; }
+.today a:hover { text-decoration: underline; }
+.today span { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }

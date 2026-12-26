@@ -38,7 +38,7 @@ export function ImportCsvModal(props: { open: boolean; onClose: () => void; onDo
     <Button onClick={props.onClose}>Close</Button>
         <span style={{ flex: 1 }} />
     <Button onClick={() => run(true)} disabled={busy || !csvText.trim()}>{busy ? '…' : 'Dry-run'}</Button>
-    <Button variant="primary" onClick={() => run(false)} disabled={busy || !diff || diff.every((d) => d.error) || applied != null}>Apply valid rows</Button>
+    <Button variant="primary" onClick={() => run(false)} heldReason={busy ? 'One moment…' : applied != null ? 'It is done' : !diff ? 'Look at the rows first' : diff.every((d) => d.error) ? 'No row can be used' : null}>Apply valid rows</Button>
       </>}>
       <SandboxBanner mode={mode} />
       <Textarea value={csvText} onChange={(e) => { setCsvText(e.target.value); setDiff(null); setApplied(null) }} placeholder="Paste CSV here…" />

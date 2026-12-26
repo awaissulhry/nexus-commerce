@@ -2,7 +2,7 @@
 /**
  * Shell-pin freshness.
  *
- * `.h10-shell` (and `body:has(.h10-shell)`) pins every token `.dark` redefines, so the ads
+ * `.h10-shell` (and `body[data-nds-has-h10-shell]`) pins every token `.dark` redefines, so the ads
  * console — which pins its own ground light — does not end up with flipped text on an unflipped
  * background. Measured 2026-08-26 before the pin: `--nds-text` was 1.11:1 on that ground.
  *
@@ -84,7 +84,7 @@ function normalise(v) {
 const shell = readFileSync(SHELL, 'utf8')
 // every .h10-shell rule that sets --nds-* tokens, in source order
 const pins = new Map()
-for (const m of shell.matchAll(/(?:^|,|\s)(?:body:has\(\.h10-shell\)|\.h10-shell)[^{}]*\{([^{}]*)\}/g)) {
+for (const m of shell.matchAll(/(?:^|,|\s)(?:body\[data-nds-has-h10-shell\]|\.h10-shell)[^{}]*\{([^{}]*)\}/g)) {
   for (const d of m[1].matchAll(/(--nds-[a-z0-9-]+):\s*([^;]+);/g)) pins.set(d[1], d[2].trim()) // later wins
 }
 
@@ -93,7 +93,7 @@ for (const m of shell.matchAll(/(?:^|,|\s)(?:body:has\(\.h10-shell\)|\.h10-shell
 // string being searched for, so testing the raw file made the check unfailable — narrowing the
 // selector left the prose behind and the guard stayed green.
 const shellCode = shell.replace(/\/\*[\s\S]*?\*\//g, ' ')
-const PORTAL_SCOPE = /body:has\(\.h10-shell\)/
+const PORTAL_SCOPE = /body\[data-nds-has-h10-shell\]/
 
 // Per-BLOCK, not per-file. There are three `.h10-shell` pin blocks; testing whether the portal
 // form exists anywhere meant narrowing one block still passed, because the other two matched.

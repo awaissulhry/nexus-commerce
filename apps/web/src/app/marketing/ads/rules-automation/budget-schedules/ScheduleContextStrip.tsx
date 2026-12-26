@@ -28,6 +28,7 @@
  * (fixed in 6e13e3614). Reuse the pair; do not reinvent it.
  */
 import { useEffect, useState } from 'react'
+import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
 
 interface Ctx {
@@ -92,7 +93,7 @@ export function ScheduleContextStrip({ market }: { market?: string }) {
           {ctx.budgetWritesDelivered24h != null && <>, <b>{ctx.budgetWritesDelivered24h}</b> confirmed at Amazon</>}
           {ctx.budgetWritesBlocked24h != null && ctx.budgetWritesBlocked24h > 0 && <>, <b>{ctx.budgetWritesBlocked24h}</b> blocked before they got there</>}
           {' '}
-          <a className="h10-nt-open" href="/marketing/ads/changelog?field=dailyBudget">See the Change Log</a>
+          <Link className="h10-nt-open" href="/marketing/ads/changelog?field=dailyBudget">See the Change Log</Link>
         </>
       )}
       {dm && (

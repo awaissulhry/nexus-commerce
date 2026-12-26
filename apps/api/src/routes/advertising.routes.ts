@@ -20,7 +20,11 @@ import { workspaceKey, workspaceContext } from '@nexus/database/workspace-contex
  *   POST /cron/true-profit-rollup/trigger
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify'
+import { FIELDS } from '@nexus/shared/permissions'
+import { financialFilterHookWith } from '../lib/auth/field-filter.js'
+import { rightsOf } from './advertising-manager.routes.js'
+import { changeWithoutMoney, questionWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
 import { logger } from '../utils/logger.js'
@@ -53,6 +57,9 @@ import {
   updateProductAdWithSync,
   bulkUpdateAdTargetBids,
   cancelPendingMutation,
+  cancelTogether,
+  stopPress,
+  tooLateToStop,
   type AdsActor,
 } from '../services/advertising/ads-mutation.service.js'
 import { drainAdsSyncOnce } from '../workers/ads-sync.worker.js'
@@ -68,12 +75,13 @@ import { evaluateRule } from '../services/automation-rule.service.js'
 import { rollbackByExecutionId } from '../services/advertising/rollback.service.js'
 import { attachSourceLinks, familyOfRow, projectBidCents, muteSuggestion, unmuteSuggestion, type DecideResult } from '../services/advertising/ads-suggestions.service.js'
 // R4 — route-only logic moved into services a Claude tool can reuse; each route answers exactly as before.
+import { changedWithoutAmounts, stampOf } from '../services/advertising/yes-shown.js'
 import { applySuggestion, dismissSuggestion, restoreSuggestion, decideSuggestionsBulk, type ApplyOverride, type BulkDecideInput } from '../services/advertising/ads-suggestion-decide.service.js'
 import type { AdsRuleCreateInput, AdsRuleUpdateInput } from '../services/advertising/ads-rule-crud.service.js'
 import type { KeywordProtectionInput } from '../services/advertising/ads-guardrail.service.js'
 import type { PortfolioUpdateBody } from '../services/advertising/ads-portfolio.service.js'
-import { answer } from '../services/automation/service-outcome.js'
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
+import { answer, isRefused } from '../services/automation/service-outcome.js'
+import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto'
 // ADM-P6/DC — THE definition of ad-attributed sales. Fourteen readers open-coded it as
 // sales7dCents + sales14dCents, which double-counted the moment the 14-day window was populated.
 import { adSalesCents } from '../services/ads-core/ad-sales.js'
@@ -100,6 +108,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { internalTokenMatches } from '../lib/auth/internal-token.js'
+import { BID_MEMORY_SELECT, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from '../services/advertising/normal-bid.js'
+import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
+import type { Stopper } from '../services/advertising/stop-writes.js'
+import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { keptValues } from '../services/advertising/hourly-plans/values.js'
+
+/**
+ * The older reads that the pages of one portfolio, of the limits and of page one use: what the server's list of money names does not know
+ * (`dailyBudgetEur`), and the amounts in their sentences, are taken out for a person who may not see ad spend.
+ */
+const withoutAdSpend = financialFilterHookWith(Object.fromEntries([
+  'dailyBudgetEur', 'dailyBudgetCents', 'spend30dCents', 'sales30dCents', 'acos30d', 'minBidCents', 'maxBidCents', 'budgetAmountCents', 'costEur', 'spendAtStakeCents', 'salesAtStakeCents', 'recoverableCents',
+  'targetAcosPct', 'cpcCeiling', 'suppressedFloorCents', 'dailySpendCapCents', 'currentBidCents', 'nextBidCents', 'fromCents', 'toCents', 'lastMonthSpendCents', 'nextMonthBudgetCents',
+].map((k) => [k, FIELDS.financialsAdspendView])))
+const forReader = async (request: FastifyRequest, reply: FastifyReply, body: unknown): Promise<unknown> => (rightsOf(request).adSpend ? body : wordsWithoutAmounts(await withoutAdSpend(request, reply, body)))
+/** "ACOS 38% over the family cap 30%": a reason that names what a sale costs says that it was that, and not how much. */
+const reasonFor = (request: FastifyRequest, reason: string): string => (rightsOf(request).adSpend || !/\bacos\b/i.test(reason) ? reason : reason.replace(/\s\d[\d.]*%/g, ''))
 
 /**
  * CM-24 — the most targets (positives and negatives together) one ad-group read returns. A safety bound, far above
@@ -158,15 +183,23 @@ function personActor(request: { authUser?: { id?: string }; headers: unknown }):
  * CC-28 — a person's full save of an hourly plan: the body as the screen sent it, minus what only the server says — who
  * saved it (the signed-in user) and a Claude request's approval (set-hourly-bid-plan's changeSetId / alwaysVersion).
  */
+/** A press of a person that writes in other places: with `stopWindow: 'person'` its writes wait 20 seconds, and the answer names them. */
+async function asked<T extends object>(stopWindow: unknown, work: () => Promise<T>): Promise<T & ReturnType<typeof stopFields>> {
+  const { result, queued } = await inPersonsWindow(stopWindowOf(stopWindow), work)
+  return { ...result, ...stopFields(queued) }
+}
 function personPlanSave(request: { authUser?: { id?: string }; headers: unknown }, b: Record<string, unknown>): Record<string, unknown> {
   const { userId: _userId, changeSetId: _changeSetId, alwaysVersion: _alwaysVersion, ...body } = b
   return { ...body, userId: personActor(request) }
 }
 
-/** 6a — a plan save that failed: a save refused for leaving no Sponsored Products campaign is the person's 400, else 500. */
+/**
+ * 6a — a plan save that failed: a save refused for leaving no Sponsored Products campaign is the person's 400, a new plan
+ * whose name is used their 409 (as a rename to a used name), else 500.
+ */
 async function planSaveFailure(reply: { status: (code: number) => unknown }, e: unknown): Promise<{ error: string }> {
-  const { isNoSponsoredProducts } = await import('../services/advertising/ads-create.service.js')
-  reply.status(isNoSponsoredProducts(e) ? 400 : 500)
+  const { isNoSponsoredProducts, isPlanNameUsed } = await import('../services/advertising/ads-create.service.js')
+  reply.status(isNoSponsoredProducts(e) ? 400 : isPlanNameUsed(e) ? 409 : 500)
   return { error: (e as Error)?.message }
 }
 
@@ -207,6 +240,7 @@ function cpcPastNote(actor: string, limits: Array<{ reason: string }>): string {
 }
 
 const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // a press of a person that asks for the 20 seconds is one thing: one time, one id
   // Phase 4 — invalidate the ads read cache after any successful write so an
   // operator never sees a stale number right after an edit. Scoped to this
   // plugin's routes; GETs and failures are ignored.
@@ -611,7 +645,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/placements', async (request, reply) => {
     const { id } = request.params as { id: string }
     // CM-18 — `partial: true`: `adjustments` lists only the lanes a person changed; the others are not touched.
-    const b = request.body as { adjustments?: Array<{ placement: string; percentage: number }>; biddingStrategy?: string; reason?: string; partial?: boolean }
+    const b = request.body as { adjustments?: Array<{ placement: string; percentage: number }>; biddingStrategy?: string; reason?: string; partial?: boolean; stopWindow?: string }
     if (!Array.isArray(b?.adjustments)) { reply.status(400); return { error: 'adjustments[] required' } }
     const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js')
     try {
@@ -620,9 +654,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         adjustments: b.adjustments,
         partial: b.partial === true,
         biddingStrategy: b.biddingStrategy as never,
-        actor: actorFromHeaders(request.headers as Record<string, unknown>),
+        actor: personActor(request),
         reason: typeof b.reason === 'string' && b.reason.trim() ? b.reason.trim() : undefined,
         manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
+        ...stopWindowOf(b.stopWindow), // it waits in the queue, and Nexus keeps the old percents until it is sent
       })
     } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
@@ -703,14 +738,15 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         }
       } catch (e) { _diag.reconcileError = (e as Error).message }
     }
-    return {
+    // What the family sold in each hour is the money of the shop, not of the ads: its own right.
+    return financialFilterHookWith({ revenueCents: FIELDS.financialsRevenueView, revenueEur: FIELDS.financialsRevenueView })(request, reply, {
       marketplace: fam.marketplace ?? marketplace, parentProductId: fam.parentProductId, parentName: fam.parentName, productIds: fam.productIds, asins: fam.asins,
       campaigns: fam.campaigns,
       demand: { totals: d.raw.totals, hourProfile: d.raw.hourProfile, weekdayProfile: d.raw.weekdayProfile, grid: d.raw.grid, hasData: d.hasData, familyOrders: d.familyOrders, windowDays, timezone: d.timezone, metric: d.metric },
       smoothed: { totals: d.totals, hourProfile: d.hourProfile, weekdayProfile: d.weekdayProfile, grid: d.grid, blended: d.blended, timezone: d.timezone, metric: d.metric },
       recommended,
       ...(_diag ? { _diag } : {}),
-    }
+    })
   })
 
   // ── Apex A.2a: per-campaign bid guardrails (max-change-% + writes/day) ──
@@ -719,7 +755,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/guardrails', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setCampaignGuardrails } = await import('../services/advertising/campaign-guardrail.service.js')
-    return answer(reply, await setCampaignGuardrails(id, request.body as never, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setCampaignGuardrails(id, request.body as never, personActor(request)))
   })
 
   /**
@@ -738,7 +774,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       where: { id: { in: ids } },
       select: { id: true, dailyBudget: true, budgetBaselineCents: true },
     })
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     let captured = 0
     let skipped = 0
     for (const c of rows) {
@@ -774,7 +810,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (ids.length === 0) { reply.code(400); return { error: 'campaignIds required' } }
     // W4-7 — moved unchanged into ads-budget-baseline.service.ts (restore-budget-baselines runs the same code).
     const { restoreBudgetBaselines } = await import('../services/advertising/ads-budget-baseline.service.js')
-    return restoreBudgetBaselines(ids, actorFromHeaders(request.headers as Record<string, unknown>))
+    return restoreBudgetBaselines(ids, personActor(request))
   })
 
   /**
@@ -784,7 +820,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * source and the response says exactly what state the pair is in — never a silent half.
    */
   fastify.post('/advertising/budget-transfer', async (request, reply) => {
-    const b = request.body as { fromId?: string; toId?: string; cents?: number }
+    const b = request.body as { fromId?: string; toId?: string; cents?: number; /** 'person': both halves wait 20 seconds and can be stopped together (POST /advertising/mutations/stop with the ids in `queued`). */ stopWindow?: string }
     const cents = Math.round(Number(b?.cents))
     if (!b?.fromId || !b?.toId || b.fromId === b.toId || !Number.isFinite(cents) || cents <= 0) {
       reply.code(400); return { error: 'fromId + toId (distinct) + cents > 0 required' }
@@ -800,19 +836,25 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       reply.code(400)
       return { error: `moving €${(cents / 100).toFixed(2)} would take “${from.name}” below Amazon's €1 floor (it holds €${(fromCents / 100).toFixed(2)})` }
     }
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
-    const { updateCampaignWithSync } = await import('../services/advertising/ads-mutation.service.js')
+    const actor = personActor(request)
+    const { orNotSent, updateCampaignWithSync } = await import('../services/advertising/ads-mutation.service.js')
     const reason = (leg: string) => `budget transfer €${(cents / 100).toFixed(2)}/day: “${from.name}” → “${to.name}” (${leg})`
-    const cut = await updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: (fromCents - cents) / 100 }, actor, reason: reason('source cut') } as never)
+    // Both halves carry the same mark: a stop that nobody asked for must know them as one move (stop-writes.ts moneyThatStands).
+    const window = stopWindowOf(b.stopWindow), transfer = randomUUID()
+    // Each half is written only onto the budget it was counted from: a budget that moved since (a stop, another transfer) refuses it.
+    // A leg the database could not save is a refused one: thrown past here, the cut stood alone.
+    const { result: cut, queued: first } = await inPersonsWindow(window, () => orNotSent(updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: (fromCents - cents) / 100 }, expected: { dailyBudget: fromCents / 100 }, transfer, actor, reason: reason('source cut') } as never)))
     if ((cut as { ok?: boolean }).ok === false) {
       reply.code(422)
       return { ok: false, stage: 'cut', error: (cut as { error?: string }).error ?? 'the source cut was refused; nothing moved' }
     }
-    const raise = await updateCampaignWithSync({ campaignId: to.id, patch: { dailyBudget: (toCents + cents) / 100 }, actor, reason: reason('destination raise') } as never)
+    const { result: raise, queued: second } = await inPersonsWindow(window, () => orNotSent(updateCampaignWithSync({ campaignId: to.id, patch: { dailyBudget: (toCents + cents) / 100 }, expected: { dailyBudget: toCents / 100 }, transfer, actor, reason: reason('destination raise') } as never)))
     if ((raise as { ok?: boolean }).ok === false) {
       // Compensate: put the source back. If even that fails, say so loudly — a half-transfer the
       // response hides is worse than one it names.
-      const undo = await updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: fromCents / 100 }, actor, reason: reason('compensation — destination refused') } as never)
+      // A cut that still waits is stopped: nothing was sent, so nothing has to be put right at Amazon.
+      const stopped = first.length ? await cancelTogether(first.map((q) => q.outboundQueueId)) : null
+      const undo = stopped?.ok ? stopped : await orNotSent(updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: fromCents / 100 }, actor, reason: reason('compensation — destination refused') } as never))
       reply.code(422)
       return {
         ok: false, stage: 'raise',
@@ -823,7 +865,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           : '🔴 The source cut landed and the compensation ALSO failed — the pair is half-transferred. Restore the source by hand.',
       }
     }
-    return { ok: true, moved: cents, from: { id: from.id, name: from.name, nowCents: fromCents - cents }, to: { id: to.id, name: to.name, nowCents: toCents + cents }, note: 'Both writes are enqueued through the gate; the change log is the delivery record.' }
+    return { ok: true, moved: cents, ...stopFields([...first, ...second]), from: { id: from.id, name: from.name, nowCents: fromCents - cents, outboundQueueId: cut.outboundQueueId, stopUntil: cut.stopUntil ?? null }, to: { id: to.id, name: to.name, nowCents: toCents + cents, outboundQueueId: raise.outboundQueueId, stopUntil: raise.stopUntil ?? null }, note: 'Both writes are enqueued through the gate; the change log is the delivery record.' }
   })
 
   // ── CBN.2h.6: Bid Automation + Target ACoS (Ad Manager Bulk Actions) ────
@@ -952,7 +994,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    */
   fastify.post('/advertising/campaign-rule-assignments/bulk', async (request, reply) => {
     const { applyCampaignRuleAssignments } = await import('../services/advertising/rule-campaign-binding.service.js')
-    const out = await applyCampaignRuleAssignments(request.body as import('../services/advertising/rule-campaign-binding.service.js').CampaignRuleAssignmentsBody, actorFromHeaders(request.headers as Record<string, unknown>))
+    const out = await applyCampaignRuleAssignments(request.body as import('../services/advertising/rule-campaign-binding.service.js').CampaignRuleAssignmentsBody, personActor(request))
     if (out.status !== 200) reply.status(out.status)
     return out.body
   })
@@ -1037,6 +1079,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       orderBy: { createdAt: 'desc' },
       take: 500,
     })
+    // Without the right to see ad spend: that something waits and what it changes, not from what to what.
+    const seesMoney = rightsOf(request).adSpend, said = (text: string | null) => (seesMoney || text == null ? text : withoutAmounts(text))
+    const shown = <T extends { field: string; oldValue?: string | null; newValue: string | null }>(list: T[] | undefined): T[] => (seesMoney ? list ?? [] : (list ?? []).map((c) => { const { reason: _none, ...plain } = changeWithoutMoney({ ...c, oldValue: c.oldValue ?? null, reason: null }); return plain as unknown as T }))
     const endpointFor = (entityType: string): string =>
       entityType === 'CAMPAIGN' ? 'PUT /sp/campaigns'
         : entityType === 'AD_GROUP' ? 'PUT /sp/adGroups'
@@ -1052,13 +1097,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           entityType: p.entityType ?? null,
           entityId: p.entityId,
           externalId: p.externalId ?? r.externalListingId ?? null,
-          fieldChanges: p.fieldChanges ?? [],
+          fieldChanges: shown(p.fieldChanges),
           holdUntil: r.holdUntil,
           graceExpired: r.holdUntil ? r.holdUntil <= new Date() : true,
           requestPreview: {
             endpoint: endpointFor(p.entityType ?? ''),
             externalId: p.externalId ?? r.externalListingId ?? null,
-            changes: Object.fromEntries((p.fieldChanges ?? []).map((c) => [c.field, c.newValue])),
+            changes: Object.fromEntries(shown(p.fieldChanges).map((c) => [c.field, c.newValue])),
           },
         }
       })
@@ -1088,7 +1133,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       field: 'bid', intendedValueCents: probeBid,
     })
     const gateInfo = gate.allowed === false
-      ? { allowed: false as const, reason: gate.reason, deniedAt: gate.deniedAt }
+      ? { allowed: false as const, reason: said(gate.reason), deniedAt: gate.deniedAt }
       : { allowed: true as const, mode: gate.mode }
     const guards = (campaign.dynamicBidding ?? {}) as { maxBidChangePct?: number; maxWritesPerDay?: number; cpcCeiling?: { enabled?: boolean; multiple?: number } }
 
@@ -1110,8 +1155,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           syncType: r.syncType,
           status: r.syncStatus,
           errorCode: r.errorCode ?? null,
-          errorMessage: r.errorMessage ?? null,
-          changes: Object.fromEntries((p.fieldChanges ?? []).map((c) => [c.field, c.newValue])),
+          errorMessage: said(r.errorMessage ?? null),
+          changes: Object.fromEntries(shown(p.fieldChanges).map((c) => [c.field, c.newValue])),
           at: r.syncedAt ?? r.updatedAt,
         }
       })
@@ -1258,7 +1303,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // opt IN to, not the thing you forget to opt out of.
       launchMode: b.launchMode === 'live' ? 'live' as const : 'floor' as const,
       dryRun: b.dryRun !== false,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
     }
     try {
       if (req.dryRun === false) {
@@ -1295,7 +1340,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const row = await saveBlueprint({
         ...b, name: b.name.trim(), productToken: b.productToken,
-        createdBy: actorFromHeaders(request.headers as Record<string, unknown>),
+        createdBy: personActor(request),
       })
       return { ok: true, id: row.id, name: row.name }
     } catch (e) {
@@ -1356,7 +1401,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // AX3.0 — the portfolio the replicated campaigns join.
       portfolioId: b.portfolioId,
       dryRun: b.dryRun !== false,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
     }
     try {
       // Refuse a live run up front so the caller gets 409 + the reasons rather
@@ -1450,7 +1495,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const { raiseApplicationBids } = await import('../services/advertising/ads-blueprint-apply.service.js')
     try {
-      return await raiseApplicationBids(id, actorFromHeaders(request.headers as Record<string, unknown>))
+      return await raiseApplicationBids(id, personActor(request))
     } catch (e) {
       const msg = (e as Error).message
       reply.code(/not found/i.test(msg) ? 404 : 400)
@@ -1462,7 +1507,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const { rollbackApplication } = await import('../services/advertising/ads-blueprint-apply.service.js')
     try {
-      return await rollbackApplication(id, actorFromHeaders(request.headers as Record<string, unknown>))
+      return await rollbackApplication(id, personActor(request))
     } catch (e) {
       const msg = (e as Error).message
       reply.code(/not found/i.test(msg) ? 404 : 400)
@@ -1633,7 +1678,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       undoable: r.entityType === 'AD_TARGET' && r.field === 'bid' && r.oldValue != null && now - new Date(r.changedAt).getTime() < dayMs,
     }))
     reply.header('Cache-Control', 'private, max-age=10')
-    return { campaignId: id, entries }
+    return { campaignId: id, entries: rightsOf(request).adSpend ? entries : entries.map(changeWithoutMoney) }
   })
 
   // ── GET /advertising/fba-storage-age/:productId ─────────────────────
@@ -2206,7 +2251,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     })
     rows.sort((a, b) => b.adSpendCents - a.adSpendCents)
     reply.header('Cache-Control', 'private, max-age=60')
-    return { rows }
+    const { financialsAdspendView: spent, financialsRevenueView: sold, financialsMarginsView: left } = FIELDS
+    return financialFilterHookWith({ adSpendCents: spent, adSalesCents: spent, revenueCents: sold, tacos: [spent, sold], profitCents: left, marginPct: left })(request, reply, { rows })
   })
 
   // PC.7 — bulk action on the campaigns behind selected products. Resolves
@@ -2214,7 +2260,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // the audited updateCampaignWithSync path (OutboundSyncQueue grace + gate).
   // POST /advertising/by-product/bulk { productIds[], action, value? }
   fastify.post('/advertising/by-product/bulk', async (request, reply) => {
-    const b = request.body as { productIds?: string[]; action?: string; value?: number }
+    const b = request.body as { productIds?: string[]; action?: string; value?: number; stopWindow?: string }
     if (!Array.isArray(b?.productIds) || b.productIds.length === 0) { reply.status(400); return { error: 'productIds[] required' } }
     const action = b.action
     if (!['pause', 'enable', 'budgetPct'].includes(String(action))) { reply.status(400); return { error: 'action must be pause|enable|budgetPct' } }
@@ -2230,8 +2276,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     })
     const campaigns = new Map<string, { id: string; dailyBudget: unknown }>()
     for (const a of ads) { const c = a.adGroup?.campaign; if (c?.id) campaigns.set(c.id, c) }
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     let ok = 0, failed = 0
+    /** The queued writes, each with until when it can be stopped. */
+    const queued: Array<{ campaignId: string; outboundQueueId: string; stopUntil: string | null }> = []
     for (const c of campaigns.values()) {
       const patch: Parameters<typeof updateCampaignWithSync>[0]['patch'] = {}
       if (action === 'pause') patch.status = 'PAUSED'
@@ -2240,10 +2288,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         const cur = parseFloat(String(c.dailyBudget ?? '0')) || 0
         patch.dailyBudget = Math.max(1, Math.round(cur * (1 + (b.value ?? 0) / 100) * 100) / 100)
       }
-      const r = await updateCampaignWithSync({ campaignId: c.id, patch, actor, reason: `by-product bulk ${action}`, applyImmediately: false }).catch(() => ({ ok: false }))
-      if ((r as { ok?: boolean }).ok === false) failed++; else ok++
+      const { result: r } = await inPersonsWindow(stopWindowOf(b.stopWindow), () => updateCampaignWithSync({ campaignId: c.id, patch, actor, reason: `by-product bulk ${action}`, applyImmediately: false }).catch(() => null))
+      if (!r?.ok) failed++; else ok++
+      if (r?.outboundQueueId) queued.push({ campaignId: c.id, outboundQueueId: r.outboundQueueId, stopUntil: r.stopUntil ?? null })
     }
-    return { ok: true, campaignsAffected: campaigns.size, succeeded: ok, failed }
+    return { ok: true, campaignsAffected: campaigns.size, succeeded: ok, failed, queued }
   })
 
   //   STALE_CAMPAIGN  — ENABLED campaigns with 0 impressions in windowDays
@@ -2756,9 +2805,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // RDX/B1 — narrow to one market. Applied to whichever campaign set was resolved above (account,
     // schedule members, or an explicit list) so the page's market switch means the same thing on the
     // grid as it does on the list below it. Absent or 'all' = every market, the previous behaviour.
-    const market = q.marketplace && q.marketplace !== 'all' ? String(q.marketplace) : null
-    if (market && ids.length) {
-      const inMarket = await prisma.campaign.findMany({ where: { id: { in: ids }, marketplace: market }, select: { id: true } })
+    // `IT,DE` = several markets (the bar "Where").
+    const markets = q.marketplace && q.marketplace !== 'all' ? String(q.marketplace).split(',').map((m) => m.trim()).filter(Boolean) : []
+    if (markets.length && ids.length) {
+      const inMarket = await prisma.campaign.findMany({ where: { id: { in: ids }, marketplace: { in: markets } }, select: { id: true } })
       ids = inMarket.map((c) => c.id)
     }
     // whitelist the timezone — it reaches AT TIME ZONE, so never trust the raw param
@@ -3874,7 +3924,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       },
       select: {
         id: true, externalTargetId: true, kind: true, expressionType: true, expressionValue: true,
-        bidCents: true, status: true, impressions: true, clicks: true, spendCents: true, salesCents: true, ordersCount: true,
+        bidCents: true, ...BID_MEMORY_SELECT, status: true, impressions: true, clicks: true, spendCents: true, salesCents: true, ordersCount: true,
         isNegative: true, negativeLevel: true, createdAt: true,
         adGroup: { select: { id: true, name: true, externalAdGroupId: true, campaign: { select: { id: true, name: true, marketplace: true, externalCampaignId: true } } } },
       },
@@ -3910,6 +3960,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       const sameSkuC = tgtSame('salesSameSku7dCents')
       return {
         id: t.id, text: t.expressionValue, kind: t.kind, matchType: t.expressionType, bidCents: t.bidCents, status: t.status,
+        // While a stop holds the bid low: what it is normally, and comes back to.
+        ...(isHeldLow(t) ? { normalBidCents: normalBidCents(t) } : {}),
         isNegative: t.isNegative, negativeLevel: t.negativeLevel, createdAt: t.createdAt,
         // CM-25 — null = Amazon has never taken it; the Negatives tab says so instead of showing it live.
         externalTargetId: t.externalTargetId,
@@ -4261,7 +4313,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
       for (const g of c.adGroups) {
         const agRef = { ...campRef, 'Ad group ID': g.externalAdGroupId ?? '' }
-        push({ ...agRef, Entity: 'Ad group', [ROW_KEY_HEADER]: rowKey('Ad group', g.externalAdGroupId, g.id), 'Ad group name': g.name, State: st(g.status), 'Ad Group Default Bid': g.defaultBidCents / 100, ...perf(g.id) })
+        push({ ...agRef, Entity: 'Ad group', [ROW_KEY_HEADER]: rowKey('Ad group', g.externalAdGroupId, g.id), 'Ad group name': g.name, State: st(g.status), 'Ad Group Default Bid': normalDefaultBidCents(g) / 100, ...perf(g.id) })
 
         const shownAds = g.productAds.length > AD_CAP ? g.productAds.slice(0, AD_CAP) : g.productAds
         if (g.productAds.length > AD_CAP) adsTruncated += 1
@@ -4289,7 +4341,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
             State: st(t.status),
             // Negatives carry no bid on Amazon's bulksheet — they exclude traffic,
             // they don't buy it. Writing 0 there reads as "a bid of zero".
-            Bid: t.isNegative ? '' : t.bidCents / 100,
+            // The normal bid, not a stop's 2¢ of this hour: the file is worked on for hours, and its bids are sent back.
+            Bid: t.isNegative ? '' : normalBidCents(t) / 100,
             'Keyword text': isKw ? t.expressionValue : '',
             // Match type applies to KEYWORD targets only. A negative PRODUCT target
             // is expressed by its targeting expression; stamping "Negative exact"
@@ -4490,7 +4543,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           onError: 'skip',
           status: 'PROCESSING',
           startedAt: new Date(),
-          createdBy: actorFromHeaders(request.headers as Record<string, unknown>),
+          createdBy: personActor(request),
         },
         select: { id: true },
       })
@@ -4642,7 +4695,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/bulk/import/:id/apply', async (request, reply) => {
     const { id } = request.params as { id: string }
     const b = (request.body ?? {}) as {
-      planToken?: string; applyImmediately?: boolean; strict?: boolean; conflicts?: 'skip' | 'mine'
+      planToken?: string; applyImmediately?: boolean; stopWindow?: string; strict?: boolean; conflicts?: 'skip' | 'mine'
       // AX-ZD.6 — explicit override for a run that trips the blast-radius gate.
       acknowledgeBlastRadius?: boolean
       // 3A — the review step's "Send anyway for these rows": the rows he confirmed, and only those rows run.
@@ -4729,7 +4782,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const { applyPlan } = await import('../services/advertising/bulksheet/apply.js')
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     const started = Date.now()
     let result: Awaited<ReturnType<typeof applyPlan>>
     try {
@@ -4739,6 +4792,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         // Default is NOT live: the row is queued through the gate. Going live is an
         // explicit, per-request decision, and the gate can still refuse it.
         applyImmediately: b.applyImmediately === true,
+        ...stopWindowOf(b.stopWindow), // the person's 20 seconds, for each row from when it is queued
         strict: b.strict === true,
         conflicts: b.conflicts === 'mine' ? 'mine' : 'skip',
         ...(Array.isArray(b.confirmOwnLimitsRows) ? { confirmOwnLimitsRows: b.confirmOwnLimitsRows.filter((n) => Number.isInteger(n)) } : {}),
@@ -4793,7 +4847,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { rollbackByChangeSetId, rollbackSummary } = await import('../services/advertising/rollback.service.js')
     const outcome = await rollbackByChangeSetId({
       changeSetId: `import:${id}`,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: b.reason ?? `rollback of bulksheet import ${id}`,
       manual: true, // 1e — undoing an upload is a person's click (isPersonEdit)
       // Editing correctness (group 3) — never over a newer write: per entity, what changed since is refused ("Changed
@@ -5209,19 +5263,19 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // R4 — the logic lives in ads-rule-crud.service.ts (a Claude tool runs the same code); the answer is unchanged.
   fastify.post('/advertising/automation-rules', async (request, reply) => {
     const { createAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await createAdsRule(request.body as AdsRuleCreateInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await createAdsRule(request.body as AdsRuleCreateInput, personActor(request)))
   })
 
   fastify.patch('/advertising/automation-rules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { updateAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await updateAdsRule(id, request.body as AdsRuleUpdateInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await updateAdsRule(id, request.body as AdsRuleUpdateInput, personActor(request)))
   })
 
   fastify.delete('/advertising/automation-rules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { deleteAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await deleteAdsRule(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await deleteAdsRule(id, personActor(request)))
   })
 
   // ── B3 (Budget rule builder): reusable rule templates — save a rule's criteria +
@@ -5305,9 +5359,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const rows = await prisma.adsRuleSuggestion.findMany({ where: { status: 'pending' } })
     const bidRows = rows.filter((r) => familyOfRow(r) === 'bids' && r.entityType === 'AD_TARGET' && r.marketplace && capByMkt.has(r.marketplace))
     const targets = bidRows.length
-      ? await prisma.adTarget.findMany({ where: { id: { in: bidRows.map((r) => r.entityId) } }, select: { id: true, bidCents: true } })
+      ? await prisma.adTarget.findMany({ where: { id: { in: bidRows.map((r) => r.entityId) } }, select: { id: true, bidCents: true, ...BID_MEMORY_SELECT } })
       : []
-    const bidByTarget = new Map(targets.map((t) => [t.id, t.bidCents]))
+    // The bid a suggestion's percent is worked out from when it is applied: the normal bid, also while a stop holds it low.
+    const bidByTarget = new Map(targets.map((t) => [t.id, normalBidCents(t)]))
 
     let clamped = 0
     const perMarket: Record<string, number> = {}
@@ -5471,7 +5526,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // `appliedResult.ok` alone is "enqueued", never "landed at Amazon".
     const { attachDeliveryData } = await import('../services/advertising/ads-suggestions.service.js')
     const items = status === 'applied' ? await attachDeliveryData(filtered) : filtered
-    return { items, count: items.length, total, families }
+    // `stamp`: what the card is about, sent back with a yes (yes-shown.ts); without the amounts for who may not see them.
+    const money = rightsOf(request).adSpend, stamped = items.map((r) => ({ ...r, stamp: stampOf(r, money) }))
+    return { items: money ? stamped : stamped.map(questionWithoutMoney), count: items.length, total, families }
   })
 
   /**
@@ -5485,13 +5542,17 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
   const sendOutcome = (reply: { code: (n: number) => unknown }, out: DecideOutcome) => {
     if (out.httpStatus) { reply.code(out.httpStatus); return { error: out.error } }
-    return { ok: out.ok, ...(out.refused ? { refused: true, error: out.error } : {}), ...(out.result !== undefined ? { result: out.result } : {}) }
+    return { ok: out.ok, ...(out.refused ? { refused: true, error: out.error } : {}), ...(out.result !== undefined ? { result: out.result } : {}), ...(out.changed ? { changed: out.changed } : {}), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}), ...(out.needsConfirmation ? { needsConfirmation: out.needsConfirmation } : {}), ...(out.warnings ? { warnings: out.warnings } : {}), ...(out.stepped ? { stepped: out.stepped } : {}) }
   }
+
+  /** The new numbers of a yes that was refused are money too: a person who may not see it hears that it changed, and no amount. */
+  const mayHear = (request: Parameters<typeof rightsOf>[0]) => <T extends Pick<DecideResult, 'changed' | 'error'>>(out: T): T => changedWithoutAmounts(out, rightsOf(request).adSpend)
 
   fastify.post('/advertising/suggestions/:id/apply', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const body = (request.body ?? {}) as ApplyOverride
-    return sendOutcome(reply, await applySuggestion(id, body))
+    const body = (request.body ?? {}) as ApplyOverride & { stopWindow?: string }
+    // The yes is a person's, whoever's name the write carries: `stopWindow: 'person'` gives them 20 seconds to stop it.
+    return sendOutcome(reply, mayHear(request)(await applySuggestion(id, body, 'operator', { ...stopWindowOf(body.stopWindow), person: personActor(request as { authUser?: { id?: string }; headers: unknown }) as `user:${string}` })))
   })
 
   fastify.post('/advertising/suggestions/:id/dismiss', async (request, reply) => {
@@ -5548,12 +5609,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // No `as never` here — [[reference_as_never_hides_write_failures]]: the exact signature, or
     // a dropped argument silently unroutes the gate.
     const { updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
-    const res = await updateAdTargetWithSync({
+    // A pause is a stop: asked with `stopWindow: 'person'` it leaves at once, not after the 5 minutes of the engines.
+    const { result: res } = await inPersonsWindow(stopWindowOf((request.body as { stopWindow?: string } | null)?.stopWindow), () => updateAdTargetWithSync({
       adTargetId: target.id,
       patch: { status: 'PAUSED' },
       actor: 'user:operator',
       reason: `paused from the Suggestions queue (suggestion ${sug.id})`,
-    })
+    }))
     if (res.ok === false) {
       return { ok: false, refused: true, error: res.error ?? 'the write was refused' }
     }
@@ -5561,7 +5623,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       where: { id },
       data: { status: 'dismissed', decidedAt: new Date(), decidedBy: 'operator:paused', appliedResult: { pausedTarget: target.id, previousStatus: target.status } },
     })
-    return { ok: true }
+    return { ok: true, outboundQueueId: res.outboundQueueId, ...(res.outboundQueueId ? { stopUntil: res.stopUntil ?? null } : {}) }
   })
 
   /**
@@ -5572,7 +5634,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * matching the old client loop's pacing.
    */
   fastify.post('/advertising/suggestions/bulk', async (request, reply) => {
-    return answer(reply, await decideSuggestionsBulk((request.body ?? {}) as BulkDecideInput))
+    const out = await decideSuggestionsBulk((request.body ?? {}) as BulkDecideInput, personActor(request as { authUser?: { id?: string }; headers: unknown }) as `user:${string}`)
+    if (!isRefused(out)) out.value.results = out.value.results.map(mayHear(request))
+    return answer(reply, out)
   })
 
   // SG.0 — the poll cursor (see ads-cursors.service.ts for the house rules: a value fingerprint
@@ -5621,7 +5685,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/automation-rules/:id/graduate', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { graduateAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await graduateAdsRule(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await graduateAdsRule(id, personActor(request)))
   })
 
   fastify.post('/advertising/automation-rules/seed-templates', async (_request, _reply) => {
@@ -5792,10 +5856,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     return listControlChanges({ days: q.days ? Number(q.days) : undefined, limit: q.limit ? Number(q.limit) : undefined })
   })
 
-  fastify.get('/advertising/control-room/today', async (_request, reply) => {
-    const { getTodayBoard } = await import('../services/advertising/ads-today-board.service.js')
+  fastify.get('/advertising/control-room/today', async (request, reply) => {
+    const { getTodayBoard, todayBoardWithoutMoney } = await import('../services/advertising/ads-today-board.service.js')
     reply.header('Cache-Control', 'no-store')
-    return getTodayBoard()
+    const board = await getTodayBoard()
+    return rightsOf(request).adSpend ? board : todayBoardWithoutMoney(board)
   })
 
   /**
@@ -5930,7 +5995,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     await prisma.automationRule.update({ where: { id }, data: next })
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     logger.warn('[RA-GRAIN-RULE-SCOPE]', {
       ruleId: id, name: rule.name, ...next, campaigns: reach.campaignIds.length, actor,
     })
@@ -6064,12 +6129,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { level?: string }
     const { setAdsRuleLevel } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await setAdsRuleLevel(id, body.level, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setAdsRuleLevel(id, body.level, personActor(request)))
   })
 
   fastify.post('/advertising/autonomy/pause-all', async (request) => {
     const { pauseAllAdsRules } = await import('../services/advertising/ads-rule-crud.service.js')
-    return pauseAllAdsRules(actorFromHeaders(request.headers as Record<string, unknown>))
+    return pauseAllAdsRules(personActor(request))
   })
   fastify.post('/advertising/autonomy/resume', async (request, reply) => {
     const b = (request.body ?? {}) as { ruleIds?: string[] }
@@ -6380,7 +6445,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       reply.status(400); return { error: 'pct must be an integer percent between 1 and 500, or null to clear' }
     }
     const { setDefaultTargetAcosPct, getAutomationState } = await import('../services/advertising/ads-automation-state.service.js')
-    await setDefaultTargetAcosPct(b.pct ?? null, actorFromHeaders(request.headers as Record<string, unknown>))
+    await setDefaultTargetAcosPct(b.pct ?? null, personActor(request))
     return getAutomationState()
   })
   fastify.get('/advertising/marketing-stream/subscriptions', async (request, reply) => {
@@ -6557,7 +6622,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     reply.header('Cache-Control', 'private, max-age=10')
     const parseDate = (s?: string) => { if (!s) return undefined; const d = new Date(s); return Number.isNaN(d.getTime()) ? undefined : d }
     const { listChanges } = await import('../services/advertising/ads-changes.service.js')
-    return listChanges({
+    const found = await listChanges({
       groupId: q.groupId,
       from: parseDate(q.from), to: parseDate(q.to),
       source: q.source as never, originKind: q.originKind as never, originId: q.originId,
@@ -6565,6 +6630,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       field: q.field, deliveryState: q.deliveryState,
       limit: q.limit ? Number(q.limit) : undefined,
     })
+    // Bids and budgets stand here under names no filter of money knows (oldValue, newValue, reason).
+    return rightsOf(request).adSpend ? found : { ...found, items: found.items.map(changeWithoutMoney) }
   })
 
   /**
@@ -6582,7 +6649,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const q = request.query as Record<string, string | undefined>
     const parseDate = (v?: string) => { if (!v) return undefined; const d = new Date(v); return Number.isNaN(d.getTime()) ? undefined : d }
     const { listChanges } = await import('../services/advertising/ads-changes.service.js')
-    const { items, from, to } = await listChanges({
+    const { items: all, from, to } = await listChanges({
       groupId: q.groupId,
       from: parseDate(q.from), to: parseDate(q.to),
       source: q.source as never, originKind: q.originKind as never, originId: q.originId,
@@ -6590,6 +6657,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       field: q.field, deliveryState: q.deliveryState,
       limit: 10_000,
     })
+    const items = rightsOf(request).adSpend ? all : all.map(changeWithoutMoney)
 
     // Uses the shared csv helpers (lib/csv.ts) rather than hand-rolled escaping: a reason string
     // routinely contains commas ("blend: Top 100\u2192115, Rest 0\u21920") and Amazon errors contain
@@ -6637,7 +6705,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { rollbackByActionLogId } = await import('../services/advertising/rollback.service.js')
     const r = await rollbackByActionLogId({
       actionLogId,
-      actor: (b.userId ? `user:${b.userId}` : 'user:console') as never,
+      actor: (request as { authUser?: { id?: string } }).authUser?.id ? personActor(request) : ((b.userId ? `user:${b.userId}` : 'user:console') as never),
       // Prefixed "Undo:" — the marker /campaigns/:id/history already uses to render a row as a
       // reversal rather than as a fresh change.
       reason: `Undo: ${b.reason ?? 'operator undo from the change log'}`,
@@ -6705,7 +6773,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const q = request.query as Record<string, string | undefined>
     const { analyzeBudgetManager } = await import('../services/advertising/ads-budget-manager.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
-    return analyzeBudgetManager({ month: q.month })
+    return forReader(request, reply, await analyzeBudgetManager({ month: q.month }))
   })
   fastify.post('/advertising/budget-manager/plans', async (request, reply) => {
     const b = request.body as Record<string, unknown>
@@ -6806,13 +6874,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // CP.1 + P1.1 — Control Plane scenario commit: apply a batch of staged changes
   // through the gated + audited path, dispatched by entity type. ?dryRun=1 validates.
   fastify.post('/advertising/budget-manager/scenario/commit', async (request, reply) => {
-    const b = request.body as { month?: string; dryRun?: boolean; /** 3A — "Send anyway" for the changes past his own limits. */ confirmOwnLimits?: boolean; changes?: Array<{ entityType?: 'campaign' | 'adgroup' | 'target'; entityId?: string; campaignId?: string; marketplace?: string; kind: string; budgetCents?: number; minCents?: number | null; maxCents?: number | null; bidCents?: number; status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'; biddingStrategy?: 'LEGACY_FOR_SALES' | 'AUTO_FOR_SALES' | 'MANUAL'; targetAcos?: number; placements?: { tos?: number | null; pdp?: number | null; ros?: number | null } }> }
+    const b = request.body as { month?: string; dryRun?: boolean; /** 'person': each change waits 20 seconds, so it can be stopped (stop-window.ts); a stop goes at once. */ stopWindow?: string; /** 3A — "Send anyway" for the changes past his own limits. */ confirmOwnLimits?: boolean; changes?: Array<{ entityType?: 'campaign' | 'adgroup' | 'target'; entityId?: string; campaignId?: string; marketplace?: string; kind: string; budgetCents?: number; minCents?: number | null; maxCents?: number | null; bidCents?: number; status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'; biddingStrategy?: 'LEGACY_FOR_SALES' | 'AUTO_FOR_SALES' | 'MANUAL'; targetAcos?: number; placements?: { tos?: number | null; pdp?: number | null; ros?: number | null } }> }
     if (!Array.isArray(b?.changes) || b.changes.length === 0) { reply.status(400); return { error: 'changes[] required' } }
     const q = request.query as Record<string, string | undefined>
     const dryRun = !!b.dryRun || q.dryRun === '1'
     const { currentMonth, setCampaignLimit } = await import('../services/advertising/ads-budget-manager.service.js')
     const { updateCampaignWithSync, updateAdGroupWithSync, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
-    const { suppressCampaignBids, restoreCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
+    const { openStopHolds, suppressCampaignBids, restoreCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
     const month = b.month || currentMonth()
     const actor = 'user:budget-manager' as const
     // 1e — a person's commit from the Budget Manager screen (isPersonEdit): passes the halt and autonomy OFF; every other
@@ -6821,7 +6889,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // 3A — asked now (a refusal is answered at once), and a change past his own limits waits for his "Send anyway".
     const askGate = true
     const confirmOwnLimits = b.confirmOwnLimits === true
-    const results: Array<{ entityId: string; kind: string; ok: boolean; error?: string; detail?: string; needsConfirmation?: unknown }> = []
+    const own = { actor, manual, ...stopWindowOf(b.stopWindow) }
+    const results: Array<{ entityId: string; kind: string; ok: boolean; error?: string; detail?: string; needsConfirmation?: unknown; /** The queued write, and until when it can be stopped (null: it went at once). */ outboundQueueId?: string; stopUntil?: string | null }> = []
     for (const c of b.changes) {
       const id = c?.entityId || c?.campaignId
       if (!id || !c?.kind) { results.push({ entityId: id ?? '?', kind: c?.kind ?? '?', ok: false, error: 'invalid change' }); continue }
@@ -6834,30 +6903,40 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         continue
       }
       try {
-        let ok = false; let error: string | undefined; let detail: string | undefined; let needs: unknown
+        let ok = false; let error: string | undefined; let detail: string | undefined; let needs: unknown; let sent: { outboundQueueId: string | null; stopUntil?: string | null } | undefined
         switch (c.kind) {
           case 'budget': {
             if (c.budgetCents == null) { error = 'budgetCents required'; break }
-            const r = await updateCampaignWithSync({ campaignId: id, patch: { dailyBudget: Math.max(100, c.budgetCents) / 100 }, actor, manual, askGate, confirmOwnLimits, reason: `control plane: daily budget → €${(c.budgetCents / 100).toFixed(2)}` })
-            ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break
+            const r = await updateCampaignWithSync({ campaignId: id, patch: { dailyBudget: Math.max(100, c.budgetCents) / 100 }, ...own, askGate, confirmOwnLimits, reason: `control plane: daily budget → €${(c.budgetCents / 100).toFixed(2)}` })
+            sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break
           }
           case 'limit': {
             if (!c.marketplace) { error = 'marketplace required'; break }
-            const r = await setCampaignLimit({ marketplace: c.marketplace, month, campaignId: id, minCents: c.minCents ?? null, maxCents: c.maxCents ?? null, createdBy: actor }); ok = r.ok; error = r.ok ? undefined : r.error; break
+            // A side the map did not stage is absent: it stays as it is (`null` clears it).
+            const r = await setCampaignLimit({ marketplace: c.marketplace, month, campaignId: id, minCents: c.minCents, maxCents: c.maxCents, createdBy: actor }); ok = r.ok; error = r.ok ? undefined : r.error; break
           }
-          case 'suppress': { const n = await suppressCampaignBids(id, { actor, reason: 'control plane: stop over spend (bid floor, no pause)' }); ok = true; detail = `${n} entities floored`; break }
+          case 'suppress': {
+            const n = await suppressCampaignBids(id, { actor, reason: 'control plane: stop over spend (bid floor, no pause)' })
+            // What stands now, not "ok" whatever happened: the stop holds the campaign, or is kept beside an engine's.
+            const now = await prisma.campaign.findUnique({ where: { id }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
+            const beside = !!now && isStopped(now) && now.bidsSuppressedBy !== actor && ((await openStopHolds([id])).get(id) ?? []).includes(actor)
+            ok = !!now && isStopped(now)
+            error = ok ? undefined : now ? 'the campaign was not stopped' : 'campaign not found'
+            detail = beside ? 'its bids were low already; your stop is kept, so they stay low when that one ends, until you restore' : `${n} entities floored`
+            break
+          }
           case 'restore': { const n = await restoreCampaignBids(id, { actor, manual, reason: 'control plane: restore prior bids' }); ok = true; detail = `${n} entities restored`; break }
-          case 'campaignStatus': { if (!c.status) { error = 'status required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { status: c.status }, actor, manual, reason: `control plane: status → ${c.status}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
-          case 'adgroupBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { defaultBidCents: Math.max(2, Math.round(c.bidCents)) }, actor, manual, askGate, confirmOwnLimits, reason: `control plane: ad-group bid → €${(c.bidCents / 100).toFixed(2)}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
-          case 'adgroupStatus': { if (!c.status) { error = 'status required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { status: c.status }, actor, manual, reason: `control plane: ad-group status → ${c.status}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
-          case 'targetBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: Math.max(2, Math.round(c.bidCents)) }, actor, manual, askGate, confirmOwnLimits, reason: `control plane: target bid → €${(c.bidCents / 100).toFixed(2)}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
-          case 'targetStatus': { if (!c.status) { error = 'status required'; break } const r = await updateAdTargetWithSync({ adTargetId: id, patch: { status: c.status }, actor, manual, reason: `control plane: target status → ${c.status}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
-          case 'biddingStrategy': { if (!c.biddingStrategy) { error = 'biddingStrategy required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { biddingStrategy: c.biddingStrategy }, actor, manual, reason: `control plane: bidding strategy → ${c.biddingStrategy}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
+          case 'campaignStatus': { if (!c.status) { error = 'status required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { status: c.status }, ...own, reason: `control plane: status → ${c.status}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
+          case 'adgroupBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { defaultBidCents: Math.max(2, Math.round(c.bidCents)) }, ...own, askGate, confirmOwnLimits, reason: `control plane: ad-group bid → €${(c.bidCents / 100).toFixed(2)}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
+          case 'adgroupStatus': { if (!c.status) { error = 'status required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { status: c.status }, ...own, reason: `control plane: ad-group status → ${c.status}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
+          case 'targetBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: Math.max(2, Math.round(c.bidCents)) }, ...own, askGate, confirmOwnLimits, reason: `control plane: target bid → €${(c.bidCents / 100).toFixed(2)}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
+          case 'targetStatus': { if (!c.status) { error = 'status required'; break } const r = await updateAdTargetWithSync({ adTargetId: id, patch: { status: c.status }, ...own, reason: `control plane: target status → ${c.status}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
+          case 'biddingStrategy': { if (!c.biddingStrategy) { error = 'biddingStrategy required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { biddingStrategy: c.biddingStrategy }, ...own, reason: `control plane: bidding strategy → ${c.biddingStrategy}` }); sent = r; ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
           case 'targetAcos': { if (c.targetAcos == null) { error = 'targetAcos required'; break } const camp = await prisma.campaign.findUnique({ where: { id }, select: { dynamicBidding: true } }); const db = { ...((camp?.dynamicBidding as Record<string, unknown>) ?? {}), targetAcos: c.targetAcos }; await prisma.campaign.update({ where: { id }, data: { dynamicBidding: db as never } }); ok = true; detail = `targetAcos ${Math.round(c.targetAcos * 100)}%`; break }
-          case 'placement': { if (!c.placements) { error = 'placements required'; break } const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js'); const adj: Array<{ placement: string; percentage: number }> = []; if (c.placements.tos != null) adj.push({ placement: 'PLACEMENT_TOP', percentage: c.placements.tos }); if (c.placements.pdp != null) adj.push({ placement: 'PLACEMENT_PRODUCT_PAGE', percentage: c.placements.pdp }); if (c.placements.ros != null) adj.push({ placement: 'PLACEMENT_REST_OF_SEARCH', percentage: c.placements.ros }); const r = await updatePlacementBidding({ campaignId: id, adjustments: adj, actor, manual }); ok = !!r.ok; break }
+          case 'placement': { if (!c.placements) { error = 'placements required'; break } const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js'); const adj: Array<{ placement: string; percentage: number }> = []; if (c.placements.tos != null) adj.push({ placement: 'PLACEMENT_TOP', percentage: c.placements.tos }); if (c.placements.pdp != null) adj.push({ placement: 'PLACEMENT_PRODUCT_PAGE', percentage: c.placements.pdp }); if (c.placements.ros != null) adj.push({ placement: 'PLACEMENT_REST_OF_SEARCH', percentage: c.placements.ros }); const r = await updatePlacementBidding({ campaignId: id, adjustments: adj, ...own }); if (r.outboundQueueId) sent = { outboundQueueId: r.outboundQueueId, stopUntil: r.stopUntil }; ok = !!r.ok; break }
           default: error = 'unknown kind'
         }
-        results.push({ entityId: id, kind: c.kind, ok, error, detail, ...(needs ? { needsConfirmation: needs } : {}) })
+        results.push({ entityId: id, kind: c.kind, ok, error, detail, ...(needs ? { needsConfirmation: needs } : {}), ...(sent?.outboundQueueId ? { outboundQueueId: sent.outboundQueueId, stopUntil: sent.stopUntil ?? null } : {}) })
       } catch (e) { results.push({ entityId: id, kind: c.kind, ok: false, error: (e as Error)?.message }) }
     }
     const applied = results.filter((r) => r.ok).length
@@ -6984,22 +7063,23 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── AX2.7: Unified AI + rules recommendations feed ──────────────────
   fastify.get('/advertising/recommendations', async (request, reply) => {
     const q = request.query as Record<string, string | undefined>
-    const { buildRecommendations } = await import('../services/advertising/ads-recommendations.service.js')
+    const { buildRecommendations, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
-    return buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, targetAcos: q.targetAcos ? Number(q.targetAcos) : undefined })
+    const all = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, targetAcos: q.targetAcos ? Number(q.targetAcos) : undefined })
+    return rightsOf(request).adSpend ? all : recommendationsWithoutMoney(all)
   })
   fastify.get('/advertising/recommendations/brief', async (request) => {
     const q = request.query as Record<string, string | undefined>
-    const { buildRecommendations, generateAdsBrief } = await import('../services/advertising/ads-recommendations.service.js')
+    const { buildRecommendations, generateAdsBrief, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     const result = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined })
-    return generateAdsBrief(result, q.language === 'it' ? 'it' : 'en')
+    return generateAdsBrief(rightsOf(request).adSpend ? result : recommendationsWithoutMoney(result), q.language === 'it' ? 'it' : 'en')
   })
   fastify.post('/advertising/recommendations/apply', async (request, reply) => {
-    const b = request.body as { kind?: string; payload?: Record<string, unknown> }
+    const b = request.body as { kind?: string; payload?: Record<string, unknown>; stopWindow?: string }
     if (!b?.kind || !b?.payload) { reply.status(400); return { error: 'kind + payload required' } }
     const { applyRecommendation } = await import('../services/advertising/ads-recommendations.service.js')
     // R2 — the person who pressed Apply; the writes said `automation:bid-optimizer` / `budget-pacing` before.
-    try { return await applyRecommendation({ kind: b.kind, payload: b.payload, userId: actorFromHeaders(request.headers as Record<string, unknown>) }) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    try { return await asked(b.stopWindow, () => applyRecommendation({ kind: b.kind!, payload: b.payload!, userId: personActor(request) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
 
   // ── AX.10: Budget pacing ────────────────────────────────────────────
@@ -7012,8 +7092,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/pacing/apply', async (request, reply) => {
     const { applyPacing } = await import('../services/advertising/ads-budget-pacing.service.js')
     // R2 — the caller, never an actor named in the body (which could pose as a rule and spend its write cap).
-    const b = (request.body ?? {}) as { changes?: Array<{ campaignId: string; proposedBudgetCents: number }> }
-    try { return await applyPacing({ changes: b.changes ?? [], actor: actorFromHeaders(request.headers as Record<string, unknown>) }) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    const b = (request.body ?? {}) as { changes?: Array<{ campaignId: string; proposedBudgetCents: number }>; stopWindow?: string }
+    try { return await asked(b.stopWindow, () => applyPacing({ changes: b.changes ?? [], actor: personActor(request) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
 
   // ── AX.9: Dayparting schedules ──────────────────────────────────────
@@ -7181,7 +7261,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const b = (request.body ?? {}) as Record<string, unknown>
     if (!b.name) { reply.status(400); return { error: 'name required' } }
     const { createBudgetSchedule } = await import('../services/advertising/ads-budget-schedule.service.js')
-    const out = await createBudgetSchedule(b, actorFromHeaders(request.headers as Record<string, unknown>))
+    // `enabled: false`: saved and switched off in the same write, so it moves no money (the service's own way, as Claude's tool).
+    const out = await createBudgetSchedule(b, personActor(request), { enabled: b.enabled !== false })
     if ('invalid' in out) { reply.status(400); return out.invalid } // 4b — a window value unreadable or out of range
     if ('conflict' in out) { reply.status(409); return out.conflict }
     return out
@@ -7193,7 +7274,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/budget-schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { patchBudgetSchedule } = await import('../services/advertising/ads-budget-schedule.service.js')
-    const out = await patchBudgetSchedule(id, (request.body ?? {}) as Record<string, unknown>, actorFromHeaders(request.headers as Record<string, unknown>))
+    const out = await patchBudgetSchedule(id, (request.body ?? {}) as Record<string, unknown>, personActor(request))
     if (!out) { reply.status(404); return { error: 'not found' } }
     if ('invalid' in out) { reply.status(400); return out.invalid } // 4b
     if ('conflict' in out) { reply.status(409); return out.conflict }
@@ -7203,7 +7284,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.delete('/advertising/budget-schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { deleteBudgetSchedule } = await import('../services/advertising/ads-budget-schedule.service.js')
-    const out = await deleteBudgetSchedule(id, actorFromHeaders(request.headers as Record<string, unknown>))
+    const out = await deleteBudgetSchedule(id, personActor(request))
     if (!out) { reply.status(404); return { error: 'not found' } }
     return out
   })
@@ -7284,7 +7365,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // The count of buckets whose ACoS could NOT be computed — so the caller can say so out loud
       // rather than quietly plotting a zero, which is the defect BSP-P1 exists to remove.
       bucketsWithoutSales: series.filter((s) => s.acos == null).length,
-      series,
+      series: rightsOf(request).adSpend ? series : series.map((s) => ({ ...s, spend: null, sales: null, acos: null })),
     }
   })
 
@@ -7467,7 +7548,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     { key: 'own-top-allout', name: 'Own Top — All-Out', placement: 'PLACEMENT_TOP', targetISPct: 90, acosCapPct: null, maxCpcCents: null, biasPct: 150, pause: false, allOut: true, color: '#b91c1c', builtIn: true, sortOrder: 5 },
   ]
   fastify.get('/advertising/rank-targets', async (request, reply) => {
-    const q = request.query as { productId?: string; campaignId?: string }
+    // `all=1`: also the levels made for one campaign or product (a plan may hold hours of them): the Hourly bids page names them.
+    const q = request.query as { productId?: string; campaignId?: string; all?: string }
     reply.header('Cache-Control', 'private, max-age=15')
     // Lazy-seed the built-ins (idempotent; never overwrites operator tuning incl. renames).
     for (const t of BUILTIN_RANK_TARGETS) {
@@ -7477,7 +7559,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const scopeOr: Record<string, unknown>[] = [{ scopeProductId: null, scopeCampaignId: null }]
     if (q.productId) scopeOr.push({ scopeProductId: q.productId })
     if (q.campaignId) scopeOr.push({ scopeCampaignId: q.campaignId })
-    const items = await prisma.rankTarget.findMany({ where: { OR: scopeOr }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })
+    const items = await prisma.rankTarget.findMany({ where: q.all === '1' ? {} : { OR: scopeOr }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })
     return { items, count: items.length, notes: RANK_TARGET_NOTES }
   })
   fastify.post('/advertising/rank-targets', async (request, reply) => {
@@ -7790,6 +7872,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * spender" off it would quietly hide the campaigns that have been running longest.
    */
   fastify.get('/advertising/rank-schedule-groups/coverage', async (request, reply) => {
+    const seesMoney = rightsOf(request).adSpend
     const q = request.query as { days?: string; marketplace?: string; limit?: string }
     const days = Math.max(1, Math.min(90, Number(q.days ?? 30) || 30))
     const limit = Math.max(1, Math.min(200, Number(q.limit ?? 50) || 50))
@@ -7870,8 +7953,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       spTotal: census.total - others.length,
       windowDays: days,
       marketplace: market,
-      uncoveredSpendCents: items.reduce((n, i) => n + i.spendCents, 0),
-      notForHourlyPlansSpendCents: others.reduce((n, c) => n + micros(spendById.get(c.id)?.cost ?? 0n), 0),
+      uncoveredSpendCents: seesMoney ? items.reduce((n, i) => n + i.spendCents, 0) : null,
+      notForHourlyPlansSpendCents: seesMoney ? others.reduce((n, c) => n + micros(spendById.get(c.id)?.cost ?? 0n), 0) : null,
       // Truncation is disclosed rather than silent: a "top 50" list that looks complete is how a
       // long tail of small spenders stays invisible.
       truncated: Math.max(0, items.length - limit),
@@ -7896,7 +7979,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
     const group = await prisma.rankScheduleGroup.findUnique({ where: { id } })
     if (!group) { reply.status(404); return { error: 'not found' } }
-    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true } })
+    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true, targetOverrides: true } })
     const campaignIds = [...new Set([...members.map((m) => m.campaignId), ...add])]
 
     const { saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
@@ -7907,7 +7990,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         campaignIds,
         windows: group.windows,
         defaultTargetKey: group.defaultTargetKey,
-        targetOverrides: group.targetOverrides,
+        targetOverrides: keptValues(group.targetOverrides as never, members),
         // C — `enabled` is not sent: the server keeps what the plan stores, so a Pause landing meanwhile stands.
         timezone: group.timezone,
         portfolioId: group.portfolioId,
@@ -7926,8 +8009,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const group = await prisma.rankScheduleGroup.findUnique({ where: { id } })
     if (!group) { reply.status(404); return { error: 'not found' } }
-    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { id: true, campaignId: true, name: true, enabled: true } })
-    return { ...group, members, campaignIds: members.map((m) => m.campaignId) }
+    const rows = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { id: true, campaignId: true, name: true, enabled: true, targetOverrides: true } })
+    const members = rows.map(({ targetOverrides: _own, ...m }) => m)
+    // `values`: the level values as the campaigns' rows hold them, which is what the engine reads (hourly-plans/values.ts).
+    return { ...group, members, campaignIds: members.map((m) => m.campaignId), values: keptValues(group.targetOverrides as never, rows) }
   })
   /**
    * E3 — blast radius: what arming this schedule would actually touch.
@@ -7999,7 +8084,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       try {
         const g = await prisma.rankScheduleGroup.findUnique({ where: { id: gid } })
         if (!g) { failed.push({ id: gid, error: 'not found' }); continue }
-        const members = await prisma.adSchedule.findMany({ where: { groupId: gid }, select: { campaignId: true } })
+        const members = await prisma.adSchedule.findMany({ where: { groupId: gid }, select: { campaignId: true, targetOverrides: true } })
         await saveRankScheduleGroup({
           id: g.id,
           name: g.name,
@@ -8010,7 +8095,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           // a Pause that lands meanwhile.
           windows: tpl.windows,
           defaultTargetKey: tpl.defaultTargetKey,
-          targetOverrides: g.targetOverrides,
+          targetOverrides: keptValues(g.targetOverrides as never, members),
           timezone: g.timezone,
           portfolioId: g.portfolioId,
           marketplace: g.marketplace,
@@ -8057,7 +8142,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
     if (b?.dryRun) return { dryRun: true, group: { id: group.id, name: group.name, enabled: group.enabled }, added: usable.length, diff }
 
-    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true } })
+    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true, targetOverrides: true } })
     const { saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
     let saved: Awaited<ReturnType<typeof saveRankScheduleGroup>>
     try {
@@ -8069,7 +8154,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         // Only the windows change. C — `enabled` is not sent: the server keeps what the plan stores, so merging into a
         // paused schedule never arms it — same guarantee apply-template makes — nor undoes a Pause that lands meanwhile.
         defaultTargetKey: group.defaultTargetKey,
-        targetOverrides: group.targetOverrides,
+        targetOverrides: keptValues(group.targetOverrides as never, members),
         timezone: group.timezone,
         portfolioId: group.portfolioId,
         marketplace: group.marketplace,
@@ -8425,7 +8510,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // cross-contamination, so it is refused rather than interpreted.
     if (version.groupId !== group.id) { reply.status(400); return { error: 'that version belongs to a different schedule' } }
 
-    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true } })
+    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true, targetOverrides: true } })
     const { saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
     try {
       const r = await saveRankScheduleGroup({
@@ -8434,7 +8519,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         campaignIds: members.map((m) => m.campaignId),
         windows: version.windows,
         defaultTargetKey: version.defaultTargetKey,
-        targetOverrides: group.targetOverrides,
+        targetOverrides: keptValues(group.targetOverrides as never, members),
         timezone: group.timezone,
         portfolioId: group.portfolioId,
         marketplace: group.marketplace,
@@ -8639,7 +8724,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/rank-release/enabled-orphans/:campaignId/release', async (request, reply) => {
     const { campaignId } = request.params as { campaignId: string }
     const userId = (request as { authUser?: { id?: string } }).authUser?.id
-    const actor = userId ? `user:${userId}` as AdsActor : actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = userId ? `user:${userId}` as AdsActor : personActor(request)
     const { releaseEnabledOrphan } = await import('../services/advertising/rank-release.service.js')
     return answer(reply, await releaseEnabledOrphan(campaignId, actor))
   })
@@ -8699,7 +8784,17 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // Disabling stamps pausedAt. The resume-paused-family-campaigns safety (mirror
     // of the AdSchedule reactivation guard) lands in RD.7, once plans actuate.
     if (data.enabled === false) data.pausedAt = new Date()
-    try { return await prisma.productRankPlan.update({ where: { id }, data }) } catch { reply.status(404); return { error: 'not found' } }
+    const before = await prisma.productRankPlan.findUnique({ where: { id }, select: { enabled: true, excludeCampaignIds: true } })
+    if (!before) { reply.status(404); return { error: 'not found' } }
+    const plan = await prisma.productRankPlan.update({ where: { id }, data })
+    // What the plan lowered comes back where it no longer holds: switched off, or a campaign taken out of it. AFTER the
+    // save, so a tick that starts meanwhile cannot lower it again. The answer keeps the plan's own fields.
+    const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : [])
+    const takenOut = list(plan.excludeCampaignIds).filter((c) => !list(before.excludeCampaignIds).includes(c))
+    if (!before.enabled || (plan.enabled && !takenOut.length)) return plan
+    const { releasePlanCampaigns } = await import('../services/advertising/rank-release.service.js')
+    const release = await releasePlanCampaigns(plan, plan.enabled ? 'a person took this campaign out of the product rank plan' : 'a person switched the product rank plan off', plan.enabled ? takenOut : undefined)
+    return { ...plan, release }
   })
 
   // ── RD.7 — revert resets the family's PLACEMENT_TOP to the baseline. ──
@@ -8819,7 +8914,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { applyBidOptimization } = await import('../services/advertising/ads-bid-optimizer.service.js')
     // R2 — the caller, never an actor named in the body (which could pose as a rule and spend its write cap).
     const b = (request.body ?? {}) as { changes?: Array<{ targetId: string; proposedBidCents: number }>; dryRun?: boolean; changeSetId?: string | null }
-    try { return await applyBidOptimization({ changes: b.changes ?? [], dryRun: b.dryRun, changeSetId: b.changeSetId, actor: actorFromHeaders(request.headers as Record<string, unknown>) }) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    try { return await asked((b as { stopWindow?: string }).stopWindow, () => applyBidOptimization({ changes: b.changes ?? [], dryRun: b.dryRun, changeSetId: b.changeSetId, actor: personActor(request) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
 
   // ── AX.7: Negative + keyword harvesting ─────────────────────────────
@@ -8934,7 +9029,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const { seedCoverageSet } = await import('../services/advertising/ads-coverage-sets.service.js')
     try {
-      return await seedCoverageSet({ portfolioId: id, createdBy: String(actorFromHeaders(request.headers as Record<string, unknown>)) })
+      return await seedCoverageSet({ portfolioId: id, createdBy: String(personActor(request)) })
     } catch (e) { reply.status(400); return { error: (e as Error).message } }
   })
 
@@ -8944,7 +9039,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const r = await getCoverageSet(id)
     if (!r) { reply.status(404); return { error: 'no coverage set for this portfolio yet' } }
     reply.header('Cache-Control', 'private, max-age=30')
-    return r
+    return forReader(request, reply, r)
   })
 
   fastify.patch('/advertising/coverage-sets/:setId', async (request, reply) => {
@@ -8965,7 +9060,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { runCoverageEngineOnce } = await import('../services/advertising/ads-coverage-engine.service.js')
     const r = await runCoverageEngineOnce({ previewSetId: setId })
     reply.header('Cache-Control', 'no-store')
-    return {
+    return forReader(request, reply, {
       mode: r.mode,
       termsEvaluated: r.termsEvaluated,
       controlsSkipped: r.controlsSkipped,
@@ -8973,10 +9068,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       decisions: r.decisions.map((d) => ({
         term: d.term, campaignName: d.campaignName,
         action: d.decision.action, currentBidCents: d.currentBidCents,
-        nextBidCents: d.decision.nextBidCents, reason: d.decision.reason,
+        nextBidCents: d.decision.nextBidCents, reason: reasonFor(request, d.decision.reason),
         share: d.share,
       })),
-    }
+    })
   })
 
   fastify.patch('/advertising/coverage-terms/:termId', async (request, reply) => {
@@ -8993,7 +9088,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const r = await getFamilyCockpit(id)
     if (!r) { reply.status(404); return { error: 'portfolio not found' } }
     reply.header('Cache-Control', 'private, max-age=30')
-    return r
+    return forReader(request, reply, { ...r, contests: r.contests.map((c) => ({ ...c, championReason: reasonFor(request, c.championReason) })) })
   })
 
   // Portfolios P2/P3 — rename / archive / set budget-cap (gated live PUT to Amazon + local mirror).
@@ -9023,6 +9118,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       endDate?: string | null
       reason?: string
       applyImmediately?: boolean
+      /** 'person': wait 20 seconds, so it can be stopped (stop-window.ts); the answer says `stopUntil`. */
+      stopWindow?: string
       /** 3A — "Send anyway" past his own limits. */
       confirmOwnLimits?: boolean
       /** Editing correctness (group 3) — the budget the screen worked `dailyBudget` out from (updateCampaignWithSync). */
@@ -9041,9 +9138,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const result = await updateCampaignWithSync({
       campaignId: id,
       patch,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // CM-10 — a refusal is answered now, not put back in silence later
       confirmOwnLimits: body.confirmOwnLimits === true, // 3A
@@ -9098,13 +9196,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // R13 — add / remove live in ads-guardrail.service.ts, shared with Claude's set-ad-guardrail; answers unchanged.
   fastify.post('/advertising/keyword-protections', async (request, reply) => {
     const { addKeywordProtection } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await addKeywordProtection(request.body as KeywordProtectionInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await addKeywordProtection(request.body as KeywordProtectionInput, personActor(request)))
   })
 
   fastify.delete('/advertising/keyword-protections/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { removeKeywordProtection } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await removeKeywordProtection(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await removeKeywordProtection(id, personActor(request)))
   })
 
   fastify.patch('/advertising/ad-groups/:id', async (request, reply) => {
@@ -9115,6 +9213,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'
       reason?: string
       applyImmediately?: boolean
+      /** 'person': wait 20 seconds, so it can be stopped (stop-window.ts); the answer says `stopUntil`. */
+      stopWindow?: string
       /** 3A — "Send anyway" past his own limits. */
       confirmOwnLimits?: boolean
     }
@@ -9133,9 +9233,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         status: body.status,
         name,
       },
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // CM-10
       confirmOwnLimits: body.confirmOwnLimits === true, // 3A
@@ -9161,6 +9262,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'
       reason?: string
       applyImmediately?: boolean
+      /** 'person': wait 20 seconds, so it can be stopped (stop-window.ts); the answer says `stopUntil`. */
+      stopWindow?: string
       /** 3A — "Send anyway" past his own limits (his CPC ceiling included). */
       confirmOwnLimits?: boolean
       /**
@@ -9194,6 +9297,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       actor: personActor(request),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // CM-10
       confirmOwnLimits: body.confirmOwnLimits === true, // 3A
@@ -9222,6 +9326,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       entries: Array<{ adTargetId: string; bidCents: number }>
       reason?: string
       applyImmediately?: boolean
+      /** 'person': wait 20 seconds, so it can be stopped (stop-window.ts); the answer says `stopUntil`. */
+      stopWindow?: string
     }
     if (!Array.isArray(body?.entries) || body.entries.length === 0) {
       reply.code(400)
@@ -9249,6 +9355,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       actor,
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // 3A — a row past his own limits is answered now, with the limits
       confirmOwnLimits,
@@ -9265,14 +9372,15 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // AF.5 — product ad enable/pause toggle.
   fastify.patch('/advertising/product-ads/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const body = request.body as { status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'; reason?: string; applyImmediately?: boolean }
+    const body = request.body as { status?: 'ENABLED' | 'PAUSED' | 'ARCHIVED'; reason?: string; applyImmediately?: boolean; stopWindow?: string }
     if (!body.status) { reply.code(400); return { ok: false, error: 'status_required' } }
     const result = await updateProductAdWithSync({
       productAdId: id,
       status: body.status,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: body.reason ?? null,
       applyImmediately: body.applyImmediately ?? false,
+      ...stopWindowOf(body.stopWindow), // the person's 20 seconds to stop it
       manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
       askGate: true, // CM-10
     })
@@ -9280,11 +9388,31 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     return result
   })
 
+  // What one press queued (`pressId` in its answer, or the one the page sent with it: then also while it is still being queued,
+  // and nothing more is added), or the changes named by `ids`: all that still wait, or nothing when one has
+  // left or a newer change stands on it. The answer says how many (`count`). Seeing the ads is enough to stop one's own changes
+  // (permissions-manifest.ts); another one's needs a right that could make them (stop-writes.ts mayStop).
+  const stopperOf = (request: FastifyRequest): Stopper => {
+    const enforced = process.env.NEXUS_RBAC_MODE === 'enforce' || process.env.NEXUS_WORKSPACES_ENABLED === '1'
+    const resolved = (request as { __rbacResolved?: { isOwner: boolean; permissions: Set<string> } }).__rbacResolved
+    return { id: (request as { authUser?: { id?: string } }).authUser?.id ?? null, may: (right) => !enforced || (!!resolved && (resolved.isOwner || resolved.permissions.has(right))) }
+  }
+  const STOP_STATUS: Readonly<Record<string, number>> = { not_found: 404, not_yours: 403, not_saved: 503 }
+  fastify.post('/advertising/mutations/stop', async (request, reply) => {
+    const { ids, pressId } = (request.body ?? {}) as { ids?: unknown; pressId?: unknown }
+    const byPress = typeof pressId === 'string' && pressId !== ''
+    if (!byPress && (!Array.isArray(ids) || !ids.length || ids.length > 10_000 || ids.some((x) => typeof x !== 'string'))) { reply.code(400); return { ok: false, error: 'press_id_or_ids_required' } }
+    const result = byPress ? await stopPress(pressId, stopperOf(request)) : await cancelTogether(ids as string[], stopperOf(request))
+    if (!result.ok) reply.code(STOP_STATUS[result.error ?? ''] ?? 409)
+    return result
+  })
+
   fastify.delete('/advertising/mutations/:outboundQueueId', async (request, reply) => {
     const { outboundQueueId } = request.params as { outboundQueueId: string }
-    const result = await cancelPendingMutation(outboundQueueId)
+    const result = await cancelPendingMutation(outboundQueueId, stopperOf(request))
     if (!result.ok) {
-      reply.code(result.error === 'not_found' ? 404 : 409)
+      reply.code(STOP_STATUS[result.error ?? ''] ?? 409)
+      return { ...result, ...(result.message ? { alreadySent: false, reason: result.message } : await tooLateToStop(outboundQueueId)) }
     }
     return result
   })
@@ -9329,7 +9457,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         since: sinceDate && !Number.isNaN(sinceDate.getTime()) ? sinceDate : undefined,
       })
       reply.header('Cache-Control', 'private, max-age=30')
-      return { series, entities: Object.keys(series).length, requested: ids.length }
+      // A bid that a person may not see is no point of a curve; when it moved, and whether it arrived, stays.
+      const shown = rightsOf(request).adSpend ? series : Object.fromEntries(Object.entries(series).map(([k, list]) => [k, list.map((p) => ({ ...p, from: null, to: null }))]))
+      return { series: shown, entities: Object.keys(series).length, requested: ids.length }
     }
 
     const where: Record<string, unknown> = {}
@@ -9352,7 +9482,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       take: limit,
     })
     reply.header('Cache-Control', 'private, max-age=30')
-    return { items, count: items.length }
+    return { items: rightsOf(request).adSpend ? items : items.map(changeWithoutMoney), count: items.length }
   })
 
   // ── AD.2: True ROAS by campaign ────────────────────────────────────
@@ -9586,7 +9716,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       marketplace: conn.marketplace,
       from: existing.mode,
       to: conn.mode,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
     })
     return { ok: true, connection: conn }
   })
@@ -9600,7 +9730,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { setAdsProfileReading } = await import('../services/advertising/ads-read-switch.service.js')
     const result = await setAdsProfileReading(
       (request.body ?? {}) as { profileId?: unknown; isActive?: unknown },
-      actorFromHeaders(request.headers as Record<string, unknown>),
+      personActor(request),
     )
     // `=== false`, not `!`: apps/api compiles without strictNullChecks, and only equality narrows the union.
     if (result.ok === false) return reply.code(result.status).send({ error: result.error, message: result.message })
@@ -9678,7 +9808,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // failing with a constraint error the operator cannot act on.
     const saved = await prisma.adProductSet.upsert({
       where: { channel_marketplace_name: workspaceKey({ channel, marketplace, name }) },
-      create: { name, channel, marketplace, productIds, createdBy: actorFromHeaders(request.headers as Record<string, unknown>) },
+      create: { name, channel, marketplace, productIds, createdBy: personActor(request) },
       update: { productIds },
     })
     return { ok: true, id: saved.id, name: saved.name, count: saved.productIds.length }
@@ -9893,7 +10023,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       reply.code(409)
       return { error: 'rollback_window_expired' }
     }
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     const result = await rollbackByExecutionId({
       executionId,
       actor,
@@ -10015,9 +10145,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/budget-pools/:id/rebalance', async (request, reply) => {
     const { id } = request.params as { id: string }
     const q = request.query as { preview?: string }
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     const { rebalanceBudgetPool } = await import('../services/advertising/ads-budget-pool.service.js')
-    const out = await rebalanceBudgetPool(id, { preview: q.preview === '1', actor })
+    const out = await asked((request.body as { stopWindow?: string } | null)?.stopWindow, () => rebalanceBudgetPool(id, { preview: q.preview === '1', actor }))
     if ('skipped' in out) {
       reply.code(409)
       return { error: 'skipped', reason: out.skipped }
@@ -10165,12 +10295,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const q = request.query as { marketplace?: string; managedOnly?: string; search?: string; limit?: string }
     const { getGuardrailGrid } = await import('../services/advertising/ads-control-room-detail.service.js')
     reply.header('Cache-Control', 'no-store')
-    return getGuardrailGrid({
+    return forReader(request, reply, await getGuardrailGrid({
       marketplace: q.marketplace || null,
       managedOnly: q.managedOnly === '1' || q.managedOnly === 'true',
       search: q.search || null,
       limit: q.limit ? Number(q.limit) : undefined,
-    })
+    }))
   })
 
   // ACR.1.2b — set or clear a campaign's per-dimension authority pins. W3-2 — the logic lives in
@@ -10178,7 +10308,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/pins', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setCampaignPins } = await import('../services/advertising/campaign-guardrail.service.js')
-    return answer(reply, await setCampaignPins(id, request.body as never, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setCampaignPins(id, request.body as never, personActor(request)))
   })
 
   /**
@@ -10244,7 +10374,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { sendWeeklyDigest } = await import('../services/advertising/ads-weekly-digest-mail.service.js')
     const r = await sendWeeklyDigest({ mode, to: to.length ? to : undefined })
     if (r.status === 'FAILED') reply.code(502)
-    logger.warn('[ACR42-DIGEST-SEND]', { status: r.status, recipients: r.recipients.length, actor: actorFromHeaders(request.headers as Record<string, unknown>) })
+    logger.warn('[ACR42-DIGEST-SEND]', { status: r.status, recipients: r.recipients.length, actor: personActor(request) })
     return r
   })
 
@@ -10272,7 +10402,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const days = Number.isFinite(raw) ? Math.min(60, Math.max(1, raw)) : 14
     const { getCoverageEngineLog } = await import('../services/advertising/ads-coverage-engine.service.js')
     reply.header('Cache-Control', 'no-store')
-    return { days, rows: await getCoverageEngineLog(days) }
+    return forReader(request, reply, { days, rows: (await getCoverageEngineLog(days)).map((r) => ({ ...r, reason: r.reason && reasonFor(request, r.reason) })) })
   })
 }
 

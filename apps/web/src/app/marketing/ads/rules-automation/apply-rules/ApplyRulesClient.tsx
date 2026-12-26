@@ -788,6 +788,7 @@ export function ApplyRulesClient() {
     {
       key: 'delivery',
       label: 'Delivery',
+      width: 150,
       metric: false,
       tip: 'Whether Amazon is actually serving this campaign right now. Enabled and delivering are different facts — a campaign can be enabled and serve nothing. This value moves through the day; it is read at the same moment as everything else on this page.',
       sortValue: (r) => r.deliveryStatus ?? '',

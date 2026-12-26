@@ -112,8 +112,13 @@ export function modeLock(row: Pick<WasteRuleRow, 'source' | 'readOnly' | 'archiv
   return permission
 }
 
+export const ASKS_ITSELF = 'This rule is set to ask first. Open it with Edit all to change that'
+/** Its own switch says "ask": the level alone cannot make it watch or work alone, so these two steps would do nothing. Only its maker sets the switch. */
+export const asksItself = (row: Pick<WasteRuleRow, 'mode'>, step: string): boolean => !!row.mode.asks && (step === 'AUTO' || step === 'WATCH')
+
 /** Why a step cannot be picked for this row (the list's held line), or null. Auto: the API's own reason. */
 export function heldStep(row: Pick<WasteRuleRow, 'mode'>, step: string): string | null {
+  if (asksItself(row, step)) return ASKS_ITSELF
   if (step !== 'AUTO' || row.mode.set === 'AUTO' || !row.mode.autoLocked) return null
   if (row.mode.set === 'OFF') return 'Pick Watch or Ask me first'
   return holdReason(row.mode.autoLocked)
@@ -121,7 +126,9 @@ export function heldStep(row: Pick<WasteRuleRow, 'mode'>, step: string): string 
 
 /** Why Auto cannot be picked, as a chip and its hover; null when it can, it is Auto, archived or read only. */
 export function autoLockOf(row: Pick<WasteRuleRow, 'mode' | 'archived' | 'source' | 'readOnly'>): Hold | null {
-  if (row.archived || isPseudo(row) || row.mode.set === 'AUTO' || !row.mode.autoLocked) return null
+  if (row.archived || isPseudo(row) || row.mode.set === 'AUTO') return null
+  if (row.mode.asks) return { kind: 'manual', label: 'Asks first', reason: `${ASKS_ITSELF}.` }
+  if (!row.mode.autoLocked) return null
   const label = holdWord(row.mode.autoLocked.label)
   // A rule that always asks: "Asks first" (audit M8: never "Auto: Always asks").
   if (/always asks|asks first/i.test(label)) return { ...row.mode.autoLocked, label: 'Asks first' }
@@ -394,7 +401,7 @@ export interface WaitingRow {
   d: { clicks: number; orders: number; spendCents?: number; xCpa?: number | null }
   /** HONEST 10 / 11 — `action` … `keepPaused`: the ask's own change at this row; `changes`: how many its ask holds. */
   waiting: null | {
-    approvalId: string; by: { id: string | null; name: string }; at: string; expiresAt: string | null
+    approvalId: string; by: { id: string | null; name: string }; at: string; expiresAt: string | null; stamp?: string
     action?: string; level?: 'AD_GROUP' | 'CAMPAIGN' | null; text?: string | null; keepPaused?: boolean; changes?: number
   }
 }

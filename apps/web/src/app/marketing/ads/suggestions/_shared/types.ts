@@ -56,6 +56,8 @@ export interface Suggestion {
   entityType: string; entityId: string; entityName: string | null
   proposedAction: { type?: string; wouldChange?: string; placement?: string; op?: string; value?: number; wouldGraduate?: number; wouldNegate?: number; scope?: string; matchType?: string }
   status: string; createdAt: string
+  /** The content of the card in one word: it goes back with a yes (`_shared/shown.ts`). */
+  stamp?: string | null
   /** SG.0 — the type-tab family, computed by the server's one map. */
   family: string
   source?: SuggestionSource
@@ -179,4 +181,6 @@ export interface BulkReport {
   fail: number
   refusals: Array<{ id: string; label: string; error: string }>
   undoIds?: string[]
+  /** "3 of 40 changed since you looked". */
+  changed?: string
 }

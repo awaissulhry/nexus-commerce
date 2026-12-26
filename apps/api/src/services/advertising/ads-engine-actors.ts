@@ -28,6 +28,8 @@
  *   brain negatives   `automation:ads-brain-negatives`                                      brain/negatives-run.ts
  *   brain harvest     `automation:ads-brain-harvest`                                        brain/harvest-write.ts
  *   brain strategy    `automation:ads-brain-strategy`                                       brain/bidding-mode-run.ts
+ *   low-bid watch     `automation:low-bid-watch`                                            ads-low-bid-watch.service.ts
+ *   old bids coming back  `automation:low-bid-finish`, and `<safety owner>-finish`                ads-low-bid-watch.service.ts finishGiveBacks
  *
  * Every writer of the product brain's family (`automation:ads-brain-<what>`) has an engine here, so the anomaly breaker
  * never counts the brain's own writes as changes with no known author (a test reads the brain's sources for every such
@@ -54,6 +56,10 @@ export type EngineKey =
   // ONE BRAIN AB-17 — the brain's bidding-strategy writer: a campaign's switch between fixed, down only and up and down, and
   // the switch back after its test (biddingStrategy lever at AUTO, after the N4 approval days).
   | 'brain-strategy'
+  // Finishes a stop that was cut off, and gives the bids back when nobody holds them low any more.
+  | 'low-bid-watch'
+  // Asks again for the old bids of a stop somebody lifted, until Amazon holds them.
+  | 'low-bid-finish'
 
 /** The breaker's buckets: every engine, plus writes no engine or rule claims. */
 export type BreakerBucket = EngineKey | 'unknown'
@@ -92,6 +98,13 @@ export const ENGINE_ACTORS: readonly EngineActorDef[] = [
   { key: 'brain-negatives', label: 'Brain negatives', actors: ['automation:ads-brain-negatives'] },
   { key: 'brain-harvest', label: 'Brain harvest', actors: ['automation:ads-brain-harvest'] },
   { key: 'brain-strategy', label: 'Brain bidding strategy', actors: ['automation:ads-brain-strategy'] },
+  { key: 'low-bid-watch', label: 'Low-bid watch', actors: ['automation:low-bid-watch'] },
+  // A safety owner's give-back is finished under its own name with `-finish`: the write gate still knows it as that owner's
+  // (BRAIN_SAFETY_ACTOR_PREFIXES), and the breaker counts it here, not against the engine that lowered the bids.
+  {
+    key: 'low-bid-finish', label: 'Old bids coming back',
+    actors: ['automation:low-bid-finish', 'automation:budget-manager-cron-finish', 'automation:budget-manager-finish', 'automation:budget-enforce-finish', 'automation:retail-guard-finish', 'automation:auto-undo-finish'],
+  },
 ]
 
 /**
@@ -240,6 +253,13 @@ const DEFAULT_ENGINE_CAPS: Readonly<Record<BreakerBucket, Readonly<EngineCaps>>>
   // AB-17 — the brain's bidding-strategy writer: at most one switch per campaign per 14 days, decided weekly, plus the switch
   // back after a test — a handful a week; far below the unknown bucket, so a runaway trips it at once.
   'brain-strategy': { perTick: 50, perDay: 50, breakerPerHour: 20 },
+  // The low-bid watch writes what other engines left undone: usually nothing, a campaign's worth of bids when a stop was
+  // cut off or its owner is gone.
+  'low-bid-watch': { perTick: 300, perDay: 1_500, breakerPerHour: 900 },
+  // Give-backs somebody ordered: never more than the bids that were lowered, each to the bid it had. After a mass refusal a
+  // campaign of a thousand bids is back within the hour. A run writes a tenth of this limit at most (runLimit), so finishing
+  // never comes near it, and it takes nothing from any other engine's.
+  'low-bid-finish': { perTick: null, perDay: null, breakerPerHour: 5_000 },
   unknown: { perTick: null, perDay: null, breakerPerHour: 300 },
 }
 

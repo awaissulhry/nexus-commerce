@@ -21,12 +21,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Button, Pill, SegmentedControl, type Tone } from '@/design-system/primitives'
 import { Banner, Card, MetricStrip, Tabs, tabPanelProps, useActionConfirm } from '@/design-system/components'
-import { PageHeader } from '@/design-system/patterns'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { Gauge, Play, RefreshCw, Square } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { AdsPageHead } from '../../_frame/AdsBand'
 import { CampaignsTab } from './CampaignsTab'
 import { LimitsTab } from './LimitsTab'
 import { HistoryTab } from './HistoryTab'
@@ -207,9 +207,10 @@ export function ControlRoomClient() {
   const tileOn = (show: ShowFilter) => tab === 'who' && who.show === show
 
   return (
-    <div className={styles.page}>
-      <PageHeader
-        title="Control Room"
+    <>
+      <AdsPageHead
+        today
+        title="Control room"
         subtitle="Who may change your Amazon ads, inside which limits, and what they did."
         actions={(
           <div className={styles.actions}>
@@ -223,7 +224,7 @@ export function ControlRoomClient() {
           </div>
         )}
       />
-
+      <div className={styles.page}>
       {err && <Banner tone="danger" title="Something could not be read or saved">{err}</Banner>}
 
       {global && status && (
@@ -355,6 +356,7 @@ export function ControlRoomClient() {
       </div>
 
       <NeedsYouDrawer view={panel} onClose={() => setPanel(null)} board={board} boardError={boardErr} needsYou={needsYou} />
-    </div>
+      </div>
+    </>
   )
 }
