@@ -6,6 +6,8 @@
  *   write     the bid, the budget or the places are saved in one transaction with "this card is still mine" (`stillMine`, called by
  *             ads-mutation.service.ts for every line it queues), and the card notes the line there. So a card never says "yes" with
  *             nothing behind it because the process ended in between, and a yes whose card was given back writes nothing any more.
+ *             A place that goes to Amazon at once (Claude, a team rule: no 20 seconds) has no line. It asks "still mine" before it is sent
+ *             (`stillInHand`), and its new percent and the note on the card are saved together (`noteWritten`).
  *   done      the answer replaces the token (the caller, through markAnswered).
  *   give back it was refused, or it fell: the question waits again as it was.
  *   left      the process ended between `take` and `done`: the minute sweep gives the card back, or, when a line of it stands, says
@@ -49,13 +51,23 @@ export async function takeDecision(id: string): Promise<CardInHand | null> {
 
 /** In the transaction of a line: the card is still ours, and notes the line. Throws CardGone, and nothing of the transaction is saved. */
 export async function stillMine(tx: Tx, outboundQueueId: string): Promise<void> {
+  if (!(await noteWritten(tx, outboundQueueId))) throw new CardGone()
+}
+/** The note alone: for a change that Amazon has already, so it is saved whoever holds the card. False: the card is not ours any more. */
+export async function noteWritten(tx: Tx, outboundQueueId: string): Promise<boolean> {
   const card = hand.getStore()
-  if (!card) return
+  if (!card) return true
   const n = card.of === 'decision'
     ? (await tx.autopilotDecision.updateMany({ where: { id: card.id, status: 'APPLIED', executionId: card.token }, data: { outboundQueueId } })).count
     : await tx.$executeRawUnsafe(`UPDATE "AdsRuleSuggestion" SET "appliedResult" = jsonb_set("appliedResult", '{queued}', COALESCE("appliedResult"->'queued', '[]'::jsonb) || jsonb_build_array(jsonb_build_object('outboundQueueId', $3::text)))
       WHERE id = $1 AND status = 'applied' AND "appliedResult"->'taken'->>'id' = $2`, card.id, card.token, outboundQueueId)
-  if (!n) throw new CardGone()
+  return n > 0
+}
+/** Before something is sent at once: is the card of this yes still ours? True as well when there is no card. */
+export async function stillInHand(): Promise<boolean> {
+  const card = hand.getStore()
+  if (!card) return true
+  return (card.of === 'decision' ? await prisma.autopilotDecision.count({ where: { id: card.id, status: 'APPLIED', executionId: card.token } }) : await prisma.adsRuleSuggestion.count({ where: mine(card) })) > 0
 }
 
 /** The same for a proposal of the Keyword Tracker (kt7-apply.service.ts): PROPOSED → APPLIED with a token, or null when somebody was first. */

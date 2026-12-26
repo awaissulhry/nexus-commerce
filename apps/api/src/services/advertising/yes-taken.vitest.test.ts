@@ -161,6 +161,20 @@ describe('the process ends in the middle', () => {
     const out = await inside(async () => { const card = await takeSuggestion('q1', 'operator', null); await settleLeftCards(later()); return withCard(card!, () => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 42 }, actor: `automation:${RULE}` as never })) })
     expect([out.ok, out.error, await bidOf(), await lines(), (await state()).status]).toEqual([false, CARD_GONE, 35, 0, 'pending'])
   })
+  it('🔴 a place that went at once, without the 20 seconds: it was answered, and no second yes adds its step again', async () => {
+    const { takeSuggestion, withCard, settleLeftCards } = await taken(), { updatePlacementBidding } = await import('./ads-create.service.js'), place = () => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: 'PLACEMENT_TOP', percentage: 20 }], partial: true, actor: `automation:${RULE}` as never, reason: 'x' })
+    await look('p1', top, 'CAMPAIGN', 'c')
+    const out = await inside(async () => { const card = await takeSuggestion('p1', 'operator', null); return withCard(card!, place) })
+    const held = async () => inside(async () => ((await db().campaign.findUniqueOrThrow({ where: { id: 'c' } })).dynamicBidding as Json).placementBidding)
+    expect([out.ok, await held()]).toEqual([true, [{ placement: 'PLACEMENT_TOP', percentage: 20 }]])
+    expect([await inside(() => settleLeftCards(later())), (await state('p1')).status, (await yes([{ id: 'p1' }], false)).results[0].ok]).toEqual([{ back: 0, done: 1 }, 'applied', false])
+  })
+  it('🔴 a slow one whose question went back sends no place any more', async () => {
+    const { takeSuggestion, withCard, settleLeftCards, CARD_GONE } = await taken(), { updatePlacementBidding } = await import('./ads-create.service.js')
+    await look('p1', top, 'CAMPAIGN', 'c'); const before = world.sentLanes.length
+    const out = await inside(async () => { const card = await takeSuggestion('p1', 'operator', null); await settleLeftCards(later()); return withCard(card!, () => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: 'PLACEMENT_TOP', percentage: 20 }], partial: true, actor: `automation:${RULE}` as never, reason: 'x' })) })
+    expect([out.ok, out.reason, world.sentLanes.length - before, (await state('p1')).status]).toEqual([false, CARD_GONE, 0, 'pending'])
+  })
   it('an answered question, and one a person said no to, are left alone', async () => {
     const { settleLeftCards } = await taken(); await look('q1', raise); await yes([{ id: 'q1' }]); await look('q2', { ...raise, adTargetId: 't2' }, 'AD_TARGET', 't2'); await call('POST', '/suggestions/q2/dismiss')
     expect([await inside(() => settleLeftCards(later())), (await state()).status, (await state('q2')).status]).toEqual([{ back: 0, done: 0 }, 'applied', 'dismissed'])

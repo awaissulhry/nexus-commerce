@@ -3,7 +3,7 @@ import { call } from '../rules-automation/dayparting/_data/api'
 import { saveMode } from '../rules-automation/_rules/ruleApi'
 import { saveSchedule } from '../rules-automation/budget/_model/save'
 import { saveRule } from '../rules-automation/_maker/save'
-import { isLost, lostWords, notDone, refusedLine } from './lostWords'
+import { isLost, lostSaid, lostWords, notDone, refusedLine, saysLost } from './lostWords'
 import { serverWords } from './serverWords'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -21,6 +21,11 @@ describe('one form of words for a lost answer', () => {
   it('the older sentences of a lost answer have the same title, and through the words of the server it is not lost', () => {
     expect(notDone('Not saved', 'No answer from Nexus. Look at the limits again before you save once more')).toEqual({ ...SAID, text: 'Look at the limits again before you save once more' }); expect(notDone('Not saved', 'No answer from Nexus')).toEqual(SAID)
     expect(notDone('Not saved', serverWords(null, { status: 502 }))).toMatchObject({ title: SAID.title }); expect(notDone('Not saved', serverWords(lostWords(), { status: 0 }))).toMatchObject({ tone: 'warning', title: SAID.title, text: expect.stringMatching(/^Look in the list first, then press again/) })
+  })
+  it('🔴 a yes without a clear answer is not one of the refused: it may be on its way', () => {
+    expect([lostWords(), 'No answer for this one', 'Refused: Not enough budget', 'Changed since you looked. Nothing was sent'].map(saysLost)).toEqual([true, true, false, false])
+    expect(lostSaid(8, 8, true)).toBe('No clear answer came: they may be on their way. Look in the list first, then press again.'); expect(lostSaid(1, 1, false)).toBe('No clear answer came: it may be saved. Look in the list first, then press again.')
+    expect(lostSaid(2, 8, true)).toBe('No clear answer came for 2: they may be on their way.')
   })
   it('every write that gets no answer, or only that the server broke, says it; a read may be tried again', async () => {
     for (const f of [gone, () => new Response('<html>', { status: 502 }), () => new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500 })]) {

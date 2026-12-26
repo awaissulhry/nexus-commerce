@@ -91,7 +91,6 @@ const READS: Record<string, Array<[Says, string]>> = {
 const ELSEWHERE = /^\/advertising\/(money-pages\/(month|pools)|waste\/protected-words)(\/|$)/
 /** The reads of changes, of what waits and of the saved plans, from the large route files: only these are asked here. */
 const CHANGES: Record<string, Array<[Says, string]>> = {
-  '/advertising/control-room/today': [['money', '']],
   '/advertising/changes': [['money', ''], ['money', '?campaignId=words']],
   '/advertising/changes.csv': [['money', '']],
   '/advertising/changes/:actionLogId/undo-preview': [['none', 'log-bid']],
@@ -103,6 +102,11 @@ const CHANGES: Record<string, Array<[Says, string]>> = {
 }
 /** The plans of the hours and of the budgets, the rules and their questions, and page one: from the same files. */
 const PLANS: Record<string, Array<[Says, string]>> = {
+  // Two older pages: the board of the Control room, and the ideas of the old Suggestions page.
+  '/advertising/control-room/today': [['money', '']],
+  '/advertising/recommendations': [['money', '']],
+  '/advertising/recommendations/brief': [['none', '']],
+  '/advertising/recommendations-muted': [['none', '']],
   '/advertising/rank-schedule-groups': [['none', '']],
   '/advertising/rank-schedule-groups/:id': [['money', 'hours']],
   '/advertising/rank-schedule-groups/:id/next-24h': [['none', 'hours']],
@@ -172,6 +176,10 @@ const ALLOWED: Allowed = [...PRICE,
   ['/advertising/budget-schedules/context', 'dayMove.riseAbsEur', 'the rule of the safety gate'],
   ['/advertising/rank-schedule-groups/:id/window-fit', 'share.spend', 'a part of the whole in percent: no amount'],
   ['/advertising/autonomy/rules', 'actions[].bidEur', 'the start bid in a rule'], ['/advertising/automation-rules/:id', 'rule.maxValueCentsEur', 'a limit that a person typed into the rule'],
+  ...['/advertising/recommendations', '/advertising/recommendations-muted'].flatMap((route): Array<[string, string, string]> => [
+    [route, 'counts.bid', 'how many ideas there are about bids'], [route, 'counts.budget', 'how many ideas there are about budgets'],
+    [route, 'potentialMonthlyImpactCents', 'always 0 for who may not see it'], [route, 'estImpactCents', 'always 0 for who may not see it'], [route, 'defaults.minSpendCents', 'the threshold a search starts with, the same for everybody'],
+  ]),
   ['/advertising/suggestions', 'families.budget', 'how many questions there are about budgets'],
   ['/advertising/top-bar', 'questions.kinds.budget', 'how many questions there are about budgets'],
 ]
@@ -215,6 +223,13 @@ describe('the lists of the ads', () => {
     for (const a of reads(CHANGES)) expect([a.url, (await ask(a.url, SPEND)).body]).toEqual([a.url, (await ask(a.url, OWNER)).body])
   })
   it.each([...reads(READS), ...reads(CHANGES), ...reads(PLANS), ...reads(EBAY), ...COUNTS.map(([says, route, body]): Asked => ({ says, route, url: route, body }))])('$url: $says', async (a) => expect(await moneySeen(ask, a, ALLOWED)).toEqual([]))
+})
+
+it('the ideas of Nexus carry a 0 and no yes for who may not see money; who sees ad spend gets all of it', async () => {
+  interface Ideas { potentialMonthlyImpactCents: number; recommendations: Array<{ title: string; detail: string; estImpactCents: number; apply: unknown }> }
+  const read = async (as: typeof OWNER) => (await ask('/advertising/recommendations', as)).json as Ideas, all = await read(OWNER), none = await read(NOBODY)
+  expect(all.potentialMonthlyImpactCents).toBeGreaterThan(0); expect((await read(SPEND)).recommendations.map((r) => [r.detail, r.estImpactCents, !!r.apply])).toEqual(all.recommendations.map((r) => [r.detail, r.estImpactCents, !!r.apply]))
+  expect([none.potentialMonthlyImpactCents, new Set(none.recommendations.map((r) => `${r.estImpactCents} ${r.apply} ${r.detail}`))]).toEqual([0, new Set(['0 null '])]); expect(none.recommendations.map((r) => r.title)).toEqual(all.recommendations.map((r) => r.title))
 })
 
 /**
