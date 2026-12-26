@@ -15,7 +15,7 @@ export interface PlaceCamp {
   plan: { id: string | null; name: string; range: Partial<Record<PlaceKey, { from: number; to: number }>> } | null
   last: { kind: MoverKind; id: string | null; name: string | null; at: string } | null
   /** "Pay less" lowered these bids in the last days. */
-  paidLess?: JustMoved | null
+  paidLess?: JustMoved
   /** Amazon's own number: in how many of 100 searches the ad stood at the top. null: not measured, which is not 0. */
   seenPct: number | null
   places: Partial<Record<PlaceKey, PlaceNumbers>>
