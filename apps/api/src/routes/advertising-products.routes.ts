@@ -27,7 +27,7 @@ import { productWhy } from '../services/advertising/products/why.js'
 import { productWords } from '../services/advertising/products/words.js'
 import { answer, rightsOf } from './advertising-manager.routes.js'
 
-const NOTHING = { costCents: null, feeCents: null, shippingCents: null, returnsCents: null, leftCents: null, ofNetPct: null, ofPricePct: null, todayPct: null } as const
+const NOTHING = { costCents: null, feeCents: null, shippingCents: null, returnsCents: null, leftCents: null, ofNetPct: null, ofPricePct: null, todayPct: null, withoutTaxPct: null } as const
 /** Pure. */
 export function boardFor(b: AdsProductBoard, may: { margins: boolean; adSpend: boolean }): AdsProductBoard {
   return may.margins && may.adSpend ? b : { ...b, products: b.products.map((p): AdsProductFacts => ({ ...p, ...(may.margins ? {} : { piece: { ...p.piece, ...NOTHING, missing: [] } }), ...(may.adSpend ? {} : { stages: p.stages.map((s) => ({ ...s, targetAcosPct: null })) }) })) }
@@ -36,7 +36,7 @@ interface May { margins: boolean; adSpend: boolean }
 /** Pure. */
 export const planFor = (p: AdsProductPlan, may: May): AdsProductPlan => (may.adSpend ? p : { ...p, markets: p.markets.map((m) => ({ ...m, targetAcosPct: null, next: m.next.map((n) => ({ ...n, lines: n.lines.map((l) => (l.metric === 'acosToTargetPct' ? { ...l, now: null } : l)) })), does: m.does.map((d) => ({ ...d, targetAcosPct: null })) })) })
 /** Pure. */
-export const moneyFor = (m: AdsProductMoney, may: May): AdsProductMoney => (may.margins ? m : { ...m, places: m.places.map((p) => ({ ...p, todayPct: null, piece: { ...p.piece, costCents: null, feeCents: null, shippingCents: null, returnsCents: null, leftCents: null, ofNetPct: null, ofPricePct: null, missing: [] } })) })
+export const moneyFor = (m: AdsProductMoney, may: May): AdsProductMoney => (may.margins ? m : { ...m, places: m.places.map((p) => ({ ...p, todayPct: null, withoutTaxPct: null, piece: { ...p.piece, costCents: null, feeCents: null, shippingCents: null, returnsCents: null, leftCents: null, ofNetPct: null, ofPricePct: null, missing: [] } })) })
 /** Pure. */
 export const wordsFor = (w: AdsProductWords, may: May): AdsProductWords => (may.adSpend ? w : { ...w, words: w.words.map((x) => ({ ...x, spendCents: null, salesCents: null })) })
 

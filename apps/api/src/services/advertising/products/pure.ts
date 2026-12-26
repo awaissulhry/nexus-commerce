@@ -1,7 +1,10 @@
 /** The rules of the page Products, without a database: which sizes are there, how many buyers find theirs, and what comes next. */
 import type { AdsProductColour, AdsProductStageAt, AdsProductStep, AdsProductStepKind } from '@nexus/shared/ads-products'
 import { ADS_PRODUCT_STEPS } from '@nexus/shared/ads-products'
+import type { AdsPieceHow } from '@nexus/shared/ads-left'
+import type { TaxRate } from '@nexus/shared/ads-limit'
 import { sizeKey } from '../../reviews/review-fit.js'
+import type { TaxView } from '../../ads-core/market-tax.js'
 
 /** One size of one colour. `sold`: pieces in 12 months. */
 export interface Child { id: string; size: string | null; colour: string | null; units: number; sold: number; perDay: number | null; costKnown: boolean }
@@ -67,11 +70,7 @@ export function stepsOf(f: StepFacts, today: string): AdsProductStep[] {
 export const oneStage = (stages: readonly AdsProductStageAt[]): AdsProductStageAt['stage'] => { const own = [...new Set(stages.map((s) => s.stage))]; return own.length === 1 ? own[0]! : null }
 
 // ── the tax of a market ──
-export interface Taxed { vatRate: unknown; taxInclusive: boolean; region: string | null }
-/** The tax of a market in percent; null: nobody filled it in, or it is no rate. */
-export const taxPctOf = (v: unknown): number | null => { const x = v === null || v === undefined ? NaN : Number(v); return x > 0 && x < 100 ? x : null }
-/**
- * What `adsPiece` needs to know of the tax. A market row that nobody filled in says "no tax inside" too. That is believed only in North
- * America, where the shop adds the tax at the till; anywhere else it is not known, or the higher number would stand as the one without tax.
- */
-export const taxOf = (m: Taxed | undefined): { taxPct: number | null; taxInside: boolean } => (m && !m.taxInclusive ? { taxPct: null, taxInside: m.region !== 'NA' } : { taxPct: taxPctOf(m?.vatRate), taxInside: true })
+/** What `adsPiece` needs to know of the tax: the rate of ads-core/market-tax.ts, a part of 1; 0: its prices carry none; null: not known. */
+export const taxOf = (rate: TaxRate): { taxPct: number | null; taxInside: boolean } => ({ taxPct: rate ? rate * 100 : null, taxInside: rate !== 0 })
+/** How the shop counts at this market, for `pieceLimit`. */
+export const howOf = (tax: TaxView, market: string | null): AdsPieceHow => (tax.shop === 'EBAY' ? { shop: 'EBAY', on: tax.on, taxOnFees: tax.taxOnFees } : { shop: 'AMAZON', on: tax.on, counts: market ? tax.counts(market) : null })

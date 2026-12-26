@@ -11,8 +11,7 @@ import { plural } from '../../_today/values'
 import { percent } from '../../campaigns/_manager/format'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../../rules-automation/control-room/strategy/strategyApi'
-import { leavesWords, type Limits } from '../_list/model'
-import { goalLine, mayLose } from './one'
+import { goalLine, leavesWords, mayLose, type Limits } from '../../_shared/leaves'
 import { NotDone } from '../../_parts/NotDone'
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e))

@@ -21,7 +21,8 @@ import { useAddress } from '../../_today/useAddress'
 import { listOf, plural, sumWords } from '../../_today/values'
 import { count, money, percent, ymd } from '../../campaigns/_manager/format'
 import { CostWindow } from './CostWindow'
-import { costsSaid, hasAds, inTile, limitsOf, mainOf, namesOf, PRODUCTS, secondWords, STAGE, stageOf, stepWords, sumBy, type ProductRow, type Tile } from './model'
+import { limitsOf, secondWords } from '../../_shared/leaves'
+import { costsSaid, hasAds, inTile, mainOf, namesOf, PRODUCTS, STAGE, stageOf, stepWords, sumBy, type ProductRow, type Tile } from './model'
 import { SizeMini, StageTag, StockBar } from './parts'
 import { useProducts } from './useProducts'
 
@@ -29,7 +30,7 @@ const VIEWS = [{ value: 'plan', label: 'Plan' }, { value: 'money', label: 'Money
 const ON: Readonly<Record<string, readonly string[]>> = { plan: ['name', 'stage', 'ads', 'profit', 'stock', 'sizes', 'next'], money: ['name', 'price', 'tax', 'fee', 'ship', 'back', 'cost', 'left', 'spend', 'profit'], stock: ['name', 'stock', 'pieces', 'atamz', 'old', 'sizes', 'stars', 'returns', 'next'] }
 const STEP: Readonly<Record<AdsProductStepKind, string>> = { sold_out: 'Sold out, ads run', cost: 'Cost missing', ends_soon: 'Ends soon', sizes: 'Main sizes gone', stage: 'Ready for a new stage', old_stock: 'Old stock', no_ads: 'No ads' }
 type Cell = { data: ProductRow }
-const leavesOf = (p: AdsProductFacts['piece'] | undefined): string => { const l = limitsOf(p, 'AMAZON', p?.inForce); return l ? `${percent(l.first, 0)} for ads${l.second !== null ? ` · ${secondWords(l)}` : l.firstIs === 'without_tax' ? ', without the tax' : ', tax not known'}` : '' }
+const leavesOf = (p: AdsProductFacts['piece'] | undefined): string => { const l = limitsOf(p); return l ? `${percent(l.first, 0)} for ads${l.second !== null ? ` · ${secondWords(l)}` : l.firstIs === 'without_tax' ? ', without the tax' : ', tax not known'}` : '' }
 const none = <span className="ads-muted">–</span>
 
 export function Products() {

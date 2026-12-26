@@ -2,6 +2,7 @@
 import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import type { AdsProductColour, AdsProductFacts, AdsProductStep, AdsProductStepKind, AdsStage } from '@nexus/shared/ads-products'
 import { dayWords, percent } from '../../campaigns/_manager/format'
+import { limitsOf } from '../../_shared/leaves'
 import { plural } from '../../_today/values'
 
 export const ADS = '/marketing/ads', PRODUCTS = `${ADS}/products`
@@ -10,24 +11,6 @@ export const STAGE: Readonly<Record<AdsStage, { name: string; says: string; long
   PROFIT: { name: 'Profit', says: 'Keep the money', long: 'Nexus pays only for words that earn, and tries less.' }, DEFEND: { name: 'Defend', says: 'Keep my place', long: 'It is a best seller. Nexus holds the top places and stops looking around.' },
   CLEAR_STOCK: { name: 'Clear stock', says: 'Sell what must go', long: 'Old stock costs storage. The ads may cost more, until it is gone.' },
 }
-/**
- * What a sale leaves for ads, always as two numbers with their names: the one that the engines of Nexus use stands first, the other one
- * beside it. `safe`: the lower one, a goal is counted from it; null while the tax is not known: then only the higher one is there, and
- * no goal is counted from that. Which one is in force the server says.
- */
-export interface Limits { first: number; second: number | null; firstIs: 'with_tax' | 'without_tax'; safe: number | null }
-type Piece = Pick<AdsProductFacts['piece'], 'ofNetPct' | 'ofPricePct' | 'todayPct'>
-export function limitsOf(p: Piece | null | undefined, channel: 'AMAZON' | 'EBAY' = 'AMAZON', inForce: 'today' | 'without_tax' = 'today'): Limits | null {
-  const net = (channel === 'EBAY' ? p?.ofPricePct : p?.ofNetPct) ?? null, today = p?.todayPct ?? null
-  if (today === null && net === null) return null
-  // One of them is not known, or the prices carry no tax and both are the same: then there is one number.
-  if (today === null || net === null || today === net) return { first: (today ?? net)!, second: null, firstIs: net === null ? 'with_tax' : 'without_tax', safe: net }
-  return inForce === 'today' ? { first: today, second: net, firstIs: 'with_tax', safe: Math.min(net, today) } : { first: net, second: today, firstIs: 'without_tax', safe: Math.min(net, today) }
-}
-/** "A sale leaves 52% for ads. Without the tax: 42%." */
-export const leavesWords = (l: Limits): string => `A sale leaves ${percent(l.first, 0)} for ads${l.firstIs === 'without_tax' ? ', without the tax' : l.second === null ? '. The tax in the price is not taken off: Nexus does not know it' : ''}.${l.second === null ? '' : ` ${l.firstIs === 'with_tax' ? 'Without' : 'With'} the tax: ${percent(l.second, 0)}.`}`
-/** The second number alone, under the first one. */
-export const secondWords = (l: Limits): string | null => (l.second === null ? null : `${l.firstIs === 'with_tax' ? 'without' : 'with'} the tax ${percent(l.second, 0)}`)
 
 export interface ProductRow { id: string; line: AdsManagerProductLine; facts: AdsProductFacts | null }
 export function rowsOf(lines: readonly AdsManagerProductLine[], facts: readonly AdsProductFacts[] | null): ProductRow[] { const by = new Map((facts ?? []).map((f) => [f.id, f])); return lines.map((line) => ({ id: line.id, line, facts: by.get(line.id) ?? null })) }
@@ -36,7 +19,7 @@ export const hasAds = (r: ProductRow): boolean => Object.values(r.line.campaigns
 /** The stage in words: one, "2 stages" when its markets differ, none. */
 export function stageOf(r: ProductRow): { stage: AdsStage | null; words: string; more: string | null } {
   const own = (r.facts?.stages ?? []).filter((s) => s.stage), set = [...new Set(own.map((s) => s.stage!))], targets = [...new Set((r.facts?.stages ?? []).flatMap((s) => (s.targetAcosPct === null ? [] : [s.targetAcosPct])))]
-  const leaves = limitsOf(r.facts?.piece, 'AMAZON', r.facts?.piece.inForce), may = targets.length === 1 ? `Ads: ${percent(targets[0]!, 0)}${leaves ? ` of ${percent(leaves.first, 0)}` : ''}` : targets.length ? `Ads: ${percent(Math.min(...targets), 0)} to ${percent(Math.max(...targets), 0)}` : leaves ? `It leaves ${percent(leaves.first, 0)}` : null
+  const leaves = limitsOf(r.facts?.piece), may = targets.length === 1 ? `Ads: ${percent(targets[0]!, 0)}${leaves ? ` of ${percent(leaves.first, 0)}` : ''}` : targets.length ? `Ads: ${percent(Math.min(...targets), 0)} to ${percent(Math.max(...targets), 0)}` : leaves ? `It leaves ${percent(leaves.first, 0)}` : null
   return set.length === 1 ? { stage: set[0]!, words: STAGE[set[0]!].name, more: own.length < (r.facts?.stages.length ?? 0) ? `Only in ${own.map((s) => s.market).join(', ')}` : may } : set.length ? { stage: null, words: `${set.length} stages`, more: own.map((s) => `${s.market} ${STAGE[s.stage!].name}`).join(', ') } : { stage: null, words: hasAds(r) ? 'No stage yet' : 'No ads yet', more: hasAds(r) ? may : 'Sells alone' }
 }
 

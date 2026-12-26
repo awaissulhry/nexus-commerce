@@ -3,11 +3,12 @@
  * is left of one piece, stock by size and colour, stars, returns, and its next step. Each part is read on its own; one that fails is
  * named in `unread` and is null, never 0. The sales and the cost of the ads come from the Ad Manager (level products).
  */
-import { adsPiece, adsPieceToday } from '@nexus/shared/ads-left'
+import { adsPiece, pieceLimit } from '@nexus/shared/ads-left'
 import type { AdsProductBoard, AdsProductFacts } from '@nexus/shared/ads-products'
 import { isAdsStage } from '@nexus/shared/ads-products'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
+import { openTax, type TaxView } from '../../ads-core/market-tax.js'
 import { readPlaybook } from '../ads-playbook/read.js'
 import { readProductStock } from '../ads-stock-risk.service.js'
 import { ebayFamilies, families, goalsOf, sellable } from '../manager/products.js'
@@ -15,10 +16,8 @@ import { read } from '../manager/run.js'
 import { sizeOfVariant } from '../../reviews/review-fit.js'
 import { agedUnits, arrivals } from '../today/stock.js'
 import { sharedRead } from '../today/shared-read.js'
-import { coloursOf, daysOf, servedOf, stepsOf, taxOf, type Child, type Taxed } from './pure.js'
+import { coloursOf, daysOf, howOf, servedOf, stepsOf, taxOf, type Child } from './pure.js'
 
-/** The engines still leave the tax in the price. The repair that takes it out says it for each shop and market, and is read here then. */
-export const IN_FORCE = 'today' as const
 const OLD_DAYS = 180, PLAYBOOKS = 40
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ') : null)
 const COLOUR = /^(colou?r|colore|farbe|couleur)$/i
@@ -59,10 +58,10 @@ const sums = <T extends { id: string }>(rows: readonly T[], ids: readonly string
 export async function productBoard(now = new Date()): Promise<AdsProductBoard> {
   const unread: string[] = [], or = <T>(part: string, work: Promise<T>, none: T): Promise<T> => work.catch((e: unknown) => { unread.push(part); logger.warn('[ads-products] a part of the products could not be read', { part, error: e instanceof Error ? e.message : String(e) }); return none })
   const all = await families(), ids = [...new Set(all.flatMap((f) => sellable(f)))], roots = all.map((f) => f.id)
-  const [children, stock, next, old, fba, sold, year, back, stars, campaigns, goals, ready, markets] = await Promise.all([
+  const [children, stock, next, old, fba, sold, year, back, stars, campaigns, goals, ready, markets, tax] = await Promise.all([
     prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, basePrice: true, costPrice: true, weightedAvgCostCents: true, variantAttributes: true, categoryAttributes: true } }),
     or('stock', readProductStock(ids), null), or('deliveries', arrivals(ids, now), null), or('old stock', agedUnits(ids, OLD_DAYS), null), or('stock at Amazon', atAmazon(ids), null), or('orders', soldBy(ids), null), or('orders', yearBy(ids), null), or('returns', backBy(ids), null),
-    or('stars', starsBy([...ids, ...roots]), null), or('campaigns', campaignsBy(), null), or('stages', goalsOf(roots), null), or('stages', readyStages().then((l) => new Map(l)), null), or('taxes', prisma.marketplace.findMany({ where: { channel: 'AMAZON' }, select: { code: true, currency: true, vatRate: true, taxInclusive: true, region: true } }), []),
+    or('stars', starsBy([...ids, ...roots]), null), or('campaigns', campaignsBy(), null), or('stages', goalsOf(roots), null), or('stages', readyStages().then((l) => new Map(l)), null), or('taxes', prisma.marketplace.findMany({ where: { channel: 'AMAZON' }, select: { code: true, currency: true } }), []), or('taxes', openTax('AMAZON'), NO_TAX),
   ])
   const byId = new Map(children.map((c) => [c.id, c])), yearOf = new Map((year ?? []).map((r) => [r.id, r.units])), today = now.toISOString().slice(0, 10), place = new Map(markets.map((m) => [m.code, m]))
   return {
@@ -73,7 +72,7 @@ export async function productBoard(now = new Date()): Promise<AdsProductBoard> {
       const come = next ? own.flatMap((id) => next.get(id) ?? []).sort((a, b) => a.day.localeCompare(b.day)) : [], first = come[0] ? { day: come[0].day, units: come.filter((x) => x.day === come[0]!.day).reduce((n, x) => n + x.units, 0) } : null
       const aged = old ? own.reduce((n, id) => n + (old.get(id) ?? 0), 0) : null, soldUnits = year ? sums(year, own, 'units') : null, came = back ? sums(back, own, 'units') : 0, star = (stars ?? []).filter((s) => own.includes(s.id) || s.id === f.id), reviews = star.reduce((n, s) => n + s.n, 0)
       return {
-        id: f.id, category: f.type, stages: (goals?.get(f.id) ?? []).map((g) => ({ market: g.market, stage: isAdsStage(g.goal) ? g.goal : null, targetAcosPct: g.targetAcosPct })), piece: pieceOf(own, sold, byId, place), costMissing: kids.filter((k) => !k.costKnown).length,
+        id: f.id, category: f.type, stages: (goals?.get(f.id) ?? []).map((g) => ({ market: g.market, stage: isAdsStage(g.goal) ? g.goal : null, targetAcosPct: g.targetAcosPct })), piece: pieceOf(own, sold, byId, place, tax), costMissing: kids.filter((k) => !k.costKnown).length,
         stock: units === null ? null : { units, days, atAmazon: fba ? sums(fba, own, 'units') : null, next: first, old: aged }, servedPct: known ? servedOf(kids) : null, colours: known ? coloursOf(kids) : [],
         stars: reviews > 0 ? { avg: Math.round((star.reduce((n, s) => n + s.avg * s.n, 0) / reviews) * 10) / 10, n: reviews } : null, returnsPct: soldUnits && came > 0 ? Math.round((came / soldUnits) * 1000) / 10 : null,
         steps: campaigns === null ? [] : stepsOf({ children: kids, units, days, next: first, campaigns: campaigns.get(f.id) ?? 0, old: aged, ready: [f.id, ...own].flatMap((id) => ready?.get(id) ?? [])[0] ?? null }, today),
@@ -82,18 +81,20 @@ export async function productBoard(now = new Date()): Promise<AdsProductBoard> {
   }
 }
 
-export interface Place extends Taxed { currency: string }
+export interface Place { currency: string }
+/** The rates could not be read: no number without the tax is said, and the one of today stands. */
+const NO_TAX: TaxView = { shop: 'AMAZON', on: false, rate: () => null, counts: () => null, taxOnFees: 0 }
 type Priced = { basePrice: unknown; costPrice: unknown; weightedAvgCostCents: number | null }
 /** One piece of the market it sells most in, as its orders say; without an order, from its price and its cost. */
-export function pieceOf(ids: readonly string[], sold: readonly Sold[] | null, byId: ReadonlyMap<string, Priced>, markets: ReadonlyMap<string, Place>): AdsProductFacts['piece'] {
+export function pieceOf(ids: readonly string[], sold: readonly Sold[] | null, byId: ReadonlyMap<string, Priced>, markets: ReadonlyMap<string, Place>, tax: TaxView): AdsProductFacts['piece'] {
   const own = (sold ?? []).filter((s) => ids.includes(s.id)), units = new Map<string, number>()
   for (const s of own) units.set(s.market, (units.get(s.market) ?? 0) + s.units)
   const market = [...units].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null, m = market ? markets.get(market) : undefined, here = own.filter((s) => s.market === market), n = here.reduce((x, s) => x + s.units, 0), sum = (k: 'gross' | 'cost' | 'costed' | 'fee' | 'ship' | 'back') => here.reduce((x, s) => x + s[k], 0), each = (v: number, of = n) => (v > 0 && of > 0 ? Math.round(v / of) : null)
   if (market && n > 0) {
-    const p = { priceCents: each(sum('gross')), ...taxOf(m), costCents: each(sum('cost'), sum('costed')), feeCents: each(sum('fee')), shippingCents: each(sum('ship')), returnsCents: each(sum('back')) }
-    return { ...adsPiece(p), market, currency: m?.currency ?? 'EUR', todayPct: adsPieceToday(p), inForce: IN_FORCE, from: 'orders' }
+    const piece = adsPiece({ priceCents: each(sum('gross')), ...taxOf(tax.rate(market)), costCents: each(sum('cost'), sum('costed')), feeCents: each(sum('fee')), shippingCents: each(sum('ship')), returnsCents: each(sum('back')) })
+    return { ...piece, ...pieceLimit(piece, howOf(tax, market)), market, currency: m?.currency ?? 'EUR', from: 'orders' }
   }
   const middle = (xs: number[]): number | null => (xs.length ? xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]! : null), kids = ids.flatMap((id) => byId.get(id) ?? [])
-  const p = { priceCents: middle(kids.map((k) => Math.round(Number(k.basePrice ?? 0) * 100)).filter((x) => x > 0)), taxPct: null, taxInside: true, costCents: middle(kids.map((k) => k.weightedAvgCostCents ?? Math.round(Number(k.costPrice ?? 0) * 100)).filter((x) => x > 0)), feeCents: null, shippingCents: null, returnsCents: null }
-  return { ...adsPiece(p), market: null, currency: 'EUR', todayPct: null, inForce: IN_FORCE, from: 'price' }
+  const piece = adsPiece({ priceCents: middle(kids.map((k) => Math.round(Number(k.basePrice ?? 0) * 100)).filter((x) => x > 0)), taxPct: null, taxInside: true, costCents: middle(kids.map((k) => k.weightedAvgCostCents ?? Math.round(Number(k.costPrice ?? 0) * 100)).filter((x) => x > 0)), feeCents: null, shippingCents: null, returnsCents: null })
+  return { ...piece, ...pieceLimit(piece, howOf(tax, null)), market: null, currency: 'EUR', from: 'price' }
 }

@@ -42,7 +42,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import { limitForAds, moneyLeft, taxInside, type LimitForAds } from './left-for-ads.js'
-import { openTax, type TaxView } from './market-tax.js'
+import { openTax, TAX_ON_EBAY_FEES, type TaxView } from './market-tax.js'
 
 export interface EconomicsInput {
   priceCents: number | null
@@ -67,7 +67,7 @@ export interface EconomicsResult {
  * See the header — deliberately defaults to 0 so this correction does not
  * silently move live guardrails.
  */
-const VAT_ON_FEES = Number(process.env.NEXUS_EBAY_VAT_ON_FEES_PCT ?? 0)
+const VAT_ON_FEES = TAX_ON_EBAY_FEES
 
 /** A = item price + buyer-paid shipping + tax (tax already inside our price). */
 export function adFeeBaseCents(priceCents: number, shippingChargedCents = 0): number {

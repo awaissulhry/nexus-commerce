@@ -154,6 +154,10 @@
       "types": "./dist/ads-places.d.ts",
       "default": "./dist/ads-places.js"
     },
+    "./ads-limit": {
+      "types": "./dist/ads-limit.d.ts",
+      "default": "./dist/ads-limit.js"
+    },
     "./ads-tax-switch": {
       "types": "./dist/ads-tax-switch.d.ts",
       "default": "./dist/ads-tax-switch.js"

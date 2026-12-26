@@ -1,7 +1,7 @@
 /**
  * ads-left.ts — what is left of the price of one piece before ads: the price, less the tax inside it, the fees of the shop, shipping,
- * returns and what the piece cost us. Pure, for the pages; no engine reads it. The engines still use a number that leaves the tax in
- * the price: a page that shows this one says both.
+ * returns and what the piece cost us. Pure, for the pages; no engine reads it. What it leaves for ads is said by the formula of
+ * the engines (`pieceLimit`), with the tax in the price and without it: a page says both.
  *
  *   · A part nobody knows is null and named in `missing`, never 0.
  *   · Without the price, the tax, the cost or the fees nobody can say what is left. Without shipping or returns it is said, and
@@ -9,6 +9,8 @@
  *   · The two shops count the ads against another amount. Amazon counts the sales of the ads without the tax, eBay takes its rate
  *     from the whole price. So the part of a sale that the ads may take is said for each.
  */
+import { limitForAds, type SaleMoney, type TaxHeld } from './ads-limit.js'
+
 export interface AdsPieceIn {
   priceCents: number | null
   /** Percent of tax of the market; null: not known. */
@@ -48,8 +50,15 @@ export function adsPiece(p: AdsPieceIn): AdsPiece {
     missing: [...(price === null ? ['price' as const] : []), ...(known === null ? ['tax' as const] : []), ...(cost === null ? ['cost' as const] : []), ...(fee === null ? ['fee' as const] : []), ...(shipping === null ? ['shipping' as const] : []), ...(returns === null ? ['returns' as const] : [])],
   }
 }
-/** What the engines take today: the same piece, with the tax left in the price. For the sentence "Nexus works with … today". */
-export function adsPieceToday(p: AdsPieceIn): number | null {
-  const x = adsPiece({ ...p, taxInside: false, taxPct: null })
-  return x.leftCents === null || x.priceCents === null ? null : pct(x.leftCents, x.priceCents)
+/** `today`: the tax is left in the price, as it always was. `without_tax`: it is taken off. */
+export type AdsLimitInForce = 'today' | 'without_tax'
+/** What a sale leaves for ads, percent: with the tax left in the price, and without it, as the shop counts the sales of its ads. */
+export interface AdsPieceLimit { todayPct: number | null; withoutTaxPct: number | null; /** Which of the two the engines use, and why it is still the first. */ inForce: AdsLimitInForce; held: TaxHeld | null }
+/** How a shop counts the sales of its ads, and whether the tax is taken out there. */
+export type AdsPieceHow = Pick<SaleMoney, 'shop' | 'counts' | 'taxOnFees' | 'on'>
+/** Both numbers of this piece, by the formula of the engines (ads-limit.ts). Without a price, a cost or a fee there is none. */
+export function pieceLimit(p: Pick<AdsPiece, 'priceCents' | 'taxCents' | 'costCents' | 'feeCents' | 'shippingCents' | 'returnsCents'>, how: AdsPieceHow): AdsPieceLimit {
+  const l = p.priceCents === null || p.costCents === null || p.feeCents === null ? null : limitForAds({ ...how, grossCents: p.priceCents, taxCents: p.taxCents, costsCents: p.costCents + p.feeCents + (p.shippingCents ?? 0) + (p.returnsCents ?? 0) })
+  const of = (x: number) => Math.round(x * 1000) / 10
+  return l ? { todayPct: of(l.today), withoutTaxPct: l.withoutTax === null ? null : of(l.withoutTax), inForce: l.held ? 'today' : 'without_tax', held: l.held } : { todayPct: null, withoutTaxPct: null, inForce: 'today', held: 'no_rate' }
 }

@@ -49,7 +49,11 @@ export interface TaxView {
   on: boolean
   rate: (market: string | null | undefined) => TaxRate
   counts: (market: string | null | undefined) => AdSalesCount
+  /** eBay: the tax it puts on its own fee, a part of 1. */
+  taxOnFees: number
 }
+/** See ebay-margin.ts, "VAT eBay adds on top of seller fees". */
+export const TAX_ON_EBAY_FEES = Number(process.env.NEXUS_EBAY_VAT_ON_FEES_PCT ?? 0)
 
 /** The rates and the switch of the business. Not caught: a run that cannot read them stops, rather than taking the higher number. */
 export async function openTax(shop: TaxedShop): Promise<TaxView> {
@@ -63,5 +67,5 @@ export async function openTax(shop: TaxedShop): Promise<TaxView> {
 }
 
 export function taxView(shop: TaxedShop, on: boolean, rows: readonly MarketTaxRow[], proven: Readonly<Record<string, AdSalesCount>> = PROVEN_AD_SALES): TaxView {
-  return { shop, on, rate: (market) => taxRateOf(rows, shop, market), counts: (market) => (shop === 'AMAZON' ? proven[taxMarket(shop, market)] ?? null : null) }
+  return { shop, on, rate: (market) => taxRateOf(rows, shop, market), counts: (market) => (shop === 'AMAZON' ? proven[taxMarket(shop, market)] ?? null : null), taxOnFees: shop === 'EBAY' ? TAX_ON_EBAY_FEES : 0 }
 }

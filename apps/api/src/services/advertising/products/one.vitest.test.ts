@@ -1,5 +1,6 @@
 /** The pure parts of the page of one product. Every name is made up. */
 import { describe, expect, it } from 'vitest'
+import { taxView } from '../../ads-core/market-tax.js'
 import { backsOf, checkOf, doesOf, ebayPiece, groupsOf, partLight, stagesOf, together, wordsOf } from './one-pure.js'
 
 describe('the plan', () => {
@@ -16,8 +17,9 @@ describe('the plan', () => {
   it('a light: some is a look, none stops you, nothing to count is not known', () => expect([partLight('stock', 3, 3), partLight('stock', 1, 3), partLight('stock', 0, 3), partLight('buybox', 0, 0)].map((l) => l.state)).toEqual(['ok', 'look', 'no', 'unknown']))
 })
 it('one listing of eBay: the tax goes off, and the way of today still leaves it in', () => {
-  const p = ebayPiece({ marketplace: 'EBAY_IT', priceCents: 12200, currency: 'EUR', cogsCents: 4000, ebayFeesCents: 1400, shippingCostCents: 600 }, 22, 8); expect(p).toMatchObject({ channel: 'EBAY', market: 'IT', pieces: 8, piece: { taxCents: 2200, leftCents: 4000, ofPricePct: 32.8, missing: ['returns'] }, todayPct: 50.8 })
-  expect(ebayPiece({ marketplace: 'EBAY_IT', priceCents: 12200, currency: 'EUR', cogsCents: null, ebayFeesCents: 1400, shippingCostCents: 600 }, 22, 8).piece).toMatchObject({ leftCents: null, missing: expect.arrayContaining(['cost']) })
+  const tax = taxView('EBAY', false, [{ channel: 'EBAY', code: 'IT', region: 'EU', vatRate: '22', taxInclusive: true }])
+  const p = ebayPiece({ marketplace: 'EBAY_IT', priceCents: 12200, currency: 'EUR', cogsCents: 4000, ebayFeesCents: 1400, shippingCostCents: 600 }, tax, 8); expect(p).toMatchObject({ channel: 'EBAY', market: 'IT', pieces: 8, piece: { taxCents: 2200, leftCents: 4000, ofPricePct: 32.8, missing: ['returns'] }, todayPct: 50.8, withoutTaxPct: 32.8, inForce: 'today', held: 'off' })
+  expect(ebayPiece({ marketplace: 'EBAY_IT', priceCents: 12200, currency: 'EUR', cogsCents: null, ebayFeesCents: 1400, shippingCostCents: 600 }, tax, 8).piece).toMatchObject({ leftCents: null, missing: expect.arrayContaining(['cost']) })
 })
 describe('the sizes', () => {
   const kids = [{ id: 'm', size: 'M', colour: 'Red' }, { id: 'l', size: 'L', colour: 'Red' }, { id: 'b', size: 'M', colour: 'Black' }]

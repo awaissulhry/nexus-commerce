@@ -17,9 +17,10 @@ import { plural } from '../../_today/values'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 import { dayWords, money, percent, whenWords } from '../../campaigns/_manager/format'
 import type { Read } from '../../rules-automation/dayparting/_data/api'
-import { ADS, leavesWords, mainOf, STAGE } from '../_list/model'
+import { goalLine, leavesWords } from '../../_shared/leaves'
+import { ADS, mainOf, STAGE } from '../_list/model'
 import { StagePath, Rules } from './StageWindow'
-import { doesLines, goalLine, LIGHT_STATE, leavesAt, lightWords, TABS } from './one'
+import { doesLines, LIGHT_STATE, leavesAt, lightWords, TABS } from './one'
 import { DoNow, Got, More, Piece, SizeRun } from './parts'
 
 const Graph = dynamic(() => import('../../_parts/money/Fit').then((m) => m.Graph), { ssr: false, loading: () => <Skeleton height={220} /> })
