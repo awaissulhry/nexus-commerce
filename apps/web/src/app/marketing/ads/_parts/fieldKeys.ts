@@ -15,3 +15,9 @@ export function fieldKeys({ event }: { event: KeyboardEvent }): boolean {
   event.preventDefault(); box.focus(); box.select()
   return true
 }
+
+/** For every column of a list: a box to type in has its own keys; a tick, a switch and a cell without a box keep the ones of the table. */
+export function boxKeys(p: { event: KeyboardEvent }): boolean {
+  const at = p.event.target as HTMLInputElement | null
+  return at?.tagName === 'INPUT' && (at.type === 'checkbox' || at.type === 'radio') ? false : fieldKeys(p)
+}

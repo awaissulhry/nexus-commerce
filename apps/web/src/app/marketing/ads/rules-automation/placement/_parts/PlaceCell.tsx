@@ -3,7 +3,7 @@
 /** One place of a campaign in a cell of the list: its %, and what it brings. A number that would not hold is no box: it says who sets it. */
 import { Clock } from 'lucide-react'
 import { euro0, pct } from '../../../_parts/money/format'
-import { roomFor } from '../../../_parts/money/room'
+import { fitWidth } from '../../../_parts/fitWidth'
 import { EditNum } from '../../../_parts/money/parts'
 import { acosAt, at, bestOf, placeName, planned, shutOf, verdictOf, type PlaceCamp, type PlaceKey } from '../_data/places'
 import { pctFault } from '../_model/draft'
@@ -19,7 +19,7 @@ export function wordsOf(c: PlaceCamp, place: PlaceKey, value: number | null = at
 /** The column of a place is as wide as its longest line: these numbers are never cut. */
 export function placeRoom(rows: readonly PlaceCamp[], place: PlaceKey): number {
   const box = rows.some((c) => at(c, place).pct > 99 && !shutOf(c, place) && !planned(c, place)) ? 124 : 112 // "150 %" needs a wider box
-  return Math.max(roomFor(place === 'top' ? 284 : 226, rows.map((c) => { const w = wordsOf(c, place); return w.under + w.seen }).concat(rows.map((c) => `was +${at(c, place).pct}%, not sent`)), 11.4, box), roomFor(0, rows.map((c) => wordsOf(c, place).says), 12.6, box))
+  return Math.max(fitWidth(rows.map((c) => { const w = wordsOf(c, place); return w.under + w.seen }).concat(rows.map((c) => `was +${at(c, place).pct}%, not sent`)), { min: place === 'top' ? 284 : 220, max: 640, more: box + 4, px: 11.5, weight: 400 }), fitWidth(rows.map((c) => wordsOf(c, place).says), { min: 0, max: 640, more: box }))
 }
 
 export function PlaceCell({ c, place, value, onChange }: { c: PlaceCamp; place: PlaceKey; /** The new number while it is not sent. */ value: number | null; onChange: (v: number | null) => void }) {
