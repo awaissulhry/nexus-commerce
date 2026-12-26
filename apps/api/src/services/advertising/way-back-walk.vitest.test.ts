@@ -12,20 +12,22 @@ const { LOOKS, inSteps, typedLine, withoutTheStops } = await import('./refused-w
 type Line = import('./way-back-walk.js').BidLine
 
 const NUMBERS = [60, 72, 96] as const, LOW = 2, BEFORE = 35, REFUSED = 'HTTP 400 INVALID_ARGUMENT bid'
-type Fate = 'taken' | 'refused' | 'not sent' | 'stopped'
+/** `stopped later`: pressed, then a stop begins, and only then the person stops it. */
+type Fate = 'taken' | 'refused' | 'not sent' | 'stopped' | 'stopped later'
 const FATES: readonly Fate[] = ['taken', 'refused', 'not sent', 'stopped']
 interface Wish { cents: number; fate: Fate }
 /** Wishes [from, to) are set while the stop is on: kept in the log, never a line of their own. `back`: what became of its way back when another line or stop came after it. */
 interface Stop { from: number; to: number; back: 'not sent' | 'taken' }
-interface Case { wishes: Wish[]; stops: Stop[]; before: number | null; had: number | null }
+/** `old`: the lines are of the release before, which left a refused number in the memory. */
+interface Case { wishes: Wish[]; stops: Stop[]; before: number | null; had: number | null; old?: boolean }
 interface End { who: string; payload: object; closed: string | null }
 
 /** WALK_ALL=1: also each of the 3.8 million cases with five wishes (a minute and a half); else every fiftieth of those. */
 const ALL = process.env.WALK_ALL === '1'
 let clock = 0
-const row = (l: { actor: string; cents: number; previous: number | null; state: string; error?: string; payload: object }): Line =>
-  typedLine({ id: `l${String(clock).padStart(4, '0')}`, at: ++clock, actor: l.actor, state: l.state, intended: String(l.cents), previous: l.previous == null ? null : String(l.previous), lastError: l.error ?? null, known: true, lowBid: null, force: false, remembered: null, said: null, ...l.payload })!
-const STATE: Record<Fate, { state: string; error?: string }> = { taken: { state: 'APPLIED' }, refused: { state: 'FAILED', error: REFUSED }, 'not sent': { state: 'SUPERSEDED' }, stopped: { state: 'CANCELLED' } }
+const row = (l: { actor: string; cents: number; previous: number | null; state: string; error?: string; payload: object; ended?: number }): Line =>
+  typedLine({ id: `l${String(clock).padStart(4, '0')}`, at: ++clock, actor: l.actor, state: l.state, intended: String(l.cents), previous: l.previous == null ? null : String(l.previous), lastError: l.error ?? null, known: true, lowBid: null, force: false, remembered: null, said: null, ended: l.ended ?? clock + 0.5, ...l.payload })!
+const STATE: Record<Fate, { state: string; error?: string }> = { taken: { state: 'APPLIED' }, refused: { state: 'FAILED', error: REFUSED }, 'not sent': { state: 'SUPERSEDED' }, stopped: { state: 'CANCELLED' }, 'stopped later': { state: 'CANCELLED' } }
 const stopLine = (previous: number | null) => row({ actor: 'automation:rank-defend-s', cents: LOW, previous, state: 'APPLIED', payload: { lowBid: 'stop', force: true } })
 
 /** The lines as Nexus writes them, what it remembers at the end (each wish moved the memory, each refusal or stop moved it back), and the pile. */
@@ -33,35 +35,39 @@ function play(c: Case) {
   clock = 0
   const lines: Line[] = []
   let holds = c.before as number | null, bottom = c.before, newest: number | null = null
-  let pile: number[] = [], chain: Array<number | null> = [], queuedOnTop = 0
-  const ends = () => { chain = []; queuedOnTop = 0 }
+  let pile: number[] = [], chain: Array<number | null> = [], waiting: Line[] = [], fallen = false, later: { line: Line; was: number | null } | null = null
+  const ends = () => { chain = []; waiting = [] }
+  // The stop has begun, and the person stops their last press: the one it had replaced still waited then, and is replaced after it.
+  const stopNow = () => { later!.line.ended = clock + 0.7; for (const w of waiting) w.ended = clock + 0.9; holds = later!.was; later = null }
   for (let k = 0; k <= c.wishes.length; k++) {
     for (const s of c.stops) {
       if (s.to === k && s.from <= k && s !== c.stops.at(-1) && lines.some((l) => l.what === 'stop')) {
         // This stop ended before the next line: its way back was asked for.
         if (holds != null) { lines.push(row({ actor: 'automation:rank-defend-s', cents: holds, previous: LOW, state: s.back === 'taken' ? 'APPLIED' : 'SUPERSEDED', payload: { lowBid: 'back', force: true } })); if (s.back === 'taken') { pile = []; bottom = holds; newest = null; ends() } }
       }
-      if (s.from === k) { lines.push(stopLine(holds)); ends() }
+      if (s.from === k) { lines.push(stopLine(holds)); if (later) stopNow(); ends() }
     }
     const w = c.wishes[k]
     if (!w) break
     if (c.stops.some((s) => k >= s.from && k < s.to)) {
-      if (holds !== w.cents) { lines.push({ at: ++clock, id: `k${k}`, queued: false, what: 'wish', cents: w.cents, before: holds, end: 'waits' }); pile.push(w.cents); newest = w.cents }
-      holds = w.cents
+      if (holds !== w.cents || fallen) { lines.push({ at: ++clock, id: `k${k}`, queued: false, what: 'wish', cents: w.cents, before: holds, end: 'waits' }); pile.push(w.cents); newest = w.cents }
+      holds = w.cents; fallen = false
       continue
     }
     if (holds === w.cents) continue // the bid that stands already: no change, no line
-    lines.push(row({ actor: 'user:u-1', cents: w.cents, previous: holds, state: STATE[w.fate].state, error: STATE[w.fate].error, payload: { manual: true } }))
+    const line = row({ actor: 'user:u-1', cents: w.cents, previous: holds, state: STATE[w.fate].state, error: STATE[w.fate].error, payload: { manual: true } }); lines.push(line)
+    if (w.fate === 'stopped later') { later = { line, was: holds }; holds = w.cents; continue } // nothing else is pressed before the stop begins
+    fallen = false
     if (w.fate === 'taken') { pile = []; bottom = w.cents; holds = w.cents; newest = null; ends(); continue }
     if (w.fate !== 'stopped') newest = w.cents
     if (w.fate !== 'not sent') { // back over all that it had replaced before they left (stop-writes.ts beforeTheUnsent)
-      holds = chain.length ? chain[0]! : holds; if (queuedOnTop) pile.splice(pile.length - queuedOnTop); ends()
-      if (w.fate === 'refused') pile = pile.filter((n) => n !== w.cents)
+      holds = chain.length ? chain[0]! : holds; if (waiting.length) pile.splice(pile.length - waiting.length); ends()
+      if (w.fate === 'refused') { pile = pile.filter((n) => n !== w.cents); if (c.old) { holds = w.cents; fallen = true } }
       continue
     }
-    chain.push(holds); queuedOnTop++; pile.push(w.cents); holds = w.cents
+    chain.push(holds); waiting.push(line); pile.push(w.cents); holds = w.cents
   }
-  lines.push(stopLine(holds))
+  lines.push(stopLine(holds)); if (later) stopNow()
   // Never higher than the newest wish, or the bid from before.
   const most = Math.max(newest ?? 0, bottom ?? 0)
   return { lines: withoutTheStops(lines), holds, pile: pile.filter((n) => n <= most), bottom, most }
@@ -106,8 +112,8 @@ function* cases(wishes: number, had: readonly (number | null)[], before: readonl
     for (let from2 = to; from2 <= wishes; from2++) for (let to2 = from2; to2 <= wishes; to2++) for (const back of ['not sent', 'taken'] as const) spans.push([{ from, to, back }, { from: from2, to: to2, back: 'not sent' }])
   }
   for (const span of spans) {
-    const inside = (k: number) => span.some((s) => k >= s.from && k < s.to)
-    const each = Array.from({ length: wishes }, (_, k) => (inside(k) ? NUMBERS.map((cents) => ({ cents, fate: 'not sent' as Fate })) : NUMBERS.flatMap((cents) => FATES.map((fate) => ({ cents, fate })))))
+    const inside = (k: number) => span.some((s) => k >= s.from && k < s.to), stopAfter = (k: number) => k + 1 === wishes || span.some((s) => s.from === k + 1)
+    const each = Array.from({ length: wishes }, (_, k) => (inside(k) ? NUMBERS.map((cents) => ({ cents, fate: 'not sent' as Fate })) : NUMBERS.flatMap((cents) => [...FATES, ...(stopAfter(k) ? ['stopped later' as Fate] : [])].map((fate) => ({ cents, fate })))))
     const pick = Array<number>(wishes).fill(0)
     for (;;) {
       const list = pick.map((p, k) => each[k]![p]!)
@@ -146,6 +152,12 @@ describe('which bid comes back', () => {
     let k = 0
     for (const c of cases(n, n > 3 ? [null] : [null, BEFORE, 50], [BEFORE, null])) if (n < 5 || ALL || k++ % 50 === 0) { check(c, ENGINE); count++ }
     console.log(`W cases with ${n} wishes: ${count}`); expect(count).toBeGreaterThan(0)
+  }, 120_000)
+
+  it.each([1, 2, 3, 4])('left by the release before, its refused numbers still remembered, and wished again or not: every case with %i wishes', (n) => {
+    let count = 0
+    for (const c of cases(n, n > 3 ? [null] : [null, 50], [BEFORE, null])) { check({ ...c, old: true }, ENGINE); count++ }
+    console.log(`W of the release before, ${n} wishes: ${count}`); expect(count).toBeGreaterThan(0)
   }, 120_000)
 
   it.each([1, 2, 3])('two stops, the way back of the first one taken or not sent: every case with %i wishes', (n) => {

@@ -2714,7 +2714,8 @@ async function keepForAfterStop(
   nowCents: number, bidCents: number, campaignId: string | null, evidence: AdWriteEvidence | null,
 ): Promise<MutationOutcome> {
   const kept = { bidCents, nowCents }
-  if (row.suppressedFromBidCents === bidCents && (row.baseBidFromCents ?? bidCents) === bidCents) {
+  // The same number once more: nothing to do, unless the memory still reads a wish of it that was refused. Then this is a new one.
+  if (row.suppressedFromBidCents === bidCents && (row.baseBidFromCents ?? bidCents) === bidCents && !(await (await import('./refused-wish.js')).isFallenWish(entity, row.id))) {
     return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes', keptForAfterStop: kept }
   }
   const data = { suppressedFromBidCents: bidCents, ...(row.baseBidFromCents != null ? { baseBidFromCents: bidCents } : {}) }

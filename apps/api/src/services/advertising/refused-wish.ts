@@ -17,6 +17,7 @@
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { IN_FLIGHT_STATES } from '../ads-core/ad-mutation-state.js'
 import type { MemoryMoves } from './ads-mutation.service.js'
 import { engineForActor } from './ads-engine-actors.js'
 import { ONLY_A_STOP_BIDS_THIS_LOW, bidFieldOf, bidWriteOf, finalNo, lowBidWriteOf, type BidEntity, type RefusedBid } from './low-bid-memory.js'
@@ -65,6 +66,8 @@ export interface TypedRow {
   id: string; at: number; actor: string | null; state: string; intended: string | null; previous: string | null; lastError: string | null
   /** The queue row is still there, and what it said the write was. */
   known: boolean; lowBid: string | null; force: boolean; remembered: MemoryMoves | null; said: Memory | null
+  /** When it ended (AdMutation.settledAt). */
+  ended?: number | null
 }
 /** It as a line of the walk. Null: no bid. */
 export function typedLine(l: TypedRow): BidLine | null {
@@ -74,7 +77,7 @@ export function typedLine(l: TypedRow): BidLine | null {
   // The release before did not mark a stop's lines and its give-backs: both are `force`, and a stop's goes down.
   const what = mark === 'stop' || (mark == null && l.force && cents <= was) ? 'stop' : mark ? 'back' : own ? 'wish' : 'other'
   const before = l.said ? normalOf(l.said) : l.remembered?.baseBidFromCents?.was ?? l.remembered?.suppressedFromBidCents?.was ?? was
-  return { at: l.at, id: l.id, queued: true, what, cents, before: Number.isFinite(before) ? before : null, end: endOf(l.state, l.lastError, own) }
+  return { at: l.at, id: l.id, queued: true, what, cents, before: Number.isFinite(before) ? before : null, end: endOf(l.state, l.lastError, own), ended: IN_FLIGHT_STATES.some((s) => s === l.state) ? Infinity : l.ended ?? null }
 }
 /** A stop's low bid is never the bid from before it: the numbers its lines had set, and all that only a stop writes. */
 export function withoutTheStops<L extends BidLine>(lines: readonly L[]): L[] {
@@ -133,12 +136,13 @@ async function linesBetween(entity: BidEntity, ids: readonly string[], from: Dat
     if (!k.within) continue
     const line = { at: Math.round(k.at), id: k.id, queued: false, by: k.by, why: null }
     if (k.refused != null) out.get(k.entityId)!.push({ ...line, what: 'back', cents: k.refused, before: null, end: 'limited' })
-    else if (k.status === 'SKIPPED' && before && after && normalOf(before) !== normalOf(after)) out.get(k.entityId)!.push({ ...line, what: 'wish', cents: normalOf(after), before: normalOf(before), end: 'waits' })
+    // Also the same number once more: set again after it had fallen away (ads-mutation.service.ts keepForAfterStop).
+    else if (k.status === 'SKIPPED' && before && after) out.get(k.entityId)!.push({ ...line, what: 'wish', cents: normalOf(after), before: normalOf(before), end: 'waits' })
   }
   // Only what the walk needs, and the words only where somebody reads them.
   const typed = await prisma.$queryRawUnsafe<Array<Omit<TypedRow, 'said'> & { entityId: string; queue: string | null }>>(`
     SELECT x.id, x."entityId", ${at}, CASE WHEN x.actor LIKE 'user:%' THEN x.actor END AS actor, x.state::text AS state, x."intendedValue" AS intended, x."previousValue" AS previous,
-           CASE WHEN x.state IN ('FAILED', 'CANCELLED') THEN left(x."lastError", 400) END AS "lastError", x."outboundQueueId" AS queue,
+           CASE WHEN x.state IN ('FAILED', 'CANCELLED') THEN left(x."lastError", 400) END AS "lastError", x."outboundQueueId" AS queue, extract(epoch FROM x."settledAt")::float8 * 1000 AS ended,
            q.id IS NOT NULL AS known, q.payload->>'lowBid' AS "lowBid", COALESCE(q.payload->>'force', '') = 'true' AS force, q.payload->'remembered' AS remembered
       FROM "AdMutation" x LEFT JOIN "OutboundSyncQueue" q ON q.id = x."outboundQueueId"
      WHERE x."entityType" = $1 AND x."entityId" = ANY($2::text[]) AND x.field = $5 AND x."createdAt" >= $3::timestamp AND x."createdAt" < $4::timestamp`,
@@ -229,6 +233,9 @@ export async function wishesRefusedBefore(entity: BidEntity, ids: readonly strin
     return (await goBack(entity, gone, now)) ? new Set(gone.map((g) => g.row.id)) : new Set<string>()
   })
 }
+/** Does the memory of this one bid still read a wish that fell away? Then setting the same number again is a new wish, and leaves a line of its own. */
+export const isFallenWish = async (entity: BidEntity, id: string, now: Date = new Date()): Promise<boolean> =>
+  looked(entity, [id], false, async () => { const [row] = await rowsOf(entity, [id]); return !!row && fellAway((await linesOf(entity, [row], now)).get(id) ?? [], normalOf(row)) })
 const looked = async <T>(entity: BidEntity, ids: readonly string[], otherwise: T, work: () => Promise<T>): Promise<T> => {
   try { return await work() } catch (err) {
     logger.warn('[low-bid] refused wishes could not be looked at — the next look sees them', { entity, ids: ids.length, error: err instanceof Error ? err.message : String(err) })

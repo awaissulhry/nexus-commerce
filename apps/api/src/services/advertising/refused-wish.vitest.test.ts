@@ -240,6 +240,15 @@ describe('a person stops their bid after a stop had begun and ended while it sti
   })
 })
 
+describe('two changes of one bid within the 20 seconds, and the person stops the second one', () => {
+  it.each([[KEYWORD, true, 12, 60], [KEYWORD, false, 12, 60], [KEYWORD, true, 23, 0], [KEYWORD, false, 23, 0], [DEFAULT, true, 12, 60], [DEFAULT, true, 23, 0]] as const)('%o, a stop begins between them and the end: %s, stopped at %i s: what stood when they pressed Stop comes back, and nobody says that it was refused', async (r, stop, at, right) => {
+    await wish(r, 60); later(5); const id = (await wish(r, 70)).outboundQueueId as string; later(3); if (stop) await plan('min'); await drain()
+    if (at > 20) { later(13); await drain(); later(at - 21) } else later(at - 8)
+    expect((await send('DELETE', `/mutations/${id}`)).body).toMatchObject({ ok: true }); later(20); await drain(); later(15); await drain(); if (stop) { later(1_200); await plan('hold') } await looks('hold', 4)
+    expect(await memories(r)).toEqual([right || r.old, null, null]); expect((atAmazon() as Json)[r.id]).toBe(right || r.old); expect(told()).toEqual([])
+  })
+})
+
 describe('a wish that was refused before this release', () => {
   /** What the release before leaves: the row holds 2 cents and remembers the refused 90; the bid from before the stop stands in its log only. */
   const leftBy = async (r: Row, how: 'Amazon' | 'a limit', left: { log?: boolean; history?: Array<[number, number]>; loweredAgain?: boolean }) => {
@@ -262,6 +271,10 @@ describe('a wish that was refused before this release', () => {
   it.each(judges.flatMap((j) => [{ ...j, more: 'and that was all', loweredAgain: false }, { ...j, more: 'and the stop lowered it once more', loweredAgain: true }]))('$who had refused it for $name, $more: it is not asked for again, the bid from before the stop comes back', async ({ who, r, loweredAgain }) => {
     await leftBy(r, who === 'Amazon' ? 'Amazon' : 'a limit', { loweredAgain }); await plan('hold'); later(5); await drain(); await looks('hold', 3)
     expect(await memories(r)).toEqual([r.old, null, null]); expect((atAmazon() as Json)[r.id]).toBe(r.old); expect(sentOf(r)).not.toContain(90)
+  })
+  it.each(judges)('$who had refused it for $name, and the person sets the same number again while the stop is on: a new wish, so it is asked for', async ({ who, r }) => {
+    await leftBy(r, who === 'Amazon' ? 'Amazon' : 'a limit', {}); later(60); expect(await wish(r, 90)).toMatchObject({ keptForAfterStop: { bidCents: 90, nowCents: 2 } }); later(1_200); await plan('hold'); await looks('hold', 4)
+    expect(await memories(r)).toEqual([90, null, null]); expect((atAmazon() as Json)[r.id]).toBe(90); expect(told()).toEqual([])
   })
   it.each([KEYWORD, DEFAULT])('no log says what it had replaced: it goes to the last bid that Amazon really had, not to 2 cents for good', async (r) => {
     await leftBy(r, 'Amazon', { log: false, history: [[33, r.old], [r.old, 2]] }); REFUSERS.Amazon(r); await plan('hold'); later(5); await drain(); await looks('hold', 40)
