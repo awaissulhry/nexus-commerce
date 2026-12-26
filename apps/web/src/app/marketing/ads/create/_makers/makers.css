@@ -62,6 +62,10 @@
 }
 @container (max-width: 470px) { .mk-fam > .ads-pick-row { display: flex; flex-wrap: wrap; row-gap: var(--nds-space-4); } .mk-fam > .ads-pick-row > .nm { flex: 1 1 55%; } .mk-fam .kids { padding-left: var(--nds-space-24); } }
 
+/* The picture of a choice stands in a box of its own, the ring at the end of the card. */
+.mk-tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
+.nds-radiocard.on .mk-tile { background: var(--nds-primary-soft); color: var(--nds-primary); }
+
 /* ── the side panel ── */
 .ads-live > section.mk-stop { background: var(--nds-danger-soft); }
 .ads-live > section.mk-stop h4 { color: var(--nds-danger-strong, var(--nds-danger)); }
