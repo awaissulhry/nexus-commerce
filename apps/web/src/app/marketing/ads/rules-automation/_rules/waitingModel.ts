@@ -59,6 +59,8 @@ export interface BidOwnerInfo { kind: string; name: string }
 export type AskGate = 'brain' | 'brainStopped' | null
 
 export interface WaitingAsk {
+  /** The object of the server's answer that it is from (_shared/waitingList.ts). */
+  read?: object
   id: string
   keyword: string
   /** "Exact", "Phrase", "Broad", "Auto" — null when the ask is not on a keyword. */
@@ -191,6 +193,7 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
   const change = askChange(s, s.marketplace ?? c.market), cents = askCents(s)
   const seen = s.lastSeenAt ? new Date(s.lastSeenAt).getTime() : NaN
   return {
+    read: s,
     id: s.id,
     keyword: src.keyword ?? s.entityName ?? src.label ?? s.entityId,
     match: matchWord(src.matchType),

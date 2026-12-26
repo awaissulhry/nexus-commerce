@@ -81,7 +81,7 @@ export function RuleQuestions({ of, id, currency, test, held, more, onChanged }:
   if (read.error && !read.data) return <NotRead what="What waits for you" why={read.error} again={() => read.again()} />
   if (!read.data) return <Reading label="what waits for you" rows={3} />
   const left = read.data.items.length - asks.length
-  return <Waiting asks={asks} reading={read.data} onRead={() => read.again()} all={read.data.count} of={of === 'campaign' ? 'this campaign' : 'these campaigns'} test={test} held={held} onChanged={onChanged} more={more} under={left > 0 && <Button size="sm" onClick={() => setMost(most + 40)}>See {Math.min(40, left)} more</Button>} />
+  return <Waiting asks={asks} onRead={() => read.again()} all={read.data.count} of={of === 'campaign' ? 'this campaign' : 'these campaigns'} test={test} held={held} onChanged={onChanged} more={more} under={left > 0 && <Button size="sm" onClick={() => setMost(most + 40)}>See {Math.min(40, left)} more</Button>} />
 }
 
 const PARTS: Array<[Part, string, string]> = [['bids', 'Bids', 'No rule, plan or Claude changes them'], ['places', 'Places', 'Top of search, rest of search, product pages'], ['budget', 'Budget', 'The budget a day']]
@@ -146,7 +146,7 @@ export function EbayAutomation({ stamp, line: l, onSteps, onChanged }: Omit<Auto
           ...(d.rateDiscovery ? [{ id: 'finder', cells: [<b key="n">Rate finder</b>, 'Test', <Tag key="m" tone="info">Ask me</Tag>, 'Rate', 'This campaign', d.rateDiscovery.status === 'ACTIVE' ? 'Runs now' : d.rateDiscovery.status === 'COMPLETE' ? 'Ready' : 'Stopped', '–', ''] }] : []),
         ]} />}
       </Card>
-      <Waiting asks={asks} reading={d} onRead={() => read.again()} all={asks.length} of="this campaign" test={test} held={held} onChanged={onChanged} />
+      <Waiting asks={asks} onRead={() => read.again()} all={asks.length} of="this campaign" test={test} held={held} onChanged={onChanged} />
       {d.rateDiscovery && <RateFinder f={d.rateDiscovery} currency={l.currency} />}
       {l.status !== 'ended' && <Card title="Not the same as at eBay" sub={d.drifts.length ? 'Somebody changed it at eBay. You say what is right.' : undefined}>
         {!d.drifts.length ? <p className="am-sub">All is the same: eBay has what Nexus set last.</p> : <Table min={660} label="Not the same" density="roomy" stackOnPhone columns={['What', 'In Nexus', 'At eBay', '']} widths={['40%', '16%', '16%', '28%']} align={[undefined, 'right', 'right', 'right']} rows={d.drifts.map((x) => { const w = driftWords(x, names, l.currency), key = `${x.kind}${x.listingId ?? ''}`; return { id: key, cells: [<b key="w">{w.what}</b>, w.nexus, w.ebay, fixed[key] ? <Tag key="f" tone={/^(Taken|Sent)/.test(fixed[key]!) ? 'positive' : 'danger'}>{fixed[key]}</Tag> : <span key="a" className="am-ends"><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'accept')}>Take eBay’s</Go><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'reapply')}>Send mine again</Go></span>] } })} />}

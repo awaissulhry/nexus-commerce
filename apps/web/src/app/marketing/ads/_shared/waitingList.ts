@@ -9,20 +9,27 @@
  *   answered            it stays in its place, with its answer and its "Stop", also when the list is read again.
  * Pure.
  */
-interface Line { id: string }
-/** What an answer said of a line. `over`: the reading that stood on the page when it came (any object that is a new one with each reading). */
-export type Newer<L> = Readonly<Record<string, { line: L; over: unknown }>>
+/**
+ * `read`: the object of the server's answer that the line is from. It is another one with each reading, and the same one in every list,
+ * window, filter, search and tab that is made of that reading: so a line says itself if it is older than an answer.
+ */
+export interface Line { id: string; read?: object }
+/** What an answer said of a line, over the reading that `line.read` names. */
+export type Newer<L> = Readonly<Record<string, L>>
 export interface How<L> { /** A later reading says the same of now, about the same question. */ same: (read: L, newer: L) => boolean; /** The read line with the numbers and the stamp of the answer. */ take: (read: L, newer: L) => L }
 
-/** The lines as they are now. `over`: the reading they are from. */
-export const linesNow = <L extends Line>(read: readonly L[], over: unknown, newer: Newer<L>, how: How<L>): L[] =>
-  read.map((l) => { const n = newer[l.id]; return n && (n.over === over || how.same(l, n.line)) ? how.take(l, n.line) : l })
+/** The lines as they are now. */
+export const linesNow = <L extends Line>(read: readonly L[], newer: Newer<L>, how: How<L>): L[] =>
+  read.map((l) => { const n = newer[l.id]; return n && ((l.read !== undefined && n.read === l.read) || how.same(l, n)) ? how.take(l, n) : l })
 
 /** An answer came for these. `newOf`: the line with what the answer says it is now, null when it did not move. `moved`: they lose their tick and what was typed. */
-export function afterAnswer<L extends Line>(asked: readonly L[], newOf: (l: L) => L | null, over: unknown): { lines: L[]; newer: Newer<L>; moved: string[] } {
+export function afterAnswer<L extends Line>(asked: readonly L[], newOf: (l: L) => L | null): { lines: L[]; newer: Newer<L>; moved: string[] } {
   const found = asked.flatMap((l) => { const n = newOf(l); return n ? [[l.id, n] as const] : [] }), by = new Map(found)
-  return { lines: asked.map((l) => by.get(l.id) ?? l), newer: Object.fromEntries(found.map(([id, line]) => [id, { line, over }])), moved: [...by.keys()] }
+  return { lines: asked.map((l) => by.get(l.id) ?? l), newer: Object.fromEntries(found), moved: [...by.keys()] }
 }
+
+/** The numbers of the answers outlive the window they came in: closed and opened again over the same reading, the list still has them. One for each kind of line. */
+export function keeper<L>(): { now: () => Newer<L>; add: (n: Newer<L>) => Newer<L> } { let all: Newer<L> = {}; return { now: () => all, add: (n) => (all = { ...all, ...n }) } }
 
 /** `before`: the lines as they stood. One that was answered here keeps its place when the list no longer has it (`gone`); a new one comes after them. */
 export function inPlace<L extends Line>(now: readonly L[], before: readonly L[], answered: (id: string) => boolean): Array<{ line: L; gone: boolean }> {

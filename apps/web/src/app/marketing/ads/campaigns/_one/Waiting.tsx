@@ -11,7 +11,7 @@ import { newPress, pressIn, sendPress, stopAll, STOPPED_WORDS } from '../../_par
 import { useStopClock } from '../../_parts/stopChange'
 import { stopSays, type Queued } from '../../_parts/stopTime'
 import { CHANGED, changedSaid, mustRead, type Changed } from '../../_shared/shown'
-import { afterAnswer, inPlace, linesNow, type How, type Newer } from '../../_shared/waitingList'
+import { afterAnswer, inPlace, keeper, linesNow, type How, type Newer } from '../../_shared/waitingList'
 import { askWith, type Ask_ } from './waiting'
 import { askSendAnyway, confirmed, type OwnLimitLine } from '../../_shared/sendAnyway'
 import { limitsWords, plainWords, serverWords } from '../../_shared/serverWords'
@@ -83,11 +83,12 @@ const stopWord = (n: number) => (n > 1 ? `Stop all ${n}` : 'Stop')
 const HOW: How<Ask_> = {
   same: (a, n) => (a.from === 'ebay' ? n.seen?.stamp === a.seen?.stamp && n.seen?.next === a.seen?.next : n.now === a.now), take: (a, n) => ({ ...a, now: n.now, next: n.next, shown: n.shown, seen: n.seen }),
 }
-export function Waiting({ asks: read, reading, all, of, test, held, more, under, onChanged, onRead }: { asks: Ask_[]; /** The answer of the server that they are from: another object with each reading. */ reading: unknown; /** Reads them again. */ onRead: () => void; /** Under the list: the way to the others. */ under?: React.ReactNode; /** How many there are in all. */ all: number; /** "this campaign" */ of: string; test: boolean; held: string | null; more?: React.ReactNode; onChanged: () => void }) {
-  const [said, setSaid] = useState<Record<string, Answered | undefined>>({}), [note, setNote] = useState<string | null>(null), [newer, setNewer] = useState<Newer<Ask_>>({}), before = useRef<Ask_[]>([])
-  const rows = inPlace(linesNow(read, reading, newer, HOW), before.current, (id) => !!said[id]), asks = rows.map((r) => r.line), gone = new Set(rows.flatMap((r) => (r.gone && said[r.line.id]?.said === 'bad' ? [r.line.id] : []))); before.current = asks
+const kept = keeper<Ask_>()
+export function Waiting({ asks: read, all, of, test, held, more, under, onChanged, onRead }: { asks: Ask_[]; /** Reads them again. */ onRead: () => void; /** Under the list: the way to the others. */ under?: React.ReactNode; /** How many there are in all. */ all: number; /** "this campaign" */ of: string; test: boolean; held: string | null; more?: React.ReactNode; onChanged: () => void }) {
+  const [said, setSaid] = useState<Record<string, Answered | undefined>>({}), [note, setNote] = useState<string | null>(null), [newer, setNewer] = useState<Newer<Ask_>>(kept.now), before = useRef<Ask_[]>([])
+  const rows = inPlace(linesNow(read, newer, HOW), before.current, (id) => !!said[id]), asks = rows.map((r) => r.line), gone = new Set(rows.flatMap((r) => (r.gone && said[r.line.id]?.said === 'bad' ? [r.line.id] : []))); before.current = asks
   /** What moved is drawn with the numbers of the answer. Anything else that was refused: is it asked at all any more? The list is read again. */
-  const moved = (of: readonly Ask_[], got: ReadonlyMap<string, Answered>) => { const is = (a: Ask_) => { const g = got.get(a.id); return g?.said === 'bad' ? g : null }, n = afterAnswer(of, (a) => askWith(a, is(a)?.changed), reading); setNewer((s) => ({ ...s, ...n.newer })); if (of.some((a) => is(a) && !n.newer[a.id])) onRead() }
+  const moved = (of: readonly Ask_[], got: ReadonlyMap<string, Answered>) => { const is = (a: Ask_) => { const g = got.get(a.id); return g?.said === 'bad' ? g : null }, n = afterAnswer(of, (a) => askWith(a, is(a)?.changed)); setNewer(kept.add(n.newer)); if (of.some((a) => is(a) && !n.newer[a.id])) onRead() }
   const go = async (a: Ask_, yes: boolean) => { setSaid((s) => ({ ...s, [a.id]: { said: 'wait' } })); const got = await answer(a, yes, test); moved([a], new Map([[a.id, got]])); setSaid((s) => ({ ...s, [a.id]: got })); if (got.said !== 'bad' || got.read) onChanged() }
   const undo = async (a: Ask_, back: () => Promise<string | null>) => { setSaid((s) => ({ ...s, [a.id]: { said: 'wait' } })); const why = await back(); setNote(why); setSaid((s) => ({ ...s, [a.id]: undefined })); onRead(); onChanged() }
   // What waits: a press is stopped as one, so "Stop" stands beside each of its questions, and all of them wait again after it.

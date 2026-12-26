@@ -14,7 +14,7 @@ import { emitAdsChange } from '../_shared/adsBus'
 import { call } from '../dayparting/_data/api'
 import { lostSaid, saysLost } from '../../_shared/lostWords'
 import { CHANGED, changedSaid, type Changed } from '../../_shared/shown'
-import { afterAnswer, linesNow, type How, type Newer } from '../../_shared/waitingList'
+import { afterAnswer, keeper, linesNow, type How, type Newer } from '../../_shared/waitingList'
 import { countAsks, faultOf, isOwn, lineWith, meansOf, opsOf, shownValue, valueOf, valueText, type AskLine } from './asks'
 
 export interface Decided { yes: boolean; results: Record<string, { ok: boolean; words: string; /** It moved since the page was read: the line has its new numbers. */ moved?: true }>; lines: AskLine[]; back: boolean; /** Over the person's own limits: they go with a second yes. */ over: string[]; /** The presses of this yes: while they wait, one "Stop" takes all of it back. */ presses: string[]; stopped?: boolean; /** Why a stop did not work. */ note?: string }
@@ -23,14 +23,15 @@ interface BulkAnswer extends PressSaid { results?: Array<OneAnswer & { id: strin
 const plain = (e: string | undefined) => (!e ? 'No reason was given' : /automation_halted/.test(e) ? 'Everything is stopped now' : /\s/.test(e) ? e : e.replace(/_/g, ' '))
 
 const HOW: How<AskLine> = { same: (l, n) => n.now === l.now, take: (l, n) => ({ ...l, now: n.now, next: n.next, stamp: n.stamp }) }
+const kept = keeper<AskLine>()
 export function useAsks(after: () => void) {
-  const [no, setNo] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [newer, setNewer] = useState<Newer<AskLine>>({}), stands = useRef<unknown>(null)
+  const [no, setNo] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [newer, setNewer] = useState<Newer<AskLine>>(kept.now)
   /** The lines as they are now: with the numbers of an answer until the list has them too. */
-  const now = useCallback((lines: readonly AskLine[]) => { stands.current = lines; return linesNow(lines, lines, newer, HOW) }, [newer])
+  const now = useCallback((lines: readonly AskLine[]) => linesNow(lines, newer, HOW), [newer])
   /** What moved stays where it stands, with its new numbers and without its tick. */
   const drawn = (lines: readonly AskLine[], r: Record<string, OneAnswer>): AskLine[] => {
-    const a = afterAnswer(lines, (l) => lineWith(l, r[l.id]?.changed), stands.current)
-    if (a.moved.length) { setNewer((s) => ({ ...s, ...a.newer })); flip(a.moved, false); setTyped((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !a.newer[id]))) }
+    const a = afterAnswer(lines, (l) => lineWith(l, r[l.id]?.changed))
+    if (a.moved.length) { setNewer(kept.add(a.newer)); flip(a.moved, false); setTyped((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !a.newer[id]))) }
     return a.lines
   }
   const flip = useCallback((ids: readonly string[], on: boolean) => setNo((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])

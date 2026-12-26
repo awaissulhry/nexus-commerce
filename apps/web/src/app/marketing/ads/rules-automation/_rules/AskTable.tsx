@@ -17,7 +17,7 @@ import { secondsLeft, stopSays, wayBackSays, type Queued } from '../../_parts/st
 import { emitAdsChange } from '../_shared/adsBus'
 import { lostSaid, saysLost } from '../../_shared/lostWords'
 import { changedSaid, type Changed } from '../../_shared/shown'
-import { afterAnswer, linesNow, type How, type Newer } from '../../_shared/waitingList'
+import { afterAnswer, keeper, linesNow, type How, type Newer } from '../../_shared/waitingList'
 import { currencySymbol } from '../bid/_shared/format'
 import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, lineWith, means, type AskCount, type AskLine } from './asks'
 
@@ -59,10 +59,11 @@ export interface Asks {
 const HOW: How<AskLine> = {
   same: (l, n) => (l.ebay ? n.seen?.stamp === l.seen?.stamp && n.seen?.next === l.seen?.next : n.nowCents === l.nowCents), take: (l, n) => ({ ...l, now: n.now, next: n.next, nowCents: n.nowCents, nextCents: n.nextCents, shown: n.shown, seen: n.seen }),
 }
+const kept = keeper<AskLine>()
 /** The ticks, the numbers of the person, and the yes or no itself. Every line starts ticked; a later read keeps the choice. */
 export function useAsks(read: readonly AskLine[] | null, after: () => void, calls: AskCalls): Asks {
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [text, setText] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [undoable, setUndoable] = useState(false), [newer, setNewer] = useState<Newer<AskLine>>({})
-  const lines = useMemo(() => (read ? linesNow(read, read, newer, HOW) : null), [read, newer])
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [text, setText] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [undoable, setUndoable] = useState(false), [newer, setNewer] = useState<Newer<AskLine>>(kept.now)
+  const lines = useMemo(() => (read ? linesNow(read, newer, HOW) : null), [read, newer])
   const yes = useMemo(() => new Set((lines ?? []).filter((l) => !off.has(l.id)).map((l) => l.id)), [lines, off])
   const flip = useCallback((ids: readonly string[], on: boolean) => setOff((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])
   const write = useCallback((id: string, t: string) => setText((s) => ({ ...s, [id]: t })), [])
@@ -73,8 +74,8 @@ export function useAsks(read: readonly AskLine[] | null, after: () => void, call
     const results = await calls.decide(asked, say, (l) => (isOwn(l, text) ? bidOf(l, text) : null))
     const went = asked.filter((l) => results[l.id]?.ok)
     setUndoable(went.length > 0 && await calls.canGoBack(went, say))
-    const now = afterAnswer(asked, (l) => lineWith(l, results[l.id]?.changed), read)
-    if (now.moved.length) { setNewer((s) => ({ ...s, ...now.newer })); flip(now.moved, false); setText((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !now.newer[id]))) }
+    const now = afterAnswer(asked, (l) => lineWith(l, results[l.id]?.changed))
+    if (now.moved.length) { setNewer(kept.add(now.newer)); flip(now.moved, false); setText((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !now.newer[id]))) }
     setDecided({ yes: say, results, lines: now.lines }); setBusy(null); tell(say)
   }
   const back = async () => {
