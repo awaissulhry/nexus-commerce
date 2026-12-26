@@ -18,7 +18,7 @@ import { z } from 'zod'
 import { FIELDS } from '@nexus/shared/permissions'
 import { ADS_OVERVIEW_COST, ADS_OVERVIEW_DAY_SORTS, ADS_OVERVIEW_GAPS, ADS_OVERVIEW_MOVERS } from '@nexus/shared/ads-overview'
 import { isAdsMarketCode, parseAdsPlaceId } from '@nexus/shared/ads-places'
-import { financialFilterHookWith } from '../lib/auth/field-filter.js'
+import { financialFilterHookWith, type MoneyKeys } from '../lib/auth/field-filter.js'
 import { ManagerForbidden } from '../services/advertising/manager/query.js'
 import { OVERVIEW_TABLES, overviewFile } from '../services/advertising/overview/export.js'
 import { overviewFlags } from '../services/advertising/overview/flags.js'
@@ -30,7 +30,7 @@ import { overviewStands } from '../services/advertising/overview/stands.js'
 import { overviewToday } from '../services/advertising/overview/today.js'
 import { ADS_MANAGER_MONEY, answer, DAY, rightsOf } from './advertising-manager.routes.js'
 
-export const ADS_OVERVIEW_MONEY: Readonly<Record<string, string>> = {
+export const ADS_OVERVIEW_MONEY: MoneyKeys = {
   ...ADS_MANAGER_MONEY,
   ...Object.fromEntries(['usualCents', 'usualDayCents'].map((k) => [k, FIELDS.financialsAdspendView])),
   ...Object.fromEntries(['profitCents', 'productCostCents', 'feesCents', 'marginPct', 'earnsPct', 'nearCents'].map((k) => [k, FIELDS.financialsMarginsView])),

@@ -14,11 +14,16 @@ import { overviewDays, overviewProfit } from './profit.js'
 export const OVERVIEW_TABLES = ['product', 'portfolio', 'campaign', 'channel', 'market', 'day'] as const
 export type OverviewTableId = (typeof OVERVIEW_TABLES)[number]
 type Cell = string | number | null
-export interface SheetColumn { label: string; need?: keyof ManagerRights; money?: true }
+type Right = keyof ManagerRights
+/** `need`: a list asks for all of them. */
+export interface SheetColumn { label: string; need?: Right | readonly Right[]; money?: true }
 export interface Sheet { name: string; columns: SheetColumn[]; rows: Cell[][] }
 type Ask = WindowQuery & ChoiceQuery
 
-const col = (label: string, need?: keyof ManagerRights): SheetColumn => ({ label, need, ...(need ? { money: true as const } : {}) }), units = (cents: number | null | undefined): Cell => (cents == null ? null : Math.round(cents) / 100), round = (v: number | null | undefined, n = 2): Cell => (v == null ? null : Math.round(v * 10 ** n) / 10 ** n)
+/** Ads cost out of all sales: with one of the two in hand it gives the other away, so it needs both rights. */
+const SHARE: readonly Right[] = ['adSpend', 'revenue']
+const may = (rights: ManagerRights, need: Right | readonly Right[] | undefined): boolean => !need || (typeof need === 'string' ? rights[need] : need.every((n) => rights[n]))
+const col = (label: string, need?: SheetColumn['need']): SheetColumn => ({ label, need, ...(need ? { money: true as const } : {}) }), units = (cents: number | null | undefined): Cell => (cents == null ? null : Math.round(cents) / 100), round = (v: number | null | undefined, n = 2): Cell => (v == null ? null : Math.round(v * 10 ** n) / 10 ** n)
 const COST = col('Ads cost', 'adSpend'), SALES = col('Sales from ads', 'adSpend'), ACOS = col('ACoS %', 'adSpend'), COUNTS = [col('Orders from ads'), col('Clicks'), col('Views')]
 
 /** All pages of a list. */
@@ -35,7 +40,7 @@ const STATUS: Record<string, string> = { on: 'On', sleeping: 'On, very low bids'
 export async function tableSheet(by: OverviewTableId, q: Ask, rights: ManagerRights, summary?: AdsPlacesSummary): Promise<Sheet> {
   const market = (m: string | null) => (m ? adsMarketName(m) : '')
   if (by === 'product') return {
-    name: 'Products', columns: [col('Product'), col('SKU'), col('Currency'), COST, col('Sales from Amazon ads', 'adSpend'), col('Sales from eBay ads', 'adSpend'), col('All shop sales', 'revenue'), col('Ads out of all sales %', 'adSpend'), ...COUNTS, col('Profit after ads', 'margins'), col('Pieces in stock'), col('Days of stock')],
+    name: 'Products', columns: [col('Product'), col('SKU'), col('Currency'), COST, col('Sales from Amazon ads', 'adSpend'), col('Sales from eBay ads', 'adSpend'), col('All shop sales', 'revenue'), col('Ads out of all sales %', SHARE), ...COUNTS, col('Profit after ads', 'margins'), col('Pieces in stock'), col('Days of stock')],
     rows: (await everyLine<AdsManagerProductLine>('products', q, rights)).flatMap((l) => [...new Set([...l.cost.map((x) => x.currency), ...l.shop.map((x) => x.currency)])].map((c, i): Cell[] => {
       const of = <T extends { currency: string }>(xs: T[]) => xs.find((x) => x.currency === c), sale = (ch: string) => l.sales.find((s) => s.currency === c && s.channel === ch)?.salesCents
       return [l.name, l.sku, c, units(of(l.cost)?.spendCents ?? 0), units(sale('AMAZON')), units(sale('EBAY')), units(of(l.shop)?.grossRevenueCents), round(of(l.shop)?.tacos), ...(i ? [null, null, null] : [l.orders, l.clicks, l.views]), units(of(l.profit)?.profitAfterAdsCents), i ? null : l.stock?.units ?? null, i ? null : l.stock?.days ?? null]
@@ -67,7 +72,7 @@ function topSheets(s: AdsPlacesSummary, profit: Awaited<ReturnType<typeof overvi
   const rows: Cell[][] = [], line = (what: string, currency: string, value: Cell, need: 'c' | 'r' | 'm', pct: number | null | undefined) => rights[NEEDS[need]] && rows.push([what, currency, need === 'c' ? value : null, need === 'r' ? value : null, need === 'm' ? value : null, round(pct)])
   for (const c of s.total.numbers.cost) line('Ads cost', c.currency, units(c.spendCents), 'c', s.total.compare?.cost.find((x) => x.currency === c.currency)?.spendChangePct)
   for (const c of s.channels) for (const x of c.sales) line(`Sales from ${c.label} ads`, x.currency, units(x.salesCents), 'c', x.salesChangePct)
-  for (const x of s.shop.sums) { const was = s.shop.compare?.sums.find((y) => y.currency === x.currency); line('All shop sales', x.currency, units(x.grossRevenueCents), 'r', was?.revenueChangePct); line('Ads cost out of all sales %', x.currency, round(x.tacos), 'c', null) }
+  for (const x of s.shop.sums) { const was = s.shop.compare?.sums.find((y) => y.currency === x.currency); line('All shop sales', x.currency, units(x.grossRevenueCents), 'r', was?.revenueChangePct); if (may(rights, SHARE)) line('Ads cost out of all sales %', x.currency, round(x.tacos), 'c', null) }
   for (const x of s.shop.profit.sums) line('Profit after ads', x.currency, units(x.profitAfterAdsCents), 'm', null)
   const currencies = s.total.numbers.cost.map((c) => c.currency), of = new Map(profit.days.map((d) => [d.date, d.sums]))
   return [
@@ -79,7 +84,7 @@ function topSheets(s: AdsPlacesSummary, profit: Awaited<ReturnType<typeof overvi
 
 /** Pure: only the columns this person may see. */
 export function seen(sheet: Sheet, rights: ManagerRights): Sheet {
-  const keep = sheet.columns.map((c) => !c.need || rights[c.need])
+  const keep = sheet.columns.map((c) => may(rights, c.need))
   return { ...sheet, columns: sheet.columns.filter((_, i) => keep[i]), rows: sheet.rows.map((r) => r.filter((_, i) => keep[i])) }
 }
 /** A text that a table program would read as a formula is written as text. */

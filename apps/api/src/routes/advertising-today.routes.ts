@@ -70,7 +70,7 @@ const personOf = (request: FastifyRequest): string => { const id = (request as {
 /** Money under a name the shared list does not have. The sales here are those from ads, so one right opens all of it. */
 export const ADS_TODAY_MONEY: Readonly<Record<string, string>> = Object.fromEntries(['moneyCents', 'cents', 'minCents', 'maxCents', 'budgetDeltaCents', 'spendAtStakeCents', 'recoverableCents'].map((k) => [k, FIELDS.financialsAdspendView]))
 /** Under each of these names there is nothing (null, as the types say) for a person who may not see it. The last net: whatever a read forgot. */
-const emptied = (v: unknown): unknown => (Array.isArray(v) ? v.map(emptied) : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Object.hasOwn(ADS_TODAY_MONEY, k) ? null : emptied(x)])) : v)
+const emptied = (v: unknown): unknown => (Array.isArray(v) ? v.map(emptied) : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Object.prototype.hasOwnProperty.call(ADS_TODAY_MONEY, k) ? null : emptied(x)])) : v)
 /** Money a person may not see leaves the answer: the sums, the bids and the reasons, which name them. */
 function withoutMoney(a: AdsTodayAsks): AdsTodayAsks {
   const hide = (v: AdsTodayValue | null | undefined): AdsTodayValue | null => (v?.unit === 'money' ? null : v ?? null)

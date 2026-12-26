@@ -156,6 +156,14 @@ export function reads(table: Readonly<Record<string, ReadonlyArray<[Says, string
 }
 
 const amountWords = (x: number) => [(x / 100).toFixed(2), (x / 100).toLocaleString('en-GB', { minimumFractionDigits: 2 })]
+/** A number with decimals is money, in a file as well: "6404.1" too. */
+const DECIMALS = /(?<![\d.])\d+\.\d{1,2}(?![\d.])/, LEFT_NAMES = /profit|product cost|fees|all shop sales|out of all sales/i
+/** What a file says of the money that a sale leaves: under a head of that name, or in a line of that name. "Sales" beside "Product cost" are those of the shop. */
+export function leftInFile(text: string): string[] {
+  const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.split(',')), head = rows[0] ?? [], shop = head.some((h) => /product cost/i.test(h))
+  const under = head.flatMap((h, i) => (LEFT_NAMES.test(h) || (shop && h === 'Sales') ? [i] : []))
+  return rows.slice(1).flatMap((cells) => [...under.filter((i) => cells[i]?.trim()).map((i) => `${head[i]} = ${cells[i]}`), ...(LEFT_NAMES.test(cells[0] ?? '') && cells.slice(1).some((c) => /\d/.test(c)) ? [cells.join(',').slice(0, 100)] : [])])
+}
 /** What a person without a right to money finds in the answer to the same question, and must not. Empty: clean. */
 export async function moneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<string[]> {
   const allowed = (path: string) => allow.some(([r, p]) => (!r || r === a.route) && (path === p || path.endsWith(`.${p}`)))
@@ -169,7 +177,7 @@ export async function moneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<str
     else if (typeof v === 'number') (isMoney(k) && !allowed(path) ? (ofMargin(k, path) ? left : amounts) : other).add(Math.abs(Math.round(v)))
   })
   const big = (xs: Set<number>, not: Set<number>) => [...xs].filter((x) => x >= 1000 && !not.has(x)), secret = [...big(new Set([...amounts, ...left]), other), ...SPENT, ...LEFT], margin = [...big(left, new Set([...other, ...amounts])), ...LEFT]
-  if (a.says === 'money') expect(secret.some((x) => new RegExp(`(?<!\\d)(${x}|${amountWords(x)[0]!.replace('.', '\\.')})(?!\\d)`).test(o.body)), 'the owner sees no amount here: this line proves nothing').toBeTruthy()
+  if (a.says === 'money') expect(o.json ? secret.some((x) => new RegExp(`(?<!\\d)(${x}|${amountWords(x)[0]!.replace('.', '\\.')})(?!\\d)`).test(o.body)) : DECIMALS.test(o.body), 'the owner sees no amount here: this line proves nothing').toBeTruthy()
 
   const look = (who: string, x: Answer, names: (k: string, path: string) => boolean, hidden: number[]) => walk(x.json, (k, v, path, byUnit) => {
     if (v == null || v === '' || allowed(path)) return
@@ -179,8 +187,9 @@ export async function moneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<str
     if (typeof v === 'string' && ((who === 'no money' && /[€£$]\s?\d|\d\s?(€|£|EUR|GBP)\b/.test(v)) || hidden.some((h) => new RegExp(`(?<![\\d.,])(${h}|${amountWords(h).map((w) => w.replace(/[.]/g, '\\.')).join('|')})(?![\\d]|[.,]\\d)`).test(v)))) seen.add(`${who}: ${path} says: ${v.slice(0, 80)}`)
   })
   if (a.says !== 'closed' && n.json) look('no money', n, (k, path) => isMoney(k) || ofMargin(k, path), secret)
-  // In a file every number with two decimals is money, and so is a line that is named after it, even with only its change in it.
-  else if (n.status === 200) for (const l of [...(n.body.match(/^(Ads cost|Sales from|All shop sales|Profit)[^\r\n]*/gm) ?? []), ...(n.body.match(/[^\r\n]*(?:[€£$]\s?\d|(?<![\d.])\d+\.\d\d(?!\d))[^\r\n]*/g) ?? [])].slice(0, 3)) seen.add(`no money: the file says: ${l.slice(0, 120)}`)
+  // In a file every number with decimals is money, and so is a line that is named after it, even with only its change in it.
+  else if (n.status === 200) for (const l of [...(n.body.match(/^(Ads cost|Sales from|All shop sales|Profit)[^\r\n]*/gm) ?? []), ...(n.body.match(/[^\r\n]*(?:[€£$]\s?\d|(?<![\d.])\d+\.\d{1,2}(?![\d.]))[^\r\n]*/g) ?? [])].slice(0, 3)) seen.add(`no money: the file says: ${l.slice(0, 120)}`)
   if (s.status === 200 && s.json) look('ad spend only', s, ofMargin, margin)
+  else if (s.status === 200) for (const l of leftInFile(s.body).slice(0, 3)) seen.add(`ad spend only: the file says: ${l}`)
   return [...seen]
 }
