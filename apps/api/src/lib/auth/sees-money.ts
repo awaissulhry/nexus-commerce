@@ -21,3 +21,9 @@ export async function adMoneyOnly(request: FastifyRequest, reply: FastifyReply):
   if (seesMoney(request) || request.__rbacResolved?.permissions.has(FIELDS.financialsAdspendView)) return
   await reply.code(403).send({ error: 'forbidden', message: 'This file has the bids and budgets of the ads. You need the right to see the money of the ads for it.' })
 }
+
+/** May this person see what one right opens (`financials.costs.view`, …)? The right to all money opens each of them. */
+export function seesRight(request: FastifyRequest): (right: string) => boolean {
+  const all = seesMoney(request), rights = request.__rbacResolved
+  return (right) => all || !!rights?.permissions.has(right)
+}

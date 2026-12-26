@@ -26,6 +26,14 @@ describe('the choice', () => {
 describe('a change in words', () => {
   it('says what, where, and from what to what', () => { const c = change(); expect([titleOf(c), underOf(c), changeWords(c), beforeAfter(c)]).toEqual(['red lamp', 'Bid · Lamp exact', '€0.50 → €0.40', ['€0.50', '€0.40']]) })
   it('a change of the whole campaign does not say its name twice', () => { const c = change({ what: 'budget', name: 'Lamp exact', before: '700', after: '900' }); expect([titleOf(c), underOf(c), changeWords(c)]).toEqual(['Lamp exact', 'Budget a day', '€7.00 → €9.00']) })
+  it('🔴 a switch, a limit, a cost and a listing say what they are about, and from what to what', () => {
+    const of = (p: Partial<AdsTodayChange>) => { const c = change({ campaign: null, ...p }); return [titleOf(c), underOf(c), changeWords(c)] }
+    expect(of({ what: 'rule_switch', name: 'Amazon', unit: 'word', before: 'Ask me', after: 'Auto' })).toEqual(['Amazon', 'What Nexus may do', 'Ask me → Auto'])
+    expect(of({ what: 'limit', name: 'Italy: highest bid', unit: 'money', before: '70', after: '90' })).toEqual(['Italy: highest bid', 'Limit', '€0.70 → €0.90'])
+    expect(of({ what: 'limit', name: 'Italy: older limit of the bids', unit: 'range', before: '30|90', after: null })).toEqual(['Italy: older limit of the bids', 'Limit', '€0.30 to €0.90 → None'])
+    expect(of({ what: 'cost', name: 'Red lamp', unit: 'range', before: '500|664', after: '1234|1234' })).toEqual(['Red lamp', 'Cost of the product', '€5.00 to €6.64 → €12.34'])
+    expect(of({ channel: 'ebay', what: 'listings_out', name: 'Red lamp', unit: 'word', before: 'ACTIVE', after: 'removed from campaign' })[2]).toBe('On → Out of the ads')
+  })
   it('a note is its first line; it changed nothing', () => { const c = change({ what: 'note', went: 'note', maker: 'you', name: 'New photos\nFor the red ones', campaign: null, before: null, after: null }); expect([titleOf(c), underOf(c), changeWords(c)]).toEqual(['New photos', 'Note', '–']) })
   it('did it help, and on what it rests', () => {
     expect([helpWords({ v: 'worse', was: 31, is: 47.5 }), helpWords({ v: 'few', was: null, is: null }), helpWords({ v: 'worse', was: 20, is: null })]).toEqual(['ACoS 31% → 48%', null, 'ACoS 20% → no sale'])

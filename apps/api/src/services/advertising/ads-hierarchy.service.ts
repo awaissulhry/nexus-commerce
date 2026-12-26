@@ -31,6 +31,7 @@
  * 3. **Derived metrics are never summed or subtracted.** A remainder's ACOS is recomputed from
  *    its own spend and sales; differencing two ACOS values produces a number that means nothing.
  */
+import { maySee, numbersFor, type Sees } from './ads-report-rights.js'
 import prisma from '../../db.js'
 import { excludeAmsDailySql } from '../ads-core/ams-daily.js'
 import { coreMetrics, type Metric } from './ads-report-specs.js'
@@ -64,7 +65,7 @@ export interface HierarchyResult {
   parentMetrics: Record<string, number | null> | null
   /** Present when the children do not reach the parent. Already included in `nodes` as well. */
   remainder: { amount: number; pctOfParent: number; reason: string } | null
-  columns: Array<{ id: string; label: string; format: string; help?: string }>
+  columns: Array<{ id: string; label: string; format: string; help?: string; hidden?: boolean }>
   caveats: string[]
   elapsedMs: number
 }
@@ -133,7 +134,8 @@ const marketIn = (alias: string, codes: string[]) => {
   return ok.length ? ` AND ${alias}."marketplace" IN (${ok.map((c) => `'${c}'`).join(', ')})` : ''
 }
 
-export async function hierarchyChildren(q: Query): Promise<HierarchyResult> {
+/** `sees`: what the one who asks may see. The other numbers are empty in every line, and their column says `hidden`. */
+export async function hierarchyChildren(q: Query, sees: Sees): Promise<HierarchyResult> {
   const started = Date.now()
   const caveats: string[] = []
   const columns = METRICS.map((m) => ({ id: m.id, label: m.label, format: m.format, help: m.help }))
@@ -301,7 +303,7 @@ export async function hierarchyChildren(q: Query): Promise<HierarchyResult> {
         href: null,
         metrics: deriveMetrics(additive),
       })
-      caveats.push(`${(remainder.pctOfParent * 100).toFixed(1)}% of this campaign’s spend has no ${q.decompose} attribution in this window and is shown as its own row rather than left for the eye to subtract.`)
+      if (maySee({ id: 'cost' }, sees)) caveats.push(`${(remainder.pctOfParent * 100).toFixed(1)}% of this campaign’s spend has no ${q.decompose} attribution in this window and is shown as its own row rather than left for the eye to subtract.`)
       // 🔴 The two surfaces reconcile differently, and a reader who clicks through deserves to
       // know before the number changes. The campaign detail page ALLOCATES the campaign total
       // down by product-ad share so its children always sum to the parent; this reports what
@@ -329,7 +331,10 @@ export async function hierarchyChildren(q: Query): Promise<HierarchyResult> {
     return r[0] ? readMetrics(r[0]) : null
   }
   function done(x: Omit<HierarchyResult, 'elapsedMs'>): HierarchyResult {
-    return { ...x, elapsedMs: Date.now() - started }
+    return {
+      ...x, nodes: x.nodes.map((n) => ({ ...n, metrics: numbersFor(n.metrics, sees) })), parentMetrics: x.parentMetrics && numbersFor(x.parentMetrics, sees),
+      remainder: maySee({ id: 'cost' }, sees) ? x.remainder : null, columns: x.columns.map((c) => (maySee(c, sees) ? c : { ...c, hidden: true })), elapsedMs: Date.now() - started,
+    }
   }
 }
 

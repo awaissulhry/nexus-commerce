@@ -46,7 +46,7 @@ export function whyWords(reason: string | null | undefined, o: Told = {}): strin
 }
 
 const VALUE: Record<string, string> = {
-  ENABLED: 'On', RUNNING: 'On', ACTIVE: 'On', PAUSED: 'Paused', ARCHIVED: 'Archived', ENDED: 'Ended', true: 'Yes', false: 'No', LEGACY_FOR_SALES: 'Down only', AUTO_FOR_SALES: 'Up and down', MANUAL: 'Fixed', RULE_BASED: 'By a rule', TARGET_ACOS: 'Target ACoS', MAX_IMPRESSIONS: 'Most views', MAX_ORDERS: 'Most orders', INHERIT: 'Like all of eBay', SUGGEST: 'Ask me', AUTO: 'Auto', OFF: 'Off', FIXED: 'My own rates', DYNAMIC: 'eBay’s rate',
+  ENABLED: 'On', RUNNING: 'On', ACTIVE: 'On', PAUSED: 'Paused', ARCHIVED: 'Archived', ENDED: 'Ended', true: 'Yes', false: 'No', LEGACY_FOR_SALES: 'Down only', AUTO_FOR_SALES: 'Up and down', MANUAL: 'Fixed', RULE_BASED: 'By a rule', TARGET_ACOS: 'Target ACoS', MAX_IMPRESSIONS: 'Most views', MAX_ORDERS: 'Most orders', INHERIT: 'Like all of eBay', SUGGEST: 'Ask me', AUTO: 'Auto', OFF: 'Off', FIXED: 'My own rates', 'removed from campaign': 'Out of the ads', DYNAMIC: 'eBay’s rate',
 }
 /** A value of the log as a person writes it: "On", "Down only", "15 Jan 2027". A name stays a name. */
 export const valueWords = (v: string): string => VALUE[v] ?? datesIn(v)

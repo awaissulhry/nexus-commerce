@@ -34,7 +34,7 @@ export interface ControlChange {
 const LEVEL_WORD: Record<string, string> = {
   OFF: 'Off', OBSERVE: 'Watch', SUGGEST: 'Ask me', PROPOSE: 'Ask me', AUTO: 'Auto',
 }
-const levelWord = (v: unknown): string | null => (typeof v === 'string' ? LEVEL_WORD[v.toUpperCase()] ?? v : null)
+export const levelWord = (v: unknown): string | null => (typeof v === 'string' ? LEVEL_WORD[v.toUpperCase()] ?? v : null)
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 
 /** One ads action log row (operator_autonomy) in plain words. Pure. */

@@ -96,7 +96,8 @@ const KIND: Readonly<Record<string, string>> = { SPONSORED_PRODUCTS: 'Product ad
 const PLACE: ReadonlyArray<readonly [RegExp, string]> = [[/top of search/i, 'Top of search'], [/detail|product page/i, 'Product pages'], [/other|rest/i, 'Rest of search']]
 const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 /** One value in the words of its column; a number that is not there says so. */
-export function valueSaid(v: unknown, c: Pick<ColumnMeta, 'id' | 'format'>, currency: string): string {
+export function valueSaid(v: unknown, c: Pick<ColumnMeta, 'id' | 'format' | 'hidden'>, currency: string): string {
+  if (c.hidden) return '–'
   if (v == null || v === '') return c.id === 'acos' || c.id === 'roas' ? 'No sale' : c.format === 'text' || c.format === 'date' ? '–' : 'None'
   if (c.id === 'marketplace') return adsMarketName(String(v))
   if (c.id === 'adProduct') return KIND[String(v)] ?? String(v)
@@ -150,3 +151,6 @@ export const people = (recipients: string): string[] => recipients.split(',').ma
 export const isMail = (s: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 export type MailState = 'Sent' | 'Not sent' | 'Mails are off' | null
 export const mailState = (status: string | null | undefined): MailState => (!status ? null : status === 'SENT' ? 'Sent' : status === 'DRY_RUN' ? 'Mails are off' : 'Not sent')
+
+/** The mail of a saved report. Null: it has none. Undefined: nobody knows yet, so no window may offer to make one. Pure. */
+export const planOf = <M extends { savedReportId: string }>(savedId: string | null, mails: readonly M[] | null, waits: boolean): M | null | undefined => (waits ? undefined : savedId === null ? null : mails === null ? undefined : mails.find((m) => m.savedReportId === savedId) ?? null)

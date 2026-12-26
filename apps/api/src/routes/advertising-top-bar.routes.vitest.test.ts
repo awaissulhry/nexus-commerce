@@ -54,7 +54,7 @@ describe('GET /advertising/top-bar', () => {
       channels: {
         amazon: { channel: 'amazon', nexus: 'auto', why: null, testMode: false, changesToday: 2, onTheirWay: 2, notArrived: 2 },
         ebay: { channel: 'ebay', nexus: 'asks', why: null, testMode: true, changesToday: 2, onTheirWay: 0, notArrived: 1 },
-      }, alertsOpen: 0, questions: { pending: 3, kinds: { bids: 2, budget: 1 } }, unread: [],
+      }, alertsOpen: 0, questions: { pending: 3, kinds: { bids: 2, budget: 1 }, ideas: null }, unread: [],
     })
   })
 
@@ -64,7 +64,22 @@ describe('GET /advertising/top-bar', () => {
       for (const [i, status] of ['PENDING', 'PENDING', 'REJECTED'].entries()) await db().ebayAdsProposal.create({ data: { kind: 'adjust_ad_rate', status, entityRef: {}, proposedAction: {}, reasoning: {}, proposedKey: `k${i}` } as never })
       await db().autopilotPlan.create({ data: { id: 'g', name: 'Lamps', marketplace: 'IT', decisions: { create: [{ cycle: 'slow', module: 'bid', action: 'BID_RAISE', reason: 'x', status: 'PROPOSED', source: 'autopilot' }, { cycle: 'slow', module: 'bid', action: 'BID_RAISE', reason: 'x', status: 'PROPOSED', source: 'rule-setting' }] } } as never })
     })
-    expect((await read()).questions).toEqual({ pending: 4, kinds: { bids: 1 } })
+    // There is no idea here: none is counted (0), or they are still being counted (null). Both leave the four as they are.
+    const { ideas, ...waits } = (await read()).questions; expect(waits).toEqual({ pending: 4, kinds: { bids: 1 } }); expect([0, null]).toContain(ideas)
+  })
+
+  it('🔴 the number of questions does not fall while the ideas are counted again: the last number stands until the new one is there', async () => {
+    const { questionsWaiting } = await import('../services/advertising/today/asks.js'), real = Date.now.bind(Date), later = vi.spyOn(Date, 'now')
+    const look = (hours: number, count: () => Promise<number>) => { later.mockImplementation(() => real() + hours * 3_600_000); return inside(() => questionsWaiting(count)) }
+    try {
+      await look(2, async () => 23); await vi.waitFor(async () => expect((await look(2, async () => 99)).ideas).toBe(23))
+      let done = (_: number) => {}
+      const slow = new Promise<number>((r) => { done = r })
+      expect(await look(4, () => slow)).toMatchObject({ pending: 23, ideas: 23 }); expect(await look(4, async () => 1)).toMatchObject({ pending: 23, ideas: 23 })
+      done(20); await vi.waitFor(async () => expect(await look(4, async () => 99)).toMatchObject({ pending: 20, ideas: 20 }))
+      // A count that fails takes nothing away either.
+      expect(await look(6, async () => { throw new Error('no answer') })).toMatchObject({ pending: 20, ideas: 20 })
+    } finally { later.mockRestore() }
   })
 
   it('stopped: by whom, since when; the words, which can name money, only for who may see the ad spend', async () => {

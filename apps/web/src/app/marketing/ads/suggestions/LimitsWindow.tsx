@@ -5,7 +5,7 @@
  * write gate): they are changed in one place, the Ads settings, and here they are only shown, with how many questions are over them.
  * The other numbers stand in each rule. A step is saved at once, as on the page of the rules; "Auto" opens its own look first.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import type { AdsLimitRow, AdsLimitsAnswer } from '@nexus/shared/ads-settings'
 import type { AdsTodayAsk, AdsTodayKind, AdsTodayKindLine, AdsTodayRule, AdsTodayStep } from '@nexus/shared/ads-today'
@@ -30,6 +30,12 @@ import { limitsOf, stepsWords } from './Steps'
 import { NotDone } from '../_parts/NotDone'
 
 const SETTINGS = '/marketing/ads/settings?tab=limits'
+interface Cut { clamped: number; higher?: number }
+/** Why some questions over the highest bid stay as they are. `higher`: a limit of their product allows it; `counted`: of a goal or an idea. Pure. */
+export function stayWords(higher: number, counted: number): string {
+  const n = higher + counted, all = [higher ? `${n === higher ? 'a' : `${higher}: a`} limit of the product allows more` : '', counted ? `${n === counted ? 'a' : `${counted}: a`} goal or an idea counts its bid anew, and the limit holds when it is sent` : ''].filter(Boolean)
+  return n ? `${n} ${n === 1 ? 'stays' : 'stay'} over it: ${all.join('; ')}.` : ''
+}
 
 export function LimitsWindow({ kind, onKind, kinds, error, onRetry, asks, held, onClose, onAuto, onSaid, onChanged }: {
   kind: AdsTodayKind; onKind: (k: AdsTodayKind) => void; kinds: readonly AdsTodayKindLine[] | null; error: string | null; onRetry: () => void
@@ -40,7 +46,7 @@ export function LimitsWindow({ kind, onKind, kinds, error, onRetry, asks, held, 
   const limits = useRead<AdsLimitsAnswer>('/advertising/ads-settings/limits'), state = useRead<{ defaultTargetAcosPct?: number | null }>('/advertising/automation/state'), [goal, setGoal] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [no, setNo] = useState<string | null>(null)
   // A number that is missing is hidden from this person; one that is null was never set.
   const pct = state.data?.defaultTargetAcosPct, hidden = !!state.data && pct === undefined, was = pct == null ? '' : String(pct), typed = goal ?? was, bad = typed.trim() !== '' && !(Number.isInteger(Number(typed)) && Number(typed) >= 1 && Number(typed) <= 500), dirty = goal !== null && goal.trim() !== was
-  const rows = (limits.data?.rows ?? []).filter((x) => x.level === 'MARKET'), over = (x: AdsLimitRow) => { const top = bidOf(x, 'hi')?.value; return top == null ? 0 : asks.filter((a) => a.kind === 'bid' && a.channel === 'amazon' && a.market === x.market && a.next?.unit === 'money' && Number(a.next.v) > top).length }
+  const rows = (limits.data?.rows ?? []).filter((x) => x.level === 'MARKET'), over = (x: AdsLimitRow, only: 'all' | 'counted' = 'all') => { const top = bidOf(x, 'hi')?.value; return top == null ? 0 : asks.filter((a) => a.kind === 'bid' && a.channel === 'amazon' && a.market === x.market && a.next?.unit === 'money' && Number(a.next.v) > top && (only === 'all' || a.from !== 'rule')).length }
 
   const send = async (method: string, path: string, body?: Record<string, unknown>) => { const r = await post({ method, path: `/api/advertising/${path}`, ...(body ? { body } : {}) }), b = r.body as { error?: string }; return r.status < 300 || (method === 'DELETE' && r.status === 404) ? null : serverWords(b.error, { status: r.status }) }
   const save = async () => {
@@ -48,7 +54,14 @@ export function LimitsWindow({ kind, onKind, kinds, error, onRetry, asks, held, 
     try { const why = await send('POST', 'automation/default-target-acos', { pct: typed.trim() === '' ? null : Number(typed) }); if (why) { setNo(why); return } state.again(); setGoal(null); onSaid('The goal is saved. It counts from the next change on.'); onChanged() }
     catch { setNo('No answer from Nexus. Look at the goal again before you save once more') } finally { setBusy(null) }
   }
-  const cut = async () => { setBusy('cut'); setNo(null); try { const why = await send('POST', 'suggestions/enforce-max-bid', {}); if (why) setNo(why); else { onSaid('The questions over your highest bid ask for that bid now.'); onChanged() } } catch { setNo('No answer from Nexus') } finally { setBusy(null) } }
+  // How many the button can cut is counted by the one that cuts them: a product can have a limit of its own, and only the questions of rules are cut.
+  const [can, setCan] = useState<Cut | null>(null), counted = asks.filter((a) => a.from !== 'rule').length ? rows.reduce((n, x) => n + over(x, 'counted'), 0) : 0
+  const ask = async (dryRun: boolean): Promise<Cut | string> => { const r = await post({ method: 'POST', path: '/api/advertising/suggestions/enforce-max-bid', body: dryRun ? { dryRun: true } : {} }), b = r.body as unknown as Cut & { error?: string }; return r.status < 300 && typeof b.clamped === 'number' ? b : serverWords(b.error, { status: r.status }) }
+  useEffect(() => { if (kind !== 'bid' || held) return; let on = true; ask(true).then((r) => { if (on) setCan(typeof r === 'string' ? null : r) }, () => {}); return () => { on = false } }, [kind, held, asks]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cut = async () => {
+    setBusy('cut'); setNo(null)
+    try { const r = await ask(false); if (typeof r === 'string') setNo(r); else { setCan({ ...r, clamped: 0 }); onSaid(`${r.clamped} cut to the highest bid. ${stayWords(r.higher ?? 0, counted)}`.trim()); onChanged() } } catch { setNo('No answer from Nexus') } finally { setBusy(null) }
+  }
   const step = async (r: AdsTodayRule, next: AdsTodayStep) => {
     if (next === 'AUTO') { onAuto(r, kind); return }
     setBusy(r.id); setNo(null)
@@ -56,7 +69,7 @@ export function LimitsWindow({ kind, onKind, kinds, error, onRetry, asks, held, 
     setBusy(null)
     if (why) setNo(`“${r.name}”: ${why}`); else { onSaid(`“${r.name}” is on ${stepWord(next)} now.`); onChanged() }
   }
-  const page = KIND_PAGE[kind], many = rows.reduce((n, x) => n + over(x), 0)
+  const page = KIND_PAGE[kind], many = can?.clamped ?? 0, stay = stayWords(can?.higher ?? 0, counted)
   return (
     <DetailModal open fixedHeight onClose={onClose} title="Limits and rules" subtitle="How far Nexus may go with each kind of change. A person can always go further by hand." activeTab={kind} onTabChange={(t) => { setNo(null); onKind(t as AdsTodayKind) }} tabs={(Object.keys(KIND_LABEL) as AdsTodayKind[]).map((id) => ({ id, label: KIND_LABEL[id] }))}
       footer={kind === 'bid' ? <><span className="ads-sub">A limit works for all rules, goals and the Brain, from the next change on.</span><span className="ads-grow" /><Button onClick={onClose}>{dirty ? 'Cancel' : 'Close'}</Button><Button variant="primary" heldReason={held ?? (hidden ? CHANGE_NEEDS_MONEY : bad ? 'The number is not right yet' : dirty ? null : 'Nothing is changed')} disabled={busy === 'save'} onClick={() => void save()}><Swap now={busy === 'save' ? 'Saving…' : 'Save'} all={['Saving…']} /></Button></> : <><span className="ads-sub">A step is saved as soon as you pick it. Each change is in the change log.</span><span className="ads-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>}>
@@ -71,7 +84,7 @@ export function LimitsWindow({ kind, onKind, kinds, error, onRetry, asks, held, 
           </div>
           {limits.error && !limits.data ? <NotRead what="The bid limits" onRetry={() => limits.again()}>They hold as before. {limits.error}</NotRead> : !limits.data ? <Skeleton height={140} /> : <Table narrow label="Bid limits by market" columns={['Market', 'Lowest bid', 'Highest bid', 'Waiting questions over it', '']} widths={['22%', '17%', '17%', '26%', '18%']} align={[undefined, 'right', 'right', undefined, 'right']} rows={rows.map((x) => { const n = over(x), low = shownOf(x, 'lo'), high = shownOf(x, 'hi')
             return { id: x.id, cells: [<b key="b">{marketName(x.market)}</b>, low.words, high.words, n ? <Tag key="n" tone="warning">{n} over it</Tag> : <span key="n" className="ads-sub">{high.words === 'Not set' ? 'No limit' : high.words === 'Hidden' ? '–' : 'None'}</span>, <Button key="c" size="sm" asChild><AdsLink href={`${SETTINGS}&open=${x.id}`} aria-label={`Change the limits of ${marketName(x.market)}`}>Change…</AdsLink></Button>] } })} />}
-          <div className="ads-row"><span className="ads-sub">Bids that are live now are not pulled in. Questions that wait can be cut to your highest bid.</span>{many > 0 && <Button size="sm" heldReason={held} disabled={busy === 'cut'} onClick={() => void cut()}><Swap now={busy === 'cut' ? 'Cutting…' : `Cut ${many} to the highest bid`} all={['Cutting…']} /></Button>}</div>
+          <div className="ads-row"><span className="ads-sub">Bids that are live now are not pulled in. Questions of rules that wait can be cut to your highest bid.{stay && ` ${stay}`}</span>{many > 0 && <Button size="sm" heldReason={held} disabled={busy === 'cut'} onClick={() => void cut()}><Swap now={busy === 'cut' ? 'Cutting…' : `Cut ${many} to the highest bid`} all={['Cutting…']} /></Button>}</div>
           <p className="ads-sub">A product, a category or a campaign may have its own limits, then those count. All of them stand in <AdsLink className="ads-link" href={SETTINGS}>Ads settings, Limits</AdsLink>.</p>
         </>}
         {kind !== 'bid' && kind !== 'ai' && kind !== 'other' && k && <p className="ads-sub">{limitsOf(k).length ? <><b>The limits of its rules:</b> {limitsOf(k).join(' · ')}. </> : ''}Each rule has its own limits: open the rule to change them. <Planned>One limit for all rules: </Planned></p>}

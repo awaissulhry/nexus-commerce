@@ -3,6 +3,7 @@
  * Pure (`manager.vitest.test.ts`). The words of a person stand here once; the keys are the ones of the API
  * (`@nexus/shared/ads-manager`), so an address, a saved view and a question to the API all say the same.
  */
+import { keywordWords } from '@nexus/shared/ads-manager'
 import type { AdsManagerKind, AdsManagerLevel, AdsManagerRange, AdsManagerSetter, AdsManagerShopState, AdsManagerSort, AdsManagerStatus } from '@nexus/shared/ads-manager'
 
 export const LEVELS: readonly AdsManagerLevel[] = ['products', 'portfolios', 'campaigns', 'groups', 'keywords', 'searches', 'ads']
@@ -109,14 +110,9 @@ export const filtersOf = (level: AdsManagerLevel): ManagerFilter[] => [...FILTER
 /** The order a level starts with: the most ads cost first. */
 export const START_SORT: { sort: AdsManagerSort; dir: 'asc' | 'desc' } = { sort: 'spend', dir: 'desc' }
 
-/** The four aims, under the codes of Amazon's older and of its newer lists. */
-const AUTO_WORDS: Record<string, string> = {
-  QUERY_HIGH_REL_MATCHES: 'Close match', QUERY_BROAD_REL_MATCHES: 'Loose match', ASIN_SUBSTITUTE_RELATED: 'Similar products', ASIN_ACCESSORY_RELATED: 'Products bought with it',
-  SEARCH_CLOSE_MATCH: 'Close match', SEARCH_LOOSE_MATCH: 'Loose match', PRODUCT_SUBSTITUTES: 'Similar products', PRODUCT_COMPLEMENTS: 'Products bought with it',
-}
-export const keywordWords = (name: string): string => AUTO_WORDS[name] ?? name
+export { keywordWords } from '@nexus/shared/ads-manager'
 /** Amazon's four automatic aims come as products; for a person they are automatic. */
-export const matchOf = (l: { name: string; match: string }): string => (AUTO_WORDS[l.name] ? 'Automatic' : MATCH_WORDS[l.match] ?? l.match)
+export const matchOf = (l: { name: string; match: string }): string => (keywordWords(l.name) !== l.name ? 'Automatic' : MATCH_WORDS[l.match] ?? l.match)
 
 /** A stop is over, and the old bids are still on their way to the shop. (`goingBack` comes from the server when it knows it.) */
 export const isGoingBack = (low: object | null | undefined): boolean => !!low && (low as { goingBack?: boolean }).goingBack === true

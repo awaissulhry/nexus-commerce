@@ -6,6 +6,7 @@ import { CheckCircle2, Link2, Mail, Play, Trash2 } from 'lucide-react'
 import { Banner, Field, FileDropzone, Listbox, Modal, Tabs } from '@/design-system/components'
 import { Button, Input, SegmentedControl, Select, Skeleton, Tag, TagInput, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { AdsLink } from '../_frame'
+import { NotRead } from '../_parts/states'
 import { Table } from '../_parts/Table'
 import { plural } from '../_today/values'
 import { count, dayWords, whenCap } from '../campaigns/_manager/format'
@@ -14,8 +15,9 @@ import { errorFile, listImports, lookInto, readIn, throwAway, type ImportFile, t
 import type { ColumnFormat, ColumnMeta } from './report-api'
 import { columnSaid, dateSaid, DAYS_IN, isMail, mailState, nextMail, people, planTitle, WEEKDAYS } from './reportWords'
 import { createSaved, listVersions, restoreVersion, updateSaved, type SavedQuery, type SavedReport, type SavedVersion } from './saved-api'
-import { createSchedule, deleteSchedule, listDeliveries, runScheduleNow, updateSchedule, type Delivery, type Schedule } from './schedules-api'
-import { createShareLink, listShareLinks, revokeShareLink, shareUrl, type ShareLink } from './shares-api'
+import { MoneyHidden } from './MoneyHidden'
+import { createSchedule, deleteSchedule, listDeliveries, runScheduleNow, showMoneyInMail, updateSchedule, type Delivery, type Schedule } from './schedules-api'
+import { createShareLink, listShareLinks, revokeShareLink, shareUrl, showMoneyInLink, type ShareLink } from './shares-api'
 
 /** One thing at a time in a window: what runs, what went wrong, what is said. */
 function useWork() {
@@ -29,7 +31,17 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h)
 // ── by mail ─────────────────────────────────────────────────────────────────────
 
 /** `saved`: a report of a person. Without it the ready report becomes one first (`name`, `query`): only a saved report can be sent. */
-export function MailWindow({ name, saved, query, plan, start = 'plan', onClose, onChanged }: { name: string; saved: SavedReport | null; query: SavedQuery; plan: Schedule | null; start?: 'plan' | 'log'; onClose: () => void; onChanged: () => void }) {
+interface MailAsked { name: string; saved: SavedReport | null; query: SavedQuery; plan: Schedule | null; start?: 'plan' | 'log'; onClose: () => void; onChanged: () => void }
+/** `plan` undefined: the mails are not read yet. The window waits for them: it would show the wrong hour and no address, and a Save would write that over the plan. */
+export function MailWindow({ plan, failed, again, ...p }: Omit<MailAsked, 'plan'> & { plan: Schedule | null | undefined; failed?: string | null; again: () => void }) {
+  if (plan !== undefined) return <MailForm {...p} plan={plan} />
+  return (
+    <Modal open size="lg" initialFocus="dialog" onClose={p.onClose} title={`“${p.saved?.name ?? p.name}” by mail`} subtitle="Nexus makes the file new each time and sends it." footer={<Button onClick={p.onClose}>Close</Button>}>
+      {failed ? <NotRead what="The mails" onRetry={again}>They go on as before. {failed}</NotRead> : <Skeleton height={260} />}
+    </Modal>
+  )
+}
+function MailForm({ name, saved, query, plan, start = 'plan', onClose, onChanged }: MailAsked) {
   const w = useWork(), [tab, setTab] = useState(start), [f, setF] = useState({ frequency: plan?.frequency ?? 'weekly', hourLocal: plan?.hourLocal ?? 8, dayOfWeek: plan?.dayOfWeek ?? 1, dayOfMonth: plan?.dayOfMonth ?? 1, windowMode: plan?.windowMode ?? 'last30', format: plan?.format ?? 'xlsx', isActive: plan?.isActive ?? true })
   const [to, setTo] = useState<string[]>(plan ? people(plan.recipients) : []), [title, setTitle] = useState(saved?.name ?? name), [log, setLog] = useState<Delivery[] | null>(null), [sure, setSure] = useState(false), bad = to.filter((x) => !isMail(x)), off = plan?.lastDelivery?.status === 'DRY_RUN'
   useEffect(() => { if (tab === 'log' && plan) listDeliveries(plan.id).then(setLog, (e: unknown) => { setLog([]); w.setSaid({ bad: true, words: (e as Error).message }) }) }, [tab, plan?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -44,6 +56,7 @@ export function MailWindow({ name, saved, query, plan, start = 'plan', onClose, 
       <div className="ads-col ads-gap">
         {plan && <Tabs ariaLabel="Mail" active={tab} onChange={(id) => setTab(id as 'plan' | 'log')} tabs={[{ id: 'plan', label: 'Plan' }, { id: 'log', label: 'Sent mails' }]} />}
         {w.note}
+        {plan?.hidden && <MoneyHidden hidden={plan.hidden} busy={w.busy} onShow={() => void w.run(async () => { await showMoneyInMail(plan.id); onChanged(); return 'The money goes with this mail now. It is your mail.' })} />}
         {off && <Banner tone="warning" title="Mails are switched off in Nexus">The file was made and not sent. This plan sends its mails once an admin switches them on at the server.</Banner>}
         {tab === 'plan' ? <>
           {!saved && !plan && <Field label="Its name in your reports" hint="Only a report of yours can be sent, so Nexus keeps this one under that name"><Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} /></Field>}
@@ -77,7 +90,7 @@ export function ShareWindow({ name, reportId, query, onClose, onChanged }: { nam
         {made && <Banner tone="success" title={copied ? 'The link is made, and copied' : 'The link is made. Copy it now'} action={<Button size="sm" onClick={() => void copy(made)}>{copied ? 'Copy it again' : 'Copy it now'}</Button>}><b className="ads-i-link">{made}</b><br />Nexus shows it only this one time and keeps no copy. If you lose it, make a new one.</Banner>}
         <div className="ads-two"><Field label="It works for"><Listbox width="100%" ariaLabel="It works for" value={days} onChange={setDays} options={['7', '14', '30', '90'].map((v) => ({ value: v, label: `${v} days` }))} /></Field><Field label="For whom" hint="Only you see this word"><Input value={who} maxLength={80} placeholder="Tax office" onChange={(e) => setWho(e.target.value)} /></Field></div>
         <p className="ads-small ads-sub">The link keeps the days, the filters and the columns of now: {query.from && query.to ? `${dayWords(query.from)} to ${dayWords(query.to)}` : 'all days'}. It shows the first 200 lines and the sum of all.</p>
-        {open.length > 0 && <Table narrow label="Links" columns={['Link for', 'Works until', 'Opened', '']} widths={['34%', '24%', '20%', '22%']} align={[undefined, undefined, undefined, 'right']} rows={open.map((l) => ({ id: l.id, cells: [<b key="b">{l.label ?? 'No word'}</b>, dayWords(l.expiresAt.slice(0, 10)), l.viewCount ? plural(l.viewCount, 'time') : 'Never', <Button key="x" size="sm" heldReason={w.wait} onClick={() => void w.run(async () => { await revokeShareLink(l.id); await read(); onChanged?.(); return 'The link is closed. Nobody can open it any more.' })}>Close it</Button>] }))} />}
+        {open.length > 0 && <Table narrow label="Links" columns={['Link for', 'Works until', 'Opened', '']} widths={['34%', '24%', '20%', '22%']} align={[undefined, undefined, undefined, 'right']} rows={open.map((l) => ({ id: l.id, cells: [<span key="b" className="ads-col"><b>{l.label ?? 'No word'}</b><MoneyHidden hidden={l.hidden} busy={w.busy} onShow={() => void w.run(async () => { await showMoneyInLink(l.id); await read(); onChanged?.(); return 'This link shows the money now. It is your link.' })} /></span>, dayWords(l.expiresAt.slice(0, 10)), l.viewCount ? plural(l.viewCount, 'time') : 'Never', <Button key="x" size="sm" heldReason={w.wait} onClick={() => void w.run(async () => { await revokeShareLink(l.id); await read(); onChanged?.(); return 'The link is closed. Nobody can open it any more.' })}>Close it</Button>] }))} />}
       </div>
     </Modal>
   )
@@ -135,11 +148,11 @@ export function RenameWindow({ saved, onClose, onSaved }: { saved: SavedReport; 
   const w = useWork(), [name, setName] = useState(saved.name)
   return <Modal open size="sm" initialFocus="dialog" onClose={onClose} title="Another name" footer={<><Button onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={w.wait ?? (!name.trim() ? 'Give it a name' : null)} onClick={() => void w.run(async () => { onSaved(await updateSaved(saved.id, { name: name.trim() })) })}>Save</Button></>}><div className="ads-col ads-gap">{w.note}<Field label="Name"><Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-autofocus /></Field></div></Modal>
 }
-export function DeleteWindow({ names, readyName, mails, links, onClose, onYes }: { names: readonly string[]; readyName?: string; mails: readonly Schedule[]; /** Open links of these reports. */ links: number; onClose: () => void; onYes: () => Promise<void> }) {
-  const w = useWork(), on = mails.filter((m) => m.isActive), one = names.length === 1
+export function DeleteWindow({ names, readyName, mails, links, onClose, onYes }: { names: readonly string[]; readyName?: string; /** null: not read, and the window does not say that there is none. */ mails: readonly Schedule[] | null; /** Open links of these reports. */ links: number; onClose: () => void; onYes: () => Promise<void> }) {
+  const w = useWork(), on = mails?.filter((m) => m.isActive) ?? [], one = names.length === 1
   return (
     <Modal open size="md" initialFocus="dialog" onClose={onClose} title={one ? `Delete “${names[0]}”?` : `Delete ${names.length} reports?`} subtitle={one && readyName ? `The ready report “${readyName}” stays.` : 'The ready reports stay.'} footer={<><Button onClick={onClose}>{one ? 'Keep it' : 'Keep them'}</Button><span className="ads-grow" /><Button variant="danger" heldReason={w.wait} onClick={() => void w.run(onYes)}>Delete</Button></>}>
-      <div className="ads-col ads-gap">{w.note}<p>{on.length ? <><b>{on.length === 1 ? 'Its mail stops too' : `${on.length} mails stop too`}</b>: {on.map((m) => `${planTitle(m).toLowerCase()}, to ${people(m.recipients).length === 1 ? '1 person' : `${people(m.recipients).length} people`}`).join('; ')}.</> : 'No mail goes out with it.'}</p>{links > 0 && <p className="ads-sub">{links === 1 ? 'A link that you shared goes on working until its day.' : `${links} links that you shared go on working until their day.`} You close them under “Links you shared”.</p>}</div>
+      <div className="ads-col ads-gap">{w.note}<p>{on.length ? <><b>{on.length === 1 ? 'Its mail stops too' : `${on.length} mails stop too`}</b>: {on.map((m) => `${planTitle(m).toLowerCase()}, to ${people(m.recipients).length === 1 ? '1 person' : `${people(m.recipients).length} people`}`).join('; ')}.</> : mails ? 'No mail goes out with it.' : 'Nexus could not read the mails now. If one goes out with it, that stops too.'}</p>{links > 0 && <p className="ads-sub">{links === 1 ? 'A link that you shared goes on working until its day.' : `${links} links that you shared go on working until their day.`} You close them under “Links you shared”.</p>}</div>
     </Modal>
   )
 }

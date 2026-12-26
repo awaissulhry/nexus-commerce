@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { switchedOn } from './columnsBefore'
-import { ebayWith, freshAsk, readPress, requestsOf, shownWith, stillFresh, withNewer } from './send'
+import { afterAnswer, linesNow } from '../_shared/waitingList'
+import { stayWords } from './LimitsWindow'
+import { worth } from './YesBar'
+import { ebayWith, freshAsk, HOW, readPress, requestsOf, shownWith, stillFresh, type AskLine } from './send'
 
 const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
   id: `${p.from ?? 'rule'}:${p.ref ?? 'r1'}`, from: 'rule', ref: 'r1', kind: 'bid', does: 'bid', channel: 'amazon', market: 'IT', currency: 'EUR', name: 'red lamp', match: 'EXACT', lane: null, campaign: { id: 'c1', name: 'Lamp exact' }, group: null, product: { id: 'p1', name: 'Lamp' }, portfolio: null,
@@ -117,6 +120,13 @@ describe('one yes', () => {
     expect([shownWith(ask({ from: 'goal', does: 'budget', now: { unit: 'money', v: 2000 } })), shownWith(ask({ from: 'goal', does: 'goal' })), shownWith(ask({ from: 'idea', now: { unit: 'money', v: 35 } }))]).toEqual([{ shown: { now: 2000, next: 40 } }, {}, { shown: { now: 35, next: 40 } }])
     expect(ebayWith(ask({ from: 'ebay', channel: 'ebay', stamp: 'x', says: { now: '6%', next: '8%' } }))).toEqual({ now: '6%', next: '8%', stamp: 'x' })
   })
+  it('🔴 what many are worth: a sum that nobody counted, or that was taken out, is left away and never "€0"', () => {
+    const less = ask({ money: { way: 'less', cents: 4200 } as never }), none = ask({ money: null })
+    expect([worth([none, none]), worth([none], ), worth([less, none]), worth([{ ...less, noYes: 'no_money' } as never])]).toEqual([[], [], ['about €42 a month less waste'], []])
+  })
+  it('🔴 a question over the highest bid that the button cannot cut says why', () => {
+    expect([stayWords(0, 0), stayWords(1, 0), stayWords(0, 7), stayWords(2, 5)]).toEqual(['', '1 stays over it: a limit of the product allows more.', '7 stay over it: a goal or an idea counts its bid anew, and the limit holds when it is sent.', '7 stay over it: 2: a limit of the product allows more; 5: a goal or an idea counts its bid anew, and the limit holds when it is sent.'])
+  })
   it('🔴 it moved: nothing went, and the question stands there with its new numbers; another card is read again', () => {
     const changed = { unit: 'bid' as const, now: 150, next: 180, stamp: 'm.b' }, one = readPress([rule], { answers: [{ status: 200, body: { results: [{ id: 'r1', ok: false, refused: true, error: 'The bid is €1.50 now', changed }] } }] }, at).said.get('rule:r1')!
     expect(one).toMatchObject({ ok: false, words: 'Changed since you looked. Nothing was sent', fresh: { id: 'rule:r1', now: { unit: 'money', v: 150 }, next: { unit: 'money', v: 180 }, stampMoney: 'm.b' } })
@@ -126,10 +136,11 @@ describe('one yes', () => {
     expect([freshAsk(e, { now: '9 unpromoted listing(s)', next: 'enroll', stamp: 'y' }), freshAsk({ ...e, does: 'rate' }, { now: '12%', next: '8%', stamp: 'z' })]).toMatchObject([{ now: { unit: 'word', v: '9 unpromoted listing(s)' }, says: { now: '9 unpromoted listing(s)' }, stamp: 'y' }, { now: { unit: 'percent', v: 12 }, next: { unit: 'percent', v: 8 } }])
   })
   it('🔴 the list was NOT read since the answer: the numbers of the answer stand, whatever the older reading says', () => {
-    const v = (n: number) => ({ unit: 'money' as const, v: n }), old = ask({ now: v(2200), next: v(1760), stampMoney: 'm.a' }), n = { ask: ask({ now: v(2900), next: v(2320), stampMoney: 'm.a' }), at: 1000 }, of = (a: AdsTodayAsk) => [a.now?.v, a.next?.v]
-    expect([of(withNewer(old, 900, n)), of(withNewer(old, null, n)), shownWith(withNewer(old, 900, n))]).toEqual([[2900, 2320], [2900, 2320], { shown: { now: 2900, next: 2320, stamp: 'm.a' } }])
+    const v = (n: number) => ({ unit: 'money' as const, v: n }), of = (l: AskLine) => [l.now?.v, l.next?.v], reading = (now: number, next: number, stampMoney = 'm.a') => { const a = ask({ now: v(now), next: v(next), stampMoney }); return (): AskLine => ({ ...a, read: a }) }
+    const old = reading(2200, 1760), { newer } = afterAnswer<AskLine>([old()], (a) => ({ ...a, now: v(2900), next: v(2320) })), now = (l: AskLine) => linesNow([l], newer, HOW)[0]!
+    expect([of(now(old())), of(now(old())), shownWith(now(old()))]).toEqual([[2900, 2320], [2900, 2320], { shown: { now: 2900, next: 2320, stamp: 'm.a' } }])
     // Read after it: what the server says now. The value of now is always of the reading, the new one of a rule may be older than the answer.
-    expect([of(withNewer(ask({ now: v(3100), next: v(2480), stampMoney: 'm.a' }), 2000, n)), of(withNewer(ask({ now: v(2900), next: v(1760), stampMoney: 'm.a' }), 2000, n)), of(withNewer(old, 900, undefined))]).toEqual([[3100, 2480], [2900, 2320], [2200, 1760]])
+    expect([of(now(reading(3100, 2480)())), of(now(reading(2900, 1760)())), of(now(reading(2900, 2610, 'm.c')())), of(linesNow([old()], {}, HOW)[0]!)]).toEqual([[3100, 2480], [2900, 2320], [2900, 2610], [2200, 1760]])
   })
   it('🔴 the list was read again: an idea that is counted anew is another one, though its id is the same; a rule keeps the number of the answer', () => {
     const v = (n: number) => ({ unit: 'money' as const, v: n }), i = (now: number, next: number) => ask({ from: 'idea', now: v(now), next: v(next) }), r = (now: number, next: number, stamp: string) => ask({ now: v(now), next: v(next), stampMoney: stamp })

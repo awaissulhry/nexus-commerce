@@ -20,8 +20,9 @@ import type { ActionImpact } from '@/design-system/grid/actions/registry'
 /** GET /api/advertising/control-room/guardrails (ads-control-room.service.ts `getAccountGuardrails`). */
 export interface Guardrails {
   actionsPerHour: { effective: number; set: number | null; default: number }
-  spendPerHourCents: { effective: number; set: number | null; default: number }
-  maxWriteValueCents: number
+  /** The two in money are absent for a person who may not see the money of the ads. */
+  spendPerHourCents?: { effective: number; set: number | null; default: number }
+  maxWriteValueCents?: number
   campaigns: { total: number; managed: number; unmanaged: number }
   bounds: { withMinBid: number; withMaxBid: number }
   protectedTerms: number
@@ -42,7 +43,7 @@ const FIELDS: readonly BrakeField[] = ['actions', 'spend']
 export interface BrakeSet { actions: number | null; spend: number | null }
 
 export const setOf = (g: Pick<Guardrails, 'actionsPerHour' | 'spendPerHourCents'>): BrakeSet =>
-  ({ actions: g.actionsPerHour.set, spend: g.spendPerHourCents.set })
+  ({ actions: g.actionsPerHour.set, spend: g.spendPerHourCents?.set ?? null })
 
 /** The fields the person changed from what the page last read. Only these are sent. */
 export function editedFields(loaded: BrakeSet, typed: BrakeSet): BrakeField[] {
@@ -114,7 +115,7 @@ export function brakeChanges(
   }
   return [
     fields.includes('actions') ? one('actions', g.actionsPerHour, next.actions) : null,
-    fields.includes('spend') ? one('spend', g.spendPerHourCents, next.spend) : null,
+    fields.includes('spend') && g.spendPerHourCents ? one('spend', g.spendPerHourCents, next.spend) : null,
   ].filter((c): c is BrakeChange => c !== null)
 }
 
@@ -127,12 +128,11 @@ export function changedElsewhere(
   edited: readonly BrakeField[],
 ): ElsewhereChange[] {
   const pick = (field: BrakeField, g: Pick<Guardrails, 'actionsPerHour' | 'spendPerHourCents'>) => (field === 'actions' ? g.actionsPerHour : g.spendPerHourCents)
-  return FIELDS.filter((f) => !edited.includes(f) && pick(f, loaded).set !== pick(f, fresh).set).map((f) => ({
-    field: f,
-    from: pick(f, loaded).effective,
-    to: pick(f, fresh).effective,
-    toDefault: pick(f, fresh).set == null,
-  }))
+  // A limit that this person may not see is not compared, and not named.
+  return FIELDS.filter((f) => !edited.includes(f)).flatMap((f) => {
+    const was = pick(f, loaded), now = pick(f, fresh)
+    return was && now && was.set !== now.set ? [{ field: f, from: was.effective, to: now.effective, toDefault: now.set == null }] : []
+  })
 }
 
 const side = (field: BrakeField, value: number, isDefault: boolean) => `${say(field, value)}${isDefault ? ' (the default)' : ''}`
@@ -203,7 +203,7 @@ export function serverFacts(g: Pick<Guardrails, 'envKill' | 'adsMode' | 'maxWrit
     },
     {
       label: 'Largest single change',
-      value: euros(g.maxWriteValueCents),
+      value: g.maxWriteValueCents === undefined ? '–' : euros(g.maxWriteValueCents),
       hint: 'A single change worth more than this is refused.',
       technical: 'NEXUS_AMAZON_ADS_MAX_WRITE_VALUE_CENTS',
     },

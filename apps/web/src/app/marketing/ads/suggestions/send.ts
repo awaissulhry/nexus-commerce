@@ -18,6 +18,7 @@ import { saysLost } from '../_shared/lostWords'
 import { askSendAnyway, type OwnLimitLine } from '../_shared/sendAnyway'
 import { limitsWords, serverWords } from '../_shared/serverWords'
 import { leftWords } from '../_shared/leftOut'
+import { sameCard, type How } from '../_shared/waitingList'
 import { CHANGED, mustRead, type Changed, type EbayShown, type Shown } from '../_shared/shown'
 import { nameWords, noYesWords, shopName } from './ask'
 
@@ -43,13 +44,12 @@ export function shownWith(a: AdsTodayAsk): { shown?: Shown } {
  */
 export function stillFresh(read: AdsTodayAsk, n: AdsTodayAsk): boolean {
   if (read.from === 'ebay') return read.stamp === n.stamp && read.says?.next === n.says?.next
-  return read.from === 'rule' ? read.now?.v === n.now?.v && (read.stampMoney ?? read.stamp) === (n.stampMoney ?? n.stamp) : read.next?.v === n.next?.v
+  return read.from === 'rule' ? read.now?.v === n.now?.v && sameCard(read.stampMoney ?? read.stamp, n.stampMoney ?? n.stamp) : read.next?.v === n.next?.v
 }
-/** The numbers of an answer. `at`: when it came. */
-export interface Newer { ask: AdsTodayAsk; at: number }
-/** A reading that is older than the answer knows nothing of it: the numbers of the answer stand. A younger one is right, except where `stillFresh` says so. Pure. */
-export const withNewer = (read: AdsTodayAsk, readAt: number | null, n: Newer | undefined): AdsTodayAsk =>
-  (n && ((readAt ?? 0) <= n.at || stillFresh(read, n.ask)) ? { ...read, now: n.ask.now, next: n.ask.next, says: n.ask.says, stamp: n.ask.stamp, stampMoney: n.ask.stampMoney } : read)
+/** A question with the object of the server's answer it is from. */
+export type AskLine = AdsTodayAsk & { read?: AdsTodayAsk }
+/** The numbers of an answer in the list of the page (`_shared/waitingList.ts`). */
+export const HOW: How<AskLine> = { same: stillFresh, take: (l, n) => ({ ...l, now: n.now, next: n.next, says: n.says, stamp: n.stamp, stampMoney: n.stampMoney }) }
 export const ebayWith = (a: AdsTodayAsk): EbayShown => ({ ...a.says, stamp: a.stamp ?? null })
 /** The same question with the numbers of the answer; null: another one stands there now. Pure. */
 export function freshAsk(a: AdsTodayAsk, c: Changed | { now: string; next: string; stamp?: string } | null | undefined): AdsTodayAsk | null {

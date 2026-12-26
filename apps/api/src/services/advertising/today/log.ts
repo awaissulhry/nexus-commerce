@@ -12,8 +12,10 @@ import { ADS_TODAY_MAKERS, type AdsTodayChange, type AdsTodayHelp, type AdsToday
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { detectDrift } from '../../marketing/ebay-ads-automation.service.js'
-import { listChanges, type ChangeRow } from '../ads-changes.service.js'
-import { ebayChanges, linesOf } from '../one/history.js'
+import { marketCurrency, marketCurrencyRows } from '../../pim/market-currency.js'
+import { listChanges, parseActor, type ChangeRow } from '../ads-changes.service.js'
+import { limitsSaid, switchSaid, type Said } from '../one/controls.js'
+import { ebayChanges, linesOf, whoOf } from '../one/history.js'
 import { read } from '../manager/run.js'
 import { ADS_CLOCK, dayIn } from '../overview/clock.js'
 import { romeMidnight } from '../top-bar/top-bar.service.js'
@@ -64,7 +66,7 @@ export function amazonLine(r: ChangeRow, c: AdsOneChange, person: string | null,
   const maker = makerOf(r.actor, r, c.who.kind), went = wentOf(c, r.delivery?.state ?? null)
   const back: AdsTodayChange['back'] = went === 'on_its_way' && r.queueId ? { can: 'stop', id: r.queueId } : c.back.can === 'back' ? { can: 'back', id: c.back.id, until: c.back.until ?? null, via: 'log' } : DONE_BACK.test(r.undoBlockedReason ?? '') ? { can: 'done' } : { can: 'no', why: c.back.can === 'no' ? c.back.why : '' }
   return {
-    id: `amazon:${c.id}`, at: c.at, channel: 'amazon', market: r.marketplace ?? null, currency: c.currency, maker, by: maker === 'you' ? person : maker === 'plan' || maker === 'rule' || maker === 'schedule' || maker === 'engine' ? c.who.name : null, makerId: maker === 'goal' ? goalOf(r.actor) : r.origin.id, what: c.what,
+    id: `amazon:${c.id}`, at: c.at, channel: 'amazon', market: r.marketplace ?? c.market ?? null, currency: c.currency, maker, by: maker === 'you' ? person : maker === 'plan' || maker === 'rule' || maker === 'schedule' || maker === 'engine' ? c.who.name : null, makerId: maker === 'goal' ? goalOf(r.actor) : r.origin.id, what: c.what,
     name: c.what === 'note' ? r.newValue ?? '' : c.about ?? c.campaign?.name ?? r.entity.name ?? '', campaign: c.campaign, unit: c.unit, before: c.what === 'note' ? null : c.before, after: c.what === 'note' ? null : c.after, why: hidden && r.reason ? REASON_HIDDEN : c.why, evidence: hidden ? null : r.evidence, went, error: c.error, tries: r.delivery?.attempts ?? null, back, count: c.count, run: null, product, portfolio, ...(r.source !== 'operator' ? { lever: `${r.entity.id}|${/^PLACEMENT/.test(r.field) ? `placement:${r.field}` : r.field}` } : {}),
   }
 }
@@ -79,13 +81,14 @@ export function ebayLine(c: AdsOneChange, person: string | null, market: string 
 // ── all lines of a time ─────────────────────────────────────────────────────────────────────────
 
 interface Loaded { lines: LogLine[]; hourly: number; cut: boolean; unread: string[] }
-export async function load(from: Date, to: Date, hourly: boolean, hidden: boolean): Promise<Loaded> {
+export async function load(from: Date, to: Date, hourly: boolean, hidden: boolean, costs: boolean): Promise<Loaded> {
   const unread: string[] = [], or = <T>(part: string, work: Promise<T>, none: T): Promise<T> => work.catch((e: unknown) => { unread.push(part); logger.warn('[ads-today] a part of the change log could not be read', { part, error: e instanceof Error ? e.message : String(e) }); return none })
-  const [amazon, ebay, there, plans] = await Promise.all([
-    or('Amazon', amazonLines(from, to, hourly, hidden), { lines: [], cut: false }), or('eBay', ebayLines(from, to, hidden), []), or('changes at eBay', driftLines(from, to), []),
+  const [amazon, ebay, there, plans, limits, switches] = await Promise.all([
+    or('Amazon', amazonLines(from, to, hourly, hidden), { lines: [], cut: false }), or('eBay', ebayLines(from, to, hidden, costs), []), or('changes at eBay', driftLines(from, to), []),
     or('hourly', read<{ n: number }>(`SELECT COUNT(*)::int AS n FROM "CampaignBidHistory" WHERE "changedAt" >= $1 AND "changedAt" <= $2 AND "changedBy" LIKE 'automation:rank-%'`, [from, to]), [{ n: 0 }]),
+    or('the limits', limitLines(from, to, hidden), []), or('the switches', switchLines(from, to), []),
   ])
-  return { lines: [...amazon.lines, ...ebay, ...there].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id)), hourly: plans[0]?.n ?? 0, cut: amazon.cut, unread }
+  return { lines: [...amazon.lines, ...ebay, ...there, ...limits, ...switches].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id)), hourly: plans[0]?.n ?? 0, cut: amazon.cut, unread }
 }
 /** What the judge found, beside the change it looked at: the same thing, changed at the same minute. Pure. */
 export function withHelp(lines: readonly LogLine[], judged: ReadonlyArray<{ entityId: string; lever: string; changedAt: Date; verdict: string; outcome: string | null; evidence: unknown }>): LogLine[] {
@@ -105,10 +108,40 @@ async function amazonLines(from: Date, to: Date, hourly: boolean, hidden: boolea
     prisma.adsAutoUndoJudgement.findMany({ where: { final: true, changedAt: { gte: new Date(from.getTime() - 60_000), lte: to } }, select: { entityId: true, lever: true, changedAt: true, verdict: true, outcome: true, evidence: true }, take: 5000 }),
   ])
   const places = await placesOf({ amazon: items.map((r) => r.campaign?.id) }), [lines, people] = await Promise.all([linesOf(items, hidden, (r) => places.amazon(r.campaign?.id).currency), peopleOf(items.map((r) => (r.source === 'operator' ? r.actor : null)))])
-  return { lines: withHelp(items.map((r, i) => { const p = places.amazon(r.campaign?.id); return amazonLine(r, lines[i]!, people(r.actor), p.product?.id ?? null, p.portfolio?.id ?? null, hidden) }), judged), cut: items.length >= LOG_MOST }
+  const payIn = lines.some((c) => c.market) ? await payer() : () => null
+  return { lines: withHelp(items.map((r, i) => { const p = places.amazon(r.campaign?.id); return amazonLine(r, lines[i]!.market ? { ...lines[i]!, currency: payIn(lines[i]!.market!) } : lines[i]!, people(r.actor), p.product?.id ?? null, p.portfolio?.id ?? null, hidden) }), judged), cut: items.length >= LOG_MOST }
 }
-async function ebayLines(from: Date, to: Date, hidden: boolean): Promise<LogLine[]> {
-  const { changes, actors } = await ebayChanges({ from, to, limit: LOG_MOST }, null, hidden), [places, people] = await Promise.all([placesOf({ amazon: [], ebay: changes.map((c) => c.campaign?.id) }), peopleOf(actors.values())])
+/** The money of a market of Amazon; one that is not set up has none. */
+async function payer(): Promise<(market: string) => string | null> {
+  const rows = await marketCurrencyRows('AMAZON')
+  return (market) => { try { return marketCurrency('AMAZON', market, rows) } catch { return null } }
+}
+/** A line about something that has no campaign, or that another log of Nexus holds. It ends in Nexus: no shop ever hears of it. */
+function ownLine(x: { id: string; at: Date; actor: string | null; why: string | null; currency: string | null; campaign?: AdsOneChange['campaign'] }, s: Said, person: string | null, hidden = false): LogLine {
+  const r = { ...parseActor(x.actor), actor: x.actor, reason: x.why, evidence: null, delivery: null, entity: { name: null }, field: '', newValue: null } as unknown as ChangeRow
+  return amazonLine(r, { id: x.id, at: x.at.toISOString(), who: whoOf(r), what: s.what, about: s.about, campaign: x.campaign ?? null, unit: s.unit, before: s.before, after: s.after, currency: x.currency, ...(s.market ? { market: s.market } : {}), why: x.why, shop: 'nexus', error: null, back: { can: 'no', why: '' }, count: 1 }, person, null, null, hidden)
+}
+/** The numbers of Ads settings › Limits: each save is a version, and says itself what it moved. */
+async function limitLines(from: Date, to: Date, hidden: boolean): Promise<LogLine[]> {
+  const rows = await prisma.adsStrategyVersion.findMany({ where: { channel: 'AMAZON', createdAt: { gte: from, lte: to } }, orderBy: { createdAt: 'desc' }, take: 1000, select: { id: true, strategyId: true, market: true, level: true, changes: true, actor: true, reason: true, createdAt: true } })
+  if (!rows.length) return []
+  const [strategies, people, payIn] = await Promise.all([prisma.adsStrategy.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.strategyId))] } }, select: { id: true, label: true } }), peopleOf(rows.map((r) => r.actor)), payer()]), label = new Map(strategies.map((s) => [s.id, s.label]))
+  return rows.flatMap((r) => limitsSaid(r, label.get(r.strategyId) ?? null, hidden).map((s, i) => ownLine({ id: `limit:${r.id}:${i}`, at: r.createdAt, actor: r.actor, why: r.reason, currency: r.market === 'ALL' ? null : payIn(r.market) }, s, people(r.actor), hidden)))
+}
+/** How far an engine may go, and "Nexus may change it" of a campaign: the log of the platform keeps these. */
+async function switchLines(from: Date, to: Date): Promise<LogLine[]> {
+  const rows = await prisma.auditLog.findMany({ where: { action: { in: ['set_engine_switch', 'set_live_writes'] }, createdAt: { gte: from, lte: to } }, orderBy: { createdAt: 'desc' }, take: 1000, select: { id: true, action: true, entityId: true, before: true, after: true, metadata: true, userId: true, createdAt: true } })
+  if (!rows.length) return []
+  const { ENGINES } = await import('../../automation/engine-switch.service.js'), engines = ENGINES as Record<string, { name?: string; automation?: string } | undefined>
+  // The switches of prices and of FBA stand in the same log, and are no ads.
+  const ours = rows.filter((r) => r.action === 'set_live_writes' || /^A\d/.test(engines[r.entityId]?.automation ?? '')), [people, places] = await Promise.all([peopleOf(ours.map((r) => r.userId)), placesOf({ amazon: ours.map((r) => (r.action === 'set_live_writes' ? r.entityId : null)) })])
+  return ours.map((r) => {
+    const s = switchSaid(r, (key) => engines[key]?.name ?? key), p = places.amazon(r.entityId)
+    return { ...ownLine({ id: `switch:${r.id}`, at: r.createdAt, actor: r.userId ? `user:${r.userId}` : null, why: null, currency: null, campaign: r.action === 'set_live_writes' ? { id: r.entityId, name: s.about } : null }, s, people(r.userId)), market: p.market, product: p.product?.id ?? null, portfolio: p.portfolio?.id ?? null }
+  })
+}
+async function ebayLines(from: Date, to: Date, hidden: boolean, costs: boolean): Promise<LogLine[]> {
+  const { changes, actors } = await ebayChanges({ from, to, limit: LOG_MOST }, null, hidden, costs), [places, people] = await Promise.all([placesOf({ amazon: [], ebay: changes.map((c) => c.campaign?.id) }), peopleOf(actors.values())])
   return changes.map((c) => { const p = places.ebay(c.campaign?.id); return ebayLine(c, people(actors.get(c.id)), p.market, p.product?.id ?? null) })
 }
 /** What stands at eBay and was not set by Nexus: nobody told Nexus when, so it stands at the time Nexus set the old value last. */
@@ -124,7 +157,8 @@ async function driftLines(from: Date, to: Date): Promise<LogLine[]> {
     }
   })
 }
-const loaded = (q: Pick<LogQuery, 'from' | 'to' | 'hourly'>, hidden: boolean) => sharedRead(`log:${q.from.toISOString().slice(0, 13)}:${q.to.toISOString().slice(0, 13)}:${q.hourly}:${hidden}`, 30, () => load(q.from, q.to, q.hourly, hidden))
+/** `costs`: may see what a product costs. A read that does not say so gets none. */
+const loaded = (q: Pick<LogQuery, 'from' | 'to' | 'hourly'>, hidden: boolean, costs = false) => sharedRead(`log:${q.from.toISOString().slice(0, 13)}:${q.to.toISOString().slice(0, 13)}:${q.hourly}:${hidden}:${costs}`, 30, () => load(q.from, q.to, q.hourly, hidden, costs))
 
 // ── the choice of a person ──────────────────────────────────────────────────────────────────────
 
@@ -151,12 +185,12 @@ export function fits(l: LogLine, q: Omit<LogQuery, 'from' | 'to' | 'hourly' | 'c
   const words = low(q.q).trim()
   return !words || [l.name, l.campaign?.name, l.by, l.why, l.what].some((x) => low(x).includes(words))
 }
-export async function logOf(q: LogQuery, hidden: boolean): Promise<AdsTodayLog> {
-  const all = await loaded(q, hidden), fit = all.lines.filter((l) => inPlaces(l, q) && fits(l, q)), at = (q.page - 1) * q.per
+export async function logOf(q: LogQuery, hidden: boolean, costs = false): Promise<AdsTodayLog> {
+  const all = await loaded(q, hidden, costs), fit = all.lines.filter((l) => inPlaces(l, q) && fits(l, q)), at = (q.page - 1) * q.per
   return { items: fit.slice(at, at + q.per).map(({ product: _, portfolio: __, lever: ___, ...l }) => l), total: fit.length, from: q.from.toISOString(), to: q.to.toISOString(), older: all.cut ? all.lines.at(-1)?.at ?? null : null, unread: all.unread }
 }
 /** All lines of the choice, for the file. */
-export async function logLines(q: LogQuery, hidden: boolean): Promise<LogLine[]> { const all = await loaded(q, hidden); return all.lines.filter((l) => inPlaces(l, q) && fits(l, q)) }
+export async function logLines(q: LogQuery, hidden: boolean, costs = false): Promise<LogLine[]> { const all = await loaded(q, hidden, costs); return all.lines.filter((l) => inPlaces(l, q) && fits(l, q)) }
 
 /** The tiles and the chips above the list: of the chosen time and places, without the other filters. `what`: only of these kinds (the page about budgets). */
 export async function logHead(q: Pick<LogQuery, 'from' | 'to' | 'hourly' | 'channels' | 'markets' | 'places' | 'what'>, hidden: boolean, now = new Date()): Promise<AdsTodayLogHead> {

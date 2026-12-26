@@ -58,10 +58,10 @@ export function groupOf(l: AdsManagerCampaignLine, k: Key): Group {
   return l.products.count > 1 ? { key: MANY, name: 'More than one product' } : l.products.first[0] ? { key: l.products.first[0].id, name: l.products.first[0].name, product: l.products.first[0].id } : { key: NO_NAME, name: 'Product not known' }
 }
 
-export interface Products { loses: ReadonlyMap<string, number | null>; img: ReadonlyMap<string, string | null> }
+export interface Products { loses: ReadonlyMap<string, number | null>; img: ReadonlyMap<string, string | null>; /** The server took the profit out: this person may not see margins. */ hides: boolean }
 /** Of each product: what an ad may cost of a sale, in the currency of the line (`id|EUR`), and its picture. */
 export function productsOf(lines: readonly AdsManagerProductLine[]): Products {
-  return { loses: new Map(lines.flatMap((p) => (p.profit ?? []).map((x) => [`${p.id}|${x.currency}`, x.losesOverPct ?? null] as const))), img: new Map(lines.map((p) => [p.id, p.imageUrl])) }
+  return { hides: lines.some((p) => p.profit === undefined), loses: new Map(lines.flatMap((p) => (p.profit ?? []).map((x) => [`${p.id}|${x.currency}`, x.losesOverPct ?? null] as const))), img: new Map(lines.map((p) => [p.id, p.imageUrl])) }
 }
 const losesOf = (l: AdsManagerCampaignLine, p: Products): number | null => (l.products.count === 1 && l.products.first[0] ? p.loses.get(`${l.products.first[0].id}|${l.currency ?? 'EUR'}`) ?? null : null)
 /** The filter of the Ad Manager that shows the same campaigns. */
