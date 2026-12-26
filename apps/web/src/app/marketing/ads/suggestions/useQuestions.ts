@@ -16,10 +16,8 @@ import { emitAdsChange, useAdsSync } from '../rules-automation/_shared/adsBus'
 import { useCursorBaseline, useCursorPoll } from '../rules-automation/_shared/useCursorPoll'
 import { plainWords } from '../_shared/serverWords'
 import { alsoQuiet, once } from './ask'
-import { answer, sayYes, type Say, type Told } from './send'
+import { answer, sayYes, stillFresh, type Say, type Told } from './send'
 
-/** The numbers of an answer are newer than the ones its rule wrote down, while it is the same question from the same value. */
-const stillFresh = (read: AdsTodayAsk, n: AdsTodayAsk): boolean => (read.from === 'ebay' ? read.stamp === n.stamp && read.says?.next === n.says?.next : read.now?.v === n.now?.v || read.from === 'goal' || read.from === 'idea')
 export interface PlaceAsked { on: boolean; markets: string[] | null }
 export type Busy = 'yes' | 'no' | 'quiet' | 'again' | 'wake' | 'done' | 'stop'
 /** The last answer to many of them at once, for the bar under the list. */

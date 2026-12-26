@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { switchedOn } from './columnsBefore'
-import { ebayWith, freshAsk, readPress, requestsOf, shownWith } from './send'
+import { ebayWith, freshAsk, readPress, requestsOf, shownWith, stillFresh } from './send'
 
 const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
   id: `${p.from ?? 'rule'}:${p.ref ?? 'r1'}`, from: 'rule', ref: 'r1', kind: 'bid', does: 'bid', channel: 'amazon', market: 'IT', currency: 'EUR', name: 'red lamp', match: 'EXACT', lane: null, campaign: { id: 'c1', name: 'Lamp exact' }, group: null, product: { id: 'p1', name: 'Lamp' }, portfolio: null,
@@ -107,13 +107,13 @@ describe('one yes', () => {
     expect(requestsOf([rule, budget, goal, idea], (a) => (a.ref === 'r1' ? 45 : a.ref === 'r2' ? 650 : null))).toEqual([
       { method: 'POST', path: '/api/advertising/suggestions/bulk', body: { ops: [{ id: 'r1', kind: 'apply', shown: { now: 50, next: 40, stamp: null }, resultBidCents: 45 }, { id: 'r2', kind: 'apply', shown: { now: 50, next: 700, stamp: null }, resultBudgetEur: 6.5 }] } },
       { method: 'POST', path: '/api/advertising/ai-decisions/bulk', body: { ops: [{ id: 'g1', kind: 'approve' }] } },
-      { method: 'POST', path: '/api/advertising/today/ideas', body: { ideas: [{ id: 'i1', label: 'red lamp', kind: 'bid', payload: { changes: [] }, shown: { now: 50 } }] } },
+      { method: 'POST', path: '/api/advertising/today/ideas', body: { ideas: [{ id: 'i1', label: 'red lamp', kind: 'bid', payload: { changes: [] }, shown: { now: 50, next: 40 } }] } },
     ])
   })
   it('🔴 what stood on the page goes with it: a rule its numbers and its content, a goal and an idea the value of now, eBay its own words', () => {
     const r = ask({ stamp: 'n.a', stampMoney: 'm.a', now: { unit: 'money', v: 35 }, next: { unit: 'money', v: 42 } }), new_ = ask({ does: 'keyword', kind: 'new', now: null, next: { unit: 'money', v: 50 }, stamp: 'n.k', stampMoney: 'm.k' })
     expect([shownWith(r), shownWith({ ...r, stampMoney: undefined, now: null, next: null }), shownWith(new_)]).toEqual([{ shown: { now: 35, next: 42, stamp: 'm.a' } }, { shown: { now: null, next: null, stamp: 'n.a' } }, { shown: { stamp: 'm.k' } }])
-    expect([shownWith(ask({ from: 'goal', does: 'budget', now: { unit: 'money', v: 2000 } })), shownWith(ask({ from: 'goal', does: 'goal' })), shownWith(ask({ from: 'idea', now: { unit: 'money', v: 35 } }))]).toEqual([{ shown: { now: 2000 } }, {}, { shown: { now: 35 } }])
+    expect([shownWith(ask({ from: 'goal', does: 'budget', now: { unit: 'money', v: 2000 } })), shownWith(ask({ from: 'goal', does: 'goal' })), shownWith(ask({ from: 'idea', now: { unit: 'money', v: 35 } }))]).toEqual([{ shown: { now: 2000, next: 40 } }, {}, { shown: { now: 35, next: 40 } }])
     expect(ebayWith(ask({ from: 'ebay', channel: 'ebay', stamp: 'x', says: { now: '6%', next: '8%' } }))).toEqual({ now: '6%', next: '8%', stamp: 'x' })
   })
   it('🔴 it moved: nothing went, and the question stands there with its new numbers; another card is read again', () => {
@@ -123,6 +123,12 @@ describe('one yes', () => {
     expect(readPress([rule], { answers: [{ status: 200, body: { results: [{ id: 'r1', ok: false, refused: true, error: 'Another one', changed: { unit: null, now: null, next: null, stamp: 'm.c' } }] } }] }, at).said.get('rule:r1')).toMatchObject({ ok: false, read: true })
     const e = ask({ from: 'ebay', channel: 'ebay', does: 'start', now: { unit: 'word', v: '2 unpromoted listing(s)' }, says: { now: '2 unpromoted listing(s)', next: 'enroll' }, stamp: 'x' })
     expect([freshAsk(e, { now: '9 unpromoted listing(s)', next: 'enroll', stamp: 'y' }), freshAsk({ ...e, does: 'rate' }, { now: '12%', next: '8%', stamp: 'z' })]).toMatchObject([{ now: { unit: 'word', v: '9 unpromoted listing(s)' }, says: { now: '9 unpromoted listing(s)' }, stamp: 'y' }, { now: { unit: 'percent', v: 12 }, next: { unit: 'percent', v: 8 } }])
+  })
+  it('🔴 the list was read again: an idea that is counted anew is another one, though its id is the same; a rule keeps the number of the answer', () => {
+    const v = (n: number) => ({ unit: 'money' as const, v: n }), i = (now: number, next: number) => ask({ from: 'idea', now: v(now), next: v(next) }), r = (now: number, next: number, stamp: string) => ask({ now: v(now), next: v(next), stampMoney: stamp })
+    expect([stillFresh(i(150, 180), i(150, 42)), stillFresh(i(35, 42), i(150, 42))]).toEqual([false, true])
+    expect([stillFresh(r(150, 178, 'm.a'), r(150, 180, 'm.a')), stillFresh(r(150, 180, 'm.b'), r(150, 180, 'm.a')), stillFresh(r(35, 42, 'm.a'), r(150, 180, 'm.a'))]).toEqual([true, false, false])
+    const e = (next: string, stamp: string) => ask({ from: 'ebay', channel: 'ebay', says: { now: '6%', next }, stamp }); expect([stillFresh(e('8%', 'x'), e('8%', 'x')), stillFresh(e('10%', 'x'), e('8%', 'x')), stillFresh(e('8%', 'y'), e('8%', 'x'))]).toEqual([true, false, false])
   })
   it('more than 200 are more requests of the same press', () => expect(requestsOf(Array.from({ length: 401 }, (_, i) => ask({ ref: `r${i}` })), () => null).map((r) => (r.body.ops as unknown[]).length)).toEqual([200, 200, 1]))
   it('says for each question what became of it, and what can be stopped', () => {

@@ -21,5 +21,10 @@ describe('a yes to an idea', () => {
     expect((await yesToIdeas([bid(150)], {}, 'user:u'))[0]!.ok).toBe(true)
   })
   it('it stands there already, or an old page says nothing: as before', async () => { h.bid = 42; expect((await yesToIdeas([bid(35), bid()], {}, 'user:u')).map((a) => a.ok)).toEqual([true, true]) })
-  it('the request takes the number and nothing else of it', () => expect(IDEAS_BODY.parse({ ideas: [{ ...bid(35), shown: { now: 35, next: 1 } }] }).ideas[0]!.shown).toEqual({ now: 35 }))
+  it('the request takes the two numbers and nothing else of it', () => expect(IDEAS_BODY.parse({ ideas: [{ ...bid(35), shown: { now: 35, next: 42, stamp: 'x' } }] }).ideas[0]!.shown).toEqual({ now: 35, next: 42 }))
+  it('🔴 counted anew under the same id: the page drew 1.50 → 0.42, and the change that came with the yes was 1.80', async () => {
+    h.bid = 150; const anew = { ...bid(150), payload: { changes: [{ targetId: 't1', proposedBidCents: 180 }] }, shown: { now: 150, next: 42 } }
+    expect(await yesToIdeas([anew], {}, 'user:u')).toMatchObject([{ ok: false, changed: { now: 150, next: 180 } }]); expect(h.apply).not.toHaveBeenCalled()
+    expect((await yesToIdeas([{ ...anew, shown: { now: 150, next: 180 } }], {}, 'user:u'))[0]!.ok).toBe(true)
+  })
 })
