@@ -8,11 +8,12 @@ import type { AdsManagerAnswer, AdsManagerCampaignLine } from '@nexus/shared/ads
 import type { ReviewChange } from '@/design-system/patterns'
 import { budgetPast, heldWhy, isTest, planOf, shopHeldWhy, type Step } from '../../campaigns/_manager/changes'
 import { budgetFault, euro } from '../../_parts/money/format'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 
 // ── a line ─────────────────────────────────────────────────────────────────────
 
 /** What `GET money-pages/budgets` says of a campaign, as far as it is not in the list of the Ad Manager. */
-export interface BoardCampaign { id: string; startCents: number | null; limitAcosPct: number | null; outNow: boolean }
+export interface BoardCampaign { id: string; startCents: number | null; limitAcosPct: number | null; limitAcosTax?: AdsTaxPair; outNow: boolean }
 export interface Camp {
   id: string
   line: AdsManagerCampaignLine
@@ -27,6 +28,8 @@ export interface Camp {
   empty: boolean
   /** Up to this ACoS its product earns; null: nobody knows its cost. */
   earnsTo: number | null
+  /** The same with the tax in the price and without it. */
+  earnsToTax?: AdsTaxPair
   who: WhoSets
   locked: boolean
   /** Nexus may change the budget by itself. */
@@ -61,7 +64,7 @@ export function campsOf(answer: Pick<AdsManagerAnswer<AdsManagerCampaignLine>, '
     const amazon = l.channel === 'AMAZON', locked = !!l.auto?.locks.includes('budget') || !!l.auto?.ebay?.protected, low = l.low && !l.low.goingBack ? l.low : null
     return [{
       id: l.key, line: l, budget: s.budgetCents, start: amazon ? (board ? b?.startCents ?? null : undefined) : undefined, low: s.minBudgetCents ?? null, high: s.maxBudgetCents ?? null,
-      used: l.delivery?.budgetUsed ? { pct: l.delivery.budgetUsed.pct, day: l.delivery.budgetUsed.day } : null, empty: b?.outNow ?? l.delivery?.shop === 'budget_used_up', earnsTo: b?.limitAcosPct ?? null,
+      used: l.delivery?.budgetUsed ? { pct: l.delivery.budgetUsed.pct, day: l.delivery.budgetUsed.day } : null, empty: b?.outNow ?? l.delivery?.shop === 'budget_used_up', earnsTo: b?.limitAcosPct ?? null, earnsToTax: b?.limitAcosTax,
       who: whoSets(l), locked, may: (l.access.mayWrite === 'yes' || isTest(l)) && !locked, held: shopHeldWhy(l), sleeps: low ? { since: low.since, by: low.by.name ?? ({ person: 'you', plan: 'an hourly plan', brain: 'the Brain', rule: 'a rule' } as Record<string, string>)[low.by.kind] ?? 'Nexus' } : null,
     }]
   })

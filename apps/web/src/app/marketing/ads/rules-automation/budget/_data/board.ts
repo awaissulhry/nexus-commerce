@@ -4,12 +4,13 @@ import { oneCurrency } from '../../../_parts/money/format'
 import { momentIn, nextChange, type Moment, type Week } from '../../dayparting/_model/week'
 import { budgetAt, type DayLimit, type MoneyLevel } from '../_model/levels'
 import { draftOf, type Draft, type StoredSchedule } from '../_model/schedule'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 
 export interface NoWrite { kind: 'read' | 'closed'; why: string }
 export interface Camp {
   id: string; name: string; program: 'sp' | 'sb' | 'sd'; marketplace: string | null; currency: string | null; portfolioId: string | null; status: string; targeting: string | null
   /** Money is left out for a person who may not see it. */
-  budgetCents?: number; ownBudgetCents?: number; startCents?: number | null; minCents?: number | null; maxCents?: number | null; spendCents?: number; salesCents?: number; limitAcosPct?: number | null
+  budgetCents?: number; ownBudgetCents?: number; startCents?: number | null; minCents?: number | null; maxCents?: number | null; spendCents?: number; salesCents?: number; limitAcosPct?: number | null; limitAcosTax?: AdsTaxPair
   orders: number; clicks: number; spent7d: boolean; noWrite: NoWrite | null; locked: boolean; lowSince: string | null; outNow: boolean; outWhy: string | null
 }
 export type Word = 'at' | 'way' | 'missed' | 'refused' | 'back' | 'you' | 'kept' | 'same'

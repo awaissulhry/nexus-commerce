@@ -220,11 +220,17 @@ describe('ads cost out of all sales, and profit', () => {
     const s = sum([amazonIT, ebayIT, google], facts)
     expect(s.shop.profit).toEqual({
       places: ['amazon-IT'], leftOut: [{ place: 'google', why: 'no_own_shop' }, { place: 'ebay-IT', why: 'fees_not_known' }],
-      sums: [{ currency: 'EUR', shopSalesCents: 10_000, knownSalesCents: 9000, profitBeforeAdsCents: 3000, spendCents: 1000, profitAfterAdsCents: 2000, costKnownPct: 90, costEstimatedPct: 10 }],
+      sums: [{ currency: 'EUR', shopSalesCents: 10_000, knownSalesCents: 9000, profitBeforeAdsCents: 3000, spendCents: 1000, profitAfterAdsCents: 2000, leavesPct: 33.33, costKnownPct: 90, costEstimatedPct: 10 }],
       notTakenOff: ['vat', 'returns'],
     })
   })
 
+  it('what a sale leaves for ads: both numbers, the one in force by the switch and by what is proven there', () => {
+    // 90.00 of known sales with 9.00 of tax inside leave 30.00: 33.3% with the tax, 21 of 81 without it.
+    const of = (o: Partial<ProfitFact>) => { const { leavesPct, leavesTax } = sum([amazonIT], { ...facts, profit: [{ ...profit[0]!, taxCents: 900, ...o }] }).shop.profit.sums[0]!; return { leavesPct, leavesTax } }, both = { withTax: 33.33, withoutTax: 25.93 }
+    expect(of({})).toEqual({ leavesPct: 33.33, leavesTax: { ...both, held: 'off' } }); expect(of({ taxOut: true, counts: 'without_tax' })).toEqual({ leavesPct: 25.93, leavesTax: { ...both, held: null } })
+    expect(of({ taxOut: true, counts: null })).toEqual({ leavesPct: 33.33, leavesTax: { ...both, held: 'not_proven' } }); expect(of({ taxOut: true, taxCents: null })).toEqual({ leavesPct: 33.33, leavesTax: undefined }); expect(of({ knownSalesCents: 7900 })).toEqual({ leavesPct: null, leavesTax: undefined })
+  })
   it('too few sales with a known cost: no profit after ads', () => {
     const s = sum([amazonIT], { ...facts, profit: [{ ...profit[0]!, knownSalesCents: 7900 }] })
     expect(s.shop.profit.sums[0]).toMatchObject({ costKnownPct: 79, profitAfterAdsCents: null, profitBeforeAdsCents: 3000 })

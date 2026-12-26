@@ -128,6 +128,21 @@ describe('profit', () => {
     expect(p).toMatchObject({ id: 'lamp', priceCents: 5_000, sums: [{ currency: 'EUR', grossRevenueCents: 22_500, productCostCents: 8_000, feesCents: 2_250, ads: [{ channel: 'AMAZON', spendCents: 900, salesCents: 7_000 }] }] })
     expect(p.days.map((d) => [d.date, d.profitAfterAdsCents])).toEqual([['2026-03-18', 4_800], ['2026-03-19', null]]); await ask('product?id=nobody', 404)
   })
+  it('🔴 with the tax taken out: the curve, the lines and one product lose the same tax, and off again nothing is different', async () => {
+    const c = database.client as any, all = async () => [(await ask<AdsOverviewProfit>('profit?from=2026-03-17&to=2026-03-20')).days, await ask<AdsOverviewDays>('days?from=2026-03-17&to=2026-03-20&sort=profit'), (await ask<AdsOverviewProduct>('product?id=lamp&from=2026-03-17&to=2026-03-20')).days] as const
+    const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: A, actorUserId: null, membershipId: null, roleKeys: [] }, work), before = JSON.stringify(await all())
+    await inside(async () => { await c.marketplace.updateMany({ where: { channel: 'AMAZON' }, data: { vatRate: '25.00', taxInclusive: true } }) })
+    // The rate alone changes nothing: the switch is off.
+    expect(JSON.stringify(await all())).toBe(before)
+    await inside(async () => { await c.adsAutomationState.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', taxOutAt: NOW }, update: { taxOutAt: NOW } }) })
+    // 100.00 with 25% tax inside is 80.00 and 20.00.
+    const [curve, lines, one] = await all()
+    expect(curve.map((d) => [d.date, d.sums[0]!.profitCents])).toEqual([['2026-03-17', null], ['2026-03-18', 5_000 - 2_000 - 300], ['2026-03-19', 5_000 - 2_000 - 600], ['2026-03-20', null]])
+    expect(lines.items).toMatchObject([{ date: '2026-03-18', grossRevenueCents: 10_000, profitAfterAdsCents: 2_800, marginPct: 35 }, { date: '2026-03-19', profitAfterAdsCents: 2_500, marginPct: expect.closeTo(31.25, 6) }, { profitAfterAdsCents: null }]); expect(lines.sums).toMatchObject([{ grossRevenueCents: 22_500, profitAfterAdsCents: 5_300, marginPct: expect.closeTo(33.125, 6) }])
+    expect(one.map((d) => [d.date, d.profitAfterAdsCents, d.marginPct])).toEqual([['2026-03-18', 2_800, 35], ['2026-03-19', null, null]])
+    await inside(async () => { await c.adsAutomationState.updateMany({ data: { taxOutAt: null } }); await c.marketplace.updateMany({ where: { channel: 'AMAZON' }, data: { vatRate: null, taxInclusive: false } }) })
+    expect(JSON.stringify(await all())).toBe(before)
+  })
 })
 
 describe('where the ads stood', () => {

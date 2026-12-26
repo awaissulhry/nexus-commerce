@@ -12,6 +12,7 @@ import { NEEDS_MONEY } from '../_shared/whole'
 import { NotRead } from '../_parts/states'
 import { useRead, type Read } from '../rules-automation/dayparting/_data/api'
 import { asked, shopsOf, type PartProps } from './parts'
+import { leavesWords, limitsFrom } from '../_shared/leaves'
 
 const PLACE = { top: 'Top of search', rest: 'Rest of search', page: 'Product pages' } as const
 export function Stands({ where, days, go }: Pick<PartProps, 'where' | 'days' | 'go'>) {
@@ -42,8 +43,8 @@ export function Gaps({ where, gaps, put, held }: Pick<PartProps, 'where' | 'put'
       {!s.amazon && !s.ebay ? <p className="ads-check ok"><Check size={15} aria-hidden /><span>Nothing to set up here: Nexus only reads Google and Meta.</span></p> : gaps.error && !d ? <NotRead what="What is not set up" onRetry={() => void gaps.again()}>This does not mean that all is set up.</NotRead> : !d ? <Skeleton width="100%" height={170} /> : <>
         {open.length > 0 ? <ul className="ads-t-short words">{open.map((g) => { const n = g.amazon + g.ebay; return <li key={g.id}><span className="big">{n}</span><ChannelMark channel={g.ebay ? 'ebay' : 'amazon'} size={15} /><span className="nm"><b>{GAP[g.id].title(n)}</b><em>{GAP[g.id].text} {names(g)}{g.amazon > 0 && g.ebay > 0 ? ` ${g.amazon} on Amazon, ${g.ebay} on eBay.` : ''}</em></span><Button size="sm" heldReason={held} onClick={() => put({ win: `gap-${g.id}` })}>{GAP[g.id].verb(n)}</Button></li> })}</ul>
           : <p className="ads-check ok"><Check size={15} aria-hidden /><span>All is set up: each product has a cost, each listing belongs to a product, and each campaign is watched.</span></p>}
-        {rate && (rate.over ? <p className="ads-check warn"><CircleAlert size={15} aria-hidden /><span><b>{rate.over === 1 ? '1 eBay rate is' : `${rate.over} eBay rates are`} higher than what the listing earns.</b> {rate.worst && (rate.worst.ratePct === undefined || rate.worst.earnsPct === undefined ? `Like “${rate.worst.name}”. ` : `“${rate.worst.name}”: rate ${pct(rate.worst.ratePct, 1)}, it earns ${pct(rate.worst.earnsPct, 1)}. `)}<AdsLink className="ads-link" href="/marketing/ads/campaigns?chs=ebay&level=ads">Look at the rates</AdsLink></span></p>
-          : <p className="ads-check ok"><Check size={15} aria-hidden /><span>No eBay rate is higher than what the product earns.{rate.highest?.earnsPct != null && ` The highest is ${pct(rate.highest.ratePct, 1)}, and that listing earns ${pct(rate.highest.earnsPct, 1)} before ads.`}</span></p>)}
+        {rate && (rate.over ? <p className="ads-check warn"><CircleAlert size={15} aria-hidden /><span><b>{rate.over === 1 ? '1 eBay rate is' : `${rate.over} eBay rates are`} over what the listing leaves for ads.</b> {rate.worst && (rate.worst.ratePct === undefined || rate.worst.earnsPct === undefined ? `Like “${rate.worst.name}”. ` : `“${rate.worst.name}”: rate ${pct(rate.worst.ratePct, 1)}. ${leavesWords(limitsFrom(rate.worst.earnsPct, rate.worst.earnsTax)!)} `)}<AdsLink className="ads-link" href="/marketing/ads/campaigns?chs=ebay&level=ads">Look at the rates</AdsLink></span></p>
+          : <p className="ads-check ok"><Check size={15} aria-hidden /><span>No eBay rate is over what its listing leaves for ads.{rate.highest?.earnsPct != null && ` The highest is ${pct(rate.highest.ratePct, 1)}. ${leavesWords(limitsFrom(rate.highest.earnsPct, rate.highest.earnsTax)!)}`}</span></p>)}
       </>}
     </Card>
   )

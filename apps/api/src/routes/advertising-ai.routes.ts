@@ -17,7 +17,7 @@ import { answer, DAY, rightsOf } from './advertising-manager.routes.js'
 
 const NO_PERMISSIONS: ResolvedPermissions = { isOwner: false, permissions: new Set() }
 const SPEND = ['spendCents', 'acosPct', 'budgetCents', 'nowCents', 'goalCents', 'minBidCents', 'maxBidCents', 'dayLimitCents']
-export const GOALS_MONEY: Readonly<Record<string, string>> = Object.fromEntries([...SPEND.map((k) => [k, FIELDS.financialsAdspendView]), ['salesCents', FIELDS.financialsRevenueView], ...['earns', 'earnedCents'].map((k) => [k, FIELDS.financialsMarginsView])])
+export const GOALS_MONEY: Readonly<Record<string, string>> = Object.fromEntries([...SPEND.map((k) => [k, FIELDS.financialsAdspendView]), ['salesCents', FIELDS.financialsRevenueView], ...['earns', 'earnsTax', 'earnedCents'].map((k) => [k, FIELDS.financialsMarginsView])])
 /** The page as this person may read it. */
 function mine<T>(request: FastifyRequest, payload: T): T {
   if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return payload

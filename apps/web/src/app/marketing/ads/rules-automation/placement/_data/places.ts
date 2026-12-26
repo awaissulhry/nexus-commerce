@@ -2,12 +2,13 @@
 import { addUsefulKinds, type Sums } from '../_model/sums'
 import type { MoverKind } from '../../budget/_data/board'
 import { NEEDS_MONEY } from '../../../_shared/whole'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 
 export type PlaceKey = 'top' | 'rest' | 'page'
 export interface PlaceNumbers { pct: number; /** A new percent a person sent that waits or is on its way: `at` gives it as the percent of now, and `old` is the one Amazon still has. */ coming?: number; old?: number; /** Money is left out for a person who may not see it. */ spendCents?: number; salesCents?: number; clicks: number; orders: number; views: number; /** Amazon sent a report for it. */ read: boolean }
 export interface PlaceCamp {
   id: string; name: string; marketplace: string | null; currency: string | null; portfolioId: string | null; status: string; targeting: string | null
-  middleBidCents?: number | null; limitAcosPct?: number | null; noWrite: { kind: 'read' | 'closed'; why: string } | null
+  middleBidCents?: number | null; limitAcosPct?: number | null; limitAcosTax?: AdsTaxPair; noWrite: { kind: 'read' | 'closed'; why: string } | null
   /** The Brain sets the places here: its own sentence. */
   brain: string | null
   lock: { places: boolean; bids: boolean; budget: boolean; at: string | null; by: string | null; note: string | null } | null

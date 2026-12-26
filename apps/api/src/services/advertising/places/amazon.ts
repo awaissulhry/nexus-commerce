@@ -155,7 +155,7 @@ async function shop(places: PlaceRow[], from: string, to: string) {
       const knownSalesCents = inUnits(r.known)
       return {
         place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.date), profitBeforeAdsCents: inUnits(r.left), knownSalesCents, estimatedSalesCents: inUnits(r.estimated),
-        taxCents: taxInside(knownSalesCents, tax.rate(r.marketplace)), taxOut: tax.on,
+        taxCents: taxInside(knownSalesCents, tax.rate(r.marketplace)), taxOut: tax.on, counts: tax.counts(r.marketplace),
       }
     }),
     feesKnown: true,

@@ -48,6 +48,9 @@ export const secondWords = (l: Limits): string | null => (l.second === null ? nu
 /** The second line of a cell or a tile, short enough for a narrow column: "no tax 42%", "with tax 52%"; "tax not known" when there is none. */
 export const besideWords = (l: Limits): string | null => (l.second !== null ? `${l.firstIs === 'with_tax' ? 'no tax' : 'with tax'} ${percent(l.second, 0)}` : l.held === 'no_rate' ? 'tax not known' : null)
 
+/** Beside an ACoS, in the second line of a list: "limit 52%, no tax 42%". */
+export const limitSaid = (l: Limits): string => `limit ${percent(l.first, 0)}${besideWords(l) ? `, ${besideWords(l)}` : ''}`
+
 /** Each ad sale may cost more than it leaves, on the lower number; while the tax is not known, for sure over the higher one. */
 export const mayLose = (may: number, l: Limits | null): boolean => l !== null && may > (l.safe ?? l.first)
 /** What a goal means for one sale. It is measured against both numbers, and says on which one it stands. */

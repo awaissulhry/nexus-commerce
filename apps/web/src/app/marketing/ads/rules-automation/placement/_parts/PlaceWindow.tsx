@@ -17,6 +17,7 @@ import { dateSaid, whenSaid } from '../../dayparting/_model/clock'
 import { acosAt, at, bestOf, clickAt, ownerOf, placeName, planned, PLACES, shutForAll, shutOf, verdictOf, type PlaceCamp, type PlaceKey, type PlacesBoard } from '../_data/places'
 import { editsOf, keyOf, type Draft } from '../_model/draft'
 import { LessBody, LessReview, SendReview, useLess } from './Send'
+import { limitsFrom, losesWords } from '../../../_shared/leaves'
 
 export const PLACE_TABS = ['now', 'move', 'history'] as const
 export type PlaceTab = (typeof PLACE_TABS)[number]
@@ -27,7 +28,7 @@ export function PlaceWindow({ c, b, portfolio, tab: asked, onTab, nav, held, onL
 }) {
   const read = c.noWrite?.kind === 'read', locked = !!c.lock?.places, tab: PlaceTab = PLACE_TABS.includes(asked as PlaceTab) && !(asked === 'move' && read) ? (asked as PlaceTab) : 'now', best = bestOf(c), owner = ownerOf(c), hold = held ?? (shutOf(c, 'top') && shutOf(c, 'rest') && shutOf(c, 'page'))
   const [v, setV] = useState<Draft>({}), [look, setLook] = useState<null | 'places' | 'less'>(null), byId = useMemo(() => new Map([[c.id, c]]), [c]), edits = editsOf(v, byId).filter((e) => e.to !== e.from), less = useLess(useMemo(() => [{ c, best: best ?? 'top' }], [c, best])), shutAll = held ?? shutForAll(c)
-  const value = (k: PlaceKey) => { const x = v[keyOf(c.id, k)]; return x ?? at(c, k).pct }, sub = best && acosAt(c, best) != null ? `${placeName(best)} ${best === 'page' ? 'sell' : 'sells'} best: ACoS ${pct(acosAt(c, best))}.${c.limitAcosPct != null ? ` This product earns up to an ACoS of ${pct(c.limitAcosPct)}.` : ''}` : undefined
+  const value = (k: PlaceKey) => { const x = v[keyOf(c.id, k)]; return x ?? at(c, k).pct }, sub = best && acosAt(c, best) != null ? `${placeName(best)} ${best === 'page' ? 'sell' : 'sells'} best: ACoS ${pct(acosAt(c, best))}.${c.limitAcosPct != null ? ` ${losesWords(limitsFrom(c.limitAcosPct, c.limitAcosTax)!, 'This product loses money over an ACoS of')}` : ''}` : undefined
   return (<>
     <DetailModal open fixedHeight onClose={onClose} title={c.name} subtitle={sub} meta={<>{!locked && <WhoTag who={owner} title={c.noWrite?.why} />}{c.marketplace && <Tag>{marketName(c.marketplace)}</Tag>}<Tag>{portfolio || 'No portfolio'}</Tag>{c.middleBidCents != null && <Tag>Middle bid {euro(c.middleBidCents, c.currency)}</Tag>}{locked && <Tag tone="warning">Locked</Tag>}</>}
       actions={read ? undefined : <Button size="sm" heldReason={held} onClick={onLock}><LockKeyhole size={13} aria-hidden /> {locked ? 'Open the lock…' : 'Lock…'}</Button>} nav={{ ids: nav.ids, current: c.id, onGo: nav.onGo, noun: 'campaign', ...(nav.total ? { total: nav.total } : {}) }} activeTab={tab} onTabChange={(t) => onTab(t as PlaceTab)} tabs={[{ id: 'now', label: 'The three places' }, ...(read ? [] : [{ id: 'move', label: 'Pay less in the weak places' }]), { id: 'history', label: 'History' }]}

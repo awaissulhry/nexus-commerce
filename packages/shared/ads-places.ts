@@ -201,6 +201,9 @@ export interface AdsProfitSum {
   profitAfterAdsCents?: number | null
   /** Beside `profitAfterAdsCents`. */
   profitAfterAdsTax?: AdsTaxPair
+  /** What a sale leaves for ads, percent: the number in force, and both. null while too few costs are known. */
+  leavesPct?: number | null
+  leavesTax?: AdsTaxPair
   /** The share of the sales with a known product cost, 0 to 100. */
   costKnownPct: number
   /** The share of the sales whose cost is only an estimate, 0 to 100 (part of the known ones). */

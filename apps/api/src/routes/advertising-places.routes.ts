@@ -39,6 +39,8 @@ export const ADS_PLACES_MONEY: MoneyKeys = {
   profitBeforeAdsCents: FIELDS.financialsMarginsView,
   profitAfterAdsCents: FIELDS.financialsMarginsView,
   profitAfterAdsTax: FIELDS.financialsMarginsView,
+  leavesPct: FIELDS.financialsMarginsView,
+  leavesTax: FIELDS.financialsMarginsView,
 }
 
 const DAY = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day written YYYY-MM-DD').refine((d) => { const at = new Date(`${d}T00:00:00Z`); return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(d) }, 'no such day')

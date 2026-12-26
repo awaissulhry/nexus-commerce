@@ -3,18 +3,17 @@ import { ADS_GOAL_PART } from '@nexus/shared/ads-goal-part'
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { ADS_PROFIT_MIN_KNOWN_PCT } from '@nexus/shared/ads-places'
 import { serverWords } from '../../_shared/serverWords'
+import { limitsFrom, type Limits } from '../../_shared/leaves'
 
 export type GoalId = 'earn' | 'balance' | 'grow'
 /** `part`: of what a sale leaves before ads. */
 export const GOALS: ReadonlyArray<{ id: GoalId; title: string; text: string; part: number }> = [
   { id: 'earn', title: 'Earn', text: 'Spend less, keep more of each sale.', part: ADS_GOAL_PART.overview.earn }, { id: 'balance', title: 'Balance', text: 'Grow a little, but earn on every order.', part: ADS_GOAL_PART.overview.balance }, { id: 'grow', title: 'Grow', text: 'Sell more. Ads may cost all that an order earns.', part: ADS_GOAL_PART.overview.grow },
 ]
-/** What a sale leaves before ads, in percent; null: too few product costs are known. */
-export function earnsOf(s: AdsPlacesSummary): number | null {
-  const p = [...(s.shop.profit?.sums ?? [])].sort((a, b) => (b.spendCents ?? 0) - (a.spendCents ?? 0))[0], gross = s.shop.sums.find((x) => x.currency === p?.currency)?.grossRevenueCents
-  if (p?.profitBeforeAdsCents === undefined || !gross || p.costKnownPct < ADS_PROFIT_MIN_KNOWN_PCT) return null
-  const known = (gross * p.costKnownPct) / 100, v = (p.profitBeforeAdsCents / known) * 100
-  return v > 0 && v < 100 ? v : null
+/** What a sale leaves for ads, both numbers; null: too few product costs are known, or it leaves nothing. The goals are a part of `safe`. */
+export function leavesOf(s: AdsPlacesSummary): Limits | null {
+  const p = [...(s.shop.profit?.sums ?? [])].sort((a, b) => (b.spendCents ?? 0) - (a.spendCents ?? 0))[0], l = p && p.costKnownPct >= ADS_PROFIT_MIN_KNOWN_PCT ? limitsFrom(p.leavesPct, p.leavesTax) : null
+  return l && l.first > 0 && l.first < 100 ? l : null
 }
 export interface IdeasAnswer { leftOut?: { total: number }; recommendations: Array<{ id: string; category: string; title: string; currency: string; /** The bid of now, and the one Nexus proposes. */ change?: { nowCents: number; nextCents: number }; metrics?: { clicks?: number; spendCents?: number; salesCents?: number; acos?: number | null }; apply: { kind: string; payload: unknown } | null }> }
 export interface GoalLine { id: string; targetId: string; name: string; match: string; currency: string; nowCents: number; nextCents: number; clicks: number; spendCents: number; salesCents: number; acos: number | null }

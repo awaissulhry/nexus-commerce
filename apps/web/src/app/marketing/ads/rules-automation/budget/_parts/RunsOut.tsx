@@ -17,6 +17,7 @@ import { emitAdsChange } from '../../_shared/adsBus'
 import type { Read } from '../../dayparting/_data/api'
 import { momentIn } from '../../dayparting/_model/week'
 import type { Board, Camp, RunsOut as Runs } from '../_data/board'
+import { limitSaid, limitsFrom } from '../../../_shared/leaves'
 
 export const RUNS_OUT = 'ads-m-empties'
 export interface Dry { c: Camp; days: number; of: number; topPct: number; guessed: boolean; minute: number | null; emptySince: string | null; next: number | null; acos: number | null; /** null: nobody can say. */ earns: boolean | null }
@@ -47,7 +48,7 @@ export function RunsOut({ read, dries, board, hourly, where, held, onStart, onCh
       <ul className="ads-m-empty">
         <li className="head" aria-hidden><span /><span>Campaign</span><span className="hours">{hourly && <><em>Your {hourly.of} by hour</em><span className="sales">{hourly.at.map((v, h) => <i key={h} style={{ height: `${Math.round((v / top) * 34)}px` }} />)}</span></>}<span className="ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></span></span><span>Empty at</span><span className="ads-m-num2 r">Budget a day</span></li>
         {shown.map((d) => {
-          const { c } = d, held1 = c.noWrite?.why ?? (c.locked ? 'You locked its budget' : null), yes = on.includes(d), limit = c.limitAcosPct != null ? `, limit ${pct(c.limitAcosPct)}` : ''
+          const { c } = d, held1 = c.noWrite?.why ?? (c.locked ? 'You locked its budget' : null), yes = on.includes(d), limit = c.limitAcosPct != null ? `, ${limitSaid(limitsFrom(c.limitAcosPct, c.limitAcosTax)!)}` : ''
           return (
             <li key={c.id}><Checkbox checked={yes} disabled={!!held1 || d.next == null} aria-label={`Raise ${c.name}${held1 ? `: ${held1}` : ''}`} title={held1 ?? undefined} onChange={(e) => setFlip({ ...flip, [c.id]: e.target.checked })} />
               <span className="ads-two-line nm"><b><Name full={c.name} href={`/marketing/ads/campaigns/${c.id}`} /></b><em>{d.earns === true ? `Earns: ACoS ${pct(d.acos)}${limit}` : d.earns === false ? <span className="ads-warn">{d.acos == null ? 'No sale in 30 days' : `Loses money: ACoS ${pct(d.acos)}${limit}`}</span> : d.acos != null ? `ACoS ${pct(d.acos)}. Its limit is not known` : `${many(c.orders, 'order')} in 30 days`}</em></span>

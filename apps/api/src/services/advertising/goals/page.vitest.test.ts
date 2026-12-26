@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../../db.js', () => ({ default: {} }))
 import { daysBefore, earnedOf, earnsOf, pageOf, type GoalFacts, type GoalRow, type PlanRow } from './page.js'
 
+const limit = (today: number, withoutTax: number | null, on = false) => ({ today, withoutTax, inForce: on ? withoutTax ?? today : today, held: withoutTax === null ? 'no_rate' as const : on ? null : 'off' as const })
+
 const AT = new Date('2026-06-20T10:00:00Z'), Q = { from: '2026-06-01', to: '2026-06-10', markets: null }
 const goal = (over: Partial<GoalRow> = {}): GoalRow => ({ id: 'g1', name: 'Lamp Italy', aiTarget: 'IMPRESSION', budgetMode: 'STRICT', totalBudgetCents: null, products: [{ productId: 'lamp', name: 'Lamp', budgetCents: 700 }, { productId: 'cup', budgetCents: 300 }], status: 'ACTIVE', marketplace: 'IT', campaignIds: [{ id: 'c1', role: 'AUTO' }, { id: 'c2', role: 'PERF' }], planId: 'p1', materializedAt: new Date('2026-06-01T08:00:00Z'), targetAcosPct: 30, bidMinCents: 5, bidMaxCents: 90, createdAt: new Date('2026-05-31T08:00:00Z'), updatedAt: AT, ...over })
 const plan = (over: Partial<PlanRow> = {}): PlanRow => ({ id: 'p1', name: 'Lamp Italy', marketplace: 'IT', autonomy: 'SUGGEST', enabled: true, campaignIds: ['c1', 'c2'], linkedRuleIds: [{ module: 'harvest', ruleId: 'r1' }, { module: 'negate', ruleId: 'r2' }], guardrails: {}, lastEvaluatedAt: AT, createdAt: new Date('2026-06-01T08:00:00Z'), ...over })
@@ -11,7 +13,7 @@ const campaign = (id: string, over = {}) => [id, { id, name: `Lamp ${id}`, statu
 const day = (id: string, d: string, spend: number, sales: number) => ({ id, day: d, spend, sales, orders: 1, clicks: 10, views: 100 })
 const facts = (over: Partial<GoalFacts> = {}): GoalFacts => ({
   goals: [goal()], plans: [plan()], campaigns: new Map([campaign('c1'), campaign('c2')]), rules: new Map([['r1', { id: 'r1', name: 'Find', enabled: true, dryRun: true, autonomyLevel: 'PROPOSE' }], ['r2', { id: 'r2', name: 'Block', enabled: true, dryRun: true, autonomyLevel: 'AUTO' }]]),
-  now: [day('c1', '2026-06-01', 100, 400), day('c2', '2026-06-02', 300, 600), day('c1', '2026-06-02', 100, 0)], before: [day('c1', '2026-05-25', 50, 100)], answers: new Map([['p1', { looks: 12, done: 0, week: 0 }]]), byRule: new Map([['r2', 3]]), earns: new Map([['lamp', { breakevenAcos: 0.5, grossRevenueCents: 900 }], ['cup', { breakevenAcos: 0.1, grossRevenueCents: 100 }]]), currencies: new Map([['IT', 'EUR'], ['UK', 'GBP']]), ...over,
+  now: [day('c1', '2026-06-01', 100, 400), day('c2', '2026-06-02', 300, 600), day('c1', '2026-06-02', 100, 0)], before: [day('c1', '2026-05-25', 50, 100)], answers: new Map([['p1', { looks: 12, done: 0, week: 0 }]]), byRule: new Map([['r2', 3]]), earns: new Map([['lamp', { limit: limit(0.5, 0.4), grossRevenueCents: 900 }], ['cup', { limit: limit(0.1, 0), grossRevenueCents: 100 }]]), currencies: new Map([['IT', 'EUR'], ['UK', 'GBP']]), ...over,
 })
 
 describe('one goal', () => {
@@ -59,3 +61,7 @@ describe('all together', () => {
 })
 it('the days before are as many, and end the day before', () => expect(daysBefore(Q)).toEqual({ from: '2026-05-22', to: '2026-05-31', days: 10 }))
 it('without a known cost nobody says what the ads left', () => { expect(earnsOf(['x'], new Map())).toBeNull(); expect(earnedOf({ spendCents: 1, salesCents: 2 }, null)).toBeNull() })
+it('what a sale leaves, of all its products by what each sold: the number in force, and both beside it', () => {
+  const of = (on: boolean, lamp: number | null = 0.4) => earnsOf(['lamp', 'cup'], new Map([['lamp', { limit: limit(0.5, lamp, on), grossRevenueCents: 900 }], ['cup', { limit: limit(0.1, 0, on), grossRevenueCents: 100 }]]))!
+  expect(of(false)).toEqual({ today: 0.46, withoutTax: 0.36, inForce: 0.46, held: 'off' }); expect(of(true)).toMatchObject({ inForce: 0.36, held: null }); expect(of(true, null)).toMatchObject({ withoutTax: null, held: 'no_rate' })
+})
