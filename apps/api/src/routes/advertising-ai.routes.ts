@@ -169,9 +169,10 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
 
   /** The Recommendations Muted view — the same feed, filtered to what was silenced. */
   fastify.get('/advertising/recommendations-muted', async (request, reply) => {
-    const { buildRecommendations } = await import('../services/advertising/ads-recommendations.service.js')
+    const { buildRecommendations, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     reply.header('Cache-Control', 'private, max-age=30')
-    return buildRecommendations({ includeMuted: true })
+    const all = await buildRecommendations({ includeMuted: true })
+    return rightsOf(request).adSpend ? all : recommendationsWithoutMoney(all)
   })
 
   fastify.delete('/advertising/recommendation-mutes/:id', async (request) => {
