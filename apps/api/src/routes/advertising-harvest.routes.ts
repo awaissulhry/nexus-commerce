@@ -42,7 +42,7 @@ import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
 import { ID_LIST } from '../services/advertising/ads-scope-lists.js'
 import { requestPrincipal, ToolAccessError, type UserPrincipal } from '../services/agents/call-tool.js'
 import {
-  HARVEST_MONEY, ITEM_INPUT, MAX_ITEMS, NEW_CAMPAIGN_INPUT, NEW_PORTFOLIO_INPUT,
+  HARVEST_MONEY, ITEM_INPUT, MAX_ITEMS, NEW_CAMPAIGN_INPUT, NEW_PORTFOLIO_INPUT, SHOWN_INPUT,
   assignSources, decideHarvestRequests, detachSources, harvestCandidates, harvestDestinations, harvestHistory, MAX_NUMBER_TERMS, termNumbers,
   harvestRuleHistory, harvestSources, listHarvestRules, marketsOf, pauseSources, previewChangeSet, previewHarvestRule, requestHarvestTool,
   resumeSources, setHarvestRuleArchived, setHarvestRulesMode, skipCandidates, unknownHarvests, unskipCandidates,
@@ -69,7 +69,8 @@ const PREVIEW_BODY = z.object({
   newCampaigns: z.array(NEW_CAMPAIGN_INPUT).max(20).optional(),
   newPortfolios: z.array(NEW_PORTFOLIO_INPUT).max(10).optional(),
 })
-const APPLY_BODY = PREVIEW_BODY.extend({ planHash: z.string().trim().min(8).max(64), why: z.string().trim().max(300).optional(), approve: z.boolean().optional(), code: z.string().trim().max(16).optional() })
+/** `shown`: what stood on the page for this search; when the plan of now is another one, nothing is sent (harvest/shown.ts). */
+const APPLY_BODY = PREVIEW_BODY.extend({ items: z.array(ITEM_INPUT.extend({ shown: SHOWN_INPUT.optional() })).min(1).max(MAX_ITEMS), planHash: z.string().trim().min(8).max(64), why: z.string().trim().max(300).optional(), approve: z.boolean().optional(), code: z.string().trim().max(16).optional() })
 const SKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).min(1).max(5000), days: z.union([z.literal(7), z.literal(30), z.null()]) })
 const UNSKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).min(1).max(5000) })
 /** R6 (release review) — every decision is its own request's: many are decided in one call, one by one (a page of 2,000). */
@@ -178,7 +179,7 @@ const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
     if (!person) return reply
     const { approve, code, ...args } = parsed.data
     const out = await requestHarvestTool({ op: 'harvest', ...args }, person, { approve, code })
-    if ('error' in out) return reply.code(out.status).send({ error: out.error })
+    if ('error' in out) return reply.code(out.status).send(withoutHiddenMoney(request, { error: out.error, ...(out.changed ? { changed: out.changed } : {}) }))
     return reply.code(202).send(withoutHiddenMoney(request, out.data))
   })
   fastify.post('/advertising/harvest/skip', handle(SKIP_BODY, 'body', async (body, request, reply) => {

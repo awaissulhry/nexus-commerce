@@ -71,7 +71,7 @@ vi.mock('../ads-api-client.js', async (original) => ({
   listNegativeKeywords: vi.fn(async () => []),
 }))
 
-const { harvestCandidates, harvestDestinations, harvestHistory, skipCandidates, unskipCandidates, previewChangeSet, judgeDueHarvests, applyHarvestTool, runRuleHarvest, harvestSources, listHarvestRules, setHarvestRulesMode, setHarvestRuleArchived, executeChangeSet, decideHarvestRequests, previewHarvestRule } = await import('./index.js')
+const { harvestCandidates, harvestDestinations, harvestHistory, skipCandidates, unskipCandidates, previewChangeSet, judgeDueHarvests, applyHarvestTool, requestHarvestTool, runRuleHarvest, harvestSources, listHarvestRules, setHarvestRulesMode, setHarvestRuleArchived, executeChangeSet, decideHarvestRequests, previewHarvestRule } = await import('./index.js')
 const { brainScheduleWords } = await import('./rules.js')
 const { setAutonomy } = await import('../ads-automation-state.service.js')
 const { requestApproval, decideApproval } = await import('../../agents/approval-gate.service.js')
@@ -243,6 +243,39 @@ describe.skipIf(!concurrentDatabaseUrl())('HARVEST ENGINE — one engine for eve
     // M8 — another business's (or an unknown) product: 404, nothing written.
     expect(await inW(() => skipCandidates([cid('other-biz-product', 'foo')], 7, 'user:owner'))).toMatchObject({ status: 404 })
     expect(await inW(() => database.client.adsBrainHarvest.count({ where: { productId: 'other-biz-product' } }))).toBe(0)
+  })
+
+  it('🔴 a press sends what the page showed: another bid by now, and nothing is asked; the answer brings the row of now, and that one goes', async () => {
+    const page = (await rowOf('summer jacket'))!, asks = () => inW(() => database.client.agentApproval.count({ where: { toolName: 'apply-harvest' } })), before = await asks()
+    const shownOf = (r: typeof page) => ({ bidCents: r.startBidCents, adGroupId: r.destination!.kind === 'existing' ? r.destination!.adGroup.id : null, blocks: [...r.sources.filter((x) => x.action === 'negate'), ...r.funnel].map((x) => x.adGroup.id) })
+    const press = (shown?: object, more: object = {}) => inW(() => requestHarvestTool({ op: 'harvest', items: [{ candidateId: page.id, match: 'EXACT', ...more, ...(shown ? { shown } : {}) }] }, person() as never))
+    const sales = (times: number) => inW(() => database.client.amazonAdsSearchTerm.findMany({ where: { query: 'summer jacket' }, select: { id: true, sales7dCents: true } }).then((all) => Promise.all(all.map((x) => database.client.amazonAdsSearchTerm.update({ where: { id: x.id }, data: { sales7dCents: Math.round((x.sales7dCents ?? 0) * times) } })))))
+    // The sales go down while the page stands open: the bid of Nexus with them.
+    await sales(0.25)
+    try {
+      const no = await press(shownOf(page))
+      expect(no).toMatchObject({ status: 409, error: expect.stringMatching(/^Changed since you looked\. Nothing was sent/), changed: [{ id: page.id }] })
+      const now = 'changed' in no ? no.changed![0]! : page
+      expect(now.startBidCents).toBeLessThan(page.startBidCents!)
+      expect(await asks()).toBe(before)
+      // A bid of the person's own is what the page showed: the sales do not matter to it.
+      const own = await press({ ...shownOf(page), bidCents: 33 }, { bidCents: 33 })
+      expect(own).toMatchObject({ data: { status: 'queued' } })
+      const kept = await inW(() => database.client.agentApproval.findFirst({ where: { toolName: 'apply-harvest' }, orderBy: { requestedAt: 'desc' }, select: { id: true, args: true } }))
+      expect(kept!.args).toMatchObject({ items: [{ candidateId: page.id, match: 'EXACT', bidCents: 33 }], planHash: expect.any(String) })
+      expect(JSON.stringify(kept!.args)).not.toContain('shown')
+      await inW(() => decideApproval(kept!.id, 'reject', person() as never))
+      // The row of the answer goes with the next press, and it holds the bid that the person saw.
+      const yes = await press(shownOf(now))
+      expect(yes).toMatchObject({ data: { status: 'queued' } })
+      const id = 'data' in yes ? yes.data.changeSetId : '', sent = await inW(() => database.client.agentApproval.findUnique({ where: { id }, select: { preview: true } }))
+      expect(sent!.preview).toMatchObject({ items: [{ candidateId: page.id, bidCents: now.startBidCents }] })
+      await inW(() => decideApproval(id, 'reject', person() as never))
+      // A page that names nothing is as before.
+      const old = await press()
+      expect(old).toMatchObject({ data: { status: 'queued' } })
+      await inW(() => decideApproval('data' in old ? old.data.changeSetId : '', 'reject', person() as never))
+    } finally { await sales(4) }
   })
 
   it('a change set: the preview\'s steps; the request run as the approving person writes the keyword, its sources and its funnel block, one record', async () => {
