@@ -18,7 +18,8 @@ import { bidWhy, dayCents, dayWhy } from '../_makers/plans'
 import { PortfolioField } from '../_makers/PortfolioField'
 import { ProductPicker } from '../_makers/ProductPicker'
 import { EBAY_LAUNCH, SP_LAUNCH, useLaunch, type LaunchRun } from '../_makers/useLaunch'
-import { useEarns } from '../_makers/useEarns'
+import { leavesWords } from '../../_shared/leaves'
+import { countedFrom, useEarns } from '../_makers/useEarns'
 import { useSp } from '../_makers/useSp'
 import { useIdeas } from '../_makers/WordsPanel'
 import type { Idea } from '../_makers/words'
@@ -38,7 +39,7 @@ function both(a: LaunchRun<unknown>, e: LaunchRun<unknown>, amazon: boolean, eba
 
 export function SimpleMaker() {
   const router = useRouter(), goalName = useId(), [words, setWords] = useState<readonly Idea[]>([]), planned = (f: SimpleForm) => simplePlans(f, words, currencyAt(f.market))
-  const [picked, setPicked] = useState<{ market: string; list: SimpleForm['products'] }>({ market: '', list: [] }), earns = useEarns(picked.market, picked.list), be = earns.all
+  const [picked, setPicked] = useState<{ market: string; list: SimpleForm['products'] }>({ market: '', list: [] }), earns = useEarns(picked.market, picked.list), be = earns.goal
   const sp = useSp({
     maker: 'simple', start: simpleStart, apart: true, url: SP_LAUNCH(), numbers: simpleNumbers, begun: (f) => !f.amazon, dayCents: (f, c) => (f.amazon ? dayCents(planned(f), c) : 0),
     body: (f) => simpleBody(f, planned(f), acosFor(f.goal, be)), stops: (f, c) => (f.amazon ? simpleStops({ ...f, ebay: false }, planned(f), c, NO_EBAY) : []), about: (f) => ({ title: f.group || 'Simple', step: !f.products.length ? 'Products' : 'Goal and budget' }),
@@ -70,7 +71,7 @@ export function SimpleMaker() {
       message={<><b>{name || 'No product yet'}</b> · {n} {n === 1 ? 'campaign' : 'campaigns'} in {place} · {f.amazon ? <>about {money(day, cur)} a day{f.startAt === 'low' && ', starts at a very low bid'}</> : 'you pay only when it sells'}</>}
       after={made && f.amazon && eb && <Sub>What you do in this window is for Amazon. The eBay campaign runs now; it is a start of its own in “Started before”.{bad.length > 0 && ` Not taken at eBay: ${bad.slice(0, 5).map((b) => `${b.name} (${b.why})`).join('; ')}${bad.length > 5 ? ` and ${bad.length - 5} more` : ''}.`}</Sub>}
       aside={<BuildLive dayCents={day} currency={cur} kept={sp.m.kept} stops={stops} checking={f.amazon && sp.checking} seen={sp.seen} onSeen={sp.setSeen} dayWords={f.amazon && f.startAt === 'low' ? `At the start almost nothing: every bid is ${money(Math.round(0.02 * units), cur)} until you raise it. On one day Amazon may spend up to 25% more.` : undefined} checks={checks}
-        lines={[...(f.products.length ? [<><b>{name}</b>, {f.products.length} {f.products.length === 1 ? 'product' : 'products'}, in {place}.</>] : [<>Pick a product first.</>]), ...(f.amazon ? [<><b>4 campaigns on Amazon.</b> {f.ask ? 'The first finds searches, good ones move into “Best words” when you say yes.' : 'Only you move the bids and the searches.'}</>] : []), ...(eb ? [<><b>1 campaign on eBay.</b> {rateWords ? <>You pay {rateWords} of the price, only when it sells.</> : 'You pay only when it sells.'}</>] : []), <span key="a" className="ads-muted">Each order may cost up to {acos}% in ads. {be != null ? `Without ads you earn ${percent(be * 100)}.` : 'What it earns without ads, Nexus does not know.'}</span>]} />}
+        lines={[...(f.products.length ? [<><b>{name}</b>, {f.products.length} {f.products.length === 1 ? 'product' : 'products'}, in {place}.</>] : [<>Pick a product first.</>]), ...(f.amazon ? [<><b>4 campaigns on Amazon.</b> {f.ask ? 'The first finds searches, good ones move into “Best words” when you say yes.' : 'Only you move the bids and the searches.'}</>] : []), ...(eb ? [<><b>1 campaign on eBay.</b> {rateWords ? <>You pay {rateWords} of the price, only when it sells.</> : 'You pay only when it sells.'}</>] : []), <span key="a" className="ads-muted">Each order may cost up to {acos}% in ads. {earns.limits ? leavesWords(earns.limits) : 'What it earns without ads, Nexus does not know.'}</span>]} />}
       sections={[
         { id: 'what', label: 'Products', content: (
           <Card step={1} done={(f.amazon || eb) && f.products.length > 0} title="What do you want to sell?" sub="Pick a product. Its variations come along. What Amazon refuses now is left out, and you see it.">
@@ -80,7 +81,7 @@ export function SimpleMaker() {
         { id: 'goal', label: 'Goal and budget', content: (
           <Card step={2} done={!own.some((x) => x.step === 'goal')} title="What do you want from it?" sub="The goal says how much of your profit the ads may use.">
             <div className="ads-three">{GOALS.map((g) => <RadioCard key={g.goal} name={goalName} checked={f.goal === g.goal} selected={f.goal === g.goal} onChange={() => set({ goal: g.goal })} title={g.goal === 'balance' ? <span className="mk-lv">{g.title} <Tag tone="info">Start here</Tag></span> : g.title} description={`${g.says} ACoS up to ${acosFor(g.goal, be)}%.`} />)}</div>
-            {f.products.length > 0 && be == null && <Sub>{earns.state === 'reading' ? 'Reading what a sale earns…' : earns.hidden ? `${NEEDS_MARGINS}, so these are plain numbers.` : 'Nexus does not know what a sale of this product earns, so these are plain numbers. Give the product a cost, and they follow your profit.'}</Sub>}
+            {f.products.length > 0 && <Sub>{countedFrom(earns, NEEDS_MARGINS, leavesWords)}</Sub>}
             {f.amazon && <div className="mk-setbox"><Field label="Budget a day on Amazon" error={own.find((x) => x.id === 'day')?.words}><NumberStepper size="sm" value={readNumber(f.day) ?? ''} min={4} max={500} step={1} suffix={currencySymbol(cur)} onChange={(v) => set({ day: String(v), own: Object.fromEntries(Object.entries(f.own).map(([k, o]) => [k, { bid: o.bid }])) })} aria-label="Budget a day" /></Field><SegmentedControl size="sm" ariaLabel="Quick budgets" value={f.day} onChange={(v) => set({ day: v })} options={['6', '12', '20', '30'].map((v) => ({ value: v, label: `${currencySymbol(cur)}${v}` }))} /><span className="ads-sub say">Not over {money(Math.round((day ?? 0) * 30.4), cur, true)} a month.{eb && ' eBay needs no budget.'}</span></div>}
           </Card>) },
         { id: 'build', label: 'What will be built', content: (

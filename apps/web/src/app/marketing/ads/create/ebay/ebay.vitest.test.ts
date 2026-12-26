@@ -2,14 +2,16 @@
 import { describe, expect, it } from 'vitest'
 import { bests, bestOf, ebayBody, ebayMade, ebayStart, ebayStops, families, findTyped, fromOld, ladderOf, marketFrom, nameIdea, notTaken, rateText, readyOf, sumOf, tplOf, type EbayForm, type Kind, type Listing } from './ebay'
 
-const l = (itemId: string, o: Partial<Listing> = {}): Listing => ({ itemId, title: `Alfa ${itemId}`, priceCents: 5000, quantity: 3, imageUrl: null, productId: 'p1', productName: 'Alfa', breakEvenPct: 40, trailingSales30dCents: 10_000, conflict: null, ...o })
+const l = (itemId: string, o: Partial<Listing> = {}): Listing => ({ itemId, title: `Alfa ${itemId}`, priceCents: 5000, quantity: 3, imageUrl: null, productId: 'p1', productName: 'Alfa', breakEvenPct: 40, breakEvenTax: { withTax: 50, withoutTax: 40, held: null }, trailingSales30dCents: 10_000, conflict: null, ...o })
 const IN = { campaignId: 'c', campaignName: 'Old', currentRatePct: 7 }, A = { today: '2026-12-25', account: '', many: false, seen: false }
 const form = (kind: Kind, o: Partial<EbayForm> = {}): EbayForm => ({ ...ebayStart(kind), market: 'IT', name: 'Mine', got: ['1'], ...o }), ids = (kind: Kind, o: Partial<EbayForm>, picked: Listing[], a = {}) => ebayStops(kind, form(kind, o), picked, { ...A, ...a }).map((s) => s.id)
 
 describe('rates', () => {
   it('a part of what a sale earns, between 2 and 100; a listing without a cost gets the plain one; an own one stays', () => {
     const f = form('general', { rates: { 3: '9,5' } })
-    expect([l('1'), l('2', { breakEvenPct: null }), l('3'), l('4', { breakEvenPct: 1 })].map((x) => rateText(f, x))).toEqual(['28.0', '5', '9,5', '2.0']); expect(rateText({ ...f, tpl: 'clear', part: '100' }, l('2', { breakEvenPct: null }))).toBe('12')
+    expect([l('1'), l('2', { breakEvenPct: null }), l('3'), l('4', { breakEvenPct: 1, breakEvenTax: { withTax: 1, withoutTax: 1, held: 'off' } })].map((x) => rateText(f, x))).toEqual(['28.0', '5', '9,5', '2.0']); expect(rateText({ ...f, tpl: 'clear', part: '100' }, l('2', { breakEvenPct: null }))).toBe('12')
+    // 70% of 40, the lower number, whichever is in force; while the tax of the market is not known no part of the higher one is taken.
+    expect(rateText(f, l('1', { breakEvenPct: 50, breakEvenTax: { withTax: 50, withoutTax: 40, held: 'off' } }))).toBe('28.0'); expect(rateText(f, l('1', { breakEvenTax: undefined }))).toBe('5')
   })
   it('a listing of another campaign stays there and counts nowhere until it is moved', () => {
     const all = [l('1'), l('2', { conflict: IN }), l('3', { breakEvenPct: null })], f = form('general', { rates: { 1: '50' } })

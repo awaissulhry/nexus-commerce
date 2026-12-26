@@ -3,6 +3,8 @@
  * eBay picks. What the form holds, what a rate means, what holds the start, and what is sent (`ebay-ads/builder/launch`). Pure.
  */
 import type { AdsMaker } from '@nexus/shared/ads-makers'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
+import { limitsFrom, type Limits } from '../../_shared/leaves'
 import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
 import { currencyOf } from '../../rules-automation/bid/_shared/format'
 import type { Made, MadeLine } from '../_makers/launch'
@@ -33,6 +35,7 @@ export interface Listing {
   itemId: string; title: string | null; priceCents: number | null; quantity: number | null; imageUrl: string | null; productId: string | null; productName: string | null
   /** What a sale earns before ads, as a part of the price: a rate over it loses money. null: no cost is known. */
   breakEvenPct: number | null
+  breakEvenTax?: AdsTaxPair
   trailingSales30dCents: number
   conflict: { campaignId: string; campaignName: string; currentRatePct: number | null } | null
 }
@@ -78,7 +81,10 @@ export function nameIdea(kind: Kind, f: Pick<EbayForm, 'market' | 'tpl' | 'by'>,
 const round1 = (n: number) => Math.round(n * 10) / 10
 /** Two campaigns of General cannot hold one listing: it stays where it is, unless the person moves it. */
 export const comesAlong = (f: Pick<EbayForm, 'moves'>, l: Listing): boolean => !l.conflict || f.moves.includes(l.itemId)
-export const rateText = (f: Pick<EbayForm, 'rates' | 'part' | 'tpl'>, l: Listing): string => f.rates[l.itemId] ?? (l.breakEvenPct == null ? String(f.tpl ? TPL[f.tpl].noCost : 5) : Math.min(100, Math.max(2, round1((l.breakEvenPct * (readNumber(f.part) ?? 0)) / 100))).toFixed(1))
+/** What a sale of it leaves for ads, both numbers; null: no cost is known. */
+export const leavesOf = (l: Pick<Listing, 'breakEvenPct' | 'breakEvenTax'>): Limits | null => limitsFrom(l.breakEvenPct, l.breakEvenTax)
+/** Without a rate of its own: a part of the lower number, or a plain one when Nexus does not know its cost, or the tax of the market. */
+export const rateText = (f: Pick<EbayForm, 'rates' | 'part' | 'tpl'>, l: Listing): string => f.rates[l.itemId] ?? (leavesOf(l)?.safe == null ? String(f.tpl ? TPL[f.tpl].noCost : 5) : Math.min(100, Math.max(2, round1((leavesOf(l)!.safe! * (readNumber(f.part) ?? 0)) / 100))).toFixed(1))
 export const rateWhy = (v: string): string | null => { const n = readNumber(v); return n != null && n >= 2 && n <= 100 ? null : 'From 2 to 100%' }
 /** The highest rate this listing can get: its own one, or the limit of eBay's. */
 export const worst = (f: EbayForm, l: Listing): number => (f.way === 'dyn' ? readNumber(f.cap) : readNumber(rateText(f, l))) ?? 0

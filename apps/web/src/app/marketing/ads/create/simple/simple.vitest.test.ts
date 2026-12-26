@@ -5,7 +5,7 @@ import type { Made } from '../_makers/launch'
 import { acosFor, ebayForm, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, toGuided, together, type EbayNow, type SimpleForm } from './simple'
 
 const p = (id: string, name: string, parentId: string | null = null) => ({ id, name, sku: id, asin: `B0${id}`, imageUrl: null, parentId, stock: 1 })
-const l = (itemId: string, productId: string | null, o: Partial<Listing> = {}): Listing => ({ itemId, title: itemId, priceCents: 5000, quantity: 1, imageUrl: null, productId, productName: null, breakEvenPct: 40, trailingSales30dCents: 0, conflict: null, ...o })
+const l = (itemId: string, productId: string | null, o: Partial<Listing> = {}): Listing => ({ itemId, title: itemId, priceCents: 5000, quantity: 1, imageUrl: null, productId, productName: null, breakEvenPct: 40, breakEvenTax: { withTax: 50, withoutTax: 40, held: null }, trailingSales30dCents: 0, conflict: null, ...o })
 const IDEAS = ['a b', 'c d', 'e f', 'g h', 'i j', 'k l'].map((text) => ({ text, from: '', bidCents: null })), form = (o: Partial<SimpleForm> = {}): SimpleForm => ({ ...simpleStart(), market: 'IT', group: 'Alfa Glove', bid: '0.40', products: [p('1', 'Alfa Glove black')], ...o }), NOW: EbayNow = { state: 'ready', account: '', mine: [l('e1', '1')] }
 
 it('the goal is a part of what a sale earns; without a cost it is a plain number', () => { expect(['earn', 'balance', 'grow'].map((g) => acosFor(g as 'earn', 0.5))).toEqual([33, 40, 48]); expect(acosFor('balance', null)).toBe(30); expect(acosFor('earn', 0.01)).toBe(5) })
