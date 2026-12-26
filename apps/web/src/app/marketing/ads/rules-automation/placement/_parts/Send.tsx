@@ -1,7 +1,7 @@
 'use client'
 
 /** The windows that send new percents of places: "Look and save" of what was typed, the same change for many, and paying less where a campaign loses money. */
-import { limitsWords, serverWords } from '../../../_shared/serverWords'
+import { limitsWords, plainWords, serverWords } from '../../../_shared/serverWords'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { EmptyState, Modal } from '@/design-system/components'
@@ -69,6 +69,11 @@ export function LessBody({ s }: { s: ReturnType<typeof useLess> }) {
 }
 /** Somebody changed the campaign since the page was read, or the first press did go: what it is now. */
 const movedWords = (c: { middleBidCents?: number | null; pct: number }, currency: string | null) => `It is ${c.middleBidCents == null ? '' : `${euro(c.middleBidCents, currency)}, `}+${c.pct}% now. Nothing was sent. Look again`
+/** Some bids were refused, so the % stayed: what the server says, with its reason in plain words. */
+export function lessWords(said: string, currency: string | null): string {
+  const m = /^(\d+) of (\d+) bids were refused \((.*)\), so the % of the best place stays as it was\.(.*)$/s.exec(said)
+  return m ? `${m[1]} of ${m[2]} bids ${m[1] === '1' ? 'was' : 'were'} refused: ${plainWords(m[3], { currency })}. So the % of the best place stays as it was.${m[4]}` : plainWords(said, { currency }) || said
+}
 export function LessReview({ list, less, onSent, onClose }: { list: readonly Less[]; less: number; onSent: () => void; onClose: () => void }) {
   const [fixed] = useState(list), [ways, setWays] = useState<Ways>({})
   return <Review title={`Pay ${less}% less in the weak places of ${many(fixed.length, 'campaign')}`} saveLabel={`Send ${fixed.length} to Amazon`} doneVerb="sent" summary={`All bids of these campaigns and one % each. ${WAITS_SHORT}, so you can stop all of it. Then you can take it back together for 24 hours.`}
@@ -76,7 +81,7 @@ export function LessReview({ list, less, onSent, onClose }: { list: readonly Les
     send={async () => {
       const { lines, all } = await sendLines<Line & { changed?: { middleBidCents?: number | null; pct: number } }>('money-pages/pay-less', { campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best, saw: { middleBidCents: o.c.middleBidCents ?? null, pct: o.now } })), lessPct: less }), got = lines ?? fixed.map((o): Line & { changed?: undefined } => ({ id: o.c.id, ok: all.ok, ...(all.ok ? { note: all.words, queue: all.queue } : { error: all.words }) })), by = new Map(got.map((l) => [l.id, l]))
       emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); setWays(waysOf(got)); onSent()
-      return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: wentWords(l, 'On its way') } : { ok: false, words: l?.changed ? movedWords(l.changed, o.c.currency) : l?.error ?? 'No answer for this one' }] }))
+      return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: wentWords(l, 'On its way') } : { ok: false, words: l?.changed ? movedWords(l.changed, o.c.currency) : (l?.error && lessWords(l.error, o.c.currency)) || 'No answer for this one' }] }))
     }} queued={queued(ways)} back={Object.keys(ways).length ? (_went, stop) => wayBack(ways, 'ads.placement.changed', stop) : null} onClose={onClose} />
 }
 /** At most this many in one request: every campaign is all its keywords. */

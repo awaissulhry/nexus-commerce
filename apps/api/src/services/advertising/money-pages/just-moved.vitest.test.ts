@@ -40,6 +40,17 @@ describe('what stands where it was put in the last 3 days', () => {
     await inside(async () => { await went('old', 'dailyBudget', '10', '13', 4); await went('stopped', 'dailyBudget', '10', '13', 1); await went('up', 'dailyBudget', null, '13', 1) })
     expect(await read({ old: 13, stopped: 10, up: 13 })).toEqual({}); expect(await read({})).toEqual({})
   })
+  it('🔴 one that was taken back is not named: the line is as before, with what stood before it', async () => {
+    await inside(async () => {
+      await went('up', 'dailyBudget', '13', '18', 1); await went('up', 'dailyBudget', '18', '13', 0.9)
+      await went('ruled', 'dailyBudget', '11', '8', 2, `automation:rule-${RULE}`); await went('ruled', 'dailyBudget', '8', '12', 1); await went('ruled', 'dailyBudget', '12.00', '8', 0.5)
+    })
+    expect(await read({ up: 13, ruled: 8 })).toEqual({ [movedKey('ruled', 'dailyBudget')]: ['down', 'rule', 'Evenings', 11, 8] })
+  })
+  it('🔴 a place that had no percent of its own went up from 0%, and may be taken back to it', async () => {
+    await inside(async () => { await went('up', 'PLACEMENT_TOP', null, '25', 1); await went('old', 'PLACEMENT_TOP', null, '25', 1); await went('old', 'PLACEMENT_TOP', '25', '0', 0.5) })
+    expect(await read({ up: 25, old: 0 }, 'PLACEMENT_TOP')).toEqual({ [movedKey('up', 'PLACEMENT_TOP')]: ['up', 'you', 'Kim', 0, 25] })
+  })
   it('the amounts of a budget have the keys that are kept from who may not see money', () => {
     const m = { at: 'x', way: 'up' as const, kind: 'you' as const, name: 'Kim', from: 10, to: 13.5 }
     expect([movedBudget(m), movedPlace(m), movedBudget(undefined)]).toEqual([{ at: 'x', way: 'up', kind: 'you', name: 'Kim', fromCents: 1000, toCents: 1350 }, { at: 'x', way: 'up', kind: 'you', name: 'Kim', fromPct: 10, toPct: 13.5 }, null])
