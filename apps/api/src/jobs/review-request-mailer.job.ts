@@ -42,6 +42,7 @@ import {
 } from '../services/reviews/amazon-solicitations.service.js'
 import { sendSentimentCheckEmail } from '../services/reviews/sentiment-check-email.service.js'
 import { nameForBuyer } from '../services/messages/automation/compose.js'
+import { WITH_THE_BUYER } from '../services/messages/thread-rules.js'
 import { buyerLanguageOf } from '../services/outside/buyer-language.js'
 import { readNumberForBuyer } from '../services/orders/number-for-buyer.js'
 import { readReviewMailerState } from '../services/reviews/review-mailer-state.service.js'
@@ -239,7 +240,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
           cancelledAt: true,
           returns: { select: { status: true, refundStatus: true } },
           financialTransactions: { where: { transactionType: 'Refund' }, select: { id: true } },
-          buyerThreads: { where: { kind: 'BUYER', deletedAt: null }, select: { topic: true, state: true } },
+          buyerThreads: { where: WITH_THE_BUYER, select: { topic: true, state: true } },
           items: {
             take: 1,
             select: {

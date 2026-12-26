@@ -233,6 +233,23 @@ describe('eBay REST feedback, stored (real SQL)', () => {
     expect(last.rows.find((r) => r.state === 'LEFT')!.held).toMatch(/already left/)
   })
 
+  it('🔴 leave feedback for buyers: every eBay account of the business is read, and one that refuses does not stop the next', async () => {
+    const svc = await import('./ebay-buyer-feedback.service.js')
+    await inside(async () => {
+      await database.client.channelConnection.create({ data: { id: 'fb-first', channelType: 'EBAY', displayName: 'Prova One', externalAccountId: 'prova-one', isActive: true, isPrimary: true } as never })
+      await database.client.channelConnection.create({ data: { id: 'fb-second', channelType: 'EBAY', displayName: 'Prova Two', externalAccountId: 'prova-two', isActive: true } as never })
+    })
+    const asked: string[] = []
+    const send = async (connectionId: string) => {
+      asked.push(connectionId)
+      return connectionId === 'fb-first' ? new Response('{}', { status: 403 }) : new Response(JSON.stringify({ lineItems: [{ orderLineItemId: '66001-77001', listingTitle: 'Item of the second shop' }] }))
+    }
+    const out = await inside(() => svc.refreshEbayBuyerFeedback({ enabled: () => true, send: send as never }, NOW))
+    expect(asked).toEqual(['fb-first', 'fb-second'])
+    expect(out).toEqual({ lines: 1, note: expect.stringMatching(/^Prova One: eBay refused .*403/) })
+    expect(await inside(() => database.client.ebayBuyerFeedback.findMany({ where: { orderLineItemId: '66001-77001' }, select: { connectionId: true, state: true } }))).toEqual([{ connectionId: 'fb-second', state: 'AWAITING' }])
+  })
+
   it("eBay feedback reaches its product: the listing's family, else its order's (live audit B13)", async () => {
     const { linkEbayFeedbackProducts } = await import('./adapters/ebay-feedback.adapter.js')
     await inside(async () => {

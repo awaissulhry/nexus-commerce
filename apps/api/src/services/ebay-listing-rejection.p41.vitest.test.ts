@@ -230,6 +230,20 @@ describe('the census this package was built from', () => {
     expect(trading).toMatch(/if \(ctx\.listingId \|\| rejectionItemId\)/)
   })
 
+  /** The other files that send Trading XML, each with the reason why the rule does not reach it. */
+  const EXEMPT: Record<string, string> = {
+    'services/contract/channel-contracts.ts':
+      'P1.8 nightly contract run: VerifyAddFixedPriceItem against a deliberately minimal item that is not a listing. It watches the error vocabulary; there is no ChannelListing to file against. Off by default.',
+    'services/marketing/ebay-listing-index.service.ts':
+      'READS only: GetMyeBaySelling and GetItem. A read has no rejection to put on a listing.',
+    'services/reviews/adapters/ebay-feedback.adapter.ts':
+      'Feedback, not listings: RespondToFeedback and GetFeedback. A feedback reply is not a listing defect.',
+    'services/comms/marketplace-messaging.service.ts':
+      'A message to a buyer (AddMemberMessageAAQToPartner). A refusal belongs to the chat, where the person who wrote reads it.',
+    'services/identity/channel-held.service.ts':
+      'READS only: GetMyeBaySelling, the ids that the account holds on eBay. A read has no rejection to put on a listing.',
+  }
+
   it('leaves ONE sender of a Trading listing write, so the rule has one home', () => {
     // The first version of this guard claimed there was exactly one sender of
     // any Trading XML. It was FALSE: five other files carry
@@ -237,15 +251,6 @@ describe('the census this package was built from', () => {
     // a written reason. A guard whose claim is too broad gets adjusted until it
     // passes, which is how a guard stops guarding — so the claim is narrowed to
     // what is actually true, with the exemptions named.
-    const EXEMPT: Record<string, string> = {
-      'services/contract/channel-contracts.ts':
-        'P1.8 nightly contract run: VerifyAddFixedPriceItem against a deliberately minimal item that is not a listing. It watches the error vocabulary; there is no ChannelListing to file against. Off by default.',
-      'services/marketing/ebay-listing-index.service.ts':
-        'READS only: GetMyeBaySelling and GetItem. A read has no rejection to put on a listing.',
-      'services/reviews/adapters/ebay-feedback.adapter.ts':
-        'Feedback, not listings: RespondToFeedback and GetFeedback. A feedback reply is not a listing defect.',
-    }
-
     const senders = sourceFiles(SRC)
       .filter((f) => !f.endsWith('ebay-trading-api.service.ts'))
       .map((f) => ({ rel: f.replace(SRC + '/', ''), text: readFileSync(f, 'utf8') }))
@@ -268,7 +273,8 @@ describe('the census this package was built from', () => {
     // The reason each exemption holds, checked rather than trusted. If
     // ebay-listing-index ever adds a ReviseFixedPriceItem, this fails.
     const WRITE_IN_EXEMPT = /['"]X-EBAY-API-CALL-NAME['"]\s*:\s*['"](AddFixedPriceItem|ReviseFixedPriceItem|ReviseItem|AddItem|EndFixedPriceItem|EndItem|RelistFixedPriceItem)['"]/
-    for (const rel of ['services/marketing/ebay-listing-index.service.ts', 'services/reviews/adapters/ebay-feedback.adapter.ts', 'services/contract/channel-contracts.ts']) {
+    // Every file of the list above, so a new exemption is held to its reason too.
+    for (const rel of Object.keys(EXEMPT)) {
       const text = readFileSync(join(SRC, rel), 'utf8')
       expect(WRITE_IN_EXEMPT.test(text), `${rel} now sends a listing write outside callTradingApi`).toBe(false)
     }

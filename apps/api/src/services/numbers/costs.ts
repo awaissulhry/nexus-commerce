@@ -16,6 +16,7 @@
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { WE_PAY_THE_LABEL } from '../returns/desk/label-payer.js'
 import { labelIsTest, notForStock } from '../returns/return-facts.js'
 import { share, type SaleLine } from './definition.js'
 import { dayOf } from './period.js'
@@ -204,8 +205,7 @@ export async function readReturnLabels(span: Span, orderIds?: readonly string[])
     prisma.return.findMany({
       where: {
         ...ofOrders, labelCostCents: { gt: 0 }, AND: [
-          // Nobody wrote who pays: we bought it, so it counts. `not: 'BUYER'` alone skips an empty field.
-          { OR: [{ labelPaidBy: null }, { labelPaidBy: { not: 'BUYER' } }] },
+          WE_PAY_THE_LABEL,
           { OR: [{ returnLabelGeneratedAt: wide }, { returnLabelGeneratedAt: null, authorizedAt: wide }, { returnLabelGeneratedAt: null, authorizedAt: null, createdAt: wide }] },
         ],
       },

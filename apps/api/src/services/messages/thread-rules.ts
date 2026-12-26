@@ -8,6 +8,9 @@ import type { MessageTopic } from '@nexus/shared/messages'
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 const DAY = 86_400_000
 
+/** The chats with the buyer, not the ones with the channel itself (support, notices). A filter for `buyerThreads`. */
+export const WITH_THE_BUYER = { kind: 'BUYER', deletedAt: null } as const
+
 /** One chat, one row. Every key of a chat is built here and nowhere else. */
 export const threadKeys = {
   /** A chat we started, before the channel gave it an id. */
