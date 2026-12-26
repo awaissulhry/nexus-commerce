@@ -23,6 +23,7 @@
  * stays approved. Who clicked is in the write's reason and in one audit row of the rule (`undo_rule_asks`, as archive's).
  */
 import prisma from '../../../db.js'
+import type { AdsActor } from '../ads-mutation.service.js'
 import { expiryWindowMs } from '../ads-suggestions.service.js'
 import { ARCHIVED_ADS_DOMAIN, changesBids } from './pure.js'
 import { BRAIN_ROW_ID, ruleActors } from './read.js'
@@ -35,7 +36,10 @@ export interface AskUndoResult {
   reopened: boolean
   /** Why not, or what happened besides the plain case, in one line; null for a write put back and an ask waiting again. */
   reason: string | null
+  /** The rule may not put the old bid back, a person can: past a limit of the person's own (they are asked once), or more than one step of a rule. */
+  byHand?: ByHand
 }
+export interface ByHand { targetId: string; bidCents: number; why: 'limit' | 'step' }
 
 export interface AskUndoAnswer { results: AskUndoResult[]; undone: number; reopened: number }
 export type AskUndoOutcome = { data: AskUndoAnswer } | { error: string; status: 400 | 404 }
@@ -91,7 +95,7 @@ async function approvalWrite(a: Ask, queueId: string | null): Promise<string | n
 }
 
 /** Put back what one approved ask did. */
-async function putBack(a: Ask, person: string, now: Date): Promise<{ restored: boolean; reason: string | null }> {
+async function putBack(a: Ask, person: string, now: Date): Promise<{ restored: boolean; reason: string | null; byHand?: ByHand }> {
   const did = approvalOutput(a)
   if (did.brainInput) {
     // The rule's input this approval stored (same campaign, rule, keyword or lane and kind), still open, made by it.
@@ -114,8 +118,20 @@ async function putBack(a: Ask, person: string, now: Date): Promise<{ restored: b
   if (!write) return { restored: false, reason: 'Nexus found no change of this approval to put back.' }
   const { reverseRuleWrite } = await import('../rollback.service.js')
   const r = await reverseRuleWrite({ actionLogId: write, ruleId: a.ruleId, reason: `Undo: approved ask ${a.id} put back as the rule, by ${person}`, now })
-  if ('reason' in r) return { restored: false, reason: BRAIN_RUNS.test(r.reason) ? BRAIN_RUNS_WORDS : r.reason }
+  if ('reason' in r) {
+    if (BRAIN_RUNS.test(r.reason)) return { restored: false, reason: BRAIN_RUNS_WORDS }
+    const byHand = await handsWay(write, person, r.step === true)
+    return { restored: false, reason: r.reason, ...(byHand ? { byHand } : {}) }
+  }
   return { restored: true, reason: r.nothing ?? null }
+}
+
+/** The old bid that a person can set by hand, when only a limit or the step holds the rule; null: another refusal, or the change does not stand any more. */
+async function handsWay(actionLogId: string, person: string, step: boolean): Promise<ByHand | null> {
+  const [{ judgedWriteStands }, { asksFirst, oldValueOf }] = await Promise.all([import('../rollback.service.js'), import('../undo-own-limits.js')])
+  const log = await prisma.advertisingActionLog.findUnique({ where: { id: actionLogId } }), old = log && oldValueOf(log)
+  if (!log || old?.field !== 'bid' || (await judgedWriteStands(log))) return null
+  return step || (await asksFirst([old], person as AdsActor)) ? { targetId: old.entityId, bidCents: old.cents, why: step ? 'step' : 'limit' } : null
 }
 
 const CHANGED_MEANWHILE = 'The ask changed meanwhile, so it was left as it is.'
@@ -166,7 +182,7 @@ export async function undoApprovedAsks(ruleId: string, suggestionIds: readonly s
       continue
     }
     const back = await putBack(a, person, now)
-    if (!back.restored) { results.push({ suggestionId: id, restored: false, reopened: false, reason: back.reason }); continue }
+    if (!back.restored) { results.push({ suggestionId: id, restored: false, reopened: false, reason: back.reason, ...(back.byHand ? { byHand: back.byHand } : {}) }); continue }
     const again = await reopen(a, rule as Rule, now)
     // What happened to the value (put back, or why nothing had to be), then what became of the ask when it does not wait again.
     const reason = [back.reason ?? (again.reason ? 'Put back.' : null), again.reason].filter(Boolean).join(' ') || null

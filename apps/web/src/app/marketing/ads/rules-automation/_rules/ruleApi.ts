@@ -14,13 +14,12 @@ import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
-import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
+import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type AskUndone, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
 import { newPress, pressIn, sendPress, STOPPED_WORDS } from '../../_parts/press'
 import { askedBack, askedBacks, type BackYes } from '../../_shared/askedBack'
 import { isLost, lostWords } from '../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
-import type { ReviewResult } from '@/design-system/patterns'
 
 const api = (path: string) => `${getBackendUrl()}/api/advertising${path}`
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
@@ -344,8 +343,8 @@ export async function askUndoSupported(ruleId: string): Promise<boolean> {
 }
 
 /** POST /bid-rules/:id/asks/undo — the old bids back as the rule's undo, and the asks wait again; a result per ask. */
-export async function undoAsks(ruleId: string, suggestionIds: readonly string[]): Promise<Record<string, ReviewResult>> {
+export async function undoAsks(ruleId: string, suggestionIds: readonly string[], currencyOf?: (id: string) => string | null): Promise<Record<string, AskUndone>> {
   const out = await send(`/bid-rules/${encodeURIComponent(ruleId)}/asks/undo`, 'POST', { suggestionIds }, commandKeyFor(`bid-ask-undo:${ruleId}`))
   if (!out.ok) return Object.fromEntries(suggestionIds.map((id) => [id, { ok: false, words: out.words, verb: 'undone' }]))
-  return askUndoResults(suggestionIds, out.body)
+  return askUndoResults(suggestionIds, out.body, currencyOf)
 }

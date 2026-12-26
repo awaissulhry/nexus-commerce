@@ -840,7 +840,7 @@ export async function reverseJudgedWrite(args: {
  */
 export async function reverseRuleWrite(args: { actionLogId: string; ruleId: string; reason: string; now?: Date }): Promise<
   /** `nothing`: why nothing had to be put back (the change never reached Amazon and the value is back, or it changed nothing). */
-  { ok: true; actionLogId: string | null; nothing?: string } | { ok: false; reason: string }
+  { ok: true; actionLogId: string | null; nothing?: string } | { ok: false; reason: string; /** The largest change of one step holds it: a rule's, not a person's. */ step?: true }
 > {
   const log = await prisma.advertisingActionLog.findUnique({ where: { id: args.actionLogId } })
   if (!log) return { ok: false, reason: 'That change no longer exists.' }
@@ -878,7 +878,7 @@ export async function reverseRuleWrite(args: { actionLogId: string; ruleId: stri
       const step = stepClamp(t.bidCents, before.bidCents, c.dynamicBidding, await bidLimitsFor({ marketplace: c.marketplace, adGroupId: t.adGroupId, campaignId: c.id }))
       if (step.cents !== before.bidCents) {
         const whose = step.by === 'strategy' ? 'the ads strategy' : 'the campaign'
-        return { ok: false, reason: `Not put back: the largest change of one step (${step.pct != null ? `${step.pct} %, ` : ''}${whose}) holds the way back from ${t.bidCents}¢ to ${before.bidCents}¢ at ${step.cents}¢. Nothing was written; change the bid by hand if you want it back.` }
+        return { ok: false, step: true, reason: `Not put back: the largest change of one step (${step.pct != null ? `${step.pct} %, ` : ''}${whose}) holds the way back from ${t.bidCents}¢ to ${before.bidCents}¢ at ${step.cents}¢. Nothing was written; change the bid by hand if you want it back.` }
       }
     }
   }

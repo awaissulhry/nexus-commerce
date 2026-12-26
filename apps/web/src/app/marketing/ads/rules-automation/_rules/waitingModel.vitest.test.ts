@@ -164,6 +164,11 @@ describe('the review, its results and its Undo', () => {
     })
   })
 
+  it('🔴 an old bid that the rule may not put back: the line says why, and leads to this bid with the old number in it', () => {
+    const back = (why: string, reason: string) => askUndoResults(['a'], { results: [{ suggestionId: 'a', restored: false, reopened: false, reason, byHand: { targetId: 'kw 1', bidCents: 142, why } }] }, () => 'EUR').a!
+    expect(back('limit', 'bid 142¢ exceeds the 70¢ ceiling (Campaign.maxBidCents on c)')).toEqual({ ok: false, verb: 'undone', words: '€1.42 is over your highest bid, €0.70. To put it back, set it by hand on Bids: Nexus asks you once.', go: { href: '/marketing/ads/rules-automation/bid?view=keywords&bid=kw%201&to=142', words: 'Set it to €1.42…' } })
+    expect(back('step', 'Not put back: the largest change of one step (10 %, the campaign) holds the way back from 60¢ to 142¢ at 66¢. Nothing was written')).toMatchObject({ words: 'Back to €1.42 is more than a rule may change in one step. To put it back, set it by hand on Bids.', go: { words: 'Set it to €1.42…' } })
+  })
   it('knows a route the server does not have from a refusal', () => {
     expect(routeMissing(404, { message: 'Route POST:/api/advertising/bid-rules/r1/asks/undo not found', error: 'Not Found' })).toBe(true)
     expect(routeMissing(404, { error: 'rule not found' })).toBe(false)

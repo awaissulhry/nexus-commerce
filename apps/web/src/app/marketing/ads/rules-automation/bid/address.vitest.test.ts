@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brainTabOf, keywordShows, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf, marketsOf } from './address'
+import { bidToOf, brainTabOf, keywordShows, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf, marketsOf } from './address'
 
 describe('the address of the Bids page', () => {
   it('reads the words of the page before it', () => {
@@ -22,6 +22,8 @@ describe('the address of the Bids page', () => {
     expect(modernAddress('view=bids&show=changed7d&bid=t1&tab=history&portfolio=p1')).toBeNull()
   })
 })
+
+it('🔴 a bid that a link brought: whole cents, or nothing', () => expect(['142', '0', '-5', '1.42', 'abc', '', null].map(bidToOf)).toEqual([142, null, null, null, null, null, null]))
 
 describe('the markets of each shop', () => {
   const places = [{ channel: 'AMAZON', market: 'IT' }, { channel: 'EBAY', market: 'DE' }, { channel: 'EBAY', market: 'DE' }, { channel: 'GOOGLE', market: 'FR' }]
