@@ -8,9 +8,10 @@
  * - It moves up when there is no more room below it, and comes back when there is.
  * - Another width of the screen (a phone that is turned) puts it in the middle again. Another height does not: that is how
  *   the keyboard of a phone comes and goes while a person types.
- * - A sheet at the foot of a phone, a dialog that stands at a cell of a table, and one whose stylesheet lays it at the top have
- *   a place of their own: they are left alone. To put such a one in the middle at its first press takes the button away from
- *   under the pointer, and the press does nothing.
+ * - A sheet at the foot of a phone, a dialog that stands at a cell of a table, and one that a stylesheet lays at the top have a
+ *   place of their own: they are left alone. That is measured at the first press, not read from one property: whatever puts it
+ *   there, a window that does not stand in the middle gets nothing written on it. Putting such a one in the middle took the
+ *   button away from under the pointer, and the press did nothing.
  */
 
 /** What says that a person uses it: a press, a key, words that are pasted or spoken, and the click of a screen reader. Each
@@ -24,14 +25,17 @@ export const middleTop = (height: number, screen: number, edge: number): number 
 export const heldTop = (held: number, height: number, screen: number, edge: number): number =>
   Math.max(edge, Math.min(held, screen - edge - height))
 
-/** Does the backdrop's own rule (the middle) place it? Another word of `align-self` is a place that the stylesheet gave it. */
-export const inTheMiddle = (alignSelf: string): boolean => alignSelf === 'auto' || alignSelf === 'normal' || alignSelf === 'center'
+/** Does it stand in the middle? `top`: where it is laid out in its backdrop, in whole pixels. */
+export const inTheMiddle = (top: number, height: number, screen: number, edge: number): boolean => Math.abs(top - middleTop(height, screen, edge)) <= 1
 
 /** The laid-out height with its fraction of a pixel; a transform (an opening movement) does not change it. */
 const heightOf = (dialog: HTMLElement): number => {
   const exact = parseFloat(getComputedStyle(dialog).height), whole = dialog.offsetHeight
   return Math.abs(exact - whole) < 1 ? exact : whole
 }
+
+/** Where the layout puts it in its backdrop; a transform (an opening movement) and a scroll do not change it. */
+const topOf = (dialog: HTMLElement, backdrop: HTMLElement): number => dialog.offsetTop - (dialog.offsetParent === backdrop ? 0 : backdrop.offsetTop)
 
 export function keepTop(dialog: HTMLElement, backdrop: HTMLElement): () => void {
   let held: number | null = null, width = window.innerWidth
@@ -53,8 +57,10 @@ export function keepTop(dialog: HTMLElement, backdrop: HTMLElement): () => void 
   }
   const hold = () => {
     const edge = held === null ? edgeOf() : null
-    if (edge === null || !inTheMiddle(getComputedStyle(dialog).alignSelf)) return
-    held = middleTop(heightOf(dialog), backdrop.clientHeight, edge)
+    if (edge === null) return
+    const height = heightOf(dialog), screen = backdrop.clientHeight
+    if (!inTheMiddle(topOf(dialog, backdrop), height, screen, edge)) return
+    held = middleTop(height, screen, edge)
     place()
   }
   const resized = () => { if (window.innerWidth !== width) { width = window.innerWidth; free() } else place() }
