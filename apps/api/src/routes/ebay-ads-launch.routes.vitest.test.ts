@@ -16,7 +16,7 @@ vi.mock('../db.js', async () => {
 })
 interface Camp { id: string; name: string; budget?: unknown; end?: string; /** What else eBay says of it: its state, its market, its kind. */ more?: Record<string, unknown> }
 /** What eBay has, and how it answers now. `after`: it does it, and then the answer breaks. */
-const shop = vi.hoisted(() => ({ n: 0, camps: [] as Camp[], ads: [] as Array<{ camp: string; id: string; rate?: string }>, calls: [] as string[], how: {} as Partial<Record<'make' | 'ads' | 'back' | 'list' | 'out' | 'identity', 'lost' | '504' | '400' | 'hang' | 'lost-after'>> }))
+const shop = vi.hoisted(() => ({ n: 0, camps: [] as Camp[], ads: [] as Array<{ camp: string; id: string; rate?: string }>, calls: [] as string[], how: {} as Partial<Record<'make' | 'ads' | 'back' | 'list' | 'out' | 'identity' | 'ad', string>> }))
 vi.mock('../services/ebay-auth.service.js', () => ({ EbayAuthService: class { async getValidToken(id: string) { return `token-${id}` } } }))
 vi.mock('../services/gateway/ebay.js', async (original) => ({
   ...(await original<object>()),
@@ -34,7 +34,10 @@ vi.mock('../services/gateway/ebay.js', async (original) => ({
     }
     if (path === '/ad_campaign') return (await breaks(how.list)) ?? ok({ campaigns: shop.camps.map((c) => ({ campaignId: c.id, campaignName: c.name, campaignStatus: 'RUNNING', marketplaceId: 'EBAY_IT' , ...c.more })) })
     const [, camp, what] = /^\/ad_campaign\/([^/]+)\/(.+)$/.exec(path) ?? []
-    if (what === 'ad') return ok({ ads: shop.ads.filter((a) => a.camp === camp).map((a) => ({ adId: `ad-${a.id}`, listingId: a.id, bidPercentage: a.rate, adStatus: 'ACTIVE' })) })
+    if (what === 'ad') {
+      const ads = shop.ads.filter((a) => a.camp === camp).map((a) => ({ adId: `ad-${a.id}`, listingId: a.id, bidPercentage: a.rate, adStatus: 'ACTIVE' })), odd = shop.how.ad
+      return ok(odd === 'no list' ? {} : odd === 'errors' ? { errors: [{ message: 'try later' }] } : odd === 'half' ? { total: ads.length, ads: ads.slice(1) } : odd === 'more pages' ? { next: 'https://api.ebay.com/x?offset=1', ads: ads.slice(1) } : odd === 'no numbers' ? { total: ads.length, ads: ads.map((a, i) => (i ? a : { adId: a.adId, adStatus: a.adStatus })) } : { total: ads.length, ads })
+    }
     if (what === 'bulk_create_ads_by_listing_id') {
       if (shop.camps.find((c) => c.id === camp)?.more?.campaignStatus === 'ENDED') return no(400, 'The campaign has ended.')
       const back = shop.camps.find((c) => c.id === camp)!.name.startsWith('Old'), mode = back ? how.back : how.ads
@@ -170,6 +173,11 @@ describe('one name, one campaign', () => {
     expect(await call('POST', LAUNCH, general('Taken'))).toMatchObject({ status: 409, body: { sure: true, error: expect.stringContaining('already') } })
     expect([shop.camps.length, shop.ads, await records('Taken')]).toEqual([1, [], []])
   })
+  it('"finish the one that is there" is only said when one is there, and still runs', async () => {
+    shop.camps.push({ id: '9501', name: 'Nobody' }); expect((await call('POST', LAUNCH, general('Nobody'))).body.error).not.toContain('Started before')
+    shop.how.ads = '400'; await call('POST', LAUNCH, general('Half')); shop.how = {}; expect((await call('POST', LAUNCH, general('Half'))).body.error).toContain('finish the one that is there under “Started before”')
+    await inside(() => db().ebayCampaign.updateMany({ where: { name: 'Half' }, data: { status: 'ENDED' } })); expect((await call('POST', LAUNCH, general('Half'))).body.error).not.toContain('Started before')
+  })
   it('two windows at once: one campaign, its listing once', async () => {
     const both = await Promise.all([call('POST', LAUNCH, general('Twice')), call('POST', LAUNCH, general('Twice'))])
     expect(both.map((r) => r.status).sort()).toEqual([200, 409])
@@ -227,6 +235,13 @@ describe('after a start that broke off', () => {
     const [open] = await records('Broken B'); expect(open).toMatchObject({ state: 'part', finish: true }); expect(await parts('Broken B')).toContainEqual({ part: 'Listing 811', state: 'refused', why: expect.stringContaining('It has no ad now') })
     shop.how = {}; expect((await call('POST', FINISH, { startId: open!.id })).body.moveResults).toMatchObject([{ listingId: '811', now: 'old' }]); expect(shop.ads.find((a) => a.id === '811')).toMatchObject({ camp: shop.camps[0]!.id, rate: '3.0' }); expect(await records('Broken B')).toMatchObject([{ state: 'arrived', finish: false }])
   })
+  for (const odd of ['no list', 'errors', 'half', 'more pages', 'no numbers']) it(`eBay's list of ads is not whole (${odd}): no row goes, nobody says "it has no ad now", and "Finish it" works once it is`, async () => {
+    const name = `Odd ${odd}`; await call('POST', LAUNCH, general('Old O', { items: [item('851', 'include', 3), item('852', 'include', 3)] })); const old = shop.camps[0]!.id, rows = () => inside(async () => (await db().ebayAd.findMany({ where: { campaign: { externalCampaignId: old } }, select: { listingId: true }, orderBy: { listingId: 'asc' } })).map((a) => a.listingId))
+    // The server ends before eBay is asked to take 851 out: it still stands there, and runs.
+    shop.how.make = 'hang'; void call('POST', LAUNCH, general(name, { items: [item('851', 'move')] })); await until(() => shop.camps.length === 2); shop.how = {}; await later(); shop.how = { ad: odd, out: '400' }
+    const { body } = await call('POST', FINISH, { startId: (await records(name))[0]!.id }); expect(await rows()).toEqual(['851', '852']); expect(JSON.stringify(body)).not.toContain('no ad now'); expect(JSON.stringify(await parts(name))).not.toContain('no ad now'); expect(shop.ads.filter((a) => a.camp === old).map((a) => a.id)).toEqual(['851', '852'])
+    shop.how = {}; const [open] = await records(name); expect(open).toMatchObject({ state: 'part', finish: true }); expect((await call('POST', FINISH, { startId: open!.id })).body.moveResults).toEqual([{ listingId: '851', ok: true }]); expect(shop.ads.map((a) => `${a.camp === old} ${a.id}`)).toEqual(['true 852', 'false 851'])
+  })
   it('while it is cut off the record says which listing is out, and what stands', async () => {
     await call('POST', LAUNCH, general('Old C', { items: [item('821')] })); await cutOff('Broken C', [item('821', 'move')])
     expect(await records('Broken C')).toMatchObject([{ state: 'stopped', finish: true }]); expect(await parts('Broken C')).toEqual([{ part: 'The campaign', state: 'made', why: null }, { part: 'Listing 821', state: 'waiting', why: expect.stringContaining('out of “Old C”') }])
@@ -240,7 +255,7 @@ describe('after a start that broke off', () => {
   it('ours, but a person changed its money at eBay meanwhile: Nexus writes down what eBay says', async () => {
     const click = (name: string) => ({ goal: 'hero', name, marketplace: 'EBAY_IT', dailyBudgetCents: 500, items: [], adGroups: [{ name: 'Default', keywords: [] }] }); shop.how.make = 'lost'; await call('POST', LAUNCH, click('Money')); shop.how = {}
     shop.camps.push({ id: '7300', name: 'Money', more: { campaignStatus: 'PAUSED', campaignTargetingType: 'MANUAL', fundingStrategy: { fundingModel: 'COST_PER_CLICK' }, budget: { daily: { amount: { value: '50.00', currency: 'EUR' } } } } })
-    expect((await call('POST', FINISH, { startId: (await records('Money'))[0]!.id })).status).toBe(200); expect(await inside(() => db().ebayCampaign.findFirst({ where: { externalCampaignId: '7300' }, select: { status: true, dailyBudget: true } }))).toMatchObject({ status: 'PAUSED', dailyBudget: expect.objectContaining({}) }); expect(Number((await inside(() => db().ebayCampaign.findFirst({ where: { externalCampaignId: '7300' } })))!.dailyBudget)).toBe(50)
+    const taken = await call('POST', FINISH, { startId: (await records('Money'))[0]!.id }); expect(taken).toMatchObject({ status: 200, body: { keeps: 'It keeps its €50 a day at eBay, not the €5 you typed' } }); expect((await parts('Money'))[0]).toMatchObject({ part: 'The campaign', state: 'made', why: expect.stringContaining('€50 a day') }); expect(await inside(() => db().ebayCampaign.findFirst({ where: { externalCampaignId: '7300' }, select: { status: true, dailyBudget: true } }))).toMatchObject({ status: 'PAUSED', dailyBudget: expect.objectContaining({}) }); expect(Number((await inside(() => db().ebayCampaign.findFirst({ where: { externalCampaignId: '7300' } })))!.dailyBudget)).toBe(50)
   })
   for (const known of [false, true]) it(`the person ended it at eBay (${known ? 'Nexus knew it' : 'its answer was lost'}): that is said, no button is left, and a listing that came out goes home`, async () => {
     const name = `Ends ${known}`; await call('POST', LAUNCH, general('Old D', { items: [item('831', 'include', 3)] }))

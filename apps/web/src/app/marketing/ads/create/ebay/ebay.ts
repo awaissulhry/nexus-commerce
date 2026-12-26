@@ -166,14 +166,14 @@ export function ebayBody(kind: Kind, f: EbayForm, picked: readonly Listing[]) {
   }
 }
 interface Line { key?: string; listingId?: string; ok?: boolean; blocked?: string | null; error?: string | null; warning?: string | null; /** A listing that was to move: back in its old campaign, or in none. */ now?: 'old' | 'none' }
-export interface EbayAnswer { ok?: boolean; error?: string; mode?: string; campaignId?: string; externalCampaignId?: string | null; startId?: string; endDateError?: string | null; moveResults?: Line[]; promoteResults?: Line[]; keywordResults?: Line[]; groupResults?: Array<{ name: string; error?: string }> }
+export interface EbayAnswer { ok?: boolean; error?: string; mode?: string; campaignId?: string; externalCampaignId?: string | null; startId?: string; endDateError?: string | null; /** It has another daily budget at eBay than asked for. */ keeps?: string | null; moveResults?: Line[]; promoteResults?: Line[]; keywordResults?: Line[]; groupResults?: Array<{ name: string; error?: string }> }
 /** What eBay did not take of it, each with its reason. */
 export function notTaken(a: EbayAnswer, title: (id: string) => string | null): Array<{ what: string; name: string; why: string }> {
   const bad = (what: string, l: Line[] | undefined, name = (k: string) => k) => (l ?? []).filter((r) => r.ok === false).map((r) => ({ what, name: name(r.key ?? r.listingId ?? ''), why: r.blocked ?? r.error ?? 'eBay did not take it' })), listing = (k: string) => title(k) ?? k
   return [...(a.endDateError ? [{ what: 'Last day', name: 'The last day', why: a.endDateError }] : []), ...bad('Move', a.moveResults, listing), ...(a.groupResults ?? []).filter((g) => g.error).map((g) => ({ what: 'Ad group', name: g.name, why: g.error! })), ...bad('Listing', a.promoteResults, listing), ...bad('Keyword', a.keywordResults)]
 }
 export function ebayMade(a: EbayAnswer, about: { name: string; dayCents: number | null; currency: string }, bad: number): Made {
-  const live = a.mode === 'live', none = (a.moveResults ?? []).filter((m) => m.now === 'none').length, line: MadeLine = { key: a.campaignId ?? 'new', name: about.name, channel: 'ebay', state: !live ? 'unknown' : bad ? 'part' : 'arrived', says: !live ? 'Test mode: it is only in Nexus, nothing went to eBay' : bad ? `${bad} ${bad === 1 ? 'part was' : 'parts were'} not taken. See the list below${none ? `. ${none} ${none === 1 ? 'listing has' : 'listings have'} no ad now` : ''}` : '' }
+  const live = a.mode === 'live', none = (a.moveResults ?? []).filter((m) => m.now === 'none').length, line: MadeLine = { key: a.campaignId ?? 'new', name: about.name, channel: 'ebay', state: !live ? 'unknown' : bad ? 'part' : 'arrived', says: !live ? 'Test mode: it is only in Nexus, nothing went to eBay' : bad ? `${bad} ${bad === 1 ? 'part was' : 'parts were'} not taken. See the list below${none ? `. ${none} ${none === 1 ? 'listing has' : 'listings have'} no ad now` : ''}${a.keeps ? `. ${a.keeps}` : ''}` : a.keeps ?? '' }
   return { ...about, startId: a.startId ?? null, startAt: 'full', lines: [line], ids: live && a.campaignId ? [a.campaignId] : [], readBack: null }
 }
 

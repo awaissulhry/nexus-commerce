@@ -30,7 +30,7 @@ import { normalizeCampaignStatus, canTransitionCampaignStatus, EBAY_CAMPAIGN_STA
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { resolveConnection, tryResolveConnection } from '../connection-resolver.service.js'
 import {
-  getEbayAdsAuthFor, type EbayAdsAuth, EbayAdsQuotaError, EbayApiError, fetchAds, fetchCampaigns, type EbayCampaignDTO,
+  getEbayAdsAuthFor, type EbayAdsAuth, EbayAdsQuotaError, EbayApiError, fetchAllAds, fetchCampaigns, type EbayCampaignDTO,
   createCampaignApi, campaignLifecycleApi, cloneCampaignApi,
   updateAdRateStrategyApi, updateCampaignBudgetApi, updateCampaignIdentificationApi,
   bulkCreateAdsByListingIdApi, bulkUpdateAdsBidApi, bulkDeleteAdsApi,
@@ -570,7 +570,9 @@ export async function adsThere(campaignId: string, listingIds: readonly string[]
     return new Set((await prisma.ebayAd.findMany({ where: { campaignId, listingId: { in: [...listingIds] } }, select: { listingId: true } })).flatMap((a) => a.listingId ?? []))
   }
   try {
-    const want = new Set(listingIds), ads = (await fetchAds((await authForCampaign(c)).token, c.externalCampaignId)).filter((a) => a.listingId && want.has(a.listingId))
+    const want = new Set(listingIds), all = await fetchAllAds((await authForCampaign(c)).token, c.externalCampaignId)
+    if (!all) throw new Error('eBay did not give the whole list')
+    const ads = all.filter((a) => a.listingId && want.has(a.listingId))
     for (const a of ads) {
       await prisma.ebayAd.upsert({
         where: { campaignId_listingId: workspaceKey({ campaignId: c.id, listingId: a.listingId! }) },
@@ -580,6 +582,8 @@ export async function adsThere(campaignId: string, listingIds: readonly string[]
     }
     // One that eBay does not have there any more: with its old row Nexus would say "it is in already", and never ask eBay to take it back.
     const has = new Set(ads.map((a) => a.listingId!)), gone = [...want].filter((x) => !has.has(x))
+    // An ad that does not say its listing can be any of them.
+    if (gone.length && all.some((a) => !a.listingId)) throw new Error('eBay has ads there that do not say their listing')
     if (gone.length) await prisma.ebayAd.deleteMany({ where: { campaignId: c.id, listingId: { in: gone } } })
     return has
   } catch (e) {

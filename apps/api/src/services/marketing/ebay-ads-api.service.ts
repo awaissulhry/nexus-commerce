@@ -196,8 +196,10 @@ async function marketingFetch(
   throw new Error('unreachable')
 }
 
-async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, limit = 200, hardCap = 50): Promise<T[]> {
+/** `seen`: filled in with whether the answer was whole: a list on every page, as many items as eBay's own `total` says, and no page left. */
+async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, limit = 200, hardCap = 50, seen?: { whole: boolean }): Promise<T[]> {
   const out: T[] = []
+  let listed = true, total: number | null = null, next = false
   let offset = 0
   let complete = false
   for (let page = 0; page < hardCap; page++) {
@@ -206,6 +208,7 @@ async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, li
     if (!r.ok) throw await ebayError(`GET ${pathBase}`, r)
     const body = (await r.json()) as Record<string, unknown>
     const items = (body[itemsKey] as T[] | undefined) ?? []
+    if (seen) { listed &&= Array.isArray(body[itemsKey]); if (typeof body.total === 'number') total = body.total; next = !!body.next && items.length < limit }
     out.push(...items)
     if (items.length < limit) { complete = true; break }
     offset += limit
@@ -215,6 +218,7 @@ async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, li
   if (!complete) {
     logger.error(`[E2][ebay-ads] TRUNCATED: ${pathBase} hit the ${hardCap}-page cap at ${out.length} rows — result is PARTIAL`)
   }
+  if (seen) seen.whole = complete && listed && !next && total !== null && out.length >= total
   return out
 }
 
@@ -283,6 +287,12 @@ export const fetchCampaigns = (token: string) =>
 
 export const fetchAds = (token: string, campaignId: string) =>
   pagedGet<EbayAdDTO>(`/sell/marketing/v1/ad_campaign/${campaignId}/ad`, token, 'ads', 500)
+
+/** The ads of a campaign, only when eBay gave all of them: null for a 200 without a list, with fewer than its `total`, or cut off. For a reader that takes "not in the list" for "not there". */
+export async function fetchAllAds(token: string, campaignId: string): Promise<EbayAdDTO[] | null> {
+  const seen = { whole: false }, ads = await pagedGet<EbayAdDTO>(`/sell/marketing/v1/ad_campaign/${campaignId}/ad`, token, 'ads', 500, 50, seen)
+  return seen.whole ? ads : null
+}
 
 export const fetchAdGroups = (token: string, campaignId: string) =>
   pagedGet<EbayAdGroupDTO>(`/sell/marketing/v1/ad_campaign/${campaignId}/ad_group`, token, 'adGroups', 200)
