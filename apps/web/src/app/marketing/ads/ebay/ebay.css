@@ -88,7 +88,7 @@
 /* `Button variant="link" inline` supplies the reset and the inline box. The rule name reads as a
    heading until hovered, so it keeps its own ink rather than taking the DS link blue — at two
    classes deep, so `.nds-btn.link`'s primary cannot win it on stylesheet order. */
-.nds-btn.eb-rule-name { font-size: 13px; font-weight: 600; color: var(--nds-grey-900); }
+.nds-btn.eb-rule-name { flex: 0 1 auto; min-width: 0; max-width: 100%; height: auto; font-size: 13px; font-weight: 600; color: var(--nds-grey-900); text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .nds-btn.eb-rule-name:hover { color: var(--nds-blue-600); text-decoration: underline; }
 .eb-rule-sentence { font-size: 12.5px; color: var(--nds-grey-700); line-height: 1.55; margin: 6px 0 0; }
 .eb-rule-sentence b { color: var(--nds-grey-900); }
