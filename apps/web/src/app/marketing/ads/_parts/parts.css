@@ -127,6 +127,7 @@
   .ads-table[data-narrow] td::before { content: attr(data-label); content: attr(data-label) / ''; color: var(--nds-text-2); font-weight: var(--nds-font-weight-medium); }
 }
 .ads-check { display: flex; align-items: flex-start; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.4; }
+.ads-check > * { min-width: 0; overflow-wrap: anywhere; }
 .ads-check svg { flex: none; margin-top: 2px; }
 .ads-check.ok svg { color: var(--nds-success); }
 .ads-check.warn svg { color: var(--nds-warning-strong, var(--nds-warning)); }

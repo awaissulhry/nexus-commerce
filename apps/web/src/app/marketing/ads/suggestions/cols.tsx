@@ -72,7 +72,7 @@ function colsOf(all: boolean, group: Group): Col[] {
       const before = p.node?.rowIndex ? p.api?.getDisplayedRowAtIndex(p.node.rowIndex - 1)?.data : undefined // a card on a phone has no table: it says its group
       return before && by(before) === by(p.data) ? <span className="ads-muted" aria-label={by(p.data)}>·</span> : <b title={by(p.data)}>{by(p.data)}</b>
     } } satisfies Col]),
-    { colId: 'name', headerName: 'What', width: group === 'none' ? 334 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
+    { colId: 'name', headerName: 'What', width: group === 'none' ? 330 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
     { colId: 'why', headerName: 'Why', width: 296, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), equals: () => false, cellRenderer: (p: P) => <Why a={p.data} told={p.context.current.toldOf(p.data.id)} /> },
     { colId: 'now', headerName: 'Now', width: 100, type: right, valueGetter: (p) => (p.data ? valueWords(p.data.now, p.data.currency, p.data.does === 'place') : ''), cellRenderer: (p: P) => <span className="ads-num">{valueWords(p.data.now, p.data.currency, p.data.does === 'place')}</span> },
     { colId: 'next', headerName: 'New', width: 148, valueGetter: (p) => (p.data ? nextWords(p.data, null) : ''), cellClass: cell, cellRenderer: (p: P) => <NewValue key={`${p.data.id}|${boxStart(p.data)}|${p.context.current.toldOf(p.data.id) ? 1 : 0}`} a={p.data} hands={p.context.current} /> },

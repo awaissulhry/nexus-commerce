@@ -17,6 +17,7 @@
 .ads-o-sentence .say span { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.4; }
 .ads-o-sentence .acts { display: flex; justify-content: flex-end; align-items: center; gap: var(--nds-space-6); min-width: 206px; }
 .ads-o-plan-foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-18); padding: var(--nds-space-12) var(--nds-space-20); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm-plus); }
+.ads-o-plan-foot > * { min-width: 0; overflow-wrap: anywhere; }
 .ads-o-plan-foot svg { display: inline; vertical-align: -2px; }
 .ads-o-pad { padding: var(--nds-space-18) var(--nds-space-20); }
 .ads-o-plan > .day { min-width: 0; border-left: 1px solid var(--nds-border); display: flex; flex-direction: column; }

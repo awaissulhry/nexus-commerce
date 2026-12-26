@@ -41,6 +41,8 @@ const readOf = (t: string, unit: '€' | '%'): number | null => (unit === '€' 
 /** A number a person types in a list. Nothing is sent before "Look and save". */
 /** "1234567.89": nothing longer is a budget, so nothing longer is taken. */
 export const MOST_LETTERS = 10
+/** The box of a number of four figures, or of the longest one of its column. */
+export const boxOf = (values: ReadonlyArray<number | null | undefined>, least = 84): number => Math.max(least, ...values.map((v) => Math.ceil(textOf(v ?? null, '€').length * 7.2 + 56)))
 export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, none = 'None', w, currency }: EditNumProps) {
   const [t, setT] = useState(textOf(value, unit)), said = useRef(value); said.current = value
   // A new value from outside (discard, a fresh read) comes into the box; what is typed stays as it is typed ("12.").

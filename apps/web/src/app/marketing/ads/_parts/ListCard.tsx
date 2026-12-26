@@ -108,8 +108,8 @@ function kept(name: string): Kept[] | null {
 }
 const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 
-/** A column is as wide as its own name with the sort arrow and the menu beside it, so that a press on it never cuts the name. */
-const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: c.sortable === false ? 56 : 74, px: 12 })) } : c))
+/** A column is as wide as its own name with what stands beside it (the sort arrow, the button of the menu), so that a press on it never cuts the name. */
+const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: 30 + (c.sortable === false ? 0 : 16) + (c.suppressHeaderMenuButton ? 0 : 24), px: 11.5, weight: 700 })) } : c))
 
 /**
  * The first list of a page can be drawn a moment before its style is there: the buttons then measure a cell without its
