@@ -232,18 +232,18 @@ export function DeliveriesModal({
                 <div className="nm">
                   <b>{s.label || s.reportId}</b>
                   {!s.isActive && (
-                    <Pill tone="neutral">{s.revokedAt ? 'Revoked' : 'Expired'}</Pill>
+                    <Pill tone="neutral">{s.revokedAt ? 'Revoked' : s.over ? 'Over' : 'Expired'}</Pill>
                   )}
                 </div>
                 <div className="sub">
-                  {s.reportId} · expires {when(s.expiresAt)}
+                  {s.reportId} · {s.over ?? `expires ${when(s.expiresAt)}`}
                   {' · '}{s.viewCount} {s.viewCount === 1 ? 'view' : 'views'}
                   {s.lastViewedAt ? `, last ${when(s.lastViewedAt)}` : ''}
                 </div>
                 <MoneyHidden hidden={s.hidden} busy={busy} onShow={() => guard(async () => { await showMoneyInLink(s.id); reload() })} />
               </div>
               <div className="acts">
-                {s.isActive && (
+                {(s.isActive || s.over) && (
                   <Button
                     size="sm" variant="danger" disabled={busy}
                     onClick={() => guard(async () => { await revokeShareLink(s.id); reload() })}

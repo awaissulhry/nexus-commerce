@@ -19,6 +19,7 @@ import { apiContentSecurityPolicy } from './lib/api-content-security-policy.js'
 import compress from "@fastify/compress";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
+import { LOG_LINES } from "./lib/log-lines.js";
 import { listingsRoutes } from "./routes/listings.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { aiRoutes } from "./routes/ai.js";
@@ -433,7 +434,7 @@ async function seedEnvManagedConnections(): Promise<void> {
 // the throttle. (Phase S1 auth core — review finding H2.)
 // NEXUS_TRUST_PROXY overrides it (self-hosted behind cloudflared:
 // `loopback,linklocal,uniquelocal`); unset = 1, see lib/trust-proxy.ts.
-const app = Fastify({ logger: true, trustProxy: resolveTrustProxy(process.env[TRUST_PROXY_ENV]) });
+const app = Fastify({ logger: LOG_LINES, trustProxy: resolveTrustProxy(process.env[TRUST_PROXY_ENV]) });
 
 // Phase S2 (RBAC engine) — record every registered route so the
 // rbac-coverage check can prove deny-by-default: every route must resolve

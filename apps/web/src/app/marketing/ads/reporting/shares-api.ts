@@ -15,6 +15,8 @@ export interface ShareLink {
   createdAt: string
   /** What this link does not show, and why. */
   hidden?: HiddenHere | null
+  /** It is over before its day, and why. */
+  over?: string | null
 }
 
 const base = () => `${getBackendUrl()}/api/advertising/reporting/shares`

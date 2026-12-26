@@ -170,14 +170,14 @@ export function ShareLinkModal({
               <div className="rpt-share-meta">
                 <b>{l.label || l.reportId}</b>
                 <span>
-                  {l.revokedAt ? 'revoked' : l.isExpired ? 'expired' : `expires ${dayInWords(l.expiresAt)}`}
+                  {l.revokedAt ? 'revoked' : l.over ? `over: ${l.over}` : l.isExpired ? 'expired' : `expires ${dayInWords(l.expiresAt)}`}
                   {' · '}
                   {l.viewCount} view{l.viewCount === 1 ? '' : 's'}
                 </span>
                 <MoneyHidden hidden={l.hidden} busy={busy} onShow={() => void showMoney(l.id)} />
               </div>
               <Pill tone={l.isActive ? 'success' : 'neutral'}>{l.isActive ? 'Active' : 'Inactive'}</Pill>
-              {l.isActive && (
+              {(l.isActive || l.over) && (
                 <Button variant="ghost" size="sm" onClick={() => revoke(l.id)} disabled={busy} aria-label="Revoke link">
                   <Trash2 size={13} /> Revoke
                 </Button>

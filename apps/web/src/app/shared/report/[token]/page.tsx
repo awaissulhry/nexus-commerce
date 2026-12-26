@@ -55,7 +55,7 @@ export default function SharedReportPage({ params }: { params: Promise<{ token: 
         <div className="shr-empty" role="alert">
           <AlertTriangle size={20} aria-hidden />
           <h1>{err}</h1>
-          <p>{err === NO_LINK ? 'Ask whoever sent it for a new link.' : 'The link itself is right.'}</p>
+          {err === NO_LINK && <p>Ask whoever sent it for a new link.</p>}
         </div>
       </div>
     )

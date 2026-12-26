@@ -23,7 +23,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 import { createHash, randomBytes } from 'node:crypto'
 import prisma from '../../db.js'
-import { hiddenHere, NO_MAKER, seesOfMaker, type HiddenHere } from './ads-report-maker.js'
+import { hiddenHere, leftWords, makerLeft, NO_MAKER, seesOfMaker, type HiddenHere } from './ads-report-maker.js'
 import { lacks, seesBut, type Sees } from './ads-report-rights.js'
 import { normalizeQuery, type SavedQuery } from './ads-saved-reports.service.js'
 import { getSpec, runReport, type ReportQuery } from './ads-report-runner.service.js'
@@ -58,6 +58,8 @@ export interface ShareLinkDto {
   createdAt: string
   /** Of a link that still opens: what it does not show, and why. */
   hidden?: HiddenHere | null
+  /** It is over before its day, and why: who made it is not in this business any more. It opens again if they come back, so it can still be taken back. */
+  over?: string | null
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
@@ -144,7 +146,8 @@ export async function listShareLinks(createdBy?: string): Promise<ShareLinkDto[]
     orderBy: { createdAt: 'desc' },
     take: 200,
   })
-  return Promise.all(rows.map(async (r) => { const dto = toDto(r); return dto.isActive ? { ...dto, hidden: await hiddenHere(r.query as unknown as ReportQuery, r.createdBy, await seesOf(r)).catch(() => null) } : dto }))
+  const left = new Map<string, Promise<boolean>>(), isLeft = (m: string) => { const known = left.get(m) ?? makerLeft(m); left.set(m, known); return known }
+  return Promise.all(rows.map(async (r) => { const dto = toDto(r); if (dto.isActive && await isLeft(r.createdBy)) return { ...dto, isExpired: true, isActive: false, over: await leftWords(r.createdBy) }; return dto.isActive ? { ...dto, hidden: await hiddenHere(r.query as unknown as ReportQuery, r.createdBy, await seesOf(r)).catch(() => null) } : dto }))
 }
 
 /** Revocation is immediate and irreversible — re-sharing means minting a new link. */
@@ -160,7 +163,7 @@ export async function revokeShareLink(id: string): Promise<ShareLinkDto> {
 }
 
 /** The question of a link that still opens. Null: there is none. */
-export async function openShareQuery(id: string): Promise<ReportQuery | null> { const row = await prisma.reportShareLink.findUnique({ where: { id } }); return row && !row.revokedAt && row.expiresAt.getTime() > Date.now() ? (row.query as unknown as ReportQuery) : null }
+export async function openShareQuery(id: string): Promise<ReportQuery | null> { const row = await prisma.reportShareLink.findUnique({ where: { id } }); return row && !row.revokedAt && row.expiresAt.getTime() > Date.now() && !(await makerLeft(row.createdBy)) ? (row.query as unknown as ReportQuery) : null }
 /** "Show money here too": a person who may see all of its numbers becomes the maker of this link. Where nothing is hidden it stays with its maker (`takeMail`). */
 export async function takeShare(id: string, person: string | null, sees: Sees): Promise<ShareLinkDto> {
   const row = await prisma.reportShareLink.findUnique({ where: { id } })
@@ -194,6 +197,7 @@ export async function resolveShareLink(token: string): Promise<ResolvedShare> {
   if (!row) throw deny()
   if (row.revokedAt) throw deny()
   if (row.expiresAt.getTime() <= Date.now()) throw deny()
+  if (await makerLeft(row.createdBy)) throw deny()
 
   const spec = getSpec(row.reportId)
 
