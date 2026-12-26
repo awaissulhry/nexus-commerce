@@ -23,7 +23,7 @@ import { BesideShop, OnlyByAds } from './BesideShop'
 import { REPORT_CATALOGUE } from './catalogue'
 import { Graph } from './Graph'
 import { downloadReport, runReport, type ColumnMeta, type ReportParams, type ReportResult } from './report-api'
-import { columnSaid, linesSaid, numberSaid, reportSaid, valueSaid } from './reportWords'
+import { columnSaid, linesSaid, notMade, numberSaid, reportSaid, valueSaid } from './reportWords'
 import { DeleteWindow, MailWindow, NumbersWindow, RenameWindow, SaveWindow, ShareWindow, VersionsWindow } from './reportWindows'
 import { archiveSaved, listSaved, paramsToQuery, queryDiffers, queryToParams, updateSaved, type SavedQuery, type SavedReport } from './saved-api'
 import { fetchSummary, type KpiMetric, type SummaryResult } from './summary-api'
@@ -39,6 +39,19 @@ const FIRST: ReadonlyArray<readonly string[]> = [['cost', 'acos'], ['netProductS
 const firstOf = (metrics: readonly KpiMetric[]): string[] => FIRST.find((p) => p.every((id) => metrics.some((m) => m.id === id)))?.slice() ?? metrics.slice(0, 2).map((m) => m.id)
 
 export function ReportOne({ reportId }: { reportId: string }) {
+  const not = notMade(reportId)
+  return not ? <NotMade id={reportId} not={not} /> : <Made reportId={reportId} />
+}
+/** By its address only (an old link, a mail): nothing is read, so there is nothing to try again. */
+function NotMade({ id, not }: { id: string; not: NonNullable<ReturnType<typeof notMade>> }) {
+  const name = reportSaid(id).answers ? reportSaid(id).name : 'Report'
+  return (
+    <AdsPage where crumb={name} title={name} subtitle="A report of Nexus." actions={<Button size="sm" variant="quiet" asChild><AdsLink href={`${HOME}?tab=reports`}><ArrowLeft size={13} aria-hidden /> All reports</AdsLink></Button>}>
+      <EmptyState title={not.title} description={not.more} action={<Button asChild><AdsLink href={not.opens?.href ?? `${HOME}?tab=reports`}>{not.opens?.label ?? 'See the reports that are ready'}</AdsLink></Button>} />
+    </AdsPage>
+  )
+}
+function Made({ reportId }: { reportId: string }) {
   const [q, put] = useAddress(), where = useWhere(), amazon = whereAsked('amazon', where), ready = where.ready && where.list.state !== 'reading', said = reportSaid(reportId), router = useRouter(), win = WINDOWS.find((w) => w === q.get('win')) ?? null, savedId = q.get('saved'), how = compareOf(q.get('cmp'))
   // ── what is asked ──
   const days = daysOf(q), [own, setOwn] = useState<Pick<ReportParams, 'adProducts' | 'search' | 'groupBy' | 'columns' | 'sortCol' | 'sortDir' | 'page' | 'pageSize'> & { markets: string[] | null }>({ markets: null, adProducts: [], search: '', groupBy: [], columns: [], sortCol: null, sortDir: 'desc', page: 1, pageSize: 50 }), [round, setRound] = useState(0), [text, setText] = useState(''), [cur, setCur] = useState<string | null>(null)

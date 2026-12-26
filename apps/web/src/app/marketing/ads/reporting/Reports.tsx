@@ -19,7 +19,7 @@ import type { AddressChange } from '../_today/useAddress'
 import { count, dayWords, whenCap } from '../campaigns/_manager/format'
 import { daysOf } from './address'
 import { downloadReport, type ReportParams } from './report-api'
-import { ABOUT, dateSaid, DAYS_IN, lagWords, mailState, mineOf, nextMail, people, planTitle, reportRows, reportSaid, spanWords, STATE_SAYS, STATES, type Mine, type ReportRow } from './reportWords'
+import { ABOUT, dateSaid, DAYS_IN, lagWords, mailState, mineOf, nextMail, NOT_MADE, people, planTitle, reportRows, reportSaid, spanWords, STATE_SAYS, STATES, type Mine, type ReportRow } from './reportWords'
 import { DeleteWindow, ImportWindow, MailWindow, ShareWindow } from './reportWindows'
 import { archiveSaved, createSaved, queryToParams, type SavedQuery, type SavedReport } from './saved-api'
 import { runScheduleNow, updateSchedule, type Schedule } from './schedules-api'
@@ -60,7 +60,7 @@ export function Reports({ q, put }: { q: URLSearchParams; put: (change: AddressC
     { colId: 'state', headerName: 'State', width: 200, cellClass: cell, valueGetter: (p) => p.data?.word, cellRenderer: (p: { data: ReportRow }) => <span className="ads-two-line"><span><Tag tone={STATE_SAYS[p.data.word].tone}>{p.data.word}</Tag></span><em title={p.data.why}>{p.data.why}</em></span> },
     { colId: 'last', headerName: 'Last data', width: 150, cellClass: cell, valueGetter: (p) => p.data?.last ?? '', cellRenderer: (p: { data: ReportRow }) => (p.data.last ? <span className="ads-two-line"><b>{lagWords(p.data.lag, p.data.last)}</b>{p.data.byMarket && <em title={p.data.byMarket}>{p.data.byMarket}</em>}</span> : <span className="ads-muted">None yet</span>) },
     { colId: 'rows', headerName: 'Lines', width: 92, type: 'rightAligned', valueGetter: (p) => p.data?.rows, valueFormatter: (p) => count(p.value as number | null) },
-    { colId: 'mail', headerName: 'By mail', width: 206, sortable: false, cellClass: cell, cellRenderer: (p: { data: ReportRow }) => { const r = p.data; return r.makes ? <Button size="sm" onClick={() => hands.current.setWin({ kind: 'mail', id: r.id })}><Mail size={13} aria-hidden /> Every Monday by mail…</Button> : <span className="ads-small ads-sub">{r.said.opens?.label ?? (r.word === 'Blocked' ? 'Give the product costs first' : 'Nexus does not make it yet')}</span> } },
+    { colId: 'mail', headerName: 'By mail', width: 206, sortable: false, cellClass: cell, cellRenderer: (p: { data: ReportRow }) => { const r = p.data; return r.makes ? <Button size="sm" onClick={() => hands.current.setWin({ kind: 'mail', id: r.id })}><Mail size={13} aria-hidden /> Every Monday by mail…</Button> : <span className="ads-small ads-sub">{r.said.opens?.label ?? (r.word === 'Blocked' ? 'Give the product costs first' : NOT_MADE)}</span> } },
     { colId: 'x', headerName: 'Get it', width: 116, sortable: false, cellClass: cell, valueGetter: () => hands.current.busy, cellRenderer: (p: { data: ReportRow }) => { const r = p.data; return r.makes ? <Excel name={r.said.name} busy={hands.current.busy === `f:${r.id}`} onClick={() => void hands.current.file(r.id, bare(r.id))} /> : r.href ? <Button size="sm" asChild><AdsLink href={r.href}>Open</AdsLink></Button> : r.id === 'ebay-economics' ? <Button size="sm" asChild><AdsLink href="/marketing/ads/campaigns?chs=ebay&level=ads">Costs</AdsLink></Button> : <Tag>Planned</Tag> } },
   ], [busy])
   const mineMenu = (x: Mine): MenuItemDef[] => [

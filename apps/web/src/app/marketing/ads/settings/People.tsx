@@ -8,6 +8,7 @@ import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { Banner } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
+import { useWorkspaceId } from '@/lib/workspaces/useWorkspace'
 import { AdsLink, marketName } from '../_frame'
 import { IconTile } from '../_insight/parts'
 import { Card } from '../_parts/Card'
@@ -20,9 +21,8 @@ import { useRead } from '../campaigns/_manager/read'
 import { strategyApi, StrategyError, type HistoryVersion, type StrategyChangeBody, type StrategyPreview } from '../rules-automation/control-room/strategy/strategyApi'
 import { bodyOf, LookAndSave } from './LimitWindow'
 import { lineName } from './limitWords'
-import { backValues, settingsLog, type Control, type LogLine } from './peopleWords'
+import { backValues, rolesAt, rolesOf, settingsLog, type Control, type LogLine, type RolesAnswer } from './peopleWords'
 
-interface Role { key: string; name: string; permissions: string[]; isOwner: boolean; memberCount: number }
 /** The plain rights, each with all it needs on the server. */
 const RIGHTS: ReadonlyArray<{ label: string; needs: readonly string[] }> = [
   { label: 'Sees ads and money', needs: [FEATURES.adsView, FIELDS.financialsAdspendView] }, { label: 'Changes bids, budgets, campaigns', needs: [FEATURES.adsCampaignsManage, FEATURES.adsBidsEdit, FEATURES.adsBudgetsEdit] }, { label: 'Changes rules and says yes', needs: [FEATURES.adsAutomationManage] }, { label: 'Allows Nexus more', needs: [FEATURES.adsAutomationManage, FEATURES.settingsSecurityManage] }, { label: 'Connects shops', needs: [FEATURES.adsConnect] },
@@ -30,7 +30,7 @@ const RIGHTS: ReadonlyArray<{ label: string; needs: readonly string[] }> = [
 const Yes = ({ on, some }: { on: boolean; some?: boolean }) => (on ? <span className="ads-check ok"><Check size={15} aria-hidden /><span>Yes</span></span> : some ? <Tag>In part</Tag> : <span className="ads-muted"><X size={14} aria-hidden /> No</span>)
 
 export function People() {
-  const roles = useRead<{ roles: Role[] }>('/team/roles'), limits = useRead<AdsLimitsAnswer>('/advertising/ads-settings/limits'), controls = useRead<{ rows: Control[] }>('/advertising/control-room/control-changes?days=30&limit=60'), may = usePermission(FEATURES.adsAutomationManage), held = may ? null : 'Needs the permission to change the automation'
+  const roles = useRead<RolesAnswer>(rolesAt(useWorkspaceId())), limits = useRead<AdsLimitsAnswer>('/advertising/ads-settings/limits'), controls = useRead<{ rows: Control[] }>('/advertising/control-room/control-changes?days=30&limit=60'), may = usePermission(FEATURES.adsAutomationManage), held = may ? null : 'Needs the permission to change the automation'
   const [versions, setVersions] = useState<Record<string, HistoryVersion[]> | null>(null), [unread, setUnread] = useState<string[]>([]), [round, setRound] = useState(0), [back, setBack] = useState<{ row: AdsLimitRow; look: { body: StrategyChangeBody; preview: StrategyPreview } } | null>(null), [error, setError] = useState<string | null>(null), [all, setAll] = useState(false), codes = limits.data?.markets.map((m) => m.code).join(',') ?? ''
   useEffect(() => { if (!codes) return; let live = true; void Promise.all(codes.split(',').map(async (m) => { try { return [m, await strategyApi.history(m)] as const } catch { return [m, null] as const } })).then((r) => { if (!live) return; setUnread(r.filter(([, v]) => !v).map(([m]) => marketName(m))); setVersions(Object.fromEntries(r.map(([m, v]) => [m, v ?? []]))) }); return () => { live = false } }, [codes, round])
   const log = useMemo(() => (limits.data && versions && (controls.data || controls.error) ? settingsLog(versions, limits.data.rows, controls.data?.rows ?? []) : null), [versions, limits.data, controls.data, controls.error]), shown = all ? log : log?.slice(0, 12)
@@ -38,8 +38,8 @@ export function People() {
   return (
     <>
       <Card title="Rights" sub="A right counts for all pages of Nexus Advertising. You see them here; you change them in Commerce." right={<Button size="sm" asChild><AdsLink href="/settings/team">People and logins in Commerce <ExternalLink size={12} aria-hidden /></AdsLink></Button>}>
-        {roles.error && !roles.data ? <Banner tone="info" title="You may not see the roles of this business">Only a person who may manage roles sees who may do what. What you may do yourself stands on each button: a button that you may not press says why.</Banner> : !roles.data ? <Skeleton height={240} />
-          : <Table label="Rights" columns={['Who', ...RIGHTS.map((r) => r.label)]} widths={['24%', '15%', '17%', '16%', '14%', '14%']} rows={[...roles.data.roles.filter((r) => r.isOwner || r.memberCount > 0).map((r) => ({ id: r.key, cells: [<span key="n" className="ads-row tight"><IconTile tone="neutral"><UserRound size={16} /></IconTile><span className="ads-two-line ads-i-long"><b>{r.name}</b><em>{plural(r.memberCount, 'person', 'people')}</em></span></span>, ...RIGHTS.map((x) => { const has = x.needs.filter((p) => r.permissions.includes(p)).length; return <Yes key={x.label} on={r.isOwner || has === x.needs.length} some={has > 0} /> })] })),
+        {roles.denied && !roles.data ? <Banner tone="info" title="You may not see the roles of this business">Only a person who may manage roles sees who may do what. What you may do yourself stands on each button: a button that you may not press says why.</Banner> : roles.error && !roles.data ? <NotRead what="The rights" onRetry={() => roles.again()}>They did not change. {roles.error}</NotRead> : !roles.data ? <Skeleton height={240} />
+          : <Table label="Rights" columns={['Who', ...RIGHTS.map((r) => r.label)]} widths={['24%', '15%', '17%', '16%', '14%', '14%']} rows={[...rolesOf(roles.data).map((r) => ({ id: r.id, cells: [<span key="n" className="ads-row tight"><IconTile tone="neutral"><UserRound size={16} /></IconTile><span className="ads-two-line ads-i-long"><b>{r.name}</b><em>{plural(r.memberCount, 'person', 'people')}</em></span></span>, ...RIGHTS.map((x) => { const has = x.needs.filter((p) => r.permissions.includes(p)).length; return <Yes key={x.label} on={r.isOwner || has === x.needs.length} some={has > 0} /> })] })),
             { id: 'claude', cells: [<span key="n" className="ads-row tight"><IconTile tone="info"><Bot size={16} /></IconTile><span className="ads-two-line ads-i-long"><b>Claude</b><em>In a chat with you</em></span></span>, <Yes key="1" on />, <Tag key="2" tone="info">As you set it</Tag>, <Tag key="3" tone="info">As you set it</Tag>, <Tag key="4">Asks you first</Tag>, <Tag key="5">Never</Tag>] }]} />}
         <div className="ads-row"><span className="ads-sub ads-grow">To allow Nexus more (a higher limit) a person needs “Allows Nexus more”. To allow it less, “Changes rules” is enough. A role without people is not in this list.</span><Button size="sm" asChild><AdsLink href="/marketing/ads/rules-automation/control-room?tab=claude">What Claude may do, kind by kind</AdsLink></Button></div>
       </Card>

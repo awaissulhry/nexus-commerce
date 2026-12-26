@@ -22,6 +22,15 @@ const SAID: Readonly<Record<string, Said>> = {
   economics: { name: 'Money by product', answers: 'Sales, fees, ads, cost and what is left', about: 'Money', noun: 'products', channel: 'AMAZON' }, 'ebay-economics': { name: 'eBay money by listing', answers: 'Margin and the highest rate you can pay', about: 'Money', noun: 'listings', channel: 'EBAY' },
   'ad-group': { name: 'Ad groups', answers: 'Results by ad group', about: 'Ads', noun: 'ad groups', channel: 'AMAZON' }, pipeline: { name: 'Data and jobs', answers: 'Did every report arrive in time', about: 'Nexus', noun: 'jobs', channel: 'AMAZON', opens: { href: '/marketing/ads/settings?tab=trust', label: 'Opens in Ads settings' } },
 }
+/** In the list instead of "Every Monday by mail…", and on the page of a report that somebody opened by its address. */
+export const NOT_MADE = 'Nexus does not make it yet'
+/** What the page of a report that cannot be run says; null: it is made here. `opens`: it stands on another page. Pure. */
+export function notMade(id: string): { title: string; more: string; opens?: Said['opens'] } | null {
+  if (RUNNABLE_REPORT_IDS.includes(id)) return null
+  if (!SAID[id] && !REPORT_CATALOGUE.some((r) => r.id === id)) return { title: 'There is no such report', more: 'The address may be old. All reports of Nexus stand in the list.' }
+  const said = reportSaid(id)
+  return said.opens ? { title: 'This one stands on another page', more: `${said.answers}.`, opens: said.opens } : { title: NOT_MADE, more: `${said.answers}. Nothing is broken: this one cannot be opened, saved or sent by mail.` }
+}
 export const reportSaid = (id: string): Said => SAID[id] ?? { name: REPORT_CATALOGUE.find((r) => r.id === id)?.title ?? id, answers: '', about: 'Ads', noun: 'lines', channel: 'AMAZON' }
 
 // ── why a report has the data it has ──────────────────────────────────────────────
