@@ -18,6 +18,7 @@ import { mutationDelivery } from '../bid-delivery.js'
 import { weightedIS } from '../placement-grid.service.js'
 import { dateOf, dayOf } from '../places/source.js'
 import { addDays } from '../places/sums.js'
+import { asksItself } from '../rule-runs-as.js'
 import type { SqlLine } from './line-sql.js'
 import type { ManagerScope } from './scope.js'
 import { ebayFacts, lowOf, NOBODY, setByOfCampaigns, stopOf } from './setters.js'
@@ -214,7 +215,7 @@ async function budgetSetters(amazon: AmazonRow[]): Promise<Map<string, AdsManage
   const [schedules, plans, links] = await Promise.all([
     prisma.budgetSchedule.findMany({ where: { enabled: true }, select: { id: true, name: true, campaigns: true } }),
     prisma.adBudgetPlan.findMany({ where: { month, autoPacing: true }, select: { id: true, marketplace: true } }),
-    prisma.campaignRuleAssignment.findMany({ where: { kind: 'budget', campaignId: { in: amazon.map((c) => c.id) }, rule: { enabled: true, autonomyLevel: 'AUTO' } }, select: { campaignId: true, rule: { select: { id: true, name: true } } } }),
+    prisma.campaignRuleAssignment.findMany({ where: { kind: 'budget', campaignId: { in: amazon.map((c) => c.id) }, rule: { enabled: true, autonomyLevel: 'AUTO' } }, select: { campaignId: true, rule: { select: { id: true, name: true, actions: true } } } }),
   ])
   return new Map(amazon.map((c) => {
     if (c.pinBudget) return [c.id, { ...NOBODY, kind: 'person' as const }]
@@ -222,7 +223,8 @@ async function budgetSetters(amazon: AmazonRow[]): Promise<Map<string, AdsManage
     const [first, ...also] = [
       ...schedules.filter((s) => Array.isArray(s.campaigns) && (s.campaigns as Array<{ id?: string }>).some((x) => x?.id === c.id)).map((s) => ({ kind: 'plan' as const, name: s.name, id: s.id })),
       ...plans.filter((p) => p.marketplace === c.marketplace).map((p) => ({ kind: 'engine' as const, name: 'Budget Manager', id: p.id })),
-      ...links.filter((l) => l.campaignId === c.id).map((l) => ({ kind: 'rule' as const, name: l.rule.name, id: l.rule.id })),
+      // A rule whose own switch says "ask" sets nothing by itself.
+      ...links.filter((l) => l.campaignId === c.id && !asksItself(l.rule.actions)).map((l) => ({ kind: 'rule' as const, name: l.rule.name, id: l.rule.id })),
     ]
     return [c.id, first ? { ...first, also } : NOBODY]
   }))

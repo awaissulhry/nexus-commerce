@@ -15,7 +15,7 @@ import { count, dayWords, money, percent, readNumber, whenCap } from '../_manage
 import type { Opening } from '../_manager/windows/Windows'
 import { Card, Go, NotRead, Planned, Reading, Table } from '../_manager/parts'
 import { noteChange, useAgain, useRead } from '../_manager/read'
-import { MODES, modeWords, setMode } from '../_manager/rules'
+import { ASKS_ITSELF, MODES, modeWords, setMode } from '../_manager/rules'
 import { post } from '../_manager/send'
 import { POSTURE_WORDS, lockPlan, posturePlan, rateLimitsPlan, type Part, type Posture } from './plans'
 import { driftWords, ebayAsk, ruleAsk, type Drift, type EbayProposal } from './waiting'
@@ -59,7 +59,7 @@ export function Workers({ stamp, of, id, modes, right, onOpen, sub, title = 'Wha
       {!list.length ? <EmptyState title="Nothing works on it" description="No plan and no rule can change it. Only you do." /> : modes ? <>
         <Table min={940} label="What works on these campaigns" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Works on', 'Waiting', 'Changes 7 d', '']} widths={['28%', '8%', '21%', '16%', '8%', '8%', '11%']} align={[undefined, undefined, undefined, undefined, 'right', 'right', 'right']}
           rows={list.map((w) => ({ id: `${w.kind}:${w.id}`, cells: [
-            <span key="n" className="am-two"><b>{w.name}</b><em>{does(w)}{w.note ? ` · ${NOTE[w.note]}` : ''}</em></span>, KIND[w.kind], w.kind === 'rule' ? <SegmentedControl key="m" size="sm" overflow="scroll" ariaLabel={`Mode of ${w.name}`} value={w.level} onChange={(v) => { if (busy !== w.id) void mode(w, v) }} options={MODES.map(([value, label]) => ({ value, label }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
+            <span key="n" className="am-two"><b>{w.name}</b><em>{does(w)}{w.note ? ` · ${NOTE[w.note]}` : ''}</em></span>, KIND[w.kind], w.kind === 'rule' ? <SegmentedControl key="m" size="sm" overflow="scroll" ariaLabel={`Mode of ${w.name}`} value={w.level} onChange={(v) => { if (busy !== w.id) void mode(w, v) }} options={MODES.map(([value, label]) => ({ value, label, ...(w.asks && (value === 'AUTO' || value === 'OBSERVE') ? { disabled: true, title: ASKS_ITSELF } : {}) }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
             <span key="p" className="am-two"><span>{placeOf(w)}</span>{w.campaigns > 0 && w.place.kind !== 'portfolio' && <em>{w.campaigns} of them here</em>}</span>, waits(w.id) ? <Tag key="w" tone="warning">{waits(w.id)}</Tag> : w.kind === 'rule' ? 0 : '–', w.changes7d == null ? '–' : count(w.changes7d), door(w),
           ] }))} />
         <p className="am-help"><Info size={14} aria-hidden /><span>A rule for the whole account or a market cannot be taken out only here. A rule has one place: give it one portfolio, or copy it.</span></p></>

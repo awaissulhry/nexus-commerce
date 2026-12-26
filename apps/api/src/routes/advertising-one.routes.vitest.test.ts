@@ -158,6 +158,19 @@ describe('what works on it', () => {
     expect(workers[0]).toMatchObject({ kind: 'plan', name: 'Quiet nights', level: 'AUTO', note: 'first', campaigns: 1 })
     expect((await ask<AdsOneAutomation>('one/automation?campaign=broad')).workers.filter((w) => w.kind === 'plan')).toEqual([])
   })
+  it('a rule on Auto whose own switch says "ask" is on "Ask me", says that it asks by itself, and sets no budget; one without it is on Auto and does', async () => {
+    const inside = <T>(run: () => Promise<T>) => withWorkspace({ workspaceId: A, actorUserId: null, membershipId: null, roleKeys: [] }, run), ids = ['cfxrule000000000000000011', 'cfxrule000000000000000012'] as const
+    const make = (id: string, control: string, campaignId: string) => inside(async () => {
+      await database.client.automationRule.create({ data: { id, name: control, domain: 'advertising', trigger: 'SCHEDULE', conditions: [], actions: [{ type: 'budget', control }], enabled: true, dryRun: false, autonomyLevel: 'AUTO', scopeCampaignId: campaignId } as never })
+      await database.client.campaignRuleAssignment.create({ data: { kind: 'budget', campaignId, ruleId: id } as never })
+    })
+    await make(ids[0], 'manual', 'broad'); await make(ids[1], 'automate', 'words')
+    try {
+      const one = async (campaign: string, id: string) => (await ask<AdsOneAutomation>(`one/automation?campaign=${campaign}`)).workers.find((w) => w.id === id), sets = async (campaign: string) => (await ask<AdsManagerAnswer>(`manager/lines?${DAYS}&level=campaigns&campaign=${campaign}&sets=auto`)).lines[0]
+      expect(await one('broad', ids[0])).toMatchObject({ level: 'PROPOSE', asks: true }); const auto = await one('words', ids[1]); expect(auto).toMatchObject({ level: 'AUTO' }); expect(auto).not.toHaveProperty('asks')
+      expect(JSON.stringify((await sets('broad'))!.auto!.budgetSetBy)).not.toContain(ids[0]); expect(JSON.stringify((await sets('words'))!.auto!.budgetSetBy)).toContain(ids[1])
+    } finally { await inside(async () => { await database.client.campaignRuleAssignment.deleteMany({ where: { ruleId: { in: [...ids] } } }); await database.client.automationRule.deleteMany({ where: { id: { in: [...ids] } } }) }) }
+  })
 })
 
 describe('the history', () => {

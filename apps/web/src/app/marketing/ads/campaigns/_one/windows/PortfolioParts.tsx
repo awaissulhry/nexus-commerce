@@ -13,7 +13,7 @@ import { count, money, whenWords } from '../../_manager/format'
 import { isGoingBack } from '../../_manager/levels'
 import { Go, GoesTo, NotRead, Reading, KeepFocus } from '../../_manager/parts'
 import { getJson } from '../../_manager/read'
-import { EVERYWHERE, kindOf, modeWords, placeOf, placeWords, readRules, ruleHref, setPlace, type Place, type RuleOnBoard } from '../../_manager/rules'
+import { EVERYWHERE, kindOf, modeOf, modeWords, placeOf, placeWords, readRules, ruleHref, setPlace, type Place, type RuleOnBoard } from '../../_manager/rules'
 import type { Outcome } from '../../_manager/send'
 import { DoneFoot, Leave, LeftOut, PastLimits, Results, outcomeWords, useFlow } from '../../_manager/windows/flow'
 
@@ -84,7 +84,7 @@ export function RulesHereWindow({ portfolio: p, onClose, onDone }: { portfolio: 
         : <><Button onClick={() => router.push('/marketing/ads/rules-automation/bid/new-bid')}>New rule…</Button><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={picked.length ? null : 'Pick a rule first'} onClick={() => void go()}>Put {picked.length || ''} {picked.length === 1 ? 'rule' : 'rules'} here</Go></>}>
       <div className="am-col am-gap">
         {error && <Banner tone="danger" title="Not all of it worked">{error}</Banner>}
-        {!rules ? !error && <Reading rows={5} label="the rules" /> : !rules.length ? <p className="am-sub">There is no rule yet. Make the first one.</p> : <ul className="am-rules">{rules.map((r) => { const at = here(r), self = r.scope.kind === 'picked'; return <li key={r.id}><Checkbox checked={at || on.has(r.id)} disabled={at || self || !!done} onChange={() => setOn((s) => { const n = new Set(s); if (!n.delete(r.id)) n.add(r.id); return n })} aria-label={r.name} /><span className="am-two am-grow"><b>{r.name}</b><em>{kindOf(r)} · {at ? 'works here already' : self ? 'names its campaigns itself: change them in the rule' : `works on ${placeWords(r)} now`}</em></span><AdsLink className="am-link am-small" href={ruleHref(r)}>Open</AdsLink><Tag tone={r.level === 'AUTO' ? 'positive' : r.level === 'OFF' ? 'neutral' : 'info'}>{modeWords(r.level)}</Tag></li> })}</ul>}
+        {!rules ? !error && <Reading rows={5} label="the rules" /> : !rules.length ? <p className="am-sub">There is no rule yet. Make the first one.</p> : <ul className="am-rules">{rules.map((r) => { const at = here(r), self = r.scope.kind === 'picked'; return <li key={r.id}><Checkbox checked={at || on.has(r.id)} disabled={at || self || !!done} onChange={() => setOn((s) => { const n = new Set(s); if (!n.delete(r.id)) n.add(r.id); return n })} aria-label={r.name} /><span className="am-two am-grow"><b>{r.name}</b><em>{kindOf(r)} · {at ? 'works here already' : self ? 'names its campaigns itself: change them in the rule' : `works on ${placeWords(r)} now`}</em></span><AdsLink className="am-link am-small" href={ruleHref(r)}>Open</AdsLink><Tag tone={modeOf(r) === 'AUTO' ? 'positive' : modeOf(r) === 'OFF' ? 'neutral' : 'info'}>{modeWords(modeOf(r))}</Tag></li> })}</ul>}
         {!done && leaves.length > 0 && <Banner tone="warning" title={leaves.length === 1 ? 'This rule leaves its old place' : 'These rules leave their old place'}>{leaves.map((r) => `“${r.name}” stops on ${placeWords(r).replace(/^only /, '')}`).join(' · ')}. A rule has one place. Do you want both? Copy the rule first.</Banner>}
       </div>
     </Modal>
