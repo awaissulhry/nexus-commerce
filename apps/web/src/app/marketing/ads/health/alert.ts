@@ -87,13 +87,13 @@ export function repairWords(a: AdsTodayAlert, c: AdsTodayChoice): { label: strin
     case 'block': return { label: 'Block searches that only cost…', says: 'Negative targeting lists the searches of these campaigns that never sold. You choose there.' }
     case 'drift_back': return { label: n === 1 ? (one!.next?.v === 'ad' ? 'Put the ad back' : `Back to ${valueWords(one!.next, a.currency)}`) : `Put ${n} values back`, says: 'eBay gets the value of Nexus again.' }
     case 'drift_keep': return { label: n === 1 ? (one!.now?.v === 'gone' ? 'Leave it without an ad' : `Keep ${valueWords(one!.now, a.currency)}`) : `Keep ${n} values of eBay`, says: 'It becomes your wish, and Nexus works on from there. Nothing is sent.' }
-    case 'look': return { label: 'Look at it…', says: 'Nexus cannot repair this alone: it needs you.' }
+    case 'look': return { label: 'Look at it…', says: outWords(c) || 'Nexus cannot repair this alone: it needs you.' }
   }
 }
 /** What is not in the list of a repair, and why. '' when nothing is missing. */
 export function outWords(c: AdsTodayChoice): string {
-  const { other = 0, limit = 0 } = c.out ?? {}, bids = c.repair === 'bids_down', what = (k: number) => plural(k, bids ? 'keyword' : 'campaign'), up = c.repair === 'budget_more'
-  return [other > 0 && `${what(other)} of Sponsored Brands or Display ${other === 1 ? 'is' : 'are'} not in it: change ${other === 1 ? 'it' : 'them'} at Amazon.`, limit > 0 && `${what(limit)} ${limit === 1 ? 'is' : 'are'} not in it: ${limit === 1 ? 'it cannot' : 'they cannot'} go ${up ? 'higher' : 'lower'} inside your own limits.`].filter(Boolean).join(' ')
+  const { other = 0, limit = 0, lately = 0 } = c.out ?? {}, bids = c.repair === 'bids_down' || c.repair === 'look', what = (k: number) => plural(k, bids ? 'keyword' : 'campaign'), up = c.repair === 'budget_more'
+  return [other > 0 && `${what(other)} of Sponsored Brands or Display ${other === 1 ? 'is' : 'are'} not in it: change ${other === 1 ? 'it' : 'them'} at Amazon.`, limit > 0 && `${what(limit)} ${limit === 1 ? 'is' : 'are'} not in it: ${limit === 1 ? 'it cannot' : 'they cannot'} go ${up ? 'higher' : 'lower'} inside your own limits.`, lately > 0 && `${what(lately)} ${lately === 1 ? 'was' : 'were'} lowered in the last 3 days: the numbers do not show it yet.`].filter(Boolean).join(' ')
 }
 /** The head of the number that explains a line. */
 export const MORE_HEAD: Readonly<Record<NonNullable<AdsTodayChoice['more']>, string>> = { acos: 'ACoS', cost: 'Ads cost', clicks: 'Clicks', sales: 'Sales', limit: 'At most', empty_at: 'Empty at' }

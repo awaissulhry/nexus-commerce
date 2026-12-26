@@ -35,7 +35,7 @@ import { recommendationMuteKeys } from './ads-recommendation-mutes.service.js'
 import prisma from '../../db.js'
 import type { TargetAcosSource } from './ads-target-acos-resolver.js'
 import type { BrainLever } from './brain/levers.js'
-import { bidsWithin, isOurs, nextWithin } from './today/repair-limits.js'
+import { bidsWithin, isOurs, movedLately, nextWithin } from './today/repair-limits.js'
 import { automationHaltRefusal } from './ads-write-gate.js'
 
 export type RecCategory = 'bid' | 'negative' | 'graduate' | 'budget' | 'sov' | 'retail'
@@ -95,7 +95,7 @@ export interface Recommendation {
 export const REC_SCOPES = ['running', 'all'] as const
 export type RecScope = (typeof REC_SCOPES)[number]
 /** C5 — why the running scope leaves a line out. */
-export type LeftOutReason = 'notEnabled' | 'marketMuted' | 'noTargetSetByYou' | 'leverHeld' | 'otherAds' | 'atOwnLimit'
+export type LeftOutReason = 'notEnabled' | 'marketMuted' | 'noTargetSetByYou' | 'leverHeld' | 'otherAds' | 'atOwnLimit' | 'lately'
 
 /**
  * 🔴 SGX — derive every ratio the primitives support, in ONE place.
@@ -217,7 +217,8 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   const mine = wanted.filter((p) => !isTheirs(p)).slice(0, 100), bidProposals = opts.pages ? [...mine, ...wanted.filter(isTheirs).slice(0, 100)] : wanted, groupOf = new Map<string, string>(bidTargets.map((t) => [t.id, t.adGroupId] as [string, string]))
   const moneyOf = new Map<string, { minBudgetCents: number | null; maxBudgetCents: number | null }>(moneyCampaigns.map((c) => [c.id, c] as [string, (typeof moneyCampaigns)[number]]))
   const within = opts.pages ? await bidsWithin(mine.flatMap((p) => { const campaign = campaignOfTarget.get(p.targetId); return campaign ? [{ id: p.targetId, adGroupId: groupOf.get(p.targetId)!, campaignId: campaign.id, now: p.currentBidCents, next: p.proposedBidCents }] : [] })) : null
-  const atLimit = new Set<Recommendation>()
+  const lately = opts.pages ? await movedLately(mine.map((p) => ({ id: p.targetId, now: p.currentBidCents }))) : null
+  const atLimit = new Set<Recommendation>(), waits = new Set<Recommendation>()
   const termFacts = (t: HarvestCandidate, lever: BrainLever): LineFacts => {
     const c = campaignOfExternal.get(t.externalCampaignId)
     return { campaignId: c?.id ?? null, status: c?.status ?? null, market: c?.marketplace ?? t.market ?? null, lever }
@@ -243,6 +244,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
       ...(at?.byHand ? { byHand: true as const } : {}),
     })
     if (inside === null) atLimit.add(recs[recs.length - 1])
+    else if (lately?.get(p.targetId) === (cut ? 'down' : 'up')) waits.add(recs[recs.length - 1])
     const c = campaignOfTarget.get(p.targetId)
     facts.set(recs[recs.length - 1], { campaignId: c?.id ?? null, status: c?.status ?? null, market: c?.marketplace ?? null, lever: 'bids', target: { source: p.targetSource, pct: Math.round(p.targetAcosUsed * 100) } })
   }
@@ -387,6 +389,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   for (const r of unmuted) {
     if (why.get(r)) continue
     if (r.apply && theirs.has(facts.get(r)?.campaignId ?? '')) why.set(r, { code: 'otherAds', words: 'Sponsored Brands or Display: change it at Amazon' })
+    else if (waits.has(r)) why.set(r, { code: 'lately', words: 'its bid went this way in the last days: the numbers do not show it yet' })
     else if (atLimit.has(r)) why.set(r, { code: 'atOwnLimit', words: 'it cannot go further inside a limit of yours' })
   }
   const leftOut: Partial<Record<LeftOutReason, number>> = {}

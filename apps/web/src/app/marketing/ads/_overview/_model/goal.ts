@@ -32,8 +32,8 @@ export function linesOfGoal(a: IdeasAnswer): GoalLine[] {
 
 /** What is not in the list, with the reason that a person can do something about. '' when nothing is left out. */
 export function leftOutWords(a: IdeasAnswer): string {
-  const total = a.leftOut?.total ?? 0, { otherAds = 0, atOwnLimit = 0 } = a.leftOut?.byReason ?? {}, rest = total - otherAds - atOwnLimit, are = (n: number) => `${n} ${n === 1 ? 'idea is' : 'ideas are'}`
-  return [otherAds > 0 && `${are(otherAds)} for Sponsored Brands or Display: change them at Amazon.`, atOwnLimit > 0 && `${are(atOwnLimit)} at a limit of yours already.`, rest > 0 && `${are(rest)} left out.`].filter(Boolean).join(' ')
+  const total = a.leftOut?.total ?? 0, { otherAds = 0, atOwnLimit = 0, lately = 0 } = a.leftOut?.byReason ?? {}, rest = total - otherAds - atOwnLimit - lately, are = (n: number) => `${n} ${n === 1 ? 'idea is' : 'ideas are'}`
+  return [otherAds > 0 && `${are(otherAds)} for Sponsored Brands or Display: change them at Amazon.`, atOwnLimit > 0 && `${are(atOwnLimit)} at a limit of yours already.`, lately > 0 && `${lately} ${lately === 1 ? 'waits: its bid was' : 'wait: their bids were'} changed in the last 3 days.`, rest > 0 && `${are(rest)} left out.`].filter(Boolean).join(' ')
 }
 
 /** A bid that did not change, as the server names it; `why` null: it was that bid already. */

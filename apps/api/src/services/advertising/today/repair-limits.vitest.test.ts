@@ -17,7 +17,7 @@ describe('one number inside the limits', () => {
   })
   it('limits that cross each other leave no number that is right for both', () => expect(lowerWithin(100, 80, { min: 60, max: 50 })).toBeNull())
   it('higher: up to the highest one, and not at all from there', () => expect([higherWithin(1000, 1500, { min: null, max: 1200 }), higherWithin(1000, 1500, { min: null, max: null }), higherWithin(1000, 1500, { min: null, max: 1000 }), higherWithin(1300, 1500, { min: null, max: 1000 })]).toEqual([1200, 1500, null, null]))
-  it('the ones that stay out are counted', () => { expect(inLimits([1, 2, 3], (n) => (n === 2 ? null : n * 10))).toEqual({ lines: [{ l: 1, next: 10 }, { l: 3, next: 30 }], limit: 1 }); expect([leftOut(0, 0), leftOut(2, 0)]).toEqual([{}, { out: { other: 2, limit: 0 } }]) })
+  it('the ones that stay out are counted', () => { expect(inLimits([1, 2, 3], (n) => (n === 2 ? null : n * 10))).toEqual({ lines: [{ l: 1, next: 10 }, { l: 3, next: 30 }], limit: 1 }); expect([leftOut(0, 0), leftOut(2, 0)]).toEqual([{}, { out: { other: 2, limit: 0, lately: 0 } }]) })
   it('Sponsored Products, and a row that does not say what it is', () => expect([{ type: 'SP' }, { adProduct: 'SPONSORED_PRODUCTS', type: 'SB' }, { type: 'SB' }, { adProduct: 'SPONSORED_DISPLAY', type: 'SP' }, {}].map(isOurs)).toEqual([true, true, false, false, true]))
 })
 
@@ -45,15 +45,24 @@ const repair = async () => { const a = await alertsNow(7), c = a.alerts.flatMap(
 const limits = (min: number, max: number) => c().adsStrategy.create({ data: { market: 'IT', level: 'MARKET', scopeId: '*', label: 'IT market', updatedBy: 'user:u1', minBidCents: min, maxBidCents: max } })
 
 describe('"Lower the bids" of an alert', () => {
-  it('🔴 a keyword of Sponsored Brands is not in it, and is counted', () => inside(async () => expect(await repair()).toEqual({ lines: { high: [105, 84], middle: [60, 48], near: [35, 28], at: [30, 24] }, out: { other: 1, limit: 0 } })))
+  it('🔴 a keyword of Sponsored Brands is not in it, and is counted', () => inside(async () => expect(await repair()).toEqual({ lines: { high: [105, 84], middle: [60, 48], near: [35, 28], at: [30, 24] }, out: { other: 1, limit: 0, lately: 0 } })))
   it('🔴 the limits of the ads strategy: 1.05 goes to 0.70, not to 0.84; nothing goes under 0.30, and what stands there stays out', () => inside(async () => {
     await limits(30, 70)
-    expect(await repair()).toEqual({ lines: { high: [105, 70], middle: [60, 48], near: [35, 30] }, out: { other: 1, limit: 1 } })
+    expect(await repair()).toEqual({ lines: { high: [105, 70], middle: [60, 48], near: [35, 30] }, out: { other: 1, limit: 1, lately: 0 } })
   }))
   it('🔴 an older limit of the market and one of the campaign itself count too, and the write gate finds each new bid inside', () => inside(async () => {
     await c().adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', minBidCents: 33, maxBidCents: 80 } }); await c().campaign.update({ where: { id: 'sp' }, data: { maxBidCents: 45 } })
     const r = await repair(), b = await effectiveBidBounds({ campaignId: 'sp', campaign: await c().campaign.findUniqueOrThrow({ where: { id: 'sp' } }), adGroupId: 'g-sp' })
-    expect(r).toEqual({ lines: { high: [105, 45], middle: [60, 45], near: [35, 33] }, out: { other: 1, limit: 1 } }); expect([b.min!.value, b.max!.value]).toEqual([33, 45])
+    expect(r).toEqual({ lines: { high: [105, 45], middle: [60, 45], near: [35, 33] }, out: { other: 1, limit: 1, lately: 0 } }); expect([b.min!.value, b.max!.value]).toEqual([33, 45])
+  }))
+  it('🔴 a keyword that was lowered in the last 3 days is not lowered again from the same numbers; one that was stopped, raised or changed long ago is', () => inside(async () => {
+    const went = (entityId: string, oldValue: number, newValue: number, ago = 1) => c().campaignBidHistory.create({ data: { entityType: 'AD_TARGET', entityId, field: 'bid', oldValue: String(oldValue), newValue: String(newValue), changedBy: 'user:u1', changedAt: new Date(Date.now() - ago * DAY) } })
+    await went('high', 131, 105); await went('middle', 75, 60, 4); await went('near', 40, 32); await went('at', 25, 30)
+    expect(await repair()).toEqual({ lines: { middle: [60, 48], near: [35, 28], at: [30, 24] }, out: { other: 1, limit: 0, lately: 1 } })
+    for (const [id, bid] of [['middle', 60], ['near', 35], ['at', 30]] as const) await went(id, bid + 9, bid)
+    const a = (await alertsNow(7)).alerts.find((x) => x.trouble === 'too_expensive' && x.product)!
+    expect(a.choices).toEqual([{ repair: 'look', more: null, lines: [], held: null, out: { other: 1, limit: 0, lately: 4 } }, { repair: 'block', more: 'cost', lines: [], held: null }])
+    await c().campaignBidHistory.deleteMany({})
   }))
   it('the ceiling of the price for a click is a highest bid too', () => inside(async () => {
     await c().adTarget.update({ where: { id: 'high' }, data: { clicks: 10, spendCents: 400 } }); await c().campaign.update({ where: { id: 'sp' }, data: { dynamicBidding: { targetAcos: 0.2, cpcCeiling: { enabled: true, multiple: 1.5 } } } })

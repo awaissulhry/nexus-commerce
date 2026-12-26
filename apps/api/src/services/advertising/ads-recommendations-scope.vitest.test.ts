@@ -169,6 +169,9 @@ describe('for a page', () => {
     const bids = (f: Awaited<ReturnType<typeof feed>>) => Object.fromEntries(f.recommendations.filter((r) => r.category === 'bid').map((r) => [r.id, [r.change!.nextCents, (r.apply!.payload as any).changes[0].proposedBidCents]]))
     const page = await feed({ pages: true }); expect(bids(page)).toEqual({ 'bid:it-on-t': [45, 45], 'bid:up-t': [60, 60] })
     expect(page.recommendations.find((r) => r.id === 'bid:up-t')!.detail).toContain('€0.50 → €0.60'); expect(page.leftOut).toEqual({ total: 2, byReason: { otherAds: 1, atOwnLimit: 1 } })
+    // Lowered yesterday: the same numbers would ask for it once more. Another direction is another question.
+    await inside(async () => { for (const [entityId, from] of [['it-on-t', 60], ['up-t', 60]] as const) await db().campaignBidHistory.create({ data: { entityType: 'AD_TARGET', entityId, field: 'bid', oldValue: String(from), newValue: '50', changedBy: 'user:u1', changedAt: new Date(Date.now() - 86_400_000) } }) })
+    const next = await feed({ pages: true }); expect([Object.keys(bids(next)), next.leftOut!.byReason.lately]).toEqual([['bid:up-t'], 1]); await inside(() => db().campaignBidHistory.deleteMany({}))
     expect(bids(await feed())).toEqual({ 'bid:sb-t': [40, 40], 'bid:it-on-t': [40, 40], 'bid:up-t': [75, 75], 'bid:at-t': [36, 36] })
     await inside(async () => { await db().campaign.update({ where: { id: 'it-on' }, data: { maxBidCents: null, minBidCents: null } }); await db().adTarget.deleteMany({ where: { id: { in: ['sb-t', 'up-t', 'at-t'] } } }); await db().adGroup.delete({ where: { id: 'it-sb-g' } }); await db().campaign.delete({ where: { id: 'it-sb' } }) })
   })

@@ -67,7 +67,7 @@ const ALONE_KIND: Readonly<Record<AdsTodayKind, string>> = { bid: 'bid,start_bid
 const EMPTY = { title: 'Nothing waits for you', text: 'All questions are answered. Nexus looks again every 15 minutes, and the number in the menu tells you when something new comes.' }
 const NONE: ReadonlySet<string> = new Set()
 /** Why an idea is left out, in words. */
-const LEFT: Readonly<Record<string, string>> = { notEnabled: 'its campaign is off', noTarget: 'no ACoS goal of yours', noTargetSetByYou: 'no ACoS goal of yours', brain: 'the Brain decides there', leverHeld: 'the Brain decides there, or you locked it', muted: 'on quiet', marketMuted: 'its market is on quiet', otherAds: 'Sponsored Brands or Display, change it at Amazon', atOwnLimit: 'at a limit of yours', overOwnLimit: 'far over your highest bid, change it on Bids' }
+const LEFT: Readonly<Record<string, string>> = { notEnabled: 'its campaign is off', noTarget: 'no ACoS goal of yours', noTargetSetByYou: 'no ACoS goal of yours', brain: 'the Brain decides there', leverHeld: 'the Brain decides there, or you locked it', muted: 'on quiet', marketMuted: 'its market is on quiet', otherAds: 'Sponsored Brands or Display, change it at Amazon', atOwnLimit: 'at a limit of yours', lately: 'changed in the last 3 days, the numbers do not show it yet', overOwnLimit: 'far over your highest bid, change it on Bids' }
 const leftWords = (by: Record<string, number>): string => listOf(Object.entries(by).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}: ${LEFT[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`))
 const toOptions = (of: readonly string[]) => [...new Set(of)].sort((a, b) => a.localeCompare(b)).map((x) => ({ value: x, label: x }))
 
