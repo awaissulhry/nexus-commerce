@@ -12,6 +12,7 @@ import { dateOf } from '../places/source.js'
 import { groupBid, keywordBid } from './bid-shown.js'
 import { lineOf } from './campaigns.js'
 import type { SqlLine } from './line-sql.js'
+import { storedLimit } from '../../ads-core/ebay-margin.js'
 import { losesOver } from './profit.js'
 import type { ManagerScope } from './scope.js'
 import { lowOf, setByOfCampaigns, setByOfGroups, setByOfKeywords, STOP, stopOf, type LowMark } from './setters.js'
@@ -141,7 +142,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
     ebayListingLinks(listings),
     prisma.product.findMany({ where: { id: { in: [...new Set(listings.flatMap((l) => (l.productId ? [l.productId] : [])))] } }, ...product }),
     items.length ? prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true, price: true, quantity: true, endedAt: true } }) : [],
-    items.length ? prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true, breakEvenAdRatePct: true } }) : [],
+    items.length ? prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true } }) : [],
     lowOf(ads.filter((x) => isLow.has(x.id)).flatMap((x) => stopOf(x.id, null, x.adGroup, x.adGroup.campaign))),
   ])
   const [ad, listing, ownProduct] = [by(ads, (x) => x.id), by(listings, (x) => x.id), by(own, (p) => p.id)]
@@ -165,7 +166,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
     const l = listing.get(r.id)
     if (l) {
       const link = linkOf(l.marketplace, l.listingId)
-      const [i, eco] = [stand.get(at(l.marketplace, l.listingId)), economy.get(at(l.marketplace, l.listingId))]
+      const i = stand.get(at(l.marketplace, l.listingId)), limit = storedLimit(economy.get(at(l.marketplace, l.listingId)))
       return {
         ...base, sku: link.linked ? link.sku : null, shopItem: l.listingId ?? l.inventoryReference,
         product: link.linked ? { id: link.productId, name: link.name, sku: link.sku, familyId: link.productId, familyName: link.name, imageUrl: imageOf.get(link.productId) ?? null } : productOf(l.productId ? ownProduct.get(l.productId) : null),
@@ -173,7 +174,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
           label: link.label, aliasId: link.linked ? link.aliasId : null, linked: link.linked, ratePct: r.kind === 'ebay_general' ? Number(l.bidPercentage ?? l.campaign.bidPercentage ?? NaN) || null : null,
           hidden: l.hiddenReason, gone: l.status === 'STALE' || i?.endedAt != null,
         },
-        stock: i?.quantity ?? null, priceCents: cents(i?.price), losesOverPct: eco?.breakEvenAdRatePct == null ? null : round2(Number(eco.breakEvenAdRatePct)),
+        stock: i?.quantity ?? null, priceCents: cents(i?.price), losesOverPct: limit.pct == null ? null : round2(limit.pct), ...(limit.tax ? { losesOverTax: limit.tax } : {}),
       }
     }
     const x = ad.get(r.id), over = x?.product ? loses(x.product.id, r.place) : null

@@ -22,6 +22,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import * as writes from './ebay-ads-write.service.js'
+import { storedLimit } from '../ads-core/ebay-margin.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { marketplaceShort } from '../ads-core/ebay-marketplace.js'
 import { parseGuardrails, capActions } from '../ads-core/ebay-rule-guardrails.js'
@@ -174,12 +175,27 @@ export function clampAutoRate(targetPct: number, breakEvenPct: number | null, mi
   return { rate, note: null }
 }
 
+/** With the tax taken out of the limit, a rate goes down by at most this part of itself in one look. */
+export const TAX_STEP = 0.25
+/**
+ * Pure: the rate to set when the limit fell because the tax was taken out of it. eBay takes a rate at once and Nexus has no other
+ * step there, so the part of the fall that comes from the tax goes a quarter at a time; the rule goes on at its next look.
+ * `next`: with the limit in force · `withTax`: what the same rule would leave with the limit that counts the tax in (the rate of
+ * now, when it would not have fired). Never over `withTax`, so no rate is higher for it.
+ */
+export function stepDownForTax(nowPct: number | null, next: number, withTax: number | null): number {
+  if (nowPct == null || withTax == null) return next
+  return Math.max(Math.min(next, withTax), Math.min(withTax, Math.ceil(nowPct * (1 - TAX_STEP) * 10 - 1e-9) / 10))
+}
+
 // ── Global posture ───────────────────────────────────────────────────────────
 export async function getAutomationState() {
   return prisma.marketingAutomationState.upsert({
     where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) },
     create: { channel: 'EBAY', globalMode: 'OFF' },
     update: {},
+    // The switch of ads-core/market-tax.ts: its one reader is `openTax`.
+    omit: { taxOutAt: true, taxOutBy: true },
   })
 }
 
@@ -306,8 +322,8 @@ async function candidatesForRule(rule: { id: string; marketplace: string | null;
     for (const [k, w] of windowSpecs) factsByWindow.set(k, await factsFor('LISTING', listingIds, w.windowDays, w.exclude))
     const benchByWindow = new Map<string, { account: BenchFacts; campaign: Map<string, BenchFacts> }>()
     if (needsBench) for (const [k] of windowSpecs) benchByWindow.set(k, buildBench(ads.map((a) => ({ id: a.listingId!, campaignId: a.campaignId })), factsByWindow.get(k)!))
-    const eco = new Map((await prisma.ebayListingEconomics.findMany({ where: { itemId: { in: listingIds } }, select: { itemId: true, breakEvenAdRatePct: true, dataStatus: true } }))
-      .map((e) => [e.itemId, { be: e.breakEvenAdRatePct != null ? Number(e.breakEvenAdRatePct.toString()) : null, status: e.dataStatus }]))
+    const eco = new Map((await prisma.ebayListingEconomics.findMany({ where: { itemId: { in: listingIds } }, select: { itemId: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, dataStatus: true } }))
+      .map((e) => { const l = storedLimit(e); return [e.itemId, { be: l.pct, beWithTax: l.todayPct, status: e.dataStatus }] }))
     const liveIdx = new Map((await prisma.ebayListingIndex.findMany({ where: { itemId: { in: listingIds } }, select: { itemId: true, endedAt: true, quantity: true } })).map((l) => [l.itemId, l]))
 
     for (const ad of ads) {
@@ -319,14 +335,16 @@ async function candidatesForRule(rule: { id: string; marketplace: string | null;
       if (needsEconomics && (e?.be == null)) continue
       const factsAt = (c: Condition) => factsByWindow.get(wkey(c))!.get(ad.listingId!) ?? zeroFacts
       const benchAt = (c: Condition) => { const b = benchByWindow.get(wkey(c)); return b ? { account: b.account, campaign: b.campaign.get(ad.campaignId) ?? null } : undefined }
-      const detailed = trigger.all.map((c) => evalConditionDetailed(c, factsAt(c), ratePct, e?.be ?? null, benchAt(c)))
+      // A rule that takes ads out judges by the limit with the tax in it: taking the tax out ends no ad by itself.
+      const limitPct = (action.type === 'pause_ad' ? e?.beWithTax : e?.be) ?? null
+      const detailed = trigger.all.map((c) => evalConditionDetailed(c, factsAt(c), ratePct, limitPct, benchAt(c)))
       if (!detailed.every((r) => r.pass === true)) continue
       const f = factsByWindow.get(maxKey)!.get(ad.listingId!) ?? zeroFacts
 
       const base = {
         entityRef: { campaignId: ad.campaign.id, externalCampaignId: ad.campaign.externalCampaignId, campaignName: ad.campaign.name, listingId: ad.listingId!, marketplace: ad.campaign.marketplace },
         reasoning: {
-          rule: rule.id, ruleVersion: (rule as { version?: number }).version ?? null, windowDays: maxWindowDays, facts: f, ratePct, breakEven: e?.be ?? null, conditions: trigger.all,
+          rule: rule.id, ruleVersion: (rule as { version?: number }).version ?? null, windowDays: maxWindowDays, facts: f, ratePct, breakEven: limitPct, conditions: trigger.all,
           conditionResults: trigger.all.map((c, i) => ({ ...c, value: detailed[i].value, cmp: detailed[i].cmp, pass: detailed[i].pass })),
         },
       }
@@ -334,15 +352,19 @@ async function candidatesForRule(rule: { id: string; marketplace: string | null;
       const forcePropose = policy?.posture === 'SUGGEST'
       if (action.type === 'adjust_ad_rate' || action.type === 'set_rate_to_breakeven_factor') {
         if (ratePct == null) continue
-        const target = action.type === 'adjust_ad_rate' ? ratePct * (1 + (action.deltaPct ?? -10) / 100) : (e!.be!) * (action.factor ?? 0.8)
-        const clamped = clampAutoRate(target, e?.be ?? null, action.minRatePct)
-        if (clamped.rate == null) continue
-        // ER1 — per-campaign guardrail overrides clamp AFTER break-even
-        let rate = clamped.rate
-        let policyNote: string | null = null
-        if (policy?.rateCapPct != null && rate > policy.rateCapPct) { rate = policy.rateCapPct; policyNote = `campaign cap ${policy.rateCapPct}%` }
-        if (policy?.rateFloorPct != null && rate < policy.rateFloorPct) { rate = Math.min(policy.rateFloorPct, clamped.rate); policyNote = `campaign floor ${policy.rateFloorPct}%` }
-        rate = Math.round(rate * 10) / 10
+        const rateUnder = (be: number) => {
+          const clamped = clampAutoRate(action.type === 'adjust_ad_rate' ? ratePct * (1 + (action.deltaPct ?? -10) / 100) : be * (action.factor ?? 0.8), be, action.minRatePct)
+          // ER1 — per-campaign guardrail overrides clamp AFTER break-even
+          let rate = clamped.rate!
+          let policyNote: string | null = null
+          if (policy?.rateCapPct != null && rate > policy.rateCapPct) { rate = policy.rateCapPct; policyNote = `campaign cap ${policy.rateCapPct}%` }
+          if (policy?.rateFloorPct != null && rate < policy.rateFloorPct) { rate = Math.min(policy.rateFloorPct, clamped.rate!); policyNote = `campaign floor ${policy.rateFloorPct}%` }
+          return { rate: Math.round(rate * 10) / 10, clamped, policyNote }
+        }
+        const { rate: next, clamped, policyNote: heldBy } = rateUnder(e!.be!)
+        const today = e!.beWithTax, firesToday = today === e!.be || trigger.all.every((c) => evalConditionDetailed(c, factsAt(c), ratePct, today, benchAt(c)).pass === true)
+        const rate = stepDownForTax(ratePct, next, today == null ? null : firesToday ? rateUnder(today).rate : ratePct)
+        const policyNote = rate > next ? `on its way to ${next}%, at most a quarter at a time` : heldBy
         if (Math.abs(rate - ratePct) < 0.1) continue
         candidates.push({
           ...base, kind: 'adjust_ad_rate', from: `${ratePct}%`, to: `${rate}%`, forcePropose,
@@ -581,15 +603,15 @@ async function applyProposalAction(actorUserId: string | null, p: { kind: string
     const refd = p.entityRef as { campaignId: string }
     const target = Number((p.proposedAction as { targetPct?: number }).targetPct)
     if (!Number.isFinite(target)) throw new Error('discovery step has no target rate recorded')
-    const ads = await prisma.ebayAd.findMany({ where: { campaignId: refd.campaignId, listingId: { not: null }, status: { notIn: ['STALE'] } }, select: { listingId: true } })
+    const ads = await prisma.ebayAd.findMany({ where: { campaignId: refd.campaignId, listingId: { not: null }, status: { notIn: ['STALE'] } }, select: { listingId: true, bidPercentage: true } })
     if (!ads.length) throw new Error('no active ads to step')
-    const camp = await prisma.ebayCampaign.findUniqueOrThrow({ where: { id: refd.campaignId }, select: { marketplace: true } })
+    const camp = await prisma.ebayCampaign.findUniqueOrThrow({ where: { id: refd.campaignId }, select: { marketplace: true, bidPercentage: true } })
     const short = marketplaceShort(camp.marketplace)
-    const eco = new Map((await prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: ads.map((a) => a.listingId!) } }, select: { itemId: true, breakEvenAdRatePct: true } }))
-      .map((e) => [e.itemId, e.breakEvenAdRatePct != null ? Number(e.breakEvenAdRatePct.toString()) : null]))
+    const eco = new Map((await prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: ads.map((a) => a.listingId!) } }, select: { itemId: true, breakEvenAdRatePct: true, breakEvenTodayPct: true } }))
+      .map((e) => [e.itemId, storedLimit(e)]))
     const items = ads.map((a) => {
-      const be = eco.get(a.listingId!) ?? null
-      return { listingId: a.listingId!, ratePct: Math.max(2, Math.round(Math.min(target, be ?? target) * 10) / 10) }
+      const l = eco.get(a.listingId!), under = (be: number | null | undefined) => Math.max(2, Math.round(Math.min(target, be ?? target) * 10) / 10), now = a.bidPercentage ?? camp.bidPercentage
+      return { listingId: a.listingId!, ratePct: stepDownForTax(now == null ? null : Number(now.toString()), under(l?.pct), under(l?.todayPct)) }
     })
     const r = await writes.setAdRates(ctx, refd.campaignId, items)
     const ok = r.results.filter((x) => x.ok).length

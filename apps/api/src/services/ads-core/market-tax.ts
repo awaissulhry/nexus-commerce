@@ -5,6 +5,7 @@
  *   rate     `Marketplace.vatRate` of the business, a fraction. `taxInclusive` is false when nobody filled it, so "no tax inside"
  *            is believed only in North America, where shops add the tax at the till. Everywhere else a row without a rate, or
  *            no row at all, is NOT KNOWN: never a rate of zero.
+ *   on       the switch, one for each shop: `taxOutAt` of its automation state (AdsAutomationState, MarketingAutomationState).
  *   counts   Amazon only: PROVEN_AD_SALES below, market by market. A market is written there after our own numbers proved it.
  *            Until then the number of today stays in force there.
  */
@@ -52,8 +53,13 @@ export interface TaxView {
 
 /** The rates and the switch of the business. Not caught: a run that cannot read them stops, rather than taking the higher number. */
 export async function openTax(shop: TaxedShop): Promise<TaxView> {
-  // Nothing turns it on yet: every reader takes the number of today and says the new one beside it.
-  return taxView(shop, false, await marketTaxRows(shop))
+  const [rows, state] = await Promise.all([
+    marketTaxRows(shop),
+    shop === 'AMAZON'
+      ? prisma.adsAutomationState.findUnique({ where: { id: 'singleton' }, select: { taxOutAt: true } })
+      : prisma.marketingAutomationState.findFirst({ where: { channel: shop }, select: { taxOutAt: true } }),
+  ])
+  return taxView(shop, state?.taxOutAt != null, rows)
 }
 
 export function taxView(shop: TaxedShop, on: boolean, rows: readonly MarketTaxRow[], proven: Readonly<Record<string, AdSalesCount>> = PROVEN_AD_SALES): TaxView {

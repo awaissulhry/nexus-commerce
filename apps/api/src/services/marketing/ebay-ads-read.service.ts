@@ -22,6 +22,7 @@
 import prisma from '../../db.js'
 import { resolveRange, priorRange, bucketFor, comparisonRanges, type ResolvedRange } from '../ads-core/date-range.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
+import { limitFields } from '../ads-core/ebay-margin.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { ebayListingLinks } from './ebay-ad-listing-links.service.js'
 
@@ -312,7 +313,7 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
       _sum: sumFields,
     }),
     prisma.ebayListingIndex.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, title: true, price: true, currency: true, quantity: true, endedAt: true } }),
-    prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, breakEvenAdRatePct: true, dataStatus: true } }),
+    prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true, dataStatus: true } }),
     ebayListingLinks(c.ads),
   ])
   const lf = new Map(listingFacts.map((f) => [f.entityId, derive(toSums(f))]))
@@ -370,7 +371,7 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
       priceCents: a.listingId && idx.get(a.listingId)?.price != null ? Math.round(Number(idx.get(a.listingId)!.price!.toString()) * 100) : null,
       quantity: a.listingId ? idx.get(a.listingId)?.quantity ?? null : null,
       listingEnded: a.listingId ? idx.get(a.listingId)?.endedAt != null : null,
-      breakEvenAdRatePct: a.listingId && eco.get(a.listingId)?.breakEvenAdRatePct != null ? Number(eco.get(a.listingId)!.breakEvenAdRatePct!.toString()) : null,
+      ...limitFields(a.listingId ? eco.get(a.listingId) : null),
       economicsStatus: a.listingId ? eco.get(a.listingId)?.dataStatus ?? null : null,
       metrics: a.listingId ? lf.get(a.listingId) ?? derive(zeroSums) : derive(zeroSums),
     })),

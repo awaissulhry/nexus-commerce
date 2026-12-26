@@ -1,0 +1,159 @@
+/**
+ * What a sale leaves for ads on eBay with the sales tax taken out, from the nightly rebuild to the rate eBay gets (PGlite, production
+ * schema; eBay's Marketing API is a recorder, nothing leaves the test):
+ *
+ *   rebuild   writes both numbers, and into the one that every reader reads the one in force; off again, the old one stands again
+ *   rules     never set a rate over the limit in force, and the part of a fall that comes from the tax goes a quarter at a time
+ *   ads out   a rule that takes ads out judges as before: taking the tax out ends no ad
+ *   off       everything as it was
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formulaDatabase } from '../../test-support/formula-database.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
+const api = vi.hoisted(() => ({
+  bulkUpdateAdsBidApi: vi.fn(async (_token: string, _campaign: string, items: Array<{ listingId: string; bidPercentage: string }>) => items.map((i) => ({ key: i.listingId, ok: true }))),
+  bulkDeleteAdsApi: vi.fn(async (_token: string, _campaign: string, ids: string[]) => ids.map((id) => ({ key: id, ok: true }))),
+}))
+vi.mock('./ebay-ads-api.service.js', async (original) => ({ ...await original<object>(), getEbayAdsAuthFor: vi.fn(async () => ({ token: 'test' })), ...api }))
+vi.mock('./marketing-write-gate.js', async (original) => ({ ...await original<object>(), checkMarketingWriteGate: vi.fn(() => ({ allowed: true, mode: 'live' })) }))
+
+import { rebuildEbayListingEconomics, storedLimit } from '../ads-core/ebay-margin.js'
+import { decideProposals, evaluateEbayAdsRules, stepDownForTax, type RuleAction, type RuleTrigger } from './ebay-ads-automation.service.js'
+
+const db = () => database.client as any
+const row = (itemId = 'lamp', marketplace = 'IT') => db().ebayListingEconomics.findFirst({ where: { itemId, marketplace } })
+const limits = async (itemId?: string, marketplace?: string) => { const r = await row(itemId, marketplace); return [r.breakEvenAdRatePct, r.breakEvenTodayPct, r.breakEvenWithoutTaxPct].map((x: unknown) => (x == null ? null : Number(x))) }
+/** Price 122.00 with 22 % tax inside, cost 40.00, eBay's fees 14.38 (estimated): 55.43 % of the price seems left, 37.39 % is. */
+const [TODAY, WITHOUT] = [55.43, 37.39]
+const switchTo = (on: boolean) => db().marketingAutomationState.updateMany({ where: { channel: 'EBAY' }, data: { taxOutAt: on ? new Date() : null, taxOutBy: on ? 'user:test' : null } }).then(() => rebuildEbayListingEconomics())
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await db().marketplace.create({ data: { channel: 'EBAY', code: 'IT', name: 'eBay IT', region: 'EU', currency: 'EUR', language: 'it', marketplaceId: 'EBAY_IT', vatRate: '22.00', taxInclusive: true } })
+  await db().marketingAutomationState.create({ data: { channel: 'EBAY', globalMode: 'AUTO' } })
+  await db().product.create({ data: { id: 'p', sku: 'LAMP', name: 'lamp', basePrice: 122, costPrice: '40.00' } })
+  for (const marketplace of ['IT', 'FR']) await db().ebayListingIndex.create({ data: { marketplace, itemId: 'lamp', title: 'lamp', price: '122.00', currency: 'EUR', quantity: 5, productIds: ['p'] } })
+  await db().ebayListingIndex.create({ data: { marketplace: 'IT', itemId: 'costless', title: 'costless', price: '122.00', currency: 'EUR' } })
+  const account = await db().channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, accountLabel: 'Test', externalAccountId: 'TEST' } })
+  await db().ebayCampaign.create({ data: { id: 'c', channelConnectionId: account.id, marketplace: 'EBAY_IT', externalCampaignId: 'E1', name: 'c', fundingStrategy: 'STANDARD', fundingModel: 'COST_PER_SALE', status: 'RUNNING', startDate: new Date() } })
+}, 60_000)
+afterAll(() => database?.close())
+beforeEach(async () => {
+  for (const f of Object.values(api)) f.mockClear()
+  await db().ebayAd.deleteMany({}); await db().ebayAdsProposal.deleteMany({}); await db().ebayAdsRule.deleteMany({}); await db().ebayAdsDailyPerformance.deleteMany({})
+  await switchTo(false)
+})
+
+describe('the rebuild', () => {
+  it('off: the number of today in force, the one without tax beside it', async () => {
+    expect(await limits()).toEqual([TODAY, TODAY, WITHOUT])
+    expect(storedLimit(await row())).toEqual({ pct: TODAY, todayPct: TODAY, tax: { withTax: TODAY, withoutTax: WITHOUT, held: 'off' } })
+  })
+  it('on: the one without tax in force, also in the margin; off again: as before', async () => {
+    const before = await row()
+    await switchTo(true)
+    expect(await limits()).toEqual([WITHOUT, TODAY, WITHOUT])
+    expect(await row()).toMatchObject({ contributionMarginCents: 4_562, dataStatus: 'ESTIMATED' })
+    expect(storedLimit(await row()).tax).toEqual({ withTax: TODAY, withoutTax: WITHOUT, held: null })
+    await switchTo(false)
+    expect({ ...await row(), computedAt: null }).toEqual({ ...before, computedAt: null })
+  })
+  it('a market without a tax rate keeps the number of today, and a listing without a cost has none', async () => {
+    await switchTo(true)
+    expect(await limits('lamp', 'FR')).toEqual([TODAY, TODAY, null])
+    expect(await limits('costless')).toEqual([null, null, null])
+  })
+  it('a row from before the rebuild knows one number', () => {
+    expect(storedLimit({ breakEvenAdRatePct: '55.43', breakEvenTodayPct: null, breakEvenWithoutTaxPct: null })).toEqual({ pct: 55.43, todayPct: 55.43, tax: undefined })
+    expect(storedLimit(undefined)).toEqual({ pct: null, todayPct: null, tax: undefined })
+  })
+})
+
+const always: RuleTrigger = { scope: 'CPS_AD', all: [{ metric: 'impressions', windowDays: 7, op: 'gte', threshold: 0 }] }
+async function rule(trigger: RuleTrigger, action: RuleAction) {
+  await db().ebayAdsRule.deleteMany({}); await db().ebayAdsProposal.deleteMany({})
+  await db().ebayAdsRule.create({ data: { name: 'r', enabled: true, mode: 'AUTOPILOT', trigger, action, cooldownHours: 24 } })
+}
+/** One more look, the rule's own rest passed. */
+async function look(): Promise<number | null> {
+  await db().ebayAdsRule.updateMany({ data: { cooldownUntil: null } }); await db().ebayAdsProposal.updateMany({ data: { decidedAt: new Date(0) } })
+  await evaluateEbayAdsRules()
+  const ad = await db().ebayAd.findFirst({ where: { listingId: 'lamp' } })
+  return ad ? Number(ad.bidPercentage) : null
+}
+const adAt = (ratePct: number) => db().ebayAd.create({ data: { campaignId: 'c', marketplace: 'EBAY_IT', listingId: 'lamp', status: 'ACTIVE', bidPercentage: ratePct.toFixed(1) } })
+const toLimit: RuleAction = { type: 'set_rate_to_breakeven_factor', factor: 0.8, minRatePct: 2 }
+
+describe('the rules', () => {
+  it('off: one step, as it always was', async () => {
+    await adAt(70); await rule(always, toLimit)
+    expect(await look()).toBe(44.3)
+  })
+  it('on: a quarter at a time, through the guard while it is still over the limit, until it is there', async () => {
+    await switchTo(true); await adAt(60)
+    await rule(always, toLimit)
+    // With the tax in it the same rule sets 44.3 at once: that part of the fall is not held back.
+    expect(await look()).toBe(44.3)
+    expect(await look()).toBe(33.3)
+    expect((await db().ebayAdsProposal.findFirst({})).reasoning).toMatchObject({ breakEven: WITHOUT, clampNote: expect.stringContaining('on its way to 29.9%, at most a quarter at a time') })
+    expect(await look()).toBe(29.9)
+    expect(await look()).toBe(29.9)
+    expect(api.bulkUpdateAdsBidApi).toHaveBeenCalledTimes(3)
+  })
+  it('on: a rule that raises a rate never brings it over the lower limit', async () => {
+    await switchTo(true); await adAt(30)
+    await rule(always, { type: 'adjust_ad_rate', deltaPct: 20 })
+    expect(await look()).toBe(36)
+    expect(await look()).toBeLessThanOrEqual(WITHOUT)
+  })
+  it('a rule that fires only because the limit fell: down a quarter at a time, and never up', async () => {
+    const over = (multiplier: number): RuleTrigger => ({ scope: 'CPS_AD', all: [{ metric: 'acos_pct', windowDays: 14, op: 'gt', benchmark: 'break_even', multiplier }] })
+    const cost = async (adFeesCents: number) => { await db().ebayAdsDailyPerformance.deleteMany({}); await db().ebayAdsDailyPerformance.create({ data: { marketplace: 'IT', fundingModel: 'COST_PER_SALE', entityType: 'LISTING', entityId: 'lamp', date: new Date(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)), adFeesCents, salesCents: 10_000 } }) }
+    await switchTo(true); await adAt(52); await cost(5_200)
+    // Under the limit of today, so today it stands still; 60 % of the new limit is 22.4.
+    await rule(over(1), { ...toLimit, factor: 0.6 })
+    expect(await look()).toBe(39)
+    // 22 % is over half of the new limit and under half of the one of today; 80 % of the new limit would be 29.9.
+    await db().ebayAd.updateMany({ data: { bidPercentage: '22.0' } }); await cost(2_200)
+    await rule(over(0.5), toLimit)
+    expect(await look()).toBe(22)
+    expect(api.bulkUpdateAdsBidApi).toHaveBeenCalledTimes(1)
+  })
+  it('taking ads out: judged by the number of today, on and off', async () => {
+    const over: RuleTrigger = { scope: 'CPS_AD', all: [{ metric: 'acos_pct', windowDays: 14, op: 'gt', benchmark: 'break_even' }] }
+    const spent = (adFeesCents: number) => db().ebayAdsDailyPerformance.create({ data: { marketplace: 'IT', fundingModel: 'COST_PER_SALE', entityType: 'LISTING', entityId: 'lamp', date: new Date(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)), adFeesCents, salesCents: 10_000 } })
+    await switchTo(true); await adAt(45); await rule(over, { type: 'pause_ad' })
+    // 45 % is over what is left without the tax, and under the number of today.
+    await spent(4_500)
+    expect(await look()).toBe(45)
+    expect(api.bulkDeleteAdsApi).not.toHaveBeenCalled()
+    await db().ebayAdsDailyPerformance.deleteMany({}); await spent(6_000)
+    expect(await look()).toBeNull()
+  })
+  it('a step of the search for a rate, approved by a person: under the limit, a quarter at a time', async () => {
+    await switchTo(true); await adAt(52)
+    const proposal = await db().ebayAdsProposal.create({ data: { kind: 'rate_discovery_step', proposedKey: 'discovery:c', status: 'PENDING', entityRef: { campaignId: 'c' }, proposedAction: { targetPct: 54 }, reasoning: {} } })
+    expect((await decideProposals('user:test', [proposal.id], 'approve'))[0]).toMatchObject({ ok: true })
+    expect(api.bulkUpdateAdsBidApi.mock.calls[0]![2]).toEqual([{ listingId: 'lamp', bidPercentage: '39.0' }])
+  })
+})
+
+describe('stepDownForTax', () => {
+  it('never over what the rule sets with the tax counted in, never under its goal, and not more than a quarter for the tax', () => {
+    let s = 26, held = 0
+    const r = () => { s = (s * 16_807) % 2_147_483_647; return s / 2_147_483_647 }, rate = () => Math.max(2, Math.round(r() * 700) / 10)
+    for (let i = 0; i < 50_000; i++) {
+      const now = rate(), withTax = rate(), next = Math.max(2, Math.round(withTax * (0.4 + 0.6 * r()) * 10) / 10), to = stepDownForTax(now, next, withTax)
+      if (to > withTax || to < next || (to < withTax && to < now * 0.75 - 1e-9)) throw new Error(JSON.stringify({ now, withTax, next, to }))
+      if (to !== next) held++
+    }
+    expect(held).toBeGreaterThan(5_000)
+  })
+  it('a goal over what stands without the change never lifts the rate', () => { expect(stepDownForTax(22, 29.9, 22)).toBe(22) })
+  it('a rate of now that nobody knows, or a row with one number: the goal at once', () => {
+    expect(stepDownForTax(null, 20, 40)).toBe(20)
+    expect(stepDownForTax(50, 20, null)).toBe(20)
+  })
+})

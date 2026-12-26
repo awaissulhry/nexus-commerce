@@ -18,6 +18,9 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  *   breakEvenAdRatePct   = contributionMargin ÷ (A × (1 + VAT_on_fees)) × 100.
  *   breakEvenCpcCents    = contributionMargin × trailing CVR (≥ MIN_CLICKS).
  *
+ * The sales tax inside P is not ours. `computeEconomics` counts it as if it were, as it always did; the rebuild writes the
+ * number without it beside that one (left-for-ads.ts) and puts into `breakEvenAdRatePct` the one in force.
+ *
  * VAT_on_fees: eBay adds VAT to seller fees unless the seller is VAT-registered
  * and reverse-charged. We cannot infer which applies, so it is env-tunable and
  * DEFAULTS TO 0 — i.e. today's behaviour is preserved exactly. Set
@@ -37,6 +40,9 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
+import { limitForAds, moneyLeft, taxInside } from './left-for-ads.js'
+import { openTax } from './market-tax.js'
 
 export interface EconomicsInput {
   priceCents: number | null
@@ -101,6 +107,21 @@ export function computeBreakEvenCpcCents(contributionMarginCents: number, clicks
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+const pctOf = (fraction: number) => round2(fraction * 100)
+
+/** What a stored row says: the limit in force, in percent, and both numbers beside it (nothing while there is only the one). */
+export interface StoredLimit { breakEvenAdRatePct: { toString(): string } | null; breakEvenTodayPct?: { toString(): string } | null; breakEvenWithoutTaxPct?: { toString(): string } | null }
+export function storedLimit(row: StoredLimit | null | undefined): { pct: number | null; todayPct: number | null; tax: AdsTaxPair | undefined } {
+  const n = (v: { toString(): string } | null | undefined) => (v == null ? null : Number(v.toString()))
+  const pct = n(row?.breakEvenAdRatePct), withTax = n(row?.breakEvenTodayPct) ?? pct, withoutTax = n(row?.breakEvenWithoutTaxPct)
+  return { pct, todayPct: withTax, tax: withTax == null || withoutTax == null ? undefined : { withTax, withoutTax, held: pct === withoutTax ? null : 'off' } }
+}
+
+/** The two fields of an answer: `breakEvenAdRatePct`, the limit in force, and `breakEvenTax` beside it. */
+export function limitFields(row: StoredLimit | null | undefined): { breakEvenAdRatePct: number | null; breakEvenTax?: AdsTaxPair } {
+  const { pct, tax } = storedLimit(row)
+  return { breakEvenAdRatePct: pct, ...(tax ? { breakEvenTax: tax } : {}) }
+}
 
 // ── Fee estimator (labeled CATEGORY_ESTIMATE) ────────────────────────────────
 const FVF_PCT = Number(process.env.NEXUS_EBAY_FVF_PCT ?? 0.115) // motor-gear IT typical
@@ -126,10 +147,13 @@ export interface EconomicsRebuildReport { listings: number; ok: number; estimate
 
 export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildReport> {
   const report: EconomicsRebuildReport = { listings: 0, ok: 0, estimated: 0, missingCogs: 0, missingPrice: 0 }
-  const live = await prisma.ebayListingIndex.findMany({
-    where: { endedAt: null },
-    select: { marketplace: true, itemId: true, price: true, currency: true, productIds: true },
-  })
+  const [live, tax] = await Promise.all([
+    prisma.ebayListingIndex.findMany({
+      where: { endedAt: null },
+      select: { marketplace: true, itemId: true, price: true, currency: true, productIds: true },
+    }),
+    openTax('EBAY'),
+  ])
 
   // Trailing 30d listing-grain facts for CVR (break-even CPC).
   const since = new Date(); since.setUTCDate(since.getUTCDate() - 30)
@@ -166,11 +190,23 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
     const base = priceCents != null ? adFeeBaseCents(priceCents, shippingChargedCents) : null
     const fees = base != null ? estimateEbayFeesCents(base) : null
     const eco = computeEconomics({ priceCents, cogsCents, ebayFeesCents: fees, shippingCostCents: 0, shippingChargedCents }, true)
+    const known = base != null && cogsCents != null && eco.contributionMarginCents != null
+    const taxCents = known ? taxInside(base, tax.rate(l.marketplace)) : null
+    const limit = known ? limitForAds({ shop: 'EBAY', grossCents: base, costsCents: cogsCents! + (fees ?? 0), taxCents, taxOnFees: VAT_ON_FEES, on: tax.on }) : null
+    const inForce = limit && !limit.held ? limit.inForce : null
+    const marginCents = known ? Math.round(moneyLeft(eco.contributionMarginCents!, taxCents, tax.on).inForce) : null
+    const numbers = {
+      contributionMarginCents: marginCents,
+      contributionMarginPct: inForce != null ? ((marginCents! / (base! * (1 + VAT_ON_FEES))) * 100).toFixed(2) : eco.contributionMarginPct?.toFixed(2) ?? null,
+      breakEvenAdRatePct: inForce != null ? pctOf(inForce).toFixed(2) : eco.breakEvenAdRatePct?.toFixed(2) ?? null,
+      breakEvenTodayPct: eco.breakEvenAdRatePct?.toFixed(2) ?? null,
+      breakEvenWithoutTaxPct: limit?.withoutTax != null ? pctOf(limit.withoutTax).toFixed(2) : null,
+    }
 
     let breakEvenCpcCents: number | null = null
-    if (eco.contributionMarginCents != null) {
+    if (marginCents != null) {
       const f = cvrByItem.get(l.itemId)
-      if (f) breakEvenCpcCents = computeBreakEvenCpcCents(eco.contributionMarginCents, f.clicks, f.sold)
+      if (f) breakEvenCpcCents = computeBreakEvenCpcCents(marginCents, f.clicks, f.sold)
     }
 
     await prisma.ebayListingEconomics.upsert({
@@ -185,9 +221,7 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
         ebayFeesCents: fees,
         feesSource: fees != null ? 'CATEGORY_ESTIMATE' : null,
         shippingCostCents: 0,
-        contributionMarginCents: eco.contributionMarginCents,
-        contributionMarginPct: eco.contributionMarginPct != null ? eco.contributionMarginPct.toFixed(2) : null,
-        breakEvenAdRatePct: eco.breakEvenAdRatePct != null ? eco.breakEvenAdRatePct.toFixed(2) : null,
+        ...numbers,
         breakEvenCpcCents,
         dataStatus: eco.dataStatus,
         computedAt: new Date(),
@@ -199,9 +233,7 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
         cogsCents,
         ebayFeesCents: fees,
         feesSource: fees != null ? 'CATEGORY_ESTIMATE' : null,
-        contributionMarginCents: eco.contributionMarginCents,
-        contributionMarginPct: eco.contributionMarginPct != null ? eco.contributionMarginPct.toFixed(2) : null,
-        breakEvenAdRatePct: eco.breakEvenAdRatePct != null ? eco.breakEvenAdRatePct.toFixed(2) : null,
+        ...numbers,
         breakEvenCpcCents,
         dataStatus: eco.dataStatus,
         computedAt: new Date(),

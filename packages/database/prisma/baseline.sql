@@ -7706,6 +7706,8 @@ CREATE TABLE "EbayListingEconomics" (
     "contributionMarginCents" INTEGER,
     "contributionMarginPct" DECIMAL(6,2),
     "breakEvenAdRatePct" DECIMAL(6,2),
+    "breakEvenTodayPct" DECIMAL(6,2),
+    "breakEvenWithoutTaxPct" DECIMAL(6,2),
     "breakEvenCpcCents" INTEGER,
     "dataStatus" TEXT NOT NULL DEFAULT 'MISSING_COGS',
     "computedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -7724,6 +7726,8 @@ CREATE TABLE "MarketingAutomationState" (
     "haltedBy" TEXT,
     "maxHourlySpendCentsEur" INTEGER,
     "maxActionsPerHour" INTEGER,
+    "taxOutAt" TIMESTAMP(3),
+    "taxOutBy" TEXT,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "MarketingAutomationState_pkey" PRIMARY KEY ("id")
@@ -9342,6 +9346,8 @@ CREATE TABLE "AdsAutomationState" (
     "maxHourlySpendCentsEur" INTEGER,
     "maxActionsPerHour" INTEGER,
     "defaultTargetAcosPct" INTEGER,
+    "taxOutAt" TIMESTAMP(3),
+    "taxOutBy" TEXT,
     "lastCheckedAt" TIMESTAMP(3),
     "updatedAt" TIMESTAMP(3) NOT NULL,
 

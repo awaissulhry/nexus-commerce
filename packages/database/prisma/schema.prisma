@@ -16548,7 +16548,12 @@ model EbayListingEconomics {
 
   contributionMarginCents Int?
   contributionMarginPct   Decimal? @db.Decimal(6, 2)
+  // The one in force: engines, guards and pages read this one.
   breakEvenAdRatePct      Decimal? @db.Decimal(6, 2)
+  // Beside it, written by every rebuild: with the sales tax counted as ours, and with it taken out (ads-core/left-for-ads.ts).
+  // NULL without a cost or a price; `WithoutTax` also where the market's tax rate is not known.
+  breakEvenTodayPct       Decimal? @db.Decimal(6, 2)
+  breakEvenWithoutTaxPct  Decimal? @db.Decimal(6, 2)
   breakEvenCpcCents       Int?
 
   // 'OK' | 'ESTIMATED' | 'MISSING_COGS' | 'MISSING_PRICE' — MISSING_* ⇒
@@ -16577,6 +16582,10 @@ model MarketingAutomationState {
 
   maxHourlySpendCentsEur Int?
   maxActionsPerHour      Int?
+
+  // Since when what a sale leaves for ads is counted without the sales tax here, and who switched it on. NULL = with it.
+  taxOutAt DateTime?
+  taxOutBy String?
 
   updatedAt DateTime @updatedAt
 
@@ -19735,6 +19744,10 @@ model AdsAutomationState {
   // bid_apply's targetAcos/curBidTargetAcos ops fall back to it when the rule
   // itself carries no target. Null = no default; those ops refuse as before.
   defaultTargetAcosPct Int?
+
+  // Since when what a sale leaves for ads is counted without the sales tax, and who switched it on. NULL = with it.
+  taxOutAt DateTime?
+  taxOutBy String?
 
   // Last anomaly-guard evaluation, for observability.
   lastCheckedAt DateTime?

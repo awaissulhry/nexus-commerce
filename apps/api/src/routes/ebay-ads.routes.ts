@@ -40,7 +40,7 @@ import { ebayListingLinks } from '../services/marketing/ebay-ad-listing-links.se
 import * as writes from '../services/marketing/ebay-ads-write.service.js'
 import { exportAdsCsv, parseAdsOpsCsv, diffOps, applyOps } from '../services/marketing/ebay-ads-csv.service.js'
 import { getLiveEbayItemIds } from '../services/marketing/ebay-listing-index.service.js'
-import { rebuildEbayListingEconomics } from '../services/ads-core/ebay-margin.js'
+import { limitFields, rebuildEbayListingEconomics } from '../services/ads-core/ebay-margin.js'
 import { BUILDER_TEMPLATES, buildListingPlan, mineKeywordSeeds, suggestBudgetLocal, suggestName } from '../services/marketing/ebay-ads-builder.service.js'
 import { getActiveEbayAdsAuth, getEbayAdsAuthFor, suggestMaxCpcApi, suggestKeywordsApi, suggestBidsApi, suggestBudgetApi, fetchAdvertisingEligibility, EbayAdsQuotaError } from '../services/marketing/ebay-ads-api.service.js'
 import { EbayApiError } from '../services/ads-core/ebay-error.js'
@@ -65,7 +65,7 @@ export const EBAY_ADS_MONEY: MoneyKeys = {
       'bidFloorCents', 'bidCapCents', 'fromBidCents', 'toBidCents', 'suggestedCents', 'avgCostPerClickCents', 'feesCents'].map((k) => [k, FIELDS.financialsAdspendView]),
   ),
   trailingSales30dCents: FIELDS.financialsRevenueView, salesAtRiskCentsPerWeek: FIELDS.financialsRevenueView,
-  costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView,
+  costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView, breakEvenTax: FIELDS.financialsMarginsView,
 }
 
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
@@ -194,7 +194,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
         where: { entityType: 'LISTING', date: { gte: r.since, lte: r.until } },
         _sum: sumFields,
       }),
-      prisma.ebayListingEconomics.findMany({ select: { itemId: true, breakEvenAdRatePct: true, dataStatus: true } }),
+      prisma.ebayListingEconomics.findMany({ select: { itemId: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true, dataStatus: true } }),
       // ER3.4 — promoted-state: which active campaigns carry each listing (+
       // eBay's OOS auto-hide flag at the ad level)
       prisma.ebayAd.findMany({
@@ -233,7 +233,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       matchStatus: l.matchStatus,
       listing: linkOf(l.marketplace, l.itemId),
       imageUrl: l.imageUrl ?? (l.productIds[0] ? mainBy.get(l.productIds[0]) ?? null : null), // EV2
-      breakEvenAdRatePct: eco.get(l.itemId)?.breakEvenAdRatePct != null ? Number(eco.get(l.itemId)!.breakEvenAdRatePct!.toString()) : null,
+      ...limitFields(eco.get(l.itemId)),
       economicsStatus: eco.get(l.itemId)?.dataStatus ?? null,
       campaigns: promoBy.get(l.itemId) ?? [],
       metrics: lf.get(l.itemId) ?? derive(zeroSums),

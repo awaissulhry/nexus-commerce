@@ -8,7 +8,9 @@
  */
 import prisma from '../../db.js'
 import { getLiveEbayItemIds } from './ebay-listing-index.service.js'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
+import { storedLimit } from '../ads-core/ebay-margin.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { NOT_STORE_PHOTO } from '../images/store-photos.js'
 
@@ -31,7 +33,7 @@ export interface PlanListing {
   itemId: string; title: string | null; priceCents: number | null; quantity: number | null
   // EV2 — picker thumbnails + family grouping (eBay gallery image, catalog MAIN fallback)
   imageUrl: string | null; productId: string | null; productName: string | null
-  breakEvenPct: number | null; economicsStatus: string | null
+  breakEvenPct: number | null; breakEvenTax?: AdsTaxPair; economicsStatus: string | null
   computedRatePct: number | null; rateSource: string
   trailingSales30dCents: number; forecastMonthlyFeeCents: number | null
   conflict: { campaignId: string; campaignName: string; currentRatePct: number | null } | null
@@ -60,7 +62,7 @@ export async function buildListingPlan(opts: {
   })
   const itemIds = live.map((l) => l.itemId)
   const [eco, conflicts, facts30] = await Promise.all([
-    prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: itemIds.length ? itemIds : ['−'] } }, select: { itemId: true, breakEvenAdRatePct: true, dataStatus: true } }),
+    prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: itemIds.length ? itemIds : ['−'] } }, select: { itemId: true, breakEvenAdRatePct: true, breakEvenTodayPct: true, breakEvenWithoutTaxPct: true, dataStatus: true } }),
     prisma.ebayAd.findMany({
       where: { listingId: { in: itemIds.length ? itemIds : ['−'] }, status: { notIn: ['STALE'] }, campaign: { fundingModel: 'COST_PER_SALE', status: { in: [...EBAY_MANAGED_STATUSES] } } },
       select: { listingId: true, bidPercentage: true, campaign: { select: { id: true, name: true } } },
@@ -88,7 +90,7 @@ export async function buildListingPlan(opts: {
 
   const listings: PlanListing[] = live.map((l) => {
     const e = ecoBy.get(l.itemId)
-    const be = e?.breakEvenAdRatePct != null ? Number(e.breakEvenAdRatePct.toString()) : null
+    const limit = storedLimit(e), be = limit.pct
     const computedRatePct = opts.strategy === 'CPS'
       ? be != null ? Math.min(100, Math.max(2, Math.round(be * goalFactor * 10) / 10)) : fallbackRatePct
       : null
@@ -103,7 +105,7 @@ export async function buildListingPlan(opts: {
       imageUrl: l.imageUrl ?? (pid ? mainBy.get(pid) ?? null : null),
       productId: pid,
       productName: pid ? prodBy.get(pid)?.name ?? prodBy.get(pid)?.sku ?? null : null,
-      breakEvenPct: be,
+      breakEvenPct: be, ...(limit.tax ? { breakEvenTax: limit.tax } : {}),
       economicsStatus: e?.dataStatus ?? null,
       computedRatePct,
       rateSource: be != null ? `break-even ${be}% × ${goalFactor}` : 'default (no cost data)',
