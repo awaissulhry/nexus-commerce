@@ -39,6 +39,15 @@ describe('a question of a rule', () => {
   })
 })
 
+describe('what goes back with a yes', () => {
+  it('🔴 a question of a rule and one of eBay have a stamp of what they are about; another list is another one', () => {
+    const a = ruleAsk(row({}), null, NO_PLACE), b = ruleAsk(row({ proposedAction: { type: 'bid_apply', op: 'decPct', value: 40 } }), null, NO_PLACE)
+    expect([a.stamp?.slice(0, 2), a.stampMoney?.slice(0, 2), a.stamp === b.stamp, a.stampMoney === b.stampMoney]).toEqual(['n.', 'm.', true, false])
+    const e = (n: number) => ebayAsk({ id: 'e', ruleId: null, kind: 'enroll_catch_all', entityRef: { campaignId: 'c', listingIds: Array.from({ length: n }, (_, i) => `l${i}`) }, proposedAction: { from: `${n} listings`, to: 'start' }, reasoning: null, estimatedImpact: null, status: 'PENDING', createdAt: at }, null, null, NO_PLACE)
+    expect([e(2).says, e(2).stamp === e(9).stamp]).toEqual([{ now: '2 listings', next: 'start' }, false])
+  })
+})
+
 describe('the others', () => {
   it('a goal that is off, or that only says something, gets no yes', () => {
     const g = { id: 'g', at, module: 'bid', action: 'BID_RAISE', campaignId: 'c', campaignName: 'Kettles', before: { cents: 48 }, after: { cents: 55 }, reason: 'why', planId: 'p', planName: 'Plan', planEnabled: true, status: 'PROPOSED' }

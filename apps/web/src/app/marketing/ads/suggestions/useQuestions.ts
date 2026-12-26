@@ -18,6 +18,8 @@ import { plainWords } from '../_shared/serverWords'
 import { alsoQuiet, once } from './ask'
 import { answer, sayYes, type Say, type Told } from './send'
 
+/** The numbers of an answer are newer than the ones its rule wrote down, while it is the same question from the same value. */
+const stillFresh = (read: AdsTodayAsk, n: AdsTodayAsk): boolean => (read.from === 'ebay' ? read.stamp === n.stamp && read.says?.next === n.says?.next : read.now?.v === n.now?.v || read.from === 'goal' || read.from === 'idea')
 export interface PlaceAsked { on: boolean; markets: string[] | null }
 export type Busy = 'yes' | 'no' | 'quiet' | 'again' | 'wake' | 'done' | 'stop'
 /** The last answer to many of them at once, for the bar under the list. */
@@ -32,16 +34,16 @@ export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: 
   const again = useCallback(() => { for (const f of ADS_TODAY_FROM) latest.current[f].again() }, [])
   const parts = ADS_TODAY_FROM.map((from) => ({ from, ...reads[from] })), reading = parts.filter((p) => p.waiting && !p.data), broken = parts.filter((p) => p.error && !p.data)
 
-  const [told, setTold] = useState<ReadonlyMap<string, Told>>(new Map()), [kept, setKept] = useState<ReadonlyMap<string, AdsTodayAsk>>(new Map()), [busy, setBusy] = useState<Busy | null>(null), [big, setBig] = useState<Big | null>(null)
+  const [told, setTold] = useState<ReadonlyMap<string, Told>>(new Map()), [kept, setKept] = useState<ReadonlyMap<string, AdsTodayAsk>>(new Map()), [busy, setBusy] = useState<Busy | null>(null), [big, setBig] = useState<Big | null>(null), [fresh, setFresh] = useState<ReadonlyMap<string, AdsTodayAsk>>(new Map())
   /** What was answered well leaves the list; what was refused stays, and may be answered again. */
   const settle = useCallback(() => { setTold(new Map()); setKept(new Map()); setBig(null) }, [])
 
   const markets = [amazon.on, ebay.on, amazon.markets?.join(), ebay.markets?.join()].join('|')
   const { lines, twins } = useMemo(() => {
     const here = (a: AdsTodayAsk) => { const w = a.channel === 'ebay' ? ebay : amazon; return w.on && (a.market === null || !w.markets || w.markets.includes(a.market)) }
-    const read = ADS_TODAY_FROM.flatMap((f) => reads[f].data?.items ?? []), ids = new Set(read.map((a) => a.id))
+    const read = ADS_TODAY_FROM.flatMap((f) => reads[f].data?.items ?? []).map((a) => { const n = fresh.get(a.id); return n && stillFresh(a, n) ? { ...a, now: n.now, next: n.next, says: n.says, stamp: n.stamp, stampMoney: n.stampMoney } : a }), ids = new Set(read.map((a) => a.id))
     return once([...read, ...[...kept.values()].filter((a) => !ids.has(a.id))].filter(here))
-  }, [reads, kept, markets]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reads, kept, fresh, markets]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── somebody else, or a rule, changed the list: it waits for "Show them" ──
   const [round, setRound] = useState(0), ownAt = useRef(0), url = `${getBackendUrl()}/api/advertising/suggestions/cursor`, baseline = useCursorBaseline<Cursor>(url, {}, round), poll = useCursorPoll<Cursor>({ url, params: {}, baseline, enabled: view === 'waiting' && amazon.on && !busy && !paused })
@@ -57,8 +59,12 @@ export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: 
   const yes = async (asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, many = false) => {
     setBusy('yes')
     const tell = await sayYes(asks, own, newPress(), test), also = behind(asks, tell)
-    put(asks, tell); if (many) setBig({ say: 'yes', ids: asks.map((a) => a.id) }); setBusy(null)
+    // What moved stays in its place with its new numbers. Another question where one stood: the list is read again.
+    const news = [...tell].flatMap(([id, t]) => (t.fresh ? [[id, t.fresh] as const] : []))
+    if (news.length) setFresh((m) => new Map([...m, ...news]))
+    put(asks.map((a) => tell.get(a.id)?.fresh ?? a), tell); if (many) setBig({ say: 'yes', ids: asks.map((a) => a.id) }); setBusy(null)
     if (also.length) void answer('done', also)
+    if ([...tell.values()].some((t) => t.read)) again()
     mine()
     return tell
   }

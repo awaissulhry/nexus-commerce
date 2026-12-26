@@ -69,7 +69,7 @@ const personOf = (request: FastifyRequest): string => { const id = (request as {
 /** Money a person may not see leaves the answer: the sums, the bids and the reasons, which name them. */
 function withoutMoney(a: AdsTodayAsks): AdsTodayAsks {
   const hide = (v: AdsTodayValue | null | undefined): AdsTodayValue | null => (v?.unit === 'money' ? null : v ?? null)
-  return { ...a, items: a.items.map((i) => ({ ...i, now: hide(i.now), next: hide(i.next), why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, costCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i.done.from), to: hide(i.done.to), note: null, error: null } })) }
+  return { ...a, items: a.items.map((i) => ({ ...i, stampMoney: undefined, says: undefined, now: hide(i.now), next: hide(i.next), why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, costCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i.done.from), to: hide(i.done.to), note: null, error: null } })) }
 }
 
 /** The same for the alerts: that there is trouble may be seen, not what it costs, nor the bids a repair would write. */

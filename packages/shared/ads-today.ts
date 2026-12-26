@@ -104,6 +104,13 @@ export interface AdsTodayAsk {
   set: number | null
   /** Why a yes is not possible; a no always is. */
   noYes: string | null
+  /**
+   * What it is about, in one short word: it goes back with a yes, so a yes is one to what stood here and to nothing newer (yes-shown.ts).
+   * `stampMoney`: with its amounts, only for who may see money. `says`: eBay, the value of now and the new one in the words of its rule.
+   */
+  stamp?: string
+  stampMoney?: string
+  says?: { now?: string; next?: string }
   /** A person may write a number of their own. */
   own: boolean
   /** Where a new keyword or a block goes. */

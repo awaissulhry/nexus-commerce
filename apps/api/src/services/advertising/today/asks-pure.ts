@@ -10,6 +10,7 @@
  *   a block, a pause         the whole ads cost of 30 days. Without any sale it is money that bought nothing (`pure`)
  *   a new keyword            the ads cost of 30 days moves with the search; its sales are in the numbers
  */
+import { ebayStamp, stampOf } from '../yes-shown.js'
 import type { AdsTodayAsk, AdsTodayDoes, AdsTodayKind, AdsTodayMoney, AdsTodayNumbers, AdsTodayShop, AdsTodayValue } from '@nexus/shared/ads-today'
 import type { QueueRow } from '@nexus/shared/approval-queue'
 import type { SuggestionCurrent, SuggestionFamily, SuggestionMetrics, SuggestionSource, SuggestionSuggested } from '../ads-suggestions.service.js'
@@ -87,7 +88,7 @@ export function ruleAsk(r: RuleAskRow, rule: RuleSays | null, place: AskPlace, g
     by: { kind: 'rule', id: r.ruleId, name: rule?.name ?? r.ruleName ?? '' }, why: text(a.reason), checks: rule?.checks ?? null, over: rule?.over ?? null, now, next, money: sweep ? null : monthOf(does, now, next, numbers), numbers: sweep ? null : numbers, goal,
     volume: r.volume != null ? { n: r.volume, week: r.searchVolumeWeekStart } : null, askedAt: r.createdAt.toISOString(), seenAt: r.lastSeenAt?.toISOString() ?? null, strong: null, atOnce: false, set: null, noYes: null,
     ...(r.entityType === 'AD_TARGET' ? { target: r.entityId } : {}),
-    own: (does === 'bid' || does === 'budget' || does === 'place') && next !== null, lands: sweep ? sweepLands(a, groups) : lands,
+    own: (does === 'bid' || does === 'budget' || does === 'place') && next !== null, lands: sweep ? sweepLands(a, groups) : lands, stamp: stampOf(r, false), stampMoney: stampOf(r, true),
   }
 }
 const cents = (eur: number | null | undefined) => (eur == null ? null : Math.round(eur * 100))
@@ -159,7 +160,7 @@ export function ebayAsk(p: EbayAskRow, name: string | null, rule: string | null,
     id: `ebay:${p.id}`, from: 'ebay', ref: p.id, kind, does, channel: 'ebay', market: m, currency: place.currency, name: text(ref.keywordText) ?? name ?? text(ref.listingId) ?? text(ref.campaignName) ?? '', match: null, lane: null,
     campaign: text(ref.campaignId) ? { id: String(ref.campaignId), name: text(ref.campaignName) ?? '', channel: 'ebay' } : null, group: null, product: place.product, portfolio: null, by: { kind: 'ebay_rule', id: p.ruleId, name: rule ?? text(why.rule) ?? '' },
     why: text(why.why) ?? text(why.clampNote), checks: conditions.length ? JSON.stringify(conditions) : null, over: null, now, next, money: month, numbers, goal: num(why.breakEven) != null ? { pct: num(why.breakEven)!, from: 'rule' } : null, volume: null,
-    askedAt: p.createdAt.toISOString(), seenAt: null, strong: null, atOnce: true, set: Array.isArray(ref.listingIds) ? ref.listingIds.length : null, noYes: EBAY_CAN.has(p.kind) ? null : 'ebay_has_no_way', own: false, lands: [],
+    askedAt: p.createdAt.toISOString(), seenAt: null, strong: null, atOnce: true, set: Array.isArray(ref.listingIds) ? ref.listingIds.length : null, noYes: EBAY_CAN.has(p.kind) ? null : 'ebay_has_no_way', own: false, lands: [], stamp: ebayStamp(p), says: { ...(act.from == null ? {} : { now: String(act.from) }), ...(act.to == null ? {} : { next: String(act.to) }) },
   }
 }
 

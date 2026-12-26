@@ -47,7 +47,7 @@ import { APPROVALS, RULES } from './links'
 import { answer, keyword } from './send'
 import { Judge, StepCells, StepLine } from './Steps'
 import { useQuestions } from './useQuestions'
-import { YesBar } from './YesBar'
+import { goesAtOnce, YesBar } from './YesBar'
 import '../_today/today.css'
 
 type View = AdsTodayView | 'alone'
@@ -109,7 +109,15 @@ export function Suggestions() {
   // ── the answers ──
   const own = useCallback((a: AdsTodayAsk) => ownOf(a, text[a.id]).own, [text])
   const lookAgain = () => { setSaid(null); s.lookAgain(); rulesAgain() }
-  const yes = (asks: readonly AdsTodayAsk[], many = false) => { setSaid(null); return s.yes(asks, own, many) }
+  /** What moved loses its tick and the number that was typed for it: both were for the value of before. */
+  const yes = async (asks: readonly AdsTodayAsk[], many = false) => {
+    setSaid(null)
+    const t = await s.yes(asks, own, many), moved = [...t].flatMap(([id, x]) => (x.fresh || x.read ? [id] : []))
+    if (moved.length) { setOff((o) => new Set([...o, ...moved])); setText((x) => Object.fromEntries(Object.entries(x).filter(([id]) => !moved.includes(id)))) }
+    return t
+  }
+  /** One yes from the list. What goes at once, without a Stop, opens its window first: there it says so beside the button. */
+  const yesOne = (a: AdsTodayAsk) => (goesAtOnce(a) ? go(a.id) : void yes([a]))
   const say = (what: 'no' | 'quiet', asks: readonly AdsTodayAsk[], days: number | null = null, many = false) => { setSaid(null); return s.say(what, asks, days, many) }
   const stop = async (which: typeof s.canStop) => { const { n, late } = await s.stop(which); setSaid(late ? { tone: 'danger', title: n ? 'Not all of it was stopped' : 'Nothing was stopped', more: late } : { tone: 'success', title: `Stopped. Nothing was sent, and ${n === 1 ? 'the question waits' : `the ${n} questions wait`} again.` }) }
   const undo = async (asks: readonly AdsTodayAsk[]) => { const why = await s.undo(asks); setSaid(why ? { tone: 'danger', title: 'Not all of them wait again', more: why } : null) }
@@ -153,7 +161,7 @@ export function Suggestions() {
     const at = g.getFocusedCell()?.rowIndex ?? -1, a = at >= 0 ? g.getDisplayedRowAtIndex(at)?.data : undefined
     if (k === 'j' || k === 'k') { const last = g.getDisplayedRowCount() - 1, next = Math.min(last, Math.max(0, at < 0 ? 0 : at + (k === 'j' ? 1 : -1))), size = g.paginationGetPageSize(); if (last < 0) return; g.paginationGoToPage(Math.floor(next / size)); g.ensureIndexVisible(next); g.setFocusedCell(next, 'name'); return }
     if (!a || !open_(a) || held || a.from === 'asked') return
-    if (k === 'a' && !noYesWords(a) && !stopped && !ownOf(a, text[a.id]).bad) void yes([a])
+    if (k === 'a' && !noYesWords(a) && !stopped && !ownOf(a, text[a.id]).bad) yesOne(a)
     if (k === 'e') void say('no', [a])
     if (k === 'p') void say('quiet', [a], 7)
   }
@@ -214,7 +222,7 @@ export function Suggestions() {
             : view === 'waiting' ? <div className="ads-t-allticked"><ListCard<AdsTodayAsk> key="waiting" noun="questions" rows={rows} total={inTab.length} cols={cols} searchIn={searchIn} remember={`today-questions${group === 'none' ? '' : '-grouped'}`} kind="two-line" searchWords="Search"
               views={VIEWS} view={view} onView={setView} filters={filters} more={moreFilters} onClear={clear} picks={phone ? undefined : { off: offNow, onOff: (next) => setOff(new Set([...next].filter((id) => { const a = rows.find((r) => r.id === id); return !a || (open_(a) && a.from !== 'asked') }))) }} table={table} handlers={hands as unknown as Record<string, unknown>} order={order} onOpen={(a) => go(a.id)}
               verbs={(a) => { const t = told.get(a.id), wait = s.canStop.find((x) => x.id === a.id); return a.from === 'asked' ? [] : t?.ok ? (wait ? [{ label: 'Stop', onClick: () => void stop(s.canStop.filter((x) => x.pressId === wait.pressId)), ariaLabel: () => `Stop: ${nameWords(a)}` }] : t.words.startsWith('No') || t.words === 'Quiet' ? [{ label: 'Undo', onClick: () => void undo([a]), ariaLabel: () => `Ask me again: ${nameWords(a)}` }] : []) : [
-                { label: 'Yes', onClick: () => void yes([a]), disabled: () => noYesWords(a) ?? held ?? stopped ?? ownOf(a, text[a.id]).bad ?? (busy ? 'One moment' : null), ariaLabel: () => `Yes: ${nameWords(a)}` }, { label: 'No', onClick: () => void say('no', [a]), disabled: () => held ?? (busy ? 'One moment' : null), ariaLabel: () => `No: ${nameWords(a)}` }] as unknown as RowVerb<AdsTodayAsk>[] }}
+                { label: goesAtOnce(a) ? 'Yes…' : 'Yes', onClick: () => yesOne(a), disabled: () => noYesWords(a) ?? held ?? stopped ?? ownOf(a, text[a.id]).bad ?? (busy ? 'One moment' : null), ariaLabel: () => `Yes: ${nameWords(a)}` }, { label: 'No', onClick: () => void say('no', [a]), disabled: () => held ?? (busy ? 'One moment' : null), ariaLabel: () => `No: ${nameWords(a)}` }] as unknown as RowVerb<AdsTodayAsk>[] }}
               rowMenu={(a) => { const alone_ = alone(a); return a.from === 'asked' ? [{ id: 'ap', label: 'Answer it in Approvals', href: inBusiness(APPROVALS), target: '_blank' }] : [...(told.get(a.id)?.ok || held ? [] : quiet((d) => void say('quiet', [a], d))), { id: 's1', separator: true }, ...(alone_ && !heldRules ? [{ id: 'a', label: 'Always do this alone…', onSelect: alone_ }] : []), { id: 'o', label: 'Look at the question', onSelect: () => go(a.id) }, ...forKeyword(a)] }} rowMenuName={(a) => `More for ${nameWords(a)}`}
               cardSub={whereWords} actions={phone ? undefined : <Listbox size="sm" width={158} ariaLabel="Put together by" value={group} onChange={(v) => put({ group: v === 'none' ? null : v })} options={[{ value: 'none', label: 'Not grouped' }, { value: 'rule', label: 'By rule' }, { value: 'campaign', label: 'By campaign' }, { value: 'kind', label: 'By kind' }]} />} nothing={nothing} />
               <div className="ads-t-note under"><span><Diamond size={10} fill="currentColor" className="ads-t-pure" aria-hidden />Pure waste: it never sold, so a yes costs you no sale.</span><span>Only a yes without a changed number counts for Auto.</span>
