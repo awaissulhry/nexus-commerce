@@ -9,6 +9,9 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { Card } from '../../../_parts/Card'
 import { WAITS_SHORT, waitSaid, wayBack } from '../../../_parts/money/back'
 import { knownPress, linesOfPress, newPress, type PressSaid } from '../../../_parts/money/press'
+import { stopAll } from '../../../_parts/press'
+import { stopAtOf, type Queued } from '../../../_parts/stopTime'
+import { Underway } from '../../../_parts/Underway'
 import { Name } from '../../../_parts/money/Fit'
 import { acosOf, budgetFault, clock, euro, many, oneCurrency, pct } from '../../../_parts/money/format'
 import { DayTrack, EditNum, resultsOf, type Line } from '../../../_parts/money/parts'
@@ -73,12 +76,14 @@ export function RunsOut({ read, dries, board, hourly, where, held, onStart, onCh
 
 /** New day budgets for some campaigns, looked at first: every line passes the same checks as one typed on the campaign's own page. */
 export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { title: (n: number) => string; save: (n: number) => string; rows: ReadonlyArray<{ c: Camp; next: number; note?: string }>; reason?: string; onClose: () => void; onChanged: (r: Results) => void }) {
-  const [over, setOver] = useState<Line[] | null>(null), [last, setLast] = useState<Line[]>([]), [ways, setWays] = useState<Record<string, Line>>({}), [fixed] = useState(rows)
+  const [over, setOver] = useState<Line[] | null>(null), [last, setLast] = useState<Line[]>([]), [ways, setWays] = useState<Record<string, Line>>({}), [gone, setGone] = useState<Queued[]>([]), [fixed] = useState(rows)
   const now = over ? fixed.filter((r) => over.some((l) => l.id === r.c.id)) : fixed, currency = oneCurrency(now.map((r) => r.c)), sum = (f: (r: (typeof rows)[number]) => number) => now.reduce((a, r) => a + f(r), 0), asking = last.filter((l) => l.asks?.length)
   const send = async (): Promise<Results> => {
     const r = await call<PressSaid & { lines: Line[] }>('POST', 'money-pages/set-budgets', { ...newPress(), changes: now.map((x) => ({ id: x.c.id, budget: x.next / 100, saw: (x.c.budgetCents ?? 0) / 100 })), ...(reason ? { reason } : {}), ...(over ? { confirmOwnLimits: true } : {}) })
     emitAdsChange('ads.schedule.changed')
     const got = linesOfPress(r.body), known = knownPress(r.body), ids = now.map((x) => x.c.id)
+    // They can be stopped while the ones over a limit are looked at.
+    if (!over) setGone((got ?? []).flatMap((l) => { const stopAt = l.ok && !l.same && l.pressId ? stopAtOf(l.stopUntil) : undefined; return stopAt ? [{ queueId: l.queueId ?? l.id, pressId: l.pressId!, stopAt }] : [] }))
     setLast(over ? [] : got ?? []); setWays(Object.fromEntries((got ?? []).filter((l) => l.ok && !l.same).map((l) => [l.id, l])))
     return got ? resultsOf(got, `Goes in ${waitSaid(got)}`) : known ? Object.fromEntries(ids.map((id) => [id, known])) : allFailed(ids, r.error)
   }
@@ -87,6 +92,7 @@ export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { 
       summary={`${WAITS_SHORT}, so you can stop it. Then you can take it back for 7 days, in the change log.`} backLabel="Stop" metrics={currency ? [{ label: 'Together a day, now', value: euro(sum((r) => r.c.budgetCents ?? 0), currency) }, { label: 'After', value: euro(sum((r) => r.next), currency) }] : undefined}
       changes={now.map((r) => ({ id: r.c.id, where: r.c.name, what: 'Budget a day', now: euro(r.c.budgetCents, r.c.currency), next: euro(r.next, r.c.currency), note: over ? over.find((l) => l.id === r.c.id)?.asks?.join('; ') : r.note, raise: !!over }))} ackLabel={over ? 'I understand: these go over the limits I set.' : undefined}
       doneActions={asking.length ? <Button onClick={() => { setOver(asking); setLast([]) }}>Look at {many(asking.length, 'budget')} over your limits…</Button> : undefined}
+      lead={over && gone.length ? <Underway n={gone.length} queued={gone} onStop={async () => { const no = [...(await stopAll(gone)).values()].find((x) => !x.ok); emitAdsChange('ads.schedule.changed'); return no?.words ?? null }} /> : undefined}
       send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'ads.schedule.changed') : null} onSent={onChanged} onClose={onClose} />
   )
 }

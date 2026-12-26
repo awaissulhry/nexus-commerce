@@ -14,8 +14,8 @@ import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
-import { askUndoResults, chunks, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
-import { newPress, pressIn, sendPress } from '../../_parts/press'
+import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
+import { newPress, pressIn, sendPress, STOPPED_WORDS } from '../../_parts/press'
 import { isLost, lostWords } from '../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
@@ -194,7 +194,7 @@ export async function decideAsks(ops: readonly AskOp[]): Promise<{ ok: true; res
     // A number of one's own past a limit of one's own: the server sent nothing and asks first.
     const past = (Array.isArray(got) ? got : []).filter((r) => !r.ok && r.needsConfirmation?.limits?.length), limits = past.flatMap((r) => r.needsConfirmation!.limits)
     if (past.length) {
-      const again = part.filter((o) => past.some((r) => r.id === o.id)), yes = await askSendAnyway(limits, again.length), sent = yes ? await decideOnce(again, true) : null, more = sent?.ok ? (sent.body as { results?: BulkResult[] } | null)?.results : null
+      const again = part.filter((o) => past.some((r) => r.id === o.id)), went = got!.flatMap((r) => queueOfYes(r)), yes = await askSendAnyway(limits, again.length, { n: went.length, queued: went, stopped: () => { got = got!.map((r) => (queueOfYes(r).length ? { id: r.id, kind: r.kind, ok: false, error: STOPPED_WORDS } : r)) } }), sent = yes ? await decideOnce(again, true) : null, more = sent?.ok ? (sent.body as { results?: BulkResult[] } | null)?.results : null
       got = got!.map((r) => (!past.includes(r) ? r : more?.find((x) => x.id === r.id) ?? { ...r, error: !sent ? notSentPastLimits(limits) : sent.ok ? 'No answer for this one' : sent.words }))
     }
     if (Array.isArray(got)) { results.push(...got); continue }
