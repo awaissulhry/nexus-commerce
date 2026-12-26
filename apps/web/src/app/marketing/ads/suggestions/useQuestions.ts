@@ -17,7 +17,7 @@ import { emitAdsChange, useAdsSync } from '../rules-automation/_shared/adsBus'
 import { useCursorBaseline, useCursorPoll } from '../rules-automation/_shared/useCursorPoll'
 import { plainWords } from '../_shared/serverWords'
 import { alsoQuiet, once } from './ask'
-import { answer, sayYes, stillFresh, type Say, type Told } from './send'
+import { answer, sayYes, withNewer, type Newer, type Say, type Told } from './send'
 
 export interface PlaceAsked { on: boolean; markets: string[] | null }
 export type Busy = 'yes' | 'no' | 'quiet' | 'again' | 'wake' | 'done' | 'stop'
@@ -35,14 +35,14 @@ export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: 
   const again = useCallback(() => { for (const f of ADS_TODAY_FROM) latest.current[f].again() }, [])
   const parts = ADS_TODAY_FROM.map((from) => ({ from, ...reads[from] })), reading = parts.filter((p) => p.waiting && !p.data), broken = parts.filter((p) => p.error && !p.data)
 
-  const [told, setTold] = useState<ReadonlyMap<string, Told>>(new Map()), [kept, setKept] = useState<ReadonlyMap<string, AdsTodayAsk>>(new Map()), [busy, setBusy] = useState<Busy | null>(null), [big, setBig] = useState<Big | null>(null), [fresh, setFresh] = useState<ReadonlyMap<string, AdsTodayAsk>>(new Map())
+  const [told, setTold] = useState<ReadonlyMap<string, Told>>(new Map()), [kept, setKept] = useState<ReadonlyMap<string, AdsTodayAsk>>(new Map()), [busy, setBusy] = useState<Busy | null>(null), [big, setBig] = useState<Big | null>(null), [fresh, setFresh] = useState<ReadonlyMap<string, Newer>>(new Map())
   /** What was answered well leaves the list; what was refused stays, and may be answered again. */
   const settle = useCallback(() => { setTold(new Map()); setKept(new Map()); setBig(null) }, [])
 
   const markets = [amazon.on, ebay.on, amazon.markets?.join(), ebay.markets?.join()].join('|')
   const { lines, twins } = useMemo(() => {
     const here = (a: AdsTodayAsk) => { const w = a.channel === 'ebay' ? ebay : amazon; return w.on && (a.market === null || !w.markets || w.markets.includes(a.market)) }
-    const read = ADS_TODAY_FROM.flatMap((f) => reads[f].data?.items ?? []).map((a) => { const n = fresh.get(a.id); return n && stillFresh(a, n) ? { ...a, now: n.now, next: n.next, says: n.says, stamp: n.stamp, stampMoney: n.stampMoney } : a }).map(inWords), ids = new Set(read.map((a) => a.id))
+    const read = ADS_TODAY_FROM.flatMap((f) => (reads[f].data?.items ?? []).map((a) => withNewer(a, reads[f].at, fresh.get(a.id)))).map(inWords), ids = new Set(read.map((a) => a.id))
     return once([...read, ...[...kept.values()].filter((a) => !ids.has(a.id))].filter(here))
   }, [reads, kept, fresh, markets]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -61,7 +61,7 @@ export function useQuestions({ ready, view, amazon, ebay, test, paused, only }: 
     setBusy('yes')
     const tell = await sayYes(asks, own, newPress(), test), also = behind(asks, tell)
     // What moved stays in its place with its new numbers. Another question where one stood: the list is read again.
-    const news = [...tell].flatMap(([id, t]) => (t.fresh ? [[id, t.fresh] as const] : []))
+    const at = Date.now(), news = [...tell].flatMap(([id, t]) => (t.fresh ? [[id, { ask: t.fresh, at }] as const] : []))
     if (news.length) setFresh((m) => new Map([...m, ...news]))
     put(asks.map((a) => tell.get(a.id)?.fresh ?? a), tell); if (many) setBig({ say: 'yes', ids: asks.map((a) => a.id) }); setBusy(null)
     if (also.length) void answer('done', also)

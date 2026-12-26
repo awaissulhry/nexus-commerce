@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { switchedOn } from './columnsBefore'
-import { ebayWith, freshAsk, readPress, requestsOf, shownWith, stillFresh } from './send'
+import { ebayWith, freshAsk, readPress, requestsOf, shownWith, stillFresh, withNewer } from './send'
 
 const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
   id: `${p.from ?? 'rule'}:${p.ref ?? 'r1'}`, from: 'rule', ref: 'r1', kind: 'bid', does: 'bid', channel: 'amazon', market: 'IT', currency: 'EUR', name: 'red lamp', match: 'EXACT', lane: null, campaign: { id: 'c1', name: 'Lamp exact' }, group: null, product: { id: 'p1', name: 'Lamp' }, portfolio: null,
@@ -124,6 +124,12 @@ describe('one yes', () => {
     expect(readPress([rule], { answers: [{ status: 200, body: { results: [{ id: 'r1', ok: false, refused: true, error: 'Another one', changed: { unit: null, now: null, next: null, stamp: 'm.c' } }] } }] }, at).said.get('rule:r1')).toMatchObject({ ok: false, read: true })
     const e = ask({ from: 'ebay', channel: 'ebay', does: 'start', now: { unit: 'word', v: '2 unpromoted listing(s)' }, says: { now: '2 unpromoted listing(s)', next: 'enroll' }, stamp: 'x' })
     expect([freshAsk(e, { now: '9 unpromoted listing(s)', next: 'enroll', stamp: 'y' }), freshAsk({ ...e, does: 'rate' }, { now: '12%', next: '8%', stamp: 'z' })]).toMatchObject([{ now: { unit: 'word', v: '9 unpromoted listing(s)' }, says: { now: '9 unpromoted listing(s)' }, stamp: 'y' }, { now: { unit: 'percent', v: 12 }, next: { unit: 'percent', v: 8 } }])
+  })
+  it('🔴 the list was NOT read since the answer: the numbers of the answer stand, whatever the older reading says', () => {
+    const v = (n: number) => ({ unit: 'money' as const, v: n }), old = ask({ now: v(2200), next: v(1760), stampMoney: 'm.a' }), n = { ask: ask({ now: v(2900), next: v(2320), stampMoney: 'm.a' }), at: 1000 }, of = (a: AdsTodayAsk) => [a.now?.v, a.next?.v]
+    expect([of(withNewer(old, 900, n)), of(withNewer(old, null, n)), shownWith(withNewer(old, 900, n))]).toEqual([[2900, 2320], [2900, 2320], { shown: { now: 2900, next: 2320, stamp: 'm.a' } }])
+    // Read after it: what the server says now. The value of now is always of the reading, the new one of a rule may be older than the answer.
+    expect([of(withNewer(ask({ now: v(3100), next: v(2480), stampMoney: 'm.a' }), 2000, n)), of(withNewer(ask({ now: v(2900), next: v(1760), stampMoney: 'm.a' }), 2000, n)), of(withNewer(old, 900, undefined))]).toEqual([[3100, 2480], [2900, 2320], [2200, 1760]])
   })
   it('🔴 the list was read again: an idea that is counted anew is another one, though its id is the same; a rule keeps the number of the answer', () => {
     const v = (n: number) => ({ unit: 'money' as const, v: n }), i = (now: number, next: number) => ask({ from: 'idea', now: v(now), next: v(next) }), r = (now: number, next: number, stamp: string) => ask({ now: v(now), next: v(next), stampMoney: stamp })
