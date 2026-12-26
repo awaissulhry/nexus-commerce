@@ -35,10 +35,10 @@ export function limitsOf(p: Pick<AdsPieceLimit, 'todayPct' | 'withoutTaxPct' | '
   return limitsFrom(p.held || p.withoutTaxPct === null ? p.todayPct : p.withoutTaxPct, p.withoutTaxPct === null || p.held === 'no_rate' ? null : { withTax: p.todayPct, withoutTax: p.withoutTaxPct, held: p.held })
 }
 
-const NO_TAX = 'The tax in the price is not taken off: Nexus does not know it'
+const NOT_OFF = 'The tax in the price is not taken off: Nexus does not know it'
 const NOT_PROVEN = 'The lower one does not count yet: it is not proven that Amazon counts ad sales here without the tax.'
 const other = (l: Limits): string => (l.second === null ? '' : ` ${l.firstIs === 'with_tax' ? 'Without' : 'With'} the tax: ${percent(l.second, 0)}.`) + (l.held === 'not_proven' ? ` ${NOT_PROVEN}` : '')
-const named = (l: Limits): string => (l.firstIs === 'without_tax' ? ', without the tax' : l.second === null ? `. ${NO_TAX}` : '')
+const named = (l: Limits): string => (l.firstIs === 'without_tax' ? ', without the tax' : l.second === null ? `. ${NOT_OFF}` : '')
 /** "A sale leaves 52% for ads. Without the tax: 42%." */
 export const leavesWords = (l: Limits): string => `A sale leaves ${percent(l.first, 0)} for ads${named(l)}.${other(l)}`
 /** "Loses money over 52%. Without the tax: 42%." */
@@ -60,5 +60,5 @@ export function goalLine(may: number, l: Limits | null): string {
   if (may > l.safe) return `${cap(`${kind}an ad sale may lose up to ${percent(may - l.safe, 0)}`)}.`
   return `${cap(`${kind}at least ${percent(l.safe - may, 0)} of each sale stays with you`)}.`
 }
-/** Why no goal is offered, when that is so. */
-export const NO_GOAL = 'Nexus does not know the tax of this market, so it cannot count a goal here'
+/** Without the tax only the number with the tax in it is there. No goal is offered from that one; a person may still type a number. */
+export const NO_TAX = 'The tax of this market is not known, so Nexus cannot say what an ad may cost'
