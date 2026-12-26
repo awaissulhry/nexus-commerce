@@ -1,11 +1,6 @@
 /* The parts of the Hourly bids pages: the map of hours, the painter of a week, the levels, what a plan does. `--lv` is the
    colour of a level (a person chooses it); every other colour is a token, and a level is never told by its colour alone. */
 :root { --ads-r1: calc(var(--nds-radius-xs) / 3); --ads-r2: calc(var(--nds-radius-xs) * 2 / 3); }
-.ads-lv { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; max-width: 100%; white-space: nowrap; }
-.ads-lv .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* In a table, a card and a sentence there is room to go on in the next line; a row of a grid has one line. */
-:is(td, .nds-cardlist-card, .ads-lpanel) .ads-lv .nm { white-space: normal; overflow-wrap: anywhere; }
-.ads-lv i { flex: none; width: 10px; height: 10px; border-radius: var(--nds-radius-xs); background: var(--lv); }
 .ads-val { display: inline-flex; width: var(--room, 96px); }
 .ads-val > * { width: 100%; min-width: 0; }
 

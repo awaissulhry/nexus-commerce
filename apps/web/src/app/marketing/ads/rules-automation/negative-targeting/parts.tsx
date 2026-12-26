@@ -8,6 +8,7 @@ import { ActCell, Go, HowTag } from '../_searches/parts'
 import { expectOf, expectSaid, isPage, isOwn, kindOf, KIND_WORD, nameOf, roundSales, termOf, type StateSaid } from './waste/rows'
 import type { Act } from './waste/useWasteTasks'
 import type { Match, Ref, RowKind, WasteRow } from './waste/wasteTypes'
+import './negatives.css'
 
 export interface Named { kind: RowKind; text: string; match: Match }
 /** What it is, with its name; under it the campaign it runs in. On a card the name is read to its end. */

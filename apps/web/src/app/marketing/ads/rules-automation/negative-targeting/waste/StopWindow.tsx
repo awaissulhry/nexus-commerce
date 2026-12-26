@@ -18,6 +18,7 @@ import { MOST } from './wasteApi'
 import { lookAt, refusedSaid, stepsOf, type Sending } from './wasteCalls'
 import type { PreviewStep } from './wasteTypes'
 import { dayWords } from '../../bid/_shared/format'
+import '../negatives.css'
 
 type Keep = '7' | '30' | 'x'
 /** What else a block stops beside its own search, from the server's look. */

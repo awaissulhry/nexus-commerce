@@ -12,6 +12,7 @@ import { NEEDS_MONEY } from '../_shared/whole'
 import { NotRead } from '../_parts/states'
 import { useRead, type Read } from '../rules-automation/dayparting/_data/api'
 import { asked, shopsOf, type PartProps } from './parts'
+import '../_today/today.css'
 
 const PLACE = { top: 'Top of search', rest: 'Rest of search', page: 'Product pages' } as const
 export function Stands({ where, days, go }: Pick<PartProps, 'where' | 'days' | 'go'>) {

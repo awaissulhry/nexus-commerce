@@ -15,6 +15,7 @@ import { stepWords } from '../_list/model'
 import { Card } from '../../_parts/Card'
 import { goneWords, LINE, partIn, pieceSteps, servedIn, whyNotLeft } from './one'
 import { NEEDS_MARGINS } from '../../_shared/whole'
+import '../one.css'
 
 /** Reading, not read, or the thing itself. A read that fails later keeps what it showed. */
 export function Got<T>({ read, what, rows = 5, children }: { read: Read<T>; what: string; rows?: number; children: (data: T) => ReactNode }) {

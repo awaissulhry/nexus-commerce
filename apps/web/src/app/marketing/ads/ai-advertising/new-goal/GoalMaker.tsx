@@ -32,6 +32,7 @@ import { useSeed } from './useSeed'
 import { CHANGE_NEEDS_MONEY, NEEDS_MARGINS } from '../../_shared/whole'
 import { NotDone } from '../../_parts/NotDone'
 import '../../create/_makers/makers.css'
+import '../../rules-automation/_maker/maker.css'
 
 const HOME = `${ADS_ROOT}/ai-advertising`
 type Set = (p: Partial<GoalForm> | ((f: GoalForm) => Partial<GoalForm>)) => void
