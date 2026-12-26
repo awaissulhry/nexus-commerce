@@ -17,6 +17,8 @@ import { AppliedTab } from './tabs/AppliedTab'
 import { DriftTab } from './tabs/DriftTab'
 import { Button } from '@/design-system/primitives'
 import { Tabs } from '@/design-system/components'
+import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
+import { ebayWrite, haltNow } from './_lib/press'
 
 const TABS = [
   { key: 'rules', label: 'Rules' },
@@ -57,6 +59,16 @@ export function EbayAutomationHub() {
     try { await fn(); if (done) say(done); setBump((b) => b + 1) } catch (e) { say((e as Error).message) } finally { setBusy(false) }
   }, [say])
 
+  // Started again, every rule on Auto works at once: that is looked at and ticked first.
+  const [up, setUp] = useState<Higher | null>(null)
+  const resume = () => void act(async () => {
+    const now = await haltNow()
+    if (now) setUp({
+      id: 'ebay', name: 'eBay automation', what: 'The stop of eBay', ask: 'Start eBay again?', yes: 'Yes, start it', now: 'Stopped', next: 'Running', note: now.note, ack: 'I understand: rules on Auto change my eBay ads by themselves again.',
+      save: () => ebayWrite('/automation/state', { halted: false }), back: () => ebayWrite('/automation/state', { halted: true, haltReason: now.reason ?? 'operator kill switch' }),
+    })
+  })
+
   return (
     <div className="h10-rules-page eb-root">
       <AdsPageHeader
@@ -71,9 +83,10 @@ export function EbayAutomationHub() {
 
       {state?.state.halted && (
         <div className="dash-banner" role="alert">
-          <b>Automation HALTED</b> — {state.state.haltReason ?? 'no reason recorded'} · <Button variant="link" onClick={() => void act(() => postEbayAds('/automation/state', { halted: false }), 'resumed')}>Resume</Button>
+          <b>Automation HALTED</b> — {state.state.haltReason ?? 'no reason recorded'} · <Button variant="link" onClick={resume}>Resume…</Button>
         </div>
       )}
+      {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); setBump((b) => b + 1) }} />}
 
       <PostureBand state={state} busy={busy} act={act} />
 

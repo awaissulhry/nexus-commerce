@@ -82,7 +82,7 @@
  *    the Automations mode dial had been silently refusing 14 notches the whole time.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, Tag, Toggle, ToolbarButton } from '@/design-system/primitives'
+import { Button, Checkbox, Tag, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { Banner, Modal } from '@/design-system/components'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -108,8 +108,10 @@ import { NoDataIllus } from './NoDataIllus'
 import { HistoryDrawer } from '../tabs/RuleListTab'
 import { emitAdsChange, useAdsSync } from './adsBus'
 import { ANY_MARKET_CHIP, ANY_MARKET_WHY, hiddenRulesLine, rulesForMarket } from './ruleMarket'
-import { waysAround } from '../_rules/step'
-import { higher, StepUp, type Higher } from '../_rules/StepUp'
+import { saveMode } from '../_rules/ruleApi'
+import { upWays } from '../_rules/step'
+import { higher, manyAlone, StepUp, type Higher } from '../_rules/StepUp'
+import { lostWords } from '../../_shared/lostWords'
 
 const BUILDER_SLUGS = new Set(RULE_TYPES.map((r) => r.slug))
 
@@ -698,8 +700,8 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
   const [pending, setPending] = useState<Set<string>>(new Set())
   /** The last refusal, in the server's own words. Cleared when the next write is attempted. */
   const [notice, setNotice] = useState<string | null>(null)
-  /** Why the last switch was refused. */
-  const said = useRef('')
+  /** How many writes got no answer: these may stand there. */
+  const lost = useRef(0)
   /**
    * An explanation the operator has to scroll to find is the defect this file just fixed, one step
    * removed: the toggle they clicked can be row 40, and the banner renders above the grid.
@@ -855,7 +857,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
       return true
     } catch (e) {
       setRows((rs) => rs.map((r) => (r.id === id ? { ...r, automation: !on } : r)))
-      said.current = (e as Error).message; setNotice(said.current)
+      if (e instanceof TypeError) { lost.current += 1; setNotice(lostWords()) } else setNotice((e as Error).message)
       return false
     } finally {
       setPending((s) => { const n = new Set(s); n.delete(id); return n })
@@ -915,12 +917,14 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
     }
     const plan = planBulkAutomation(ids, on ? 'AUTO' : ENGINE_OFF_LEVEL, stateOf, isCapped)
     let failed = 0
+    lost.current = 0
     for (const id of plan.change) if (!(await setAutomation(id, on, true))) failed += 1
-    setSel(new Set())
+    const dark = lost.current
+    setSel(new Set()); if (dark) setReloadNonce((n) => n + 1)
     if (plan.change.length > failed) emitAdsChange('ads.rule.changed')
     // \U0001f534 A bulk verb that silently does less than it was asked is the defect this whole page
     // was rebuilt to stop. The count that did NOT move is stated, always.
-    setNotice(bulkAutomationNotice(plan, failed, nounLower))
+    setNotice([bulkAutomationNotice(plan, failed - dark, nounLower, dark), dark ? `${dark} without an answer. ${lostWords()}` : ''].filter(Boolean).join(' ') || null)
   }
 
   const columns: GridColumn<RuleRow>[] = useMemo(() => [
@@ -1069,7 +1073,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
               if (held) { setNotice(`“${r.name}” — ${why}`); return }
               // Off goes at once. On lets it act alone: that is looked at and ticked first.
               if (r.automation) void setAutomation(r.id, false)
-              else setUp({ ...higher(r, r.enabled ? (r.level === 'OBSERVE' ? 'WATCH' : 'ASK') : 'OFF', 'AUTO'), ...waysAround(r.id, async () => ((await setAutomation(r.id, true)) ? null : said.current || 'It was not changed')) })
+              else setUp({ ...higher(r, r.enabled ? (r.level === 'OBSERVE' ? 'WATCH' : 'ASK') : 'OFF', 'AUTO'), ...upWays(r.id, 'AUTO', () => saveMode(r.id, 'AUTO', isBuilderRule(raw.get(r.id)))) })
             }}
           />
         )
@@ -1289,6 +1293,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
           count={bulk.ids.length}
           nounLower={nounLower}
           cappedCount={bulk.ids.filter(isCapped).length}
+          goes={bulk.ids.filter((id) => !isCapped(id) && rows.some((r) => r.id === id && !r.automation)).length}
           onApply={(p) => void applyBulk(bulk.kind, bulk.ids, p)}
           onClose={() => setBulk(null)}
         />
@@ -1300,14 +1305,16 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
   )
 }
 
-function BulkModal({ kind, count, nounLower, cappedCount, onApply, onClose }: {
+function BulkModal({ kind, count, nounLower, cappedCount, goes, onApply, onClose }: {
   kind: BulkKind; count: number; nounLower: string
   /** selected rows held below AUTO by the graduation ceiling — they can be turned off, never on */
   cappedCount: number
+  /** how many go to Auto with "On" */
+  goes: number
   onApply: (p?: { on?: boolean }) => void
   onClose: () => void
 }) {
-  const [on, setOn] = useState(true)
+  const [on, setOn] = useState(true), [sure, setSure] = useState(false), alone = kind === 'automation' && on && goes > 0
   /**
    * 🔴 B1 — the title counts. Opened from the row's trash icon this dialog is always about ONE
    * rule, and it greeted that with "Delete Rules" as both its heading and its `aria-label` —
@@ -1328,7 +1335,7 @@ function BulkModal({ kind, count, nounLower, cappedCount, onApply, onClose }: {
       footer={<>
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
         <Button
-          variant={kind === 'delete' ? 'danger' : 'primary'} size="sm"
+          variant={kind === 'delete' ? 'danger' : 'primary'} size="sm" heldReason={alone && !sure ? 'Tick the box first' : null}
           onClick={() => onApply(kind === 'automation' ? { on } : undefined)}
         >
           {kind === 'delete' ? 'Delete' : 'Apply'}
@@ -1355,6 +1362,7 @@ function BulkModal({ kind, count, nounLower, cappedCount, onApply, onClose }: {
           {' '}Automation {on ? 'On' : 'Off'}
         </label>
       )}
+      {alone && <Checkbox checked={sure} onChange={(e) => setSure(e.target.checked)} label={manyAlone(goes)} />}
     </Modal>
   )
 }

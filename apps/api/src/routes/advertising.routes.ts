@@ -5856,10 +5856,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     return listControlChanges({ days: q.days ? Number(q.days) : undefined, limit: q.limit ? Number(q.limit) : undefined })
   })
 
-  fastify.get('/advertising/control-room/today', async (_request, reply) => {
-    const { getTodayBoard } = await import('../services/advertising/ads-today-board.service.js')
+  fastify.get('/advertising/control-room/today', async (request, reply) => {
+    const { getTodayBoard, todayBoardWithoutMoney } = await import('../services/advertising/ads-today-board.service.js')
     reply.header('Cache-Control', 'no-store')
-    return getTodayBoard()
+    const board = await getTodayBoard()
+    return rightsOf(request).adSpend ? board : todayBoardWithoutMoney(board)
   })
 
   /**
@@ -7062,15 +7063,16 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── AX2.7: Unified AI + rules recommendations feed ──────────────────
   fastify.get('/advertising/recommendations', async (request, reply) => {
     const q = request.query as Record<string, string | undefined>
-    const { buildRecommendations } = await import('../services/advertising/ads-recommendations.service.js')
+    const { buildRecommendations, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
-    return buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, targetAcos: q.targetAcos ? Number(q.targetAcos) : undefined })
+    const all = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, targetAcos: q.targetAcos ? Number(q.targetAcos) : undefined })
+    return rightsOf(request).adSpend ? all : recommendationsWithoutMoney(all)
   })
   fastify.get('/advertising/recommendations/brief', async (request) => {
     const q = request.query as Record<string, string | undefined>
-    const { buildRecommendations, generateAdsBrief } = await import('../services/advertising/ads-recommendations.service.js')
+    const { buildRecommendations, generateAdsBrief, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     const result = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined })
-    return generateAdsBrief(result, q.language === 'it' ? 'it' : 'en')
+    return generateAdsBrief(rightsOf(request).adSpend ? result : recommendationsWithoutMoney(result), q.language === 'it' ? 'it' : 'en')
   })
   fastify.post('/advertising/recommendations/apply', async (request, reply) => {
     const b = request.body as { kind?: string; payload?: Record<string, unknown>; stopWindow?: string }
