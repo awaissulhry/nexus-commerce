@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { HarvestCandidateRow, HarvestDestinations, HistoryRow, PreviewAnswer, PreviewStep } from '../_shared/types'
-import { MAX_TERMS, acosWords, bidProblem, bidsAllTo, bidsFromCpc, buildPreviewBody, candidateParts, BUDGET_BIDS, LIMITS_HREF, WIZARD_DEFAULT_BUDGET_CENTS, anchorRow, defaultBudgetCents, currencyOfRow, keptBySaved, oneCurrency, parseMoney as parseMoneyAgain, limitWordsOf, sourceChoice, bidWhyWords, campaignReason, defaultTo, draftProblem, leftOutOf, newCampaignHold, plainReason, probeBody, rowHold, newCampaignDefaults, parseMoney, parsePercent, reviewRowsOf, scopeOf, sourceSwitch, termRowsOf, undoPlanOf } from './harvestToModel'
+import { MAX_TERMS, acosWords, bidInBox, bidProblem, bidsAllTo, bidsFromCpc, buildPreviewBody, candidateParts, BUDGET_BIDS, LIMITS_HREF, WIZARD_DEFAULT_BUDGET_CENTS, anchorRow, defaultBudgetCents, currencyOfRow, keptBySaved, movedIn, shownInPlan, oneCurrency, parseMoney as parseMoneyAgain, limitWordsOf, sourceChoice, bidWhyWords, campaignReason, defaultTo, draftProblem, leftOutOf, newCampaignHold, plainReason, probeBody, rowHold, newCampaignDefaults, parseMoney, parsePercent, reviewRowsOf, scopeOf, sourceSwitch, termRowsOf, undoPlanOf } from './harvestToModel'
 
 // Made-up names and round numbers only (the repo is public).
 const ref = (id: string, name: string, href?: string) => ({ id, name, ...(href ? { href } : {}) })
@@ -79,6 +79,22 @@ describe('harvestToModel — money and bids typed by a person', () => {
     expect(bidProblem('0.40', 'EUR')).toBe(null)
   })
 
+  it('🔴 the box shows the bid that goes: the one typed, else the one of the plan, else the one of the list', () => {
+    const [a, b] = termRowsOf([A, B], { [B.id]: '0.9' }), plan = new Map([[A.id, 73], [B.id, 90]])
+    expect([bidInBox(a, {}, new Map()), bidInBox(a, {}, plan), bidInBox(b, { [B.id]: '0.9' }, plan)]).toEqual(['0.50', '0.73', '0.9'])
+    expect(bidInBox({ ...a, bidText: '' }, { [A.id]: '' }, plan)).toBe('')
+  })
+  it('a plan that is not what the list said is said; one the person changed, one that cannot go and money that is hidden are not', () => {
+    const item = (over = {}) => ({ candidateId: A.id, ok: true, bidCents: 50, destination: null, ...over }) as never
+    const says = (over: object, bids: Record<string, string> = {}, rows = [A]) => movedIn(rows, { items: [item(over)] }, bids)
+    expect([says({}), says({ bidCents: 73 }), says({ bidCents: 73 }, { [A.id]: '0.73' }), says({ bidCents: 73, ok: false }), says({ bidCents: undefined })]).toEqual([false, true, false, false, false])
+    expect([says({ bidCents: 73 }, {}, [row({ id: A.id, startBidCents: null })]), says({ destination: { kind: 'existing', adGroup: ref('g-other', 'Other') } })]).toEqual([false, true])
+  })
+  it('the window sends what it shows of each search that goes: the bid in the box, the place, the blocks', () => {
+    const at = (id: string, action = 'negate') => ({ adGroup: ref(id, id), action }), base = { ok: true, bidCents: 33, destination: { kind: 'existing', adGroup: ref('g-exact', 'Exact group') }, sources: [at('g-auto'), at('g-kept', 'kept')], funnel: [at('g-broad')] }
+    const got = shownInPlan({ items: [{ ...base, candidateId: 'a' }, { ...base, candidateId: 'b', destination: { kind: 'new', key: 'new-1', name: 'New' }, bidCents: undefined, funnel: [] }, { ...base, candidateId: 'c', ok: false }] as never })
+    expect([...got]).toEqual([['a', { adGroupId: 'g-exact', bidCents: 33, blocks: ['g-auto', 'g-broad'] }], ['b', { adGroupId: null, blocks: ['g-auto'] }]])
+  })
   it('shows the start bid until the person types one; ACoS in plain percent', () => {
     const [a, b] = termRowsOf([A, B], { [B.id]: '0.9' })
     expect(a.bidText).toBe('0.50')
