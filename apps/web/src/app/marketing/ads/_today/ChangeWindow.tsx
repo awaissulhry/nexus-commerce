@@ -20,7 +20,7 @@ import './today.css'
 const RULES = '/marketing/ads/rules-automation'
 export function makerHref(c: Pick<AdsTodayChange, 'maker' | 'makerId' | 'channel'>): string | null {
   if (c.channel === 'ebay' && c.maker === 'rule') return '/marketing/ads/ebay/automation'
-  return c.maker === 'rule' ? (c.makerId ? `${RULES}/automations?rule=${encodeURIComponent(c.makerId)}` : `${RULES}/automations`) : c.maker === 'plan' ? `${RULES}/dayparting` : c.maker === 'schedule' ? `${RULES}/budget` : c.maker === 'budget' ? '/marketing/ads/budget-manager' : c.maker === 'goal' ? '/marketing/ads/ai-advertising' : c.maker === 'brain' ? `${RULES}/bid` : null
+  return c.maker === 'rule' ? (c.makerId ? `${RULES}/automations?rule=${encodeURIComponent(c.makerId)}` : `${RULES}/automations`) : c.maker === 'plan' ? `${RULES}/dayparting` : c.maker === 'schedule' ? `${RULES}/budget` : c.maker === 'budget' ? '/marketing/ads/budget-manager' : c.maker === 'goal' ? `/marketing/ads/ai-advertising${c.makerId ? `?plan=${encodeURIComponent(c.makerId)}` : ''}` : c.maker === 'brain' ? `${RULES}/bid` : null
 }
 export const campaignHref = (c: { campaign: { id: string; channel?: 'ebay' } | null; channel: 'amazon' | 'ebay' }): string | null => (c.campaign ? (c.channel === 'ebay' ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(c.campaign.id)}` : `/marketing/ads/campaigns/${encodeURIComponent(c.campaign.id)}`) : null)
 

@@ -8,7 +8,7 @@ export const KIND_PAGE: Readonly<Partial<Record<AdsTodayKind, { href: string; na
   bid: { href: `${RULES}/bid`, name: 'Bids' }, budget: { href: `${RULES}/budget`, name: 'Budgets' }, place: { href: `${RULES}/placement`, name: 'Placements' }, new: { href: `${RULES}/keyword-harvest`, name: 'Keyword harvest' }, block: { href: `${RULES}/negative-targeting`, name: 'Negative targeting' }, ai: { href: `${ADS}/ai-advertising`, name: 'AI Advertising' },
 }
 export function ruleOf(kind: AdsTodayKind, r: { id: string | null; ebay: boolean; goal?: boolean }): string | null {
-  if (r.goal) return KIND_PAGE.ai!.href
+  if (r.goal) return `${KIND_PAGE.ai!.href}${r.id ? `?plan=${encodeURIComponent(r.id)}` : ''}`
   if (r.ebay) return `${ADS}/ebay/automation`
   return r.id ? `${KIND_PAGE[kind]?.href ?? `${RULES}/automations`}?rule=${encodeURIComponent(r.id)}` : null
 }
