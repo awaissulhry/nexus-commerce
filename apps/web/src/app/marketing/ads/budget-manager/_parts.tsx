@@ -26,3 +26,5 @@ export const Curve = ({ data, capCents, currency, height, done }: { data: CurveP
   return <div style={{ minHeight: height }}><Burn data={data} capValue={capCents ? Math.round(capCents / 100) : null} capLabel={capCents ? `Limit ${say(capCents / 100)}` : undefined} format={say} height={height} todayDay={done || null} /></div>
 }
 export const hourWords = (iso: string | null): string | null => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null)
+/** Under a switch that was moved: the grid's own "Not saved" stands beside it, and these columns are too narrow for that. */
+export const Unsaved = () => <em className="ads-m-new">Not saved</em>

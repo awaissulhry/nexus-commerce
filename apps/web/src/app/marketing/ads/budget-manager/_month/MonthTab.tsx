@@ -26,7 +26,7 @@ import { euro0, many, pct } from '../../_parts/money/format'
 import { boxOf, EditNum, Num2 } from '../../_parts/money/parts'
 import { Review } from '../../_parts/money/Review'
 import { useRead, type Read } from '../../rules-automation/dayparting/_data/api'
-import { BarNum, Curve, LowTag } from '../_parts'
+import { BarNum, Curve, LowTag, Unsaved } from '../_parts'
 import { sendSaves } from '../_data/save'
 import {
   campaignWords, curveOf, dayWords, endAt, firstFault, lineOf, listWords, monthFault, monthLong, monthName, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, troubleWords, withChange, withoutPlan,
@@ -54,13 +54,13 @@ export interface Said { tone: 'success' | 'warning' | 'danger'; title: string; w
 
 /** The columns that both this month and a month to come have. */
 export function modeCol(held: string | null, pending: (l: MonthLine) => boolean): ColDef<MonthLine> {
-  const mode = modeColumn<MonthLine>('pace', { header: 'Keep the pace', steps: STEPS, pending }), Cell = ModeCell as unknown as ComponentType<Record<string, unknown>>
-  return { ...mode, width: 128, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.pace === 'NONE' ? <span className="ads-muted">Not on {shopOf(p.data.row.channel)}</span> : p.data.row.tag ? <span className="ads-muted" title={TAG_HELD}>Only counted</span> : p.data.held ? <span className="ads-muted" title={p.data.held}>Only read</span> : held ? <span className="ads-muted" title={held}>{p.data.pace === 'AUTO' ? 'Auto' : 'Off'}</span> : <Cell {...(mode.cellRendererParams as object)} {...(p as object)} />) }
+  const mode = modeColumn<MonthLine>('pace', { header: 'Keep the pace', steps: STEPS }), Cell = ModeCell as unknown as ComponentType<Record<string, unknown>>
+  return { ...mode, width: 128, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.pace === 'NONE' ? <span className="ads-muted">Not on {shopOf(p.data.row.channel)}</span> : p.data.row.tag ? <span className="ads-muted" title={TAG_HELD}>Only counted</span> : p.data.held ? <span className="ads-muted" title={p.data.held}>Only read</span> : held ? <span className="ads-muted" title={held}>{p.data.pace === 'AUTO' ? 'Auto' : 'Off'}</span> : <span className="ads-m-sw"><Cell {...(mode.cellRendererParams as object)} {...(p as object)} />{pending(p.data) && <Unsaved />}</span>) }
 }
 export function stopCol(held: string | null, pending: (l: MonthLine) => boolean): ColDef<MonthLine> {
-  const sw = switchColumn<MonthLine>('stop', { header: 'Stop at limit', label: (l) => `Stop at the limit, ${placeWords(l.row)}`, disabledReason: (l) => l.held ?? (l.row.tag ? TAG_HELD : held), pending }), Cell = sw.cellRenderer as ComponentType<Record<string, unknown>>
+  const sw = switchColumn<MonthLine>('stop', { header: 'Stop at limit', label: (l) => `Stop at the limit, ${placeWords(l.row)}`, disabledReason: (l) => l.held ?? (l.row.tag ? TAG_HELD : held) }), Cell = sw.cellRenderer as ComponentType<Record<string, unknown>>
   return { ...sw, width: 116, ...SLIM, cellRenderer: (p: { data: MonthLine }) => (p.data.row.standing ? <span className="ads-muted" title="At the limit only Nexus stops: it changes nothing more on eBay. The ads go on.">{p.data.cap ? 'Only Nexus' : 'No limit'}</span>
-    : <span className="ads-m-sw"><Cell {...(sw.cellRendererParams as object)} {...(p as object)} />{p.data.row.settingsLimitCents != null && !p.data.stop && <em title={`This switch is Off, but your month limit of ${euro0(p.data.row.settingsLimitCents, p.data.row.currency)} in Ads settings stops the market too`}>{euro0(p.data.row.settingsLimitCents, p.data.row.currency)} stops</em>}</span>) }
+    : <span className="ads-m-sw"><Cell {...(sw.cellRendererParams as object)} {...(p as object)} />{pending(p.data) ? <Unsaved /> : p.data.row.settingsLimitCents != null && !p.data.stop && <em title={`This switch is Off, but your month limit of ${euro0(p.data.row.settingsLimitCents, p.data.row.currency)} in Ads settings stops the market too`}>{euro0(p.data.row.settingsLimitCents, p.data.row.currency)} stops</em>}</span>) }
 }
 export const whereCol = (minWidth = 183): ColDef<MonthLine> => ({ colId: 'name', headerName: 'Where', flex: 1, minWidth, cellClass: CELL, valueGetter: (p) => p.data && placeWords(p.data.row), cellRenderer: (p: { data: MonthLine }) => <span className="ads-m-rn"><ChannelMark channel={p.data.row.channel.toLowerCase()} size={18} /><span className="ads-two-line"><b>{shopOf(p.data.row.channel)} {p.data.row.name}</b><em>{p.data.row.tag ? `“${p.data.row.tag}”, only counted` : campaignWords(p.data.row)}</em></span></span> })
 /** A box of a budget in the list. The cell holds no state: it asks for the draft of its line. */
