@@ -14,7 +14,7 @@ vi.mock('@/lib/auth/AuthProvider', async (original) => ({ ...(await original<typ
 vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest }: { href: string; children?: unknown; prefetch?: boolean }) => createElement('a', { href, ...rest }, children as never) }))
 vi.mock('next/dynamic', () => ({ default: () => () => createElement('i', { 'data-graph': true }) }))
 vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: ({ title, subtitle, footer, children }: Record<string, never>) => createElement('section', {}, title, subtitle, children, footer) }))
-const { leavesAt } = await import('./one'), { PlanTab } = await import('./PlanTab'), { MoneyTab } = await import('./MoneyTab'), { StockTab } = await import('./StockTab'), { SizesTab } = await import('./SizesTab'), { WordsTab } = await import('./WordsTab'), { HistoryTab, happenedLine } = await import('./HistoryTab'), { StageWindow } = await import('./StageWindow')
+const { leavesAt } = await import('./one'), { PlanTab } = await import('./PlanTab'), { MoneyTab } = await import('./MoneyTab'), { StockTab } = await import('./StockTab'), { SizesTab } = await import('./SizesTab'), { WordsTab } = await import('./WordsTab'), { HistoryTab, happenedLine } = await import('./HistoryTab'), { StageWindow } = await import('./StageWindow'), { GoalWindow, goalHeld } = await import('./GoalWindow')
 
 const no = () => undefined, got = <T>(data: T | null, error: string | null = null): Read<T> => ({ data, error, loading: false, at: 1, again: async () => {} }), draw = (c: unknown, p: object) => renderToStaticMarkup(createElement(c as never, p as never))
 const piece = adsPiece({ priceCents: 12200, taxPct: 22, taxInside: true, costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null })
@@ -36,11 +36,16 @@ describe('Money', () => {
     const piece = { ...cash.places[0]!.piece, feeCents: null, costCents: null, shippingCents: null, returnsCents: null, leftCents: null, missing: [] }; may.money = false
     try { const html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [{ ...cash.places[0], piece, todayPct: null }] }) })); expect(html).toContain('You need the permission to see margins: the cost, the fees'); for (const t of ['not known', 'Not known', 'no goal of its own']) expect(html).not.toContain(t) } finally { may.money = true }
   })
-  it('a market whose tax nobody filled in: no goal is offered from the number with the tax in it, and the button says why', () => {
+  it('a market whose tax nobody filled in: the three goals stay closed with the reason, 52% is never offered, and only a number of your own can be looked at', () => {
     // What the server says for an empty row of the market (`taxOf`): the tax is inside, nobody knows how much.
-    const p = adsPiece({ priceCents: 12200, taxPct: null, taxInside: true, costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null }), html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [{ ...cash.places[0], piece: p }] }) }))
-    expect(html).toContain('Nexus does not know it'); expect(html).not.toContain('Ads up to'); expect(html.match(/Nexus does not know the tax of this market/g)?.length).toBeGreaterThanOrEqual(1); expect(html).toContain('Now: 29%.'); expect(html).not.toContain('a number of your own')
-    const stage = draw(StageWindow, { name: 'Lamp', at: plan.markets[0], leaves: leavesAt({ ...cash.places[0]!, piece: p }), to: 'PROFIT' as AdsStage, onClose: no }); expect(stage).toContain('nobody can say what stays with you'); expect(stage).not.toContain('at least')
+    const p = adsPiece({ priceCents: 12200, taxPct: null, taxInside: true, costCents: 4000, feeCents: 1220, shippingCents: 600, returnsCents: null }), at = { ...cash.places[0]!, piece: p }, html = draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [at] }) })), card = html.slice(html.indexOf('Your goal'))
+    expect(card).toContain('The tax of this market is not known, so Nexus cannot say what an ad may cost'); expect(card).not.toContain('Ads up to'); expect(card).not.toContain('52%'); expect(card.match(/<input[^>]*type="radio"[^>]*>/g)!.map((x) => [x.includes('disabled'), x.includes('checked')])).toEqual([[true, false], [true, false], [true, false]])
+    expect(card).toContain('Your own number'); expect(card).toContain('Type a number of your own'); expect(card).toContain('Now: 29%.'); expect(card).not.toContain('a number of your own.')
+    const known = draw(MoneyTab, moneyProps()); expect(known).not.toContain('Your own number'); expect(known).not.toContain('The tax of this market')
+    const leaves = leavesAt(at), stage = draw(StageWindow, { name: 'Lamp', at: plan.markets[0], leaves, to: 'PROFIT' as AdsStage, onClose: no }); expect(stage).toContain('nobody can say what stays with you'); expect(stage).not.toContain('at least')
+    const look = draw(GoalWindow, { id: 'lamp', name: 'Lamp', market: 'IT', now: 29, leaves, target: 33, onClose: no, onSaved: no }); expect(look).toContain('The tax of this market is not known, so Nexus cannot say what an ad may cost'); expect(look).toContain('I understand: each sale from an ad may lose money.')
+    expect(draw(GoalWindow, { id: 'lamp', name: 'Lamp', market: 'IT', now: 29, leaves: leavesAt(cash.places[0]!), target: 33, onClose: no, onSaved: no })).not.toContain('I understand')
+    const up = { direction: 'raise', mayRaise: true } as never; expect([goalHeld(up, true, false), goalHeld(up, true, true), goalHeld(up, false, false), goalHeld(null, true, true)]).toEqual(['Tick the box first', null, null, 'Nexus is still looking'])
   })
   it('nothing sold yet', () => expect(draw(MoneyTab, moneyProps({ read: got({ ...cash, places: [] }) }))).toContain('It sold nothing in 90 days'))
 })

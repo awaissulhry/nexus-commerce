@@ -6,19 +6,20 @@ import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import type { AdsProductFacts, AdsProductMoney, AdsProductPieceAt, AdsProductPlan } from '@nexus/shared/ads-products'
 import { Waterfall } from '@/design-system/charts/waterfall'
-import { Banner, EmptyState, Listbox } from '@/design-system/components'
+import { Banner, EmptyState, Field, Listbox } from '@/design-system/components'
 import { Button, NumberStepper, RadioCard } from '@/design-system/primitives'
 import { FIELDS } from '@nexus/shared/permissions'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../../_frame'
 import { Card } from '../../_parts/Card'
+import { Planned } from '../../_parts/Planned'
 import { Table } from '../../_parts/Table'
 import { plural } from '../../_today/values'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 import { money, percent } from '../../campaigns/_manager/format'
 import type { Read } from '../../rules-automation/dayparting/_data/api'
 import { ADS, leavesWords, secondWords, type Limits } from '../_list/model'
-import { GOALS, goalOf, goalPct, leavesAt, salesSteps, tryPrice, type GoalId } from './one'
+import { GOALS, goalOf, goalPct, leavesAt, NO_TAX, salesSteps, tryPrice, type GoalId } from './one'
 import { DoNow, Got, Piece } from './parts'
 
 const keyOf = (x: AdsProductPieceAt) => `${x.channel}-${x.market}`, shopName = (x: Pick<AdsProductPieceAt, 'channel'>) => (x.channel === 'EBAY' ? 'eBay' : 'Amazon')
@@ -63,11 +64,12 @@ function Places({ m }: { m: AdsProductMoney }) {
 }
 function Goal({ leaves, now, held, hidden, market, onGoal }: { leaves: Limits | null; now: number | null; held: string | null; /** The goal of now, or what a sale leaves, is not for this person. */ hidden: string | null; market: string; onGoal: MoneyProps['onGoal'] }) {
   // Counted from the lower number: a goal from the higher one could make ads dearer than a sale can carry. So without the tax there is none.
-  const safe = leaves?.safe ?? null, noTax = leaves !== null && safe === null, is = goalOf(now, safe), [pick, setPick] = useState<GoalId | null>(is), to = pick && safe ? goalPct(safe, pick) : null
+  const safe = leaves?.safe ?? null, noTax = leaves !== null && safe === null, is = goalOf(now, safe), [pick, setPick] = useState<GoalId | null>(is), [own, setOwn] = useState<number | null>(null), to = noTax ? own : pick && safe ? goalPct(safe, pick) : null
   return (
-    <Card title="Your goal" sub={`How much of it may the ads take in ${marketName(market)}?`} right={<Button size="sm" variant="primary" heldReason={held ?? (!leaves ? 'First Nexus must know what a piece leaves' : noTax ? 'Nexus does not know the tax of this market' : !to ? 'Pick a goal' : to === now ? 'It is this already' : null)} onClick={() => { if (to && leaves) onGoal(market, to, leaves, now) }}>Look and save…</Button>}>
-      <div className="ads-p-goalpick" role="radiogroup" aria-label="Goal">{GOALS.map((g) => { const n = safe ? goalPct(safe, g.id) : null; return <RadioCard key={g.id} name="ads-goal" checked={pick === g.id} selected={pick === g.id} onChange={() => setPick(g.id)} title={g.name} description={g.says} aside={n === null ? '–' : `Ads up to ${n}%`} /> })}</div>
-      <p className="ads-sub">{hidden ? `${hidden}.` : now === null ? 'It has no goal of its own: it follows its category or the market.' : is || noTax ? `Now: ${percent(now, 0)}.` : `Now: ${percent(now, 0)}, a number of your own.`}{noTax && !hidden && ' Nexus does not know the tax of this market, so it cannot count a goal here.'}{leaves && leaves.second !== null && safe !== null && ` A goal here is counted from ${percent(safe, 0)}, the lower of the two numbers.`}</p>
+    <Card title="Your goal" sub={`How much of it may the ads take in ${marketName(market)}?`} right={<Button size="sm" variant="primary" heldReason={held ?? (!leaves ? 'First Nexus must know what a piece leaves' : !to ? (noTax ? 'Type a number of your own' : 'Pick a goal') : to === now ? 'It is this already' : null)} onClick={() => { if (to && leaves) onGoal(market, to, leaves, now) }}>Look and save…</Button>}>
+      <div className="ads-p-goalpick" role="radiogroup" aria-label="Goal">{GOALS.map((g) => { const n = safe ? goalPct(safe, g.id) : null; return <RadioCard key={g.id} name="ads-goal" disabled={noTax} checked={pick === g.id} selected={pick === g.id} onChange={() => setPick(g.id)} title={g.name} description={g.says} aside={n === null ? '–' : `Ads up to ${n}%`} /> })}</div>
+      <p className="ads-sub">{hidden ? `${hidden}.` : now === null ? 'It has no goal of its own: it follows its category or the market.' : is || noTax ? `Now: ${percent(now, 0)}.` : `Now: ${percent(now, 0)}, a number of your own.`}{leaves && leaves.second !== null && safe !== null && ` A goal here is counted from ${percent(safe, 0)}, the lower of the two numbers.`}</p>
+      {noTax && <><p className="ads-check warn"><span><b>{NO_TAX}.</b> To fill it in here: <Planned /></span></p><Field label="Your own number" hint="What the ads may cost, in percent of their sales"><NumberStepper value={own ?? ''} min={1} max={500} suffix="%" onChange={(v) => setOwn(Math.round(Number(v)) || null)} aria-label="Your own number, in percent" /></Field></>}
     </Card>
   )
 }
