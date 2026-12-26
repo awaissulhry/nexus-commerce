@@ -60,7 +60,7 @@ const advertisingOverviewRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/overview/movers', (request, reply) => answer(reply, CHOICE.extend({ by: z.enum(ADS_OVERVIEW_MOVERS).default('products') }), request.query, async (q) => { if (!rightsOf(request).adSpend) throw new ManagerForbidden(HIDDEN); return overviewMovers(q) }))
   app.get('/advertising/overview/profit', (request, reply) => answer(reply, WINDOW, request.query, (q) => overviewProfit(q)))
   app.get('/advertising/overview/days', (request, reply) => answer(reply, DAYS, request.query, (q) => {
-    const r = rightsOf(request), may = q.sort === 'date' || q.sort === 'units' || (q.sort === 'sales' ? r.revenue : q.sort === 'ads' ? r.adSpend : r.margins)
+    const r = rightsOf(request), may = q.sort === 'date' || q.sort === 'units' || (q.sort === 'sales' ? r.revenue : q.sort === 'ads' ? r.adSpend : q.sort === 'margin' ? r.margins && r.revenue : r.margins)
     return overviewDays(may ? q : { ...q, sort: 'date', dir: 'desc' })
   }))
   app.get('/advertising/overview/places', (request, reply) => answer(reply, WINDOW, request.query, (q) => overviewStands(q)))

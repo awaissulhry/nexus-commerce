@@ -188,6 +188,8 @@ describe('the file, and what a person may see', () => {
     permissions = { isOwner: false, permissions: new Set([FIELDS.financialsMarginsView]) }
     try {
       const days = await ask<AdsOverviewDays>(DAYS); for (const d of [...days.items, ...days.sums]) { expect(d.profitAfterAdsCents).toBeDefined(); expect(countsFrom(d, secrets)).toEqual([]) }
+      // No order by a number that this person does not see: the newest day first, as without an order. By the profit they may.
+      const order = async (q: string) => (await ask<AdsOverviewDays>(`${DAYS}${q}`)).items.map((d) => d.key); expect(await order('&sort=margin&dir=asc')).toEqual(await order('')); expect(await order('&sort=profit&dir=asc')).not.toEqual(await order(''))
       const product = await ask<{ days?: unknown[] }>(PRODUCT); expect(JSON.stringify(product)).not.toContain('marginPct'); expect(await heads()).toBe('\uFEFFDay,Product,SKU,Market,Currency,Sold,Product cost,Fees and shipping,Profit,Not known')
     } finally { permissions = OWNER }
   })
