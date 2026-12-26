@@ -1124,6 +1124,8 @@ const B_FORMS: Record<string, () => Array<{ form: string; value: unknown }>> = {
  * bulk-attribute-change may set only an attribute the product's family has or the product already holds.
  */
 const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unknown>)> = {
+  // The report that names SKUs. (The made-up market of a business is no country, so the sums call it OTHER: it filters nothing.)
+  'insights-report': { report: 'top-skus', market: undefined },
   // Phase 3 T3 — one eBay category of B's own market, loaded in B only: from A the market is not A's (refused before any
   // read), inside B its details come from B's cache. Neither side calls eBay. `query` is left out (B_VALUES names a
   // product search's words): with it the call would be an eBay search, which no test may send.
@@ -1245,7 +1247,7 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   // 07 O12 — its steps are restock or scrap (B_FORMS.returns is update-return's); read after the seeding.
   'dispose-return-items': () => ({ returns: [{ returnId: seeded.b.returnId, action: 'restock' }] }),
   // 07 O17 — a pickup day (a date the schema cannot make up).
-  'schedule-pickup': () => ({ date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), pickupId: undefined }),
+  'schedule-pickup': () => ({ carrier: 'MANUAL', date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), pickupId: undefined }),
   // PR 10 — B's shipped parcel; B's order at Amazon.
   'resend-tracking': () => ({ uploadIds: undefined, shipmentIds: [seeded.b.shipmentId] }),
   'update-mcf-shipment': () => ({ action: 'refresh', mcfShipmentId: seeded.b.mcfShipmentId, reason: undefined }),
@@ -1413,6 +1415,8 @@ const extraOf = (name: string) => {
  * there, but this connection may not confirm, or did not ask for it) — from A the same call is "not found".
  */
 const REACHED_BY_REFUSAL: Record<string, RegExp> = {
+  // Only sums, no name and no id: B's three orders are counted. That A's sums hold only A's orders has its own test below.
+  'insights-metric': /"unitsSold":[1-9]\d*,"orderCount":[1-9]/,
   'confirm-change': /may not confirm changes|Only the person who asked/,
   // Step 4 — the Send to FBA rule judges a plan only once its products were read (from A: "Product not found" first).
   'plan-fba-shipment': /Add units to send|Choose one of your active warehouses as From/,
@@ -1967,6 +1971,18 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
       })
       // A tool here reads nothing even inside B: "not found" from A would prove nothing. Give it B_VALUES, B_FORMS or EXTRA.
       expect(missed, missed.join('\n')).toEqual([])
+    })
+
+    it("the sums of sales in A hold A's orders only, and the sums in B hold B's only", async () => {
+      const sums = (token: string, tag: Tag) => withClaude(token, tag, async (client) =>
+        JSON.parse(textOf(await client.callTool({ name: 'insights-metric', arguments: {} }))) as { orderCount: number; unitsSold: number })
+      const own = async (workspaceId: string) => (await rowsOf<{ orders: number; pieces: number }>(
+        'SELECT count(DISTINCT o.id)::int AS orders, COALESCE(sum(i.quantity), 0)::int AS pieces FROM "Order" o LEFT JOIN "OrderItem" i ON i."orderId" = o.id WHERE o."workspaceId" = $1 AND o.status <> $2::"OrderStatus"', [workspaceId, 'CANCELLED']))[0]
+      const [a, b] = [await own(A), await own(B)]
+      expect(a.orders).toBeGreaterThan(0)
+      expect(b.orders).toBeGreaterThan(0)
+      expect(await sums(tokens.a.access, 'A')).toMatchObject({ orderCount: a.orders, unitsSold: a.pieces })
+      expect(await sums(tokens.bOwn.access, 'B-control')).toMatchObject({ orderCount: b.orders, unitsSold: b.pieces })
     })
 
     it('from A: B is not found, the list is empty or the call is refused — never a row of B; a change is refused as not found and nothing is queued', async () => {
