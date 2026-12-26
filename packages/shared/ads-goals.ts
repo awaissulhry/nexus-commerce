@@ -36,6 +36,8 @@ export interface AdsGoalLine {
   factor: number
   minBidCents?: number | null
   maxBidCents?: number | null
+  /** The most one look may change a bid, in percent. */
+  stepPct: number
   numbers: AdsGoalNumbers
   /** The part of a sale that is left before ads, 0 to 1; null: the cost of its products is not known. And what the ads left after their cost. */
   earns?: number | null
@@ -49,7 +51,7 @@ export interface AdsGoalLine {
   test: { days: number; ofDays: number; looks: number; ofLooks: number; done: number; ofDone: number } | null
 }
 /** A plan of the Super Wizard or of Claude that no goal names. It can work alone too, so it stands on the page. */
-export interface AdsGoalPlan { planId: string; name: string; market: string; mode: AdsGoalMode; campaigns: number; lastLookAt: string | null; changes7d: number; /** The most all its budgets may be in a day; null: no limit was written. */ dayLimitCents?: number | null }
+export interface AdsGoalPlan { planId: string; name: string; market: string; currency: string; mode: AdsGoalMode; campaigns: number; lastLookAt: string | null; changes7d: number; /** The most all its budgets may be in a day; null: no limit was written. */ dayLimitCents?: number | null }
 export interface AdsGoalsAnswer {
   window: { from: string; to: string; days: number }
   goals: AdsGoalLine[]

@@ -21,7 +21,7 @@ describe('one goal', () => {
   })
   it('a paused campaign gives no budget', () => expect(pageOf(facts({ campaigns: new Map([campaign('c1'), campaign('c2', { status: 'PAUSED' })]) }), Q, AT).goals[0]!.budget.nowCents).toBe(500))
   it('🔴 a rule that a person set on Auto works alone, also while the goal asks', () => expect([line.mode, line.rules.map((r) => [r.does, r.alone]), line.changes7d]).toEqual(['ASK', [['harvest', false], ['negate', true]], 3]))
-  it('says how far the test before Auto is, and what its aim really works at', () => expect([line.test, line.factor]).toEqual([{ days: 19, ofDays: 14, looks: 12, ofLooks: 10, done: 0, ofDone: 1 }, 1.6]))
+  it('says how far the test before Auto is, what its aim really works at, and the biggest step of a bid', () => expect([line.test, line.factor, line.stepPct, pageOf(facts({ plans: [plan({ guardrails: { rampPct: 12 } })] }), Q, AT).goals[0]!.stepPct]).toEqual([{ days: 19, ofDays: 14, looks: 12, ofLooks: 10, done: 0, ofDone: 1 }, 1.6, 40, 12]))
   it('what the ads left: the product that sells more counts more, minus what the ads cost', () => { expect(line.earns).toBeCloseTo(0.46); expect(line.earnedCents).toBe(-40) })
   it('a campaign that Amazon has not taken: a part is missing; without a start: a draft', () => {
     expect(pageOf(facts({ campaigns: new Map([campaign('c1'), campaign('c2', { there: false })]) }), Q, AT).goals[0]!.state).toBe('part')
