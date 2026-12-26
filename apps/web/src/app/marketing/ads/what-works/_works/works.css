@@ -1,0 +1,28 @@
+/* What works: only this page. Semantic --nds-* tokens. */
+.ads-w-undo { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--nds-space-16); }
+.ads-w-undo > .ic { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--nds-radius-round); background: var(--nds-primary-soft); color: var(--nds-primary); }
+.ads-w-undo .t { flex: 1 1 260px; min-width: 0; }
+.ads-w-undo h3 { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
+.ads-w-undo p { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.45; }
+.ads-w-undo p b { color: var(--nds-text-strong); }
+.ads-w-undo .ads-w-bad { color: var(--nds-danger-strong, var(--nds-danger)); }
+.ads-w-lessons, .ads-w-tests { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: var(--nds-space-14); }
+.ads-w-lessons article { --v: var(--nds-success); display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; padding: var(--nds-space-16); border: 1px solid var(--nds-border); border-top: 3px solid var(--v); border-radius: var(--nds-radius-xl); overflow-wrap: anywhere; }
+.ads-w-lessons article[data-v='mixed'] { --v: var(--nds-border-strong); }
+.ads-w-lessons article[data-v='little'] { --v: var(--nds-warning); }
+.ads-w-lessons article[data-v='worse'] { --v: var(--nds-danger); }
+.ads-w-lessons header { display: flex; align-items: flex-start; gap: var(--nds-space-10); }
+.ads-w-lessons header > :last-child { flex: none; }
+.ads-w-lessons h4 { flex: 1; min-width: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-bold); line-height: 1.4; color: var(--nds-text-strong); }
+.ads-w-lessons p { font-size: var(--nds-font-size-base); color: var(--nds-text); line-height: 1.45; }
+.ads-w-lessons .by { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.ads-w-lessons footer { margin-top: auto; padding-top: var(--nds-space-6); display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.ads-w-lessons .nds-stagebar-words { display: none; }
+.ads-w-early { display: flex; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.5; }
+.ads-w-early svg { flex: none; margin-top: 3px; }
+.ads-w-early > span { min-width: 0; overflow-wrap: anywhere; }
+.ads-w-tests article { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-16); border: 1px dashed var(--nds-border-strong); border-radius: var(--nds-radius-xl); }
+.ads-w-tests header { display: flex; gap: var(--nds-space-10); color: var(--nds-text-2); }
+.ads-w-tests header svg { flex: none; margin-top: 2px; }
+.ads-w-tests header b { font-size: var(--nds-font-size-base-plus); color: var(--nds-text-strong); }
+.ads-w-tests p { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.5; }

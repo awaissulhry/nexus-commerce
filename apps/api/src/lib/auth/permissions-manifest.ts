@@ -518,6 +518,9 @@ export const ENTRIES: Entry[] = [
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/one\//.test(p)),
   // Products (routes/advertising-products.routes.ts): a read, ads.view; what a piece costs is taken out for who may not see margins.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/products\/(board|costs|plan|money|stock|sizes|words|history|why)$/.test(p)),
+  // What works (routes/advertising-works.routes.ts): a read, ads.view. To put a change back moves a bid or a budget: ads.campaigns.manage, as every undo of the ads.
+  P(F.adsView, (m, p) => isRead(m) && p === '/api/advertising/works'),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && p === '/api/advertising/works/back'),
   // The Control room (routes/advertising-room.routes.ts): reads, ads.view; a rule comes without its amounts for who may not see them.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/room\/(helpers|helper|campaigns|next)$/.test(p)),
   // Suggestions, Alerts & health and Change log (routes/advertising-today.routes.ts). Reads: ads.view, money taken out for who may not

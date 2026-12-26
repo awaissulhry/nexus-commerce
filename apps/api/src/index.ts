@@ -126,6 +126,7 @@ import advertisingOneRoutes from './routes/advertising-one.routes.js';
 import advertisingPressRoutes from './routes/advertising-press.routes.js';
 import advertisingTodayRoutes from './routes/advertising-today.routes.js';
 import advertisingProductsRoutes from './routes/advertising-products.routes.js';
+import advertisingWorksRoutes from './routes/advertising-works.routes.js';
 import advertisingRoomRoutes from './routes/advertising-room.routes.js';
 import advertisingRuleMakerRoutes from "./routes/advertising-rule-maker.routes.js";
 import advertisingMoneyPagesRoutes from "./routes/advertising-money-pages.routes.js";
@@ -752,6 +753,7 @@ app.register(advertisingTopBarRoutes, { prefix: '/api' }); // Every ads page —
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
 app.register(advertisingPressRoutes, { prefix: '/api' }); // Ad Manager — many changes as one press, stopped as one
 app.register(advertisingProductsRoutes, { prefix: '/api' }); // Products — stage, one piece, stock by size, next step
+app.register(advertisingWorksRoutes, { prefix: '/api' }); // What works — did the changes of Nexus help, and put back what did not
 app.register(advertisingRoomRoutes, { prefix: '/api' }); // Control room — every helper of both shops in one list
 app.register(advertisingTodayRoutes, { prefix: '/api' }); // Suggestions, Alerts & health, Change log — both shops in one shape
 app.register(advertisingOneRoutes, { prefix: '/api' }); // one campaign, one ad group, one portfolio

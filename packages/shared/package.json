@@ -190,6 +190,10 @@
       "types": "./dist/ads-products.d.ts",
       "default": "./dist/ads-products.js"
     },
+    "./ads-works": {
+      "types": "./dist/ads-works.d.ts",
+      "default": "./dist/ads-works.js"
+    },
     "./ads-room": {
       "types": "./dist/ads-room.d.ts",
       "default": "./dist/ads-room.js"

@@ -166,7 +166,7 @@ describe('the second menu', () => {
     expect(items.find((i) => i.id === 'fleet')).toMatchObject({ target: '_blank' })
   })
   it('a planned page says so', () => {
-    expect(secondMenu('/marketing/ads/analytics', {}, draw)!.groups[0]!.items.map((i) => i.badge)).toEqual([undefined, 'Planned', 'Planned'])
+    expect(secondMenu('/marketing/ads/analytics', {}, draw)!.groups[0]!.items.map((i) => i.badge)).toEqual([undefined, undefined, 'Planned'])
   })
 })
 
@@ -203,6 +203,6 @@ describe('the frame and the pages fit together', () => {
     const all = adsCommands()
     expect(new Set(all.map((c) => c.href)).size).toBe(all.length)
     expect(all.map((c) => c.label)).toContain('Go to Hourly bids (Advertising)')
-    expect(all.some((c) => c.href.includes('what-works'))).toBe(false)
+    expect(all.some((c) => c.href.includes('what-works'))).toBe(true); expect(all.some((c) => c.href.endsWith('/letter'))).toBe(false) // still planned: no command yet
   })
 })
