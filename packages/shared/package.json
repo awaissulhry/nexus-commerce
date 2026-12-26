@@ -178,6 +178,10 @@
       "types": "./dist/ads-insight.d.ts",
       "default": "./dist/ads-insight.js"
     },
+    "./ads-brain": {
+      "types": "./dist/ads-brain.d.ts",
+      "default": "./dist/ads-brain.js"
+    },
     "./ads-settings": {
       "types": "./dist/ads-settings.d.ts",
       "default": "./dist/ads-settings.js"

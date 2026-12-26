@@ -455,7 +455,7 @@ export const ENTRIES: Entry[] = [
   // Ads brain page A1 — the bid brain's read views (routes/advertising-brain.routes.ts: the same answers as Claude's bid-brain
   // tool; ads.view): named on their own so no reorder of the /automation rules below can make a read need
   // ads.automation.manage. Reads only; the brain's writes keep the /automation rule.
-  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/automation\/brain\/bid-brain\/[^/]+$/.test(p)),
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/automation\/brain\/(bid-brain\/[^/]+|view\/[^/]+|page)$/.test(p)),
   // A5 — the brain's writes (each a request through the approval gate, which checks the tool's own permissions and ai.run):
   // ads.automation.manage, named on its own so the /bid rule below can never catch …/brain/bid-brain/enrollment.
   P(F.adsAutomationManage, (m, p) => !isRead(m) && p.startsWith('/api/advertising/automation/brain/')),

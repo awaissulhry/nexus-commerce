@@ -210,3 +210,39 @@ describe('A2b — archived campaigns and decided requests, read side', () => {
     expect(map.drift.some((d: string) => d.includes('they still apply'))).toBe(false)
   })
 })
+
+describe('the page Nexus Brain', () => {
+  const page = async (q = '') => (await get(`/api/advertising/automation/brain/page${q}`)).json()
+  const part = async (key: string) => (await page()).products[0].parts[key]
+  it('GET …/brain/view/:view answers what the tool answers; an unknown view 404', async () => {
+    const route = await get('/api/advertising/automation/brain/view/map?market=IT')
+    expect([route.statusCode, route.headers['cache-control']]).toEqual([200, 'no-store'])
+    expect(steady(route.json())).toEqual(steady(await brainView({ view: 'map', market: 'IT' })))
+    expect((await get('/api/advertising/automation/brain/view/everything')).statusCode).toBe(404)
+  }, 60_000)
+  it('lists each product with its parts: nobody set anything, so every part only watches', async () => {
+    const a = await page()
+    expect([a.server, a.unread, a.products.map((p: { id: string; name: string; enrolled: boolean; live: number }) => [p.id, p.name, p.enrolled, p.live])]).toEqual(['on', [], [[`${P}|IT`, 'Jacket', true, 1]]])
+    expect(await part('budgets')).toMatchObject({ step: 'WATCH', does: 'WATCH', held: null, by: null, may: ['OFF', 'WATCH', 'ASK', 'AUTO'] })
+    // One campaign is with the Brain, let in alone: its bids are set alone, whatever stands at the product.
+    expect(await part('bids')).toMatchObject({ step: 'AUTO', does: 'AUTO', may: ['WATCH', 'AUTO'] })
+    expect((await page('?markets=DE')).products).toEqual([])
+  }, 60_000)
+  it('a part on Auto stands first; a stop of every product holds it at once and says so, and its end gives it back', async () => {
+    const { endBrainKill, setBrainKill } = await import('../services/advertising/brain/kill-switch.js'), inside = <T>(work: () => Promise<T>) => withWorkspace(business(A), work)
+    const row = await inside(() => (database.client as any).adsBrainOverride.create({ data: { productId: P, marketplace: 'IT', scope: 'PRODUCT', kind: 'LEVEL', key: 'budgets', value: 'AUTO', by: 'user:test' } }))
+    expect(await part('budgets')).toMatchObject({ step: 'AUTO', does: 'AUTO', held: null })
+    // Another part stopped is no stop of this one.
+    expect((await inside(() => setBrainKill({ lever: 'budgets', reason: 'made-up reason', by: 'user:test' }))).ok).toBe(true)
+    expect(await part('budgets')).toMatchObject({ step: 'AUTO', does: 'WATCH', held: 'stopped', stop: { everywhere: true, market: null, why: 'made-up reason' } })
+    expect((await part('negatives')).stop).toBeNull()
+    expect((await page()).stops.map((x: { part: string }) => x.part)).toEqual(['budgets'])
+    expect((await inside(() => endBrainKill({ lever: 'budgets', by: 'user:test' }))).ok).toBe(true)
+    expect(await part('budgets')).toMatchObject({ does: 'AUTO', stop: null })
+    // When the server only lets the Brain watch, "Auto" sends nothing, and the page says it.
+    vi.stubEnv('NEXUS_BID_BRAIN_MODE', 'shadow')
+    expect(await part('budgets')).toMatchObject({ step: 'AUTO', does: 'WATCH', held: 'server' })
+    vi.stubEnv('NEXUS_BID_BRAIN_MODE', 'live')
+    await inside(() => (database.client as any).adsBrainOverride.delete({ where: { id: row.id } }))
+  }, 60_000)
+})

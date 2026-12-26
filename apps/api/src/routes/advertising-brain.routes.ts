@@ -7,6 +7,11 @@
  *                                                            bandLoPct, bandHiPct, days, limit): the same answer Claude's
  *                                                            `bid-brain` tool gives, through the same code
  *                                                            (services/advertising/brain/read-view.ts). Read only.
+ *   GET /api/advertising/automation/brain/page?markets=IT   every product with the brain, what each part may do and does now, who
+ *                                                            stopped what (services/advertising/brain/page-read.ts)
+ *   GET /api/advertising/automation/brain/view/:view         one view of the brain (map, money, negatives, harvest, state, hours,
+ *                                                            structure, clashes, setup, proof, …): the same answer as Claude's
+ *                                                            `ads-brain` tool, through the same code. Read only.
  *
  * The writes never change anything directly. Each asks the approval gate for the same tool Claude uses
  * (requestApproval: a request through the page's door, `via: 'app'`, dry-run as this person — their permissions and ai.run)
@@ -42,8 +47,10 @@ import { z } from 'zod'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import {
-  BID_BRAIN_MONEY, BID_BRAIN_VIEW_INPUT, BID_BRAIN_VIEWS, BRAIN_VIEW_MONEY, readBidBrainView, readRefusalStatus, type ViewAnswer,
+  BID_BRAIN_MONEY, BID_BRAIN_VIEW_INPUT, BID_BRAIN_VIEWS, BRAIN_VIEW_INPUT, BRAIN_VIEW_MONEY, readBidBrainView, readBrainView, readRefusalStatus, type ViewAnswer,
 } from '../services/advertising/brain/read-view.js'
+import { BRAIN_MAP_VIEWS } from '../services/advertising/brain/read-map.js'
+import { readBrainPage } from '../services/advertising/brain/page-read.js'
 import { isBrainRequest } from '../services/advertising/brain/requests-read.js'
 import { missingPermissions, permissionMessage, requestPrincipal, ToolAccessError, type UserPrincipal } from '../services/agents/call-tool.js'
 import { decideApproval, requestApproval } from '../services/agents/approval-gate.service.js'
@@ -109,6 +116,12 @@ const advertisingBrainRoutes: FastifyPluginAsync = async (fastify) => {
   // The page's filter bar lists (2026-10-12) on the HTTP read only (the Bid page's Clashes tab); Claude's tool input is unchanged.
   const BID_BRAIN_PAGE_INPUT = BID_BRAIN_VIEW_INPUT.extend({ portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(), productIds: ID_LIST.optional() })
   fastify.get('/advertising/automation/brain/bid-brain/:view', read(BID_BRAIN_VIEWS, BID_BRAIN_PAGE_INPUT, BID_BRAIN_MONEY, readBidBrainView))
+  fastify.get('/advertising/automation/brain/view/:view', read(BRAIN_MAP_VIEWS, BRAIN_VIEW_INPUT, BRAIN_VIEW_MONEY, readBrainView))
+  fastify.get('/advertising/automation/brain/page', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const asked = String((request.query as { markets?: unknown } | undefined)?.markets ?? '').split(',').map((m) => m.trim().toUpperCase()).filter((m) => /^[A-Z]{2}$/.test(m))
+    return readBrainPage(asked.length ? asked : null)
+  })
 
   /**
    * A5 rows 19–24 — ask the gate for a brain tool as this person; `atOnce` (op kill) approves and runs it now as the same
