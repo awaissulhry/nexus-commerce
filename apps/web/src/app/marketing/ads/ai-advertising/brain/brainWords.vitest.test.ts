@@ -1,7 +1,7 @@
 /** Nexus Brain in words. Every name and number is made up. */
 import { describe, expect, it } from 'vitest'
 import type { AdsBrainPartNow, AdsBrainProduct } from '@nexus/shared/ads-brain'
-import { ALL_PARTS, aloneOf, closedOf, heldAlone, heldWords, PART, rowOf, startBody, stepBody, stopBody, type Part } from './brainWords'
+import { ALL_PARTS, aloneOf, closedOf, everyStops, heldAlone, heldWords, ownStop, PART, reachedBy, rowOf, startBody, startEveryBody, stepBody, stopBody, type Part } from './brainWords'
 
 const now = (over: Partial<AdsBrainPartNow> = {}): AdsBrainPartNow => ({ step: 'WATCH', does: 'WATCH', held: null, stop: null, by: null, at: null, may: ['OFF', 'WATCH', 'ASK', 'AUTO'], ...over })
 const product = (parts: Partial<Record<Part, AdsBrainPartNow>> = {}, over: Partial<AdsBrainProduct> = {}): AdsBrainProduct => ({ id: 'lamp|IT', productId: 'lamp', market: 'IT', name: 'Desk lamp', sku: 'L', imageUrl: null, enrolled: true, campaigns: 3, live: 0, shared: 0, waiting: 0, parts: { ...(Object.fromEntries(ALL_PARTS.map((p) => [p, now()])) as AdsBrainProduct['parts']), ...parts }, ...over })
@@ -11,7 +11,7 @@ describe('what works alone', () => {
   it('counts every part, also the ones that stand only in the window', () => { expect(aloneOf([product({ budgets: auto, portfolioCap: auto, biddingStrategy: auto })]).map((r) => r.part)).toEqual(['budgets', 'portfolioCap', 'biddingStrategy']) })
   it('a part that is held does not work alone, and is not forgotten', () => {
     const p = [product({ budgets: now({ step: 'AUTO', does: 'WATCH', held: 'stopped', stop }), state: auto })]
-    expect([aloneOf(p).map((r) => r.part), heldAlone(p).map((r) => [r.part, heldWords(r.now)])]).toEqual([['state'], [['budgets', 'Stopped']]])
+    expect([aloneOf(p).map((r) => r.part), heldAlone(p).map((r) => [r.part, heldWords(r.now)])]).toEqual([['state'], [['budgets', 'Stopped for every product']]])
   })
 })
 describe('the steps', () => {
@@ -24,8 +24,14 @@ describe('what is sent', () => {
     expect(stepBody(r, 'ASK')).toMatchObject({ op: 'set-level', productId: 'lamp', market: 'IT', lever: 'budgets', level: 'PROPOSE', approve: true })
     expect(stopBody(r)).toMatchObject({ op: 'kill', productId: 'lamp', market: 'IT', lever: 'budgets' })
   })
-  it('the way back of a stop ends the stop that holds: of every product, or of this one', () => {
-    const { productId: _, ...every } = startBody({ ...r, now: now({ stop }) }) as Record<string, unknown>
-    expect([every.lever, 'productId' in startBody({ ...r, now: now({ stop }) }), startBody({ ...r, now: now({ stop: { ...stop, everywhere: false, market: 'IT' } }) })]).toMatchObject(['budgets', false, { productId: 'lamp', market: 'IT' }])
+  it('🔴 a line starts only its own product: a stop for every product has no start there', () => {
+    const own = now({ held: 'stopped', stop: { ...stop, everywhere: false, market: 'IT' } }), every = now({ held: 'stopped', stop })
+    expect([ownStop(own), ownStop(every), startBody(rowOf(product({ budgets: every }), 'budgets'))]).toMatchObject([true, false, { op: 'end', lever: 'budgets', productId: 'lamp', market: 'IT' }])
+  })
+  it('🔴 a stop for every product names all it reaches, who works alone first, and is sent for a market or for all', () => {
+    const held = (step: 'AUTO' | 'WATCH', everywhere = true) => now({ step, held: 'stopped', stop: { ...stop, everywhere } }), of = (id: string, market: string, n: AdsBrainPartNow) => product({ budgets: n }, { id: `${id}|${market}`, productId: id, market, name: id })
+    const all = [of('cup', 'IT', held('WATCH')), of('lamp', 'IT', held('AUTO')), of('vase', 'DE', held('AUTO')), of('mat', 'IT', held('AUTO', false)), of('pan', 'IT', now())], [one, two] = everyStops([{ ...stop, part: 'budgets' }, { ...stop, part: 'budgets', market: 'IT' }])
+    expect([reachedBy(all, one!).map((x) => [x.product.name, x.now.step]), reachedBy(all, two!).map((x) => x.product.name)]).toEqual([[['lamp', 'AUTO'], ['vase', 'AUTO'], ['cup', 'WATCH']], ['lamp', 'cup']])
+    expect([startEveryBody(one!), startEveryBody(two!)]).toEqual([{ op: 'end', lever: 'budgets', why: expect.any(String), approve: true }, { op: 'end', lever: 'budgets', market: 'IT', why: expect.any(String), approve: true }])
   })
 })
