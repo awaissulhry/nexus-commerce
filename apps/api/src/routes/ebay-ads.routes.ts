@@ -597,9 +597,16 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     // A bid that moved is money: a person who may not see it hears that it changed, and no amount. A rate is a part of a sale.
     return { results: rightsOf(req).adSpend ? results : results.map((r) => (r.changed?.now.startsWith('€') ? { id: r.id, ok: false, detail: 'It changed since the rule asked. Nothing was sent. Look again.' } : r)) }
   })
-  app.post<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req) => {
-    const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    return { detail: await auto.rollbackProposal((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.params.id) }
+  app.post<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req, reply) => {
+    const auto = await import('../services/marketing/ebay-ads-automation.service.js'), { NotTakenBack } = await import('../services/marketing/ebay-take-back.js')
+    try {
+      return { detail: await auto.rollbackProposal((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.params.id) }
+    } catch (e) {
+      if (!(e instanceof NotTakenBack)) throw e
+      // The bid that stands there now is money: a person who may not see it hears that it changed.
+      const words = e.since && e.message.includes('€') && !rightsOf(req).adSpend ? e.message.replace(/^Changed since: .*?\. (?=Undo )/, 'Changed since. ') : e.message
+      return reply.code(409).send({ ok: false, ...(e.since ? { changedSince: true } : {}), error: words })
+    }
   })
   app.get('/ebay-ads/automation/executions', async () => ({
     executions: await prisma.ebayAdsRuleExecution.findMany({ orderBy: { createdAt: 'desc' }, take: 50, include: { rule: { select: { name: true } } } }),

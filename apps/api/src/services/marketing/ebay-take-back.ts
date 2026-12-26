@@ -1,0 +1,116 @@
+/**
+ * "Take back" of a yes to a question on eBay (ebay-ads-automation.service.ts). eBay takes a yes at once, so there is no "Stop": this is
+ * the only way back. A question knows what stood there when the RULE asked; the yes keeps what stood there when it was SAID, and what it
+ * did (`appliedResult.did`). So the way back
+ *   · puts back the value of the yes (asked at 6%, set to 12% by somebody, yes to 8%: back to 12%);
+ *   · writes over nothing that was changed after the yes: it says what stands there now and, when Nexus knows it, who set it;
+ *   · takes away only the ads that the yes started, and starts only an ad that the yes took out.
+ * A yes from before this was kept goes back to the value of its question, under the same check.
+ */
+import prisma from '../../db.js'
+import { changedSinceSaid } from '../advertising/yes-shown.js'
+import { actorNames } from '../advertising/waste/hold.js'
+import * as writes from './ebay-ads-write.service.js'
+
+type Rate = number | null
+/** What a yes did, by listing or by keyword. An empty one did nothing. `set` / a rate of undefined: not known (an older yes), so it is not compared. */
+export interface Did {
+  rates?: Record<string, { was: Rate; set?: number }>
+  keyword?: { id: string; bidCents?: { was: Rate; set: number }; status?: { was: string; set: string } }
+  /** The ads it started, with the rate they began with. An ad that was there already is none of them. */
+  started?: Record<string, Rate | undefined>
+  /** The ads it took out, with the rate they had. */
+  stopped?: Record<string, Rate>
+}
+export interface Question { kind: string; entityRef: unknown; proposedAction: unknown; appliedResult?: unknown; decidedAt?: Date | null }
+interface Ref { campaignId: string; listingId?: string; keywordId?: string }
+type Ctx = Parameters<typeof writes.setAdRates>[0]
+
+/** It was not taken back, and nothing was sent. `since`: somebody changed it after the yes. */
+export class NotTakenBack extends Error { constructor(words: string, readonly since = false) { super(words) } }
+const NOTHING = 'This yes changed nothing at eBay, so there is nothing to take back.'
+
+/** The rate of each ad of these listings in this campaign; a listing without an ad is not in it. */
+export async function ratesOf(campaignId: string, listingIds: readonly string[]): Promise<Map<string, Rate>> {
+  const ads = await prisma.ebayAd.findMany({ where: { campaignId, listingId: { in: [...listingIds] } }, select: { listingId: true, bidPercentage: true } })
+  return new Map(ads.map((a) => [a.listingId!, a.bidPercentage == null ? null : Number(a.bidPercentage)]))
+}
+/** Starts ads, and says which of them it did start: a listing that has one here already is passed over by the write service. */
+export async function startAds(ctx: Ctx, campaignId: string, items: Array<{ listingId: string; ratePct?: number }>) {
+  const there = await ratesOf(campaignId, items.map((i) => i.listingId)), answer = await writes.promoteListings(ctx, { campaignId, items })
+  const mine = answer.results.filter((r) => r.ok && r.key && !there.has(r.key)).map((r) => r.key), now = await ratesOf(campaignId, mine)
+  return { answer, started: Object.fromEntries(mine.map((id) => [id, now.get(id) ?? null])) as Record<string, Rate> }
+}
+
+const number = (v: unknown): number => Number(String(v ?? '').replace(/[€%\s]/g, '').replace(',', '.'))
+/** What a yes did: as it was kept, else as the question says it. Null: this kind has no way back. Pure. */
+export function didOf(p: Question): Did | null {
+  const kept = (p.appliedResult as { did?: Did } | null)?.did
+  if (kept) return kept
+  const ref = p.entityRef as Ref, { to, inverse: i = {} } = (p.proposedAction ?? {}) as { to?: unknown; inverse?: Record<string, unknown> }
+  if (i.type === 'set_rate' && ref.listingId) return { rates: { [ref.listingId]: { was: Number(i.ratePct), set: number(to) } } }
+  if (i.type === 'discovery_rates') return { rates: Object.fromEntries(Object.entries((i.rates ?? {}) as Record<string, Rate>).map(([id, was]) => [id, { was }])) }
+  if (i.type === 'keyword_bid' && ref.keywordId) return { keyword: { id: ref.keywordId, bidCents: { was: Number(i.bidCents), set: Math.round(number(to) * 100) } } }
+  if (i.type === 'keyword_status' && ref.keywordId) return { keyword: { id: ref.keywordId, status: { was: String(i.status), set: String(to) } } }
+  if (i.type === 'promote' && ref.listingId) return { stopped: { [ref.listingId]: i.ratePct == null ? null : Number(i.ratePct) } }
+  if (i.type === 'remove_ad' && ref.listingId) return { started: { [ref.listingId]: undefined } }
+  if (i.type === 'remove_ads') return { started: Object.fromEntries(((i.listingIds as string[] | undefined) ?? []).filter(Boolean).map((id) => [id, undefined])) }
+  return null
+}
+
+const sameRate = (a: Rate | undefined, b: Rate | undefined) => (a == null || b == null ? a === b : Math.abs(a - b) < 0.05), percent = (v: Rate | undefined) => (v == null ? 'none' : `${v}%`)
+/** Refused, with what stands there now. `holds`: does this record of a write say that value? Then its person is the one who set it. */
+async function since(p: Question, now: string, holds: (after: Record<string, any>) => boolean | null): Promise<NotTakenBack> {
+  const ref = p.entityRef as Ref, campaign = await prisma.ebayCampaign.findUnique({ where: { id: ref.campaignId }, select: { externalCampaignId: true } })
+  const later = campaign && p.decidedAt ? await prisma.campaignAction.findMany({ where: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: campaign.externalCampaignId, createdAt: { gt: p.decidedAt } }, orderBy: { createdAt: 'desc' }, take: 100, select: { userId: true, payloadAfter: true } }) : []
+  // The newest write of this value: when it left another one than stands there now, eBay itself was changed, and nobody is named.
+  const last = later.map((a) => ({ by: a.userId, holds: holds((a.payloadAfter ?? {}) as Record<string, any>) })).find((a) => a.holds !== null)
+  const by = !last?.holds || !last.by ? null : last.by.startsWith('automation') ? 'a rule' : (await actorNames([`user:${last.by}`])).get(`user:${last.by}`) ?? null
+  return new NotTakenBack(changedSinceSaid(now, by), true)
+}
+const rateHeld = (id: string, now: Rate | undefined) => (after: Record<string, any>) => { const set = after.rates?.[id]; return set == null ? null : sameRate(Number(set), now) }
+/** "2 changed since and were not put back", behind what did go back. */
+const left = (n: number) => (n ? `; ${n} changed since and ${n === 1 ? 'was' : 'were'} not put back` : '')
+const refusedBy = (r: { error?: string | null; blocked?: string | null } | undefined) => new NotTakenBack(r?.blocked ?? r?.error ?? 'failed')
+
+/** Takes back what the yes did, as far as it still stands. Throws when nothing went back. The answer says what did. */
+export async function takeBack(ctx: Ctx, p: Question & { id: string }, did: Did): Promise<string> {
+  const { campaignId } = p.entityRef as Ref, reason = `rollback of proposal ${p.id}`
+  if (did.keyword) {
+    const { id, bidCents, status } = did.keyword, k = await prisma.ebayKeyword.findUnique({ where: { id }, select: { bidCents: true, status: true } })
+    if (!k) throw new NotTakenBack('This keyword is not in Nexus any more, so nothing was put back.')
+    const moved = bidCents ? k.bidCents !== bidCents.set : k.status !== status!.set
+    if (moved) throw await since(p, bidCents ? `bid ${k.bidCents == null ? 'none' : `€${(k.bidCents / 100).toFixed(2)}`}` : `status ${k.status.toLowerCase()}`, (after) => {
+      const u = (after.updates as Array<Record<string, unknown>> | undefined)?.find((x) => x.keywordId === id && x[bidCents ? 'bidCents' : 'status'] != null)
+      return u ? (bidCents ? u.bidCents === k.bidCents : u.status === k.status) : null
+    })
+    if (bidCents ? bidCents.was == null || bidCents.was === bidCents.set : status!.was === status!.set) throw new NotTakenBack(NOTHING)
+    const r = (await writes.updateKeywords(ctx, campaignId, [{ keywordId: id, ...(bidCents ? { bidCents: bidCents.was! } : { status: status!.was as 'ACTIVE' | 'PAUSED' }) }])).results[0]
+    if (!r?.ok) throw refusedBy(r)
+    return bidCents ? 'bid restored' : `keyword ${status!.was.toLowerCase()}`
+  }
+  if (did.rates) {
+    const all = Object.entries(did.rates), now = await ratesOf(campaignId, all.map(([id]) => id))
+    const moved = all.filter(([id, r]) => r.set !== undefined && !sameRate(now.get(id), r.set)), back = all.filter((x) => !moved.includes(x) && x[1].was != null && x[1].was !== x[1].set)
+    if (!back.length) { const [id] = moved[0] ?? []; throw id ? await since(p, now.has(id) ? `ad rate ${percent(now.get(id))}` : 'no ad for this listing', rateHeld(id, now.get(id))) : new NotTakenBack(NOTHING) }
+    const { results } = await writes.setAdRates(ctx, campaignId, back.map(([listingId, r]) => ({ listingId, ratePct: r.was! })), { reason }), ok = results.filter((r) => r.ok).length
+    if (!ok) throw refusedBy(results[0])
+    return `${all.length === 1 ? `rate restored to ${back[0]![1].was}%` : `${ok}/${back.length} rate(s) restored`}${left(moved.length)}`
+  }
+  if (did.stopped) {
+    const [one] = Object.entries(did.stopped)
+    if (!one) throw new NotTakenBack(NOTHING)
+    const [listingId, was] = one, now = await ratesOf(campaignId, [listingId])
+    if (now.has(listingId)) throw await since(p, `an ad with rate ${percent(now.get(listingId))}`, rateHeld(listingId, now.get(listingId)))
+    const r = (await writes.promoteListings(ctx, { campaignId, items: [{ listingId, ratePct: was ?? undefined }], override: { reason } })).results[0]
+    if (!r?.ok) throw refusedBy(r)
+    return 're-promoted'
+  }
+  const all = Object.entries(did.started ?? {}), now = await ratesOf(campaignId, all.map(([id]) => id))
+  if (!all.length) throw new NotTakenBack(NOTHING)
+  const moved = all.filter(([id, rate]) => rate !== undefined && now.has(id) && !sameRate(now.get(id), rate)), back = all.filter((x) => !moved.includes(x) && (x[1] === undefined || now.has(x[0])))
+  if (!back.length) { const [id] = moved[0] ?? []; throw id ? await since(p, `ad rate ${percent(now.get(id))}`, rateHeld(id, now.get(id))) : await since(p, 'no ad', () => null) }
+  const { results } = await writes.removeAds(ctx, campaignId, back.map(([id]) => id)), ok = results.filter((r) => r.ok).length
+  if (!ok) throw refusedBy(results[0])
+  return `${p.kind === 'enroll_catch_all' ? `${ok}/${back.length} enrollment(s) removed` : 'ad removed again'}${left(moved.length)}`
+}
