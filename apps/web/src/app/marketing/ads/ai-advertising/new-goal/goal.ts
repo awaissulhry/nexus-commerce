@@ -118,6 +118,8 @@ export function fromGoal(d: WireDetail, currency: string): GoalForm {
   const g = d.goal, text = (c: number | null | undefined) => (c == null ? '' : (c / unitsOf(currency)).toFixed(2)), products = (g.products ?? []).map((p, i): Product => ({ id: p.productId ?? p.asin ?? `p${i}`, name: p.name ?? '', sku: p.sku ?? '', asin: p.asin ?? '', imageUrl: p.imageUrl ?? null, parentId: null, stock: null }))
   return { ...goalStart(), market: g.marketplace ?? '', group: g.name, portfolio: g.portfolioId ?? '', products, aim: (Object.keys(AIMS) as Aim[]).find((a) => AIMS[a].api === g.aiTarget) ?? 'balance', acos: g.targetAcosPct == null ? '30' : String(g.targetAcosPct), least: text(g.bidMinCents), most: text(g.bidMaxCents), budgets: Object.fromEntries(products.map((p, i) => [p.id, text(g.products[i]!.budgetCents)])), shared: g.budgetMode === 'SHARED', total: text(g.totalBudgetCents), words: g.seedKeywords ?? [], not: g.excludeKeywords ?? [], targets: g.productTargets ?? [], away: g.excludeAsins ?? [], ask: !!d.plan && d.plan.enabled && d.plan.autonomy !== 'OFF' }
 }
+/** A new goal after one that is there: the same settings, another name, and it begins as a new one does (asks, at a very low bid). */
+export const copyOf = (d: WireDetail, currency: string): GoalForm => ({ ...fromGoal(d, currency), group: `${d.goal.name.replace(/, copy( \d+)?$/, '')}, copy`, ask: true, startAt: 'low', kept: null })
 /** Only what is different goes to the server. `ask` undefined: the goal runs by itself, and stays so. */
 export function changesOf(was: GoalForm, now: GoalForm, currency: string): Record<string, unknown> {
   const c = (v: string) => { const n = amount(v); return n == null ? null : Math.round(n * unitsOf(currency)) }

@@ -1,7 +1,7 @@
 {
   "note": "Raw-hex ratchet over app CSS. Conversions LOWER these; a push may never raise one. A file absent here is held at zero. `reasons` explains any entry that was deliberately raised; a raise without one is a regression.",
   "updatedAt": "2026-09-02",
-  "total": 2754,
+  "total": 2751,
   "files": {
     "app/_shared/shared-shell.css": 33,
     "app/fleet/activity/activity.css": 77,
@@ -15,7 +15,6 @@
     "app/marketing/ads/_canvas/ops-canvas.css": 4,
     "app/marketing/ads/_shared/automation-dock.css": 15,
     "app/marketing/ads/ads.css": 367,
-    "app/marketing/ads/ai-advertising/ai-advertising.css": 3,
     "app/marketing/ads/autopilot/autopilot-canvas.css": 8,
     "app/marketing/ads/autopilot/autopilot-control-room.css": 2,
     "app/marketing/ads/autopilot/mission-control.css": 8,

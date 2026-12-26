@@ -6,10 +6,10 @@ import { autoWhy, chosen, daysOf, doingOf, heldStep, modeRequest, modesWords, NO
 
 const goal = (over: Partial<AdsGoalLine> = {}): AdsGoalLine => ({
   id: 'g1', planId: 'p1', name: 'Lamp Italy', aim: 'SALES', market: 'IT', currency: 'EUR', state: 'runs', product: { name: 'Lamp', imageUrl: null }, products: 1, mode: 'ASK', campaigns: [], planned: 0,
-  rules: [{ id: 'r1', does: 'harvest', name: 'Find', on: true, alone: false }, { id: 'r2', does: 'negate', name: 'Block', on: true, alone: false }], budget: { nowCents: 1000, goalCents: 1000, shared: false, usedPct: 80 }, targetPct: 30, factor: 1, numbers: { spendCents: 500, salesCents: 1000, acosPct: 50, orders: 2, clicks: 20, views: 900 },
+  rules: [{ id: 'r1', does: 'harvest', name: 'Find', on: true, alone: false }, { id: 'r2', does: 'negate', name: 'Block', on: true, alone: false }], budget: { nowCents: 1000, goalCents: 1000, shared: false, usedPct: 80 }, targetPct: 30, factor: 1, stepPct: 25, numbers: { spendCents: 500, salesCents: 1000, acosPct: 50, orders: 2, clicks: 20, views: 900 },
   startedAt: null, createdAt: '2026-06-01T00:00:00Z', lastLookAt: null, changes7d: 0, test: { days: 5, ofDays: 14, looks: 12, ofLooks: 10, done: 0, ofDone: 1 }, ...over,
 })
-const plan: AdsGoalPlan = { planId: 'p9', name: 'Cup set', market: 'DE', mode: 'AUTO', campaigns: 3, lastLookAt: null, changes7d: 4 }
+const plan: AdsGoalPlan = { planId: 'p9', name: 'Cup set', market: 'DE', currency: 'EUR', mode: 'AUTO', campaigns: 3, lastLookAt: null, changes7d: 4 }
 
 describe('old links', () => {
   const now = (s: string) => fromOld(new URLSearchParams(s)).toString()

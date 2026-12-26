@@ -1,7 +1,7 @@
 {
   "note": "border-radius declarations that name no DS scale step. This may only FALL. A file absent here is held at zero. See the script header for why these are frozen rather than banned.",
   "updatedAt": "2026-08-25",
-  "total": 659,
+  "total": 653,
   "files": {
     "app/_shared/shared-shell.css": 15,
     "app/fleet/activity/activity.css": 18,
@@ -14,14 +14,12 @@
     "app/marketing/ads/_canvas/ops-canvas.css": 4,
     "app/marketing/ads/_shared/automation-dock.css": 7,
     "app/marketing/ads/ads.css": 76,
-    "app/marketing/ads/ai-advertising/ai-advertising.css": 4,
     "app/marketing/ads/autopilot/autopilot-canvas.css": 1,
     "app/marketing/ads/autopilot/autopilot-control-room.css": 2,
     "app/marketing/ads/autopilot/mission-control.css": 2,
     "app/marketing/ads/budget-manager/allocation-canvas.css": 3,
     "app/marketing/ads/budget-manager/budget-manager.css": 13,
     "app/marketing/ads/budget-manager/control-plane.css": 1,
-    "app/marketing/ads/ai-advertising/_receipt/launch-receipt.css": 2,
     "app/marketing/ads/dashboard/dashboard.css": 10,
     "app/marketing/ads/ebay/ebay.css": 4,
     "app/marketing/ads/health/health.css": 8,
