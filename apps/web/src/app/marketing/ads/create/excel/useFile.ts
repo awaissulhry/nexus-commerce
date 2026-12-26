@@ -10,6 +10,7 @@
  *             is the longer time of the server, stopped by its lines
  *   done      the server says for each line if it waits, arrived, was refused, was stopped or went back
  */
+import { askedBack } from '../../_shared/askedBack'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { newPress, sendPress, stopPress, stopRefused, STOPPED_WORDS, type PressStop } from '../../_parts/press'
@@ -148,7 +149,7 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
   const back = useCallback(async (id: string): Promise<{ ok: boolean; words: string }> => {
     setBusy('back')
     try {
-      const r = await ask<{ reversed?: number; failed?: number; changedSince?: number; expired?: boolean; reason?: string; summary?: string }>(`bulk/import/${encodeURIComponent(id)}/rollback`, { reason: 'taken back by a person on the page of the files' }), b = r.body
+      const r = await askedBack((yes) => ask<{ reversed?: number; failed?: number; changedSince?: number; expired?: boolean; reason?: string; summary?: string }>(`bulk/import/${encodeURIComponent(id)}/rollback`, { reason: 'taken back by a person on the page of the files', ...yes })), b = r.body
       if (!r.ok || !b) return { ok: false, words: wordsOf(b, r.status) }
       const p = now.current, done = p.at === 'done' && p.id === id ? await readDone(id).catch(() => null) : null
       if (done && now.current.at === 'done' && now.current.id === id) setPhase({ ...now.current, done })

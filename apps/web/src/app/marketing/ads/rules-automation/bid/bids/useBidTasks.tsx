@@ -20,7 +20,7 @@ import { emitAdsChange } from '../../_shared/adsBus'
 import { currencySymbol, money, moneyText, relWords } from '../_shared/format'
 import { plainText } from '../_shared/plain'
 import { currenciesOf, MIXED_LIMIT, MIXED_MONEY, tableOrder, type AdjustLine } from './adjustModel'
-import { BID_REASON, readCampaignLock, readOneBid, readWhy, saveGoalSetting, sendBids, sendEbayBids, setBidLock, setKeywordModes, undoChange } from './bidsApi'
+import { BID_REASON, readCampaignLock, readOneBid, readWhy, saveGoalSetting, sendBids, sendEbayBids, setBidLock, setKeywordModes, undoChanges } from './bidsApi'
 import { normalBid, isLowNow, type BidGridRow } from './bidsModel'
 import { brainSaid, changePlan, goesSaid, nextHow, sentLine, sentSaid, startDraft, type ChangeDraft, type ChangeHow } from './changeModel'
 import { isEbayRow } from './ebayKeywords'
@@ -109,14 +109,15 @@ function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGr
     if (undoing) return
     setUndoing(true)
     const said: Results = {}, over: string[] = [], late: string[] = [], stops = how === 'stopped' ? await stopAll(went.flatMap((w) => w.queue ?? [])) : null
+    const goes = (w: Went) => !(how === 'stopped' && w.queue) && !!w.log && (how === 'back' || w.kept), backs = await undoChanges(went.flatMap((w) => (goes(w) ? [w.log!] : [])))
     for (const w of went) {
       if (how === 'stopped' && w.queue) {
         const x = stops!.get(w.queue.queueId)!
         said[w.id] = x.ok ? { ok: true, words: x.words, verb: 'stopped' } : { ok: true, words: `On its way. ${x.words}`, verb: 'sent' }
         // Nexus could not decide it: "Stop" stays, it can be pressed again.
         if (!x.again) (x.ok ? over : late).push(w.id)
-      } else if (w.log && (how === 'back' || w.kept)) {
-        const u = await undoChange(w.log)
+      } else if (goes(w)) {
+        const u = backs.get(w.log!)!
         said[w.id] = { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' }
         if (u.ok) over.push(w.id)
       }
@@ -203,7 +204,7 @@ function Look({ task: t, market, canGoal, onChanged, onClose, onSaid, clearMay }
       const id = t.row.campaign.id, w = await setBidLock(id, t.lock)
       await end({ [id]: { ok: w.ok, words: w.ok ? 'Saved' : w.reason ?? 'Not saved' } }, t.lock ? `All bids of “${t.row.campaign.name}” are locked. You still can change them.` : `The bids of “${t.row.campaign.name}” are open again.`, async () => { const u = await setBidLock(id, !t.lock); return { [id]: { ok: u.ok, words: u.reason ?? '' } } })
     } else if (t.kind === 'back') {
-      const id = t.row.targetId, u = t.line.undo.kind === 'undo' ? await undoChange(t.line.undo.changeId) : { ok: false, reason: t.line.undo.reason }
+      const id = t.row.targetId, u = t.line.undo.kind === 'undo' ? (await undoChanges([t.line.undo.changeId])).get(t.line.undo.changeId)! : { ok: false, reason: t.line.undo.reason }
       await end({ [id]: { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' } }, isLowNow(t.row) ? `The old bid of “${t.row.text}” is saved. It goes when the stop ends.` : `The old bid of “${t.row.text}” is on its way.`, null)
     } else {
       const todo = goalChanges(t.row.goal, t.values), results: Results = {}, warnings: string[] = [], asked = new Map<string, string>()

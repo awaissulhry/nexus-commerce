@@ -16,6 +16,7 @@ import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
 import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
 import { newPress, pressIn, sendPress, STOPPED_WORDS } from '../../_parts/press'
+import { askedBack, askedBacks, type BackYes } from '../../_shared/askedBack'
 import { isLost, lostWords } from '../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
@@ -32,7 +33,7 @@ async function readJson<T>(res: Response): Promise<T> {
 
 /** `lost`: no clear answer, or only a part of it was written: nobody knows what stands there now. */
 /** `now`: refused in the middle, and this mode stands there. */
-export type Outcome = { ok: true; body: unknown } | { ok: false; words: string; lost?: true; now?: string }
+export type Outcome = { ok: true; body: unknown } | { ok: false; words: string; lost?: true; now?: string; /** Of a way back that waits for a yes. */ waits?: unknown }
 
 /** `slot`: the press's key for a route that keeps command receipts — sent through sendCommand, so a resend runs once. */
 async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot?: CommandKey): Promise<Outcome> {
@@ -47,7 +48,7 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
     }
     // `ok: false` beside an answer per line means "not all of them": the lines say which, and why.
     const perLine = !!j && typeof j === 'object' && ('reversed' in j || Array.isArray((j as { results?: unknown }).results))
-    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j), ...(res.status >= 500 ? { lost: true as const } : {}) }
+    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j), ...(res.status >= 500 ? { lost: true as const } : {}), ...(res.status === 409 && (j as { needsConfirmation?: unknown } | null)?.needsConfirmation ? { waits: j } : {}) }
     return { ok: true, body: j }
   } catch {
     return { ok: false, words: lostWords(), lost: true }
@@ -199,7 +200,7 @@ export async function decideAsks(ops: readonly AskOp[]): Promise<{ ok: true; res
   const past = results.filter((r) => !r.ok && r.needsConfirmation?.limits?.length), limits = past.flatMap((r) => r.needsConfirmation!.limits)
   if (!past.length) return { ok: true, results }
   const again = ops.filter((o) => past.some((r) => r.id === o.id)), went = results.flatMap((r) => queueOfYes(r))
-  const yes = await askSendAnyway(limits, again.length, { n: went.length, queued: went, stopped: () => { results = results.map((r) => (queueOfYes(r).length ? { id: r.id, kind: r.kind, ok: false, error: STOPPED_WORDS } : r)) } }), more: BulkResult[] = []
+  const yes = await askSendAnyway(limits, again.length, { n: went.length, queued: went, stopped: (was = () => true) => { results = results.map((r) => (queueOfYes(r).some(was) ? { id: r.id, kind: r.kind, ok: false, error: STOPPED_WORDS } : r)) } }), more: BulkResult[] = []
   if (yes) for (const part of chunks(again)) { const out = await decideOnce(part, true), got = linesOf(out); more.push(...(Array.isArray(got) ? got : lost(part, out.ok ? 'No answer for this one' : out.words))) }
   return { ok: true, results: results.map((r) => (!past.includes(r) ? r : more.find((x) => x.id === r.id) ?? { ...r, error: yes ? 'No answer for this one' : notSentPastLimits(r.needsConfirmation!.limits) })) }
 }
@@ -263,17 +264,19 @@ export async function restoreRule(id: string, mode: BidMode): Promise<Outcome> {
 }
 
 /** POST /changes/:id/undo — the server re-checks the window, whether it already went and whether it reached Amazon. */
-export async function undoChange(changeId: string): Promise<Outcome> {
-  const out = await send(`/changes/${encodeURIComponent(changeId)}/undo`, 'POST', { reason: 'undone from the Bid page' })
-  if (!out.ok) return out
-  const b = (out.body ?? {}) as { ok?: boolean; reversed?: number; reason?: string; failed?: number }
-  if (!b.reversed) return { ok: false, words: b.reason ?? 'Nothing was reversed.' }
-  return out
+export async function undoChanges(changeIds: readonly string[], step?: () => void): Promise<Map<string, Outcome>> {
+  const said = await askedBacks(changeIds, (id, yes) => backOf(`/changes/${encodeURIComponent(id)}/undo`, 'undone from the Bid page', yes), { inTurn: true, step })
+  return new Map([...said].map(([id, { out }]) => {
+    if (!out.ok) return [id, out]
+    const b = (out.body ?? {}) as { ok?: boolean; reversed?: number; reason?: string; failed?: number }
+    return [id, b.reversed ? out : { ok: false, words: b.reason ?? 'Nothing was reversed.' }]
+  }))
 }
+const backOf = async (path: string, reason: string, yes: BackYes) => { const out = await send(path, 'POST', { reason, ...yes }); return { out, status: out.ok ? 200 : out.waits ? 409 : 0, body: out.ok ? out.body : out.waits } }
 
 /** POST /actions/:executionId/rollback — the whole run, inside its 24 h. */
 export async function rollbackRun(execId: string): Promise<Outcome> {
-  const out = await send(`/actions/${encodeURIComponent(execId)}/rollback`, 'POST', { reason: 'operator rollback from the Bid page' })
+  const { out } = await askedBack((yes) => backOf(`/actions/${encodeURIComponent(execId)}/rollback`, 'operator rollback from the Bid page', yes))
   if (!out.ok) return out.words.includes('rollback_window_expired') ? { ok: false, words: 'Older than 24 h: undo its changes one by one.' } : out
   const b = (out.body ?? {}) as { reversed?: number; skipped?: number; failed?: number; changedSince?: number; reason?: string }
   // Group 3 — rows that changed since the run are not put back: the answer's reason says which.

@@ -116,7 +116,7 @@ async function amazon(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => num
     const { said, past } = readPress(asks, body)
     if (past.length) {
       // Past a limit of the person's own: the same question as everywhere, once for all of them, and then a press of its own.
-      const went = [...said].filter(([, t]) => t.queued), yes = !over && (await askSendAnyway(past.flatMap((p) => p.limits), past.length, { n: went.length, queued: went.map(([, t]) => t.queued!), stopped: () => { for (const [id] of went) said.set(id, { ok: false, words: STOPPED_WORDS }) } })), again = yes ? await amazon(past.map((p) => p.ask), own, newPress(), true) : null
+      const went = [...said].filter(([, t]) => t.queued), yes = !over && (await askSendAnyway(past.flatMap((p) => p.limits), past.length, { n: went.length, queued: went.map(([, t]) => t.queued!), stopped: (was = () => true) => { for (const [id, t] of went) if (was(t.queued!)) said.set(id, { ok: false, words: STOPPED_WORDS }) } })), again = yes ? await amazon(past.map((p) => p.ask), own, newPress(), true) : null
       for (const p of past) said.set(p.ask.id, again?.get(p.ask.id) ?? { ok: false, words: limitsWords(p.limits.map((l) => l.reason), { currency: p.ask.currency }) })
     }
     return said

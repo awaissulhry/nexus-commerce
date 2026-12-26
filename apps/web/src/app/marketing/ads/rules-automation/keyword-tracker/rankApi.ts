@@ -1,5 +1,6 @@
 /** Every call of the page Rank & share. A read throws with the server's words; a write says how it went, and never throws. */
 import { newPress, pressIn, queuedIn, sendPress, type PressIn } from '../../_parts/press'
+import { askedBack } from '../../_shared/askedBack'
 import { lostWords } from '../../_shared/lostWords'
 import { getJson, noOf, plainly, send, type Sent } from '../_searches/requests'
 import type { RowSaid, Stop } from '../_searches/useActs'
@@ -58,7 +59,7 @@ export async function setBids(market: string, word: string, cents: number, sleep
 }
 /** Puts back a change of these bids; the ones that were set together go back together. A line that changed since stays, and the answer says so. */
 export async function takeBack(actionLogId: string): Promise<{ ok: boolean; words: string }> {
-  const out = await send<{ reversed: number; changedSince?: number; reason?: string; failed?: number }>(`${ADS}/keyword-actions/undo`, { actionLogId })
+  const { out } = await askedBack(async (yes) => { const out = await send<{ reversed: number; changedSince?: number; reason?: string; failed?: number }>(`${ADS}/keyword-actions/undo`, { actionLogId, ...yes }); return { out, status: out.ok ? 200 : out.status, body: out.ok ? out.data : out.body } })
   if (!out.ok) return { ok: false, words: out.words }
   const b = out.data
   return { ok: true, words: `${b.reversed === 1 ? '1 bid goes' : `${b.reversed} bids go`} back now.${b.changedSince && b.reason ? ` ${b.reason}` : ''}` }

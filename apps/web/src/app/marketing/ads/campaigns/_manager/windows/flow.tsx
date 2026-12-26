@@ -13,7 +13,7 @@ import { Go, GoesTo as GoesWhere, KeepFocus } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
 import { stopPress } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
-import { STOPPING, Underway } from '../../../_parts/Underway'
+import { partSays, STOPPING, Underway } from '../../../_parts/Underway'
 import { secondsLeft, stopSays } from '../../../_parts/stopTime'
 import { backSays } from '../wait'
 
@@ -91,7 +91,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     again: () => { if (waits.length) setPhase('ask') },
     gone: phase === 'ask' ? gone : [],
     // What went at once (eBay) was never to be stopped: the line says that beside it.
-    stopGone: async () => { const could = new Set(gone.filter((g) => g.stopAt && g.queueId).map((g) => g.step.id)), o = await stopWaiting(outcomes), left = o.find((x) => could.has(x.step.id) && x.state === 'on_its_way'); setOutcomes(o); onChanged(o); return left ? left.why ?? 'Not stopped' : null },
+    stopGone: async () => { const could = new Set(gone.filter((g) => g.stopAt && g.queueId).map((g) => g.step.id)), o = await stopWaiting(outcomes), left = o.filter((x) => could.has(x.step.id) && x.state === 'on_its_way'), n = could.size - left.length; setOutcomes(o); onChanged(o); return !left.length ? null : n ? partSays(n, gone.length - n) : left[0]!.why ?? 'Not stopped' },
     stop: () => {
       setBusy(true); setNo(null)
       // Still being sent: the answer of the press itself says that it was stopped, so there is nothing to show here.

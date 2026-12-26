@@ -4,6 +4,7 @@
  */
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call } from '../../rules-automation/dayparting/_data/api'
+import { askedBacks, type BackYes } from '../../_shared/askedBack'
 import { newPress, pressIn, queuedIn, sendPress, stopAll } from '../press'
 import { secondsLeft, waitWords, type Queued } from '../stopTime'
 import type { Line } from './parts'
@@ -42,27 +43,28 @@ export type Ways = Readonly<Record<string, Way | undefined>>
 export const queued = (ways: Ways): Queued[] => Object.values(ways).flatMap((w) => w?.queue ?? [])
 export const waysOf = (lines: readonly Line[]): Record<string, Way> => Object.fromEntries(lines.filter((l) => l.ok && !l.same && (l.queue || l.actionLogId)).map((l) => [l.id, l]))
 
+const undo = (id: string, yes: BackYes) => call<{ reversed?: number; skipped?: number; reason?: string }>('POST', `changes/${encodeURIComponent(id)}/undo`, yes)
 /**
  * `stop`: only the stop is asked, and a refusal says why. Else the old value is sent again; what still waits is stopped
  * first, so nothing goes out only to come back. A write with many lines (three places of one campaign) goes back once.
  */
 export async function wayBack(ways: Ways, event: Parameters<typeof emitAdsChange>[0], stop: boolean): Promise<Results> {
-  const out: Results = {}, stops = await stopAll(queued(ways)), undone = new Map<string, Promise<Results[string]>>()
-  const undo = async (id: string | null | undefined): Promise<Results[string]> => {
-    if (!id) return { ok: false, words: 'It has gone already. Take it back in the change log' }
-    const r = await call<{ reversed?: number; skipped?: number; reason?: string }>('POST', `changes/${encodeURIComponent(id)}/undo`, {})
+  const out: Results = {}, stops = await stopAll(queued(ways)), goes = new Map<string, string | null>()
+  const said = (r: Awaited<ReturnType<typeof undo>> | undefined): Results[string] => {
+    if (!r) return { ok: false, words: 'It has gone already. Take it back in the change log' }
     return r.ok && r.body?.reversed && !r.body.skipped ? { ok: true, words: 'Taken back, on its way', verb: 'taken back' } : { ok: false, words: r.body?.reversed ? `Only a part went back${r.body.reason ? `: ${r.body.reason}` : ''}` : r.body?.reason || r.error || 'It was not taken back' }
   }
-  await Promise.all(Object.entries(ways).map(async ([key, w]) => {
-    if (!w) return
+  for (const [key, w] of Object.entries(ways)) {
+    if (!w) continue
     const s = w.queue ? stops.get(w.queue.queueId) : undefined
     // Not too late, only no yes (not saved, no answer): the same button can be pressed again.
-    if (s?.ok) { out[key] = { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' }; return }
-    if (s && (stop || s.again)) { out[key] = { ok: false, words: s.words, ...(s.again ? { verb: 'again' } : {}) }; return }
-    const id = w.actionLogId ?? key
-    if (!undone.has(id)) undone.set(id, undo(w.actionLogId))
-    out[key] = await undone.get(id)!
-  }))
+    if (s?.ok) { out[key] = { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' }; continue }
+    if (s && (stop || s.again)) { out[key] = { ok: false, words: s.words, ...(s.again ? { verb: 'again' } : {}) }; continue }
+    goes.set(key, w.actionLogId ?? null)
+  }
+  // One undo for a write of many lines, and one question for all that go past a limit of the person.
+  const undone = await askedBacks([...new Set([...goes.values()].flatMap((id) => id ?? []))], undo)
+  for (const [key, id] of goes) out[key] = said(id ? undone.get(id) : undefined)
   emitAdsChange(event)
   return out
 }

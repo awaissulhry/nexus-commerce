@@ -58,7 +58,7 @@ async function yesTo(parts: readonly Part[], test: boolean, beside: Promise<Map<
   const [first, other] = await Promise.all([Promise.all(parts.map((p) => pressYes(p, test, false))), beside]), out = new Map([...first.flatMap((f) => [...f.said]), ...other]), past = first.flatMap((f) => f.past)
   if (!past.length) return out
   const went = [...out].flatMap(([id, a]) => (a.said === 'yes' && a.queued ? [{ id, queued: a.queued }] : [])), atOnce = [...other.values()].filter((a) => a.said === 'yes').length
-  const yes = await askSendAnyway(past.flatMap((p) => p.limits), past.length, { n: went.length + atOnce, queued: went.map((w) => w.queued), stopped: () => { for (const { id } of went) out.set(id, { said: 'bad', words: STOPPED_WORDS }) } })
+  const yes = await askSendAnyway(past.flatMap((p) => p.limits), past.length, { n: went.length + atOnce, queued: went.map((w) => w.queued), stopped: (was = () => true) => { for (const { id, queued } of went) if (was(queued)) out.set(id, { said: 'bad', words: STOPPED_WORDS }) } })
   if (yes) for (const x of await Promise.all(parts.flatMap((p, i) => (first[i]!.past.length ? [pressYes({ ...p, ids: first[i]!.past.map((x) => x.id) }, test, true)] : [])))) for (const [id, a] of x.said) out.set(id, a)
   return out
 }

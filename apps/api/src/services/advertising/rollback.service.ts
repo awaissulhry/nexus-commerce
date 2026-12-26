@@ -29,7 +29,9 @@ import {
 } from './ads-mutation.service.js'
 import { NON_CHANGE_ACTION_TYPES } from './ads-engine-actors.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
+import { ownLimitsSentence } from './ads-write-gate.js'
 import { sameToTheCent } from './same-value.js'
+import { asksFirst, oldValueOf, type AsksFirst } from './undo-own-limits.js'
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 
@@ -104,6 +106,8 @@ export interface RollbackOutcome {
    * when nothing was reversed, `ok` is false and `reason` is the first of them.
    */
   changedSince?: number
+  /** An old value is past a limit of the person's own: nothing was written; the same undo with their yes (`ownLimits: 'yes'`) puts it back. */
+  needsConfirmation?: AsksFirst
   details: Array<{
     actionLogId: string
     actionType: string
@@ -233,6 +237,8 @@ async function reverseOne(
      * one leaves it unwritten and unqueued, answered as `changedSince` with "Changed since: now …".
      */
     expectAfter?: boolean
+    /** The person said yes to an old value past a limit of their own. The mutation layer honours it for a person only. */
+    confirmOwnLimits?: boolean
   } = {},
 ): Promise<{ ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean }> {
   // A normal bid set while a stop held the row low: it never went to Amazon, and its Undo does not either.
@@ -328,6 +334,7 @@ async function reverseOne(
         changeSetId,
         ...(sbSd && (await wasSbSdWrite(log)) ? { allowSbSd: true } : {}), // W4-11
         ...(opts.expectAfter ? { expected: expectedAfter(log, Object.keys(patch)) } : {}),
+        ...(opts.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
       })
       if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
       return result.ok ? { ok: true, actionLogId: result.actionLogId ?? null } : { ok: false, reason: result.error ?? 'unknown' }
@@ -352,6 +359,7 @@ async function reverseOne(
         ...(opts.evidence ? { evidence: opts.evidence } : {}),
         ...(opts.askGate ? { askGate: true } : {}),
         ...(opts.expectAfter ? { expected: expectedAfter(log, Object.keys(patch)) } : {}),
+        ...(opts.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
       })
       if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
       if (result.ok) await restoreFloorMemory(log, before)
@@ -380,6 +388,7 @@ async function reverseOne(
         ...(opts.evidence ? { evidence: opts.evidence } : {}),
         ...(opts.askGate ? { askGate: true } : {}),
         ...(opts.expectAfter ? { expected: expectedAfter(log, Object.keys(patch)) } : {}),
+        ...(opts.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
       })
       if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
       if (result.ok) await restoreFloorMemory(log, before)
@@ -477,6 +486,15 @@ export async function previewRollbackOfAction(actionLogId: string): Promise<{
   return { ...base, eligible: true, groupedWith }
 }
 
+/** The rows that an undo writes back: not the ones it leaves alone in any case (reverseOne says why for each). */
+const goesBack = (log: AdLog): boolean => !isMemoryEdit(log) && !isGiveBackLog(log) && !isArchiveLog(log) && !isPlainCreateLog(log) && !log.actionType.startsWith('bulksheet_create_') && (log.amazonResponseStatus === 'SUCCESS' || log.amazonResponseStatus === 'PENDING')
+/** All of it is asked about before the first line is written: a press that goes back by half leaves a state that nobody chose. Null: nothing to ask. */
+async function askedFirst(logs: readonly AdLog[], args: { actor: AdsActor; manual?: boolean; ownLimits?: 'ask' | 'yes' }): Promise<RollbackOutcome | null> {
+  if (args.ownLimits !== 'ask' || args.manual !== true) return null
+  const past = await asksFirst(logs.filter(goesBack).flatMap((l) => oldValueOf(l) ?? []), args.actor)
+  return past && { ok: false, reversed: 0, skipped: 0, failed: 0, details: [], reason: ownLimitsSentence(past.limits), needsConfirmation: past }
+}
+
 export async function rollbackByActionLogId(args: {
   actionLogId: string
   actor: AdsActor
@@ -494,11 +512,16 @@ export async function rollbackByActionLogId(args: {
    * overwrites a newer value, and keeps doing so.
    */
   onlyIfStillStands?: boolean
+  /**
+   * A person's own button: may the old value go past a limit of their own? 'ask': nothing of it is written, the answer says which limits
+   * (`needsConfirmation`); 'yes': they said yes to it. Absent (an engine, a rule, a request of Claude): refused line by line, as before.
+   */
+  ownLimits?: 'ask' | 'yes'
 }): Promise<RollbackOutcome> {
   const log = await prisma.advertisingActionLog.findUnique({ where: { id: args.actionLogId } })
   if (!log) return { ok: false, reversed: 0, skipped: 0, failed: 0, details: [], reason: 'That change no longer exists.' }
   // A grouped row reverses with its set, so the entity never lands in a state that never existed.
-  if (log.executionId) return rollbackByChangeSetId({ changeSetId: log.executionId, actor: args.actor, reason: args.reason, manual: args.manual, stampChangeSetId: args.stampChangeSetId, allowSbSd: args.allowSbSd, onlyIfStillStands: args.onlyIfStillStands })
+  if (log.executionId) return rollbackByChangeSetId({ changeSetId: log.executionId, actor: args.actor, reason: args.reason, manual: args.manual, stampChangeSetId: args.stampChangeSetId, allowSbSd: args.allowSbSd, onlyIfStillStands: args.onlyIfStillStands, ownLimits: args.ownLimits })
 
   const out: RollbackOutcome = { ok: true, reversed: 0, skipped: 0, failed: 0, details: [] }
   if (log.rolledBackAt) { out.skipped = 1; out.reason = 'Already undone.'; return out }
@@ -514,7 +537,9 @@ export async function rollbackByActionLogId(args: {
     out.details.push({ ...base, outcome: 'SKIPPED', reason: moved })
     return out
   }
-  const r = await reverseOne(log as never, args.actor, args.reason, args.manual === true, args.stampChangeSetId ?? null, args.allowSbSd === true, false, { expectAfter: args.onlyIfStillStands === true })
+  const asks = await askedFirst([log as AdLog], args)
+  if (asks) return asks
+  const r = await reverseOne(log as never, args.actor, args.reason, args.manual === true, args.stampChangeSetId ?? null, args.allowSbSd === true, false, { expectAfter: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes' })
   if (r.changedSince) {
     out.ok = false; out.skipped = 1; out.changedSince = 1; out.reason = r.reason
     out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
@@ -781,13 +806,17 @@ export async function reverseJudgedWrite(args: {
   manual?: boolean
   /** The approved request's id (its writes carry it, so undo-ad-change of it puts the engine's value back). */
   changeSetId?: string | null
-}): Promise<{ ok: true; actionLogId: string | null } | { ok: false; reason: string; superseded?: boolean }> {
+  /** As rollbackByActionLogId; set by the page What works only. */
+  ownLimits?: 'ask' | 'yes'
+}): Promise<{ ok: true; actionLogId: string | null } | { ok: false; reason: string; superseded?: boolean; needsConfirmation?: AsksFirst }> {
   const log = await prisma.advertisingActionLog.findUnique({ where: { id: args.actionLogId } })
   if (!log) return { ok: false, reason: 'That change no longer exists.' }
   if (log.rolledBackAt) return { ok: false, reason: 'It was undone already.', superseded: true }
   const moved = await judgedWriteStands(log)
   if (moved) return { ok: false, reason: `Not undone: ${moved}.`, superseded: true }
-  const r = await reverseOne(log as never, args.actor, args.reason, args.manual === true, args.changeSetId ?? null, false, true)
+  const asks = await askedFirst([log as AdLog], args)
+  if (asks) return { ok: false, reason: asks.reason!, needsConfirmation: asks.needsConfirmation }
+  const r = await reverseOne(log as never, args.actor, args.reason, args.manual === true, args.changeSetId ?? null, false, true, { confirmOwnLimits: args.ownLimits === 'yes' })
   if (!r.ok || r.skipped) return { ok: false, reason: r.reason ?? 'the undo was refused' }
   await prisma.advertisingActionLog.update({ where: { id: log.id }, data: { rolledBackAt: new Date(), rollbackReason: args.reason } }).catch(() => {})
   return { ok: true, actionLogId: r.actionLogId ?? null }
@@ -887,6 +916,11 @@ export async function rollbackByChangeSetId(args: {
    * an entity changed since are refused with "Changed since: now …", the others are still put back.
    */
   onlyIfStillStands?: boolean
+  /**
+   * A person's own button: may the old value go past a limit of their own? 'ask': nothing of it is written, the answer says which limits
+   * (`needsConfirmation`); 'yes': they said yes to it. Absent (an engine, a rule, a request of Claude): refused line by line, as before.
+   */
+  ownLimits?: 'ask' | 'yes'
 }): Promise<RollbackOutcome> {
   const logs = await prisma.advertisingActionLog.findMany({
     where: {
@@ -919,6 +953,8 @@ export async function rollbackByChangeSetId(args: {
   const stamp = args.stampChangeSetId && args.stampChangeSetId !== args.changeSetId ? args.stampChangeSetId : null
   // Editing correctness (group 3) — judged per entity before the first write: the reversals' own rows are later writes.
   const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs) : new Map<string, string | null>()
+  const asks = await askedFirst(logs.filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args)
+  if (asks) return asks
   for (const log of logs) {
     const base = { actionLogId: log.id, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId }
     const moved = movedOf.get(`${log.entityType}:${log.entityId}`)
@@ -928,7 +964,7 @@ export async function rollbackByChangeSetId(args: {
       out.details.push({ ...base, outcome: 'SKIPPED', reason: moved })
       continue
     }
-    const r = await reverseOne(log, args.actor, args.reason, args.manual === true, stamp, args.allowSbSd === true, false, { expectAfter: args.onlyIfStillStands === true })
+    const r = await reverseOne(log, args.actor, args.reason, args.manual === true, stamp, args.allowSbSd === true, false, { expectAfter: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes' })
     if (r.changedSince) {
       out.skipped += 1
       out.changedSince = (out.changedSince ?? 0) + 1
@@ -1030,6 +1066,11 @@ export async function rollbackByExecutionId(args: {
    * (see rollbackByChangeSetId); the rest is refused with "Changed since: now …".
    */
   onlyIfStillStands?: boolean
+  /**
+   * A person's own button: may the old value go past a limit of their own? 'ask': nothing of it is written, the answer says which limits
+   * (`needsConfirmation`); 'yes': they said yes to it. Absent (an engine, a rule, a request of Claude): refused line by line, as before.
+   */
+  ownLimits?: 'ask' | 'yes'
 }): Promise<RollbackOutcome> {
   const exec = await prisma.automationRuleExecution.findUnique({
     where: { id: args.executionId },
@@ -1083,12 +1124,14 @@ export async function rollbackByExecutionId(args: {
 
   // Editing correctness (group 3) — judged per entity before the first write, as rollbackByChangeSetId.
   const movedOf = args.onlyIfStillStands ? await changedSinceByEntity(logs) : new Map<string, string | null>()
+  const asks = await askedFirst(logs.filter((l) => !movedOf.get(`${l.entityType}:${l.entityId}`)), args)
+  if (asks) return asks
   for (const log of logs) {
     const base = { actionLogId: log.id, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId }
     const moved = movedOf.get(`${log.entityType}:${log.entityId}`)
     const r = moved
       ? { ok: false, changedSince: true, reason: moved, skipped: false }
-      : await reverseOne(log, args.actor, args.reason, args.manual === true, null, false, false, { expectAfter: args.onlyIfStillStands === true })
+      : await reverseOne(log, args.actor, args.reason, args.manual === true, null, false, false, { expectAfter: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes' })
     if (r.changedSince) {
       out.skipped += 1
       out.changedSince = (out.changedSince ?? 0) + 1

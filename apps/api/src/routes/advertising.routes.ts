@@ -4916,7 +4916,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // applied change set. We already had the primitive; this points it at imports.
   fastify.post('/advertising/bulk/import/:id/rollback', MONEY, async (request, reply) => {
     const { id } = request.params as { id: string }
-    const b = (request.body ?? {}) as { reason?: string }
+    const b = (request.body ?? {}) as { reason?: string; confirmOwnLimits?: unknown }
     const job = await prisma.importJob.findUnique({ where: { id } })
     if (!job || job.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
 
@@ -4929,7 +4929,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // Editing correctness (group 3) — never over a newer write: per entity, what changed since is refused ("Changed
       // since: now …", `changedSince` + `reason`); the rest of the upload is put back.
       onlyIfStillStands: true,
+      ownLimits: b.confirmOwnLimits === true ? 'yes' : 'ask',
     })
+    if (outcome.needsConfirmation) { reply.status(409); return { importJobId: id, ...outcome } }
     // Group 3 review — ROLLED_BACK only when the whole upload went back: a part refused (changed since) or failed keeps
     // the job's status, so its Undo stays on the Bulk page for the rest, and the summary says what is still standing.
     const summary = rollbackSummary(outcome)
@@ -6808,7 +6810,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/changes/:actionLogId/undo', async (request, reply) => {
     const { actionLogId } = request.params as { actionLogId: string }
-    const b = (request.body ?? {}) as { reason?: string; userId?: string }
+    const b = (request.body ?? {}) as { reason?: string; userId?: string; confirmOwnLimits?: unknown }
     reply.header('Cache-Control', 'no-store')
     const { rollbackByActionLogId } = await import('../services/advertising/rollback.service.js')
     const r = await rollbackByActionLogId({
@@ -6821,6 +6823,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // Editing correctness (group 3) — never over a newer write: a change that no longer stands is refused, 409 with
       // "Changed since: now …" (per row of a set; the others are still put back).
       onlyIfStillStands: true,
+      ownLimits: b.confirmOwnLimits === true ? 'yes' : 'ask',
     })
     if (!r.ok && !r.reversed) reply.status(409)
     return r
@@ -10130,7 +10133,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/actions/:executionId/rollback', async (request, reply) => {
     const { executionId } = request.params as { executionId: string }
-    const body = request.body as { reason?: string }
+    const body = request.body as { reason?: string; confirmOwnLimits?: unknown } | undefined
     const exec = await prisma.automationRuleExecution.findUnique({
       where: { id: executionId },
       select: {
@@ -10155,7 +10158,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       manual: true, // 1e — a person's Rollback click (isPersonEdit)
       // Editing correctness (group 3) — never over a newer write, per entity ("Changed since: now …", `changedSince`).
       onlyIfStillStands: true,
+      ownLimits: body?.confirmOwnLimits === true ? 'yes' : 'ask',
     })
+    if (result.needsConfirmation) reply.code(409)
     return result
   })
 

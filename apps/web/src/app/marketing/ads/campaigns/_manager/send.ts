@@ -16,6 +16,7 @@
  * takes all of them back, or none. What must not wait (a stop, everything of eBay, what stays in Nexus) goes beside it.
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { askedBacks } from '../../_shared/askedBack'
 import { confirmed, readNeedsConfirmation } from '../../_shared/sendAnyway'
 import { limitsWords, plainWords, serverWords, type Told } from '../../_shared/serverWords'
 import { newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, type KnownPress, type Press, type PressIn } from '../../_parts/press'
@@ -176,12 +177,8 @@ export async function takeBack(outcomes: readonly Outcome[], send: Post = post):
   const own = backSteps(outcomes.filter((o) => wrote(o) && !o.logId).map((o) => o.step))
   const [again, undone] = await Promise.all([
     run(jobsOf(own), { send, over: true }),
-    Promise.all(outcomes.filter((o) => wrote(o) && o.logId).map(async (o): Promise<Outcome> => {
-      try {
-        const { status, body } = await send({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(o.logId!)}/undo`, body: { reason: 'taken back in the Ad Manager' } })
-        return wentBack(status, body) ? { ...o, state: 'back' } : { ...o, why: `${NOT_BACK}: ${serverWords(whyNotBack(body), { ...told(o.step), status })}` }
-      } catch { return { ...o, why: `${NOT_BACK}: no answer from Nexus. Look at it again` } }
-    })),
+    askedBacks(outcomes.filter((o) => wrote(o) && o.logId), (o, yes) => send({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(o.logId!)}/undo`, body: { reason: 'taken back in the Ad Manager', ...yes } }).catch(() => ({ status: 0, body: {} as Answer })))
+      .then((all) => [...all].map(([o, { status, body }]): Outcome => (!status ? { ...o, why: `${NOT_BACK}: no answer from Nexus. Look at it again` } : wentBack(status, body) ? { ...o, state: 'back' } : { ...o, why: `${NOT_BACK}: ${serverWords(whyNotBack(body), { ...told(o.step), status })}` }))),
   ])
   noteChange()
   // An undo that did not work leaves its line as it was, and that is one that was sent: only an old value that was written again is "back" by being sent.
