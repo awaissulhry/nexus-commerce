@@ -1,8 +1,10 @@
 /** The page Placements: what a place brings, who holds it, what goes for one campaign and for many, and what "pay less" does. */
 import { describe, expect, it } from 'vitest'
-import { at, bestOf, deadOf, keepBest, lowerBid, ownerOf, planned, shutForAll, shutOf, splitOf, verdictOf, weakOf, type PlaceCamp, type PlaceNumbers } from './_data/places'
+import { at, bestOf, deadOf, keepBest, lowerBid, ownerOf, planned, shutForAll, shutOf, splitOf, verdictOf, weakOf, type PlaceCamp, type PlaceNumbers, movedOf } from './_data/places'
 import { modernQuery } from './_model/address'
 import { costSay, editsOf, keyOf, manyOf, pctFault, put, requestOf } from './_model/draft'
+import { lessWords } from './_parts/Send'
+import { justMovedWords } from '../../_parts/money/justMoved'
 
 const n = (pct: number, spend: number, sales: number, clicks: number, orders = sales ? 1 : 0): PlaceNumbers => ({ pct, spendCents: spend * 100, salesCents: sales * 100, clicks, orders, views: clicks * 100, read: true })
 const camp = (id: string, o: Partial<PlaceCamp> = {}): PlaceCamp => ({ id, name: `Camp ${id}`, marketplace: 'IT', currency: 'EUR', portfolioId: null, status: 'ENABLED', targeting: 'MANUAL', middleBidCents: 50, limitAcosPct: 30, noWrite: null, brain: null, lock: null, plan: null, last: null, seenPct: null, places: { top: n(50, 20, 200, 40), rest: n(0, 30, 60, 60), page: n(20, 12, 0, 25) }, ...o })
@@ -82,3 +84,16 @@ describe('pay less in the weak places', () => {
   })
 })
 it('an address of the page before opens the same thing', () => expect([modernQuery('view=rules'), modernQuery('market=IT&campaign=c1&preset=last7'), modernQuery('lane=product&flag=inverted&sort=spend'), modernQuery('row=c1&market=all')]).toEqual([null, 'mks=IT&f.campaign=c1&days=7', 'f.bad=page', 'row=c1']))
+
+it('says in plain words why a bid of "Pay less" was refused, and keeps what went', () => {
+  expect(lessWords('1 of 6 bids were refused (This goes past your bid or budget limit: bid 9¢ is below the 10¢ floor (Campaign.minBidCents on c1). It is your own limit, so you can send it anyway.), so the % of the best place stays as it was. 5 bids are lower now: the change log takes them back.', 'EUR'))
+    .toBe('1 of 6 bids was refused: €0.09 is under your lowest bid, €0.10. So the % of the best place stays as it was. 5 bids are lower now: the change log takes them back.')
+  expect(lessWords('1 of 3 bids would be refused (bid 8¢ is below the 10¢ floor (Campaign.minBidCents on c1)), so nothing of this campaign was changed.', 'EUR')).toBe('1 of 3 bids would be refused: €0.08 is under your lowest bid, €0.10. So nothing of this campaign was changed.')
+  expect(lessWords('Somebody is just changing the bids or the places of this campaign. Nothing was changed. Look again in a minute.', 'EUR')).toMatch(/^Somebody is just changing/)
+})
+
+it('a change of another place than the best one says which place it was', () => {
+  const m = { at: new Date().toISOString(), way: 'up' as const, kind: 'you' as const, name: 'Kim', fromPct: 0, toPct: 25 }, c = camp('a', { places: { top: n(0, 20, 200, 40), rest: { ...n(25, 300, 10, 90), moved: m } } } as never)
+  expect(movedOf(c, 'top')).toMatchObject({ place: 'Rest of search' }); expect(movedOf(c, 'rest')).toEqual(m)
+  expect(justMovedWords(movedOf(c, 'top')!, 'EUR')).toBe('Rest of search was raised today by Kim, +0% → +25%: the numbers do not show it yet')
+})

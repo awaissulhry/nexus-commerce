@@ -18,3 +18,9 @@ export function seesPart(request: FastifyRequest, part: string): boolean {
 export async function moneyOnly(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (!seesMoney(request)) await reply.code(403).send({ error: 'You need the right to see all money for this.', code: 'forbidden' })
 }
+
+/** May this person see what one right opens (`financials.costs.view`, …)? The right to all money opens each of them. */
+export function seesRight(request: FastifyRequest): (right: string) => boolean {
+  const all = seesMoney(request), rights = request.__rbacResolved
+  return (right) => all || !!rights?.permissions.has(right)
+}

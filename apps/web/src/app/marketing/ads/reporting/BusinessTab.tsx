@@ -27,6 +27,7 @@ import { fmtCount, fmtMoney, fmtShare } from './strategy-api'
 import { BlockedNote, Caveats, ProvenanceStrip, StatCard, TabState } from './StrategyBits'
 import { useSections } from './useSections'
 import { completeDaysWindow } from './report-api'
+import { NEEDS_MONEY } from '../_shared/whole'
 
 /** Amazon's own names, so a reader is not left to expand SP/SB/SD themselves. */
 const AD_PRODUCT_NAME: Record<string, string> = {
@@ -99,11 +100,11 @@ export function BusinessTab({ market }: { market: string }) {
    */
   const chartData = useMemo(() => (data?.series ?? []).map((w) => ({
     date: w.weekStart,
-    tacos: w.tacos,
-    adShare: w.adShare,
-    adSpend: w.adSpend,
-    adSales: w.adSales,
-    totalSales: w.totalSales,
+    tacos: w.tacos ?? null,
+    adShare: w.adShare ?? null,
+    adSpend: w.adSpend ?? null,
+    adSales: w.adSales ?? null,
+    totalSales: w.totalSales ?? null,
   })), [data])
 
   if (error || (loading && !data)) return <TabState loading={loading} error={error} onRetry={reload} />
@@ -114,19 +115,20 @@ export function BusinessTab({ market }: { market: string }) {
   const prev = complete[complete.length - 2] ?? null
   const partials = data.series.filter((w) => w.partial)
   const t = data.totals
+  // One of the two sums can be hidden from this person. What is made of both is hidden then too.
+  const ads = t.adSpend !== undefined, shop = t.totalSales !== undefined, chart = CHART_METRICS.filter((m) => m.key in t), shown = plotted.filter((k) => chart.some((m) => m.key === k)), HIDDEN = `Hidden. ${NEEDS_MONEY}`
 
-  const delta = (now: number | null, before: number | null): string | null => {
+  const delta = (now: number | null | undefined, before: number | null | undefined): string | null => {
     if (now == null || before == null || before === 0) return null
     return `${now > before ? '↗' : '↘'} ${(Math.abs(now / before - 1) * 100).toFixed(1)}%`
   }
 
   // The optional organic panel. `over` marks a week where advertising claimed more than the
   // account recorded — real, and reported rather than clamped. Newest week first, like the table.
-  const organic = [...data.series].reverse().map((w) => ({
-    ...w,
-    rest: w.totalSales - w.adSales,
-    over: w.adSales > w.totalSales,
-  }))
+  const organic = !ads || !shop ? [] : [...data.series].reverse().map((w) => {
+    const adSales = w.adSales ?? 0, totalSales = w.totalSales ?? 0
+    return { ...w, adSales, totalSales, rest: totalSales - adSales, over: adSales > totalSales }
+  })
   // One scale across every week, so a bar's length means the same thing in each row. Built from
   // total sales, not from the parts, so the two segments always fill the same span together.
   const organicMax = organic.reduce((m, w) => (w.over ? m : Math.max(m, w.totalSales)), 0)
@@ -137,23 +139,23 @@ export function BusinessTab({ market }: { market: string }) {
         <StatCard
           label="Ad spend"
           value={fmtMoney(t.adSpend)}
-          sub={latest ? <>Latest complete week {fmtMoney(latest.adSpend)} {delta(latest.adSpend, prev?.adSpend ?? null) ?? ''}</> : undefined}
+          sub={!ads ? HIDDEN : latest ? <>Latest complete week {fmtMoney(latest.adSpend)} {delta(latest.adSpend, prev?.adSpend ?? null) ?? ''}</> : undefined}
         />
         <StatCard
           label="Ad-attributed sales"
           value={fmtMoney(t.adSales)}
-          sub={<>ACOS {t.acos == null ? '—' : fmtShare(t.acos, 1)}</>}
+          sub={!ads ? HIDDEN : <>ACOS {t.acos == null ? '—' : fmtShare(t.acos, 1)}</>}
         />
         <StatCard
           label="Total sales"
           value={fmtMoney(t.totalSales)}
-          sub={<>Ad-attributed share {t.adShare == null ? '—' : fmtShare(t.adShare, 1)}</>}
+          sub={!shop ? HIDDEN : !ads ? undefined : <>Ad-attributed share {t.adShare == null ? '—' : fmtShare(t.adShare, 1)}</>}
         />
         <StatCard
           label="TACoS"
           value={t.tacos == null ? '—' : fmtShare(t.tacos, 1)}
           tone={t.tacos != null && t.tacos > 0.35 ? 'warn' : 'default'}
-          sub={latest && latest.tacos != null
+          sub={!ads || !shop ? HIDDEN : latest && latest.tacos != null
             ? <>Latest complete week {fmtShare(latest.tacos, 1)} {delta(latest.tacos, prev?.tacos ?? null) ?? ''}</>
             : <>Spend ÷ every euro the account took</>}
         />
@@ -162,16 +164,16 @@ export function BusinessTab({ market }: { market: string }) {
 
     tacos: (
       <Card
-        header="Total advertising cost of sale"
-        description="Ad spend as a share of every euro the account took, not just the euros advertising claims. One point per ISO week."
+        header={ads && shop ? 'Total advertising cost of sale' : 'Week by week, as a line'}
+        description={ads && shop ? 'Ad spend as a share of every euro the account took, not just the euros advertising claims. One point per ISO week.' : 'One point per ISO week. The numbers that are hidden from you are not in the choice.'}
         headerAction={partials.length ? <Pill tone="neutral">{partials.length === 1 ? 'Last week is partial' : `${partials.length} partial weeks`}</Pill> : undefined}
       >
         <MetricChart
           title=""
           subtitle={`By week · ${data.window.from} → ${data.window.to}`}
           data={chartData}
-          metrics={CHART_METRICS}
-          selected={plotted}
+          metrics={chart}
+          selected={shown.length ? shown : chart.slice(0, 1).map((m) => m.key)}
           onSelectedChange={setPlotted}
           emptyLabel="No weeks in this window."
           storageKey="rpx-business-chart"
@@ -226,7 +228,7 @@ export function BusinessTab({ market }: { market: string }) {
                     ? <Pill tone="neutral">{m.campaigns} {m.campaigns === 1 ? 'campaign' : 'campaigns'}, all paused</Pill>
                     : <>{m.enabled} of {m.campaigns} running</>}
                 </span>
-                <span className="bar"><i style={{ width: `${top > 0 ? Math.round((m.spend / top) * 100) : 0}%` }} /></span>
+                <span className="bar"><i style={{ width: `${top > 0 ? Math.round(((m.spend ?? 0) / top) * 100) : 0}%` }} /></span>
                 {/* A zero here is a real zero: the campaigns exist and did not run. */}
                 <span className="s">{m.spend === 0 && m.enabled === 0 ? '—' : fmtMoney(m.spend)}</span>
               </div>
@@ -248,7 +250,7 @@ export function BusinessTab({ market }: { market: string }) {
         <div className="rpx-waste">
           <div className="big">{fmtMoney(data.wasted.amount)}</div>
           <div className="sub">
-            {fmtCount(data.wasted.terms)} search terms, {fmtShare(data.wasted.pctOfSpend, 1)} of the spend examined.
+            {fmtCount(data.wasted.terms)} search terms{ads ? <>, {fmtShare(data.wasted.pctOfSpend, 1)} of the spend examined</> : <>. {HIDDEN}</>}.
             A term must reach {data.wasted.minClicks} clicks before zero sales counts as waste rather than sampling.
           </div>
         </div>

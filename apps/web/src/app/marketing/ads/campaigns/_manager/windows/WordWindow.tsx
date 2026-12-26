@@ -25,6 +25,7 @@ import type { WindowProps } from './Windows'
 import { plainWords, serverWords } from '../../../_shared/serverWords'
 import { moveOf, valueWords, whyWords } from '../why'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../../_shared/whole'
+import { wentBack, whyNotBack } from '../../../_shared/wentBack'
 
 const hrefOf = (l: { channel: string; campaign: { id: string } }) => (l.channel === 'EBAY' ? `/marketing/ads/ebay/campaigns/${l.campaign.id}` : `/marketing/ads/campaigns/${l.campaign.id}`)
 const Numbers = ({ l, over }: { l: AdsManagerKeywordLine | AdsManagerAdLine; over?: number | null }) => <MetricStrip size="sm" metrics={[{ label: 'Spend', value: money(l.numbers.spendCents, l.currency) }, { label: 'Sales', value: money(l.numbers.salesCents, l.currency) }, { label: 'ACoS', value: acosWords(l.numbers.acos), hint: over == null ? undefined : l.level === 'ads' ? `loses over ${percent(over, 0)}` : `goal ${percent(over, 0)}` }, { label: 'Orders', value: l.numbers.orders == null ? count(null) : ordersWords(l.numbers.orders) }, { label: 'Clicks', value: count(l.numbers.clicks), hint: l.numbers.cpcCents === undefined ? undefined : `${money(l.numbers.cpcCents, l.currency)} for a click` }]} />
@@ -39,7 +40,7 @@ function useOnce<T>(path: string | null): { data: T | null; error: string | null
 interface Change { id: string; at: string; origin: { name: string }; field: string; oldValue: string | null; newValue: string | null; reason: string | null; undoable: boolean; undoActionLogId: string | null; undoBlockedReason: string | null }
 function History({ id, currency, onChanged }: { id: string; currency: string | null; onChanged: (o: readonly Outcome[]) => void }) {
   const from = new Date(Date.now() - 90 * 86_400_000).toISOString(), [path] = useState(`/advertising/changes?${new URLSearchParams({ entityId: id, from, limit: '30' })}`), read = useOnce<{ items: Change[] }>(path), [said, setSaid] = useState<string | null>(null)
-  const undo = async (c: Change) => { const { status, body } = await post({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(c.undoActionLogId!)}/undo`, body: { reason: 'taken back in the Ad Manager' } }).catch(() => ({ status: 0, body: {} as Record<string, unknown> })); setSaid(status >= 200 && status < 300 && body.ok !== false ? 'Taken back. The old value is on its way.' : `Not taken back. ${serverWords(body.reason ?? body.error, { currency, status: status || 500 })}`); read.again(); onChanged([]) }
+  const undo = async (c: Change) => { const { status, body } = await post({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(c.undoActionLogId!)}/undo`, body: { reason: 'taken back in the Ad Manager' } }).catch(() => ({ status: 0, body: {} as Record<string, unknown> })); setSaid(wentBack(status, body) ? 'Taken back. The old value is on its way.' : `Not taken back. ${serverWords(whyNotBack(body), { currency, status: status || 500 })}`); read.again(); onChanged([]) }
   const value = (c: Change, v: string | null) => (v == null ? '–' : /bid/i.test(c.field) && /^\d+$/.test(v) ? money(Number(v), currency) : valueWords(v))
   if (read.error) return <NotRead what="The history" why={read.error} again={read.again} />
   if (!read.data) return <Reading rows={4} label="the history" />

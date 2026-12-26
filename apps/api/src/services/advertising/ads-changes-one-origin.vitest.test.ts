@@ -14,6 +14,7 @@ const { db, list } = vi.hoisted(() => ({
 vi.mock('../../db.js', () => ({ default: new Proxy({
   campaignBidHistory: { findMany: list(() => db.hist, 'changedBy', 'changedAt') },
   advertisingActionLog: { findMany: list(() => db.log, 'userId', 'createdAt') },
+  userProfile: { findMany: async (q: { where: { id: { in: string[] } } }) => (q.where.id.in.includes('u1') ? [{ id: 'u1', displayName: 'Kim', email: 'kim@example.test' }] : []) },
   automationRule: { findMany: async () => [{ id: 'cmaaaaaaaaaaaaaaaaaaaaaa1', name: 'Winners get more' }] },
 } as Record<string, unknown>, { get: (t, k) => t[String(k)] ?? { findMany: async () => [] } }) }))
 import { actorsOfOrigin, listChanges, parseActor } from './ads-changes.service.js'
@@ -45,4 +46,8 @@ it('every actor it searches for reads back as the same one', () => {
     for (const a of actors) expect(parseActor(a).origin, a).toMatchObject({ kind, id })
   }
   expect([actorsOfOrigin('job', 'x'), actorsOfOrigin('rule', undefined), actorsOfOrigin(undefined, 'x')]).toEqual([null, null, null])
+})
+it('🔴 a change by hand has the name of its person, and never says that somebody was "deleted"', async () => {
+  change('a', 'user:u1', 5, 1, 2); change('b', 'user:gone', 4, 1, 2); change('c', 'user:console', 3, 1, 2)
+  expect((await listChanges({})).items.map((r) => r.origin.name).sort()).toEqual(['A person', 'A person', 'Kim'])
 })

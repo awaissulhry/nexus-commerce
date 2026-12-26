@@ -37,7 +37,7 @@ export function refusalOf(status: number, body: unknown): string {
 }
 
 /** The same for a write: when the server only broke, nobody knows if it is done. */
-export function noOf(status: number, body: unknown): string { const no = refusalOf(status, body); return status >= 500 && (no === `HTTP ${status}` || no === 'Internal Server Error') ? lostWords() : no }
+export function noOf(status: number, body: unknown): string { const no = refusalOf(status, body); return status >= 500 && (no === `HTTP ${status}` || /^internal server error$/i.test(no)) ? lostWords() : no }
 
 /** The query string of a candidates read (only what is set; `state` and comma lists joined). Pure, without '?'. */
 export function candidateSearch(q: CandidateQuery): string {
@@ -175,7 +175,7 @@ export async function takeBackApproval(approvalId: string): Promise<Sent<unknown
   try {
     const r = await fetch(`${getBackendUrl()}/api/agent/fleet/approvals/${encodeURIComponent(approvalId)}/undo`, { method: 'POST', headers: JSON_HEADERS, body: '{}', cache: 'no-store' })
     const j = await r.json().catch(() => null)
-    if (!r.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false)) return { ok: false, status: r.status, words: refusalOf(r.status, j) }
+    if (!r.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false)) return { ok: false, status: r.status, words: noOf(r.status, j) }
     return { ok: true, data: j }
   } catch {
     return { ok: false, status: 0, words: lostWords('stopped') }

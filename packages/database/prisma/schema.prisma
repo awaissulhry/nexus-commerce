@@ -21671,6 +21671,10 @@ model ReportSchedule {
   savedReportId String
   savedReport   SavedReport @relation(fields: [savedReportId], references: [id], onDelete: Cascade)
 
+  /// Who made it, by the id of the person. The mail shows only what they may see on the day it goes out. Null: nobody
+  /// wrote it down (the mails of before), and then it shows no money.
+  createdBy String?
+
   /// Comma-separated recipients.
   recipients String
   format     String @default("xlsx") // csv | xlsx

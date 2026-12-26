@@ -30,10 +30,11 @@ import { Input } from '@/design-system/primitives/Input'
 import { Select } from '@/design-system/primitives/Select'
 import { ToolbarButton } from '@/design-system/primitives/ToolbarButton'
 import {
-  createSchedule, deleteSchedule, listDeliveries, listSchedules, runScheduleNow,
+  createSchedule, deleteSchedule, listDeliveries, listSchedules, runScheduleNow, showMoneyInMail,
   WINDOW_MODES, type Delivery, type Schedule,
 } from './schedules-api'
-import { listShareLinks, revokeShareLink, type ShareLink } from './shares-api'
+import { listShareLinks, revokeShareLink, showMoneyInLink, type ShareLink } from './shares-api'
+import { MoneyHidden } from './MoneyHidden'
 import { listSaved, type SavedReport } from './saved-api'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -146,6 +147,8 @@ export function DeliveriesModal({
         <Button variant="secondary" onClick={onClose}>Close</Button>
       )}
     >
+      {/* On top, and it stays in sight while the list is scrolled: what a press was answered must not wait at the end of it. */}
+      {error && <p className="rpt-sched-msg" role="status">{error}</p>}
       {view === 'list' && (
         <>
           <h4 className="rpt-dl-h">
@@ -170,6 +173,7 @@ export function DeliveriesModal({
                   {cadence(s)} · {WINDOW_MODES.find((w) => w.value === s.windowMode)?.label ?? s.windowMode}
                   {' · '}{s.format.toUpperCase()} to {s.recipients}
                 </div>
+                <MoneyHidden hidden={s.hidden} busy={busy} onShow={() => guard(async () => { await showMoneyInMail(s.id); reload() })} />
                 {s.lastDelivery && (
                   <div className="last">
                     <Pill tone={STATUS_TONE[s.lastDelivery.status] ?? 'neutral'}>
@@ -234,6 +238,7 @@ export function DeliveriesModal({
                   {' · '}{s.viewCount} {s.viewCount === 1 ? 'view' : 'views'}
                   {s.lastViewedAt ? `, last ${when(s.lastViewedAt)}` : ''}
                 </div>
+                <MoneyHidden hidden={s.hidden} busy={busy} onShow={() => guard(async () => { await showMoneyInLink(s.id); reload() })} />
               </div>
               <div className="acts">
                 {s.isActive && (
@@ -354,7 +359,6 @@ export function DeliveriesModal({
         </>
       )}
 
-      {error && <p className="rpt-sched-msg" role="status">{error}</p>}
     </Modal>
   )
 }

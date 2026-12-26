@@ -53,6 +53,7 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/lifetime budget at Amazon/, 'This campaign has one budget for its whole life. Change it at Amazon'],
   [/whether its budget is daily or for the campaign's lifetime|has not read from Amazon whether it pays/, 'Nexus has not read all of this campaign yet. Try again after the next reading, or change it at Amazon'],
   [/pays per thousand viewable impressions/, 'This campaign pays for views, not for clicks. Change its bids at Amazon'],
+  [/is not a Sponsored Products campaign \(it is (Sponsored (?:Brands|Display))\)/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
   [/is a (Sponsored (?:Brands|Display))[^.]*campaign\. Nexus changes/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
   // ── what holds Nexus ──
   [/ads automation is stopped|automation_halted/, 'All ads automation is stopped. Start it again at the top of the page first'],
@@ -103,7 +104,8 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/Priority is not available on eBay Spain/, 'eBay has no Priority ads in Spain'],
   // ── taking back ──
   [/Already undone|undone already/, 'It is taken back already'],
-  [/Older than the (.+?) undo window|rollback_window_expired/, (m) => (m[1] ? `It is too late: this can go back for ${m[1]}` : 'It is too late to take it back')],
+  [/^internal server error$/i, 'Nexus did not answer. Look at it again before you send it once more'],
+  [/older than the (.+?) undo window|rollback_window_expired/i, (m) => (m[1] ? `It is too late: this can go back for ${m[1].replace(/^(\d+)-(hour|day)$/, '$1 $2s')}` : 'It is too late to take it back')],
   [/never reached Amazon|never landed/, 'It never came to Amazon, so nothing has to go back'],
   [/That change no longer exists|execution_not_found/, 'Nexus does not find this change any more'],
   [/payloadBefore missing/, 'Nexus did not keep the old value, so it cannot go back'],

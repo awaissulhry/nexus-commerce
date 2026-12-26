@@ -73,6 +73,7 @@ import {
 import { resolveRange } from '../../ads-core/date-range.js'
 import { listAmazonCampaigns } from '../../advertising/ads-campaign-list.service.js'
 import { reportFreshness } from '../../advertising/ads-report-runner.service.js'
+import type { Sees } from '../../advertising/ads-report-rights.js'
 import { reportSummary } from '../../advertising/ads-report-summary.service.js'
 import { getAutomationState } from '../../advertising/ads-automation-state.service.js'
 import { getEngineLevers } from '../../advertising/ads-control-room.service.js'
@@ -142,7 +143,7 @@ import { googleAdsActsOnItsOwn, googleAdsRecommendations } from '../../marketing
 // registry must not load in every process that lists tools.
 import type { googleAdsAlerts } from '../../marketing/google-ads/alerts.service.js'
 import { sdExpressionInWords, sdTacticInWords } from '../../advertising/sd/sd-expression-words.js'
-import { NO_APPROVAL_VIA, type AgentTool, type ToolResult } from '../tool-types.js'
+import { NO_APPROVAL_VIA, type AgentTool, type ToolPermission, type ToolResult } from '../tool-types.js'
 
 const ADSPEND = FIELDS.financialsAdspendView
 
@@ -490,8 +491,8 @@ function vintageOf(v: MarketVintage | undefined) {
   }
 }
 
-/** W4-1 — also the figures of report-ads-run (ads-manager.tools.ts): a report states the numbers this read states. */
-export async function amazonOverview(args: { market?: string; days: number }) {
+/** W4-1 — also the figures of report-ads-run (ads-manager.tools.ts): a report states the numbers this read states. `sees`: the rights of the one who asks. */
+export async function amazonOverview(args: { market?: string; days: number }, sees: Sees) {
   const { range, window } = windowOf(args.days)
   const campaigns = await prisma.campaign.findMany({
     where: args.market ? { marketplace: args.market } : {},
@@ -512,7 +513,7 @@ export async function amazonOverview(args: { market?: string; days: number }) {
   const perMarket = await Promise.all(markets.map(async (market) => {
     const mine = campaigns.filter((c) => c.marketplace === market)
     const [summary, profile] = await Promise.all([
-      reportSummary({ reportId: 'campaign', marketplaces: [market], from: range.sinceStr, to: range.untilStr, compare: 'previous', metrics: OVERVIEW_METRICS }),
+      reportSummary({ reportId: 'campaign', marketplaces: [market], from: range.sinceStr, to: range.untilStr, compare: 'previous', metrics: OVERVIEW_METRICS }, sees),
       adsProfileFor(market).catch(() => null),
     ])
     const metric = (period: 'current' | 'previous') => (id: string) => summary.metrics.find((m) => m.id === id)?.[period] ?? null
@@ -772,13 +773,13 @@ const adsOverview: AgentTool = {
     + 'campaigns without a rule, rates above break-even), pacing against the monthly ceilings, and whether eBay ad '
     + 'writes are live or sandbox.'
     + GOOGLE_OVERVIEW_WORDS,
-  handler: async (args) => {
+  handler: async (args, ctx) => {
     const a = args as { channel: ReadChannel; market?: string; accountId?: string; days: number }
     const refused = googleArgsRefusal(a)
     if (refused) return { ok: false, error: refused }
     if (a.channel === 'google') return googleRead(() => googleOverview(a))
     await primeSettledWindow() // BB-14 — the settled window the scheduler's decisions read
-    return { ok: true, data: a.channel === 'ebay' ? await ebayOverview(a) : await amazonOverview(a) }
+    return { ok: true, data: a.channel === 'ebay' ? await ebayOverview(a) : await amazonOverview(a, (right) => ctx.can(FIELDS.financialsView) || ctx.can(right as ToolPermission)) }
   },
 }
 

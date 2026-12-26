@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import {
   BULK_MAX, DEFAULT_EXPIRE_MS, approveChanges, askUndoResults, routeMissing, approveHeld, approveLabel, askChange, askOf, askReason, chunks, decideCounts,
-  decideResults, expiryWindowMs, gateOf, keepSelected, matchWord, parseCents, rejectChanges, rejectHeld, rejectLabel, ruleApproveHeld, waitingOf,
+  decideResults, expiryWindowMs, gateOf, keepSelected, matchWord, parseCents, readsAll, rejectChanges, rejectHeld, rejectLabel, ruleApproveHeld, waitingOf,
   type AskContext, type WaitingAsk, type WaitingSuggestion,
 } from './waitingModel'
 
@@ -23,6 +23,10 @@ function sug(over: Partial<WaitingSuggestion> = {}): WaitingSuggestion {
 }
 const ctx = (over: Partial<AskContext> = {}): AskContext => ({ market: 'IT', owners: new Map(), ruleHeld: null, expiryMs: DEFAULT_EXPIRE_MS, now: NOW, ...over })
 const ask = (over: Partial<WaitingAsk> = {}): WaitingAsk => ({ ...askOf(sug(), ctx()), ...over })
+
+it('🔴 what was not read is not nothing: a reading from before the rules were known does not answer for them', () => {
+  expect([readsAll([], ['r1']), readsAll(['r1'], ['r1', 'r2']), readsAll(['r1', 'r2'], ['r2']), readsAll([], [])]).toEqual([false, false, true, true])
+})
 
 describe('one ask in the page’s words', () => {
   it('what it changes: the server’s now and suggested bid, else the card’s own words, in the market’s money', () => {

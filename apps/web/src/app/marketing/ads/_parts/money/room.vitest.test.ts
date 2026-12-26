@@ -9,7 +9,9 @@ describe('room', () => {
     expect(roomFor(196, ['€1,234,567.89 → €1,234,567.89'])).toBeGreaterThan(240)
   })
   it('a column is never narrower than its own head; one without a width stays free', () => {
-    expect(headRoom({ headerName: 'Changes 7 d', width: 100 }).width).toBeGreaterThanOrEqual(146)
+    // How wide these words are in the letters of a head, measured in the browser; beside them the sides (28), the menu (22) and the arrow of the sort (14).
+    const measured: Array<[string, number]> = [['Changes 7 d', 69], ['Mode', 32], ['Stage and goal', 83], ['Sales from ads', 83], ['Profit after ads', 83], ['Budget a day', 73], ['Campaign', 57], ['ACoS', 31], ['Amount', 45], ['Spent so far', 68], ['Ads of the month', 96], ['Comma', 43], ['Our cost', 48], ['Nexus’ idea', 66], ['Last changed', 76], ['Came back', 63], ['Search term', 68]]
+    for (const [words, px] of measured) { const { width } = headRoom({ headerName: words, width: 40 }); expect(width, words).toBeGreaterThanOrEqual(px + 64); expect(width, words).toBeLessThanOrEqual(px + 84) }
     expect(headRoom({ headerName: 'Mode', width: 184 }).width).toBe(184)
     expect(headRoom({ headerName: 'Campaign' })).toEqual({ headerName: 'Campaign' })
   })

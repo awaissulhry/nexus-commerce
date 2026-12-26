@@ -2,24 +2,25 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { completeDaysWindow } from './report-api'
 
+/** A number that is absent is hidden from this person (the server took it out): never a zero. */
 export interface MarketContext {
   marketplace: string
-  adSpend: number
-  adSales: number
-  totalSales: number
-  acos: number | null
-  tacos: number | null
-  adShare: number | null
+  adSpend?: number
+  adSales?: number
+  totalSales?: number
+  acos?: number | null
+  tacos?: number | null
+  adShare?: number | null
 }
 
 /** One ISO week of the same four figures the totals are built from. */
 export interface BusinessWeek {
   weekStart: string
-  adSpend: number
-  adSales: number
-  totalSales: number
-  tacos: number | null
-  adShare: number | null
+  adSpend?: number
+  adSales?: number
+  totalSales?: number
+  tacos?: number | null
+  adShare?: number | null
   /** Not covered by both feeds yet, or clipped by the window — never compared with a full week. */
   partial: boolean
 }
@@ -29,7 +30,7 @@ export interface AdProductMix {
   adProduct: string
   campaigns: number
   enabled: number
-  spend: number
+  spend?: number
 }
 
 export interface BusinessContext {
@@ -44,9 +45,9 @@ export interface BusinessContext {
   completeThrough: string | null
   adMix: AdProductMix[]
   wasted: {
-    amount: number
+    amount?: number
     terms: number
-    pctOfSpend: number
+    pctOfSpend?: number
     minClicks: number
     maturedTo: string
     top: Array<{ query: string; marketplace: string; clicks: number; spend: number }>
@@ -80,7 +81,11 @@ export async function fetchBusinessContext(q: BusinessContextQuery, signal?: Abo
     // button can hand back a stale answer and look like it worked.
     cache: 'no-store',
   })
-  if (!res.ok) throw new Error(`Business context unavailable (${res.status})`)
+  if (!res.ok) {
+    // The server says in words why, for example which permission is missing.
+    const body = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(body?.error ?? `Business context unavailable (${res.status})`)
+  }
   return (await res.json()) as BusinessContext
 }
 
@@ -91,9 +96,9 @@ export function fetchBusinessContextDays(days = 30, signal?: AbortSignal): Promi
 }
 
 // AM-30 — money and percents at the Ad Manager's precision (€1,234.56 · 38.02%); these were whole euros and 1 decimal.
-export const money = (v: number, c = 'EUR') =>
-  v.toLocaleString('en-GB', { style: 'currency', currency: c, minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export const money2 = (v: number, c = 'EUR') =>
-  v.toLocaleString('en-GB', { style: 'currency', currency: c, minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export const pct = (v: number | null) =>
+export const money = (v: number | null | undefined, c = 'EUR') =>
+  v == null ? '—' : v.toLocaleString('en-GB', { style: 'currency', currency: c, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const money2 = (v: number | null | undefined, c = 'EUR') =>
+  v == null ? '—' : v.toLocaleString('en-GB', { style: 'currency', currency: c, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const pct = (v: number | null | undefined) =>
   v == null ? '—' : `${(v * 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
