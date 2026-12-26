@@ -23,6 +23,7 @@ import { strategyApi, type StrategyChangeBody } from '../../rules-automation/con
 import { BarNum } from '../_parts'
 import { dayWords, listWords, monthFault, monthName } from '../_model/month'
 import { BYS, type Said } from './MonthTab'
+import { NEEDS_MONEY } from '../../_shared/whole'
 
 const CELL = 'nds-ag-cell nds-ag-cell-clip', SLIM = { suppressHeaderMenuButton: true }
 interface Row {
@@ -56,8 +57,8 @@ export function LimitList({ by, m, held, onView, onDirty }: { by: 'products' | '
     })) ?? null
     return folders.data?.lines.map((x): Row => {
       const own = x.cap && x.cap.policy !== 'month' ? x.cap : null
-      return { id: x.key, name: x.name, sub: `${many(x.campaigns.on, 'campaign')} on${x.market ? `, ${marketName(x.market)}` : ''}`, market: x.market, currency: x.currency, imageUrl: null, limit: x.cap?.policy === 'month' ? x.cap.amountCents : null, spent: x.numbers.spendCents, also: [], category: false,
-        held: !x.portfolio ? 'These campaigns are in no portfolio' : x.access.mayWrite === 'read' ? x.access.why : own ? `It has a limit from ${own.from ?? 'the start'} to ${own.to ?? 'the end'}, not for a month: ${euro(own.amountCents, own.currency)}` : null,
+      return { id: x.key, name: x.name, sub: `${many(x.campaigns.on, 'campaign')} on${x.market ? `, ${marketName(x.market)}` : ''}`, market: x.market, currency: x.currency, imageUrl: null, limit: x.cap?.policy === 'month' ? x.cap.amountCents ?? null : null, spent: x.numbers.spendCents ?? null, also: [], category: false,
+        held: !x.portfolio ? 'These campaigns are in no portfolio' : x.access.mayWrite === 'read' ? x.access.why : x.cap && x.cap.amountCents === undefined ? NEEDS_MONEY : own ? `It has a limit from ${own.from ?? 'the start'} to ${own.to ?? 'the end'}, not for a month: ${euro(own.amountCents, own.currency)}` : null,
         save: !x.portfolio ? null : async (cents) => {
           if (cents == null) return { ok: false, words: 'Not saved: Nexus cannot take a limit of a portfolio away yet. Do it at Amazon, or set a very high one.' }
           const put = (c: number) => call('PATCH', `portfolios/${encodeURIComponent(x.id)}`, { budget: { amount: c / 100, currencyCode: x.cap?.currency ?? x.currency ?? 'EUR', policy: 'monthlyRecurring' } })
@@ -91,7 +92,7 @@ export function LimitList({ by, m, held, onView, onDirty }: { by: 'products' | '
   if (!where.places.some((p) => p.channel.toUpperCase() === 'AMAZON')) return <div className="ads-card">{switcher}<p className="ads-sub">These limits work only on Amazon. On eBay you set a rate for each listing.</p></div>
   if (read.error && !rows) return <div className="ads-card">{switcher}<NotRead what={product ? 'The limits of your products' : 'Your portfolios'} onRetry={() => void read.again()}>They hold as before.</NotRead></div>
   if (!rows) return <div className="ads-card">{switcher}<ReadingLines rows={6} label="the limits" /></div>
-  const left = sideBySide(limits.data?.unattributed.map((u) => euro0(u.spendCents, u.currency)))
+  const left = sideBySide(limits.data?.unattributed.map((u) => euro0(u.spendCents, u.currency)) ?? [])
   return <>
     <ListCard<Line> key={by} noun={product ? 'products in a market' : 'portfolios'} one={product ? 'product in a market' : 'portfolio'} remember={`budget-${by}`} views={BYS} view={by} onView={onView} rows={shown} total={rows.length} cols={cols} kind="two-line" searchWords={product ? 'Search a product or SKU' : 'Search a portfolio'} searchIn={(l) => `${l.name} ${l.sub} ${l.market ?? ''}`}
       filters={[...(markets.length > 1 ? [{ key: 'm', label: 'Market', kind: 'multiselect' as const, value: f.markets, onChange: (v: string[]) => setF((x) => ({ ...x, markets: v })), options: markets.map((x) => ({ value: x, label: marketName(x), count: rows.filter((r) => r.market === x).length })) }] : []), toggle('has', 'Has a limit'), toggle('no', 'No limit'), toggle('over', 'Does not fit')]} onClear={() => setF({ markets: [], only: null })}

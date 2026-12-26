@@ -19,7 +19,7 @@ const ICON = { you: Flag, nexus: Zap }
 
 export function DaysCard({ where, days, summary, go, view, onView }: PartProps & { view: ChartView; onView: (v: ChartView) => void }) {
   const s = summary.data, currency = s ? mainCurrency(s) : 'EUR', sell = s?.channels.filter((c) => c.sales.some((x) => x.currency === currency)) ?? [], profit = useRead<AdsOverviewProfit>(go && view === 'profit' ? `overview/profit?${asked(where, days)}` : null), shop = where.has('AMAZON') || where.has('EBAY'), rows = useMemo(() => (s ? rowsOf(s, currency, profit.data) : []), [s, currency, profit.data])
-  const m = (v: number) => euro0(v * 100, currency), split = where.split !== 'none' && !!s && s.parts.length > 0, parts = s ? partsOf(s) : [], more = (s?.total.numbers.cost.length ?? 0) > 1 || (s?.shop.sums.length ?? 0) > 1, first = sell[0], second = sell[1]
+  const m = (v: number) => euro0(v * 100, currency), split = where.split !== 'none' && !!s && s.parts.length > 0, parts = s ? partsOf(s) : [], more = (s?.total.numbers.cost?.length ?? 0) > 1 || (s?.shop.sums.length ?? 0) > 1, first = sell[0], second = sell[1]
   const cost: ChartSeries = { key: 'spend', label: 'Ads cost', color: sell.length > 2 ? 'var(--nds-text-2)' : COST, axis: 'left', format: m }, orders: ChartSeries = { key: 'orders', label: 'Orders', color: 'var(--nds-viz-cat-5)', axis: 'right', format: int }
   // ── two lines for each view ──
   const sides = ((): [ChartSeries, ChartSeries] | null => {

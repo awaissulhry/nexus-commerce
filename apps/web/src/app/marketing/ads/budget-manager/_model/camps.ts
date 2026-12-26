@@ -60,7 +60,7 @@ export function campsOf(answer: Pick<AdsManagerAnswer<AdsManagerCampaignLine>, '
     if (s?.budgetCents == null) return []
     const amazon = l.channel === 'AMAZON', locked = !!l.auto?.locks.includes('budget') || !!l.auto?.ebay?.protected, low = l.low && !l.low.goingBack ? l.low : null
     return [{
-      id: l.key, line: l, budget: s.budgetCents, start: amazon ? (board ? b?.startCents ?? null : undefined) : undefined, low: s.minBudgetCents, high: s.maxBudgetCents,
+      id: l.key, line: l, budget: s.budgetCents, start: amazon ? (board ? b?.startCents ?? null : undefined) : undefined, low: s.minBudgetCents ?? null, high: s.maxBudgetCents ?? null,
       used: l.delivery?.budgetUsed ? { pct: l.delivery.budgetUsed.pct, day: l.delivery.budgetUsed.day } : null, empty: b?.outNow ?? l.delivery?.shop === 'budget_used_up', earnsTo: b?.limitAcosPct ?? null,
       who: whoSets(l), locked, may: (l.access.mayWrite === 'yes' || isTest(l)) && !locked, held: shopHeldWhy(l), sleeps: low ? { since: low.since, by: low.by.name ?? ({ person: 'you', plan: 'an hourly plan', brain: 'the Brain', rule: 'a rule' } as Record<string, string>)[low.by.kind] ?? 'Nexus' } : null,
     }]

@@ -41,9 +41,9 @@ describe('the tiles', () => {
   it('profit: what stays, a loss with its sign, and "Not known" while too few costs are known', () => {
     const s = summary(), at = () => tilesOf(s, NONE).find((x) => x.key === 'profit')
     expect(at()).toBeUndefined(); expect(profitOf(s)).toBeNull()
-    s.shop.profit.sums = [profitSum()]; expect(at()).toMatchObject({ value: '€60', hint: '10% of the shop sales, after all costs' }); expect(at()!.tip).toContain('VAT and what buyers sent back are not taken off yet.')
-    s.shop.profit.sums = [profitSum({ profitAfterAdsCents: -500 })]; expect(at()!.value).toMatch(/^[-−]€5$/)
-    s.shop.profit.sums = [profitSum({ profitAfterAdsCents: null, costKnownPct: 40 })]; expect(at()).toMatchObject({ value: 'Not known', win: 'gap-cost' }); expect(at()!.hint).toContain('Only 40%')
+    s.shop.profit!.sums = [profitSum()]; expect(at()).toMatchObject({ value: '€60', hint: '10% of the shop sales, after all costs' }); expect(at()!.tip).toContain('VAT and what buyers sent back are not taken off yet.')
+    s.shop.profit!.sums = [profitSum({ profitAfterAdsCents: -500 })]; expect(at()!.value).toMatch(/^[-−]€5$/)
+    s.shop.profit!.sums = [profitSum({ profitAfterAdsCents: null, costKnownPct: 40 })]; expect(at()).toMatchObject({ value: 'Not known', win: 'gap-cost' }); expect(at()!.hint).toContain('Only 40%')
   })
   it('a change says which way is good; no change is neither', () => {
     expect([deltaOf(6.24, true), deltaOf(-0.4, false, ' pts'), deltaOf(-3, null), deltaOf(0.01, true), deltaOf(null, true)]).toEqual([{ value: '+6.2%', good: true }, { value: '−0.4 pts', good: true }, { value: '−3.0%', good: null }, { value: '0.0%', good: null }, null])

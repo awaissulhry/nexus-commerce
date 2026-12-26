@@ -24,6 +24,7 @@ import { inAll } from '../health/alert'
 import { useAlerts } from '../health/useAlerts'
 import { PlanAlert } from './PlanAlert'
 import type { WasteNow } from './useWaste'
+import { seesSpend } from '../campaigns/_manager/overview'
 
 const AlertWindow = dynamic(() => import('../health/windows').then((m) => m.AlertWindow), { ssr: false }), RepairAll = dynamic(() => import('../health/windows').then((m) => m.RepairAll), { ssr: false })
 const ICON: Record<NeedIcon, typeof Check> = { money: HandCoins, low: Moon, block: ShieldBan, rate: TrendingUp, cost: Receipt, ad: PackagePlus, empty: CircleAlert }, MOST = 5, ALERTS = 3
@@ -46,7 +47,7 @@ export function Plan(p: PartProps & { reads: PlanReads; waste: WasteNow; held: s
   const [open, setOpen] = useState<{ id: string; pick: string | null } | null>(null), [doAll, setDoAll] = useState<AdsTodayAlert[] | null>(null), one = open ? alerts.all.find((a) => a.id === open.id) ?? null : null, test = reads.bar.data?.channels.amazon?.testMode === true, off = reads.bar.data?.channels.ebay?.nexus === 'stopped' ? 'Nexus is stopped for eBay: nothing can change there' : null, heldFor = (a: AdsTodayAlert) => held ?? (a.channel === 'ebay' ? off : null)
   const busy = needs.length > 0 || top.length > 0
   const questions = all ? reads.bar.data?.questions?.pending : undefined, press = (n: Need) => (n.yes.win ? put({ win: n.yes.win }) : router.push(n.yes.href!)), writes = (n: Need) => !!n.yes.win
-  const words: ReactNode = !sum ? summary.error ? 'The numbers could not be read.' : 'Reading the numbers.' : !sum.total.numbers.cost.length ? <>{where.words}: no ads cost was read in these days.</> : <>{all ? 'They' : `${where.words}: the ads`} cost <b>{costWords(sum.total.numbers.cost)}</b> in {many(sum.window.days, 'day')}.{profit && <> After all costs <b>{sideBySide(profit.map((x) => euro0(x.cents, x.currency)))}</b> stay with you{s.google || s.meta || (s.ebay && sum.shop.profit.leftOut.length) ? ' on Amazon' : ''}.</>}</>
+  const words: ReactNode = !sum ? summary.error ? 'The numbers could not be read.' : 'Reading the numbers.' : !sum.total.numbers.cost?.length ? <>{where.words}: no ads cost was read in these days.</> : <>{all ? 'They' : `${where.words}: the ads`} cost {seesSpend(sum) ? <b>{costWords(sum.total.numbers.cost)}</b> : 'money (you need the permission to see how much)'} in {many(sum.window.days, 'day')}.{profit && <> After all costs <b>{sideBySide(profit.map((x) => euro0(x.cents, x.currency)))}</b> stay with you{s.google || s.meta || (s.ebay && sum.shop.profit?.leftOut.length) ? ' on Amazon' : ''}.</>}</>
   return (
     <section className="ads-o-plan" aria-label="Plan of the day">
       <div className="do">

@@ -34,7 +34,7 @@ export function ChannelList({ m, lines, looks, onView }: { m: AdsMonthAnswer; li
           ...(rate.n ? [{ id: 'rate', cells: [name('EBAY', 'eBay General campaigns', `${many(rate.n, 'campaign')} with a rate`), none('No budget'), <span key="s">{rate.spent} <span className="ads-sub">only on a sale</span></span>, '', none('No limit'), 'Lower the rate on Rates and bids'] }] : []),
         ] : ebay.length && two.error ? [{ id: 'two', tone: 'muted' as const, cells: [<span key="e">The two kinds of eBay campaigns could not be read. <Button size="sm" variant="link" onClick={() => void two.again()}>Try again</Button></span>, '', '', '', '', ''] }] : []),
         ...(channels.length > 1 ? [{ id: 'sum', tone: 'total' as const, cells: ['Together', words(lines, (l) => l.cap), words(lines, (l) => l.row.spendCents), words(lines, (l) => l.look.endsCents), words(lines, (l) => l.look.leftPerDayCents), ''] }] : []),
-        ...looks.map((p) => ({ id: p.id, cells: [name(p.channel, p.name, 'Only read'), none('Its own'), <span key="s">{sideBySide(p.numbers.cost.map((c) => euro0(c.spendCents, c.currency)))} <span className="ads-sub">in 30 days</span></span>, '', '', `${p.name} stops at its day budget`] })),
+        ...looks.map((p) => ({ id: p.id, cells: [name(p.channel, p.name, 'Only read'), none('Its own'), <span key="s">{sideBySide((p.numbers.cost ?? []).map((c) => euro0(c.spendCents, c.currency)))} <span className="ads-sub">in 30 days</span></span>, '', '', `${p.name} stops at its day budget`] })),
       ]} /></div>
   )
 }

@@ -11,6 +11,7 @@ import { Go } from '../../campaigns/_manager/parts'
 import { getJson } from '../../campaigns/_manager/read'
 import type { Outcome } from '../../campaigns/_manager/send'
 import { bidOf, bidPlan, nextBid } from '../../campaigns/_manager/small'
+import { NEEDS_MONEY } from '../../_shared/whole'
 import { DoneFoot, Leave, LeftOut, OnTheWay, outcomeWords, PastLimits, Results, useFlow } from '../../campaigns/_manager/windows/flow'
 import { Table } from '../../_parts/money/Fit'
 import { euro, many } from '../../_parts/money/format'
@@ -39,9 +40,9 @@ export function AllBids({ ids, name, onChanged, onClose }: { ids: readonly strin
     belowOf(key.split(','), stop.signal).then((b) => setLines([...b.groups, ...b.keywords].filter((l) => !!bidOf(l)))).catch((e: unknown) => { if (!stop.signal.aborted) setError(e instanceof Error ? e.message : String(e)) })
     return () => stop.abort()
   }, [key, round])
-  const plans = (lines ?? []).map((l) => ({ l, p: bidPlan(l, nextBid(bidOf(l)!.bidCents, v < 0 ? 'down' : 'up', Math.abs(v), l.currency)) })), steps = v === 0 ? [] : plans.flatMap(({ p }): Step[] => (p.state === 'change' ? [p.step] : [])), out = plans.flatMap(({ l, p }) => (p.state === 'out' ? [{ name: l.name, why: p.why }] : []))
+  const plans = (lines ?? []).map((l) => ({ l, p: bidPlan(l, nextBid(bidOf(l)!.bidCents ?? 0, v < 0 ? 'down' : 'up', Math.abs(v), l.currency)) })), steps = v === 0 ? [] : plans.flatMap(({ p }): Step[] => (p.state === 'change' ? [p.step] : [])), out = plans.flatMap(({ l, p }) => (p.state === 'out' ? [{ name: l.name, why: p.why }] : []))
   const camps = [...new Map((lines ?? []).map((l) => [l.campaign.id, l.campaign.name])).entries()], of = (id: string) => (lines ?? []).filter((l) => l.campaign.id === id), test = (lines ?? []).some(isTest), low = (lines ?? []).filter((l) => bidOf(l)?.lowNowCents != null).length
-  const held = !lines ? 'Reading the bids' : v === 0 ? 'Pick how much first' : steps.length ? null : 'Nothing here can change'
+  const held = !lines ? 'Reading the bids' : v === 0 ? 'Pick how much first' : steps.length ? null : out.length && out.every((x) => x.why === NEEDS_MONEY) ? NEEDS_MONEY : 'Nothing here can change'
   return <>
     <Modal className="am-win" open onClose={onClose} size="lg" title={done ? outcomeWords(flow.outcomes) : `All bids of ${name}, plus or minus`} subtitle={done ? undefined : 'Ad groups and keywords. The budgets stay as they are.'}
       footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><span className="ads-sub">They wait {waitWords()} first. Take back works for 24 hours.</span><OnTheWay flow={flow} all={steps.length} /><span className="ads-grow" /><Leave flow={flow} onClose={onClose} /><Go variant="primary" room={`Change ${lines?.length ?? 9999} bids`} busy={flow.phase === 'sending'} heldReason={held} onClick={() => flow.start(steps)}>Change {many(steps.length, 'bid')}</Go></>}>
@@ -49,7 +50,7 @@ export function AllBids({ ids, name, onChanged, onClose }: { ids: readonly strin
         <div className="ads-row"><span>Change every bid by</span><NumberStepper size="sm" value={v} min={-95} max={300} step={5} suffix="%" aria-label="Percent" onChange={(x) => setV(Number(x) || 0)} /><span className="ads-sub">Never under the lowest bid of the shop</span></div>
         {low > 0 && <p className="ads-sub">{many(low, 'bid')} {low === 1 ? 'is' : 'are'} held very low now. You change the normal bid: it comes when the stop ends.</p>}
         {out.length > 0 && <LeftOut out={out} all={out.length === lines.length} />}
-        <Table label="After" density="roomy" stackOnPhone columns={['Campaign', 'Bids', 'Middle bid now', 'After']} widths={['49%', '13%', '19%', '19%']} align={[undefined, 'right', 'right', 'right']} rows={camps.slice(0, 60).map(([id, campaign]) => { const ls = of(id), now = middle(ls.map((l) => bidOf(l)!.bidCents)), cur = ls[0]!.currency; return { id, cells: [campaign, ls.length, euro(now, cur), <b key="b">{now == null || v === 0 ? euro(now, cur) : euro(nextBid(now, v < 0 ? 'down' : 'up', Math.abs(v), cur), cur)}</b>] } })} />
+        <Table label="After" density="roomy" stackOnPhone columns={['Campaign', 'Bids', 'Middle bid now', 'After']} widths={['49%', '13%', '19%', '19%']} align={[undefined, 'right', 'right', 'right']} rows={camps.slice(0, 60).map(([id, campaign]) => { const ls = of(id), own = ls.flatMap((l) => bidOf(l)!.bidCents ?? []), now = own.length === ls.length ? middle(own) : null, cur = ls[0]!.currency; return { id, cells: [campaign, ls.length, euro(now, cur), <b key="b">{now == null || v === 0 ? euro(now, cur) : euro(nextBid(now, v < 0 ? 'down' : 'up', Math.abs(v), cur), cur)}</b>] } })} />
       </div>}
     </Modal>
     <PastLimits flow={flow} />

@@ -121,7 +121,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
     { label: 'Left for each day', value: withCap.length ? sumWords(withCap) : '–', accent: 'var(--nds-warning)', hint: `${many(left, 'day')} left${rate.length ? `. You spend ${sumWords(rate)} a day now` : ''}` },
     { label: 'Ads cost of all shop sales', value: tacos?.length ? tacos.map((t) => pct(t.tacos, 1)).join(' · ') : money.error ? '–' : tacos ? '–' : '…', accent: 'var(--nds-viz-cat-6)', hint: money.error ? 'Not read' : tacos?.length === 0 ? 'The shop sales are not known here' : 'Here, 30 days (TACoS)', href: '/marketing/ads' },
   ]
-  const looks = where.places.filter((p) => !['AMAZON', 'EBAY'].includes(p.channel.toUpperCase()) && p.numbers.cost.length)
+  const looks = where.places.filter((p) => !['AMAZON', 'EBAY'].includes(p.channel.toUpperCase()) && p.numbers.cost?.length)
 
   // ── the cards under the list ──
   const kinds = [...new Set(whole.map((l) => l.row.currency).filter((c): c is string => !!c))], choice = who.startsWith('all:') || whole.some((l) => l.id === who) ? who : kinds.length > 1 ? `all:${sums(whole, (l) => l.cap ?? l.row.spendCents)[0]?.currency ?? kinds[0]}` : 'all'
@@ -139,7 +139,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
     {banner}
     <EngineLine m={m} where={where} held={held} open={q.get('win') === 'next'} market={q.get('market')} onLook={(on) => put({ win: on ? 'next' : null, market: null })} />
     <Tiles metrics={tiles} linkAs={AdsLink} />
-    {looks.length > 0 && <p className="ads-small ads-sub">Not in these budgets: {looks.map((p) => `${p.name} ${sideBySide(p.numbers.cost.map((c) => euro0(c.spendCents, c.currency)))}`).join(', ')} in 30 days. They keep their own budgets, Nexus only reads them.</p>}
+    {looks.length > 0 && <p className="ads-small ads-sub">Not in these budgets: {looks.map((p) => `${p.name} ${sideBySide((p.numbers.cost ?? []).map((c) => euro0(c.spendCents, c.currency)))}`).join(', ')} in 30 days. They keep their own budgets, Nexus only reads them.</p>}
     {by === 'markets' ? <>
       <ListCard<MonthLine> key="markets" noun="budgets" remember="budget-month" views={BYS} view={by} onView={(v) => put({ by: v === 'markets' ? null : v })} rows={shown} total={lines.length} cols={cols} kind="two-line" pager={false} searchWords="Search a market" searchIn={(l) => placeWords(l.row)} onOpen={(l) => openRow(l.id)}
         handlers={{ onMode: held ? undefined : (l: MonthLine, v: string) => edit(l, 'pace', v === 'AUTO'), onSwitch: held ? undefined : (l: MonthLine, v: boolean, f: string) => edit(l, f as MonthField, v) }} cardSub={(l) => (l.row.tag ? 'Only counted' : campaignWords(l.row))}

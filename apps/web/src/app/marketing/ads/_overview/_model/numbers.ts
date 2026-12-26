@@ -8,6 +8,8 @@ import type { AdsChannelPart, AdsPlace, AdsPlacesDay, AdsPlacesSummary, AdsSales
 import { euro, euro0, int, many, pct } from '../../_parts/money/format'
 import { listOf, sideBySide } from '../../_parts/words'
 import { dayWords } from '../../campaigns/_manager/format'
+import { seesCost, seesSpend } from '../../campaigns/_manager/overview'
+import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 
 export const SOLD: Readonly<Record<AdsSalesRule, string>> = { amazon_7_days_after_click: 'up to 7 days after a click', ebay_30_days_after_any_click: 'up to 30 days after any click', google_account_rules: 'by the rules of the Google account', meta_ad_set_rules: 'by the rules of each ad set' }
 export const COLOR: Readonly<Record<string, string>> = { AMAZON: 'var(--nds-viz-cat-1)', EBAY: 'var(--nds-viz-cat-2)', GOOGLE: 'var(--nds-viz-cat-4)', META: 'var(--nds-viz-cat-6)' }
@@ -25,37 +27,38 @@ export function deltaOf(by: number | null | undefined, up: boolean | null, unit:
   const n = Math.abs(by) >= 1000 ? Math.round(Math.abs(by)).toLocaleString('en-GB') : Math.abs(by).toFixed(1), flat = Number(n) === 0
   return { value: `${flat ? '' : by > 0 ? '+' : '−'}${n}${unit}`, good: flat || up === null ? null : by > 0 === up }
 }
-export const mainCurrency = (s: AdsPlacesSummary): string => s.total.numbers.cost[0]?.currency ?? s.shop.sums[0]?.currency ?? 'EUR'
-const amounts = (xs: ReadonlyArray<{ currency: string; cents: number | null }>): string => sideBySide(xs.filter((x) => x.cents != null).map((x) => euro0(x.cents, x.currency))) || '–'
-export const costWords = (cost: ReadonlyArray<{ currency: string; spendCents: number }>): string => amounts(cost.map((c) => ({ currency: c.currency, cents: c.spendCents })))
+export const mainCurrency = (s: AdsPlacesSummary): string => s.total.numbers.cost?.[0]?.currency ?? s.shop.sums[0]?.currency ?? 'EUR'
+const amounts = (xs: ReadonlyArray<{ currency: string; cents?: number | null }>): string => sideBySide(xs.filter((x) => x.cents != null).map((x) => euro0(x.cents!, x.currency))) || '–'
+/** What is taken out for a person who may not see it says nothing: a dash. */
+export const costWords = (cost: ReadonlyArray<{ currency: string; spendCents?: number }> | undefined): string => amounts((cost ?? []).map((c) => ({ currency: c.currency, cents: c.spendCents })))
 
 /** What stays after all costs, in one amount for each currency; null: too few costs are known, or no shop is chosen. */
-export const profitOf = (s: AdsPlacesSummary): Array<{ currency: string; cents: number }> | null => { const x = s.shop.profit.sums.filter((p) => p.profitAfterAdsCents != null); return x.length ? x.map((p) => ({ currency: p.currency, cents: p.profitAfterAdsCents! })) : null }
+export const profitOf = (s: AdsPlacesSummary): Array<{ currency: string; cents: number }> | null => { const x = (s.shop.profit?.sums ?? []).filter((p) => p.profitAfterAdsCents != null); return x.length ? x.map((p) => ({ currency: p.currency, cents: p.profitAfterAdsCents! })) : null }
 
 /** The shops whose sales with and without ads are known here: a sum of "all sales" is only about them. */
 export const shopsCounted = (s: AdsPlacesSummary): string[] => s.channels.filter((c) => c.hasOwnShop && s.shop.places.some((p) => p.toUpperCase().startsWith(`${c.channel}-`))).map((c) => c.label)
 
 /** `gaps`: the campaigns that are on, and the listings with an ad, when they are read. */
 export function tilesOf(s: AdsPlacesSummary, more: { gaps: AdsOverviewGaps | null }): Tile[] {
-  const cur = mainCurrency(s), cost = s.total.numbers.cost, cmp = s.total.compare, one = s.channels.length === 1 ? s.channels[0]! : null, ebay = one?.channel === 'EBAY', n = s.total.numbers
+  const cur = mainCurrency(s), see = seesSpend(s), cost = see ? s.total.numbers.cost ?? [] : [], cmp = s.total.compare, one = s.channels.length === 1 ? s.channels[0]! : null, ebay = one?.channel === 'EBAY', n = s.total.numbers
   const of = (c: AdsChannelPart) => c.sales.find((x) => x.currency === cur) ?? c.sales[0] ?? null, day = (f: (d: AdsPlacesDay) => number | null | undefined) => s.days.flatMap((d) => f(d) ?? [])
   const states = one ? more.gaps?.campaigns?.find((c) => c.channel === one.channel) : null, partly = s.total.read.days < s.total.read.of && s.total.read.of ? '. Not all days are read yet' : ''
   const spend: Tile = {
-    key: 'spend', label: ebay ? 'Ad fees' : 'Ads cost', value: costWords(cost), accent: COST, delta: deltaOf(cmp?.cost.find((c) => c.currency === cur)?.spendChangePct, null), chart: 'money',
-    hint: (one ? (states ? `${many(states.on, 'campaign')} on, ${int(states.paused)} paused` : one.label) : s.channels.filter((c) => c.numbers.cost.length).map((c) => `${c.label} ${costWords(c.numbers.cost)}`).join(' · ')) + partly, ...(one ? { trend: day((d) => d.numbers.cost.find((c) => c.currency === cur)?.spendCents).map((v) => v / 100) } : {}),
+    key: 'spend', label: ebay ? 'Ad fees' : 'Ads cost', value: costWords(cost), accent: COST, delta: deltaOf(cmp?.cost?.find((c) => c.currency === cur)?.spendChangePct, null), chart: 'money',
+    hint: (!see ? NEEDS_MONEY : one ? (states ? `${many(states.on, 'campaign')} on, ${int(states.paused)} paused` : one.label) : s.channels.filter((c) => c.numbers.cost?.length).map((c) => `${c.label} ${costWords(c.numbers.cost)}`).join(' · ')) + partly, ...(one ? { trend: day((d) => d.numbers.cost?.find((c) => c.currency === cur)?.spendCents).map((v) => v / 100) } : {}),
   }
   const sales = (c: AdsChannelPart): Tile => {
     const x = of(c)
     return { key: `sales:${c.channel}`, label: one ? (ebay ? 'Sales with an ad' : 'Sales from ads') : `Sales from ${c.label} ads`, value: amounts(c.sales.map((y) => ({ currency: y.currency, cents: y.salesCents }))), accent: colorOf(c.channel), delta: deltaOf(x?.salesChangePct, true), chart: 'money',
-      hint: one ? `Sold ${SOLD[c.salesRule]}` : `${x?.acos == null ? 'No sale from an ad' : `ACoS ${pct(x.acos, 1)}`} · sold ${SOLD[c.salesRule]}`, ...(one ? { trend: day((d) => d.sales.find((y) => y.channel === c.channel && y.currency === cur)?.salesCents).map((v) => v / 100) } : {}) }
+      hint: !see ? NEEDS_MONEY : one ? `Sold ${SOLD[c.salesRule]}` : `${x?.acos == null ? 'No sale from an ad' : `ACoS ${pct(x.acos, 1)}`} · sold ${SOLD[c.salesRule]}`, ...(one ? { trend: day((d) => d.sales.find((y) => y.channel === c.channel && y.currency === cur)?.salesCents).map((v) => v / 100) } : {}) }
   }
   const profit = profitTile(s)
   if (one) {
-    const x = of(one), was = x?.previousSalesCents ? (one.compare?.cost.find((c) => c.currency === x.currency)?.previousSpendCents ?? null) : null, before = was != null && x?.previousSalesCents ? (was / x.previousSalesCents) * 100 : null, spent = cost.find((c) => c.currency === x?.currency)?.spendCents ?? 0
+    const x = of(one), was = x?.previousSalesCents ? (one.compare?.cost?.find((c) => c.currency === x.currency)?.previousSpendCents ?? null) : null, before = was != null && x?.previousSalesCents ? (was / x.previousSalesCents) * 100 : null, spent = cost.find((c) => c.currency === x?.currency)?.spendCents ?? 0
     const orders: Tile = { key: 'orders', label: ebay ? 'Sold' : 'Orders from ads', value: n.orders == null ? '–' : int(n.orders), accent: 'var(--nds-viz-cat-5)', delta: deltaOf(cmp?.orders?.pct, true), chart: 'clicks', hint: n.clicks ? `${int(n.clicks)} clicks, ${pct(((n.orders ?? 0) / n.clicks) * 100, 1)} of them buy` : 'No click yet' }
     const covered = more.gaps?.covered
     return [
-      spend, sales(one), { key: 'acos', label: ebay ? 'Fees out of these sales' : 'ACoS', value: pct(x?.acos, 1), accent: 'var(--nds-viz-cat-4)', delta: before == null || x?.acos == null ? null : deltaOf(x.acos - before, false, ' pts'), chart: 'share', hint: spent && x?.salesCents ? `${euro(100, x.currency)} of ${ebay ? 'fees' : 'ads'} brought ${euro(Math.round((x.salesCents / spent) * 100), x.currency)}` : 'No sale from an ad' },
+      spend, sales(one), { key: 'acos', label: ebay ? 'Fees out of these sales' : 'ACoS', value: pct(x?.acos, 1), accent: 'var(--nds-viz-cat-4)', delta: before == null || x?.acos == null ? null : deltaOf(x.acos - before, false, ' pts'), chart: 'share', hint: !see ? NEEDS_MONEY : spent && x?.salesCents ? `${euro(100, x.currency)} of ${ebay ? 'fees' : 'ads'} brought ${euro(Math.round((x.salesCents / spent) * 100), x.currency)}` : 'No sale from an ad' },
       orders, ...(profit ? [profit] : []),
       ...(ebay && covered ? [{ key: 'covered', label: 'Listings with an ad', value: `${covered.withAd} of ${covered.live}`, accent: 'var(--nds-viz-cat-6)', delta: null, chart: null, win: 'gap-no_ad', hint: covered.live > covered.withAd ? `${many(covered.live - covered.withAd, 'is', 'are')} for sale without an ad` : 'All that are for sale have one' } satisfies Tile] : []),
       { key: 'views', label: 'Seen', value: n.views == null ? '–' : big(n.views), accent: 'var(--nds-viz-cat-6)', delta: deltaOf(cmp?.views?.pct, true), chart: 'views', hint: n.views && n.clicks != null ? `${pct((n.clicks / n.views) * 100, 2)} of the views become a click` : 'Not read' },
@@ -63,17 +66,20 @@ export function tilesOf(s: AdsPlacesSummary, more: { gaps: AdsOverviewGaps | nul
   }
   const shop = s.shop.sums.find((x) => x.currency === cur) ?? s.shop.sums[0], was = s.shop.compare?.sums.find((x) => x.currency === shop?.currency), others = s.shop.sums.filter((x) => x !== shop), out = s.channels.filter((c) => !c.hasOwnShop).map((c) => c.label), own = shopsCounted(s), less = own.length < s.channels.filter((c) => c.hasOwnShop).length
   return [
-    spend, ...s.channels.filter((c) => c.sales.length || c.numbers.cost.length).slice(0, 4).map(sales),
-    ...(shop ? [{ key: 'tacos', label: 'Ads cost out of all sales', value: [shop, ...others].map((x) => pct(x.tacos, 1)).join(' · '), accent: 'var(--nds-viz-cat-4)', delta: was?.tacos != null && was.previousTacos != null ? deltaOf(was.tacos - was.previousTacos, false, ' pts') : null, chart: 'share' as const, hint: `Of ${amounts(s.shop.sums.map((x) => ({ currency: x.currency, cents: x.grossRevenueCents })))} shop sales${out.length || less ? ` on ${listOf(own)}` : ''}`,
-      tip: `${costWords(s.shop.sums)} of ads out of ${amounts(s.shop.sums.map((x) => ({ currency: x.currency, cents: x.grossRevenueCents })))} of all orders on ${listOf(own)}, with and without ads. Also called TACoS.${out.length ? ` ${listOf(out)} sell in your own shop, so they are not in it.` : ''}${less ? ` The shop sales of ${listOf(s.channels.filter((c) => c.hasOwnShop && !own.includes(c.label)).map((c) => c.label))} are not in Nexus.` : ''}` }] : []),
+    spend, ...s.channels.filter((c) => c.sales.length || c.numbers.cost?.length).slice(0, 4).map(sales),
+    ...(shop ? [{ key: 'tacos', label: 'Ads cost out of all sales', value: [shop, ...others].map((x) => pct(x.tacos, 1)).join(' · '), accent: 'var(--nds-viz-cat-4)', delta: was?.tacos != null && was.previousTacos != null ? deltaOf(was.tacos - was.previousTacos, false, ' pts') : null, chart: 'share' as const, hint: shop.tacos === undefined ? (see ? 'You need the permission to see the sales of the shop' : NEEDS_MONEY) : `Of ${amounts(s.shop.sums.map((x) => ({ currency: x.currency, cents: x.grossRevenueCents })))} shop sales${out.length || less ? ` on ${listOf(own)}` : ''}`,
+      ...(shop.tacos === undefined ? {} : { tip: `${costWords(s.shop.sums)} of ads out of ${amounts(s.shop.sums.map((x) => ({ currency: x.currency, cents: x.grossRevenueCents })))} of all orders on ${listOf(own)}, with and without ads. Also called TACoS.${out.length ? ` ${listOf(out)} sell in your own shop, so they are not in it.` : ''}${less ? ` The shop sales of ${listOf(s.channels.filter((c) => c.hasOwnShop && !own.includes(c.label)).map((c) => c.label))} are not in Nexus.` : ''}` }) }] : []),
     ...(profit ? [profit] : []),
-    ...(shop ? [] : [{ key: 'clicks', label: 'Clicks', value: n.clicks == null ? '–' : int(n.clicks), accent: 'var(--nds-viz-cat-5)', delta: deltaOf(cmp?.clicks?.pct, true), chart: 'clicks' as const, hint: n.clicks && cost[0] ? `${euro(Math.round(cost[0].spendCents / n.clicks), cost[0].currency)} for a click. ${int(n.views ?? 0)} views` : 'No click yet' }]),
+    ...(shop ? [] : [{ key: 'clicks', label: 'Clicks', value: n.clicks == null ? '–' : int(n.clicks), accent: 'var(--nds-viz-cat-5)', delta: deltaOf(cmp?.clicks?.pct, true), chart: 'clicks' as const, hint: n.clicks && !see ? `${int(n.views ?? 0)} views` : n.clicks && cost[0]?.spendCents != null ? `${euro(Math.round(cost[0].spendCents / n.clicks), cost[0].currency)} for a click. ${int(n.views ?? 0)} views` : 'No click yet' }]),
   ]
 }
 export const big = (v: number): string => (v >= 10_000_000 ? `${(v / 1_000_000).toFixed(0)} M` : v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)} M` : int(v))
 function profitTile(s: AdsPlacesSummary): Tile | null {
-  const p = s.shop.profit, sums = p.sums, known = profitOf(s), base = { key: 'profit', label: 'Profit after ads', accent: 'var(--nds-success)', delta: null, chart: 'profit' as const, tip: `What stays of all shop sales after product cost, fees and all ads.${p.notTakenOff.length ? ` ${listOf(p.notTakenOff.map((x) => (x === 'vat' ? 'VAT' : 'what buyers sent back')))} ${p.notTakenOff.length > 1 ? 'are' : 'is'} not taken off yet.` : ''}` }, left = [...new Set(p.leftOut.filter((x) => x.why !== 'no_own_shop').map((x) => x.place.split('-')[0]))].map((c) => (c === 'ebay' ? 'eBay' : 'Amazon'))
+  const p = s.shop.profit
+  if (!p) return null
+  const sums = p.sums, known = profitOf(s), base = { key: 'profit', label: 'Profit after ads', accent: 'var(--nds-success)', delta: null, chart: 'profit' as const, tip: `What stays of all shop sales after product cost, fees and all ads.${p.notTakenOff.length ? ` ${listOf(p.notTakenOff.map((x) => (x === 'vat' ? 'VAT' : 'what buyers sent back')))} ${p.notTakenOff.length > 1 ? 'are' : 'is'} not taken off yet.` : ''}` }, left = [...new Set(p.leftOut.filter((x) => x.why !== 'no_own_shop').map((x) => x.place.split('-')[0]))].map((c) => (c === 'ebay' ? 'eBay' : 'Amazon'))
   if (!sums.length) return null
+  if (sums.some((x) => x.profitAfterAdsCents === undefined)) return { ...base, value: '–', hint: NEEDS_MARGINS, chart: null }
   const pctKnown = Math.min(...sums.map((x) => x.costKnownPct)), guess = Math.max(...sums.map((x) => x.costEstimatedPct)), gross = s.shop.sums.find((x) => x.currency === sums[0]!.currency)?.grossRevenueCents, without = left.length ? `. ${listOf([...new Set(left)])} is not in it` : ''
   if (!known) return { ...base, value: 'Not known', hint: `Only ${pct(pctKnown)} of the sales have a known product cost. Enter the costs, then you see it`, win: 'gap-cost', chart: null }
   return { ...base, value: amounts(known), hint: `${p.places.length && gross && !left.length && known.length === 1 ? `${pct((known[0]!.cents / gross) * 100)} of the shop sales, after all costs` : 'After product cost, fees and ads'}${without}${pctKnown < 99.5 ? `. The cost is known for ${pct(pctKnown)} of the sales` : ''}${guess >= 0.5 ? `. For ${pct(guess)} it is an estimate` : ''}` }
@@ -89,10 +95,10 @@ export type Row = Record<string, number | string>
 export function rowsOf(s: AdsPlacesSummary, currency: string, profit: AdsOverviewProfit | null): Row[] {
   const left = new Map((profit?.days ?? []).map((d) => [d.date, d.sums.find((x) => x.currency === currency)?.profitCents ?? null])), top = partsOf(s).map((p) => p.key)
   return s.days.map((d): Row => {
-    const row: Row = { day: dayWords(d.date), date: d.date }, put = (k: string, v: number | null | undefined) => { if (v != null) row[k] = v }, was = d.numbers.clicks != null || d.numbers.cost.length > 0, spent = (n: { cost: Array<{ currency: string; spendCents: number }> } | undefined) => (n?.cost.find((c) => c.currency === currency)?.spendCents ?? 0) / 100
-    if (was) { put('spend', spent(d.numbers)); put('orders', d.numbers.orders); put('clicks', d.numbers.clicks); put('views', d.numbers.views) }
-    for (const x of d.sales) if (x.currency === currency) { put(`sales_${x.channel}`, x.salesCents / 100); put(`acos_${x.channel}`, x.acos) }
-    if (was) for (const k of top) put(`part_${k}`, k === REST ? s.parts.slice(5).reduce((a, p) => a + spent(d.parts[p.key]), 0) : spent(d.parts[k]))
+    const row: Row = { day: dayWords(d.date), date: d.date }, put = (k: string, v: number | null | undefined) => { if (v != null) row[k] = v }, was = d.numbers.clicks != null || !!d.numbers.cost?.length, see = seesCost(d.numbers), spent = (n: { cost?: Array<{ currency: string; spendCents?: number }> } | undefined) => (n?.cost?.find((c) => c.currency === currency)?.spendCents ?? 0) / 100
+    if (was) { if (see) put('spend', spent(d.numbers)); put('orders', d.numbers.orders); put('clicks', d.numbers.clicks); put('views', d.numbers.views) }
+    for (const x of d.sales) if (x.currency === currency && x.salesCents !== undefined) { put(`sales_${x.channel}`, x.salesCents / 100); put(`acos_${x.channel}`, x.acos) }
+    if (was && see) for (const k of top) put(`part_${k}`, k === REST ? s.parts.slice(5).reduce((a, p) => a + spent(d.parts[p.key]), 0) : spent(d.parts[k]))
     const p = left.get(d.date); if (p != null) row.profit = p / 100
     return row
   })

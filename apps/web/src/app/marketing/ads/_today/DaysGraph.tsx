@@ -6,6 +6,8 @@ import type { AdsOneCampaign } from '@nexus/shared/ads-one'
 import { Skeleton } from '@/design-system/primitives'
 import { dayWords, money, ymd } from '../campaigns/_manager/format'
 import { useRead } from '../campaigns/_manager/read'
+import { seesCost } from '../campaigns/_manager/overview'
+import { NEEDS_MONEY } from '../_shared/whole'
 
 const Graph = dynamic(() => import('@/design-system/components/PerformanceGraph').then((m) => m.PerformanceGraph), { ssr: false, loading: () => <Skeleton height={200} /> })
 const DAY = 86_400_000
@@ -16,7 +18,8 @@ export function DaysGraph({ campaign, days = 30, until, height = 200 }: { campai
   if (!campaign) return null
   if (read.error) return <p className="ads-sub">The days of this campaign could not be read. {read.error}</p>
   if (!all) return <Skeleton height={height} />
-  const currency = all.flatMap((d) => d.numbers.cost)[0]?.currency ?? 'EUR', data = all.map((d) => ({ day: dayWords(d.date), sales: (d.sales.find((s) => s.currency === currency)?.salesCents ?? 0) / 100, cost: (d.numbers.cost.find((c) => c.currency === currency)?.spendCents ?? 0) / 100 }))
+  if (!all.every((d) => seesCost(d.numbers))) return <p className="ads-sub">{NEEDS_MONEY}.</p>
+  const currency = all.flatMap((d) => d.numbers.cost ?? [])[0]?.currency ?? 'EUR', data = all.map((d) => ({ day: dayWords(d.date), sales: (d.sales.find((s) => s.currency === currency)?.salesCents ?? 0) / 100, cost: (d.numbers.cost?.find((c) => c.currency === currency)?.spendCents ?? 0) / 100 }))
   const say = (v: number) => money(Math.round(v * 100), currency)
   return (
     <figure className="ads-t-graph">

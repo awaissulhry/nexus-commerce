@@ -13,6 +13,7 @@ import { euro, euro0, int, many, pct } from '../_parts/money/format'
 import { useRead } from '../rules-automation/dayparting/_data/api'
 import { mainCurrency } from './_model/numbers'
 import { asked, shopsOf, type PartProps } from './parts'
+import { seesCost } from '../campaigns/_manager/overview'
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 export function Today({ where, summary, go }: PartProps) {
@@ -36,7 +37,7 @@ const nextHour = (hours: AdsOverviewToday['money'][number]['hours']) => { const 
 
 /** eBay, Google and Meta tell a day after it is over. */
 function Yesterday({ where, summary }: Pick<PartProps, 'where' | 'summary'>) {
-  const s = summary.data, d = [...(s?.days ?? [])].reverse().find((x) => x.numbers.clicks != null || x.numbers.cost.length), cur = s ? mainCurrency(s) : 'EUR', names = where.places.length ? [...new Set(where.places.map((p) => p.channel.toUpperCase()))].map((c) => (c === 'EBAY' ? 'eBay' : c === 'GOOGLE' ? 'Google' : c === 'META' ? 'Meta' : c)).join(' and ') : 'eBay', ebay = where.only('ebay'), spent = d?.numbers.cost.find((c) => c.currency === cur)?.spendCents ?? 0, sales = d?.sales.filter((x) => x.currency === cur) ?? []
+  const s = summary.data, d = [...(s?.days ?? [])].reverse().find((x) => x.numbers.clicks != null || x.numbers.cost?.length), cur = s ? mainCurrency(s) : 'EUR', names = where.places.length ? [...new Set(where.places.map((p) => p.channel.toUpperCase()))].map((c) => (c === 'EBAY' ? 'eBay' : c === 'GOOGLE' ? 'Google' : c === 'META' ? 'Meta' : c)).join(' and ') : 'eBay', ebay = where.only('ebay'), spent = d && !seesCost(d.numbers) ? null : d?.numbers.cost?.find((c) => c.currency === cur)?.spendCents ?? 0, sales = d?.sales.filter((x) => x.currency === cur) ?? []
   return (
     <section aria-label="The newest day">
       <div className="ads-o-hd"><h3>{d && d.date === s?.days.at(-1)?.date ? 'Yesterday' : 'The newest day'}</h3><span className="ads-small ads-sub">{names}{d ? `, ${new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}` : ''}</span></div>

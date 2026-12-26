@@ -9,8 +9,8 @@ export const GOALS: ReadonlyArray<{ id: GoalId; title: string; text: string; par
 ]
 /** What a sale leaves before ads, in percent; null: too few product costs are known. */
 export function earnsOf(s: AdsPlacesSummary): number | null {
-  const p = [...s.shop.profit.sums].sort((a, b) => b.spendCents - a.spendCents)[0], gross = s.shop.sums.find((x) => x.currency === p?.currency)?.grossRevenueCents
-  if (!p || !gross || p.costKnownPct < ADS_PROFIT_MIN_KNOWN_PCT) return null
+  const p = [...(s.shop.profit?.sums ?? [])].sort((a, b) => (b.spendCents ?? 0) - (a.spendCents ?? 0))[0], gross = s.shop.sums.find((x) => x.currency === p?.currency)?.grossRevenueCents
+  if (p?.profitBeforeAdsCents === undefined || !gross || p.costKnownPct < ADS_PROFIT_MIN_KNOWN_PCT) return null
   const known = (gross * p.costKnownPct) / 100, v = (p.profitBeforeAdsCents / known) * 100
   return v > 0 && v < 100 ? v : null
 }
