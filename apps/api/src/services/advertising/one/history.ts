@@ -27,6 +27,8 @@ const LIMITS = new Set<string>(['limits_bid', 'limits_budget'])
 
 /** A sentence of the log without its amounts: "bid 45¢ exceeds the 40¢ ceiling" → "bid … exceeds the … ceiling". */
 export const withoutAmounts = (text: string): string => text.replace(/(?:[€£$]|\b(?:EUR|GBP|SEK|PLN|USD)\s)\s?\d[\d.,]*\d|(?:[€£$]|\b(?:EUR|GBP|SEK|PLN|USD)\s)\s?\d|\d[\d.,]*\s?(?:¢|€|£|\$|(?:EUR|GBP|SEK|PLN|USD|cents?)\b)/g, '…')
+/** The raw words of a shop that refused, for the same person: there a bid stands without its currency, so every number goes but a percent and the code of the answer. */
+export const refusalWithoutAmounts = (text: string, gone = '…'): string => text.replace(/(?<!HTTP )(?<![\w.,])\d(?:[\d.,]*\d)?(?![\w%]|\s%|[.,]\d)/g, gone)
 interface Changed { field: string; oldValue: string | null; newValue: string | null; reason: string | null; evidence?: unknown; delivery?: { lastError: string | null } | null; stopped?: { why?: string } }
 /**
  * A change for a person who may not see ad spend: that it changed, who, when and what became of it stay; what it was and is now, the
@@ -36,7 +38,7 @@ export function changeWithoutMoney<T extends Changed>(r: T): T {
   const kind = FIELD[r.field], value = (v: string | null) => (v == null || (kind ? MONEY.has(kind) || LIMITS.has(kind) : Number.isFinite(Number(v))) ? null : withoutAmounts(v))
   return {
     ...r, oldValue: value(r.oldValue), newValue: value(r.newValue), reason: null, ...('evidence' in r ? { evidence: null } : {}),
-    ...(r.delivery?.lastError ? { delivery: { ...r.delivery, lastError: withoutAmounts(r.delivery.lastError) } } : {}), ...(r.stopped?.why ? { stopped: { ...r.stopped, why: withoutAmounts(r.stopped.why) } } : {}),
+    ...(r.delivery?.lastError ? { delivery: { ...r.delivery, lastError: refusalWithoutAmounts(withoutAmounts(r.delivery.lastError)) } } : {}), ...(r.stopped?.why ? { stopped: { ...r.stopped, why: withoutAmounts(r.stopped.why) } } : {}),
   }
 }
 /** What a line of the log kept before and after it, for the same person: its words and its yes and no. No number, and no amount in a sentence. */
@@ -213,7 +215,7 @@ export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>
     return {
       ...base(c), ...values, ...(old ? { resend: { way: 'old' as const, ...old } } : {}), id: `a:${a.id}`, at: a.createdAt.toISOString(), who: a.userId?.startsWith('automation') ? { kind: 'engine', name: 'eBay rules' } : a.actionType === 'accept_drift' ? { kind: 'shop', name: null } : { kind: 'person', name: null }, what,
       about: what === 'rate' && keys.length === 1 ? name(keys[0]!) : null, count: Math.max(1, n), why: ((after.override as { reason?: string } | undefined)?.reason) ?? null, shop: mode === 'sandbox' ? 'test' : mode === 'local' ? 'nexus' : said === 'FAILED' || (bad.length && bad.length === results.length) ? 'refused' : said === 'PENDING' ? 'on_its_way' : 'arrived',
-      error: bad[0]?.error ?? bad[0]?.blocked ?? null, back: { can: 'no', why: 'eBay: “Take back” is planned for a change by hand. Here you see the old value, so you can set it again.' },
+      error: hidden && bad.length ? refusalWithoutAmounts(withoutAmounts(bad[0]!.error ?? bad[0]!.blocked ?? '')) || null : bad[0]?.error ?? bad[0]?.blocked ?? null, back: { can: 'no', why: 'eBay: “Take back” is planned for a change by hand. Here you see the old value, so you can set it again.' },
     }
   })
   return { changes: [...byHand, ...fromRules].sort((a, b) => b.at.localeCompare(a.at)), older: actions.length >= q.limit ? actions.at(-1)!.createdAt.toISOString() : null, actors: new Map([...actions.map((a) => [`a:${a.id}`, a.userId] as const), ...proposals.map((p) => [`p:${p.id}`, p.decidedBy] as const)]) }

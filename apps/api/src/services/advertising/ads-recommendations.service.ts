@@ -455,6 +455,7 @@ export function stakeWords(recs: readonly Pick<Recommendation, 'estImpactCents' 
 /** For a person who may not see ad spend: what Nexus proposes and where, without an amount, without the words that name one, and without the yes that carries it. */
 export const recommendationsWithoutMoney = (r: RecommendationsResult): RecommendationsResult => ({
   ...r, potentialMonthlyImpactCents: 0,
+  ...(r.searchTerms ? { searchTerms: { ...r.searchTerms, criteria: { ...r.searchTerms.criteria, strategy: r.searchTerms.criteria.strategy.map((s) => ({ ...s, thresholds: Object.fromEntries(Object.entries(s.thresholds).filter(([k]) => k !== 'minSpendCents')) as unknown as typeof s.thresholds })) } } } : {}),
   recommendations: r.recommendations.map(({ change: _change, metrics, ...x }) => ({
     ...x, detail: '', estImpactCents: 0, apply: null,
     ...(metrics ? { metrics: { impressions: metrics.impressions, clicks: metrics.clicks, ctr: metrics.ctr, orders: metrics.orders, cvr: metrics.cvr } } : {}),

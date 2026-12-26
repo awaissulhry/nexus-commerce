@@ -174,6 +174,10 @@ describe('the money of a line', () => {
     const f = await feed(), n = recommendationsWithoutMoney(f)
     expect(n.recommendations.map((r) => r.id)).toEqual(f.recommendations.map((r) => r.id))
     expect(n.recommendations.every((r) => !r.change && !r.detail && !r.apply && !r.estImpactCents && r.metrics?.spendCents === undefined && r.metrics?.acos === undefined)).toBe(true); expect(JSON.stringify(n)).not.toMatch(/€|£/)
+    // The spend a person typed into the strategy: the other thresholds stay, that one goes.
+    const own = { group: 'negate' as const, source: { level: 'MARKET', label: 'IT', version: 1 }, thresholds: { minClicks: 12, minSpendCents: 7_777, maxOrders: 0, windowDays: 60 }, candidates: 1 }
+    const said = recommendationsWithoutMoney({ ...f, searchTerms: { protectedAsins: 0, criteria: { from: 'strategy', defaults: { windowDays: 60, minSpendCents: 1_500, minOrders: 2 }, strategy: [own] } } })
+    expect(said.searchTerms!.criteria.strategy).toEqual([{ ...own, thresholds: { minClicks: 12, maxOrders: 0, windowDays: 60 } }])
   })
 })
 

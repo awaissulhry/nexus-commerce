@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EBAY_WHAT, FIELD, PROPOSAL_WHAT, fromSnapshots } from './history.js'
+import { EBAY_WHAT, FIELD, PROPOSAL_WHAT, changeWithoutMoney, fromSnapshots } from './history.js'
 
 const src = join(__dirname, '../../..')
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : /\.ts$/.test(f) && !/vitest|\.test\./.test(f) ? [p] : [] })
@@ -51,4 +51,9 @@ describe('what a line keeps in its snapshots', () => {
   it('without the money rights no money leaves', () => {
     for (const [action, b, a] of [['set_campaign_bid_bounds', { maxBidCents: 180 }, { maxBidCents: 190 }], ['set_campaign_budget_bounds', { maxBudgetCents: 180 }, { maxBudgetCents: 190 }], ['AD_PORTFOLIO_UPDATE', { budgetAmount: 1 }, { budgetAmount: 2 }]] as const) expect(fromSnapshots(action, b, a, true)).toMatchObject({ before: null, after: null })
   })
+})
+
+it('🔴 the words of a shop that refused lose every number but a percent and the code of the answer, for who may not see money', () => {
+  const line = (lastError: string) => changeWithoutMoney({ field: 'bid', oldValue: '45', newValue: '40', reason: 'It cost 24', delivery: { lastError } }).delivery!.lastError
+  expect([line('Bid 0.4703 is above the maximum of 0.3719'), line('HTTP 422: budget 1,250.00 too low, B0TEST1234 is out'), line('no change of 12% allowed')]).toEqual(['Bid … is above the maximum of …', 'HTTP 422: budget … too low, B0TEST1234 is out', 'no change of 12% allowed'])
 })
