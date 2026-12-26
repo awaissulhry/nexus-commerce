@@ -65,11 +65,14 @@ describe('the paid label of a cancelled order', () => {
 })
 
 describe('in Profit', () => {
+  /** Insights holds a read for one second, also a `fresh` one (tabs.ts `shared`): a quicker second look would be the first answer again. */
+  const readAgain = () => new Promise((done) => setTimeout(done, 1_100))
   /** The same October with every parcel of a cancelled order voided: what the numbers said before. */
   const without = async <T>(work: () => Promise<T>): Promise<T> => {
     const mine = ['p1', 'p2', 'p2b', 'p6', 'p7', 'p10'], kept = await inShop(() => db().shipment.findMany({ where: { id: { in: mine } }, select: { id: true, deletedAt: true } }))
     await inShop(() => db().shipment.updateMany({ where: { id: { in: mine } }, data: { deletedAt: oct(30) } }))
-    try { return await work() } finally { for (const { id, deletedAt } of kept) await inShop(() => db().shipment.update({ where: { id }, data: { deletedAt } })) }
+    await readAgain()
+    try { return await work() } finally { for (const { id, deletedAt } of kept) await inShop(() => db().shipment.update({ where: { id }, data: { deletedAt } })); await readAgain() }
   }
   it('🔴 it counts once as shipping, on the day the label was made; every other part stays to the cent', async () => {
     const before = total(await without(october)), book = await october(), after = total(book)
@@ -100,7 +103,10 @@ describe('in Profit', () => {
   })
   it('🔴 no file and no number for the accountant changes by a cent', async () => {
     const files = async () => { const out: Record<string, string> = {}; for (const f of TAX_FILES) out[f] = String((await inShop(() => taxFile(asked(), f))).body); return out }
-    const [then, now] = [await without(files), await files()]
+    const profit = async () => (await inShop(() => profitTab(asked()))).totals.profit
+    const [then, profitThen] = await without(async () => [await files(), await profit()] as const), now = await files()
+    // The two looks are two reads: the same labels do move the profit.
+    expect(await profit()).toBeLessThan(profitThen!)
     for (const f of TAX_FILES) expect(now[f], f).toBe(then[f])
     expect(then.orders.split('\n').length).toBeGreaterThan(5)
   })

@@ -131,7 +131,7 @@ export function taxRead(book: Book, ctx: Reading): TaxRead {
   }
 }
 
-const orders = (n: number) => `${n} ${n === 1 ? 'order' : 'orders'}`
+const orders = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'order' : 'orders'}`
 const dayWords = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 const money = (cents: number) => `€${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 

@@ -59,3 +59,5 @@
   .grid { display: flex; flex-direction: column; align-items: stretch; } .left { display: contents; } .left > * { order: 3; } .left > :first-child { order: 1; } .left > :last-child { flex: none; } .table { order: 2; } .search { width: 100%; } }
 /* on a card every value begins at the same edge */
 @media (max-width: 760px) { .two2 { align-items: flex-start; } }
+/* sums of millions on a phone: the bar gives way, never the number */
+@media (max-width: 760px) { .where { grid-template-columns: fit-content(130px) minmax(0, 1fr) max-content max-content; } }

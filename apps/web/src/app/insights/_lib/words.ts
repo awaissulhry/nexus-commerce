@@ -25,6 +25,8 @@ export const count = (n: number) => WHOLE.format(n)
 export const roomFor = (texts: readonly string[], least: number, around = 18): number => Math.max(least, ...texts.map((t) => Math.ceil([...t].reduce((w, c) => w + (/[.,: ]/.test(c) ? 4 : 8.3), around))))
 /** For a tile: from a million on without cents, so that it stays on one line. The tile tells the exact sum in its tip. */
 export const tileEuros = (cents: number) => (Math.abs(cents) >= 100_000_000 ? euros0(cents) : euros(cents))
+/** Beside a number in a table that slides: the edges of the cell, and the sum of all rows under it, which stands in bold. */
+export const IN_GRID = 32
 export const px = (width: number) => `${width}px`
 export const pct = (v: number) => `${minus(TENTH.format(v))} %`
 /** A rate as people write it: 22 %, 8.5 %. */

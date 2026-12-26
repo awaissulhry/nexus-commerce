@@ -6,7 +6,7 @@ import { DetailPopover, Sparkline } from '@/design-system/components'
 import { IdentityCell, numericColumn, SkuTag, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import Link from '@/lib/workspaces/Link'
 import type { SalesGroup, SalesRow } from '../_lib/answers'
-import { count, dayWithName, dayWords, euros, euros0, NO_RATE, NOT_KNOWN, pct, plural, roomFor, shortTitle, signed } from '../_lib/words'
+import { count, dayWithName, dayWords, euros, euros0, IN_GRID, NO_RATE, NOT_KNOWN, pct, plural, roomFor, shortTitle, signed } from '../_lib/words'
 import { Change, ChannelName, Euros, productHref } from '../_parts/parts'
 import f from '../_parts/insights.module.css'
 import s from './sales.module.css'
@@ -39,13 +39,13 @@ function Together({ row }: { row: TableRow }) {
 /** `rows`: all rows and their sum. Each column of numbers is as wide as its longest one. */
 export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick<TableRow, 'sales' | 'orders' | 'pieces' | 'perPiece' | 'noRate' | 'change'>[]): ColDef<TableRow>[] {
   const salesOf = (r: (typeof rows)[number]) => (r.noRate ? NO_RATE : euros(r.sales))
-  const room = (least: number, write: (r: (typeof rows)[number]) => string) => roomFor(rows.map(write), least, 26)
+  const room = (least: number, write: (r: (typeof rows)[number]) => string) => roomFor(rows.map(write), least, IN_GRID)
   const photo = by === 'product' || by === 'size'
   const inTime = by === 'day' || by === 'hour'
   const head = { product: 'Product', size: 'Size', channel: 'Channel', market: 'Market', brand: 'Brand', type: 'Type', day: 'Day', hour: 'Hour', sentby: 'Sent by' }[by]
   return [
     {
-      colId: 'name', headerName: head, flex: 1, minWidth: photo ? 176 : 140, valueGetter: (p) => p.data && (inTime ? p.data.key : rowName(p.data, by)),
+      colId: 'name', headerName: head, flex: 1, minWidth: photo ? 160 : 140, valueGetter: (p) => p.data && (inTime ? p.data.key : rowName(p.data, by)),
       cellRenderer: (p: P) => {
         const r = p.data!
         const name = rowName(r, by)

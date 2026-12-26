@@ -36,7 +36,7 @@ export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: numbe
         const name = size ? `Size ${size.size ?? size.sku}` : shortTitle(product.name)
         return (
           <RowIdentity tree={o.tree} row={p.data!} image={product.photo} noPhoto={!!size} title={href && !size ? <Link className={f.name} href={href} title={product.name}>{name}</Link> : <span className={f.name} title={size?.sku}>{name}</span>}
-            sub={<span className={f.oneLine}>{size ? (size.why ? <span className={s.why}>{size.why}</span> : undefined) : product.why ? <span className={s.why}>{product.why}</span> : product.sizesWithoutCost > 0 && product.profit !== null ? <span className={f.unknown} title={product.sku ?? undefined}>{plural(product.sizesWithoutCost, 'size')} without a cost</span> : <span className={f.quiet}>{[product.sub, product.sku === product.name ? 'not a product in Nexus' : product.sku].filter(Boolean).join(' · ')}</span>}</span>} />
+            sub={<span className="nds-cell-value-text">{size ? (size.why ? <span className={s.why}>{size.why}</span> : undefined) : product.why ? <span className={s.why}>{product.why}</span> : product.sizesWithoutCost > 0 && product.profit !== null ? <span className={f.unknown} title={product.sku ?? undefined}>{plural(product.sizesWithoutCost, 'size')} without a cost</span> : <span className={f.quiet}>{[product.sub, product.sku === product.name ? 'not a product in Nexus' : product.sku].filter(Boolean).join(' · ')}</span>}</span>} />
         )
       },
     },

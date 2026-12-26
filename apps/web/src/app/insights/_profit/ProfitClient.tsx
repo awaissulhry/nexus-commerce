@@ -18,7 +18,7 @@ import { tabPath } from '../_lib/api'
 import { askedFor } from '../_lib/choice'
 import { matches } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
-import { euros, NO_RATE, NOT_KNOWN, pct, plural, px, roomFor, shortTitle } from '../_lib/words'
+import { euros, IN_GRID, NO_RATE, NOT_KNOWN, pct, plural, px, roomFor, shortTitle } from '../_lib/words'
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
 import { Box, ChannelName, Unknown } from '../_parts/parts'
@@ -116,7 +116,7 @@ export function ProfitClient() {
   const prices = has('pricing.edit'), costs = has('pricing.costs.edit')
   const labels = !!read.data?.totals.returnLabels
   /** One room for each column of money: of the products and their sum. */
-  const room = useMemo(() => (least: number, get: (x: ProfitNumbers) => number | null) => roomFor([...(read.data?.products ?? []), ...(read.data ? [read.data.totals] : [])].map((x) => { const v = get(x); return x.noRate ? NO_RATE : v === null ? NOT_KNOWN : euros(v) }), least, 26), [read.data])
+  const room = useMemo(() => (least: number, get: (x: ProfitNumbers) => number | null) => roomFor([...(read.data?.products ?? []), ...(read.data ? [read.data.totals] : [])].map((x) => { const v = get(x); return x.noRate ? NO_RATE : v === null ? NOT_KNOWN : euros(v) }), least, IN_GRID), [read.data])
   const columns = useMemo(() => profitColumns({ tree: tree.control, low: LOW, labels, room, onCost: setCost, heldPrice: prices ? null : 'You do not have the right to change prices. Ask an owner.', heldCost: costs ? null : 'You do not have the right to change costs. Ask an owner.' }), [tree.control, labels, room, prices, costs])
 
   return (

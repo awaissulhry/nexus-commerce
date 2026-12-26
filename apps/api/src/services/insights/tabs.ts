@@ -440,7 +440,7 @@ export async function taxTab(ask: Asked) {
   const alarm = papersFix(wrong)
   const missing = [...new Set(tax.rows.filter((r) => r.vat === null && r.country).map((r) => r.name))]
   const nowhere = tax.rows.filter((r) => !r.country).reduce((n, r) => n + r.orders, 0)
-  const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+  const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
   /** What the file of all orders really holds: a day sum has no single order to list. */
   const listed = new Set(current.lines.filter((l) => l.orderId && l.paidCents !== null).map((l) => l.orderId)).size
   const ebayAtHome = current.lines.some((l) => l.channel === 'EBAY' && l.vatPlace === 'HOME')
@@ -469,7 +469,7 @@ export async function taxTab(ask: Asked) {
       ofPart('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing, guessedEu), !tax.oss.missing.length && !guessedEu),
       ofPart('invoices', 'Business invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
       ofPart('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),
-      ofPart('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums} only as day sums` : 'Ready', !daySums),
+      ofPart('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums.toLocaleString('en-GB')} only as day sums` : 'Ready', !daySums),
       // eBay is never in the takings; the window behind this line has its sums, to add by hand.
       paper('takings', 'Takings by day', 'shop, typed in', ebayAtHome ? 'eBay is not inside' : 'Ready', !ebayAtHome),
       ...(paidBefore.length ? [paper('paid-before', 'Paid back before, no number', count(paidBefore.length, 'refund'), 'Your accountant decides', false)] : []),
