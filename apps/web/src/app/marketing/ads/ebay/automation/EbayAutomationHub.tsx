@@ -16,7 +16,7 @@ import { SuggestionsTab } from './tabs/SuggestionsTab'
 import { AppliedTab } from './tabs/AppliedTab'
 import { DriftTab } from './tabs/DriftTab'
 import { Button } from '@/design-system/primitives'
-import { Tabs } from '@/design-system/components'
+import { Banner, Tabs } from '@/design-system/components'
 import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
 import { ebayWrite, haltNow } from './_lib/press'
 
@@ -82,9 +82,7 @@ export function EbayAutomationHub() {
       <SandboxBanner mode={writeMode} />
 
       {state?.state.halted && (
-        <div className="dash-banner" role="alert">
-          <b>Automation HALTED</b> — {state.state.haltReason ?? 'no reason recorded'} · <Button variant="link" onClick={resume}>Resume…</Button>
-        </div>
+        <div className="eb-halted"><Banner tone="danger" title="Automation HALTED" action={<Button size="sm" onClick={resume}>Resume…</Button>}>{state.state.haltReason ?? 'no reason recorded'}</Banner></div>
       )}
       {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); setBump((b) => b + 1) }} />}
 
