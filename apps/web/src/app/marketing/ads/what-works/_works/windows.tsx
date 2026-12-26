@@ -16,19 +16,19 @@ import { ROOM, SAYS, WORD } from '../../rules-automation/control-room/_room/mode
 import { saveStep } from '../../rules-automation/control-room/_room/saves'
 import { call } from '../../rules-automation/dayparting/_data/api'
 import { AdsLink } from '../../_frame'
-import { lessonName, lowerSteps, makerName, valueOf, worseWords } from './model'
+import { goesUp, lessonName, lowerSteps, makerName, overWords, valueOf, worseWords } from './model'
 
 type Lines = { lines: AdsWorkBack[] }
 export function BackWindow({ list: now, held, onClose, onChanged }: { list: readonly AdsWorkWorse[]; held: string | null; onClose: () => void; onChanged: () => void }) {
   // The list of the moment it opened: what went back leaves the page behind, not this window.
-  const [list] = useState(now), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [look, setLook] = useState(false), picked = list.filter((w) => !off.has(w.id)), done = new Map<string, string>()
+  const [list] = useState(now), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [look, setLook] = useState(false), [notes, setNotes] = useState<Readonly<Record<string, string>>>({}), picked = list.filter((w) => !off.has(w.id)), done = new Map<string, string>()
   const lines = picked.map((w): LookLine => { const x = worseWords(w); return {
-    change: { id: w.id, where: x.name, what: `${lessonName({ lever: w.lever, up: (w.to ?? 0) > (w.from ?? 0) })} of ${x.changed.split(':')[0]}`, now: valueOf(w, w.to), next: valueOf(w, w.from), note: `${x.was} before, ${x.is} after` },
+    change: { id: w.id, where: x.name, what: `${lessonName({ lever: w.lever, up: (w.to ?? 0) > (w.from ?? 0) })} of ${x.changed.split(':')[0]}`, now: valueOf(w, w.to), next: valueOf(w, w.from), note: `${x.was} before, ${x.is} after`, ...(goesUp(w) ? { raise: true } : {}) },
     save: async () => { const a = await call<Lines>('POST', 'works/back', { ids: [w.id] }), l = a.body?.lines[0]; emitAdsChange('ads.bid.changed'); if (l?.ok && l.actionLogId) done.set(w.id, l.actionLogId); return l?.ok ? null : serverWords(l?.error ?? a.error, { status: a.status }) },
     back: async () => { const id = done.get(w.id); if (!id) return 'Take it back in the Change log'; const a = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(id)}/undo`, {}); emitAdsChange('ads.bid.changed'); return a.ok && a.body?.reversed ? null : serverWords(a.body?.reason ?? a.error, { status: a.status }) },
   } })
-  const check = async () => { const a = await call<Lines>('POST', 'works/back', { ids: picked.map((w) => w.id), look: true }); return !a.ok || !a.body ? a.error || 'Nexus did not answer' : a.body.lines.filter((l) => !l.ok).map((l) => { const w = picked.find((x) => x.id === l.id)!; return { label: w.name, was: valueOf(w, w.to), now: `not possible. ${l.error ?? ''}` } }) }
-  if (look) return <LookAndSave lines={lines} title={`Put back ${plural(picked.length, 'change')}`} saveLabel={`Yes, put back ${picked.length}`} doneVerb="put back" summary="The old value goes to Amazon again. Only what nobody touched since goes back." ack={picked.some((w) => (w.from ?? 0) > (w.to ?? 0)) ? 'Some bids or budgets go up again. That is the value of before.' : undefined} check={check} onClose={onClose} onChanged={onChanged} />
+  const check = async () => { const a = await call<Lines>('POST', 'works/back', { ids: picked.map((w) => w.id), look: true }); setNotes(Object.fromEntries((a.body?.lines ?? []).flatMap((l) => { const over = overWords(l.raises); return over ? [[l.id, over]] : [] }))); return !a.ok || !a.body ? a.error || 'Nexus did not answer' : a.body.lines.filter((l) => !l.ok).map((l) => { const w = picked.find((x) => x.id === l.id)!; return { label: w.name, was: valueOf(w, w.to), now: `not possible. ${l.error ?? ''}` } }) }
+  if (look) return <LookAndSave lines={lines} title={`Put back ${plural(picked.length, 'change')}`} saveLabel={`Yes, put back ${picked.length}`} doneVerb="put back" summary="The old value goes to Amazon again. Only what nobody touched since goes back." ack="I understand: some bids or budgets go up again, to the value of before." notes={notes} check={check} onClose={onClose} onChanged={onChanged} />
   return (
     <Modal open sheet onClose={onClose} size="xxl" title={`${plural(list.length, 'change')} made it worse`} subtitle="Nexus compared the days before with the days after. It waits about a week, so that late sales are counted in."
       footer={<><span className="ads-sub">{picked.length} of {list.length} picked. A no keeps the value of now.</span><span className="ads-grow" /><Button onClick={onClose}>Not now</Button><Button variant="primary" heldReason={held ?? (picked.length ? undefined : 'Pick at least one')} onClick={() => setLook(true)}>Look at {picked.length || ''}…</Button></>}>
