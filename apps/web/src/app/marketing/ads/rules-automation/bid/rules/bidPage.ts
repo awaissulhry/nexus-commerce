@@ -2,7 +2,7 @@
 import { helpedCell, helpedWhy, changesCell, modeNote } from '../../_rules/ruleLines'
 import { isEbay } from '../../_rules/ebayRules'
 import type { RulePage } from '../../_rules/page'
-import { archiveRule, backToMode, restoreRule, saveEbayMode, saveMode, unarchiveRule } from '../../_rules/ruleApi'
+import { archiveRule, restoreMode, restoreRule, saveEbayMode, saveMode, unarchiveRule } from '../../_rules/ruleApi'
 import { bulkModeOptions, modeReviewChanges, pickMode, shownMode } from '../../_rules/ruleChanges'
 import { MODE_WORD, heldStep, modeLock } from './bidRulesModel'
 
@@ -21,10 +21,12 @@ export const bidPage: RulePage = {
   stays: (one) => `Bids ${one ? 'it' : 'they'} changed before stay as they are`,
   write: {
     mode: async (row, next) => {
-      const was = row.mode.set, ebay = isEbay(row), out = ebay ? await saveEbayMode(row.id, next) : await saveMode(row.id, next)
+      if (isEbay(row)) { const out = await saveEbayMode(row.id, next); return out.ok || out.lost ? { ...out, back: () => saveEbayMode(row.id, row.mode.set) } : out }
+      // What stood there before comes from the rule itself: its level and its own switch, never from the word on the page.
+      const out = await saveMode(row.id, next), { before } = out
       // Its answer can be lost and the mode stand there all the same: the way back is there too.
-      return out.ok || out.lost ? { ...out, back: () => (ebay ? saveEbayMode(row.id, was) : backToMode(row.id, was, next)) } : out
+      return (out.ok || out.lost) && before ? { ...out, back: () => restoreMode(row.id, before) } : out
     },
-    archive: (row) => archiveRule(row.id), unarchive: (row) => unarchiveRule(row.id), restore: (row) => restoreRule(row.id, row.mode.set),
+    archive: (row) => archiveRule(row.id), unarchive: (row) => unarchiveRule(row.id), restore: (row) => restoreRule(row.id, row.mode.stored ?? row.mode.set),
   },
 }

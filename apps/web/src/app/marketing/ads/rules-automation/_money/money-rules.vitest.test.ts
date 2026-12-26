@@ -1,7 +1,7 @@
 /** The rules of the money pages: what a line says, which mode a rule may have, what a question means, and what a yes sends. */
 import { describe, expect, it } from 'vitest'
 import { askLines, countAsks, faultOf, fromTo, meansOf, opsOf, valueText, type AskCampaign, type Suggestion } from './asks'
-import { saveMode } from './saveMode'
+import { saveMany, saveMode } from './saveMode'
 import { autoOf, changesCell, heldMode, helped, holdOf, limitsSay, linesOf, modesForMany, pickMode, raises, type MoneyRule } from './rules'
 
 const mode = (set: MoneyRule['mode']['set'], more: Partial<MoneyRule['mode']> = {}): MoneyRule['mode'] => ({ set, acts: set, heldBy: null, also: [], autoLocked: null, ...more })
@@ -112,12 +112,17 @@ describe('a new mode at the server', () => {
   }
   it('the switch goes first for Watch and Auto, last for “Ask me”, and only when it changes', async () => {
     const a = server('manual'), b = server('automate'), c = server('manual')
-    expect([await saveMode('r', 'WATCH', a.send), a.sent]).toEqual([{ ok: true }, ['switch automate', 'level OBSERVE']])
-    expect([await saveMode('r', 'ASK', b.send), b.sent]).toEqual([{ ok: true }, ['level PROPOSE', 'switch manual']])
-    expect([await saveMode('r', 'OFF', c.send), c.sent]).toEqual([{ ok: true }, ['level OFF']])
+    expect([await saveMode('r', 'WATCH', a.send), a.sent]).toEqual([{ ok: true, before: { level: 'PROPOSE', control: 'manual' } }, ['switch automate', 'level OBSERVE']])
+    expect([await saveMode('r', 'ASK', b.send), b.sent]).toEqual([{ ok: true, before: { level: 'PROPOSE', control: 'automate' } }, ['level PROPOSE', 'switch manual']])
+    expect([await saveMode('r', 'OFF', c.send), c.sent]).toEqual([{ ok: true, before: { level: 'PROPOSE', control: 'manual' } }, ['level OFF']])
   })
   it('a refused level puts the switch back, and says why', async () => {
     const a = server('manual', 'autonomy')
-    expect([await saveMode('r', 'AUTO', a.send), a.sent]).toEqual([{ ok: false, words: 'Not yet.' }, ['switch automate', 'level AUTO', 'switch manual']])
+    expect([await saveMode('r', 'AUTO', a.send), a.sent]).toEqual([{ ok: false, words: 'Not yet.', before: { level: 'PROPOSE', control: 'manual' } }, ['switch automate', 'level AUTO', 'switch manual']])
+  })
+  it('a step up whose answer is lost may stand there: the way back knows how the rule stood; a clear no has none', async () => {
+    const gone = server('manual'), send: typeof gone.send = async (method, path, body) => (path.includes('autonomy') && gone.sent.push('level') ? { ok: false, status: 0, body: null, error: 'No answer.' } : gone.send(method, path, body)), r = await saveMany([{ id: 'r', next: 'AUTO' }], send)
+    expect(r).toMatchObject({ results: { r: { ok: false, words: 'No answer.' } }, lost: ['r'] }); expect(r.before.get('r')).toEqual({ level: 'PROPOSE', control: 'manual' })
+    const no = await saveMany([{ id: 'r', next: 'AUTO' }], server('manual', 'autonomy').send); expect([no.lost, no.before.size]).toEqual([[], 0]); expect((await saveMany([{ id: 'r', next: 'WATCH' }], server('manual').send)).before.size).toBe(1)
   })
 })

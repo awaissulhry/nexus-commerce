@@ -143,7 +143,7 @@ describe('the mode', () => {
   ] })
   it('is what the rule really does today', () => {
     const rule = (autonomyLevel: string, control: string, enabled = true) => modeOf({ enabled, autonomyLevel, actions: [{ control }] })
-    expect([rule('AUTO', 'automate'), rule('AUTO', 'manual'), rule('PROPOSE', 'automate'), rule('OBSERVE', 'automate'), rule('AUTO', 'automate', false)]).toEqual(['AUTO', 'ASK', 'ASK', 'WATCH', 'OFF'])
+    expect([rule('AUTO', 'automate'), rule('AUTO', 'manual'), rule('PROPOSE', 'automate'), rule('OBSERVE', 'automate'), rule('OBSERVE', 'manual'), rule('AUTO', 'automate', false)]).toEqual(['AUTO', 'ASK', 'ASK', 'WATCH', 'ASK', 'OFF'])
     expect([beltFor('OFF'), beltFor('WATCH'), beltFor('ASK'), beltFor('AUTO')]).toEqual([null, 'automate', 'manual', 'automate'])
   })
   it('a new rule is born off, so "Off" asks for nothing; a change asks only when it is another mode', () => {

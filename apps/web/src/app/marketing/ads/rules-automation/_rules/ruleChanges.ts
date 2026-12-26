@@ -15,7 +15,7 @@
  */
 import type { ReviewChange, ReviewConflict } from '@/design-system/patterns'
 import {
-  LEVEL_OF_MODE, MODE_WORD, heldStep, holdWord, isBrain, modeRank, plural,
+  LEVEL_OF_MODE, MODE_OF_LEVEL, MODE_WORD, heldStep, holdWord, isBrain, modeRank, plural,
   type BidMode, type BidRuleRow, type RuleLevel,
 } from '../bid/rules/bidRulesModel'
 
@@ -128,7 +128,7 @@ export function beltFor(mode: BidMode): Belt | null {
 }
 
 export type ModeStep =
-  | { kind: 'belt'; control: Belt; rollbackOnFail?: Belt }
+  | { kind: 'belt'; control: Belt | null; rollbackOnFail?: Belt }
   | { kind: 'level'; level: RuleLevel }
 
 /**
@@ -148,10 +148,31 @@ export function modeSteps(next: BidMode, actions: unknown, from: RuleLevel | nul
   return [level, { kind: 'belt', control: 'manual' }]
 }
 
-/** The stored actions with the belt set (the PATCH body of a belt step). */
-export function withBelt(actions: unknown, control: Belt): unknown[] {
+/** How a rule stands: its level, and its own switch. What a save changes is put back from this, never from a word on the page. */
+export interface ModeBefore { level: RuleLevel; control: Belt | null }
+const LEVELS: readonly RuleLevel[] = ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO']
+/** The one word for it: a rule that asks by its own switch is on "Ask me", also when its level says Auto or Watch. */
+export const wordOf = (m: ModeBefore): BidMode => (m.level !== 'OFF' && m.control === 'manual' ? 'ASK' : MODE_OF_LEVEL[m.level])
+/**
+ * The requests that put a rule back exactly as it stood. A switch that asks goes in first and a level goes down before the switch opens, so
+ * nothing works alone on the way that did not before; a level goes up last, and to Auto over "Ask me" when the rule is Off.
+ * `before.control` left out: its switch stays as it is.
+ */
+export function restoreSteps(before: { level: RuleLevel; control?: Belt | null }, now: ModeBefore): ModeStep[] {
+  const want = before.control === undefined ? now.control : before.control, closes = want === 'manual' && now.control !== want, belt: ModeStep[] = want === now.control ? [] : [{ kind: 'belt', control: want }]
+  const from = LEVELS.indexOf(now.level), to = LEVELS.indexOf(before.level), level = (l: RuleLevel): ModeStep => ({ kind: 'level', level: l })
+  return [...(closes ? belt : []), ...(to < from ? [level(before.level)] : []), ...(closes ? [] : belt), ...(to > from ? [...(before.level === 'AUTO' && now.level === 'OFF' ? [level('PROPOSE')] : []), level(before.level)] : [])]
+}
+
+/** The last step up was refused, but its own switch asks already: it asks as before, so it is back. A step down is never let go. */
+export const asksAnyway = (step: ModeStep, at: ModeBefore, want: BidMode): boolean => step.kind === 'level' && LEVELS.indexOf(step.level) > LEVELS.indexOf(at.level) && want === 'ASK' && wordOf(at) === want
+/** Where a rule stands when the way back stopped in the middle. */
+export const standsAt = (at: ModeBefore, want: BidMode, why: string): string => (wordOf(at) === want ? `It is on ${MODE_WORD[want]}, but not all is back: ${why}` : `It is on ${MODE_WORD[wordOf(at)]} now, not on ${MODE_WORD[want]}: ${why}`)
+
+/** The stored actions with the belt set (the PATCH body of a belt step); null takes it away: the rule had none. */
+export function withBelt(actions: unknown, control: Belt | null): unknown[] {
   const list = Array.isArray(actions) ? actions : []
-  return list.map((a, i) => (i === 0 && a && typeof a === 'object' ? { ...(a as object), control } : a))
+  return list.map((a, i) => { if (i !== 0 || !a || typeof a !== 'object') return a; const { control: _was, ...rest } = a as { control?: unknown }; return control === null ? rest : { ...(a as object), control } })
 }
 
 /** A refusal in the server's own words (a 409's `message` or `reason`, a 400's `error`), never a bare code. */

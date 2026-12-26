@@ -18,10 +18,10 @@ export const MODE_SAYS: Record<Mode, string> = { OFF: 'saved, not running', WATC
 export const LEVEL_OF: Record<Mode, RuleLevel> = { OFF: 'OFF', WATCH: 'OBSERVE', ASK: 'PROPOSE', AUTO: 'AUTO' }
 const MODE_OF: Record<RuleLevel, Mode> = { OFF: 'OFF', OBSERVE: 'WATCH', PROPOSE: 'ASK', AUTO: 'AUTO' }
 
-/** How a stored rule runs today. On Auto with 'manual' it asks: so it is "Ask me". */
+/** How a stored rule runs today. On Auto or on Watch with 'manual' it asks: so it is "Ask me", the same word as in the lists. */
 export function modeOf(rule: Parameters<typeof ruleLevel>[0]): Mode {
   const mode = MODE_OF[ruleLevel(rule)]
-  return mode === 'AUTO' && storedBelt(rule) === 'manual' ? 'ASK' : mode
+  return mode !== 'OFF' && storedBelt(rule) === 'manual' ? 'ASK' : mode
 }
 export const beltFor = (mode: Mode): RuleControl | null => (mode === 'WATCH' || mode === 'AUTO' ? 'automate' : mode === 'ASK' ? 'manual' : null)
 

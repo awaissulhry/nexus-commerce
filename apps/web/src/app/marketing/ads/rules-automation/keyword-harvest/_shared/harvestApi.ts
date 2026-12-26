@@ -12,6 +12,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import { newPress, pressIn, sendPress, wasStopped } from '../../../_parts/press'
+import { oneWord } from '../../bid/rules/bidRulesModel'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
@@ -142,7 +143,7 @@ export async function decideWaiting(decisions: readonly WaitingDecision[], reaso
 
 const marketParam = (market: string | null | undefined) => (market && market !== 'all' ? `?market=${encodeURIComponent(market)}` : '')
 
-export const readHarvestRules = (market: string | null): Promise<HarvestRulesAnswer> => getJson(`/rules${marketParam(market)}`)
+export const readHarvestRules = async (market: string | null): Promise<HarvestRulesAnswer> => { const a = await getJson<HarvestRulesAnswer>(`/rules${marketParam(market)}`); return { ...a, rules: (a.rules ?? []).map(oneWord) } }
 
 export const archiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/archive`, {})
 export const unarchiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/unarchive`, {})

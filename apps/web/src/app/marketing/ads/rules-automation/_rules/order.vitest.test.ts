@@ -1,6 +1,6 @@
 /** Rows of requests that belong together, against a small server that keeps the rule: what stands there after a refusal, a lost answer, and the way back. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { backToMode as backMoney, saveMode as saveMoney } from '../_money/saveMode'
+import { restoreMode as backMoney, saveMode as saveMoney } from '../_money/saveMode'
 import { saveRule, type Send } from '../_maker/save'
 import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import { bidPage } from '../bid/rules/bidPage'
@@ -8,6 +8,7 @@ import { harvestPage } from '../keyword-harvest/rules/harvestPage'
 import { inOrder, runLines, wayOfScope, type WayLine } from './inOrder'
 import { saveModes, wayOfPick, type WhereChange } from './modeRows'
 import { saveMode, type ScopeValue } from './ruleApi'
+import { afterBack, linesStand, rulesStand } from './stands'
 
 interface Rule { level: string; control: 'manual' | 'automate' | null; market: string | null; text: string }
 let rule: Rule, asked: string[] = [], refuse: RegExp | null = null, lose: RegExp | null = null, trace: Rule[] = [], type = 'bid'
@@ -16,8 +17,9 @@ const alone = (r: Rule) => r.level === 'AUTO' && r.control !== 'manual'
 const LEVEL: Record<string, string> = { OFF: 'OFF', WATCH: 'OBSERVE', ASK: 'PROPOSE', AUTO: 'AUTO' }
 const answer = (path: string, body: Record<string, any> | null): { status: number; body: unknown } => { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!body) return { status: 200, body: { rule: { id: 'r', enabled: rule.level !== 'OFF', autonomyLevel: rule.level, actions: [{ type, ...(rule.control ? { control: rule.control } : {}) }] } } }
-  const what = path.endsWith('/scope') ? 'place' : path.endsWith('/mode') ? `mode ${body.mode}` : body.level ? `level ${body.level}` : body.text ? `text ${body.text}` : `switch ${body.actions?.[0]?.control}`
+  const what = path.endsWith('/unarchive') ? 'unarchive' : path.endsWith('/scope') ? 'place' : path.endsWith('/mode') ? `mode ${body.mode}` : body.level ? `level ${body.level}` : body.text ? `text ${body.text}` : `switch ${body.actions?.[0]?.control}`
   asked.push(what); if (refuse?.test(what)) return { status: 409, body: { error: 'Not this one, sorry.' } }
+  if (what === 'unarchive') return { status: 200, body: { already: false } }
   if (what === 'place') rule = { ...rule, market: body.scopeMarketplace }; else if (body.mode) rule = { ...rule, level: LEVEL[body.mode]! }; else if (body.level) rule = { ...rule, level: body.level }; else rule = { ...rule, control: body.actions?.[0]?.control ?? rule.control, ...(body.text ? { text: body.text } : {}) }
   trace.push(rule); if (lose?.test(what)) throw new TypeError('network')
   return { status: 200, body: path.endsWith('/mode') ? { results: [{ id: 'r', ok: true, before: { mode: 'ASK', belt: null, marked: false } }] } : { ok: true } }
@@ -33,7 +35,7 @@ const pick = (set: Parameters<typeof row>[0], next: Parameters<typeof row>[0]) =
 
 describe('a new place and a new mode in one look', () => {
   it('up to Auto: the place first; refused or lost, the rule stays on Ask me', async () => {
-    for (const no of [() => { refuse = /place/ }, () => { lose = /place/ }]) { start(); no(); const r = await saveModes(bidPage, pick('ASK', 'AUTO'), place(ALL, ITALY)); expect(rule.level).toBe('PROPOSE'); expect(r.results.r).toEqual({ ok: false, words: 'Not sent: “Its new place” has to be saved first' }); expect(r.results['r#market']!.ok).toBe(false); expect(r.saved).toEqual([]); refuse = null; lose = null }
+    for (const no of [() => { refuse = /place/ }, () => { lose = /place/ }]) { start(); no(); const r = await saveModes(bidPage, pick('ASK', 'AUTO'), place(ALL, ITALY)); expect(rule.level).toBe('PROPOSE'); expect(r.results.r).toEqual({ ok: false, words: 'Not sent: “Its new place” has to be saved first', stands: 'old' }); expect(r.results['r#market']!.ok).toBe(false); expect(r.saved).toEqual([]); refuse = null; lose = null }
   })
   it('the way back from Auto: the mode first; its answer lost, the place stays small, and it can be asked again', async () => {
     start(); const r = await saveModes(bidPage, pick('ASK', 'AUTO'), place(ALL, ITALY)); expect(alone(rule)).toBe(true); expect(rule.market).toBe('IT'); trace = []; lose = /level PROPOSE/
@@ -68,8 +70,35 @@ describe('the switch inside of a rule', () => {
     start({ level: 'AUTO', control: 'manual' }); refuse = null; lose = null; expect((await watch()).ok).toBe(true); expect(rule).toMatchObject({ level: 'OBSERVE', control: 'automate' })
     start({ level: 'AUTO', control: 'manual' }); refuse = /switch/; expect(await watch()).toMatchObject({ ok: false, words: expect.stringContaining('may still ask you') })
   })
-  it('a budget rule that went from Auto to Off comes back over Ask me', async () => { type = 'budget'; start({ level: 'OFF', control: 'automate' }); expect(await backMoney('r', 'AUTO', 'OFF')).toEqual({ ok: true }); expect(asked.filter((x) => x.startsWith('level'))).toEqual(['level PROPOSE', 'level AUTO']); refuse = /level AUTO/; start({ level: 'OFF', control: 'automate' }); expect(await backMoney('r', 'AUTO', 'OFF')).toMatchObject({ ok: false, words: expect.stringMatching(/^It is on Ask me now, not on Auto/) }) })
+  it('a budget rule that went from Auto to Off comes back over Ask me', async () => { type = 'budget'; start({ level: 'AUTO', control: 'automate' }); const m = await saveMoney('r', 'OFF'); asked = []; expect(await backMoney('r', m.before!)).toMatchObject({ ok: true }); expect(asked.filter((x) => x.startsWith('level'))).toEqual(['level PROPOSE', 'level AUTO']); refuse = /level AUTO/; start({ level: 'OFF', control: 'automate' }); expect(await backMoney('r', m.before!)).toMatchObject({ ok: false, words: expect.stringMatching(/^It is on Ask me now, not on Auto/) }) })
   it('up to Auto the switch still goes first, and back when the level is refused', async () => { start(); refuse = /level/; await saveMode('r', 'AUTO'); expect(asked).toEqual(['switch automate', 'level AUTO', 'switch manual']); expect(alone(rule)).toBe(false) })
+})
+
+describe('a rule on Auto that only asks: "Take back" puts back exactly that', () => {
+  const asks = (set: 'AUTO' | 'WATCH' = 'AUTO') => ({ ...row(set), mode: { set, acts: 'ASK', heldBy: { kind: 'manual', label: 'Rule asks first', reason: '' }, also: [], autoLocked: null } }) as unknown as BidRuleRow
+  for (const next of ['ASK', 'WATCH', 'OFF', 'AUTO'] as const) it(`picked on ${next} and taken back, it asks again and never works alone, on a bid page and on a budget page`, async () => {
+    start({ level: 'AUTO', control: 'manual' }); const r = await saveModes(bidPage, [{ row: asks(), next, change: change('r') }], null); if (next !== 'AUTO') expect(trace.some(alone)).toBe(false); trace = []
+    expect(await r.undo!()).toEqual({ r: { ok: true, words: 'Back on Ask me', verb: 'taken back', stands: 'old' } }); expect(rule).toMatchObject({ level: 'AUTO', control: 'manual' }); expect(trace.some(alone)).toBe(false)
+    type = 'budget'; start({ level: 'AUTO', control: 'manual' }); const m = await saveMoney('r', next); trace = []; expect((await backMoney('r', m.before!)).ok).toBe(true); expect(rule).toMatchObject({ level: 'AUTO', control: 'manual' }); expect(trace.some(alone)).toBe(false)
+  })
+  it('one that was on Auto and works alone does so again; one on Watch that asks comes back as it was', async () => {
+    start({ level: 'AUTO', control: 'automate' }); const r = await saveModes(bidPage, pick('AUTO', 'OFF'), null); expect((await r.undo!()).r!.words).toBe('Back on Auto'); expect(alone(rule)).toBe(true)
+    start({ level: 'OBSERVE', control: 'manual' }); const w = await saveModes(bidPage, [{ row: asks('WATCH'), next: 'WATCH', change: change('r') }], null); expect(rule).toMatchObject({ level: 'OBSERVE', control: 'automate' }); expect((await w.undo!()).r!.words).toBe('Back on Ask me'); expect(rule).toMatchObject({ level: 'OBSERVE', control: 'manual' })
+  })
+  it('out of the archive it keeps its switch: it comes back on Ask me', async () => { start({ level: 'OFF', control: 'manual' }); expect((await bidPage.write.restore(asks(), { ok: true, body: null })).ok).toBe(true); expect(rule).toMatchObject({ level: 'AUTO', control: 'manual' }); expect(trace.some(alone)).toBe(false) })
+  it('the server may refuse the level Auto again: the rule asks as before, so it is back', async () => {
+    for (const next of ['ASK', 'WATCH', 'OFF'] as const) {
+      type = 'bid'; refuse = null; start({ level: 'AUTO', control: 'manual' }); const r = await saveModes(bidPage, [{ row: asks(), next, change: change('r') }], null); refuse = /level AUTO/; trace = []
+      expect((await r.undo!()).r).toEqual({ ok: true, words: 'Back on Ask me', verb: 'taken back', stands: 'old' }); expect(rule.control).toBe('manual'); expect(rule.level).not.toBe('OFF'); expect(trace.some(alone)).toBe(false)
+      type = 'budget'; refuse = null; start({ level: 'AUTO', control: 'manual' }); const m = await saveMoney('r', next); refuse = /level AUTO/; expect((await backMoney('r', m.before!)).ok).toBe(true); expect(rule.control).toBe('manual')
+    }
+  })
+  it('a lost answer on the way down is not "back": the rest waits, and it can be pressed again', async () => {
+    start({ level: 'PROPOSE', control: 'manual' }); const r = await saveModes(bidPage, pick('ASK', 'AUTO'), place(ALL, ITALY)); expect(alone(rule)).toBe(true); lose = /level PROPOSE/; trace = []
+    const b = await r.undo!(); expect(b.r).toMatchObject({ ok: false, words: expect.stringMatching(/^It is on Ask me, but not all is back: /) }); expect(trace.some((x) => alone(x) && x.market === null)).toBe(false)
+    lose = null; expect((await r.undo!()).r).toMatchObject({ ok: true, words: 'Back on Ask me' }); expect(rule).toMatchObject({ level: 'PROPOSE', control: 'manual', market: null })
+  })
+  it('a part of the way back is refused: it says where it stands', async () => { start({ level: 'AUTO', control: 'automate' }); const r = await saveModes(bidPage, pick('AUTO', 'OFF'), null); refuse = /level AUTO/; expect((await r.undo!()).r!.words).toBe('It is on Ask me now, not on Auto: Not this one, sorry.') })
 })
 
 describe('the maker: a rule with new content and another mode', () => {
@@ -85,4 +114,34 @@ describe('the maker: a rule with new content and another mode', () => {
 it('what is smaller goes first, a step up last, and the way back turns it round', async () => {
   const went: string[] = [], line = (id: string, way: WayLine['way'], step?: true): WayLine => ({ way, ...(step ? { step } : {}), change: change(id), save: async () => { went.push(id); return null }, back: async () => { went.push(id); return null } })
   const lines = inOrder([line('up', 'more', true), line('wide', 'more'), line('small', 'less'), line('other', 'both')]); await runLines(lines, 'save'); await runLines(lines, 'back'); expect(went).toEqual(['small', 'other', 'wide', 'up', 'up', 'wide', 'other', 'small'])
+})
+
+describe('what the window says at the end is what stands at the server, counted from the answers', () => {
+  const says = async (from: Partial<Rule>, p: ReturnType<typeof pick>, w: WhereChange | null, before: () => void, undo?: () => void) => {
+    start(from); before(); const r = await saveModes(bidPage, p, w), lines = [...(w?.lines ?? []), ...p.map((x) => x.change)]; let results = r.results
+    if (undo) { undo(); results = afterBack(results, await r.undo!()) }
+    return rulesStand(lines, results, new Set(w?.lines.map((l) => l.id)))?.line
+  }
+  const on = (set: Parameters<typeof row>[0], next: Parameters<typeof row>[0]) => pick(set, next).map((x) => ({ ...x, change: { ...x.change, now: WORD[set], next: WORD[next] } }))
+  const WORD = { OFF: 'Off', WATCH: 'Watch', ASK: 'Ask me', AUTO: 'Auto' }
+  it('Watch is saved, the place is refused, and "Take back" is refused too: the rule is on Watch', async () => {
+    expect(await says({}, on('ASK', 'WATCH'), place(ALL, ITALY), () => { refuse = /place/ }, () => { refuse = /.*/ })).toBe('The rule is on Watch now. Its place is as before.'); expect(rule).toMatchObject({ level: 'OBSERVE', market: null })
+  })
+  it('before "Take back", after a good one, and after a lost one', async () => {
+    expect(await says({}, on('ASK', 'WATCH'), place(ALL, ITALY), () => { refuse = /place/ })).toBe('The rule is on Watch now. Its place is as before.')
+    refuse = null; expect(await says({}, on('ASK', 'WATCH'), place(ALL, ITALY), () => { refuse = /place/ }, () => { refuse = null })).toBe('The rule is on Ask me, as before. Its place is as before.'); expect(rule).toMatchObject({ level: 'PROPOSE', control: 'manual' })
+    expect(await says({}, on('ASK', 'WATCH'), place(ALL, ITALY), () => { refuse = /place/ }, () => { refuse = null; lose = /.*/ })).toMatch(/^No clear answer came, so nobody knows how the rule runs now. Its place is as before.$/)
+  })
+  it('the way back stops in the middle: the line says the mode in between', async () => { expect(await says({ level: 'AUTO', control: 'automate' }, on('AUTO', 'OFF'), null, () => {}, () => { refuse = /level AUTO/ })).toBe('The rule is on Ask me now.'); expect(rule.level).toBe('PROPOSE') })
+  it('its place is wider now and the mode was refused', async () => { expect(await says({}, on('ASK', 'AUTO'), place(ALL, ITALY), () => { refuse = /level/ })).toBe('The rule is on Ask me, as before. It works in its new place now.') })
+  it('many rules are counted', () => {
+    const c = (id: string) => ({ ...change(id), where: id, now: 'Ask me', next: 'Watch' }), lines = ['a', 'b', 'c', 'd'].map(c)
+    expect(rulesStand(lines, { a: { ok: true, words: '', stands: 'new' }, b: { ok: false, words: '', stands: 'old' }, c: { ok: false, words: '', stands: 'new' }, d: { ok: false, words: '', stands: 'unknown' } })?.line).toBe('2 rules have their new mode, 1 is as before, and of 1 nobody knows: no clear answer came.')
+    expect(rulesStand(lines, Object.fromEntries(lines.map((l) => [l.id, { ok: true, words: '', stands: 'new' as const }])))).toBeUndefined()
+  })
+  it('any other look: only when a way back was refused, else counting says it', () => {
+    const lines = ['a', 'b'].map(change), ok = { ok: true, words: '' }, no = { ok: false, words: 'No' }
+    expect(linesStand(lines, { a: ok, b: no })).toBeUndefined(); expect(linesStand(lines, afterBack({ a: ok, b: no }, { a: { ...ok, verb: 'undone' } }))).toBeUndefined()
+    expect(linesStand(lines, afterBack({ a: ok, b: no }, { a: { ...no, verb: 'undone' } }))).toEqual({ line: '1 change stands now, 1 is as before.', tone: 'warning' }); expect(linesStand(lines, afterBack({ a: ok, b: ok }, { a: no, b: { ...no, stands: 'unknown' } }))!.line).toBe('1 change stands now, and of 1 nobody knows: no clear answer came.')
+  })
 })

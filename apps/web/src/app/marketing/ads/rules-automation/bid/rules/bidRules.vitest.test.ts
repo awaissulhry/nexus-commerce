@@ -3,7 +3,7 @@ import {
   BRAIN_ID, LAST7_ROOM_ONE_MARKET, allAdGroups, brainAskWords, brainPickChange, brainStepOf, archiveWords, autoLockOf, holdReason, holdWord, changeFromTo, sampleFromTo, sampleHold, effectView,
   effectWindow, heldStep, holdsOf, last7Fit, last7Parts, last7Tab, last7Text, marketMoney, modeLock, nextRunView, noEffectWords, partHolds, previewParts,
   narrowBidRules, readError, rowMatchesSearch, rowMatchesTile, visibleRows, whoWord, worksOn,
-  type BidRuleRow, type BidRulesAnswer, type Effect, type RuleChange,
+  type BidRuleRow, type BidRulesAnswer, type Effect, type RuleChange, oneWord,
 } from './bidRulesModel'
 import { NO_PICKS, buildIndex, reachOf } from '../../_shared/scopeFilter/scopeFilterModel'
 import {
@@ -245,6 +245,17 @@ describe('rules table words', () => {
     expect(archiveWords({ already: true })).toBe('Already archived')
     expect(archiveWords(null)).toBe('Archived')
   })
+})
+
+describe('one word for one state', () => {
+  const hold = (kind: string, label: string) => ({ kind, label, reason: `${label}.` }), asks = hold('manual', 'Rule asks first'), of = (o: object) => oneWord(row({ mode: { set: 'AUTO', acts: 'ASK', heldBy: asks, also: [], autoLocked: null, ...o } as BidRuleRow['mode'] })).mode
+  it('a rule on Auto or on Watch that asks by its own switch is on "Ask me"; the mode of its level is kept beside it', () => {
+    expect(of({ asks: true })).toEqual({ set: 'ASK', stored: 'AUTO', acts: 'ASK', asks: true, heldBy: null, also: [], autoLocked: null }); expect(of({ set: 'WATCH', asks: true })).toMatchObject({ set: 'ASK', stored: 'WATCH' })
+    // An older server has no `asks`: the hold says it. While all is stopped only `asks` can.
+    expect(of({})).toMatchObject({ set: 'ASK' }); expect(of({ asks: true, acts: 'OFF', heldBy: hold('stopped', 'Ads halted') })).toMatchObject({ set: 'ASK', acts: 'OFF', heldBy: { label: 'Ads halted' } })
+  })
+  it('what holds only Auto back is not said about a rule on "Ask me"; what holds its questions is', () => { const m = of({ asks: true, heldBy: hold('dial', 'Account: Ask me'), also: [asks, hold('gate', 'Amazon test mode'), hold('allowlist', '2 campaigns locked')] }); expect(m.heldBy).toMatchObject({ label: '2 campaigns locked' }); expect(m.also).toEqual([]) })
+  it('every other rule stays as it is', () => { for (const mode of [{ set: 'AUTO', acts: 'ASK', heldBy: hold('dial', 'Account: Ask me'), also: [], autoLocked: null }, { set: 'OFF', acts: 'OFF', heldBy: null, also: [], autoLocked: null }]) { const r = row({ mode: mode as unknown as BidRuleRow['mode'] }); expect(oneWord(r)).toBe(r) } })
 })
 
 describe('mode draft and review', () => {
