@@ -51,6 +51,14 @@ describe('what stands where it was put in the last 3 days', () => {
     await inside(async () => { await went('up', 'PLACEMENT_TOP', null, '25', 1); await went('old', 'PLACEMENT_TOP', null, '25', 1); await went('old', 'PLACEMENT_TOP', '25', '0', 0.5) })
     expect(await read({ up: 25, old: 0 }, 'PLACEMENT_TOP')).toEqual({ [movedKey('up', 'PLACEMENT_TOP')]: ['up', 'you', 'Kim', 0, 25] })
   })
+  it('🔴 a later change that was refused does not hide the one that stands', async () => {
+    await inside(async () => {
+      await went('up', 'dailyBudget', '10', '13', 1); await went('up', 'dailyBudget', '13', '16', 0.1) // Amazon said no to the second one: 13 stands
+      await went('old', 'dailyBudget', '10', '13', 2); await went('old', 'dailyBudget', '13', '8', 0.5, `automation:rule-${RULE}`); await went('old', 'dailyBudget', '13', '10', 0.2) // refused, and then the first one was taken back
+      await went('ruled', 'dailyBudget', '8', '12', 1) // refused, and nothing before it
+    })
+    expect(await read({ up: 13, old: 10, ruled: 8 })).toEqual({ [movedKey('up', 'dailyBudget')]: ['up', 'you', 'Kim', 10, 13] })
+  })
   it('the amounts of a budget have the keys that are kept from who may not see money', () => {
     const m = { at: 'x', way: 'up' as const, kind: 'you' as const, name: 'Kim', from: 10, to: 13.5 }
     expect([movedBudget(m), movedPlace(m), movedBudget(undefined)]).toEqual([{ at: 'x', way: 'up', kind: 'you', name: 'Kim', fromCents: 1000, toCents: 1350 }, { at: 'x', way: 'up', kind: 'you', name: 'Kim', fromPct: 10, toPct: 13.5 }, null])

@@ -8,6 +8,7 @@
 import type { AdsTodayChoice } from '@nexus/shared/ads-today'
 import { adProductOf, SPONSORED_PRODUCTS, type AdProductSource } from '@nexus/shared/ads-ad-product'
 import prisma from '../../../db.js'
+import { isContradictoryOrphan } from '../../ads-core/amazon-entity-gone.js'
 import { NO_LIMITS, stepClamp, strategyBidReader } from '../ads-strategy/bids.js'
 import { effectiveBidBounds, withStrategyBand } from '../ads-write-gate.js'
 import { clampBidsByCeiling } from '../ads-cpc-ceiling.js'
@@ -33,6 +34,12 @@ export function inLimits<L>(lines: readonly L[], next: (l: L) => number | null):
   return { lines: kept, limit: lines.length - kept.length }
 }
 export const leftOut = (other: number, limit: number, lately = 0): Pick<AdsTodayChoice, 'out'> => (other || limit || lately ? { out: { other, limit, lately } } : {})
+
+/**
+ * Does a bid of it reach Amazon? What Amazon does not have any more is refused at every send, so nothing offers it. A mark that contradicts itself does
+ * not count: the write takes it away (ads-mutation.service.ts). Pure.
+ */
+export const takesBid = (t: { orphanedAt: Date | null; orphanReason: string | null; kind: string }): boolean => !t.orphanedAt || isContradictoryOrphan(t.orphanReason, t.kind)
 
 /** Can a page of Nexus change it? The write gate refuses every other kind of ads. Pure. */
 export const isOurs = (c: AdProductSource): boolean => { const p = adProductOf(c); return p === null || p === SPONSORED_PRODUCTS }

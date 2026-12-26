@@ -22,7 +22,7 @@ import { readLeverHolds } from '../brain/engine-skips.js'
 import { normalBidSql } from '../normal-bid.js'
 import { NO_LIMITS, strategyBidReader } from '../ads-strategy/bids.js'
 import { effectiveBidBounds, withStrategyBand } from '../ads-write-gate.js'
-import { lowerWithin } from '../today/repair-limits.js'
+import { lowerWithin, takesBid } from '../today/repair-limits.js'
 import { getPlacementGrid } from '../placement-grid.service.js'
 import type { StopWindow } from '../stop-window.js'
 import { lines, type Line } from './budgets.js'
@@ -79,7 +79,7 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
       middleBidCents: bidOf.get(id) ?? null, limitAcosPct: limits.get(id) ?? null, noWrite: f ? mayWrite(f) : null, brain: holder ? holder.reason : null,
       lock: f?.pinPlacement || f?.pinBids || f?.pinBudget ? { places: f.pinPlacement, bids: f.pinBids, budget: f.pinBudget, at: f.pinnedAt?.toISOString() ?? null, by: f.pinnedBy ? people.get(f.pinnedBy) ?? null : null, note: f.pinNote } : null,
       plan, last: last ? { kind: who!.kind, id: who!.id, name: who!.id ? names.get(who!.id) ?? null : null, at: last.at.toISOString() } : null,
-      ...(halfway.has(id) ? { paidLess: halfway.get(id)! } : {}),
+      ...(halfway.has(id) ? { paidLess: { ...halfway.get(id)!, ...(PLACE_KEYS.some((k) => coming.has(`${id}:${k}`)) ? { coming: true as const } : {}) } } : {}),
       seenPct: top?.topOfSearchIS == null ? null : Math.round(Number(top.topOfSearchIS) * 1000) / 10,
       places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, ...(coming.has(`${id}:${KEY_OF[x.laneKey]}`) ? { coming: coming.get(`${id}:${KEY_OF[x.laneKey]}`)! } : {}), spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow, ...(moved.has(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])) ? { moved: movedPlace(moved.get(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])))! } : {}) }])) as Record<PlaceKey, { pct: number; coming?: number; moved?: NonNullable<ReturnType<typeof movedPlace>>; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
     }
@@ -100,12 +100,14 @@ interface LessPlan { bids: LessBid[]; stay: LessStay | null }
  * before the press, and the press counts it once more. One that stands at 2 cents already does not move, so no limit is asked about it.
  */
 async function lessPlan(campaignId: string, lessPct: number, pct: number, next: number): Promise<LessPlan> {
-  const [campaign, rows] = await Promise.all([
+  const [campaign, all] = await Promise.all([
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true, portfolioId: true, minBidCents: true, maxBidCents: true, minBudgetCents: true, maxBudgetCents: true } }),
-    prisma.$queryRaw<Array<{ id: string; adGroupId: string; cents: number }>>`
-      SELECT t.id, g.id AS "adGroupId", (${NORMAL_BID})::int AS cents FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
-       WHERE g."campaignId" = ${campaignId} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND t."bidCents" > 0`,
+    prisma.$queryRaw<Array<{ id: string; adGroupId: string; cents: number; orphanedAt: Date | null; orphanReason: string | null; kind: string }>>`
+      SELECT t.id, g.id AS "adGroupId", (${NORMAL_BID})::int AS cents, t."orphanedAt", t."orphanReason", t.kind::text AS kind FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
+       WHERE g."campaignId" = ${campaignId} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND g."orphanedAt" IS NULL AND t."bidCents" > 0`,
   ])
+  // What Amazon does not have any more is refused each time, and the others would go down without the place.
+  const rows = all.filter(takesBid)
   if (!campaign || !rows.length) return { bids: [], stay: null }
   const [own, strategy] = await Promise.all([effectiveBidBounds({ campaignId, campaign, strategy: NO_LIMITS }), strategyBidReader().forAdGroups([...new Set(rows.map((w) => w.adGroupId))].map((adGroupId) => ({ adGroupId, marketplace: campaign.marketplace })))])
   const bids = rows.map((b): LessBid => {
