@@ -18,14 +18,16 @@ import { bidWhy, dayCents, dayWhy } from '../_makers/plans'
 import { PortfolioField } from '../_makers/PortfolioField'
 import { ProductPicker } from '../_makers/ProductPicker'
 import { EBAY_LAUNCH, SP_LAUNCH, useLaunch, type LaunchRun } from '../_makers/useLaunch'
+import { OwnNumber } from '../../_parts/OwnNumber'
 import { leavesWords } from '../../_shared/leaves'
+import { goalsClosed, isTicked, tickOf } from '../../_shared/ownNumber'
 import { countedFrom, useEarns } from '../_makers/useEarns'
 import { useSp } from '../_makers/useSp'
 import { useIdeas } from '../_makers/WordsPanel'
 import type { Idea } from '../_makers/words'
 import { currencyAt, ebayMade, MARKETS, notTaken, rateText, sumOf, type EbayAnswer } from '../ebay/ebay'
 import { accountWords, useAccount, useListings } from '../ebay/useEbay'
-import { acosFor, ebayForm, ebayName, ebayPart, GOALS, hasEbay, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, together, toGuided, type Own, type SimpleForm } from './simple'
+import { acosFor, ebayForm, ebayName, ebayPart, GOALS, hasEbay, listingsOf, nameOf, simpleBody, simpleEbay, simpleNumbers, simplePlans, simpleStart, simpleStops, targetOf, together, toGuided, type Own, type SimpleForm } from './simple'
 
 const MODE = { OFF: 'Only you change them.', ASK: 'Nexus shows you each change. You say yes or no.' } as const
 const JOB: Readonly<Record<string, string>> = { 'q-auto': 'Amazon picks the searches for you', 'q-product-target': 'Your ad on pages of similar products. It fills when you say yes to a find' }
@@ -39,18 +41,18 @@ function both(a: LaunchRun<unknown>, e: LaunchRun<unknown>, amazon: boolean, eba
 
 export function SimpleMaker() {
   const router = useRouter(), goalName = useId(), [words, setWords] = useState<readonly Idea[]>([]), planned = (f: SimpleForm) => simplePlans(f, words, currencyAt(f.market))
-  const [picked, setPicked] = useState<{ market: string; list: SimpleForm['products'] }>({ market: '', list: [] }), earns = useEarns(picked.market, picked.list), be = earns.goal
+  const [picked, setPicked] = useState<{ market: string; list: SimpleForm['products'] }>({ market: '', list: [] }), earns = useEarns(picked.market, picked.list), be = earns.goal, shut = goalsClosed(earns.limits, { least: 5 })
   const sp = useSp({
     maker: 'simple', start: simpleStart, apart: true, url: SP_LAUNCH(), numbers: simpleNumbers, begun: (f) => !f.amazon, dayCents: (f, c) => (f.amazon ? dayCents(planned(f), c) : 0),
-    body: (f) => simpleBody(f, planned(f), acosFor(f.goal, be)), stops: (f, c) => (f.amazon ? simpleStops({ ...f, ebay: false }, planned(f), c, NO_EBAY) : []), about: (f) => ({ title: f.group || 'Simple', step: !f.products.length ? 'Products' : 'Goal and budget' }),
+    body: (f) => simpleBody(f, planned(f), targetOf(f, be, shut !== null) ?? 0), stops: (f, c) => (f.amazon ? simpleStops({ ...f, ebay: false }, planned(f), c, NO_EBAY, shut !== null) : []), about: (f) => ({ title: f.group || 'Simple', step: !f.products.length ? 'Products' : 'Goal and budget' }),
   })
-  const { f, set, currency: cur } = sp, units = unitsOf(cur), place = f.market ? MARKET_NAME[f.market] ?? f.market : 'this market', { ideas, reading } = useIdeas(f.market, f.products, cur), plans = useMemo(() => simplePlans(f, words, cur), [f, words, cur]), acos = acosFor(f.goal, be)
+  const { f, set, currency: cur } = sp, units = unitsOf(cur), place = f.market ? MARKET_NAME[f.market] ?? f.market : 'this market', { ideas, reading } = useIdeas(f.market, f.products, cur), plans = useMemo(() => simplePlans(f, words, cur), [f, words, cur]), acos = targetOf(f, be, shut !== null), closed = f.amazon ? shut : null
   // The form is read before it is there: what a sale earns follows it by one step.
   if (picked.market !== f.market || picked.list !== f.products) setPicked({ market: f.market, list: f.products })
   useEffect(() => setWords(ideas), [ideas])
 
   const site = hasEbay(f.market), eb = f.ebay && site, read = useListings('general', eb ? f.market : ''), account = useAccount(eb ? f.market : ''), mine = useMemo(() => listingsOf(f, read.list ?? []), [f, read.list]), form = ebayForm(f, mine), s = sumOf(form, mine), rates = s.mine.map((l) => readNumber(rateText(form, l)) ?? 0), from = Math.min(...rates), to = Math.max(...rates)
-  const own = simpleStops({ ...f, ebay: eb }, plans, cur, { state: read.state, account: accountWords(account.data), mine }), blind = eb && !f.rate.trim() ? s.blind.length : 0, stops = [...own, ...sp.stops.filter((x) => x.id.startsWith('refused-') && f.amazon), ...(blind && !sp.seen ? [{ id: 'blind', words: `${blind} ${blind === 1 ? 'eBay listing has' : 'eBay listings have'} no cost: tick “I have seen this”` }] : [])]
+  const own = simpleStops({ ...f, ebay: eb }, plans, cur, { state: read.state, account: accountWords(account.data), mine }, shut !== null), blind = eb && !f.rate.trim() ? s.blind.length : 0, stops = [...own, ...sp.stops.filter((x) => x.id.startsWith('refused-') && f.amazon), ...(blind && !sp.seen ? [{ id: 'blind', words: `${blind} ${blind === 1 ? 'eBay listing has' : 'eBay listings have'} no cost: tick “I have seen this”` }] : [])]
   const idea = nameOf(f.products); useEffect(() => { if (!f.ownName && idea !== f.group && sp.m.ready) set({ group: idea }) }, [idea, f.ownName, f.group, sp.m.ready, set])
 
   const er = useLaunch<EbayAnswer>(() => undefined), run = both(sp.run, er, f.amazon, eb), day = f.amazon ? dayCents(plans, cur) : null, n = (f.amazon ? plans.length : 0) + (eb ? 1 : 0), name = f.group.trim(), refused = (shop: 'amazon' | 'ebay', words: string, sure: boolean): Made => ({ name, startId: null, startAt: f.startAt, dayCents: null, currency: cur, readBack: null, ids: [], lines: [{ key: shop, name: shop === 'amazon' ? `${plans.length} campaigns at Amazon` : ebayName(f), channel: shop, state: sure ? 'refused' : 'unknown', says: words }] })
@@ -58,7 +60,7 @@ export function SimpleMaker() {
   const made = run.phase === 'done' ? together(aMade, eMade, `${name} ${f.market}`) : null, there = (m: Made | null) => !!m?.lines.some((l) => l.state === 'arrived' || l.state === 'part'), { done } = sp.m, whole = run.phase === 'done' && (!f.amazon || there(aMade)) && (!eb || there(eMade))
   useEffect(() => { if (whole) done() }, [whole, done])
   const build = () => { if (f.amazon) sp.build(); if (eb) er.press(EBAY_LAUNCH(), simpleEbay(f, mine)) }
-  const guided = async () => { try { const d = await keepDraft({ maker: 'guided', title: name || 'Guided', market: f.market || null, step: 'What to build', body: toGuided(f, plans, acos) }); router.push(`${CREATE}/guided?draft=${d.id}`) } catch { router.push(`${CREATE}/guided${f.market ? `?market=${f.market}` : ''}`) } }
+  const guided = async () => { try { const d = await keepDraft({ maker: 'guided', title: name || 'Guided', market: f.market || null, step: 'What to build', body: toGuided(f, plans, acos ?? 0) }); router.push(`${CREATE}/guided?draft=${d.id}`) } catch { router.push(`${CREATE}/guided${f.market ? `?market=${f.market}` : ''}`) } }
 
   const put = (id: string, o: Own) => set((x) => ({ own: { ...x.own, [id]: { ...x.own[id], ...o } } })), tried = plans.find((p) => p.id === 'q-research')?.words.length ?? 0, stock = f.products.reduce((a, p) => a + (p.stock ?? 0), 0), rateWords = !rates.length ? null : from === to ? `${percent(from)}` : `${percent(from)} to ${percent(to)}`
   const checks: CheckLine[] = [...(f.amazon ? goodLines(sp.checks, `Amazon takes your ${f.products.length} ${f.products.length === 1 ? 'product' : 'products'} in ${place}.`, 'All names are free.') : []), ...(stock > 0 ? [{ id: 'stock', ok: true, words: `${count(stock)} pieces in stock.` }] : f.products.length ? [{ id: 'stock', ok: false, words: 'Nexus knows no stock of these products.' }] : []), ...(f.amazon ? warnings(sp.checks) : []),
@@ -71,7 +73,7 @@ export function SimpleMaker() {
       message={<><b>{name || 'No product yet'}</b> · {n} {n === 1 ? 'campaign' : 'campaigns'} in {place} · {f.amazon ? <>about {money(day, cur)} a day{f.startAt === 'low' && ', starts at a very low bid'}</> : 'you pay only when it sells'}</>}
       after={made && f.amazon && eb && <Sub>What you do in this window is for Amazon. The eBay campaign runs now; it is a start of its own in “Started before”.{bad.length > 0 && ` Not taken at eBay: ${bad.slice(0, 5).map((b) => `${b.name} (${b.why})`).join('; ')}${bad.length > 5 ? ` and ${bad.length - 5} more` : ''}.`}</Sub>}
       aside={<BuildLive dayCents={day} currency={cur} kept={sp.m.kept} stops={stops} checking={f.amazon && sp.checking} seen={sp.seen} onSeen={sp.setSeen} dayWords={f.amazon && f.startAt === 'low' ? `At the start almost nothing: every bid is ${money(Math.round(0.02 * units), cur)} until you raise it. On one day Amazon may spend up to 25% more.` : undefined} checks={checks}
-        lines={[...(f.products.length ? [<><b>{name}</b>, {f.products.length} {f.products.length === 1 ? 'product' : 'products'}, in {place}.</>] : [<>Pick a product first.</>]), ...(f.amazon ? [<><b>4 campaigns on Amazon.</b> {f.ask ? 'The first finds searches, good ones move into “Best words” when you say yes.' : 'Only you move the bids and the searches.'}</>] : []), ...(eb ? [<><b>1 campaign on eBay.</b> {rateWords ? <>You pay {rateWords} of the price, only when it sells.</> : 'You pay only when it sells.'}</>] : []), <span key="a" className="ads-muted">Each order may cost up to {acos}% in ads. {earns.limits ? leavesWords(earns.limits) : 'What it earns without ads, Nexus does not know.'}</span>]} />}
+        lines={[...(f.products.length ? [<><b>{name}</b>, {f.products.length} {f.products.length === 1 ? 'product' : 'products'}, in {place}.</>] : [<>Pick a product first.</>]), ...(f.amazon ? [<><b>4 campaigns on Amazon.</b> {f.ask ? 'The first finds searches, good ones move into “Best words” when you say yes.' : 'Only you move the bids and the searches.'}</>] : []), ...(eb ? [<><b>1 campaign on eBay.</b> {rateWords ? <>You pay {rateWords} of the price, only when it sells.</> : 'You pay only when it sells.'}</>] : []), <span key="a" className="ads-muted">{acos === null ? '' : `Each order may cost up to ${acos}% in ads. `}{earns.limits ? leavesWords(earns.limits) : 'What it earns without ads, Nexus does not know.'}</span>]} />}
       sections={[
         { id: 'what', label: 'Products', content: (
           <Card step={1} done={(f.amazon || eb) && f.products.length > 0} title="What do you want to sell?" sub="Pick a product. Its variations come along. What Amazon refuses now is left out, and you see it.">
@@ -80,8 +82,9 @@ export function SimpleMaker() {
           </Card>) },
         { id: 'goal', label: 'Goal and budget', content: (
           <Card step={2} done={!own.some((x) => x.step === 'goal')} title="What do you want from it?" sub="The goal says how much of your profit the ads may use.">
-            <div className="ads-three">{GOALS.map((g) => <RadioCard key={g.goal} name={goalName} checked={f.goal === g.goal} selected={f.goal === g.goal} onChange={() => set({ goal: g.goal })} title={g.goal === 'balance' ? <span className="mk-lv">{g.title} <Tag tone="info">Start here</Tag></span> : g.title} description={`${g.says} ACoS up to ${acosFor(g.goal, be)}%.`} />)}</div>
-            {f.products.length > 0 && <Sub>{countedFrom(earns, NEEDS_MARGINS, leavesWords)}</Sub>}
+            <div className="ads-three">{GOALS.map((g) => <RadioCard key={g.goal} name={goalName} disabled={closed !== null} checked={!closed && f.goal === g.goal} selected={!closed && f.goal === g.goal} onChange={() => set({ goal: g.goal })} title={g.goal === 'balance' ? <span className="mk-lv">{g.title} <Tag tone="info">Start here</Tag></span> : g.title} description={closed ? g.says : `${g.says} ACoS up to ${acosFor(g.goal, be)}%.`} />)}</div>
+            {closed && <OwnNumber why={closed} value={readNumber(f.acos)} min={5} max={100} onChange={(n) => set({ acos: n === null ? '' : String(n) })} sure={isTicked(f)} onSure={(on) => set({ sure: on ? tickOf(f) : '' })} />}
+            {f.products.length > 0 && !shut && <Sub>{countedFrom(earns, NEEDS_MARGINS, leavesWords)}</Sub>}
             {eb && ebayPart(f, be) && <Sub>{ebayPart(f, be)}</Sub>}
             {f.amazon && <div className="mk-setbox"><Field label="Budget a day on Amazon" error={own.find((x) => x.id === 'day')?.words}><NumberStepper size="sm" value={readNumber(f.day) ?? ''} min={4} max={500} step={1} suffix={currencySymbol(cur)} onChange={(v) => set({ day: String(v), own: Object.fromEntries(Object.entries(f.own).map(([k, o]) => [k, { bid: o.bid }])) })} aria-label="Budget a day" /></Field><SegmentedControl size="sm" ariaLabel="Quick budgets" value={f.day} onChange={(v) => set({ day: v })} options={['6', '12', '20', '30'].map((v) => ({ value: v, label: `${currencySymbol(cur)}${v}` }))} /><span className="ads-sub say">Not over {money(Math.round((day ?? 0) * 30.4), cur, true)} a month.{eb && ' eBay needs no budget.'}</span></div>}
           </Card>) },

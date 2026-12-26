@@ -1,20 +1,21 @@
 /** One goal for all ads: how much of a sale they may cost, as a part of what the products earn; and the ideas of Nexus for it. Pure (`goal.vitest.test.ts`). */
-import { ADS_GOAL_PART } from '@nexus/shared/ads-goal-part'
+import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
-import { ADS_PROFIT_MIN_KNOWN_PCT } from '@nexus/shared/ads-places'
-import { serverWords } from '../../_shared/serverWords'
 import { limitsFrom, type Limits } from '../../_shared/leaves'
+import { serverWords } from '../../_shared/serverWords'
 
 export type GoalId = 'earn' | 'balance' | 'grow'
 /** `part`: of what a sale leaves before ads. */
 export const GOALS: ReadonlyArray<{ id: GoalId; title: string; text: string; part: number }> = [
   { id: 'earn', title: 'Earn', text: 'Spend less, keep more of each sale.', part: ADS_GOAL_PART.overview.earn }, { id: 'balance', title: 'Balance', text: 'Grow a little, but earn on every order.', part: ADS_GOAL_PART.overview.balance }, { id: 'grow', title: 'Grow', text: 'Sell more. Ads may cost all that an order earns.', part: ADS_GOAL_PART.overview.grow },
 ]
-/** What a sale leaves for ads, both numbers; null: too few product costs are known, or it leaves nothing. The goals are a part of `safe`. */
+/** What a sale leaves for ads, both numbers, at the shop with the highest ads cost; null: too few product costs are known. The server counts it, each market by its own tax. */
 export function leavesOf(s: AdsPlacesSummary): Limits | null {
-  const p = [...(s.shop.profit?.sums ?? [])].sort((a, b) => (b.spendCents ?? 0) - (a.spendCents ?? 0))[0], l = p && p.costKnownPct >= ADS_PROFIT_MIN_KNOWN_PCT ? limitsFrom(p.leavesPct, p.leavesTax) : null
-  return l && l.first > 0 && l.first < 100 ? l : null
+  const p = [...(s.shop.profit?.sums ?? [])].sort((a, b) => (b.spendCents ?? 0) - (a.spendCents ?? 0))[0]
+  return limitsFrom(p?.leavesPct, p?.leavesTax)
 }
+/** The target of a goal, a whole percent, from the lower number; null: nothing to count it from. */
+export const goalTarget = (l: Limits | null, g: GoalId): number | null => (l?.safe ? adsGoalPct(l.safe, GOALS.find((x) => x.id === g)!.part) : null)
 export interface IdeasAnswer { leftOut?: { total: number }; recommendations: Array<{ id: string; category: string; title: string; currency: string; /** The bid of now, and the one Nexus proposes. */ change?: { nowCents: number; nextCents: number }; metrics?: { clicks?: number; spendCents?: number; salesCents?: number; acos?: number | null }; apply: { kind: string; payload: unknown } | null }> }
 export interface GoalLine { id: string; targetId: string; name: string; match: string; currency: string; nowCents: number; nextCents: number; clicks: number; spendCents: number; salesCents: number; acos: number | null }
 const MATCH: Readonly<Record<string, string>> = { EXACT: 'Exact', PHRASE: 'Phrase', BROAD: 'Broad' }

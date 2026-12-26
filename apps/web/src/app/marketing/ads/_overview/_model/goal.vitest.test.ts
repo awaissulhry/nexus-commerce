@@ -1,18 +1,18 @@
 /** One goal for all ads: what the products earn, and the ideas for a goal. Made-up numbers. */
 import { describe, expect, it } from 'vitest'
-import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
-import { bidsSaid, leavesOf, GOALS, linesOfGoal, type IdeasAnswer } from './goal'
+import type { AdsPlacesSummary, AdsTaxPair } from '@nexus/shared/ads-places'
+import { bidsSaid, GOALS, goalTarget, leavesOf, linesOfGoal, type IdeasAnswer } from './goal'
 
-const off = { withTax: 40, withoutTax: 26.8, held: 'off' as const }
-const summary = (leavesPct: number | null, known: number, leavesTax: object | undefined = off) => ({ shop: { sums: [{ currency: 'EUR', grossRevenueCents: 20_000 }], profit: { sums: [{ currency: 'EUR', spendCents: 1_000, leavesPct, leavesTax, costKnownPct: known, costEstimatedPct: 0 }] } } }) as unknown as AdsPlacesSummary
+const summary = (leavesPct: number | null, leavesTax?: AdsTaxPair) => ({ shop: { sums: [], profit: { sums: [{ currency: 'GBP', spendCents: 1, leavesPct: 9, costKnownPct: 100, costEstimatedPct: 0 }, { currency: 'EUR', spendCents: 1_000, leavesPct, ...(leavesTax ? { leavesTax } : {}), costKnownPct: 100, costEstimatedPct: 0 }] } } }) as unknown as AdsPlacesSummary
 const idea = (over: Partial<IdeasAnswer['recommendations'][number]> = {}): IdeasAnswer['recommendations'][number] => ({ id: 'bid:t1', category: 'bid', title: 'Lower bid on “warm lamp” (EXACT)', currency: 'EUR', change: { nowCents: 80, nextCents: 55 }, metrics: { clicks: 40, spendCents: 1_200, salesCents: 3_000 }, apply: { kind: 'bid', payload: { changes: [{ targetId: 't1', proposedBidCents: 55 }] } }, ...over })
 
 describe('what a sale leaves before ads', () => {
-  it('both numbers, and the goals are counted from the lower one, whichever is in force', () => {
-    expect(leavesOf(summary(40, 100))).toMatchObject({ first: 40, second: 26.8, safe: 26.8 }); expect(leavesOf(summary(26.8, 100, { ...off, held: null }))).toMatchObject({ first: 26.8, second: 40, safe: 26.8 })
+  it('both numbers of the server, at the money with the highest ads cost; a goal is counted from the lower one', () => { const l = leavesOf(summary(52.3, { withTax: 52.3, withoutTax: 41.8, held: 'off' })); expect(l).toMatchObject({ first: 52.3, second: 41.8, safe: 41.8 }); expect(GOALS.map((g) => goalTarget(l, g.id))).toEqual([20, 29, 41]) })
+  it('the goals stay on the lower number when that one is in force; without the tax of the market there is one number, and no goal is counted from it', () => {
+    const l = leavesOf(summary(41.8, { withTax: 52.3, withoutTax: 41.8, held: null })); expect(l).toMatchObject({ first: 41.8, second: 52.3, safe: 41.8 }); expect(GOALS.map((g) => goalTarget(l, g.id))).toEqual([20, 29, 41])
+    const none = leavesOf(summary(52.3)); expect(none).toMatchObject({ first: 52.3, second: null, safe: null }); expect(goalTarget(none, 'earn')).toBeNull()
   })
-  it('without the tax of the market there is one number, and no goal is counted from it', () => expect(leavesOf({ ...summary(40, 100), shop: { ...summary(40, 100).shop, profit: { sums: [{ currency: 'EUR', spendCents: 1, leavesPct: 40, costKnownPct: 100, costEstimatedPct: 0 }] } } } as unknown as AdsPlacesSummary)).toMatchObject({ first: 40, second: null }))
-  it('is not known with too few costs, and a loss is no goal', () => { expect(leavesOf(summary(40, 10))).toBeNull(); expect(leavesOf(summary(null, 100))).toBeNull(); expect(leavesOf(summary(0, 100, { ...off, withTax: 0, withoutTax: 0 }))).toBeNull() })
+  it('is not known with too few costs, and a loss is no goal', () => { expect(leavesOf(summary(null))).toBeNull(); expect(goalTarget(leavesOf(summary(0, { withTax: 0, withoutTax: 0, held: 'off' })), 'grow')).toBeNull(); expect(goalTarget(null, 'earn')).toBeNull(); expect(goalTarget(leavesOf(summary(9, { withTax: 9, withoutTax: 0, held: 'off' })), 'grow')).toBeNull() })
   it('the goals are parts of it, never more than all of it', () => expect(GOALS.map((g) => g.part)).toEqual([0.5, 0.7, 1]))
 })
 describe('the ideas', () => {

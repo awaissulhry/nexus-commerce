@@ -53,7 +53,7 @@ const advertisingMakersRoutes: FastifyPluginAsync = async (app) => {
     const market = request.query.market?.trim().toUpperCase(), ids = (request.query.products ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 300)
     if (!market || !ids.length) return reply.code(400).send({ error: 'market and products are needed' })
     const found = await breakevenByProduct(ids, [market], 90)
-    return { items: Object.fromEntries([...found].map(([id, x]) => { const earnsTax = taxPair(x.limit, (v) => v); return [id, { earns: x.breakevenAcos, ...(earnsTax ? { earnsTax } : {}), soldCents: x.grossRevenueCents }] })) }
+    return { items: Object.fromEntries([...found].map(([id, x]) => { const earnsTax = taxPair(x.limit, (v) => Math.round(v * 1000) / 1000); return [id, { earns: x.breakevenAcos, ...(earnsTax ? { earnsTax } : {}), soldCents: x.grossRevenueCents }] })) }
   }))
   app.get<{ Querystring: { market?: string } }>('/advertising/makers/starts', money, (request, reply) => answer(reply, async () => ({ items: await listStarts({ market: request.query.market?.trim().toUpperCase() || undefined, viewer: viewerOf(request) }) })))
   app.get<{ Params: { key: string } }>('/advertising/makers/starts/key/:key', money, (request, reply) => answer(reply, async () => ({ progress: await progressOf(request.params.key) })))

@@ -9,7 +9,7 @@
  *   · The two shops count the ads against another amount. Amazon counts the sales of the ads without the tax, eBay takes its rate
  *     from the whole price. So the part of a sale that the ads may take is said for each.
  */
-import { limitForAds, type SaleMoney, type TaxHeld } from './ads-limit.js'
+import { limitForAds, onePct, type SaleMoney, type TaxHeld } from './ads-limit.js'
 
 export interface AdsPieceIn {
   priceCents: number | null
@@ -59,6 +59,6 @@ export type AdsPieceHow = Pick<SaleMoney, 'shop' | 'counts' | 'taxOnFees' | 'on'
 /** Both numbers of this piece, by the formula of the engines (ads-limit.ts). Without a price, a cost or a fee there is none. */
 export function pieceLimit(p: Pick<AdsPiece, 'priceCents' | 'taxCents' | 'costCents' | 'feeCents' | 'shippingCents' | 'returnsCents'>, how: AdsPieceHow): AdsPieceLimit {
   const l = p.priceCents === null || p.costCents === null || p.feeCents === null ? null : limitForAds({ ...how, grossCents: p.priceCents, taxCents: p.taxCents, costsCents: p.costCents + p.feeCents + (p.shippingCents ?? 0) + (p.returnsCents ?? 0) })
-  const of = (x: number) => Math.round(x * 1000) / 10
+  const of = onePct
   return l ? { todayPct: of(l.today), withoutTaxPct: l.withoutTax === null ? null : of(l.withoutTax), inForce: l.held ? 'today' : 'without_tax', held: l.held } : { todayPct: null, withoutTaxPct: null, inForce: 'today', held: 'no_rate' }
 }

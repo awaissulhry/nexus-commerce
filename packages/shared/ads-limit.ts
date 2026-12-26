@@ -87,6 +87,9 @@ export function moneyLeft(leftCents: number, taxCents: number | null, on: boolea
   return { today: leftCents, withoutTax: leftCents - tax, inForce: on ? leftCents - tax : leftCents, held: on ? null : 'off' }
 }
 
+/** A part of 1 as a percent with one digit: every page rounds a limit like this, so one piece never says 41 here and 42 there. */
+export const onePct = (part: number): number => Math.round(part * 1000) / 10
+
 /** Both numbers for an answer, in the unit of `of`; nothing while there is only the one with the tax in it (AdsTaxPair). */
 export function taxPair(l: LimitForAds | MoneyLeft | null, of: (x: number) => number): AdsTaxPair | undefined {
   return l?.withoutTax == null || l.held === 'no_rate' ? undefined : { withTax: of(l.today), withoutTax: of(l.withoutTax), held: l.held }

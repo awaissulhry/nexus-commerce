@@ -9,7 +9,7 @@ import {
   type AdsChange, type AdsChannelCard, type AdsChannelPart, type AdsCompare, type AdsCost, type AdsNumbers, type AdsPart, type AdsPlaceSplit,
   type AdsPlace, type AdsPlacesDay, type AdsPlacesShop, type AdsPlacesSummary, type AdsRead, type AdsShopGap,
 } from '@nexus/shared/ads-places'
-import { blendLimits, limitForAds, moneyLeft, taxPair, type AdSalesCount, type LimitForAds } from '../../ads-core/left-for-ads.js'
+import { blendLimits, limitForAds, moneyLeft, onePct, taxPair, type AdSalesCount, type LimitForAds } from '../../ads-core/left-for-ads.js'
 import { currencyExponent, microsToMinor } from '../../marketing/meta-ads/money.js'
 
 /** A place as the sums need it. */
@@ -37,7 +37,6 @@ export interface DayFact {
 export interface ShopFact { channel: string; place: string | null; date: string; currency: string; grossRevenueCents: number }
 
 /** Percent points, two digits. */
-const pct = (part: number): number => Math.round(part * 10_000) / 100
 /** What the sales with a known product cost left on one day, before ads. */
 export interface ProfitFact {
   place: string; date: string; profitBeforeAdsCents: number; knownSalesCents: number; estimatedSalesCents: number
@@ -379,7 +378,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     const left = moneyLeft(x.before, x.tax, x.taxOut), said = known >= ADS_PROFIT_MIN_KNOWN_PCT
     const tax = said ? taxPair(left, (n) => Math.round(n) - spendCents) : undefined
     if (left.held) taxStillIn = true
-    const leaves = said ? blendLimits(x.limits) : null, leavesTax = taxPair(leaves, pct)
+    const leaves = said ? blendLimits(x.limits) : null, leavesTax = taxPair(leaves, onePct)
     return {
       currency,
       shopSalesCents: Math.max(x.sales, x.known),
@@ -388,7 +387,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
       spendCents,
       profitAfterAdsCents: said ? Math.round(left.inForce) - spendCents : null,
       ...(tax ? { profitAfterAdsTax: tax } : {}),
-      leavesPct: leaves ? pct(leaves.inForce) : null,
+      leavesPct: leaves ? onePct(leaves.inForce) : null,
       ...(leavesTax ? { leavesTax } : {}),
       costKnownPct: known,
       costEstimatedPct: Math.min(known, share(x.estimated, Math.max(x.sales, x.known)) ?? 0),

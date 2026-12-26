@@ -351,6 +351,9 @@ describe('what is left of a sale before ads', () => {
     const a = await read(`market=it&products=${ids.known},${ids.none},${ids.guessed},not-there`)
     expect(a.status).toBe(200); expect(Object.keys(a.body.items)).toEqual([ids.known])
     expect(a.body.items[ids.known].earns).toBeCloseTo(0.45, 5); expect(a.body.items[ids.known].soldCents).toBe(150_000)
+    // 🔴 Nobody filled in the tax of the market: only the number with the tax is there, so no goal is offered. With 22%: 32.9% without it.
+    expect(a.body.items[ids.known]).not.toHaveProperty('earnsTax'); const italy = (data: object) => inside(() => db().marketplace.updateMany({ where: { channel: 'AMAZON', code: 'IT' }, data }))
+    await italy({ vatRate: '22.00', taxInclusive: true }); expect((await read(`market=IT&products=${ids.known}`)).body.items[ids.known].earnsTax).toEqual({ withTax: 0.45, withoutTax: 0.329, held: 'off' }); await italy({ vatRate: null, taxInclusive: false })
     here = 'other'; expect((await read(`market=IT&products=${ids.known}`)).body.items).toEqual({})
   })
   it('needs a market and products', async () => { for (const q of ['products=a', 'market=IT', 'market=IT&products=,']) expect((await read(q)).status, q).toBe(400) })

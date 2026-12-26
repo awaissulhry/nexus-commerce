@@ -4,6 +4,7 @@
  */
 import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsStartAt } from '@nexus/shared/ads-makers'
+import { ownStop } from '../../_shared/ownNumber'
 import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
 import type { Made } from '../_makers/launch'
 import { addWords, amount, dayWhy, launchBody, LEAST_BID, noRules, plan, planStops, typedWords, withStart, type Plan, type Product, type Stop, type Word } from '../_makers/plans'
@@ -23,6 +24,8 @@ export const GOALS: ReadonlyArray<{ goal: Goal; title: string; says: string; pla
 const goalOf = (g: Goal) => GOALS.find((x) => x.goal === g)!
 /** The target ACoS of a goal: a part of what a sale earns before ads (0 to 1), or a plain number when Nexus does not know it. */
 export const acosFor = (g: Goal, earns: number | null): number => (earns == null ? goalOf(g).plain : Math.min(100, Math.max(5, adsGoalPct(earns * 100, ADS_GOAL_PART.simple[g]))))
+/** What the rules aim at: the goal, or the own number where no goal is offered. null: nothing is typed yet. */
+export const targetOf = (f: Pick<SimpleForm, 'goal' | 'acos'>, earns: number | null, noTax: boolean): number | null => (noTax ? readNumber(f.acos) : acosFor(f.goal, earns))
 
 /** What each of the four is for, its part of the budget, and its bid beside the start bid. */
 export const FOUR: ReadonlyArray<{ id: string; role: string; title: string; kind: Plan['kind']; match: string; share: number; bid: number }> = [
@@ -34,6 +37,8 @@ export interface SimpleForm extends PlaceFormPart {
   /** The person wrote the name; it does not follow the products any more. */
   ownName: boolean
   amazon: boolean; ebay: boolean; goal: Goal
+  /** The person's own target and its tick, where the tax of the market is not known and no goal is offered. */
+  acos: string; sure: string
   bid: string; day: string
   /** Lines that got a number of their own. */
   own: Record<string, Own>
@@ -41,7 +46,7 @@ export interface SimpleForm extends PlaceFormPart {
   rate: string
   ask: boolean; startAt: AdsStartAt
 }
-export const simpleStart = (): SimpleForm => ({ market: '', group: '', ownName: false, portfolio: '', products: [], amazon: true, ebay: true, goal: 'balance', bid: '', day: '12', own: {}, rate: '', ask: true, startAt: 'low' })
+export const simpleStart = (): SimpleForm => ({ market: '', group: '', ownName: false, portfolio: '', products: [], amazon: true, ebay: true, goal: 'balance', acos: '', sure: '', bid: '', day: '12', own: {}, rate: '', ask: true, startAt: 'low' })
 export const simpleNumbers = (_f: SimpleForm, n: { bid?: string; day?: string }): Partial<SimpleForm> => (n.bid !== undefined ? { bid: n.bid, own: {} } : {})
 
 /** What all the names begin with, or the first one, cut at a word. */
@@ -86,12 +91,14 @@ export const simpleEbay = (f: SimpleForm, mine: readonly Listing[]) => ebayBody(
 // ── what holds it ────────────────────────────────────────────────────────────
 
 export interface EbayNow { state: 'reading' | 'ready' | 'notRead'; account: string; mine: readonly Listing[] }
-export function simpleStops(f: SimpleForm, plans: readonly Plan[], currency: string, e: EbayNow): Stop[] {
+export function simpleStops(f: SimpleForm, plans: readonly Plan[], currency: string, e: EbayNow, noTax = false): Stop[] {
   const out: Stop[] = [], say = (id: string, step: string, words: string) => out.push({ id, step, words })
   if (!f.amazon && !f.ebay) say('shop', 'what', 'Pick Amazon or eBay first')
   if (!f.market) say('market', 'what', 'Pick a market')
   if (!f.products.length) say('products', 'what', 'No products yet. Add at least one')
   else if (!f.group.trim()) say('group', 'build', 'Give it a name')
+  // Without rules nothing aims at a target.
+  if (f.amazon && f.ask && noTax) { const s = ownStop(f, [5, 100]); if (s) say(s.id, 'goal', s.words) }
   if (f.amazon) { if (dayWhy(f.day, currency) || (amount(f.day) ?? 0) < 4) say('day', 'goal', `Four campaigns need a budget of ${money(4 * unitsOf(currency), currency)} a day or more`); else out.push(...planStops(plans, currency, 'build')) }
   if (f.ebay && f.products.length) {
     const s = sumOf(ebayForm(f, e.mine), e.mine), rate = f.rate.trim() ? readNumber(f.rate) : 2
