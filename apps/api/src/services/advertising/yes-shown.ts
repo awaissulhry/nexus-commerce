@@ -83,6 +83,9 @@ export function changedWords(c: Changed, currency: string | null, own: boolean):
   const say = (v: number) => { if (c.unit === 'place') return `${v}%`; try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency || 'EUR' }).format(v / 100) } catch { return (v / 100).toFixed(2) } }
   return own ? `${WORD[c.unit]} is ${say(c.now)} now, not what you saw. Nothing was sent. Look again.` : `${WORD[c.unit]} is ${say(c.now)} now, so this yes would send ${say(c.next)}. Nothing was sent. Look again.`
 }
+/** The answer for a person who may not see money: it changed, and no amount. A place is no money. Pure. */
+export const changedWithoutAmounts = <T extends { changed?: Changed; error?: string }>(out: T, money: boolean): T => (money || !out.changed || out.changed.unit === 'place' ? out
+  : { ...out, changed: { ...out.changed, now: null, next: null }, error: 'It changed since you looked. Nothing was sent. Look again.' })
 /** From a request: only numbers and a short word. Undefined: the page said nothing about it. */
 export function shownIn(v: unknown): Shown | undefined {
   const s = obj(v), num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null), stamp = typeof s.stamp === 'string' && s.stamp.length <= 60 ? s.stamp : null

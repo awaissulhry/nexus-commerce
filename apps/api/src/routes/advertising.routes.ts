@@ -75,7 +75,7 @@ import { evaluateRule } from '../services/automation-rule.service.js'
 import { rollbackByExecutionId } from '../services/advertising/rollback.service.js'
 import { attachSourceLinks, familyOfRow, projectBidCents, muteSuggestion, unmuteSuggestion, type DecideResult } from '../services/advertising/ads-suggestions.service.js'
 // R4 — route-only logic moved into services a Claude tool can reuse; each route answers exactly as before.
-import { stampOf } from '../services/advertising/yes-shown.js'
+import { changedWithoutAmounts, stampOf } from '../services/advertising/yes-shown.js'
 import { applySuggestion, dismissSuggestion, restoreSuggestion, decideSuggestionsBulk, type ApplyOverride, type BulkDecideInput } from '../services/advertising/ads-suggestion-decide.service.js'
 import type { AdsRuleCreateInput, AdsRuleUpdateInput } from '../services/advertising/ads-rule-crud.service.js'
 import type { KeywordProtectionInput } from '../services/advertising/ads-guardrail.service.js'
@@ -5546,8 +5546,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   }
 
   /** The new numbers of a yes that was refused are money too: a person who may not see it hears that it changed, and no amount. */
-  const mayHear = (request: Parameters<typeof rightsOf>[0]) => <T extends Pick<DecideResult, 'changed' | 'error'>>(out: T): T => (!out.changed || out.changed.unit === 'place' || rightsOf(request).adSpend ? out
-    : { ...out, changed: { ...out.changed, now: null, next: null }, error: 'It changed since you looked. Nothing was sent. Look again.' })
+  const mayHear = (request: Parameters<typeof rightsOf>[0]) => <T extends Pick<DecideResult, 'changed' | 'error'>>(out: T): T => changedWithoutAmounts(out, rightsOf(request).adSpend)
 
   fastify.post('/advertising/suggestions/:id/apply', async (request, reply) => {
     const { id } = request.params as { id: string }

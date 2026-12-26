@@ -1,3 +1,4 @@
+import { changedWords, onlyFrom, type Changed, type OneNumber, type Shown } from '../yes-shown.js'
 import { giveBack, takeDecision, withCard, wroteSomething } from '../yes-taken.js'
 import { inPersonsWindow, personsWindow, stopFields } from '../person-window.js'
 import type { StopWindow } from '../stop-window.js'
@@ -43,6 +44,8 @@ export interface DecideResult {
   outcome?: 'applied' | 'skipped'
   error?: string
   note?: string
+  /** The budget is another one now than the proposal starts from: nothing was sent. */
+  changed?: Changed
 }
 
 /** The modules `applyPlanActions` can execute today. Everything else must refuse, not pretend. */
@@ -236,7 +239,8 @@ export async function unmuteAiCampaign(campaignId: string): Promise<DecideResult
 
 // ── the verbs ───────────────────────────────────────────────────────────────
 
-export async function approveDecision(id: string): Promise<DecideResult> {
+/** `shown.now`: the budget the page showed, in cents, when it is not the one the proposal was made from any more (a person looked again). */
+export async function approveDecision(id: string, shown?: Shown): Promise<DecideResult> {
   const row = await prisma.autopilotDecision.findUnique({ where: { id }, include: { plan: true } })
   if (!row) return { ok: false, error: 'This proposal no longer exists — the plan re-evaluated and superseded it' }
   if (row.status !== 'PROPOSED') return { ok: false, error: `Already ${row.status.toLowerCase().replace('_', ' ')}` }
@@ -260,14 +264,25 @@ export async function approveDecision(id: string): Promise<DecideResult> {
   const card = await takeDecision(id)
   if (!card) return { ok: false, error: 'Somebody answered it a moment ago' }
   const back = async <T>(out: T): Promise<T> => { await giveBack(card); return out }
+  // A budget is a fixed new one: "20 → 24" said yes to while somebody set 100 would be a cut nobody asked for. Compared once it is taken, and
+  // again in the write itself (onlyFrom).
+  let number: OneNumber | null = null
+  if (act.module === 'budget' && act.afterCents != null) {
+    const c = await prisma.campaign.findUnique({ where: { id: act.campaignId }, select: { dailyBudget: true, marketplace: true } }), now = c?.dailyBudget == null ? null : Math.round(Number(c.dailyBudget) * 100), saw = shown?.now ?? act.beforeCents ?? null
+    if (now != null && saw != null && now !== Math.round(saw) && now !== Math.round(act.afterCents)) {
+      const changed: Changed = { unit: 'budget', now, next: Math.round(act.afterCents), stamp: '' }, { currencyOf } = await import('../money-pages/shared.js')
+      return back({ ok: false, refused: true, changed, error: changedWords(changed, (await currencyOf().catch(() => () => null))(c!.marketplace), false) })
+    }
+    if (now != null) number = { unit: 'budget', now, next: Math.round(act.afterCents), at: { entity: 'CAMPAIGN', id: act.campaignId } }
+  }
   let res: Awaited<ReturnType<typeof applyPlanActions>>
   try {
-    res = await withCard(card, () => applyPlanActions({
+    res = await withCard(card, () => onlyFrom(number, () => applyPlanActions({
       planId: plan.id, goal: plan.goal as Goal, marketplace: plan.marketplace,
       guardrails, actions: [act], signals,
       // W0 — a target the plan stores itself is explicit (wins over the campaign's); the merged default is not.
       planSetsTargetAcos: typeof ((plan.guardrails ?? {}) as Partial<Guardrails>).targetAcosPct === 'number',
-    }))
+    })))
   } catch (e) {
     logger.warn('[ai-decisions] approve failed', { id, error: (e as Error).message })
     if (!(await wroteSomething(card).catch(() => true))) await giveBack(card)
@@ -341,7 +356,7 @@ export async function restoreDecision(id: string): Promise<DecideResult> {
 }
 
 // ── the staging bar's one round trip ────────────────────────────────────────
-export interface DecisionOp { id: string; kind: 'approve' | 'dismiss' | 'restore' | 'mute' }
+export interface DecisionOp { id: string; kind: 'approve' | 'dismiss' | 'restore' | 'mute'; shown?: Shown }
 export interface DecisionOpResult extends DecideResult { id: string; kind: DecisionOp['kind'] }
 
 /** `asked`: a person's yes that can be stopped for 20 seconds (person-window.ts); each line says what it queued. */
@@ -349,12 +364,11 @@ export async function bulkDecide(ops: DecisionOp[], asked: { stopWindow?: StopWi
   const results: Array<DecisionOpResult & ReturnType<typeof stopFields>> = []
   // Sequential on purpose — clean audit ordering, and the bid path can do real work per row.
   for (const op of ops) {
-    const fn = op.kind === 'approve' ? approveDecision
-      : op.kind === 'dismiss' ? dismissDecision
+    const fn = op.kind === 'dismiss' ? dismissDecision
       : op.kind === 'mute' ? muteAiDecision
       : restoreDecision
     try {
-      const { result, queued } = await inPersonsWindow(op.kind === 'approve' ? asked : {}, () => fn(op.id), { decisionId: op.id })
+      const { result, queued } = await inPersonsWindow(op.kind === 'approve' ? asked : {}, () => (op.kind === 'approve' ? approveDecision(op.id, op.shown) : fn(op.id)), { decisionId: op.id })
       results.push({ id: op.id, kind: op.kind, ...result, ...stopFields(queued) })
     } catch (e) {
       results.push({ id: op.id, kind: op.kind, ok: false, error: (e as Error).message })

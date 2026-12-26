@@ -19,7 +19,8 @@ vi.mock('./ads-bid-optimizer.service.js', async (original) => ({ ...(await origi
 const ebay = vi.hoisted(() => ({ sent: [] as unknown[], fails: false, slow: 0 }))
 vi.mock('../marketing/ebay-ads-write.service.js', async (original) => {
   const send = async (_ctx: unknown, campaignId: string, items: unknown[]) => { if (ebay.slow) await new Promise((d) => setTimeout(d, ebay.slow)); if (ebay.fails) throw new Error('eBay said no'); ebay.sent.push({ campaignId, ...(items[0] as object) }); return { mode: 'live', results: [{ ok: true }] } }
-  return { ...(await original<object>()), setAdRates: send, updateKeywords: send }
+  const promote = async (ctx: unknown, input: { campaignId: string; items: unknown[] }) => { await send(ctx, input.campaignId, [{ count: input.items.length }]); return { mode: 'live', results: input.items.map(() => ({ ok: true })) } }
+  return { ...(await original<object>()), setAdRates: send, updateKeywords: send, promoteListings: promote }
 })
 
 type Json = Record<string, any>
@@ -83,7 +84,7 @@ describe('the proposal of an AI goal', () => {
     await db().autopilotPlan.deleteMany({}); await db().autopilotPlan.create({ data: { id: 'pl', name: 'Test goal', marketplace: 'IT', autonomy: 'SUGGEST', campaignIds: ['c'], guardrails: { maxBidMovePct: 50 } } as never })
     await db().autopilotDecision.create({ data: { id: 'd1', planId: 'pl', cycle: 'fast', module: 'bid', campaignId: 'c', action: 'BID_RAISE', reason: 'test', after: { targetAcosPct: 30 } } as never })
   })
-  const now = () => inside(async () => { const d = await db().autopilotDecision.findMany({}); return d.map((x: Json) => x.status) }), yes = () => call('/advertising/ai-decisions/d1/approve', person())
+  const now_ = () => now(), now = () => inside(async () => { const d = await db().autopilotDecision.findMany({}); return d.map((x: Json) => x.status) }), yes = () => call('/advertising/ai-decisions/d1/approve', person())
   it('🔴 two people at once: the bid goes up once', async () => {
     for (let k = 0; k < 10; k++) {
       await resetWorld(); await goal()
@@ -98,6 +99,17 @@ describe('the proposal of an AI goal', () => {
       expect([said, (await bids())[0]], `round ${k}`).toEqual(said === 'APPLIED' ? ['APPLIED', 42] : [said, 35]); expect(said).not.toBe('PROPOSED')
     }
   }, 120_000)
+  it('🔴 a budget that moved since: 20 → 24 is no yes to a cut from 100, nor to a jump from 5', async () => {
+    for (const now of [100, 5]) {
+      await resetWorld(); await goal()
+      await inside(() => db().autopilotDecision.update({ where: { id: 'd1' }, data: { module: 'budget', action: 'BUDGET_UP', before: { cents: 2000 }, after: { cents: 2400 } } as never })); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { dailyBudget: now } }))
+      const held = async () => inside(async () => Number((await db().campaign.findUniqueOrThrow({ where: { id: 'c' } })).dailyBudget)), a = (await yes()).body
+      expect([a.ok, a.changed, await held()]).toEqual([false, { unit: 'budget', now: now * 100, next: 2400, stamp: '' }, now]); expect(await now_()).toEqual(['PROPOSED'])
+      // They looked again, at the budget of now, and still want 24.
+      const b = (await call('/advertising/ai-decisions/bulk', { ...person(), ops: [{ id: 'd1', kind: 'approve', shown: { now: now * 100 } }] })).body.results[0]
+      expect([b.ok, await held()]).toEqual([true, 24])
+    }
+  })
   it('stopped in time it waits again, and can be said yes to again', async () => {
     await goal(); const r = await yes(); await call('/advertising/mutations/stop', { pressId: r.body.pressId })
     expect([await now(), (await bids())[0], (await yes()).body.ok]).toEqual([['PROPOSED'], 35, true])
@@ -137,7 +149,32 @@ describe('a question on eBay', () => {
   })
   it('the bid of a keyword the same; as it was asked, it goes', async () => {
     await ask('bid_down_keyword', { from: '€0.50', to: '€0.40' }); expect((await decide()).ok).toBe(true); expect(ebay.sent).toEqual([{ campaignId: 'ec', keywordId: 'ek', bidCents: 40 }])
-    await ask('bid_down_keyword', { from: '€0.50', to: '€0.40' }); await inside(() => db().ebayKeyword.update({ where: { id: 'ek' }, data: { bidCents: 30 } })); expect((await decide()).changed).toEqual({ now: '€0.30', next: '€0.40' })
+    await ask('bid_down_keyword', { from: '€0.50', to: '€0.40' }); await inside(() => db().ebayKeyword.update({ where: { id: 'ek' }, data: { bidCents: 30 } })); expect((await decide()).changed).toMatchObject({ now: '€0.30', next: '€0.40' })
+  })
+  describe('listings without an ad: the guard writes its question anew at each look', () => {
+    const listings = (n: number) => inside(async () => { await db().ebayListingIndex.deleteMany({}); for (let k = 0; k < n; k++) await db().ebayListingIndex.create({ data: { itemId: `i${k}`, title: `Item ${k}`, marketplace: 'IT' } as never }) })
+    const guard = () => inside(async () => (await import('../marketing/ebay-ads-automation.service.js')).runCoverageGuard())
+    const q = () => inside(async () => db().ebayAdsProposal.findFirstOrThrow({ where: { kind: 'enroll_catch_all' } })), say = async (decision: 'approve' | 'reject', shown: object = {}, days?: number) => { const id = (await q()).id; return (await inside(async () => (await import('../marketing/ebay-ads-automation.service.js')).decideProposals('u-1', [id], decision, days, { [id]: shown })))[0] as Json }
+    const stamp = async () => (await import('../marketing/ebay-ads-automation.service.js')).ebayStamp(await q())
+    beforeEach(async () => { await ask(); await inside(async () => { const d = db(); await d.ebayAdsProposal.deleteMany({}); await d.ebayAd.deleteMany({}); await d.ebayCampaign.update({ where: { id: 'ec' }, data: { name: 'catch_all-test', nexusManaged: true, fundingModel: 'COST_PER_SALE' } }) }) })
+    it('🔴 a yes to 2 starts no ads for 9: by the stamp, and by the words of the page alone', async () => {
+      await listings(2); await guard(); const two = { now: String(((await q()).proposedAction as Json).from), stamp: await stamp() }
+      await listings(9); await guard()
+      for (const shown of [two, { now: two.now }, { stamp: two.stamp }]) expect(await say('approve', shown)).toMatchObject({ ok: false, changed: { now: '9 unpromoted listing(s)' } })
+      expect([ebay.sent.length, (await q()).status]).toEqual([0, 'PENDING'])
+      const r = await say('approve', two); expect((await say('approve', r.changed)).ok).toBe(true); expect((ebay.sent[0] as Json).count).toBe(9)
+    })
+    it('🔴 a no for 30 days, and for ever, stands at the next look; a plain no asks again', async () => {
+      for (const [days, after] of [[30, 'REJECTED'], [3650, 'REJECTED'], [undefined, 'PENDING']] as const) {
+        await inside(() => db().ebayAdsProposal.deleteMany({})); await listings(2); await guard(); await say('reject', {}, days); await listings(3); await guard()
+        expect((await q()).status, String(days)).toBe(after)
+      }
+      await inside(() => db().ebayAdsProposal.updateMany({ data: { status: 'REJECTED', expiresAt: new Date(Date.now() - 1000) } })); await guard(); expect((await q()).status).toBe('PENDING')
+    })
+    it('🔴 the guard looks while a yes is at eBay: the question stays answered', async () => {
+      await listings(2); await guard(); ebay.slow = 80; const r = await Promise.all([say('approve'), wait(20).then(() => listings(4)).then(guard)])
+      expect([r[0].ok, (await q()).status, (ebay.sent[0] as Json).count]).toEqual([true, 'APPLIED', 2])
+    })
   })
   it('eBay says no: it waits again, with its day of ending; a process that ended: after some minutes', async () => {
     await ask(); ebay.fails = true; expect([(await decide()).ok, await status()]).toEqual([false, 'PENDING'])

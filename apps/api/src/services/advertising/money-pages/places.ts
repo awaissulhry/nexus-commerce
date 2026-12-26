@@ -135,7 +135,7 @@ export async function setPlaces(items: readonly PlaceChange[], o: { actor: AdsAc
 }
 
 /** What the page showed for a campaign: its middle bid and the % of its best place. */
-export interface LessSaw { middleBidCents: number | null; pct: number }
+export interface LessSaw { middleBidCents?: number | null; pct: number }
 type LessLine = Line & { bids: number; bidsRefused: number; /** Another one now than the page showed: nothing was sent. */ changed?: LessSaw }
 const BUSY = 'Somebody is just changing the bids or the places of this campaign. Nothing was changed. Look again in a minute.'
 export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey; saw?: LessSaw }>, o: { lessPct: number; actor: AdsActor; stopWindow?: StopWindow }): Promise<LessLine[]> {
@@ -150,7 +150,7 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey;
     // The % of a press before this one waits its 20 seconds: Nexus holds the old one, and the bids are lower already.
     if (PLACE_KEYS.some((k) => coming.has(`${item.id}:${k}`))) return { id: item.id, ok: false, error: BUSY, bids: 0, bidsRefused: 0 }
     const middleBidCents = middle[0]?.middle ?? null
-    if (item.saw && (item.saw.middleBidCents !== middleBidCents || item.saw.pct !== now)) return { id: item.id, ok: false, error: 'The middle bid or the % of the best place is another one now. Nothing was changed. Look again.', changed: { middleBidCents, pct: now }, bids: 0, bidsRefused: 0 }
+    if (item.saw && ((item.saw.middleBidCents ?? null) !== middleBidCents || item.saw.pct !== now)) return { id: item.id, ok: false, error: 'The middle bid or the % of the best place is another one now. Nothing was changed. Look again.', changed: { middleBidCents, pct: now }, bids: 0, bidsRefused: 0 }
     const next = keepBest(now, o.lessPct)
     if (next == null) return { id: item.id, ok: false, error: `The best place would need more than +900%, the most Amazon takes. Nothing was changed.`, bids: 0, bidsRefused: 0 }
     const bids = await prisma.$queryRaw<Array<{ id: string; cents: number }>>`
