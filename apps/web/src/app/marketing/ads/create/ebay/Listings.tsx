@@ -5,13 +5,14 @@ import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronRight, Info, MousePointerClick, Plus, Search, Trash2, X } from 'lucide-react'
 import { EmptyState, Pagination, Tabs, Thumbnail } from '@/design-system/components'
 import { Button, Input, Tag, Textarea, ToolbarButton } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { count, money } from '../../campaigns/_manager/format'
 import { bestOf, bests, families, findTyped, type Family, type Listing } from './ebay'
 
 const ROWS = 10
 export function Listings({ all, state, again, got, onGot, pay, currency, height = 270 }: { all: readonly Listing[] | null; state: 'reading' | 'ready' | 'notRead'; again: () => void; got: readonly string[]; onGot: (ids: string[]) => void; /** Priority: eBay takes only what is in stock. */ pay: boolean; currency: string; height?: number }) {
-  const [tab, setTab] = useState('find'), [q, setQ] = useState(''), [open, setOpen] = useState<string[]>([]), [page, setPage] = useState(1), [text, setText] = useState(''), [said, setSaid] = useState<ReactNode>(null)
+  const may = usePermission('ads.campaigns.manage'), [tab, setTab] = useState('find'), [q, setQ] = useState(''), [open, setOpen] = useState<string[]>([]), [page, setPage] = useState(1), [text, setText] = useState(''), [said, setSaid] = useState<ReactNode>(null)
   const on = useMemo(() => new Set(got), [got]), list = all ?? [], picked = got.flatMap((id) => list.find((l) => l.itemId === id) ?? []), no = (l: Listing) => pay && (l.quantity ?? 0) <= 0
   // A family keeps its best one, also when that one is in already.
   const whole = useMemo(() => families(list), [list]), best = useMemo(() => new Set(whole.flatMap((f) => bestOf(f)?.itemId ?? [])), [whole]), t = q.trim().toLowerCase()
@@ -23,7 +24,7 @@ export function Listings({ all, state, again, got, onGot, pay, currency, height 
     <div className="ads-pick-room mk-pick"><div className="ads-pick">
       <div className="ads-pick-l">
         <Tabs ariaLabel="Add listings" tabs={[{ id: 'find', label: 'Find listings' }, { id: 'paste', label: 'Paste numbers' }]} active={tab} onChange={setTab} />
-        {state === 'notRead' && !all ? <div className="mk-paste"><NotRead what="The listings" onRetry={again}>This is not “nothing found”: Nexus could not reach your listings.</NotRead></div> : !all ? <div className="mk-paste"><ReadingLines rows={5} label="your listings" /></div> : tab === 'find' ? <>
+        {!may && !all ? <div className="mk-paste"><p className="ads-sub">Your listings stand here for people who may change ads.</p></div> : state === 'notRead' && !all ? <div className="mk-paste"><NotRead what="The listings" onRetry={again}>This is not “nothing found”: Nexus could not reach your listings.</NotRead></div> : !all ? <div className="mk-paste"><ReadingLines rows={5} label="your listings" /></div> : tab === 'find' ? <>
           <div className="ads-pick-tools"><Input size="sm" leadingIcon={<Search size={14} />} placeholder="Name or listing number" aria-label="Find listings" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} /><Button size="sm" heldReason={good.length ? null : 'Nothing left to add'} onClick={() => put(left.flatMap((f) => f.list))}>Add all {count(good.length)}</Button><Button size="sm" heldReason={bests(whole).some((l) => !on.has(l.itemId) && !no(l)) ? null : 'They are in already'} onClick={() => put(bests(whole))}>Only the best of each</Button></div>
           <ul className="ads-pick-list" data-lines={left.length ? '' : undefined} style={{ height }} aria-label="Your listings">
             {left.slice((at - 1) * ROWS, at * ROWS).map((f) => {

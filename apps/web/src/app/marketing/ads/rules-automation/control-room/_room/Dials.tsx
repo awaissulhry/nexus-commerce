@@ -11,15 +11,15 @@ import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, SegmentedControl, Skeleton, Tooltip } from '@/design-system/primitives'
 import { AdsLink, ChannelMark } from '../../../_frame'
 import { whenWords } from '../../../campaigns/_manager/format'
-import { DIAL_MEANS, SHOP, stopWords, WORD, type Head, type Shop, startSays } from './model'
+import { AI_HIDDEN, DIAL_MEANS, SHOP, stopWords, WORD, type Head, type Shop, startSays } from './model'
 import { haltShop, putDial } from './saves'
 import { NotDone } from '../../../_parts/NotDone'
 
 const STEPS = (['OFF', 'ASK', 'AUTO'] as const).map((value) => ({ value, label: WORD[value] }))
 const PLACES = [{ value: 'OFF', label: 'Off', disabled: true, title: 'There is no switch for all of Claude. Switch each kind off in its window' }, { value: 'ASK', label: 'Ask me' }, { value: 'AUTO', label: 'Auto' }]
 
-export function Dials({ head, room, claude, claudeUnread, held, heldClaude, onDial, onClaude, onStop, onStart }: {
-  head: Head; room: AdsRoom | null; claude: Autonomy | null; claudeUnread: boolean; /** Why a person may not move them. */ held: string | null; heldClaude: string | null
+export function Dials({ head, room, claude, claudeUnread, claudeHidden, held, heldClaude, onDial, onClaude, onStop, onStart }: {
+  head: Head; room: AdsRoom | null; claude: Autonomy | null; claudeUnread: boolean; /** This person may not see the AI. */ claudeHidden?: boolean; /** Why a person may not move them. */ held: string | null; heldClaude: string | null
   onDial: (shop: Shop, to: AdsRoomStep) => void; onClaude: (pause: boolean) => void; onStop: () => void; onStart: () => void
 }) {
   const stopped = !!room?.amazon?.stopped || !!room?.ebay?.stopped, all = !!room?.amazon?.stopped && !!room?.ebay?.stopped
@@ -28,7 +28,7 @@ export function Dials({ head, room, claude, claudeUnread, held, heldClaude, onDi
     const seg = d ? <SegmentedControl size="sm" ariaLabel={`${SHOP[shop]}, at most`} value={d.step} disabled={!!why} onChange={(v) => onDial(shop, v as AdsRoomStep)} options={[...STEPS]} /> : room ? <span className="ads-muted">Not read</span> : <Skeleton width={190} height={30} />
     return <div key={shop}><span className="who"><ChannelMark channel={shop === 'amazon' ? 'AMAZON' : 'EBAY'} /><b>{SHOP[shop]}</b>{d?.stopped && <em>stopped</em>}</span>{why && d ? <Tooltip label={why} portal><span tabIndex={0}>{seg}</span></Tooltip> : seg}</div>
   }
-  const cl = claude ? <SegmentedControl size="sm" ariaLabel="Claude, at most" value={claude.paused ? 'ASK' : 'AUTO'} disabled={!!heldClaude} onChange={(v) => onClaude(v === 'ASK')} options={PLACES} /> : claudeUnread ? <span className="ads-muted">Not read</span> : <Skeleton width={190} height={30} />
+  const cl = claude ? <SegmentedControl size="sm" ariaLabel="Claude, at most" value={claude.paused ? 'ASK' : 'AUTO'} disabled={!!heldClaude} onChange={(v) => onClaude(v === 'ASK')} options={PLACES} /> : claudeHidden ? <span className="ads-muted" title={AI_HIDDEN}>Hidden from you</span> : claudeUnread ? <span className="ads-muted">Not read</span> : <Skeleton width={190} height={30} />
   return (
     <section className="ads-cr-master" aria-label="Is Nexus on">
       <div className="now"><span className="dot" data-s={head.tone} aria-hidden /><div role="status"><h3>{head.title}</h3>{head.says && <p>{head.says}</p>}</div></div>

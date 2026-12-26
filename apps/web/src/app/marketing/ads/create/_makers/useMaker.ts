@@ -7,13 +7,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import type { AdsMaker } from '@nexus/shared/ads-makers'
 import { forgetDraft, keepDraft, readDraft } from './api'
 import { fromDraft } from './draft'
 import { keptLate, lostLate } from './leftDrafts'
 
 const AFTER_MS = 1200
-export type Kept = 'none' | 'keeping' | 'kept' | 'not'
+/** `off`: this person may not keep one. */
+export type Kept = 'none' | 'keeping' | 'kept' | 'not' | 'off'
 export interface MakerForm<T> {
   form: T
   set: (patch: Partial<T> | ((f: T) => Partial<T>)) => void
@@ -31,7 +33,7 @@ export interface MakerForm<T> {
 }
 
 export function useMaker<T extends object>(maker: AdsMaker, start: () => T, about: (f: T) => { title: string; market: string | null; step: string }): MakerForm<T> {
-  const asked = useSearchParams().get('draft'), first = useRef(asked)
+  const asked = useSearchParams().get('draft'), first = useRef(asked), may = usePermission('ads.campaigns.manage')
   const [form, setForm] = useState<T>(start), [ready, setReady] = useState(!asked), [gone, setGone] = useState(false)
   const [kept, setKept] = useState<Kept>('none'), [touched, setTouched] = useState(false)
   const id = useRef<string | undefined>(undefined), now = useRef(form), say = useRef(about), over = useRef(false), busy = useRef(false), more = useRef(false), left = useRef(false), timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -74,9 +76,9 @@ export function useMaker<T extends object>(maker: AdsMaker, start: () => T, abou
   const fill = useCallback<MakerForm<T>['set']>((patch) => setForm((f) => ({ ...f, ...(typeof patch === 'function' ? patch(f) : patch) })), [])
   const set = useCallback<MakerForm<T>['set']>((patch) => {
     setTouched(true); fill(patch)
-    if (over.current) return
+    if (over.current || !may) return
     clearTimeout(timer.current); timer.current = setTimeout(() => void write(), AFTER_MS)
-  }, [write, fill])
+  }, [write, fill, may])
 
   // Leaving inside of the pause: what was written last goes along.
   useEffect(() => {
@@ -93,5 +95,5 @@ export function useMaker<T extends object>(maker: AdsMaker, start: () => T, abou
     const u = new URL(window.location.href)
     if (u.searchParams.has('draft')) { u.searchParams.delete('draft'); window.history.replaceState(window.history.state, '', u) }
   }, [])
-  return { form, set, fill, ready, gone, kept, touched, done }
+  return { form, set, fill, ready, gone, kept: may ? kept : 'off', touched, done }
 }

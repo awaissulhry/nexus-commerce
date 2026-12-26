@@ -13,7 +13,7 @@ import { AdsLink, marketName } from '../../../_frame'
 import { count, whenCap } from '../../../campaigns/_manager/format'
 import { plural } from '../../../_today/values'
 import { archiveHeld } from './saves'
-import { byJob, claudeFits, claudeNow, claudeSays, closedWords, fits, heldWords, JOB, KIND, mayPick, mixOf, nameOf, NONE, ORDER, picksOn, SHOP, TROUBLE, underName, WORD, type Chosen, type ClaudeLine, type Draft, type Show } from './model'
+import { AI_HIDDEN, byJob, claudeFits, claudeNow, claudeSays, closedWords, fits, heldWords, JOB, KIND, mayPick, mixOf, nameOf, NONE, ORDER, picksOn, SHOP, TROUBLE, underName, WORD, type Chosen, type ClaudeLine, type Draft, type Show } from './model'
 
 const ICON: Readonly<Record<AdsRoomJob, LucideIcon>> = { bids: Target, hours: Clock, budgets: HandCoins, places: LayoutGrid, harvest: Sprout, blocks: ShieldBan, goals: Sparkles, claude: MessageSquareText, guards: ShieldCheck }
 const NOW_WORD: Readonly<Record<AdsRoomStep, string>> = { AUTO: 'Changes ads by itself', ASK: 'Asks you', WATCH: 'Only watches', OFF: 'Off' }
@@ -92,7 +92,7 @@ export function Helpers(p: HelpersProps) {
           </JobRow>
         )
       })}
-      {p.claudeUnread && !claude.length && <p className="note"><AlertTriangle size={13} aria-hidden /> <span>What Claude may do could not be read. This does not mean that it does nothing.</span></p>}
+      {p.claudeUnread && !claude.length && <p className="note"><AlertTriangle size={13} aria-hidden /> <span>{p.claudeUnread === AI_HIDDEN ? `${AI_HIDDEN}.` : 'What Claude may do could not be read. This does not mean that it does nothing.'}</span></p>}
       {!jobs.length && <EmptyState title="No helper fits" description={`Take a filter away to see all ${total}.`} action={<Button onClick={clear}>Show all</Button>} />}
     </div>
   )
