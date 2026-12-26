@@ -41,7 +41,7 @@ export function RuleWindow({ kind, row: l, w, campaigns, held, tasks, tab: asked
   /** Why this person may change nothing. */
   held: string | null; tasks: RuleTasks; tab: string | null; onTab: (t: RuleTab) => void; nav: DetailNav; /** What was just saved here, with the way back. */ news?: ReactNode; after: () => void; onClose: () => void
 }) {
-  const mine = useMemo(() => w.lines?.filter((x) => x.group === l.id) ?? null, [w.lines, l.id]), a = useAsks(mine, after, moneyAsks[kind])
+  const own = useMemo(() => w.lines?.filter((x) => x.group === l.id) ?? null, [w.lines, l.id]), a = useAsks(own, after, moneyAsks[kind]), mine = a.lines
   const tab: RuleTab = RULE_TABS.includes(asked as RuleTab) ? (asked as RuleTab) : l.waiting ? 'waiting' : 'what'
   const nothing = `Nothing waits. ${l.archived || l.mode.set === 'OFF' ? 'The rule is off.' : l.mode.acts === 'AUTO' ? 'This rule works alone.' : l.mode.acts === 'WATCH' ? 'This rule only watches: it asks nothing.' : `New questions come at the next check: ${nextCheck(l.money)}.`}`
   return (

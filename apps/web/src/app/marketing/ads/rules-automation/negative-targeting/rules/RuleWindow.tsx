@@ -50,7 +50,7 @@ export interface NegRuleProps {
 }
 
 export function NegativeRuleWindow(p: NegRuleProps & { tab: RuleTab; saved: SavedKind | null; onSavedSeen: () => void }) {
-  const { rule: r, tab } = p, less = r.mode.acts !== r.mode.set, lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(lines, p.onChanged, negativeAsks)
+  const { rule: r, tab } = p, less = r.mode.acts !== r.mode.set, mine = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(mine, p.onChanged, negativeAsks), lines = a.lines
   const elsewhere = p.whole && lines ? Math.max(0, r.waiting - lines.length) : 0
   return (
     <RuleFrame {...p} page={negativePage} onTab={(x) => { a.clear(); p.onTab(x) }}
@@ -141,7 +141,7 @@ function Help({ rule: r, halted, onStopped }: NegRuleProps) {
 
 /** The Brain and Harvest on this page: they block too, and each is set on a page of its own. */
 export function TopWindow(p: NegRuleProps) {
-  const { rule: r } = p, brain = r.id !== HARVEST_ID, lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === 'brain') : null), [p.w.lines]), a = useAsks(brain ? lines : null, p.onChanged, negativeAsks), tab = ['what', ...(brain ? ['waiting'] : []), 'history', 'help'].includes(p.tab) ? p.tab : 'what', href = brain ? PRODUCT_SETTINGS : `${HARVEST_PAGE}?view=rules`
+  const { rule: r } = p, brain = r.id !== HARVEST_ID, mine = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === 'brain') : null), [p.w.lines]), a = useAsks(brain ? mine : null, p.onChanged, negativeAsks), lines = a.lines, tab = ['what', ...(brain ? ['waiting'] : []), 'history', 'help'].includes(p.tab) ? p.tab : 'what', href = brain ? PRODUCT_SETTINGS : `${HARVEST_PAGE}?view=rules`
   return (
     <DetailModal open fixedHeight onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={brain ? 'Nexus Brain' : 'Harvest'} subtitle={brain ? 'It blocks what never sold, for the products it looks after. No rule needed.' : 'When a search becomes a keyword of its own, it is blocked where it was found. So you never pay twice.'} nav={p.nav} activeTab={tab} onTabChange={(x) => { a.clear(); p.onTab(x) }}
       meta={<><Tag tone={r.mode.acts === 'AUTO' ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag><Tag>{plural(stopped7(r.neg), 'block')} in 7 days</Tag></>}
