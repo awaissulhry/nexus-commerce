@@ -10,13 +10,13 @@
 .ads-c-year .ln { position: relative; display: grid; grid-template-columns: var(--lab) minmax(0, 1fr); align-items: center; }
 .ads-c-year .lab { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .ads-c-year .tr { position: relative; height: 20px; border-bottom: 1px solid var(--nds-border-subtle); }
-.ads-c-year .tr > i[data-k] { position: absolute; top: 4px; height: 12px; border-radius: 3px; background: var(--k); }
+.ads-c-year .tr > i[data-k] { position: absolute; top: 4px; height: 12px; border-radius: var(--nds-radius-xs); background: var(--k); }
 .ads-c-year .win { position: absolute; top: 0; bottom: -4px; border: 1.5px solid var(--nds-primary); border-radius: var(--nds-radius-md); background: color-mix(in srgb, var(--nds-primary) 7%, transparent); pointer-events: none; }
 .ads-c-year .months .tr { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); height: 28px; border: 0; }
 .ads-c-year .months .nds-btn { min-width: 0; padding-inline: 0; }
 .ads-c-year .months .nds-btn[aria-pressed='true'] { font-weight: var(--nds-font-weight-bold); color: var(--nds-primary); }
 .ads-c-year .dem .tr { height: 46px; display: flex; align-items: flex-end; gap: 2px; }
-.ads-c-year .dem .tr i { flex: 1; min-width: 0; border-radius: 2px 2px 0 0; background: var(--nds-viz-seq-2); }
+.ads-c-year .dem .tr i { flex: 1; min-width: 0; border-radius: var(--nds-radius-xs) var(--nds-radius-xs) 0 0; background: var(--nds-viz-seq-2); }
 .ads-c-year .dem .tr i[data-high] { background: var(--nds-viz-seq-4); }
 .ads-c-cal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 348px); gap: var(--nds-space-16); align-items: start; }
 .ads-c-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }

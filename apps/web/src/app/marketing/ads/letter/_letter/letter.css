@@ -54,6 +54,6 @@
 }
 @media print {
   .ads-l-letter { display: block; }
-  .ads-l-letter > aside, .ads-l-letter button { display: none; }
+  .ads-l-letter > aside, .ads-l-letter .nds-btn { display: none; }
   .ads-l-letter .paper { border: 0; box-shadow: none; }
 }

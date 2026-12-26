@@ -37,8 +37,8 @@
 .ads-p-run .cell { --k: var(--nds-success); position: relative; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0 var(--nds-space-6); padding: var(--nds-space-6) var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: color-mix(in srgb, var(--k) 8%, var(--nds-surface)); line-height: 1.3; }
 .ads-p-run .cell b { grid-column: 1; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-p-run .cell em { grid-column: 1; font-variant-numeric: tabular-nums; color: var(--nds-text); }
-.ads-p-run .cell .bar { grid-column: 2; grid-row: 1 / 3; width: 8px; height: 32px; display: flex; align-items: flex-end; border-radius: 3px; background: color-mix(in srgb, var(--nds-text) 7%, transparent); }
-.ads-p-run .cell .bar i { width: 100%; border-radius: 3px; background: color-mix(in srgb, var(--k) 75%, var(--nds-surface)); }
+.ads-p-run .cell .bar { grid-column: 2; grid-row: 1 / 3; width: 8px; height: 32px; display: flex; align-items: flex-end; border-radius: var(--nds-radius-xs); background: color-mix(in srgb, var(--nds-text) 7%, transparent); }
+.ads-p-run .cell .bar i { width: 100%; border-radius: var(--nds-radius-xs); background: color-mix(in srgb, var(--k) 75%, var(--nds-surface)); }
 .ads-p-run .cell[data-l='low'] { --k: var(--nds-warning); }
 .ads-p-run .cell[data-l='gone'] { --k: var(--nds-danger); border: 1px dashed var(--nds-danger); background: var(--nds-surface); }
 .ads-p-run .cell[data-l='gone'] em { color: var(--nds-danger-strong, var(--nds-danger)); font-weight: var(--nds-font-weight-semibold); }
@@ -106,8 +106,8 @@
 .ads-p-ages { display: flex; gap: 3px; }
 .ads-p-ages span { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ads-p-ages i { height: 10px; margin-bottom: var(--nds-space-6); background: var(--nds-viz-seq-2); }
-.ads-p-ages span:first-child i { border-radius: 5px 0 0 5px; }
-.ads-p-ages span:last-child i { border-radius: 0 5px 5px 0; }
+.ads-p-ages span:first-child i { border-radius: var(--nds-radius-sm) 0 0 var(--nds-radius-sm); }
+.ads-p-ages span:last-child i { border-top-right-radius: var(--nds-radius-sm); border-bottom-right-radius: var(--nds-radius-sm); }
 .ads-p-ages [data-a='mid'] i { background: var(--nds-viz-seq-3); }
 .ads-p-ages [data-a='old'] i { background: var(--nds-viz-warn); }
 .ads-p-ages [data-zero='true'] i { background: var(--nds-viz-track); }
