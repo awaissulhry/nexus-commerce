@@ -169,7 +169,7 @@ export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResul
     return `$${params.length}`
   }
   // Money of two currencies is never one sum: a line then belongs to one currency, and says which.
-  const money = await reportMoney(spec, { whereSql, params: [...params] }), mixed = money.sql !== null && outCols.some((c) => c.kind === 'metric' && c.format === 'money')
+  const money = await reportMoney(spec, { whereSql, params: [...params] }), mixed = money.sql !== null && outCols.some((c) => c.kind === 'metric' && c.format === 'money' && !c.hidden)
   if (mixed) {
     selects.splice(groupBy.length, 0, `${money.sql} AS "currency"`)
     outCols.splice(groupBy.length, 0, { id: 'currency', label: 'Currency', kind: 'dimension', format: 'text', align: 'left', help: 'The currency of the money in this line' })

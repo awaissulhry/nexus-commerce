@@ -56,7 +56,7 @@ export function LimitsWindow({ kind, onKind, kinds, error, onRetry, asks, held, 
   }
   // How many the button can cut is counted by the one that cuts them: a product can have a limit of its own, and only the questions of rules are cut.
   const [can, setCan] = useState<Cut | null>(null), counted = asks.filter((a) => a.from !== 'rule').length ? rows.reduce((n, x) => n + over(x, 'counted'), 0) : 0
-  const ask = async (dryRun: boolean): Promise<Cut | string> => { const r = await post({ method: 'POST', path: '/api/advertising/suggestions/enforce-max-bid', body: dryRun ? { dryRun: true } : {} }), b = r.body as Cut & { error?: string }; return r.status < 300 && typeof b.clamped === 'number' ? b : serverWords(b.error, { status: r.status }) }
+  const ask = async (dryRun: boolean): Promise<Cut | string> => { const r = await post({ method: 'POST', path: '/api/advertising/suggestions/enforce-max-bid', body: dryRun ? { dryRun: true } : {} }), b = r.body as unknown as Cut & { error?: string }; return r.status < 300 && typeof b.clamped === 'number' ? b : serverWords(b.error, { status: r.status }) }
   useEffect(() => { if (kind !== 'bid' || held) return; let on = true; ask(true).then((r) => { if (on) setCan(typeof r === 'string' ? null : r) }, () => {}); return () => { on = false } }, [kind, held, asks]) // eslint-disable-line react-hooks/exhaustive-deps
   const cut = async () => {
     setBusy('cut'); setNo(null)

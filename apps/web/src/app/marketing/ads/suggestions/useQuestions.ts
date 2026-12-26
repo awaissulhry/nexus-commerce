@@ -25,9 +25,9 @@ export type Busy = 'yes' | 'no' | 'quiet' | 'again' | 'wake' | 'done' | 'stop'
 /** The last answer to many of them at once, for the bar under the list. */
 export interface Big { say: 'yes' | 'no' | 'quiet'; ids: string[] }
 export type Waits = Queued & { id: string }
-/** The four aims of an automatic campaign have code names at Amazon; here they stand in words. */
 /** The numbers of the answers, for this page and for the page of the AI goals. */
 const numbers = keeper<AskLine>()
+/** The four aims of an automatic campaign have code names at Amazon; here they stand in words. */
 const inWords = (a: AskLine): AskLine => { const name = keywordWords(a.name); return name === a.name ? a : { ...a, name } }
 type Cursor = { pending: number; fp: string }
 

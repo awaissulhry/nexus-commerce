@@ -14,8 +14,9 @@ import { errorFile, listImports, lookInto, readIn, throwAway, type ImportFile, t
 import type { ColumnFormat, ColumnMeta } from './report-api'
 import { columnSaid, dateSaid, DAYS_IN, isMail, mailState, nextMail, people, planTitle, WEEKDAYS } from './reportWords'
 import { createSaved, listVersions, restoreVersion, updateSaved, type SavedQuery, type SavedReport, type SavedVersion } from './saved-api'
-import { createSchedule, deleteSchedule, listDeliveries, runScheduleNow, updateSchedule, type Delivery, type Schedule } from './schedules-api'
-import { createShareLink, listShareLinks, revokeShareLink, shareUrl, type ShareLink } from './shares-api'
+import { MoneyHidden } from './MoneyHidden'
+import { createSchedule, deleteSchedule, listDeliveries, runScheduleNow, showMoneyInMail, updateSchedule, type Delivery, type Schedule } from './schedules-api'
+import { createShareLink, listShareLinks, revokeShareLink, shareUrl, showMoneyInLink, type ShareLink } from './shares-api'
 
 /** One thing at a time in a window: what runs, what went wrong, what is said. */
 function useWork() {
@@ -44,6 +45,7 @@ export function MailWindow({ name, saved, query, plan, start = 'plan', onClose, 
       <div className="ads-col ads-gap">
         {plan && <Tabs ariaLabel="Mail" active={tab} onChange={(id) => setTab(id as 'plan' | 'log')} tabs={[{ id: 'plan', label: 'Plan' }, { id: 'log', label: 'Sent mails' }]} />}
         {w.note}
+        {plan?.hidden && <MoneyHidden hidden={plan.hidden} busy={w.busy} onShow={() => void w.run(async () => { await showMoneyInMail(plan.id); onChanged(); return 'The money goes with this mail now. It is your mail.' })} />}
         {off && <Banner tone="warning" title="Mails are switched off in Nexus">The file was made and not sent. This plan sends its mails once an admin switches them on at the server.</Banner>}
         {tab === 'plan' ? <>
           {!saved && !plan && <Field label="Its name in your reports" hint="Only a report of yours can be sent, so Nexus keeps this one under that name"><Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} /></Field>}
@@ -77,7 +79,7 @@ export function ShareWindow({ name, reportId, query, onClose, onChanged }: { nam
         {made && <Banner tone="success" title={copied ? 'The link is made, and copied' : 'The link is made. Copy it now'} action={<Button size="sm" onClick={() => void copy(made)}>{copied ? 'Copy it again' : 'Copy it now'}</Button>}><b className="ads-i-link">{made}</b><br />Nexus shows it only this one time and keeps no copy. If you lose it, make a new one.</Banner>}
         <div className="ads-two"><Field label="It works for"><Listbox width="100%" ariaLabel="It works for" value={days} onChange={setDays} options={['7', '14', '30', '90'].map((v) => ({ value: v, label: `${v} days` }))} /></Field><Field label="For whom" hint="Only you see this word"><Input value={who} maxLength={80} placeholder="Tax office" onChange={(e) => setWho(e.target.value)} /></Field></div>
         <p className="ads-small ads-sub">The link keeps the days, the filters and the columns of now: {query.from && query.to ? `${dayWords(query.from)} to ${dayWords(query.to)}` : 'all days'}. It shows the first 200 lines and the sum of all.</p>
-        {open.length > 0 && <Table narrow label="Links" columns={['Link for', 'Works until', 'Opened', '']} widths={['34%', '24%', '20%', '22%']} align={[undefined, undefined, undefined, 'right']} rows={open.map((l) => ({ id: l.id, cells: [<b key="b">{l.label ?? 'No word'}</b>, dayWords(l.expiresAt.slice(0, 10)), l.viewCount ? plural(l.viewCount, 'time') : 'Never', <Button key="x" size="sm" heldReason={w.wait} onClick={() => void w.run(async () => { await revokeShareLink(l.id); await read(); onChanged?.(); return 'The link is closed. Nobody can open it any more.' })}>Close it</Button>] }))} />}
+        {open.length > 0 && <Table narrow label="Links" columns={['Link for', 'Works until', 'Opened', '']} widths={['34%', '24%', '20%', '22%']} align={[undefined, undefined, undefined, 'right']} rows={open.map((l) => ({ id: l.id, cells: [<span key="b" className="ads-col"><b>{l.label ?? 'No word'}</b><MoneyHidden hidden={l.hidden} busy={w.busy} onShow={() => void w.run(async () => { await showMoneyInLink(l.id); await read(); onChanged?.(); return 'This link shows the money now. It is your link.' })} /></span>, dayWords(l.expiresAt.slice(0, 10)), l.viewCount ? plural(l.viewCount, 'time') : 'Never', <Button key="x" size="sm" heldReason={w.wait} onClick={() => void w.run(async () => { await revokeShareLink(l.id); await read(); onChanged?.(); return 'The link is closed. Nobody can open it any more.' })}>Close it</Button>] }))} />}
       </div>
     </Modal>
   )

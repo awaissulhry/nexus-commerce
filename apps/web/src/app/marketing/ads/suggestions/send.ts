@@ -18,7 +18,7 @@ import { saysLost } from '../_shared/lostWords'
 import { askSendAnyway, type OwnLimitLine } from '../_shared/sendAnyway'
 import { limitsWords, serverWords } from '../_shared/serverWords'
 import { leftWords } from '../_shared/leftOut'
-import type { How } from '../_shared/waitingList'
+import { sameCard, type How } from '../_shared/waitingList'
 import { CHANGED, mustRead, type Changed, type EbayShown, type Shown } from '../_shared/shown'
 import { nameWords, noYesWords, shopName } from './ask'
 
@@ -44,7 +44,7 @@ export function shownWith(a: AdsTodayAsk): { shown?: Shown } {
  */
 export function stillFresh(read: AdsTodayAsk, n: AdsTodayAsk): boolean {
   if (read.from === 'ebay') return read.stamp === n.stamp && read.says?.next === n.says?.next
-  return read.from === 'rule' ? read.now?.v === n.now?.v && (read.stampMoney ?? read.stamp) === (n.stampMoney ?? n.stamp) : read.next?.v === n.next?.v
+  return read.from === 'rule' ? read.now?.v === n.now?.v && sameCard(read.stampMoney ?? read.stamp, n.stampMoney ?? n.stamp) : read.next?.v === n.next?.v
 }
 /** A question with the object of the server's answer it is from. */
 export type AskLine = AdsTodayAsk & { read?: AdsTodayAsk }

@@ -49,14 +49,15 @@ describe('🔴 the source of the advertising pages', () => {
   const root = fileURLToPath(new URL('..', import.meta.url)), files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !e.name.includes('.test.') ? [join(dir, e.name)] : []))
   const all = files(root).map((f) => ({ f: relative(root, f), text: readFileSync(f, 'utf8') }))
   // `lineWith`, `askWith`: a line with the numbers of an answer.
-  const draws = all.filter(({ text }) => /\b(?:lineWith|askWith|freshAsk)\(/.test(text.replace(/export (?:const|function) (?:lineWith|askWith|freshAsk)\b[^\n]*/g, '')))
+  // On Suggestions `send.ts` reads the answer and hands the question with its new numbers on (`Told.fresh`); its list is `useQuestions.ts`, for the AI goals too.
+  const draws = all.filter(({ f, text }) => (f !== 'suggestions/send.ts' && /\b(?:lineWith|askWith|freshAsk)\(/.test(text.replace(/export (?:const|function) (?:lineWith|askWith|freshAsk)\b[^\n]*/g, ''))) || f === 'suggestions/useQuestions.ts')
   it('a page that draws the numbers of an answer asks this file what its list is now', () => {
     expect(draws.length).toBeGreaterThanOrEqual(3)
     expect(draws.filter(({ text }) => !/\blinesNow\(/.test(text) || !/\bafterAnswer\(/.test(text)).map(({ f }) => f)).toEqual([])
   })
   it('each line that is made of an answer of the server names its object there', () => {
-    const makers = ['rules-automation/_rules/waitingModel.ts', 'rules-automation/_rules/asks.ts', 'rules-automation/_money/asks.ts', 'rules-automation/keyword-harvest/harvestAsks.ts', 'campaigns/_one/waiting.ts']
-    expect(makers.filter((m) => !/\bread: (?:s|p|r|a\.read|c)\b/.test(all.find(({ f }) => f === m)?.text ?? ''))).toEqual([])
+    const makers = ['rules-automation/_rules/waitingModel.ts', 'rules-automation/_rules/asks.ts', 'rules-automation/_money/asks.ts', 'rules-automation/keyword-harvest/harvestAsks.ts', 'campaigns/_one/waiting.ts', 'suggestions/useQuestions.ts']
+    expect(makers.filter((m) => !/\bread: (?:s|p|r|a\.read|a|c)\b/.test(all.find(({ f }) => f === m)?.text ?? ''))).toEqual([])
   })
   it('and the card of a rule is compared by its stamp too', () => expect(all.filter(({ f, text }) => f !== '_shared/waitingList.ts' && /: How<AskLine> = |: How<Ask_> = /.test(text) && !/sameCard\(/.test(text)).map(({ f }) => f)).toEqual([]))
   it('and keeps no lines beside it', () => expect(all.filter(({ f, text }) => f !== '_shared/waitingList.ts' && /\bsetFresh\(/.test(text)).map(({ f }) => f)).toEqual([]))

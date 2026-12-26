@@ -55,7 +55,7 @@ function ideasNow(count: () => Promise<number>): number | null {
   return had?.n ?? null
 }
 /** How many questions wait, as the page counts them; the rules by their kind. What Claude asks is for one person: only the page counts it. */
-export async function questionsWaiting(countIdeas: () => Promise<number> = async () => (await buildRecommendations()).recommendations.length): Promise<{ pending: number; kinds: Record<string, number>; ideas: number | null }> {
+export async function questionsWaiting(countIdeas: () => Promise<number> = async () => (await buildRecommendations()).recommendations.filter((r) => !r.byHand).length): Promise<{ pending: number; kinds: Record<string, number>; ideas: number | null }> {
   const ideas = ideasNow(countIdeas), [rules, goals, ebay] = await Promise.all([
     prisma.adsRuleSuggestion.findMany({ where: { status: 'pending' }, select: { proposedAction: true, proposedKey: true } }),
     // Questions of the rules are copied there as `rule-setting`: they count once.

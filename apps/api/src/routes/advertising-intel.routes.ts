@@ -1599,6 +1599,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const svc = await import('../services/advertising/ads-report-shares.service.js')
     try {
       const out = await svc.resolveShareLink(token)
+      // Made for the rights of the maker of the link already. The filter by field names knows nobody here, and would take ACoS and ROAS out of every link.
+      request.__rbacResolved = { isOwner: false, permissions: new Set([FIELDS.financialsView]) }
       // Never cached: revocation must take effect on the very next request, and
       // a shared report must not linger in an intermediary.
       reply.header('Cache-Control', 'no-store, private')
