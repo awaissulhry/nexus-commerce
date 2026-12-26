@@ -31,6 +31,7 @@ import type { Waiting } from '../_rules/useWaiting'
 import { moneyAsks, type AskCampaign } from './asks'
 import { moneyPage } from './moneyPage'
 import { lineFacts, limitsSay, nextCheck, notHelpedYet, type MoneyKind, type MoneyRow, type RuleDay } from './rules'
+import { NEEDS_MONEY } from '../../_shared/whole'
 
 export const RULE_TABS = ['what', 'waiting', 'try', 'history', 'help'] as const
 export type RuleTab = (typeof RULE_TABS)[number]
@@ -114,7 +115,7 @@ function Help({ kind, l }: { kind: MoneyKind; l: MoneyRow }) {
     <div className="ads-col ads-gap">
       <div className="ads-row"><Tag>{many(e.keywords, 'campaign')} it changed</Tag><Tag>The same days before and after</Tag><Tag>Up to {dateSaid(e.window.settledThrough)}</Tag>{e.tooEarly > 0 && <Tag tone="warning">{e.tooEarly} too early to say</Tag>}</div>
       <Tiles size="sm" metrics={[
-        h?.what === 'acos' ? { label: 'ACoS', value: `${h.to}%`, hint: `was ${h.from}%`, delta: h.good == null ? undefined : { value: `${h.to > h.from ? '+' : '−'}${Math.abs(h.to - h.from)} pts`, positive: h.good } } : { label: 'ACoS', value: '–', hint: 'No sale on one side' },
+        h?.what === 'acos' ? { label: 'ACoS', value: `${h.to}%`, hint: `was ${h.from}%`, delta: h.good == null ? undefined : { value: `${h.to > h.from ? '+' : '−'}${Math.abs(h.to - h.from)} pts`, positive: h.good } } : { label: 'ACoS', value: '–', hint: e.before.acosPct === undefined ? NEEDS_MONEY : 'No sale on one side' },
         { label: 'Spend a day', value: euro(per(a.spendCents) == null ? null : Math.round(per(a.spendCents)!), e.currency), delta: delta(per(a.spendCents), per(b.spendCents), false) }, { label: 'Sales a day', value: euro(per(a.salesCents) == null ? null : Math.round(per(a.salesCents)!), e.currency), delta: delta(per(a.salesCents), per(b.salesCents), true) }, { label: 'Orders', value: a.orders, hint: `was ${b.orders}` },
       ]} />
       {read.error && !days ? <NotRead what="The days" onRetry={() => void read.again()} /> : !days ? <ReadingLines rows={3} label="the days" /> : <Graph data={days.map((d) => ({ day: d.day.slice(5).split('-').reverse().join('/'), sales: sales ? (d.salesCents ?? 0) / 100 : d.orders, n: d.changes })) as never} xKey="day" height={220} left={{ key: 'sales', label: `${sales ? 'Sales' : 'Orders'} of its campaigns`, color: 'var(--nds-viz-cat-1)', axis: 'left', format: (v) => (sales ? money(v * 100) : String(Math.round(v))) }} right={{ key: 'n', label: word, color: 'var(--nds-viz-cat-2)', axis: 'right', shape: 'bar', format: (v) => String(Math.round(v)) }} />}
