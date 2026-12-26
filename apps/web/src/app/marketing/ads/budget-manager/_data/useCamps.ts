@@ -13,7 +13,7 @@ type Answer = AdsManagerAnswer<AdsManagerCampaignLine>
 export interface Board { campaigns: BoardCampaign[]; dayLimit: { dropPct: number; risePct: number; riseAbsCents: number }; test: boolean }
 /** Two hundred at a time, and never more than two thousand: more than that is looked for in the Ad Manager. */
 const PER = 200, MOST = 10
-async function everyLine(query: Record<string, string>, signal: AbortSignal): Promise<{ lines: AdsManagerCampaignLine[]; all: number }> {
+export async function everyLine(query: Record<string, string>, signal: AbortSignal): Promise<{ lines: AdsManagerCampaignLine[]; all: number }> {
   const path = (page: number) => `/advertising/manager/lines?${new URLSearchParams({ ...query, level: 'campaigns', size: String(PER), page: String(page), sort: 'spend', sets: 'settings,delivery,auto', status: 'on,sleeping,paused', ...(mustReadNow() ? { fresh: '1' } : {}) })}`
   const first = await getJson<Answer>(path(1), signal), more = await Promise.all(Array.from({ length: Math.min(MOST, first.page.pages) - 1 }, (_, i) => getJson<Answer>(path(i + 2), signal)))
   return { lines: [first, ...more].flatMap((a) => a.lines), all: first.page.lines }
