@@ -46,7 +46,8 @@ export function Name({ a, icon }: { a: AdsTodayAsk; icon: boolean }) {
   const I = KIND_ICON[a.kind]
   return <span className="ads-t-kindcell">{icon && <I size={16} aria-label={KIND_ONE[a.kind]} />}<ChannelMark channel={a.channel} size={15} /><span className="ads-two-line"><b title={nameWords(a)}>{nameWords(a)}</b><em title={whereWords(a)}>{whereWords(a)}</em></span></span>
 }
-const Why = ({ a }: { a: AdsTodayAsk }) => <span className="ads-two-line"><span title={plainWords(a.why, { currency: a.currency, shop: shopName(a) }) || whyWords(a)}>{whyWords(a)}</span><em title={byWords(a)}>{byWords(a)}</em></span>
+/** A yes that was refused says why here, where there is room for the reason; what the rule wrote stands in the window of the question. */
+const Why = ({ a, told }: { a: AdsTodayAsk; told?: Told }) => told && !told.ok ? <Tooltip label={told.words} portal><span className="ads-t-cut ads-t-bad" tabIndex={0}>{told.words}</span></Tooltip> : <span className="ads-two-line"><span title={plainWords(a.why, { currency: a.currency, shop: shopName(a) }) || whyWords(a)}>{whyWords(a)}</span><em title={byWords(a)}>{byWords(a)}</em></span>
 /** ACoS beside the goal it is measured against: green under it, red over it. */
 function Acos({ a }: { a: AdsTodayAsk }) {
   const v = acosOf(a)
@@ -68,11 +69,11 @@ function colsOf(all: boolean, group: Group): Col[] {
       const before = p.node?.rowIndex ? p.api?.getDisplayedRowAtIndex(p.node.rowIndex - 1)?.data : undefined // a card on a phone has no table: it says its group
       return before && by(before) === by(p.data) ? <span className="ads-muted" aria-label={by(p.data)}>·</span> : <b title={by(p.data)}>{by(p.data)}</b>
     } } satisfies Col]),
-    { colId: 'name', headerName: 'What', width: group === 'none' ? 376 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
-    { colId: 'why', headerName: 'Why', width: 244, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), cellRenderer: (p: P) => <Why a={p.data} /> },
-    { colId: 'now', headerName: 'Now', width: 104, type: right, valueGetter: (p) => (p.data ? valueWords(p.data.now, p.data.currency, p.data.does === 'place') : ''), cellRenderer: (p: P) => <span className="ads-num">{valueWords(p.data.now, p.data.currency, p.data.does === 'place')}</span> },
-    { colId: 'next', headerName: 'New', width: 140, valueGetter: (p) => (p.data ? nextWords(p.data, null) : ''), cellClass: cell, cellRenderer: (p: P) => <NewValue key={`${p.data.id}|${boxStart(p.data)}|${p.context.current.toldOf(p.data.id) ? 1 : 0}`} a={p.data} hands={p.context.current} /> },
-    { colId: 'money', headerName: 'A month', width: 132, type: right, valueGetter: (p) => p.data?.money?.cents ?? null, cellRenderer: (p: P) => <Month a={p.data} /> },
+    { colId: 'name', headerName: 'What', width: group === 'none' ? 334 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },
+    { colId: 'why', headerName: 'Why', width: 296, valueGetter: (p) => (p.data ? whyWords(p.data) : ''), equals: () => false, cellRenderer: (p: P) => <Why a={p.data} told={p.context.current.toldOf(p.data.id)} /> },
+    { colId: 'now', headerName: 'Now', width: 100, type: right, valueGetter: (p) => (p.data ? valueWords(p.data.now, p.data.currency, p.data.does === 'place') : ''), cellRenderer: (p: P) => <span className="ads-num">{valueWords(p.data.now, p.data.currency, p.data.does === 'place')}</span> },
+    { colId: 'next', headerName: 'New', width: 148, valueGetter: (p) => (p.data ? nextWords(p.data, null) : ''), cellClass: cell, cellRenderer: (p: P) => <NewValue key={`${p.data.id}|${boxStart(p.data)}|${p.context.current.toldOf(p.data.id) ? 1 : 0}`} a={p.data} hands={p.context.current} /> },
+    { colId: 'money', headerName: 'A month', width: 124, type: right, valueGetter: (p) => p.data?.money?.cents ?? null, cellRenderer: (p: P) => <Month a={p.data} /> },
     num('spend', 'Ads cost', 104, (a) => a.numbers?.spendCents, (v, a) => money(v, a.currency)), num('sales', 'Sales', 104, (a) => a.numbers?.salesCents, (v, a) => money(v, a.currency)),
     { colId: 'acos', headerName: 'ACoS', width: 96, hide: true, type: right, valueGetter: (p) => (p.data ? acosOf(p.data) : null), cellRenderer: (p: P) => <Acos a={p.data} /> },
     num('clicks', 'Clicks', 92, (a) => a.numbers?.clicks, count), num('orders', 'Orders', 92, (a) => a.numbers?.orders, count), num('views', 'Views', 100, (a) => a.numbers?.views, count),
@@ -83,8 +84,8 @@ function colsOf(all: boolean, group: Group): Col[] {
     { colId: 'match', headerName: 'Match', width: 100, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.match ? p.data.match.charAt(0) + p.data.match.slice(1).toLowerCase().replace(/_/g, ' ') : '–') }, { colId: 'ruleName', headerName: 'Rule or goal', width: 170, hide: true, cellClass: cell, valueGetter: (p) => (p.data ? byName(p.data) : '') },
     { colId: 'who', headerName: 'Who asks', width: 116, hide: true, cellClass: cell, valueGetter: (p) => (p.data ? WHO[p.data.by.kind] : '') }, { colId: 'window', headerName: 'Days it looked at', width: 142, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.over ?? (p.data?.numbers ? `${p.data.numbers.days} days` : '–')) },
     { colId: 'scope', headerName: 'Where it is blocked', width: 158, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.does === 'block' ? p.data.group?.name ?? p.data.campaign?.name ?? 'Its campaign' : '–') }, { colId: 'seen', headerName: 'Checked again', width: 142, hide: true, cellClass: cell, valueGetter: (p) => (p.data?.seenAt ? whenCap(p.data.seenAt) : '–') },
-    { colId: 'age', headerName: 'Asked', flex: 1, minWidth: 110, cellClass: cell, comparator: (_a, _b, x, y) => (x.data && y.data ? y.data.askedAt.localeCompare(x.data.askedAt) : 0), valueGetter: (p) => (p.data ? daysAgo(p.data.askedAt) : null), equals: () => false,
-      cellRenderer: (p: P) => { const t = p.context.current.toldOf(p.data.id); return t ? t.ok ? <Tag tone={t.queued ? 'info' : t.words.startsWith('No') ? 'neutral' : 'positive'} title={t.note}>{t.words}</Tag> : <span className="ads-small ads-t-bad" title={t.words}>{t.words}</span> : <span title={whenCap(p.data.askedAt)}>{ageWords(p.data.askedAt)}</span> } },
+    { colId: 'age', headerName: 'Asked', flex: 1, minWidth: 98, cellClass: cell, comparator: (_a, _b, x, y) => (x.data && y.data ? y.data.askedAt.localeCompare(x.data.askedAt) : 0), valueGetter: (p) => (p.data ? daysAgo(p.data.askedAt) : null), equals: () => false,
+      cellRenderer: (p: P) => { const t = p.context.current.toldOf(p.data.id); return t?.ok ? <Tag tone={t.queued ? 'info' : t.words.startsWith('No') ? 'neutral' : 'positive'} title={t.note}>{t.words}</Tag> : <span title={whenCap(p.data.askedAt)}>{ageWords(p.data.askedAt)}</span> } },
   ]
 }
 

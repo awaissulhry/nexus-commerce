@@ -65,6 +65,7 @@
 .ads-t-kindcell { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; height: 100%; }
 .ads-t-kindcell > svg { flex: none; color: var(--nds-text-3); }
 .ads-t-kindcell > .ads-two-line { flex: 1; }
+.ads-phone-list .ads-t-kindcell > .ads-two-line > * { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .ads-t-end { align-items: flex-end; }
 .ads-t-yesbar { position: sticky; bottom: 0; z-index: var(--nds-z-sticky); }
 .ads-t-yesbar .nds-actionbar { margin: 0; }
