@@ -7469,7 +7469,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const b = (request.body ?? {}) as Record<string, unknown>
     const data: Record<string, unknown> = {}
     for (const k of ['name', 'marketplace', 'productGroupName', 'campaignIds', 'goal', 'autonomy', 'guardrails', 'modules', 'graph', 'linkedRuleIds', 'stage', 'enabled']) if (b[k] !== undefined) data[k] = b[k]
-    try { const plan = await prisma.autopilotPlan.update({ where: { id }, data }); return { plan } } catch { reply.status(404); return { error: 'not found' } }
+    try {
+      const plan = await prisma.autopilotPlan.update({ where: { id }, data })
+      // Off stops its rules at once, "Ask me" brings them back on Ask me (autopilot/coordination.ts followPlan).
+      if (data.autonomy !== undefined || data.enabled !== undefined) await (await import('../services/advertising/autopilot/coordination.js')).followPlan(id)
+      return { plan }
+    } catch { reply.status(404); return { error: 'not found' } }
   })
   fastify.delete('/advertising/autopilot-plans/:id', async (request, reply) => {
     const { id } = request.params as { id: string }

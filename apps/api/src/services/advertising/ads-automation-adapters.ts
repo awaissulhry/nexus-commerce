@@ -556,6 +556,7 @@ const A5: AutomationAdapter = {
     },
     async write(row: SwitchRow, level: AutomationLevel, actorUserId: string | null) {
       await prisma.autopilotPlan.update({ where: { id: row.id }, data: level === 'OFF' ? { enabled: false } : { enabled: true, autonomy: level === 'AUTO' ? 'AUTO' : 'SUGGEST' } })
+      await (await import('./autopilot/coordination.js')).followPlan(row.id)
       await auditSwitch(actorUserId, 'AUTOPILOT_PLAN', row.id, row.level, level, `${row.name} → ${level}`)
       return null
     },
