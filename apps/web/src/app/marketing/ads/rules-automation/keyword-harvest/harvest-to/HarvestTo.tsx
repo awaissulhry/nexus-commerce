@@ -21,12 +21,13 @@ import type { HarvestDestinations, HarvestMatch, PreviewAnswer, PreviewBody } fr
 import { Writes } from '../searches/parts'
 import type { Write } from '../searches/questionWrites'
 import { cash, isPage, nameOf, pct, placeWhy, plural, searches, type Row } from '../searches/searchModel'
+import { CHANGED } from '../../../_shared/shown'
 import type { Answer, RowSaid } from '../searches/harvestCalls'
 import { ofRequest } from '../searches/harvestCalls'
 import type { SearchTasks } from '../searches/useSearchTasks'
 import { Done, type Sent } from './Done'
 import {
-  MAX_TERMS, NEW_CAMPAIGN_KEY, NEW_PORTFOLIO_KEY, anchorRow, bidsAllTo, bidsFromCpc, buildPreviewBody, currencyOfRows, defaultTo, draftProblem, isLocalPortfolio, keptBySaved, leftOutOf, limitWordsOf, moneyInput, newCampaignDefaults, newCampaignHold, oneCurrency, parseMoney, parsePercent, probeBody, reviewRowsOf, scopeOf, sourceChoice, sourceSwitch, termRowsOf,
+  MAX_TERMS, NEW_CAMPAIGN_KEY, NEW_PORTFOLIO_KEY, anchorRow, bidInBox, bidsAllTo, bidsFromCpc, buildPreviewBody, currencyOfRows, defaultTo, draftProblem, isLocalPortfolio, keptBySaved, leftOutOf, limitWordsOf, movedIn, newCampaignDefaults, newCampaignHold, oneCurrency, parseMoney, parsePercent, probeBody, reviewRowsOf, scopeOf, sourceChoice, shownInPlan, sourceSwitch, termRowsOf,
   type NewCampaignDraft, type NewPortfolioDraft,
 } from './harvestToModel'
 
@@ -89,7 +90,7 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
     return () => window.clearTimeout(t)
   }, [key, hold, again]) // eslint-disable-line react-hooks/exhaustive-deps
   // A search that goes to a new campaign has no bid until the plan is made: then the plan's own bid stands in its box.
-  const planBid = useMemo(() => new Map((plan?.answer.items ?? []).flatMap((x) => (typeof x.bidCents === 'number' ? [[x.candidateId, x.bidCents] as const] : []))), [plan]), bidIn = (l: (typeof lines)[number]) => l.bidText || (bids[l.id] === undefined && planBid.has(l.id) ? moneyInput(planBid.get(l.id)!) : ''), noBid = !!plan && unpriced.some((l) => !bidIn(l))
+  const planBid = useMemo(() => new Map((plan?.answer.items ?? []).flatMap((x) => (typeof x.bidCents === 'number' ? [[x.candidateId, x.bidCents] as const] : []))), [plan]), bidIn = (l: (typeof lines)[number]) => bidInBox(l, bids, planBid), noBid = !!plan && unpriced.some((l) => !bidIn(l))
   const fresh = !hold && plan?.body === key ? plan.answer : null, reading = !hold && !fresh && !planError
   const cpc = useMemo(() => new Map(list.map((c) => [c.id, c.metrics.cpcCents])), [list]), moneyOf = useMemo(() => new Map(lines.map((l) => [l.id, l.currency])), [lines])
   const writes = useMemo((): Write[] => (fresh ? reviewRowsOf(fresh, currency, cpc, moneyOf).map((w) => ({ id: w.id, group: w.group, what: w.group === 'campaign' || w.group === 'portfolio' ? w.where.at(-1)?.name ?? w.what : w.what, change: w.group === 'keywords' ? `New ${w.next.replace(' · ', ', ')}` : w.group === 'campaign' ? `${w.next}, bidding down only` : w.group === 'negatives' ? w.next.replace('Negative', 'Block,') : w.next.replace(' · ', ', '), where: (w.group === 'campaign' || w.group === 'portfolio' ? w.where.slice(0, -1) : w.where).filter((x): x is NonNullable<typeof x> => !!x) })) : []), [fresh, currency, cpc, moneyOf])
@@ -98,15 +99,17 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
   const range = (v: number[]) => (!v.length ? '' : Math.min(...v) === Math.max(...v) ? money(v[0]!, currency) : `${money(Math.min(...v), currency)} to ${money(Math.max(...v), currency)}`)
 
   // ── send ──
-  const [busy, setBusy] = useState(false), [refused, setRefused] = useState<string | null>(null), [moved, setMoved] = useState(false), [gone, setGone] = useState<Sent | null>(null)
+  const [busy, setBusy] = useState(false), [refused, setRefused] = useState<string | null>(null), [moved, setMoved] = useState<boolean | null>(null), [gone, setGone] = useState<Sent | null>(null)
+  // The list may be older than the plan. Said once, for the place that the list named.
+  const since = !!fresh && !to && match === 'EXACT' && movedIn(list, fresh, bids)
   useEffect(() => { setRefused(null) }, [key])
   const send = async () => {
     if (!fresh || busy) return
     setBusy(true); setRefused(null)
-    const out = await applyHarvest({ ...body, planHash: fresh.planHash, approve: true, why: 'Harvested on the page Keyword harvest' })
+    const shown = shownInPlan(fresh), out = await applyHarvest({ ...body, items: body.items.map((i) => ({ ...i, shown: shown.get(i.candidateId) })), planHash: fresh.planHash, approve: true, why: 'Harvested on the page Keyword harvest' })
     setBusy(false)
-    // The plan is another one now: read it again, and let the person look once more.
-    if (!out.ok && out.status === 409) { setMoved(true); setPlan(null); setAgain((x) => x + 1); return }
+    // The plan is another one now: read it again, and let the person look once more. The list behind has the new numbers too.
+    if (!out.ok && out.status === 409) { t.renew(rows, out.changed); setMoved(true); setPlan(null); setAgain((x) => x + 1); return }
     if (!out.ok) { setRefused(out.words); return }
     const no = new Map(fresh.blocked.map((b) => [b.candidateId, b.reason])), go = rows.filter((r) => !no.has(r.id)), a = ofRequest(go, out)
     const said = { ...a.rows, ...Object.fromEntries([...no].map(([id, words]) => [id, { ok: false, words } satisfies RowSaid])) }, made = fresh.steps.filter((s) => s.candidateId && (s.kind === 'keyword' || s.kind === 'enable')), camps = new Map(made.map((s) => [s.campaign?.id ?? '', s.campaign?.href ?? null]))
@@ -125,8 +128,8 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
       aside={<span className="ads-hto-aside">{no ? (/^(campaign |ad group )?paused/i.test(no.label) && p.campaign.href ? <AdsLink className="ads-link" href={p.campaign.href}>Paused: start it first</AdsLink> : no.label) : typeof p.campaign.dailyBudgetCents === 'number' ? `${money(p.campaign.dailyBudgetCents, currency)} a day` : ''}</span>} />) }
 
   if (gone) return <Done sent={gone} t={t} onClose={onClose} returnFocusTo={returnFocusTo} />
-  const planTo = one?.c.destination, ways: Array<{ id: WhereTo; name: string; says: string; off: boolean }> = [
-    { id: 'plan', name: 'Where Nexus says', off: nowhere, says: nowhere ? (one && placeWhy(one.c)) ?? 'Nexus has no place for them' : !one ? 'The exact campaign of each product' : planTo?.kind === 'existing' ? planTo.campaign.name : planTo ? `New campaign: ${planTo.plan.name}` : '–' },
+  const goes = one && !to ? fresh?.items.find((x) => x.candidateId === one.id)?.destination : null, planTo = one?.c.destination, ways: Array<{ id: WhereTo; name: string; says: string; off: boolean }> = [
+    { id: 'plan', name: 'Where Nexus says', off: nowhere, says: nowhere ? (one && placeWhy(one.c)) ?? 'Nexus has no place for them' : !one ? 'The exact campaign of each product' : goes?.kind === 'existing' ? goes.campaign.name : planTo?.kind === 'existing' ? planTo.campaign.name : planTo ? `New campaign: ${planTo.plan.name}` : '–' },
     { id: 'pick', name: 'A place I pick', off: !!many, says: many ?? `Any campaign of ${scope.productName ?? 'this product'} that runs` },
     { id: 'new', name: 'A new campaign', off: !!many || !!noNew, says: many ?? (noNew ? 'Not possible here now' : 'Nexus makes it for you') },
   ]
@@ -137,7 +140,7 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
         <Button variant="primary" className="ads-hto-send" heldReason={busy ? 'It goes now' : hold ?? (planError ? 'The plan could not be read' : reading ? 'Nexus checks it…' : n ? null : 'Nothing can go: look at the right side')} onClick={() => void send()}><Swap icon={<Sprout size={14} aria-hidden />} now={busy ? 'Sending…' : `Harvest${n > 1 ? ` ${n}` : ''}${past.length ? ' anyway' : ''}`} all={['Sending…', `Harvest${rows.length > 1 ? ` ${rows.length}` : ''}${past.length ? ' anyway' : ''}`]} /></Button></>}>
       <div className="ads-col ads-gap">
         {cut && <Banner tone="warning" title={`${all.length} are picked: ${MAX_TERMS} can go at once`}>These are the first {MAX_TERMS}. Harvest the rest after them.</Banner>}
-        {moved && <Banner tone="warning" title="Something changed since you opened this" onDismiss={() => setMoved(false)}>Nexus read it again. Look once more, then press the button.</Banner>}
+        {(moved ?? since) && <Banner tone="warning" title={moved ? CHANGED : 'Something changed since you opened this'} onDismiss={() => setMoved(false)}>{moved && rows.length > 1 ? `None of the ${rows.length} searches went.` : 'Nexus read it again.'} Look once more, then press the button.</Banner>}
         {refused && <Banner tone="danger" title="It was not sent">{refused}</Banner>}
         <div className="ads-hto">
           {full && fresh ? <div className="form"><div className="ads-row"><h4 className="ads-grow">Every change, one by one: {writes.length}</h4><Button size="sm" onClick={() => setFull(false)}><ArrowLeft size={13} aria-hidden /> Back to the choices</Button></div><Writes list={writes} /></div> : <div className="form">

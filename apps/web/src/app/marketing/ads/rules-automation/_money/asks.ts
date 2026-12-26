@@ -72,7 +72,7 @@ export function askLines(kind: MoneyKind, items: readonly Suggestion[], rows: re
     const from = budget ? cents(s.current?.dailyBudgetEur ?? said?.[0]) : s.current?.placementPct ?? said?.[0] ?? null, ends: Ends = rule.draft.closed ? { low: null, high: null } : { low: limit(rule.draft.numbers.low, budget), high: limit(rule.draft.numbers.high, budget) }
     const held = rule.mode.set === 'OFF' ? 'Its rule is off' : c?.noWrite?.why ?? c?.locked ?? (place && c?.planned?.includes(place) ? 'An hourly plan sets this place, every 15 minutes' : null) ?? blind, box = budget ? budgetBox(currency, ends, c?.startCents != null) : placeBox(ends), say = (v: number | null) => (v == null ? '–' : box.say(v))
     return [{
-      id: s.id, target: id, group: s.ruleId, ebay: false, name: c?.name ?? s.source?.campaignName ?? s.entityName ?? 'A campaign', href: `/marketing/ads/campaigns/${id}`, sub: place ?? (spend != null ? `${euro0(spend, currency)} spent in ${m!.windowDays} days` : c?.market ?? s.marketplace ?? ''), match: null, campaign: null, adGroup: null, box,
+      read: s, id: s.id, target: id, group: s.ruleId, ebay: false, name: c?.name ?? s.source?.campaignName ?? s.entityName ?? 'A campaign', href: `/marketing/ads/campaigns/${id}`, sub: place ?? (spend != null ? `${euro0(spend, currency)} spent in ${m!.windowDays} days` : c?.market ?? s.marketplace ?? ''), match: null, campaign: null, adGroup: null, box,
       why: `${facts.join(', ')}${m ? ` in ${m.windowDays} days` : ''}`, age: `Asked ${relativeWords(s.createdAt, now)}`, now: say(from), next: say(next), nowCents: from, nextCents: next, currency, own: next != null && !held, brain: !!c?.brain && !budget, held, shown: { now: from, next, stamp: s.stamp ?? null },
     }]
   })

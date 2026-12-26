@@ -6,14 +6,18 @@
 import { byPress } from '../../../_parts/press'
 import { decideAsks } from '../../_rules/ruleApi'
 import { answered, requested, stopWith } from '../../_searches/requests'
-import type { Answer, RowSaid } from '../../_searches/useActs'
+import type { Answer as Said, RowSaid } from '../../_searches/useActs'
 import { applyHarvest, decideWaiting, previewHarvest, skipTerms, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
-import { shownStamp, type HarvestTo, type PreviewAnswer, type PreviewBody, type RequestAnswer, type SkipAnswer, type SkipDays } from '../_shared/types'
+import { shownStamp, type HarvestCandidateRow, type HarvestTo, type PreviewAnswer, type PreviewBody, type RequestAnswer, type SkipAnswer, type SkipDays } from '../_shared/types'
 import { takeBack } from '../harvest-to/harvestToApi'
-import { questions, skipAgain, type Row } from './searchModel'
+import { questions, shownRow, skipAgain, type Row } from './searchModel'
 
-export type { Answer, RowSaid, Stop } from '../../_searches/useActs'
+export type { RowSaid, Stop } from '../../_searches/useActs'
+/** `changed`: they moved since the page was read, so nothing was sent: the rows as they are now. */
+export interface Answer extends Said { changed?: HarvestCandidateRow[] }
 const NO_ANSWER = 'No answer for this one'
+/** One request holds every search of a press: when one of them moved, none goes. */
+const WITH_IT = 'Not sent: another search of this press changed. Press again'
 /** The routes take this many at once. */
 const MAX = { decide: 200, undo: 200, skip: 5000 }
 const parts = <T,>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
@@ -22,7 +26,10 @@ const all = (rows: readonly { id: string }[], said: RowSaid): Record<string, Row
 /** How a thing is stopped, by the word before its id (`_searches/requests.ts`). */
 export const stopOne = stopWith((id) => takeBack(id, 'scheduled'))
 export const ofRequest = (rows: readonly { id: string }[], out: Sent<RequestAnswer>): Answer => {
-  if (!out.ok) return { rows: all(rows, { ok: false, words: out.words }), queued: [], codes: [] }
+  if (!out.ok) {
+    const moved = new Set(out.changed?.map((c) => c.id))
+    return { rows: Object.fromEntries(rows.map((r) => [r.id, { ok: false, words: moved.size && !moved.has(r.id) ? WITH_IT : out.words }])), queued: [], codes: [], ...(out.changed ? { changed: out.changed } : {}) }
+  }
   const r = requested('own', out.data.changeSetId, out.data.status === 'queued' ? { ok: false, ...out.data.approve } : { ok: true, executeAfter: out.data.executeAfter })
   return { rows: all(rows, r.said), queued: r.queued.map((q) => ({ ...q, rows: rows.map((x) => x.id) })), codes: r.code ? [out.data.changeSetId] : [] }
 }
@@ -38,7 +45,9 @@ export async function harvestNow(rows: readonly Row[]): Promise<Answer | 'look'>
   if (mustLook(plan.data)) return 'look'
   const no = new Map(plan.data.blocked.map((b) => [b.candidateId, b.reason])), go = rows.filter((r) => !no.has(r.id)), left = Object.fromEntries([...no].map(([id, words]) => [id, { ok: false, words }]))
   if (!plan.data.totals.ok || !go.length) return { rows: { ...all(rows, { ok: false, words: 'Nothing can go now' }), ...left }, queued: [], codes: [] }
-  const sent = ofRequest(go, await applyHarvest({ ...body, planHash: plan.data.planHash, approve: true, why: 'Harvested on the page Keyword harvest' }))
+  // Each search goes with what its row says, so what nobody saw is never sent.
+  const shown = new Map(rows.map((r) => [r.id, shownRow(r.c)])), items = body.items.map((i) => ({ ...i, shown: shown.get(i.candidateId) }))
+  const sent = ofRequest(go, await applyHarvest({ ...body, items, planHash: plan.data.planHash, approve: true, why: 'Harvested on the page Keyword harvest' }))
   return { ...sent, rows: { ...sent.rows, ...left } }
 }
 

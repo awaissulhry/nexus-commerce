@@ -19,7 +19,7 @@ import { currencyOf, money, moneyText } from '../../bid/_shared/format'
 import { DEFAULT_NEW_KEY, destinationPlaces, negateAtSourceFor, suggestedTo } from '../../_shared/destinationOptions'
 import type {
   CandidateHold, HarvestCandidateRow, HarvestDestinations, HarvestMatch, HarvestTo, HistoryRow, NewCampaignInput,
-  NewPortfolioInput, PreviewAnswer, PreviewBody, PreviewItemInput, PreviewStep, Ref,
+  NewPortfolioInput, PreviewAnswer, PreviewBody, PreviewItemInput, PreviewStep, Ref, ShownHarvest,
 } from '../_shared/types'
 
 /** One change set takes at most this many terms (POST /preview `items`). */
@@ -190,6 +190,29 @@ export function termRowsOf(rows: readonly HarvestCandidateRow[], bids: Readonly<
       bidHint: [why, typeof cpc === 'number' ? `CPC now ${money(cpc, currency)}` : null].filter(Boolean).join(' · ') || null,
       moneyHidden: !('startBidCents' in r), held: rowHold(r), goesTo: suggestedPath(r),
     }
+  })
+}
+
+/** The bid that the box of a line shows: what the person typed, else the bid of the plan that goes, else what the list said. */
+export const bidInBox = (line: Pick<TermRow, 'id' | 'bidText'>, typed: Readonly<Record<string, string>>, planned: ReadonlyMap<string, number>): string =>
+  typed[line.id] === undefined && planned.has(line.id) ? moneyInput(planned.get(line.id)!) : line.bidText
+
+/** What the window shows of each search that goes, for the press: the bid in its box, its place and its blocks. The server looks once more. */
+export const shownInPlan = (plan: Pick<PreviewAnswer, 'items'>): Map<string, ShownHarvest> => new Map(plan.items.filter((i) => i.ok && i.destination).map((i) => [i.candidateId, {
+  adGroupId: i.destination!.kind === 'existing' ? i.destination!.adGroup.id : null, ...(i.bidCents === undefined ? {} : { bidCents: i.bidCents }), blocks: [...i.sources, ...i.funnel].filter((b) => b.action === 'negate').map((b) => b.adGroup.id),
+}]))
+
+/**
+ * The plan has another bid, or another place, than the list said: the list was read before something moved, so the window says it. Only
+ * what the list showed is compared: no bid yet, a number the person typed, or money that is hidden, is not a change.
+ */
+export function movedIn(rows: readonly Pick<HarvestCandidateRow, 'id' | 'startBidCents' | 'destination'>[], plan: Pick<PreviewAnswer, 'items'>, typed: Readonly<Record<string, string>> = {}): boolean {
+  const listed = new Map(rows.map((r) => [r.id, r]))
+  return plan.items.some((i) => {
+    const r = listed.get(i.candidateId), was = r?.destination, goes = i.destination
+    if (!r || !i.ok) return false
+    if (typed[r.id] === undefined && typeof r.startBidCents === 'number' && typeof i.bidCents === 'number' && i.bidCents !== r.startBidCents) return true
+    return was?.kind === 'existing' && goes?.kind === 'existing' && goes.adGroup.id !== was.adGroup.id
   })
 }
 
