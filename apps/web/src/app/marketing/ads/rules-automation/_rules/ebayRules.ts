@@ -83,6 +83,8 @@ export function ebayRow(r: EbayRule, waiting: number, state: EbayState | null): 
 /** One question of an eBay rule (GET /ebay-ads/automation/proposals). */
 export interface EbayProposal {
   id: string; kind: string; status: string; ruleId?: string | null
+  /** What it is about, in one word: it goes back with a yes. */
+  stamp?: string
   entityRef: { campaignId?: string; campaignName?: string; listingId?: string; keywordId?: string; keywordText?: string; marketplace?: string }
   proposedAction: { from?: unknown; to?: unknown }
   reasoning?: { facts?: { clicks?: number; soldQty?: number; adFeesCents?: number; salesCents?: number }; windowDays?: number; clampNote?: string | null } | null

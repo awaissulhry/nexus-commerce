@@ -23,6 +23,7 @@ import { WAITING_ACTS, claimEntityWrite, dispatchPayloadFromMutations, isLetGoWr
 import { finalNo, hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
 import { gateRefuses, wishRefusedAtDispatch } from '../services/advertising/refused-wish.js'
 import { pressNeverClosed, stopLeftPresses } from '../services/advertising/left-presses.js'
+import { settleLeftCards } from '../services/advertising/yes-taken.js'
 import { isRetryableSyncError } from '../services/advertising/ads-write-reconcile.service.js'
 import { AD_SYNC_TYPES, ADS_STALE_INTENT_MS, classifyCrashedWrite } from '../services/ads-core/ad-mutation-state.js'
 import { redis } from '../lib/queue.js'
@@ -1291,6 +1292,8 @@ export async function drainAdsSyncOnce(limit = 50): Promise<{
   })
   // Before anything is sent: a press whose process ended is not sent half (pressNeverClosed holds its lines when this fails).
   await stopLeftPresses().catch((err) => logger.warn('[ads-sync.worker] presses that were left open could not be stopped; the next minute looks again', { error: err instanceof Error ? err.message : String(err) }))
+  // A question a yes had taken when its process ended waits again (yes-taken.ts). After the presses: a stop of one asks its questions again itself.
+  await settleLeftCards().catch((err) => logger.warn('[ads-sync.worker] questions a yes left behind could not be settled; the next minute looks again', { error: err instanceof Error ? err.message : String(err) }))
   const now = new Date()
   const candidates = await prisma.outboundSyncQueue.findMany({
     where: {

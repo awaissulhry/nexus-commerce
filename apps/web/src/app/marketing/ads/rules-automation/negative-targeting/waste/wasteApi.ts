@@ -123,9 +123,9 @@ export function readWaitingSteps(approvalId: string, signal?: AbortSignal): Prom
 }
 
 /** Approve or reject waiting requests, each through the Approvals page's path. Never throws: a result per request. */
-export async function decideWaiting(decisions: ReadonlyArray<{ approvalId: string; decide: 'approve' | 'reject'; code?: string }>): Promise<DecideResult[]> {
+export async function decideWaiting(decisions: ReadonlyArray<{ approvalId: string; decide: 'approve' | 'reject'; code?: string; shown?: { stamp: string } }>): Promise<DecideResult[]> {
   try {
-    const r = await post(`${WASTE}/waiting/decide`, { decisions }, commandKeyFor(`waste-waiting-decide:${decisions.map((d) => `${d.approvalId}:${d.decide}`).join(',')}`))
+    const r = await post(`${WASTE}/waiting/decide`, { decisions }, commandKeyFor(`waste-waiting-decide:${decisions.map((d) => `${d.approvalId}:${d.decide}${d.shown ? `:${d.shown.stamp}` : ''}`).join(',')}`))
     const results = (r.body as { results?: DecideResult[] }).results
     if (Array.isArray(results)) return results
     return decisions.map((d) => ({ approvalId: d.approvalId, decide: d.decide, ok: false, error: errorOf(r.body, r.status) }))

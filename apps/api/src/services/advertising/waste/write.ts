@@ -123,6 +123,8 @@ export const DECIDE_BODY = z.object({
     decide: z.enum(['approve', 'reject']),
     reason: z.string().trim().max(500).optional(),
     code: z.string().trim().max(16).optional(),
+    /** What the page showed of a rule's card. */
+    shown: z.object({ stamp: z.string().max(60) }).optional(),
   })).min(1).max(50),
 })
 
@@ -751,7 +753,7 @@ async function decideCard(d: z.infer<typeof DECIDE_BODY>['decisions'][number], p
   if (!id || !(await isWasteCard(id))) return { approvalId: d.approvalId, decide: d.decide, ok: false, httpStatus: 404, error: 'No card of the Negative Targeting page waits with this id.' }
   const { applySuggestion, dismissSuggestion } = await import('../ads-suggestion-decide.service.js')
   const by = `user:${person.userId}`
-  const r = d.decide === 'approve' ? await applySuggestion(id, {}, by, asked) : await dismissSuggestion(id, by)
+  const r = d.decide === 'approve' ? await applySuggestion(id, { shown: d.shown }, by, asked) : await dismissSuggestion(id, by)
   const status = (await prisma.adsRuleSuggestion.findUnique({ where: { id }, select: { status: true } }))?.status ?? 'gone'
   return {
     approvalId: d.approvalId, decide: d.decide, ok: r.ok, status,

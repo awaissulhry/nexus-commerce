@@ -17,7 +17,7 @@ export const AI_KEY_READERS: Record<string, { label: string; fmt: (v: unknown) =
   dailyBudgetEur: { label: 'Budget', fmt: (v) => (Number.isFinite(Number(v)) ? eur(Number(v)) : String(v)) },
   budgetCents: { label: 'Budget', fmt: (v) => (Number.isFinite(Number(v)) ? eur(Number(v) / 100) : String(v)) },
 }
-export function aiChangeText(module: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null): string {
+export function aiChangeText(module: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null, status?: string): string {
   const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])]
   const parts = keys
     .filter((k) => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k]))
@@ -30,7 +30,9 @@ export function aiChangeText(module: string, before: Record<string, unknown> | n
       const read = (v: unknown) => (v == null ? '—' : r ? r.fmt(v) : String(v))
       return `${r?.label ?? k} ${read(before?.[k])} → ${read(after?.[k])}`
     })
-  return parts.length ? parts.join(' · ') : '—'
+  // The plan's optimizer counts every bid again at the yes: the figure is no promise, and the page says so.
+  const later = module === 'bid' && status === 'PROPOSED' ? ['the bids are counted when you say yes'] : []
+  return [...parts, ...later].join(' · ') || '—'
 }
 
 /**
@@ -55,7 +57,7 @@ export function aiHoverContent(r: AiDecision, onEdit: () => void): HoverContent 
     rows: [{
       badge: null,
       typeLabel: r.module,
-      bid: aiChangeText(r.module, r.before, r.after),
+      bid: aiChangeText(r.module, r.before, r.after, r.status),
       campaign: r.campaignName ?? 'account-wide',
       adProduct: null,
       adGroup: r.cycle,

@@ -8,7 +8,7 @@ import { byPress, queuedIn } from '../../../_parts/press'
 import { stopAtOf, type Queued } from '../../../_parts/stopTime'
 import { decideAsks } from '../../_rules/ruleApi'
 import { applyHarvest, decideWaiting, previewHarvest, skipTerms, takeBackApproval, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
-import type { DecideAnswer, HarvestTo, PreviewAnswer, PreviewBody, RequestAnswer, SkipAnswer, SkipDays } from '../_shared/types'
+import { shownStamp, type DecideAnswer, type HarvestTo, type PreviewAnswer, type PreviewBody, type RequestAnswer, type SkipAnswer, type SkipDays } from '../_shared/types'
 import { takeBack } from '../harvest-to/harvestToApi'
 import { questions, skipAgain, type Row } from './searchModel'
 
@@ -76,7 +76,7 @@ export async function harvestNow(rows: readonly Row[]): Promise<Answer | 'look'>
 export async function decideRows(rows: readonly Row[], yes: boolean): Promise<Answer> {
   const out: Answer = { rows: {}, queued: [], codes: [] }
   for (const part of parts(questions(rows), MAX.decide)) {
-    const sent = await decideWaiting(part.map((approvalId) => ({ approvalId, decide: yes ? 'approve' as const : 'reject' as const })))
+    const sent = await decideWaiting(part.map((approvalId) => ({ approvalId, decide: yes ? 'approve' as const : 'reject' as const, ...(yes ? shownStamp(rows.find((r) => r.c.waiting?.approvalId === approvalId)?.c.waiting) : {}) })))
     for (const id of part) {
       const mine = rows.filter((r) => r.c.waiting?.approvalId === id), a = sent.ok ? sent.data.results.find((x) => x.approvalId === id) : null
       if (!sent.ok || !a) { Object.assign(out.rows, all(mine, { ok: false, words: sent.ok ? NO_ANSWER : sent.words })); continue }

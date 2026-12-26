@@ -443,7 +443,7 @@ async function askAgainWhatWasAnswered(tx: Tx, rows: readonly Row[]): Promise<vo
   for (const { id } of stand) answers.delete(id)
   for (const yes of answers.values()) {
     if (yes.proposalId) await tx.keywordBidProposal.updateMany({ where: { id: yes.proposalId, status: 'APPLIED' }, data: { status: 'PROPOSED', decidedAt: null } })
-    if (yes.decisionId) await tx.autopilotDecision.updateMany({ where: { id: yes.decisionId, status: 'APPLIED' }, data: { status: 'PROPOSED' } })
+    if (yes.decisionId) await tx.autopilotDecision.updateMany({ where: { id: yes.decisionId, status: 'APPLIED' }, data: { status: 'PROPOSED', executionId: null, outboundQueueId: null } })
     if (yes.suggestionId) await tx.adsRuleSuggestion.updateMany({ where: { id: yes.suggestionId, status: 'applied' }, data: { status: 'pending', decidedAt: null, decidedBy: null, appliedResult: { stopped: true } } })
   }
 }

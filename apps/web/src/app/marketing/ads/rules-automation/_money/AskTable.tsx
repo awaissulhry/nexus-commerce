@@ -12,15 +12,24 @@ import { signOf } from '../../_parts/money/format'
 import { Steady } from '../../_parts/Steady'
 import { emitAdsChange } from '../_shared/adsBus'
 import { call } from '../dayparting/_data/api'
-import { countAsks, faultOf, isOwn, meansOf, opsOf, shownValue, valueOf, valueText, type AskLine } from './asks'
+import { CHANGED, changedSaid, type Changed } from '../../_shared/shown'
+import { countAsks, faultOf, isOwn, lineWith, meansOf, opsOf, shownValue, valueOf, valueText, type AskLine } from './asks'
 
-export interface Decided { yes: boolean; results: Record<string, { ok: boolean; words: string }>; lines: AskLine[]; back: boolean; /** Over the person's own limits: they go with a second yes. */ over: string[]; /** The presses of this yes: while they wait, one "Stop" takes all of it back. */ presses: string[]; stopped?: boolean; /** Why a stop did not work. */ note?: string }
-interface OneAnswer { ok: boolean; error?: string; same?: boolean; needsConfirmation?: { limits: ReadonlyArray<{ reason: string }> } }
+export interface Decided { yes: boolean; results: Record<string, { ok: boolean; words: string; /** It moved since the page was read: the line has its new numbers. */ moved?: true }>; lines: AskLine[]; back: boolean; /** Over the person's own limits: they go with a second yes. */ over: string[]; /** The presses of this yes: while they wait, one "Stop" takes all of it back. */ presses: string[]; stopped?: boolean; /** Why a stop did not work. */ note?: string }
+interface OneAnswer { ok: boolean; error?: string; changed?: Changed; same?: boolean; needsConfirmation?: { limits: ReadonlyArray<{ reason: string }> } }
 interface BulkAnswer extends PressSaid { results?: Array<OneAnswer & { id: string }> }
 const plain = (e: string | undefined) => (!e ? 'No reason was given' : /automation_halted/.test(e) ? 'Everything is stopped now' : /\s/.test(e) ? e : e.replace(/_/g, ' '))
 
 export function useAsks(after: () => void) {
-  const [no, setNo] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null)
+  const [no, setNo] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [fresh, setFresh] = useState<Readonly<Record<string, AskLine>>>({})
+  /** The answer of the server is newer than the number its rule wrote down, while the value of now is the same. */
+  const now = useCallback((lines: readonly AskLine[]) => lines.map((l) => { const f = fresh[l.id]; return f && f.now === l.now ? { ...l, next: f.next, stamp: f.stamp } : l }), [fresh])
+  /** What moved stays where it stands, with its new numbers and without its tick. */
+  const drawn = (lines: readonly AskLine[], r: Record<string, OneAnswer>): AskLine[] => {
+    const moved = Object.fromEntries(lines.flatMap((l) => { const n = lineWith(l, r[l.id]?.changed); return n ? [[l.id, n]] : [] })), ids = Object.keys(moved)
+    if (ids.length) { setFresh((s) => ({ ...s, ...moved })); flip(ids, false); setTyped((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !moved[id]))) }
+    return lines.map((l) => moved[l.id] ?? l)
+  }
   const flip = useCallback((ids: readonly string[], on: boolean) => setNo((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])
   const presses = useRef<string[]>([])
   const send = async (ops: ReadonlyArray<Record<string, unknown>>, yes = false): Promise<Record<string, OneAnswer>> => {
@@ -33,12 +42,12 @@ export function useAsks(after: () => void) {
     return out
   }
   const tell = () => { emitAdsChange('ads.suggestion.changed'); after() }
-  const said = (lines: readonly AskLine[], yes: boolean, r: Record<string, OneAnswer>): Decided['results'] => Object.fromEntries(lines.map((l) => { const x = r[l.id]!, own = x.needsConfirmation?.limits; return [l.id, x.ok ? { ok: true, words: !yes ? 'No, saved' : x.same ? 'It has this already' : l.brain ? 'Given to the Brain' : 'On its way' } : { ok: false, words: own?.length ? `Over your own limit: ${own.map((o) => o.reason).join('; ')}` : `Refused: ${plain(x.error)}` }] }))
+  const said = (lines: readonly AskLine[], yes: boolean, r: Record<string, OneAnswer>): Decided['results'] => Object.fromEntries(lines.map((l) => { const x = r[l.id]!, own = x.needsConfirmation?.limits; return [l.id, x.ok ? { ok: true, words: !yes ? 'No, saved' : x.same ? 'It has this already' : l.brain ? 'Given to the Brain' : 'On its way' } : x.changed?.unit ? { ok: false, moved: true, words: CHANGED } : { ok: false, words: own?.length ? `Over your own limit: ${own.map((o) => o.reason).join('; ')}` : `Refused: ${plain(x.error)}` }] }))
   const decide = async (lines: readonly AskLine[], yes: boolean) => {
     setBusy(yes ? 'Sending…' : 'Saving…')
     presses.current = []
     const r = await send(opsOf(lines, yes, typed), yes)
-    setDecided({ yes, lines: [...lines], back: !yes, presses: presses.current, results: said(lines, yes, r), over: lines.filter((l) => r[l.id]!.needsConfirmation).map((l) => l.id) })
+    setDecided({ yes, lines: drawn(lines, r), back: !yes, presses: presses.current, results: said(lines, yes, r), over: lines.filter((l) => r[l.id]!.needsConfirmation).map((l) => l.id) })
     setBusy(null); tell()
   }
   /** The second yes, for what goes over the limits the person set. */
@@ -46,7 +55,7 @@ export function useAsks(after: () => void) {
     const lines = decided!.lines.filter((l) => decided!.over.includes(l.id))
     setBusy('Sending…')
     const r = await send(opsOf(lines, true, typed).map((o) => ({ ...o, confirmOwnLimits: true })), true)
-    setDecided({ ...decided!, over: [], presses: presses.current, results: { ...decided!.results, ...said(lines, true, r) } })
+    setDecided({ ...decided!, lines: drawn(decided!.lines, r), over: [], presses: presses.current, results: { ...decided!.results, ...said(lines, true, r) } })
     setBusy(null); tell()
   }
   /** Everything of this yes that still waits goes back: the questions wait again. */
@@ -64,7 +73,7 @@ export function useAsks(after: () => void) {
     setDecided({ ...decided!, back: false, results: { ...decided!.results, ...Object.fromEntries(good.map((l) => [l.id, r[l.id]!.ok ? { ok: true, words: 'It waits again' } : { ok: false, words: plain(r[l.id]!.error) }])) } })
     setBusy(null); tell()
   }
-  return { no, typed, decided, busy, flip, write: (id: string, t: string) => setTyped((s) => ({ ...s, [id]: t })), decide, allTheSame, stop, back, clear: () => setDecided(null), count: (shown: readonly AskLine[]) => countAsks(shown, no, typed) }
+  return { now, no, typed, decided, busy, flip, write: (id: string, t: string) => setTyped((s) => ({ ...s, [id]: t })), decide, allTheSame, stop, back, clear: () => setDecided(null), count: (shown: readonly AskLine[]) => countAsks(shown, no, typed) }
 }
 export type Asks = ReturnType<typeof useAsks>
 
@@ -93,8 +102,8 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
 export function AskFoot({ shown, a, held, keeps, onDone, more }: { shown: readonly AskLine[]; a: Asks; held: string | null; /** "A no keeps the budget." */ keeps: string; onDone: () => void; more?: ReactNode }) {
   const c = a.count(shown), d = a.decided, why = held ?? a.busy
   if (d) {
-    const all = Object.values(d.results), ok = all.filter((r) => r.ok).length, bad = all.length - ok
-    return <><span className="ads-mr-said" data-bad={bad > 0 || undefined}>{d.stopped ? <><b>Stopped.</b> Nothing changed, and the questions wait again.</> : d.yes && !ok ? <b>Nothing went.</b> : d.yes ? <><b>{ok} on {ok === 1 ? 'its' : 'their'} way.</b> {d.note ?? (d.presses.length ? `You can stop ${ok === 1 ? 'it' : 'them'} for ${PERSON_SECONDS} seconds.` : 'To take one back, open the History of its rule.')}</> : <><b>{ok} times no, saved.</b> Nothing goes to the shop.</>}{bad > 0 && ` ${d.over.length === bad ? `${bad} ${bad === 1 ? 'goes' : 'go'} over a limit you set` : `${bad} refused`}: the line says why.`}</span><span className="ads-grow" />{d.over.length > 0 && <Button heldReason={held ?? a.busy} onClick={() => void a.allTheSame()}><Swap words={`Send ${d.over.length} all the same`} busy="Sending…" now={!!a.busy} /></Button>}{d.yes && d.presses.length > 0 && !d.stopped && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.stop()}><Undo2 size={14} aria-hidden /> <Swap words="Stop" busy="Stopping…" now={a.busy === 'Stopping…'} /></Button>}{d.back && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.back()}><Undo2 size={14} aria-hidden /> <Swap words="Take back" busy="Taking back…" now={!!a.busy} /></Button>}<Button variant="primary" onClick={onDone}>Done</Button></>
+    const all = Object.values(d.results), ok = all.filter((r) => r.ok).length, moved = all.filter((r) => r.moved).length, bad = all.length - ok - moved
+    return <><span className="ads-mr-said" data-bad={bad > 0 || undefined}>{d.stopped ? <><b>Stopped.</b> Nothing changed, and the questions wait again.</> : d.yes && !ok ? <b>{moved ? `${changedSaid(moved, all.length)}. Nothing was sent.` : 'Nothing went.'}</b> : d.yes ? <><b>{ok} on {ok === 1 ? 'its' : 'their'} way.</b> {d.note ?? (d.presses.length ? `You can stop ${ok === 1 ? 'it' : 'them'} for ${PERSON_SECONDS} seconds.` : 'To take one back, open the History of its rule.')}</> : <><b>{ok} times no, saved.</b> Nothing goes to the shop.</>}{moved > 0 && (ok > 0 ? ` ${changedSaid(moved, all.length)}, and ${moved === 1 ? 'waits with its new number' : 'wait with their new numbers'}.` : ' The new numbers stand in the list: look, and say yes again.')}{bad > 0 && ` ${d.over.length === bad ? `${bad} ${bad === 1 ? 'goes' : 'go'} over a limit you set` : `${bad} refused`}: the line says why.`}</span><span className="ads-grow" />{d.over.length > 0 && <Button heldReason={held ?? a.busy} onClick={() => void a.allTheSame()}><Swap words={`Send ${d.over.length} all the same`} busy="Sending…" now={!!a.busy} /></Button>}{d.yes && d.presses.length > 0 && !d.stopped && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.stop()}><Undo2 size={14} aria-hidden /> <Swap words="Stop" busy="Stopping…" now={a.busy === 'Stopping…'} /></Button>}{d.back && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.back()}><Undo2 size={14} aria-hidden /> <Swap words="Take back" busy="Taking back…" now={!!a.busy} /></Button>}<Button variant="primary" onClick={onDone}>Done</Button></>
   }
   return <><span className="ads-sub">{c.can.length} of {shown.length} picked.{c.shut > 0 && ` ${c.shut} cannot get a yes.`}{c.own > 0 && ` ${c.own} with your own number: it does not count for Auto.`} {keeps}</span>{more}<span className="ads-grow" />
     <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to <Steady n={c.picked.length} most={shown.length} /></Button>

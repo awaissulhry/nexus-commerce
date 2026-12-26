@@ -586,11 +586,16 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   })
   app.get<{ Querystring: { status?: string } }>('/ebay-ads/automation/proposals', async (req) => {
     const proposals = await prisma.ebayAdsProposal.findMany({ where: { status: req.query.status ?? 'PENDING' }, orderBy: { createdAt: 'desc' }, take: 200 })
-    return { proposals: rightsOf(req).adSpend ? proposals : proposals.map(questionWithoutMoney) }
+    // `stamp`: what each question is about, sent back with a yes (ebayStamp).
+    const { ebayStamp } = await import('../services/advertising/yes-shown.js')
+    const stamped = proposals.map((p) => ({ ...p, stamp: ebayStamp(p) }))
+    return { proposals: rightsOf(req).adSpend ? stamped : stamped.map(questionWithoutMoney) }
   })
-  app.post<{ Body: { ids: string[]; decision: 'approve' | 'reject'; snoozeDays?: number } }>('/ebay-ads/automation/proposals/decide', async (req) => {
+  app.post<{ Body: { ids: string[]; decision: 'approve' | 'reject'; snoozeDays?: number; shown?: Record<string, { now?: string | null; next?: string | null; stamp?: string | null }> } }>('/ebay-ads/automation/proposals/decide', async (req) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    return { results: await auto.decideProposals((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.body.ids, req.body.decision, req.body.snoozeDays) }
+    const results = await auto.decideProposals((req as { authUser?: { id?: string } }).authUser?.id ?? null, req.body.ids, req.body.decision, req.body.snoozeDays, req.body.shown ?? {})
+    // A bid that moved is money: a person who may not see it hears that it changed, and no amount. A rate is a part of a sale.
+    return { results: rightsOf(req).adSpend ? results : results.map((r) => (r.changed?.now.startsWith('€') ? { id: r.id, ok: false, detail: 'It changed since the rule asked. Nothing was sent. Look again.' } : r)) }
   })
   app.post<{ Params: { id: string } }>('/ebay-ads/automation/proposals/:id/rollback', async (req) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')

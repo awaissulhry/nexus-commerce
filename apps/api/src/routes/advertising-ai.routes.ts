@@ -4,6 +4,8 @@
  * keyword-actions.routes.ts): that file carries a parallel session's uncommitted work,
  * and these routes must be committable on their own.
  */
+import { rightsOf } from './advertising-manager.routes.js'
+import { shownIn, changedWithoutAmounts } from '../services/advertising/yes-shown.js'
 import { inPersonsWindow, stopFields, pressHooks } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import type { FastifyPluginAsync } from 'fastify'
@@ -97,8 +99,8 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/ai-decisions/:id/approve', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { approveDecision } = await import('../services/advertising/autopilot/decisions.js')
-    const { result, queued } = await inPersonsWindow(stopWindowOf((request.body as { stopWindow?: string } | null)?.stopWindow), () => approveDecision(id), { decisionId: id })
-    const res = { ...result, ...stopFields(queued) }
+    const { result, queued } = await inPersonsWindow(stopWindowOf((request.body as { stopWindow?: string } | null)?.stopWindow), () => approveDecision(id, shownIn((request.body as { shown?: unknown } | null)?.shown)), { decisionId: id })
+    const res = { ...changedWithoutAmounts(result, rightsOf(request).adSpend), ...stopFields(queued) }
     if (!res.ok && !res.refused) reply.status(409)
     return res
   })
@@ -123,14 +125,15 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   // a partial result must name which rows were refused and why, not dissolve into a count).
   fastify.post('/advertising/ai-decisions/bulk', async (request, reply) => {
     const KINDS = ['approve', 'dismiss', 'restore', 'mute']
-    const body = (request.body ?? {}) as { ops?: Array<{ id?: unknown; kind?: unknown }>; stopWindow?: string }
+    const body = (request.body ?? {}) as { ops?: Array<{ id?: unknown; kind?: unknown; shown?: unknown }>; stopWindow?: string }
     const ops = (body.ops ?? []).filter(
       (o): o is { id: string; kind: 'approve' | 'dismiss' | 'restore' | 'mute' } =>
         typeof o?.id === 'string' && typeof o?.kind === 'string' && KINDS.includes(o.kind),
     )
     if (!ops.length) { reply.status(400); return { error: 'ops[] with {id, kind: approve|dismiss|restore|mute} required' } }
     const { bulkDecide } = await import('../services/advertising/autopilot/decisions.js')
-    return bulkDecide(ops, stopWindowOf(body.stopWindow))
+    const out = await bulkDecide(ops.map((o) => ({ id: o.id, kind: o.kind, shown: shownIn((o as { shown?: unknown }).shown) })), stopWindowOf(body.stopWindow)), money = rightsOf(request).adSpend
+    return { ...out, results: out.results.map((r) => changedWithoutAmounts(r, money)) }
   })
 
   /**

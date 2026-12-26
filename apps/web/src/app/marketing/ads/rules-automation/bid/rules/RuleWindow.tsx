@@ -48,7 +48,7 @@ export interface RuleWindowProps {
 
 export function RuleWindow(p: RuleWindowProps) {
   const { rule: r, tab } = p, ebay = isEbay(r), at = r.market ?? (p.market !== 'all' ? p.market : null), acts = r.mode.acts !== r.mode.set
-  const lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(lines, p.onChanged, bidAsks), edit = `${EBAY_RULES}/rules/${encodeURIComponent(r.id.slice(5))}`
+  const mine = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(mine, p.onChanged, bidAsks), lines = a.lines, edit = `${EBAY_RULES}/rules/${encodeURIComponent(r.id.slice(5))}`
   return (
     <RuleFrame {...p} onTab={(t) => { a.clear(); p.onTab(t as RuleTab) }}
       tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: (lines ? lines.length : r.waiting) || undefined }, { id: 'try', label: 'Try it' }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}

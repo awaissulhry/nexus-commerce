@@ -258,7 +258,7 @@ describe('a yes that makes something new is never run twice by itself', () => {
   })
 
   it('the note failed after it was made: the same', async () => {
-    await yes(); at(21); world.endsAt = 'adsRuleSuggestion.update'; await drain(); at(600); await drain()
+    await yes(); at(21); world.endsAt = 'adsRuleSuggestion.updateMany'; await drain(); at(600); await drain()
     expect(made).toBe(1); expect(await asked('q1')).toMatchObject({ status: 'pending', appliedResult: { error: LOOK } })
   })
 

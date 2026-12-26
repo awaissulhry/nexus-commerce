@@ -82,7 +82,7 @@ export interface HarvestCandidateRow {
   skipped: null | { until: string | null; by: string | null; at: string | null }
   /** M4 — the request that waits: an approval request, or a harvest rule's ask (its id in `approvalId`, kind 'rule-ask'). */
   /** `op`: a keyword of its own, or a harvest that goes back. */
-  waiting: null | { approvalId: string; op: 'harvest' | 'undo'; kind: 'request' | 'rule-ask'; tool: string; by: { kind: string; id: string | null; name: string }; at: string; expiresAt: string | null; terms: number; stale: { why: string } | null }
+  waiting: null | { approvalId: string; op: 'harvest' | 'undo'; kind: 'request' | 'rule-ask'; tool: string; by: { kind: string; id: string | null; name: string }; at: string; expiresAt: string | null; terms: number; stale: { why: string } | null; stamp?: string; stampBid?: string }
   /** M3 — the undo's own answer, the keyword's state now, the judgement's words. */
   lastHarvest: null | {
     harvestId: string; at: string; by: { kind: string; id: string | null }; status: string; verdict: Verdict | null
@@ -184,7 +184,7 @@ export function candidateRow(c: Context, p: EngineProduct, term: string): Harves
   // Waiting / in flight / placed / skipped come from the record and the open requests.
   const open = c.waiting.get(id) ?? null
   const brainOpen = record ? c.brainWaiting.get(record.id) ?? null : null
-  const waiting: HarvestCandidateRow['waiting'] = open ? { approvalId: open.approvalId, op: open.op, kind: open.kind, tool: open.tool, by: open.by, at: open.at, expiresAt: open.expiresAt, terms: open.terms, stale: open.stale }
+  const waiting: HarvestCandidateRow['waiting'] = open ? { approvalId: open.approvalId, op: open.op, kind: open.kind, tool: open.tool, by: open.by, at: open.at, expiresAt: open.expiresAt, terms: open.terms, stale: open.stale, ...(open.stamp ? { stamp: open.stamp, stampBid: open.stampBid } : {}) }
     : brainOpen && record ? { approvalId: brainOpen, op: record.status === 'UNDO_PROPOSED' ? 'undo' : 'harvest', kind: 'request', tool: record.status === 'CAMPAIGN_PROPOSED' ? 'create-ad-campaign' : 'apply-brain-harvest', by: { kind: 'BRAIN', id: null, name: 'Brain' }, at: record.changedAt.toISOString(), expiresAt: null, terms: 1, stale: null } : null
   let state: CandidateState
   let hold: Hold | null = null
@@ -328,7 +328,7 @@ function requestRow(c: Context, w: Waiting, productName: string): HarvestCandida
     funnel: (w.plan?.funnel ?? []).filter((f) => f.action === 'negate').map((f) => ({ campaign: f.campaign ?? campaignRef('', null), adGroup: f.adGroup, match: f.negMatch })),
     startBidCents: w.plan?.bidCents ?? null, bidWhy: w.plan?.bidWhy ?? (w.plan?.bidCents != null ? 'The bid the waiting request names.' : null),
     skipped: null,
-    waiting: { approvalId: w.approvalId, op: w.op, kind: w.kind, tool: w.tool, by: w.by, at: w.at, expiresAt: w.expiresAt, terms: w.terms, stale: w.stale },
+    waiting: { approvalId: w.approvalId, op: w.op, kind: w.kind, tool: w.tool, by: w.by, at: w.at, expiresAt: w.expiresAt, terms: w.terms, stale: w.stale, ...(w.stamp ? { stamp: w.stamp, stampBid: w.stampBid } : {}) },
     lastHarvest: null, sinceHarvest: null,
   }
 }

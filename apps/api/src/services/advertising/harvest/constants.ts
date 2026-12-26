@@ -24,7 +24,7 @@ export const PLACED: readonly string[] = ['DONE', 'HALF_DONE']
 
 /** Ad-spend money of the harvest answers: hidden whole from a person without financials.adspend.view. */
 export const HARVEST_MONEY: Readonly<Record<string, string>> = Object.fromEntries(
-  ['spendCents', 'salesCents', 'acosPct', 'cpcCents', 'bidCents', 'startBidCents', 'dailyBudgetCents', 'capMonthlyCents', 'maxAcosPct', 'fromCents', 'toCents', 'money']
+  ['spendCents', 'salesCents', 'acosPct', 'cpcCents', 'bidCents', 'startBidCents', 'dailyBudgetCents', 'capMonthlyCents', 'maxAcosPct', 'fromCents', 'toCents', 'money', 'stampBid']
     .map((key) => [key, FIELDS.financialsAdspendView]),
 )
 
