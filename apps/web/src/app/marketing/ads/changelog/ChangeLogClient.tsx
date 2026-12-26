@@ -434,9 +434,9 @@ export function ChangeLogClient() {
         selectable={false}
         firstColLabel="When · Target"
         renderFirst={(r) => (
-          <div className="nmw cl-first">
+          <div className="cl-first">
             <span className="t cl-when">{new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
-            <span className="mk" title={r.entity.name ?? r.entity.id}>{r.entity.name ?? `${r.entity.type.toLowerCase()} ${r.entity.id.slice(0, 8)}`}</span>
+            <span className="cl-target" title={r.entity.name ?? r.entity.id}>{r.entity.name ?? `${r.entity.type.toLowerCase()} ${r.entity.id.slice(0, 8)}`}</span>
           </div>
         )}
         firstSortValue={(r) => r.at}
