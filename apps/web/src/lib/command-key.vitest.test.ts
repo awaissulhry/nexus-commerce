@@ -632,10 +632,12 @@ describe('the API’s command receipts', () => {
     expect(keyedBody(path.join('app', 'fulfillment', 'outbound', '_order', 'ParcelsTab.tsx'))).toMatch(/\bsendCommand\(commandKeyFor\(/)
     // The order page builds its paths without `/api` (`keyed`) or from a base url (NotesCard `${url}/${id}`), so the walk
     // cannot see them: held to sendCommand by name (B7 — request-review, SDI, invoice, Trash, Restore, VAT, note Pin / Delete).
-    for (const door of [path.join('app', 'marketing', 'ads', 'ai-advertising', '_receipt', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', 'create', '_makers', 'launch.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
+    for (const door of [path.join('app', 'marketing', 'ads', 'create', '_makers', 'launch.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
       path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
       expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand(<[^>]*>)?\(/)
     }
+    // The start of a goal that was only written goes through that door, with one key for one goal.
+    expect(readFileSync(path.join(src, 'app', 'marketing', 'ads', 'ai-advertising', 'goals', 'windows.tsx'), 'utf8')).toMatch(/\bsendLaunch(<[^(]*>)?\(commandKeyFor\(`ads-goal-materialize:\$\{g\.id\}`\)/)
     // And they write orders through nothing else: no bare fetch of an /orders/ path with a write method.
     for (const door of [path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
       const code = withoutComments(readFileSync(path.join(src, door), 'utf8'))
