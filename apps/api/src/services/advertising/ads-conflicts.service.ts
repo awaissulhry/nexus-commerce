@@ -22,7 +22,7 @@
  * Server-side because reach resolution needs Campaign, AdTarget and the action log — none of
  * which the browser has. Every other page renders this; none computes it.
  */
-import { prisma } from '@nexus/database'
+import prisma from '../../db.js'
 import { resolveAutonomy } from './ads-autonomy.js'
 
 const DAY = 86_400_000
