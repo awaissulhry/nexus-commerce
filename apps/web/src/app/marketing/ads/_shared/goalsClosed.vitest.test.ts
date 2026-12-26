@@ -31,11 +31,14 @@ describe('a new AI goal', () => {
   it('🔴 it names the product that loses money, closed and open', () => { for (const left of [0, 0.418]) expect(draw(left, {}, undefined, LOSS)).toContain('Lamp loses money: €1,200 of costs and €180 of tax, on sales of €1,000.') })
 })
 describe('one goal for all my ads', () => {
-  const draw = (o: object, places = ['amazon-IT']) => renderToStaticMarkup(createElement(GoalWindow, { summary: { shop: { sums: [{ currency: 'EUR' }], profit: { places, sums: [{ currency: 'EUR', spendCents: 1, costKnownPct: 100, leavesPct: 52.3, ...o }] } } } as unknown as AdsPlacesSummary, held: null, onClose: () => {} }))
+  const draw = (o: object, places = ['amazon-IT']) => renderToStaticMarkup(createElement(GoalWindow, { summary: { total: { numbers: { cost: [{ currency: 'EUR', spendCents: 1 }] } }, channels: [], shop: { sums: [{ currency: 'EUR' }], profit: { places, sums: [{ currency: 'EUR', spendCents: 1, costKnownPct: 100, leavesPct: 52.3, ...o }] } } } as unknown as AdsPlacesSummary, held: null, onClose: () => {} }))
   it('🔴 offers the same three numbers', () => { const html = draw({ leavesTax: PAIR }); for (const t of ['ACoS up to 20%', 'ACoS up to 29%', 'ACoS up to 41%']) expect(html).toContain(t); expect(html).not.toContain('Your own number') })
   it('🔴 one market without a tax on record: closed, with the reason, and only an own number is looked at', () => { const html = draw({}, ['amazon-IT', 'amazon-DE']); expect(radios(html)).toEqual([[true, false], [true, false], [true, false]]); expect(html).not.toContain('ACoS up to'); expect(html).toContain('The tax of one of these markets is not known'); expect(html).toContain('Type a number of your own') })
   it('🔴 one market loses so much that nothing is left: closed, and it is named', () => {
     const html = draw({ leavesPct: 10, leavesTax: { withTax: 10, withoutTax: 0, held: 'off' }, losing: [{ id: 'amazon-IT', soldCents: 100_000, costsCents: 120_000, taxCents: 18_033 }] }, ['amazon-IT', 'amazon-DE']); expect(radios(html).every(([shut]) => shut)).toBe(true); expect(html).not.toContain('ACoS up to'); expect(html).toContain('A sale leaves nothing for ads here, so there is no goal to pick.</b> Italy loses money: €1,200 of costs and €180 of tax, on sales of €1,000.')
+  })
+  it('🔴 without the right to see the sales: no goal, the right words, and a market that loses money by its name only', () => {
+    const html = draw({ leavesPct: undefined, losing: [{ id: 'amazon-IT' }] }); expect(html).toContain('You need the permissions to see margins and the sales of the shop'); expect(html).toContain('Italy loses money.'); expect(html).not.toContain('ACoS up to'); expect(html).not.toContain('€')
   })
   it('too few costs are known: as before, not closed for the tax', () => { const html = draw({ leavesPct: null }); expect(html).toContain('enter their costs first'); expect(html).not.toContain('The tax of') })
 })

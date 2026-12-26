@@ -186,8 +186,11 @@ export interface AdsShopChange {
  * Not there at all: the tax rate of the market is not known, so there is only the number with the tax in it.
  */
 export interface AdsTaxPair { withTax?: number; withoutTax?: number; held: 'off' | 'not_proven' | null }
-/** A market or a product that loses money before any ad, once the tax in its sales is taken out: what it sold with that tax, its costs, and the tax. */
-export interface AdsLosing { id: string; soldCents: number; costsCents: number; taxCents: number }
+/**
+ * A market or a product that loses money before any ad, once the tax in its sales is taken out: what it sold with that tax, its costs, and
+ * the tax. The amounts are not there for a person who may not see margins and the sales of the shop both.
+ */
+export interface AdsLosing { id: string; soldCents?: number; costsCents?: number; taxCents?: number }
 
 /** What is left in one currency. "Known" = sales of products with a cost price. */
 export interface AdsProfitSum {
