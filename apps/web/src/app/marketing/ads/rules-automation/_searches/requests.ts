@@ -10,6 +10,8 @@ import { newPress, pressIn, queuedIn, sendPress, wasStopped, type PressIn } from
 import { stopChange, type Stopped } from '../../_parts/stopChange'
 import { stopAtOf, type Queued } from '../../_parts/stopTime'
 import type { RowSaid } from './useActs'
+import { nothingBack, whyNotBack } from '../../_shared/wentBack'
+import { serverWords } from '../../_shared/serverWords'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 /** A write's answer: the body, or the refusal in the server's words with its status (409: something moved since the look). */
@@ -40,7 +42,8 @@ export async function send<T>(path: string, body: unknown, once?: string, method
 }
 
 /** For a route that can say `ok: false` with a good status. */
-export const plainly = <T,>(out: Sent<T>): Sent<T> => (out.ok && (out.data as { ok?: unknown } | null)?.ok === false ? { ok: false, status: 409, words: refusalOf(409, out.data) } : out)
+/** An undo that put nothing back answers "ok" too (`_shared/wentBack.ts`). */
+export const plainly = <T,>(out: Sent<T>): Sent<T> => (out.ok && nothingBack(out.data) ? { ok: false, status: 409, words: serverWords(whyNotBack(out.data)) } : out.ok && (out.data as { ok?: unknown } | null)?.ok === false ? { ok: false, status: 409, words: refusalOf(409, out.data) } : out)
 
 // ── yes and no ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
