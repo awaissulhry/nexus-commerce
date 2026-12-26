@@ -1,7 +1,7 @@
 /** Stop a change that waits its 20 seconds (`stopTime.ts`), and the clock that says how long it can be stopped. */
 import { useEffect, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
-import type { Queued } from './stopTime'
+import { STOP_LOST, type Queued } from './stopTime'
 
 export interface Stopped { ok: boolean; /** The shop has it, or gets it now: only "Take back" helps. */ sent: boolean; words: string; /** Nothing was decided: "Stop" may be pressed again. */ again?: true }
 
@@ -12,9 +12,9 @@ export async function stopChange(queueId: string): Promise<Stopped> {
     const b = (await r.json().catch(() => null)) as { ok?: boolean; alreadySent?: boolean; reason?: string; error?: string } | null
     if (r.ok && b?.ok !== false) return { ok: true, sent: false, words: 'Stopped. Nothing was sent' }
     // Too late or gone: the server's own sentence says what became of it.
-    if (r.status >= 500) return { ok: false, sent: false, again: true, words: b?.reason?.trim() || `Not stopped. The server answered ${r.status}.` }
+    if (r.status >= 500) return { ok: false, sent: false, again: true, words: b?.reason?.trim() || STOP_LOST }
     return { ok: false, sent: b?.alreadySent === true || /grace_expired/.test(b?.error ?? ''), words: b?.reason?.trim() || 'Too late to stop it. Take it back instead.' }
-  } catch (e) { return { ok: false, sent: false, again: true, words: e instanceof Error ? `Not stopped: ${e.message}` : 'Not stopped: no answer from the server.' } }
+  } catch { return { ok: false, sent: false, again: true, words: STOP_LOST } }
 }
 
 /** The time now, once a second, as long as one of these can be stopped. */
