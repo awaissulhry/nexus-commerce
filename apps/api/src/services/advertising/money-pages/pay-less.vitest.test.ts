@@ -44,6 +44,16 @@ describe('all of a campaign, or nothing', () => {
     await inside(() => c().adsStrategy.create({ data: { market: 'IT', level: 'MARKET', scopeId: '*', label: 'IT market', updatedBy: 'user:kim', maxBidCents: 35 } }))
     const [l] = await less(); expect(bids).not.toHaveBeenCalled(); expect(l).toMatchObject({ ok: false, error: expect.stringMatching(/^1 of 3 bids would be refused \(bid 40¢ exceeds the 35¢ ceiling \(.*\)\), so nothing of this campaign was changed\.$/) })
   })
+  it('🔴 a keyword at 2 cents does not move, so it closes nothing; one that a stop holds counts with its own bid; one that is off not at all', async () => {
+    await inside(async () => {
+      await c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 10 } })
+      for (const [id, x] of [['low', { bidCents: 2 }], ['held', { bidCents: 2, suppressedFromBidCents: 30 }], ['off', { bidCents: 11, status: 'PAUSED' }]] as const) await c().adTarget.create({ data: { id, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `lamp ${id}`, status: 'ENABLED', ...x } })
+    })
+    expect(await less()).toMatchObject([{ ok: true }]); expect(Object.fromEntries(sent())).toEqual({ a: 40, b: 32, c: 10, low: 2, held: 24 })
+    await inside(() => c().adTarget.update({ where: { id: 'held' }, data: { suppressedFromBidCents: 12 } })); vi.clearAllMocks()
+    await inside(() => c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 11 } })); expect(await less()).toMatchObject([{ ok: false, bidsRefused: 2 }])
+    await inside(() => c().adTarget.deleteMany({ where: { id: { in: ['low', 'held', 'off'] } } }))
+  })
 })
 describe('something stopped it halfway all the same (a limit of writes a day, a shop that says no)', () => {
   const went = (entityId: string, from: number, to: number, days = 1, reason = 'pay 20% less in the weak places') => c().campaignBidHistory.create({ data: { entityType: 'AD_TARGET', entityId, field: 'bid', oldValue: String(from), newValue: String(to), changedBy: 'user:kim', reason, changedAt: new Date(Date.now() - days * 86_400_000) } }), board = async () => (await inside(() => placesBoard({ days: 30 }))).campaigns[0]!
