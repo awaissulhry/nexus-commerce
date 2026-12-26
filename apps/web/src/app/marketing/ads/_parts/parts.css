@@ -90,6 +90,11 @@
   .ads-dates .nds-dp-presets { flex-flow: row wrap; border-right: 0; border-bottom: 1px solid var(--nds-border-subtle); }
 }
 /* A small table without room for its columns: one block for each row, as on a phone, wherever it stands. */
+/* The name of a card on a phone opens its window: it breaks where it must, it never ends in "…". */
+.ads-cardopen { max-width: 100%; text-align: left; }
+.ads-cardopen :is(b, span) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.ads-cardopen b { color: inherit; font-weight: inherit; }
+.ads-cardopen em { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
 .ads-table { container-type: inline-size; min-width: 0; }
 @container (max-width: 780px) {
   .ads-table > table, .ads-table tbody, .ads-table tr { display: block; width: 100%; }
