@@ -35,6 +35,7 @@
 /* The three places on top of the bid. */
 .mk-places { container-type: inline-size; display: flex; flex-direction: column; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .mk-places .pl { display: grid; grid-template-columns: minmax(120px, 170px) max-content minmax(0, 1fr); align-items: center; gap: var(--nds-space-12); min-height: 46px; padding: var(--nds-space-6) var(--nds-space-14); }
+.mk-places .pl .nds-field { width: 116px; }
 .mk-places .pl + .pl { border-top: 1px solid var(--nds-border-subtle); }
 @container (max-width: 560px) { .mk-places .pl { grid-template-columns: minmax(0, 1fr) max-content; } .mk-places .pl > .ads-sub { grid-column: 1 / -1; } }
 

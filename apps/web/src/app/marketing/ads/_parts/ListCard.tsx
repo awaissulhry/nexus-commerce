@@ -19,7 +19,8 @@ import { GridCardList, useCardList, type CardFieldOverride } from '@/design-syst
 import { ColumnCustomizer, FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { saveCsv, saveExcel } from './listFile'
-import { withContext } from './cardCells'
+import { nameOpens } from './cardCells'
+import { withContext } from './cardContext'
 import { fitWidth } from './fitWidth'
 import { Swap } from './Swap'
 import './parts.css'
@@ -53,6 +54,8 @@ export interface ListCardProps<T extends { id: string }> {
   /** The list fills it: its table, for the keys of a page. Null on a phone. */
   table?: { current: GridApi<T> | null }
   onOpen?: (row: T) => void
+  /** false: the name of a card has buttons of its own (a tree), so it is not one itself. */
+  cardOpens?: boolean
   /** The buttons of a row (at most two): at the right end of the table, at the foot of a card on a phone. */
   verbs?: (row: T) => RowVerb<T>[]
   /** The ⋯ of a row, on a phone at the end of its card. Its name for a screen reader: `rowMenuName`. */
@@ -130,7 +133,8 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const [per, setPer] = useState(50), [page, setPage] = useState(1), [pages, setPages] = useState(1)
   const api = useRef<GridApi<T> | null>(null)
   const context = useRef<Record<string, unknown>>({}); context.current = p.handlers ?? {}
-  const cardCols = useMemo(() => withContext(p.cols, context), [p.cols])
+  const openCard = useRef(p.onOpen); openCard.current = p.onOpen
+  const opens = !!p.onOpen && p.cardOpens !== false, onCards = useMemo(() => { const cols = withContext(p.cols, context); return opens ? nameOpens(cols, p.card, (r) => openCard.current?.(r), (r) => r.id === TOTALS_ID) : { cols, card: p.card } }, [p.cols, p.card, opens])
   const table = p.table, ticks = useRef(p.picks); ticks.current = p.picks
   const saves = !!p.saved, saved = useRef(p.saved); saved.current = p.saved
   useEffect(() => { if (!saves) setLayout(kept(p.remember)) }, [p.remember, saves])
@@ -252,11 +256,11 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
     const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = p.rowMenu!(x.data), verbs = p.verbs?.(x.data) ?? [], more = items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null; return verbs.length ? <span className="ads-cardverbs">{verbs.map((v, i) => <Button key={i} touch aria-label={v.ariaLabel?.(x.data)} heldReason={rowVerbHeld(v, x.data)} onClick={() => v.onClick?.(x.data)}>{v.label}</Button>)}{more}</span> : more } }] : []
     const many = page * 25, first = [...(top ?? []), ...shown]
     return (
-      <div className="ads-phone-list">
+      <div className="ads-phone-list" data-sub={!!p.cardSub || undefined}>
         {views && <div className="ads-phone-bar">{views}</div>}
         {p.actions && <div className="ads-phone-bar">{p.actions}</div>}
-        <GridCardList<T> label={p.noun} rows={p.rows ? first.slice(0, many + (top?.length ?? 0)) : null} rowId={(r) => r.id} columns={[...cardCols.filter((c) => !c.hide), ...under, ...more]}
-          fields={{ ...(hasVerbs ? { __menu: { role: 'footer' as const, hideWhileSelecting: true } } : {}), ...(p.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
+        <GridCardList<T> label={p.noun} rows={p.rows ? first.slice(0, many + (top?.length ?? 0)) : null} rowId={(r) => r.id} columns={[...onCards.cols.filter((c) => !c.hide), ...under, ...more]}
+          fields={{ ...(hasVerbs ? { __menu: { role: 'footer' as const, hideWhileSelecting: true } } : {}), ...(onCards.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
           state={p.rows && !first.length ? p.nothing : undefined} more={shown.length > many ? { label: `Show ${Math.min(25, shown.length - many)} more`, onMore: () => setPage(page + 1) } : null}
           selection={p.bulk ? { selected: ticked.map((r) => r.id), onChange: (ids) => pick(shown.filter((r) => ids.includes(r.id))), actions: p.bulk(ticked, clear) } : undefined} />
         {p.foot}

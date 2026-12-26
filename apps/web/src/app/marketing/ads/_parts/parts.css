@@ -91,6 +91,11 @@
   .ads-dates .nds-dp-presets { flex-flow: row wrap; border-right: 0; border-bottom: 1px solid var(--nds-border-subtle); }
 }
 /* A small table without room for its columns: one block for each row, as on a phone, wherever it stands. */
+/* The name of a card on a phone opens its window. Its second line stays a second line; the card's own subtitle says it once. */
+.ads-cardopen { max-width: 100%; text-align: left; }
+.ads-cardopen b { color: inherit; }
+.ads-cardopen em { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+.ads-phone-list[data-sub] .nds-cardlist-title em { display: none; }
 /* A sentence under a list, inside its card. */
 .ads-listfoot { padding: var(--nds-space-10) var(--nds-space-16); }
 /* A colour or a mark before a word: the level of an hour, the shop of a report. `--lv` is the colour of a level. */
