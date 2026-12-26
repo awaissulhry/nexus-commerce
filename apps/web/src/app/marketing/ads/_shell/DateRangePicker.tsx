@@ -16,8 +16,9 @@
  * the calendar's columns started on Sunday here, so "This Week" on a Sunday was one day long in the picker and seven
  * on the server.
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { usePopoverPosition } from '@/design-system/components/usePopoverPosition'
 import { InfoTip } from '@/design-system/primitives'
 import { MONTHS_SHORT } from '@/design-system/lib/format'
 
@@ -90,6 +91,9 @@ export function DateRangePicker({ value, onChange, disabledReason }: {
   disabledReason?: string
 }) {
   const [open, setOpen] = useState(false)
+  // On the screen itself, beside its button: inside the head it was cut (a phone slides the head's buttons sideways, a long
+  // name moves them to the left), so no day could be picked there.
+  const box = useRef<HTMLDivElement>(null), { popRef, style: place } = usePopoverPosition(open, box, { width: 'auto', offset: 6 })
   const [view, setView] = useState(() => new Date(value.start.getFullYear(), value.start.getMonth(), 1))
   const [sel, setSel] = useState<{ start: Date; end: Date | null }>({ start: value.start, end: value.end })
 
@@ -122,11 +126,11 @@ export function DateRangePicker({ value, onChange, disabledReason }: {
     </button>
   )
   return (
-    <div className="h10-hsel">
+    <div className="h10-hsel" ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); box.current?.querySelector<HTMLElement>('.h10-hbtn')?.focus() } }}>
       {disabledReason ? <InfoTip tip={disabledReason}>{trigger}</InfoTip> : trigger}
       {open && !disabledReason && <>
         <button type="button" className="h10-menu-back" aria-label="Close" onClick={() => setOpen(false)} />
-        <div className="h10-dp" role="dialog" aria-label="Select date range">
+        <div className="h10-dp" role="dialog" aria-label="Select date range" ref={popRef} style={place}>
           <div className="h10-dp-cal">
             <div className="h10-dp-nav">
               <button type="button" onClick={() => setView(addMonths(view, -1))} aria-label="Previous month"><ChevronLeft size={16} /></button>

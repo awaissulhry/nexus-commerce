@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { filterFinancialPayload } from './field-filter.js'
+import { filterFinancialPayload, financialPayloadCopy, type MoneyKeys } from './field-filter.js'
 import { moneyAt } from './answer-money.js'
 import type { ResolvedPermissions } from './rbac.js'
 
@@ -113,6 +113,17 @@ describe('financial field filter', () => {
       { id: 1, before: { field: 'costPrice' }, after: { field: 'costPrice' } }, rows[1], { id: 3, changes: [{ fieldName: 'weightedAvgCostCents' }] }, { id: 4, reasonCode: 'COST_VARIANCE' }, rows[4],
     ])
     expect(filterFinancialPayload(rows, { isOwner: false, permissions: new Set(['financials.costs.view']) })).toEqual(rows)
+  })
+
+  it('a key that needs two rights: ads cost out of all sales gives the sales away to whoever sees the cost', () => {
+    const keys: MoneyKeys = { tacos: ['financials.adspend.view', 'financials.revenue.view'], budgetsCents: 'financials.adspend.view' }, answer = { tacos: 8.1, budgetsCents: 900 }
+    const seen = (...p: string[]) => financialPayloadCopy(answer, { isOwner: false, permissions: new Set(p) }, keys)
+    expect([seen(), seen('financials.adspend.view'), seen('financials.revenue.view'), seen('financials.adspend.view', 'financials.revenue.view')]).toEqual([{}, { budgetsCents: 900 }, {}, answer])
+  })
+
+  it('an empty list of rights shows the key to nobody', () => {
+    const all = { isOwner: false, permissions: new Set(['financials.adspend.view', 'financials.revenue.view']) }
+    expect(financialPayloadCopy({ tacos: 8.1, name: 'x' }, all, { tacos: [] as never })).toEqual({ name: 'x' })
   })
 
   it('passes through non-objects untouched', () => {

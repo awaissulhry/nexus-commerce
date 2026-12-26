@@ -9,8 +9,8 @@
  * (POST /advertising/changes/:id/undo) and a rule card's restore (POST /advertising/suggestions/:id/restore).
  */
 import { getBackendUrl } from '@/lib/backend-url'
-import { refusalWords } from '../../bid/rules/ruleChanges'
-import type { BidMode } from '../../bid/rules/bidRulesModel'
+import { refusalWords } from '../../_rules/ruleChanges'
+import { oneWord, type BidMode } from '../../bid/rules/bidRulesModel'
 import type { ArchiveAnswer, WaitingRow, WasteHistory, WastePreview, WasteRulesAnswer } from './wasteRulesModel'
 
 const api = (path: string) => `${getBackendUrl()}/api/advertising${path}`
@@ -41,7 +41,8 @@ export const marketQuery = (market: string) => (market && market !== 'all' ? `ma
 
 export async function fetchWasteRules(market: string): Promise<WasteRulesAnswer> {
   const q = ['channel=AMAZON', marketQuery(market)].filter(Boolean).join('&')
-  return readJson(await fetch(api(`/waste/rules?${q}`), { cache: 'no-store' }))
+  const a = await readJson<WasteRulesAnswer>(await fetch(api(`/waste/rules?${q}`), { cache: 'no-store' }))
+  return { ...a, rules: (a.rules ?? []).map(oneWord) }
 }
 
 /** A saved rule's preview: what it would stop now. Writes nothing. */

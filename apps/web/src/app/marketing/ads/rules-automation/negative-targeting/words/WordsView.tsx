@@ -49,6 +49,7 @@ import {
   wordTabOf, type WordsQuery, type WordTab,
 } from './wordsModel'
 import type { WordRow, WordTotals } from './wordsTypes'
+import { linesStand } from '../../_rules/stands'
 import styles from '../negatives.module.css'
 
 export interface WordsViewProps {
@@ -528,6 +529,7 @@ export function WordsView(props: WordsViewProps) {
           title={review.state.phase === 'done' ? undefined : review.title}
           changes={review.changes}
           state={review.state}
+          doneLine={review.state.phase === 'done' ? linesStand(review.changes, review.state.results) : undefined}
           summary={review.summary}
           problems={review.problems}
           saveLabel={review.saveLabel}

@@ -34,6 +34,7 @@ import {
   type TargetClass,
 } from '../../ads-core/ads-blueprint.js'
 import { BIDDING_STRATEGIES } from '../../ads-core/ads-blueprint-apply.js'
+import { isHeldLow, normalBidCents } from '../normal-bid.js'
 import { defaultHarvest, defaultPhases } from './defaults.js'
 import {
   checkTemplateDoc,
@@ -245,21 +246,25 @@ export function captureTemplate(input: CaptureInput): CaptureResult {
     if (n > 1) warnings.push(`"${source.name}" plays the same slot as another campaign (${base}); it is kept as its own slot "${key}"`)
 
     // The start bid: the middle of today's bids above the floor (keyword, product or auto-group bids), else the ad group's.
-    // Under an engine's floor (the campaign's, or the ad group's own) a bid it remembers is read: the bid held before
-    // the floor, not the floor.
+    // Always the normal bid (normal-bid.ts), never the bid in force now: under an engine's floor (the campaign's, or the ad
+    // group's own), or while the bids of one are still on their way back, that is the floor; in an hour with its own bids,
+    // the hour's.
     const heldBy = new Set<string>()
     let held = 0
-    const planned = (floors: Array<SourceFloor | null | undefined>, current: number | null, remembered: number | null | undefined) => {
-      const on = floors.filter((f): f is SourceFloor => !!f)
-      if (!on.length || typeof remembered !== 'number') return current
-      for (const f of on) heldBy.add(f.by ?? 'an unrecorded owner')
-      held++
-      return remembered
+    const planned = (floors: Array<SourceFloor | null | undefined>, row: { suppressedFromBidCents?: number | null; baseBidFromCents?: number | null }, current: number | null) => {
+      if (current == null) return null
+      const on = floors.filter((f): f is SourceFloor => !!f), bid = { ...row, bidCents: current }
+      if (on.length ? typeof row.suppressedFromBidCents === 'number' : isHeldLow(bid)) {
+        for (const f of on) heldBy.add(f.by ?? 'an unrecorded owner')
+        if (!on.length) heldBy.add('a stop that is over, its bids still on their way back')
+        held++
+      }
+      return normalBidCents(bid)
     }
-    const bidOf = new Map(source.adGroups.flatMap((g) => g.targets.filter((t) => !t.isNegative).map((t) => [t, planned([g.floor, source.floor], t.bidCents, t.suppressedFromBidCents)] as const)))
+    const bidOf = new Map(source.adGroups.flatMap((g) => g.targets.filter((t) => !t.isNegative).map((t) => [t, planned([g.floor, source.floor], t, t.bidCents)] as const)))
     const aboveFloor = (b: number | null | undefined): b is number => typeof b === 'number' && b > FLOOR_BID_CENTS
     const bids = targets.filter((t) => !t.isNegative).map((t) => bidOf.get(t)).filter(aboveFloor)
-    const groupBids = source.adGroups.map((g) => planned([g.floor, source.floor], g.defaultBidCents, g.suppressedFromBidCents)).filter(aboveFloor)
+    const groupBids = source.adGroups.map((g) => planned([g.floor, source.floor], g, g.defaultBidCents)).filter(aboveFloor)
     const startBidCents = median(bids) ?? median(groupBids)
     if (held) warnings.push(`"${source.name}": ${held} bid(s) held at the floor; read the bid held before the floor (by ${[...heldBy].join(', ')})`)
     if (startBidCents == null) warnings.push(`"${source.name}": every bid is at the floor (or none is set), so it names no start bid; set its ladder factor by hand`)

@@ -65,7 +65,7 @@ export async function runEbayListingDiscoveryOnce(): Promise<unknown> {
 export async function runEbayReportScheduleOnce(): Promise<unknown> {
   return recordCronRun('ebay-ads-report-schedule', async () => {
     const r = await scheduleEbayReportTasks()
-    return `created=${r.created} skippedOpen=${r.skippedOpen} errors=${r.errors.length}${r.errors.length ? ` [${r.errors[0]}]` : ''}`
+    return `markets=${r.markets.join(',') || '-'} created=${r.created} skippedOpen=${r.skippedOpen} pastDaysLeft=${r.pastDaysLeft} errors=${r.errors.length}${r.errors.length ? ` [${r.errors[0]}]` : ''}`
   })
 }
 

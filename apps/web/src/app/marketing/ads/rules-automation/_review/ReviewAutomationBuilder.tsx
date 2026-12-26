@@ -21,7 +21,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { reviewsGet, reviewsSend } from '@/app/marketing/reviews/_lib/reviewsFetch'
 import { reviewsSettingsHref } from '@/app/marketing/reviews/_lib/reviewsLinks'
 import { guardLeaving } from '../_shared/leaveGuard'
-import { inertOutside } from '../_shared/RuleBuilder'
+import { inertOutside } from '../_shared/inertOutside'
 import { ReviewAutomationFields } from './ReviewAutomationFields'
 import {
   formFromView, formKey, formProblems, formToBody, switchWords,

@@ -117,6 +117,7 @@ import {
 
 import { FormulaEditorExample } from './FormulaEditorExample'
 import { SlotListEditorExample } from './SlotListEditorExample'
+import { FilterGroupsExample } from './FilterGroupsExample'
 import { MetafieldValueExample } from './MetafieldValueExample'
 import { EmptyCellsExample } from './EmptyCellsExample'
 import { GridViewsMenuExample } from './GridViewsMenuExample'
@@ -1426,6 +1427,11 @@ export function TokenCatalog() {
           FilterBar <span style={{ textTransform: 'none', fontWeight: 500 }}>· config-driven (pass `dimensions`); the grid-workspace bar · Hide it: the header says what filters and offers Clear</span>
         </div>
         <FilterBarDemo />
+
+        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--nds-text-3)', margin: '18px 0 10px' }}>
+          MultiSelect groups, FilterBar head control <span style={{ textTransform: 'none', fontWeight: 500 }}>· option `group` · `headEnd` · `count` in words</span>
+        </div>
+        <FilterGroupsExample />
 
         <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--nds-text-3)', margin: '18px 0 10px' }}>
           GridToolbar <span style={{ textTransform: 'none', fontWeight: 500 }}>· seated in `.nds-gridcard` above a grid</span>

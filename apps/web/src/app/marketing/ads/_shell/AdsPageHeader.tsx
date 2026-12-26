@@ -1,9 +1,9 @@
 'use client'
 
 /**
- * CBN.2d — shared Ad-console page header (Helium 10 Ads match): eyebrow + title +
- * subtitle on the left; Learn · Change Log · Refresh view · Date range · Market
- * selector · Action ▾ on the right. Reused by every /marketing/ads page.
+ * CBN.2d — the shared header of the pages of today: title + subtitle on the left; Change Log · Refresh view · Date
+ * range · Market selector · Action ▾ on the right, in the platform's head band. A page that is built new uses `AdsPage`
+ * (`_frame/`) instead.
  *
  * The Change Log sits here rather than in the sidebar, and is OPT-IN per page rather than shown
  * everywhere: a control repeated on 49 pages stops being navigation and becomes furniture. Pages
@@ -20,6 +20,7 @@ import { Button, Spinner } from '@/design-system/primitives'
 import { DateRangePicker, lastCompleteDays } from './DateRangePicker'
 import { EbayMark } from './EbayMark'
 import { MarketSelect } from './MarketSelect'
+import { AdsPageHead } from '../_frame/AdsBand'
 import { useAdsMarketplaceOptional, type AdsMarket } from './MarketplaceContext'
 import { ALL_MARKETS, READING_ONLY, readingOnlyDetail } from './adsMarkets'
 import { Banner } from '@/design-system/components/Banner'
@@ -196,13 +197,8 @@ function DefaultAdsHeader({
 
   return (
     <>
-    <div className="h10-hdr">
-      <div className="h10-hdr-l">
-        <div className="eyebrow">Nexus Ads</div>
-        <h1>{title}</h1>
-        <p>{subtitle}</p>
-      </div>
-      <div className="h10-hdr-r">
+    {/* 2026-12-24 — the head band of the platform (`_frame/AdsBand.tsx`): crumbs, title and this header's own controls. */}
+    <AdsPageHead today title={title} subtitle={subtitle} actions={<>
         {/* Channel-aware: the eBay console has its own complete change log, and sending an eBay
             operator to the Amazon one would be worse than showing nothing. Hidden when you are
             already there. Navigates in place rather than a new tab — this is top-level console
@@ -258,8 +254,7 @@ function DefaultAdsHeader({
             </>}
           </div>
         ) : null}
-      </div>
-    </div>
+    </>} />
     {readOnly && !readOnly.canWrite && (
       <Banner tone="info" title={READING_ONLY}>{readingOnlyDetail(readOnly.reason)}</Banner>
     )}

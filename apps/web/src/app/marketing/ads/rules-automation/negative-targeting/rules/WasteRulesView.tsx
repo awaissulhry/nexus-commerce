@@ -8,15 +8,14 @@
  * of a rule's fields and a new rule each open the DS `ReviewChangesModal` — one table Now → New, a counted Save, Done
  * with Undo.
  *
- * New rule and Edit (Owner 2026-10-11, wave 4): the OLD rule builder, its negative-targeting type, exactly as it was, as
- * a full page — with its one extra section, "Stop waste — may run alone". Opening it is a step in the history: Back
- * closes it, a refresh keeps it. A rule made in another builder (a Bid rule that pauses) opens that builder.
+ * New rule and Edit go to the rule maker (`_maker/`, a page of its own), a rule of another kind (a bid rule that pauses) to
+ * the maker of its kind.
  *
  * URL: `?rule=<id>&tab=<tab>` the open detail (open = push, Prev / Next and tabs = replace: `useDetailParam`) ·
- * `?archived=1` · `?q=` the search · the builder: `?builder=new` (a new rule), `?ruleId=<id>` (edit a rule here),
- * `?builder=<slug>&ruleId=<id>` (a rule made in another builder).
+ * `?archived=1` · `?q=` the search · old links to the builder go on to the maker: `?builder=new`, `?ruleId=<id>`,
+ * `?builder=<slug>&ruleId=<id>`.
  *
- * Focus (audit M10): every review, the builder and the detail give the focus back to what opened
+ * Focus (audit M10): every review and the detail give the focus back to what opened
  * them — the control in the detail, the row's cell, or the toolbar button.
  *
  * The redesign (2026-10-26, BRIEF D5, D7, D8, D15, D16): the same grid card as the Wasting view —
@@ -27,10 +26,8 @@
  *             columns' own words
  *   export    the page header's Export ▾ (This view as CSV · Ticked rows as CSV): this view hands its items up
  *   phone     the same columns scrolling sideways, no ticks; the search on its own line
- * The rule builder page stays exactly as it was (Owner 2026-10-11).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import dynamic from 'next/dynamic'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, Archive, ArchiveRestore, Plus, Search, SearchX, SlidersHorizontal } from 'lucide-react'
 import { Button, Input, Pill } from '@/design-system/primitives'
 import { Banner, EmptyState, EntityPath, Listbox, useNarrow, useToast, type EntityLinkComponent, type ListboxPanelOption, type MenuItemDef } from '@/design-system/components'
@@ -48,11 +45,13 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useDetailParam } from '../../../_shared/useDetailParam'
+import { OpenMaker, makerFor, useSavedRule } from '../../_maker/OpenMaker'
+import { makerHref } from '../../_maker/kinds'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { FILTER_EMPTY, FILTER_HIDES_RULE, narrowRules } from '../../_shared/scopeFilter/scopeFilterModel'
 import type { ScopeView } from '../../_shared/scopeFilter/useScopeFilter'
 import { MODES, MODE_WORD, type BidMode } from '../../bid/rules/bidRulesModel'
-import { fetchSuggestions, fetchUndoPreview } from '../../bid/rules/ruleApi'
+import { fetchSuggestions, fetchUndoPreview } from '../../_rules/ruleApi'
 import { useWasteReview } from '../waste/useWasteReview'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, pagerWords, tickedCount } from '../waste/wasteModel'
 import pageStyles from '../negatives.module.css'
@@ -69,21 +68,8 @@ import {
 } from './wasteRuleChanges'
 import { RULE_PREFERENCE_COLUMNS, WasteRulesTable, type GridRow, type HandlersRef, type PanelTab, type RulesHandlers } from './WasteRulesTable'
 import { RuleDetailPending, WasteRuleModal } from './WasteRuleModal'
+import { afterBack, linesStand } from '../../_rules/stands'
 import styles from './rules.module.css'
-
-/** The shared rule builder's contract with this view: `ruleId` absent = a new rule; `onClose` / `onSaved` replace its own navigation. */
-interface BuilderProps {
-  slug: string
-  ruleId?: string | null
-  initialMarket?: string
-  onClose?: () => void
-  onSaved?: (id: string, kind: 'created' | 'updated') => void
-}
-/** The rule builder (lazy: ~94 KB), typed to the contract above. */
-const RuleBuilder = dynamic<BuilderProps>(
-  () => import('../../_shared/RuleBuilder').then((m) => m.RuleBuilder as unknown as ComponentType<BuilderProps>),
-  { ssr: false },
-)
 
 const PERSIST_KEYS: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'sort']
 const BRIDGE: PrefsBridgeOptions = { columns: RULE_PREFERENCE_COLUMNS.map((c) => ({ key: c.key, locked: c.locked })) }
@@ -116,7 +102,7 @@ type Task =
 
 const TITLE: Record<Task['kind'], string | undefined> = { mode: undefined, archive: 'Archive', unarchive: 'Unarchive', undo: 'Undo a change' }
 const DONE_VERB: Record<Task['kind'], string> = { mode: 'saved', archive: 'archived', unarchive: 'unarchived', undo: 'undone' }
-/** The builder type this page makes and edits its rules in (the old builder, exactly as it was). */
+/** The kind of rule this page makes. */
 const NEG_SLUG = 'negative-targeting'
 
 /** The rules of one market, read once per market (and again after every save). */
@@ -207,14 +193,13 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
   const panelId = detail.id
   const panelTab: PanelTab = isPanelTab(detail.tab) ? detail.tab : 'overview'
   const showArchived = params.get('archived') === '1'
-  // The builder page: a new rule, an edit here, or a rule made in another builder (its own slug).
+  // Old links to the builder: a new rule, a stored one, or a rule of another kind (its own slug).
   const builderParam = params.get('builder')
   const builderRuleId = params.get('ruleId')
   const builder: { slug: string; ruleId: string | null } | null = builderParam === 'new' ? { slug: NEG_SLUG, ruleId: null }
     : builderParam ? { slug: builderParam, ruleId: builderRuleId }
       : builderRuleId ? { slug: NEG_SLUG, ruleId: builderRuleId }
         : null
-  const builderKey = builder ? `${builder.slug}:${builder.ruleId ?? 'new'}` : null
 
   // The search lives in the address too (a link can carry it; switching views keeps it).
   useEffect(() => {
@@ -381,27 +366,10 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
     } catch (e) { toast(`Not exported: ${(e as Error).message}`, 'danger') }
   }, [selectedIds, toast])
 
-  // ── the builder page: opening it is a step in the history (Back closes it); closing goes back over it ──────────────
-  const builderPushed = useRef(false)
-  /** What the focus goes back to once the builder has gone (the opener's `data-return`), and a rule to open then. */
-  const afterBuilder = useRef<{ focus: string | null; open: string | null }>({ focus: null, open: null })
-  const openBuilder = useCallback((patch: Record<string, string>, fallback: string) => {
-    const ret = (document.activeElement instanceof HTMLElement ? document.activeElement.closest('[data-return]') : null)?.getAttribute('data-return')
-    afterBuilder.current = { focus: `[data-return="${CSS.escape(ret ?? fallback)}"]`, open: null }
-    const next = new URLSearchParams(window.location.search)
-    for (const k of ['builder', 'ruleId']) next.delete(k)
-    for (const [k, v] of Object.entries(patch)) next.set(k, v)
-    router.push(`?${next.toString()}`, { scroll: false })
-    builderPushed.current = true
-  }, [router])
-  const openNew = useCallback(() => openBuilder({ builder: 'new' }, 'new'), [openBuilder])
-  const openEdit = useCallback((id: string, slug: string) => openBuilder(slug === NEG_SLUG ? { ruleId: id } : { builder: slug, ruleId: id }, 'editall'), [openBuilder])
-  /** Leave the builder: back over its step when this view pushed it, else (a refresh, a link) drop its keys. */
-  const leaveBuilder = useCallback((opened: string | null) => {
-    if (builderPushed.current) { builderPushed.current = false; router.back(); return }
-    if (!afterBuilder.current.focus && !afterBuilder.current.open) afterBuilder.current.focus = opened ? '[data-return="editall"]' : '[data-return="new"]'
-    setQuery({ builder: null, ruleId: null, ...(opened && !params.get('rule') ? { rule: opened, tab: 'overview' } : {}) })
-  }, [router, setQuery, params])
+  // ── the rule maker is a page of its own ───────────────────────────────────────────────────────────────────────────
+  const openNew = useCallback(() => router.push(makerHref(NEG_SLUG, { market })), [router, market])
+  /** A rule of another kind (a bid rule that pauses) opens in the maker of its own kind. */
+  const openEdit = useCallback((id: string, slug: string) => router.push(makerFor(slug, { ruleId: id }) ?? makerHref(NEG_SLUG, { ruleId: id })), [router])
   const clearFilters = useCallback(() => { setSearch(''); setQuery({ archived: null, q: null }) }, [setQuery])
   const filtered = isFiltered(filter)
   const scopeActive = !!scope?.active
@@ -591,7 +559,7 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
     setUndoing(true)
     const back = await undoBack()
     setUndoing(false); setUndoBack(null)
-    setReview((r) => (r.phase === 'done' ? { phase: 'done', results: { ...r.results, ...back } } : r))
+    setReview((r) => (r.phase === 'done' ? { phase: 'done', results: afterBack(r.results, back) } : r))
     // Its button is gone: the focus goes to Done (never to the page behind; audit R5).
     requestAnimationFrame(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) => b.textContent?.trim() === 'Done')?.focus())
     await after()
@@ -610,63 +578,19 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
   const raises = reviewChanges.filter((c) => c.raise).length
   const ack = !raises ? undefined : raiseAck(raises)
 
-  // ── the builder ───────────────────────────────────────────────────────────────────────────────────────────────────
-  const builderClose = useCallback(() => {
-    void load()
-    leaveBuilder(builder?.ruleId ?? null)
-  }, [load, leaveBuilder, builder?.ruleId])
+  // ── back from the rule maker with a saved rule ────────────────────────────────────────────────────────────────────
   /**
-   * Saved: the builder goes and the rule opens in its detail. A new rule's detail says "Rule created" with Undo (archive it
-   * again) — in the detail, where it can be reached (audit S3: a toast's Undo sat under the detail's backdrop); "Saved"
-   * is a toast.
+   * The rule opens in its detail. A new rule's detail says "Rule created" with Undo (archive it again) — in the detail,
+   * where it can be reached (audit S3: a toast's Undo sat under the detail's backdrop); "Saved" is a toast.
    */
   const [created, setCreated] = useState<{ id: string; busy: boolean } | null>(null)
-  const builderSaved = useCallback((id: string, kind: 'created' | 'updated') => {
-    void after()
-    afterBuilder.current = { focus: null, open: id }
-    leaveBuilder(null)
-    if (kind === 'created') setCreated({ id, busy: false })
-    else toast('Saved', 'success')
-  }, [after, leaveBuilder, toast])
+  useSavedRule((id, kind) => { if (kind === 'created') setCreated({ id, busy: false }); else toast('Saved', 'success') })
   const undoCreate = useCallback(async () => {
     if (!created || created.busy) return
     setCreated({ ...created, busy: true })
     const out = await archiveRule(created.id)
     if (out.ok) { setCreated(null); toast('Undone: the rule is archived', 'neutral'); detail.close(); void after() } else { setCreated({ ...created, busy: false }); toast(`Not undone: ${out.words}`, 'danger') }
   }, [created, toast, detail, after])
-  // Once the builder has gone (closed, saved, or Back): open the saved rule, else give the focus back to its opener.
-  useEffect(() => {
-    if (builderKey) return
-    const next = afterBuilder.current
-    afterBuilder.current = { focus: null, open: null }
-    builderPushed.current = false
-    if (next.open) { detail.open(next.open, 'overview'); return }
-    if (!next.focus) return
-    // Up to 3 s, as the Bid page does (audit R18): the detail may mount twice after Back, so once placed the focus is held
-    // there while it would otherwise be lost (on the page, or a dialog that went); the first key or click ends it.
-    const selector = next.focus
-    const until = performance.now() + 3000
-    let quit = false
-    const stop = () => { quit = true }
-    document.addEventListener('keydown', stop, { capture: true, once: true })
-    document.addEventListener('pointerdown', stop, { capture: true, once: true })
-    const lost = () => {
-      const a = document.activeElement
-      return !a || a === document.body || (a instanceof HTMLElement && (a.classList.contains('nds-modal') || !!a.closest('[inert]') || !a.isConnected))
-    }
-    let placed = false
-    const attempt = () => {
-      if (quit) return
-      if (!placed || lost()) {
-        const el = focusable(document.querySelector(selector))
-        if (el && !el.closest('[inert]')) { el.focus(); placed = document.activeElement === el }
-      }
-      if (performance.now() < until) requestAnimationFrame(attempt)
-      else { document.removeEventListener('keydown', stop, { capture: true }); document.removeEventListener('pointerdown', stop, { capture: true }) }
-    }
-    requestAnimationFrame(attempt)
-  }, [builderKey]) // eslint-disable-line react-hooks/exhaustive-deps
-
   // ── the detail ────────────────────────────────────────────────────────────────────────────────────────────────────
   /** The rows of the table in the order shown now: the Brain and Harvest first, then the grid's filter and sort. */
   const navIds = (): string[] => {
@@ -702,13 +626,12 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
   ], [gridRows.length, exportCsv, selected.length, exportTicked])
   const onExportRef = useRef(onExportItems)
   onExportRef.current = onExportItems
-  // Not while the builder page is open: nothing of the list is on screen then.
+  // Not on the way to the maker: nothing of the list is on screen then.
   useEffect(() => { onExportRef.current?.(builder ? null : exportItems) }, [exportItems, !!builder]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onExportRef.current?.(null), [])
 
   /* ── toolbar (D5, D15): the view switch · the count · the search · Archived | New rule · density · Customise · Views ·
      status; ticked: the bulk actions take the search's place, New rule and the density step aside ── */
-  // New rule opens the shared rule builder PAGE, exactly as today.
   const newRule = selected.length ? null : <span data-return="new"><Button size="sm" variant="primary" heldReason={archiveHeld} onClick={openNew}><Plus size={14} aria-hidden /> New rule</Button></span>
   const status = <Pill tone={err ? 'danger' : 'success'} dot size="md">{err ? 'Not updating' : reading ? 'Updating…' : 'Up to date'}</Pill>
   const searchBox = (
@@ -723,19 +646,8 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
     </Button>
   )
 
-  // The builder is a full page (Owner 2026-10-11): while it is open, nothing of the list is under it to reach by Tab.
-  if (builder) {
-    return (
-      <RuleBuilder
-        key={builderKey}
-        slug={builder.slug}
-        ruleId={builder.ruleId}
-        initialMarket={market !== 'all' ? market : undefined}
-        onClose={builderClose}
-        onSaved={builderSaved}
-      />
-    )
-  }
+  // An old address of the builder goes on to the maker; nothing of the list is drawn on the way.
+  if (builder) return <OpenMaker slug={builder.slug} ruleId={builder.ruleId} initialMarket={market} />
 
   return (
     <div className={styles.stack}>
@@ -861,6 +773,7 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
           open
           changes={reviewChanges}
           state={review}
+          doneLine={review.phase === 'done' ? linesStand(reviewChanges, review.results) : undefined}
           title={reviewTitle}
           summary={reviewSummary}
           problems={problems}
@@ -886,6 +799,7 @@ export function WasteRulesView({ market, viewSwitch, scope, onExportItems }: {
           title={decide.review.state.phase === 'done' ? undefined : decide.review.title}
           changes={decide.review.changes}
           state={decide.review.state}
+          doneLine={decide.review.state.phase === 'done' ? linesStand(decide.review.changes, decide.review.state.results) : undefined}
           summary={decide.review.summary}
           problems={decide.review.problems}
           saveLabel={decide.review.saveLabel}

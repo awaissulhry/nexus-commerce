@@ -20,6 +20,8 @@
  * change set — **KT.7 builds no rollback of its own.**
  */
 
+import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
+import { stopWindowOf } from '../services/advertising/stop-window.js'
 import type { FastifyInstance } from 'fastify'
 import prisma from '../db.js'
 import {
@@ -59,6 +61,7 @@ function parseBid(raw: string | undefined): { cents: number } | { error: string;
 }
 
 const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   /**
    * The preview. Read-only, and the same code path `POST /propose` re-runs, so the sentence the
    * operator reads and the sentence the proposal records cannot diverge.
@@ -193,17 +196,18 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
     // says so plainly, "the gate cannot reliably tell a person from an engine: actor is free text" —
     // but it is what makes an operator row distinguishable from an engine row, which is what D3 needs.
     const { applyProposal } = await import('../services/advertising/kt7-apply.service.js')
-    const r = await applyProposal({
+    // `stopWindow: 'person'`: each bid waits 20 seconds and can be stopped (`queued`); stop them all and the proposal waits again.
+    const { result: r, queued } = await inPersonsWindow(stopWindowOf(b.stopWindow), () => applyProposal({
       proposalId,
       actorEmail: typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null,
       maxTargets,
       includeSuppressed: b.includeSuppressed === true,
-    })
+    }), { proposalId })
     if (!r.ok) {
       reply.status(409)
       return { error: r.summary, code: r.refusalCode ?? 'refused', applied: r.applied, refused: r.refused, skipped: r.skipped, rows: r.rows }
     }
-    return r
+    return { ...r, ...stopFields(queued) }
   })
 
   /**

@@ -182,15 +182,13 @@
  * at the cell's top edge — measured on the Channels column, and worse at Cozy/Compact where the
  * row is shorter than the bubble. Unclipping every cell would let long plain values spill into
  * their neighbours, so only cells that actually contain a DS tooltip are opened up; everything
- * else keeps AG's ellipsis. `:has()` is what makes that precise.
+ * else keeps AG's ellipsis. The grid marks them (`data-nds-tip`, `../cellMarks.ts`).
  *
  * What this cannot fix: a bubble on the FIRST row pops into the scroll viewport's clip, and no
  * cell rule reaches that. That is the case the portal-rendered `InfoTip` exists for (W6). */
-/* Each box asks for itself: `.ag-cell:has(…) .ag-cell-value` made every change on the page restyle the value of EVERY cell
- * (2,123 elements and 32 ms for one button, with 980 cells). */
-.nds-ag-wrap .ag-cell:has(.nds-tooltip),
-.nds-ag-wrap .ag-cell .ag-cell-value:has(.nds-tooltip),
-.nds-ag-wrap .ag-cell .ag-cell-wrapper:has(.nds-tooltip) {
+.nds-ag-wrap .ag-cell[data-nds-tip],
+.nds-ag-wrap .ag-cell[data-nds-tip] .ag-cell-value,
+.nds-ag-wrap .ag-cell[data-nds-tip] .ag-cell-wrapper {
   overflow: visible;
 }
 
@@ -236,12 +234,13 @@
 .nds-ag-flat-tree .ag-row:not(.ag-row-level-0) > .ag-grid-pinned-right-cells { margin-inline-start: auto; }
 
 /* The one grey row under an open row that has no children to show ("Reading…", a failed read, "No lines"), a full-width
-   row. Its words start where a child's photo does: after the tick box column, when the table has one, and the slot. */
+   row. Its words start where a child's photo does: after the tick box column, when the table has one (the grid names that
+   column on its wrapper, `data-nds-ticks`), and the slot. */
 .nds-grid-noterow { display: flex; align-items: center; height: 100%; padding-inline-start: calc(var(--nds-space-12) + 29px); }
-.nds-ag-nexus:has(.ag-header-cell[col-id='ag-Grid-SelectionColumn']) .nds-grid-noterow { padding-inline-start: calc(43px + var(--nds-space-12) + 29px); }
+.nds-ag-nexus[data-nds-ticks][data-nds-ticks='ag-Grid-SelectionColumn'] .nds-grid-noterow { padding-inline-start: calc(43px + var(--nds-space-12) + 29px); }
 /* The same row in a DataGrid: the grid measures it, so it brings its own height; its cells have a wider side padding. */
 .nds-ag-dg .nds-grid-noterow { height: auto; padding-block: var(--nds-space-8); padding-inline-start: calc(var(--nds-space-14) + 31px); }
-.nds-ag-dg:has(.ag-header-cell[col-id='__ck']) .nds-grid-noterow { padding-inline-start: calc(40px + var(--nds-space-14) + 31px); }
+.nds-ag-dg .nds-ag-nexus[data-nds-ticks='__ck'] .nds-grid-noterow { padding-inline-start: calc(40px + var(--nds-space-14) + 31px); }
 .nds-grid-note { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 
 /* On the ROW, not the first cell: a cell is 1px shorter than its row, which left a gap in the
@@ -321,7 +320,7 @@
 }
 /* AG clips a header component's root (`.ag-header-cell-comp-wrapper-limited-height > * { overflow: hidden }`): that
    made the root a scroll box of its own, so the sticky name inside could never move. The name clips itself. */
-.nds-ag-nexus .ag-header-cell-comp-wrapper-limited-height > :has(.nds-grid-group-sticky) {
+.nds-ag-nexus .ag-header-cell-comp-wrapper-limited-height > [data-nds-sticky-name] {
   overflow: visible;
 }
 @media (max-width: 760px) {
@@ -1246,14 +1245,14 @@
 
 /* overlays */
 /* AG wraps React overlays in a shrink-to-content flex item. Give the skeleton the grid width. */
-.nds-ag-wrap .ag-overlay-loading-wrapper > .ag-react-container:has(> .nds-grid-skel) { width: 100%; }
+.nds-ag-wrap .ag-overlay-loading-wrapper > .ag-react-container[data-nds-skeleton] { width: 100%; }
 /* The skeleton never covers the header (design audit M13, 2026-10-11): AG lays its loading overlay over the WHOLE grid,
    header included, and centres it, so in an auto-height grid (a ~150px body) the 392px skeleton rose 98px above the
    rows and its first bar crossed the column names. It is centred in the space UNDER the header row now, and when it is
    taller than that space (`safe`) it starts right under the header, where the first row will land. A margin on AG's
    container, not the wrapper's padding: AG writes `padding-top: 0` on the loading wrapper inline. */
-.nds-ag-wrap .ag-overlay-loading-wrapper:has(.nds-grid-skel) { align-items: safe center; }
-.nds-ag-wrap .ag-overlay-loading-wrapper > .ag-react-container:has(> .nds-grid-skel) { margin-top: var(--nds-grid-header-h, 0px); }
+.nds-ag-wrap .ag-overlay-loading-wrapper[data-nds-skeleton] { align-items: safe center; }
+.nds-ag-wrap .ag-overlay-loading-wrapper > .ag-react-container[data-nds-skeleton] { margin-top: var(--nds-grid-header-h, 0px); }
 /* 16px, matching the footstrip and the toolbar. The SKELETON's inset matters more than it looks:
    at 14px the first paint sat 2px left of where the real content lands, so every sheet load ended
    with a 2px jump. DS.2's four-edge measurement. */
@@ -1489,10 +1488,10 @@
    reservation now applies only while the FAB is actually ON SCREEN. CT.1 (2026-09-04) stopped mounting
    the button on the studio sheet (`CopilotMount` `EXCLUDED_PATTERNS`), but this rule kept reserving
    128px for it, so the `?` sat 128px in from the right edge that every other control on the page lines
-   up with (measured at 1728: gap 128, footer 67→1727, `?` 1581→1599). `data-nds-fab` is set by
-   `AiCopilot`'s button; while it exists, the tail of the hint line stays clear of it exactly as before. */
+   up with (measured at 1728: gap 128, footer 67→1727, `?` 1581→1599). The button says on `<html>` that it is there
+   (`data-nds-fab-on-page`, `lib/fabOnPage.ts`); while it is, the tail of the hint line stays clear of it as before. */
 .nds-grid-sheet-status { font-size: 12.5px; color: var(--nds-text-2); }
-:root:has([data-nds-fab]) .nds-grid-sheet .nds-grid-sheet-status { padding-right: var(--nds-fab-reserve-inline, 128px); }
+:root[data-nds-fab-on-page] .nds-grid-sheet .nds-grid-sheet-status { padding-right: var(--nds-fab-reserve-inline, 128px); }
 /* A count and its word stay on one line ("13 rows", "1 refused"): on a phone they stood under each other. The note beside them gives way. */
 :is(.nds-grid-sheet-status, .nds-grid-sheet-status-live) > :is(span:first-child, .nds-grid-sheet-status-pending, .nds-grid-sheet-status-refused) { flex: none; white-space: nowrap; }
 .nds-grid-sheet-status-pending { color: var(--nds-warning-strong); }
@@ -2543,45 +2542,35 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
 
 /* VS2 — a cell's words never end cut mid-letter ("16/11/202(", "SEED-SO-000", "Order requests fron"): they end in "…", and
    the whole words show under the pointer and on keyboard focus (`hooks/useCutCells.ts`).
+   What a cell holds is read from the marks the grid writes on it (`../cellMarks.ts`): `data-nds-plain` = no element
+   inside, `data-nds-tip` = a DS tooltip inside. Never `:has()` here: with `:has(*)` in the rules, one small change in a
+   table of 100 rows by 51 columns cost half a second of style work.
    1. A plain value written straight into the cell (a grid without text selection: a sheet, a list that edits): PN.1 made
       the cell a flex box, and a run of text in a flex box is an anonymous item that cannot ellipsise — so AG's own "…" on
       the cell did nothing. Such a cell is a block again, its line centred by `align-content`; its alignment is its
       `text-align` (every DS alignment class states one). */
-.nds-ag-nexus .ag-cell.ag-cell-value:not(:has(*)) {
+.nds-ag-nexus .ag-cell.ag-cell-value:where([data-nds-plain]) {
   display: block;
   align-content: center;
 }
 /* 2. A renderer's root is never wider than its cell (a row of chips shrinks its chips instead of running out of the cell;
       the actions cell fits its own column, `renderers/actionsFit.ts`), and a box of plain words — the root itself, or a
       line of a two-line root ("SEED-WO-0001" over its style) — ends in "…": it inherits the cell's `nowrap`, so a box that
-      wraps or clamps keeps doing so. A control or a picture keeps its own box. `:where()` round all of it: a page's own rule
-      for its cell always wins.
-      Never in a cell that opens up for a DS tooltip (PN.1): that cell says so in four values, which its boxes read.
-      🔴 Never `cell:not(:has(…)) > *` instead. A rule with `:has()` in front and a last part without a name of its own tells the
-      browser that ANY element may change with it, so every change anywhere made it work out the styles of the whole page: 3,287
-      elements and 35 ms for one button in one cell, 21 times at the opening of a list (2026-12-25). Held by
-      `apps/web/src/app/_shared/has-rules.vitest.test.ts`. */
-:where(.nds-ag-nexus) .ag-cell-value:has(.nds-tooltip) {
-  --nds-cell-box-min: auto;
-  --nds-cell-box-max: none;
-  --nds-cell-words: visible;
-  --nds-cell-words-end: clip;
+      wraps or clamps keeps doing so. A control or a picture keeps its own box. `:where()`: a page's own rule for its cell always wins.
+      Never in a cell that opens up for a DS tooltip (PN.1). */
+:where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > :where(:not(.nds-cell-actions)) {
+  min-width: 0;
+  max-width: 100%;
 }
-:where(.nds-ag-nexus .ag-cell-value) > :where(:not(.nds-cell-actions)) {
-  min-width: var(--nds-cell-box-min, 0);
-  max-width: var(--nds-cell-box-max, 100%);
-}
-:where(
-  .nds-ag-nexus .ag-cell-value > :not(:has(*), button, input, select, textarea, [role='button'], img, svg),
-  .nds-ag-nexus .ag-cell-value > * > :not(:has(*), button, input, select, textarea, [role='button'], img, svg)
-) {
-  overflow: var(--nds-cell-words, hidden);
-  text-overflow: var(--nds-cell-words-end, ellipsis);
+:where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > :where([data-nds-plain]):not(button, input, select, textarea, [role='button'], img, svg),
+:where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > * > :where([data-nds-plain]):not(button, input, select, textarea, [role='button'], img, svg) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* 3. A status chip of plain words (DS Pill / Tag) keeps its words inside its capsule and ends in "…", as the chip's own
       `truncate` draws it (`.nds-pill.is-truncated`, `.nds-tag.is-truncated`, primitives.css). A chip with a dot or an icon
       is left as it is. */
-.nds-ag-nexus .ag-cell :is(.nds-pill, .nds-tag):not(:has(*)) {
+.nds-ag-nexus .ag-cell :is(.nds-pill, .nds-tag):where([data-nds-plain]) {
   display: inline-block;
   max-width: 100%;
   min-width: 0;

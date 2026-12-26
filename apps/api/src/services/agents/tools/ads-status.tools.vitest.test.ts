@@ -24,13 +24,14 @@ import { codeRuleA } from '../../../test-support/code-rule-a.js'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
+import { brokenSave, withBrokenSaves } from '../../../test-support/broken-save.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../../db.js', async () => {
   const { contextualDatabase } = await import('../../../lib/database-context.js')
   let wrapped: object | null = null
-  return { default: new Proxy({}, { get: (_t, p) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), p) }) }
+  return { default: new Proxy({}, { get: (_t, p) => Reflect.get((wrapped ??= withBrokenSaves(contextualDatabase(database.client as never) as object)), p) }) }
 })
 vi.mock('../../../lib/queue.js', () => {
   const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
@@ -216,6 +217,18 @@ describe('pause-ads', () => {
     expect(await inside(() => undoRequestFor({ approvalId: asked.approvalId! }))).toMatchObject({
       request: { tool: 'enable-ads', args: { campaignIds: ['c-p1'], productAds: [{ adGroupId: 'g-c-p1', product: 'TEST-SKU-c-p1' }] } },
     })
+  })
+
+  it('a status that could not be saved: the next ads still change, and the one that did not is named', async () => {
+    const asked = await ask('pause-ads', { targetIds: ['t-c-p2', 't-c-p3'] })
+    brokenSave.ids.add('t-c-p2')
+    const out = await approve(asked.approvalId!).finally(() => brokenSave.ids.clear())
+    expect(out).toMatchObject({ ok: true, status: 'executed', partly: true, error: expect.stringMatching(/^Partly run: 1 paused, 1 refused by the write — .*term c-p2.*\(not sent: /) })
+    expect([await statusOf('AdTarget', 't-c-p2'), await statusOf('AdTarget', 't-c-p3')]).toEqual(['ENABLED', 'PAUSED'])
+    expect(await inside(() => getTool('approval-status')!.handler({ approvalId: asked.approvalId! }, {} as never))).toMatchObject({ data: { status: 'executed', partlyRun: expect.stringMatching(/^Partly run: 1 paused, 1 refused/) } })
+    // What ran is recorded: the undo the answer names asks for exactly that one.
+    expect(await inside(() => undoRequestFor({ approvalId: asked.approvalId! }))).toMatchObject({ request: { tool: 'enable-ads', args: { targetIds: ['t-c-p3'] } } })
+    await inside(() => database.client.adTarget.update({ where: { id: 't-c-p3' }, data: { status: 'ENABLED' } }))
   })
 
   it('an ad whose status moved after the person approved is not run', async () => {

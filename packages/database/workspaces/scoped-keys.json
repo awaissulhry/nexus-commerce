@@ -5767,6 +5767,11 @@
     "compound": {},
     "relations": []
   },
+  "AdPress": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
   "AdBlueprintApplication": {
     "scalar": {},
     "compound": {},

@@ -54,12 +54,15 @@
  * `rollbackByExecutionId` would have required) is not created either.
  */
 
+import { giveProposalBack, takeProposal } from './yes-taken.js'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { updateAdTargetWithSync, type AdsActor } from './ads-mutation.service.js'
 import { computeBlastRadius, blastRadiusSentence, KT6_SUPPRESSION_CENTS, type Kt6Target } from './kt6-bid-action.js'
 import { resolveCeiling, checkCeiling, commitmentCents } from './kt6-spend-ceiling.js'
 import { loadRow, ceilingsFor, committedToday, shareAge } from './kt6-proposal.service.js'
+import { personsWindow } from './person-window.js'
+import { markAnswered } from './yes-answered.js'
 
 /** The flat window the change-set rollback honours. Stated so the UI cannot invent a different one. */
 export const KT7_UNDO_WINDOW_HOURS = 24
@@ -72,6 +75,8 @@ export type Kt7RefusalCode =
   | 'nothing_actionable'
   | 'suppressed_target'
   | 'write_failed'
+  /** Stopped by the person while it was being sent; the proposal still waits. */
+  | 'stopped'
 
 export interface Kt7RowOutcome {
   adTargetId: string
@@ -82,6 +87,9 @@ export interface Kt7RowOutcome {
   code?: Kt7RefusalCode
   reason?: string
   actionLogId?: string | null
+  /** The queued write, and until when it can be stopped (null: it went at once). */
+  outboundQueueId?: string
+  stopUntil?: string | null
 }
 
 export interface Kt7ApplyResult {
@@ -126,12 +134,20 @@ export async function applyProposal(args: {
   if (!p) {
     return { ...base, ok: false, refusalCode: 'not_proposed', summary: 'That proposal no longer exists.' }
   }
-  if (p.status !== 'PROPOSED') {
-    return {
-      ...base, ok: false, refusalCode: 'not_proposed',
-      summary: `This proposal is already ${p.status.toLowerCase()}, so there is nothing to apply. A proposal can only be applied once — that is what makes the change log's count trustworthy.`,
-    }
-  }
+  const answered = (status: string): Kt7ApplyResult => ({
+    ...base, ok: false, refusalCode: 'not_proposed',
+    summary: `This proposal is already ${status.toLowerCase()}, so there is nothing to apply. A proposal can only be applied once — that is what makes the change log's count trustworthy.`,
+  })
+  if (p.status !== 'PROPOSED') return answered(p.status)
+  // Taken before anything is looked at or written, so a second yes at the same moment hears that it is answered; it waits again when nothing
+  // was written (yes-taken.ts, also when the process ends in between).
+  const token = await takeProposal(p.id)
+  if (!token) return answered('applied')
+  try { return await applyTaken(args, p, token, base) } finally { await giveProposalBack(p.id, token) }
+}
+
+type ProposalRow = NonNullable<Awaited<ReturnType<typeof prisma.keywordBidProposal.findUnique>>>
+async function applyTaken(args: Parameters<typeof applyProposal>[0], p: ProposalRow, token: string, base: Omit<Kt7ApplyResult, 'ok' | 'summary'>): Promise<Kt7ApplyResult> {
 
   // ── 1 · recompute the radius from CURRENT state ──────────────────────────────────────────────
   const row = await loadRow(p.term, p.marketplace)
@@ -145,9 +161,9 @@ export async function applyProposal(args: {
   const gone = [...proposed].filter((id) => !nowSet.has(id))
   const added = [...nowSet].filter((id) => !proposed.has(id))
   if (gone.length > 0 || added.length > 0) {
-    await prisma.keywordBidProposal.update({
-      where: { id: p.id },
-      data: { status: 'REFUSED', decidedAt: new Date(), decidedBy: args.actorEmail ?? null },
+    await prisma.keywordBidProposal.updateMany({
+      where: { id: p.id, executionId: token },
+      data: { status: 'REFUSED', decidedAt: new Date(), decidedBy: args.actorEmail ?? null, executionId: null },
     }).catch(() => {})
     return {
       ...base, ok: false, refusalCode: 'stale_target_set',
@@ -224,10 +240,14 @@ export async function applyProposal(args: {
       const r = await updateAdTargetWithSync({
         adTargetId: t.id,
         patch: { bidCents: p.requestedBidCents },
+        // From the bid this yes was judged with, or not at all: somebody may have set another one a moment ago.
+        ...(t.bidCents != null ? { expected: { bidCents: t.bidCents } } : {}),
         actor,
         reason,
         applyImmediately: true,
         changeSetId,
+        // The bid this person wants from now on: a give-back still on its way after a stop puts back this one.
+        asNormalBid: true,
         // 🔴 no `force`. force bypasses the 5¢ floor and the change-clamp, and exists for the
         // suppression path's deliberate 2¢ writes. An operator bid change is an ordinary write and
         // must be bound by the same clamps every other engine is.
@@ -235,7 +255,8 @@ export async function applyProposal(args: {
       if (r.ok) {
         applied++
         undoHandle = undoHandle ?? r.actionLogId
-        rows.push({ ...rowBase, outcome: 'APPLIED', actionLogId: r.actionLogId })
+        // The largest bid change per step: the row says the bid that was written, and why it is not the one asked for.
+        rows.push({ ...rowBase, ...(r.stepped ? { toCents: r.stepped.bidCents, reason: `held to ${(r.stepped.bidCents / 100).toFixed(2)} EUR by the largest bid change per step` } : {}), outcome: 'APPLIED', actionLogId: r.actionLogId, ...(r.outboundQueueId ? { outboundQueueId: r.outboundQueueId, stopUntil: r.stopUntil ?? null } : {}) })
       } else {
         // The write gate lives downstream in ads-sync.worker.ts; a refusal there surfaces as an
         // error here rather than a silent success, which is why this is REFUSED and not SKIPPED.
@@ -252,8 +273,9 @@ export async function applyProposal(args: {
   // Everything the radius excluded is SKIPPED — counted, named, never hidden.
   skipped = radius.excluded.length + (capped ? radius.actionable.length - targets.length : 0)
 
-  await prisma.keywordBidProposal.update({
-    where: { id: p.id },
+  // All of it was stopped before it could be marked: the proposal waits, as after any stop (yes-answered.ts).
+  const stopped = await markAnswered(personsWindow()?.queued ?? [], (db) => db.keywordBidProposal.updateMany({
+    where: { id: p.id, executionId: token },
     data: {
       status: applied > 0 ? 'APPLIED' : 'REFUSED',
       decidedAt: new Date(),
@@ -263,7 +285,8 @@ export async function applyProposal(args: {
       // rather than what was proposed — otherwise a partly-refused apply overstates the commitment.
       commitmentCents: commitmentCents(applied, p.requestedBidCents),
     },
-  }).catch(() => {})
+  })).catch(() => null)
+  if (stopped) return { ...base, ok: false, refusalCode: 'stopped', refused: applied + refused, skipped, summary: `Nothing was changed for “${p.term}” in ${p.marketplace}: ${stopped}. The proposal still waits.` }
 
   const age = await shareAge(p.marketplace)
   return {

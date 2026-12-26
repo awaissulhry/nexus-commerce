@@ -60,7 +60,7 @@ export interface RebalanceOutcome {
   proposed: ProposedAllocation[]
   totalShiftCents: number // sum of |shift|
   warnings: string[]
-  skipped?: 'cooldown' | 'disabled' | 'pool_not_found' | 'no_allocations'
+  skipped?: 'cooldown' | 'disabled' | 'pool_not_found' | 'no_allocations' | 'persons_change'
   inputs: Record<string, unknown>
   /** ONE BRAIN AB-6 — the campaigns left to a product's brain or the Owner's lock, per lever; `unread`: holders not read. */
   leverHeld?: { counts: LeverHeld; unread?: true }
@@ -440,7 +440,7 @@ async function computeUrgencyWeights(
 
 // ── Apply ──────────────────────────────────────────────────────────────
 
-import { updateCampaignWithSync, type AdsActor } from './ads-mutation.service.js'
+import { givesWayFor, PERSONS_TURN, updateCampaignWithSync, type AdsActor } from './ads-mutation.service.js'
 
 /**
  * R2 — the actor the pool cron's budget writes carry: the engine the Control Room's evidence and actor list look for
@@ -464,6 +464,8 @@ export interface ApplyOutcome {
   applied: number
   skipped: number
   failed: number
+  /** Nothing was moved: a person's budget change of one of its campaigns is on its way. Asked again at the next look. */
+  waits?: true
   perAllocation: Array<{
     allocationId: string
     campaignId: string | null
@@ -484,7 +486,15 @@ export async function applyRebalance(args: {
   reason: string
 } & RebalanceWriteOptions): Promise<ApplyOutcome> {
   const out: ApplyOutcome = { applied: 0, skipped: 0, failed: 0, perAllocation: [] }
-  for (const p of args.proposed) {
+  // The pool's money is one amount: a person's budget that waits on one of its campaigns holds the whole move. The cuts go
+  // first, so one that comes between the question and the write holds the raises.
+  const theirs = await givesWayFor(args, 'CAMPAIGN', args.proposed.flatMap((p) => (p.campaignId && p.shiftCents !== 0 ? [p.campaignId] : [])), 'dailyBudget')
+  if (theirs.size) {
+    logger.info('[budget-pool] nothing moved: a person\'s budget change is on its way', { campaignIds: [...theirs] })
+    return { ...out, skipped: args.proposed.length, waits: true, perAllocation: args.proposed.map((p) => ({ allocationId: p.allocationId, campaignId: p.campaignId, status: 'SKIPPED' as const, error: PERSONS_TURN })) }
+  }
+  let cutWaits = false
+  for (const p of [...args.proposed].sort((a, b) => a.shiftCents - b.shiftCents)) {
     if (!p.campaignId) {
       out.skipped += 1
       out.perAllocation.push({
@@ -503,6 +513,11 @@ export async function applyRebalance(args: {
         status: 'SKIPPED',
         error: 'no_change',
       })
+      continue
+    }
+    if (cutWaits && p.shiftCents > 0) {
+      out.skipped += 1
+      out.perAllocation.push({ allocationId: p.allocationId, campaignId: p.campaignId, status: 'SKIPPED', error: PERSONS_TURN })
       continue
     }
     const newBudgetEur = Math.round(p.proposedBudgetCents) / 100
@@ -524,6 +539,7 @@ export async function applyRebalance(args: {
         status: 'APPLIED',
       })
     } else {
+      cutWaits ||= p.shiftCents < 0 && result.error === PERSONS_TURN
       out.failed += 1
       out.perAllocation.push({
         allocationId: p.allocationId,
@@ -538,6 +554,8 @@ export async function applyRebalance(args: {
       })
     }
   }
+  const order = new Map(args.proposed.map((p, i) => [p.allocationId, i]))
+  out.perAllocation.sort((a, b) => order.get(a.allocationId)! - order.get(b.allocationId)!)
   return out
 }
 
@@ -582,6 +600,8 @@ export async function rebalanceAndAudit(args: {
       manual: args.manual,
       confirmOwnLimits: args.confirmOwnLimits,
     })
+    // No run: no line in the history and no cool-down, so the next look asks again.
+    if (applied.waits) return { ...outcome, skipped: 'persons_change', auditId: null }
     appliedAt = new Date()
   }
   // Write audit row.

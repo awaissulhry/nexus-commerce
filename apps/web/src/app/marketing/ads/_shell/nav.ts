@@ -1,4 +1,8 @@
 /**
+ * 🔴 The menus of the ads console BEFORE the platform's own frame (2026-12-24). No page draws them any more: the menu is
+ * `_frame/menu.ts`. They stay as the list its test holds against the new menu, so no page of today can fall out of it;
+ * they go away with the last page of today.
+ *
  * CBN — the new (Adtomic / "Helium 10 Ads"-matched) ads console, built in isolation at
  * /marketing/ads so the current /marketing/ads-console keeps working; we transfer later.
  * Nav extracted exactly from the H10 source (label · route · FontAwesome icon → lucide).

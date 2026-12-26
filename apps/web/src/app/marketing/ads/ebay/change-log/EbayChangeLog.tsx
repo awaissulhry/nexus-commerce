@@ -93,10 +93,10 @@ export function EbayChangeLog() {
         firstColLabel="When · Target"
         renderFirst={(a) => (
           <div className="nmw">
-            <span className="t">{new Date(a.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+            <span className="eb-when">{new Date(a.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
             {a.campaignId
-              ? <Link className="mk nds-btn link" href={`/marketing/ads/ebay/campaigns/${a.campaignId}`} title={a.campaignName ?? undefined}>{a.campaignName ?? '—'}</Link>
-              : <span className="mk">{a.campaignName ?? 'account'}</span>}
+              ? <Link className="eb-where nds-btn link" href={`/marketing/ads/ebay/campaigns/${a.campaignId}`} title={a.campaignName ?? undefined}>{a.campaignName ?? '—'}</Link>
+              : <span className="eb-where">{a.campaignName ?? 'account'}</span>}
           </div>
         )}
         firstSortValue={(a) => a.createdAt}

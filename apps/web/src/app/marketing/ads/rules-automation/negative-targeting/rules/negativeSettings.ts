@@ -5,7 +5,7 @@
  * rule. The "Stop waste — may run alone" test is shown beside it by the tab. Pure, tested in Node.
  */
 import { currencySymbol, dayWords, money } from '../../bid/_shared/format'
-import type { SettingGroup, SettingsContext, StoredRule } from '../../bid/rules/ruleSettings'
+import type { SettingGroup, SettingsContext, StoredRule } from '../../_rules/ruleSettings'
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {})

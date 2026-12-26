@@ -11,7 +11,7 @@ import { shipToOf } from './ship-to.js'
  * The moment of the repair on live: numbers from before it say what they went out with, numbers after it the real name. The
  * repair is not on live yet, so no number is after it. When it comes in from `main`, its day belongs here.
  */
-export const REAL_BUYER_SINCE = new Date('9999-01-01T00:00:00.000Z')
+export const REAL_BUYER_SINCE = new Date('2026-12-26T19:15:00.000Z')
 
 export interface PrintedOrder { channel: string; fiscalKind?: string | null; customerName: string; customerEmail: string; shippingAddress: unknown }
 export interface PrintedBuyer { name: string; street: string; postalCode: string; city: string; country: string; email: string; /** The same in the electronic invoice. */ xml: XmlBuyer }

@@ -30,6 +30,10 @@ import { FIELDS } from '@nexus/shared/permissions'
 /** Deeper than any answer. What is deeper was not looked at, so it is not handed out. */
 const MAX_DEPTH = 100
 
+/** Money keys of one route: the permission that reveals each. A list: all of them (a share of two numbers gives the other one away); an empty one is no right at all, so nobody. */
+export type MoneyKeys = Readonly<Record<string, string | readonly [string, ...string[]]>>
+const hasRight = (perms: Set<string>, gate: MoneyKeys[string]): boolean => (typeof gate === 'string' ? perms.has(gate) : gate.length > 0 && gate.every((g) => perms.has(g)))
+
 /** Leave out the restricted financial fields the caller can't see. Owners and `financials.view` holders see everything. */
 export function filterFinancialPayload(payload: unknown, resolved: ResolvedPermissions, address?: string): unknown {
   return financialPayloadCopy(payload, resolved, address === undefined ? undefined : moneyAt(address))
@@ -45,7 +49,7 @@ export function filterFinancialPayload(payload: unknown, resolved: ResolvedPermi
 export function financialPayloadCopy<T>(
   payload: T,
   resolved: ResolvedPermissions,
-  extra?: Readonly<Record<string, string>>,
+  extra?: MoneyKeys,
 ): T {
   if (resolved.isOwner || resolved.permissions.has(FIELDS.financialsView)) return payload
   return copyWalk(payload, resolved.permissions, extra, 0) as T
@@ -56,7 +60,7 @@ const own = (object: object, key: string) => Object.prototype.hasOwnProperty.cal
 function copyWalk(
   value: unknown,
   perms: Set<string>,
-  extra: Readonly<Record<string, string>> | undefined,
+  extra: MoneyKeys | undefined,
   depth: number,
 ): unknown {
   if (value == null || typeof value !== 'object') return value
@@ -65,7 +69,7 @@ function copyWalk(
   if (typeof (value as { toJSON?: unknown }).toJSON === 'function' || ArrayBuffer.isView(value)) return value
   const out: Record<string, unknown> = {}
   const named = valueIsMoney(value as Record<string, unknown>, extra)
-  const kept = named && !perms.has(named.right) ? named.holds : null
+  const kept = named && !hasRight(perms, named.right) ? named.holds : null
   for (const [key, item] of Object.entries(value)) {
     // Own keys only: a payload key named `constructor` must not match Object.prototype.
     const gate = own(RESTRICTED_FIELDS, key)
@@ -73,7 +77,7 @@ function copyWalk(
       : extra && own(extra, key)
         ? extra[key]
         : undefined
-    if ((gate && !perms.has(gate)) || kept?.(key)) continue
+    if ((gate && !hasRight(perms, gate)) || kept?.(key)) continue
     out[key] = copyWalk(item, perms, extra, depth + 1)
   }
   return out
@@ -88,7 +92,7 @@ const filtering = () => process.env.NEXUS_RBAC_MODE === 'enforce' || process.env
  * (`extra`: key → the permission that reveals it). For the ads areas, which keep their own lists; every other area stands in
  * answer-money.ts. Registered on the plugin, it runs after the global hook.
  */
-export function financialFilterHookWith(extra: Readonly<Record<string, string>>) {
+export function financialFilterHookWith(extra: MoneyKeys) {
   return async (req: FastifyRequest, _reply: unknown, payload: unknown): Promise<unknown> =>
     filtering() ? financialPayloadCopy(payload, req.__rbacResolved ?? NO_PERMS, extra) : payload
 }

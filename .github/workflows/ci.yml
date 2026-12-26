@@ -66,7 +66,7 @@ jobs:
   checks:
     name: Static gates, typecheck, web and workspace tests
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,12 +86,13 @@ jobs:
         run: node scripts/ci/run-static-gates.mjs
 
       - name: Typecheck affected workspaces
-        if: ${{ !cancelled() }}
-        # One at a time: the web and the factory web need 7 to 8 GB each, and the machine has 16.
-        run: npx turbo run typecheck --affected --concurrency=1 --cache=local:rw -- --incremental false
+        if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
+        run: npx turbo run typecheck --affected --continue --concurrency=1 --cache=local:rw -- --incremental false
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192 # the web app needs more than Node's own limit (it ended with 134 at 4 GB)
 
       - name: Typecheck both apps (always — each one compiles files of the other)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
         # On 2026-09-30 a review found that `--affected` picks a workspace only by the files changed inside its own
         # folder or its declared dependencies, while each app type-checks files of the other, which it does not declare:
         # @nexus/api compiles packages/ui's presence.ts, registry.ts and tone.ts; @nexus/web compiles
@@ -99,10 +100,12 @@ jobs:
         # type-check the app importing them, a change to fixtures.ts alone type-checked no workspace at all, and Deploy
         # API's `verify` runs this job before every release. So both apps are type-checked on every run. A task the step
         # above already ran replays from the local cache: turbo.json puts those outside files into its key.
-        run: npx turbo run typecheck --filter=@nexus/api --filter=@nexus/web --cache=local:rw -- --incremental false
+        run: npx turbo run typecheck --filter=@nexus/api --filter=@nexus/web --continue --concurrency=1 --cache=local:rw -- --incremental false
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
 
       - name: Web tests (whole suite — proxy, workspace paths and permission gates included)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
         env:
           # The operators' zone and the developer machines'. Some date tests assert a Rome-local day
           # (adsScope 'dates are read from LOCAL parts'); on a UTC runner their control cannot hold.
@@ -111,11 +114,11 @@ jobs:
         run: npm run test --workspace=@nexus/web --workspace=@nexus/ui
 
       - name: Sheet smoke drivers and seed types
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
         run: npx tsc --noEmit -p apps/web/smoke/sheet/tsconfig.json
 
       - name: Factory, shared and events tests (affected)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
         run: npx turbo run test --affected --filter=@nexus/factory --filter=@nexus/shared --filter=@nexus/events
 
   # Four shards since 2026-09-30 (three before). In 15 runs of 2026-09-29 a shard took 6–11 min and the
@@ -127,7 +130,7 @@ jobs:
   api:
     name: API tests (${{ matrix.shard }}/${{ strategy.job-total }}, profiles OFF + ON)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75 # both passes run now, also when the first one is red; a slow runner needs up to an hour for them
     strategy:
       fail-fast: false
       matrix:
@@ -166,7 +169,7 @@ jobs:
           node scripts/ci/api-test-plan.mjs --check-skips "$RUNNER_TEMP/off.json"
 
       - name: Profiles ON (judged by the ratchet in db-security)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
         env:
           NEXUS_WORKSPACES_ENABLED: '1'
           # Same as the ratchet's own run: a dead Redis port, so no test reaches a real queue.
@@ -179,8 +182,8 @@ jobs:
           test -s "$RUNNER_TEMP/on.json" || { echo "✗ no profiles-ON report — could not measure"; exit 1; }
           node scripts/ci/api-test-plan.mjs --check-skips "$RUNNER_TEMP/on.json"
 
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() }} # a red OFF pass must not hide what the ON pass measured
+        uses: actions/upload-artifact@v4
         with:
           # profiles-on-<n>-of-<m>: db-security derives the shard count from these names.
           name: profiles-on-${{ matrix.shard }}-of-${{ strategy.job-total }}
@@ -190,7 +193,7 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # Two parts since 2026-09-30 (one job before). In 15 runs of 2026-09-29 the real-PG suites alone took a median
+  # Three parts since 2026-12-26, two since 2026-09-30 (one job before). In 15 runs of 2026-09-29 the real-PG suites alone took a median
   # 10.5 min of this job's 12.4 min, and the job was verify's longest in 14 of them. Each part runs its share of the
   # suites, split by measured time (scripts/run-real-postgres-tests.mjs --part; it refuses a split that loses or
   # repeats a suite). The steps that run once (RBAC, the migration upgrade check, the database package) stay on
@@ -208,8 +211,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Three since 2026-12-25: part 2 of two needed 14:55 of its 15 minutes.
-        part: [1, 2, 3]
+        part: [1, 2, 3] # three since 2026-12-26: 166 suites take 25 min in one row; with two parts one of them met the 15 min of its own limit in 4 of 9 runs
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -248,14 +250,15 @@ jobs:
         run: npx tsx apps/api/src/scripts/check-rbac-coverage.ts
 
       - name: Migrations — the PR's, applied as production applies them, equal a fresh database
-        if: matrix.part == 1
+        if: ${{ !cancelled() && matrix.part == 1 }}
         run: node scripts/ci/check-migration-upgrade.mjs --server postgresql://postgres@127.0.0.1:5432
 
       - name: Database package — baseline, applied-but-missing and the other database scripts
-        if: matrix.part == 1
+        if: ${{ !cancelled() && matrix.part == 1 }}
         run: npm run test --workspace=@nexus/database
 
       - name: Real multi-connection PostgreSQL suites (races, doors, restricted logins), part ${{ matrix.part }} of ${{ strategy.job-total }}
+        if: ${{ !cancelled() }}
         run: node scripts/run-real-postgres-tests.mjs --required --part ${{ matrix.part }}/${{ strategy.job-total }} --record "$RUNNER_TEMP/real-pg-part.tsv"
 
       - uses: actions/upload-artifact@v4

@@ -519,7 +519,8 @@ const approvalStatus: AgentTool = {
     + 'it made: waiting to be sent, sent, failed. For an approved ad change, ads counts its writes at Amazon: waiting, '
     + 'sent, refused by the write gate, failed (or says it ran in sandbox), and ebay counts eBay ad writes. For an approved '
     + 'publish, publication names its studio publication and its status (publication-status reads it in full). For an approved '
-    + 'run-ad-engine-now, engineRun says how the engine\'s run went (running, its summary, or why it failed). Once it ran, '
+    + 'run-ad-engine-now, engineRun says how the engine\'s run went (running, its summary, or why it failed). partlyRun: it ran, '
+    + 'but not all of it, and this names what did not: ask for that again as a new request. Once it ran, '
     + 'change.changeId names the change for undo-change. For a change plan, plan says what became of each step (done, '
     + 'skipped with its reason, failed).',
   async handler(args, ctx) {
@@ -588,6 +589,7 @@ const approvalStatus: AgentTool = {
         ...(outcome?.replacedBy ? { replacedBy: outcome.replacedBy } : {}),
         ...(outcome?.handedBack ? { handedBack: outcome.handedBack } : {}),
         ...(outcome?.failed ? { failed: outcome.failed } : {}),
+        ...(ap.status === 'executed' && !plan && ap.reason?.startsWith('partly run — ') ? { partlyRun: ap.reason.slice('partly run — '.length) } : {}),
         ...(channels ? { channels } : {}),
         ...(ads ? { ads } : {}),
         ...(ebay ? { ebay } : {}),

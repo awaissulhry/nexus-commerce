@@ -205,7 +205,7 @@ export function AiDecisionDrawer({ decision, busy, onClose, onAct }: {
         <div className="h10-sug-flow">
           <FlowNode eyebrow="Plan" title={decision.planName ?? 'A.I. plan'} sub={decision.planEnabled ? 'Enabled · proposing' : 'Disabled — its proposals are stale'} />
           <FlowNode eyebrow="Module" title={decision.module} sub={`${decision.cycle} cycle`} />
-          <FlowNode eyebrow="Proposed change" title={aiChangeText(decision.module, decision.before, decision.after)} sub={decision.reason} tone="info" />
+          <FlowNode eyebrow="Proposed change" title={aiChangeText(decision.module, decision.before, decision.after, decision.status)} sub={decision.reason} tone="info" />
           <FlowNode eyebrow="Applies to" title={decision.campaignName ?? 'account-wide'} sub="Campaign" href={decision.campaignId ? `/marketing/ads/campaigns/${decision.campaignId}` : null} last />
         </div>
 

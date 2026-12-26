@@ -23,6 +23,9 @@ it('switches sections without carrying another business’s record ID or account
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews/requests/rules/foreign-rule')).toBe('/marketing/reviews')
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews?period=7d')).toBe('/marketing/reviews')
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviewsx')).toBe('/')
+  // Advertising is a platform of its own: another business opens there too, on its first page.
+  expect(paths.workspaceSwitchPath('/w/business_a/marketing/ads/campaigns/foreign-campaign?chs=ebay')).toBe('/marketing/ads')
+  expect(paths.workspaceSwitchPath('/w/business_a/marketing/ads')).toBe('/marketing/ads')
   // Bulk operations (SHELL-2): a page of the area stays the area; a job of the other business is left behind.
   expect(paths.workspaceSwitchPath('/w/business_a/bulk-operations?scope=master&page=2')).toBe('/bulk-operations')
   expect(paths.workspaceSwitchPath('/w/business_a/bulk-operations/history?jobId=foreign-job')).toBe('/bulk-operations')

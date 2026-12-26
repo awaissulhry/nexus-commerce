@@ -118,3 +118,9 @@
 .hl-pb-k:first-child { margin-top: 0; }
 .hl-pb .nds-grid-sub pre { margin: 0; padding: 8px 10px; border-radius: var(--nds-radius-sm); background: var(--nds-grey-75); font-family: var(--nds-font-mono); font-size: 11px; color: #37495b; overflow-x: auto; max-height: 190px; }
 .hl-pb .nds-grid-sub pre.wrap { white-space: pre-wrap; word-break: break-all; }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .hl-row { flex-wrap: wrap; }
+  .hl-name { flex-shrink: 1; min-width: 0; max-width: 100%; white-space: normal; }
+  .hl-msg { flex: 1 1 100%; min-width: 0; white-space: normal; }
+}

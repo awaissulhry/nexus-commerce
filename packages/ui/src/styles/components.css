@@ -1403,6 +1403,19 @@ body.nds-drawer-resizing * {
   width: 15px;
   height: 15px;
 }
+/* Options with a `group` (OptionList, 2026-12-24): the heading carries the group's tick, its options sit one tick in. */
+.nds-ms-opt.group {
+  margin-top: 4px;
+  font-weight: 600;
+}
+div.nds-ms-opt.group,
+div.nds-ms-opt.group:hover {
+  background: none;
+  cursor: default;
+}
+.nds-ms-group > .nds-ms-opt:not(.group) {
+  padding-left: 26px;
+}
 /* A HELD MultiSelect (`heldReason`): focusable, says why, does not open. Its Tooltip wraps the trigger, so the wrapper
    takes the trigger's place in the row (2026-10-12). */
 .nds-ms > .nds-tooltip {
@@ -1521,7 +1534,7 @@ body.nds-drawer-resizing * {
    time it renders and the rule never matched: measured `pop.matches('.nds-listbox .nds-combo-pop')
    === false` with a computed `min-width: 0px`, while the rule sat loaded and plausible in
    `document.styleSheets`. A floor a portalled panel cannot see is not a floor. Same trap as the
-   `.h10-shell` token pin, which is why that one is written `body:has(.h10-shell)`. */
+   `.h10-shell` token pin, which is why that one is written on the body (`body[data-nds-has-h10-shell]`). */
 .nds-combo-pop.nds-listbox-pop {
   min-width: 210px;
 }

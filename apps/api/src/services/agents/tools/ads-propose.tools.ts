@@ -48,6 +48,7 @@ import { amountLabel, campaignCurrency, checkLiveReach, suppressionOf } from './
 import { afterwardsArg, afterwardsNote, afterwardsOf, alsoChangedBy, approvedRun, bidStepOf, handBackEvidence, handBackRefusal, notRun, queuedNote, reachNote, reachRefusal, recheck, ruleFactsFor, ruleRefusal, spOnlyRefusal, adWriteRefusalOf, bidWriteOf, stepClampWords, storedReach, withStepPast, type BidAfterwards, type StoredReach } from './ads-change-kit.js'
 import { adKitLimits, LIMIT_FACTS_MONEY, limitFactsOf, STEP_PCT_LIMITS, type LimitFacts, type ScopeFacts } from './ads-autonomy-kit.js'
 import { bidLimitsFor } from '../../advertising/ads-strategy/bids.js'
+import { BID_MEMORY_SELECT, normalBidCents } from '../../advertising/normal-bid.js'
 import { HARVEST_MONEY } from '../../advertising/harvest/constants.js'
 import { DEFAULT_MIN_ORDERS, DEFAULT_WINDOW_DAYS, meetsHarvest } from '../../advertising/ads-harvest.service.js'
 import { strategyWords } from '../../advertising/ads-strategy/source-words.js'
@@ -672,7 +673,7 @@ async function targetBidPreview(args: Record<string, unknown>, opts: { rule?: { 
       expressionValue: true,
       expressionType: true,
       bidCents: true,
-      suppressedFromBidCents: true,
+      ...BID_MEMORY_SELECT,
       isNegative: true,
       kind: true, // W4-11 — which Sponsored Brands / Display bids Nexus sends
       adGroupId: true,
@@ -716,7 +717,7 @@ async function targetBidPreview(args: Record<string, unknown>, opts: { rule?: { 
   // a run by rule writes the stepped bid, as before (bidStepOf).
   const { entries, clamps } = await clampBidsByCeiling([{ adTargetId: target.id, bidCents: proposedBidCents }])
   const strategy = await bidLimitsFor({ marketplace: campaign.marketplace, adGroupId: target.adGroupId, campaignId: campaign.id })
-  const step = bidStepOf({ currentCents: currentBidCents, wantedCents: entries[0].bidCents, dynamicBidding: campaign.dynamicBidding, strategy, label: `"${target.expressionValue}"`, currency })
+  const step = bidStepOf({ currentCents: currentBidCents, normalCents: normalBidCents(target), wantedCents: entries[0].bidCents, dynamicBidding: campaign.dynamicBidding, strategy, label: `"${target.expressionValue}"`, currency })
   const effectiveBidCents = step.personCents
   const byRuleBidCents = step.ruleCents
   const afterwards = afterwardsOf(args.afterwards)

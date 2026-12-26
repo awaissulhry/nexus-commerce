@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { HarvestCandidateRow, HarvestDestinations, HistoryRow, PreviewAnswer, PreviewStep } from '../_shared/types'
-import {
-  MAX_TERMS, TAKEN_BACK, acosWords, bidProblem, bidsAllTo, bidsFromCpc, buildPreviewBody, canTakeBack, candidateParts,
-  BUDGET_BIDS, LIMITS_HREF, WIZARD_DEFAULT_BUDGET_CENTS, anchorRow, defaultBudgetCents, currencyOfRow, keptBySaved, oneCurrency, parseMoney as parseMoneyAgain, limitWordsOf, sourceChoice, bidWhyWords, campaignReason, defaultTo, draftProblem, doneViewOf, harvestButtonWords, harvestDoneLine, harvestsOf,
-  leftOutOf, newCampaignHold, plainReason, probeBody, rowHold, newCampaignDefaults, openCampaignOf, termList,
-  parseMoney, parsePercent, reviewHeld, reviewRowsOf, reviewSummary, scopeOf, setupHeld, sourceSwitch, termRowsOf, undoButtonWords,
-  undoDoneLine, undoPlanOf,
-} from './harvestToModel'
+import { MAX_TERMS, acosWords, bidInBox, bidProblem, bidsAllTo, bidsFromCpc, buildPreviewBody, candidateParts, BUDGET_BIDS, LIMITS_HREF, WIZARD_DEFAULT_BUDGET_CENTS, anchorRow, defaultBudgetCents, currencyOfRow, keptBySaved, movedIn, shownInPlan, oneCurrency, parseMoney as parseMoneyAgain, limitWordsOf, sourceChoice, bidWhyWords, campaignReason, defaultTo, draftProblem, leftOutOf, newCampaignHold, plainReason, probeBody, rowHold, newCampaignDefaults, parseMoney, parsePercent, reviewRowsOf, scopeOf, sourceSwitch, termRowsOf, undoPlanOf } from './harvestToModel'
 
 // Made-up names and round numbers only (the repo is public).
 const ref = (id: string, name: string, href?: string) => ({ id, name, ...(href ? { href } : {}) })
@@ -85,6 +79,22 @@ describe('harvestToModel — money and bids typed by a person', () => {
     expect(bidProblem('0.40', 'EUR')).toBe(null)
   })
 
+  it('🔴 the box shows the bid that goes: the one typed, else the one of the plan, else the one of the list', () => {
+    const [a, b] = termRowsOf([A, B], { [B.id]: '0.9' }), plan = new Map([[A.id, 73], [B.id, 90]])
+    expect([bidInBox(a, {}, new Map()), bidInBox(a, {}, plan), bidInBox(b, { [B.id]: '0.9' }, plan)]).toEqual(['0.50', '0.73', '0.9'])
+    expect(bidInBox({ ...a, bidText: '' }, { [A.id]: '' }, plan)).toBe('')
+  })
+  it('a plan that is not what the list said is said; one the person changed, one that cannot go and money that is hidden are not', () => {
+    const item = (over = {}) => ({ candidateId: A.id, ok: true, bidCents: 50, destination: null, ...over }) as never
+    const says = (over: object, bids: Record<string, string> = {}, rows = [A]) => movedIn(rows, { items: [item(over)] }, bids)
+    expect([says({}), says({ bidCents: 73 }), says({ bidCents: 73 }, { [A.id]: '0.73' }), says({ bidCents: 73, ok: false }), says({ bidCents: undefined })]).toEqual([false, true, false, false, false])
+    expect([says({ bidCents: 73 }, {}, [row({ id: A.id, startBidCents: null })]), says({ destination: { kind: 'existing', adGroup: ref('g-other', 'Other') } })]).toEqual([false, true])
+  })
+  it('the window sends what it shows of each search that goes: the bid in the box, the place, the blocks', () => {
+    const at = (id: string, action = 'negate') => ({ adGroup: ref(id, id), action }), base = { ok: true, bidCents: 33, destination: { kind: 'existing', adGroup: ref('g-exact', 'Exact group') }, sources: [at('g-auto'), at('g-kept', 'kept')], funnel: [at('g-broad')] }
+    const got = shownInPlan({ items: [{ ...base, candidateId: 'a' }, { ...base, candidateId: 'b', destination: { kind: 'new', key: 'new-1', name: 'New' }, bidCents: undefined, funnel: [] }, { ...base, candidateId: 'c', ok: false }] as never })
+    expect([...got]).toEqual([['a', { adGroupId: 'g-exact', bidCents: 33, blocks: ['g-auto', 'g-broad'] }], ['b', { adGroupId: null, blocks: ['g-auto'] }]])
+  })
   it('shows the start bid until the person types one; ACoS in plain percent', () => {
     const [a, b] = termRowsOf([A, B], { [B.id]: '0.9' })
     expect(a.bidText).toBe('0.50')
@@ -182,15 +192,6 @@ describe('harvestToModel — set up', () => {
     expect(rowHold({ heldBy: { kind: 'cap', label: 'Daily cap', reason: 'Ten a day.' }, state: 'HELD' })?.label).toBe('Daily cap')
   })
 
-  it('Review is held, and says why, until it can run', () => {
-    const base = { rows: 2, mode: 'choose' as const, single: true, to: { adGroupId: 'g' }, draft: null, bid: null }
-    expect(setupHeld({ ...base, rows: 0 })).toBe('No terms to harvest')
-    expect(setupHeld({ ...base, to: null })).toBe('Choose where they go')
-    expect(setupHeld({ ...base, to: null, mode: 'suggested' })).toBe(null)
-    expect(setupHeld({ ...base, draft: 'Name the new campaign' })).toBe('Name the new campaign')
-    expect(setupHeld({ ...base, bid: { term: 'rain jacket', problem: 'Type an amount, like 0.35' } })).toBe('Bid of “rain jacket”: Type an amount, like 0.35')
-    expect(setupHeld(base)).toBe(null)
-  })
 })
 
 describe('harvestToModel — the review', () => {
@@ -230,11 +231,6 @@ describe('harvestToModel — the review', () => {
   })
 
   it('the counted primary, the summary line, the terms left out', () => {
-    expect(harvestButtonWords(p)).toBe('Harvest 2 · create 2')
-    expect(harvestButtonWords(preview({ totals: { ...p.totals, campaigns: 0, portfolios: 0 } }))).toBe('Harvest 2')
-    expect(harvestButtonWords(preview({ totals: { ...p.totals, ok: 0 } }))).toBe('Harvest')
-    expect(reviewSummary(['IT'], p)).toBe('Amazon IT · 1 new campaign · 1 new portfolio')
-    expect(reviewSummary(['IT', 'DE'], preview({ totals: { ...p.totals, campaigns: 0, portfolios: 0 } }))).toBe('Amazon IT, DE')
     expect(leftOutOf(p, 'IT')).toEqual([{ key: 'Left out', label: 'Left out', terms: ['leather jacket'], reason: 'It is already an exact keyword of this product.', fix: null }])
     const withHold = { ...p, items: [{ candidateId: 'IT|p1|x', hold: { kind: 'home' as const, label: 'Already a keyword', reason: 'One owner per term.' } }] } as unknown as PreviewAnswer
     expect(leftOutOf(withHold, 'IT')[0]).toMatchObject({ label: 'Already a keyword', reason: 'One owner per term.', terms: ['leather jacket'] })
@@ -242,48 +238,11 @@ describe('harvestToModel — the review', () => {
     const ceiling = 'The new campaign cannot be built: IT has no daily spend ceiling: set one first (a new campaign is built only inside the market\'s spend ceiling).'
     const two = { ...p, blocked: [{ candidateId: 'IT|p1|a', term: 'a', reason: ceiling }, { candidateId: 'IT|p1|b', term: 'b', reason: ceiling }], items: [] } as unknown as PreviewAnswer
     expect(leftOutOf(two, 'IT')).toEqual([{ key: 'Set IT\'s daily spend limit first', label: 'Set IT\'s daily spend limit first', terms: ['a', 'b'], reason: ceiling, fix: { label: 'Set IT\'s daily spend limit', href: LIMITS_HREF } }])
-    expect(termList(['a', 'b', 'c', 'd', 'e'])).toBe('a, b, c +2')
   })
 
-  it('Harvest is held while the plan is read, when nothing can go, and on a refusal', () => {
-    expect(reviewHeld('reading', null, null)).toBe('Reading the plan')
-    expect(reviewHeld('failed', null, null)).toBe('The plan could not be read')
-    expect(reviewHeld('ready', preview({ totals: { ...p.totals, ok: 0 } }), null)).toBe('Nothing can be harvested')
-    expect(reviewHeld('ready', p, 'Refused: no person')).toBe('Refused: no person')
-    expect(reviewHeld('saving', p, null)).toBe('Sending')
-    expect(reviewHeld('ready', p, null)).toBe(null)
-  })
 })
 
-describe('harvestToModel — done, open campaign, undo', () => {
-  const p = preview()
-
-  it('approved: the counts the button promised, and when it goes to Amazon; asked: it waits', () => {
-    // S2: what was approved, never "harvested" before it ran.
-    expect(harvestDoneLine(p)).toBe('3 keywords · 1 new campaign · 6 blocks')
-    expect(harvestDoneLine(preview({ totals: { ...p.totals, ok: 1, campaigns: 0, sourceNegatives: 1, funnelNegatives: 1 } }))).toBe('1 keyword · 2 blocks')
-    expect(doneViewOf({ status: 'scheduled', executeAfter: '2026-10-11T10:00:20Z', approve: { ok: true } }, harvestDoneLine(p)))
-      .toEqual({ line: '3 keywords · 1 new campaign · 6 blocks', tone: 'success', words: 'Approved', resultTone: 'success', runsAt: '2026-10-11T10:00:20Z', approveError: null })
-    expect(doneViewOf({ status: 'queued', approve: { ok: false, error: 'Not yours to approve' } }, 'x'))
-      .toMatchObject({ line: 'Asked · waits for approval', tone: 'warning', words: 'Waiting', approveError: 'Not yours to approve' })
-    expect(doneViewOf({ status: 'queued', approve: { ok: false, code: 'mfa_required', error: 'raise: code' } }, 'x').approveError).toBe('Waits for your authenticator code')
-    expect(TAKEN_BACK).toBe('Taken back · nothing sent')
-  })
-
-  it('Open campaign: the one campaign the keywords go to; a new one is built when it runs', () => {
-    const kw = (campaign: { id: string; name: string; href?: string }) => step({ i: 0, kind: 'keyword', campaign })
-    expect(openCampaignOf({ steps: [kw(ref('c1', 'A', '/marketing/ads/campaigns/c1'))] })).toEqual({ href: '/marketing/ads/campaigns/c1' })
-    expect(openCampaignOf({ steps: [kw(ref('new:new', 'A'))] })).toEqual({ held: 'The campaign is built when the harvest runs' })
-    expect(openCampaignOf({ steps: [kw(ref('c1', 'A', '/a')), { ...kw(ref('c2', 'B', '/b')), i: 1 }] })).toBe(null)
-  })
-
-  it('Undo before it ran takes it back; after the window it reads what ran', () => {
-    const now = Date.parse('2026-10-11T10:00:10Z')
-    expect(canTakeBack({ status: 'scheduled', executeAfter: '2026-10-11T10:00:20Z' }, now)).toBe(true)
-    expect(canTakeBack({ status: 'scheduled', executeAfter: '2026-10-11T10:00:00Z' }, now)).toBe(false)
-    expect(canTakeBack({ status: 'queued', executeAfter: null }, now)).toBe(true)
-  })
-
+describe('harvestToModel: what goes back', () => {
   it('an undo pauses each keyword and lifts each block that landed; nothing standing says why', () => {
     const h = (over: Partial<HistoryRow>): HistoryRow => ({
       harvestId: 'h1', candidateId: 'IT|p1|rain jacket', term: 'rain jacket', market: 'IT', product: ref('p1', 'Jacket'), at: '2026-10-11T10:01:00Z',
@@ -293,17 +252,13 @@ describe('harvestToModel — done, open campaign, undo', () => {
       funnel: [{ adGroup: ref('g-p', 'Phrase group'), match: 'EXACT', result: 'landed', action: 'negate' }],
       judge: { verdict: null, judgeAfter: null, judgedAt: null, why: null }, undo: { available: true, why: null }, ...over,
     })
-    const mine = harvestsOf([h({}), h({ harvestId: 'h9', changeSetId: 'other' })], 'cs-1')
-    expect(mine.map((x) => x.harvestId)).toEqual(['h1'])
-    const plan = undoPlanOf(mine)
+    const plan = undoPlanOf([h({})])
     expect(plan.harvestIds).toEqual(['h1'])
     expect(plan.rows.map((r) => [r.group, r.what, r.now, r.next])).toEqual([
       ['keywords', 'rain jacket', 'On', 'Paused'],
       ['negatives', 'rain jacket', 'Negative', 'Removed'],
       ['negatives', 'rain jacket', 'Negative', 'Removed'],
     ])
-    expect(undoButtonWords(plan)).toBe('Undo 1 harvest')
-    expect(undoDoneLine(plan)).toBe('Undo · 1 keyword · 2 blocks')
     const none = undoPlanOf([h({ undo: { available: false, why: 'It is put back already.' } })])
     expect(none.held).toBe('It is put back already.')
     expect(none.harvestIds).toEqual([])
@@ -430,7 +385,5 @@ describe('harvestToModel — functional walk', () => {
   it('a new portfolio is its own tab, not counted as a campaign; 2FA off says what to do', () => {
     const p = preview({ steps: [step({ i: 0, kind: 'portfolio', portfolio: ref('new:pf', 'Jacket IT') }), step({ i: 1, kind: 'campaign', portfolio: ref('new:pf', 'Jacket IT'), campaign: ref('new:new', 'J'), match: 'EXACT', dailyBudgetCents: 1000 })] })
     expect(reviewRowsOf(p, 'EUR').map((r) => r.group)).toEqual(['portfolio', 'campaign'])
-    expect(doneViewOf({ status: 'queued', approve: { ok: false, code: 'mfa_not_enrolled', error: 'Turn on two-factor authentication before you approve a change that builds 1 new campaign …' } }, 'x').approveError)
-      .toBe('Turn on your authenticator to approve a new campaign')
   })
 })

@@ -252,7 +252,7 @@ export function ChangeLogClient() {
       key: 'change', label: 'Change', metric: false, sortable: false,
       render: (r) => (
         <span className="h10-cl-change">
-          <b>{val(r.oldValue, r.field, currencyOfMarket(r.marketplace))}</b> → <b>{val(r.newValue, r.field, currencyOfMarket(r.marketplace))}</b>
+          {r.oldValue == null && r.newValue == null ? <b>changed</b> : <><b>{val(r.oldValue, r.field, currencyOfMarket(r.marketplace))}</b> → <b>{val(r.newValue, r.field, currencyOfMarket(r.marketplace))}</b></>}
           {r.reason && <em title={r.reason}>{r.reason}</em>}
           {/* ADX G6 — the evidence behind the change. `reason` is prose an engine wrote
               for a human; this is the numbers it wrote it from. */}
@@ -434,9 +434,9 @@ export function ChangeLogClient() {
         selectable={false}
         firstColLabel="When · Target"
         renderFirst={(r) => (
-          <div className="nmw">
-            <span className="t">{new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
-            <span className="mk" title={r.entity.name ?? r.entity.id}>{r.entity.name ?? `${r.entity.type.toLowerCase()} ${r.entity.id.slice(0, 8)}`}</span>
+          <div className="cl-first">
+            <span className="t cl-when">{new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+            <span className="cl-target" title={r.entity.name ?? r.entity.id}>{r.entity.name ?? `${r.entity.type.toLowerCase()} ${r.entity.id.slice(0, 8)}`}</span>
           </div>
         )}
         firstSortValue={(r) => r.at}

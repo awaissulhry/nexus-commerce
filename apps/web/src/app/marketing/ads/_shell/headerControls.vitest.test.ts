@@ -77,11 +77,10 @@ describe('AM-34 — the refresh button says what it does', () => {
   })
 
   it('the one page that asks the channel says so; the re-reads skip the cache', () => {
-    expect(read('ebay/campaigns/EbayCampaignsGrid.tsx')).toMatch(/dataSyncLabel="Sync from eBay now"/)
-    const grid = read('campaigns/CampaignsGrid.tsx')
-    // Group 3 — the list's path is built in campaigns/_grid/campaignsRead.ts; "Refresh view" (sync) always reads fresh.
-    expect(grid).toContain('fresh: readsFresh(!!opts?.sync, lastWriteAt)')
-    expect(read('campaigns/AdManagerGraph.tsx')).toMatch(/params\.set\('fresh', '1'\)/)
+    // "Read again" in the Ad Manager, and every read after a change of its own, ask past the five minutes the API keeps a list.
+    const manager = read('campaigns/_manager/read.ts')
+    expect(manager).toContain('const now = fresh.current || mustReadNow()')
+    expect(manager).toContain('`${path}&fresh=1`')
     expect(read('budget-manager/BudgetManagerClient.tsx')).toMatch(/budget-manager\?month=\$\{m\}`, \{ cache: 'no-store' \}/)
   })
 })
@@ -127,8 +126,8 @@ describe('AM-26 — a market picker with nothing to filter says "not by market y
     expect(tag).not.toMatch(/onMarketChange=\{\(\) => \{\}\}/)
   })
 
-  it('the Ad Manager footer has no "Learn More" that links nowhere', () => {
-    expect(read('campaigns/CampaignsGrid.tsx')).not.toMatch(/<span className="lk">Learn More<\/span>/)
+  it('the Ad Manager has no "Learn More" that links nowhere', () => {
+    expect(read('campaigns/_manager/AdManager.tsx')).not.toMatch(/<span className="lk">Learn More<\/span>/)
   })
 })
 

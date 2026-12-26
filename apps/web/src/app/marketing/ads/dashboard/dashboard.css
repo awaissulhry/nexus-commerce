@@ -24,6 +24,8 @@
 .dash-chart { width: 100%; }
 .dash-empty { display: flex; align-items: center; justify-content: center; height: 200px; color: var(--nds-text-2); font-size: 13px; }
 .dash-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* A long alert ends in "…" and the two cards share the row; without this its words pushed the page sideways. */
+.dash-row2 > .dash-card { min-width: 0; }
 @media (max-width: 1080px) { .dash-row2 { grid-template-columns: 1fr; } }
 
 /* segmented (momentum tabs) */
@@ -90,3 +92,11 @@
 
 /* AM-16 — the window the KPI tiles cover. */
 .dash-window { margin: -8px 0 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .dash-pnl-tot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-kpi-v { flex-wrap: wrap; }
+  .dash-card-h { flex-wrap: wrap; gap: 6px; }
+  .dash-amsg { white-space: normal; }
+}

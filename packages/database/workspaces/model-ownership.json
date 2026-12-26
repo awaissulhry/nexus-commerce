@@ -405,6 +405,7 @@
     "ContentPushDetail",
     "OutreachDetail",
     "AdMutation",
+    "AdPress",
     "AdBlueprintApplication",
     "AdKeywordProtection",
     "AdNegativeReview",

@@ -25,7 +25,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, Pill } from '@/design-system/primitives'
+import { Button, Checkbox, Pill } from '@/design-system/primitives'
 import { Modal } from '@/design-system/components'
 import Link from '@/lib/workspaces/Link'
 import { AlertTriangle, GraduationCap, Info, ShieldAlert, Sliders, Trash2, Zap } from 'lucide-react'
@@ -50,6 +50,9 @@ import { StaleBanner } from '../_shared/StaleBanner'
 import { AdsFilterBar } from '../../campaigns/_grid/AdsFilterBar'
 import { useMergedFilters } from '../_shared/useMergedFilters'
 import { money } from '../../campaigns/_grid/format'
+import { MODE_OF_LEVEL, MODE_WORD } from '../bid/rules/bidRulesModel'
+import { manyAlone, useStep } from '../_rules/StepUp'
+import { isLost, lostWords, refusedLine } from '../../_shared/lostWords'
 
 interface Rule extends DetailRule {
   category: string
@@ -257,27 +260,11 @@ export function AutomationsClient() {
     [scopeOptions],
   )
 
-  const setLevel = async (rule: Rule, level: Level) => {
-    if (busy || level === rule.level) return
-    setBusy(rule.id); setErr(null); setNote(null)
-    try {
-      const r = await fetch(`${getBackendUrl()}/api/advertising/autonomy/rules/${rule.id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
-      })
-      if (!r.ok) {
-        const j = (await r.json().catch(() => ({}))) as { message?: string; error?: string }
-        // 409 is the ceiling refusing, which is policy rather than failure — so it gets the
-        // policy's own words. The route returns them on `message`; reading `reason` here would
-        // have fallen back to generic copy forever.
-        throw new Error(r.status === 409
-          ? (j.message ?? 'That mode is above this rule’s ceiling.')
-          : (j.error ?? `Could not change mode (${r.status})`))
-      }
-      await load()
-      // RT.1 — a rule mode, scope or bulk change moves every tab badge and every page's rule section.
-      emitAdsChange('ads.rule.changed')
-      setNote(`“${rule.name}” is now ${LEVEL_WORD[level]}.`)
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(null) }
+  /** Down with one press; up only after the look and its tick. The refusal of a ceiling comes in the policy's own words. */
+  const step = useStep(load, (why, name) => setErr(refusedLine(name, 'was not changed:', why)), (runs, name) => setNote(`“${name}” is now ${MODE_WORD[runs]}.`))
+  const setLevel = (rule: Rule, level: Level) => {
+    if (busy || step.busy || level === rule.level) return
+    setErr(null); setNote(null); void step.pick(rule, MODE_OF_LEVEL[level])
   }
 
   const setScope = async (rule: Rule, scope: ScopeValue) => {
@@ -418,10 +405,10 @@ export function AutomationsClient() {
             ceiling={r.ceiling}
             ceilingReason={r.ceilingReason}
             ruleName={r.name}
-            busy={busy === r.id}
+            busy={step.busy === r.id}
             earnedAuto={!!g?.canGraduate}
             earnedWhy={g?.summary}
-            onSet={(lv) => void setLevel(r, lv)}
+            onSet={(lv) => setLevel(r, lv)}
             /* U13 — a notch above the ceiling now says so instead of refusing in silence. It
                reuses this page's own banner, so the refusal reads the same whether the ceiling
                stopped it here or the server's 409 did. */
@@ -582,7 +569,7 @@ export function AutomationsClient() {
       },
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [grad, busy])
+  ], [grad, busy, step.busy])
 
   const renderFirst = (a: ActorRow) => {
     if (a.k === 'engine') {
@@ -668,11 +655,13 @@ export function AutomationsClient() {
     return { total: chosen.length, refused: refused.length, names: refused.map((r) => r.name), willWrite }
   }, [bulk, sel, all])
 
+  /** How many go to Auto, and the tick for it. */
+  const [sure, setSure] = useState(false), alone = bulk?.kind === 'mode' && bulk.level === 'AUTO' && bulkPreview ? bulkPreview.total - bulkPreview.refused : 0
   const doBulk = async () => {
     if (!bulk) return
     const ids = [...sel]
     setBusy('bulk'); setErr(null); setNote(null)
-    let ok = 0; let refused = 0; let failed = 0
+    let ok = 0; let refused = 0; let failed = 0; let dark = 0
     const refusedNames: string[] = []
     try {
       for (const id of ids) {
@@ -681,13 +670,14 @@ export function AutomationsClient() {
         if (bulk.kind === 'delete') {
           // A real DELETE. The rule-type tabs' bulk delete said "this cannot be undone" and
           // removed the row from local state only — the rules came back on reload.
-          const r = await fetch(`${getBackendUrl()}/api/advertising/automation-rules/${id}`, { method: 'DELETE' })
-          if (r.ok) ok++; else failed++
+          const r = await fetch(`${getBackendUrl()}/api/advertising/automation-rules/${id}`, { method: 'DELETE' }).catch(() => null)
+          if (r?.ok) ok++; else if (!r || isLost(r)) dark++; else failed++
         } else {
           const r = await fetch(`${getBackendUrl()}/api/advertising/autonomy/rules/${id}`, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: bulk.level }),
-          })
-          if (r.ok) ok++
+          }).catch(() => null)
+          if (r?.ok) ok++
+          else if (!r || isLost(r)) dark++
           else if (r.status === 409) { refused++; refusedNames.push(rule.name) }
           else failed++
         }
@@ -700,6 +690,7 @@ export function AutomationsClient() {
         `${ok} ${bulk.kind === 'delete' ? 'deleted' : 'updated'}`,
         refused ? `${refused} refused by their ceiling (${refusedNames.slice(0, 3).join(', ')}${refusedNames.length > 3 ? '…' : ''})` : null,
         failed ? `${failed} failed` : null,
+        dark ? `${dark} without an answer. ${lostWords(bulk.kind === 'delete' ? 'deleted' : 'saved')}` : null,
       ].filter(Boolean).join(' · '))
     } finally { setBusy(null) }
   }
@@ -710,7 +701,7 @@ export function AutomationsClient() {
    * stacking (raising the drawer above H10Select's portalled popover at 200 would clip every
    * dropdown inside it), the drawer simply yields.
    */
-  const openBulk = (b: { kind: 'mode'; level: Level } | { kind: 'delete' }) => { setDetailId(null); setBulk(b) }
+  const openBulk = (b: { kind: 'mode'; level: Level } | { kind: 'delete' }) => { setDetailId(null); setSure(false); setBulk(b) }
 
   const detail = detailId && !bulk ? all.find((r) => r.id === detailId) ?? null : null
   // 7d — the page title is the tab's label, as on every other Rules & Automation tab.
@@ -1051,6 +1042,7 @@ export function AutomationsClient() {
         return e ? <EngineDetail engine={e} onClose={() => setEngineKey(null)} /> : null
       })()}
 
+      {step.window}
       {bulk && (
         <Modal
           open
@@ -1059,7 +1051,7 @@ export function AutomationsClient() {
           footer={<>
             <Button variant="secondary" size="sm" onClick={() => setBulk(null)}>Cancel</Button>
             <Button
-              variant={bulk.kind === 'delete' ? 'danger' : 'primary'} size="sm"
+              variant={bulk.kind === 'delete' ? 'danger' : 'primary'} size="sm" heldReason={alone > 0 && !sure ? 'Tick the box first' : null}
               disabled={busy === 'bulk'} onClick={() => void doBulk()}
             >
               {busy === 'bulk' ? 'Working…' : bulk.kind === 'delete' ? 'Delete' : `Set ${LEVEL_WORD[bulk.level]}`}
@@ -1083,6 +1075,7 @@ export function AutomationsClient() {
               </span>
             </p>
           )}
+          {alone > 0 && <Checkbox checked={sure} onChange={(e) => setSure(e.target.checked)} label={manyAlone(alone)} />}
         </Modal>
       )}
     </div>

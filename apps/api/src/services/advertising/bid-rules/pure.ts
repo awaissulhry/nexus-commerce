@@ -105,6 +105,8 @@ export const HOLDS = {
 export interface BidRuleMode {
   /** What the Owner set (the rule's level). */
   set: BidMode
+  /** Its own switch says "ask": on Auto and on Watch it asks, whatever else holds it now. Absent: it has no such switch. */
+  asks?: true
   /** What it really does now. */
   acts: BidMode
   /** The first thing that makes `acts` differ from `set` (or turns its bid writes into brain inputs); null when nothing does. */
@@ -192,7 +194,7 @@ export function ruleMode(f: RuleModeFacts): BidRuleMode {
   }
   // R15 — no Auto lock on a rule that is Off (or on Auto already): the mode list offers Auto only to a rule that runs, so
   // a "Turn on first" chip would repeat what the list already says.
-  const done = () => ({ set, acts, heldBy, also, autoLocked: set === 'AUTO' || set === 'OFF' ? null : f.autoGate })
+  const done = () => ({ set, acts, ...(f.manualBelt ? { asks: true as const } : {}), heldBy, also, autoLocked: set === 'AUTO' || set === 'OFF' ? null : f.autoGate })
   if (set === 'OFF') return done()
 
   if (f.account.killed) hold(HOLDS.serverKill(), 'OFF')
@@ -433,6 +435,111 @@ export function ruleSentence(rule: { trigger?: string | null; conditions?: unkno
   const when = ifs || TRIGGER_WORD[String(rule.trigger ?? '')] || String(rule.trigger ?? '').toLowerCase().replace(/_/g, ' ')
   return `If ${when} → ${engineThen(a0)}`
 }
+
+// ── the rule in plain words ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** One check in words: "ACoS" "over" "35%"; `short` the same for a list line ("ACoS over 35%", "10 clicks", "no order"). */
+export interface CheckWords { name: string; how: string; value: string; short: string }
+export interface BlockWords { when: CheckWords[]; then: string }
+/** `line`: one line for a list; `blocks`: every block, first one first (the engine takes the first that fits). */
+export interface RuleWords { line: string; days: number | null; blocks: BlockWords[] }
+
+const HOW_WORD: Readonly<Record<string, string>> = { gt: 'over', gte: 'at least', lt: 'under', lte: 'at most', eq: 'exactly', ne: 'not' }
+/** What is counted in whole things: a list says "10 clicks", not "clicks at least 10". */
+const COUNTED: Readonly<Record<string, { one: string; many: string }>> = {
+  clicks: { one: 'click', many: 'clicks' }, orders: { one: 'order', many: 'orders' }, impressions: { one: 'view', many: 'views' },
+  'days of stock': { one: 'day of stock', many: 'days of stock' },
+}
+/** The last part of a field the engine reads, as a person says it: "campaign.dailyBudgetCents" is "daily budget". */
+const LEAF_WORD: Readonly<Record<string, string>> = { acos: 'ACoS', roas: 'ROAS', ctr: 'CTR', cvr: 'CVR', daysOfSupply: 'days of stock', marginPct: 'margin', trueProfitMarginPct: 'margin' }
+const leafWord = (field: string): string => {
+  const leaf = field.split('.').pop() ?? field
+  return LEAF_WORD[leaf] ?? leaf.replace(/(Cents|Pct)$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
+}
+
+function checkWords(name: string, op: string, value: string): CheckWords {
+  const how = HOW_WORD[op] ?? op
+  const things = COUNTED[name]
+  let short = `${name} ${how} ${value}`
+  if (things) {
+    const n = Number(value)
+    if ((op === 'eq' && n === 0) || (op === 'lt' && n === 1) || (op === 'lte' && n === 0)) short = `no ${things.one}`
+    else short = `${op === 'gte' ? '' : `${how} `}${value} ${n === 1 ? things.one : things.many}`
+  } else if (name === 'spend' && (op === 'gte' || op === 'gt')) short = `${op === 'gt' ? 'over ' : ''}${value} spent`
+  return { name, how, value, short }
+}
+
+function builderCheck(c: { metric?: unknown; op?: unknown; value?: unknown }, sign: string): CheckWords {
+  const metric = String(c.metric ?? '')
+  const value = plainNumber(c.value)
+  return checkWords(METRIC_WORD[metric] ?? metric.toLowerCase(), String(c.op ?? ''), PCT_METRICS.has(metric) ? `${value}%` : MONEY_METRICS.has(metric) ? `${sign}${value}` : value)
+}
+
+function engineCheck(c: { field?: unknown; op?: unknown; value?: unknown }, sign: string): CheckWords {
+  const field = String(c.field ?? '')
+  const n = Number(c.value)
+  const value = /acos|ctr|cvr/i.test(field) && Number.isFinite(n) && Math.abs(n) <= 5 ? `${Math.round(n * 1000) / 10}%`
+    : /Cents$/.test(field) && Number.isFinite(n) ? `${sign}${(n / 100).toFixed(2)}` : String(c.value ?? '')
+  return checkWords(ENGINE_FIELD_WORD[field] ?? leafWord(field), String(c.op ?? ''), value)
+}
+
+/** What it does with "the bid", as a person says it. */
+function builderDoes(a: { op?: unknown; value?: unknown } | undefined, sign: string): string {
+  const v = plainNumber(a?.value)
+  switch (String(a?.op ?? '')) {
+    case 'set': return `set the bid to ${sign}${v}`
+    case 'incPct': return `raise the bid by ${v}%`
+    case 'decPct': return `lower the bid by ${v}%`
+    case 'incAbs': case 'inc': return `raise the bid by ${sign}${v}`
+    case 'decAbs': case 'dec': return `lower the bid by ${sign}${v}`
+    case 'targetAcos': return `set the bid for an ACoS of ${v}%`
+    case 'curBidTargetAcos': return `move the bid step by step to an ACoS of ${v}%`
+    case 'setCpc': return 'set the bid to what a click costs now'
+    case 'revPerClick': return 'set the bid to what a click earns'
+    case 'pauseTarget': return 'pause the keyword'
+    case 'enableTarget': return 'switch the keyword on again'
+    default: return builderThen(a)
+  }
+}
+
+function engineDoes(a: Record<string, unknown> | undefined, sign: string): string {
+  const n = (key: string) => (a && a[key] != null && Number.isFinite(Number(a[key])) ? Math.abs(Number(a[key])) : null)
+  switch (String(a?.type ?? '')) {
+    case 'bid_down': return `lower the bid by ${n('percent') ?? n('bidDownPct') ?? 20}%`
+    case 'bid_up': return `raise the bid by ${n('percent') ?? n('bidUpPct') ?? 15}%`
+    case 'lower_bid_to_floor': return 'set the bid to the lowest'
+    case 'raise_bids_for_rank_defense': return 'raise the bid to keep the place'
+    case 'bid_to_target_acos': { const t = n('targetAcos'); return t == null ? 'move the bid to the goal' : `set the bid for an ACoS of ${t <= 5 ? Math.round(t * 1000) / 10 : t}%` }
+    case 'pause_target': return 'pause the keyword'
+    case 'enable_target': return 'switch the keyword on again'
+    case 'bid_apply': return builderDoes({ op: a?.op, value: a?.value }, sign)
+    default: return engineThen(a)
+  }
+}
+
+/**
+ * The same rule as `ruleSentence`, for a page that speaks plainly: "ACoS over 35% and 10 clicks in 14 days: lower the bid by
+ * 15%", and every block apart for the rule's own window. `sign`: the money of its market. Pure.
+ */
+export function ruleWords(rule: { trigger?: string | null; conditions?: unknown; actions?: unknown }, sign = '€'): RuleWords {
+  const actions = (Array.isArray(rule.actions) ? rule.actions : []) as Array<Record<string, unknown>>
+  const conds = Array.isArray(rule.conditions) ? rule.conditions as Array<Record<string, unknown>> : []
+  const a0 = actions.find((a) => BID_RULE_ACTION_TYPES.has(String(a?.type ?? ''))) ?? actions[0]
+  const builder = conds.length > 0 && !!conds[0] && typeof conds[0] === 'object' && 'conditions' in conds[0]
+  const lineOf = (b: BlockWords, days: number | null, more: number) =>
+    `${b.when.length ? `${b.when.map((w) => w.short).join(' and ')}${days ? ` in ${plural(days, 'day')}` : ''}` : `Every keyword${days ? `, ${plural(days, 'day')}` : ''}`}: ${b.then}${more ? `, and ${more} more` : ''}`
+  if (builder) {
+    const blocks = (conds as Array<{ conditions?: Array<Record<string, unknown>>; action?: { op?: unknown; value?: unknown } }>)
+      .map((g) => ({ when: (g.conditions ?? []).map((c) => builderCheck(c, sign)), then: builderDoes(g.action, sign) }))
+    const days = typeof a0?.windowDays === 'number' ? a0.windowDays : 14
+    return { line: upperFirst(lineOf(blocks[0]!, days, blocks.length - 1)), days, blocks }
+  }
+  const when = conds.map((c) => engineCheck(c, sign))
+  const block = { when, then: engineDoes(a0, sign) }
+  const trigger = TRIGGER_WORD[String(rule.trigger ?? '')] || String(rule.trigger ?? '').toLowerCase().replace(/_/g, ' ')
+  return { line: upperFirst(when.length || !trigger ? lineOf(block, null, 0) : `${trigger}: ${block.then}`), days: null, blocks: [block] }
+}
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // ── the next run ────────────────────────────────────────────────────────────────────────────────────────────────────
 

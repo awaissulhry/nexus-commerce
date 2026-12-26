@@ -34,6 +34,7 @@
  */
 
 import prisma from '../../db.js'
+import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 
 /** Rome, because the operator's day is Rome. `AmazonAdsHourlyPerformance.hour` is UTC (schema). */
 const ROME = `AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome'`
@@ -185,12 +186,17 @@ interface CoverageRow { d: string; hrs: number; hourly: number; daily: number }
  */
 async function usableDays(daysRequested: number): Promise<{ days: string[]; unverifiable: number }> {
   const rows = await prisma.$queryRawUnsafe<CoverageRow[]>(
-    `WITH h AS (
-       SELECT to_char(("date" + make_interval(hours => "hour")) ${ROME}, 'YYYY-MM-DD') AS d,
-              COUNT(DISTINCT "hour") AS hrs,
-              SUM("costMicros")::numeric / 1e6 AS hourly
+    // Added up by UTC date and hour first: the change to Rome time then runs over some hundred lines, not over every row.
+    `WITH raw AS (
+       SELECT "date", "hour", SUM("costMicros") AS cost
        FROM "AmazonAdsHourlyPerformance"
        WHERE "entityType" = 'CAMPAIGN' AND "date" >= now() - make_interval(days => $1::int)
+       GROUP BY 1, 2),
+     h AS (
+       SELECT to_char(("date" + make_interval(hours => "hour")) ${ROME}, 'YYYY-MM-DD') AS d,
+              COUNT(DISTINCT "hour") AS hrs,
+              SUM(cost)::numeric / 1e6 AS hourly
+       FROM raw
        GROUP BY 1),
      dd AS (
        SELECT to_char("date", 'YYYY-MM-DD') AS d, SUM("costMicros")::numeric / 1e6 AS daily
@@ -263,7 +269,7 @@ export async function computeBudgetBinding(opts: {
   // `entityId` on an AD_BUDGET_UPDATE row is the LOCAL campaign id, not the Amazon one — verified
   // against `Campaign.id` in the reference script.
   const writes = await prisma.advertisingActionLog.findMany({
-    where: { actionType: 'AD_BUDGET_UPDATE' },
+    where: { actionType: 'AD_BUDGET_UPDATE', ...NOT_STOPPED },
     select: { entityId: true, createdAt: true, userId: true, payloadBefore: true, payloadAfter: true },
     orderBy: { createdAt: 'desc' },
   })
@@ -308,11 +314,12 @@ export async function computeBudgetBinding(opts: {
      FROM "AmazonAdsHourlyPerformance"
      WHERE "entityType" = 'CAMPAIGN'
        AND "localEntityId" = ANY($1::text[])
+       AND "date" BETWEEN $3::date - 1 AND $4::date + 1 -- wide enough for every hour of these Rome days; without it the whole history is read
        AND to_char(("date" + make_interval(hours => "hour")) ${ROME}, 'YYYY-MM-DD') = ANY($2::text[])
      GROUP BY 1, 2
      HAVING SUM("costMicros") > 0`,
     campaigns.map((c) => c.id),
-    window,
+    window, window[0], window[window.length - 1],
   )
 
   const acc = new Map<string, { days: BindingDay[]; hours: number[]; bindingHours: number[] }>()

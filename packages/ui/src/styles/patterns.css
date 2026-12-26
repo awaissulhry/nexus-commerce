@@ -249,13 +249,15 @@
   align-items: center;
 }
 /* Icon-only actions on a phone (board O02ShipQueuePhone: scan and refresh beside "Ship queue"): they stay on the title's
-   row, side by side (each a 44 px target); the title gives way first. A labelled button still takes a row of its own. */
+   row, side by side (each a 44 px target); the title gives way first. A labelled button still takes a row of its own.
+   The title's block is named, never `> div:first-child`: after a `:has()`, a bare `div` puts every div of the page in
+   question whenever something comes or goes (2026-12-24: 6 s of style work on a phone with a big table, 0.8 s named). */
 @media (max-width: 760px) {
   .nds-pagehdr:has(> .nds-pagehdr-actions .nds-btn.icon):not(:has(> .nds-pagehdr-actions .nds-btn:not(.icon))) {
     flex-wrap: nowrap;
     gap: var(--nds-space-4);
   }
-  .nds-pagehdr:has(> .nds-pagehdr-actions .nds-btn.icon):not(:has(> .nds-pagehdr-actions .nds-btn:not(.icon))) > div:first-child {
+  .nds-pagehdr:has(> .nds-pagehdr-actions .nds-btn.icon):not(:has(> .nds-pagehdr-actions .nds-btn:not(.icon))) > div.nds-pagehdr-words {
     min-width: 0;
   }
   .nds-pagehdr-actions:has(.nds-btn.icon):not(:has(.nds-btn:not(.icon))) {
@@ -1433,11 +1435,11 @@
   padding: 11px 16px;
   box-shadow: var(--nds-shadow-card);
 }
-/* While the global Ask AI button is on screen (`data-nds-fab`), the sticky bar never sits under it: when it sticks to the
+/* While the global Ask AI button is on screen (`data-nds-fab-on-page` on <html>, lib/fabOnPage.ts), the sticky bar never sits under it: when it sticks to the
    bottom it rides just above the button's footprint (polish round 2, M7) — once here, for every BulkActionBar and
    EditModeBar, where ads.css padded each of its own bars. In the page's flow (not stuck) nothing moves: its buttons stay
    at its right edge. */
-:root:has([data-nds-fab]) .nds-actionbar {
+:root[data-nds-fab-on-page] .nds-actionbar {
   bottom: calc(var(--nds-fab-reserve-block) + var(--nds-space-4));
 }
 .nds-actionbar .lbl {
@@ -2487,9 +2489,9 @@
   .nds-area-frame.has-bottombar { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   /* 2026-12-14 (ISR v2, K NEED 643, st-5 photo at 390): the app's rail stays drawn on a phone and sat over the bar's first
      tab, and the Ask AI button sat over More. The bar starts after the rail (its reserve, else the collapsed 66 px), and
-     the Ask AI button rides just above the bar while an area bar is on the page. */
+     the Ask AI button rides just above the bar while an area bar is on the page (the body says so: lib/bodyHolds.ts). */
   .nds-area-frame.has-bottombar .nds-bottombar:not(.inline) { inset-inline-start: var(--rail-reserve, var(--nds-rail-collapsed)); }
-  body:has(.nds-area-frame.has-bottombar) .nds-fab { bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-fab-inset)); }
+  body[data-nds-has-bottombar] .nds-fab { bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-fab-inset)); }
 }
 
 .nds-area-frame-content {
@@ -2528,8 +2530,8 @@
    the rule `.h10-main` already follows (Outbound v2 shell-phone-fix: it covered Tracking's "Details" and Pick lists'
    "Mark all 4 picked" at 390). Desktop sheets keep their edge: the grid's status bar reserves the corner there. */
 @media (max-width: 719px) {
-  :root:has([data-nds-fab]) .nds-area-frame-sheet { padding-bottom: var(--nds-fab-reserve-block); }
-  :root:has([data-nds-fab]) .nds-area-frame-content {
+  :root[data-nds-fab-on-page] .nds-area-frame-sheet { padding-bottom: var(--nds-fab-reserve-block); }
+  :root[data-nds-fab-on-page] .nds-area-frame-content {
     padding-bottom: max(calc(var(--nds-space-24) + var(--nds-space-30)), var(--nds-fab-reserve-block));
   }
 }

@@ -39,3 +39,4 @@
 
 /* ── DS alignment (2026-08-25) — width only; the field's chrome is the DS Input's. */
 .h10-qcb-rev-row .num .h10-qcb-moneyfield { width: 150px; }
+@media (max-width: 760px) { .h10-qcb-bidcfg .mm-fields { flex-wrap: wrap; } }

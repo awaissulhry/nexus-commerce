@@ -1,0 +1,5 @@
+/* A phone: the buttons of an account stand under its words, so that none of them leaves the screen. */
+@media (max-width: 760px) {
+  .account { flex-wrap: wrap; }
+  .account > * { flex: 1 1 100%; min-width: 0; justify-content: flex-start; }
+}

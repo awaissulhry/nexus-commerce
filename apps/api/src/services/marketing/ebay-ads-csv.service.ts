@@ -20,7 +20,9 @@ const esc = (v: unknown): string => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-export async function exportAdsCsv(): Promise<string> {
+/** `sees`: a rate, a bid and a budget need the right for ad spend, the break-even the one for margins; the column stays, empty. */
+export async function exportAdsCsv(sees: { adSpend: boolean; margins: boolean } = { adSpend: true, margins: true }): Promise<string> {
+  const spend = (v: { toString(): string } | null | undefined): string => (sees.adSpend ? v?.toString() ?? '' : '')
   const campaigns = await prisma.ebayCampaign.findMany({
     include: { ads: true, keywords: true, adGroups: true },
     orderBy: { startDate: 'desc' },
@@ -38,14 +40,14 @@ export async function exportAdsCsv(): Promise<string> {
     const strategy = c.channels.includes('OFF_SITE') ? 'OFFSITE' : (c.fundingModel ?? 'COST_PER_SALE') === 'COST_PER_CLICK' ? 'PRIORITY' : 'GENERAL'
     lines.push([
       'CAMPAIGN', c.externalCampaignId, esc(c.name), c.marketplace, strategy, c.status,
-      '', '', c.bidPercentage?.toString() ?? '', '', '', '', '', '',
-      c.dailyBudget?.toString() ?? '', '',
+      '', '', spend(c.bidPercentage), '', '', '', '', '',
+      spend(c.dailyBudget), '',
     ].join(','))
     for (const a of c.ads) {
       lines.push([
         'AD', c.externalCampaignId, esc(c.name), c.marketplace, strategy, a.status,
         a.listingId ?? '', esc(titleBy.get(a.listingId ?? '') ?? ''),
-        a.bidPercentage?.toString() ?? '', a.listingId != null ? String(beBy.get(a.listingId) ?? '') : '',
+        spend(a.bidPercentage), a.listingId != null && sees.margins ? String(beBy.get(a.listingId) ?? '') : '',
         '', '', '', '', '', '',
       ].join(','))
     }
@@ -55,7 +57,7 @@ export async function exportAdsCsv(): Promise<string> {
         'KEYWORD', c.externalCampaignId, esc(c.name), c.marketplace, strategy, k.status,
         '', esc(groupsById.get(k.adGroupId)?.name ?? ''), '', '',
         k.externalKeywordId, esc(k.text), k.matchType,
-        k.bidCents != null ? (k.bidCents / 100).toFixed(2) : '', '', '',
+        k.bidCents != null ? spend((k.bidCents / 100).toFixed(2)) : '', '', '',
       ].join(','))
     }
   }

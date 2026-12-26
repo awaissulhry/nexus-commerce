@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   sqpCalls: [] as unknown[][],
   log: [] as Array<{ actionType: string; evidence: Record<string, unknown> }>,
   sqpRows: [] as Array<{ searchQuery: string; impressionsBrand: number; impressionsTotal: number }>,
-  spendCents: 500n, salesCents: 2_000n,
+  spendCents: 500n, salesCents: 2_000n, heldLow: false,
 }))
 vi.mock('../../db.js', () => ({
   default: {
@@ -26,7 +26,7 @@ vi.mock('../../db.js', () => ({
     adProductAd: { findMany: async () => [{ asin: 'B0SETASIN1' }] },
     searchQueryPerformance: { groupBy: async () => h.weeks },
     // The champion target: 40¢, 30 days €5 spend / €20 sales (ACoS 25 %).
-    $queryRawUnsafe: async () => [{ id: 't-1', campaign_id: 'c-1', bid: 40, spend_c: h.spendCents, sales_c: h.salesCents, impressions: 100n }],
+    $queryRawUnsafe: async () => [{ id: 't-1', campaign_id: 'c-1', bid: 40, spend_c: h.spendCents, sales_c: h.salesCents, impressions: 100n, held_low: h.heldLow }],
     $queryRaw: async (...args: unknown[]) => { h.sqpCalls.push(args); return h.sqpRows },
     advertisingActionLog: {
       findMany: async () => h.log.map((r) => ({ evidence: r.evidence })),
@@ -36,7 +36,7 @@ vi.mock('../../db.js', () => ({
 }))
 vi.mock('../automation/engine-switch.service.js', () => ({ engineMode: async (_k: string, env: string) => ({ mode: env, switched: null, note: null }) }))
 
-const { runCoverageEngineOnce } = await import('./ads-coverage-engine.service.js')
+const { coverageEngineSummaryLine, runCoverageEngineOnce } = await import('./ads-coverage-engine.service.js')
 
 const DAY = 86_400_000
 const midnight = () => Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate())
@@ -50,7 +50,7 @@ beforeEach(() => {
   h.sqpCalls = []
   h.log = []
   h.sqpRows = [{ searchQuery: 'Giacca moto', impressionsBrand: 10, impressionsTotal: 1_000 }] // 1 % vs a 3 % target
-  h.spendCents = 500n; h.salesCents = 2_000n
+  h.spendCents = 500n; h.salesCents = 2_000n; h.heldLow = false
 })
 
 describe('runCoverageEngineOnce — the share it reads (A2)', () => {
@@ -86,6 +86,16 @@ describe('runCoverageEngineOnce — the share it reads (A2)', () => {
     expect(r.decisions[0].decision.reason).toBe(`share unmeasured — IT: the newest complete Brand Analytics week (week of ${iso(27)}) ended 20 days ago; shares older than 14 days are not used`)
     expect(h.sqpCalls).toHaveLength(0)
     expect(h.log).toHaveLength(0)
+  })
+
+  it('its keyword is held low by a stop now: no step from the 2¢, counted, decided again when the bids are back', async () => {
+    h.heldLow = true
+    const r = await runCoverageEngineOnce()
+    expect(r).toMatchObject({ heldLow: 1, termsEvaluated: 0, ups: 0, decisions: [] })
+    expect(coverageEngineSummaryLine(r)).toContain('held-low=1')
+    expect(h.log).toHaveLength(0)
+    h.heldLow = false
+    expect((await runCoverageEngineOnce()).decisions[0]).toMatchObject({ decision: { action: 'up' } })
   })
 
   it('the set\'s ASINs have no row for the term on that week → unmeasured, said', async () => {

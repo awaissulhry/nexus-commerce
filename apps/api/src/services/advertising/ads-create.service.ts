@@ -40,9 +40,16 @@ import { adsAccountTimeZone } from './ads-market-time.js'
 import { packEvidence, type AdWriteEvidence } from './ads-evidence.js'
 import { marketCurrency } from '../pim/market-currency.js'
 import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from './rank-release.service.js'
-import { isPersonCreate, isPersonEdit } from './ads-mutation.service.js'
+import { cancelTogether, isPersonCreate, isPersonEdit, personsChangeWaits, PERSONS_TURN, waitsForPerson } from './ads-mutation.service.js'
+import { inPersonsWindow, personsWindow, type QueuedWrite } from './person-window.js'
+import { placeMoved } from './yes-shown.js'
+import { CARD_GONE, noteWritten, stillInHand } from './yes-taken.js'
+import { finalNo } from './low-bid-memory.js'
+import { stopWords } from './press-record.js'
+import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
+import { memberValues, storedValues } from './hourly-plans/values.js'
 // 5b — every negative this file writes goes through the one negative write service.
 import { mirrorNegativeKeyword, pushLocalNegative, writeNegativeKeyword, writeNegativeProductTarget, type NegativeWriteResult } from './ads-negative-kw.service.js'
 
@@ -1752,6 +1759,10 @@ export interface PlacementBiddingInput {
    * out while stored above 0 is removed — the full-array contract the engines and undo send.
    */
   partial?: boolean
+  /** The person's 20 seconds to stop it (stop-window.ts): it waits in the queue, and Nexus keeps the old percents until it is sent (waiting-acts.ts). */
+  stopWindow?: StopWindow
+  /** Its 20 seconds are over and it is sent now (waiting-acts.ts). */
+  waited?: boolean
 }
 /**
  * PLC.3 — the refused shape, so a refusal can be RENDERED rather than only logged.
@@ -1772,9 +1783,79 @@ export interface PlacementBiddingResult {
   deniedAt?: string
   /** 4e (review 5.9) — Amazon's error when the live push failed (not a refusal: the local copy and history are written). */
   error?: string
+  /** `mode` 'waiting' — it waits in the queue; `adjustments` are the percents Nexus still has. Until when it can be stopped. */
+  outboundQueueId?: string
+  stopUntil?: string | null
+  /** Everything it queued: the places, and the bidding type as a change of its own. */
+  queued?: QueuedWrite[]
 }
+/** The bidding type as the campaign holds it. */
+const STRATEGY_OF = { legacyForSales: 'LEGACY_FOR_SALES', autoForSales: 'AUTO_FOR_SALES', manual: 'MANUAL' } as const
+const LANES = ['PLACEMENT_TOP', 'PLACEMENT_REST_OF_SEARCH', 'PLACEMENT_PRODUCT_PAGE'] as const
+/** `deniedAt` of a write that gave way to a person's change that waits. */
+export const PERSONS_CHANGE = 'persons_change'
+type LanePct = { placement: string; percentage: number }
+
+/**
+ * A person's places wait their 20 seconds. Nothing is read or sent yet: the percents Amazon has are read when it leaves, so what
+ * changes there meanwhile stays. The bidding type never waits inside: it is a change of the campaign like any other, with the
+ * same press, so a newer one replaces it.
+ */
+async function waitWithPlaces(input: PlacementBiddingInput, at: { externalCampaignId: string; marketplace: string }, requested: LanePct[], prior: LanePct[], theirs: ReadonlySet<string>): Promise<PlacementBiddingResult> {
+  const actor = input.actor ?? input.userId ?? 'system'
+  const { result, queued } = await inPersonsWindow({ stopWindow: 'person' }, async (): Promise<PlacementBiddingResult> => {
+    if (input.biddingStrategy) {
+      const { updateCampaignWithSync } = await import('./ads-mutation.service.js')
+      const type = await updateCampaignWithSync({ campaignId: input.campaignId, patch: { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' }, actor: actor as never, manual: input.manual, stopWindow: input.stopWindow, reason: input.reason ?? null, changeSetId: input.changeSetId ?? null, evidence: input.evidence ?? null })
+      if (!type.ok) return { ok: false, adjustments: prior, mode: 'blocked', reason: type.error ?? 'the bidding type was refused' }
+    }
+    const nowPct = new Map(prior.map((a) => [a.placement, a.percentage]))
+    // A full list is the whole wish: a place it leaves out goes to 0, and one that looks unchanged is still in it when an older
+    // wish of that place waits (Nexus shows the old percent until that one is sent).
+    const out = [...new Set([...prior.filter((a) => a.percentage > 0).map((a) => a.placement), ...theirs])].filter((l) => !requested.some((r) => r.placement === l)).map((placement) => ({ placement, percentage: 0 }))
+    const moved = [...requested.filter((a) => (nowPct.get(a.placement) ?? 0) !== a.percentage || theirs.has(a.placement)), ...out]
+    const asked = input.partial ? requested : moved.length || input.biddingStrategy ? moved : requested
+    if (!asked.length) return { ok: true, adjustments: prior, mode: 'waiting' }
+    const { queuePlacements } = await import('./waiting-acts.js')
+    const row = await queuePlacements({
+      campaignId: input.campaignId, externalCampaignId: at.externalCampaignId, marketplace: at.marketplace, asked, now: prior, actor, manual: input.manual === true, stopWindow: input.stopWindow,
+      reason: input.reason, changeSetId: input.changeSetId, targetKey: input.targetKey, evidence: input.evidence,
+    })
+    // Nothing is queued any more: the press was stopped while it was open.
+    if (!row) return { ok: false, adjustments: prior, mode: 'blocked', reason: stopWords(personsWindow()?.press ?? {}), deniedAt: 'press_stopped' }
+    return { ok: true, adjustments: prior, mode: 'waiting', outboundQueueId: row.id, stopUntil: row.stopUntil }
+  })
+  if (!result.ok) {
+    if (queued.length) await cancelTogether(queued.map((q) => q.outboundQueueId))
+    return result
+  }
+  return { ...result, ...(queued.length ? { queued } : {}), ...(result.outboundQueueId || !queued.length ? {} : queued[0]) }
+}
+
+/** The places a full list moves from what the screen showed; one it leaves out goes to 0. */
+function movedFrom(shown: readonly LanePct[], full: readonly LanePct[]): LanePct[] {
+  const pct = (of: readonly LanePct[], p: string) => of.find((a) => a.placement === p)?.percentage ?? 0
+  return [...new Set([...shown, ...full].map((a) => a.placement))].filter((p) => pct(shown, p) !== pct(full, p)).map((placement) => ({ placement, percentage: pct(full, placement) }))
+}
+
+/** An older wish of a person for these fields of the campaign is over. A row of the queue with nothing left to send ends here too. */
+async function replaceWaitingWishes(campaignId: string, fields: readonly string[]): Promise<void> {
+  const waiting = await personsChangeWaits(prisma, 'CAMPAIGN', campaignId, fields)
+  if (!waiting.size) return
+  const why = 'superseded: a newer change of the person replaced it before it was sent'
+  const lines = { entityType: 'CAMPAIGN', entityId: campaignId, field: { in: [...waiting] }, state: 'PENDING' }
+  await prisma.$transaction(async (tx) => {
+    const ids = [...new Set((await tx.adMutation.findMany({ where: lines, select: { outboundQueueId: true } })).flatMap((l) => l.outboundQueueId ?? []))]
+    await tx.adMutation.updateMany({ where: lines, data: { state: 'SUPERSEDED', settledAt: new Date(), lastError: why } })
+    const left = new Set((await tx.adMutation.findMany({ where: { outboundQueueId: { in: ids }, state: { in: ['PENDING', 'IN_FLIGHT'] } }, select: { outboundQueueId: true } })).map((l) => l.outboundQueueId))
+    const over = ids.filter((id) => !left.has(id))
+    await tx.outboundSyncQueue.updateMany({ where: { id: { in: over }, syncStatus: 'PENDING' }, data: { syncStatus: 'CANCELLED', errorCode: 'ADS_SUPERSEDED', errorMessage: why } })
+    await tx.advertisingActionLog.updateMany({ where: { outboundQueueId: { in: over }, amazonResponseStatus: 'PENDING' }, data: { amazonResponseStatus: 'SUPERSEDED' } })
+  })
+}
+
 export async function updatePlacementBidding(input: PlacementBiddingInput): Promise<PlacementBiddingResult> {
-  const c = await prisma.campaign.findUnique({ where: { id: input.campaignId }, select: { externalCampaignId: true, marketplace: true, dynamicBidding: true, name: true, adProduct: true, type: true } })
+  const c = await prisma.campaign.findUnique({ where: { id: input.campaignId }, select: { externalCampaignId: true, marketplace: true, dynamicBidding: true, name: true, adProduct: true, type: true, suppressedFromPlacements: true } })
   if (!c) throw new Error('campaign not found')
   // G.4 — `let`: on a live push this becomes the array merged onto Amazon's current one, i.e. what was sent.
   let adjustments = input.adjustments
@@ -1783,8 +1864,20 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // D1 — snapshot the prior placement bias so a mis-firing change can be rolled back.
   // G.4 — the local copy until Amazon's current array is read before a live push; then that array.
   let priorAdjustments = ((c.dynamicBidding as { placementBidding?: Array<{ placement: string; percentage: number }> })?.placementBidding) ?? []
+  // The places a person set that still wait. Nothing automatic writes over them (ads-mutation.service.ts yieldsToPerson), and a
+  // write that would move one waits as a whole: its places belong together. A plan that goes from Top to Rest of search raised
+  // Rest and left Top up; a stop's give-back that left one place out forgot it. A person's own write wins over them.
+  const person = isPersonEdit(input.manual, input.actor)
+  const theirs = input.waited ? new Set<string>() : await personsChangeWaits(prisma, 'CAMPAIGN', input.campaignId, [...LANES, ...adjustments.map((a) => a.placement)])
+  if (theirs.size && !person && (input.actor ?? '').startsWith('automation:') && personsWindow()?.act !== true) {
+    const now = new Map(priorAdjustments.map((a) => [a.placement, a.percentage])), want = new Map(adjustments.map((a) => [a.placement, a.percentage]))
+    const moves = (p: string) => (want.has(p) || !input.partial) && (input.resend ? want.has(p) : (want.get(p) ?? 0) !== (now.get(p) ?? 0))
+    if ([...theirs].some(moves)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: PERSONS_TURN, deniedAt: PERSONS_CHANGE }
+  }
+  const moved = input.waited ? null : placeMoved(input.campaignId, priorAdjustments) // a yes: from the percent the page showed, or not at all
+  if (moved) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: moved, deniedAt: 'changed_since' }
   // CM-18 — a partial write: the lanes it leaves out keep the stored value, until a live push merges onto Amazon's instead.
-  const requested = adjustments
+  const requested = adjustments, shown = priorAdjustments
   if (input.partial) adjustments = mergeOntoAmazonPlacements(requested, priorAdjustments, priorAdjustments, { partial: true }).adjustments
   let drift: Array<{ placement: string; local: number; amazon: number }> = []
   let mode = 'local'
@@ -1829,6 +1922,8 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
         gateDenial = (gate as { reason?: string }).reason ?? 'write gate denied'
         gateDeniedAt = (gate as { deniedAt?: string }).deniedAt ?? null
         logger.warn('[AX2.2] placement write gated', { campaignId: input.campaignId, reason: gateDenial, deniedAt: gateDeniedAt })
+      } else if (waitsForPerson(input)) {
+        return await waitWithPlaces(input, { externalCampaignId: c.externalCampaignId, marketplace: c.marketplace }, requested, priorAdjustments, theirs)
       } else {
         /**
          * G.4 — read Amazon's current array (through the gateway, like the PUT) and merge onto it.
@@ -1867,6 +1962,10 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
           gateDenial = 'Amazon\'s current placement settings for this campaign could not be read, so nothing was sent: sending without them could overwrite a change made in Amazon\'s console. Nothing changed; it is safe to try again.'
           gateDeniedAt = 'placement_read'
           logger.warn('[AX2.2] placement write refused: current placements unreadable', { campaignId: input.campaignId, error: readError.slice(0, 300) })
+        } else if (!(await stillInHand())) {
+          // A yes that was so slow that its question went back to the list: nothing of it is sent any more.
+          gateDenial = CARD_GONE
+          gateDeniedAt = 'card_gone'
         } else {
           const r = await updateCampaign(ctx, c.externalCampaignId, { placementBidding: adjustments, biddingStrategy: input.biddingStrategy })
           mode = r.mode
@@ -1896,11 +1995,26 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
     return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: gateDenial, ...(gateDeniedAt ? { deniedAt: gateDeniedAt } : {}) }
   }
 
+  // Amazon's last word on a place that was to be raised while a stop's memory stands behind it (a person's wish, the way back):
+  // Nexus shows what Amazon has. Shown as asked, the way back read as done, and the places stayed at 0 % for good.
+  const refused = syncStamp?.lastSyncStatus === 'FAILED' ? syncStamp.lastSyncError : null, had = new Map(priorAdjustments.map((a) => [a.placement, a.percentage]))
+  if (refused && c.suppressedFromPlacements != null && finalNo(refused) && adjustments.some((a) => a.percentage > (had.get(a.placement) ?? 0))) {
+    await patchDynamicBidding(input.campaignId, { set: { placementBidding: priorAdjustments } }, syncStamp!)
+    await audit('update_placement_bidding', 'CAMPAIGN', input.campaignId, { adjustments, mode, error: refused }, input.actor ?? input.userId ?? 'system', { adjustments: priorAdjustments }, 'FAILED',
+      { targetKey: input.targetKey, metric: 'placementBidding', note: `refused by Amazon: ${refused.slice(0, 300)}` }, input.changeSetId ?? null).catch(() => { /* an audit row must never fail the write it describes */ })
+    return { ok: false, adjustments: priorAdjustments, mode, error: refused }
+  }
+
   // G.4 — the local copy becomes what was actually sent (merged onto Amazon's current array on a live push).
   // CM-6 — and ONLY that key is written, into the row as it is now. The copy read at the top is seconds old here (the
   // gate, Amazon's read and the PUT ran in between); writing it back whole put back a Target ACoS, bid automation,
   // algorithm, guardrail or CPC ceiling saved meanwhile (`patchDynamicBidding`).
-  await patchDynamicBidding(input.campaignId, { set: { placementBidding: adjustments } }, { ...(syncStamp ?? {}), ...(input.biddingStrategy ? { biddingStrategy: input.biddingStrategy === 'autoForSales' ? 'AUTO_FOR_SALES' : input.biddingStrategy === 'manual' ? 'MANUAL' : 'LEGACY_FOR_SALES' } : {}) })
+  await patchDynamicBidding(input.campaignId, { set: { placementBidding: adjustments } }, { ...(syncStamp ?? {}), ...(input.biddingStrategy ? { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' } : {}) }, (tx) => noteWritten(tx, `place:${input.campaignId}`)) // a yes notes on its card that it is there
+  // While a stop holds the places at 0 %, what a person sets is what comes back after it, as with a bid (stop-memory.ts).
+  // A full list also names the places as the screen showed them (at 0 % now): only what moved is the wish.
+  if (person) await (await import('./bid-brain/stop-memory.js')).rememberWish(input.campaignId, input.partial ? requested : movedFrom(shown, requested))
+  // It is the person's newest wish: an older one of the same places (or bidding type) that still waits is not sent after it.
+  if (person && !input.waited) await replaceWaitingWishes(input.campaignId, [...(input.partial ? requested.map((a) => a.placement) : LANES), ...(input.biddingStrategy ? ['biddingStrategy'] : [])])
 
   /**
    * HX.2 — placement writes join the audit spine.
@@ -2105,7 +2219,7 @@ export async function createNegativeKeywordCampaignLocal(input: { externalCampai
 export interface RankScheduleGroupInput {
   id?: string; name: string; marketplace?: string | null; timezone?: string
   windows: unknown[]; defaultTargetKey?: string | null
-  targetOverrides?: Record<string, unknown> // per-campaign map: { [campaignId]: { targetKey: {...} } }
+  targetOverrides?: Record<string, unknown> // { [campaignId]: { targetKey: {...} } }, and `*` = the whole plan's (hourly-plans/values.ts)
   /**
    * C — on or off, said in so many words. Absent (not a boolean): an existing plan keeps what it is, a new one is born
    * switched off — a save that repaints hours or members never switches a plan.
@@ -2139,6 +2253,15 @@ export class NoSponsoredProductsError extends Error {
   }
 }
 export const isNoSponsoredProducts = (e: unknown): e is NoSponsoredProductsError => (e as { code?: unknown } | null)?.code === 'NO_SPONSORED_PRODUCTS'
+
+/** A new plan whose name another plan of the same scope has: refused before anything is written. A person's route answers it 409. */
+export class PlanNameUsedError extends Error {
+  readonly code = 'PLAN_NAME_USED'
+  constructor(name: string, readonly planId: string) {
+    super(`The name "${name}" is already used by another hourly plan. Give this one a different name, or open that plan to change it.`)
+  }
+}
+export const isPlanNameUsed = (e: unknown): e is PlanNameUsedError => (e as { code?: unknown } | null)?.code === 'PLAN_NAME_USED'
 
 // A portfolio-scoped group covers the whole portfolio: its current, non-archived campaigns. Resolved
 // by Campaign.portfolioId (the Amazon external id the /portfolios list also keys on).
@@ -2190,32 +2313,30 @@ export async function saveRankScheduleGroup(input: RankScheduleGroupInput): Prom
       if (distinct.length === 1) marketplace = distinct[0]
     } catch { /* best-effort — a failed derive must not block the save */ }
   }
-  // DPS.1 — belt-and-braces against duplicate groups. The client now sends the id it minted on the
-  // first save, but a stale bundle (or a double-submit) can still arrive with no id. Since the block
-  // below REBINDS each campaign's schedule to whichever group saved last, a blind create would strand
-  // the previous group at zero members — which is exactly how the live account accumulated 8 empty
-  // groups ("IT AIRMESH" ×4 in 82 seconds). Same name + same portfolio scope = the same schedule, so
-  // adopt the existing row instead of minting a rival.
-  let targetId = input.id ?? null
+  // DPS.1 — no duplicate groups. The client sends the id it minted on the first save, but a stale bundle (or a
+  // double-submit) can still arrive with no id, and the block below REBINDS each campaign's schedule to whichever group
+  // saved last: a blind create stranded the previous group at zero members, 8 empty groups on the live account ("IT
+  // AIRMESH" ×4 in 82 seconds).
+  // 2026-12-24 — refused, no longer adopted. A save without an id is a NEW plan: taking over the plan that has the name
+  // overwrote its hours, dropped its campaigns and could switch it off, and the screen said only "Saved". Same scope =
+  // same name and same portfolio, as the rename checks (rank-schedule-group.service.ts). A save by id is not asked.
+  const targetId = input.id ?? null
   if (!targetId) {
     const twin = await prisma.rankScheduleGroup.findFirst({
       where: { name, portfolioId: input.portfolioId ?? null },
       select: { id: true },
       orderBy: { createdAt: 'asc' },
     })
-    if (twin) {
-      targetId = twin.id
-      logger.info('[DPS.1] adopted existing rank schedule group instead of creating a duplicate', { id: twin.id, name })
-    }
+    if (twin) throw new PlanNameUsedError(name, twin.id)
   }
   // 6a — left with no Sponsored Products campaign by the drop above: refused before anything is written (no group write,
   // no member removed, nothing given back). A save that names no campaign and no portfolio is not this, and goes on.
   if (notSp.length && !campaignIds.length) throw new NoSponsoredProductsError(notSp.length, !!targetId)
   // C — on or off is said, or kept. A save that does not say `enabled` (a boolean) leaves it out of the write: an existing
-  // plan — an adopted twin too — keeps what it stores (never read here and written back, so a Pause landing meanwhile
-  // stands), and a new plan is born switched off, as Claude's and the playbook's are. Arming is always said in so many words.
+  // plan keeps what it stores (never read here and written back, so a Pause landing meanwhile stands), and a new plan is
+  // born switched off, as Claude's and the playbook's are. Arming is always said in so many words.
   const said = typeof input.enabled === 'boolean' ? { enabled: input.enabled } : {}
-  const gdata = { name, marketplace, timezone: tz, windows: windows as never, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: overrides as never, portfolioId: input.portfolioId ?? null, ...said }
+  const gdata = { name, marketplace, timezone: tz, windows: windows as never, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: storedValues(overrides, campaignIds) as never, portfolioId: input.portfolioId ?? null, ...said }
   const group = targetId
     ? await prisma.rankScheduleGroup.update({ where: { id: targetId }, data: gdata })
     : await prisma.rankScheduleGroup.create({ data: { enabled: false, ...gdata, createdBy: input.userId ?? null } })
@@ -2228,9 +2349,9 @@ export async function saveRankScheduleGroup(input: RankScheduleGroupInput): Prom
   // for the campaign (rebind to this group) so we never create a duplicate → one campaign, one row.
   let moved = 0
   for (const cid of campaignIds) {
-    const perCamp = overrides[cid]
+    const perCamp = memberValues(overrides, cid)
     const memberName = nameById.get(cid) ? `${nameById.get(cid)} — ${name}` : name
-    const data = { name: memberName, windows: windows as never, timezone: tz, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: (perCamp ?? {}) as never, enabled }
+    const data = { name: memberName, windows: windows as never, timezone: tz, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: perCamp as never, enabled }
     // C2b — now that campaignId is UNIQUE this is a real upsert rather than a read-then-branch.
     // The old shape had a race: two concurrent saves both saw no existing row and both created one,
     // which is how a campaign ended up with two schedules in the first place. The constraint makes

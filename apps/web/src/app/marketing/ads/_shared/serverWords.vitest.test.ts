@@ -1,0 +1,65 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { commandConflictMessage } from '@/lib/command-key'
+import { NO_LINE, addedWords, codesWords, datesIn, limitsWords, plainWords, serverWords } from './serverWords'
+
+const eur = { currency: 'EUR' }
+/** What a person must never read: a field, a snake_case code, an id, a cent sign, a bracket with code. */
+const RAW = /¢|\b(?!eBay|iPhone|vCPM)[a-z]+[A-Z]\w*|\b[A-Za-z]+_[A-Za-z_]+|\bc[a-z0-9]{20,}\b|\bfx[a-z]+\d+|[{}<>=]|undefined|\bnull\b|T00:00/
+
+describe('a limit of the person', () => {
+  it('says the two numbers in money, without the field and the id', () => {
+    expect(serverWords('bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on fxc00036)', eur)).toBe('€9.35 is over your highest bid, €1.90')
+    expect(serverWords('bid 2¢ is below the 10¢ floor (Campaign.minBidCents on cmabcdefghij0123456789xyz)', { currency: 'GBP' })).toBe('£0.02 is under your lowest bid, £0.10')
+    expect(serverWords('bid 200¢ exceeds the 120¢ ceiling (ads strategy: Helmets (IT), category, v3)', eur)).toBe('€2.00 is over your highest bid, €1.20 (from your ads strategy)')
+    expect(serverWords('budget €30.00 exceeds Campaign.maxBudgetCents=€25.00 on fxc1', eur)).toBe('€30.00 is over your highest budget, €25.00')
+    expect(serverWords("this would move today's budget on fxc1 from €20.00 to €10.00 — a 50% drop, past the 30%/day limit on total movement. Every writer shares this budget", eur)).toBe('From €20.00 to €10.00 is 50% less in one day. Your limit is 30% a day')
+  })
+  it('one line for many, each one once; no currency, no guess', () => {
+    expect(limitsWords(['bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on a)', 'bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on b)', 'payload value 935¢ exceeds cap 500¢ (NEXUS_AMAZON_ADS_MAX_WRITE_VALUE_CENTS)'], eur)).toBe('€9.35 is over your highest bid, €1.90. €9.35 is over the most you allow in one change, €5.00')
+    expect(plainWords('bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on a)')).toBe('9.35 is over your highest bid, 1.90')
+  })
+})
+
+describe('a refusal', () => {
+  it('known ones have their own words', () => {
+    expect(serverWords('campaign fxc1 is not on the live-write allowlist (Campaign.liveBidWritesEnabled=false)')).toBe('“Nexus may write” is off for this campaign')
+    expect(serverWords("A bid of €0.01 is below Amazon's minimum of €0.02 in IT, so nothing was sent to Amazon.", eur)).toBe('€0.01 is under Amazon’s lowest bid, €0.02')
+    expect(serverWords('Changed since: now bid 45¢ (the screen showed bid 40¢). Nothing was written, so the newer value stands.', eur)).toBe('Somebody changed it meanwhile. It is €0.45 now, and that stays')
+    expect(serverWords('rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns, 38%. Say why you want it')
+    expect(serverWords('not_found')).toBe('It is not in Nexus any more. Read the page again')
+  })
+  it('an unknown one stands after who said no, never with code', () => {
+    expect(serverWords('target group is busy (entityId=cmabcdefghij0123456789xyz)')).toBe('Nexus said no. Target group is busy')
+    expect(serverWords('Amazon refused it: {"code":"MALFORMED_VALUE","details":"The name has a sign that is not allowed"}')).toBe('Amazon said no. The name has a sign that is not allowed')
+    expect(serverWords('SOME_NEW_CODE')).toBe('Nexus said no, without a reason')
+    expect(serverWords(undefined, { status: 400 })).toBe('Nexus said no, without a reason')
+    expect(serverWords(undefined, { status: 502 })).toMatch(/did not answer/)
+  })
+  it('a sentence written for a person stays, with money and dates of a person', () => {
+    expect(serverWords('The stock of “SP_AUTO_2026” comes on 2027-01-15T00:00:00.000Z.')).toBe('The stock of “SP_AUTO_2026” comes on 15 Jan 2027')
+    expect(datesIn('from 2026-12-01 to 2027-01-15T00:00:00.000Z')).toBe('from 1 Dec 2026 to 15 Jan 2027')
+  })
+})
+
+describe('what else the shop says', () => {
+  it('codes of the shop, and what was added', () => {
+    expect(codesWords(['CAMPAIGN_PAUSED', 'PORTFOLIO_OUT_OF_BUDGET', 'CAMPAIGN_PAUSED', 'SOMETHING_NEW'])).toBe('the campaign is paused, the cap of the portfolio is reached')
+    expect([addedWords({ added: true }), addedWords({ added: false, savedOnly: true, reason: null }), addedWords({ added: false, reason: 'not_found' })]).toEqual(['–', 'Amazon does not have it yet', 'It is not in Nexus any more. Read the page again'])
+    expect(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].map((x) => serverWords(x))).toEqual(Array(3).fill(NO_LINE))
+    expect([commandConflictMessage('running', 'add'), commandConflictMessage('reused', 'add')].map((x) => serverWords(x))).toEqual(['It is on its way already. Wait a little, then look at the list', 'Not sent: another one was on its way. Look at the list, then try again'])
+    expect(['No local ad group for externalAdGroupId=fxg00335', 'No adTarget.id in context', 'No ad group in context to scope the negative to — set scope:"CAMPAIGN" explicitly to negate campaign-wide'].map((x) => serverWords(x))).toEqual(Array(3).fill('What it asks about is not in Nexus any more. Say No, and the rule looks again'))
+    expect(serverWords(serverWords('target group is busy'))).toBe('Nexus said no. Target group is busy')
+  })
+})
+
+// The sentences are read from the code of the API: a new one can never come to the page as it is.
+const api = join(__dirname, '../../../../../../api/src'), there = existsSync(api)
+const SOURCES = ['services/advertising/ads-write-gate.ts', 'services/advertising/ads-mutation.service.ts', 'services/advertising/ads-create.service.ts', 'services/advertising/rollback.service.ts', 'services/advertising/ads-negative-kw.service.ts', 'services/advertising/ads-portfolio.service.ts', 'services/advertising/campaign-guardrail.service.ts', 'services/marketing/ebay-ads-write.service.ts', 'services/marketing/ebay-campaign-policy.service.ts', 'routes/ebay-ads.routes.ts', 'routes/advertising-one.routes.ts']
+const said = (file: string): string[] => [...readFileSync(join(api, file), 'utf8').matchAll(/\b(?:reason|error|blocked|message): *(`(?:[^`\\]|\\.)*`|'(?:[^'\\]|\\.)*')/g)].map((m) => m[1]!.slice(1, -1).replace(/\\'/g, "'").replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, '42'))
+it.runIf(there).each(SOURCES)('%s: nothing of it is shown raw', (file) => {
+  const all = said(file)
+  expect(all.length).toBeGreaterThan(0)
+  expect(all.map((s) => serverWords(s, eur)).filter((s) => RAW.test(s))).toEqual([])
+})

@@ -6,6 +6,7 @@ import { X } from 'lucide-react'
 import { phoneTouchClass, usePhoneTouch } from '../lib/phoneTouch'
 import type { Size } from '../primitives/size'
 import { Tooltip } from '../primitives/Tooltip'
+import { keepTop } from './keepTop'
 import { createLayerStack, ownsKeys, returnFocusOrder, type ReturnFocusTarget } from './modalStack'
 import { createBackdropPress, watchGridEscape } from './overlayDismiss'
 import { opensDark } from '../lib/opens-dark'
@@ -165,6 +166,12 @@ export function Modal({
     const observer = new ResizeObserver(place); if (modalRef.current) observer.observe(modalRef.current)
     return () => { observer.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
   }, [open, hydrated, anchor, asSheet])
+  // In the middle when it opens; once it was used, its upper edge stays (keepTop.ts).
+  useLayoutEffect(() => {
+    const dialog = modalRef.current, backdrop = dialog?.parentElement
+    if (!open || !hydrated || !dialog || !backdrop) return
+    return keepTop(dialog, backdrop)
+  }, [open, hydrated])
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const closeHeldRef = useRef(closeHeld)

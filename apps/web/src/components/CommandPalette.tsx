@@ -50,6 +50,7 @@ import { contentCommands } from '@/app/marketing/content/_lib/contentRoutes'
 import { pricingCommands } from '@/app/pricing/_lib/pricingRoutes'
 import { channelsCommands } from '@/app/channels/_lib/channelsRoutes'
 import { settingsCommands } from '@/app/settings/_lib/settingsRoutes'
+import { adsCommands } from '@/app/marketing/ads/_frame/menu'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
 import { CHANNEL_LABEL, channelWords } from '@/app/fulfillment/outbound/_lib/outboundWords'
 import type { StudioTabId } from '@/app/products/[id]/edit/_studio/types'
@@ -157,6 +158,8 @@ export const COMMANDS: Command[] = [
   ...messagesCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   // Insights — one command per tab, and a few into a view of it.
   ...insightsCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  // Nexus Advertising — one command per page, from its menu (marketing/ads/_frame/menu.ts).
+  ...adsCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-cycle-count', label: 'Go to Stock Counts (physical inventory)', icon: ClipboardList, href: '/fulfillment/stock/counts', group: 'Navigation' },
   { id: 'goto-recalls', label: 'Go to Lots & recalls (GPSR compliance)', icon: ShieldAlert, href: '/fulfillment/stock/lots?view=recalls', group: 'Navigation', keywords: 'recall richiamo gpsr lot batch defect compliance safety helmet agv' },
   { id: 'goto-stock-transfers', label: 'Go to Stock Transfers (inter-location)', icon: ArrowRightLeft, href: '/fulfillment/stock/transfers', group: 'Navigation', keywords: 'transfer trasferimenti location move' },

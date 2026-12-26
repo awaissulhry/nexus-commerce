@@ -43,6 +43,7 @@
  * `nexus-step-up`); nothing spends the code that the approve would refuse anyway. A bulk approve leaves such a request
  * out and says why. The tool's own `execute` checks the decision again (agents/step-up-approval.ts).
  */
+import { STOP_WINDOW_MS } from '@nexus/shared/ads-stop-window'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
 import { hasPermission } from '../../lib/auth/rbac.js'
@@ -375,7 +376,7 @@ export function rejectedBy(label: string): string {
  * How long an approved action waits before it runs. Long enough to catch a
  * misclick, short enough that nobody plans around it.
  */
-export const UNDO_WINDOW_MS = 20_000
+export const UNDO_WINDOW_MS = STOP_WINDOW_MS
 
 /**
  * Approving no longer executes on the spot. It records the decision — who,
@@ -632,7 +633,7 @@ async function handBack(
  */
 export async function commitScheduledApproval(
   id: string,
-): Promise<{ ok: boolean; status?: string; error?: string }> {
+): Promise<{ ok: boolean; status?: string; partly?: true; error?: string }> {
   const ap = await prisma.agentApproval.findUnique({
     where: { id },
     select: { status: true, executeAfter: true, decidedBy: true, decidedByUserId: true, toolName: true, workspaceId: true, decisionVia: true, preview: true, args: true },
@@ -758,6 +759,17 @@ export async function commitScheduledApproval(
     to: { approvalId: id, status: out.status ?? null },
     actor: decidedBy,
   }).catch((err) => logger.error('[naf-ap] control audit failed', { id, error: String(err) }))
+  if (out.partly) {
+    // It ran, but not all of it: what did not is in the audit, and a run by rule counts towards the automatic pause as a failed one.
+    await recordControlChange({
+      charterKey: await charterKeyOf(id),
+      action: 'execution_failed',
+      to: { approvalId: id, status: out.status ?? null, ...(ap.decisionVia ? { decisionVia: ap.decisionVia } : {}) },
+      note: `partly run — ${out.error ?? ''}`,
+      actor: decidedBy,
+    }).catch((err) => logger.error('[naf-ap] failure audit failed', { id, error: String(err) }))
+    if (ap.decisionVia === 'auto') await noteAutoFailure()
+  }
 
   return out
 }

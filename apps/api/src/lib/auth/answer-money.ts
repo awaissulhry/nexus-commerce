@@ -10,6 +10,7 @@
  */
 import { FIELDS } from '@nexus/shared/permissions'
 import { BUYING_MONEY, OLDER_MONEY_PATHS } from '../../services/buying/buying-money.js'
+import type { MoneyKeys } from './field-filter.js'
 import { RESTRICTED_FIELDS } from './financial-fields.js'
 
 type Names = Readonly<Record<string, string>>
@@ -44,7 +45,7 @@ const own = (list: object, name: string) => Object.prototype.hasOwnProperty.call
 const NAMED_BY = ['field', 'fieldName', 'column'] as const
 const VALUES = new Set(['value', 'oldValue', 'newValue', 'previousValue', 'previous', 'current', 'from', 'to', 'old', 'new', 'before', 'after'])
 /** The right that shows the value of this object, and the keys that hold it; null = the object names no money. */
-export function valueIsMoney(object: Record<string, unknown>, names: Names | undefined): { right: string; holds: (key: string) => boolean } | null {
+export function valueIsMoney(object: Record<string, unknown>, names: MoneyKeys | undefined): { right: MoneyKeys[string]; holds: (key: string) => boolean } | null {
   for (const key of NAMED_BY) {
     const named = object[key]
     if (typeof named !== 'string') continue

@@ -196,10 +196,11 @@ describe('capture', () => {
       const group = await c.adGroup.create({ data: { campaignId: floored.id, name: 'TESTFLOOR exact', defaultBidCents: 2, suppressedFromBidCents: 30 } })
       await c.adTarget.create({ data: { adGroupId: group.id, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: 'test floor jacket', bidCents: 2, suppressedFromBidCents: 45 } })
       await c.adTarget.create({ data: { adGroupId: group.id, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: 'test floor coat', bidCents: 2, suppressedFromBidCents: 55 } })
-      // A campaign nothing floors, with a bid remembered from an old stop, is read as it bids today.
+      // A campaign nothing floors, with a lower bid remembered from an old stop, is read as it bids today. (A higher one is a bid
+      // still on its way back: capture.vitest.test.ts.)
       const plain = await c.campaign.create({ data: { name: 'TESTFLOOR | IT | Broad | Category', type: 'SP', marketplace: 'IT', dailyBudget: '10.00', startDate: new Date() } as never })
-      const plainGroup = await c.adGroup.create({ data: { campaignId: plain.id, name: 'TESTFLOOR broad', defaultBidCents: 25, suppressedFromBidCents: 90 } })
-      await c.adTarget.create({ data: { adGroupId: plainGroup.id, kind: 'KEYWORD', expressionType: 'BROAD', expressionValue: 'test floor jacket', bidCents: 40, suppressedFromBidCents: 99 } })
+      const plainGroup = await c.adGroup.create({ data: { campaignId: plain.id, name: 'TESTFLOOR broad', defaultBidCents: 25, suppressedFromBidCents: 20 } })
+      await c.adTarget.create({ data: { adGroupId: plainGroup.id, kind: 'KEYWORD', expressionType: 'BROAD', expressionValue: 'test floor jacket', bidCents: 40, suppressedFromBidCents: 30 } })
       return { floored: floored.id, group: group.id }
     })
     const out = data(await inA(() => readPlaybook({ view: 'capture', market: 'IT', productToken: 'TESTFLOOR', namePrefix: 'TESTFLOOR | IT |' })))

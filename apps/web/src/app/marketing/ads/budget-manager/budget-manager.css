@@ -264,3 +264,7 @@
 .bm-engine { margin: 0 0 10px; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 .bm-engine b { color: var(--nds-text-strong); }
 .bm-engine.is-live b { color: var(--nds-warning-text); }
+/* A phone: what stands in one row on a wide screen goes on as many rows as it needs, so the page never slides sideways. */
+@media (max-width: 760px) {
+  .bm-monthbar { flex-wrap: wrap; }
+}

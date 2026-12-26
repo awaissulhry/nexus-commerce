@@ -9,13 +9,13 @@
  *
  * The computed `color-scheme` cannot tell: AG Grid's theme sets `color-scheme: dark` on its own subtree under a dark
  * theme, even inside a light-pinned page. So the light-pinned sections are named here — the SAME list as the token pin
- * in `app/_shared/shared-shell.css` (`body:has(.h10-shell), .h10-shell, :where(.fleet-surface, .fleet-portal)`).
+ * in `app/_shared/shared-shell.css` (`body[data-nds-has-h10-shell], .h10-shell, :where(.fleet-surface, .fleet-portal)`).
  * A new light-pinned section adds its selector in both places, or carries `data-nds-light`.
  */
 export const LIGHT_PINNED = '.h10-shell, .fleet-surface, .fleet-portal, [data-nds-light]'
 
 /**
- * The body's own pin (`body:has(.h10-shell)` in the shared shell): a surface opened while nothing inside the page holds
+ * The body's own pin (`body[data-nds-has-h10-shell]` in the shared shell, `bodyHolds.ts`): a surface opened while nothing inside the page holds
  * the focus — a deep link or a reload opens a modal with the focus on <body> — follows it, as its portals do. Before
  * this such a modal opened dark on a light page (2026-10-11, the Negative Targeting rule detail on a dark Mac).
  */

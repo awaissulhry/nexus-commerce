@@ -33,6 +33,7 @@
  * Read-only. Every resolution stays a gated write on the existing endpoints.
  */
 import prisma from '../../db.js'
+import { normalBidSql } from './normal-bid.js'
 import { pickChampion, tosBiasOf, acosOf, cvrOf, type Contender } from './keyword-conflicts.service.js'
 import { contestFlags, NO_PORTFOLIO } from './ads-contest-flags.js'
 
@@ -111,7 +112,7 @@ export async function getAccountKeywordContests(args: {
            c.id AS campaign_id, c.name AS campaign, c.status::text AS status,
            c."portfolioId" AS portfolio_id, pf.name AS portfolio_name,
            c."dynamicBidding" AS dynamic_bidding,
-           MAX(t."bidCents") AS bid_cents,
+           MAX(${normalBidSql('t')}) AS bid_cents,
            ARRAY_AGG(DISTINCT t.id) AS target_ids,
            COALESCE(SUM(d.impressions), 0) AS impressions,
            COALESCE(SUM(d.clicks), 0) AS clicks,

@@ -1,0 +1,37 @@
+/** eBay's listings under their products. Made-up listings. */
+import { describe, expect, it } from 'vitest'
+import { askListings, generalRate, listingGroups, type WireListing, type WireListings } from './ebayListings'
+
+const l = (itemId: string, over: Partial<WireListing> = {}): WireListing => ({
+  itemId, marketplace: 'EBAY_IT', title: `Boot ${itemId}`, priceCents: 5000, currency: 'EUR', quantity: 9, matchStatus: 'MATCHED', imageUrl: null, listing: { linked: true, productId: 'p1', name: 'Trail Boot', aliasId: null, label: 'Main listing' }, breakEvenAdRatePct: 20, economicsStatus: 'OK',
+  campaigns: [{ id: 'c1', name: 'General IT', fundingModel: 'COST_PER_SALE', adHidden: false }], metrics: { impressions: 100, clicks: 10, adFeesCents: 500, salesCents: 9000, soldQty: 1, acosPct: 5.5 }, ...over,
+})
+const alias = (id: string, sold: number, over: Partial<WireListing> = {}) => l(id, { listing: { linked: true, productId: 'p1', name: 'Trail Boot', aliasId: 'a', label: 'Second title' }, metrics: { ...l(id).metrics, soldQty: sold }, ...over })
+const wire: WireListings = {
+  products: [{ productId: 'v1', sku: 'B-1', name: 'Trail Boot 42', hasCost: true, costPriceCents: 2000, listings: [l('1'), alias('2', 5), l('3', { marketplace: 'EBAY_DE' })] }, { productId: 'v2', sku: 'H-1', name: 'Hat', hasCost: false, costPriceCents: null, listings: [l('4', { listing: null, campaigns: [], breakEvenAdRatePct: null })] }],
+  unmatchedListings: [l('5', { listing: null, matchStatus: 'UNMATCHED', campaigns: [] })],
+}
+const groups = listingGroups(wire, new Map([['c1:1', 8], ['c1:2', 25]]))
+const ask = (over: Partial<Parameters<typeof askListings>[1]>) => askListings(groups, { q: '', picks: {}, ranges: {}, markets: null, ...over }).flatMap((g) => g.listings.map((x) => x.itemId)).sort()
+
+describe('the listings of eBay', () => {
+  it('stand under their product and market, the best seller first', () => {
+    const boot = groups.find((g) => g.name === 'Trail Boot' && g.market === 'IT')!
+    expect(boot.listings.map((x) => x.itemId)).toEqual(['2', '1'])
+    expect([boot.best?.itemId, boot.stock]).toEqual(['2', 9])
+    expect(groups).toHaveLength(4)
+  })
+  it('one listing alone is not "the best"', () => expect(groups.find((g) => g.market === 'DE')!.best).toBeNull())
+  it('its rate comes from its ad', () => expect(generalRate(groups.find((g) => g.name === 'Trail Boot' && g.market === 'IT')!.listings[1]!)).toBe(8))
+  it('filters: any tick in one, all filters together', () => {
+    expect(ask({ picks: { match: ['unmatched', 'no_cost'] } })).toEqual(['4', '5'])
+    expect(ask({ picks: { runs: ['no_ads'], match: ['matched'] } })).toEqual(['4'])
+    expect(ask({ picks: { runs: ['loses'] } })).toEqual(['2'])
+    expect(ask({ picks: { which: ['other'] }, markets: new Set(['IT']) })).toContain('2')
+  })
+  it('finds words, numbers and a market', () => {
+    expect(ask({ q: 'second' })).toEqual(['2'])
+    expect(ask({ markets: new Set(['DE']) })).toEqual(['3'])
+    expect(ask({ ranges: { rate: '20..' } })).toEqual(['2'])
+  })
+})
