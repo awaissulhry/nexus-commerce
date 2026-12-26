@@ -13,7 +13,7 @@ export interface HiddenHere { numbers: string[]; why: string }
 export function MoneyHidden({ hidden, busy, onShow }: { hidden: HiddenHere | null | undefined; busy: boolean; onShow: () => void }) {
   if (!hidden) return null
   return (
-    <div className="last">
+    <div className="rpt-moneyhidden">
       <Pill tone="warning">Money hidden</Pill>
       <span>{hidden.numbers.join(', ')}. {hidden.why}.</span>
       <Button size="sm" disabled={busy} onClick={onShow}>Show money here too</Button>

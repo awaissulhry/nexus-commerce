@@ -147,6 +147,8 @@ export function DeliveriesModal({
         <Button variant="secondary" onClick={onClose}>Close</Button>
       )}
     >
+      {/* On top, and it stays in sight while the list is scrolled: what a press was answered must not wait at the end of it. */}
+      {error && <p className="rpt-sched-msg" role="status">{error}</p>}
       {view === 'list' && (
         <>
           <h4 className="rpt-dl-h">
@@ -357,7 +359,6 @@ export function DeliveriesModal({
         </>
       )}
 
-      {error && <p className="rpt-sched-msg" role="status">{error}</p>}
     </Modal>
   )
 }
