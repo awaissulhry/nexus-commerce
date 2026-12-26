@@ -41,6 +41,7 @@ import { CustomMetricsModal } from './CustomMetricsModal'
 import { ShareLinkModal } from './ShareLinkModal'
 import { DeliveriesModal, type DeliveriesView } from './DeliveriesModal'
 import { ReportSummary } from './ReportSummary'
+import { NEEDS_MONEY } from '../_shared/whole'
 import { BusinessContextPanel } from './BusinessContextPanel'
 import { IncrementalityPanel } from './IncrementalityPanel'
 import { BrandMetricsPanel } from './BrandMetricsPanel'
@@ -322,11 +323,11 @@ export function ReportRunner({ reportId }: { reportId: string }) {
     () => restCols.map((c) => ({
       key: c.id,
       label: c.label,
-      tip: c.help,
+      tip: c.hidden ? NEEDS_MONEY : c.help,
       metric: c.kind === 'metric',
-      render: (row: Row) => formatCell(row[c.id], c.format, currency),
+      render: (row: Row) => formatCell(row[c.id], c.format, currency, c.hidden),
       total: result?.totals && c.kind === 'metric'
-        ? formatCell(result.totals[c.id], c.format, currency)
+        ? formatCell(result.totals[c.id], c.format, currency, c.hidden)
         : undefined,
     })),
     [restCols, currency, result],

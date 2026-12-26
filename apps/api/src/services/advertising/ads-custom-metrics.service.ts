@@ -125,6 +125,12 @@ function onlyOfSeen(formula: string, spec: ReportSpec, sees: Sees): void {
   if (!maySee({ id: 'own', uses: compileFormula(formula, builtinSqlMap(spec)).usedMetrics }, sees)) throw new CustomMetricError('You need the permission to see money for a number that is made of it', 403)
 }
 
+/** A number is found again by an id that is made of its name, so two names must not give the same one: the second would stand in the place of the first. */
+async function idIsFree(name: string, reportId: string, mine: string | null): Promise<void> {
+  const id = customMetricId(name), other = (await prisma.customMetric.findMany({ where: { reportId }, select: { id: true, name: true } })).find((r) => r.id !== mine && customMetricId(r.name) === id)
+  if (other) throw new CustomMetricError(`This name is too close to “${other.name}”. Choose another one`, 409)
+}
+
 export async function createCustomMetric(input: {
   reportId: string
   name: string
@@ -136,6 +142,7 @@ export async function createCustomMetric(input: {
   const spec = getSpec(input.reportId)
   const { name, format, betterWhen } = validate(input, spec)
   onlyOfSeen(input.formula, spec, sees)
+  await idIsFree(name, input.reportId, null)
   // A custom metric must not shadow a built-in: same name, different meaning.
   if (spec.metrics.some((m) => m.label.toLowerCase() === name.toLowerCase())) {
     throw new CustomMetricError(`"${name}" is already a built-in metric on this report`)
@@ -170,6 +177,7 @@ export async function updateCustomMetric(id: string, input: {
   }
   const { name, format, betterWhen } = validate(merged, spec)
   onlyOfSeen(merged.formula, spec, sees)
+  await idIsFree(name, existing.reportId, id)
   const updated = await prisma.customMetric.update({
     where: { id },
     data: {

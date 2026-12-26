@@ -97,6 +97,17 @@ export function getSpec(reportId: string): ReportSpec {
   return spec
 }
 
+/** The numbers that the answer to this question has: the ones that were asked for, else the usual ones of the report. One place for the answer and for the look at it. */
+function askedFor<M extends { id: string }>(q: Pick<ReportQuery, 'columns'>, spec: ReportSpec, metrics: readonly M[]): M[] {
+  const known = new Map(metrics.map((m) => [m.id, m])), asked = (q.columns ?? []).filter((id) => known.has(id) || spec.dimensions.some((d) => d.id === id)), wanted = [...new Set(asked.length ? asked : spec.defaultColumns)].flatMap((id) => known.get(id) ?? [])
+  return wanted.length ? wanted : metrics.slice(0, 5)
+}
+/** The numbers of the answer that this person may not see, by their names. Reads no number. */
+export async function hiddenNumbers(q: ReportQuery, sees: Sees): Promise<string[]> {
+  const spec = getSpec(q.reportId), { resolveCustomMetrics } = await import('./ads-custom-metrics.service.js')
+  return askedFor(q, spec, [...spec.metrics, ...(await resolveCustomMetrics(spec.id))]).filter((m) => !maySee(m, sees)).map((m) => m.label)
+}
+
 /** `sees`: what the one who asks may see. A number they may not see is never read: its column stands there, `hidden` and empty. */
 export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResult> {
   const started = Date.now()
@@ -127,8 +138,6 @@ export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResul
   // A grouped query can only return grouped dimensions, so silently drop any
   // selected dimension that is not in the grouping rather than emitting SQL that
   // Postgres would reject with an opaque "must appear in GROUP BY".
-  const requested = (q.columns ?? []).filter((id) => dimById.has(id) || metricById.has(id))
-  const wanted = requested.length ? requested : spec.defaultColumns
   const outCols: ColumnMeta[] = []
   const selects: string[] = []
   const seen = new Set<string>()
@@ -138,19 +147,10 @@ export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResul
     selects.push(`${d.sql} AS ${alias(id)}`)
     outCols.push({ id: d.id, label: d.label, kind: 'dimension', format: d.format, align: d.align, help: d.help })
   }
-  for (const id of wanted) {
-    if (seen.has(id)) continue
-    const m = metricById.get(id)
-    if (!m) continue // a dimension outside the grouping
-    seen.add(id)
-    selects.push(`${m.sql} AS ${alias(id)}`)
+  for (const m of askedFor(q, spec, allMetrics)) {
+    seen.add(m.id)
+    selects.push(`${m.sql} AS ${alias(m.id)}`)
     outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help, ...(m.hidden ? { hidden: true } : {}) })
-  }
-  if (!outCols.some((c) => c.kind === 'metric')) {
-    for (const m of allMetrics.slice(0, 5)) {
-      selects.push(`${m.sql} AS ${alias(m.id)}`)
-      outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help, ...(m.hidden ? { hidden: true } : {}) })
-    }
   }
 
   // ── filters ─────────────────────────────────────────────────────────────

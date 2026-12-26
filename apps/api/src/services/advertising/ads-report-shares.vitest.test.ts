@@ -47,7 +47,7 @@ const row = (over: Partial<Record<string, unknown>> = {}) => ({
   query: { reportId: 'campaign', page: 1, pageSize: 50 },
   expiresAt: new Date(Date.now() + 86_400_000),
   revokedAt: null, viewCount: 0, lastViewedAt: null, createdAt: new Date(),
-  tokenHash: 'unused', ...over,
+  tokenHash: 'unused', createdBy: 'default-user', ...over,
 })
 
 beforeEach(() => {

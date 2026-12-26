@@ -13,19 +13,23 @@ export type Sees = (right: string) => boolean
 export const SEES_ALL: Sees = () => true
 
 const AD = FIELDS.financialsAdspendView
+/** "Return on engagement": Amazon counts what one such customer buys on average in the 12 months after. Ours is money of the shop. */
+export const ENGAGED = ['roeAddToCarts', 'roeBrandCustomers', 'roeHighValueCustomers', 'roeViewedDetailPage', 'roeBrandedSearchesAndDetailPageViews'] as const
 /** Money, and what is made of it: with a share of two sums and one of them the other one is known. */
 const MONEY: Readonly<Record<string, string>> = {
   // What the ads cost and sold is one right, as in the shared list (financial-fields.ts).
   ...Object.fromEntries(['cost', 'sales', 'cpc', 'acos', 'roas', 'salesSameSku', 'salesHalo', 'sameSkuShare', 'budget', 'budgetUsed', 'sales1d', 'sales14d', 'sales30d', 'salesSameSku1d', 'salesSameSku14d', 'salesSameSku30d', 'adsTotal'].map((id) => [id, AD])),
   // What the shop takes, what it pays and what is left have rights of their own.
-  netProductSales: FIELDS.financialsRevenueView, feesTotal: FIELDS.financialsFeesView, costOfGoodsSold: FIELDS.financialsCostsView, netProceedsTotal: FIELDS.financialsMarginsView,
+  ...Object.fromEntries(ENGAGED.map((id) => [id, FIELDS.financialsRevenueView])), netProductSales: FIELDS.financialsRevenueView, feesTotal: FIELDS.financialsFeesView, costOfGoodsSold: FIELDS.financialsCostsView, netProceedsTotal: FIELDS.financialsMarginsView,
 }
 /** Counts and shares of counts: whoever may open the page sees them. */
 const OPEN: ReadonlySet<string> = new Set([
   'impressions', 'clicks', 'orders', 'units', 'purchases', 'ctr', 'cvr', 'topOfSearchIS', 'ordersSameSku', 'unitsSameSku', 'orders1d', 'units1d', 'orders14d', 'units14d', 'orders30d', 'units30d', 'unitsOrdered',
   'volume', 'impressionsTotal', 'impressionsBrand', 'impressionShare', 'clicksBrand', 'clickShare', 'cartAddShare', 'purchasesBrand', 'purchaseShare', 'awarenessIndex', 'considerationIndex', 'salesIndex',
   // The brand against its category: each also as the middle and the best of the category.
-  ...['addToCarts', 'brandCustomers', 'highValueCustomers', 'viewedDetailPageOnly', 'brandedSearchesOnly', 'brandedSearchesAndDetailPageViews', 'customerConversionRate', 'newToBrandCustomerRate', 'roeAddToCarts', 'roeBrandCustomers', 'roeHighValueCustomers', 'roeViewedDetailPage', 'roeBrandedSearchesAndDetailPageViews'].flatMap((id) => [id, `${id}Median`, `${id}Top`]),
+  ...['addToCarts', 'brandCustomers', 'highValueCustomers', 'viewedDetailPageOnly', 'brandedSearchesOnly', 'brandedSearchesAndDetailPageViews', 'customerConversionRate', 'newToBrandCustomerRate'].flatMap((id) => [id, `${id}Median`, `${id}Top`]),
+  // What one customer of the category brings, not ours.
+  ...ENGAGED.flatMap((id) => [`${id}Median`, `${id}Top`]),
   'engagedShopperRateLow', 'engagedShopperRateHigh', 'engagedShopperRateMedianLow', 'engagedShopperRateMedianHigh', 'engagedShopperRateTopLow', 'engagedShopperRateTopHigh',
 ])
 export const isKnown = (id: string): boolean => OPEN.has(id) || Object.prototype.hasOwnProperty.call(MONEY, id)

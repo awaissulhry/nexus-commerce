@@ -2,7 +2,7 @@ import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { pressHooks } from '../services/advertising/person-window.js'
 import { rightsOf } from './advertising-manager.routes.js'
 import { seesRight } from '../lib/auth/sees-money.js'
-import { mailedChange, mailRefusal, reportOfSchedule } from '../services/advertising/ads-report-mail-rights.js'
+import { changeRefusal, mailRefusal, refusalFor, reportRefusal, takeMail } from '../services/advertising/ads-report-maker.js'
 import { snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { FIELDS } from '@nexus/shared/permissions'
@@ -41,6 +41,8 @@ import {
 import { buildManualAdjustments, type ManagedPlacement } from '../services/advertising/ads-placement-manual.js'
 import { getShareOfVoice, SOV_WEEKS } from '../services/advertising/share-of-voice.service.js'
 import { readAdsCronStatus } from '../services/runtime-status/process-views.service.js'
+
+const personOf = (request: unknown): string | null => (request as { authUser?: { id?: string } }).authUser?.id ?? null
 
 const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   pressHooks(fastify) // person-window.ts: one press, one time, one id
@@ -1302,6 +1304,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const market = (q.marketplace ?? '').trim().toUpperCase()
     reply.header('Cache-Control', 'private, max-age=300')
     return brandStrategy({
+      sees: seesRight(request),
       // 'ALL' and an empty value both mean the ratio view; a bad code is not silently a market.
       marketplace: market && market !== 'ALL' && /^[A-Z]{2,12}$/.test(market) ? market : null,
       node: q.node ?? null,
@@ -1444,7 +1447,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { name?: string; description?: string; query?: Record<string, unknown> }
     const svc = await import('../services/advertising/ads-saved-reports.service.js')
-    const no = body?.query ? await mailedChange(seesRight(request), id, body.query) : null
+    const no = body?.query ? await changeRefusal(seesRight(request), id, body.query) : null
     if (no) return reply.code(403).send({ error: no })
     try {
       return await svc.updateSavedReport(id, {
@@ -1462,7 +1465,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { version?: number }
     const svc = await import('../services/advertising/ads-saved-reports.service.js')
-    const old = await prisma.savedReportVersion.findFirst({ where: { savedReportId: id, version: Number(body?.version) || 0 }, select: { query: true } }), no = old ? await mailedChange(seesRight(request), id, old.query) : null
+    const old = await prisma.savedReportVersion.findFirst({ where: { savedReportId: id, version: Number(body?.version) || 0 }, select: { query: true } }), no = old ? await changeRefusal(seesRight(request), id, old.query) : null
     if (no) return reply.code(403).send({ error: no })
     try {
       return await svc.restoreVersion(id, Number(body?.version))
@@ -1559,7 +1562,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         ttlDays: body.ttlDays,
         sees: seesRight(request),
         // Who made it: without this nobody can say later whose link it is.
-        createdBy: (request as { authUser?: { id?: string } }).authUser?.id,
+        createdBy: personOf(request) ?? undefined,
       })
       reply.header('Cache-Control', 'no-store')
       // The token is shown once and is unrecoverable afterwards — it is not stored.
@@ -1579,6 +1582,15 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       const err = e as { status?: number; message?: string }
       return reply.code(err.status ?? 400).send({ error: err.message ?? 'Could not revoke the link' })
     }
+  })
+
+  // The same for a link that was shared.
+  fastify.post('/advertising/reporting/shares/:id/show-money', async (request, reply) => {
+    const { id } = request.params as { id: string }, svc = await import('../services/advertising/ads-report-shares.service.js'), query = await svc.openShareQuery(id)
+    if (!query) return reply.code(404).send({ error: 'This link does not open any more' })
+    const no = await refusalFor(query, seesRight(request))
+    if (no) return reply.code(403).send({ error: no })
+    return { link: await svc.takeShare(id, personOf(request), seesRight(request)) }
   })
 
   // PUBLIC — see permissions-manifest. Unauthenticated by design.
@@ -1718,11 +1730,11 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/reporting/schedules', async (request, reply) => {
     const svc = await import('../services/advertising/ads-report-schedules-crud.service.js')
-    const no = await mailRefusal(seesRight(request), (request.body as { savedReportId?: string } | null)?.savedReportId)
+    const no = await reportRefusal(seesRight(request), (request.body as { savedReportId?: string } | null)?.savedReportId)
     if (no) return reply.code(403).send({ error: no })
     try {
       reply.code(201)
-      return await svc.createSchedule(request.body as never)
+      return await svc.createSchedule(request.body as never, personOf(request))
     } catch (err) {
       reply.code(400); return { error: (err as Error).message }
     }
@@ -1731,10 +1743,10 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/reporting/schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const svc = await import('../services/advertising/ads-report-schedules-crud.service.js')
-    const no = await mailRefusal(seesRight(request), await reportOfSchedule(id))
+    const no = svc.onlyOff(request.body as never) ? null : await mailRefusal(seesRight(request), id)
     if (no) return reply.code(403).send({ error: no })
     try {
-      return await svc.updateSchedule(id, request.body as never)
+      return await svc.updateSchedule(id, request.body as never, personOf(request))
     } catch (err) {
       reply.code(400); return { error: (err as Error).message }
     }
@@ -1751,6 +1763,13 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // "Show money here too": a mail whose maker is not known, or may not see money any more, becomes the mail of the person who presses.
+  fastify.post('/advertising/reporting/schedules/:id/show-money', async (request, reply) => {
+    const { id } = request.params as { id: string }, no = await mailRefusal(seesRight(request), id)
+    if (no) return reply.code(403).send({ error: no })
+    return (await takeMail(id, personOf(request))) ?? reply.code(404).send({ error: 'This mail is not there any more' })
+  })
+
   // Run one schedule immediately — the SAME path the cron takes, so a manual
   // test exercises exactly what will happen at the scheduled hour rather than a
   // convenient approximation. Still honours NEXUS_ENABLE_OUTBOUND_EMAILS, so
@@ -1758,10 +1777,10 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/reporting/schedules/:id/run', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { runSchedule } = await import('../services/advertising/ads-report-schedules.service.js')
-    const no = await mailRefusal(seesRight(request), await reportOfSchedule(id))
+    const no = await mailRefusal(seesRight(request), id)
     if (no) return reply.code(403).send({ error: no })
     try {
-      return await runSchedule(id)
+      return await runSchedule(id, new Date(), seesRight(request))
     } catch (err) {
       reply.code(400); return { error: (err as Error).message }
     }

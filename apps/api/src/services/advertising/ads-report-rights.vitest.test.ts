@@ -19,6 +19,7 @@ describe('the right of a number', () => {
     expect(['cost', 'sales', 'cpc', 'acos', 'clicks'].map((id) => rightsOf({ id }))).toEqual([[AD], [AD], [AD], [AD], []])
     expect(['netProductSales', 'feesTotal', 'adsTotal', 'costOfGoodsSold', 'netProceedsTotal', 'unitsOrdered'].map((id) => rightsOf({ id }))).toEqual([[FIELDS.financialsRevenueView], [FIELDS.financialsFeesView], [AD], [FIELDS.financialsCostsView], [FIELDS.financialsMarginsView], []])
   })
+  it('what a customer of ours brings is money of the shop, what one of the category brings is not', () => expect(['roeAddToCarts', 'roeAddToCartsMedian', 'roeViewedDetailPageTop'].map((id) => rightsOf({ id }))).toEqual([[FIELDS.financialsRevenueView], [], []]))
   it('🔴 a number that a person wrote needs the rights of all its parts', () => expect([rightsOf({ id: 'own', uses: ['feesTotal', 'netProductSales'] }), rightsOf({ id: 'own', uses: ['unitsOrdered'] })]).toEqual([[FIELDS.financialsFeesView, FIELDS.financialsRevenueView], []]))
 })
 describe('what goes with a shared link', () => {

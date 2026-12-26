@@ -303,7 +303,7 @@ export async function hierarchyChildren(q: Query, sees: Sees): Promise<Hierarchy
         href: null,
         metrics: deriveMetrics(additive),
       })
-      caveats.push(`${(remainder.pctOfParent * 100).toFixed(1)}% of this campaign’s spend has no ${q.decompose} attribution in this window and is shown as its own row rather than left for the eye to subtract.`)
+      if (maySee({ id: 'cost' }, sees)) caveats.push(`${(remainder.pctOfParent * 100).toFixed(1)}% of this campaign’s spend has no ${q.decompose} attribution in this window and is shown as its own row rather than left for the eye to subtract.`)
       // 🔴 The two surfaces reconcile differently, and a reader who clicks through deserves to
       // know before the number changes. The campaign detail page ALLOCATES the campaign total
       // down by product-ad share so its children always sum to the parent; this reports what

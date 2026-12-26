@@ -25,7 +25,8 @@
 import prisma from '../../db.js'
 import { sendEmail } from '../email/transport.js'
 import { exportReport, type ExportFormat } from './ads-report-export.service.js'
-import { SEES_ALL } from './ads-report-rights.js'
+import { hiddenHere, seesOfMaker } from './ads-report-maker.js'
+import type { Sees } from './ads-report-rights.js'
 import { reportFreshness } from './ads-report-runner.service.js'
 import { toReportQuery, type SavedQuery } from './ads-saved-reports.service.js'
 
@@ -130,7 +131,7 @@ export interface RunResult {
  * "Send now" button — one path, so a manual test exercises exactly what the
  * cron will do rather than a convenient approximation.
  */
-export async function runSchedule(scheduleId: string, now = new Date()): Promise<RunResult> {
+export async function runSchedule(scheduleId: string, now = new Date(), /** A person presses "Send now": what they may see. Else the maker of the mail is asked, each time anew. */ presser: Sees | null = null): Promise<RunResult> {
   const started = Date.now()
   const schedule = await prisma.reportSchedule.findUnique({
     where: { id: scheduleId },
@@ -152,10 +153,10 @@ export async function runSchedule(scheduleId: string, now = new Date()): Promise
 
   try {
     if (!recipients.length) throw new Error('No recipients configured')
+    const sees = presser ?? await seesOfMaker(schedule.createdBy), hidden = await hiddenHere(toReportQuery(query, null), schedule.createdBy, sees)
 
     const [out, fresh] = await Promise.all([
-      // Who made the schedule was asked for the rights of its numbers (the routes of the schedules).
-      exportReport(toReportQuery(query, null), format, SEES_ALL),
+      exportReport(toReportQuery(query, null), format, sees),
       reportFreshness(toReportQuery(query, null)),
     ])
     const staleNote = staleNoteFor(fresh.byMarket, win.to)
@@ -173,6 +174,7 @@ export async function runSchedule(scheduleId: string, now = new Date()): Promise
         actualWindow: out.manifest.actualDataWindow,
         freshness: fresh.byMarket,
         staleNote,
+        hidden: hidden?.numbers ?? [],
         groupedBy: out.manifest.groupedBy,
         filters: [
           out.manifest.markets !== 'all' ? `markets ${out.manifest.markets}` : null,
@@ -240,6 +242,8 @@ function renderBody(d: {
   actualWindow: string
   freshness: Array<{ marketplace: string; lastDay: string | null; rows: number }>
   staleNote: string | null
+  /** Numbers of the report that its maker may not see: they are not in the file. */
+  hidden: string[]
   groupedBy: string
   filters: string[]
 }): string {
@@ -257,6 +261,7 @@ function renderBody(d: {
          The file covers ${esc(d.windowLabel)}, but the data behind it only reaches ${esc(d.actualWindow)}.
        </p>`
     : `<p style="margin:0 0 14px;color:#5b6573">Data window in the file: ${esc(d.actualWindow)}.</p>`}
+  ${d.hidden.length ? `<p style="margin:0 0 14px;padding:10px 12px;border-left:3px solid #b87503;background:#fdf6e8"><b>Hidden: ${esc(d.hidden.join(', '))}.</b><br>The person who made this mail may not see money, or nobody wrote down who made it. Somebody who may see it can open Reporting and press “Show money here too” on this mail.</p>` : ''}
   <p style="margin:0 0 6px;color:#5b6573">Freshest day per market at the moment this was generated:</p>
   <table style="border-collapse:collapse;font-size:13px;color:#5b6573;margin:0 0 16px">
     <tr style="text-align:left"><th style="padding:2px 10px 2px 0">Market</th><th style="padding:2px 10px 2px 0">Newest day</th><th>Rows</th></tr>

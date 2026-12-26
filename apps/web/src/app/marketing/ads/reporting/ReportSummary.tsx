@@ -93,7 +93,7 @@ function KpiTile({
         <span className="sw" style={{ background: plotted ? color : 'transparent' }} aria-hidden />
         {m.label}
       </span>
-      <span className="val">{formatCell(m.current, m.format, currency)}</span>
+      <span className="val">{formatCell(m.current, m.format, currency, m.hidden)}</span>
       <span className={`dlt t-${tone}`}>
         <Icon size={12} aria-hidden />
         {fmtDelta(m.deltaPct)}
