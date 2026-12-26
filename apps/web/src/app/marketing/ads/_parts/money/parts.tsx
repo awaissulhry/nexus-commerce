@@ -18,7 +18,7 @@ export function DayTrack({ at, now }: { at: number | null; now: number | null })
   const left = (m: number): CSSProperties => ({ left: `${(m / 1440) * 100}%` })
   return <span className="ads-m-track" role="img" aria-label={at == null ? 'Money lasts all day' : `Money lasts until about ${clock(at)}`}><span className="has" style={{ width: `${((at ?? 1440) / 1440) * 100}%` }} />{at != null && <span className="no" />}{[6, 12, 18].map((h) => <i key={h} className="q" style={left(h * 60)} />)}{now != null && <i className="now" style={left(now)} />}</span>
 }
-export const Num2 = ({ v, s, right, title }: { v: ReactNode; s?: ReactNode; right?: boolean; title?: string }) => <span className={right ? 'ads-m-num2 r' : 'ads-m-num2'} title={title}><b>{v}</b>{s != null && <em>{s}</em>}</span>
+export const Num2 = ({ v, s, right, title }: { v: ReactNode; s?: ReactNode; right?: boolean; title?: string }) => <span className={right ? 'ads-m-num2 r' : 'ads-m-num2'} title={title} data-grows={(typeof v === 'string' && /^[−-]?\D?\d/.test(v)) || undefined}><b>{v}</b>{s != null && <em>{s}</em>}</span>
 export const Facts = ({ items }: { items: Array<{ v: ReactNode; w: ReactNode; tip?: string } | null | false> }) => <ul className="ads-m-facts">{items.map((x, i) => x && <li key={i} title={x.tip}><b>{x.v}</b> {x.w}</li>)}</ul>
 export const WhoTag = ({ who, title }: { who: string; title?: string }) => <span title={title}><Tag tone={who === 'Nobody' ? 'warning' : who === 'You' || who === 'Only read' || who === 'Closed' ? 'neutral' : 'info'}>{who}</Tag></span>
 
