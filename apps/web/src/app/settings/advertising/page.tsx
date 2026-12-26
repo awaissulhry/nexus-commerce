@@ -17,6 +17,7 @@ import {
 } from './adsReadState'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
+import styles from './advertising.module.css'
 
 interface AdsConnection {
   id: string
@@ -240,7 +241,7 @@ export default function AdvertisingSettingsPage() {
           <h2 className="text-sm font-semibold text-secondary uppercase tracking-wider">Amazon Ads accounts</h2>
           {connections.map((conn) => (
             <Card key={conn.id}>
-              <div className="flex items-start justify-between gap-4">
+              <div className={`flex items-start justify-between gap-4 ${styles.account}`}>
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-primary text-sm truncate">
