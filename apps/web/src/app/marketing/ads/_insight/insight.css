@@ -46,7 +46,7 @@
 .ads-i-grp { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .ads-i-grp .ads-two-line { flex: 1; }
 .ads-i-price { width: 104px; }
-.ads-i-price > input { min-width: 0; width: 100%; }
+.ads-i-price > * { min-width: 0; width: 100%; }
 /* A name in the table of a window goes to a second line, it is never cut there. */
 .ads-i-long b, .ads-i-long em { white-space: normal; overflow-wrap: anywhere; }
 
@@ -110,6 +110,10 @@
 .ads-i-steplist { padding: 0; gap: 0; }
 .ads-i-steplist > section { padding: var(--nds-space-14) var(--nds-space-16); }
 .ads-i-steplist > section + section { border-top: 1px solid var(--nds-border-subtle); }
+.ads-i-steplist > section > .hd { display: flex; align-items: center; gap: var(--nds-space-12); }
+.ads-i-steplist > section > .hd .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); }
+.ads-i-steplist > section > .hd h3 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
+.ads-i-steplist > section > .hd p { margin: 0; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-i-steplist > section > .bd { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-14) 0 0; }
 @media (max-width: 960px) { .ads-i-start { grid-template-columns: minmax(0, 1fr); } }
 .ads-i-picks { display: flex; flex-direction: column; max-height: 340px; overflow: auto; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }

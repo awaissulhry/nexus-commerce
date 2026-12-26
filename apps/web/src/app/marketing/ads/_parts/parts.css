@@ -28,6 +28,7 @@
 /* A table that stands as cards on a phone: a name there may take a second line, and a tag is as wide as its word. */
 @media (max-width: 760px) {
   .stack-phone .ads-two-line :is(b, em) { white-space: normal; overflow-wrap: anywhere; }
+  .stack-phone td .nds-field { min-width: 0; max-width: 100%; }
   .stack-phone td > .nds-tag { justify-self: start; }
   .stack-phone td :is(.nds-tag, .nds-tooltip) { min-width: 0; max-width: 100%; }
   .stack-phone td .nds-tag { height: auto; white-space: normal; overflow-wrap: anywhere; }
@@ -95,6 +96,18 @@
 .ads-cardopen :is(b, span) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .ads-cardopen b { color: inherit; font-weight: inherit; }
 .ads-cardopen em { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+/* The name of a card is read whole, also when it opens nothing. */
+.ads-phone-list .nds-cardlist-title :is(b, span) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+/* The second line of a name is said once: by the subtitle of the card. */
+.ads-phone-list[data-sub] .nds-cardlist-title em { display: none; }
+/* A sentence under a list, inside its card. */
+.ads-listfoot { padding: var(--nds-space-10) var(--nds-space-16); }
+/* A colour or a mark before a word: the level of an hour, the shop of a report. `--lv` is the colour of a level. */
+.ads-lv { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; max-width: 100%; white-space: nowrap; }
+.ads-lv .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* In a table, a card and a sentence there is room to go on in the next line; a row of a grid has one line. */
+:is(td, .nds-cardlist-card, .ads-lpanel) .ads-lv .nm { white-space: normal; overflow-wrap: anywhere; }
+.ads-lv i { flex: none; width: 10px; height: 10px; border-radius: var(--nds-radius-xs); background: var(--lv); }
 .ads-table { container-type: inline-size; min-width: 0; }
 @container (max-width: 780px) {
   .ads-table > table, .ads-table tbody, .ads-table tr { display: block; width: 100%; }

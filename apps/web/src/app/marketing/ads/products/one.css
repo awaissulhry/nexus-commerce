@@ -121,7 +121,7 @@
   .ads-p-goal { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-14); }
   .ads-p-goal > div { padding-inline: 0; }
   .ads-p-goal > div + div { border-left: 0; border-top: 1px solid var(--nds-border-subtle); padding-top: var(--nds-space-14); }
-  .ads-p-run .row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-8) var(--nds-space-10); }
+  .ads-p-run .row, .ads-p-run[data-act='true'] .row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-8) var(--nds-space-10); }
   .ads-p-run .cells, .ads-p-run[data-compact='true'] .cells { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: var(--nds-space-6); }
   .ads-p-run .ac { grid-column: 1 / -1; justify-self: stretch; text-align: left; }
   .ads-p-run .sv { text-align: right; }

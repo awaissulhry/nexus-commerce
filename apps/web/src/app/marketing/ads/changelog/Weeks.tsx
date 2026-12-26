@@ -51,7 +51,7 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
     list.again(); read.again(); markets.again(); setBusy(null)
   }
   const shops = useMemo(() => (sum?.channels ?? []).filter((c) => c.numbers.cost?.length || c.sales.length), [sum]), main = sum?.total.compare?.cost?.[0]?.spendChangePct ?? null, sold = shops[0]?.sales[0]?.salesChangePct ?? null
-  const bar = <div className="ads-row"><SegmentedControl size="sm" ariaLabel="View" options={views} value="weeks" onChange={onView} wrap={false} /><span className="ads-sub">One short letter for each week, for {where.words}.</span><span className="ads-grow" /><Button size="sm" onClick={() => setWin('monday')}><Mail size={13} aria-hidden /> Send me this every Monday…</Button></div>
+  const bar = <div className="ads-row"><SegmentedControl size="sm" ariaLabel="View" options={views} value="weeks" onChange={onView} overflow="scroll" /><span className="ads-sub">One short letter for each week, for {where.words}.</span><span className="ads-grow" /><Button size="sm" onClick={() => setWin('monday')}><Mail size={13} aria-hidden /> Send me this every Monday…</Button></div>
   if (list.error && !weeks) return <>{bar}<NotRead what="The weeks" onRetry={() => list.again()}>This does not mean that nothing happened. {list.error}</NotRead></>
   if (!weeks || !at) return <>{bar}<ReadingLines rows={8} label="the weeks" /></>
   const words = weekWords(at.monday, at.sunday), row = (id: string, cells: ReactNode[]) => ({ id, cells }), ebayPay = w?.ebay?.payload ?? null, open = (alerts.data?.alerts ?? []).filter((a) => !a.mark), judged = w ? w.judge.better + w.judge.same + w.judge.worse : 0

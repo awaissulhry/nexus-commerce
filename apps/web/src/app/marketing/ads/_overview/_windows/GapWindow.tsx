@@ -14,6 +14,7 @@ import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 import { adSaid, HAS_COST, stillEmpty, withCampaigns, worksAlone, type AdSaid, type RuleNow, type Said } from '../_model/gaps'
 import { asked } from '../parts'
 import { GAP } from '../Stands'
+import '../overview.css'
 
 const NOTE: Record<AdsOverviewGapId, string> = {
   no_ad: 'You pay the rate only when an ad sells. It goes to eBay at once.', cost: 'The grey number is what the other sizes cost. A cost is saved in Commerce, so every page uses the same one.',

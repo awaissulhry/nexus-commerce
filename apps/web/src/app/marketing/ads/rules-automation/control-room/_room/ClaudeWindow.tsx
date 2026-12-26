@@ -30,7 +30,7 @@ const why = (e: unknown): string => (e instanceof Error ? e.message : 'Nexus did
 const CAP = 'cap'
 
 export function ClaudeWindow({ rules, watch, lines, kind, onKind, tab, onTab, mayChange, mayRaise, onPause, onClose, onSaved }: {
-  rules: ClaudeRules; watch: WatchSummary | null; lines: readonly ClaudeLine[]; kind: string | null; onKind: (tool: string) => void; tab: ClaudeTab; onTab: (t: ClaudeTab) => void
+  rules: ClaudeRules; watch: WatchSummary | null | undefined; lines: readonly ClaudeLine[]; kind: string | null; onKind: (tool: string) => void; tab: ClaudeTab; onTab: (t: ClaudeTab) => void
   mayChange: boolean; mayRaise: boolean; /** Ask before Claude is paused, or goes on. */ onPause: (pause: boolean) => void; onClose: () => void; onSaved: () => void
 }) {
   const [days] = useState(() => `from=${ymd(new Date(Date.now() - 29 * 86_400_000))}&to=${ymd(new Date())}`)
@@ -58,7 +58,7 @@ export function ClaudeWindow({ rules, watch, lines, kind, onKind, tab, onTab, ma
         <div className="ads-cr-two">
           <div className="ads-cr-box"><section><h4>How far it may go</h4><div className="five" role="radiogroup" aria-label={`Step of ${claudeName(t)}`}>{(['off', 'ask', 'confirm', 'watch', 'auto'] as const).map((l) => { const Icon = ICON[l], shut = !t.levels.includes(l); return <RadioCard key={l} variant="row" name={`claude-${t.name}`} checked={step === l} selected={step === l} aria-disabled={shut || !mayChange || undefined} onChange={() => { if (!shut && mayChange) set(t, l) }} title={<span className="ads-lv"><Icon size={14} aria-hidden /> {CLAUDE_WORD[l]}</span>} description={shut ? 'This kind cannot have this step' : !mayChange && step !== l ? 'Needs the permission to use the AI' : CLAUDE_MEANS[l]} /> })}</div></section></div>
           <div className="ads-cr-box">
-            <section><h4>The watch week</h4>{seen.length ? <><div>{seen.map(([x, y]) => <Line key={x} title={x}>{y}</Line>)}</div>{step === 'watch' && t.levels.includes('auto') && <span><Button size="sm" heldReason={mayRaise ? null : 'A higher step needs the security permission'} onClick={() => set(t, 'auto')}><Zap size={13} aria-hidden /> Put it on Auto</Button></span>}</> : <p className="say ads-muted">{watch ? 'Not watched. Choose “Ask me + watch” for a week. Then you see here what Auto would do.' : 'The watch week could not be read.'}</p>}</section>
+            <section><h4>The watch week</h4>{seen.length ? <><div>{seen.map(([x, y]) => <Line key={x} title={x}>{y}</Line>)}</div>{step === 'watch' && t.levels.includes('auto') && <span><Button size="sm" heldReason={mayRaise ? null : 'A higher step needs the security permission'} onClick={() => set(t, 'auto')}><Zap size={13} aria-hidden /> Put it on Auto</Button></span>}</> : <p className="say ads-muted">{watch !== undefined ? 'Not watched. Choose “Ask me + watch” for a week. Then you see here what Auto would do.' : 'The watch week could not be read.'}</p>}</section>
             <section><h4>Its limits on Auto</h4>{limits.length ? <div>{limits.map((l) => <Line key={l.label} title={l.label} sub={l.hint}>{l.value}</Line>)}</div> : <p className="say">No limits of its own.</p>}<p className="say ads-muted">Outside these limits it always asks you. You change them in the settings of <AdsLink className="ads-link" href="/settings/ai/claude">Claude in Commerce</AdsLink>.</p></section>
           </div>
         </div>

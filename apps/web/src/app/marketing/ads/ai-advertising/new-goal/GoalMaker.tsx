@@ -35,6 +35,7 @@ import { CHANGE_NEEDS_MONEY, NEEDS_LEAVES } from '../../_shared/whole'
 import { NotDone } from '../../_parts/NotDone'
 import { OwnNumber } from '../../_parts/OwnNumber'
 import '../../create/_makers/makers.css'
+import '../../rules-automation/_maker/maker.css'
 
 const HOME = `${ADS_ROOT}/ai-advertising`
 type Set = (p: Partial<GoalForm> | ((f: GoalForm) => Partial<GoalForm>)) => void

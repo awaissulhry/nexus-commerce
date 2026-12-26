@@ -5,6 +5,7 @@
  * it waits for a yes, it wastes and nobody asked yet, somebody switched it on again, a block does harm, Nexus may not stop it,
  * a protected word keeps it safe, Nexus may only read the market, or it is skipped. The rest is no waste ("All").
  */
+import { keywordWords } from '../../_shared/aimWords'
 import { dayWords, relWords } from '../../bid/_shared/format'
 import { marketName } from '../../../_where/whereModel'
 import { plainWords } from '../../../_shared/serverWords'
@@ -60,7 +61,7 @@ export const KIND_WORD: Readonly<Record<Kind, string>> = { search: 'Search', key
 export const kindWord = (w: Pick<WasteRow | StoppedRow, 'kind' | 'text' | 'match'>): string => KIND_WORD[kindOf(w)]
 /** The number of a product page in capitals, as Amazon writes it. */
 export const termOf = (w: Pick<WasteRow | StoppedRow, 'text'>): string => (ASIN.test(w.text.trim()) ? w.text.trim().toUpperCase() : w.text)
-export const nameOf = (w: Pick<WasteRow | StoppedRow, 'kind' | 'text' | 'match'>): string => (isPage(w) ? `Page ${termOf(w)}` : termOf(w))
+export const nameOf = (w: Pick<WasteRow | StoppedRow, 'kind' | 'text' | 'match'>): string => (isPage(w) ? `Page ${termOf(w)}` : keywordWords(termOf(w)))
 /** Your own keyword or target is paused; what a buyer typed is blocked. */
 export const isOwn = (w: Pick<WasteRow | StoppedRow, 'kind'>): boolean => w.kind !== 'TERM'
 export const verbWord = (w: Pick<WasteRow, 'kind'>): 'Pause' | 'Block' => (isOwn(w) ? 'Pause' : 'Block')

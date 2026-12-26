@@ -10,6 +10,7 @@ import { waitWords } from '../../_parts/stopTime'
 import { Table } from '../../_parts/Table'
 import { plural } from '../../_today/values'
 import { isMore, PART, placeOf, STEP, type PartRow } from './brainWords'
+import '../../rules-automation/_rules/rules.css'
 
 /** The words of the tick, wherever the Brain may do more. */
 export const ALONE = 'I understand: the Brain changes this without asking me.'

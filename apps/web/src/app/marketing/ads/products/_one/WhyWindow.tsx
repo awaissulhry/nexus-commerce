@@ -11,6 +11,7 @@ import { count, dayWords } from '../../campaigns/_manager/format'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { causeWords, changeWords, repairOf } from './why'
 import { Got } from './parts'
+import '../one.css'
 
 const Graph = dynamic(() => import('../../_parts/money/Fit').then((m) => m.Graph), { ssr: false, loading: () => <Skeleton height={200} /> })
 const ICON: Readonly<Record<AdsCause['kind'], LucideIcon>> = { price: Price, stock: Package, photo: Camera, bids: Zap, buybox: Store, visits: Eye, season: CalendarDays }

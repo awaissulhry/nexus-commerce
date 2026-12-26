@@ -63,8 +63,8 @@ export const waitingCols = (all: boolean, group: Group, on: ReadonlySet<string> 
 function colsOf(all: boolean, group: Group): Col[] {
   const by = (a: AdsTodayAsk) => groupOf(a, group)
   return [
-    ...(group === 'none' ? [] : [{ colId: 'groupby', headerName: group === 'rule' ? 'Rule' : group === 'campaign' ? 'Campaign' : 'Kind', width: 178, sortable: false, cellClass: cell, valueGetter: (p) => (p.data ? by(p.data) : ''), cellRenderer: (p: { data: AdsTodayAsk; node: { rowIndex: number | null }; api: { getDisplayedRowAtIndex: (i: number) => { data?: AdsTodayAsk } | undefined } }) => {
-      const before = p.node.rowIndex ? p.api.getDisplayedRowAtIndex(p.node.rowIndex - 1)?.data : undefined
+    ...(group === 'none' ? [] : [{ colId: 'groupby', headerName: group === 'rule' ? 'Rule' : group === 'campaign' ? 'Campaign' : 'Kind', width: 178, sortable: false, cellClass: cell, valueGetter: (p) => (p.data ? by(p.data) : ''), cellRenderer: (p: { data: AdsTodayAsk; node?: { rowIndex: number | null }; api?: { getDisplayedRowAtIndex: (i: number) => { data?: AdsTodayAsk } | undefined } }) => {
+      const before = p.node?.rowIndex ? p.api?.getDisplayedRowAtIndex(p.node.rowIndex - 1)?.data : undefined // a card on a phone has no table: it says its group
       return before && by(before) === by(p.data) ? <span className="ads-muted" aria-label={by(p.data)}>·</span> : <b title={by(p.data)}>{by(p.data)}</b>
     } } satisfies Col]),
     { colId: 'name', headerName: 'What', width: group === 'none' ? 376 : 296, valueGetter: (p) => (p.data ? nameWords(p.data) : ''), cellRenderer: (p: P) => <Name a={p.data} icon={all} /> },

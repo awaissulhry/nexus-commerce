@@ -33,10 +33,11 @@
 @container (max-width: 560px) { .mk-setrow { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-8); } }
 
 /* The three places on top of the bid. */
-.mk-places { display: flex; flex-direction: column; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
-.mk-places .pl { display: grid; grid-template-columns: minmax(120px, 170px) 132px minmax(0, 1fr); align-items: center; gap: var(--nds-space-12); min-height: 46px; padding: var(--nds-space-6) var(--nds-space-14); }
+.mk-places { container-type: inline-size; display: flex; flex-direction: column; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
+.mk-places .pl { display: grid; grid-template-columns: minmax(120px, 170px) max-content minmax(0, 1fr); align-items: center; gap: var(--nds-space-12); min-height: 46px; padding: var(--nds-space-6) var(--nds-space-14); }
+.mk-places .pl .nds-field { width: 116px; }
 .mk-places .pl + .pl { border-top: 1px solid var(--nds-border-subtle); }
-@container (max-width: 560px) { .mk-places .pl { grid-template-columns: minmax(0, 1fr) 120px; } .mk-places .pl > .ads-sub { grid-column: 1 / -1; } }
+@container (max-width: 560px) { .mk-places .pl { grid-template-columns: minmax(0, 1fr) max-content; } .mk-places .pl > .ads-sub { grid-column: 1 / -1; } }
 
 /* ── a family of products, and what was said about the last press ── */
 .mk-fam { display: block; }
@@ -48,6 +49,7 @@
 .mk-said > span { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .mk-said > svg { flex: none; margin-top: 2px; color: var(--nds-info); }
 .mk-pick .ads-pick-tools { flex-wrap: wrap; }
+.mk-pick .ads-pick-tools > :first-child { flex: 1 1 168px; }
 .mk-pick .ads-pick-row .nm em { display: block; font-style: normal; font-weight: var(--nds-font-weight-regular, 400); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .mk-pick .rh { flex-wrap: wrap; gap: var(--nds-space-6); }
 .mk-paste { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-12); }

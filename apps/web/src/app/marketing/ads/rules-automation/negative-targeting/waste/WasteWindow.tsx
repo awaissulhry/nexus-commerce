@@ -1,6 +1,7 @@
 'use client'
 
 /** The window of one row of Wasting: the answer in one sentence, the sum behind it, what a yes does, and every check. */
+import { keywordWords } from '../../_shared/aimWords'
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { Ban, Check, CirclePause, ShieldCheck, X } from 'lucide-react'
 import { Banner, Card, KeyValue, RecordLayout, Sparkline, SummaryTable, type TimelineStep } from '@/design-system/components'
@@ -113,7 +114,7 @@ function About(p: View) {
         { label: 'Product', value: w.product && w.productCount <= 1 ? <Go href={w.product.href}>{w.product.name}</Go> : productWord(w) },
         { label: 'Where', value: <span className="ads-h-wrap">{w.portfolio && <><Go href={w.portfolio.href}>{w.portfolio.name}</Go> › </>}<Go href={w.campaign.href}>{w.campaign.name}</Go> › <Go href={w.adGroup.href}>{w.adGroup.name}</Go></span>, hint: `${w.portfolio ? 'portfolio › ' : ''}campaign › ad group` },
         { label: 'Shop', value: <span className="ads-row tight"><ChannelMark channel="amazon" size={15} />Amazon {marketName(w.market)}</span> },
-        ...(w.via ? [{ label: 'Shown through', value: <Go href={w.via.href}>{w.via.name}</Go>, hint: 'it brought your ad to this buyer' }] : []),
+        ...(w.via ? [{ label: 'Shown through', value: <Go href={w.via.href}>{keywordWords(w.via.name)}</Go>, hint: 'it brought your ad to this buyer' }] : []),
         { label: 'Who looks after it', value: o.kind === 'RULE' && o.id ? <Button variant="link" size="xs" inline wrap onClick={() => opens.rule(o.id!)}>{p.ruleName(o.id) ?? ownerWord(o)}</Button> : ownerWord(o) },
         ...(w.stillServesIn ? [{ label: 'Also costs money in', value: plural(w.stillServesIn, 'other ad group'), hint: 'see “Where it runs”' }] : []),
       ]} /></Card>

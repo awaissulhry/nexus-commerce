@@ -41,5 +41,6 @@ describe('mails', () => {
     const r = (id: string) => ({ id, name: id }) as SavedReport, m = (id: string, savedReportId: string) => ({ id, savedReportId }) as Schedule
     expect(mineOf([r('a'), r('b')], [m('1', 'a'), m('2', 'a')]).map((x) => [x.id, x.mail?.id ?? null])).toEqual([['a', '1'], ['a:2', '2'], ['b', null]])
   })
+  it('the four aims of an automatic campaign have words, a search keeps its own', () => { expect(['QUERY_HIGH_REL_MATCHES', 'ASIN_ACCESSORY_RELATED', 'garden lamp'].map((v) => valueSaid(v, { id: 'targetingText', format: 'text' }, 'EUR'))).toEqual(['Close match', 'Products bought with it', 'garden lamp']) })
   it('made and not sent is not "sent"', () => { expect(['SENT', 'DRY_RUN', 'FAILED', null].map(mailState)).toEqual(['Sent', 'Mails are off', 'Not sent', null]) })
 })
