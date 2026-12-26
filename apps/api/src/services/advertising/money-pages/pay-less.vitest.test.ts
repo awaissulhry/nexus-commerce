@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import type { LessStay } from './places.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -13,9 +14,9 @@ vi.mock('../ads-mutation.service.js', () => ({ bulkUpdateAdTargetBids: bids, upd
 vi.mock('../ads-create.service.js', () => ({ updatePlacementBidding: place }))
 vi.mock('../press-record.js', () => ({ takeTurn: async () => async () => undefined }))
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work), c = () => database.client as any
-const { payLess, placesBoard } = await import('./places.js')
+const { lookLess, payLess, placesBoard } = await import('./places.js')
 
-const KEYS = [['a', 50], ['b', 40], ['c', 12]] as const, less = () => inside(() => payLess([{ id: 'lamp', best: 'top' }], { lessPct: 20, actor: 'user:kim' })), sent = () => bids.mock.calls.flatMap(([x]) => x.entries.map((e: { adTargetId: string; bidCents: number }) => [e.adTargetId, e.bidCents]))
+const KEYS = [['a', 50], ['b', 40], ['c', 12]] as const, less = (keep?: LessStay) => inside(() => payLess([{ id: 'lamp', best: 'top', ...(keep ? { keep } : {}) }], { lessPct: 20, actor: 'user:kim' })), sent = () => bids.mock.calls.flatMap(([x]) => x.entries.map((e: { adTargetId: string; bidCents: number }) => [e.adTargetId, e.bidCents]))
 beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
@@ -49,10 +50,30 @@ describe('all of a campaign, or nothing', () => {
       await c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 10 } })
       for (const [id, x] of [['low', { bidCents: 2 }], ['held', { bidCents: 2, suppressedFromBidCents: 30 }], ['off', { bidCents: 11, status: 'PAUSED' }]] as const) await c().adTarget.create({ data: { id, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `lamp ${id}`, status: 'ENABLED', ...x } })
     })
-    expect(await less()).toMatchObject([{ ok: true }]); expect(Object.fromEntries(sent())).toEqual({ a: 40, b: 32, c: 10, low: 2, held: 24 })
+    expect(await less()).toMatchObject([{ ok: true }]); expect(Object.fromEntries(sent())).toEqual({ a: 40, b: 32, c: 10, held: 24 })
     await inside(() => c().adTarget.update({ where: { id: 'held' }, data: { suppressedFromBidCents: 12 } })); vi.clearAllMocks()
     await inside(() => c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 11 } })); expect(await less()).toMatchObject([{ ok: false, bidsRefused: 2 }])
     await inside(() => c().adTarget.deleteMany({ where: { id: { in: ['low', 'held', 'off'] } } }))
+  })
+})
+describe('"Do it all the same": bids that a limit holds, with a yes of their own', () => {
+  const look = async () => (await inside(() => lookLess([{ id: 'lamp', best: 'top' }], 20))).lines, none = { bids: 0, atCents: null }
+  it('the page is told before the press; where nothing is held there is nothing to say yes to', async () => {
+    expect(await look()).toEqual([{ id: 'lamp', of: 3, stay: null }]); await inside(() => c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 11 } }))
+    // 12 cents at +10% is 13.2 now; 11 cents at +38% is 15.2: 2 cents more.
+    expect(await look()).toEqual([{ id: 'lamp', of: 3, stay: { low: { bids: 1, atCents: 11 }, high: none, moreCents: 2 } }]); expect([bids.mock.calls.length, place.mock.calls.length]).toEqual([0, 0])
+  })
+  it('🔴 with the yes exactly that goes: the others down, this one at the limit, the good place up', async () => {
+    await inside(() => c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 11 } })); const [{ stay }] = await look() as [{ stay: LessStay }]
+    expect(await less(stay)).toMatchObject([{ ok: true, bids: 3 }]); expect(sent()).toEqual([['a', 40], ['b', 32], ['c', 11]]); expect(place.mock.calls[0]![0]).toMatchObject({ adjustments: [{ placement: 'PLACEMENT_TOP', percentage: 38 }] })
+  })
+  it('🔴 a limit was changed since the page was read: nothing goes', async () => {
+    await inside(() => c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 11 } })); const [{ stay }] = await look() as [{ stay: LessStay }]
+    await inside(() => c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 35 } })); expect(await less(stay)).toMatchObject([{ ok: false, error: expect.stringMatching(/^Your limits hold other bids now/) }]); expect([bids.mock.calls.length, place.mock.calls.length]).toEqual([0, 0])
+  })
+  it('a bid that is at its limit already is not sent, and one over the highest bid goes down to it', async () => {
+    await inside(() => c().campaign.update({ where: { id: 'lamp' }, data: { minBidCents: 12, maxBidCents: 35 } })); const [{ stay }] = await look() as [{ stay: LessStay }]
+    expect(stay).toEqual({ low: { bids: 1, atCents: 12 }, high: { bids: 1, atCents: 35 }, moreCents: 4 }); await less(stay); expect(sent()).toEqual([['a', 35], ['b', 32]])
   })
 })
 describe('something stopped it halfway all the same (a limit of writes a day, a shop that says no)', () => {

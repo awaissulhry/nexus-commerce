@@ -13,7 +13,8 @@ import type { Line } from '../../../_parts/money/parts'
 import { Review, type Results } from '../../../_parts/money/Review'
 import { waitWords } from '../../../_parts/stopTime'
 import { emitAdsChange } from '../../_shared/adsBus'
-import { acosAt, at, clickAt, keepBest, lowerBid, placeName, PLACES, weakOf, type PlaceCamp, type PlaceKey, type Weak } from '../_data/places'
+import { acosAt, at, clickAt, keepBest, lowerBid, placeName, PLACES, stayWords, weakOf, type LessStay, type PlaceCamp, type PlaceKey, type Weak } from '../_data/places'
+import { useRead } from '../../dayparting/_data/api'
 import { justMovedWords, movedCount, type JustMoved } from '../../../_parts/money/justMoved'
 import { costSay, manyOf, requestOf, type Edit, type How } from '../_model/draft'
 import { Table } from '../../../_parts/money/Fit'
@@ -53,17 +54,25 @@ export function SetWindow({ rows, onSent, onClose }: { rows: readonly PlaceCamp[
 
 // ── pay less in the weak places ──
 const STEPS = [10, 15, 20, 30]
-interface Less { moved: JustMoved | null; c: PlaceCamp; best: PlaceKey; now: number; next: number | null; bid: number }
-/** What was changed in the last days waits for its own numbers: it has no tick, and a person can still set it. */
+interface Less { /** Bids that a limit holds: the campaign goes only with a yes to these. */ stay: LessStay | null; moved: JustMoved | null; c: PlaceCamp; best: PlaceKey; now: number; next: number | null; bid: number }
+/**
+ * What was changed in the last days waits for its own numbers: it has no tick, and a person can still set it. Where a limit holds some bids the
+ * campaign has no tick either: it goes with a yes to exactly these bids, else not at all.
+ */
 export function useLess(rows: readonly Pick<Weak, 'c' | 'best' | 'moved'>[], now = new Date()) {
-  const [less, setLess] = useState(20), [flipped, setFlipped] = useState<Readonly<Record<string, boolean>>>({}), no = useMemo(() => new Set(rows.filter((r) => !(flipped[r.c.id] ?? !r.moved)).map((r) => r.c.id)), [rows, flipped]), [clock] = useState(now), list = useMemo(() => rows.map((r): Less => { const pct = at(r.c, r.best).pct; return { ...r, now: pct, next: keepBest(pct, less), bid: lowerBid(r.c.middleBidCents ?? 0, less) } }), [rows, less])
-  return { less, setLess, no, clock, flip: (id: string, on: boolean) => setFlipped((s) => ({ ...s, [id]: on })), list, on: list.filter((l) => l.next != null && !no.has(l.c.id)) }
+  const [less, setLess] = useState(20), [flipped, setFlipped] = useState<Readonly<Record<string, boolean>>>({}), no = useMemo(() => new Set(rows.filter((r) => !(flipped[r.c.id] ?? !r.moved)).map((r) => r.c.id)), [rows, flipped]), [clock] = useState(now), [yes, setYes] = useState<Readonly<Record<string, string>>>({})
+  const look = useRead<{ lines: Array<{ id: string; stay: LessStay | null }> }>(rows.length ? `money-pages/pay-less?lessPct=${less}&at=${rows.map((r) => `${encodeURIComponent(r.c.id)}:${r.best}`).join(',')}` : null, { keep: false }), stays = useMemo(() => new Map((look.data?.lines ?? []).map((l) => [l.id, l.stay])), [look.data])
+  const list = useMemo(() => rows.map((r): Less => { const pct = at(r.c, r.best).pct; return { ...r, stay: stays.get(r.c.id) ?? null, now: pct, next: keepBest(pct, less), bid: lowerBid(r.c.middleBidCents ?? 0, less) } }), [rows, less, stays])
+  // The yes is to these bids at this %: another % or another limit asks again.
+  const said = (l: Less) => !l.stay || yes[l.c.id] === JSON.stringify([less, l.stay])
+  const say = (l: Less, on: boolean) => { setYes((s) => ({ ...s, [l.c.id]: on ? JSON.stringify([less, l.stay]) : '' })); setFlipped((s) => ({ ...s, [l.c.id]: on })) }
+  return { less, setLess, no, clock, said, say, flip: (id: string, on: boolean) => setFlipped((s) => ({ ...s, [id]: on })), list, on: list.filter((l) => l.next != null && !no.has(l.c.id) && said(l)) }
 }
 export function LessBody({ s }: { s: ReturnType<typeof useLess> }) {
   return (
     <div className="ads-col ads-gap"><div className="ads-row"><span>In the weak places pay</span><SegmentedControl size="sm" ariaLabel="How much less" value={String(s.less)} onChange={(v) => s.setLess(Number(v))} options={STEPS.map((v) => ({ value: String(v), label: `${v}% less` }))} /><span className="ads-sub">All bids of the campaign go down. The % of the best place goes up by as much, so a click there costs the same.</span></div>
       <Table label="Pay less in the weak places" density="roomy" stackOnPhone columns={['Pick', 'Campaign', 'Best place', 'Middle bid', 'Best place, %', 'A click there', 'Elsewhere']} widths={['52px', '29%', '15%', '15%', '15%', '12%', '10%']}
-        rows={s.list.map((o) => ({ id: o.c.id, tone: o.next == null ? 'muted' as const : undefined, cells: [<Checkbox key="c" checked={o.next != null && !s.no.has(o.c.id)} disabled={o.next == null} aria-label={`Pick ${o.c.name}`} onChange={(e) => s.flip(o.c.id, e.target.checked)} />, <span key="n" className="ads-two-line ads-wraps"><b>{o.c.name}</b>{o.moved && <em>{justMovedWords(o.moved, o.c.currency, s.clock)}</em>}</span>, <span key="w" className="ads-two-line"><span>{placeName(o.best)}</span><em>ACoS {pct(acosAt(o.c, o.best))}</em></span>, <span key="b" className="ads-ba">{euro(o.c.middleBidCents, o.c.currency)} <ArrowRight size={11} aria-label="to" /> <b>{euro(o.bid, o.c.currency)}</b></span>, o.next == null ? <span key="p">Not possible: it would need more than +900%</span> : <span key="p" className="ads-ba">+{o.now}% <ArrowRight size={11} aria-label="to" /> <b>+{o.next}%</b></span>, <span key="s">{euro(clickAt(o.c, o.now), o.c.currency)}, same</span>, <b key="l" className="ads-m-good">{s.less}% less</b>] }))} />
+        rows={s.list.map((o) => ({ id: o.c.id, tone: o.next == null ? 'muted' as const : undefined, cells: [<Checkbox key="c" checked={o.next != null && !s.no.has(o.c.id) && s.said(o)} disabled={o.next == null || !s.said(o)} aria-label={`Pick ${o.c.name}`} onChange={(e) => s.flip(o.c.id, e.target.checked)} />, <span key="n" className="ads-two-line ads-wraps"><b>{o.c.name}</b>{o.moved && <em>{justMovedWords(o.moved, o.c.currency, s.clock)}</em>}{o.stay && o.next != null && <Checkbox checked={s.said(o) && !s.no.has(o.c.id)} onChange={(e) => s.say(o, e.target.checked)} label={<span className="ads-small">Do it all the same: {stayWords(o.stay, o.c.currency)}</span>} />}</span>, <span key="w" className="ads-two-line"><span>{placeName(o.best)}</span><em>ACoS {pct(acosAt(o.c, o.best))}</em></span>, <span key="b" className="ads-ba">{euro(o.c.middleBidCents, o.c.currency)} <ArrowRight size={11} aria-label="to" /> <b>{euro(o.bid, o.c.currency)}</b></span>, o.next == null ? <span key="p">Not possible: it would need more than +900%</span> : <span key="p" className="ads-ba">+{o.now}% <ArrowRight size={11} aria-label="to" /> <b>+{o.next}%</b></span>, <span key="s">{euro(clickAt(o.c, o.now), o.c.currency)}, same</span>, <b key="l" className="ads-m-good">{s.less}% less</b>] }))} />
       <span className="ads-check ok"><Check size={14} aria-hidden /><span>The % goes up only when Nexus took every lower bid. The bids and the % wait {waitWords()} and go together, so you can stop all of it with one press. Then you can take it back together for 24 hours.</span></span></div>
   )
 }
@@ -79,9 +88,9 @@ export function lessWords(said: string, currency: string | null): string {
 export function LessReview({ list, less, onSent, onClose }: { list: readonly Less[]; less: number; onSent: () => void; onClose: () => void }) {
   const [fixed] = useState(list), [ways, setWays] = useState<Ways>({})
   return <Review title={`Pay ${less}% less in the weak places of ${many(fixed.length, 'campaign')}`} saveLabel={`Send ${fixed.length} to Amazon`} doneVerb="sent" summary={`All bids of these campaigns and one % each. ${WAITS_SHORT}, so you can stop all of it. Then you can take it back together for 24 hours.`}
-    changes={fixed.map((o) => ({ id: o.c.id, where: o.c.name, what: <>All bids, and {placeName(o.best).toLowerCase()}</>, now: `${euro(o.c.middleBidCents, o.c.currency)}, +${o.now}%`, next: `${euro(o.bid, o.c.currency)}, +${o.next}%`, note: `A click at the best place still costs ${euro(clickAt(o.c, o.now), o.c.currency)}` }))}
+    changes={fixed.map((o) => ({ id: o.c.id, where: o.c.name, what: <>All bids, and {placeName(o.best).toLowerCase()}</>, now: `${euro(o.c.middleBidCents, o.c.currency)}, +${o.now}%`, next: `${euro(o.bid, o.c.currency)}, +${o.next}%`, note: o.stay ? stayWords(o.stay, o.c.currency) : `A click at the best place still costs ${euro(clickAt(o.c, o.now), o.c.currency)}` }))}
     send={async () => {
-      const { lines, all } = await sendLines<Line & { changed?: { middleBidCents?: number | null; pct: number } }>('money-pages/pay-less', { campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best, saw: { middleBidCents: o.c.middleBidCents ?? null, pct: o.now } })), lessPct: less }), got = lines ?? fixed.map((o): Line & { changed?: undefined } => ({ id: o.c.id, ok: all.ok, ...(all.ok ? { note: all.words, queue: all.queue } : { error: all.words }) })), by = new Map(got.map((l) => [l.id, l]))
+      const { lines, all } = await sendLines<Line & { changed?: { middleBidCents?: number | null; pct: number } }>('money-pages/pay-less', { campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best, saw: { middleBidCents: o.c.middleBidCents ?? null, pct: o.now }, ...(o.stay ? { keep: o.stay } : {}) })), lessPct: less }), got = lines ?? fixed.map((o): Line & { changed?: undefined } => ({ id: o.c.id, ok: all.ok, ...(all.ok ? { note: all.words, queue: all.queue } : { error: all.words }) })), by = new Map(got.map((l) => [l.id, l]))
       emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); setWays(waysOf(got)); onSent()
       return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: wentWords(l, 'On its way') } : { ok: false, words: l?.changed ? movedWords(l.changed, o.c.currency) : (l?.error && lessWords(l.error, o.c.currency)) || 'No answer for this one' }] }))
     }} queued={queued(ways)} back={Object.keys(ways).length ? (_went, stop) => wayBack(ways, 'ads.placement.changed', stop) : null} onClose={onClose} />

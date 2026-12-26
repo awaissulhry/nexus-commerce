@@ -10,6 +10,7 @@
  *   GET  /advertising/money-pages/schedules/:id/history   who changed it
  *   GET  /advertising/money-pages/places?days=30          the Placements page in one read
  *   GET  /advertising/money-pages/places/:id/days?days=30 one campaign day by day
+ *   GET  /advertising/money-pages/pay-less?lessPct=20&at=c1:top   which bids a limit would hold, before the press
  *   GET  /advertising/money-pages/rules/:kind             the budget rules or the placement rules
  *   GET  /advertising/money-pages/rules/:kind/:id/days    the campaigns a rule changed, day by day
  *
@@ -27,7 +28,7 @@
  *   POST /advertising/money-pages/set-budgets    { changes: [{ id, budget, saw }], reason?, confirmOwnLimits? }
  *   POST /advertising/money-pages/start-values   { values: [{ id, cents | null }] }: stays in Nexus
  *   POST /advertising/money-pages/set-places     { changes: [{ id, top?, rest?, page? }] }: only the places named
- *   POST /advertising/money-pages/pay-less       { campaigns: [{ id, best, saw }], lessPct }: bids down, the best place's % up
+ *   POST /advertising/money-pages/pay-less       { campaigns: [{ id, best, saw, keep? }], lessPct }: bids down, the best place's % up
  *   POST /advertising/money-pages/rules/:kind/:id/archive | unarchive
  *   (A month's budget, its two helpers and its days are saved by POST /advertising/budget-manager/plans, as before.)
  *
@@ -47,7 +48,7 @@ import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
 import { pressHooks } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { budgetBoard, emptyHours, runsOut, scheduleEffect, scheduleHistory, setBudgets, setStartValues } from '../services/advertising/money-pages/budgets.js'
-import { payLess, placeDays, placesBoard, setPlaces } from '../services/advertising/money-pages/places.js'
+import { lookLess, payLess, placeDays, placesBoard, setPlaces } from '../services/advertising/money-pages/places.js'
 import { listMoneyRules, moneyRuleDays, setMoneyRuleArchived } from '../services/advertising/money-pages/rules.js'
 import { monthBoard, monthLimits, nextLook, pastMonths } from '../services/advertising/money-pages/month.js'
 import { poolBoard, poolHistory, poolLook, removePool, savePool, setPoolMode } from '../services/advertising/money-pages/pools.js'
@@ -63,7 +64,10 @@ const BUDGETS = z.object({ changes: z.array(z.object({ id: ID, budget: z.number(
 const STARTS = z.object({ values: z.array(z.object({ id: ID, cents: z.number().int().min(100, 'Amazon’s smallest budget a day is 1').nullable() })).min(1).max(500) })
 const PCT = z.number().finite().min(0).max(900).optional()
 const PLACES = z.object({ changes: z.array(z.object({ id: ID, top: PCT, rest: PCT, page: PCT })).min(1).max(50), reason: z.string().trim().max(300).optional() })
-const LESS = z.object({ campaigns: z.array(z.object({ id: ID, best: z.enum(['top', 'rest', 'page']), saw: z.object({ middleBidCents: z.number().int().nullable(), pct: z.number().int() }).optional() })).min(1).max(20), lessPct: z.number().int().min(5).max(50) })
+const SIDE = z.object({ bids: z.number().int(), atCents: z.number().int().nullable() })
+/** `at`: campaign and its best place, "c1:top,c2:rest". */
+const LESS_LOOK = z.object({ lessPct: z.coerce.number().int().min(5).max(50), at: z.string().max(4000).transform((s, ctx) => s.split(',').filter(Boolean).map((x) => { const i = x.lastIndexOf(':'), best = x.slice(i + 1); if (i < 1 || (best !== 'top' && best !== 'rest' && best !== 'page')) { ctx.addIssue({ code: 'custom', message: 'a campaign and its place' }); return z.NEVER } return { id: x.slice(0, i), best } as const })).refine((a) => a.length > 0 && a.length <= 20, 'at most 20') })
+const LESS = z.object({ campaigns: z.array(z.object({ id: ID, best: z.enum(['top', 'rest', 'page']), saw: z.object({ middleBidCents: z.number().int().nullable(), pct: z.number().int() }).optional(), keep: z.object({ low: SIDE, high: SIDE, moreCents: z.number().int() }).optional() })).min(1).max(20), lessPct: z.number().int().min(5).max(50) })
 const MONTH = z.object({ month: z.string().trim().refine(isAdsMonth, 'a month written YYYY-MM').optional() })
 const PLACE = z.object({ place: z.string().trim().regex(/^[a-z]+-[A-Z]{2}$/, 'a place like amazon-IT') })
 const KEY = z.object({ key: z.string().trim().regex(/^[ax]:[\w-]{1,64}$/, 'not a shared money') })
@@ -117,6 +121,7 @@ const advertisingMoneyPagesRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/money-pages/schedules/:id/effect', (request, reply) => answer(reply, ID, params(request).id, (id) => scheduleEffect(id), 'This schedule is not there any more.'))
   app.get('/advertising/money-pages/schedules/:id/history', (request, reply) => answer(reply, ID, params(request).id, async (id) => ({ items: await scheduleHistory(id) })))
   app.get('/advertising/money-pages/places', (request, reply) => answer(reply, DAYS(30), request.query, (q) => placesBoard(q)))
+  app.get('/advertising/money-pages/pay-less', (request, reply) => answer(reply, LESS_LOOK, request.query, (q) => lookLess(q.at, q.lessPct)))
   app.get('/advertising/money-pages/places/:id/days', (request, reply) => answer(reply, DAYS(30).extend({ id: ID }), { ...(request.query as object), id: params(request).id }, async (q) => { const items = await placeDays(q.id, q.days); return items && { items } }, 'This campaign is not there any more.'))
   app.get('/advertising/money-pages/rules/:kind', (request, reply) => answer(reply, KIND, params(request).kind, (kind) => listMoneyRules(kind)))
   app.get('/advertising/money-pages/rules/:kind/:id/days', (request, reply) => answer(reply, RULE, params(request), async (q) => { const days = await moneyRuleDays(q.kind, q.id, 28); return days && { days } }, 'This rule is not there any more.'))

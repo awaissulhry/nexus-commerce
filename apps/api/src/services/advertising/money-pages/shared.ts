@@ -12,7 +12,7 @@ import type { MoverKind } from './pure.js'
 /** Money keys of these answers the shared registry does not name. */
 export const MONEY_PAGES_KEYS = [
   'budgetCents', 'ownBudgetCents', 'startCents', 'minCents', 'maxCents', 'setCents', 'beforeCents', 'dailyBudget', 'nextCents', 'spendCents', 'salesCents', 'middleBidCents', 'limitAcosPct', 'acosPct', 'normalCents', 'fromCents', 'toCents', 'exampleBidCents',
-  'dailySpendCents', 'settingsLimitCents', 'todayCents', 'leftCents', 'limitCents', 'dayCents', 'leastCents', 'mostCents', 'movedCents',
+  'dailySpendCents', 'settingsLimitCents', 'todayCents', 'leftCents', 'limitCents', 'dayCents', 'leastCents', 'mostCents', 'movedCents', 'atCents', 'moreCents',
 ] as const
 
 export type Program = 'sp' | 'sb' | 'sd'

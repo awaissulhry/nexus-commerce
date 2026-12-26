@@ -2,6 +2,7 @@
 import { addUsefulKinds, type Sums } from '../_model/sums'
 import type { MoverKind } from '../../budget/_data/board'
 import type { JustMoved } from '../../../_parts/money/justMoved'
+import { euro } from '../../../_parts/money/format'
 import { NEEDS_MONEY } from '../../../_shared/whole'
 
 export type PlaceKey = 'top' | 'rest' | 'page'
@@ -84,6 +85,14 @@ export function splitOf(cs: readonly PlaceCamp[]): Split {
 }
 /** Places with 20 clicks or more and no sale. */
 export const deadOf = (cs: readonly PlaceCamp[]) => cs.flatMap((c) => PLACES.filter((p) => verdictOf(c, p.key) === 'noSale').map((p) => ({ c, key: p.key, spend: at(c, p.key).spendCents ?? 0 })))
+/** Bids of a campaign that a limit of the person keeps from going down by as much as the others (GET …/money-pages/pay-less). `atCents` null: not all at the same bid. */
+export interface LessStay { low: { bids: number; atCents: number | null }; high: { bids: number; atCents: number | null }; moreCents: number }
+/** "1 bid stays at €0.10 (your lowest). In the good place it may cost up to €0.02 more." */
+export function stayWords(s: LessStay, currency: string | null): string {
+  const { low, high, moreCents } = s, one = low.bids + high.bids === 1, bid = (n: number, x: string, y: string) => `${n} ${n === 1 ? `bid ${x}` : `bids ${y}`}`
+  const parts = [low.bids > 0 && `${bid(low.bids, 'stays', 'stay')} at ${low.atCents === null ? 'your lowest bids' : `${euro(low.atCents, currency)} (your lowest)`}`, high.bids > 0 && `${bid(high.bids, 'goes', 'go')} down to ${high.atCents === null ? 'your highest bids' : `${euro(high.atCents, currency)} (your highest)`}`].filter(Boolean)
+  return `${parts.join(', ')}.${moreCents > 0 ? ` In the good place ${one ? 'it' : 'they'} may cost up to ${euro(moreCents, currency)} more.` : ''}`
+}
 /** The change of the last days: of its best place, of another one, or bids that went down without a place. */
 export const movedOf = (c: PlaceCamp, best: PlaceKey | null): JustMoved | null => (best && c.places[best]?.moved) || (PLACES.flatMap((p) => { const m = c.places[p.key]?.moved; return m ? [{ ...m, ...(best ? { place: p.name } : {}) }] : [] })[0] ?? c.paidLess ?? null)
 export interface Weak { c: PlaceCamp; best: PlaceKey; lost: number; /** One of its places was changed in the last days: these numbers are of before that. */ moved: JustMoved | null }
