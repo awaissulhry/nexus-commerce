@@ -11,7 +11,7 @@ import { newPress, pressIn, sendPress, stopAll, STOPPED_WORDS } from '../../_par
 import { useStopClock } from '../../_parts/stopChange'
 import { stopSays, type Queued } from '../../_parts/stopTime'
 import { CHANGED, changedSaid, mustRead, type Changed } from '../../_shared/shown'
-import { afterAnswer, inPlace, keeper, linesNow, type How, type Newer } from '../../_shared/waitingList'
+import { afterAnswer, inPlace, keeper, linesNow, sameCard, type How, type Newer } from '../../_shared/waitingList'
 import { askWith, type Ask_ } from './waiting'
 import { askSendAnyway, confirmed, type OwnLimitLine } from '../../_shared/sendAnyway'
 import { limitsWords, plainWords, serverWords } from '../../_shared/serverWords'
@@ -79,9 +79,9 @@ export async function yesToAll(asks: readonly Ask_[], test: boolean): Promise<Ma
 
 const stopWord = (n: number) => (n > 1 ? `Stop all ${n}` : 'Stop')
 
-/** eBay: the same question, whatever stands there now. A rule: the same value of now. */
+/** eBay: the same question, whatever stands there now. A rule: the same value of now, on the same card. */
 const HOW: How<Ask_> = {
-  same: (a, n) => (a.from === 'ebay' ? n.seen?.stamp === a.seen?.stamp && n.seen?.next === a.seen?.next : n.now === a.now), take: (a, n) => ({ ...a, now: n.now, next: n.next, shown: n.shown, seen: n.seen }),
+  same: (a, n) => (a.from === 'ebay' ? n.seen?.stamp === a.seen?.stamp && n.seen?.next === a.seen?.next : n.now === a.now && sameCard(n.shown?.stamp, a.shown?.stamp)), take: (a, n) => ({ ...a, now: n.now, next: n.next, shown: n.shown, seen: n.seen }),
 }
 const kept = keeper<Ask_>()
 export function Waiting({ asks: read, all, of, test, held, more, under, onChanged, onRead }: { asks: Ask_[]; /** Reads them again. */ onRead: () => void; /** Under the list: the way to the others. */ under?: React.ReactNode; /** How many there are in all. */ all: number; /** "this campaign" */ of: string; test: boolean; held: string | null; more?: React.ReactNode; onChanged: () => void }) {

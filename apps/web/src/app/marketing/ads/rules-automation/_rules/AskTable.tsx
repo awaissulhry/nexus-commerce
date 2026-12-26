@@ -17,7 +17,7 @@ import { secondsLeft, stopSays, wayBackSays, type Queued } from '../../_parts/st
 import { emitAdsChange } from '../_shared/adsBus'
 import { lostSaid, saysLost } from '../../_shared/lostWords'
 import { changedSaid, type Changed } from '../../_shared/shown'
-import { afterAnswer, keeper, linesNow, type How, type Newer } from '../../_shared/waitingList'
+import { afterAnswer, keeper, linesNow, sameCard, type How, type Newer } from '../../_shared/waitingList'
 import { currencySymbol } from '../bid/_shared/format'
 import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, lineWith, means, type AskCount, type AskLine } from './asks'
 
@@ -57,7 +57,7 @@ export interface Asks {
 
 /** The rule wrote its new number down before the value moved: the answer is newer, while the value of now (eBay: the question) is the same one. */
 const HOW: How<AskLine> = {
-  same: (l, n) => (l.ebay ? n.seen?.stamp === l.seen?.stamp && n.seen?.next === l.seen?.next : n.nowCents === l.nowCents), take: (l, n) => ({ ...l, now: n.now, next: n.next, nowCents: n.nowCents, nextCents: n.nextCents, shown: n.shown, seen: n.seen }),
+  same: (l, n) => (l.ebay ? n.seen?.stamp === l.seen?.stamp && n.seen?.next === l.seen?.next : n.nowCents === l.nowCents && sameCard(n.shown?.stamp, l.shown?.stamp)), take: (l, n) => ({ ...l, now: n.now, next: n.next, nowCents: n.nowCents, nextCents: n.nextCents, shown: n.shown, seen: n.seen }),
 }
 const kept = keeper<AskLine>()
 /** The ticks, the numbers of the person, and the yes or no itself. Every line starts ticked; a later read keeps the choice. */

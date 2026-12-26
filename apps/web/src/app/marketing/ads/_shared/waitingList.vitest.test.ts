@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { afterAnswer, inPlace, keeper, linesNow, type How } from './waitingList'
+import { afterAnswer, inPlace, keeper, linesNow, sameCard, type How } from './waitingList'
 
 interface L { id: string; now: number; next: number; stamp: string; name?: string; read?: object }
 /** One reading of the server: its objects are new ones each time, and every list of a page is made of them. */
@@ -32,6 +32,11 @@ describe('after "changed since you looked"', () => {
     const { newer } = refused(reading()(), { a: [1300, 1040] })
     expect(of(linesNow(reading(1500, 1200, 'm.c')(), newer, HOW)[0])).toEqual([1500, 1200, 'm.c']); expect(of(linesNow(reading(1300, 480)(), newer, HOW)[0])).toEqual([1300, 1040, 'm.b'])
   })
+  it('🔴 the rule looked again and asks for something else, over the same value of now: the reading is right, not the older answer', () => {
+    const how: How<L> = { ...HOW, same: (x, n) => x.now === n.now && sameCard(x.stamp, n.stamp) }, { newer } = refused(reading(600, 480, 'm.b')(), { a: [1300, 1040] })
+    expect(of(linesNow(reading(1300, 1430, 'm.d')(), newer, how)[0])).toEqual([1300, 1430, 'm.d']); expect(of(linesNow(reading(1300, 480, 'm.b')(), newer, how)[0])).toEqual([1300, 1040, 'm.b'])
+    expect([sameCard('a', 'b'), sameCard('a', 'a'), sameCard(null, 'a'), sameCard('a', undefined)]).toEqual([false, true, true, true])
+  })
   it('the rest of a line comes from the reading; one that did not move keeps its tick', () => { const lines = reading(), { newer } = refused(lines(), { a: [1300, 1040] }); expect(linesNow(lines().map((x) => ({ ...x, name: 'new name' })), newer, HOW)[0]).toMatchObject({ name: 'new name', now: 1300 }); expect(refused(lines(), {})).toEqual({ lines: lines(), newer: {}, moved: [] }) })
   it('a line that does not name its reading is judged by the value of now alone', () => { const { newer } = refused([{ id: 'a', now: 600, next: 480, stamp: 'm.a' }], { a: [1300, 1040] }); expect(of(linesNow([{ id: 'a', now: 600, next: 480, stamp: 'm.a' }], newer, HOW)[0])).toEqual([600, 480, 'm.a']) })
 })
@@ -53,5 +58,6 @@ describe('🔴 the source of the advertising pages', () => {
     const makers = ['rules-automation/_rules/waitingModel.ts', 'rules-automation/_rules/asks.ts', 'rules-automation/_money/asks.ts', 'rules-automation/keyword-harvest/harvestAsks.ts', 'campaigns/_one/waiting.ts', 'ebay/automation/tabs/SuggestionsTab.tsx']
     expect(makers.filter((m) => !/\bread: (?:s|p|r|a\.read|c)\b/.test(all.find(({ f }) => f === m)?.text ?? ''))).toEqual([])
   })
+  it('and the card of a rule is compared by its stamp too', () => expect(all.filter(({ f, text }) => f !== '_shared/waitingList.ts' && /: How<AskLine> = |: How<Ask_> = /.test(text) && !/sameCard\(/.test(text)).map(({ f }) => f)).toEqual([]))
   it('and keeps no lines beside it', () => expect(all.filter(({ f, text }) => f !== '_shared/waitingList.ts' && /\bsetFresh\(/.test(text)).map(({ f }) => f)).toEqual([]))
 })

@@ -4,7 +4,7 @@
  *
  *   refused, it moved   the line stands there with the numbers and the stamp of the answer, so the next yes sends exactly these. It loses
  *                       its tick and what was typed for it. The numbers of the answer win over the reading they came after, always; over a
- *                       later reading only while that one says the same value of now (a rule writes its new number down earlier).
+ *                       later reading only while that one says the same value of now, about the same card (a rule writes its new number down earlier).
  *   refused, it is gone it stays in its place and says so, without a yes.
  *   answered            it stays in its place, with its answer and its "Stop", also when the list is read again.
  * Pure.
@@ -17,6 +17,9 @@ export interface Line { id: string; read?: object }
 /** What an answer said of a line, over the reading that `line.read` names. */
 export type Newer<L> = Readonly<Record<string, L>>
 export interface How<L> { /** A later reading says the same of now, about the same question. */ same: (read: L, newer: L) => boolean; /** The read line with the numbers and the stamp of the answer. */ take: (read: L, newer: L) => L }
+
+/** Two stamps of one card. Its rule wrote it anew since: another one, so the reading is right. One of them is not known: it is not compared. */
+export const sameCard = (a: string | null | undefined, b: string | null | undefined): boolean => !a || !b || a === b
 
 /** The lines as they are now. */
 export const linesNow = <L extends Line>(read: readonly L[], newer: Newer<L>, how: How<L>): L[] =>

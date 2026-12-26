@@ -14,7 +14,7 @@ import { emitAdsChange } from '../_shared/adsBus'
 import { call } from '../dayparting/_data/api'
 import { lostSaid, saysLost } from '../../_shared/lostWords'
 import { CHANGED, changedSaid, type Changed } from '../../_shared/shown'
-import { afterAnswer, keeper, linesNow, type How, type Newer } from '../../_shared/waitingList'
+import { afterAnswer, keeper, linesNow, sameCard, type How, type Newer } from '../../_shared/waitingList'
 import { countAsks, faultOf, isOwn, lineWith, meansOf, opsOf, shownValue, valueOf, valueText, type AskLine } from './asks'
 
 export interface Decided { yes: boolean; results: Record<string, { ok: boolean; words: string; /** It moved since the page was read: the line has its new numbers. */ moved?: true }>; lines: AskLine[]; back: boolean; /** Over the person's own limits: they go with a second yes. */ over: string[]; /** The presses of this yes: while they wait, one "Stop" takes all of it back. */ presses: string[]; stopped?: boolean; /** Why a stop did not work. */ note?: string }
@@ -22,7 +22,7 @@ interface OneAnswer { ok: boolean; error?: string; changed?: Changed; same?: boo
 interface BulkAnswer extends PressSaid { results?: Array<OneAnswer & { id: string }> }
 const plain = (e: string | undefined) => (!e ? 'No reason was given' : /automation_halted/.test(e) ? 'Everything is stopped now' : /\s/.test(e) ? e : e.replace(/_/g, ' '))
 
-const HOW: How<AskLine> = { same: (l, n) => n.now === l.now, take: (l, n) => ({ ...l, now: n.now, next: n.next, stamp: n.stamp }) }
+const HOW: How<AskLine> = { same: (l, n) => n.now === l.now && sameCard(n.stamp, l.stamp), take: (l, n) => ({ ...l, now: n.now, next: n.next, stamp: n.stamp }) }
 const kept = keeper<AskLine>()
 export function useAsks(after: () => void) {
   const [no, setNo] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [newer, setNewer] = useState<Newer<AskLine>>(kept.now)
