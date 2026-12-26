@@ -4,6 +4,17 @@ import { adsMarketName } from '@nexus/shared/ads-places'
 import type { HistoryVersion } from '../rules-automation/control-room/strategy/strategyApi'
 import { historyLine } from '../rules-automation/control-room/strategy/strategyWords'
 
+/** A role with the rights it gives, and how many people have it now. */
+export interface Role { id: string; name: string; permissions: string[]; isOwner: boolean; memberCount: number }
+/** The team of one business (`/workspaces/<id>/members`), or the roles of a Nexus without business profiles (`/team/roles`). */
+export type RolesAnswer = { roles: Role[] } | { members: Array<{ status: string; roles: Array<{ role: { id: string } }> }>; roles: Array<{ id: string; key: string; name: string; permissions: string[] }> }
+/** With business profiles the old address answers nobody (410): the roles are the ones of this business. */
+export const rolesAt = (business: string | null): string => (business ? `/workspaces/${encodeURIComponent(business)}/members` : '/team/roles')
+/** The roles that somebody has, and the owner's. A person whose access was taken away does not count. */
+export function rolesOf(a: RolesAnswer): Role[] {
+  const all = 'members' in a ? a.roles.map((r): Role => ({ id: r.id, name: r.name, permissions: r.permissions, isOwner: r.key === 'OWNER', memberCount: a.members.filter((m) => m.status === 'active' && m.roles.some((x) => x.role.id === r.id)).length })) : a.roles
+  return all.filter((r) => r.isOwner || r.memberCount > 0)
+}
 export interface Control { id: string; at: string; by: string; kind: string; what: string; from: string | null; to: string | null }
 export interface LogLine { id: string; at: string; by: string; where: string; what: string; href: string; /** A change of limits: it can go back as long as its line is there. */ limit: { version: HistoryVersion; row: AdsLimitRow } | null }
 const ROOM = '/marketing/ads/rules-automation/control-room'
