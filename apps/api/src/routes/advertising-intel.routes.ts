@@ -74,7 +74,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // Per-product profit-native target ACOS + break-even + TACOS/TACoP.
-  const LIMIT_MONEY = { preSerialization: financialFilterHookWith({ breakevenAcos: FIELDS.financialsMarginsView, limit: FIELDS.financialsMarginsView, marginPct: FIELDS.financialsMarginsView }) }
+  // The target too: it is a known part of the break-even (65, 80 or 95 %), so who sees it can count the other one back.
+  const LIMIT_MONEY = { preSerialization: financialFilterHookWith(Object.fromEntries(['breakevenAcos', 'limit', 'marginPct', 'targetAcos', 'tacop'].map((k) => [k, FIELDS.financialsMarginsView]))) }
   fastify.get('/advertising/target-acos', LIMIT_MONEY, async (request, reply) => {
     const q = request.query as { productId?: string; marketplace?: string; windowDays?: string; mode?: string }
     if (!q.productId) { reply.status(400); return { error: 'productId required' } }

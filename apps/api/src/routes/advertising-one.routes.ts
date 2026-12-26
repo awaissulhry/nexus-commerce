@@ -24,7 +24,7 @@ import { workersOf } from '../services/advertising/one/workers.js'
 import { ADS_MANAGER_MONEY, DAY, answer, rightsOf } from './advertising-manager.routes.js'
 
 const ADSPEND = FIELDS.financialsAdspendView
-export const ADS_ONE_MONEY: MoneyKeys = { ...ADS_MANAGER_MONEY, maxClickCents: ADSPEND, sharePct: ADSPEND, rateCapPct: ADSPEND, rates: ADSPEND, losesOver: FIELDS.financialsMarginsView }
+export const ADS_ONE_MONEY: MoneyKeys = { ...ADS_MANAGER_MONEY, maxClickCents: ADSPEND, sharePct: ADSPEND, rateCapPct: ADSPEND, rates: ADSPEND, losesOver: [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView] }
 
 const ID = z.string().trim().min(1).max(80).regex(/^[\w.:-]+$/, 'an id')
 const WINDOW = z.object({ from: DAY.optional(), to: DAY.optional(), fresh: z.enum(['0', '1']).optional() }).transform(({ fresh, ...q }) => ({ ...q, fresh: fresh === '1' }))

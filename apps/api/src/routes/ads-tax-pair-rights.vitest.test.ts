@@ -37,6 +37,9 @@ describe.each(ANSWERS)('%s', (_name, keys, answer) => {
   it('🔴 with margins, without the sales of the shop: not the profit with the tax beside the one without it, for their difference is the tax in the sales', () => {
     expect(JSON.stringify(financialPayloadCopy(answer, may(FIELDS.financialsAdspendView, FIELDS.financialsMarginsView), keys))).not.toContain('profitAfterAdsTax')
   })
+  it('🔴 with margins, without the sales of the shop: not "loses money over" either, for the profit and the ads cost stand beside it', () => {
+    expect(JSON.stringify(financialPayloadCopy(answer, may(FIELDS.financialsAdspendView, FIELDS.financialsMarginsView), keys))).not.toMatch(/losesOver/)
+  })
   it('with both rights both are', () => {
     expect(financialPayloadCopy(answer, may(FIELDS.financialsAdspendView, FIELDS.financialsRevenueView, FIELDS.financialsMarginsView), keys)).toEqual(answer)
   })

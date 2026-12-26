@@ -19,7 +19,7 @@ import { useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { NumberOrNone } from '../_manager/windows/ChangeWindow'
 import { WhoTag, rateSpan } from './FactBar'
-import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
+import { NEEDS_LEAVES, NEEDS_MONEY } from '../../_shared/whole'
 import { leavesWords, limitsFrom, losesWords } from '../../_shared/leaves'
 import { CODE, openShop, euro, groupSteps, stepsOf, wayNow, wrongIn, type Form, type Pair } from './settings'
 import { Planned } from '../../_parts/Planned'
@@ -78,7 +78,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
   const now = JSON.stringify([l.name, l.portfolio, s]); useAfterFirst(drop, now)
   const loses = about?.losesOver?.min ?? null, leaves = limitsFrom(loses, about?.losesOverTax), bad = wrongIn(form, l), steps = stepsOf(l, form, e, loses), brand = isBrand(l), planned = l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain'
   // The server took the money out of the settings: this person sees that they are there, and changes none of them.
-  const see = s.budgetCents !== undefined, noCost = about && about.losesOver === undefined ? <span className="am-sub">{NEEDS_MARGINS}, to know what a sale earns</span> : about ? <span className="am-warnword">Nexus does not know what a sale earns. Add the cost first.</span> : null
+  const see = s.budgetCents !== undefined, noCost = about && about.losesOver === undefined ? <span className="am-sub">{NEEDS_LEAVES}, to know what a sale earns</span> : about ? <span className="am-warnword">Nexus does not know what a sale earns. Add the cost first.</span> : null
   const ends = form.ends === undefined ? s.ends : form.ends, limits: Pair = form.limits ?? [euro(s.minBudgetCents), euro(s.maxBudgetCents)], bids: Pair = form.bids ?? [euro(s.minBidCents), euro(s.maxBidCents)], acos = form.acos === undefined ? (s.targetAcosPct == null ? null : String(s.targetAcosPct)) : form.acos
   const code = CODE[s.biddingType ?? ''], type = form.type ?? code, algo = (form.algo === undefined ? (s.bidGoal as BidGoal | null) : form.algo) ?? 'none', used = head.line.delivery?.budgetUsed, off = l.kind === 'ebay_offsite', smart = l.kind === 'ebay_smart', general = l.kind === 'ebay_general', rule = s.rateBy === 'by_rule'
   const was = wayNow(l, e), way = form.way?.by ?? was.by, monthly = Math.round((readNumber(form.budget ?? '') ?? (s.budgetCents ?? 0) / 100) * 30.4 * 100), gone = l.status === 'archived' || l.status === 'ended'

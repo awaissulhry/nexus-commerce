@@ -38,7 +38,7 @@ import { readWords } from './unread'
 import { partOf, type Cockpit } from './pageone'
 import { PORTFOLIO_TABS, TAB_WORDS, type Tab } from './tabs'
 import { useRecord } from './useRecord'
-import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
+import { NEEDS_LEAVES, NEEDS_MONEY } from '../../_shared/whole'
 import { besideWords, limitsFrom, losesWords } from '../../_shared/leaves'
 import '../_manager/manager.css'
 import './one.css'
@@ -95,7 +95,7 @@ export function OnePortfolio({ id }: { id: string }) {
     const base = oneTiles({ n: head.line.numbers, currency: head.line.currency, summary: head.summary, ebay: false, about, whole: true }).slice(0, 4)
     const plain = (key: string, label: string, value: string, hint: string): Tile => ({ key: key as MetricKey, label, value, hint, change: null, values: [], graph: true })
     return [...base, plain('pageone', 'Seen on page one', part == null ? (cockpit.data || cockpit.error ? '–' : '…') : percent(part, 0), part == null ? (cockpit.error ? 'could not be read' : cockpit.data ? 'Amazon did not measure it yet' : 'reading') : `of ${count(cockpit.data!.coverage!.rows.length)} searches Amazon measured`),
-      plain('loses', 'Loses money over', loses ? (loses.min === loses.max || Math.round(loses.min) === Math.round(loses.max) ? percent(loses.min, 0) : `${percent(loses.min, 0)} to ${percent(loses.max, 0)}`) : '–', loses ? (loses.min === loses.max && besideWords(limitsFrom(loses.min, about?.losesOverTax)!)) || 'ACoS where an order earns nothing' : about ? (about.losesOver === undefined ? NEEDS_MARGINS : 'no product cost is known') : 'reading')]
+      plain('loses', 'Loses money over', loses ? (loses.min === loses.max || Math.round(loses.min) === Math.round(loses.max) ? percent(loses.min, 0) : `${percent(loses.min, 0)} to ${percent(loses.max, 0)}`) : '–', loses ? (loses.min === loses.max && besideWords(limitsFrom(loses.min, about?.losesOverTax)!)) || 'ACoS where an order earns nothing' : about ? (about.losesOver === undefined ? NEEDS_LEAVES : 'no product cost is known') : 'reading')]
   }, [head, about, part, loses, cockpit.data, cockpit.error])
   const [lines, setLines] = useState<MetricKey[]>(['spend', '']), onGraph = useMemo(() => (head ? twoLines(metricsOf(head.summary), lines).map((m) => m.key) : []), [head, lines])
   const press = useCallback((key: MetricKey) => { if ((key as string) === 'pageone') { go('pageone'); return } if ((key as string) === 'loses') { go('products'); return } setLines(onGraph.includes(key) ? onGraph : [key, onGraph[0]!]); set({ graph: true }) }, [onGraph, set, go])

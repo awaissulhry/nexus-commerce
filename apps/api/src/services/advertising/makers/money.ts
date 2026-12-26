@@ -19,9 +19,9 @@ export const MAKERS_MONEY: MoneyKeys = {
   // A start: what its campaigns may spend a day, and what they bid.
   ...keys(FIELDS.financialsAdspendView, ['dailyBudgetCents', 'bidNowCents', 'plannedBidCents', 'bidMinCents', 'bidMaxCents', 'targetCpaCents', 'cpcCents', 'baseCents', 'accountMedianCpcCents', 'suggestedCents', 'ebaySuggestedCents', 'bidDeltaEur', 'maxDailySpendCents', 'budgetMaxCents', 'bidEur', 'budgetEur', 'defaultBidEur', 'dailyBudgetEur', 'dailyBudgetTotal']),
   // eBay: the rate of an ad and what a sale carries, as the tool that reads eBay ads for Claude has them.
-  ...keys(FIELDS.financialsAdspendView, ['ratePct', 'computedRatePct', 'currentRatePct', 'breakEvenPct', 'breakEvenAdRatePct', 'forecastMonthlyFeeCents', 'trailingSales30dCents', 'formula']),
+  ...keys(FIELDS.financialsAdspendView, ['ratePct', 'computedRatePct', 'currentRatePct', 'forecastMonthlyFeeCents', 'trailingSales30dCents', 'formula']),
   // What is left of a sale, and what a product sold: not the money of the ads.
-  ...keys(FIELDS.financialsMarginsView, ['earnsPct', 'earnsPctTax', 'breakEvenTax', 'losing']), ...keys(FIELDS.financialsRevenueView, ['soldCents']),
+  ...keys(FIELDS.financialsMarginsView, ['earnsPct', 'earnsPctTax', 'breakEvenPct', 'breakEvenAdRatePct', 'breakEvenTax', 'losing']), ...keys(FIELDS.financialsRevenueView, ['soldCents']),
   // What a sale of some products leaves, and the costs and the tax of one that loses money: with them the sales can be counted, so both rights.
   earns: both, earnsTax: both, costsCents: both, taxCents: both,
 }

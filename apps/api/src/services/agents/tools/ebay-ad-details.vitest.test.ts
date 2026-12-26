@@ -365,6 +365,10 @@ describe('T4 — money a person may not see never comes back', () => {
     expect(JSON.stringify(await call({ campaignId: 'ed-e1' }))).toContain('8.35')
   })
 
+  it('🔴 a person who sees the money of the ads and no margin: the rate, not what a sale leaves, nor if the rate is over it', async () => {
+    const who = principal(A, [FEATURES.aiRun, FEATURES.adsView, FIELDS.financialsAdspendView]), a = await call({ campaignId: 'ed-e1' }, who), text = JSON.stringify(a)
+    expect(text).toContain('8.35'); expect(text).not.toMatch(/breakEvenPct|rateAboveBreakEven|7\.25|12\.45/)
+  })
   it('a reader needs ads.view: without it the read is refused', async () => {
     await expect(callTool(principal(A, [FEATURES.aiRun]), 'ebay-ad-details', {})).rejects.toMatchObject({ code: 'forbidden' })
   })

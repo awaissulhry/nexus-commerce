@@ -2146,8 +2146,8 @@ const EBAY_DETAIL_VIEWS = ['listings', 'ad-groups', 'keywords'] as const
 type EbayDetailView = (typeof EBAY_DETAIL_VIEWS)[number]
 /** The most campaigns one call opens when no campaignId names one: each is read whole, as its page reads it. */
 const EBAY_DETAIL_CAMPAIGN_CAP = 40
-/** This read's money beyond AD_MONEY and the shared registry: an ad rate, a break-even rate and how the two compare. */
-const EBAY_DETAIL_MONEY = { ...AD_MONEY, ratePct: ADSPEND, breakEvenPct: ADSPEND, rateAboveBreakEven: ADSPEND } as const
+/** This read's money beyond AD_MONEY and the shared registry: an ad rate; and, for who may see margins, what a sale leaves for ads and how the rate compares with it. */
+const EBAY_DETAIL_MONEY = { ...AD_MONEY, ratePct: ADSPEND, breakEvenPct: ADSPEND, rateAboveBreakEven: FIELDS.financialsMarginsView } as const
 const EBAY_ENDED = new Set(['ENDED', 'DELETED', 'ARCHIVED'])
 const isPriority = (fundingModel: string | null | undefined) => fundingModel === 'COST_PER_CLICK'
 
