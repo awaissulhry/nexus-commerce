@@ -294,13 +294,13 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       )}
       <GridCard
         toolbar={
-          <GridToolbar wrap count={bulk ? undefined : count} right={bulk ? undefined : <>
+          <GridToolbar wrap count={bulk ? undefined : count} right={bulk ? undefined : <span className="ads-lv-right">
             <ToolbarButton icon={<Columns3 size={14} />} label={hidden ? `Columns, ${hidden} more` : 'Columns'} onClick={() => setColumnsOpen(true)} />
             {p.onFile ? <ToolbarButton label="Export…" icon={<Download size={14} aria-hidden />} onClick={p.onFile} /> : <Menu align="right" label={<Download size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': 'Export' }} items={[
               { id: 'x', label: 'This list, Excel', onSelect: () => file('xlsx') }, { id: 'c', label: 'This list, CSV', onSelect: () => file('csv') }, { id: 'a', label: 'With all columns, Excel', onSelect: () => file('all') },
             ]} />}
             {p.actions}
-          </>}>
+          </span>}>
             {bulk
               ? <GridSelectionActions><b className="ads-picked">{ticked.length} picked</b>{p.bulk!(ticked, clear)}<Button size="sm" variant="link" onClick={clear}>Clear</Button></GridSelectionActions>
               : <>{views}<span className="ads-search">{search}</span>{bar}</>}

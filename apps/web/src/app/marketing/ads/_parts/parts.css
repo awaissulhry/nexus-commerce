@@ -303,3 +303,5 @@
 
 /* what is not built yet, with the words it is about */
 .ads-planned { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); vertical-align: middle; }
+/* Columns, the file and the button of a list go to the next line together, and stand at the right there. */
+.ads-lv-right { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: inherit; margin-left: auto; }
