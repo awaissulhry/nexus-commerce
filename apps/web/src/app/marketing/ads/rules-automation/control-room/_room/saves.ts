@@ -69,6 +69,17 @@ async function send(path: string, body: unknown): Promise<string | null> {
   } catch { return NO_ANSWER } finally { noteChange() }
 }
 export const saveDial = (shop: Shop, to: 'OFF' | 'ASK' | 'AUTO'): Promise<string | null> => (shop === 'amazon' ? send('advertising/automation/autonomy', { level: DIAL_WORD[to] }) : send('ebay-ads/automation/state', { globalMode: DIAL_WORD[to] }))
+const STEP: Readonly<Record<string, AdsRoomStep>> = { OFF: 'OFF', SUGGEST: 'ASK', AUTO: 'AUTO' }
+/** A shop to another step. `up`: nothing was sent, it would do more than what stands at the server now, and nobody ticked that (`sure`). */
+export async function putDial(shop: Shop, to: 'OFF' | 'ASK' | 'AUTO', sure: boolean): Promise<{ up: AdsRoomStep } | string | null> {
+  if (!sure && to !== 'OFF') {
+    const read = await fetch(`${getBackendUrl()}/api/${shop === 'amazon' ? 'advertising' : 'ebay-ads'}/automation/state`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { autonomy?: string; state?: { globalMode?: string } } | null
+    const now = STEP[(shop === 'amazon' ? read?.autonomy : read?.state?.globalMode) ?? '']
+    if (!now) return 'The switch could not be read, so nothing was sent. Try again in a minute'
+    if (roomRank(to) > roomRank(now)) return { up: now }
+  }
+  return saveDial(shop, to)
+}
 export const haltShop = (shop: Shop, halted: boolean): Promise<string | null> => {
   const reason = `${SHOP[shop]} stopped in the Control room`
   return shop === 'ebay' ? send('ebay-ads/automation/state', { halted, ...(halted ? { haltReason: reason } : {}) }) : halted ? send('advertising/automation/halt', { reason }) : send('advertising/automation/resume', {})

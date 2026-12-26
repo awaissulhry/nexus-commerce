@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { saveAll } from './LookAndSave'
-import { archiveHeld, haltShop, lookNowEbay, runNow, saveDial, saveStep, shelve } from './saves'
+import { archiveHeld, haltShop, lookNowEbay, putDial, runNow, saveDial, saveStep, shelve } from './saves'
 
 const sent: Array<{ method: string; path: string; body: unknown }> = []
 let answer: (path: string) => { status: number; body: unknown } = () => ({ status: 200, body: { ok: true } })
@@ -26,6 +26,12 @@ describe('each switch goes where it always went', () => {
     await runNow('ads-auto-bid'); await lookNowEbay('r'); for (const job of ['bids', 'budgets', 'places', 'harvest', 'blocks'] as const) await shelve({ id: 'rule:a', job }); await shelve({ id: 'rule:a', job: 'bids' }, true)
     expect(wrote().map((w) => w[1])).toEqual(['sync-logs/cron/ads-auto-bid/trigger', 'ebay-ads/automation/evaluate', 'advertising/bid-rules/a/archive', 'advertising/money-pages/rules/budget/a/archive', 'advertising/money-pages/rules/placement/a/archive', 'advertising/harvest/rules/a/archive', 'advertising/waste/rules/a/archive', 'advertising/bid-rules/a/unarchive'])
     expect(archiveHeld({ kind: 'rule', channel: 'amazon', job: 'guards' })).toMatch(/planned/); expect(archiveHeld({ kind: 'rule', channel: 'amazon', job: 'bids' })).toBeNull()
+  })
+  it('a shop: up without the tick is measured at the server, also when the page still shows a higher step', async () => {
+    for (const [shop, path, body] of [['amazon', 'advertising/automation/state', { autonomy: 'OFF' }], ['ebay', 'ebay-ads/automation/state', { state: { globalMode: 'OFF' } }]] as const) {
+      sent.length = 0; answer = (p) => ({ status: 200, body: p === path ? body : { ok: true } }); expect(await putDial(shop, 'ASK', false)).toEqual({ up: 'OFF' }); expect(wrote()).toEqual([]); expect(await putDial(shop, 'ASK', true)).toBeNull(); expect(wrote()).toHaveLength(1); expect(await putDial(shop, 'OFF', false)).toBeNull()
+    }
+    sent.length = 0; answer = () => ({ status: 502, body: null }); expect(await putDial('ebay', 'ASK', false)).toMatch(/could not be read/); expect(wrote()).toEqual([])
   })
   it('a no of the server comes back in words, and an answer that got lost never says "saved"', async () => {
     answer = () => ({ status: 403, body: { error: 'forbidden' } }); expect(await saveDial('amazon', 'AUTO')).toBeTruthy(); vi.stubGlobal('fetch', async () => { throw new TypeError('network') }); expect(await saveDial('amazon', 'AUTO')).toMatch(/^No answer: it may be saved/)
