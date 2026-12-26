@@ -72,3 +72,9 @@ export async function moverNames(movers: ReadonlyArray<{ kind: MoverKind; id: st
   ])
   return new Map([...r, ...s, ...p].map((x) => [x.id, x.name]))
 }
+/** The names of the persons behind these actors (`user:<id>`). */
+export async function peopleNames(actors: ReadonlyArray<string | null>): Promise<Map<string, string>> {
+  const users = [...new Set(actors.flatMap((a) => (a?.startsWith('user:') ? [a.slice(5)] : [])))]
+  const rows = users.length ? await prisma.userProfile.findMany({ where: { id: { in: users } }, select: { id: true, displayName: true } }) : []
+  return new Map(rows.filter((r) => r.displayName).map((r) => [`user:${r.id}`, r.displayName]))
+}
