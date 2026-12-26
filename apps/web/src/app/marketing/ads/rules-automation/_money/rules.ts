@@ -4,7 +4,7 @@
  *
  * What a rule checks and does is read by the rule maker (`_maker/draft.ts`), so the list, its window and the maker say the same.
  */
-import type { BidRuleMode, BidRuleRow, Effect } from '../bid/rules/bidRulesModel'
+import { oneWord, type BidRuleMode, type BidRuleRow, type Effect } from '../bid/rules/bidRulesModel'
 import { relativeWords, whenSaid } from '../dayparting/_model/clock'
 import { draftOf, type Part, type RuleDraft, type StoredRule } from '../_maker/draft'
 import { actOf, KINDS, metricOf, OPS, PLACES, signOf } from '../_maker/kinds'
@@ -45,7 +45,7 @@ export const ruleSays = (d: RuleDraft, sign: string): string => { const s = d.pa
 const REFS = 100
 /** `names`: the campaigns this page has read; one that is not there is counted, not named. */
 export function rowsOf(kind: MoneyKind, rules: readonly MoneyRule[], names: ReadonlyMap<string, { name: string }>): MoneyRow[] {
-  return rules.map((r) => {
+  return rules.map(oneWord).map((r) => {
     const draft = draftOf(kind, { rule: r.rule, builderView: r.builderView }), sign = signOf(r.market), says = ruleSays(draft, sign), refs = (ids: readonly string[]) => ids.flatMap((id) => { const c = names.get(id); return c ? [{ id, name: c.name, href: `/marketing/ads/campaigns/${id}` }] : [] }).sort((a, b) => a.name.localeCompare(b.name)).slice(0, REFS)
     return {
       id: r.id, kind: 'rule', name: r.name, sentence: says, words: { line: says, days: null, blocks: [] }, madeAt: r.rule.createdAt ?? null, market: r.market, mode: r.mode,

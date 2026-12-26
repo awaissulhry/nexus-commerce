@@ -9,16 +9,17 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ReviewChangesModal, type ReviewChange, type ReviewConflict, type ReviewResult, type ReviewState } from '@/design-system/patterns'
 import { emitAdsChange } from '../_shared/adsBus'
-import { MODE_WORD, type BidRuleRow } from '../bid/rules/bidRulesModel'
+import { MODE_WORD, oneWord, type BidRuleRow } from '../bid/rules/bidRulesModel'
 import { EndWindow, nameOf, type Ending } from './EndWindow'
 import type { RulePage } from './page'
 import { saveModes, type WhereChange } from './modeRows'
 import type { Outcome } from './ruleApi'
 import { modeConflicts, type ModeDraft } from './ruleChanges'
+import { afterBack, linesStand, rulesStand, type Answers } from './stands'
 
 /** What just happened, for the line above the list, with the way back. */
 export interface Said { tone: 'success' | 'warning'; words: string; /** When a part did not go back, its answer brings the way back once more. */ back?: () => Promise<Said> }
-export type Results = Record<string, ReviewResult>
+export type Results = Answers
 type Undo = (() => Promise<Results>) | null
 
 export type { WhereChange }
@@ -102,7 +103,7 @@ export function useRuleTasks({ page, byId, freshRules, keeps, after, onSaid, cle
     const r = await back()
     // What did not go back can be asked once more.
     setUndoing(false); if (Object.values(r).every((x) => x.ok)) setBack(null)
-    setState((s) => (s.phase === 'done' ? { phase: 'done', results: { ...s.results, ...r } } : s))
+    setState((s) => (s.phase === 'done' ? { phase: 'done', results: afterBack(s.results, r) } : s))
     await changed()
   }
 
@@ -126,7 +127,7 @@ export function useRuleTasks({ page, byId, freshRules, keeps, after, onSaid, cle
         for (const { row, out } of ok.filter((x) => !gone.has(x.row.id))) { const b = to === 'archive' ? await page.write.restore(row, out) : await page.write.archive(row); r[row.id] = say(b, ''); if (b.ok) gone.add(row.id) }
         await changed()
         const bad = failed(r)
-        return bad ? { tone: 'warning', words: bad, back: again } : { tone: 'success', words: to === 'archive' ? `${names} ${one ? 'is' : 'are'} back${one ? `, on ${MODE_WORD[ok[0]!.row.mode.set]}` : ', as before'}.` : `${names} ${one ? 'is' : 'are'} in the archive again.` }
+        return bad ? { tone: 'warning', words: bad, back: again } : { tone: 'success', words: to === 'archive' ? `${names} ${one ? 'is' : 'are'} back${one ? `, on ${MODE_WORD[oneWord(ok[0]!.row).mode.set]}` : ', as before'}.` : `${names} ${one ? 'is' : 'are'} in the archive again.` }
       } } : {}),
     })
     await changed()
@@ -134,7 +135,7 @@ export function useRuleTasks({ page, byId, freshRules, keeps, after, onSaid, cle
 
   const raises = lines.filter((l) => l.raise).length, look = review?.kind === 'look' ? review.look : null
   const node: ReactNode = <>
-    {review && <ReviewChangesModal open changes={lines} state={state} problems={problems} onSave={() => void save()} onClose={close} onDone={close} onUndo={back ? () => void undoNow() : undefined} undoing={undoing}
+    {review && <ReviewChangesModal open changes={lines} state={state} doneLine={state.phase !== 'done' ? undefined : review.kind === 'mode' ? rulesStand(lines, state.results, new Set(review.where?.lines.map((l) => l.id))) : linesStand(lines, state.results)} problems={problems} onSave={() => void save()} onClose={close} onDone={close} onUndo={back ? () => void undoNow() : undefined} undoing={undoing}
       title={look?.title} summary={look ? look.summary : 'It counts from the next check. Nothing goes to the shop now.'} labels={{ undo: 'Take back', ...look?.labels }}
       saveLabel={look ? look.saveLabel : `Save ${lines.length}`} doneVerb={look?.verb ?? 'saved'} ackLabel={!raises ? undefined : look ? look.ack : page.sure(raises > 1)}
       onRetry={review.kind === 'mode' ? () => void askModes(review.draft, review.where) : () => void askLook(review.look)} />}
