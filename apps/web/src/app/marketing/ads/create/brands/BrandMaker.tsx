@@ -21,6 +21,7 @@ import { useSp } from '../_makers/useSp'
 import { useIdeas, WordsPanel } from '../_makers/WordsPanel'
 import { asinsIn, BANNER, brandStart, brandStops, campaignBody, claimIn, LOOKED, partNames, usable, type BannerKind, type BrandForm, type BrandTemplate } from './chain'
 import { createUrl, useBrand, type BrandRun } from './useBrand'
+import { Swap } from '../../_parts/Swap'
 
 type SetForm = MakerForm<BrandForm>['set']
 export const BrandsMaker = () => <BrandMaker display={false} />
@@ -44,7 +45,7 @@ function BrandMaker({ display }: { display: boolean }) {
   const windows = <>
     {(run.phase === 'building' || run.phase === 'lost') && !hidden && (run.phase === 'lost' ? <BuildingWindow campaigns={1} names={names} progress={null} lost shop="Amazon" onAgain={run.again} onClose={() => setHidden(true)} /> : <PiecesWindow run={run} names={names} name={name} onClose={() => setHidden(true)} />)}
     {run.phase === 'half' && !back && <HalfWindow name={name} parts={run.parts} on={!!f.made?.on} shop="Amazon" archiveHeld={f.made ? null : 'Nothing is at Amazon'} onArchive={() => setBack(true)} onClose={() => { run.close(); if (f.made) before() }}
-      finish={run.limits ? <Button variant="primary" onClick={() => { run.close(); build(true) }}>Send anyway</Button> : <Button variant="primary" onClick={run.close}>{f.made ? 'Finish it…' : 'Back to the page'}</Button>} />}
+      finish={run.limits ? <Button variant="primary" onClick={() => { run.close(); build(true) }}>Send anyway</Button> : <Button variant="primary" onClick={run.close}><Swap now={f.made ? 'Finish it…' : 'Back to the page'} all={['Finish it…', 'Back to the page']} /></Button>} />}
     {made && (run.phase === 'done' || back) && <StartWindow fresh={run.phase === 'done'} view={back ? 'back' : 'receipt'} made={made} channel="amazon" onChanged={() => { if (back) set({ made: null }) }} onClose={() => { if (run.phase === 'done') { sp.m.done(); before() } run.close(); setBack(false) }}>{bad.length > 0 && <Parts parts={run.parts} shop="Amazon" />}{bad.length > 0 && run.limits && <Banner tone="warning" title="Some go past your own limits" action={<Button size="sm" onClick={() => { run.close(); build(true) }}>Send them anyway</Button>}>They were not sent.</Banner>}</StartWindow>}
   </>
   const kind = BANNER[f.kind], over = f.products.length - kind.most, claim = claimIn(f.text), rivals = asinsIn(f.rivals)

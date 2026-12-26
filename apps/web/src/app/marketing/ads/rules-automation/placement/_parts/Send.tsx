@@ -1,6 +1,7 @@
 'use client'
 
 /** The windows that send new percents of places: "Look and save" of what was typed, the same change for many, and paying less where a campaign loses money. */
+import { limitsWords, serverWords } from '../../../_shared/serverWords'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { EmptyState, Modal } from '@/design-system/components'
@@ -26,7 +27,7 @@ export async function sendPlaces(edits: ReadonlyArray<Pick<Edit, 'key' | 'c' | '
   }
   emitAdsChange('ads.placement.changed')
   const ways = waysOf([...said.values()])
-  return { ways: Object.fromEntries(edits.map((e) => [e.key, ways[e.c.id]])), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : wentWords(l, 'Sent to Amazon') } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }] })) }
+  return { ways: Object.fromEntries(edits.map((e) => [e.key, ways[e.c.id]])), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : wentWords(l, 'Sent to Amazon') } : { ok: false, words: l.asks?.length ? `Not sent: ${limitsWords(l.asks)}` : l.error ? serverWords(l.error) : 'Not sent' }] })) }
 }
 export function SendReview({ edits, title, atOnce, onSent, onClose }: { edits: readonly Edit[]; title?: string; /** Every line was seen in the window before. */ atOnce?: boolean; /** Which lines went. */ onSent: (went: string[]) => void; /** What the server said; null: nothing was sent. */ onClose: (r: Results | null) => void }) {
   const [fixed] = useState(edits), [ways, setWays] = useState<Ways>({}), n = fixed.length

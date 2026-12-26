@@ -33,6 +33,7 @@ import { gateWord, GRAIN, inOrder, lineName, lineSays, raiseName, shownOf, tooFa
 import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../rules-automation/control-room/strategy/strategyApi'
 import { call, dropRaise, saveRaise } from './settingsApi'
 import '../rules-automation/_searches/searches.css'
+import { Swap } from '../_parts/Swap'
 
 const message = (e: unknown) => plainWords(e instanceof Error ? e.message : String(e)), cell = 'nds-ag-cell'
 const Num = ({ r, k }: { r: AdsLimitRow; k: Kind }) => { const s = shownOf(r, k); return s.under ? <span className="ads-two-line ads-h2" data-right><b className="ads-muted">{s.words}</b><em>{s.under}</em></span> : s.own ? <b>{s.words}</b> : <span className="ads-muted">{s.words}</span> }
@@ -145,7 +146,7 @@ function Words({ held }: { held: string | null }) {
         <Field label={plural(now.length, 'protected word')} hint={<>A search with one of these words is never blocked. <AdsLink className="ads-link" href="/marketing/ads/rules-automation/negative-targeting?protected=1">Choose the kind and the place of each word</AdsLink></>}><TagInput aria-label="Protected words" value={now} disabled={!!held || busy} onChange={setD} placeholder="Add a word, then Enter" /></Field>
         {more.length > 0 && <Field label={more.length === 1 ? `Why “${more[0]}”` : 'Why these words'} hint="Only a note for you"><Input value={why} maxLength={200} placeholder="For example: our brand" onChange={(e) => setWhy(e.target.value)} /></Field>}
         <p className="ads-sub">You protect a product in its own line of the table above: “Change…”, then “Stops”.</p></>}
-      {n > 0 && <EditModeBar message={<><b>{[more.length ? `${plural(more.length, 'word')} more` : null, less.length ? `${plural(less.length, 'word')} not protected any more` : null].filter(Boolean).join(', ')}</b>, not saved</>} count={n} applyLabel={busy ? 'Saving…' : 'Save'} onApply={() => { if (!busy) void save() }} onDiscard={() => setD(null)} />}
+      {n > 0 && <EditModeBar message={<><b>{[more.length ? `${plural(more.length, 'word')} more` : null, less.length ? `${plural(less.length, 'word')} not protected any more` : null].filter(Boolean).join(', ')}</b>, not saved</>} count={n} applyLabel={<Swap now={busy ? 'Saving…' : 'Save'} all={['Saving…', 'Save']} />} onApply={() => { if (!busy) void save() }} onDiscard={() => setD(null)} />}
     </Card>
   )
 }

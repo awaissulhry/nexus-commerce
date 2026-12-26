@@ -10,6 +10,7 @@ import { Banner, EmptyState, Tabs, Thumbnail, ToolbarButton } from '@/design-sys
 import { Button } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { categoryWords } from '../categoryWords'
 import { AdsLink, AdsPage, useWhere } from '../../_frame'
 import { Dates } from '../../_parts/Dates'
 import { NotRead } from '../../_parts/states'
@@ -34,6 +35,7 @@ import { WordsTab } from './WordsTab'
 import { leavesAt, tabOf, TABS } from './one'
 import '../products.css'
 import '../one.css'
+import { Swap } from '../../_parts/Swap'
 
 const GONE = 'This product is not in Nexus any more.', DAY = /^\d{4}-\d{2}-\d{2}$/, MS = 86_400_000
 export function ProductPage({ id }: { id: string }) {
@@ -48,12 +50,12 @@ export function ProductPage({ id }: { id: string }) {
   const gone = [plan, cash, stock, sizes, words, history].some((r) => !r.data && r.error === GONE), open = (words: { win: string; to_stage?: string | null }) => put(words, true), cost = () => open({ win: 'cost' }), count = (t: string) => (facts?.steps ?? []).filter((s) => { const w = stepWords(s, id); return w.cost ? t === 'money' : w.href?.endsWith(`tab=${t}`) }).length || undefined
   const undo = async () => { if (!said?.undo) return; setBusy(true); const bad = await said.undo(); setBusy(false); setSaid(bad ? { words: bad, bad: true } : { words: 'The goal is as before.' }); void plan.again(); list.again() }
   return (
-    <AdsPage where crumb={name} title={<span className="ads-p-title"><Thumbnail src={row?.line.imageUrl ?? null} alt="" hoverPreview={false} /><span>{name}</span></span>} subtitle={row ? `${row.line.sku}${row.line.variations ? ` · ${plural(row.line.variations, 'size')}` : ''}${facts?.category ? ` · ${facts.category}` : ''}` : undefined}
+    <AdsPage where crumb={name} title={<span className="ads-p-title"><Thumbnail src={row?.line.imageUrl ?? null} alt="" hoverPreview={false} /><span>{name}</span></span>} subtitle={row ? `${row.line.sku}${row.line.variations ? ` · ${plural(row.line.variations, 'size')}` : ''}${facts?.category ? ` · ${categoryWords(facts.category)}` : ''}` : undefined}
       actions={<>{others.length > 1 && at >= 0 && <span className="ads-row tight ads-p-step"><ToolbarButton icon={<ChevronLeft size={16} />} label="Product before" onClick={() => step(-1)} /><span className="ads-sub">{at + 1} of {others.length}</span><ToolbarButton icon={<ChevronRight size={16} />} label="Next product" onClick={() => step(1)} /></span>}
         <Dates value={{ start: new Date(`${span.from}T00:00:00`), end: new Date(`${span.to}T00:00:00`) }} onChange={(d) => put({ from: ymd(d.start), to: ymd(d.end) })} /><Button size="sm" asChild><AdsLink href={`/products/${one}`} target="_blank" rel="noopener"><ExternalLink size={13} aria-hidden /> Commerce</AdsLink></Button></>}>
       {gone ? <div className="ads-card"><EmptyState title="This product is not in Nexus any more" description="It was deleted in Commerce, or it belongs to another business." action={<Button variant="primary" asChild><AdsLink href={PRODUCTS}>All products</AdsLink></Button>} /></div> : <>
         <Tabs size="lg" ariaLabel="Pages of this product" active={tab} onChange={(t) => put({ tab: t === 'plan' ? null : t }, true)} overflow="scroll" tabs={TABS.map((t) => ({ id: t.id, label: t.label, count: count(t.id) }))} />
-        {said && <Banner tone={said.bad ? 'danger' : 'success'} title={said.bad ? 'Not taken back' : said.words} action={said.undo ? <Button size="sm" disabled={busy} onClick={() => void undo()}>{busy ? 'Taking it back…' : 'Take back'}</Button> : undefined} onDismiss={() => setSaid(null)}>{said.bad ? said.words : undefined}</Banner>}
+        {said && <Banner tone={said.bad ? 'danger' : 'success'} title={said.bad ? 'Not taken back' : said.words} action={said.undo ? <Button size="sm" disabled={busy} onClick={() => void undo()}><Swap now={busy ? 'Taking it back…' : 'Take back'} all={['Taking it back…', 'Take back']} /></Button> : undefined} onDismiss={() => setSaid(null)}>{said.bad ? said.words : undefined}</Banner>}
         {list.error && !list.rows && <NotRead what="The sales and the cost of its ads" onRetry={list.again}>{list.error}</NotRead>}
         {list.board.error && !list.board.data && <NotRead what="Its stage, stock and next steps" onRetry={() => void list.board.again()}>{list.board.error}</NotRead>}
         {tab === 'plan' && <PlanTab id={id} at={`${PRODUCTS}/${one}`} facts={facts} line={row?.line ?? null} plan={plan} money={cash} days={sales} market={market} onMarket={(m) => put({ m })} onTab={(t) => put({ tab: t === 'plan' ? null : t }, true)} onStage={(s) => open({ win: 'stage', to_stage: s || null })} onCost={cost} onWhy={() => open({ win: 'why' })} />}

@@ -13,6 +13,7 @@ import { ChangesTable, type TableLine } from './ChangesTable'
 import { budgetWords, ebayWhat, goesNow, type EbayFlag, type EbayLine } from './ebayFile'
 import type { EbayPhase, EbayRun } from './useEbayFile'
 import { getFile, saveBlob } from './useDownload'
+import { Swap } from '../../_parts/Swap'
 
 const n = (k: number, one: string) => `${count(k)} ${one}${k === 1 ? '' : 's'}`
 
@@ -26,7 +27,7 @@ export function EbayDownload({ first, lead }: { first: boolean; lead: ReactNode 
       <Banner tone="info" title="The eBay file always has everything">All campaigns, listings with their rates, keywords with their bids, and budgets, in all markets. Choose a part: <Planned /></Banner>
       {all('What', 'Everything')}<div className="ads-two">{all('Market', 'All markets')}{all('Only', 'All')}</div>
       {bad && <Banner tone="danger" title="No file">{bad}</Banner>}
-      <div className="ads-row xl-end"><Button variant={first ? 'primary' : undefined} heldReason={busy ? 'The file is being made' : null} onClick={() => void save()}><Download size={14} aria-hidden /> {busy ? 'Making the file…' : 'Download everything'}</Button></div>
+      <div className="ads-row xl-end"><Button variant={first ? 'primary' : undefined} heldReason={busy ? 'The file is being made' : null} onClick={() => void save()}><Download size={14} aria-hidden /> <Swap now={busy ? 'Making the file…' : 'Download everything'} all={['Making the file…', 'Download everything']} /></Button></div>
     </>
   )
 }

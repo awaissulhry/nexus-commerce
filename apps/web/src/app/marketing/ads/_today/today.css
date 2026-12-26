@@ -187,7 +187,7 @@
 .ads-t-four { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--nds-space-12); align-items: start; }
 .ads-t-ba { white-space: nowrap; font-variant-numeric: tabular-nums; } .ads-t-ba b { color: var(--nds-text-strong); }
 .ads-t-newval[data-bad='true'] { color: var(--nds-danger-strong); }
-.ads-t-bad { color: var(--nds-danger-strong); }
+.ads-t-bad, .ads-t-short .nm em.ads-t-bad { color: var(--nds-danger-strong); }
 .ads-t-stepis { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-height: 32px; font-size: var(--nds-font-size-base); color: var(--nds-text-strong); }
 .ads-t-pure { display: inline; vertical-align: 0; margin-right: var(--nds-space-3); }
 .ads-t-good { color: var(--nds-success-strong); }

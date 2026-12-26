@@ -23,6 +23,7 @@ import { ADS, mainOf, STAGE } from '../_list/model'
 import { StagePath, Rules } from './StageWindow'
 import { doesLines, LIGHT_STATE, leavesAt, lightWords, TABS } from './one'
 import { DoNow, Got, More, Piece, SizeRun } from './parts'
+import { Swap } from '../../_parts/Swap'
 
 const Graph = dynamic(() => import('../../_parts/money/Fit').then((m) => m.Graph), { ssr: false, loading: () => <Skeleton height={220} /> })
 const ICON = { ok: Check, look: AlertTriangle, no: X, unknown: CircleHelp }
@@ -76,7 +77,7 @@ function StageCard({ p, money: cash, market, onMarket, onStage, onTab }: { p: Ad
   const place = cash.data?.places.find((x) => x.channel === 'AMAZON' && x.market === at.market), leaves = place ? leavesAt(place) : null, does = at.does.find((d) => d.stage === at.stage)
   return (
     <Card title={at.stage ? `Stage: ${STAGE[at.stage].name}` : 'No stage yet'} sub={at.stage ? `${STAGE[at.stage].long}${at.since ? ` Since ${whenWords(at.since)}${at.days === null ? '' : `, ${plural(at.days, 'day')}`}.` : ''}` : 'A target is set, but no stage.'}
-      right={<span className="ads-row">{p.markets.length > 1 && <Listbox size="sm" ariaLabel="Market" value={at.market} onChange={(v) => onMarket(String(v))} options={p.markets.map((m) => ({ value: m.market, label: marketName(m.market) }))} />}<Button size="sm" onClick={() => onStage('')}><Pencil size={13} aria-hidden /> {at.stage ? 'Change stage…' : 'Choose a stage…'}</Button></span>}>
+      right={<span className="ads-row">{p.markets.length > 1 && <Listbox size="sm" ariaLabel="Market" value={at.market} onChange={(v) => onMarket(String(v))} options={p.markets.map((m) => ({ value: m.market, label: marketName(m.market) }))} />}<Button size="sm" onClick={() => onStage('')}><Pencil size={13} aria-hidden /> <Swap now={at.stage ? 'Change stage…' : 'Choose a stage…'} all={['Change stage…', 'Choose a stage…']} /></Button></span>}>
       <StagePath now={at.stage} pick={at.stage} ready={at.ready} onPick={(s) => onStage(s)} />
       <div className="ads-p-goal">
         <div><h4>Its goal in {marketName(at.market)}</h4><p className="big">{at.targetAcosPct === null ? (seesAds ? 'No goal of its own' : '–') : <>Ads may take <b>{percent(at.targetAcosPct, 0)}</b> of a sale</>}</p><p>{at.targetAcosPct === null ? (seesAds ? 'It follows the goal of its category or of the market.' : `${NEEDS_MONEY}.`) : goalLine(at.targetAcosPct, leaves)}</p><div><Button size="xs" variant="link" onClick={() => onTab('money')}>Change the goal</Button></div></div>

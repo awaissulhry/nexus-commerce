@@ -43,6 +43,13 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/bid of (\d+)¢ is above your CPC ceiling of (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is over the most you pay for a click, ${cents(m[2]!, o)}`],
   [/protect(?:s|ed) (?:a )?product|a product your ads strategy protects/i, 'It is a product of yours, and your ads strategy protects it'],
   [/protected term|is protected from (?:being )?(?:negat|block)/i, 'It is one of your protected words: nothing may block it'],
+  [/protect converting search terms": "(.+)" converted (\d+) orders? \((\S+)\)(?: in [\w, ]+)? in the last (\d+) days/, (m) => `“${m[1]}” sold ${m[2] === '1' ? 'once' : `${m[2]} times`} in the last ${m[4]} days (${m[3]}), so it is not blocked`],
+  [/campaign's bids are suppressed/, 'Its campaign is on very low bids now, and the old bids come back later. End the low bids first'],
+  [/target (?:is held at the floor bid|sits at the floor bid)/, 'It is on a very low bid now, and the old bid comes back later. End the low bid first'],
+  [/hourly bid plans hold this/, 'An hourly plan sets this. Change the plan, or take the campaign out of it first'],
+  [/ads strategy protects a product|a product's brain owns this lever/, (m) => (/brain/.test(m[0]) ? 'The Brain looks after this, or you locked it. Look at the Brain first' : 'It is a product of yours, and your ads strategy protects it')],
+  [/campaign is not one the rule's campaign picker selects|ad group is not in the rule's mappings/, 'The rule does not look after this campaign any more. Say No, and the rule looks again'],
+  [/does not pass the rule's term filters/, 'The rule leaves this search out now. Say No, and the rule looks again'],
   [/have no campaign in common/, 'These choices have no campaign in common, so it could do nothing'],
   // ── the limits of the shop ──
   [/bid of (\d+)¢ is below Amazon's minimum of (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is under Amazon’s lowest bid, ${cents(m[2]!, o)}`],

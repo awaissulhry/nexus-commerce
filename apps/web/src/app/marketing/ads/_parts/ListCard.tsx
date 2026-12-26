@@ -234,8 +234,9 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
     /** A cell or a place on it that has a control of its own does not open the row. */
     const CONTROL = 'button, a, input, [role=switch], .ag-selection-checkbox, .nds-cell-mode'
     /** When the rows that can be seen stand still: their numbers get the room they need. */
-    let soon: ReturnType<typeof setTimeout> | undefined
-    const grow = (a: GridApi<T>) => { clearTimeout(soon); soon = setTimeout(() => { uncut(a); growNumbers(a, byHand.current) }, 80) }
+    let soon: Array<ReturnType<typeof setTimeout>> = []
+    // Twice: what a cell draws itself (two shops in one cell) can come after the first look.
+    const grow = (a: GridApi<T>) => { soon.forEach(clearTimeout); soon = [setTimeout(() => { uncut(a); growNumbers(a, byHand.current) }, 80), setTimeout(() => growNumbers(a, byHand.current), 400)] }
     return {
       getRowId: (x) => x.data.id, onGridPreDestroyed: () => { api.current = null; if (table) table.current = null },
       onGridReady: (e) => {
