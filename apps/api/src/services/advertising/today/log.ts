@@ -54,6 +54,8 @@ export function wentOf(c: Pick<AdsOneChange, 'what' | 'shop'>, state: string | n
 }
 /** These go to the shop: without a word about their delivery nobody knows if they arrived. */
 const SENT = new Set(['bid', 'start_bid', 'budget', 'place_top', 'place_rest', 'place_page', 'places', 'status', 'bidding_type', 'block', 'keyword_new', 'product_new', 'rate'])
+/** A reason names bids and budgets. That there is one may be known: "no reason was written" would be wrong. */
+export const REASON_HIDDEN = 'Hidden from you: it names money'
 const DONE_BACK = /^(already undone|taken back)/i
 
 export function amazonLine(r: ChangeRow, c: AdsOneChange, person: string | null, product: string | null, portfolio: string | null, hidden = false): LogLine {
@@ -61,7 +63,7 @@ export function amazonLine(r: ChangeRow, c: AdsOneChange, person: string | null,
   const back: AdsTodayChange['back'] = went === 'on_its_way' && r.queueId ? { can: 'stop', id: r.queueId } : c.back.can === 'back' ? { can: 'back', id: c.back.id, until: c.back.until ?? null, via: 'log' } : DONE_BACK.test(r.undoBlockedReason ?? '') ? { can: 'done' } : { can: 'no', why: c.back.can === 'no' ? c.back.why : '' }
   return {
     id: `amazon:${c.id}`, at: c.at, channel: 'amazon', market: r.marketplace ?? null, currency: c.currency, maker, by: maker === 'you' ? person : maker === 'plan' || maker === 'rule' || maker === 'schedule' || maker === 'engine' ? c.who.name : null, makerId: r.origin.id, what: c.what,
-    name: c.what === 'note' ? r.newValue ?? '' : c.about ?? c.campaign?.name ?? r.entity.name ?? '', campaign: c.campaign, unit: c.unit, before: c.what === 'note' ? null : c.before, after: c.what === 'note' ? null : c.after, why: c.why, evidence: hidden ? null : r.evidence, went, error: c.error, tries: r.delivery?.attempts ?? null, back, count: c.count, run: null, product, portfolio, ...(r.source !== 'operator' ? { lever: `${r.entity.id}|${/^PLACEMENT/.test(r.field) ? `placement:${r.field}` : r.field}` } : {}),
+    name: c.what === 'note' ? r.newValue ?? '' : c.about ?? c.campaign?.name ?? r.entity.name ?? '', campaign: c.campaign, unit: c.unit, before: c.what === 'note' ? null : c.before, after: c.what === 'note' ? null : c.after, why: hidden && r.reason ? REASON_HIDDEN : c.why, evidence: hidden ? null : r.evidence, went, error: c.error, tries: r.delivery?.attempts ?? null, back, count: c.count, run: null, product, portfolio, ...(r.source !== 'operator' ? { lever: `${r.entity.id}|${/^PLACEMENT/.test(r.field) ? `placement:${r.field}` : r.field}` } : {}),
   }
 }
 export function ebayLine(c: AdsOneChange, person: string | null, market: string | null, product: string | null): LogLine {

@@ -117,11 +117,13 @@ describe('the change log', () => {
     expect([n!.went, n!.name, n!.at.slice(0, 10), n!.back.can]).toEqual(['note', 'New photos\nFor the red ones', on, 'no'])
     await ask('POST', 'notes', { note: '  ' }, 400)
   })
-  it('who may not see money sees no reason and no numbers a change rests on', async () => {
+  it('who may not see money sees no reason and no numbers a change rests on, and reads that there is a reason', async () => {
     await change({ reason: 'It cost 24 and sold nothing' })
+    const { REASON_HIDDEN } = await import('../services/advertising/today/log.js'), owner = (await ask<AdsTodayLogHead>('GET', 'log-head')).withReason; expect(owner.n).toBeGreaterThan(0)
     sees = ['ads.view']
     const [x] = (await ask<AdsTodayLog>('GET', 'log')).items
-    expect([x!.why, x!.evidence]).toEqual([null, null])
+    expect([x!.why, x!.evidence]).toEqual([REASON_HIDDEN, null]); expect(REASON_HIDDEN).not.toMatch(/\d/)
+    expect((await ask<AdsTodayLogHead>('GET', 'log-head')).withReason).toEqual(owner)
   })
   it('looks and weeks answer, and a week that was never counted says so', async () => {
     expect((await ask<{ runs: AdsTodayRun[] }>('GET', 'runs')).runs).toEqual([])
