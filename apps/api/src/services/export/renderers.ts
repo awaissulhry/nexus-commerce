@@ -6,6 +6,7 @@
  * in W9.2.
  */
 
+import { Prisma } from '@prisma/client'
 import { longestWord, pdfTable } from '../pdf-table.js'
 
 export type ExportFormat = 'csv' | 'tsv' | 'xlsx' | 'json' | 'pdf' | 'workbook'
@@ -112,6 +113,9 @@ function renderTsv(input: RenderInput): RenderOutput {
   }
 }
 
+/** A price of the database is an object of its own (Decimal): as it is, the sheet holds the text "76.32", quotation marks and all, and Excel adds nothing up. */
+const sheetValue = (value: unknown): unknown => (Prisma.Decimal.isDecimal(value) ? value.toNumber() : value ?? '')
+
 async function renderXlsx(input: RenderInput): Promise<RenderOutput> {
   // W9.2 — exceljs already a dep (used by W8.2 import parser).
   const ExcelJS = (await import('exceljs')).default
@@ -125,7 +129,7 @@ async function renderXlsx(input: RenderInput): Promise<RenderOutput> {
   ws.addRow(input.columns.map((c) => c.label))
   ws.getRow(1).font = { bold: true }
   for (const row of input.rows) {
-    ws.addRow(input.columns.map((c) => readPath(row, c.id) ?? ''))
+    ws.addRow(input.columns.map((c) => sheetValue(readPath(row, c.id))))
   }
   // Tighten column widths against header label so a 200-row export
   // doesn't open with everything jammed against column A.
