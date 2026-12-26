@@ -4,6 +4,7 @@
  */
 export const NEEDS_MONEY = 'You need the permission to see money'
 export const NEEDS_MARGINS = 'You need the permission to see margins'
+export const NEEDS_ADS = 'You need the permission to change ads'
 /** What a sale leaves for ads: with it, the sales can be counted from the profit, so it needs both. */
 export const NEEDS_LEAVES = 'You need the permissions to see margins and the sales of the shop'
 /** A plan is made and changed with its amounts. (The server keeps them when one is saved without them: lib/auth/keep-hidden.ts.) */
