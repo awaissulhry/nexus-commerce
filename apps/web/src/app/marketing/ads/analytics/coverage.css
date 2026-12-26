@@ -181,7 +181,7 @@
 @media (max-width: 760px) {
   .cov-top > *, .cov-field { min-width: 0; max-width: 100%; }
   .cov-controls { flex-wrap: wrap; flex-shrink: 1; }
-  .cov-field select { max-width: 100%; }
+  .cov-field > * { min-width: 0; max-width: 100%; }
   .cov > * { min-width: 0; max-width: 100%; }
   .cov > .cov-termgrid { margin-inline: 0; }
 }
