@@ -22,6 +22,7 @@
 .ads-mr-new em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-mr-new em[data-bad] { color: var(--nds-danger-strong, var(--nds-danger)); }
 .ads-mr-shut { display: inline-flex; align-items: center; gap: 2px; color: var(--nds-text-3); }
+@media (min-width: 761px) { .nds-modal-f > .ads-mr-said { flex: 100 1 0; min-width: 0; } }
 .ads-mr-said { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-mr-said b { color: var(--nds-success-strong, var(--nds-success)); }
 .ads-mr-said[data-bad] b { color: var(--nds-text-strong); }
