@@ -33,7 +33,7 @@ import { settledEndText, settledWhere } from './ads-settled-window.js'
 import { primeSettledWindow } from './ads-settled-facts.js'
 import { ENGINE_ACTORS } from './ads-engine-actors.js'
 import { engineActivity } from './ads-control-room.service.js'
-import { withoutAmounts } from './one/history.js'
+import { withoutAmounts } from './makers/money.js'
 
 export type Severity = 'critical' | 'warning' | 'info'
 

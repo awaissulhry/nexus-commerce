@@ -110,6 +110,8 @@ describe('the change log', () => {
     const first = await ask<AdsTodayLog>('GET', 'log?per=10'), second = await ask<AdsTodayLog>('GET', 'log?per=10&page=2')
     expect([first.total, first.items.length, second.items.length]).toEqual([12, 10, 2])
     expect((await ask<AdsTodayLog>('GET', 'log?per=10&q=few%20buyers')).total).toBe(1)
+    // A card on AI Advertising asks for the last 5, of up to 200 makers with long numbers.
+    expect([(await ask<AdsTodayLog>('GET', 'log?per=5')).items.length, (await ask<AdsTodayLog>('GET', `log?per=5&by=${Array.from({ length: 200 }, (_, i) => `11111111-2222-4333-8444-${String(i).padStart(12, '0')}`).join(',')}`)).total]).toEqual([5, 0])
     expect([(await ask<AdsTodayLog>('GET', 'log?what=bid')).total, (await ask<AdsTodayLog>('GET', 'log?campaign=c1&maker=you')).total, (await ask<AdsTodayLog>('GET', 'log?noreason=1')).total, (await ask<AdsTodayLog>('GET', 'log?channels=ebay')).total]).toEqual([0, 12, 11, 0])
   })
   it('the file has all lines of the choice, with money as people write it', async () => {
