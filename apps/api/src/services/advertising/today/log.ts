@@ -45,6 +45,8 @@ export function makerOf(actor: string | null, r: Pick<ChangeRow, 'source' | 'ori
   if (/^automation:(rank-|dayparting)/.test(actor ?? '')) return 'plan'
   return r.origin.kind === 'rule' ? 'rule' : 'engine'
 }
+/** The plan of an AI goal signs as `autopilot-<its id>`: so a goal finds its own changes. Pure. */
+export const goalOf = (actor: string | null): string | null => /autopilot-([\w-]+)$/.exec(actor ?? '')?.[1] ?? null
 /** What became of it: Nexus' own check, or the shop. "Replaced": a newer change came before this one was sent. Pure. */
 export function wentOf(c: Pick<AdsOneChange, 'what' | 'shop'>, state: string | null): AdsTodayWent {
   if (c.what === 'note') return 'note'
@@ -59,7 +61,7 @@ export function amazonLine(r: ChangeRow, c: AdsOneChange, person: string | null,
   const maker = makerOf(r.actor, r, c.who.kind), went = wentOf(c, r.delivery?.state ?? null)
   const back: AdsTodayChange['back'] = went === 'on_its_way' && r.queueId ? { can: 'stop', id: r.queueId } : c.back.can === 'back' ? { can: 'back', id: c.back.id, until: c.back.until ?? null, via: 'log' } : DONE_BACK.test(r.undoBlockedReason ?? '') ? { can: 'done' } : { can: 'no', why: c.back.can === 'no' ? c.back.why : '' }
   return {
-    id: `amazon:${c.id}`, at: c.at, channel: 'amazon', market: r.marketplace ?? null, currency: c.currency, maker, by: maker === 'you' ? person : maker === 'plan' || maker === 'rule' || maker === 'schedule' || maker === 'engine' ? c.who.name : null, makerId: r.origin.id, what: c.what,
+    id: `amazon:${c.id}`, at: c.at, channel: 'amazon', market: r.marketplace ?? null, currency: c.currency, maker, by: maker === 'you' ? person : maker === 'plan' || maker === 'rule' || maker === 'schedule' || maker === 'engine' ? c.who.name : null, makerId: maker === 'goal' ? goalOf(r.actor) : r.origin.id, what: c.what,
     name: c.what === 'note' ? r.newValue ?? '' : c.about ?? c.campaign?.name ?? r.entity.name ?? '', campaign: c.campaign, unit: c.unit, before: c.what === 'note' ? null : c.before, after: c.what === 'note' ? null : c.after, why: c.why, evidence: hidden ? null : r.evidence, went, error: c.error, tries: r.delivery?.attempts ?? null, back, count: c.count, run: null, product, portfolio, ...(r.source !== 'operator' ? { lever: `${r.entity.id}|${/^PLACEMENT/.test(r.field) ? `placement:${r.field}` : r.field}` } : {}),
   }
 }
@@ -134,7 +136,8 @@ export function fits(l: LogLine, q: Omit<LogQuery, 'from' | 'to' | 'hourly' | 'c
   if (q.maker.length && !q.maker.includes(l.maker)) return false
   if (q.what.length && !q.what.includes(l.what)) return false
   if (q.went.length && !q.went.some((w) => (w === 'back' ? l.back.can === 'done' : w === 'bad' ? l.went === 'held' || l.went === 'refused' : l.went === w))) return false
-  if (q.by && l.makerId !== q.by && l.by !== q.by) return false
+  // One name, or ids: a goal asks for its plan and its two rules together.
+  if (q.by && l.by !== q.by && !(l.makerId && q.by.split(',').includes(l.makerId))) return false
   if (q.campaign && l.campaign?.id !== q.campaign) return false
   if (q.portfolio && l.portfolio !== q.portfolio) return false
   if (q.product && l.product !== q.product) return false

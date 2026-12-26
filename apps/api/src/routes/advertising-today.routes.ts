@@ -61,7 +61,7 @@ export function spanOf(q: { from?: string; to?: string }, now = new Date()): { f
 }
 const text = z.string().max(200).optional().transform((s) => s || null)
 const LOG = SPAN.extend({
-  hourly: on, channels: list(), markets: list(), at: list(), maker: list(ADS_TODAY_MAKERS), what: list(), went: list(), by: text, campaign: text, portfolio: text, product: text, help: list(['better', 'same', 'worse', 'few'] as const), q: z.string().max(200).default(''), back: on, noname: on, noreason: on,
+  hourly: on, channels: list(), markets: list(), at: list(), maker: list(ADS_TODAY_MAKERS), what: list(), went: list(), by: z.string().max(6000).optional().transform((s) => s || null), campaign: text, portfolio: text, product: text, help: list(['better', 'same', 'worse', 'few'] as const), q: z.string().max(200).default(''), back: on, noname: on, noreason: on,
   page: z.coerce.number().int().min(1).max(1000).default(1), per: z.coerce.number().int().min(10).max(200).default(50),
 }).transform((q): LogQuery => ({ ...spanOf(q), hourly: q.hourly, channels: q.channels.length ? q.channels : null, markets: q.markets.length ? q.markets : null, places: q.at.length ? q.at : null, maker: q.maker, what: q.what, went: q.went, by: q.by, campaign: q.campaign, portfolio: q.portfolio, product: q.product, help: q.help, q: q.q, canBack: q.back, noName: q.noname, noReason: q.noreason, page: q.page, per: q.per }))
 const personOf = (request: FastifyRequest): string => { const id = (request as { authUser?: { id?: string } }).authUser?.id, asked = request.headers['x-actor-id']; return id ? `user:${id}` : typeof asked === 'string' && asked ? `user:${asked}` : 'operator' }
