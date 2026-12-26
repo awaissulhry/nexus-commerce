@@ -157,6 +157,9 @@ export function Suggestions() {
   // The rows are the same after an answer: only these cells say something new.
   const drawn = [s.canStop.length, busy, held, stopped, rows.filter((a) => ownOf(a, text[a.id]).bad).length].join('|')
   useEffect(() => { table.current?.refreshCells({ columns: ['next', 'age', 'actions'], force: true }) }, [told, drawn])
+  // A number written in the window of a question stands in its row behind it too.
+  const texts = useRef(text); texts.current = text
+  useEffect(() => { if (openId) table.current?.refreshCells({ columns: ['next'], force: true }) }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
   const keys = useRef<(k: string) => void>(() => {})
   keys.current = (k) => {
     const g = table.current
@@ -185,7 +188,7 @@ export function Suggestions() {
   const actRef = useRef<(a: AdsTodayAsk) => void>(() => {}); actRef.current = (a) => { if (view === 'you' && a.done?.shop !== 'held' && a.done?.shop !== 'refused') go(a.id); else void wake([a]) }
   const dcols = useMemo(() => doneCols(view, (a) => actRef.current(a), () => Date.now()), [view])
   const wake = async (asks: readonly AdsTodayAsk[]) => { const t = await s.say(view === 'quiet' ? 'wake' : 'again', asks), bad = [...t.values()].filter((x) => !x.ok), n = t.size - bad.length; settle(); go(null); s.again(); setSaid(bad.length ? { tone: 'danger', title: `${plural(bad.length, 'question')} did not come back`, more: bad[0]!.words } : { tone: 'success', title: view === 'quiet' ? `${plural(n, 'thing')} awake again. When a rule still wants it, it asks at its next look.` : `${plural(n, 'question')} waits again under “Waiting”.` }) }
-  const hands: Hands = { textOf: (id) => text[id], onText: (id, t) => setText((x) => ({ ...x, [id]: t })), toldOf: (id) => told.get(id) }
+  const hands: Hands = { textOf: (id) => texts.current[id], onText: (id, t) => { texts.current = { ...texts.current, [id]: t }; setText((x) => ({ ...x, [id]: t })) }, toldOf: (id) => told.get(id) }
   const multi = (key: keyof typeof partOf, label: string, options = toOptions(inTab.flatMap((a) => partOf[key](a) ?? []))): FilterDimension => ({ key, label, kind: 'multiselect', value: choice[key], onChange: (v) => setChoice((c) => ({ ...c, [key]: v })), options: key === 'market' ? options.map((o) => ({ ...o, label: marketName(o.value) })) : options, searchable: true })
   const range = (key: 'money' | 'cost' | 'sales' | 'acos' | 'age', label: string, unit: '€' | '%' | '' = ''): FilterDimension => ({ key, label, kind: 'range', min: choice[key].min, max: choice[key].max, unit, onChange: (min, max) => setChoice((c) => ({ ...c, [key]: { min, max } })) })
   const clear = () => { setChoice(ALL); put({ rule: null, waste: null, who: null, strong: null }) }

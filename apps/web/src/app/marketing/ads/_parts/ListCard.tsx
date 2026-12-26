@@ -24,6 +24,7 @@ import { nameOpens } from './cardCells'
 import { withContext } from './cardContext'
 import { fitWidth } from './fitWidth'
 import { Swap } from './Swap'
+import { menuNow, verbsNow } from './verbsNow'
 import './parts.css'
 
 /** The id of the row with the sums of all rows; it holds no box and no control. */
@@ -151,7 +152,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const buttonsWidth = useRef<number | null>(null), keepsWidth = (def: ColDef<T>): ColDef<T> => ({ ...def, width: buttonsWidth.current ?? def.width })
   const hasMenu = !!p.rowMenu, verbs = useRef(p.verbs), hasVerbs = !!p.verbs; verbs.current = p.verbs
   const withKeys = useMemo(() => p.cols.map((c): ColDef<T> => (c.suppressKeyboardEvent || c.editable ? c : { ...c, suppressKeyboardEvent: boxKeys })), [p.cols])
-  const allCols = useMemo((): ColDef<T>[] => (hasMenu ? [...withKeys, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
+  const allCols = useMemo((): ColDef<T>[] => (hasMenu ? [...withKeys, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => verbsNow(() => verbs.current, r) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menuNow(() => menu.current, r) })),
     // The buttons follow the state of the row: a row that changed draws them again.
     ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : withKeys), [withKeys, hasMenu, hasVerbs])
   const cols = useMemo(() => {
@@ -257,7 +258,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   }, [readColumns, tellSeen, tick, table])
   if (phone) {
     const under: ColDef<T>[] = p.cardSub ? [{ colId: '__sub', headerName: 'More', cellRenderer: (x: { data: T }) => <span className="ads-small ads-sub">{p.cardSub!(x.data)}</span> }] : []
-    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = p.rowMenu!(x.data), verbs = p.verbs?.(x.data) ?? [], more = items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null; return verbs.length ? <span className="ads-cardverbs">{verbs.map((v, i) => <Button key={i} touch aria-label={v.ariaLabel?.(x.data)} heldReason={rowVerbHeld(v, x.data)} onClick={() => v.onClick?.(x.data)}>{v.label}</Button>)}{more}</span> : more } }] : []
+    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = menuNow(() => menu.current, x.data), buttons = verbsNow(() => verbs.current, x.data), more = items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null; return buttons.length ? <span className="ads-cardverbs">{buttons.map((v, i) => <Button key={i} touch aria-label={v.ariaLabel?.(x.data)} heldReason={rowVerbHeld(v, x.data)} onClick={() => v.onClick?.(x.data)}>{v.label}</Button>)}{more}</span> : more } }] : []
     const many = page * 25, first = [...(top ?? []), ...shown]
     return (
       <div className="ads-phone-list" data-sub={!!p.cardSub || undefined}>
