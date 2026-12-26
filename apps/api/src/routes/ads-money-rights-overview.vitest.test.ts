@@ -46,6 +46,7 @@ const READS: Record<string, Array<[Says, string]>> = {
   '/advertising/money-pages/month/past': [['money', '?place=amazon-IT']],
   '/advertising/money-pages/month/next-look': [['money', '']],
   '/advertising/money-pages/month/limits': [['money', '']],
+  '/advertising/money-pages/pay-less': [['none', '?lessPct=20&at=words:top']],
   '/advertising/money-pages/pools': [['money', '']],
   '/advertising/money-pages/pools/look': [['money', '?key=a:pool']],
   '/advertising/money-pages/pools/history': [['none', '?key=a:pool']],
@@ -149,6 +150,14 @@ describe('every read of these pages', () => {
     for (const r of reads(READS)) expect([r.route, [FEATURES.adsView, FEATURES.adsExport]]).toEqual([r.route, expect.arrayContaining([permissionForRoute('GET', `/api${r.url.split('?')[0]}`)])])
   })
   it.each(reads(READS))('$url: $says', async (a) => expect(await moneySeen(ask, a, ALLOWED)).toEqual([]))
+})
+
+describe('the bids that a limit of the person holds ("Pay less")', () => {
+  it('how many they are stays, at which amount and how much more it can cost do not', async () => {
+    const c = (database.client as any).campaign, limit = (maxBidCents: number | null) => inside(() => c.update({ where: { id: 'words' }, data: { maxBidCents } })), url = '/advertising/money-pages/pay-less?lessPct=20&at=words:top'
+    await limit(1011); const all = await ask(url, OWNER), no = await ask(url, NOBODY); await limit(null)
+    expect((all.json as any).lines[0].stay.high).toMatchObject({ bids: expect.any(Number), atCents: 1011 }); expect((no.json as any).lines[0].stay.high).toEqual({ bids: (all.json as any).lines[0].stay.high.bids }); expect(no.body).not.toMatch(/1011|atCents|moreCents/)
+  })
 })
 
 describe('an amount that is not in cents', () => {
