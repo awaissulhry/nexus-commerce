@@ -90,7 +90,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
         # One at a time: the web and the factory web need 7 to 8 GB each, and the machine has 16.
-        run: npx turbo run typecheck --affected --concurrency=1 --cache=local:rw -- --incremental false
+        run: npx turbo run typecheck --env-mode=loose --affected --concurrency=1 --cache=local:rw -- --incremental false
 
       - name: Typecheck both apps (always — each one compiles files of the other)
         if: ${{ !cancelled() }}
@@ -103,7 +103,7 @@ jobs:
         # type-check the app importing them, a change to fixtures.ts alone type-checked no workspace at all, and Deploy
         # API's `verify` runs this job before every release. So both apps are type-checked on every run. A task the step
         # above already ran replays from the local cache: turbo.json puts those outside files into its key.
-        run: npx turbo run typecheck --filter=@nexus/api --filter=@nexus/web --cache=local:rw -- --incremental false
+        run: npx turbo run typecheck --env-mode=loose --concurrency=1 --filter=@nexus/api --filter=@nexus/web --cache=local:rw -- --incremental false
 
       - name: Web tests (whole suite — proxy, workspace paths and permission gates included)
         if: ${{ !cancelled() }}
