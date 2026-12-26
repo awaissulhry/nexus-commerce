@@ -28,6 +28,7 @@ import { InWords } from './PlanLive'
 import { SpecialWindow } from './SpecialWindow'
 import { Versions } from './Versions'
 import { WeekPainter, type Bars } from './WeekPainter'
+import { NotDone } from '../../../_parts/NotDone'
 
 export const planPage = (id: string) => `/marketing/ads/rules-automation/dayparting/new?plan=${encodeURIComponent(id)}`
 export interface PlanWindowProps {
@@ -186,7 +187,7 @@ function CampsTab({ p, mine, board, rows, may, onChanged }: { p: Plan; mine: rea
     <div className="ads-col ads-gap">
       {closed.length > 0 && <Banner tone="warning" title={`Nexus may not change ${closed.length} of the ${p.size} campaigns`} action={<Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus in</AdsLink></Button>}>{closed.slice(0, 3).map((c) => c.c.name).join(', ')}{closed.length > 3 && ` and ${closed.length - 3} more`}. The plan does nothing there.</Banner>}
       {p.stored.elsewhere.length > 0 && <Banner tone="warning" title={`A plan for the whole product runs ${p.stored.elsewhere.length} of them`}>This plan does nothing there.</Banner>}
-      {error && <Banner tone="danger" title="Not changed" onDismiss={() => setError('')}>{error}</Banner>}
+      {error && <NotDone title="Not changed" words={error} onDismiss={() => setError('')} />}
       <Table label="Campaigns" columns={['Campaign', 'A click costs now', 'Changes today', 'Own value', 'Spend 30 d', 'ACoS', 'At Amazon']} align={[undefined, 'right', 'right', undefined, 'right', 'right', undefined]} widths={['27%', '12%', '11%', '19%', '10%', '7%', '14%']}
         rows={[...mine.map((c) => { const acos = acosOf({ spend: c.c.spendCents ?? null, sales: c.c.salesCents ?? null }), words = own(c); return { id: c.id, cells: [
           <AdsLink key="a" className="ads-link" href={`/marketing/ads/campaigns/${c.id}`}>{c.c.name}</AdsLink>,
@@ -251,7 +252,7 @@ function SpecialTab({ p, touch, specials, may, onChanged }: { p: Plan; touch: To
   const off = async (s: SpecialDraft) => { const res = await call('PATCH', `rank-schedule-groups/${p.id}/events/${s.id}`, { enabled: false }); if (!res.ok) { setError(res.error); return } emitAdsChange('ads.schedule.changed'); onChanged() }
   return (
     <div className="ads-col ads-gap">
-      {error && <Banner tone="danger" title="Not changed" onDismiss={() => setError('')}>{error}</Banner>}
+      {error && <NotDone title="Not changed" words={error} onDismiss={() => setError('')} />}
       <Table label="Special days" columns={['Special day', 'From', 'To', 'Does', 'Works']} rows={specials.length ? specials.map((s) => { const one = oneLevel(s); return { id: s.id, cells: [
         may ? <Button key="b" variant="link" inline wrap onClick={() => setOpen(s)}><b>{s.name}</b></Button> : <b key="b">{s.name}</b>, daySaid(s.startsAt, p.timezone), daySaid(s.endsAt, p.timezone, true), one !== null ? <Lv key="l" level={levelIn(p.levels, one)} /> : 'Another week',
         new Date(s.endsAt) <= new Date() ? <Tag key="t">Over</Tag> : <Toggle key="t" checked={s.enabled} disabled={!may} onChange={(on) => (on ? setOpen({ ...s, enabled: true }) : void off(s))} aria-label={`${s.name} works`} />] } }) : [{ id: '0', cells: ['None. The week runs every week.', '', '', '', ''] }]} />

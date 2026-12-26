@@ -235,7 +235,8 @@ export function actionsOf(d: RuleDraft): Loose[] {
     ...(f.bidLike ? { bidFloor: v.bidFloor, bidCeiling: v.bidCeiling } : {}),
     ...windowToSave(d.kind, d.days),
     mappings: d.paths.map((p) => ({ groups: p.groups.map(({ paused, ...g }) => ({ ...g, ...(paused ? { paused: true } : {}) })) })),
-    ...(f.harvest && d.was?.harvestAuto ? { harvestAuto: d.was.harvestAuto } : {}),
+    // The mark of a person's own Auto goes with Auto only: sent with a lower mode it would wait there for a later Auto that nobody picked.
+    ...(f.harvest && d.mode === 'AUTO' && d.was?.harvestAuto ? { harvestAuto: d.was.harvestAuto } : {}),
   }]
 }
 

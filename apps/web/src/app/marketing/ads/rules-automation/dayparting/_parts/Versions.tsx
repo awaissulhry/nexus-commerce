@@ -13,6 +13,7 @@ import { whatChanged, type Version } from '../_model/versions'
 import { weekOf } from '../_model/week'
 import { WeekMini } from './bits'
 import { weekSaid } from './TemplatesWindow'
+import { NotDone } from '../../../_parts/NotDone'
 
 export function Versions({ planId, levels, timezone, held, onBack }: { planId: string; levels: readonly Level[]; timezone: string; /** Why going back is not possible now. */ held?: string | null; onBack: (words: string) => void }) {
   const read = useRead<{ items: Version[] }>(`rank-schedule-groups/${planId}/versions?limit=30`), items = read.data?.items
@@ -28,7 +29,7 @@ export function Versions({ planId, levels, timezone, held, onBack }: { planId: s
   if (!items) return read.error ? <NotRead what="The versions" onRetry={() => void read.again()}>The plan itself is safe.</NotRead> : <div className="ads-col" role="status" aria-label="Reading the versions"><Skeleton height={34} /><Skeleton height={34} /></div>
   return (
     <div className="ads-col ads-gap">
-      {error && <Banner tone="danger" title="Not changed">{error}</Banner>}
+      {error && <NotDone title="Not changed" words={error} />}
       {ask && (
         <Banner tone="info" title={`Go back to the week of ${whenSaid(ask.createdAt, timezone)}?`} action={<span className="ads-row tight"><Button size="sm" onClick={() => setAsk(null)}>No</Button><Button size="sm" variant="primary" heldReason={busy ? 'One moment…' : null} onClick={() => void back(ask)}>Yes, go back</Button></span>}>
           The hours and the level of all other hours change. The campaigns stay, and the plan stays on or off as it is now. The newer versions stay in this list.

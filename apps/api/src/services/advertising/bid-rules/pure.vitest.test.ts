@@ -43,6 +43,10 @@ describe('ruleMode — what the Owner set against what really acts', () => {
     expect(ruleMode(facts({ manualBelt: true }))).toMatchObject({ acts: 'ASK', heldBy: { kind: 'manual' } })
     // The belt makes a Watch rule ask (evaluateRule proposes whenever the belt is Manual).
     expect(ruleMode(facts({ level: 'OBSERVE', manualBelt: true }))).toMatchObject({ set: 'WATCH', acts: 'ASK', heldBy: { kind: 'manual' } })
+    // Its own switch is said also while something else holds it: then no hold names it. A rule without one says nothing.
+    expect(ruleMode(facts({ manualBelt: true, account: { autonomy: 'AUTO', halted: true, killed: false, degraded: false } }))).toMatchObject({ set: 'AUTO', acts: 'OFF', asks: true })
+    for (const level of ['OFF', 'PROPOSE'] as const) expect(ruleMode(facts({ level, manualBelt: true }))).toMatchObject({ asks: true })
+    expect(ruleMode(facts({}))).not.toHaveProperty('asks')
     expect(ruleMode(facts({ writeCapHit: true }))).toMatchObject({ acts: 'ASK', heldBy: { kind: 'cap', label: 'Change limit reached' } })
     expect(ruleMode(facts({ level: 'PROPOSE', matchesCapHit: true }))).toMatchObject({ acts: 'OFF', heldBy: { kind: 'cap', label: 'Daily limit reached' } })
     expect(ruleMode(facts({ level: 'PROPOSE', valueCapZero: true }))).toMatchObject({ set: 'ASK', acts: 'WATCH', heldBy: { kind: 'cap', label: 'Run limit 0' } })

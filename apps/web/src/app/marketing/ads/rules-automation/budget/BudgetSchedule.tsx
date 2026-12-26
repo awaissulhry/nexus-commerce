@@ -41,6 +41,7 @@ import { ScheduleLive } from './_parts/ScheduleLive'
 import { TwoNumbers } from './_parts/TwoNumbers'
 import { joined, Table } from '../../_parts/money/Fit'
 import { LOSES_MONEY, NEEDS_MONEY } from '../../_shared/whole'
+import { NotDone } from '../../_parts/NotDone'
 import '../dayparting/hours.css'
 import '../_maker/maker.css'
 import '../../_parts/money/money.css'
@@ -167,7 +168,7 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
   const notice = <>
     {held && <Banner tone="info" title={held}>You see the schedule as it is. Ask the owner of the business to change it.</Banner>}
     {moved && live && <Banner tone="warning" title="Somebody else changed this schedule just now" action={<Button size="sm" onClick={() => take(live)}>Take the new one</Button>}>If you save, your version replaces it. What you changed here is lost when you take the new one.</Banner>}
-    {error && <Banner tone="danger" title={edit ? 'Not saved' : 'Not created'} onDismiss={() => setError('')}>{error}</Banner>}
+    {error && <NotDone title={edit ? 'Not saved' : 'Not created'} words={error} onDismiss={() => setError('')} />}
   </>
   const setOut = (i: number, next: Partial<Draft['out'][number]> | null) => setD((x) => ({ ...x, out: next ? x.out.map((o, k) => (k === i ? { ...o, ...next } : o)) : x.out.filter((_, k) => k !== i) }))
   const mix = [...d.levels.map((l) => ({ l, n: used.get(l.key) ?? 0 })).filter((m) => m.n), { l: levelOf(d.levels, ''), n: d.week.flat().filter((k) => !k).length }].filter((m) => m.n > 0), shade = (l: MoneyLevel) => ({ '--lv': l.key ? l.color : 'var(--nds-viz-track)' }) as React.CSSProperties, painter = { levels: d.levels, owns, currency }

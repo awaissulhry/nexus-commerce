@@ -5,23 +5,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { latestRead } from '../../../_shared/latestRead'
+import { isLost, lostWords } from '../../../_shared/lostWords'
 
 export interface Answer<T> { ok: boolean; status: number; body: T | null; error: string }
+/** Of a read. A write whose answer is lost may be done: it has words of its own (`_shared/lostWords.ts`). */
 const NO_ANSWER = 'Nexus did not answer. Try again in a minute.'
 const wordsOf = (body: unknown): string => {
   const b = body as { error?: unknown; message?: unknown } | null
+  // What a server says by itself when it broke is no reason.
+  if (b?.error === 'Internal Server Error') return ''
   return typeof b?.error === 'string' && b.error.trim() ? b.error.trim() : typeof b?.message === 'string' ? b.message : ''
 }
 
 export async function call<T = unknown>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<Answer<T>> {
+  const lost = method === 'GET' ? NO_ANSWER : lostWords(method === 'DELETE' ? 'deleted' : 'saved')
   try {
     const res = await fetch(`${getBackendUrl()}/api/advertising/${path}`, {
       method, cache: 'no-store', credentials: 'include', ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     })
     const read = (await res.json().catch(() => null)) as T | null
-    return { ok: res.ok, status: res.status, body: read, error: res.ok ? '' : wordsOf(read) || (res.status === 403 ? 'You may not do this. Ask the owner of the business.' : NO_ANSWER) }
+    return { ok: res.ok, status: res.status, body: read, error: res.ok ? '' : wordsOf(read) || (res.status === 403 ? 'You may not do this. Ask an owner of the business.' : isLost(res) ? lost : NO_ANSWER) }
   } catch {
-    return { ok: false, status: 0, body: null, error: NO_ANSWER }
+    return { ok: false, status: 0, body: null, error: lost }
   }
 }
 
@@ -46,6 +51,7 @@ export function useRead<T>(path: string | null, { body, every, keep = true }: { 
     const mine = ticket.current()
     setState((s) => ({ ...s, loading: true }))
     const res = await call<T>(b === undefined ? 'GET' : 'POST', p, b)
+    if (!res.ok && isLost(res) && b !== undefined && res.error === lostWords()) res.error = NO_ANSWER // a question too long for an address: nothing was written
     if (!mine()) return
     setState((s) => (res.ok && res.body !== null ? { data: res.body, error: null, loading: false, at: Date.now(), of } : { ...s, error: res.error || NO_ANSWER, loading: false }))
   }, [])

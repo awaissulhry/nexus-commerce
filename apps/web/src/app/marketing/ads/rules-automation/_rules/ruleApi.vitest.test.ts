@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { backToMode, decideAsks, withdrawApproval } from './ruleApi'
+import { decideAsks, restoreMode, withdrawApproval } from './ruleApi'
 import { setSendAnywayAsker } from '../../_shared/sendAnyway'
 import { queueOfYes } from './waitingModel'
 
@@ -64,19 +64,19 @@ describe('taking back what the Brain was told, before it runs', () => {
 })
 
 describe('back to Auto from Off', () => {
-  const rule = [200, { rule: { id: 'r', actions: [] } }] as [number, unknown], yes = [200, { ok: true }] as [number, unknown]
+  const rule = [200, { rule: { id: 'r', enabled: false, actions: [] } }] as [number, unknown], asks = [200, { rule: { id: 'r', enabled: true, autonomyLevel: 'PROPOSE', actions: [] } }] as [number, unknown], auto = { level: 'AUTO', control: null } as const, yes = [200, { ok: true }] as [number, unknown]
   it('goes over Ask me, because Auto opens only to a rule that runs', async () => {
-    stub(rule, yes, rule, yes)
-    expect((await backToMode('r', 'AUTO', 'OFF')).ok).toBe(true)
+    stub(rule, yes, yes)
+    expect((await restoreMode('r', auto)).ok).toBe(true)
     expect(urls.filter((u) => u.includes('autonomy'))).toHaveLength(2)
   })
   it('Auto stays closed: the rule asks now, and the answer says so', async () => {
-    stub(rule, yes, rule, [409, { error: 'The account asks first' }])
-    expect(await backToMode('r', 'AUTO', 'OFF')).toEqual({ ok: false, words: expect.stringContaining('It is on Ask me now, not on Auto: The account asks first') })
+    stub(rule, yes, [409, { error: 'The account asks first' }])
+    expect(await restoreMode('r', auto)).toEqual({ ok: false, words: expect.stringContaining('It is on Ask me now, not on Auto: The account asks first'), now: 'Ask me' })
   })
   it('every other way back is one step', async () => {
-    stub(rule, yes)
-    expect((await backToMode('r', 'WATCH', 'ASK')).ok).toBe(true)
+    stub(asks, yes)
+    expect((await restoreMode('r', { level: 'OBSERVE', control: null })).ok).toBe(true)
     expect(urls.filter((u) => u.includes('autonomy'))).toHaveLength(1)
   })
 })

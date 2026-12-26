@@ -13,6 +13,7 @@ import { ownOf, type Plan } from '../_data/board'
 import { backWords, heldBy, switchSay, takerWords, type GiveBack } from '../_model/words'
 import { SetBudgets } from './RunsOut'
 import { Table } from '../../../_parts/money/Fit'
+import { refusedLine } from '../../../_shared/lostWords'
 
 type Task = { kind: 'modes'; draft: Readonly<Record<string, boolean>> } | { kind: 'delete'; ids: string[] } | { kind: 'rename'; id: string } | { kind: 'again'; id: string; camps: string[] }
 type Answer = { restore?: GiveBack | null; error?: string }
@@ -64,7 +65,7 @@ function DeleteWindow({ plans, onClose, onDone, onOff }: { plans: readonly Plan[
   const remove = async () => {
     setBusy(true); setError(null)
     let sum: GiveBack = { restored: 0, kept: 0, refused: 0 }; const bad: string[] = []
-    for (const p of plans) { const r = await call<Answer>('DELETE', `budget-schedules/${encodeURIComponent(p.id)}`); if (r.ok) sum = add(sum, r.body?.restore); else bad.push(`“${p.name}” is still in the list: ${r.error}`) }
+    for (const p of plans) { const r = await call<Answer>('DELETE', `budget-schedules/${encodeURIComponent(p.id)}`); if (r.ok) sum = add(sum, r.body?.restore); else bad.push(refusedLine(p.name, 'is still in the list:', r.error)) }
     setBusy(false)
     if (bad.length === plans.length) { setError(bad.join(' ')); return }
     const w = backWords(sum), n = plans.length - bad.length

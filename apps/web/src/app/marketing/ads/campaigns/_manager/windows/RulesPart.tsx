@@ -8,7 +8,7 @@ import { AdsLink } from '../../../_frame'
 import type { Line } from '../changes'
 import { NotRead, Table } from '../parts'
 import { getJson } from '../read'
-import { MODES, kindOf, modeWords, placeWords, readRules, ruleHref, type RuleOnBoard } from '../rules'
+import { MODES, kindOf, modeOf, modeWords, placeWords, readRules, ruleHref, type RuleOnBoard } from '../rules'
 import { WhereWindow } from './PortfolioWindows'
 
 interface BudgetRule { id: string; name: string; enabled: boolean; level: string; conditionsText?: string | null; description?: string | null }
@@ -19,7 +19,7 @@ export function useBudgetRules(wanted: boolean): BudgetRules {
   const [error, setError] = useState<string | null>(null)
   const again = useCallback(() => {
     Promise.all([getJson<{ rules: BudgetRule[]; items: Array<{ campaignId: string; ruleIds: string[] }> }>('/advertising/campaign-rule-assignments?kind=budget'), readRules()])
-      .then(([a, all]) => { const ids = new Set(a.rules.map((r) => r.id)); setGot({ rules: a.rules, by: new Map(a.items.map((i) => [i.campaignId, i.ruleIds])), others: all.filter((r) => !ids.has(r.id)) }); setError(null) })
+      .then(([a, all]) => { const ids = new Set(a.rules.map((r) => r.id)); const of = new Map(all.map((r) => [r.id, r])); setGot({ rules: a.rules.map((r) => { const same = of.get(r.id); return same ? { ...r, level: modeOf(same) } : r }), by: new Map(a.items.map((i) => [i.campaignId, i.ruleIds])), others: all.filter((r) => !ids.has(r.id)).map((r) => ({ ...r, level: modeOf(r) })) }); setError(null) })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
   }, [])
   useEffect(() => { if (wanted && !got) again() }, [wanted, got, again])

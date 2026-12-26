@@ -12,6 +12,7 @@ import {
   archiveReviewChanges, canStop, modeConflicts, modeGroups, modeReviewChanges, modeUndoLabel, pickMode, pickModeFor, retidyModes, waitsOf,
   shownMode, unarchiveReviewChanges,
 } from './wasteRuleChanges'
+import { oneWord } from '../../bid/rules/bidRulesModel'
 import { negativeBuilderSettings } from './negativeSettings'
 
 const ref = (id: string, name = id) => ({ id, name, href: `/x/${id}` })
@@ -41,6 +42,12 @@ describe('owners and locks', () => {
     expect(modeLock(rule({ archived: true }))).toMatch(/unarchive/)
     expect(modeLock(rule(), 'Needs the ads automation permission')).toBe('Needs the ads automation permission')
     expect(modeLock(rule())).toBeNull()
+  })
+
+  it('a rule that asks by its own switch is on "Ask me"; Auto and Watch would do nothing here, so they are closed and it says where to change that', () => {
+    const asks = oneWord(rule({ mode: mode('AUTO', { acts: 'ASK', asks: true, heldBy: { kind: 'manual', label: 'Rule asks first', reason: '' } }) }))
+    expect(asks.mode).toMatchObject({ set: 'ASK', heldBy: null }); expect(['OFF', 'WATCH', 'ASK', 'AUTO'].map((s) => !!heldStep(asks, s))).toEqual([false, true, false, true]); expect(heldStep(asks, 'AUTO')).toMatch(/Edit all/)
+    expect(pickMode({}, asks, 'AUTO')).toEqual({}); expect(pickMode({}, asks, 'OFF')).toEqual({ [asks.id]: 'OFF' }); expect(autoLockOf(asks)?.label).toBe('Asks first')
   })
 
   it('Auto is held with the API reason, and from Off the next step is said', () => {
