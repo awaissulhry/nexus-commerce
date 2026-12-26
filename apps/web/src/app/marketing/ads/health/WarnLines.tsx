@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { AdsTodayLimit, AdsTodayTrouble } from '@nexus/shared/ads-today'
 import { Banner } from '@/design-system/components'
 import { Button, Input, Skeleton, Toggle } from '@/design-system/primitives'
+import { count } from '../campaigns/_manager/format'
 import { post } from '../campaigns/_manager/send'
 import { NotDone } from '../_parts/NotDone'
 import { serverWords } from '../_shared/serverWords'
@@ -31,6 +32,6 @@ export function WarnLines({ w, limits, error, held, shop, onRetry }: { w: Return
     {w.no && <NotDone title="Not saved" words={w.no} />}
     {error && !limits ? <Banner tone="danger" title="Your limits could not be read" action={<Button size="sm" onClick={onRetry}>Try again</Button>}>{error}</Banner> : !limits ? <Skeleton height={320} /> : groups.map((g) => <section key={g}><h4 className="ads-h">{g}</h4><ul className="ads-t-short words ads-t-cols2">{w.rows.filter((r) => r.l.group === g).map(({ l, box, t, on: is, bad: wrong }) => <li key={l.trouble}>
       <Toggle checked={is} disabled={!!held} onChange={() => w.flip(l.trouble, !is)} aria-label={TROUBLE[l.trouble]} />
-      <span className="nm"><b>{TROUBLE[l.trouble]}</b><span className="ads-t-say">{l.say.map((x, i) => (x === 'n' ? <span key={i} className="ads-t-inl"><Input size="xs" inputMode="decimal" maxLength={6} disabled={!is || !!held} aria-label={`${TROUBLE[l.trouble]}: the limit`} aria-invalid={(wrong && is) || undefined} title={wrong ? `From ${l.min} to ${l.max}` : undefined} value={t} prefix={l.unit?.before} suffix={l.unit?.after} onChange={(e) => w.put(l.trouble, e.target.value)} /></span> : <span key={i}>{x} </span>))}</span>{box && wrong && is && <em className="ads-t-bad">A number from {l.min} to {l.max}</em>}</span></li>)}</ul></section>)}
+      <span className="nm"><b>{TROUBLE[l.trouble]}</b><span className="ads-t-say">{l.say.map((x, i) => (x === 'n' ? <span key={i} className="ads-t-inl"><Input size="xs" inputMode="decimal" maxLength={Math.max(4, String(l.max).length)} disabled={!is || !!held} aria-label={`${TROUBLE[l.trouble]}: the limit`} aria-invalid={(wrong && is) || undefined} title={wrong ? `From ${l.min} to ${count(l.max)}` : undefined} value={t} prefix={l.unit?.before} suffix={l.unit?.after} onChange={(e) => w.put(l.trouble, e.target.value)} /></span> : <span key={i}>{x} </span>))}</span>{box && wrong && is && <em className="ads-t-bad">A number from {l.min} to {count(l.max)}</em>}</span></li>)}</ul></section>)}
   </>
 }
