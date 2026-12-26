@@ -36,6 +36,7 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { aloneKeys, useScanGuard } from '../../_lib/useScanGuard'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -233,7 +234,9 @@ export default function EndOfDayScreen() {
     { key: 's', label: KEYS_WORDS.ship, run: openAsk },
   ]
   // The keys the Outbound way (R3): lower-case letters, through the area's one word list.
-  const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && allowed, fromPage: true }))
+  // A scan while nothing has the focus: no letter of the code is a key (06-11).
+  const alone = useScanGuard({ enabled: !narrow && allowed })
+  const hints = keyHintWords(useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !narrow && allowed, fromPage: true }))
 
   // ── Step 2 ──
   const pickupRowsToday = useMemo(() => {

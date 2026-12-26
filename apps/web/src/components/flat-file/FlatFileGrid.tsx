@@ -6,6 +6,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { keptLong } from '@/lib/workspaces/kept'
 import {
   AlertCircle, AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   FileSpreadsheet,
@@ -916,7 +917,7 @@ export default function FlatFileGrid({
     // Restore saved drag-drop order: reconcile saved _rowId order with current rows.
     // New rows (not in saved order) append at end; deleted ids are dropped.
     try {
-      const saved: string[] | null = JSON.parse(localStorage.getItem(`${storageKey}-row-order`) ?? 'null')
+      const saved: string[] | null = JSON.parse(keptLong.get(`${storageKey}-row-order`) ?? 'null')
       if (Array.isArray(saved) && saved.length > 0) {
         const orderMap = new Map(saved.map((id, i) => [id, i]))
         const inOrder = padded.filter((r) => orderMap.has(r._rowId))
@@ -2231,7 +2232,7 @@ export default function FlatFileGrid({
       const reordered = [...next.map((id) => rowMap.get(id)!).filter(Boolean), ...notDisplayed]
       // Persist row order so drag-drop survives page reload
       const ids = reordered.map((r) => r._rowId)
-      try { localStorage.setItem(`${storageKey}-row-order`, JSON.stringify(ids)) } catch {}
+      keptLong.set(`${storageKey}-row-order`, JSON.stringify(ids))
       onRowOrderChange?.(ids)  // UFX P3 — e.g. Amazon market-sync propagation
       return reordered
     })

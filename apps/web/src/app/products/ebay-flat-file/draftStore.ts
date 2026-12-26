@@ -1,14 +1,16 @@
 /**
  * FFP.1 — eBay flat-file unsaved-edit draft layer (Amazon parity).
  *
- * Dirty/new rows autosave to localStorage per (marketplace, familyId) so a
- * reload / tab close / market switch never loses an unsaved edit. On load the
+ * Dirty/new rows autosave in this browser per (business, marketplace, familyId) so a
+ * reload / tab close / market switch never loses an unsaved edit. The business and the person stand in the name
+ * (lib/workspaces/kept.ts): until 25 December 2026 a draft of one business stood over the rows of the next one. On load the
  * draft is merged OVER the server rows: the draft wins for everything the
  * operator can type, while system fields (item ids, listing status, sync
  * state, grouping) always come from the server row.
  */
 
 import type { BaseRow } from '@/components/flat-file/FlatFileGrid.types'
+import { keptLong, UNSAVED } from '@/lib/workspaces/kept'
 
 const DRAFT_VERSION = 1
 const MAX_DRAFT_ROWS = 500 // safety valve — a draft this large means something is wrong
@@ -19,12 +21,13 @@ export interface DraftEntry {
   rows: BaseRow[]
 }
 
+/** The name within the business; `keptLong` puts the business in front. */
 export function draftKey(marketplace: string, familyId?: string | null): string {
-  return `ff-ebay-draft-${marketplace}${familyId ? `-family-${familyId}` : ''}`
+  return `${UNSAVED}ebay-file:${marketplace}${familyId ? `-family-${familyId}` : ''}`
 }
 
 /** Keys that must always come from the SERVER row when merging a draft over it. */
-const SYSTEM_KEYS = [
+export const SYSTEM_KEYS = [
   'ebay_item_id', 'listing_status', 'sync_status', 'last_pushed_at',
   'platformProductId', '_productId', '_isParent', '_shared', '_readonly',
   ...['it', 'de', 'fr', 'es', 'uk'].flatMap((p) => [
@@ -34,7 +37,7 @@ const SYSTEM_KEYS = [
 
 export function readDraft(key: string): DraftEntry | null {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = keptLong.get(key)
     if (!raw) return null
     const parsed = JSON.parse(raw) as DraftEntry
     if (parsed?.v !== DRAFT_VERSION || !Array.isArray(parsed.rows)) return null
@@ -72,7 +75,7 @@ export function writeDraft(key: string, allRows: BaseRow[]): void {
       !((r as { _readonly?: boolean; _shared?: boolean })._readonly && !(r as { _shared?: boolean })._shared) &&
       hasUserContent(r))
     if (dirty.length === 0) {
-      localStorage.removeItem(key)
+      keptLong.drop(key)
       return
     }
     const entry: DraftEntry = {
@@ -80,14 +83,14 @@ export function writeDraft(key: string, allRows: BaseRow[]): void {
       savedAt: Date.now(),
       rows: dirty.slice(0, MAX_DRAFT_ROWS),
     }
-    localStorage.setItem(key, JSON.stringify(entry))
+    keptLong.set(key, JSON.stringify(entry))
   } catch {
     // localStorage full/blocked — drafts are best-effort, never break editing
   }
 }
 
 export function clearDraft(key: string): void {
-  try { localStorage.removeItem(key) } catch {}
+  keptLong.drop(key)
 }
 
 /**
@@ -113,8 +116,8 @@ export function removeRowsFromDraft(
     })
     const removed = draft.rows.length - kept.length
     if (removed === 0) return 0
-    if (kept.length === 0) localStorage.removeItem(key)
-    else localStorage.setItem(key, JSON.stringify({ ...draft, rows: kept }))
+    if (kept.length === 0) keptLong.drop(key)
+    else keptLong.set(key, JSON.stringify({ ...draft, rows: kept }))
     return removed
   } catch {
     return 0

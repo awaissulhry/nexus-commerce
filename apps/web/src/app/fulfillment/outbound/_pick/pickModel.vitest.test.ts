@@ -155,6 +155,8 @@ describe('the walk list', () => {
     expect(totalsWords(pickLines([MAIN]), [MAIN])).toBe('3 rows · 5 units · 2 shipments')
     expect(totalsWords([], [])).toBe('0 rows · 0 units · 0 shipments')
     expect(tickedWords(2, 8, 1)).toBe('Ticked 2 of 8 rows · 1 shipment complete')
+    // Ticks stay while a person turns the page: the words say how many of them are not in sight.
+    expect(tickedWords(62, 120, 5, 12)).toBe('Ticked 62 of 120 rows, 12 of them on other pages · 5 shipments complete')
     expect(lineForWords(pickLines([MAIN])[1])).toBe('402-a ×2, 402-b')
   })
 })

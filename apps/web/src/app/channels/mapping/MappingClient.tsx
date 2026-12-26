@@ -732,6 +732,7 @@ function MappingWorkspace({ viewTabs }: { viewTabs: ReactNode }) {
                 >
                   <NexusGrid<MappingRow>
                     {...SHEET_GRID_OPTIONS}
+                    suppressLastEmptyLineOnPaste
                     fill
                     rowData={rows}
                     columnDefs={columnDefs}

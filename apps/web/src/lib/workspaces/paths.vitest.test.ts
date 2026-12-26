@@ -45,7 +45,7 @@ it('drops Next’s internal `_rsc` from a destination and keeps everything else 
 it('signs in to a same-site `next` without `_rsc`, and to the dashboard otherwise', () => {
   expect(paths.afterSignInPath('/dashboard/overview?_rsc=TvnZkL2Whu58I-dd')).toBe('/dashboard/overview')
   expect(paths.afterSignInPath('/oauth/authorize?client_id=c&state=s')).toBe('/oauth/authorize?client_id=c&state=s')
-  for (const unsafe of [null, undefined, '', 'https://example.test/', '//example.test/', '/\\example.test', 'dashboard']) {
+  for (const unsafe of [null, undefined, '', 'https://example.test/', '//example.test/', '/\\example.test', '/\t/example.test', '/\n/example.test', 'dashboard']) {
     expect(paths.afterSignInPath(unsafe)).toBe('/dashboard/overview')
   }
 })

@@ -22,6 +22,7 @@ import { composeCellTooltip, formatGridValue, longTextTooltipLine, lengthCapOf, 
 
 import { columnApplies, columnRequiredByAny } from '@nexus/shared/master-sheet'
 
+import { withoutClipboardEnd } from '@/app/_shared/paste/withoutClipboardEnd'
 import { BulkSetControl } from './BulkSetControl'
 import { PublishControl } from './PublishControl'
 import { coordKey, type SheetColumn, type SheetRow } from './types'
@@ -407,7 +408,7 @@ export function MasterSheet({ market: marketProp, height, onMarketChange }: Mast
   const onSelectionChanged = useCallback((e: { api: GridApi<SheetRow> }) => setSelected(e.api.getSelectedNodes().map((n) => n.data!.id)), [])
   const onGridReady = useCallback((e: GridReadyEvent<SheetRow>) => { apiRef.current = e.api }, [])
   const processDataFromClipboard = useMemo(
-    () => sheetPasteProcessor<SheetRow>((data?.columns ?? []).filter((c) => c.defaultVisible).map((c) => ({ colId: c.key, headerName: c.label }))),
+    () => withoutClipboardEnd(sheetPasteProcessor<SheetRow>((data?.columns ?? []).filter((c) => c.defaultVisible).map((c) => ({ colId: c.key, headerName: c.label })))),
     [data],
   )
   const selectedRows = useMemo(() => (data?.rows ?? []).filter((r) => selected.includes(r.id)), [data, selected])
@@ -536,6 +537,7 @@ export function MasterSheet({ market: marketProp, height, onMarketChange }: Mast
         <NexusGrid<SheetRow>
           fill
           {...SHEET_GRID_OPTIONS}
+          suppressLastEmptyLineOnPaste
           rowData={rows}
           getRowId={getRowId}
           treeData

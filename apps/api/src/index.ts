@@ -508,7 +508,7 @@ app.addHook('onSend', (request, reply, payload, done) => {
   reply.header('Referrer-Policy', 'no-referrer')
   // Set here rather than in the route: this hook runs AFTER the handler, so a header the
   // handler sets would be silently overwritten.
-  reply.header('Content-Security-Policy', apiContentSecurityPolicy(request.url ?? '', reply))
+  reply.header('Content-Security-Policy', apiContentSecurityPolicy(request.url ?? '', reply, request.method))
   // A cached answer belongs to one business only (varyByWorkspace).
   reply.header('Vary', varyByWorkspace(reply.getHeader('Vary')))
   done(null, payload)

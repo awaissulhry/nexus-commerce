@@ -42,7 +42,7 @@ import {
 } from '../services/reviews/amazon-solicitations.service.js'
 import { sendSentimentCheckEmail, resolveLocaleForMarketplace } from '../services/reviews/sentiment-check-email.service.js'
 import { readReviewMailerState } from '../services/reviews/review-mailer-state.service.js'
-import { EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, RETRY_BACKOFF_HOURS } from '../services/reviews/review-queue-words.js'
+import { EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, RETRY_BACKOFF_HOURS, RULE_EXCLUSION_PREFIX, stopBeforeSend } from '../services/reviews/review-queue-words.js'
 import { nextDaySendSlot, nextSendSlot, type SendHourContext, type SendWindowRow } from '../services/reviews/review-timing.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -219,6 +219,11 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
           deliveredAt: true,
           customerEmail: true,
           customerName: true,
+          // Asked again right before the send (stopBeforeSend): a return nearly always comes after the planning.
+          status: true,
+          cancelledAt: true,
+          returns: { select: { status: true, refundStatus: true } },
+          financialTransactions: { where: { transactionType: 'Refund' }, select: { id: true } },
           items: {
             take: 1,
             select: {
@@ -262,6 +267,19 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
       await prisma.reviewRequest.update({
         where: { id: req.id },
         data: { status: 'SKIPPED', providerResponseCode: EBAY_ASKS_CODE, suppressedReason: EBAY_ASKS_WORDS, nextRetryAt: null },
+      })
+      skipped += 1
+      tally(order, 'skipped')
+      continue
+    }
+
+    // The buyer opened a return, got the money back, or the order was cancelled since the request was planned: nobody is
+    // asked, before any e-mail (the "How was it?" check included). The reason is the one the planner writes.
+    const stop = stopBeforeSend(order)
+    if (stop) {
+      await prisma.reviewRequest.update({
+        where: { id: req.id },
+        data: { status: 'SUPPRESSED', suppressedReason: `${RULE_EXCLUSION_PREFIX}${stop}`, providerResponseCode: null, errorMessage: null, nextRetryAt: null },
       })
       skipped += 1
       tally(order, 'skipped')
