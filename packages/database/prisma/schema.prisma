@@ -16586,6 +16586,8 @@ model MarketingAutomationState {
   // Since when what a sale leaves for ads is counted without the sales tax here, and who switched it on. NULL = with it.
   taxOutAt DateTime?
   taxOutBy String?
+  // The markets that the press showed: only they count without the tax. One that is ready later waits for a press of its own.
+  taxOutMarkets String[] @default([])
 
   updatedAt DateTime @updatedAt
 
@@ -19793,6 +19795,8 @@ model AdsAutomationState {
   // Since when what a sale leaves for ads is counted without the sales tax, and who switched it on. NULL = with it.
   taxOutAt DateTime?
   taxOutBy String?
+  // The markets that the press showed: only they count without the tax. One that is ready later waits for a press of its own.
+  taxOutMarkets String[] @default([])
 
   // Last anomaly-guard evaluation, for observability.
   lastCheckedAt DateTime?

@@ -17,6 +17,7 @@ vi.mock('../ads-core/market-tax.js', async (original) => {
   return { ...real, openTax: async (shop: 'AMAZON' | 'EBAY') => real.taxView(shop, tax.on, await real.marketTaxRows(shop), tax.proven) }
 })
 
+import { goalTogether, moneyTogether, onePct, taxPair } from '@nexus/shared/ads-limit'
 import { breakevenByProduct, computeAdGroupTargetAcos, computeProductTargetAcos } from './ads-target-acos.service.js'
 import { recipeFacts } from './ads-playbook/write.js'
 import { loadOverrideSources } from './bid-brain/load.js'
@@ -171,15 +172,26 @@ describe('the pages', () => {
   const place = (market: string): ManagerPlace => ({ id: `amazon-${market}`, channel: 'AMAZON', market, currency: 'EUR', raws: [market] }) as unknown as ManagerPlace
   it('"loses money over": both numbers, and the one in force', async () => {
     const over = async () => (await losesOver(['lamp'], [place('IT')], day(30), day(0)))('lamp', 'amazon-IT')
-    expect(await over()).toEqual({ pct: 52.21, tax: { withTax: 52.21, withoutTax: 41.7, held: 'off' } })
+    expect(await over()).toEqual({ pct: 52.2, tax: { withTax: 52.2, withoutTax: 41.7, held: 'off' } })
     switchOn()
-    expect(await over()).toEqual({ pct: 41.7, tax: { withTax: 52.21, withoutTax: 41.7, held: null } })
+    expect(await over()).toEqual({ pct: 41.7, tax: { withTax: 52.2, withoutTax: 41.7, held: null } })
   })
-  it('a product in two markets, one of them without a tax rate: one number, the one with the tax in it', async () => {
-    switchOn()
-    const rows = await profitRows([place('IT'), place('PT')], day(30), day(0), ['lamp'])
-    expect(rows).toHaveLength(2)
-    expect(saleLimit(rows, 24_400)).toEqual({ pct: 52.21, tax: undefined })
+  it('🔴 a product in several markets says the number of the summary of the places: each market with the one that is in force there', async () => {
+    const at = async (markets: string[]) => {
+      const list = saleLimit(await profitRows(markets.map(place), day(30), day(0), ['lamp']), 12_200 * markets.length)
+      const own = markets.map((market) => ({ id: `amazon-${market}`, channel: 'AMAZON', market, currency: 'EUR', readDays: new Set<string>() })), profit = (await amazonPlaces.shop!(own as never, day(30).toISOString().slice(0, 10), day(0).toISOString().slice(0, 10))).profit
+      const parts = markets.map((m) => { const r = profit.filter((x) => x.place === `amazon-${m}`); return { id: m, grossCents: 12_200, leftCents: 6_370, taxCents: r[0]!.taxCents == null ? null : r[0]!.taxCents * (12_200 / r[0]!.knownSalesCents), on: r[0]!.limitOut, counts: r[0]!.counts } })
+      const { limit } = goalTogether(parts); return [list, { pct: onePct(limit!.inForce), tax: taxPair(limit, onePct) }]
+    }
+    // PT has no tax rate: it keeps 52.2, Italy has 41.7 without the tax, together 47.0. There is no second number for both of them.
+    switchOn(); let [list, places] = await at(['IT', 'PT']); expect(list).toEqual({ pct: 47, tax: undefined }); expect(places).toEqual(list)
+    // UK is not proven: the same, and both numbers are known.
+    switchOn({ IT: 'without_tax' }); [list, places] = await at(['IT', 'GB']); expect(list).toEqual({ pct: 47, tax: { withTax: 52.2, withoutTax: 42.2, held: 'not_proven' } }); expect(places).toEqual(list)
+  })
+  it('🔴 one market without a tax rate: the days add up to the sum, for the tax goes off where it is known', () => {
+    const day1 = [{ leftCents: 6_370, taxCents: 2_200, on: true }, { leftCents: 6_370, taxCents: null, on: true }], sum = moneyTogether([...day1, ...day1])
+    expect(sum).toEqual({ today: 25_480, withoutTax: null, inForce: 21_080, held: 'no_rate' }); expect(2 * moneyTogether(day1).inForce).toBe(sum.inForce)
+    expect(moneyTogether(day1.slice(0, 1))).toEqual({ today: 6_370, withoutTax: 4_170, inForce: 4_170, held: null }); expect(moneyTogether([{ ...day1[0]!, on: false }])).toMatchObject({ inForce: 6_370, held: 'off' })
   })
   it('"earns up to" of a campaign', async () => {
     const campaigns = [{ id: 'c1', marketplace: 'IT' }]

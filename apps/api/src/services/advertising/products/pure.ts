@@ -73,4 +73,4 @@ export const oneStage = (stages: readonly AdsProductStageAt[]): AdsProductStageA
 /** What `adsPiece` needs to know of the tax: the rate of ads-core/market-tax.ts, a part of 1; 0: its prices carry none; null: not known. */
 export const taxOf = (rate: TaxRate): { taxPct: number | null; taxInside: boolean } => ({ taxPct: rate ? rate * 100 : null, taxInside: rate !== 0 })
 /** How the shop counts at this market, for `pieceLimit`. */
-export const howOf = (tax: TaxView, market: string | null): AdsPieceHow => (tax.shop === 'EBAY' ? { shop: 'EBAY', on: tax.on, taxOnFees: tax.taxOnFees } : { shop: 'AMAZON', on: tax.on, counts: market ? tax.counts(market) : null })
+export const howOf = (tax: TaxView, market: string | null): AdsPieceHow => (tax.shop === 'EBAY' ? { shop: 'EBAY', on: tax.onIn(market), taxOnFees: tax.taxOnFees } : { shop: 'AMAZON', on: tax.onIn(market), counts: market ? tax.counts(market) : null })

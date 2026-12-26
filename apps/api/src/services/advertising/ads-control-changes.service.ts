@@ -12,6 +12,7 @@
  *   - eBay's own log: how far eBay may go, its stop and its start (ebay-ads-rule-crud.service.ts).
  * All logs are scoped to the business by row-level security, like every read here.
  */
+import { adsMarketName } from '@nexus/shared/ads-places'
 import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../../db.js'
 
@@ -66,8 +67,10 @@ export function actionLogChange(row: {
     return { ...base, kind: 'automation-level', what: `Automation: ${name}`, from: levelWord(before.level), to: levelWord(after.level) }
   }
   if (row.actionType === 'set_tax_out') {
-    const word = (v: unknown) => (v === true ? 'Without the tax' : v === false ? 'With the tax in it' : null)
-    return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')}`, from: word(before.on), to: word(after.on) }
+    // Pressed again for a market that got ready later: from which markets to which.
+    const more = before.on === true && after.on === true, named = (v: unknown) => (more && Array.isArray(v) && v.length ? `: ${v.map((m) => adsMarketName(String(m))).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '')
+    const word = (v: { on?: unknown; markets?: unknown }) => (v.on === true ? `Without the tax${named(v.markets)}` : v.on === false ? 'With the tax in it' : null)
+    return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')}`, from: word(before), to: word(after) }
   }
   return { ...base, kind: 'other', what: note ?? row.actionType, from: null, to: null }
 }

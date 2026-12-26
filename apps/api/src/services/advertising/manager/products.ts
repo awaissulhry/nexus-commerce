@@ -23,8 +23,8 @@ import { LineSql, reportsOf, type SqlTotal } from './line-sql.js'
 import { frameOf, narrowedBy, totalsOf } from './lines.service.js'
 import { readNumbers, type NumbersWindow } from './numbers.js'
 import { compareValues } from './portfolios.js'
-import { moneyLeft, taxPair } from '../../ads-core/left-for-ads.js'
-import { profitRows, saleLimit, taxOf } from './profit.js'
+import { moneyTogether, taxPair } from '../../ads-core/left-for-ads.js'
+import { profitRows, saleLimit } from './profit.js'
 import type { ManagerQuery, ManagerRights } from './query.js'
 import { read } from './run.js'
 import { managerScope, type ManagerPlace, type ManagerScope } from './scope.js'
@@ -260,7 +260,7 @@ function lineOf(f: Family, ads: FamilyAds[], sold: Sold[], profit: Awaited<Retur
     if (!gross && !paid) return []
     // Without a sale the ads are the whole loss, and that is known.
     const knownPct = gross ? pct(known, gross)! : 100
-    const left = moneyLeft(here.reduce((n, r) => n + r.leftCents, 0), taxOf(here), here.every((r) => r.taxOut)), said = knownPct >= ADS_PROFIT_MIN_KNOWN_PCT, limit = saleLimit(here, gross)
+    const left = moneyTogether(here.map((r) => ({ leftCents: r.leftCents, taxCents: r.taxCents, on: r.taxOut }))), said = knownPct >= ADS_PROFIT_MIN_KNOWN_PCT, limit = saleLimit(here, gross)
     const [afterTax, overTax] = [said && known > 0 ? taxPair(left, (x) => Math.round(x - paid)) : undefined, limit?.tax]
     return [{ currency, profitAfterAdsCents: said ? Math.round(left.inForce - paid) : null, ...(afterTax ? { profitAfterAdsTax: afterTax } : {}), knownPct, losesOverPct: limit?.pct ?? null, ...(overTax ? { losesOverTax: overTax } : {}) }]
   })

@@ -6,6 +6,8 @@
  *            is believed only in North America, where shops add the tax at the till. Everywhere else a row without a rate, or
  *            no row at all, is NOT KNOWN: never a rate of zero.
  *   on       the switch, one for each shop: `taxOutAt` of its automation state (AdsAutomationState, MarketingAutomationState).
+ *   onIn     on, and the market is one that the press showed (`taxOutMarkets`). A market that gets ready later, by a release or by a
+ *            tax rate somebody fills in, keeps the number of today until a person presses for it: nothing goes down unseen.
  *   counts   Amazon only: PROVEN_AD_SALES below, market by market. A market is written there after our own numbers proved it.
  *            Until then the number of today stays in force there.
  */
@@ -47,7 +49,11 @@ export interface TaxView {
   shop: TaxedShop
   /** The switch: engines take the number without tax. */
   on: boolean
+  /** The number without tax holds in this market, as far as the switch goes. */
+  onIn: (market: string | null | undefined) => boolean
   rate: (market: string | null | undefined) => TaxRate
+  /** The same for two views that count alike: the switch, its markets and the rates. */
+  key: string
   counts: (market: string | null | undefined) => AdSalesCount
   /** eBay: the tax it puts on its own fee, a part of 1. */
   taxOnFees: number
@@ -60,12 +66,14 @@ export async function openTax(shop: TaxedShop): Promise<TaxView> {
   const [rows, state] = await Promise.all([
     marketTaxRows(shop),
     shop === 'AMAZON'
-      ? prisma.adsAutomationState.findUnique({ where: { id: 'singleton' }, select: { taxOutAt: true } })
-      : prisma.marketingAutomationState.findFirst({ where: { channel: shop }, select: { taxOutAt: true } }),
+      ? prisma.adsAutomationState.findUnique({ where: { id: 'singleton' }, select: { taxOutAt: true, taxOutMarkets: true } })
+      : prisma.marketingAutomationState.findFirst({ where: { channel: shop }, select: { taxOutAt: true, taxOutMarkets: true } }),
   ])
-  return taxView(shop, state?.taxOutAt != null, rows)
+  return taxView(shop, state?.taxOutAt != null, rows, PROVEN_AD_SALES, state?.taxOutMarkets ?? [])
 }
 
-export function taxView(shop: TaxedShop, on: boolean, rows: readonly MarketTaxRow[], proven: Readonly<Record<string, AdSalesCount>> = PROVEN_AD_SALES): TaxView {
-  return { shop, on, rate: (market) => taxRateOf(rows, shop, market), counts: (market) => (shop === 'AMAZON' ? proven[taxMarket(shop, market)] ?? null : null), taxOnFees: shop === 'EBAY' ? TAX_ON_EBAY_FEES : 0 }
+export function taxView(shop: TaxedShop, on: boolean, rows: readonly MarketTaxRow[], proven: Readonly<Record<string, AdSalesCount>> = PROVEN_AD_SALES, /** The markets that the press showed. */ pressed: readonly string[] | 'all' = 'all'): TaxView {
+  const mine = pressed === 'all' ? null : new Set(pressed.map((m) => taxMarket(shop, m)))
+  const key = JSON.stringify([on, mine ? [...mine].sort() : null, rows.map((r) => [taxMarket(shop, r.code), r.region, r.taxInclusive, r.vatRate == null ? null : Number(r.vatRate)]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))])
+  return { shop, on, key, onIn: () => on, rate: (market) => taxRateOf(rows, shop, market), counts: (market) => (shop === 'AMAZON' ? proven[taxMarket(shop, market)] ?? null : null), taxOnFees: shop === 'EBAY' ? TAX_ON_EBAY_FEES : 0 }
 }

@@ -204,6 +204,9 @@ describe('what changes', () => {
     expect(l.movers).toEqual([{ kind: 'rule', id: 'r1', name: 'To the limit', mode: 'auto' }])
     expect(l.most.map((x) => [x.code, x.ratePct, x.firstRatePct, x.limitTax?.withTax, x.limitTax?.withoutTax])).toEqual([['high', 60, 45, 55.4, 37.4], ['middle', 45, 37.3, 55.4, 37.4], ['low', 20, null, 55.4, 37.4]])
     expect(l.says[0]).toBe('Switched on now, eBay France would keep the number of today: the tax rate is not known.')
+    // 90% is over the limit of today already. A rule brings it under that one at once (55.4), and from there a quarter at a time.
+    await db().ebayAd.updateMany({ where: { listingId: 'high' }, data: { bidPercentage: '90.0' } })
+    try { expect((await look('ebay')).most.map((x) => [x.code, x.firstRatePct])[0]).toEqual(['high', 55.4]) } finally { await db().ebayAd.updateMany({ where: { listingId: 'high' }, data: { bidPercentage: '60.0' } }) }
   })
 })
 
@@ -252,6 +255,44 @@ describe('on', () => {
   })
 })
 
+describe('a market that is ready only after the press', () => {
+  const limit = async (id: string, m: string) => (await breakevenByProduct([id], [m])).get(id)!.breakevenAcos
+  it('🔴 Amazon: a market that is proven later lowers nothing by itself; it waits for its own press, and that window shows what it changes', async () => {
+    proven.IT = 'without_tax'
+    await turnOn('amazon')
+    const was = [await limit('d1', 'DE'), await limit('p01', 'IT')], since = (await state('AMAZON')).since
+    proven.DE = 'without_tax' // a release
+    expect([await limit('d1', 'DE'), await limit('p01', 'IT')]).toEqual(was)
+    expect((await breakevenByProduct(['d1'], ['DE'])).get('d1')!.limit.held).toBe('off')
+    const s = await state('AMAZON')
+    expect(s.markets.map((m) => [m.market, m.state])).toEqual([['DE', 'waits'], ['IT', 'works']])
+    expect(s.says).toEqual(['On, but Amazon Germany keeps the number of today: it was not ready when this was switched on, and waits for your yes.'])
+    const l = await look('amazon')
+    expect(l.markets.map((m) => [m.market, m.state, m.already ?? false, m.down, m.up, m.same])).toEqual([['DE', 'works', false, 2, 0, 0], ['IT', 'works', true, 0, 0, 14]])
+    expect(l.counts).toMatchObject({ down: 2, up: 0 }); expect(l.most.map((x) => x.id).sort()).toEqual(['d1', 'd2']); expect(l.raises).toBe(false); expect(l.losses).toBeUndefined()
+    expect((await press('amazon', { on: true, seen: 'an old one' })).status).toBe(409)
+    const { body } = await press('amazon', { on: true, seen: l.seen })
+    expect(body).toMatchObject({ changed: true, says: [], switch: { on: true, since, markets: [{ market: 'DE', state: 'works' }, { market: 'IT', state: 'works' }] } })
+    expect(await limit('d1', 'DE')).toBeLessThan(was[0]!); expect(await limit('p01', 'IT')).toBe(was[1])
+    expect((await logs()).map((x) => (x.payloadAfter as { markets?: string[] }).markets)).toEqual([['IT'], ['DE', 'IT']])
+    expect((await press('amazon', { on: true })).body).toMatchObject({ changed: false }); expect(await logs()).toHaveLength(2)
+    expect((await listControlChanges()).rows.filter((x) => x.kind === 'tax-out').map((x) => [x.from, x.to])).toEqual([['Without the tax: Italy', 'Without the tax: Germany and Italy'], ['With the tax in it', 'Without the tax']])
+  })
+  it('🔴 eBay: a market that gets its tax rate later keeps its limits, also after the nightly run, until its own press', async () => {
+    const france = async () => Number((await db().ebayListingEconomics.findFirst({ where: { itemId: 'french' } })).breakEvenAdRatePct), rate = (vatRate: string | null) => db().marketplace.updateMany({ where: { channel: 'EBAY', code: 'FR' }, data: { vatRate, taxInclusive: vatRate !== null } })
+    await turnOn('ebay')
+    try {
+      await rate('20.00'); await rebuildEbayListingEconomics()
+      expect(await france()).toBe(55.43)
+      expect((await state('EBAY')).markets).toEqual([{ market: 'FR', state: 'waits', taxPct: 20 }, { market: 'IT', state: 'works', taxPct: 22 }])
+      const l = await look('ebay'); expect(l.counts).toMatchObject({ down: 1 }); expect(l.most.map((x) => x.code)).toEqual(['french'])
+      expect((await press('ebay', { on: true, seen: l.seen })).body.changed).toBe(true); expect(await france()).toBeLessThan(40)
+      // Off takes both back, and the next "on" asks for each market again.
+      expect((await turnOff('ebay')).body.switch.on).toBe(false); expect(await france()).toBe(55.43)
+    } finally { await rate(null) }
+  })
+})
+
 describe('off again', () => {
   it('eBay: names each rate that rules lowered meanwhile, from where it stood first; what a person changed is not theirs', async () => {
     await turnOn('ebay')
@@ -264,12 +305,19 @@ describe('off again', () => {
     await write('automation:ebay-ads', 'high', 60, 45); await write('automation:ebay-ads', 'high', 45, 33.8, null); await write('user:ann', 'middle', 45, 30); await write('automation:ebay-ads', 'low', 20, 15, false)
     const l = await look('ebay', 'off')
     expect(l.lowered).toEqual({ count: 1, lines: [{ id: 'E-IT|high', item: 'high', name: 'Listing high', fromPct: 60, toPct: 33.8, at: expect.any(String) }] })
-    const words = ['The limits are the ones of today again at once.', 'Rates do not climb back by themselves.', '1 rate went down since the switch is on. It stays down until you take it back.']
+    const words = ['The limits are the ones of today again at once.', 'Rates do not climb back by themselves.', '1 rate went down while this was on. It stays down until you take it back.']
     expect(l.says).toEqual(words)
     expect((await turnOff('ebay')).body.says).toEqual(words)
     // A person took it back: nothing is left to take back.
     await turnOn('ebay'); await write('automation:ebay-ads', 'high', 33.8, 30); await rate('high', 60)
     expect((await look('ebay', 'off')).lowered).toEqual({ count: 0, lines: [] })
+    // On, off, on, off: what a rule lowered the first time stands in the second list too, as long as nobody set it since.
+    await write('automation:ebay-ads', 'high', 60, 45); await turnOff('ebay')
+    await write('automation:ebay-ads', 'middle', 45, 40) // while it was off: not because of the tax
+    await turnOn('ebay'); await write('automation:ebay-ads', 'low', 20, 15)
+    expect((await look('ebay', 'off')).lowered!.lines.map((l) => [l.item, l.fromPct, l.toPct])).toEqual([['high', 60, 45], ['low', 20, 15]])
+    // A person sets one of them, lower still: that is their rate now.
+    await write('user:ann', 'high', 45, 30); expect((await look('ebay', 'off')).lowered!.lines.map((l) => l.item)).toEqual(['low'])
     for (const [item, r] of [['high', 60], ['middle', 45], ['low', 20]] as const) await rate(item, r)
   })
   it('says it when the limits could not be written, and not that they are back at once', async () => {
@@ -278,7 +326,7 @@ describe('off again', () => {
     const { body } = await turnOff('ebay')
     broken.table = null
     expect(body).toMatchObject({ changed: true, switch: { on: false } })
-    expect(body.says).toEqual(['The limits of the listings could not be written now. They follow with the next nightly run; until then the ones of before hold.', 'Rates do not climb back by themselves.', 'No rule has lowered a rate since the switch is on.'])
+    expect(body.says).toEqual(['The limits of the listings could not be written now. They follow with the next nightly run; until then the ones of before hold.', 'Rates do not climb back by themselves.', 'No rule has lowered a rate while this was on.'])
   })
   it('turns off also when it cannot be read what rules lowered', async () => {
     await turnOn('ebay')

@@ -228,8 +228,13 @@ describe('ads cost out of all sales, and profit', () => {
   it('what a sale leaves for ads: both numbers, the one in force by the switch and by what is proven there', () => {
     // 90.00 of known sales with 9.00 of tax inside leave 30.00: 33.3% with the tax, 21 of 81 without it.
     const of = (o: Partial<ProfitFact>) => { const { leavesPct, leavesTax } = sum([amazonIT], { ...facts, profit: [{ ...profit[0]!, taxCents: 900, ...o }] }).shop.profit.sums[0]!; return { leavesPct, leavesTax } }, both = { withTax: 33.3, withoutTax: 25.9 }
-    expect(of({})).toEqual({ leavesPct: 33.3, leavesTax: { ...both, held: 'off' } }); expect(of({ taxOut: true, counts: 'without_tax' })).toEqual({ leavesPct: 25.9, leavesTax: { ...both, held: null } })
-    expect(of({ taxOut: true, counts: null })).toEqual({ leavesPct: 33.3, leavesTax: { ...both, held: 'not_proven' } }); expect(of({ taxOut: true, taxCents: null })).toEqual({ leavesPct: 33.3, leavesTax: undefined }); expect(of({ knownSalesCents: 7900 })).toEqual({ leavesPct: null, leavesTax: undefined })
+    expect(of({})).toEqual({ leavesPct: 33.3, leavesTax: { ...both, held: 'off' } }); expect(of({ limitOut: true, counts: 'without_tax' })).toEqual({ leavesPct: 25.9, leavesTax: { ...both, held: null } })
+    expect(of({ limitOut: true, counts: null })).toEqual({ leavesPct: 33.3, leavesTax: { ...both, held: 'not_proven' } }); expect(of({ limitOut: true, taxCents: null })).toEqual({ leavesPct: 33.3, leavesTax: undefined }); expect(of({ knownSalesCents: 7900 })).toEqual({ leavesPct: null, leavesTax: undefined })
+  })
+  it('🔴 one of two markets without a tax rate: the tax goes off the other one, so the profit is what its days add up to', () => {
+    const day = (p: PlaceRow, taxCents: number | null) => ({ ...profit[0]!, place: p.id, taxCents, taxOut: true }), shop = [amazonIT, amazonDE].map((p) => ({ channel: 'AMAZON', place: p.id, date: D[2]!, currency: 'EUR', grossRevenueCents: 10_000 }))
+    const of = (it: number | null, de: number | null) => { const s = sum([amazonIT, amazonDE], { ...facts, ads: [row(amazonIT, D[2]!, 1000), row(amazonDE, D[2]!, 1000)], shop, profit: [day(amazonIT, it), day(amazonDE, de)] }).shop.profit; return [s.sums[0]!.profitBeforeAdsCents, s.sums[0]!.profitAfterAdsTax, s.notTakenOff] }
+    expect(of(900, 700)).toEqual([4_400, { withTax: 4_000, withoutTax: 2_400, held: null }, ['returns']]); expect(of(900, null)).toEqual([5_100, undefined, ['vat', 'returns']]); expect(of(null, null)).toEqual([6_000, undefined, ['vat', 'returns']])
   })
   it('🔴 what a sale leaves for ads: both numbers, each place by its own tax; one place without a tax on record, and only the number with the tax is there', () => {
     const of = (places: PlaceRow[], rows: Array<Partial<ProfitFact>>) => { const { leavesPct, leavesTax } = sum(places, { ...facts, profit: rows.map((o) => ({ ...profit[0]!, ...o })) }).shop.profit!.sums[0]!; return { leavesPct, leavesTax } }

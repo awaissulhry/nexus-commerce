@@ -21,15 +21,15 @@ describe('what the switch says of itself', () => {
 
 describe('off again', () => {
   it('Amazon climbs in steps; eBay rates stay down, and how many', () => {
-    expect(taxOffSays('AMAZON').join(' ')).toContain('Bids do not jump back.')
-    expect(taxOffSays('EBAY', 3).slice(1)).toEqual(['Rates do not climb back by themselves.', '3 rates went down since the switch is on. They stay down until you take them back.'])
-    expect(taxOffSays('EBAY', 1)[2]).toBe('1 rate went down since the switch is on. It stays down until you take it back.')
-    expect(taxOffSays('EBAY')[2]).toBe('No rule has lowered a rate since the switch is on.')
+    expect(taxOffSays('AMAZON').join(' ')).toContain('Bids do not jump back.'); expect(taxOffSays('AMAZON').at(-1)).toBe('A goal or a playbook that was started while this was on keeps its lower target. Change it on its own page.')
+    expect(taxOffSays('EBAY', 3).slice(1)).toEqual(['Rates do not climb back by themselves.', '3 rates went down while this was on. They stay down until you take them back.'])
+    expect(taxOffSays('EBAY', 1)[2]).toBe('1 rate went down while this was on. It stays down until you take it back.')
+    expect(taxOffSays('EBAY')[2]).toBe('No rule has lowered a rate while this was on.')
     expect(taxOffSays('EBAY', null)[2]).toBe('What rules lowered stands in the change log.')
   })
   it('a rule on Auto that sets rates by the limit raises them at once: then nobody reads that they stay down', () => {
     const says = taxOffSays('EBAY', 3, 1)
-    expect(says).toEqual(['The limits are the ones of today again at once.', '1 rule on Auto sets rates by the limit: it can raise a rate again, up to the limit, in one step.', '3 rates went down since the switch is on. What no rule raises stays down until you take it back.'])
+    expect(says).toEqual(['The limits are the ones of today again at once.', '1 rule on Auto sets rates by the limit: it can raise a rate again, up to the limit, in one step.', '3 rates went down while this was on. What no rule raises stays down until you take it back.'])
     expect(says.join(' ')).not.toContain('by themselves')
   })
 })

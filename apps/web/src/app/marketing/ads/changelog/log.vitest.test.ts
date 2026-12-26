@@ -44,7 +44,7 @@ describe('looks and switches', () => {
     const rows = withBefore([row({ id: '3', to: 'Off' }), row({ id: '2', to: 'Auto' }), row({ id: '1', to: 'Ask me' }), row({ id: 'x', ruleId: 'r2' })])
     expect(rows.map((r) => [r.from, doesMore(r)])).toEqual([['Auto', false], ['Ask me', true], [null, null], [null, null]])
     expect([doesMore(row({ kind: 'stop' })), doesMore(row({ kind: 'start' })), doesMore(row({ kind: 'campaign-allowed', to: 'No' }))]).toEqual([false, true, false])
-    expect([doesMore(row({ kind: 'tax-out', from: 'With the tax in it', to: 'Without the tax' })), doesMore(row({ kind: 'tax-out', from: 'Without the tax', to: 'With the tax in it' }))]).toEqual([false, true])
+    expect([doesMore(row({ kind: 'tax-out', from: 'With the tax in it', to: 'Without the tax' })), doesMore(row({ kind: 'tax-out', from: 'Without the tax', to: 'With the tax in it' })), doesMore(row({ kind: 'tax-out', from: 'Without the tax: Italy', to: 'Without the tax: Germany and Italy' }))]).toEqual([false, true, false])
   })
 })
 

@@ -67,14 +67,14 @@ export function breakevenAcos(c: ProfitComponents): number | null {
  */
 export function limitOfProfit(c: ProfitComponents, tax: TaxView, market: string | null): LimitForAds | null {
   return limitForAds({
-    shop: 'AMAZON', grossCents: c.grossRevenueCents, taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), counts: tax.counts(market), on: tax.on,
+    shop: 'AMAZON', grossCents: c.grossRevenueCents, taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), counts: tax.counts(market), on: tax.onIn(market),
     costsCents: c.cogsCents + c.referralFeesCents + c.fbaFulfillmentFeesCents + c.fbaStorageFeesCents + c.returnsRefundsCents + c.otherFeesCents,
   })
 }
 
 /** One product as a part of several (`togetherOf`): in money, so that a loss stays a loss. */
 export function soldOf(id: string, c: ProfitComponents, tax: TaxView, market: string | null): SoldPart {
-  return { id, grossCents: c.grossRevenueCents, leftCents: leftBeforeAds(c), taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), on: tax.on, counts: tax.counts(market) }
+  return { id, grossCents: c.grossRevenueCents, leftCents: leftBeforeAds(c), taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), on: tax.onIn(market), counts: tax.counts(market) }
 }
 /**
  * The limit of several products of Amazon under one bid, goal or plan. Off, it is the mean that it always was; on, they are added up
@@ -300,7 +300,7 @@ export async function computeAdGroupTargetAcos(
   const tax = opts.tax ?? await openTax('AMAZON')
   // Without the tax: one limit for all of them, then its target. Else the mean of their targets, as it always was: there a product
   // that loses money counts with the lowest target, 5 %.
-  if (tax.on && opts.marketplace) {
+  if (tax.onIn(opts.marketplace)) {
     const all = togetherOf([...(await breakevenByProduct(productIds, [opts.marketplace], opts.windowDays, tax)).values()])
     if (all && !all.held) return { targetAcos: targetFromBreakeven(all.inForce, { mode: opts.mode }), products: productIds.length }
   }

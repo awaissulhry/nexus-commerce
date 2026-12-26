@@ -11,6 +11,8 @@ export function sinceWords(s: AdsTaxSwitch): string {
 }
 /** What holds in a market once the switch is on. */
 export function marketHolds(m: AdsTaxMarketLook, to: 'on' | 'off'): string {
+  if (m.already) return 'Counts without the tax already'
+  if (m.state === 'waits') return 'Keeps the number of today already: it was not ready when this was switched on'
   if (m.state === 'not_proven') return 'Keeps the number of today: not proven yet that Amazon counts ad sales there without the tax'
   if (m.state === 'no_rate') return 'Keeps the number of today: the tax rate is not known'
   return `${percent(m.taxPct, m.taxPct !== null && m.taxPct % 1 ? 1 : 0)} tax ${to === 'on' ? 'goes out of the number' : 'comes back into the number'}`
@@ -47,4 +49,6 @@ export function losesNames(x: Pick<AdsTaxLoss, 'products' | 'more'>): string {
   const list = [...x.products.map((p) => (p.code && p.code !== p.name ? `${p.name} (${p.code})` : p.name)), ...(x.more ? [`${x.more} more`] : [])]
   return `${list.length < 2 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`} ${x.products.length + x.more > 1 ? 'lose' : 'loses'} money`
 }
-export const loweredTitle = (l: NonNullable<AdsTaxLook['lowered']>): string => (l.count > l.lines.length ? `Rates that rules lowered since the switch is on, the first ${l.lines.length} of ${count(l.count)}` : 'Rates that rules lowered since the switch is on')
+/** So many of them stand in the window at first. */
+export const FIRST_LINES = 25
+export const loweredTitle = (l: NonNullable<AdsTaxLook['lowered']>): string => (l.count === 1 ? 'One rate that a rule lowered while this was on' : `${count(l.count)} rates that rules lowered while this was on`)

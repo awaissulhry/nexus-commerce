@@ -134,13 +134,13 @@ describe('profit', () => {
     await inside(async () => { await c.marketplace.updateMany({ where: { channel: 'AMAZON' }, data: { vatRate: '25.00', taxInclusive: true } }) })
     // The rate alone changes nothing: the switch is off.
     expect(JSON.stringify(await all())).toBe(before)
-    await inside(async () => { await c.adsAutomationState.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', taxOutAt: NOW }, update: { taxOutAt: NOW } }) })
+    await inside(async () => { await c.adsAutomationState.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', taxOutAt: NOW, taxOutMarkets: ['IT', 'DE', 'FR', 'ES', 'UK'] }, update: { taxOutAt: NOW, taxOutMarkets: ['IT', 'DE', 'FR', 'ES', 'UK'] } }) })
     // 100.00 with 25% tax inside is 80.00 and 20.00.
     const [curve, lines, one] = await all()
     expect(curve.map((d) => [d.date, d.sums[0]!.profitCents])).toEqual([['2026-03-17', null], ['2026-03-18', 5_000 - 2_000 - 300], ['2026-03-19', 5_000 - 2_000 - 600], ['2026-03-20', null]])
     expect(lines.items).toMatchObject([{ date: '2026-03-18', grossRevenueCents: 10_000, profitAfterAdsCents: 2_800, marginPct: 35 }, { date: '2026-03-19', profitAfterAdsCents: 2_500, marginPct: expect.closeTo(31.25, 6) }, { profitAfterAdsCents: null }]); expect(lines.sums).toMatchObject([{ grossRevenueCents: 22_500, profitAfterAdsCents: 5_300, marginPct: expect.closeTo(33.125, 6) }])
     expect(one.map((d) => [d.date, d.profitAfterAdsCents, d.marginPct])).toEqual([['2026-03-18', 2_800, 35], ['2026-03-19', null, null]])
-    await inside(async () => { await c.adsAutomationState.updateMany({ data: { taxOutAt: null } }); await c.marketplace.updateMany({ where: { channel: 'AMAZON' }, data: { vatRate: null, taxInclusive: false } }) })
+    await inside(async () => { await c.adsAutomationState.updateMany({ data: { taxOutAt: null, taxOutMarkets: [] } }); await c.marketplace.updateMany({ where: { channel: 'AMAZON' }, data: { vatRate: null, taxInclusive: false } }) })
     expect(JSON.stringify(await all())).toBe(before)
   })
 })

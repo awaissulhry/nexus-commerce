@@ -83,7 +83,7 @@ export async function productBoard(now = new Date()): Promise<AdsProductBoard> {
 
 export interface Place { currency: string }
 /** The rates could not be read: no number without the tax is said, and the one of today stands. */
-const NO_TAX: TaxView = { shop: 'AMAZON', on: false, rate: () => null, counts: () => null, taxOnFees: 0 }
+const NO_TAX: TaxView = { shop: 'AMAZON', on: false, onIn: () => false, key: 'not read', rate: () => null, counts: () => null, taxOnFees: 0 }
 type Priced = { basePrice: unknown; costPrice: unknown; weightedAvgCostCents: number | null }
 /** One piece of the market it sells most in, as its orders say; without an order, from its price and its cost. */
 export function pieceOf(ids: readonly string[], sold: readonly Sold[] | null, byId: ReadonlyMap<string, Priced>, markets: ReadonlyMap<string, Place>, tax: TaxView): AdsProductFacts['piece'] {

@@ -94,6 +94,15 @@ export function moneyLeft(leftCents: number, taxCents: number | null, on: boolea
   return { today: leftCents, withoutTax: leftCents - tax, inForce: on ? leftCents - tax : leftCents, held: on ? null : 'off' }
 }
 
+/**
+ * What several markets left together. The tax goes off where its rate is known and the switch is on; a market without a rate keeps it. So
+ * a sum over markets is always what its days add up to.
+ */
+export function moneyTogether(parts: ReadonlyArray<{ leftCents: number; taxCents: number | null; on: boolean }>): MoneyLeft {
+  const each = parts.map((p) => moneyLeft(p.leftCents, p.taxCents, p.on)), sum = (of: (m: MoneyLeft) => number) => each.reduce((n, m) => n + of(m), 0)
+  return { today: sum((m) => m.today), withoutTax: each.every((m) => m.withoutTax != null) ? sum((m) => m.withoutTax!) : null, inForce: sum((m) => m.inForce), held: each.find((m) => m.held === 'no_rate')?.held ?? each.find((m) => m.held)?.held ?? null }
+}
+
 /** A part of 1 as a percent with one digit: every page rounds a limit like this, so one piece never says 41 here and 42 there. */
 export const onePct = (part: number): number => Math.round(part * 1000) / 10
 

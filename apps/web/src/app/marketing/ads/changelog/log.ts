@@ -71,7 +71,7 @@ export function doesMore(r: Pick<Control, 'kind' | 'from' | 'to'>): boolean | nu
   if (r.kind === 'start') return true
   if (r.kind === 'campaign-allowed') return r.to === 'Yes' ? true : r.to === 'No' ? false : null
   // Without the tax a sale leaves less for ads; with it back in the number, more.
-  if (r.kind === 'tax-out') return r.to === 'With the tax in it' ? true : r.to === 'Without the tax' ? false : null
+  if (r.kind === 'tax-out') return r.to === 'With the tax in it' ? true : r.to?.startsWith('Without the tax') ? false : null
   const a = r.from ? STEP[r.from] : undefined, b = r.to ? STEP[r.to] : undefined
   return a && b && a !== b ? RANK.indexOf(b) > RANK.indexOf(a) : null
 }

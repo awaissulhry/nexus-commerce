@@ -5,14 +5,14 @@
  */
 import { ADS_PROFIT_MIN_KNOWN_PCT, type AdsTaxPair } from '@nexus/shared/ads-places'
 import prisma from '../../../db.js'
-import { limitForAds, taxInside, taxPair, type AdSalesCount, type LimitForAds } from '../../ads-core/left-for-ads.js'
+import { goalTogether, onePct, taxInside, taxPair, type AdSalesCount } from '../../ads-core/left-for-ads.js'
 import { openTax } from '../../ads-core/market-tax.js'
 import { hundredthsToMinor } from '../places/sums.js'
 import type { ManagerPlace } from './scope.js'
 import { round2 } from './words.js'
 
-/** `taxCents`: the tax inside `knownCents`, null when the market's rate is not known. `taxOut`: the number without it is in force. */
-export interface ProfitRow { productId: string; place: string; knownCents: number; leftCents: number; soldCents: number; taxCents: number | null; counts: AdSalesCount; taxOut: boolean }
+/** `taxCents`: the tax inside `knownCents`, null when the market's rate is not known. `taxOut`: the switch, for the profit; `limitOut`: the press showed this market, for the limit. */
+export interface ProfitRow { productId: string; place: string; knownCents: number; leftCents: number; soldCents: number; taxCents: number | null; counts: AdSalesCount; taxOut: boolean; limitOut: boolean }
 
 export async function profitRows(places: readonly ManagerPlace[], from: Date, to: Date, productIds?: readonly string[]): Promise<ProfitRow[]> {
   const own = places.filter((p) => p.channel === 'AMAZON')
@@ -29,7 +29,7 @@ export async function profitRows(places: readonly ManagerPlace[], from: Date, to
   return rows.map((r) => {
     const p = place.get(r.marketplace)!, inUnits = (hundredths: number) => hundredthsToMinor(hundredths, p.currency ?? 'EUR')
     const knownCents = inUnits(r.known)
-    return { productId: r.productId, place: p.id, knownCents, leftCents: inUnits(r.left), soldCents: inUnits(r.sold), taxCents: taxInside(knownCents, tax.rate(r.marketplace)), counts: tax.counts(r.marketplace), taxOut: tax.on }
+    return { productId: r.productId, place: p.id, knownCents, leftCents: inUnits(r.left), soldCents: inUnits(r.sold), taxCents: taxInside(knownCents, tax.rate(r.marketplace)), counts: tax.counts(r.marketplace), taxOut: tax.on, limitOut: tax.onIn(r.marketplace) }
   })
 }
 
@@ -38,17 +38,17 @@ export const taxOf = (rows: readonly ProfitRow[]): number | null => rows.reduce<
 
 /** The part of a sale the ads may cost before it loses money, the tax counted in. null: too few sales with a known cost to say it. */
 export const breakEvenPct = (known: number, left: number, sold: number): number | null =>
-  known > 0 && sold > 0 && (known / sold) * 100 >= ADS_PROFIT_MIN_KNOWN_PCT ? pct(Math.max(0, left / known)) : null
+  known > 0 && sold > 0 && (known / sold) * 100 >= ADS_PROFIT_MIN_KNOWN_PCT ? round2(Math.max(0, left / known) * 100) : null
 
-/** The same, the one in force and both beside it. */
+/** The same, the one in force and both beside it, by the rule of the summary of the places (places/sums.ts): each market with its own tax, together by what it sold. */
 export interface SaleLimit { pct: number; tax: AdsTaxPair | undefined }
-const pct = (x: number) => round2(x * 100)
 export function saleLimit(rows: readonly ProfitRow[], sold: number): SaleLimit | null {
-  const [known, left] = [rows.reduce((n, r) => n + r.knownCents, 0), rows.reduce((n, r) => n + r.leftCents, 0)]
-  if (breakEvenPct(known, left, sold) == null) return null
-  const counts = rows.every((r) => r.counts === rows[0]!.counts) ? rows[0]!.counts : null
-  const limit: LimitForAds | null = limitForAds({ shop: 'AMAZON', grossCents: known, costsCents: known - left, taxCents: taxOf(rows), counts, on: rows.every((r) => r.taxOut) })
-  return limit && { pct: pct(limit.inForce), tax: taxPair(limit, pct) }
+  if (breakEvenPct(rows.reduce((n, r) => n + r.knownCents, 0), rows.reduce((n, r) => n + r.leftCents, 0), sold) == null) return null
+  const { limit } = goalTogether([...new Set(rows.map((r) => r.place))].map((id) => {
+    const own = rows.filter((r) => r.place === id)
+    return { id, grossCents: own.reduce((n, r) => n + r.knownCents, 0), leftCents: own.reduce((n, r) => n + r.leftCents, 0), taxCents: taxOf(own), counts: own[0]!.counts, on: rows.every((r) => r.limitOut && r.taxCents != null) }
+  }))
+  return limit && { pct: onePct(limit.inForce), tax: taxPair(limit, onePct) }
 }
 
 export async function losesOver(productIds: string[], places: readonly ManagerPlace[], from: Date, to: Date): Promise<(productId: string, place: string) => SaleLimit | null> {

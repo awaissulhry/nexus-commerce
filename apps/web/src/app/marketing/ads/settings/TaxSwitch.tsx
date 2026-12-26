@@ -7,6 +7,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import { Percent } from 'lucide-react'
+import { adsMarketName } from '@nexus/shared/ads-places'
 import { taxLookHead, taxNeedsSays, type AdsTaxLookAnswer, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
 import { Banner, Modal } from '@/design-system/components'
 import { Button, Checkbox, Skeleton, Tag } from '@/design-system/primitives'
@@ -20,34 +21,36 @@ import { serverWords } from '../_shared/serverWords'
 import { count, percent, whenCap } from '../campaigns/_manager/format'
 import { noteChange, useRead } from '../campaigns/_manager/read'
 import { post } from '../campaigns/_manager/send'
-import { groupName, lineRow, losesNames, lossNote, lossTitle, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
+import { FIRST_LINES, groupName, lineRow, losesNames, lossNote, lossTitle, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
 
 const PATH = '/advertising/automation/tax-out'
 type To = 'on' | 'off'
 
 export function TaxSwitchCard() {
-  const read = useRead<{ shops: AdsTaxSwitch[] }>(PATH), [open, setOpen] = useState<{ shop: AdsTaxShop; to: To } | null>(null), [said, setSaid] = useState<{ title: string; says: string[] } | null>(null)
+  const read = useRead<{ shops: AdsTaxSwitch[] }>(PATH), [open, setOpen] = useState<{ shop: AdsTaxShop; to: To; more: boolean } | null>(null), [said, setSaid] = useState<{ title: string; says: string[] } | null>(null)
   return (
     <Card title="Take the tax out of what ads may cost" sub="The tax in a price is not your money. With this on, Nexus counts without it, so ads may cost less." right={<IconTile tone="info"><Percent size={16} aria-hidden /></IconTile>}>
       {said && <Banner tone="success" title={said.title} onDismiss={() => setSaid(null)}>{said.says.length > 0 && <Lines list={said.says} />}</Banner>}
       {read.error && !read.data ? <NotRead what="The two switches" onRetry={() => read.again()}>They stand as before. {read.error}</NotRead> : !read.data ? <Skeleton height={130} />
-        : <div>{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={() => setOpen({ shop: s.shop, to: s.on ? 'off' : 'on' })} />)}</div>}
+        : <div>{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={(to) => setOpen({ shop: s.shop, to, more: s.on && to === 'on' })} />)}</div>}
       {open && <TaxWindow {...open} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: `${shopName(open.shop)}: ${p.switch.on ? 'counts without the tax now' : 'counts with the tax again'}`, says: p.says }) }} onUnsure={() => read.again(true)} />}
     </Card>
   )
 }
 
 const Lines = ({ list }: { list: readonly string[] }) => <ul className="ads-small ads-sub">{list.map((l) => <li key={l}>{l}</li>)}</ul>
-export function SwitchRow({ s, onPress }: { s: AdsTaxSwitch; onPress: () => void }) {
-  return <SetRow title={shopName(s.shop)} sub={<>{sinceWords(s)}{s.says.map((w) => <span key={w}> {w}</span>)}</>}><Tag tone={s.on ? 'positive' : 'neutral'}>{s.on ? 'On' : 'Off'}</Tag><Button size="sm" onClick={onPress}>{s.on ? 'Switch off…' : 'Switch on…'}</Button></SetRow>
+export function SwitchRow({ s, onPress }: { s: AdsTaxSwitch; onPress: (to: To) => void }) {
+  // On, and a market got ready after the press: it is asked for by itself.
+  const waits = s.on ? s.markets.filter((m) => m.state === 'waits') : []
+  return <SetRow title={shopName(s.shop)} sub={<>{sinceWords(s)}{s.says.map((w) => <span key={w}> {w}</span>)}</>}><Tag tone={s.on ? 'positive' : 'neutral'}>{s.on ? 'On' : 'Off'}</Tag>{waits.length > 0 && <Button size="sm" onClick={() => onPress('on')}>{waits.length === 1 ? `Take it out in ${adsMarketName(waits[0]!.market)} too…` : `Take it out in ${waits.length} more markets…`}</Button>}<Button size="sm" onClick={() => onPress(s.on ? 'off' : 'on')}>{s.on ? 'Switch off…' : 'Switch on…'}</Button></SetRow>
 }
 
-const titleOf = (shop: AdsTaxShop, to: To) => (to === 'on' ? `${shopName(shop)}: take the tax out?` : `${shopName(shop)}: put the tax back in?`)
-function TaxWindow({ shop, to, onClose, onDone, onUnsure }: { shop: AdsTaxShop; to: To; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
+const titleOf = (shop: AdsTaxShop, to: To, more = false) => (to === 'on' ? `${shopName(shop)}: take the tax out${more ? ' in more markets' : ''}?` : `${shopName(shop)}: put the tax back in?`)
+function TaxWindow({ shop, to, more, onClose, onDone, onUnsure }: { shop: AdsTaxShop; to: To; more: boolean; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
   const read = useRead<AdsTaxLookAnswer>(`${PATH}/${shop.toLowerCase()}/look?to=${to}`)
   if (read.data) return <TaxLook key={read.data.look.seen} answer={read.data} onAgain={() => read.again(true)} onClose={onClose} onDone={onDone} onUnsure={onUnsure} />
   return (
-    <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={titleOf(shop, to)} subtitle="First look at what it changes." footer={<><span className="ads-grow" /><Button onClick={onClose}>Not now</Button></>}>
+    <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={titleOf(shop, to, more)} subtitle="First look at what it changes." footer={<><span className="ads-grow" /><Button onClick={onClose}>Not now</Button></>}>
       {read.error ? <NotRead what="What this changes" onRetry={() => read.again(true)}>The switch stands as before. {read.error}</NotRead> : <Skeleton height={320} />}
     </Modal>
   )
@@ -55,7 +58,7 @@ function TaxWindow({ shop, to, onClose, onDone, onUnsure }: { shop: AdsTaxShop; 
 
 /** The window once Nexus knows what changes. What stands here is what the press sends back. */
 export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: { answer: AdsTaxLookAnswer; onAgain: () => void; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
-  const [look, setLook] = useState(first.look), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null)
+  const [look, setLook] = useState(first.look), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null), [all, setAll] = useState(false)
   const to = look.to, closed = taxNeedsSays(first), ebay = look.shop === 'EBAY', most = look.most.map((x) => ({ x, r: lineRow(x, to) })).filter((m): m is typeof m & { r: NonNullable<typeof m.r> } => !!m.r), losses = (look.losses?.lines ?? []).map((x) => ({ x, r: lineRow(x, to)! })), moves = to === 'off' ? look.counts.up : look.counts.down
   const press = async () => {
     setBusy(true); setNo(null)
@@ -71,7 +74,7 @@ export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: {
     setBusy(false)
   }
   return (
-    <Modal open size="xl" initialFocus="dialog" onClose={() => { if (!busy) onClose() }} title={titleOf(look.shop, to)} subtitle={to === 'on' ? 'Look first, then say yes. You can switch it off again.' : 'Look first, then say yes. Ads may cost more after this.'}
+    <Modal open size="xl" initialFocus="dialog" onClose={() => { if (!busy) onClose() }} title={titleOf(look.shop, to, look.markets.some((m) => m.already))} subtitle={to === 'on' ? 'Look first, then say yes. You can switch it off again.' : 'Look first, then say yes. Ads may cost more after this.'}
       footer={<><Button heldReason={busy ? 'One moment…' : null} onClick={onClose}>Not now</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : closed ?? (look.raises && !sure ? 'Tick the box first' : null)} onClick={() => void press()}>{busy ? 'Switching…' : to === 'on' ? 'Yes, take the tax out' : 'Yes, put the tax back in'}</Button></>}>
       <div className="ads-col ads-gap">
         {no && <NotDone title="Not switched" words={no} />}
@@ -85,7 +88,7 @@ export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: {
         {most.length > 0 && <Block title={mostTitle(look)} note="What a sale leaves for ads.">
           <Table label={mostTitle(look)} columns={[ebay ? 'Listing' : 'Product', 'Market', 'Now', moves ? 'After' : 'Then', ...(ebay ? ['Its rate'] : [])]} widths={ebay ? ['40%', '16%', '11%', '11%', '22%'] : ['50%', '22%', '14%', '14%']} align={[undefined, undefined, 'right', 'right', ...(ebay ? ['right' as const] : [])]}
             rows={most.map(({ x, r }) => ({ id: x.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{x.name}</b><em>{x.code}</em></span>, x.market, r.now, <b key="a">{r.next}</b>, ...(ebay ? [<span key="r" className="ads-two-line"><b>{percent(x.ratePct ?? null, 1)}</b>{x.firstRatePct != null && <em>first step {percent(x.firstRatePct, 1)}</em>}</span>] : [])] }))} /></Block>}
-        {!!look.lowered?.lines.length && <Block title={loweredTitle(look.lowered)} note="They stay as they are now, unless a rule raises them."><Table label="Rates that rules lowered" columns={['Listing', 'Was', 'Now', 'When']} widths={['46%', '14%', '14%', '26%']} align={[undefined, 'right', 'right', undefined]} rows={look.lowered.lines.map((l) => ({ id: l.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{l.name}</b><em>{l.item}</em></span>, percent(l.fromPct ?? null, 1), <b key="t">{percent(l.toPct ?? null, 1)}</b>, whenCap(l.at)] }))} /></Block>}
+        {!!look.lowered?.lines.length && <Block title={loweredTitle(look.lowered)} note="They stay as they are now, unless a rule raises them."><Table label="Rates that rules lowered" columns={['Listing', 'Was', 'Now', 'When']} widths={['46%', '14%', '14%', '26%']} align={[undefined, 'right', 'right', undefined]} rows={(all ? look.lowered.lines : look.lowered.lines.slice(0, FIRST_LINES)).map((l) => ({ id: l.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{l.name}</b><em>{l.item}</em></span>, percent(l.fromPct ?? null, 1), <b key="t">{percent(l.toPct ?? null, 1)}</b>, whenCap(l.at)] }))} />{!all && look.lowered.lines.length > FIRST_LINES && <span><Button size="sm" variant="link" onClick={() => setAll(true)}>And {count(look.lowered.lines.length - FIRST_LINES)} more: show all</Button></span>}</Block>}
         {look.raises && <Checkbox checked={sure} disabled={busy || !!closed} onChange={(e) => setSure(e.target.checked)} label={look.unread ? 'I understand: ads may cost more after this, and Nexus could not read how much.' : 'I understand: ads may cost more after this.'} />}
       </div>
     </Modal>

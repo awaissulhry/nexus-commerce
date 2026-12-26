@@ -44,6 +44,14 @@ describe('the window before the tax goes out', () => {
     const back = text(draw({ ...on, to: 'off', raises: true, counts: { down: 0, up: 14, toZero: 0, waits: 0 }, losses: { count: 1, lines: [at('g1', 20, 0, ['b'])] } })); expect(back).toContain('One ad group goes up because of a loss'); expect(back).toMatch(/loses money IT 0% 20%/)
     expect(text(draw(on))).not.toContain('because of a loss')
   })
+  it('🔴 a market that got ready later: its own button, and a window that shows only what changes there', () => {
+    const s: AdsTaxSwitch = { shop: 'AMAZON', on: true, since: '2026-12-20T10:00:00.000Z', by: 'Ann', last: null, says: ['On, but Amazon Germany keeps the number of today.'], markets: [{ market: 'DE', state: 'waits', taxPct: 19 }, { market: 'IT', state: 'works', taxPct: 22 }] }
+    const row = (o: Partial<AdsTaxSwitch> = {}) => text(renderToStaticMarkup(createElement(SwitchRow, { s: { ...s, ...o }, onPress: nothing })))
+    expect(row()).toContain('Take it out in Germany too…'); expect(row()).toContain('Switch off…'); expect(row({ markets: [s.markets[0]!, { ...s.markets[0]!, market: 'FR' }] })).toContain('Take it out in 2 more markets…')
+    expect(row({ markets: [s.markets[1]!] })).not.toContain('Take it out'); expect(row({ on: false })).not.toContain('Take it out')
+    const t = text(draw({ ...on, counts: { down: 2, up: 0, toZero: 0, waits: 0 }, markets: [{ market: 'DE', state: 'works', taxPct: 19, down: 2, up: 0, same: 0 }, { market: 'IT', state: 'works', taxPct: 22, down: 0, up: 0, same: 14, already: true }] }))
+    expect(t).toContain('Amazon: take the tax out in more markets?'); expect(t).toMatch(/Germany 19% tax goes out of the number 2 0 0/); expect(t).toMatch(/Italy Counts without the tax already 0 0 14/)
+  })
   it('it only takes away: no tick, and the button is open', () => { const html = draw(on); expect(html).not.toContain('type="checkbox"'); expect(button(html)).not.toMatch(/disabled/) })
   it('no market is proven: it says that nothing goes down now, and which would', () => {
     const t = text(draw({ ...on, counts: { down: 0, up: 0, toZero: 0, waits: 14 } }))
@@ -64,6 +72,11 @@ describe('the window before the tax comes back', () => {
     const html = draw(off, { needs: 'raise', who: ['Ann', 'Olga'] })
     expect(text(html)).toContain('To let ads cost more needs the right to raise limits. These people can do it: Ann and Olga.')
     expect(button(html)).toMatch(/disabled/)
+  })
+  it('🔴 a long list of lowered rates: it says how many more there are, and can show them', () => {
+    const lines = Array.from({ length: 240 }, (_, i) => ({ ...off.lowered!.lines[0]!, id: `x${i}`, item: `${1000 + i}` })), t = text(draw({ ...off, lowered: { count: 240, lines } }))
+    expect(t).toContain('240 rates that rules lowered while this was on'); expect(t).toContain('And 215 more: show all'); expect(t).toContain('1024'); expect(t).not.toContain('1025')
+    expect(text(draw(off))).toContain('One rate that a rule lowered while this was on'); expect(text(draw(off))).not.toContain('show all')
   })
   it('a list that cannot be read is said, and can be asked again', () => {
     const t = text(draw({ ...off, unread: true, markets: [], movers: [], most: [], lowered: undefined, counts: { down: 0, up: 0, toZero: 0, waits: 0 } }))
