@@ -14,8 +14,8 @@ import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
-import { askUndoResults, chunks, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
-import { newPress, pressIn, sendPress } from '../../_parts/press'
+import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
+import { newPress, pressIn, sendPress, STOPPED_WORDS } from '../../_parts/press'
 import { isLost, lostWords } from '../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
@@ -187,22 +187,20 @@ async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outco
  * call that fails names its own asks; the ones decided before it keep their results.
  */
 export async function decideAsks(ops: readonly AskOp[]): Promise<{ ok: true; results: BulkResult[] } | { ok: false; words: string }> {
-  const results: BulkResult[] = []
+  let results: BulkResult[] = []
+  const lost = (part: readonly AskOp[], words: string) => part.map((o): BulkResult => ({ id: o.id, kind: o.kind, ok: false, error: words })), linesOf = (out: Outcome) => (out.ok ? (out.body as { results?: BulkResult[] } | null)?.results : null)
   for (const part of chunks(ops)) {
-    const out = await decideOnce(part)
-    let got = out.ok ? (out.body as { results?: BulkResult[] } | null)?.results : null
-    // A number of one's own past a limit of one's own: the server sent nothing and asks first.
-    const past = (Array.isArray(got) ? got : []).filter((r) => !r.ok && r.needsConfirmation?.limits?.length), limits = past.flatMap((r) => r.needsConfirmation!.limits)
-    if (past.length) {
-      const again = part.filter((o) => past.some((r) => r.id === o.id)), yes = await askSendAnyway(limits, again.length), sent = yes ? await decideOnce(again, true) : null, more = sent?.ok ? (sent.body as { results?: BulkResult[] } | null)?.results : null
-      got = got!.map((r) => (!past.includes(r) ? r : more?.find((x) => x.id === r.id) ?? { ...r, error: !sent ? notSentPastLimits(limits) : sent.ok ? 'No answer for this one' : sent.words }))
-    }
-    if (Array.isArray(got)) { results.push(...got); continue }
-    const words = out.ok ? 'No results came back' : out.words
-    if (!results.length) return { ok: false, words }
-    results.push(...part.map((o) => ({ id: o.id, kind: o.kind, ok: false, error: words })))
+    const out = await decideOnce(part), got = linesOf(out), words = out.ok ? 'No results came back' : out.words
+    if (!Array.isArray(got) && !results.length) return { ok: false, words }
+    results.push(...(Array.isArray(got) ? got : lost(part, words)))
   }
-  return { ok: true, results }
+  // A number of one's own past a limit of one's own: the server sent nothing and asks first. One question, after all requests, that names all that went.
+  const past = results.filter((r) => !r.ok && r.needsConfirmation?.limits?.length), limits = past.flatMap((r) => r.needsConfirmation!.limits)
+  if (!past.length) return { ok: true, results }
+  const again = ops.filter((o) => past.some((r) => r.id === o.id)), went = results.flatMap((r) => queueOfYes(r))
+  const yes = await askSendAnyway(limits, again.length, { n: went.length, queued: went, stopped: () => { results = results.map((r) => (queueOfYes(r).length ? { id: r.id, kind: r.kind, ok: false, error: STOPPED_WORDS } : r)) } }), more: BulkResult[] = []
+  if (yes) for (const part of chunks(again)) { const out = await decideOnce(part, true), got = linesOf(out); more.push(...(Array.isArray(got) ? got : lost(part, out.ok ? 'No answer for this one' : out.words))) }
+  return { ok: true, results: results.map((r) => (!past.includes(r) ? r : more.find((x) => x.id === r.id) ?? { ...r, error: yes ? 'No answer for this one' : notSentPastLimits(r.needsConfirmation!.limits) })) }
 }
 
 // ── writes ──────────────────────────────────────────────────────────────────────────────────────────────────────────

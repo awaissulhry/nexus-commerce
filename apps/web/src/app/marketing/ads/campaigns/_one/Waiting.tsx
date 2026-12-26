@@ -27,30 +27,40 @@ async function tell(method: string, path: string, body?: Body): Promise<{ why: s
 const only = async (p: ReturnType<typeof tell>) => (await p).why
 const NO = 'No answer from Nexus. Look at the list again before you say it once more'
 
-/**
- * A yes of a person to what a rule or a guard asks: one press, however many questions it answers. The writes carry the name of the
- * rule, but the yes is a person's: it waits their 20 seconds, and one "Stop" takes all of it back. Then the questions wait again.
- */
-async function yesTo(path: string, bodyOf: (ids: readonly string[]) => Body, ids: readonly string[], test: boolean, over = false): Promise<Map<string, Answered>> {
-  const press = newPress(), body = over ? confirmed(bodyOf(ids)) : bodyOf(ids), all = (a: Answered) => new Map(ids.map((id) => [id, a]))
+interface Part { path: string; bodyOf: (ids: readonly string[]) => Body; ids: readonly string[] }
+interface Pressed { said: Map<string, Answered>; /** Past a limit of the person: nothing was sent for these. */ past: Array<{ id: string; limits: OwnLimitLine[] }> }
+/** One press, however many questions it answers. It waits the 20 seconds of a person, and one "Stop" takes all of it back. */
+async function pressYes({ path, bodyOf, ids }: Part, test: boolean, over: boolean): Promise<Pressed> {
+  const body = over ? confirmed(bodyOf(ids)) : bodyOf(ids), all = (a: Answered): Pressed => ({ said: new Map(ids.map((id) => [id, a])), past: [] })
   try {
-    const { status, body: b, known } = await sendPress(`/api/advertising${path}`, body, press)
+    const { status, body: b, known } = await sendPress(`/api/advertising${path}`, body, newPress())
     noteChange()
     if (known) return all(!known.ok ? { said: 'bad', words: known.words } : { said: 'yes', words: 'On its way', ...(known.queue ? { queued: known.queue } : {}) })
     const said = (b ?? {}) as Body, went = pressIn(said), note = noteIn(said), lines = Array.isArray(said.results) ? (said.results as Line[]) : null
     if (went?.stopped) return all({ said: 'bad', words: went.why ?? STOPPED_WORDS })
     if (!lines && ids.length > 1) return all({ said: 'bad', words: reasonOf(status, said) ?? NO })
     const lineOf = (id: string) => (lines ? lines.find((l) => l.id === id) : (said as Line)), limits = (id: string) => lineOf(id)?.needsConfirmation?.limits ?? []
-    // Past a limit of the person: the same question as everywhere ("Send anyway"), once for all of them, and then a new press.
-    const past = over ? [] : ids.filter((id) => limits(id).length), yes = past.length > 0 && (await askSendAnyway(past.flatMap(limits), past.length))
-    const again = yes ? await yesTo(path, bodyOf, past, test, true) : null
-    return new Map(ids.map((id): [string, Answered] => {
-      if (past.includes(id)) return [id, again?.get(id) ?? { said: 'bad', words: limitsWords(limits(id).map((l) => l.reason), { currency: 'EUR' }) }]
+    const past = over ? [] : ids.flatMap((id) => (limits(id).length ? [{ id, limits: limits(id) }] : []))
+    return { past, said: new Map(ids.map((id): [string, Answered] => {
+      if (limits(id).length) return [id, { said: 'bad', words: limitsWords(limits(id).map((l) => l.reason), { currency: 'EUR' }) }]
       const line = lineOf(id), why = line ? reasonOf(lines ? 200 : status, line) : NO
       const waits = !!went?.stopAt && !test && (Array.isArray(line?.queued) ? line.queued.length > 0 : !lines)
       return [id, line?.changed && !mustRead(line.changed) ? { said: 'bad', words: CHANGED, changed: line.changed } : why ? { said: 'bad', words: why, ...(mustRead(line?.changed) ? { read: true as const } : {}) } : { said: 'yes', words: test ? 'Saved' : 'On its way', ...(note ? { note } : {}), ...(waits ? { queued: { queueId: went.pressId, pressId: went.pressId, stopAt: went.stopAt! } } : {}) }]
-    }))
+    })) }
   } catch { return all({ said: 'bad', words: NO }) }
+}
+/**
+ * A yes of a person to what rules and guards ask, a press for each of the two. What goes past a limit of the person is asked once for all of them
+ * ("Send anyway", the same question as everywhere), when every press has its answer: so the question names all that went already, and can stop it.
+ * `beside`: what goes at once beside them (eBay).
+ */
+async function yesTo(parts: readonly Part[], test: boolean, beside: Promise<Map<string, Answered>> = Promise.resolve(new Map())): Promise<Map<string, Answered>> {
+  const [first, other] = await Promise.all([Promise.all(parts.map((p) => pressYes(p, test, false))), beside]), out = new Map([...first.flatMap((f) => [...f.said]), ...other]), past = first.flatMap((f) => f.past)
+  if (!past.length) return out
+  const went = [...out].flatMap(([id, a]) => (a.said === 'yes' && a.queued ? [{ id, queued: a.queued }] : [])), atOnce = [...other.values()].filter((a) => a.said === 'yes').length
+  const yes = await askSendAnyway(past.flatMap((p) => p.limits), past.length, { n: went.length + atOnce, queued: went.map((w) => w.queued), stopped: () => { for (const { id } of went) out.set(id, { said: 'bad', words: STOPPED_WORDS }) } })
+  if (yes) for (const x of await Promise.all(parts.flatMap((p, i) => (first[i]!.past.length ? [pressYes({ ...p, ids: first[i]!.past.map((x) => x.id) }, test, true)] : [])))) for (const [id, a] of x.said) out.set(id, a)
+  return out
 }
 
 export async function answer(a: Ask_, yes: boolean, test: boolean): Promise<Answered> {
@@ -62,19 +72,18 @@ export async function answer(a: Ask_, yes: boolean, test: boolean): Promise<Answ
     return bad ? { said: 'bad', words: bad } : yes ? { said: 'yes', words: 'Done', back: () => only(tell('POST', `/ebay-ads/automation/proposals/${id}/rollback`, {})) } : { said: 'no', words: 'No' }
   }
   const path = a.from === 'guard' ? `/ai-decisions/${id}/` : `/suggestions/${id}/`
-  if (yes) return (await yesTo(`${path}${a.from === 'guard' ? 'approve' : 'apply'}`, () => (a.shown ? { shown: a.shown } : {}), [a.id], test)).get(a.id)!
+  if (yes) return (await yesTo([{ path: `${path}${a.from === 'guard' ? 'approve' : 'apply'}`, bodyOf: () => (a.shown ? { shown: a.shown } : {}), ids: [a.id] }], test)).get(a.id)!
   const why = await only(tell('POST', `/advertising${path}dismiss`))
   return why ? { said: 'bad', words: why } : { said: 'no', words: 'No', ...(a.from === 'guard' ? {} : { back: () => only(tell('POST', `/advertising${path}restore`)) }) }
 }
 /** "Yes to all": the questions of the rules are one press, and those of the guards another; eBay answers for each one. */
 export async function yesToAll(asks: readonly Ask_[], test: boolean): Promise<Map<string, Answered>> {
   const of = (from: Ask_['from']) => asks.filter((a) => a.from === from).map((a) => a.id), rules = of('rule'), guards = of('guard'), shown = new Map(asks.map((a) => [a.id, a.shown]))
-  const got = await Promise.all([
-    rules.length ? yesTo('/suggestions/bulk', (ids) => ({ ops: ids.map((id) => ({ id, kind: 'apply', shown: shown.get(id) })) }), rules, test) : new Map<string, Answered>(),
-    guards.length ? yesTo('/ai-decisions/bulk', (ids) => ({ ops: ids.map((id) => ({ id, kind: 'approve' })) }), guards, test) : new Map<string, Answered>(),
-    (async () => { const out = new Map<string, Answered>(); for (const a of asks) if (a.from === 'ebay') out.set(a.id, await answer(a, true, test)); return out })(),
-  ])
-  return new Map(got.flatMap((m) => [...m]))
+  const parts: Part[] = [
+    ...(rules.length ? [{ path: '/suggestions/bulk', bodyOf: (ids: readonly string[]): Body => ({ ops: ids.map((id) => ({ id, kind: 'apply', shown: shown.get(id) })) }), ids: rules }] : []),
+    ...(guards.length ? [{ path: '/ai-decisions/bulk', bodyOf: (ids: readonly string[]): Body => ({ ops: ids.map((id) => ({ id, kind: 'approve' })) }), ids: guards }] : []),
+  ]
+  return yesTo(parts, test, (async () => { const out = new Map<string, Answered>(); for (const a of asks) if (a.from === 'ebay') out.set(a.id, await answer(a, true, test)); return out })())
 }
 
 const stopWord = (n: number) => (n > 1 ? `Stop all ${n}` : 'Stop')

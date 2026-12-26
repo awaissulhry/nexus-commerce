@@ -120,7 +120,7 @@ function Page() {
   const bidTasks = useBidTasks({ market, canGoal: canCampaigns && canAutomation, ideaOf: k.ideaOf, after: k.load, onSaid: setSaid, clearMay: useCallback((ids: string[]) => setMay((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !ids.includes(id)))), []) })
   const setPaused = read.setPaused
   useEffect(() => { setPaused(ruleTasks.busy || brainTasks.busy || making) }, [setPaused, ruleTasks.busy, brainTasks.busy, making])
-  const tab = ruleTabOf(q.get('tab')), wait = useWaiting({ rules: plain, ebayAsks: eb.asks, market, markets: several, on: asksAt !== null || (!!ruleId && ruleId !== BRAIN_ID) || (view === 'keywords' && !!bidId && plain.some((r) => r.waiting > 0)), heldOf: decideHeldFor })
+  const tab = ruleTabOf(q.get('tab')), wait = useWaiting({ rules: plain, known: !!rules && where.ready && where.list.state !== 'reading' && !eb.reading, ebayAsks: eb.asks, market, markets: several, on: asksAt !== null || (!!ruleId && ruleId !== BRAIN_ID) || (view === 'keywords' && !!bidId && plain.some((r) => r.waiting > 0)), heldOf: decideHeldFor })
 
   const brainMenu = (row: BidRuleRow, no: string | null): MenuItemDef[] => {
     const at = (id: string, label: string, t: string): MenuItemDef => ({ id, label, onSelect: () => openRule(row.id, t) }), stop = brainTasks.stopView(row, no)

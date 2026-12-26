@@ -113,7 +113,7 @@ export function TabState({ loading, error, onRetry }: { loading: boolean; error:
   if (error) {
     return (
       <div className="rpt-lede is-error" role="alert">
-        <span><b>Could not load this tab.</b> {error}.{' '}
+        <span><b>Could not load this tab.</b> {error.replace(/\.$/, '')}.{' '}
           <Button size="sm" onClick={onRetry}><RefreshCw size={12} aria-hidden /> Retry</Button>
         </span>
       </div>

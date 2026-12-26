@@ -5,7 +5,8 @@
  *   budgetBoard      one read for the page: every campaign with its budget, its own budget while a schedule holds it, its
  *                    start value, 30 days, what its product earns up to and whether Nexus may change it; every budget
  *                    schedule as it is stored, with what stands on each of its campaigns; who moved budgets in 7 days.
- *   runsOut          the campaigns that run out of money: on how many days, when, and a budget that should last the day.
+ *   runsOut          the campaigns that run out of money: on how many days, when, and a budget that should last the day; and
+ *                    who changed the budget in the last days, for then these empty days are of before it (just-moved.ts).
  *   emptyHours       in which hours of the week the money was gone, for some campaigns or for all.
  *   scheduleEffect   the campaigns of one schedule before it began and now.
  *   scheduleHistory  who changed a schedule, and when.
@@ -24,6 +25,7 @@ import { budgetDayMoveBounds } from '../ads-write-gate.js'
 import { isCampaignOutOfBudget, isOutOfBudget, outOfBudgetWords } from '../delivery-reasons.js'
 import type { StopWindow } from '../stop-window.js'
 import { beforeAfter, emptyGrid, moverOf, ownBudgetCents, scheduleStates, usualEmptyAt, type EmptyDay, type MoverKind } from './pure.js'
+import { justMoved, movedBudget, movedKey } from './just-moved.js'
 import { currencyOf, limitAcosOf, moverNames, programOf, writeRule } from './shared.js'
 
 const HOME = 'Europe/Rome', DAY = 86_400_000
@@ -135,7 +137,8 @@ export async function runsOut(q: { days: number }, now: Date = new Date()) {
   const emptyBy = new Map<string, EmptyDay[]>()
   for (const d of empty.days) emptyBy.set(d.campaignId, [...(emptyBy.get(d.campaignId) ?? []), d])
   const today = now.toISOString().slice(0, 10)
-  const rows = bound.campaigns.filter((c) => c.daysBinding > 0).map((c) => {
+  const dry = bound.campaigns.filter((c) => c.daysBinding > 0), moved = await justMoved('CAMPAIGN', dry.map((c) => ({ id: c.id, field: 'dailyBudget', now: c.currentBudgetCents / 100 })), now)
+  const rows = dry.map((c) => {
     const mine = emptyBy.get(c.id) ?? [], minute = usualEmptyAt(mine, HOME) ?? (c.lastDeliveringHour == null ? null : Math.min(23 * 60 + 59, (c.lastDeliveringHour + 1) * 60))
     const day = dayOf.get(c.marketplace ?? '') ?? [], all = day.reduce((a, b) => a + b, 0), usual = usualUtcHour(mine)
     const share = all > 0 && usual != null ? day.slice(0, usual).reduce((a, b) => a + b, 0) / all : null
@@ -144,7 +147,7 @@ export async function runsOut(q: { days: number }, now: Date = new Date()) {
     const last = mine.find((d) => d.day === today)
     return {
       campaignId: c.id, days: c.daysBinding, of: Math.max(c.daysWithSpend, c.daysBinding), topPct: Math.round(c.maxRatio * 100), guessed: c.approximate, minute, exact: mine.length > 0,
-      emptySince: last && !last.to ? last.from.toISOString() : null, nextCents: Math.max(c.currentBudgetCents + 100, Math.floor(Math.min(most, lasts) / 100) * 100),
+      emptySince: last && !last.to ? last.from.toISOString() : null, nextCents: Math.max(c.currentBudgetCents + 100, Math.floor(Math.min(most, lasts) / 100) * 100), moved: movedBudget(moved.get(movedKey(c.id, 'dailyBudget'))),
     }
   })
   return { days: q.days, from: bound.coverage.from, to: bound.coverage.to, usable: bound.coverage.daysUsable, rows }

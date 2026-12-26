@@ -94,7 +94,7 @@ describe('Stop', () => {
     expect(await say(409, { error: 'one_has_left', tooLate: ['a', 'b'].map((outboundQueueId) => ({ outboundQueueId, alreadySent: true, reason: 'Already sent.' })) })).toEqual(['Nothing was stopped: 2 of them left already. Take them back instead.', false])
     // Nothing was decided: the button stays.
     expect(await say(503, { error: 'not_saved', message: 'Nexus could not save the stop. Try again.' })).toEqual(['Nexus could not save the stop. Try again.', true])
-    server(new Error('offline')); expect(await stopPress(ID)).toEqual({ ok: false, sent: false, again: true, words: 'Not stopped: offline', lines: {} })
+    server(new Error('offline')); expect(await stopPress(ID)).toEqual({ ok: false, sent: false, again: true, words: 'Not stopped: no answer from Nexus. Press Stop again', lines: {} })
   })
   it('a stop that is there before its press asks again until the press is known, and says "stopped" only then', async () => {
     const press = newPress(); let answer!: (r: Response) => void, stops = 0

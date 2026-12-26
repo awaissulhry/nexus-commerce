@@ -5,6 +5,8 @@
  * cron path imports only what it needs.
  */
 import prisma from '../../db.js'
+import { hiddenHere, seesOfMaker, type HiddenHere } from './ads-report-maker.js'
+import { toReportQuery, type SavedQuery } from './ads-saved-reports.service.js'
 import { WINDOW_MODES, type WindowMode } from './ads-report-schedules.service.js'
 
 const FREQUENCIES = ['daily', 'weekly', 'monthly'] as const
@@ -73,12 +75,16 @@ export async function listSchedules() {
     orderBy: { updatedAt: 'desc' },
     take: 200,
     include: {
-      savedReport: { select: { id: true, name: true, reportId: true } },
+      savedReport: { select: { id: true, name: true, reportId: true, query: true } },
       deliveries: { orderBy: { createdAt: 'desc' }, take: 1 },
     },
   })
+  const hidden = new Map<string, HiddenHere | null>()
+  for (const s of rows) hidden.set(s.id, await hiddenHere(toReportQuery(s.savedReport.query as unknown as SavedQuery, 1), s.createdBy, await seesOfMaker(s.createdBy)).catch(() => null))
   return rows.map((s) => ({
     id: s.id,
+    /** What this mail does not show, and why. */
+    hidden: hidden.get(s.id) ?? null,
     savedReportId: s.savedReportId,
     savedReportName: s.savedReport.name,
     reportId: s.savedReport.reportId,
@@ -128,20 +134,24 @@ export async function listDeliveries(scheduleId: string) {
   }))
 }
 
-export async function createSchedule(input: ScheduleInput) {
+/** `by`: who makes it. What they may see is asked again at each sending. */
+export async function createSchedule(input: ScheduleInput, by: string | null) {
   if (!input?.savedReportId) throw new Error('savedReportId is required')
   const saved = await prisma.savedReport.findUnique({ where: { id: input.savedReportId } })
   if (!saved || saved.isArchived) throw new Error('Saved report not found')
   const data = validate(input)
   return prisma.reportSchedule.create({
-    data: { savedReportId: input.savedReportId, ...(data as object) } as never,
+    data: { savedReportId: input.savedReportId, ...(data as object), createdBy: by } as never,
   })
 }
 
-export async function updateSchedule(id: string, input: Partial<ScheduleInput>) {
+/** Only switched off: nothing goes out by it, so nobody is asked, and its maker stays. Any other change makes it the mail of the one who changes it. */
+export const onlyOff = (input: Partial<ScheduleInput> | null | undefined): boolean => !!input && Object.keys(input).join() === 'isActive' && input.isActive === false
+
+export async function updateSchedule(id: string, input: Partial<ScheduleInput>, by: string | null) {
   const existing = await prisma.reportSchedule.findUnique({ where: { id } })
   if (!existing) throw new Error('Schedule not found')
-  return prisma.reportSchedule.update({ where: { id }, data: validate(input, true) as never })
+  return prisma.reportSchedule.update({ where: { id }, data: { ...validate(input, true), ...(onlyOff(input) ? {} : { createdBy: by }) } as never })
 }
 
 export async function deleteSchedule(id: string) {

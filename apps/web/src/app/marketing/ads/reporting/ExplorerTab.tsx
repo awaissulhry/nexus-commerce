@@ -139,7 +139,7 @@ export function ExplorerTab({ market }: { market: string }) {
     label: c.label,
     tip: c.help,
     metric: true,
-    render: (r: FlatNode) => fmtMetric(r.metrics[c.id] ?? null, c.format),
+    render: (r: FlatNode) => (c.hidden ? 'Hidden' : fmtMetric(r.metrics[c.id] ?? null, c.format)),
   })), [meta])
 
   const hierarchy: GridHierarchy<FlatNode> = useMemo(() => ({

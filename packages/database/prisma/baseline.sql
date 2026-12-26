@@ -9609,6 +9609,7 @@ CREATE TABLE "ReportSchedule" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
     "savedReportId" TEXT NOT NULL,
+    "createdBy" TEXT,
     "recipients" TEXT NOT NULL,
     "format" TEXT NOT NULL DEFAULT 'xlsx',
     "windowMode" TEXT NOT NULL DEFAULT 'last30',

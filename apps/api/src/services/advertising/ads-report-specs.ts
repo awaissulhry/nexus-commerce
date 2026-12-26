@@ -23,6 +23,8 @@ import { excludeAmsDailySql } from '../ads-core/ams-daily.js'
 export type ColumnFormat = 'text' | 'date' | 'int' | 'money' | 'pct' | 'ratio' | 'hour'
 
 export interface ColumnMeta {
+  /** The one who asks may not see it: it is empty in every row, and that is no missing number. */
+  hidden?: boolean
   id: string
   label: string
   kind: 'dimension' | 'metric'

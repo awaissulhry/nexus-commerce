@@ -196,6 +196,11 @@ describe('what is sent', () => {
     stub({ 'approvals/cs1/undo': [409, { error: 'too late: it is executing' }] })
     expect(await stopOne('own:cs1')).toEqual({ ok: false, sent: true, words: 'Too late to stop it: Amazon gets it now' })
   })
+  it('🔴 Stop: no answer decides nothing, so it can be pressed again; a clear no has its reason', async () => {
+    const lost = { ok: false, sent: false, again: true, words: 'Not stopped: no answer from Nexus. Press Stop again' }
+    for (const id of ['ask:q1', 'own:cs1']) { stub({ undo: [500, { error: 'Internal server error' }] }); expect(await stopOne(id)).toEqual(lost); vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') })); expect(await stopOne(id)).toEqual(lost) }
+    stub({ undo: [403, { error: 'Only its owner may do this' }] }); expect(await stopOne('ask:q1')).toMatchObject({ ok: false, sent: false, words: expect.stringMatching(/^Not stopped: /) })
+  })
   it('take back names the harvests; a no that is closed cannot wait again, a no to a rule can', async () => {
     stub({ 'harvest/undo': { changeSetId: 'u1', status: 'scheduled', executeAfter: soon() }, 'suggestions/bulk': { ok: true, results: [{ id: 'r', kind: 'restore', ok: true }] } })
     expect(await undoRows([row(done())])).toMatchObject({ queued: [{ queueId: 'own:u1' }] })

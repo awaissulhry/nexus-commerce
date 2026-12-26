@@ -13,7 +13,7 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { stopChange, type Stopped } from './stopChange'
-import { HELD, stopAtOf, WAIT_SECONDS, type Queued } from './stopTime'
+import { HELD, STOP_LOST, stopAtOf, WAIT_SECONDS, type Queued } from './stopTime'
 
 export type Press = typeof HELD & { pressId: string }
 export const newPress = (): Press => ({ ...HELD, pressId: crypto.randomUUID() })
@@ -100,7 +100,7 @@ export function stopRefused(status: number, body: unknown): PressStop {
   const b = said(body), late = (Array.isArray(b?.tooLate) ? b!.tooLate : []).flatMap((x) => { const l = said(x), id = text(l?.outboundQueueId); return id ? [[id, { sent: l!.alreadySent === true, words: text(l!.reason) || 'Too late to stop it' }] as const] : [] })
   const error = text(b?.error), first = late[0]?.[1].words, left = error === 'one_has_left'
   const own = left ? (late.length > 1 ? `${NOT}: ${late.length} of them left already. Take them back instead.` : first) : first
-  const words = text(b?.message) || own || (error === 'not_found' ? `${NOT}: Nexus does not know this change.` : error === 'not_yours' ? `${NOT}: somebody else made this change.` : error === 'nothing_to_stop' ? 'Nothing of it waits any more.' : `${NOT}. The server answered ${status}.`)
+  const words = text(b?.message) || own || (error === 'not_found' ? `${NOT}: Nexus does not know this change.` : error === 'not_yours' ? `${NOT}: somebody else made this change.` : error === 'nothing_to_stop' ? 'Nothing of it waits any more.' : status >= 500 ? STOP_LOST : `${NOT}. The server answered ${status}.`)
   // Nothing was saved, or the server is in trouble: the same press can be stopped again.
   return { ok: false, sent: left, words, lines: Object.fromEntries(late), ...(status >= 500 ? { again: true } : {}) }
 }
@@ -119,7 +119,7 @@ async function stopOnce(pressId: string): Promise<PressStop & { status: number }
   try {
     const r = await fetch(`${getBackendUrl()}/api/advertising/mutations/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pressId }) }), b = (await r.json().catch(() => null)) as unknown
     return r.ok && said(b)?.ok !== false ? { ok: true, sent: false, words: STOPPED_WORDS, lines: {}, status: r.status } : { ...stopRefused(r.status, b), status: r.status }
-  } catch (e) { return { ok: false, sent: false, again: true, words: e instanceof Error ? `Not stopped: ${e.message}` : 'Not stopped: no answer from the server.', lines: {}, status: 0 } }
+  } catch { return { ok: false, sent: false, again: true, words: STOP_LOST, lines: {}, status: 0 } }
 }
 
 /** What a refused stop says to one line (null: to the whole press): its own reason, or that another line held it. Pure. */

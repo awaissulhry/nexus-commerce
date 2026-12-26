@@ -43,6 +43,7 @@
  * copy is how the wrong one gets used.
  */
 import prisma from '../../db.js'
+import { maySee, type Sees } from './ads-report-rights.js'
 import { BRAND_BENCHMARKS, BRAND_BAND_KEYS, type BenchmarkTrio } from './ads-report-specs.js'
 
 /** Every value in Amazon's `metrics` payload arrives as a STRING, or is absent. Never 0. */
@@ -92,6 +93,8 @@ export interface BrandBenchmark {
   distance: number | null
   /** False when ours, the median and the top are all the same figure. */
   discriminates: boolean
+  /** Ours is hidden from the one who asks: it is no missing number. */
+  hidden?: boolean
 }
 
 export interface BrandBand {
@@ -219,8 +222,9 @@ function ownValue(row: Row, trio: BenchmarkTrio, metrics: Record<string, unknown
   return payloadNum(metrics, trio.ownKey)
 }
 
-function buildBenchmark(row: Row, trio: BenchmarkTrio, metrics: Record<string, unknown> | null): BrandBenchmark {
-  const value = ownValue(row, trio, metrics)
+function buildBenchmark(row: Row, trio: BenchmarkTrio, metrics: Record<string, unknown> | null, sees: Sees): BrandBenchmark {
+  // What one customer of ours brings is money of the shop. The category beside it is not.
+  const hidden = !maySee({ id: trio.id }, sees), value = hidden ? null : ownValue(row, trio, metrics)
   const median = payloadNum(metrics, trio.medianKey)
   const top = payloadNum(metrics, trio.topKey)
 
@@ -243,7 +247,7 @@ function buildBenchmark(row: Row, trio: BenchmarkTrio, metrics: Record<string, u
     label: trio.label,
     format: trio.format,
     help: trio.help,
-    value, median, top, ratio, verdict, distance, discriminates,
+    value, median, top, ratio, verdict, distance, discriminates, ...(hidden ? { hidden: true } : {}),
   }
 }
 
@@ -289,6 +293,8 @@ async function rowsFor(marketplace: string | null): Promise<Row[]> {
 }
 
 export async function brandStrategy(opts: {
+  /** What the one who asks may see. */
+  sees: Sees
   /** A single market, or null for the all-markets ratio view. */
   marketplace: string | null
   /** Category node to read. Omitted = each market's root (its shallowest node). */
@@ -341,7 +347,7 @@ export async function brandStrategy(opts: {
           consideration: colNum(latest.considerationIndex),
           sales: colNum(latest.salesIndex),
         },
-        benchmarks: BRAND_BENCHMARKS.map((t) => buildBenchmark(latest, t, met)),
+        benchmarks: BRAND_BENCHMARKS.map((t) => buildBenchmark(latest, t, met, opts.sees)),
       })
     }
     caveats.push('Across markets only RATIOS are comparable: each market is measured against its own category tree, and the four trees are different objects. Nothing here is summed across markets.')
@@ -380,7 +386,7 @@ export async function brandStrategy(opts: {
   const latest = nodeRows[0] ?? null
   const met = (latest?.metrics ?? null) as Record<string, unknown> | null
 
-  const benchmarks = latest ? BRAND_BENCHMARKS.map((t) => buildBenchmark(latest, t, met)) : []
+  const benchmarks = latest ? BRAND_BENCHMARKS.map((t) => buildBenchmark(latest, t, met, opts.sees)) : []
   const ranked = [...benchmarks].sort((a, b) => {
     // Anything without a distance sinks, in both directions — an absence is not a small gap.
     if (a.distance == null && b.distance == null) return 0
