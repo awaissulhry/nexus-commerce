@@ -166,6 +166,24 @@ describe('the start bid (B12)', () => {
   })
 })
 
+describe('the older limits of a bid (bid policies)', () => {
+  const older = (max: number | null, min: number | null = null) => ({ olderBid: () => ({ max: max === null ? null : { cents: max, label: 'Italy' }, min: min === null ? null : { cents: min, label: 'Italy' } }) })
+  const as = (actor: 'PERSON' | 'CLAUDE' | 'RULE', extra: object, req: object = {}, gs = groups()) => { const i = planItem({ req: { candidateId: 'x', to: { adGroupId: 'gx' }, ...req }, actor, product: product(gs, extra), term: term(), record: null, waiting: false, newCampaign: null, landing: none }); expect(i.refusal).toBeNull(); return i.bid! }
+  it('🔴 what Nexus proposes to a person keeps inside them, and says which one holds it', () => {
+    expect(as('PERSON', {}).cents).toBe(20)
+    for (const who of ['PERSON', 'CLAUDE'] as const) expect(as(who, older(12))).toMatchObject({ cents: 12, why: expect.stringMatching(/held by the highest bid of "Italy"$/) })
+    expect(as('PERSON', older(null, 33))).toMatchObject({ cents: 33, why: expect.stringMatching(/held by the lowest bid of "Italy"$/) })
+    expect([as('PERSON', older(50)).cents, as('PERSON', older(15, 40)).cents]).toEqual([20, 15])
+  })
+  it('a bid that the person types is theirs: the gate asks them, not this', () => expect(as('PERSON', older(12), { bidCents: 90 })).toEqual({ cents: 90, why: 'the bid you set' }))
+  it('a rule is as before: the gate refuses it', () => expect(as('RULE', older(12)).cents).toBe(20))
+  it('the own limit of the campaign speaks before them, side by side', () => {
+    const own = groups().map((g) => (g.id === 'gx' ? { ...g, campaignMaxCents: 90 } : g))
+    expect(as('PERSON', older(12), {}, own).cents).toBe(20)
+    expect(as('PERSON', older(null, 33), {}, own).cents).toBe(33)
+  })
+})
+
 describe('refusals keep an item out, named (B5: never dropped)', () => {
   it('waiting, in progress, harvested, already a keyword of the product', () => {
     expect(plan(product(groups()), term(), { bidCents: 30 }, { waiting: true }).hold).toMatchObject({ label: 'Waiting for you' })

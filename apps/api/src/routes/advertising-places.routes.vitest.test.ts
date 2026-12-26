@@ -17,6 +17,7 @@ import { FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { withWorkspace } from '../lib/workspace-context.js'
+import { countsFrom } from '../test-support/counts-from.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -263,6 +264,18 @@ describe('money', () => {
     expect(s.total.numbers.clicks).toBe(73)
     expect(s.parts.map((p) => p.key)).toEqual(['AMAZON', 'EBAY', 'GOOGLE'])
     expect(list.places.map((p) => p.name)).toEqual(['Amazon Italy', 'Amazon United Kingdom', 'eBay Italy', 'eBay United Kingdom', 'Google', 'Amazon Germany', 'eBay Spain'])
+  })
+  it('🔴 with margins and without the sales of the shop: nobody can count the sales from the numbers that are left, and a market that loses money keeps its name only', async () => {
+    const italy = (data: object) => withWorkspace(business(A), () => database.client.marketplace.updateMany({ where: { channel: 'AMAZON', code: 'IT' }, data }))
+    const cost = (cogsCents: number) => withWorkspace(business(A), () => database.client.productProfitDaily.updateMany({ where: { marketplace: 'IT', trueProfitCents: { not: null } }, data: { cogsCents } }))
+    await italy({ vatRate: '22.00', taxInclusive: true }); const was = await withWorkspace(business(A), () => database.client.productProfitDaily.findMany({ where: { marketplace: 'IT', trueProfitCents: { not: null } }, select: { id: true, cogsCents: true } }))
+    const both = [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView], ask = (p: string[]) => see(p, () => summary('&at=amazon-IT'))
+    try {
+      const all = (await ask(both)).shop.profit!.sums[0]!, s = await ask([FIELDS.financialsMarginsView]); expect(all).toMatchObject({ knownSalesCents: 13_500, leavesPct: 59.3 }); expect(countsFrom(s, [all.shopSalesCents!, all.knownSalesCents!], [0.22])).toEqual([]); expect(s.shop.profit!.sums[0]).toMatchObject({ profitBeforeAdsCents: 8000 })
+      await cost(200_000); const lost = (await ask(both)).shop.profit!.sums[0]!, l = await ask([FIELDS.financialsMarginsView])
+      expect(lost.losing).toEqual([{ id: 'amazon-IT', soldCents: 13_500, costsCents: expect.any(Number), taxCents: 2434 }]); expect(l.shop.profit!.sums[0]!.losing).toEqual([{ id: 'amazon-IT' }]); expect(countsFrom(l, [lost.shopSalesCents!, lost.knownSalesCents!], [0.22])).toEqual([])
+      expect((await ask([FIELDS.financialsRevenueView])).shop.profit!.sums[0]).not.toHaveProperty('losing')
+    } finally { for (const x of was) await withWorkspace(business(A), () => database.client.productProfitDaily.update({ where: { id: x.id }, data: { cogsCents: x.cogsCents } })); await italy({ vatRate: null, taxInclusive: false }) }
   })
   it('with ad spend alone: the ads money, not the sales of the shop and not the profit', async () => {
     const s = await see([FIELDS.financialsAdspendView], () => summary('&at=amazon-IT'))

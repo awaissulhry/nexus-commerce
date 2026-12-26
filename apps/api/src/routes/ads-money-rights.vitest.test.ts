@@ -206,6 +206,8 @@ beforeAll(async () => {
   // Their reads stand in the lists of their own tests; the pages that are drawn below ask them, too.
   for (const f of ['overview', 'today', 'rank-share', 'makers', 'ai', 'bid-mode', 'brain', 'playbook', 'strategy', 'insight', 'settings', 'calendar', 'products', 'works', 'room']) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
+  // These two load the database late. Loaded for the first time by many reads at once, they got the real one and not the one of the test.
+  await import('../services/advertising/brain/lever-state.js'); await import('../services/advertising/brain/engine-levers.js')
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
 
@@ -215,9 +217,11 @@ describe('the lists of the ads', () => {
     expect([...new Set(first)].filter((r) => !ELSEWHERE.test(r)).sort()).toEqual([...own].sort())
     for (const r of reads(READS)) expect([r.route, [FEATURES.adsView, FEATURES.adsExport]]).toEqual([r.route, expect.arrayContaining([permissionForRoute('GET', `/api${r.url.split('?')[0]}`)])])
   })
-  it('every key asks for one right, and only a share of two numbers for the rights of both', async () => {
+  it('every key asks for one right, and only what two numbers give together for the rights of both', async () => {
     const { ADS_ONE_MONEY } = await import('./advertising-one.routes.js'), { RESTRICTED_FIELDS } = await import('../lib/auth/financial-fields.js')
-    expect(Object.entries(ADS_ONE_MONEY).filter(([, v]) => typeof v !== 'string').map(([k]) => k).sort()).toEqual(['previousTacos', 'tacos']); expect(Object.values(RESTRICTED_FIELDS).every((v) => typeof v === 'string')).toBe(true)
+    expect(Object.entries(ADS_ONE_MONEY).filter(([, v]) => typeof v !== 'string').map(([k]) => k).sort())
+      // The ads cost of all sales; and what a sale leaves, with the sales, the costs and the tax of a market that loses money: from two of them the third can be counted.
+      .toEqual(['costsCents', 'leavesPct', 'leavesTax', 'previousTacos', 'soldCents', 'tacos', 'taxCents']); expect(Object.values(RESTRICTED_FIELDS).every((v) => typeof v === 'string')).toBe(true)
   })
   it('who may see the money of the ads sees every change as it was: the same answer as the owner', async () => {
     for (const a of reads(CHANGES)) expect([a.url, (await ask(a.url, SPEND)).body]).toEqual([a.url, (await ask(a.url, OWNER)).body])

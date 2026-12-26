@@ -9,19 +9,22 @@
  * Nothing here writes to Amazon: apply and undo are ONE approval request each; skip / unskip and the rules / sources
  * writes are Nexus settings.
  */
-import { decideAt, getJson as readJson, noOf, refusalOf, send as sendTo, takeBackApproval, type DecideAnswer, type Sent, type WaitingDecision } from '../../_searches/requests'
+import { decideAt, getJson as readJson, noOf, refusalOf, send as sendTo, takeBackApproval, type DecideAnswer, type Sent as SentTo, type WaitingDecision } from '../../_searches/requests'
+import { CHANGED } from '../../../_shared/shown'
 import { oneWord } from '../../bid/rules/bidRulesModel'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, HarvestDestinations, HarvestMatch,
   HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, NumbersAnswer, PreviewAnswer, PreviewBody,
-  RuleArchiveAnswer, SkipAnswer, SkipDays,
+  HarvestCandidateRow, RuleArchiveAnswer, SkipAnswer, SkipDays,
   SourcesAssignAnswer, SourcesDetachAnswer, SourcesPauseAnswer, SourcesResumeAnswer, UndoAnswer, UndoBody,
 } from './types'
 
 const BASE = '/api/advertising/harvest'
 
-export { noOf, refusalOf, type Sent }
+export { noOf, refusalOf }
+/** A write's answer. `changed` (409): these rows moved since the page was read, so nothing was sent; here they are as they are now. */
+export type Sent<T> = SentTo<T> & { changed?: HarvestCandidateRow[] }
 
 /** The query string of a candidates read (only what is set; `state` and comma lists joined). Pure, without '?'. */
 export function candidateSearch(q: CandidateQuery): string {
@@ -44,7 +47,10 @@ export function candidateSearch(q: CandidateQuery): string {
 }
 
 const getJson = <T>(path: string): Promise<T> => readJson(`${BASE}${path}`)
-const send = <T>(path: string, body: unknown, once?: string): Promise<Sent<T>> => sendTo(`${BASE}${path}`, body, once)
+async function send<T>(path: string, body: unknown, once?: string): Promise<Sent<T>> {
+  const out = await sendTo<T>(`${BASE}${path}`, body, once), changed = !out.ok && out.status === 409 ? (out.body as { changed?: HarvestCandidateRow[] } | null | undefined)?.changed : undefined
+  return !out.ok && changed ? { ...out, words: CHANGED, changed } : out
+}
 
 // ── terms ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -82,7 +88,7 @@ export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
 export const previewHarvest = (body: PreviewBody): Promise<Sent<PreviewAnswer>> => send('/preview', body)
 
 /** POST /apply — ONE apply-harvest request (202). 409: the plan moved since the preview → preview again. */
-export const applyHarvest = (body: ApplyBody): Promise<Sent<ApplyAnswer>> => send('/apply', body, `harvest-apply:${body.planHash}`)
+export const applyHarvest = (body: ApplyBody): Promise<Sent<ApplyAnswer>> => send('/apply', body, `harvest-apply:${body.planHash}:${JSON.stringify(body.items.map((i) => i.shown ?? null))}`)
 
 /** POST /undo — ONE request: lift the blocks each harvest added, then pause its keyword (never archive). */
 export const undoHarvests = (body: UndoBody): Promise<Sent<UndoAnswer>> => send('/undo', body, `harvest-undo:${body.harvestIds.join(',')}`)

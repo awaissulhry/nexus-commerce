@@ -18,12 +18,14 @@ import { RESTRICTED_FIELDS } from '../lib/auth/financial-fields.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import { MAKERS_MONEY, withoutAmounts } from '../services/advertising/makers/money.js'
+import { countsFrom } from '../test-support/counts-from.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_t, property) => Reflect.get(database.client, property) }) }))
 vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_k: string, _t: number, work: () => Promise<unknown>) => work(), peekCached: async () => undefined, putCached: () => undefined, flushAdsCache: async () => undefined }))
-vi.mock('../services/advertising/ads-target-acos.service.js', async (original) => ({ ...(await original<object>()), breakevenByProduct: async () => new Map([['jacket', { breakevenAcos: 0.3719, grossRevenueCents: 82_713 }]]) }))
+const sold = vi.hoisted(() => ({ leftCents: 30761 }))
+vi.mock('../services/advertising/ads-target-acos.service.js', async (original) => ({ ...(await original<object>()), breakevenByProduct: async () => new Map([['jacket', { breakevenAcos: 0.3719, grossRevenueCents: 82_713, leftCents: sold.leftCents }]]) }))
 
 /** A budget of 83.17, a bid of 7.13, a bid of 6.37, a budget of eBay of 61.93, a rate of 12.7 %, what a sale carries: 14.9 %. */
 const AMOUNTS = /(?<![\w.])(8317|83[.,]17|713|7[.,]13|637|6[.,]37|6193|61[.,]93|12[.,]70?|14[.,]90?|0?[.,]3719|37[.,]19|82713|827[.,]13)(?!\w|[.,]\d)/
@@ -96,7 +98,18 @@ describe('without the right to see money', () => {
 it('who may see ad spend sees bids and budgets, and the files, but not what is left of a sale', async () => {
   expect((await ask(SPEND, 'GET', '/advertising/makers/starts/start')).json).toMatchObject({ dailyBudgetCents: 8317, campaigns: [{ dailyBudgetCents: 8317, bidNowCents: expect.any(Number) }] })
   expect((await ask(SPEND, 'GET', '/advertising/bulk/import/file')).status).toBe(200)
-  expect((await ask(SPEND, 'GET', '/advertising/makers/earns?market=IT&products=jacket')).json).toEqual({ items: { jacket: {} } })
+  expect((await ask(SPEND, 'GET', '/advertising/makers/earns?market=IT&products=jacket')).json).toEqual({ items: { jacket: {} }, all: {} })
+})
+it('🔴 with margins and without the sales of the shop: nobody can count what was sold, and a product that loses money keeps its name only', async () => {
+  const italy = (data: object) => inside(() => db().marketplace.updateMany({ where: { channel: 'AMAZON', code: 'IT' }, data })), path = '/advertising/makers/earns?market=IT&products=jacket', left = sold.leftCents
+  await italy({ vatRate: '22.00', taxInclusive: true })
+  try {
+    for (const loss of [false, true]) {
+      if (loss) sold.leftCents = -12_345
+      const o = (await ask(OWNER, 'GET', path)).json, m = (await ask(may(FIELDS.financialsMarginsView), 'GET', path)).json; expect(o.all).toMatchObject({ soldCents: expect.any(Number), earns: expect.any(Number) }); expect(o.all.losing).toHaveLength(loss ? 1 : 0)
+      expect(countsFrom(m, [o.all.soldCents], [0.22])).toEqual([]); expect(m).toEqual({ items: { jacket: {} }, all: { losing: loss ? [{ id: 'jacket' }] : [] } })
+    }
+  } finally { sold.leftCents = left; await italy({ vatRate: null, taxInclusive: false }) }
 })
 it('an amount goes out of a sentence, a number of things stays', () => {
   expect(withoutAmounts('rate 9% exceeds break-even 4.00%')).toBe('rate (hidden) exceeds break-even (hidden)')

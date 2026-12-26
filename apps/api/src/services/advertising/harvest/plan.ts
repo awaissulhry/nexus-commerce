@@ -70,7 +70,13 @@ export interface PlanProduct {
   paused: ReadonlySet<string>
   /** The brain runs this product (enrolled, its harvest lever acting): a rule then leaves the campaigns its levers hold. */
   brainRuns: boolean
+  /**
+   * The older limits of a bid (a bid policy of a line, a portfolio or the market) for a campaign, null: one that is not made yet, in this
+   * portfolio. The write gate holds a bid to them beside the ads strategy. Absent: none.
+   */
+  olderBid?: (campaignId: string | null, portfolioId: string | null) => OlderBid
 }
+export interface OlderBid { min: { cents: number; label: string } | null; max: { cents: number; label: string } | null }
 
 const LEVER_HOLDS = ['OBSERVE', 'PROPOSE', 'AUTO', 'LOCKED']
 
@@ -231,6 +237,17 @@ export function funnelBlocks(p: PlanProduct, t: PlanTerm, match: HarvestMatch, d
   return out
 }
 
+/**
+ * What Nexus proposes to a person keeps inside the older limits too, so the page never shows a bid that is over a limit of their own. The
+ * campaign's own limit speaks before them, side by side, as at the write gate. A bid that the person types is theirs: the gate asks them.
+ * Rules and the Brain are not held here: the gate refuses them, as before. Pure.
+ */
+export function insideOlder(bid: { cents: number; why: string }, older: OlderBid, campaign: Pick<HarvestGroup, 'campaignMinCents' | 'campaignMaxCents'> | null): { cents: number; why: string } {
+  const min = campaign?.campaignMinCents == null ? older.min : null, max = campaign?.campaignMaxCents == null ? older.max : null
+  if (max && bid.cents > max.cents) return { cents: max.cents, why: `${bid.why}, held by the highest bid of "${max.label}"` }
+  return min && bid.cents < min.cents && (!max || min.cents <= max.cents) ? { cents: min.cents, why: `${bid.why}, held by the lowest bid of "${min.label}"` } : bid
+}
+
 /** The start bid (see the header). Pure. */
 export function startBidOf(p: PlanProduct, t: PlanTerm, destGroup: HarvestGroup | null, asked: number | undefined): { cents: number; why: string } | { refusal: string } {
   if (asked != null) {
@@ -356,7 +373,9 @@ export function planItem(a: {
     destination = { kind: 'existing', how: s.how, adGroupId: s.group.id, campaignId: s.group.campaignId, ...landingOf(a.landing(s.group.id)), why: s.why }
   }
 
-  const bid = startBidOf(p, t, destGroup, req.bidCents)
+  const proposed = startBidOf(p, t, destGroup, req.bidCents), nc = a.newCampaign?.portfolio
+  const bid = !('refusal' in proposed) && req.bidCents == null && p.olderBid && (a.actor === 'PERSON' || a.actor === 'CLAUDE')
+    ? insideOlder(proposed, p.olderBid(destGroup?.campaignId ?? null, nc === undefined ? p.portfolioId : nc && 'id' in nc ? nc.id : null), destGroup) : proposed
   if ('refusal' in bid) return refuse({ kind: 'bid', label: 'Needs a bid', reason: `${bid.refusal[0].toUpperCase()}${bid.refusal.slice(1)}.` }, { destination })
   const destAdGroupId = destination.kind === 'existing' ? destination.adGroupId : null
   const sources = sourceBlocks(p, t, match, destAdGroupId, { negateSource: req.negateSource, storedKeeps, actor: a.actor })
