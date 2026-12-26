@@ -3595,7 +3595,7 @@
 /* Three of the six tiles filter the grid and three are read-only figures, all wearing
    `.h10-au-stat`. The three that filter are DS `Button`s; `font: inherit` and the left align
    undo the DS button's centred 13px/600, which would otherwise make the pair look unrelated. */
-.nds-btn.h10-au-stat.tilebtn { display: block; font: inherit; text-align: left; }
+.nds-btn.h10-au-stat.tilebtn { display: block; height: auto; font: inherit; text-align: left; white-space: normal; }
 .nds-btn.h10-au-stat.tilebtn:hover { border-color: var(--nds-grey-300); background: var(--nds-white); }
 .nds-btn.h10-au-stat.tilebtn.on { border-color: var(--nds-blue-600); background: var(--nds-white); box-shadow: 0 0 0 3px rgba(31, 111, 222, .12); }
 .h10-au-stat.exposure .v { color: #b42318; }  /* 5.9:1 on the card ground */

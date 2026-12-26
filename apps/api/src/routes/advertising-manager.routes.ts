@@ -28,7 +28,7 @@ import { isAdsMarketCode, parseAdsPlaceId } from '@nexus/shared/ads-places'
 import {
   ADS_MANAGER_KINDS, ADS_MANAGER_LEVELS, ADS_MANAGER_PAGE_SIZES, ADS_MANAGER_RANGES, ADS_MANAGER_SETS, ADS_MANAGER_SETTERS, ADS_MANAGER_SHOP_STATES, ADS_MANAGER_SORTS, ADS_MANAGER_STATUSES,
 } from '@nexus/shared/ads-manager'
-import { financialFilterHookWith } from '../lib/auth/field-filter.js'
+import { financialFilterHookWith, type MoneyKeys } from '../lib/auth/field-filter.js'
 import { managerCompare } from '../services/advertising/manager/compare.js'
 import { managerLines } from '../services/advertising/manager/lines.service.js'
 import { ManagerForbidden, type ManagerQuery, type ManagerRights, type Range } from '../services/advertising/manager/query.js'
@@ -38,7 +38,7 @@ import { ADS_PLACES_MONEY } from './advertising-places.routes.js'
 
 const money = (permission: string, keys: string[]) => Object.fromEntries(keys.map((k) => [k, permission]))
 /** Money keys of these answers the shared registry does not name (it names spendCents, salesCents, acos, roas, budgetCents, bidCents, grossRevenueCents). */
-export const ADS_MANAGER_MONEY: Readonly<Record<string, string>> = {
+export const ADS_MANAGER_MONEY: MoneyKeys = {
   ...ADS_PLACES_MONEY,
   ...money(FIELDS.financialsAdspendView, [
     'cpcCents', 'cpaCents', 'aovCents', 'aspCents', 'lowNowCents', 'floorCents', 'minBidCents', 'maxBidCents', 'minBudgetCents', 'maxBudgetCents', 'budgetsCents', 'amountCents', 'ratePct', 'usedPct', 'targetAcosPct',

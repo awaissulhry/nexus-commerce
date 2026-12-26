@@ -69,7 +69,8 @@ beforeAll(async () => {
     await db.ebayAdsProposal.create({ data: { kind: 'adjust_bid', entityRef: { campaignId: 'eb-2' }, proposedAction: {}, proposedKey: 'k2', status: 'APPLIED' } as never })
   })
   app = Fastify()
-  app.addHook('preHandler', (_r, _p, done) => { withWorkspace(business, done) })
+  // The owner asks: with business profiles on the server takes money out for who may not see it.
+  app.addHook('preHandler', (request, _p, done) => { (request as { __rbacResolved?: unknown }).__rbacResolved = { isOwner: true, permissions: new Set() }; withWorkspace(business, done) })
   const { default: ebayAdsRoutes } = await import('../../routes/ebay-ads.routes.js')
   await app.register(ebayAdsRoutes, { prefix: '/api' })
   await app.ready()

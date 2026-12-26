@@ -87,7 +87,7 @@ describe('a bid Amazon never takes', () => {
 
   it('asked twice, hours apart: told by name with Amazon\'s reason, once, and the lift is closed; the bid keeps what it remembers', async () => {
     await oneRefused()
-    await hoursPass(3)
+    await hoursPass(7)
     expect((await finish()).refused).toEqual([]) // asked again now (six hours are over), and refused again
     expect((await finish()).refused).toMatchObject([{ campaign: 'Test campaign', name: 'kw t2', bidCents: 2, wantCents: 60 }])
     expect(notices.filter((n) => n.type === 'ads_low_bids_refused')).toMatchObject([{ body: 'Test campaign · kw t2: €0.02 now, €0.60 before. Amazon says: Archived entity cannot be modified' }])

@@ -90,11 +90,11 @@ export function Waiting({ asks, all, of, test, held, more, under, onChanged }: {
     if (out?.ok) { all(undefined); onChanged() } else setSaid((s) => ({ ...s, ...Object.fromEntries(mine.map((id) => { const a = was[id]; return [id, a?.said === 'yes' && !out?.again ? { ...a, queued: undefined } : a] })) }))
   }
   // One press for all that stand here and have no answer yet.
-  const open = asks.filter((a) => !said[a.id] || said[a.id]!.said === 'bad'), [allBusy, setAllBusy] = useState(false)
+  const open = asks.filter((a) => !a.held && (!said[a.id] || said[a.id]!.said === 'bad')), shut = asks.length > 0 && asks.every((a) => a.held) ? asks[0]!.held! : null, [allBusy, setAllBusy] = useState(false)
   const yesAll = async () => { setAllBusy(true); setSaid((s) => ({ ...s, ...Object.fromEntries(open.map((a) => [a.id, { said: 'wait' as const }])) })); const got = await yesToAll(open, test); setSaid((s) => ({ ...s, ...Object.fromEntries(got) })); setAllBusy(false); onChanged() }
   const where = asks.some((a) => a.where) && of !== 'this campaign'
   return (
-    <Card title="Waiting for you" sub={asks.length ? `${all === 1 ? 'One change' : `${all} changes`} for ${of}.${asks[0]!.from !== 'ebay' && !test ? ` After a yes: ${stopSays().replace(/^You/, 'you')}` : ''}` : undefined} right={<span className="am-row am-tight">{asks.length > 1 && <Go size="sm" variant="tonal" busy={allBusy} heldReason={held ?? (open.length ? null : 'All have an answer')} onClick={() => void yesAll()}>Yes to {open.length === all ? 'all ' : 'these '}{open.length || ''}</Go>}{more}</span>}>
+    <Card title="Waiting for you" sub={asks.length ? `${all === 1 ? 'One change' : `${all} changes`} for ${of}.${asks[0]!.from !== 'ebay' && !test ? ` After a yes: ${stopSays().replace(/^You/, 'you')}` : ''}` : undefined} right={<span className="am-row am-tight">{asks.length > 1 && <Go size="sm" variant="tonal" busy={allBusy} heldReason={held ?? shut ?? (open.length ? null : 'All have an answer')} onClick={() => void yesAll()}>Yes to {open.length === all ? 'all ' : 'these '}{open.length || ''}</Go>}{more}</span>}>
       {note && <Banner tone="danger" title="It did not go back">{note}</Banner>}
       {!asks.length ? <p className="am-sub">Nothing waits: no rule asks you something about {of} now.</p> : (
         <Table min={720} label="Waiting for you" density="roomy" stackOnPhone columns={['What', 'Why', 'Now', 'New', '']} widths={['26%', '32%', '11%', '12%', '19%']} align={[undefined, 'left', 'right', 'right', 'right']}
@@ -103,7 +103,7 @@ export function Waiting({ asks, all, of, test, held, more, under, onChanged }: {
             <span key="y" className="am-col"><span className="am-sub">{a.why}</span>{a.warn && <span className="am-small am-warnword">{a.warn}</span>}{at?.said === 'yes' && at.note && <span className="am-small am-warnword">{at.note}</span>}{at?.said === 'bad' && <span className="am-small am-warnword">Not done: {at.words}</span>}</span>,
             a.now, <b key="n">{a.next}</b>,
             at && (at.said === 'yes' || at.said === 'no') ? <span key="a" className="am-ends"><Tag tone={at.said === 'yes' ? 'positive' : 'neutral'}>{at.words}</Tag>{at.back && <Button size="xs" onClick={() => void undo(a, at.back!)}>{at.said === 'no' ? 'Undo' : 'Take back'}</Button>}{at.queued && <Go size="xs" data-none={at.queued.stopAt <= now || undefined} onClick={() => void stop(at.queued!)} aria-label={`Stop: ${a.what}`}>{stopWord(waits.filter((w) => w.pressId === at.queued!.pressId).length)}</Go>}</span>
-              : <span key="a" className="am-ends"><Go size="sm" busy={at?.said === 'wait'} heldReason={held} onClick={() => void go(a, false)} aria-label={`No: ${a.what}`}>No</Go><Go size="sm" variant="tonal" busy={at?.said === 'wait'} heldReason={held} onClick={() => void go(a, true)} aria-label={`Yes: ${a.what}`}>Yes</Go></span>,
+              : <span key="a" className="am-ends"><Go size="sm" busy={at?.said === 'wait'} heldReason={held} onClick={() => void go(a, false)} aria-label={`No: ${a.what}`}>No</Go><Go size="sm" variant="tonal" busy={at?.said === 'wait'} heldReason={held ?? a.held ?? null} onClick={() => void go(a, true)} aria-label={`Yes: ${a.what}`}>Yes</Go></span>,
           ] } })} />
       )}
       {under && <div className="am-row">{under}</div>}

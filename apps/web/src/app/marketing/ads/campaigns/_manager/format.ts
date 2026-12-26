@@ -28,6 +28,8 @@ export const count = (n: number | null | undefined): string => (n == null ? DASH
 export const ordersWords = (n: number): string => (Number.isInteger(n) ? count(n) : n < 0.5 ? 'under 1' : `about ${count(Math.round(n))}`)
 /** 38.02 → "38%", 6.34 → "6.3%". */
 export const percent = (points: number | null | undefined, digits?: number): string => (points == null ? DASH : `${points.toFixed(digits ?? (Math.abs(points) < 10 ? 1 : 0))}%`)
+/** The ACoS of a line. null: it cost money and sold nothing. undefined: this person may not see money, and that is not "no sale". */
+export const acosWords = (points: number | null | undefined): string => (points === null ? 'No sale' : percent(points))
 export const ratio = (n: number | null | undefined): string => (n == null ? DASH : n.toFixed(1))
 /** "+6.2%", "−0.4 pts". */
 export const change = (n: number, unit = '%'): string => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}${unit === '%' ? '%' : ` ${unit}`}`

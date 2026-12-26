@@ -39,7 +39,7 @@
 .am-pick-tools > .am-pick-find { flex: 1 1 180px; min-width: 0; }
 .am-pick-find > * { width: 100%; min-width: 0; }
 .am-pick-head { display: flex; align-items: center; justify-content: space-between; min-height: 50px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
-.am-pick-list { list-style: none; margin: 0; padding: 0; height: 280px; overflow-y: auto; }
+.am-pick-list { list-style: none; margin: 0; padding: 0; height: 280px; overflow-y: auto; scrollbar-gutter: stable; }
 .am-pick-row { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: var(--nds-space-4) var(--nds-space-12); font-size: var(--nds-font-size-sm-plus); }
 .am-pick-row:hover { background: var(--nds-surface-hover); }
 .am-pick-row > .am-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-medium); }

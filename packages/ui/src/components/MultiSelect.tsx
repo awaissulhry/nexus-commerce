@@ -73,7 +73,7 @@ export function MultiSelect({ options, value, onChange, placeholder, className,
   const held = !!heldReason
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const { popRef, style: popStyle } = usePopoverPosition(open, ref, { width: 'anchor' })
+  const { popRef, style: popStyle } = usePopoverPosition(open, ref, { width: 'anchor', hold: true })
   useClickAway([ref, popRef], () => setOpen(false), open)
 
   const allChecked = value.length === options.length && options.length > 0

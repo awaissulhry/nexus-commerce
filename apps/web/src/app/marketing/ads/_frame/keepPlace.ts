@@ -1,7 +1,7 @@
 /** The most empty room under a page, as a part of what is seen of it: with more, a person would look at nothing. */
 const MOST = 0.6
-/** The empty room under the page that it needs to stay scrolled at `at`: `content` = its height without that room, `view` = the height of the window on it. */
-export const roomUnder = (at: number, view: number, content: number): number => { const px = Math.ceil(at + view - content); return px > 0 && px <= view * MOST ? px : 0 }
+/** The empty room under the page that it needs to stay scrolled at `at` (none at its top): `content` = its height without that room, `view` = the height of the window on it. */
+export const roomUnder = (at: number, view: number, content: number): number => { const px = Math.ceil(at + view - content); return at > 0 && px > 0 && px <= view * MOST ? px : 0 }
 
 /** The browser scrolled, not the person: the page got shorter than where it was scrolled to, so it stands at its new end. */
 export const wasPulled = (now: { at: number; height: number }, before: { at: number; height: number }, view: number): boolean =>

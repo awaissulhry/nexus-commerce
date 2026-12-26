@@ -67,7 +67,7 @@ const MatchWindow = pop(() => import('../_manager/windows/EbayWindows').then((m)
 
 const ADS = '/marketing/ads', ALL = 'on,sleeping,paused,draft,archived,ended'
 type Win =
-  | { kind: 'words'; what: WordsKind; start?: { group: string | null; words: Array<{ word: string; bidCents: number | null }> } }
+  | { kind: 'words'; what: WordsKind; start?: { group: string | null; words: Array<{ word: string; bidCents?: number | null }> } }
   | { kind: 'products' | 'listings' | 'group' | 'rename' | 'giveback' } | { kind: 'rates' | 'out'; list: EbayListing[] } | { kind: 'cost' | 'match'; l: EbayListing }
 /** Where each list starts: the dearest line first, a hundred on a page, so that most campaigns stand on one. */
 const start = (_tab: Tab): Partial<ManagerView> => ({ sort: 'spend', dir: 'desc', size: 100 })

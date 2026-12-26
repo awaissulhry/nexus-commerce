@@ -45,3 +45,5 @@ const VALUE: Record<string, string> = {
 }
 /** A value of the log as a person writes it: "On", "Down only", "15 Jan 2027". A name stays a name. */
 export const valueWords = (v: string): string => VALUE[v] ?? datesIn(v)
+/** From what to what. The server gives neither to a person who may not see money: then only that it changed. */
+export const moveOf = (before: string | null | undefined, after: string | null | undefined, show: (v: string | null) => string): string => (before == null && after == null ? 'Changed' : `${show(before ?? null)} → ${show(after ?? null)}`)

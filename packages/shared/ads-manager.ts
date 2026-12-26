@@ -9,6 +9,8 @@
  *   · A number nobody read is null and has a reason (`notRead`). Zero is a number that was read.
  *   · Every total counts ALL lines that fit the filters, not only the lines of the page.
  *   · Percent is in points (38.02 = 38.02 %). Money is in the smallest unit of the line's currency.
+ *   · A money key with `?` is not there for a person who may not see that money: the server takes it out. A page says so (a
+ *     dash, which permission is missing), never "0", "none" or "no sale".
  */
 import type { AdsChannelCard, AdsRead } from './ads-places.js'
 
@@ -87,7 +89,7 @@ export interface AdsManagerLow {
   /** Who made the stop; with `goingBack`: who ended it. */
   by: { kind: AdsManagerSetter; name: string | null }
   /** What a held bid is now; null when the line has none of its own that is low. */
-  floorCents: number | null
+  floorCents?: number | null
   /** The stop is over, the old bids are on their way back. */
   goingBack?: true
 }
@@ -96,9 +98,9 @@ export interface AdsManagerLow {
  * A bid as a person means it: `bidCents` is the NORMAL bid. `lowNowCents` is there only while the bid is held low: "low now,
  * normal €0.35" (`lowNowCents: 2, bidCents: 35`).
  */
-export interface AdsManagerBid { bidCents: number; lowNowCents?: number }
+export interface AdsManagerBid { bidCents?: number; lowNowCents?: number }
 /** The lowest and the highest bid a person set for the campaign: a bid by hand that goes past them is asked first. */
-export interface AdsManagerBidLimits { minBidCents: number | null; maxBidCents: number | null }
+export interface AdsManagerBidLimits { minBidCents?: number | null; maxBidCents?: number | null }
 
 /**
  * not_in_window     no day of the window was read for this place
@@ -117,35 +119,35 @@ export type AdsManagerNotRead = 'not_in_window' | 'no_report' | 'two_currencies'
 export type AdsManagerMade = 'read' | 'by_report' | 'equal_parts' | 'mixed'
 
 export interface AdsManagerNumbers {
-  spendCents: number | null
-  salesCents: number | null
+  spendCents?: number | null
+  salesCents?: number | null
   /** Ads cost out of the sales of the ads, in percent points; null without sales. */
-  acos: number | null
-  roas: number | null
+  acos?: number | null
+  roas?: number | null
   orders: number | null
   clicks: number | null
   views: number | null
-  cpcCents: number | null
+  cpcCents?: number | null
   /** Clicks of 100 views · orders of 100 clicks. */
   ctr: number | null
   cvr: number | null
   /** Ads cost of an order · worth of an order. */
-  cpaCents: number | null
-  aovCents: number | null
+  cpaCents?: number | null
+  aovCents?: number | null
 }
 
 export interface AdsManagerSettings {
   /** A day. null: the channel has no budget here (eBay General, a budget on the ad sets). */
-  budgetCents: number | null
+  budgetCents?: number | null
   /** eBay General: percent of a sale. `rateBy`: who sets the rate of each listing. */
-  ratePct: number | null
+  ratePct?: number | null
   rateBy: 'fixed' | 'by_rule' | 'shop' | null
   /** Your own limits; null = no limit. */
-  minBidCents: number | null
-  maxBidCents: number | null
-  minBudgetCents: number | null
-  maxBudgetCents: number | null
-  targetAcosPct: number | null
+  minBidCents?: number | null
+  maxBidCents?: number | null
+  minBudgetCents?: number | null
+  maxBudgetCents?: number | null
+  targetAcosPct?: number | null
   /** Percent on top of the bid: top of search, rest of search, product pages. null: the channel has no places. */
   places: { top: number; rest: number; page: number } | null
   /** down_only · up_and_down · fixed · rule_based · rate · click */
@@ -191,14 +193,14 @@ export interface AdsManagerAuto {
 
 export interface AdsManagerOrders {
   units: number | null
-  aspCents: number | null
-  sameProductSalesCents: number | null
+  aspCents?: number | null
+  sameProductSalesCents?: number | null
   sameProductUnits: number | null
   sameProductOrders: number | null
-  otherSalesCents: number | null
+  otherSalesCents?: number | null
   otherSalesPct: number | null
   bookPages: number | null
-  bookMoneyCents: number | null
+  bookMoneyCents?: number | null
 }
 
 /** Buyers who did not buy from the brand in the last 12 months. Only Sponsored Brands and Display: null for all others. */
@@ -206,7 +208,7 @@ export interface AdsManagerNew {
   orders: number | null
   ordersPct: number | null
   per100Clicks: number | null
-  salesCents: number | null
+  salesCents?: number | null
   salesPct: number | null
   units: number | null
   unitsPct: number | null
@@ -279,7 +281,7 @@ export interface AdsManagerKeywordLine extends LineBelowCampaign {
   bidLimits?: AdsManagerBidLimits
   /** A person keeps it off: nobody else may switch it on. */
   keptOff: { since: string; until: string | null; why: string | null } | null
-  targetAcosPct: number | null
+  targetAcosPct?: number | null
   /** Only when `sets` asks for `orders`. */
   orders?: AdsManagerOrders
 }
@@ -305,12 +307,12 @@ export interface AdsManagerAdLine extends LineBelowCampaign {
   /** The ASIN, or eBay's item number. */
   shopItem: string | null
   /** eBay: which listing of the product it is. */
-  listing: { label: string; aliasId: string | null; linked: boolean; ratePct: number | null; hidden: string | null; gone: boolean } | null
+  listing: { label: string; aliasId: string | null; linked: boolean; ratePct?: number | null; hidden: string | null; gone: boolean } | null
   /** Pieces to sell now; null when Nexus does not know the product. */
   stock: number | null
   priceCents: number | null
   /** The ads may cost this part of a sale before the sale loses money; null when the product cost is not known. */
-  losesOverPct: number | null
+  losesOverPct?: number | null
   made: AdsManagerMade | null
 }
 
@@ -318,10 +320,10 @@ export interface AdsManagerPortfolioLine extends LineBase {
   level: 'portfolios'
   /** null on the line "No portfolio". */
   portfolio: { state: 'on' | 'paused' | 'archived' | 'unknown'; atShop: boolean; readAt: string | null } | null
-  cap: { amountCents: number; currency: string; policy: 'month' | 'dates' | 'other'; from: string | null; to: string | null; usedPct: number | null; reached: boolean } | null
+  cap: { amountCents?: number; currency: string; policy: 'month' | 'dates' | 'other'; from: string | null; to: string | null; usedPct?: number | null; reached: boolean } | null
   campaigns: { all: number; on: number; archived: number; mayWrite: number }
   /** The daily budgets of its campaigns that are on. */
-  budgetsCents: number
+  budgetsCents?: number
   rules: AdsManagerRef[]
   access: AdsManagerAccess
 }
@@ -338,29 +340,29 @@ export interface AdsManagerProductLine {
   /** Campaigns with an ad of it, by channel. */
   campaigns: Record<string, number>
   /** Ads cost over all channels, one amount per currency; empty when nothing was read. */
-  cost: Array<{ currency: string; spendCents: number }>
+  cost?: Array<{ currency: string; spendCents?: number }>
   /** How `cost` was made: the part the shops' product reports give, and the part that is shared out in equal parts. */
   made: { how: AdsManagerMade | null; sharedPct: number }
   orders: number | null
   clicks: number | null
   views: number | null
   /** Never one sum over two channels. */
-  sales: Array<{ channel: string; currency: string; salesCents: number; spendCents: number; acos: number | null }>
+  sales: Array<{ channel: string; currency: string; salesCents?: number; spendCents?: number; acos?: number | null }>
   /** All sales of the product in the shops of the chosen places, with and without ads. */
-  shop: Array<{ currency: string; grossRevenueCents: number; tacos: number | null }>
-  profit: Array<{
+  shop: Array<{ currency: string; grossRevenueCents?: number; tacos?: number | null }>
+  profit?: Array<{
     currency: string
     /** null: too few of its sales have a known cost (ADS_PROFIT_MIN_KNOWN_PCT), so it would be wrong. */
-    profitAfterAdsCents: number | null
+    profitAfterAdsCents?: number | null
     /** The share of its sales the profit is known for, 0 to 100. */
     knownPct: number
     /** The ads may cost this part of a sale before it loses money. */
-    losesOverPct: number | null
+    losesOverPct?: number | null
   }>
   /** `days` null: nobody knows how fast it sells. */
   stock: { units: number; days: number | null } | null
   /** The goal a person set for this product in the ads strategy, by market. */
-  goals: Array<{ market: string; goal: string | null; targetAcosPct: number | null }>
+  goals: Array<{ market: string; goal: string | null; targetAcosPct?: number | null }>
 }
 
 export type AdsManagerLine =
@@ -408,7 +410,7 @@ export interface AdsManagerAnswer<L extends AdsManagerLine = AdsManagerLine> {
    * Archived and ended lines, and lines in an archived or ended campaign, that fit all other filters. They show and count
    * only when `status` asks for them. `cost` is what they cost in the window: why the totals can be less than the tiles.
    */
-  hidden: { lines: number; cost: Array<{ currency: string; spendCents: number }> }
+  hidden: { lines: number; cost?: Array<{ currency: string; spendCents?: number }> }
   places: AdsManagerPlace[]
   channels: AdsChannelCard[]
   /** Chosen places that have no line on this level, and why. */
@@ -416,7 +418,7 @@ export interface AdsManagerAnswer<L extends AdsManagerLine = AdsManagerLine> {
   /** eBay gives searches only as a sum of 30 days: the days these lines cover when they are not the window. */
   otherWindows: Array<{ channel: string; from: string; to: string }>
   /** products only: ads cost of campaigns whose product Nexus does not know. It is in no line. */
-  withoutProduct?: Array<{ channel: string; currency: string; spendCents: number; campaigns: number }>
+  withoutProduct?: Array<{ channel: string; currency: string; spendCents?: number; campaigns: number }>
 }
 
 /** The numbers on the tabs, for the chosen places and every line that is not archived. null: the level is not there. */
@@ -431,14 +433,14 @@ export interface AdsManagerChange { now: number; before: number; pct: number | n
 /** The days both sides were read; `spendCents` and `salesCents` are in the currency of the line. */
 export interface AdsManagerLineCompare {
   read: AdsRead
-  spendCents: AdsManagerChange
+  spendCents?: AdsManagerChange
   /** null on products: sales of two channels are not one number. */
-  salesCents: AdsManagerChange | null
+  salesCents?: AdsManagerChange | null
   orders: AdsManagerChange
   clicks: AdsManagerChange
   views: AdsManagerChange
   /** In points, now and before; null when a side has no sales. */
-  acos: { now: number | null; before: number | null }
+  acos?: { now: number | null; before: number | null }
 }
 
 /** The change against the days before, for the lines of one page and for all lines that fit. */

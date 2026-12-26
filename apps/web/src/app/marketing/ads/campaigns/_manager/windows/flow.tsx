@@ -127,7 +127,7 @@ export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcom
   const sorted = [...outcomes].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
   return (
     <>
-      <SummaryTable label="What happened" density="roomy" stackOnPhone columns={[noun, 'What happened', 'Now → new', 'Why']} widths={['34%', '15%', '21%', '30%']} align={[undefined, undefined, 'left', 'left']}
+      <SummaryTable label="What happened" density="roomy" stackOnPhone columns={[noun, 'What happened', 'Now → new', 'Why']} widths={['28%', '118px', undefined, '26%']} align={[undefined, undefined, 'left', 'left']}
         rows={sorted.slice(0, 60).map((o) => ({ id: o.step.id, cells: [<b key="n">{o.step.line.name}</b>, <Tag key="t" tone={WORDS[o.state].tone}>{WORDS[o.state].word}</Tag>, <span key="c">{o.state === 'back' ? `${o.step.next} → ${o.step.now}` : `${o.step.now} → ${o.step.next}`}</span>, <span key="w" className="am-sub">{o.why ?? '–'}</span>] }))} />
       {sorted.length > 60 && <span className="am-small am-sub">and {sorted.length - 60} more, all {WORDS[sorted.at(-1)!.state].word.toLowerCase()}</span>}
     </>

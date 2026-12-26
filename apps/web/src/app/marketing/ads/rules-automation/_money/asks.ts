@@ -13,6 +13,7 @@ import type { AskBox, AskLine } from '../_rules/asks'
 import { decideAsks, type AskOp } from '../_rules/ruleApi'
 import { queueOfYes } from '../_rules/waitingModel'
 import type { MoneyKind, MoneyRow } from './rules'
+import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
 
 export interface Suggestion {
   id: string; ruleId: string; entityType: string; entityId: string; entityName: string | null; marketplace: string | null; createdAt: string
@@ -64,7 +65,7 @@ export function askLines(kind: MoneyKind, items: readonly Suggestion[], rows: re
     const place = PLACE_WORD[s.proposedAction?.placement ?? ''], spend = m?.spendCents, acos = m?.acos == null ? null : m.acos <= 5 ? m.acos * 100 : m.acos
     const facts = m ? [m.orders ? `${m.orders} ${m.orders === 1 ? 'order' : 'orders'}` : 'no sale', acos != null && m.orders ? `ACoS ${Math.round(acos)}%` : `${m.clicks.toLocaleString('en-GB')} ${m.clicks === 1 ? 'click' : 'clicks'}`] : ['No numbers']
     // A yes to a number nobody can see is no yes.
-    const next = budget ? cents(s.suggested?.budgetEur ?? said?.[1]) : s.suggested?.placementPct ?? said?.[1] ?? null, blind = next == null ? `New ${budget ? 'budget' : '%'} not known. The next check of the rule asks again` : null
+    const next = budget ? cents(s.suggested?.budgetEur ?? said?.[1]) : s.suggested?.placementPct ?? said?.[1] ?? null, blind = next == null && budget && askHidden(s) ? NEEDS_MONEY : next == null ? `New ${budget ? 'budget' : '%'} not known. The next check of the rule asks again` : null
     const from = budget ? cents(s.current?.dailyBudgetEur ?? said?.[0]) : s.current?.placementPct ?? said?.[0] ?? null, ends: Ends = rule.draft.closed ? { low: null, high: null } : { low: limit(rule.draft.numbers.low, budget), high: limit(rule.draft.numbers.high, budget) }
     const held = rule.mode.set === 'OFF' ? 'Its rule is off' : c?.noWrite?.why ?? c?.locked ?? (place && c?.planned?.includes(place) ? 'An hourly plan sets this place, every 15 minutes' : null) ?? blind, box = budget ? budgetBox(currency, ends, c?.startCents != null) : placeBox(ends), say = (v: number | null) => (v == null ? '–' : box.say(v))
     return [{

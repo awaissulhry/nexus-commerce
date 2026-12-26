@@ -55,7 +55,7 @@ function useIdeas(kind: WordsKind, line: AdsManagerCampaignLine, days: { from: s
   return got.kind === kind ? got : { ideas: null, error: null }
 }
 
-export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClose, onChanged }: { /** Picked already: searches a person ticked. */ start?: { group: string | null; words: ReadonlyArray<{ word: string; bidCents: number | null }> }; kind: WordsKind; line: AdsManagerCampaignLine; /** Opened in an ad group. */ group?: { id: string; name: string } | null; days: { from: string; to: string } | null; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
+export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClose, onChanged }: { /** Picked already: searches a person ticked. */ start?: { group: string | null; words: ReadonlyArray<{ word: string; bidCents?: number | null }> }; kind: WordsKind; line: AdsManagerCampaignLine; /** Opened in an ad group. */ group?: { id: string; name: string } | null; days: { from: string; to: string } | null; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
   const ebay = isEbay(line), test = isTest(line), shop = ebay ? 'eBay' : 'Amazon', sign = currencySymbol(line.currency)
   const [kind, setKind] = useState<WordsKind>(k0), block = blocks(kind), prod = aimsAtProducts(kind), onlyGroup = prod || ebay || !block
   const [groups, setGroups] = useState<Array<{ id: string; name: string; shopId: string | null; bidCents: number | null }> | null>(null), [groupsError, setGroupsError] = useState<string | null>(null)

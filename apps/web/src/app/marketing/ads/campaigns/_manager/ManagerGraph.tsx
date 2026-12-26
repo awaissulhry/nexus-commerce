@@ -86,7 +86,7 @@ export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines
   // The numbers beside the graph have room for five figures: bigger ones stand there in thousands, and the line says so.
   const unit = useMemo(() => Object.fromEntries([a, b].map((m) => { const per = perUnit(m.key), top = Math.max(0, ...rows.map((r) => Math.abs(Number(r[m.key] ?? 0)) / per)); return [m.key, top >= 100_000 ? per * 1000 : per] })) as Record<string, number>, [rows, a, b])
   const two = useMemo(() => rows.map((r) => ({ day: r.day, a: r[a.key] == null ? null : (r[a.key] as number) / unit[a.key]!, b: r[b.key] == null ? null : (r[b.key] as number) / unit[b.key]! })), [rows, a.key, b.key, unit])
-  const six = (state.six ?? ['spend', metrics[1]?.key, metrics[2]?.key, 'cpc', 'orders', 'clicks']).flatMap((k) => find(k ?? '') ?? []).slice(0, 6)
+  const six = (state.six ?? [...new Set(['spend', metrics[1]?.key, metrics[2]?.key, 'cpc', 'orders', 'clicks'])]).flatMap((k) => find(k ?? '') ?? []).slice(0, 6)
   const all = (m: Metric) => m.of(summary.days)
   const options = metrics.map((m) => ({ value: m.key, label: m.label }))
   const pickSix = (i: number, k: string) => set({ six: six.map((m, j) => (j === i ? k : m.key)) })

@@ -853,7 +853,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // 4k — a refused write leaves no local change. Nexus wrote its own copy when the write was queued, so each refused
     // field still holding the refused value goes back to the value it replaced (putBackRefusedWrite); a newer change
     // stays. Inside the entity claim, before settling. Never fails the worker.
-    await putBackRefusedWrite(payload, { queueId, refused: gateRefuses(payload.actor, gate.deniedAt) }).then(
+    await putBackRefusedWrite(payload, { queueId, refused: gateRefuses(row.payload, payload.actor, gate.deniedAt) }).then(
       (r) => {
         if (r.restored.length || r.kept.length) {
           logger.info('[ads-sync.worker] refused write put back in Nexus', {

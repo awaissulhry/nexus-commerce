@@ -6,9 +6,9 @@ import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import type { AdsOneCampaign } from '@nexus/shared/ads-one'
 import type { ReactNode } from 'react'
 import { Button, Tag, Toggle, Tooltip } from '@/design-system/primitives'
-import { isBrand, isEbay, isTest, placesWords, shopHeldWhy, heldWhy } from '../_manager/changes'
+import { isBrand, isEbay, isTest, notForYouWhy, placesWords, shopHeldWhy, heldWhy } from '../_manager/changes'
 import { setterWords } from '../_manager/columns'
-import { money, percent, whenWords } from '../_manager/format'
+import { DASH, money, percent, whenWords } from '../_manager/format'
 import { SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, lowShort, shopTone } from '../_manager/levels'
 import { Name } from '../_manager/parts'
 import { agoWords } from './numbers'
@@ -18,7 +18,7 @@ export const PressFact = ({ onClick, held, label, wide, children }: { onClick: (
 export { Fact }
 
 export const WhoTag = ({ who }: { who: AdsManagerCampaignLine['setBy'] }) => <Tag tone={!who || who.kind === 'nobody' ? 'warning' : who.kind === 'person' ? 'neutral' : 'info'} title={who?.name ? `${SETTER_WORDS[who.kind]}: ${who.name}` : undefined} className="am-tag1"><Name>{setterWords(who)}</Name></Tag>
-export const rateSpan = (r: { min: number; max: number } | null | undefined): string => (!r ? 'By listing' : r.min === r.max ? percent(r.min, 1) : `${percent(r.min, 1)} to ${percent(r.max, 1)}`)
+export const rateSpan = (r: { min: number; max: number } | null | undefined): string => (r === undefined ? DASH : !r ? 'By listing' : r.min === r.max ? percent(r.min, 1) : `${percent(r.min, 1)} to ${percent(r.max, 1)}`)
 
 /** "Same as at Amazon, 12 min ago", or what is still on its way. */
 export function SameFact({ line: l, readAt }: { line: AdsManagerCampaignLine; readAt: string | null }) {
@@ -41,10 +41,10 @@ export function FactBar({ head, onOpen }: { head: AdsOneCampaign; onOpen: (what:
       </Fact>
       {l.low && <Fact><span className="am-low">{isGoingBack(l.low) ? <Clock size={11} aria-hidden /> : <Moon size={11} aria-hidden />} {lowShort(l.low)}</span>{isGoingBack(l.low) ? null : <Button size="xs" heldReason={held ?? undefined} onClick={() => onOpen('giveback')}>Give back…</Button>}</Fact>}
       {locks.length > 0 && <Fact><LockKeyhole size={13} aria-hidden /><b>{locks.join(', ')}</b><em>only you</em></Fact>}
-      {general ? <PressFact held={heldWhy(l)} onClick={() => onOpen('rate')} label="The rate. Change it"><em>Rate</em><b>{rule || shop ? `${shop ? 'to ' : ''}${percent(shop ? head.ebay?.rateCapPct ?? s.ratePct : s.ratePct, 1)}${rule ? ' for all' : ''}` : rateSpan(head.ebay?.rates)}</b><em>{shop ? 'eBay moves it each day' : rule ? 'only when it sells' : `${s.products} listings, each its own`}</em></PressFact>
-        : s.budgetCents != null && <PressFact held={held} onClick={() => onOpen('budget')} label="The budget a day. Change it"><em>Budget a day</em><b>{money(s.budgetCents, l.currency)}</b>{!isBrand(l) && <em>{d?.budgetUsed ? `${Math.round(d.budgetUsed.pct)}% used ${d.budgetUsed.day}` : 'use not reported yet'}</em>}</PressFact>}
-      {l.kind === 'ebay_smart' && <Fact><em>Highest price of a click</em><b>{head.ebay?.maxClickCents != null ? money(head.ebay.maxClickCents, l.currency) : 'set at the start'}</b><em>fixed since the start</em></Fact>}
-      {!isEbay(l) && <PressFact held={heldWhy(l)} onClick={() => onOpen('acos')} label="The target ACoS. Change it"><em>Target ACoS</em><b>{s.targetAcosPct == null ? 'None' : percent(s.targetAcosPct, Number.isInteger(s.targetAcosPct) ? 0 : 1)}</b></PressFact>}
+      {general ? <PressFact held={heldWhy(l) ?? notForYouWhy(l, 'rate')} onClick={() => onOpen('rate')} label="The rate. Change it"><em>Rate</em><b>{rule || shop ? `${shop ? 'to ' : ''}${percent(shop ? head.ebay?.rateCapPct ?? s.ratePct : s.ratePct, 1)}${rule ? ' for all' : ''}` : rateSpan(head.ebay ? head.ebay.rates : null)}</b><em>{shop ? 'eBay moves it each day' : rule ? 'only when it sells' : `${s.products} listings, each its own`}</em></PressFact>
+        : s.budgetCents !== null && <PressFact held={held ?? notForYouWhy(l, 'budget')} onClick={() => onOpen('budget')} label="The budget a day. Change it"><em>Budget a day</em><b>{money(s.budgetCents, l.currency)}</b>{!isBrand(l) && <em>{d?.budgetUsed ? `${Math.round(d.budgetUsed.pct)}% used ${d.budgetUsed.day}` : 'use not reported yet'}</em>}</PressFact>}
+      {l.kind === 'ebay_smart' && <Fact><em>Highest price of a click</em><b>{head.ebay && head.ebay.maxClickCents === undefined ? DASH : head.ebay?.maxClickCents != null ? money(head.ebay.maxClickCents, l.currency) : 'set at the start'}</b><em>fixed since the start</em></Fact>}
+      {!isEbay(l) && <PressFact held={heldWhy(l) ?? notForYouWhy(l, 'acos')} onClick={() => onOpen('acos')} label="The target ACoS. Change it"><em>Target ACoS</em><b>{s.targetAcosPct === undefined ? DASH : s.targetAcosPct === null ? 'None' : percent(s.targetAcosPct, Number.isInteger(s.targetAcosPct) ? 0 : 1)}</b></PressFact>}
       {s.places && <PressFact held={held} onClick={() => onOpen('places')} label="Places: top of search, rest of search, product pages. Change them"><em>Places</em><b>{placesWords(s.places)}</b>{plan && <Tooltip label={`${l.setBy!.kind === 'brain' ? 'The Brain' : 'The hourly plan'} writes them again every hour`} portal><Timer size={13} aria-hidden /></Tooltip>}</PressFact>}
       <Fact><em>{general ? 'Rate set by' : 'Bids set by'}</em>{l.kind === 'ebay_smart' || l.kind === 'ebay_offsite' ? <Tag>eBay</Tag> : <WhoTag who={l.setBy} />}</Fact>
       <SameFact line={l} readAt={head.readAt} />

@@ -13,7 +13,7 @@ import { pillTone } from '../../_shared/pillTone'
 
 export interface StatePayload {
   state: { globalMode: string; halted: boolean; haltReason: string | null }
-  ceilings: Array<{ marketplace: string; mtdCents: number; capCents: number; pct: number }>
+  ceilings: Array<{ marketplace: string; mtdCents?: number; capCents?: number; pct: number }>
 }
 
 const MODE_HELP: Record<string, string> = {
@@ -30,7 +30,7 @@ export function PostureBand({ state, busy, act }: {
   const [capInput, setCapInput] = useState('300')
   useEffect(() => {
     const cap = state?.ceilings.find((c) => c.marketplace === 'EBAY_IT')
-    if (cap) setCapInput(String(Math.round(cap.capCents / 100)))
+    if (cap?.capCents != null) setCapInput(String(Math.round(cap.capCents / 100)))
   }, [state])
 
   return (

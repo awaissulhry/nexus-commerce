@@ -56,6 +56,9 @@ export function filterFinancialPayload(
   return walk(payload, resolved.permissions, 0)
 }
 
+/** Money keys of one route: the permission that reveals each. A list: all of them (a share of two numbers gives the other one away); an empty one is no right at all, so nobody. */
+export type MoneyKeys = Readonly<Record<string, string | readonly [string, ...string[]]>>
+
 /**
  * The same strip as {@link filterFinancialPayload}, on a copy. The approval gate needs it: it stores the
  * raw preview (each reader is filtered when the row is read) and hands the caller a filtered one.
@@ -68,7 +71,7 @@ export function filterFinancialPayload(
 export function financialPayloadCopy<T>(
   payload: T,
   resolved: ResolvedPermissions,
-  extra?: Readonly<Record<string, string>>,
+  extra?: MoneyKeys,
 ): T {
   if (resolved.isOwner || resolved.permissions.has(FIELDS.financialsView)) return payload
   return copyWalk(payload, resolved.permissions, extra, 0) as T
@@ -79,7 +82,7 @@ const own = (object: object, key: string) => Object.prototype.hasOwnProperty.cal
 function copyWalk(
   value: unknown,
   perms: Set<string>,
-  extra: Readonly<Record<string, string>> | undefined,
+  extra: MoneyKeys | undefined,
   depth: number,
 ): unknown {
   if (value == null || typeof value !== 'object') return value
@@ -95,7 +98,7 @@ function copyWalk(
       : extra && own(extra, key)
         ? extra[key]
         : undefined
-    if (gate && !perms.has(gate)) continue
+    if (gate && !(typeof gate === 'string' ? perms.has(gate) : gate.length > 0 && gate.every((g) => perms.has(g)))) continue
     out[key] = copyWalk(item, perms, extra, depth + 1)
   }
   return out
@@ -109,7 +112,7 @@ const filtering = () => process.env.NEXUS_RBAC_MODE === 'enforce' || process.env
  * The same strip for one route plugin whose answers carry money under a key the shared registry does not name
  * (`extra`: key → the permission that reveals it). Registered on the plugin, it runs after the global hook.
  */
-export function financialFilterHookWith(extra: Readonly<Record<string, string>>) {
+export function financialFilterHookWith(extra: MoneyKeys) {
   return async (req: FastifyRequest, _reply: unknown, payload: unknown): Promise<unknown> =>
     filtering() ? financialPayloadCopy(payload, req.__rbacResolved ?? NO_PERMS, extra) : payload
 }

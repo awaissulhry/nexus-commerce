@@ -44,6 +44,7 @@ import { brainOwnedCampaignIds } from './bid-brain/live.js'
 import { STOP_HOLD_KIND } from './bid-brain/facts.js'
 import { lanesWaited } from './bid-brain/stop-recipe.js'
 import { STILL_THERE, closeGiveBack, refusedBids, type RefusedBid } from './low-bid-memory.js'
+import { lastBidsAtAmazon } from './refused-wish.js'
 import { isHeldLow } from './normal-bid.js'
 import { floorOwnerWords, isRankOwnedFloor, rankHeldNow, releaseWaitWhy } from './rank-release.service.js'
 import { ruleLetGo } from './rule-low-hours.js'
@@ -223,8 +224,9 @@ async function giveBacksUnderWay(run: Run): Promise<void> {
 }
 
 /**
- * The places and the bidding type a stop had saved, whose way back gave way to a person's change that was on its way: the bids
- * are back, so no restore looks at the campaign any more. Only those: a way back that was refused waits for the next restore.
+ * The places and the bidding type a stop had saved, whose way back gave way to a person's change that was on its way, or met a
+ * closed campaign: the bids are back, so no restore looks at the campaign any more. Only those: a way back that was refused waits
+ * for the next restore.
  */
 async function settingsThatGaveWay(run: Run): Promise<void> {
   const rows = await prisma.campaign.findMany({
@@ -233,10 +235,11 @@ async function settingsThatGaveWay(run: Run): Promise<void> {
   })
   if (!rows.length) return
   const owned = await brainOwnedCampaignIds(rows.map((c) => c.id))
-  const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
+  const { giveBackStopMemory, lanesRest, lanesStillClosed } = await import('./bid-brain/stop-memory.js')
   for (const c of rows) {
-    if (owned.has(c.id) || !(lanesWaited(c.suppressedFromPlacements) || (c.suppressedFromBiddingStrategy && (await personChangedTheType(c.id, run.now))))) continue
-    const why = 'the places and the bidding type from before a stop waited for a person\'s change'
+    if (owned.has(c.id) || !((lanesWaited(c.suppressedFromPlacements) && !lanesRest(c.suppressedFromPlacements, run.now)) || (c.suppressedFromBiddingStrategy && (await personChangedTheType(c.id, run.now))))) continue
+    if (await lanesStillClosed(c, LOW_BID_FINISH_ACTOR, run.now)) continue
+    const why = 'the places and the bidding type from before a stop still wait'
     await run.step({
       campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'asked-again', kind: 'restore', why, actor: LOW_BID_FINISH_ACTOR,
       count: async () => 0,
@@ -290,7 +293,7 @@ export async function finishGiveBacks(opts: { now?: Date } = {}): Promise<Finish
   const known = new Set<string>()
   const close = async (stop: { campaignId: string } | { adGroupId: string }, c: { id: string; name: string }) => {
     const refused: RefusedBid[] = []
-    await closeGiveBack(stop, { now, refused })
+    await closeGiveBack(stop, { now, refused, older: lastBidsAtAmazon })
     for (const r of refused) if (!known.has(r.id)) { known.add(r.id); out.refused.push({ ...r, campaignId: c.id, campaign: c.name }) }
   }
   for (const g of groups) await close({ adGroupId: g.id }, g.campaign).catch(() => undefined)
@@ -299,7 +302,7 @@ export async function finishGiveBacks(opts: { now?: Date } = {}): Promise<Finish
   await tellPeople(out.findings.filter((f) => !told.has(f.campaignId)), now)
   if (out.refused.length) {
     await notice('ads_low_bids_refused', 'warn', `Amazon refuses the old bid of ${plural(out.refused.length, 'keyword')}: ${out.refused.length === 1 ? 'it stays' : 'they stay'} low`,
-      out.refused.slice(0, 10).map((r) => `${r.campaign} · ${r.name}: ${euros(r.bidCents)} now, ${euros(r.wantCents)} before. Amazon says: ${amazonSays(r.why)}`).join('\n') + (out.refused.length > 10 ? `\nand ${out.refused.length - 10} more` : ''),
+      out.refused.slice(0, 10).map((r) => `${r.campaign} · ${r.name}: ${euros(r.bidCents)} now, ${r.unknown ? `Amazon refuses ${euros(r.wantCents)}, and nobody knows an older bid: set the bid on the Bid page` : `${euros(r.wantCents)} before`}. Amazon says: ${amazonSays(r.why)}`).join('\n') + (out.refused.length > 10 ? `\nand ${out.refused.length - 10} more` : ''),
       out.refused.map((r) => r.campaignId))
   }
   return out
@@ -573,17 +576,15 @@ async function loweringsOf(rows: readonly LowRow[]): Promise<Map<string, Lowerin
   for (const entityType of ['AD_GROUP', 'AD_TARGET'] as const) {
     const of = rows.filter((r) => r.entity === entityType)
     if (!of.length) continue
-    const writes = await prisma.adMutation.findMany({
-      where: { entityType, entityId: { in: of.map((r) => r.id) }, field: entityType === 'AD_GROUP' ? 'defaultBid' : 'bid', state: { not: 'SUPERSEDED' } },
-      orderBy: { createdAt: 'desc' }, select: { entityId: true, actor: true, createdAt: true, intendedValue: true, state: true },
-    })
-    for (const r of of) {
-      const mine = writes.filter((w) => w.entityId === r.id)
-      const at = mine.findIndex((w) => w.intendedValue === String(r.bid) && w.state !== 'CANCELLED')
-      if (at < 0) continue
-      const w = mine[at]!
-      out.set(r.id, { actor: w.actor, at: w.createdAt, cents: r.bid, askedBack: mine.slice(0, at).some((x) => Number(x.intendedValue) > r.bid) })
-    }
+    // The newest line that set the bid as it is now, and whether one after it asked for more: found in the database, a low bid may have years of lines.
+    const found = await prisma.$queryRawUnsafe<Array<{ id: string; actor: string; at: Date; askedBack: boolean }>>(`
+      SELECT r.id, l.actor, l."createdAt" AS at, EXISTS (SELECT 1 FROM "AdMutation" n WHERE n."entityType" = $1 AND n."entityId" = r.id AND n.field = $4 AND n.state <> 'SUPERSEDED' AND n."createdAt" > l."createdAt"
+                                                           AND CASE WHEN n."intendedValue" ~ '^[0-9]+(\\.[0-9]+)?$' THEN n."intendedValue"::numeric > r.bid ELSE false END) AS "askedBack"
+        FROM unnest($2::text[], $3::int[]) AS r(id, bid)
+        JOIN LATERAL (SELECT m.actor, m."createdAt" FROM "AdMutation" m WHERE m."entityType" = $1 AND m."entityId" = r.id AND m.field = $4 AND m.state NOT IN ('SUPERSEDED', 'CANCELLED') AND m."intendedValue" = r.bid::text
+                       ORDER BY m."createdAt" DESC LIMIT 1) l ON true`, entityType, of.map((r) => r.id), of.map((r) => r.bid), entityType === 'AD_GROUP' ? 'defaultBid' : 'bid')
+    const bids = new Map(of.map((r) => [r.id, r.bid]))
+    for (const l of found) out.set(l.id, { actor: l.actor, at: l.at, cents: bids.get(l.id)!, askedBack: l.askedBack })
   }
   return out
 }

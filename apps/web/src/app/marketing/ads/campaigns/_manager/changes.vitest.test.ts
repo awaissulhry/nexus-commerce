@@ -8,7 +8,7 @@ import { serverWords } from '../../_shared/serverWords'
 import { HELD } from '../../_parts/stopTime'
 import { bundlesOf, canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Outcome, type Post } from './send'
 import { isGoingBack, lowShort } from './levels'
-import { underLowest } from './lowest'
+import { outsideShop } from './lowest'
 import { bidPlan, isProductNumber, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
@@ -256,9 +256,17 @@ describe('what lies under a campaign', () => {
   it('up, down and set, never under what a shop takes', () => expect([nextBid(35, 'up', 10, 'EUR'), nextBid(35, 'down', 99, 'EUR'), nextBid(35, 'set', 0.47, 'EUR')]).toEqual([39, 2, 47]))
   it('a number under what the shop takes is said at its field, in the words of the server', () => {
     const at = { channel: 'AMAZON', market: 'IT', currency: 'EUR', kind: 'sp_manual' }
-    expect([underLowest(at, 'budget', 50), underLowest(at, 'budget', 100), underLowest(at, 'bid', 1), underLowest({ ...at, channel: 'EBAY' }, 'budget', 50)]).toEqual(['€0.50 is under Amazon’s lowest budget, €1.00', null, '€0.01 is under Amazon’s lowest bid, €0.02', null])
-    expect(underLowest(at, 'budget', 50)).toBe(serverWords(marketLimitsRefusal({ market: 'IT', field: 'dailyBudget', valueMinor: 50 })))
-    expect([underLowest({ ...at, market: 'SE' }, 'budget', 50), underLowest({ ...at, kind: 'sb' }, 'budget', 50)]).toEqual([null, null])
+    expect([outsideShop(at, 'budget', 50), outsideShop(at, 'budget', 100), outsideShop(at, 'bid', 1), outsideShop({ ...at, channel: 'EBAY' }, 'budget', 50)]).toEqual(['€0.50 is under Amazon’s lowest budget, €1.00', null, '€0.01 is under Amazon’s lowest bid, €0.02', null])
+    expect(outsideShop(at, 'budget', 50)).toBe(serverWords(marketLimitsRefusal({ market: 'IT', field: 'dailyBudget', valueMinor: 50 })))
+    expect([outsideShop({ ...at, market: 'SE' }, 'budget', 50), outsideShop({ ...at, kind: 'sb' }, 'budget', 50)]).toEqual([null, null])
+  })
+  it('a number over what Amazon takes is said too, and such a bid is never sent, for one and for many', () => {
+    const at = { channel: 'AMAZON', market: 'IT', currency: 'EUR', kind: 'sp_manual' }
+    expect([outsideShop(at, 'bid', 100_000), outsideShop(at, 'bid', 99_999_999_900), outsideShop({ ...at, market: 'SE' }, 'bid', 99_999_999_900), outsideShop({ ...at, channel: 'EBAY' }, 'bid', 100_001)]).toEqual([null, '€999,999,999.00 is over Amazon’s highest bid, €1,000.00', null, null])
+    expect(outsideShop(at, 'bid', 100_001)).toBe(serverWords(marketLimitsRefusal({ market: 'IT', field: 'bid', valueMinor: 100_001 })))
+    expect(outsideShop(at, 'budget', 100_000_100)).toBe(serverWords(marketLimitsRefusal({ market: 'IT', field: 'dailyBudget', valueMinor: 100_000_100 })))
+    expect(bidPlan(keyword(), 100_001)).toEqual({ state: 'out', now: '€0.35', why: '€1,000.01 is over Amazon’s highest bid, €1,000.00' })
+    expect(bidPlan(keyword(), 100_000).state).toBe('change')
   })
   it('a bid past the limits of its campaign is asked before it is sent', () => {
     const at = (cents: number, bidLimits?: { minBidCents: number | null; maxBidCents: number | null }) => { const p = bidPlan(keyword({ bidLimits }), cents); return p.state === 'change' ? p.step.past : p.state }

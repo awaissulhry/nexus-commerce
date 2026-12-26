@@ -18,6 +18,7 @@ import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoin
 import { insideName, isLine, type Row } from './rows'
 import { stamp } from './stamps'
 import { plainWords } from '../../_shared/serverWords'
+import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 
 /** What the cells need from the page: links, and what is changed but not saved yet. Read when a cell is drawn. */
 export interface CellWorld {
@@ -36,7 +37,7 @@ export interface CellWorld {
   /** On the page of a campaign: all keywords and products of its ad groups together. */
   sums?: { keywords: number | null; products: number | null }
   /** eBay General: who sets the rate of the listings, and the one rate of a campaign that has one for all. */
-  rate?: { by: 'fixed' | 'by_rule' | 'shop' | null; pct: number | null }
+  rate?: { by: 'fixed' | 'by_rule' | 'shop' | null; pct?: number | null }
 }
 type World = { current: CellWorld }
 type Value = string | number | null
@@ -45,6 +46,8 @@ export type Col = ColDef<Row>
 const numbersOf = (r: Row): { n: AdsManagerNumbers; cur: string | null } | null =>
   r.kind === 'total' ? { n: r.numbers, cur: r.currency } : isLine(r) && r.line.level !== 'products' ? { n: r.line.numbers, cur: r.line.currency } : null
 const NOT_READ: Record<string, string> = { not_in_window: 'No day of this window was read', no_report: 'The shop gives no such number here', two_currencies: 'Its rows name two currencies, so its money cannot be added' }
+/** The server took the number out: this person may not see it. That is not "none" and not "no sale". */
+const notForYou = (why = NEEDS_MONEY): HTMLElement => muted(DASH, why) as HTMLElement
 const notRead = (r: Row): string | null => (isLine(r) && r.line.level !== 'products' && r.line.notRead ? NOT_READ[r.line.notRead] ?? 'Not read' : null)
 
 export interface ColumnIn { id: string; head: string; width: number; value: (r: Row) => Value; draw: Draw<Row>; right?: boolean; sort?: AdsManagerSort; hide?: boolean; hint?: string; flex?: boolean; pin?: 'left' | 'right'; /** Steps out when the list has no room for all of its columns: 1 first. */ yields?: number }
@@ -68,12 +71,13 @@ export function build(list: readonly ColumnIn[], phone: boolean, sort: { sort: A
 
 // ── parts ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const num = (id: string, head: string, width: number, get: (n: AdsManagerNumbers) => number | null, show: (v: number, cur: string | null) => string, sort?: AdsManagerSort, more: Partial<ColumnIn> = {}): ColumnIn => ({
-  id, head, width, right: true, sort, value: (r) => { const x = numbersOf(r); return x ? get(x.n) : null },
+const num = (id: string, head: string, width: number, get: (n: AdsManagerNumbers) => number | null | undefined, show: (v: number, cur: string | null) => string, sort?: AdsManagerSort, more: Partial<ColumnIn> = {}): ColumnIn => ({
+  id, head, width, right: true, sort, value: (r) => { const x = numbersOf(r); return x ? get(x.n) ?? null : null },
   draw: (r) => {
     const x = numbersOf(r)
     if (!x) return null
     const why = notRead(r), v = get(x.n)
+    if (v === undefined) return notForYou()
     if (v == null) return muted(DASH, why ?? undefined)
     return h(r.kind === 'total' ? 'b' : 'span', 'am-num', show(v, x.cur))
   }, ...more,
@@ -87,6 +91,7 @@ const MONEY = {
 const acosOf = (r: Row, goal: number | null | undefined, word = 'goal'): Drawn => {
   const x = numbersOf(r)
   if (!x) return null
+  if (x.n.acos === undefined) return notForYou()
   if (x.n.acos == null) return muted(x.n.spendCents == null ? DASH : 'No sale', notRead(r) ?? undefined)
   const over = goal != null && x.n.acos > goal
   return twoLines(h('b', 'am-num', percent(x.n.acos)), goal == null ? null : attrs(h('span', over ? 'am-over' : '', over ? `over ${percent(goal, 0)}` : `${word} ${percent(goal, 0)}`), {}))
@@ -159,9 +164,9 @@ export function campaignColumns(set: SetId | 'own', own: readonly string[] | nul
   const none = (why?: string) => muted(DASH, why)
   type Extra = 'orders' | 'new'
   const extra = (from: Extra, key: string, show: (v: number, cur: string | null) => string): Pick<ColumnIn, 'value' | 'draw' | 'right'> => {
-    const get = (r: Row) => { const x = r.kind === 'total' ? r.total[from] : isLine(r) && r.line.level === 'campaigns' ? r.line[from] : null; return (x as unknown as Record<string, number | null> | null | undefined)?.[key] ?? null }
+    const all = (r: Row) => (r.kind === 'total' ? r.total[from] : isLine(r) && r.line.level === 'campaigns' ? r.line[from] : null) as unknown as Record<string, number | null> | null | undefined, get = (r: Row) => all(r)?.[key] ?? null
     const cur = (r: Row) => (r.kind === 'total' ? r.currency : isLine(r) && r.line.level !== 'products' ? r.line.currency : null)
-    return { right: true, value: get, draw: (r) => { const v = get(r); return v == null ? none(from === 'new' ? 'Counted only for Brands and Display' : 'The shop gave no such number') : h(r.kind === 'total' ? 'b' : 'span', 'am-num', show(v, cur(r))) } }
+    return { right: true, value: get, draw: (r) => { const v = get(r), x = all(r); return x && !(key in x) ? notForYou() : v == null ? none(from === 'new' ? 'Counted only for Brands and Display' : 'The shop gave no such number') : h(r.kind === 'total' ? 'b' : 'span', 'am-num', show(v, cur(r))) } }
   }
   const m = (v: number, c: string | null) => money(v, c), whole = (v: number, c: string | null) => money(v, c, true)
   const look: Record<string, Partial<ColumnIn> & Pick<ColumnIn, 'value' | 'draw'>> = {
@@ -172,6 +177,7 @@ export function campaignColumns(set: SetId | 'own', own: readonly string[] | nul
       draw: (r) => {
         if (r.kind === 'total') return r.total.budgetsCents == null ? null : attrs(h('b', 'am-num', money(r.total.budgetsCents, r.currency, true)), { title: 'The daily budgets of the campaigns that are on' })
         return S((s, l) => {
+          if (s.budgetCents === undefined) return notForYou()
           if (l.kind === 'ebay_general') return editable(rateWords(l), s.rateBy === 'shop' ? 'eBay moves it daily' : s.rateBy === 'by_rule' ? 'of a sale, by a rule' : `of a sale, ${s.products} listings`, { act: 'rate', label: `Rate of ${l.name}`, held: shopHeldWhy(l) })
           if (s.budgetCents == null) return none('It has no budget of its own')
           const used = l.delivery?.budgetUsed, next = world.current.draft[l.key]?.budget, now = money(s.budgetCents, l.currency)
@@ -227,10 +233,10 @@ export function campaignColumns(set: SetId | 'own', own: readonly string[] | nul
     algo: { value: campValue((l) => l.settings?.bidGoal ?? null), draw: S((s, l) => pick(goalWords(s.bidGoal), 'algo', `Bid goal of ${l.name}`, isEbay(l) ? 'eBay has no such setting' : heldWhy(l))) },
     goal: {
       right: true, value: campValue((l) => `${l.settings?.targetAcosPct ?? ''}|${world.current.draft[l.key]?.acos ?? ''}`),
-      draw: S((s, l) => { const d = world.current.draft[l.key]?.acos, now = s.targetAcosPct == null ? 'None' : percent(s.targetAcosPct, Number.isInteger(s.targetAcosPct) ? 0 : 1); return isEbay(l) ? none('eBay has no such setting') : editable(d !== undefined ? newValue(now, d == null ? 'None' : `${d}%`) : now, null, { act: 'acos', label: `Target ACoS of ${l.name}: ${now}`, held: heldWhy(l) }) }),
+      draw: S((s, l) => { if (s.targetAcosPct === undefined) return notForYou(); const d = world.current.draft[l.key]?.acos, now = s.targetAcosPct == null ? 'None' : percent(s.targetAcosPct, Number.isInteger(s.targetAcosPct) ? 0 : 1); return isEbay(l) ? none('eBay has no such setting') : editable(d !== undefined ? newValue(now, d == null ? 'None' : `${d}%`) : now, null, { act: 'acos', label: `Target ACoS of ${l.name}: ${now}`, held: heldWhy(l) }) }),
     },
-    bids: { value: campValue((l) => `${l.settings?.minBidCents}|${l.settings?.maxBidCents}`), draw: S((s, l) => (isEbay(l) ? none('Planned for eBay') : pick(h('span', 'am-num', span(s.minBidCents, s.maxBidCents, (n) => money(n, l.currency))), 'bids', `Bid limits of ${l.name}`, heldWhy(l)))) },
-    limits: { value: campValue((l) => `${l.settings?.minBudgetCents}|${l.settings?.maxBudgetCents}`), draw: S((s, l) => (isEbay(l) ? none('Planned for eBay') : pick(h('span', 'am-num', span(s.minBudgetCents, s.maxBudgetCents, (n) => money(n, l.currency, true))), 'limits', `Budget limits of ${l.name}`, heldWhy(l)))) },
+    bids: { value: campValue((l) => `${l.settings?.minBidCents}|${l.settings?.maxBidCents}`), draw: S((s, l) => (isEbay(l) ? none('Planned for eBay') : s.minBidCents === undefined ? notForYou() : pick(h('span', 'am-num', span(s.minBidCents, s.maxBidCents, (n) => money(n, l.currency))), 'bids', `Bid limits of ${l.name}`, heldWhy(l)))) },
+    limits: { value: campValue((l) => `${l.settings?.minBudgetCents}|${l.settings?.maxBudgetCents}`), draw: S((s, l) => (isEbay(l) ? none('Planned for eBay') : s.minBudgetCents === undefined ? notForYou() : pick(h('span', 'am-num', span(s.minBudgetCents, s.maxBudgetCents, (n) => money(n, l.currency, true))), 'limits', `Budget limits of ${l.name}`, heldWhy(l)))) },
     places: {
       value: campValue((l) => placesWords(l.settings?.places)),
       draw: S((s, l) => {
@@ -287,6 +293,7 @@ const runsCol = <L extends Below>(level: L['level'], word?: (l: L) => string | u
  */
 const bidCell = (b: AdsManagerBid | null, l: Below, label: string, w: World): Drawn => {
   if (!b) return muted(DASH)
+  if (b.bidCents === undefined) return notForYou()
   const now = money(b.bidCents, l.currency), typed = w.current.draft[l.key]?.bid, idea = w.current.ideas?.get(l.id)
   if (b.lowNowCents != null) {
     const over = isGoingBack(l.low), low = money(b.lowNowCents, l.currency), next = typed != null ? [h('s', '', now), ` ${money(typed, l.currency)}`] : [now]
@@ -316,8 +323,8 @@ export function groupColumns(w: World, o: { phone: boolean; sort: { sort: AdsMan
 /** Amazon's four words for an automatic campaign, as a person says them. */
 /** What was sold by a keyword; the server gives it when one of these columns is on (`view.ts` SOLD). */
 const sold = (id: string, head: string, width: number, key: keyof NonNullable<AdsManagerKeywordLine['orders']>, show: (v: number, cur: string | null) => string): ColumnIn => {
-  const get = (r: Row): number | null => (r.kind === 'total' ? r.total.orders?.[key] ?? null : isLine(r) && r.line.level === 'keywords' ? r.line.orders?.[key] ?? null : null)
-  return { id, head, width, right: true, hide: true, value: get, draw: (r) => { const v = get(r); return v == null ? muted(DASH, 'The shop gave no such number') : h(r.kind === 'total' ? 'b' : 'span', 'am-num', show(v, r.kind === 'total' ? r.currency : isLine(r) && r.line.level === 'keywords' ? r.line.currency : null)) } }
+  const all = (r: Row) => (r.kind === 'total' ? r.total.orders : isLine(r) && r.line.level === 'keywords' ? r.line.orders : undefined), get = (r: Row): number | null => all(r)?.[key] ?? null
+  return { id, head, width, right: true, hide: true, value: get, draw: (r) => { const v = get(r), x = all(r); return x && !(key in x) ? notForYou() : v == null ? muted(DASH, 'The shop gave no such number') : h(r.kind === 'total' ? 'b' : 'span', 'am-num', show(v, r.kind === 'total' ? r.currency : isLine(r) && r.line.level === 'keywords' ? r.line.currency : null)) } }
 }
 const SOLD_COLUMNS = (): ColumnIn[] => [
   sold('units', 'Pieces sold', 110, 'units', (v) => count(v)), sold('asp', 'Price of a piece', 124, 'aspCents', (v, c) => money(v, c)), sold('sameSales', 'Same product, sales', 150, 'sameProductSalesCents', (v, c) => money(v, c)), sold('sameUnits', 'Same product, pieces', 154, 'sameProductUnits', (v) => count(v)),
@@ -360,6 +367,7 @@ export function adColumns(w: World, o: { phone: boolean; onlyEbay: boolean; sort
   const rates = o.onlyEbay && (!own || !!by)
   const rate = of<A>('ads', (l) => {
     const pct = l.listing?.ratePct
+    if (l.listing && pct === undefined) return notForYou()
     if (own && by && by !== 'fixed') return twoLines(h('b', 'am-num', w.current.rate!.pct == null ? DASH : `${by === 'shop' ? 'to ' : ''}${percent(w.current.rate!.pct, 1)}`), by === 'shop' ? 'eBay moves it' : 'one for all')
     if (pct == null) return muted(DASH)
     return own ? editable(h('b', `am-num${l.losesOverPct != null && pct > l.losesOverPct ? ' am-over' : ''}`, percent(pct, 1)), 'of a sale', { act: 'rate', label: `Rate of ${l.name}: ${percent(pct, 1)}`, held: heldWhy(l) }) : h('span', 'am-num', percent(pct, 1))
@@ -370,7 +378,7 @@ export function adColumns(w: World, o: { phone: boolean; onlyEbay: boolean; sort
     ...(own ? [] : [{ id: 'camp', head: 'Campaign', width: 260, value: val<A>('ads', (l) => l.campaign.name), draw: of<A>('ads', (l) => h('span', 'am-lv', mark(l.channel), link(w.current.campaignHref({ channel: l.channel, id: l.campaign.id }), l.campaign.name, 'am-name am-small'))) } satisfies ColumnIn]),
     ...(own && w.current.inside === 'campaign' && !o.onlyEbay ? [{ id: 'g', head: 'Ad group', width: 126, hide: true, value: val<A>('ads', (l) => l.group?.name ?? null), draw: of<A>('ads', (l) => (l.group ? link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small') : muted(DASH))) } satisfies ColumnIn] : []),
     ...(rates ? [{ id: 'rate', head: 'Rate', width: own ? 106 : 92, right: true, value: val<A>('ads', (l) => `${l.listing?.ratePct ?? ''}|${by ?? ''}`), draw: rate } satisfies ColumnIn] : []),
-    ...(rates && own ? [{ id: 'be', head: 'Loses over', width: 108, right: true, value: val<A>('ads', (l) => l.losesOverPct), draw: of<A>('ads', (l) => (l.losesOverPct == null ? small(l.product ? 'Add cost' : 'Match…', l.product ? 'cost' : 'match', `${l.product ? 'Add the cost of' : 'Match'} ${l.name}`) : button('am-link am-num', 'cost', `Loses money over ${percent(l.losesOverPct, 0)}. Change the cost`, percent(l.losesOverPct, 0)))) } satisfies ColumnIn] : []),
+    ...(rates && own ? [{ id: 'be', head: 'Loses over', width: 108, right: true, value: val<A>('ads', (l) => l.losesOverPct ?? null), draw: of<A>('ads', (l) => (l.losesOverPct === undefined ? notForYou(NEEDS_MARGINS) : l.losesOverPct == null ? small(l.product ? 'Add cost' : 'Match…', l.product ? 'cost' : 'match', `${l.product ? 'Add the cost of' : 'Match'} ${l.name}`) : button('am-link am-num', 'cost', `Loses money over ${percent(l.losesOverPct, 0)}. Change the cost`, percent(l.losesOverPct, 0)))) } satisfies ColumnIn] : []),
     { id: 'price', head: 'Price', width: 88, right: true, hide: !o.onlyEbay && !own, value: val<A>('ads', (l) => l.priceCents), draw: of<A>('ads', (l) => (l.priceCents == null ? muted(DASH, 'Nexus has no price of it here') : h('span', 'am-num', money(l.priceCents, l.currency)))) },
     ...(own && o.onlyEbay ? [] : [runsCol<A>('ads')]),
     { id: 'stock', head: 'Stock', width: 84, right: !own, value: val<A>('ads', (l) => `${l.stock}|${l.listing?.hidden ?? ''}|${l.listing?.gone ?? ''}`), draw: of<A>('ads', (l) => (l.listing?.gone ? tag('danger', 'Gone') : l.listing?.hidden || l.stock === 0 ? tag('warning', 'None', l.listing ? 'eBay hides the ad until there is stock again' : 'Nothing in stock: Amazon does not show it') : l.stock == null ? muted(DASH, 'Nexus does not know this product') : h('span', 'am-num', count(l.stock)))) },
@@ -391,9 +399,9 @@ export function portfolioColumns(w: World, o: { phone: boolean; dock: boolean; s
     { id: 'arch', head: 'Archived campaigns', width: 150, right: true, hide: true, value: val<P>('portfolios', (l) => l.campaigns.archived), draw: of<P>('portfolios', (l) => h('span', 'am-num', count(l.campaigns.archived))) },
     {
       id: 'cap', head: 'Cap a month', width: 124, right: true, value: val<P>('portfolios', (l) => `${l.cap?.amountCents ?? ''}|${l.cap?.usedPct ?? ''}`),
-      draw: of<P>('portfolios', (l) => (!l.portfolio ? muted(DASH) : editable(l.cap ? money(l.cap.amountCents, l.cap.currency, true) : 'No cap', l.cap ? `${l.cap.reached ? 'used up' : l.cap.usedPct == null ? 'use not known' : `${percent(l.cap.usedPct, 0)} used`}${l.cap.policy === 'dates' && l.cap.to ? `, until ${dayWords(l.cap.to)}` : ''}` : null, { act: 'cap', label: `Cap of ${l.name}`, held: heldWhy(l) }))),
+      draw: of<P>('portfolios', (l) => (!l.portfolio ? muted(DASH) : l.cap && l.cap.amountCents === undefined ? notForYou() : editable(l.cap ? money(l.cap.amountCents, l.cap.currency, true) : 'No cap', l.cap ? `${l.cap.reached ? 'used up' : l.cap.usedPct == null ? 'use not known' : `${percent(l.cap.usedPct, 0)} used`}${l.cap.policy === 'dates' && l.cap.to ? `, until ${dayWords(l.cap.to)}` : ''}` : null, { act: 'cap', label: `Cap of ${l.name}`, held: heldWhy(l) }))),
     },
-    { id: 'budget', head: 'Budgets a day', width: 134, right: true, sort: 'budget', value: (r) => sumOf(r, (t) => t.budgetsCents) ?? val<P>('portfolios', (l) => l.budgetsCents)(r), draw: (r) => (r.kind === 'total' ? h('b', 'am-num', money(r.total.budgetsCents ?? null, r.currency, true)) : of<P>('portfolios', (l) => h('span', 'am-num', money(l.budgetsCents, l.currency, true)))(r)) },
+    { id: 'budget', head: 'Budgets a day', width: 134, right: true, sort: 'budget', value: (r) => sumOf(r, (t) => t.budgetsCents) ?? val<P>('portfolios', (l) => l.budgetsCents ?? null)(r), draw: (r) => (r.kind === 'total' && r.total.budgetsCents === undefined ? notForYou() : r.kind === 'total' ? h('b', 'am-num', money(r.total.budgetsCents ?? null, r.currency, true)) : of<P>('portfolios', (l) => (l.budgetsCents === undefined ? notForYou() : h('span', 'am-num', money(l.budgetsCents, l.currency, true))))(r)) },
     MONEY.spend({}, true), MONEY.sales({}, true), acosCol(() => null, undefined, 84), MONEY.orders(),
     { id: 'may', head: 'Nexus may write', width: 132, value: val<P>('portfolios', (l) => `${l.campaigns.mayWrite}/${l.campaigns.all}${l.access.mayWrite}`), draw: of<P>('portfolios', (l) => (l.access.mayWrite === 'read' ? muted(isTest(l) ? 'Test mode' : 'No, only read', l.access.why ?? undefined) : `${l.campaigns.mayWrite} of ${l.campaigns.all}`)) },
     { id: 'rules', head: 'Rules', width: 74, hide: o.dock, value: val<P>('portfolios', (l) => l.rules.length), draw: of<P>('portfolios', (l) => attrs(h('span', l.rules.length ? 'am-num' : 'am-muted', l.rules.length ? String(l.rules.length) : 'None'), { title: l.rules.map((r) => r.name).join('\n') || null })) },
@@ -404,7 +412,8 @@ export function portfolioColumns(w: World, o: { phone: boolean; dock: boolean; s
 
 // ── products ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const costs = (list: ReadonlyArray<{ currency: string; spendCents: number }>, whole = true) => (list.length ? list.map((c) => money(c.spendCents, c.currency, whole)).join(' + ') : DASH)
+/** null: this person may not see it. */
+const costs = (list: ReadonlyArray<{ currency: string; spendCents?: number }> | undefined, whole = true): string | null => (!list || list.some((c) => c.spendCents === undefined) ? null : list.length ? list.map((c) => money(c.spendCents, c.currency, whole)).join(' + ') : DASH)
 /** The products, each on every channel. A line opens to its channels and their largest campaigns. */
 export function productColumns(w: World, o: { phone: boolean; channels: readonly string[]; sort: { sort: AdsManagerSort; dir: 'asc' | 'desc' } }): Col[] {
   type P = AdsManagerProductLine
@@ -421,42 +430,43 @@ export function productColumns(w: World, o: { phone: boolean; channels: readonly
       h('span', 'am-prod', thumb(p.imageUrl), h('span', '', nameButton('open', `Open ${p.name}`, p.name), h('em', '', `${n ? `${n} ${n === 1 ? 'campaign' : 'campaigns'}` : 'No ads yet'} · ${p.variations} ${p.variations === 1 ? 'variation' : 'variations'}`)))), { 'data-depth': '0' })
   }
   const salesCol = (channel: string): ColumnIn => {
-    const at = (r: Row): Array<{ currency: string; salesCents: number; acos: number | null }> => {
-      if (r.kind === 'product-total') return r.answer.totals.filter((t) => t.channel === channel && t.numbers.salesCents != null).map((t) => ({ currency: t.currency ?? 'EUR', salesCents: t.numbers.salesCents!, acos: t.numbers.acos }))
+    const at = (r: Row): Array<{ currency: string; salesCents?: number; acos?: number | null }> => {
+      if (r.kind === 'product-total') return r.answer.totals.filter((t) => t.channel === channel && t.numbers.salesCents !== null).map((t) => ({ currency: t.currency ?? 'EUR', salesCents: t.numbers.salesCents ?? undefined, acos: t.numbers.acos }))
       if (r.kind === 'channel') return r.channel === channel ? r.product.sales.filter((s) => s.channel === channel) : []
-      if (isLine(r) && r.line.level === 'campaigns') return r.line.channel === channel && r.line.numbers.salesCents != null ? [{ currency: r.line.currency ?? 'EUR', salesCents: r.line.numbers.salesCents, acos: r.line.numbers.acos }] : []
+      if (isLine(r) && r.line.level === 'campaigns') return r.line.channel === channel && r.line.numbers.salesCents !== null ? [{ currency: r.line.currency ?? 'EUR', salesCents: r.line.numbers.salesCents, acos: r.line.numbers.acos }] : []
       return isLine(r) && r.line.level === 'products' ? r.line.sales.filter((s) => s.channel === channel) : []
     }
-    const over = (r: Row) => (isLine(r) && r.line.level === 'products' ? r.line.profit[0]?.losesOverPct : r.kind === 'channel' ? r.product.profit[0]?.losesOverPct : null) ?? null
+    const over = (r: Row) => (isLine(r) && r.line.level === 'products' ? r.line.profit?.[0]?.losesOverPct : r.kind === 'channel' ? r.product.profit?.[0]?.losesOverPct : null) ?? null
     return {
       id: `s-${channel}`, head: o.channels.length > 1 ? `${channelLabel(channel)} sales` : 'Sales', width: 122, right: true, hint: 'Each channel counts a sale in its own way, so they stand beside each other', value: (r) => at(r).map((s) => s.salesCents).join('+') || null,
       draw: (r) => {
         const s = at(r)
         if (!s.length) return isLine(r) && r.line.level === 'products' ? muted((r.line.campaigns[channel] ?? 0) > 0 ? DASH : 'No ads') : null
+        if (s.some((x) => x.salesCents === undefined)) return notForYou()
         const lose = over(r), a = s[0]!.acos, loses = lose != null && a != null && a > lose
-        return twoLines(h('b', 'am-num', s.map((x) => money(x.salesCents, x.currency, true)).join(' + ')), a == null ? 'no sale' : h('span', loses ? 'am-over' : '', `${loses ? 'Loses, ' : 'ACoS '}${percent(a)}`))
+        return twoLines(h('b', 'am-num', s.map((x) => money(x.salesCents, x.currency, true)).join(' + ')), a === undefined ? null : a == null ? 'no sale' : h('span', loses ? 'am-over' : '', `${loses ? 'Loses, ' : 'ACoS '}${percent(a)}`))
       },
     }
   }
   const spendOf = (r: Row): string | null => {
-    if (r.kind === 'product-total') { const by = new Map<string, number>(); for (const t of r.answer.totals) if (t.numbers.spendCents != null) by.set(t.currency ?? 'EUR', (by.get(t.currency ?? 'EUR') ?? 0) + t.numbers.spendCents); return costs([...by].map(([currency, spendCents]) => ({ currency, spendCents }))) }
+    if (r.kind === 'product-total') { if (r.answer.totals.some((t) => t.numbers.spendCents === undefined)) return null; const by = new Map<string, number>(); for (const t of r.answer.totals) if (t.numbers.spendCents != null) by.set(t.currency ?? 'EUR', (by.get(t.currency ?? 'EUR') ?? 0) + t.numbers.spendCents); return costs([...by].map(([currency, spendCents]) => ({ currency, spendCents }))) }
     if (r.kind === 'channel') return costs(r.product.sales.filter((s) => s.channel === r.channel))
     if (!isLine(r)) return null
-    return r.line.level === 'products' ? costs(r.line.cost) : r.line.level === 'campaigns' ? money(r.line.numbers.spendCents, r.line.currency, true) : null
+    return r.line.level === 'products' ? costs(r.line.cost) : r.line.level === 'campaigns' ? (r.line.numbers.spendCents === undefined ? null : money(r.line.numbers.spendCents, r.line.currency, true)) : null
   }
   const wholeOr = (key: 'tacos' | 'profit', f: (p: P) => Drawn): Draw<Row> => { const line = prod(f); return (r) => (r.kind === 'product-total' ? (r.whole?.[key] ? h('b', 'am-num', r.whole[key]) : null) : line(r)) }
   const cols: ColumnIn[] = [
     { id: 'name', head: 'Product', width: 310, flex: true, sort: 'name', value: (r) => `${r.name}|${isLine(r) && r.line.level === 'products' && w.current.opened.has(r.line.id) ? 1 : 0}${r.kind === 'channel' && w.current.opened.has(r.key) ? 1 : 0}`, draw: name },
     { id: 'goal', head: 'Goal', width: 112, hint: 'The target ACoS of the ads strategy. One goal for a product (Earn, Balance, Grow) is planned', value: (r) => (isLine(r) && r.line.level === 'products' ? r.line.goals.map((g) => `${g.market}${g.targetAcosPct}`).join() : null), draw: (r) => {
       if (isLine(r) && r.line.level === 'campaigns') { const g = r.line.settings?.targetAcosPct; return g == null ? null : h('span', 'am-small am-sub', `own: ${percent(g, 0)}`) }
-      return prod((p) => { const set = p.goals.filter((g) => g.targetAcosPct != null); if (!set.length) return button('am-goalbtn am-muted', 'goal', `Goal of ${p.name}: none`, 'None'); const all = [...new Set(set.map((g) => g.targetAcosPct!))].sort((a, b) => a - b); return button('am-goalbtn', 'goal', `Goal of ${p.name}`, twoLines(h('b', '', `ACoS to ${percent(all[0]!, 0)}`), all.length > 1 ? `up to ${percent(all.at(-1)!, 0)}` : set.map((g) => g.market).join(', '), false)) })(r)
+      return prod((p) => { if (p.goals.some((g) => g.targetAcosPct === undefined)) return notForYou(); const set = p.goals.filter((g) => g.targetAcosPct != null); if (!set.length) return button('am-goalbtn am-muted', 'goal', `Goal of ${p.name}: none`, 'None'); const all = [...new Set(set.map((g) => g.targetAcosPct!))].sort((a, b) => a - b); return button('am-goalbtn', 'goal', `Goal of ${p.name}`, twoLines(h('b', '', `ACoS to ${percent(all[0]!, 0)}`), all.length > 1 ? `up to ${percent(all.at(-1)!, 0)}` : set.map((g) => g.market).join(', '), false)) })(r)
     } },
-    { id: 'spend', head: 'Spend', width: 112, right: true, sort: 'spend', value: spendOf, draw: (r) => { const s = spendOf(r); if (s == null) return null; const el = h(r.kind === 'product-total' ? 'b' : 'span', 'am-num', s); return isLine(r) && r.line.level === 'products' && r.line.made.sharedPct >= 1 ? attrs(twoLines(el, `${percent(r.line.made.sharedPct, 0)} shared out`), { title: 'This part of its cost comes from campaigns with several products, where the shop does not say which one cost it. Nexus shares it out in equal parts' }) : el } },
+    { id: 'spend', head: 'Spend', width: 112, right: true, sort: 'spend', value: spendOf, draw: (r) => { const s = spendOf(r); if (s == null) return r.kind === 'product-total' || r.kind === 'channel' || isLine(r) ? notForYou() : null; const el = h(r.kind === 'product-total' ? 'b' : 'span', 'am-num', s); return isLine(r) && r.line.level === 'products' && r.line.made.sharedPct >= 1 ? attrs(twoLines(el, `${percent(r.line.made.sharedPct, 0)} shared out`), { title: 'This part of its cost comes from campaigns with several products, where the shop does not say which one cost it. Nexus shares it out in equal parts' }) : el } },
     ...o.channels.map(salesCol),
-    { id: 'tacos', head: 'Ads cost, %', width: 104, right: true, sort: 'tacos', hint: 'Ads cost out of all shop sales, with and without ads', value: (r) => (isLine(r) && r.line.level === 'products' ? r.line.shop[0]?.tacos ?? null : r.kind === 'product-total' ? r.whole?.tacos ?? null : null), draw: wholeOr('tacos', (p) => (p.shop[0]?.tacos == null ? muted(DASH, 'Its shop sales are not known') : h('b', 'am-num', p.shop.map((s) => percent(s.tacos)).join(' · ')))) },
+    { id: 'tacos', head: 'Ads cost, %', width: 104, right: true, sort: 'tacos', hint: 'Ads cost out of all shop sales, with and without ads', value: (r) => (isLine(r) && r.line.level === 'products' ? r.line.shop[0]?.tacos ?? null : r.kind === 'product-total' ? r.whole?.tacos ?? null : null), draw: wholeOr('tacos', (p) => (p.shop[0] && p.shop[0].tacos === undefined ? notForYou() : p.shop[0]?.tacos == null ? muted(DASH, 'Its shop sales are not known') : h('b', 'am-num', p.shop.map((s) => percent(s.tacos)).join(' · ')))) },
     {
-      id: 'profit', head: 'Profit after ads', width: 126, right: true, sort: 'profit', hint: 'After ads, product cost and fees. VAT and returns are not taken off yet', value: (r) => (isLine(r) && r.line.level === 'products' ? r.line.profit.map((x) => x.profitAfterAdsCents).join() : r.kind === 'product-total' ? r.whole?.profit ?? null : null),
-      draw: wholeOr('profit', (p) => { const x = p.profit[0]; if (!x) return muted(DASH, 'Its product cost or its sales are not known'); if (x.profitAfterAdsCents == null) return muted('Cost not known', `The cost of only ${percent(x.knownPct, 0)} of its sales is known`); return h('b', `am-num${x.profitAfterAdsCents < 0 ? ' am-over' : ''}`, p.profit.map((y) => money(y.profitAfterAdsCents, y.currency, true)).join(' + ')) }),
+      id: 'profit', head: 'Profit after ads', width: 126, right: true, sort: 'profit', hint: 'After ads, product cost and fees. VAT and returns are not taken off yet', value: (r) => (isLine(r) && r.line.level === 'products' ? r.line.profit?.map((x) => x.profitAfterAdsCents).join() ?? null : r.kind === 'product-total' ? r.whole?.profit ?? null : null),
+      draw: wholeOr('profit', (p) => { if (!p.profit) return notForYou(NEEDS_MARGINS); const x = p.profit[0]; if (!x) return muted(DASH, 'Its product cost or its sales are not known'); if (x.profitAfterAdsCents == null) return muted('Cost not known', `The cost of only ${percent(x.knownPct, 0)} of its sales is known`); return h('b', `am-num${x.profitAfterAdsCents < 0 ? ' am-over' : ''}`, p.profit.map((y) => money(y.profitAfterAdsCents, y.currency, true)).join(' + ')) }),
     },
     { id: 'stock', head: 'Stock', width: 98, right: true, sort: 'stock', value: (r) => (isLine(r) && r.line.level === 'products' ? r.line.stock?.days ?? r.line.stock?.units ?? null : null), draw: prod((p) => { const s = p.stock; if (!s) return muted(DASH); if (!s.units) return tag('danger', 'None'); if (s.days == null) return attrs(h('span', 'am-num', `${count(s.units)} pcs`), { title: 'Nobody knows how fast it sells' }); const words = `${count(s.days)} days`; return s.days < 14 ? tag('warning', words, `${count(s.units)} pieces`) : attrs(h('span', 'am-num', words), { title: `${count(s.units)} pieces` }) }) },
     { id: 'mode', head: 'Mode', width: 124, hide: true, hint: 'One mode for a whole product is planned. Today each rule and plan has its own', value: () => null, draw: (r) => (isLine(r) && r.line.level === 'campaigns' ? h('span', 'am-small am-sub', setterWords(r.line.setBy)) : prod(() => tag('neutral', 'Planned'))(r)) },

@@ -6,7 +6,7 @@ import type { AdsManagerGroupLine } from '@nexus/shared/ads-manager'
 import type { AdsOneEbay } from '@nexus/shared/ads-one'
 import { isEbay, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type Plan, type Step } from '../_manager/changes'
 import { readNumber } from '../_manager/format'
-import { underLowest, type At } from '../_manager/lowest'
+import { outsideShop, type At } from '../_manager/lowest'
 import { bidPlan, namePlan } from '../_manager/small'
 import { campaignNamePlan, lastDayPlan, rateWayPlan, type RateWay } from './plans'
 
@@ -20,7 +20,7 @@ export const CODE: Record<string, BiddingType> = { down_only: 'LEGACY_FOR_SALES'
 export function wrongIn(f: Form, at?: At): Partial<Record<keyof Form, string>> {
   const out: Partial<Record<keyof Form, string>> = {}, number = (s: string | null | undefined) => s == null || (readNumber(s) ?? -1) > 0
   if (f.name !== undefined && !f.name.trim()) out.name = 'Type a name'
-  const low = (s: string | undefined, what: 'bid' | 'budget') => { const n = readNumber(s ?? ''); return at && n != null ? underLowest(at, what, Math.round(n * 100)) : null }
+  const low = (s: string | undefined, what: 'bid' | 'budget') => { const n = readNumber(s ?? ''); return at && n != null ? outsideShop(at, what, Math.round(n * 100)) : null }
   if (f.budget !== undefined) { const why = number(f.budget) ? low(f.budget, 'budget') : 'Type a number over 0'; if (why) out.budget = why }
   if (f.start !== undefined) { const why = number(f.start) ? low(f.start, 'bid') : 'Type a number over 0'; if (why) out.start = why }
   if (f.acos !== undefined && !number(f.acos)) out.acos = 'Type a number over 0'

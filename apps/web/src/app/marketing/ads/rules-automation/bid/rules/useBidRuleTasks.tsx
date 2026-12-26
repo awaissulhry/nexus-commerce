@@ -33,7 +33,7 @@ export function useBidRuleTasks(shared: SharedTasks, { market, byId, after }: { 
     void shared.askLook({
       title, labels: { next: 'Goes back to' }, saveLabel: `Take back ${n}`, verb: 'taken back',
       summary: row.mode.set === 'AUTO' && !row.archived ? `${go} The rule may do the same again at its next check${row.nextRunAt ? `, ${whenSaid(row.nextRunAt, { inside: true })}` : ''}: turn it off first if you do not want that.` : go,
-      lines: changes.map((c) => { const f = changeFromTo(c, at); return { id: c.id, where: c.campaign?.name ?? row.name, what: c.field === 'bid' ? c.target?.name ?? 'Bid' : `${c.target?.name ?? ''} · ${fieldWord(c.field)}`, now: f.to, next: f.from } }),
+      lines: changes.map((c) => { const f = changeFromTo(c, at), gone = f.from === '—' && f.to === '—'; return { id: c.id, where: c.campaign?.name ?? row.name, what: c.field === 'bid' ? c.target?.name ?? 'Bid' : `${c.target?.name ?? ''} · ${fieldWord(c.field)}`, now: gone ? 'changed' : f.to, next: gone ? 'as before' : f.from } }),
       ...(n === 1 && changes[0]!.changeId ? { check: async () => { const p = await fetchUndoPreview(changes[0]!.changeId!); return p.eligible ? null : p.reason ?? 'This change cannot be taken back' } } : {}),
       save: async (step) => {
         const results: Results = {}

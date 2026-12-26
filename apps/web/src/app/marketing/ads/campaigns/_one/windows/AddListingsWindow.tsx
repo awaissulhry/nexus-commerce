@@ -13,11 +13,11 @@ import { count, money, percent } from '../../_manager/format'
 import { Go, GoesTo, NotRead, Reading } from '../../_manager/parts'
 import { useRead } from '../../_manager/read'
 import type { Outcome } from '../../_manager/send'
-import { Unknown, promoteStep } from '../../_manager/windows/EbayWindows'
+import { BlindReason, Unknown, promoteStep } from '../../_manager/windows/EbayWindows'
 import { DoneFoot, Results, outcomeWords, useFlow } from '../../_manager/windows/flow'
 import { marketplaceOf } from '../listings'
 
-interface Pick_ { id: string; name: string; imageUrl: string | null; losesOver: number | null; priceCents: number | null; currency: string }
+interface Pick_ { id: string; name: string; imageUrl: string | null; losesOver: number | null | undefined; priceCents: number | null; currency: string }
 const pickOf = (l: EbayListing): Pick_ => ({ id: l.itemId, name: l.title, imageUrl: l.imageUrl, losesOver: l.losesOver, priceCents: l.priceCents, currency: l.currency })
 const MOST = 60
 
@@ -37,6 +37,7 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
         <div className="am-col am-gap">
           {general && (shopRate ? <p className="am-sub">eBay sets the rate of each listing, every day, up to your limit.</p> : <div className="am-setbox"><Field label="Rate" hint="Each one can get its own rate later"><NumberStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>)}
           {over.length > 0 && <><Banner tone="warning" title="This rate loses money">{over.length === 1 ? `“${over[0]!.name}” loses money over ${percent(over[0]!.losesOver, 0)}.` : `${over.length} of these listings lose money at this rate.`}</Banner><Field label="Why do you want this?"><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: a push of two weeks" /></Field></>}
+          {general && !shopRate && <BlindReason list={list} why={why} onChange={setWhy} />}
           <div className="am-pick">
             <div className="am-pick-l">
               <div className="am-pick-tools"><SegmentedControl size="sm" ariaLabel="From" value={from} onChange={(v) => setFrom(v as 'find')} options={[{ value: 'find', label: 'Find' }, { value: 'type', label: 'Paste' }]} />{from === 'find' ? <span className="am-pick-find"><Input size="sm" data-autofocus leadingIcon={<Search size={14} aria-hidden />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or eBay number" aria-label="Find a listing" /></span> : <><span className="am-grow" /><Button size="sm" heldReason={numbers.length ? undefined : 'Paste at least one eBay number'} onClick={() => { add(numbers.map((id) => { const l = all?.find((x) => x.itemId === id); return l ? pickOf(l) : { id, name: id, imageUrl: null, losesOver: null, priceCents: null, currency: line.currency ?? 'EUR' } })); setTyped('') }}>Add {numbers.length || ''}</Button></>}</div>
@@ -46,7 +47,7 @@ export function AddListingsWindow({ line, onClose, onChanged }: { line: AdsManag
             </div>
             <div className="am-pick-r">
               <div className="am-pick-head"><b>{list.length} picked</b><Button size="xs" variant="quiet" heldReason={list.length ? undefined : 'Nothing is picked'} onClick={() => setList([])}><Trash2 size={12} aria-hidden /> Remove all</Button></div>
-              <ul className="am-pick-list">{list.map((l) => <li key={l.id} className="am-pick-row"><span className="am-pick-name am-two"><b title={l.name}>{l.name}</b><em>{l.losesOver != null ? <span className={over.includes(l) ? 'am-over' : ''}>loses over {percent(l.losesOver, 0)}</span> : 'Cost not known'}</em>{general && !shopRate && l.losesOver == null && <Unknown />}</span><ToolbarButton icon={<X size={13} />} label={`Remove ${l.name}`} onClick={() => setList((x) => x.filter((y) => y !== l))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
+              <ul className="am-pick-list">{list.map((l) => <li key={l.id} className="am-pick-row"><span className="am-pick-name am-two"><b title={l.name}>{l.name}</b><em>{l.losesOver != null ? <span className={over.includes(l) ? 'am-over' : ''}>loses over {percent(l.losesOver, 0)}</span> : l.losesOver === undefined ? '' : 'Cost not known'}</em>{general && !shopRate && l.losesOver == null && <Unknown losesOver={l.losesOver} />}</span><ToolbarButton icon={<X size={13} />} label={`Remove ${l.name}`} onClick={() => setList((x) => x.filter((y) => y !== l))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
             </div>
           </div>
         </div>

@@ -44,7 +44,7 @@ import type { Decision } from './decide.js'
 import { BRAIN_ACTOR } from './live.js'
 import { laneOf, placementOf } from './plan-hour.js'
 import { laneWords, placementsFor, type Lane } from './recipe.js'
-import { forgetLanes, forgetStrategy, lanesRefused, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
+import { forgetLanes, forgetStrategy, lanesRefused, lanesRestOf, lanesWait, rememberLanes, rememberStrategy, strategyWaitsForPerson } from './stop-memory.js'
 import type { StrategyStep } from './stop-recipe.js'
 
 export interface BrainWrite {
@@ -345,6 +345,8 @@ export async function writeOwnedPlacements(list: readonly PlacementWrite[], ctx:
       if (w.recipe === 'restore') await forget(w.campaignId)
       continue
     }
+    // Amazon refused these places for good: not asked at every tick.
+    if (w.recipe === 'restore' && (await lanesRestOf(w.campaignId))) { out.byCampaign.set(w.campaignId, { sent: 'waiting', changes: plan.changes, reason: 'Amazon refused the placements from before the stop' }); continue }
     const permit = ctx.guard.permit({ market: w.market })
     const held = nothingHeld()
     const raises = plan.changes.some((c) => c.to > c.from)

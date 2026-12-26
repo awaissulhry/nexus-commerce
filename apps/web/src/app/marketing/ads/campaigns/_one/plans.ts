@@ -4,7 +4,7 @@
  * Pure (`one.vitest.test.ts`).
  */
 import type { AdsOneBlocked, AdsOneChange } from '@nexus/shared/ads-one'
-import { heldWhy, isEbay, shopHeldWhy, type StepLine, type Line, type Plan, type Req, type Step } from '../_manager/changes'
+import { heldWhy, isEbay, notForYouWhy, shopHeldWhy, type StepLine, type Line, type Plan, type Req, type Step } from '../_manager/changes'
 import { dayWords, money, percent } from '../_manager/format'
 import { AT_ONCE, HELD } from '../../_parts/stopTime'
 
@@ -33,7 +33,7 @@ export function lastDayPlan(l: Line, day: string | null): Plan {
 export type RateWay = { by: 'fixed'; pct: number } | { by: 'shop'; cap: number }
 /** How a General campaign sets its rate: one of your own, or eBay's up to a limit. `loses`: over it a sale loses money. */
 export function rateWayPlan(l: Line, now: RateWay, want: RateWay, loses: number | null): Plan {
-  const words = (w: RateWay) => (w.by === 'shop' ? `eBay’s rate, up to ${percent(w.cap, 1)}` : `Your own, ${percent(w.pct, 1)}`), why = heldWhy(l)
+  const words = (w: RateWay) => (w.by === 'shop' ? `eBay’s rate, up to ${percent(w.cap, 1)}` : `Your own, ${percent(w.pct, 1)}`), why = heldWhy(l) ?? notForYouWhy(l, 'rate')
   if (why) return { state: 'out', now: words(now), why }
   if (JSON.stringify(now) === JSON.stringify(want)) return { state: 'same', now: words(now) }
   const req = (w: RateWay) => ebay(l, 'rate-strategy', w.by === 'shop' ? { adRateStrategy: 'DYNAMIC', capPct: w.cap } : { adRateStrategy: 'FIXED', ratePct: w.pct })

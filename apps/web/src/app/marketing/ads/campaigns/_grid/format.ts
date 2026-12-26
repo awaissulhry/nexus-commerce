@@ -146,4 +146,5 @@ export const latestReportLabel = (stamps: Array<string | null | undefined>): str
  *  money formatter on rebuilt surfaces (never hardcode €). `eur` above stays
  *  for the Amazon console's decimal payloads. */
 export const money = (cents: number | null | undefined, currency = 'EUR'): string =>
-  cents == null ? '—' : (cents / 100).toLocaleString('en-IE', { style: 'currency', currency })
+  // Not a number: a sum in which one amount was taken out for a person who may not see money.
+  cents == null || !Number.isFinite(cents) ? '—' : (cents / 100).toLocaleString('en-IE', { style: 'currency', currency })

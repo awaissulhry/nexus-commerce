@@ -132,8 +132,8 @@
 
 /* ── the test: how far things come, and where they stop ── */
 .ads-r-funnel { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
-.ads-r-funnel li { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 0 var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
-.ads-r-funnel b { text-align: right; font-variant-numeric: tabular-nums; color: var(--nds-text-strong); }
+.ads-r-funnel li { display: grid; grid-template-columns: minmax(42px, auto) minmax(0, 1fr); align-items: center; gap: 0 var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-r-funnel b { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--nds-text-strong); }
 .ads-r-funnel i { grid-column: 2; overflow: hidden; height: 4px; border-radius: var(--nds-radius-pill); background: var(--nds-viz-track); }
 .ads-r-funnel i::after { content: ''; display: block; width: var(--w); height: 100%; border-radius: inherit; background: var(--nds-viz-seq-3); }
 .ads-r-funnel li[data-stop='true'] { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }

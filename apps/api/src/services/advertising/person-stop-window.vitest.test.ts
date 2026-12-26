@@ -85,6 +85,16 @@ describe('who waits how long', () => {
     expect(world.jobs.at(-1)!.delay).toBeLessThan(1_500)
   })
 
+  it.each(['PAUSED', 'ARCHIVED'] as const)('a person\'s %s "at once", as the Ad Manager sends it, does not wait for the minute sweep: its job comes at once', async (status) => {
+    const now = { ...asks, stopWindow: undefined, applyImmediately: true }
+    for (const press of [() => updateAdTargetWithSync({ adTargetId: 't2', patch: { status }, ...now }), () => updateCampaignWithSync({ campaignId: 'c', patch: { status }, ...now })]) {
+      const r = await inside<{ ok: boolean; outboundQueueId: string | null }>(press)
+      expect(r).toMatchObject({ ok: true, stopUntil: null }); expect(world.jobs.at(-1)).toEqual({ queueId: r.outboundQueueId, delay: expect.any(Number) }); expect(world.jobs.at(-1)!.delay).toBeLessThan(1_500)
+    }
+    // An engine's own is left to the sweep, as before.
+    await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { status }, ...now, actor: ENGINE, manual: undefined })); expect(world.jobs.at(-1)!.delay).toBe(300_000)
+  })
+
   it('a stop never waits: a pause and an archive go at once, whatever is asked; an undo and a give-back as today', async () => {
     for (const status of ['PAUSED', 'ARCHIVED'] as const) {
       const r = await inside(() => updateAdTargetWithSync({ adTargetId: 't2', patch: { status }, ...asks }))
