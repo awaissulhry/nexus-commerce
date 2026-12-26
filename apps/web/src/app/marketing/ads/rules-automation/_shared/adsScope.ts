@@ -426,8 +426,7 @@ export interface ScopeReach {
    * ⚠ The substrate spec §3.1.7 says `GET /advertising/scope-options` "already returns enough" for
    * both numbers. **It does not.** Its campaign rows are `{id, name, marketplace, portfolioId,
    * status}` — there is no write-gate field anywhere in the payload. The gate lives in
-   * `GET /advertising/control-room/guardrail-grid`, which is what `apply-rules/ApplyRulesClient`
-   * actually reads. Two numbers need two sources.
+   * `GET /advertising/control-room/guardrail-grid`. Two numbers need two sources.
    *
    * `null` therefore means "not known here", and a page must render it as such. It must never be
    * shown as `0` — the whole reason for two numbers is that "reaches nothing" and "not permitted to
