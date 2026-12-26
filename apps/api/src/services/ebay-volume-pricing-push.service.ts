@@ -41,6 +41,7 @@ import { logger } from '../utils/logger.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
 import { endOnEbay, endsNow, postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
 import { stillOnEbay, type EndOnEbay } from './ebay-markdown.service.js'
+import { offerMoments } from './pricing/sale-days.js'
 import { validateVolumeTiers, type VolumeTier } from './ebay-volume-pricing.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
 
@@ -102,8 +103,9 @@ function volumePayload(promo: { name: string; marketplace: string; startDate: Da
  * discount. The same two ways as a markdown (`endMarkdownOnEbay`): not begun = deleted there, running = its last moment is now.
  */
 export async function endVolumePromotion(prisma: PrismaClient, id: string, now = new Date()): Promise<EndOnEbay> {
-  const promo = await prisma.ebayVolumePromotion.findUnique({ where: { id } })
-  if (!promo) return { ok: false, status: 404, error: 'volume promotion not found' }
+  const found = await prisma.ebayVolumePromotion.findUnique({ where: { id } })
+  if (!found) return { ok: false, status: 404, error: 'volume promotion not found' }
+  const promo = { ...found, ...offerMoments(found, found.marketplace) }
   if (promo.status === 'ENDED' && !stillOnEbay(promo, now)) return { ok: true, onEbay: false }
   if (promo.externalPromotionId) {
     if (process.env.NEXUS_EBAY_VOLUME_LIVE !== '1') return { ok: false, status: 409, error: 'This offer is on eBay, and sending offers to eBay is switched off here. Nothing was ended. End it in the eBay Seller Hub.' }
@@ -130,9 +132,10 @@ export async function pushVolumePromotion(
   const liveMode = process.env.NEXUS_EBAY_VOLUME_LIVE === '1'
   const warnings: string[] = []
 
-  const promo = await prisma.ebayVolumePromotion.findUnique({
+  const found = await prisma.ebayVolumePromotion.findUnique({
     where: { id: promotionId },
   })
+  const promo = found && { ...found, ...offerMoments(found, found.marketplace) }
   if (!promo) {
     return {
       ok: false,

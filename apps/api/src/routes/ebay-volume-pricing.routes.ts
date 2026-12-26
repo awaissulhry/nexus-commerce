@@ -29,7 +29,7 @@
  */
 
 import { isDay } from '../services/numbers/period.js'
-import { saleMoments } from '../services/pricing/sale-days.js'
+import { saleMoments, savedEnd } from '../services/pricing/sale-days.js'
 import type { FastifyInstance } from 'fastify'
 import { Prisma } from '@nexus/database'
 import prisma from '../db.js'
@@ -48,8 +48,8 @@ import {
  * The moments of an offer, from its days. Both days are in it, by the clock of the market, as in a sale: "until 27 December" ends at
  * midnight after that day. (As a plain date the 27th was its first moment, so the last day was missing.) A full moment stays as it is.
  */
-function offerMoments(days: { startDate?: string | null; endDate?: string | null }, marketplace: string): { startDate?: Date | null; endDate?: Date | null } {
-  const of = (value: string | null, last: boolean) => (!value ? null : !isDay(value) ? new Date(value) : last ? saleMoments({ start: value, end: value }, marketplace).to : saleMoments({ start: value, end: null }, marketplace).from)
+function momentsOf(days: { startDate?: string | null; endDate?: string | null }, marketplace: string): { startDate?: Date | null; endDate?: Date | null } {
+  const of = (value: string | null, last: boolean) => (!value ? null : !isDay(value) ? new Date(value) : last ? savedEnd(saleMoments({ start: value, end: value }, marketplace).to) : saleMoments({ start: value, end: null }, marketplace).from)
   return { ...(days.startDate === undefined ? {} : { startDate: of(days.startDate, false) }), ...(days.endDate === undefined ? {} : { endDate: of(days.endDate, true) }) }
 }
 
@@ -86,7 +86,7 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
         marketplace,
         tiers: tiers as unknown as Prisma.InputJsonValue,
         skus: Array.isArray(skus) ? (skus as unknown as Prisma.InputJsonValue) : undefined,
-        ...offerMoments({ startDate: startDate ?? null, endDate: endDate ?? null }, marketplace),
+        ...momentsOf({ startDate: startDate ?? null, endDate: endDate ?? null }, marketplace),
         status: 'DRAFT',
       },
     })
@@ -170,7 +170,7 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
         ...(skus !== undefined
           ? { skus: Array.isArray(skus) ? (skus as unknown as Prisma.InputJsonValue) : Prisma.JsonNull }
           : {}),
-        ...offerMoments({ startDate, endDate }, existing.marketplace),
+        ...momentsOf({ startDate, endDate }, existing.marketplace),
         ...(status !== undefined ? { status } : {}),
       },
     })
@@ -379,7 +379,7 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
         marketplace,
         tiers: tiers as unknown as Prisma.InputJsonValue,
         skus: Array.isArray(skus) ? (skus as unknown as Prisma.InputJsonValue) : undefined,
-        ...offerMoments({ startDate: startDate ?? null, endDate: endDate ?? null }, marketplace),
+        ...momentsOf({ startDate: startDate ?? null, endDate: endDate ?? null }, marketplace),
         status: 'DRAFT',
       },
     })

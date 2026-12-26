@@ -26,7 +26,7 @@ import { askMany } from '../prices/price-change.js'
 import { cents } from '../prices/price-now.js'
 import { forgetPrices, priceTable, readPriceTable } from '../prices/prices-read.js'
 import { dayWords } from '../days-words.js'
-import { saleMoments, saleWhen, todayIn, type SaleWhen } from '../sale-days.js'
+import { saleMoments, savedEnd, saleWhen, todayIn, type SaleWhen } from '../sale-days.js'
 import { checkAsk, EBAY_OFF, ebayCuts, planSale, SaleAskError, salePriceOf, notBeforeToday, type EbayCut, type SaleAsk, type SalePlan, type SalePlanLine } from './sale-plan.js'
 
 const day = (d: Date) => d.toISOString().slice(0, 10)
@@ -128,7 +128,7 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
     const moments = saleMoments({ start: day(sale.firstDay), end: sale.lastDay ? day(sale.lastDay) : null }, first.marketplace)
     const markdown = await prisma.ebayMarkdown.create({ data: {
       channelListingId: listing(first), discountType: cut.type === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: cut.type === 'PERCENTAGE' ? cut.value : Number(first.salePrice),
-      originalPrice: first.wasPrice, markdownPrice: first.salePrice, currency: first.currency, status: 'DRAFT', startDate: moments.from > now ? moments.from : new Date(now.getTime() + 60_000), endDate: moments.to,
+      originalPrice: first.wasPrice, markdownPrice: first.salePrice, currency: first.currency, status: 'DRAFT', startDate: moments.from > now ? moments.from : new Date(now.getTime() + 60_000), endDate: savedEnd(moments.to),
     } })
     // Written down before it goes: a server that stops now finds it again (`pickUp`).
     await prisma.priceSaleLine.updateMany({ where: { id: { in: own.map((l) => l.id) } }, data: { markdownId: markdown.id } })
@@ -412,7 +412,7 @@ async function newLastDay(sale: SaleDays, lines: readonly Line[], last: string, 
   const { moveMarkdownEnd } = await import('../../ebay-markdown.service.js')
   for (const id of new Set(lines.filter((l) => l.way === 'EBAY' && l.state === 'SENT' && l.markdownId).map((l) => l.markdownId!))) {
     const line = lines.find((l) => l.markdownId === id)!
-    const r = await moveMarkdownEnd(prisma as never, id, saleMoments({ start: last, end: last }, line.marketplace).to!, now)
+    const r = await moveMarkdownEnd(prisma as never, id, savedEnd(saleMoments({ start: last, end: last }, line.marketplace).to)!, now)
     if (r.ok === false) failed.push({ sku: line.sku, column: `EBAY:${line.marketplace}`, words: r.error })
   }
   return failed

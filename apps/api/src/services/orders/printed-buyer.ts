@@ -8,8 +8,8 @@
 import { shipToOf } from './ship-to.js'
 
 /**
- * The moment of the repair on live: numbers from before it say what they went out with, numbers after it the real name. The
- * repair is not on live yet, so no number is after it. When it comes in from `main`, its day belongs here.
+ * The moment of the repair on live (26 December 2026). A number of before it says what it went out with; a number that live gave
+ * after it says the real name. (Our own numbers keep their words and never ask here.)
  */
 export const REAL_BUYER_SINCE = new Date('2026-12-26T19:15:00.000Z')
 

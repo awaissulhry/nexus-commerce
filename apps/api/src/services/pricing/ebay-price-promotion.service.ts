@@ -9,6 +9,7 @@
  * That dispatcher posts with the business's PRIMARY eBay account only, so a listing on another eBay account is refused
  * here rather than sent to the wrong store.
  */
+import { offerMoments, savedEnd } from './sale-days.js'
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { marketCurrency } from '../pim/market-currency.js'
@@ -59,6 +60,9 @@ export async function draftNoDiscount(id: string): Promise<string | null> {
   return draft && markdownNoDiscount(draft.channelListingId, Number(draft.markdownPrice), draft.startDate, draft.currency)
 }
 
+/** A plain day is in the offer to its end, by the clock of the market. */
+const lastMoment = (end: Date | null, marketplace: string) => savedEnd(offerMoments({ startDate: null, endDate: end }, marketplace).endDate)
+
 /** A DRAFT markdown on one eBay listing (the rules of POST /api/listings/ebay/markdowns). */
 export async function draftMarkdown(input: {
   channelListingId: string
@@ -86,7 +90,7 @@ export async function draftMarkdown(input: {
       currency,
       status: 'DRAFT',
       startDate: input.startDate,
-      endDate: input.endDate,
+      endDate: lastMoment(input.endDate, listing.marketplace),
     },
   })
 }
@@ -103,7 +107,7 @@ export async function draftVolumePromotion(input: { name: string; marketplace: s
       skus: input.skus as unknown as Prisma.InputJsonValue,
       status: 'DRAFT',
       startDate: input.startDate,
-      endDate: input.endDate,
+      endDate: lastMoment(input.endDate, input.marketplace),
     },
   })
 }

@@ -21,6 +21,8 @@ const OTHER_PRICES: Record<string, { times: number; why: string }> = {
   'apps/api/src/services/order-ingestion.service.ts': { times: 1, why: 'the catalogue price, of a made-up order' },
   'apps/api/src/services/revenue/compute.ts': { times: 2, why: 'the price of the listing and of the catalogue: an estimate while the channel holds the price back' },
   // Order lines of the ads pages: right for Amazon, too high for an eBay line with 2 or more pieces. To repair with the ads.
+  // The total of the order shared out over its lines by their pieces: no line price is multiplied.
+  'apps/api/src/services/advertising/places/ebay.ts': { times: 1, why: 'advertising: the total of an order, by pieces' },
   'apps/api/src/services/advertising/orders-dayparting.service.ts': { times: 1, why: 'advertising' },
   'apps/api/src/services/advertising/true-profit-rollup.service.ts': { times: 1, why: 'advertising' },
 }

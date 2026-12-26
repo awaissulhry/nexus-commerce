@@ -39,6 +39,8 @@ vi.mock('../db.js', () => ({
   default: {
     $transaction: (fn: (tx: unknown) => Promise<unknown>) => mocks.tx(fn),
     channelListing: { updateMany: (...a: unknown[]) => mocks.updateMany(...a), findMany: (...a: unknown[]) => mocks.findMany(...a), findUnique: (...a: unknown[]) => mocks.findUnique(...a) },
+    // The floor of a product is asked in the money of the market (floor-today.ts): no rate is needed for euro.
+    fxRate: { findMany: async () => [] }, accountSettings: { findFirst: async () => null },
     // The product's own floor and ceiling, read for the price verbs' preview.
     product: { findMany: async () => [{ id: 'c1', minPrice: 40, maxPrice: 200 }] },
     bulkOperation: { create: (...a: unknown[]) => mocks.bulkCreate(...a), findUnique: (...a: unknown[]) => mocks.bulkFindUnique(...a), updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn().mockResolvedValue({}) },

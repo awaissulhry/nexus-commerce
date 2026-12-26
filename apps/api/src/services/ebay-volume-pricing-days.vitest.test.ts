@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const s = vi.hoisted(() => ({ send: vi.fn(), volume: vi.fn() }))
-vi.mock('./ebay-marketing-dispatch.service.js', () => ({ postEbayMarketing: s.send, readEbayPromotionPushControls: vi.fn(async () => [{}]) }))
+vi.mock('./ebay-marketing-dispatch.service.js', async (original) => ({ ...(await original<object>()), postEbayMarketing: s.send, readEbayPromotionPushControls: vi.fn(async () => [{}]) }))
 import { pushVolumePromotion } from './ebay-volume-pricing-push.service.js'
 
 const prisma = { ebayVolumePromotion: { findUnique: s.volume, update: vi.fn(async () => ({})) } } as never
@@ -20,8 +20,14 @@ it('both days are in the offer: Italy, the United Kingdom, and the day the clock
   expect(await push({ marketplace: 'UK', startDate: day('2027-01-10'), endDate: day('2027-01-10') })).toEqual(['startDate:2027-01-10T00:00:00.000Z', 'endDate:2027-01-11T00:00:00.000Z'])
   expect(await push({ startDate: day('2027-03-28'), endDate: day('2027-03-28') })).toEqual(['startDate:2027-03-27T23:00:00.000Z', 'endDate:2027-03-28T22:00:00.000Z'])
 })
-it('from today: from now on; without an end: none is sent; a real moment stays as it is', async () => {
-  expect(await push({ startDate: day('2026-12-25'), endDate: day('2026-12-25') })).toEqual(['startDate:2026-12-25T10:00:00.000Z', 'endDate:2026-12-25T23:00:00.000Z'])
-  expect(await push({})).toEqual(['startDate:2026-12-25T10:00:00.000Z'])
-  expect(await push({ endDate: new Date('2027-01-05T18:30:00Z') })).toEqual(['startDate:2026-12-25T10:00:00.000Z', 'endDate:2027-01-05T18:30:00.000Z'])
+it('from today: from a minute from now; without an end: none is sent; a real moment stays as it is', async () => {
+  expect(await push({ startDate: day('2026-12-25'), endDate: day('2026-12-25') })).toEqual(['startDate:2026-12-25T10:01:00.000Z', 'endDate:2026-12-25T23:00:00.000Z'])
+  expect(await push({})).toEqual(['startDate:2026-12-25T10:01:00.000Z'])
+  expect(await push({ endDate: new Date('2027-01-05T18:30:00Z') })).toEqual(['startDate:2026-12-25T10:01:00.000Z', 'endDate:2027-01-05T18:30:00.000Z'])
+})
+it('an end that we save ourselves is never read as a plain day: London in winter, where the day ends at midnight UTC', async () => {
+  const { savedEnd, saleMoments } = await import('./pricing/sale-days.js')
+  const until = (d: string, market: string) => savedEnd(saleMoments({ start: d, end: d }, market).to)!
+  expect(await push({ marketplace: 'UK', startDate: day('2027-01-10'), endDate: until('2027-01-10', 'UK') })).toEqual(['startDate:2027-01-10T00:00:00.000Z', 'endDate:2027-01-10T23:59:59.000Z'])
+  expect(await push({ startDate: day('2027-01-10'), endDate: until('2027-01-10', 'IT') })).toEqual(['startDate:2027-01-09T23:00:00.000Z', 'endDate:2027-01-10T23:00:00.000Z'])
 })

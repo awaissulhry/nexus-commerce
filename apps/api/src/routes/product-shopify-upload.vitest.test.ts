@@ -61,7 +61,9 @@ function upload(kind: 'images' | 'videos' = 'images') {
 it.each(['images', 'videos'] as const)('uploads product %s to the primary Shopify store without requiring Cloudinary', async kind => {
   const response = await upload(kind)
   expect(response.statusCode).toBe(201)
-  expect(response.json()).toMatchObject({ ...image, contentHash: 'exact-hash' })
+  expect(response.json()).toMatchObject(image)
+  // The fingerprint is stored with it: the same file a second time is found by it.
+  expect(f.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ contentHash: 'exact-hash' }) }))
   expect(f.upload).toHaveBeenCalledWith('store-primary', bytesOf(kind), kind === 'images' ? 'front.jpg' : 'demo.mp4')
   expect(f.cloud).not.toHaveBeenCalled(); expect(f.configured).not.toHaveBeenCalled()
   expect(f.emit).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'IMAGES_UPDATED' }))

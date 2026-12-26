@@ -40,7 +40,7 @@ const offer = (over: Record<string, unknown>) => scoped(async () => (await app.i
 describe('the days of an offer', () => {
   it('🔴 both days are in it, by the clock of the market, also when the clocks change', async () => {
     expect(await offer({ startDate: '2027-01-10', endDate: '2027-01-12' })).toMatchObject({ startDate: '2027-01-09T23:00:00.000Z', endDate: '2027-01-12T23:00:00.000Z' })
-    expect(await offer({ marketplace: 'UK', startDate: '2027-01-10', endDate: '2027-01-10' })).toMatchObject({ startDate: '2027-01-10T00:00:00.000Z', endDate: '2027-01-11T00:00:00.000Z' })
+    expect(await offer({ marketplace: 'UK', startDate: '2027-01-10', endDate: '2027-01-10' })).toMatchObject({ startDate: '2027-01-10T00:00:00.000Z', endDate: '2027-01-10T23:59:59.000Z' })
     expect(await offer({ startDate: '2027-03-28', endDate: '2027-03-28' })).toMatchObject({ startDate: '2027-03-27T23:00:00.000Z', endDate: '2027-03-28T22:00:00.000Z' })
     expect(await offer({})).toMatchObject({ startDate: null, endDate: null })
     const { id } = await offer({ startDate: '2027-01-10' })

@@ -41,7 +41,8 @@ beforeAll(async () => {
     order = (await prisma.order.create({ data: { channel: 'SHOPIFY', channelOrderId: 'HS-1482', status: 'SHIPPED', totalPrice: 122, customerName: 'Test Buyer', customerEmail: 'hs@example.test', shippingAddress: {} } as never })).id
   })
   app = Fastify()
-  app.addHook('onRequest', (_request, _reply, done) => { withWorkspace(A, done) })
+  // The rights stand on the request too, as the rights gate of the server puts them there (rbac): a cost asks them again when it is written.
+  app.addHook('onRequest', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: false, permissions: state.rights } }); withWorkspace(A, done) })
   await app.register((await import('../../routes/change-history.routes.js')).default, { prefix: '/api' })
   await app.register((await import('../../routes/product-costs.routes.js')).default, { prefix: '/api' })
 }, 600_000)

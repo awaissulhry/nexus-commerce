@@ -62,13 +62,16 @@ describe('colour products of a media-plan family', () => {
     s.products[0] = product({ media: ['p1', 'p2'] })
     expect((await readSheetGallerySources(tx, destination, schema)).galleries.map(g => g.assets.map(a => a.id))).toEqual([['p1', 'p2']])
   })
-  it('refuses an older sheet gallery draft, a blocking plan problem, or a product no row holds', async () => {
+  it('refuses a blocking plan problem, or a product no row holds; an older sheet gallery draft is not read any more', async () => {
     s.products = [product({ checks: [{ severity: 'error', code: 'over-limit', message: 'Too many.' }] })]
     await expect(readSheetGallerySources(tx, destination, schema)).rejects.toThrow('Black: Too many.')
     s.products = [product({ productId: 'gid://shopify/Product/404' })]
     await expect(readSheetGallerySources(tx, destination, schema)).rejects.toThrow('no Nexus row holds')
+    s.products = [product({})]
+    const plan = (await readSheetGallerySources(tx, destination, schema)).galleries
     listings[1].platformAttributes._productMediaLocales = writeMediaCollection({}, 'it', { version: 1, items: [{ assetId: 'p1' }] })
-    await expect(readSheetGallerySources(tx, destination, schema)).rejects.toThrow('managed on the Media page')
+    expect((await readSheetGallerySources(tx, destination, schema)).galleries).toEqual(plan)
+    expect(plan).toHaveLength(1)
   })
   it('a plan family without colour products on this store reads nothing', async () => {
     colourProducts = 0

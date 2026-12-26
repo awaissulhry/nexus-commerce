@@ -47,10 +47,11 @@ const account = async (workspaceId: string, id: string, channelType = 'EBAY') =>
   await inside(workspaceId, () => db().channelConnection.create({ data: { id, channelType, managedBy: 'oauth', authStatus: 'connected', isActive: true, isPrimary: true, externalAccountId: `seller-${id}`, credentialsEnc: key.blob, credentialsKeyId: key.keyId, accessTokenExpiresAt: later } }))
 }
 const rows = (workspaceId: string) => inside(workspaceId, async () => ({ orders: await db().order.count() as number, returns: await db().return.count() as number, money: await db().financialTransaction.count() as number, holds: await db().stockReservation.count() as number, movements: await db().stockMovement.count() as number }))
-/** eBay's answer to "open returns", for the account whose key asks. */
+/** eBay's answer to "all returns", for the account that is asked. */
 const ebayReturns = (members: object[]) => {
-  const keys: string[] = []
-  return { keys, fetchImpl: (async (_url: string, init: { headers: Record<string, string> }) => { const key = init.headers.Authorization.replace('Bearer ', ''); keys.push(key); return new Response(JSON.stringify({ members: key === 'key-of-owner' ? members : [] }), { status: 200 }) }) as never }
+  const accounts: string[] = []
+  const search = async (connectionId: string) => { accounts.push(connectionId); const mine = connectionId === 'owner' ? members : []; return { members: mine, total: mine.length } }
+  return { accounts, read: { search, get: async () => null } as never }
 }
 const withSku = { returnId: '501', state: 'RETURN_REQUESTED', creationInfo: { creationDate: '2026-12-10T09:00:00.000Z', reason: 'WRONG_SIZE', comments: 'Words of a buyer', item: { itemId: '110', transactionId: 'T-1', sku: 'TEST-SKU', quantity: 1 } } }
 
@@ -76,9 +77,9 @@ describe('a lent account', () => {
   })
   it('🔴 its returns are read and written only by the owner', async () => {
     const ebay = ebayReturns([withSku])
-    await inside(BORROWER, () => pollEbayReturns({ fetchImpl: ebay.fetchImpl }))
-    expect({ asked: ebay.keys, returns: (await rows(BORROWER)).returns }).toEqual({ asked: ['key-of-borrower'], returns: 0 })
-    await inside(OWNER, () => pollEbayReturns({ fetchImpl: ebay.fetchImpl }))
+    await inside(BORROWER, () => pollEbayReturns({ read: ebay.read }))
+    expect({ asked: ebay.accounts, returns: (await rows(BORROWER)).returns }).toEqual({ asked: ['borrower'], returns: 0 })
+    await inside(OWNER, () => pollEbayReturns({ read: ebay.read }))
     expect({ owner: (await rows(OWNER)).returns, borrower: (await rows(BORROWER)).returns }).toEqual({ owner: 1, borrower: 0 })
   })
   it('its orders never reach the borrower: no order, no hold, no movement of stock', async () => {
@@ -93,9 +94,11 @@ describe('a lent account', () => {
     await inside(OWNER, () => syncEbayFinancialEvents(day, day))
     expect([asked.money, (await rows(OWNER)).money, (await rows(BORROWER)).money]).toEqual([['borrower', 'owner'], 1, 0])
   })
-  it('returns of a lent Amazon account: the job names no account, so each business reads its own main one', async () => {
+  it('returns of a lent Amazon account: only its owner asks for them', async () => {
     await inside(BORROWER, () => pollAmazonReturns())
-    expect([...new Set(asked.amazon)]).toEqual(['its own main account'])
+    expect(asked.amazon).toEqual([])
+    await inside(OWNER, () => pollAmazonReturns())
+    expect([...new Set(asked.amazon)]).toEqual(['owner-amazon'])
   })
   it('orders of a lent Etsy shop: the shop cannot be switched on in the borrower', async () => {
     await expect(inside(BORROWER, () => activateEtsyIngest('owner-etsy'))).rejects.toThrow()

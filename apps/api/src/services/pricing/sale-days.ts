@@ -28,3 +28,19 @@ export function saleMoments(days: { start: string; end: string | null }, marketp
   const zone = zoneOfMarket(marketplace, homeZone)
   return { from: startOf(days.start, zone), to: days.end ? startOf(addDays(days.end, 1), zone) : null }
 }
+
+const DAY = 86_400_000
+const plainDay = (at: Date): boolean => at.getTime() % DAY === 0
+/**
+ * The moments of an eBay offer. Live saved plain days (midnight UTC), and so does whoever writes `new Date('2026-12-27')`: both days are in
+ * the offer, by the clock of the market. "Until 27 December" ended when the 27th began. A value that is a real moment stays as it is.
+ */
+export function offerMoments(o: { startDate: Date | null; endDate: Date | null }, marketplace: string): { startDate: Date | null; endDate: Date | null } {
+  const day = (at: Date) => at.toISOString().slice(0, 10)
+  return {
+    startDate: o.startDate && plainDay(o.startDate) ? saleMoments({ start: day(o.startDate), end: null }, marketplace).from : o.startDate,
+    endDate: o.endDate && plainDay(o.endDate) ? saleMoments({ start: day(o.endDate), end: day(o.endDate) }, marketplace).to : o.endDate,
+  }
+}
+/** An end as it is SAVED: never exactly midnight UTC (London in winter), or it would be read as a plain day, one day later. */
+export const savedEnd = <T extends Date | null>(end: T): T => (end && plainDay(end) ? (new Date(end.getTime() - 1000) as T) : end)

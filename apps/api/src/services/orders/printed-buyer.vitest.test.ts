@@ -12,6 +12,7 @@ vi.mock('@nexus/database', async () => {
   return { default: state.db.client }
 })
 
+import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { printedBuyer, REAL_BUYER_SINCE } from './printed-buyer.js'
@@ -27,8 +28,8 @@ const SHOP = { channel: 'SHOPIFY', customerName: 'guest@example.test', customerE
 const AMAZON = { channel: 'AMAZON', customerName: 'Amazon customer', customerEmail: '', shippingAddress: { City: 'Roma', PostalCode: '00100', CountryCode: 'IT' } }
 
 let n = 0
-/** An order of 40.00 with its invoice, and a credit note of 10.00, all numbered at `at`. */
-async function papers(more: object, at: Date) {
+/** An order of 40.00 with its invoice, and a credit note of 10.00, all numbered at `at`. `old`: numbers of before, which keep no words (paper-buyer.ts). */
+async function papers(more: object, at: Date, old = false) {
   const { invoiceHtml } = await import('../fiscal-pdf.service.js')
   const { generateFatturaPaXml, generateCreditNoteXml } = await import('../fattura-pa.service.js')
   const { assignInvoiceNumber } = await import('../fiscal-invoice.service.js')
@@ -38,6 +39,7 @@ async function papers(more: object, at: Date) {
   const refund = await prisma.refund.create({ data: { returnId: ret.id, amountCents: 1000, channel: 'EBAY' } as never })
   await assignInvoiceNumber(id, { at })
   await assignCreditNoteNumber(refund.id, { at })
+  if (old) { await prisma.fiscalInvoice.updateMany({ where: { orderId: id }, data: { words: Prisma.DbNull } }); await prisma.creditNote.updateMany({ where: { refundId: refund.id }, data: { words: Prisma.DbNull } }) }
   const html = await invoiceHtml(id)
   const buyer = (xml: string) => { const block = xml.slice(xml.indexOf('<CessionarioCommittente>'), xml.indexOf('</CessionarioCommittente>')); return ['Denominazione', 'Indirizzo', 'CAP', 'Comune', 'Provincia', 'Nazione'].map((tag) => block.match(new RegExp(`<${tag}>([^<]*)<`))?.[1]) }
   const page = html.slice(html.indexOf('<h2>Cliente'), html.indexOf('<h2>Dettaglio')).split(/<\/?div>/).map((l) => l.replace(/<[^>]+>/g, '').trim()).filter((l) => l && l !== 'Cliente')
@@ -55,11 +57,14 @@ describe('a paper numbered from now on', () => {
     expect(invoice).toEqual(['Prova Uno', street, '00100', 'Roma', 'RM', 'IT'])
     expect(credit).toEqual(invoice)
   }))
-  it('Amazon gives no name and no street: as today, and nothing is refused', async () => scoped(async () => {
-    const { page, invoice } = await papers(AMAZON, after)
-    expect(page.slice(0, 2)).toEqual(['Amazon customer', '00100 Roma (IT)'])
-    // "XX" is no province: it is left out.
-    expect(invoice).toEqual(['Amazon customer', 'N/A', '00100', 'Roma', undefined, 'IT'])
+  it('Amazon gives no name and no street: no number is taken, and the words say what to do', async () => scoped(async () => {
+    await expect(papers(AMAZON, after)).rejects.toThrow('Amazon does not give Nexus the name of the buyer')
+  }))
+  it('a number of the version before, which kept no words: the same real name and street', async () => scoped(async () => {
+    const { page, invoice, credit } = await papers(EBAY, after, true)
+    expect(page.slice(0, 3)).toEqual(['Prova Uno', 'Via Prova 1, Scala B', '00100 Roma (IT)'])
+    expect(invoice).toEqual(['Prova Uno', 'Via Prova 1, Scala B', '00100', 'Roma', 'RM', 'IT'])
+    expect(credit).toEqual(invoice)
   }))
 })
 
@@ -88,7 +93,7 @@ describe('the limits of the electronic invoice', () => {
 
 describe('a paper numbered before', () => {
   it('prints what it went out with', async () => scoped(async () => {
-    const { page, invoice, credit } = await papers(EBAY, before)
+    const { page, invoice, credit } = await papers(EBAY, before, true)
     expect(page).toEqual(['fast_rider_77', '00100 Roma (IT)', 'P. IVA: 09876543210', 'Codice destinatario: 0000000', 'fast_rider_77@buyer.ebay.invalid'])
     expect(invoice).toEqual(['fast_rider_77', 'N/A', '00100', 'Roma', 'RM', 'IT'])
     expect(credit).toEqual(invoice)

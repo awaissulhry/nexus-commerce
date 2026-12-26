@@ -16,7 +16,7 @@ import { resolveAtp } from '../../atp.service.js'
 import { addDays, dayOf, daysBetween, rangeOfDays } from '../../numbers/period.js'
 import { readSales } from '../../numbers/sales.js'
 import type { SaleLine } from '../../numbers/definition.js'
-import { saleWhen, todayIn, zoneOfMarket } from '../sale-days.js'
+import { offerMoments, saleWhen, todayIn, zoneOfMarket } from '../sale-days.js'
 import { cents } from '../prices/price-now.js'
 import { priceBook } from '../prices/price-book.js'
 import { losesMoney, priceTable, type PriceCell, type PriceColumn, type PriceRow, type PriceSize, type PriceTable } from '../prices/prices-read.js'
@@ -173,7 +173,8 @@ function typedSales(spots: ReadonlyMap<string, Spot>, today: string): Draft[] {
 }
 
 type Volume = Awaited<ReturnType<typeof prisma.ebayVolumePromotion.findMany>>[number]
-function volumeRow(v: Volume, bySku: ReadonlyMap<string, { row: PriceRow; size: PriceSize }>, today: string): Draft {
+function volumeRow(found: Volume, bySku: ReadonlyMap<string, { row: PriceRow; size: PriceSize }>, today: string): Draft {
+  const v = { ...found, ...offerMoments(found, found.marketplace) }
   const key = `EBAY:${v.marketplace}`
   const tiers = (Array.isArray(v.tiers) ? v.tiers : []) as unknown as Array<{ minQty: number; percentOff: number }>
   const skus = (Array.isArray(v.skus) ? v.skus : []) as string[]

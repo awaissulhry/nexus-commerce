@@ -52,6 +52,7 @@ import { assertPushAllowed } from '@nexus/shared/push-lock'
 import { changeEbayMarketing, endOnEbay, endsNow, postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
 import { ebayMarkdownBenefit, type EbayMarkdownBenefit } from './ebay-markdown-benefit.js'
+import { offerMoments } from './pricing/sale-days.js'
 
 export interface PushMarkdownResult {
   ok: boolean
@@ -81,7 +82,7 @@ function markdownPayload(
     marketplaceId: ebayMarketplaceId(markdown.channelListing.marketplace),
     promotionStatus: 'SCHEDULED' as const,
     startDate: markdown.startDate.toISOString(),
-    endDate: markdown.endDate?.toISOString() ?? null,
+    endDate: offerMoments({ startDate: null, endDate: markdown.endDate }, markdown.channelListing.marketplace).endDate?.toISOString() ?? null,
     selectedInventoryDiscounts: [{
       ruleOrder: 1,
       discountBenefit: benefit,
