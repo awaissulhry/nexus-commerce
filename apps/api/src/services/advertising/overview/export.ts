@@ -20,8 +20,8 @@ export interface SheetColumn { label: string; need?: Right | readonly Right[]; m
 export interface Sheet { name: string; columns: SheetColumn[]; rows: Cell[][] }
 type Ask = WindowQuery & ChoiceQuery
 
-/** Ads cost out of all sales: with one of the two in hand it gives the other away, so it needs both rights. */
-const SHARE: readonly Right[] = ['adSpend', 'revenue']
+/** Ads cost, or profit, out of all sales: with one of the two in hand it gives the other away, so it needs both rights. */
+const SHARE: readonly Right[] = ['adSpend', 'revenue'], OF_SALES: readonly Right[] = ['margins', 'revenue']
 const may = (rights: ManagerRights, need: Right | readonly Right[] | undefined): boolean => !need || (typeof need === 'string' ? rights[need] : need.every((n) => rights[n]))
 const col = (label: string, need?: SheetColumn['need']): SheetColumn => ({ label, need, ...(need ? { money: true as const } : {}) }), units = (cents: number | null | undefined): Cell => (cents == null ? null : Math.round(cents) / 100), round = (v: number | null | undefined, n = 2): Cell => (v == null ? null : Math.round(v * 10 ** n) / 10 ** n)
 const COST = col('Ads cost', 'adSpend'), SALES = col('Sales from ads', 'adSpend'), ACOS = col('ACoS %', 'adSpend'), COUNTS = [col('Orders from ads'), col('Clicks'), col('Views')]
@@ -57,7 +57,7 @@ export async function tableSheet(by: OverviewTableId, q: Ask, rights: ManagerRig
   if (by === 'day') {
     const items = []; for (let page = 1, pages = 1; page <= pages && page <= 20; page++) { const a = await overviewDays({ ...q, cost: 'all', sort: 'date', dir: 'desc', page, size: 5000 }); items.push(...a.items); pages = a.page.pages }
     return {
-      name: 'Profit by day', columns: [col('Day'), col('Product'), col('SKU'), col('Market'), col('Currency'), col('Sold'), col('Sales', 'revenue'), col('Product cost', 'margins'), col('Fees and shipping', 'margins'), col('Ads', 'adSpend'), col('Profit', 'margins'), col('Profit of sales %', 'margins'), col('Not known')],
+      name: 'Profit by day', columns: [col('Day'), col('Product'), col('SKU'), col('Market'), col('Currency'), col('Sold'), col('Sales', 'revenue'), col('Product cost', 'margins'), col('Fees and shipping', 'margins'), col('Ads', 'adSpend'), col('Profit', 'margins'), col('Profit of sales %', OF_SALES), col('Not known')],
       rows: items.map((d) => [d.date, d.product.name, d.product.sku, market(d.market), d.currency, d.units, units(d.grossRevenueCents), units(d.productCostCents), units(d.feesCents), units(d.spendCents), units(d.profitAfterAdsCents), round(d.marginPct), [...d.missing.map((m) => ({ product_cost: 'product cost', fee: 'fee of Amazon', shipping: 'shipping' })[m]), ...(d.estimated ? ['cost is an estimate'] : [])].join(', ')]),
     }
   }
