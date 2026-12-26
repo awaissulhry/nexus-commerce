@@ -211,6 +211,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     if (what === 'flip') { open({ kind: 'run', to: l.status === 'on' || l.status === 'sleeping' ? 'pause' : 'on', lines: [l] }); return }
     if (what === 'kept') { open({ kind: 'kept', line: l as AdsManagerKeywordLine }); return }
     if (what === 'open' && l.level === 'keywords') open({ kind: 'word', line: l, all: rows.filter(isLine).map((r) => r.line as AdsManagerKeywordLine) })
+    if (what === 'open' && l.level === 'ads') onOpen(row) // the name on a phone: as a press on the row does in the table
   }
   const onOpen = (row: Row) => {
     if (extra?.open?.(row)) return
