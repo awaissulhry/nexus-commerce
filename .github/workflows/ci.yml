@@ -191,7 +191,7 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # Two parts since 2026-09-30 (one job before). In 15 runs of 2026-09-29 the real-PG suites alone took a median
+  # Three parts since 2026-12-26, two since 2026-09-30 (one job before). In 15 runs of 2026-09-29 the real-PG suites alone took a median
   # 10.5 min of this job's 12.4 min, and the job was verify's longest in 14 of them. Each part runs its share of the
   # suites, split by measured time (scripts/run-real-postgres-tests.mjs --part; it refuses a split that loses or
   # repeats a suite). The steps that run once (RBAC, the migration upgrade check, the database package) stay on
@@ -209,7 +209,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3] # three since 2026-12-26: 166 suites take 25 min in one row; with two parts one of them met the 15 min of its own limit in 4 of 9 runs
     services:
       postgres:
         image: pgvector/pgvector:pg17
