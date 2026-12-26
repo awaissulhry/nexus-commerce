@@ -1,6 +1,7 @@
 'use client'
 
 /** The windows that send new percents of places: "Look and save" of what was typed, the same change for many, and paying less where a campaign loses money. */
+import { limitsWords, serverWords } from '../../../_shared/serverWords'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { EmptyState, Modal } from '@/design-system/components'
@@ -22,7 +23,7 @@ export async function sendPlaces(edits: ReadonlyArray<Pick<Edit, 'key' | 'c' | '
   const ask = requestOf(edits), said = new Map<string, Line>(); let failed = ''
   for (let i = 0; i < ask.length; i += 25) { const part = ask.slice(i, i + 25), r = await call<PressSaid & { lines: Line[] }>('POST', 'money-pages/set-places', { ...newPress(), changes: part, ...(reason ? { reason } : {}) }), got = linesOfPress(r.body); for (const l of got ?? []) said.set(l.id, l); if (!got) failed = knownPress(r.body)?.words ?? r.error }
   emitAdsChange('ads.placement.changed')
-  return { ways: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, l?.ok && (l.pressId || l.actionLogId) ? l : undefined] })), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: failed || 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : l.stopUntil ? `Goes in ${waitSaid([l])}` : 'Sent to Amazon' } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }] })) }
+  return { ways: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, l?.ok && (l.pressId || l.actionLogId) ? l : undefined] })), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: failed || 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : l.stopUntil ? `Goes in ${waitSaid([l])}` : 'Sent to Amazon' } : { ok: false, words: l.asks?.length ? `Not sent: ${limitsWords(l.asks)}` : l.error ? serverWords(l.error) : 'Not sent' }] })) }
 }
 export function SendReview({ edits, title, atOnce, onSent, onClose }: { edits: readonly Edit[]; title?: string; /** Every line was seen in the window before. */ atOnce?: boolean; /** Which lines went. */ onSent: (went: string[]) => void; /** What the server said; null: nothing was sent. */ onClose: (r: Results | null) => void }) {
   const [fixed] = useState(edits), [ways, setWays] = useState<Record<string, Line | undefined>>({}), n = fixed.length

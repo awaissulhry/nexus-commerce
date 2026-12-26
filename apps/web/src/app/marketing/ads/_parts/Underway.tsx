@@ -6,7 +6,8 @@
  */
 import { useState } from 'react'
 import { Undo2 } from 'lucide-react'
-import { Go } from '../campaigns/_manager/parts'
+import { Button } from '@/design-system/primitives'
+import { Swap } from './Swap'
 import { useStopClock } from './stopChange'
 import { secondsLeft, stopSays, type Queued } from './stopTime'
 
@@ -22,9 +23,9 @@ export function underwaySays(n: number, queued: readonly Pick<Queued, 'stopAt'>[
 export function Underway({ n, queued, onStop }: { n: number; queued: readonly Queued[]; onStop: () => Promise<string | null> }) {
   const now = useStopClock(queued), [busy, setBusy] = useState(false), [stopped, setStopped] = useState(false), [no, setNo] = useState<string | null>(null)
   if (!n) return null
-  const stop = async () => { setBusy(true); const why = await onStop(); setBusy(false); setNo(why); setStopped(why === null) }
+  const words = `Stop ${n === 1 ? 'it' : 'them'}`, stop = async () => { setBusy(true); const why = await onStop(); setBusy(false); setNo(why); setStopped(why === null) }
   return (
     <div className="ads-underway" role="status"><span>{no ? `${no}${/[.!?]$/.test(no) ? '' : '.'}` : underwaySays(n, queued, now, stopped)}</span>
-      {!stopped && queued.some((q) => q.stopAt > now) && <Go size="sm" busy={busy} onClick={() => void stop()}><Undo2 size={13} aria-hidden /> Stop {n === 1 ? 'it' : 'them'}</Go>}</div>
+      {!stopped && queued.some((q) => q.stopAt > now) && <Button size="sm" disabled={busy} aria-busy={busy || undefined} onClick={() => void stop()}><Swap icon={<Undo2 size={13} aria-hidden />} now={busy ? 'Stopping…' : words} all={['Stopping…', words]} /></Button>}</div>
   )
 }

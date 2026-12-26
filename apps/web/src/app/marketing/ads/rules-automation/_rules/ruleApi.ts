@@ -195,7 +195,7 @@ export async function decideAsks(ops: readonly AskOp[]): Promise<{ ok: true; res
     const past = (Array.isArray(got) ? got : []).filter((r) => !r.ok && r.needsConfirmation?.limits?.length), limits = past.flatMap((r) => r.needsConfirmation!.limits)
     if (past.length) {
       const again = part.filter((o) => past.some((r) => r.id === o.id)), went = got!.flatMap((r) => queueOfYes(r)), yes = await askSendAnyway(limits, again.length, { n: went.length, queued: went, stopped: () => { got = got!.map((r) => (queueOfYes(r).length ? { id: r.id, kind: r.kind, ok: false, error: STOPPED_WORDS } : r)) } }), sent = yes ? await decideOnce(again, true) : null, more = sent?.ok ? (sent.body as { results?: BulkResult[] } | null)?.results : null
-      got = got!.map((r) => (!past.includes(r) ? r : more?.find((x) => x.id === r.id) ?? { ...r, error: !sent ? notSentPastLimits(limits) : sent.ok ? 'No answer for this one' : sent.words }))
+      got = got!.map((r) => (!past.includes(r) ? r : more?.find((x) => x.id === r.id) ?? { ...r, error: !sent ? notSentPastLimits(r.needsConfirmation!.limits) : sent.ok ? 'No answer for this one' : sent.words }))
     }
     if (Array.isArray(got)) { results.push(...got); continue }
     const words = out.ok ? 'No results came back' : out.words
