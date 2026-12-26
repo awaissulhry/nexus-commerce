@@ -6,7 +6,7 @@ import { serverWords } from '../_shared/serverWords'
 
 export async function call<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const r = await fetch(`${getBackendUrl()}/api${path}`, { method, cache: 'no-store', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }), out = (await r.json().catch(() => null)) as (T & { error?: unknown; message?: unknown }) | null
-  if (!r.ok) throw new Error(serverWords(out?.message ?? out?.error, { status: r.status }))
+  if (!r.ok) throw Object.assign(new Error(serverWords(out?.message ?? out?.error, { status: r.status })), { status: r.status })
   return out as T
 }
 export interface OldLimitGone { /** Why it could not be taken away; null: it went. */ failed: string | null; /** It stands there again as it was; the server knows the numbers. Also after a failure: an answer that was lost says nothing about the limit. */ back: () => Promise<void> }
@@ -15,7 +15,11 @@ export const lookOlder = (market: string, next: { min: number | null; max: numbe
 /** Takes the older highest and lowest bid of a market away, once the new place holds them. `understood`: the person ticked that bids can go higher; the server asks for it, and for the right. */
 export async function dropOldLimit(market: string, understood: boolean): Promise<OldLimitGone> {
   const back = async () => { await call('POST', '/advertising/ads-settings/older-limit/back', { market }) }
-  return call<{ went?: boolean }>('POST', '/advertising/ads-settings/older-limit/drop', { market, understood }).then((a) => ({ failed: null, back: a?.went === false ? async () => {} : back }), (e: unknown) => ({ failed: e instanceof Error ? e.message : String(e), back }))
+  return call<{ went?: boolean }>('POST', '/advertising/ads-settings/older-limit/drop', { market, understood }).then((a) => ({ failed: null, back: a?.went === false ? async () => {} : back }), (e: unknown) => {
+    // A clear no: it stands as before. Without a clear answer nobody knows, and the server looks.
+    const status = (e as { status?: number }).status ?? 0
+    return { failed: e instanceof Error ? e.message : String(e), back: status >= 400 && status < 500 ? async () => {} : back }
+  })
 }
 /**
  * Back to the numbers of before, never through a moment without a limit: first the older limit is written again, then the new one goes. Is the

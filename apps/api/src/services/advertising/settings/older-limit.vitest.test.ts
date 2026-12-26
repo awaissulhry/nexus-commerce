@@ -100,6 +100,7 @@ describe('the way back', () => {
     await put({ minBidCents: 30, maxBidCents: 90 }); await dropOlderLimit('IT', { understood: true, mayRaise: true }, 'user:u1'); await c().adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 50 } })
     expect(await back()).toMatchObject({ status: 409 }); expect((await stands())![1]).toBe(50)
   }))
+  it('🔴 it was never taken away (refused, or the request got lost): it stands there, so there is nothing to put back', () => inside(async () => { expect(await back()).toEqual({ status: 200, ok: true }); expect(await stands()).toEqual([30, 90, true, 'Italy', 'careful']) }))
   it('no record of the last day: it says so and writes nothing; another market is not taken for it', () => inside(async () => {
     await c().adBidPolicy.deleteMany({}); await c().advertisingActionLog.create({ data: { actionType: 'delete_bid_policy', entityType: 'BID_POLICY', entityId: 'x', payloadBefore: { grain: 'MARKET', scopeId: 'DE', label: 'Germany', maxBidCents: 900 }, payloadAfter: {}, amazonResponseStatus: 'SUCCESS' } })
     await c().advertisingActionLog.create({ data: { createdAt: new Date(Date.now() - 3 * 86_400_000), actionType: 'delete_bid_policy', entityType: 'BID_POLICY', entityId: 'y', payloadBefore: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 700 }, payloadAfter: {}, amazonResponseStatus: 'SUCCESS' } })

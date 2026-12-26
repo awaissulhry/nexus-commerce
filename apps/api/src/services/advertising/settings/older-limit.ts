@@ -99,7 +99,8 @@ export async function putBackOlderLimit(market: string, actor: string, now = new
     prisma.advertisingActionLog.findFirst({ where: { actionType: 'delete_bid_policy', entityType: 'BID_POLICY', createdAt: { gte: new Date(now.getTime() - DAY) }, AND: [{ payloadBefore: { path: ['grain'], equals: at.grain } }, { payloadBefore: { path: ['scopeId'], equals: market } }] }, orderBy: { createdAt: 'desc' }, select: { payloadBefore: true } }),
   ])
   const was = last?.payloadBefore as BidPolicyInput | undefined
-  if (there) return was && (there.minBidCents ?? null) === (was.minBidCents ?? null) && (there.maxBidCents ?? null) === (was.maxBidCents ?? null) ? { status: 200, ok: true } : { status: 409, error: 'Somebody wrote another older limit for this market meanwhile. It stays.' }
+  // It stands there and nothing went in the last day: it was never taken away.
+  if (there) return !was || ((there.minBidCents ?? null) === (was.minBidCents ?? null) && (there.maxBidCents ?? null) === (was.maxBidCents ?? null)) ? { status: 200, ok: true } : { status: 409, error: 'Somebody wrote another older limit for this market meanwhile. It stays.' }
   if (!was) return { status: 404, error: 'Nexus has no record of an older limit that went away in the last day.' }
   const out = await setBidPolicy({ ...at, label: was.label, minBidCents: was.minBidCents ?? null, maxBidCents: was.maxBidCents ?? null, enabled: was.enabled ?? true, note: was.note ?? null }, actor)
   return isRefused(out) ? { status: 409, error: String(out.body.error ?? 'It could not be written') } : { status: 200, ok: true }
