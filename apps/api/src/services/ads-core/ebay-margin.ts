@@ -170,7 +170,7 @@ export interface EconomicsRebuildReport { listings: number; ok: number; estimate
 export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildReport> {
   for (let tax = await openTax('EBAY'), n = 1; ; n++) {
     const report = await writeLimits(tax), now = await openTax('EBAY')
-    if (now) return report
+    if (now.key === tax.key) return report
     if (n === MOST_ROUNDS) throw new Error(`The switch of the tax changed ${n} times while the limits were written`)
     tax = now
   }

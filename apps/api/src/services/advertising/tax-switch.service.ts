@@ -208,7 +208,7 @@ async function ebayFound(tax: TaxView, markets: readonly AdsTaxMarket[], to: To,
   const titles = await titlesOf(most.map((l) => l.item)), rated = (at: 'from' | 'to') => lines.filter((l) => over(l, moveOf(l.limit, l.way)[at])).length
   return {
     movers, byMarket, lowered: lowered ?? undefined, counts: { ...all, ratesOverNow: rated('from'), ratesOverThen: rated('to') },
-    most: most.map((l): AdsTaxLine => ({ id: `${l.market}:${l.item}`, name: titles.get(l.item) ?? l.item, code: l.item, market: l.market, limitTax: taxPair(l.limit, pct), ratePct: l.rate, firstRatePct: mustFall(l) ? stepDownForTax(l.rate, under(l.limit.withoutTax!), l.rate) : null })),
+    most: most.map((l): AdsTaxLine => ({ id: `${l.market}:${l.item}`, name: titles.get(l.item) ?? l.item, code: l.item, market: l.market, limitTax: taxPair(l.limit, pct), ratePct: l.rate, firstRatePct: mustFall(l) ? stepDownForTax(l.rate, under(l.limit.withoutTax!), Math.min(l.rate, under(l.limit.today))) : null })),
     says: movers.some((m) => m.mode === 'auto') ? ['A rate goes down by at most a quarter in one look because of this, then the rule rests.'] : ['No rule lowers a rate by itself because of this now. A new rate over the limit needs a reason.'],
   }
 }
@@ -223,7 +223,7 @@ async function timesOn(since: Date): Promise<Array<{ from: Date; to: Date | null
     const on = (l.payloadAfter as { on?: boolean } | null)?.on === true, open = out.at(-1)?.to === null
     if (on && !open) out.push({ from: l.createdAt, to: null }); else if (!on && open) out.at(-1)!.to = l.createdAt
   }
-  return [{ from: since, to: null }]
+  return out.at(-1)?.to === null ? out : [...out, { from: since, to: null }]
 }
 /**
  * The rates that rules lowered while the switch was on, this time or an earlier one, and that are still lower now: where each stood before

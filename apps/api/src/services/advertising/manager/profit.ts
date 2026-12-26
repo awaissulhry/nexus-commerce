@@ -46,7 +46,7 @@ export function saleLimit(rows: readonly ProfitRow[], sold: number): SaleLimit |
   if (breakEvenPct(rows.reduce((n, r) => n + r.knownCents, 0), rows.reduce((n, r) => n + r.leftCents, 0), sold) == null) return null
   const { limit } = goalTogether([...new Set(rows.map((r) => r.place))].map((id) => {
     const own = rows.filter((r) => r.place === id)
-    return { id, grossCents: own.reduce((n, r) => n + r.knownCents, 0), leftCents: own.reduce((n, r) => n + r.leftCents, 0), taxCents: taxOf(own), counts: own[0]!.counts, on: rows.every((r) => r.limitOut && r.taxCents != null) }
+    return { id, grossCents: own.reduce((n, r) => n + r.knownCents, 0), leftCents: own.reduce((n, r) => n + r.leftCents, 0), taxCents: taxOf(own), counts: own[0]!.counts, on: own[0]!.limitOut }
   }))
   return limit && { pct: onePct(limit.inForce), tax: taxPair(limit, onePct) }
 }

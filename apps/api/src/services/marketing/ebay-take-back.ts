@@ -149,7 +149,7 @@ export async function takeBack(ctx: Ctx, p: Question & { id: string }, did: Did)
     const all = Object.entries(did.rates), now = await ratesOf(campaignId, all.map(([id]) => id))
     const moved = all.filter(([id, r]) => r.set !== undefined && !sameRate(now.get(id), r.set)), back = all.filter((x) => !moved.includes(x) && x[1].was != null && x[1].was !== x[1].set)
     if (!back.length) { const [id] = moved[0] ?? []; throw id ? await since(p, now.has(id) ? `ad rate ${percent(now.get(id))}` : 'no ad for this listing', rateHeld(id, now.get(id))) : new NotTakenBack(all.some(([, r]) => r.was == null) ? NOT_KNOWN : NOTHING) }
-    const { results } = await writes.setAdRates(ctx, campaignId, back.map(([listingId, r]) => ({ listingId, ratePct: r.was! }))), ok = results.filter((r) => r.ok).length
+    const { results } = await writes.setAdRates(ctx, campaignId, back.map(([listingId, r]) => ({ listingId, ratePct: r.was! })), { reason }), ok = results.filter((r) => r.ok).length
     if (!ok) throw refusedBy(results[0])
     return `${all.length === 1 ? `rate restored to ${back[0]![1].was}%` : `${ok}/${back.length} rate(s) restored`}${left(moved.length)}`
   }

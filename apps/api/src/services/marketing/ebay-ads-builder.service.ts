@@ -95,7 +95,7 @@ export async function buildListingPlan(opts: {
     // A rate is offered as a part of the lower number, as every goal: without the tax. While nobody knows the tax, the plain rate; or the
     // part of the limit of today, when that is less: a missing tax rate never makes a start rate higher.
     const limit = storedLimit(e, tax), be = limit.pct, base = limit.tax ? Math.min(limit.tax.withTax!, limit.tax.withoutTax!) : null
-    const partOf = (most: number) => Math.min(100, Math.max(2, Math.round(most * goalFactor * 10) / 10)), below = null as number | null
+    const partOf = (most: number) => Math.min(100, Math.max(2, Math.round(most * goalFactor * 10) / 10)), below = base == null && be != null && partOf(be) < fallbackRatePct ? partOf(be) : null
     const computedRatePct = opts.strategy === 'CPS' ? base != null ? partOf(base) : below ?? fallbackRatePct : null
     const trailingSales = salesBy.get(l.itemId) ?? 0
     const conflict = conflictBy.get(l.itemId)

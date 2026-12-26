@@ -75,5 +75,5 @@ export async function openTax(shop: TaxedShop): Promise<TaxView> {
 export function taxView(shop: TaxedShop, on: boolean, rows: readonly MarketTaxRow[], proven: Readonly<Record<string, AdSalesCount>> = PROVEN_AD_SALES, /** The markets that the press showed. */ pressed: readonly string[] | 'all' = 'all'): TaxView {
   const mine = pressed === 'all' ? null : new Set(pressed.map((m) => taxMarket(shop, m)))
   const key = JSON.stringify([on, mine ? [...mine].sort() : null, rows.map((r) => [taxMarket(shop, r.code), r.region, r.taxInclusive, r.vatRate == null ? null : Number(r.vatRate)]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))])
-  return { shop, on, key, onIn: () => on, rate: (market) => taxRateOf(rows, shop, market), counts: (market) => (shop === 'AMAZON' ? proven[taxMarket(shop, market)] ?? null : null), taxOnFees: shop === 'EBAY' ? TAX_ON_EBAY_FEES : 0 }
+  return { shop, on, key, onIn: (market) => on && (!mine || mine.has(taxMarket(shop, market))), rate: (market) => taxRateOf(rows, shop, market), counts: (market) => (shop === 'AMAZON' ? proven[taxMarket(shop, market)] ?? null : null), taxOnFees: shop === 'EBAY' ? TAX_ON_EBAY_FEES : 0 }
 }
