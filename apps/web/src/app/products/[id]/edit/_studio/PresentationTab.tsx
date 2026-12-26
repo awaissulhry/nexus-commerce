@@ -136,7 +136,7 @@ function EbayPresentation({ market, mode }: { market: string; mode: 'description
   const own = selection !== '__inherit'
   const chosen = themes.find(t => t.id === selection)
   const itemId = row?.listing?.externalListingId
-  return <TooltipPortalProvider><div className={styles.page} aria-busy={sheet.loading || undefined}>
+  return <TooltipPortalProvider><div className={styles.page} data-scrolls-with-head="" aria-busy={sheet.loading || undefined}>
     <header className={styles.head}>
       <h2 className={styles.title}>{mode === 'description' ? 'Description themes' : 'Variation order'}</h2>
       <p>{mode === 'description' ? 'How the description of this eBay listing looks to buyers.' : 'The order in which buyers see the options of this eBay listing.'}</p>

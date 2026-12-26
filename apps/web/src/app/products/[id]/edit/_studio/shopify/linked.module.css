@@ -1,5 +1,7 @@
 /* A studio tab owns its scroll (apps/web/CLAUDE.md): without it the end of a long family was cut off. */
 .workspace { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 16px 24px 24px; min-width: 0; font-size: var(--nds-font-size-base); color: var(--nds-text); }
+/* A phone: the frame scrolls it together with the head of the studio (`data-scrolls-with-head`, studio.module.css). */
+@media (max-width: 760px) { .workspace[data-scrolls-with-head] { flex: none; overflow: visible; } }
 .workspace > * { flex-shrink: 0; }
 .workspace p { line-height: 1.5; }
 .title { margin: 0; font-size: var(--nds-font-size-md); font-weight: 700; }

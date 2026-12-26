@@ -272,7 +272,7 @@ export function ShopifyLinkedWorkspace({ path, accountLabel, view }: { path: str
   const syncLabel = workspace.operation?.status === 'UNVERIFIED' || ['NEEDS_REVIEW', 'ERROR'].includes(workspace.automation?.status ?? '') ? 'Needs attention' : running ? 'In progress' : dirty ? 'Not saved' : workspace.operation?.status === 'VERIFIED' || workspace.automation?.status === 'VERIFIED' ? 'Verified' : nothing ? 'Nothing to send' : 'Ready to review'
   // The store did not answer: the reads of this page all fail for one reason, and it is said once.
   const storeError = schemaError && error === schemaError ? '' : error
-  return <TooltipPortalProvider><div className={styles.workspace} aria-busy={busy || undefined}>
+  return <TooltipPortalProvider><div className={styles.workspace} data-scrolls-with-head="" aria-busy={busy || undefined}>
     <header className={styles.header}><div><h2 className={styles.title}>{view === 'family' ? 'Product family' : 'Metafields & content'}</h2><p className={styles.hint}>{accountLabel} · {workspace.name}</p></div><div className={styles.toolbar}>
       {view === 'content' && workspace.automation && workspace.automation.mode !== 'PAUSED' && <Button size="sm" disabled={busy || !canPublish} onClick={() => { void action(() => setAutomation('PAUSED')) }}>Pause automation</Button>}
       <Button size="sm" heldReason={busy || !canEdit ? held : dirty ? 'Save the draft first.' : null} onClick={() => setConfirmation({ title: 'Read Shopify again?', text: 'Nexus reads what Shopify has now and stops the automatic changes. Your saved changes and sharing rules stay. Look at the changes before you send them.', run: () => { void action(refreshRemote) } })}><RefreshCw size={14} aria-hidden />Read Shopify again</Button>

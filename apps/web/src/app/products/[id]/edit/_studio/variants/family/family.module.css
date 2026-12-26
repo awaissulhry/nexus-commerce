@@ -86,6 +86,8 @@
   color: var(--nds-text-2);
 }
 
+/* No count could be read: no thin empty frame above the message. */
+.summary:empty { padding: 0; border: 0; }
 .summary b {
   color: var(--nds-text-strong);
   font-weight: 700;
