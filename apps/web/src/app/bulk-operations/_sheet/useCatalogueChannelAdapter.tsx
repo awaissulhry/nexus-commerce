@@ -31,6 +31,7 @@ import { Banner, useToast, type MenuItemDef } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { exportGridCsv } from '@/design-system/grid/export/exportGrid'
 import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste'
+import { withoutClipboardEnd } from '@/app/_shared/paste/withoutClipboardEnd'
 import { productSheetRowKey, filterProductSheetRows } from '@/design-system/grid/sheet/sheetRows'
 import { carryShownCell } from '@/design-system/grid/sheet/sheetStamps'
 import { inheritedCell } from '@/design-system/grid/sheet/sheetUndo'
@@ -462,6 +463,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
   useEffect(() => { if (sheetColumns.landed) readShownColumns() }, [sheetColumns.landed, readShownColumns])
 
   const headerPaste = useHeaderPaste<ChannelSheetRow>(schemaColumns.map((c) => ({ colId: c.key, headerName: c.label, formerNames: c.formerNames })), (message, tone) => toast(message, tone))
+  const pasteBlock = useMemo(() => withoutClipboardEnd(headerPaste.processDataFromClipboard), [headerPaste.processDataFromClipboard])
   const defaultColDef = useMemo<ColDef<ChannelSheetRow>>(() => ({ sortable: true, resizable: true, ...headerPaste.defaultColDef }), [headerPaste.defaultColDef])
 
   const cellMenuRef = useRef(control.cellMenuItems)
@@ -623,7 +625,8 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
       onGridPreDestroyed,
       onCellValueChanged,
       ...undo.gridProps,
-      processDataFromClipboard: headerPaste.processDataFromClipboard,
+      processDataFromClipboard: pasteBlock,
+      suppressLastEmptyLineOnPaste: true,
       loading: firstLoad,
       columnDialog,
       initialState: sheetColumns.initialState,

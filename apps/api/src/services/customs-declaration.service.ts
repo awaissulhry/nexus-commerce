@@ -27,6 +27,7 @@ import { pieceWorthById } from './orders/line-worth.js'
 import prisma from '../db.js'
 import { parcelLines } from './fulfillment/parcel-lines.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
+import { PRINT_AT_OPEN } from '../lib/paper-prints.js'
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
 
@@ -401,11 +402,7 @@ ${lineRows}
       : 'CN23 — for postal items with value ≥ SDR 300 OR total weight &gt; 2 kg. Affix together with the address label.'}
   </div>
 
-  <script>
-    if (window.location.hash !== '#noprint') {
-      window.addEventListener('load', () => setTimeout(() => window.print(), 250))
-    }
-  </script>
+  <script>${PRINT_AT_OPEN}</script>
 </body>
 </html>`
 }

@@ -51,6 +51,7 @@ import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/pa
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { aloneKeys, useScanGuard } from '../../_lib/useScanGuard'
 import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
@@ -599,7 +600,9 @@ export default function ShipmentsScreen() {
     ...SHIP_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
-  useGridShortcuts(hostRef, shortcuts, { fromPage: true })
+  // A scan while nothing has the focus: no letter of the code is a key (06-11).
+  const alone = useScanGuard({ enabled: true })
+  useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { fromPage: true })
   const keyHints = useMemo(() => KEY_HINTS.filter((h) => (h.keyLabel !== 'l' && h.keyLabel !== 'h') || onBuyTab).filter((h) => h.keyLabel !== 's' || onPrintedTab), [onBuyTab, onPrintedTab])
 
   // ── Words ──
