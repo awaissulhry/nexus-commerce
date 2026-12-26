@@ -61,6 +61,7 @@
 .ads-t-meter i.on { background: var(--nds-primary); }
 .ads-t-newval { display: inline-flex; align-items: center; gap: var(--nds-space-4); width: 100%; }
 .ads-t-newval > :first-child { width: 84px; min-width: 0; }
+.ads-phone-list .ads-t-newval > :first-child { width: 108px; }
 .ads-t-kindcell { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; height: 100%; }
 .ads-t-kindcell > svg { flex: none; color: var(--nds-text-3); }
 .ads-t-kindcell > .ads-two-line { flex: 1; }

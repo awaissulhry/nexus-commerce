@@ -96,6 +96,8 @@
 .ads-cardopen :is(b, span) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .ads-cardopen b { color: inherit; font-weight: inherit; }
 .ads-cardopen em { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+/* The name of a card is read whole, also when it opens nothing. */
+.ads-phone-list .nds-cardlist-title :is(b, span) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 /* The second line of a name is said once: by the subtitle of the card. */
 .ads-phone-list[data-sub] .nds-cardlist-title em { display: none; }
 /* A sentence under a list, inside its card. */

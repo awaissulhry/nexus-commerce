@@ -56,6 +56,8 @@ export interface ListCardProps<T extends { id: string }> {
   onOpen?: (row: T) => void
   /** false: the name of a card has buttons of its own (a tree), so it is not one itself. */
   cardOpens?: boolean
+  /** Rows that open nothing (a line "No portfolio"): their name on a card is plain words. */
+  shut?: (row: T) => boolean
   /** The buttons of a row (at most two): at the right end of the table, at the foot of a card on a phone. */
   verbs?: (row: T) => RowVerb<T>[]
   /** The ⋯ of a row, on a phone at the end of its card. Its name for a screen reader: `rowMenuName`. */
@@ -133,8 +135,8 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const [per, setPer] = useState(50), [page, setPage] = useState(1), [pages, setPages] = useState(1)
   const api = useRef<GridApi<T> | null>(null)
   const context = useRef<Record<string, unknown>>({}); context.current = p.handlers ?? {}
-  const openCard = useRef(p.onOpen); openCard.current = p.onOpen
-  const opens = !!p.onOpen && p.cardOpens !== false, onCards = useMemo(() => { const cols = withContext(p.cols, context); return opens ? nameOpens(cols, p.card, (r) => openCard.current?.(r), (r) => r.id === TOTALS_ID) : { cols, card: p.card } }, [p.cols, p.card, opens])
+  const openCard = useRef(p.onOpen), shutRef = useRef(p.shut); openCard.current = p.onOpen; shutRef.current = p.shut
+  const opens = !!p.onOpen && p.cardOpens !== false, onCards = useMemo(() => { const cols = withContext(p.cols, context); return opens ? nameOpens(cols, p.card, (r) => openCard.current?.(r), (r) => r.id === TOTALS_ID || !!shutRef.current?.(r)) : { cols, card: p.card } }, [p.cols, p.card, opens])
   const table = p.table, ticks = useRef(p.picks); ticks.current = p.picks
   const saves = !!p.saved, saved = useRef(p.saved); saved.current = p.saved
   useEffect(() => { if (!saves) setLayout(kept(p.remember)) }, [p.remember, saves])
