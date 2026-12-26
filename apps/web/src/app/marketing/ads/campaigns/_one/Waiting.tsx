@@ -1,7 +1,7 @@
 'use client'
 
 /** The list "Waiting for you": a yes or a no for each question, and the way back of both. */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Banner } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { Card, Go, Table } from '../_manager/parts'
@@ -11,6 +11,7 @@ import { newPress, pressIn, sendPress, stopAll, STOPPED_WORDS } from '../../_par
 import { useStopClock } from '../../_parts/stopChange'
 import { stopSays, type Queued } from '../../_parts/stopTime'
 import { CHANGED, changedSaid, mustRead, type Changed } from '../../_shared/shown'
+import { afterAnswer, inPlace, keeper, linesNow, sameCard, type How, type Newer } from '../../_shared/waitingList'
 import { askWith, type Ask_ } from './waiting'
 import { askSendAnyway, confirmed, type OwnLimitLine } from '../../_shared/sendAnyway'
 import { limitsWords, plainWords, serverWords } from '../../_shared/serverWords'
@@ -78,13 +79,18 @@ export async function yesToAll(asks: readonly Ask_[], test: boolean): Promise<Ma
 
 const stopWord = (n: number) => (n > 1 ? `Stop all ${n}` : 'Stop')
 
-export function Waiting({ asks: read, all, of, test, held, more, under, onChanged }: { asks: Ask_[]; /** Under the list: the way to the others. */ under?: React.ReactNode; /** How many there are in all. */ all: number; /** "this campaign" */ of: string; test: boolean; held: string | null; more?: React.ReactNode; onChanged: () => void }) {
-  const [said, setSaid] = useState<Record<string, Answered | undefined>>({}), [note, setNote] = useState<string | null>(null), [fresh, setFresh] = useState<Record<string, Ask_>>({})
-  // The answer of the server is newer than the number the rule wrote down, while the value of now is the same.
-  const asks = read.map((a) => { const f = fresh[a.id]; return f && (a.from === 'ebay' ? f.seen?.stamp === a.seen?.stamp && f.seen?.next === a.seen?.next : f.now === a.now) ? { ...a, now: f.now, next: f.next, shown: f.shown, seen: f.seen } : a })
-  const moved = (of: readonly Ask_[], got: ReadonlyMap<string, Answered>) => { const n = of.flatMap((a) => { const g = got.get(a.id), x = g?.said === 'bad' ? askWith(a, g.changed) : null; return x ? [[a.id, x] as const] : [] }); if (n.length) setFresh((s) => ({ ...s, ...Object.fromEntries(n) })) }
+/** eBay: the same question, whatever stands there now. A rule: the same value of now, on the same card. */
+const HOW: How<Ask_> = {
+  same: (a, n) => (a.from === 'ebay' ? n.seen?.stamp === a.seen?.stamp && n.seen?.next === a.seen?.next : n.now === a.now && sameCard(n.shown?.stamp, a.shown?.stamp)), take: (a, n) => ({ ...a, now: n.now, next: n.next, shown: n.shown, seen: n.seen }),
+}
+const kept = keeper<Ask_>()
+export function Waiting({ asks: read, all, of, test, held, more, under, onChanged, onRead }: { asks: Ask_[]; /** Reads them again. */ onRead: () => void; /** Under the list: the way to the others. */ under?: React.ReactNode; /** How many there are in all. */ all: number; /** "this campaign" */ of: string; test: boolean; held: string | null; more?: React.ReactNode; onChanged: () => void }) {
+  const [said, setSaid] = useState<Record<string, Answered | undefined>>({}), [note, setNote] = useState<string | null>(null), [newer, setNewer] = useState<Newer<Ask_>>(kept.now), before = useRef<Ask_[]>([])
+  const rows = inPlace(linesNow(read, newer, HOW), before.current, (id) => !!said[id]), asks = rows.map((r) => r.line), gone = new Set(rows.flatMap((r) => (r.gone && said[r.line.id]?.said === 'bad' ? [r.line.id] : []))); before.current = asks
+  /** What moved is drawn with the numbers of the answer. Anything else that was refused: is it asked at all any more? The list is read again. */
+  const moved = (of: readonly Ask_[], got: ReadonlyMap<string, Answered>) => { const is = (a: Ask_) => { const g = got.get(a.id); return g?.said === 'bad' ? g : null }, n = afterAnswer(of, (a) => askWith(a, is(a)?.changed)); setNewer(kept.add(n.newer)); if (of.some((a) => is(a) && !n.newer[a.id])) onRead() }
   const go = async (a: Ask_, yes: boolean) => { setSaid((s) => ({ ...s, [a.id]: { said: 'wait' } })); const got = await answer(a, yes, test); moved([a], new Map([[a.id, got]])); setSaid((s) => ({ ...s, [a.id]: got })); if (got.said !== 'bad' || got.read) onChanged() }
-  const undo = async (a: Ask_, back: () => Promise<string | null>) => { setSaid((s) => ({ ...s, [a.id]: { said: 'wait' } })); const why = await back(); setNote(why); setSaid((s) => ({ ...s, [a.id]: undefined })); onChanged() }
+  const undo = async (a: Ask_, back: () => Promise<string | null>) => { setSaid((s) => ({ ...s, [a.id]: { said: 'wait' } })); const why = await back(); setNote(why); setSaid((s) => ({ ...s, [a.id]: undefined })); onRead(); onChanged() }
   // What waits: a press is stopped as one, so "Stop" stands beside each of its questions, and all of them wait again after it.
   const waits = Object.entries(said).flatMap(([id, a]) => (a?.said === 'yes' && a.queued ? [{ id, ...a.queued }] : [])), now = useStopClock(waits)
   const stop = async (q: Queued) => {
@@ -92,12 +98,12 @@ export function Waiting({ asks: read, all, of, test, held, more, under, onChange
     all({ said: 'wait' })
     const out = [...(await stopAll([q])).values()][0]
     noteChange(); setNote(out?.ok ? null : plainWords(out?.words) || NO)
-    if (out?.ok) { all(undefined); onChanged() } else setSaid((s) => ({ ...s, ...Object.fromEntries(mine.map((id) => { const a = was[id]; return [id, a?.said === 'yes' && !out?.again ? { ...a, queued: undefined } : a] })) }))
+    if (out?.ok) { all(undefined); onRead(); onChanged() } else setSaid((s) => ({ ...s, ...Object.fromEntries(mine.map((id) => { const a = was[id]; return [id, a?.said === 'yes' && !out?.again ? { ...a, queued: undefined } : a] })) }))
   }
   // One press for all that stand here and have no answer yet.
-  const open = asks.filter((a) => !a.held && (!said[a.id] || said[a.id]!.said === 'bad')), shut = asks.length > 0 && asks.every((a) => a.held) ? asks[0]!.held! : null, [allBusy, setAllBusy] = useState(false)
+  const open = asks.filter((a) => !a.held && !gone.has(a.id) && (!said[a.id] || said[a.id]!.said === 'bad')), shut = asks.length > 0 && asks.every((a) => a.held) ? asks[0]!.held! : null, [allBusy, setAllBusy] = useState(false)
   const yesAll = async () => { setAllBusy(true); setSaid((s) => ({ ...s, ...Object.fromEntries(open.map((a) => [a.id, { said: 'wait' as const }])) })); const got = await yesToAll(open, test); moved(open, got); setSaid((s) => ({ ...s, ...Object.fromEntries(got) })); setAllBusy(false); onChanged() }
-  const where = asks.some((a) => a.where) && of !== 'this campaign', late = asks.filter((a) => { const x = said[a.id]; return x?.said === 'bad' && !!x.changed }).length
+  const where = asks.some((a) => a.where) && of !== 'this campaign', late = asks.filter((a) => { const x = said[a.id]; return !gone.has(a.id) && x?.said === 'bad' && !!x.changed }).length
   return (
     <Card title="Waiting for you" sub={asks.length ? `${all === 1 ? 'One change' : `${all} changes`} for ${of}.${asks[0]!.from !== 'ebay' && !test ? ` After a yes: ${stopSays().replace(/^You/, 'you')}` : asks[0]!.from === 'ebay' && !test ? ' A yes goes to eBay at once: there is no stop, only a way back.' : ''}` : undefined} right={<span className="am-row am-tight">{asks.length > 1 && <Go size="sm" variant="tonal" busy={allBusy} heldReason={held ?? shut ?? (open.length ? null : 'All have an answer')} onClick={() => void yesAll()}>Yes to {open.length === all ? 'all ' : 'these '}{open.length || ''}</Go>}{more}</span>}>
       {note && <Banner tone="danger" title="It did not go back">{note}</Banner>}
@@ -109,6 +115,7 @@ export function Waiting({ asks: read, all, of, test, held, more, under, onChange
             <span key="y" className="am-col"><span className="am-sub">{a.why}</span>{a.warn && <span className="am-small am-warnword">{a.warn}</span>}{at?.said === 'yes' && at.note && <span className="am-small am-warnword">{at.note}</span>}{at?.said === 'bad' && <span className="am-small am-warnword">{at.changed ? at.words : `Not done: ${at.words}`}</span>}</span>,
             a.now, <b key="n">{a.next}</b>,
             at && (at.said === 'yes' || at.said === 'no') ? <span key="a" className="am-ends"><Tag tone={at.said === 'yes' ? 'positive' : 'neutral'}>{at.words}</Tag>{at.back && <Button size="xs" onClick={() => void undo(a, at.back!)}>{at.said === 'no' ? 'Undo' : 'Take back'}</Button>}{at.queued && <Go size="xs" data-none={at.queued.stopAt <= now || undefined} onClick={() => void stop(at.queued!)} aria-label={`Stop: ${a.what}`}>{stopWord(waits.filter((w) => w.pressId === at.queued!.pressId).length)}</Go>}</span>
+              : gone.has(a.id) ? <span key="a" className="am-ends"><Tag>Not asked any more</Tag></span>
               : <span key="a" className="am-ends"><Go size="sm" busy={at?.said === 'wait'} heldReason={held} onClick={() => void go(a, false)} aria-label={`No: ${a.what}`}>No</Go><Go size="sm" variant="tonal" busy={at?.said === 'wait'} heldReason={held ?? a.held ?? null} onClick={() => void go(a, true)} aria-label={`Yes: ${a.what}`}>Yes</Go></span>,
           ] } })} />
       )}

@@ -17,8 +17,11 @@ import { kindLabel, type WhyReasoning } from '../_lib/rules'
 import { WhyModal } from '../modals/WhyModal'
 import { Button, FilterChip, Pill } from '@/design-system/primitives'
 import { changedSaid, ebayShown } from '../../../_shared/shown'
+import { afterAnswer, keeper, linesNow, type How, type Newer } from '../../../_shared/waitingList'
 
 export interface SuggestionRow {
+  /** The row as the server sent it (_shared/waitingList.ts). */
+  read?: object
   id: string; kind: string; status: string; ruleId: string | null
   /** What it is about, in one word: it goes back with a yes. */
   stamp?: string
@@ -64,6 +67,11 @@ function DecideMenu({ row, busy, onDecide }: { row: SuggestionRow; busy: boolean
   )
 }
 
+/** The same question; its rule wrote the value of now down earlier. */
+const HOW: How<SuggestionRow> = {
+  same: (r, n) => n.stamp === r.stamp && String(n.proposedAction.to) === String(r.proposedAction.to), take: (r, n) => ({ ...r, stamp: n.stamp, proposedAction: { ...r.proposedAction, from: n.proposedAction.from, to: n.proposedAction.to } }),
+}
+const kept = keeper<SuggestionRow>()
 export function SuggestionsTab({ busy, act, bump, highlightId }: { busy: boolean; act: (fn: () => Promise<unknown>, done?: string) => Promise<void>; bump: number; highlightId?: string | null }) {
   const [read, setRows] = useState<SuggestionRow[]>([])
   const [ruleNames, setRuleNames] = useState<Map<string, string>>(new Map())
@@ -72,8 +80,8 @@ export function SuggestionsTab({ busy, act, bump, highlightId }: { busy: boolean
   const [why, setWhy] = useState<SuggestionRow | null>(null)
   const [loaded, setLoaded] = useState(false)
   /** The value of now from an answer: the question keeps the one its rule wrote down. */
-  const [fresh, setFresh] = useState<ReadonlyMap<string, { now: string; next: string; stamp?: string }>>(new Map())
-  const rows = useMemo(() => read.map((r) => { const f = fresh.get(r.id); return f && f.stamp === r.stamp && f.next === String(r.proposedAction.to) ? { ...r, proposedAction: { ...r.proposedAction, from: f.now } } : r }), [read, fresh])
+  const [newer, setNewer] = useState<Newer<SuggestionRow>>(kept.now)
+  const rows = useMemo(() => linesNow(read.map((r) => ({ ...r, read: r })), newer, HOW), [read, newer])
 
   const reload = useCallback(async () => {
     const [p, r] = await Promise.all([
@@ -104,10 +112,10 @@ export function SuggestionsTab({ busy, act, bump, highlightId }: { busy: boolean
       const shown = Object.fromEntries(rows.flatMap((r) => (ids.includes(r.id) ? [[r.id, ebayShown(r)]] : [])))
       const said = (await postEbayAds<{ results?: Array<{ id: string; ok: boolean; detail: string; changed?: { now: string; next: string; stamp?: string } }> }>('/automation/proposals/decide', { ids, decision, ...(snoozeDays ? { snoozeDays } : {}), ...(decision === 'approve' ? { shown } : {}) })).results ?? []
       setSelected(new Set())
-      const moved = new Map(said.flatMap((r) => (r.changed ? [[r.id, r.changed] as const] : []))), bad = said.filter((r) => !r.ok)
-      if (moved.size) setFresh((s) => new Map([...s, ...moved]))
+      const now = afterAnswer(rows.filter((r) => ids.includes(r.id)), (r) => { const c = said.find((x) => x.id === r.id)?.changed; return c ? { ...r, stamp: c.stamp ?? r.stamp, proposedAction: { ...r.proposedAction, from: c.now, to: c.next } } : null }), bad = said.filter((r) => !r.ok)
+      if (now.moved.length) setNewer(kept.add(now.newer))
       if (bad.length) await reload().catch(() => {})
-      if (bad.length) throw new Error([ids.length > 1 ? `${ids.length - bad.length} of ${ids.length} went.` : '', moved.size && ids.length > 1 ? `${changedSaid(moved.size, ids.length)}: the new values stand in the list.` : '', bad.find((r) => !r.changed || ids.length === 1)?.detail ?? ''].filter(Boolean).join(' '))
+      if (bad.length) throw new Error([ids.length > 1 ? `${ids.length - bad.length} of ${ids.length} went.` : '', now.moved.length && ids.length > 1 ? `${changedSaid(now.moved.length, ids.length)}: the new values stand in the list.` : '', bad.find((r) => !r.changed || ids.length === 1)?.detail ?? ''].filter(Boolean).join(' '))
     }, label ?? (decision === 'approve' ? `applied ${ids.length} change${ids.length === 1 ? '' : 's'}` : 'dismissed'))
   }, [act, rows, reload])
 

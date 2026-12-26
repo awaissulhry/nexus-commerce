@@ -16,7 +16,7 @@ export function askLines(rows: readonly Row[], held: string | null, now = Date.n
   return [...by].sort((a, b) => Number(a[1].some((r) => r.group === 'stale')) - Number(b[1].some((r) => r.group === 'stale'))).map(([id, mine]) => {
     const first = mine[0]!, c = first.c, to = goesTo(c), writes = writesOf(mine), changes = sentencesOf(writes), stale = mine.find((r) => r.group === 'stale'), blocks = mine.reduce((n, r) => n + r.c.sources.filter((s) => s.action === 'negate').length + r.c.funnel.length, 0), camps = writes.filter((w) => w.group === 'campaign')
     return {
-      id, target: first.id, group: askerId(first), ebay: false, name: mine.length > 1 ? `${nameOf(c)} and ${mine.length - 1} more` : nameOf(c), match: null,
+      read: c, id, target: first.id, group: askerId(first), ebay: false, name: mine.length > 1 ? `${nameOf(c)} and ${mine.length - 1} more` : nameOf(c), match: null,
       to: 'To', campaign: to ? { name: to.campaign, href: to.campaignHref } : null, adGroup: null,
       why: `${plural(c.metrics.orders, 'order')}, ACoS ${pct(c.metrics.acosPct)}`, age: askedSaid(c, now), now: 'No bid', next: cash(c, c.startBidCents), nowCents: null, nextCents: c.startBidCents ?? null, currency: curOf(c),
       own: false, brain: false, shown: { stamp: c.waiting?.stampBid ?? c.waiting?.stamp ?? null }, held: stale ? stateOf(stale, now).why : first.block ?? held, effect: `${matchWord(c)}, ${plural(blocks, 'block')}`,
