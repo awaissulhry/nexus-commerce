@@ -37,6 +37,14 @@ describe('the plans without a goal', () => {
     expect([pageOf(gone, Q, AT).plans.length, pageOf(gone, Q, AT).archived, pageOf({ ...gone, plans: [plan({ enabled: false })] }, Q, AT).plans.length]).toEqual([1, 1, 0])
   })
 })
+describe('a rule of a goal that is gone', () => {
+  const made = (id: string, over = {}) => ({ id, name: id, enabled: true, dryRun: true, autonomyLevel: 'PROPOSE', trigger: 'SEARCH_TERM_CONVERTING', actions: [], scopeMarketplace: 'IT', ...over })
+  it('🔴 on, and named by no plan: it stands on the page; the two of a plan do not, nor one of another market', () => {
+    const rows = [made('r1'), made('r2'), made('x1'), made('x2', { trigger: 'SEARCH_TERM_WASTING' }), made('x3', { trigger: 'SCHEDULE', actions: [{ mode: 'negative' }], scopeMarketplace: null, dryRun: false, autonomyLevel: 'AUTO' }), made('x4', { scopeMarketplace: 'DE' })]
+    expect(pageOf(facts({ made: rows }), { ...Q, markets: ['IT'] }, AT).lost).toMatchObject([{ id: 'x1', does: 'harvest', alone: false }, { id: 'x2', does: 'negate' }, { id: 'x3', does: 'negate', alone: true }])
+    expect(pageOf(facts({ made: rows.slice(0, 2) }), Q, AT)).not.toHaveProperty('lost')
+  })
+})
 describe('all together', () => {
   it('🔴 two currencies are two sums; a draft counts nowhere', () => {
     const p = pageOf(facts({ goals: [goal(), goal({ id: 'g2', marketplace: 'UK', campaignIds: [{ id: 'c3', role: 'AUTO' }], planId: 'p2' }), goal({ id: 'g3', planId: null, campaignIds: [] })], plans: [plan(), plan({ id: 'p2', marketplace: 'UK' })], campaigns: new Map([campaign('c1'), campaign('c2'), campaign('c3')]), now: [...facts().now, day('c3', '2026-06-02', 900, 1000)] }), Q, AT)

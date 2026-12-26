@@ -42,14 +42,15 @@ export const heldStep = (g: AdsGoalLine, step: string): string | null => (step =
 /** One thing that works without a question, or goes on although its goal is off. `goal`: the goal it belongs to; none for a plan without one. */
 export interface Working { id: string; kind: 'goal' | 'plan' | 'rule'; ref: string; /** The plan and the rules whose changes are its own. */ by: string[]; name: string; does: string; goal: AdsGoalLine | null; state: 'alone' | 'still_on'; lastLookAt: string | null; changes7d: number | null }
 const RULE_DOES = { harvest: 'makes a search that sells to a keyword of its own', negate: 'blocks searches that cost money and sell nothing' } as const
-export function workingOf(a: Pick<AdsGoalsAnswer, 'goals' | 'plans'>): Working[] {
+export function workingOf(a: Pick<AdsGoalsAnswer, 'goals' | 'plans' | 'lost'>): Working[] {
   const goals = a.goals.flatMap((g): Working[] => {
     const own = [g.planId, ...g.rules.map((r) => r.id)].filter((x): x is string => !!x), lines: Working[] = []
     if (g.mode === 'AUTO') lines.push({ id: `goal:${g.id}`, kind: 'goal', ref: g.id, by: own, name: g.name, does: `sets the bids and budgets of ${plural(g.campaigns.length, 'campaign')}, finds and blocks searches`, goal: g, state: 'alone', lastLookAt: g.lastLookAt, changes7d: g.changes7d })
     else for (const r of g.rules) if (r.on && (r.alone || g.mode === 'OFF')) lines.push({ id: `rule:${r.id}`, kind: 'rule', ref: r.id, by: [r.id], name: r.name, does: `${RULE_DOES[r.does]}${g.mode === 'OFF' ? '. Its goal is off, and it goes on' : ''}`, goal: g, state: r.alone ? 'alone' : 'still_on', lastLookAt: null, changes7d: null })
     return lines
   })
-  return [...goals, ...a.plans.filter((p) => p.mode === 'AUTO').map((p): Working => ({ id: `plan:${p.planId}`, kind: 'plan', ref: p.planId, by: [p.planId], name: p.name, does: `sets the bids and budgets of ${plural(p.campaigns, 'campaign')}. It was made without a goal`, goal: null, state: 'alone', lastLookAt: p.lastLookAt, changes7d: p.changes7d }))]
+  return [...goals, ...a.plans.filter((p) => p.mode === 'AUTO').map((p): Working => ({ id: `plan:${p.planId}`, kind: 'plan', ref: p.planId, by: [p.planId], name: p.name, does: `sets the bids and budgets of ${plural(p.campaigns, 'campaign')}. It was made without a goal`, goal: null, state: 'alone', lastLookAt: p.lastLookAt, changes7d: p.changes7d })),
+    ...(a.lost ?? []).map((r): Working => ({ id: `rule:${r.id}`, kind: 'rule', ref: r.id, by: [r.id], name: r.name, does: `${RULE_DOES[r.does]}. It belongs to a goal that is gone`, goal: null, state: r.alone ? 'alone' : 'still_on', lastLookAt: null, changes7d: null }))]
 }
 export const accountSays = (account: AdsGoalsAnswer['account']): string | null => (account === 'asks' ? 'The main switch of your ads stands on Ask me. So also what stands on Auto here sends nothing before your yes.' : account === 'stopped' ? 'All ads automation is stopped. Nothing here sends a change until you press Start.' : null)
 
