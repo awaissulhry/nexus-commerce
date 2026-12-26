@@ -17,6 +17,7 @@ import type { Queued } from '../_parts/stopTime'
 import { saysLost } from '../_shared/lostWords'
 import { askSendAnyway, type OwnLimitLine } from '../_shared/sendAnyway'
 import { limitsWords, serverWords } from '../_shared/serverWords'
+import { leftWords } from '../_shared/leftOut'
 import { CHANGED, mustRead, type Changed, type EbayShown, type Shown } from '../_shared/shown'
 import { nameWords, noYesWords, shopName } from './ask'
 
@@ -121,7 +122,7 @@ async function ebay(asks: readonly AdsTodayAsk[]): Promise<Map<string, Told>> {
   for (const part of parts(asks)) {
     try {
       const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/automation/proposals/decide', body: { ids: part.map((a) => a.ref), decision: 'approve', shown: Object.fromEntries(part.map((a) => [a.ref, ebayWith(a)])) } }), results = ((body as { results?: Array<Omit<Line, 'changed'> & { detail?: string; changed?: { now: string; next: string; stamp?: string } }> }).results ?? null)
-      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }); out.set(a.id, why ? (r?.changed ? movedTo(a, r.changed, why) : { ok: false, words: why }) : { ok: true, words: 'Done at eBay' }) }
+      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }), left = leftWords(r?.detail); out.set(a.id, why ? (r?.changed ? movedTo(a, r.changed, why) : { ok: false, words: why }) : { ok: true, words: 'Done at eBay', ...(left ? { note: left } : {}) }) }
     } catch { for (const a of part) out.set(a.id, { ok: false, words: NO_ANSWER }) }
   }
   noteChange()

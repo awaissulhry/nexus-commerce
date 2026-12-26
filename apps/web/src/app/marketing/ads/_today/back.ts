@@ -4,10 +4,11 @@ import { noteChange } from '../campaigns/_manager/read'
 import { post } from '../campaigns/_manager/send'
 import { getBackendUrl } from '@/lib/backend-url'
 import { stopAll } from '../_parts/press'
+import { leftWords } from '../_shared/leftOut'
 import { plainWords, serverWords } from '../_shared/serverWords'
 
 const NO = 'No answer from Nexus. Look at the list again before you press once more'
-type Body = { ok?: boolean; reason?: string; error?: string; message?: string; reversed?: number; changedSince?: number; results?: Array<{ ok?: boolean; error?: string; detail?: string; reason?: string }>; skipped?: number; failed?: number; refused?: number }
+type Body = { ok?: boolean; detail?: string; reason?: string; error?: string; message?: string; reversed?: number; changedSince?: number; results?: Array<{ ok?: boolean; error?: string; detail?: string; reason?: string }>; skipped?: number; failed?: number; refused?: number }
 /**
  * Why an answer is not "it went back"; null when all of it did. Some of a set can be changed again since then: those stay, and the
  * answer says how many went and why the others did not, so it is never told as done. Pure.
@@ -33,9 +34,11 @@ export async function lookBefore(id: string): Promise<Before> {
     return b.eligible ? { ok: true, why: null, together: b.groupedWith ?? 1 } : { ok: false, why: plainWords(b.reason) || 'It cannot go back', together: 1 }
   } catch { return { ok: false, why: 'Nexus could not look if this can go back. Try again', together: 1 } }
 }
-/** Null when it went back. */
-export const goBack = async (back: Extract<AdsTodayChange['back'], { can: 'back' }>): Promise<string | null> =>
-  (await tell(back.via === 'log' ? `/advertising/changes/${encodeURIComponent(back.id)}/undo` : `/ebay-ads/automation/proposals/${encodeURIComponent(back.id)}/rollback`, {}, back.via === 'log' ? 'Amazon' : 'eBay')).why
+/** `why`: it did not go back; null when it did. `left`: a part of it stayed, and why (eBay: many ads in one yes). */
+export async function goBack(back: Extract<AdsTodayChange['back'], { can: 'back' }>): Promise<{ why: string | null; left: string | null }> {
+  const { why, body } = await tell(back.via === 'log' ? `/advertising/changes/${encodeURIComponent(back.id)}/undo` : `/ebay-ads/automation/proposals/${encodeURIComponent(back.id)}/rollback`, {}, back.via === 'log' ? 'Amazon' : 'eBay')
+  return { why, left: why ? null : leftWords(body.detail) }
+}
 /** A whole look of a rule, for 24 hours. */
 export const runBack = async (run: string): Promise<string | null> => (await tell(`/advertising/actions/${encodeURIComponent(run)}/rollback`, { reason: 'Taken back from the change log' }, 'Amazon')).why
 /** Stops a change that still waits. */

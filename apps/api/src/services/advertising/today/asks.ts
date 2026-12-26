@@ -19,6 +19,7 @@ import { buildRecommendations } from '../ads-recommendations.service.js'
 import { isSettle } from '../ads-recommendation-mutes.service.js'
 import { peekCached, putCached } from '../ads-cache.js'
 import { listAiDecisions } from '../autopilot/decisions.js'
+import { asSaid } from '../../marketing/ebay-take-back.js'
 import { rollbackWindowMsFor } from '../rollback.service.js'
 import { conditionsTextOf, ruleWindowOf } from '../rule-conditions-text.js'
 import { askedAsk, byMoney, ebayAsk, goalAsk, ideaAsk, NO_PLACE, ruleAsk, shopOf, valueSaid, type EbayAskRow, type GoalAskRow, type GroupNames, type IdeaFacts, type RuleSays } from './asks-pure.js'
@@ -187,7 +188,7 @@ async function ebayAsks(view: AdsTodayView, now: Date): Promise<Part> {
   const rule = new Map(rules.map((r) => [r.id, r.name])), title = new Map(titles.map((t) => [t.itemId, t.title]))
   return {
     total, items: rows.map((r): AdsTodayAsk => {
-      const ask = ebayAsk(r as unknown as EbayAskRow, title.get(ref(r).listingId ?? '') ?? null, rule.get(r.ruleId ?? '') ?? null, places.ebay(ref(r).campaignId))
+      const ask = ebayAsk(asSaid(r) as unknown as EbayAskRow, title.get(ref(r).listingId ?? '') ?? null, rule.get(r.ruleId ?? '') ?? null, places.ebay(ref(r).campaignId))
       if (view === 'waiting') return ask
       // "For good" is ten years there: a date that far is no date a person set.
       if (view === 'quiet') return { ...ask, quiet: { until: r.expiresAt && r.expiresAt.getTime() - now.getTime() < 5 * 365 * DAY ? r.expiresAt.toISOString() : null, by: people(r.decidedBy), id: r.id } }

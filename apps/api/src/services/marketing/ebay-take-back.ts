@@ -40,11 +40,24 @@ export async function ratesOf(campaignId: string, listingIds: readonly string[])
   const ads = await prisma.ebayAd.findMany({ where: { campaignId, listingId: { in: [...listingIds] } }, select: { listingId: true, bidPercentage: true, campaign: { select: { bidPercentage: true, adRateStrategy: true } } } })
   return new Map(ads.map((a) => { const v = a.bidPercentage ?? (a.campaign.adRateStrategy === 'DYNAMIC' ? null : a.campaign.bidPercentage); return [a.listingId!, v == null ? null : Number(v)] }))
 }
-/** Starts ads, and says which of them it did start: a listing that has one here already is passed over by the write service. */
+/** Why the write service passed over listings that have an ad here already; `ended`: how many of these ads eBay does not show any more. Pure. */
+export function notStartedWords(n: number, ended: number): { alone: string; behind: string } {
+  const one = n === 1, which = ended === n ? 'ended ' : ''
+  return {
+    alone: `${one ? 'This listing' : `These ${n} listings`} still ${one ? 'has its' : 'have their'} ${which}ad${one ? '' : 's'} in this campaign${which ? `, and Nexus cannot start ${one ? 'that one' : 'those'} again yet` : ''}. eBay was not asked.`,
+    behind: `${n} not started: ${one ? 'it still has its' : 'they still have their'} ${which}ad${one ? '' : 's'} in this campaign`,
+  }
+}
+/**
+ * Starts ads, and says which of them it did start: a listing that has one here already, also an ended one, is passed over by the write
+ * service, which calls that done. `no`: nothing at all was started, and why.
+ */
 export async function startAds(ctx: Ctx, campaignId: string, items: Array<{ listingId: string; ratePct?: number }>) {
   const there = await ratesOf(campaignId, items.map((i) => i.listingId)), answer = await writes.promoteListings(ctx, { campaignId, items })
   const mine = answer.results.filter((r) => r.ok && r.key && !there.has(r.key)).map((r) => r.key), now = await ratesOf(campaignId, mine)
-  return { answer, started: Object.fromEntries(mine.map((id) => [id, now.get(id) ?? null])) as Record<string, Rate> }
+  const started: Record<string, Rate> = Object.fromEntries(mine.map((id) => [id, now.get(id) ?? null])), bad = answer.results.find((r) => !r.ok)
+  const passed = [...there.keys()], ended = passed.length ? await prisma.ebayAd.count({ where: { campaignId, listingId: { in: passed }, status: 'STALE' } }) : 0, says = notStartedWords(passed.length, ended)
+  return { answer, started, left: passed.length ? says.behind : null, no: mine.length ? null : `Not started. ${passed.length ? says.alone : bad?.blocked ?? bad?.error ?? 'eBay gave no reason.'}` }
 }
 
 const number = (v: unknown): number => Number(String(v ?? '').replace(/[€%\s]/g, '').replace(',', '.'))
@@ -74,6 +87,12 @@ export function stoodAt(p: Question & { status: string }): string | null {
   if (!did?.rates) return null
   const was = Object.values(did.rates).flatMap((r) => (r.was == null ? [] : [r.was])), low = Math.min(...was), high = Math.max(...was)
   return !was.length ? 'not known' : low === high ? `${low}%` : `${low}% to ${high}%`
+}
+
+/** A question as a page reads it: with a yes it says what stood there at the yes (`stoodAt`); how that is kept (`did`) stays on the server. Pure. */
+export function asSaid<P extends Question & { status: string }>(p: P): P {
+  const at = stoodAt(p), { did: _did, ...result } = (p.appliedResult ?? {}) as { did?: Did }
+  return { ...p, ...(at ? { proposedAction: { ...(p.proposedAction as object), from: at } } : {}), ...(p.appliedResult ? { appliedResult: result } : {}) }
 }
 
 const sameRate = (a: Rate | undefined, b: Rate | undefined) => (a == null || b == null ? a === b : Math.abs(a - b) < 0.05), percent = (v: Rate | undefined) => (v == null ? 'none' : `${v}%`)

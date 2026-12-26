@@ -161,7 +161,7 @@ export const ebayMarket = (m: unknown): string | null => text(m)?.replace(/^EBAY
 
 export function ebayAsk(p: EbayAskRow, name: string | null, rule: string | null, place: AskPlace): AdsTodayAsk {
   const ref = obj(p.entityRef), act = obj(p.proposedAction), why = obj(p.reasoning), facts = obj(why.facts), { kind, does } = EBAY[p.kind] ?? { kind: 'other' as const, does: 'other' as const }, m = ebayMarket(ref.marketplace) ?? place.market
-  const value = (v: unknown): AdsTodayValue | null => (does === 'rate' ? percent(num(v)) : does === 'bid' || does === 'budget' ? money(cents(num(v))) : word(v == null ? null : String(v))), now = value(act.from), next = value(act.to)
+  const value = (v: unknown): AdsTodayValue | null => (does === 'rate' ? percent(num(v)) ?? word(v == null ? null : String(v)) : does === 'bid' || does === 'budget' ? money(cents(num(v))) : word(v == null ? null : String(v))), now = value(act.from), next = value(act.to)
   const numbers: AdsTodayNumbers | null = facts.clicks == null && facts.impressions == null ? null : { days: num(why.windowDays) ?? 30, views: num(facts.impressions), clicks: num(facts.clicks), spendCents: num(facts.adFeesCents), salesCents: num(facts.salesCents), orders: num(facts.soldQty) }
   // The rule counts for a week what its change costs or saves.
   const week = num(obj(p.estimatedImpact).feesDeltaCentsPerWeek), month: AdsTodayMoney | null = week ? { cents: Math.round((Math.abs(week) * 30) / 7), way: week < 0 ? 'less' : 'more', ...(numbers?.salesCents === 0 && week < 0 ? { pure: true as const } : {}) } : null

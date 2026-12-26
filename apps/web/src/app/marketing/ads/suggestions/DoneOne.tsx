@@ -18,12 +18,12 @@ import { byName, byWords, KIND_LABEL, nameWords, shopName, whereWords, whyWords 
 import { nextFor, SHOP, shopHint } from './cols'
 import { askerHref, placeHref } from './links'
 
-export function DoneOne({ a, view, ids, held, onGo, onClose, onAgain, onBack }: { a: AdsTodayAsk; view: string; ids: readonly string[]; held: string | null; onGo: (id: string) => void; onClose: () => void; /** It waits again, or wakes up. */ onAgain: () => void; /** It went back. */ onBack: () => void }) {
+export function DoneOne({ a, view, ids, held, onGo, onClose, onAgain, onBack }: { a: AdsTodayAsk; view: string; ids: readonly string[]; held: string | null; onGo: (id: string) => void; onClose: () => void; /** It waits again, or wakes up. */ onAgain: () => void; /** It went back. `left`: a part of it stayed, and why. */ onBack: (left: string | null) => void }) {
   const [before, setBefore] = useState<Before | null>(null), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   useEffect(() => { setBefore(null); setBad(null) }, [a.id])
   const d = a.done, plus = a.does === 'place', was = valueWords(d?.from ?? a.now, a.currency, plus), is = valueWords(d?.to ?? a.next, a.currency, plus), failed = d?.shop === 'held' || d?.shop === 'refused', shop = shopName(a), who = askerHref(a), at = placeHref(a), back = d?.back && !d.returned && (!d.back.until || Date.parse(d.back.until) > Date.now()) ? d.back : null
   const ask = async () => { if (!back) return; setBusy(true); setBad(null); const b = back.via === 'ebay' ? { ok: true, why: null, together: 1 } : await lookBefore(back.id); setBusy(false); if (b.ok) setBefore(b); else setBad(b.why) }
-  const go = async () => { if (!back) return; setBusy(true); const why = await goBack({ can: 'back', ...back }); setBusy(false); if (why) setBad(why); else onBack() }
+  const go = async () => { if (!back) return; setBusy(true); const { why, left } = await goBack({ can: 'back', ...back }); setBusy(false); if (why) setBad(why); else onBack(left) }
   return (
     <DetailModal open onClose={onClose} title={nameWords(a)} subtitle={whereWords(a)} nav={{ ids, current: a.id, onGo, noun: 'answer' }} meta={<><Tag tone="info">{KIND_LABEL[a.kind]}</Tag><Tag>{byWords(a)}</Tag>{view === 'you' && <Tag tone={SHOP[d?.shop ?? 'not_known'].tone}>{SHOP[d?.shop ?? 'not_known'].word}</Tag>}</>}
       actions={<>{who && <Button size="sm" asChild><AdsLink href={who}>{a.by.kind === 'goal' ? 'Open the goal' : 'Open the rule'}</AdsLink></Button>}{at && <Button size="sm" asChild><AdsLink href={at}>Open the campaign</AdsLink></Button>}</>}
