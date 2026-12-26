@@ -11,7 +11,7 @@
  */
 import type { AdsBidSide, AdsOlderBy, AdsOlderLook, AdsOlderMove } from '@nexus/shared/ads-settings'
 import prisma from '../../../db.js'
-import { deleteBidPolicy } from '../ads-guardrail.service.js'
+import { deleteBidPolicy, setBidPolicy, type BidPolicyInput } from '../ads-guardrail.service.js'
 import { limitsOf, type StrategyBidLimits } from '../ads-strategy/bids.js'
 import { MARKET_SCOPE } from '../ads-strategy/fields.js'
 import { liveScopes, loadAdGroups, loadCatalog, loadStrategyRows, STRATEGY_ROW_SELECT } from '../ads-strategy/load.js'
@@ -74,15 +74,33 @@ export async function olderLimitLook(market: string, next: Bounds): Promise<AdsO
 
 /** Does anything go higher? Pure. */
 export const looksUp = (look: AdsOlderLook): boolean => look.up > 0 || look.plain.some((p) => p.up)
-type Dropped = { status: 200; ok: true } | { status: 403 | 409; error: string }
+type Refused = { status: 403 | 404 | 409; error: string }
+type Dropped = { status: 200; ok: true; /** False: it was gone already, so there is nothing to put back. */ went: boolean } | Refused
 /** Takes the older limit away, with what stands in the strategy now. Gone already: that is what was asked for. */
 export async function dropOlderLimit(market: string, may: { /** The person saw what goes higher, and ticked it. */ understood: boolean; mayRaise: boolean }, actor: string): Promise<Dropped> {
   const own = await prisma.adsStrategy.findFirst({ where: { channel: 'AMAZON', market, level: 'MARKET', scopeId: MARKET_SCOPE }, select: { minBidCents: true, maxBidCents: true } })
   const look = await olderLimitLook(market, { min: own?.minBidCents ?? null, max: own?.maxBidCents ?? null })
-  if (!look) return { status: 200, ok: true }
+  if (!look) return { status: 200, ok: true, went: false }
   if (looksUp(look) && !may.mayRaise) return { status: 403, error: 'Some bids could go higher without the older limit. That needs the permission for security settings. The older limit holds as before.' }
   if (looksUp(look) && !may.understood) return { status: 409, error: 'Some bids could go higher without the older limit. Look at them first. The older limit holds as before.' }
   const out = await deleteBidPolicy({ grain: 'MARKET', scopeId: market }, actor)
   // Somebody else took it away a moment ago: 404, and that is what was asked for.
-  return isRefused(out) && out.status !== 404 ? { status: 409, error: String(out.body.error ?? 'The older limit could not be taken away') } : { status: 200, ok: true }
+  return isRefused(out) && out.status !== 404 ? { status: 409, error: String(out.body.error ?? 'The older limit could not be taken away') } : { status: 200, ok: true, went: !isRefused(out) }
+}
+
+const DAY = 86_400_000
+/**
+ * "Take back": the very limit that was taken away stands there again. Its numbers come from the log of Nexus, never from the page, so nobody can
+ * write a higher one this way. A limit that stands there by now stays: somebody wrote it after that.
+ */
+export async function putBackOlderLimit(market: string, actor: string, now = new Date()): Promise<{ status: 200; ok: true } | Refused> {
+  const at = { grain: 'MARKET', scopeId: market }, [there, last] = await Promise.all([
+    prisma.adBidPolicy.findFirst({ where: at }),
+    prisma.advertisingActionLog.findFirst({ where: { actionType: 'delete_bid_policy', entityType: 'BID_POLICY', createdAt: { gte: new Date(now.getTime() - DAY) }, AND: [{ payloadBefore: { path: ['grain'], equals: at.grain } }, { payloadBefore: { path: ['scopeId'], equals: market } }] }, orderBy: { createdAt: 'desc' }, select: { payloadBefore: true } }),
+  ])
+  const was = last?.payloadBefore as BidPolicyInput | undefined
+  if (there) return was && (there.minBidCents ?? null) === (was.minBidCents ?? null) && (there.maxBidCents ?? null) === (was.maxBidCents ?? null) ? { status: 200, ok: true } : { status: 409, error: 'Somebody wrote another older limit for this market meanwhile. It stays.' }
+  if (!was) return { status: 404, error: 'Nexus has no record of an older limit that went away in the last day.' }
+  const out = await setBidPolicy({ ...at, label: was.label, minBidCents: was.minBidCents ?? null, maxBidCents: was.maxBidCents ?? null, enabled: was.enabled ?? true, note: was.note ?? null }, actor)
+  return isRefused(out) ? { status: 409, error: String(out.body.error ?? 'It could not be written') } : { status: 200, ok: true }
 }

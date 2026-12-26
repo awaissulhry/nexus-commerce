@@ -9,17 +9,13 @@ export async function call<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE
   if (!r.ok) throw new Error(serverWords(out?.message ?? out?.error, { status: r.status }))
   return out as T
 }
-interface OldLimit { grain: string; scopeId: string; label: string; minBidCents: number | null; maxBidCents: number | null; enabled: boolean; note: string | null }
-export interface OldLimitGone { /** Why it could not be taken away; null: it went. */ failed: string | null; /** Writes it again, all of the line as it was. Also after a failure: an answer that was lost says nothing about the limit. */ back: () => Promise<void> }
+export interface OldLimitGone { /** Why it could not be taken away; null: it went. */ failed: string | null; /** It stands there again as it was; the server knows the numbers. Also after a failure: an answer that was lost says nothing about the limit. */ back: () => Promise<void> }
 /** What moves when the older limit of a market goes and these cents stand in its new place. */
 export const lookOlder = (market: string, next: { min: number | null; max: number | null }) => call<AdsOlderAnswer>('GET', `/advertising/ads-settings/older-limit?${new URLSearchParams({ market, ...(next.min === null ? {} : { min: String(next.min) }), ...(next.max === null ? {} : { max: String(next.max) }) })}`)
 /** Takes the older highest and lowest bid of a market away, once the new place holds them. `understood`: the person ticked that bids can go higher; the server asks for it, and for the right. */
 export async function dropOldLimit(market: string, understood: boolean): Promise<OldLimitGone> {
-  const { policies } = await call<{ policies: OldLimit[] }>('GET', '/advertising/bid-policies'), was = policies.find((p) => p.grain === 'MARKET' && p.scopeId === market)
-  if (!was) return { failed: null, back: async () => {} }
-  const { grain, scopeId, label, minBidCents, maxBidCents, enabled, note } = was
-  const back = async () => { await call('PUT', '/advertising/bid-policies', { grain, scopeId, label, minBidCents, maxBidCents, enabled, note }) }
-  return call('POST', '/advertising/ads-settings/older-limit/drop', { market, understood }).then(() => ({ failed: null, back }), (e: unknown) => ({ failed: e instanceof Error ? e.message : String(e), back }))
+  const back = async () => { await call('POST', '/advertising/ads-settings/older-limit/back', { market }) }
+  return call<{ went?: boolean }>('POST', '/advertising/ads-settings/older-limit/drop', { market, understood }).then((a) => ({ failed: null, back: a?.went === false ? async () => {} : back }), (e: unknown) => ({ failed: e instanceof Error ? e.message : String(e), back }))
 }
 /**
  * Back to the numbers of before, never through a moment without a limit: first the older limit is written again, then the new one goes. Is the

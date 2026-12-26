@@ -10,7 +10,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-conte
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work), c = () => database.client as any
-const { olderLimitLook, dropOlderLimit } = await import('./older-limit.js'), { effectiveBidBounds } = await import('../ads-write-gate.js')
+const { olderLimitLook, dropOlderLimit, putBackOlderLimit } = await import('./older-limit.js'), { effectiveBidBounds } = await import('../ads-write-gate.js')
 
 /** Each campaign stands for one kind of own limit. */
 const CAMPAIGNS = [
@@ -78,12 +78,32 @@ describe('the older limit goes away', () => {
   it('🔴 only for who may let bids go higher, and only after a look at it; until then it holds', () => inside(async () => {
     await put({ minBidCents: 30, maxBidCents: 200 })
     expect(await drop({ understood: true, mayRaise: false })).toMatchObject({ status: 403 }); expect(await drop({ understood: false, mayRaise: true })).toMatchObject({ status: 409 }); expect(await there()).toBe(1)
-    expect(await drop({ understood: true, mayRaise: true })).toEqual({ status: 200, ok: true }); expect(await there()).toBe(0)
+    expect(await drop({ understood: true, mayRaise: true })).toEqual({ status: 200, ok: true, went: true }); expect(await there()).toBe(0)
   }))
   it('nothing goes higher: it needs neither the right nor the tick, and a second press finds it gone', () => inside(async () => {
     await c().adBidPolicy.deleteMany({ where: { grain: { not: 'MARKET' } } }); await c().adsStrategy.deleteMany({}); await c().campaign.updateMany({ where: { id: 'low' }, data: { minBidCents: null } })
-    await put({ minBidCents: 30, maxBidCents: 90 }); expect(await drop({ understood: false, mayRaise: false })).toEqual({ status: 200, ok: true }); expect(await drop({ understood: false, mayRaise: false })).toEqual({ status: 200, ok: true })
+    await put({ minBidCents: 30, maxBidCents: 90 }); expect(await drop({ understood: false, mayRaise: false })).toEqual({ status: 200, ok: true, went: true }); expect(await drop({ understood: false, mayRaise: false })).toEqual({ status: 200, ok: true, went: false })
     await c().campaign.updateMany({ where: { id: 'low' }, data: { minBidCents: 5 } })
+  }))
+})
+
+describe('the way back', () => {
+  const stands = async () => { const p = await c().adBidPolicy.findFirst({ where: { grain: 'MARKET', scopeId: 'IT' } }); return p && [p.minBidCents, p.maxBidCents, p.enabled, p.label, p.note] }, back = () => putBackOlderLimit('IT', 'user:u1')
+  beforeEach(() => inside(async () => { await c().advertisingActionLog.deleteMany({}); await c().adBidPolicy.updateMany({ where: { grain: 'MARKET' }, data: { note: 'careful' } }) }))
+  it('🔴 writes the very limit that stood there, from the log of Nexus: nobody can hand it another number', () => inside(async () => {
+    await put({ minBidCents: 30, maxBidCents: 90 }); await dropOlderLimit('IT', { understood: true, mayRaise: true }, 'user:u1'); expect(await stands()).toBeNull()
+    expect(await back()).toEqual({ status: 200, ok: true }); expect(await stands()).toEqual([30, 90, true, 'Italy', 'careful'])
+    // A second press, or one whose answer was lost: it stands there already.
+    expect(await back()).toEqual({ status: 200, ok: true }); expect(await c().adBidPolicy.count({ where: { grain: 'MARKET' } })).toBe(1)
+  }))
+  it('🔴 somebody wrote another one meanwhile: that one stays, also when it is stricter', () => inside(async () => {
+    await put({ minBidCents: 30, maxBidCents: 90 }); await dropOlderLimit('IT', { understood: true, mayRaise: true }, 'user:u1'); await c().adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 50 } })
+    expect(await back()).toMatchObject({ status: 409 }); expect((await stands())![1]).toBe(50)
+  }))
+  it('no record of the last day: it says so and writes nothing; another market is not taken for it', () => inside(async () => {
+    await c().adBidPolicy.deleteMany({}); await c().advertisingActionLog.create({ data: { actionType: 'delete_bid_policy', entityType: 'BID_POLICY', entityId: 'x', payloadBefore: { grain: 'MARKET', scopeId: 'DE', label: 'Germany', maxBidCents: 900 }, payloadAfter: {}, amazonResponseStatus: 'SUCCESS' } })
+    await c().advertisingActionLog.create({ data: { createdAt: new Date(Date.now() - 3 * 86_400_000), actionType: 'delete_bid_policy', entityType: 'BID_POLICY', entityId: 'y', payloadBefore: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 700 }, payloadAfter: {}, amazonResponseStatus: 'SUCCESS' } })
+    expect(await back()).toMatchObject({ status: 404 }); expect(await stands()).toBeNull()
   }))
 })
 
@@ -102,6 +122,8 @@ describe('over HTTP', () => {
   it('🔴 a person who may change the automation, and not the security settings, cannot lift the limit this way', async () => {
     await inside(() => put({ minBidCents: 30, maxBidCents: 200 }))
     expect([(await ask('money', 'POST', '/drop', { market: 'IT', understood: true })).status, (await ask('none', 'POST', '/drop', { market: 'IT', understood: true })).status, (await ask('all', 'POST', '/drop', { market: 'IT' })).status]).toEqual([403, 403, 409])
-    expect((await ask('all', 'POST', '/drop', { market: 'IT', understood: true })).body).toEqual({ ok: true })
+    expect((await ask('all', 'POST', '/drop', { market: 'IT', understood: true })).body).toEqual({ ok: true, went: true })
+    // The way back takes no number: one that is sent along is not looked at.
+    expect((await ask('none', 'POST', '/back', { market: 'IT' })).status).toBe(403); expect((await ask('money', 'POST', '/back', { market: 'IT', maxBidCents: 900 })).body).toEqual({ ok: true }); expect((await inside(() => c().adBidPolicy.findFirst({ where: { grain: 'MARKET', scopeId: 'IT' } })))!.maxBidCents).toBe(90)
   })
 })
