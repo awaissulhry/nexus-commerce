@@ -62,7 +62,9 @@ export function BudgetSchedule() {
     else if (stored) start.current = { of, draft: { ...fresh, week: stored.draft.week, levels: stored.draft.levels, out: stored.draft.out, prefs: stored.draft.prefs, auto: false }, odd: stored.odd }
     else {
       const asked = (params?.get('campaigns') ?? '').split(',').flatMap((x) => data.byId.get(x) ?? []).filter((c) => !c.noWrite), spots = spotsFromText(params?.get('hours') ?? null)
-      start.current = { of, draft: { ...fresh, campaigns: asked.map(snapOf), week: paint(fresh.week, READY[0]!.key, (d, h) => spots.has(`${d}-${h}`)) }, odd: [] }
+      // From the Calendar: the days of a sale are filled in.
+      const day = (k: string) => { const v = params?.get(k) ?? ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null }, first = day('from'), last = day('to')
+      start.current = { of, draft: { ...fresh, ...(first ? { start: first } : {}), ...(last ? { end: last, never: false } : {}), campaigns: asked.map(snapOf), week: paint(fresh.week, READY[0]!.key, (d, h) => spots.has(`${d}-${h}`)) }, odd: [] }
     }
   }
   if (plans && (id ?? copy) && !stored) return <AdsPage title="This schedule is not there any more" crumb="Schedule"><Banner tone="warning" title="Somebody deleted it" action={<Button size="sm" asChild><AdsLink href={LIST}>All budget schedules</AdsLink></Button>}>It gave its budgets back.</Banner></AdsPage>

@@ -203,6 +203,6 @@ describe('the frame and the pages fit together', () => {
     const all = adsCommands()
     expect(new Set(all.map((c) => c.href)).size).toBe(all.length)
     expect(all.map((c) => c.label)).toContain('Go to Hourly bids (Advertising)')
-    expect(all.some((c) => c.href.includes('what-works'))).toBe(true); expect(all.some((c) => c.href.endsWith('/calendar'))).toBe(false) // still planned: no command yet
+    expect(all.some((c) => c.href.includes('what-works'))).toBe(true); expect(all.some((c) => c.href.endsWith('/ads/settings'))).toBe(false) // still planned: no command yet
   })
 })

@@ -182,6 +182,10 @@
       "types": "./dist/ads-one.d.ts",
       "default": "./dist/ads-one.js"
     },
+    "./ads-calendar": {
+      "types": "./dist/ads-calendar.d.ts",
+      "default": "./dist/ads-calendar.js"
+    },
     "./ads-left": {
       "types": "./dist/ads-left.d.ts",
       "default": "./dist/ads-left.js"

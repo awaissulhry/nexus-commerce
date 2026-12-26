@@ -516,6 +516,8 @@ export const ENTRIES: Entry[] = [
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
   // The page of one campaign, ad group or portfolio (routes/advertising-one.routes.ts): reads, ads.view; its money keys the same way.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/one\//.test(p)),
+  // Calendar (routes/advertising-calendar.routes.ts): a read without an amount of money, ads.view.
+  P(F.adsView, (m, p) => isRead(m) && p === '/api/advertising/calendar'),
   // Products (routes/advertising-products.routes.ts): a read, ads.view; what a piece costs is taken out for who may not see margins.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/products\/(board|costs|plan|money|stock|sizes|words|history|why)$/.test(p)),
   // What works (routes/advertising-works.routes.ts): a read, ads.view. To put a change back moves a bid or a budget: ads.campaigns.manage, as every undo of the ads.

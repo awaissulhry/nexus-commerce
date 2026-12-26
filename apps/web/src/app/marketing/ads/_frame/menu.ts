@@ -60,7 +60,7 @@ export const PARTS: readonly AdsPart[] = [
   { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, where: true, also: [`${ADS_ROOT}/portfolios`, `${ADS_ROOT}/ebay/campaigns`, `${ADS_ROOT}/ebay/products`, `${ADS_ROOT}/google`, `${ADS_ROOT}/meta`] },
   { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/create`, icon: SquarePlus, where: true, also: [`${ADS_ROOT}/campaign-builder`, `${ADS_ROOT}/blueprints`, `${ADS_ROOT}/ebay/campaigns/new`, `${ADS_ROOT}/bulk`] },
   { id: 'budget-manager', label: 'Budget Manager', href: `${ADS_ROOT}/budget-manager`, icon: HandCoins, where: true },
-  { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, planned: true },
+  { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, where: true },
   { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, where: true, also: [RULES], listsItself: true, groups: [
     { id: 'rules', label: 'Rules & automation', hideLabel: true, rows: [
       { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal, where: true, also: [`${RULES}/apply-rules`, `${RULES}/automations`, `${RULES}/builder`, `${ADS_ROOT}/autopilot`] },
