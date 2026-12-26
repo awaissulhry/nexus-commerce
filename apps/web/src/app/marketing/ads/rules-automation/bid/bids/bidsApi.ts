@@ -27,6 +27,7 @@ import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import { newPress, sendPress, type PressAnswer } from '../../../_parts/press'
 import type { HELD } from '../../../_parts/stopTime'
 import { adsWrite, SEND_NOW, type WriteResult } from '../../../_shared/adsWrite'
+import { lostWords } from '../../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../../_shared/sendAnyway'
 import { bidsQuery, keywordSaid, type BidGridRow, type BidRow, type BidsAnswer } from './bidsModel'
 import { ebayKeywordId } from './ebayKeywords'
@@ -155,8 +156,8 @@ export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCen
       const read = readBulkBid(list, status, body)
       for (const r of read.results) out.set(r.targetId, r)
       return read.waits
-    } catch (e) {
-      for (const x of list) out.set(x.targetId, { targetId: x.targetId, ok: false, words: e instanceof Error ? e.message : 'No answer from the server.', actionLogId: null })
+    } catch {
+      for (const x of list) out.set(x.targetId, { targetId: x.targetId, ok: false, words: lostWords(), actionLogId: null })
       return []
     }
   }
@@ -180,7 +181,7 @@ export async function setKeywordModes(changes: readonly KeywordModeChange[]): Pr
       const r = await fetch(`${getBackendUrl()}/api/advertising/bids/modes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes: part }) })
       const b = (await r.json().catch(() => null)) as { results?: Array<{ targetId: string; ok: boolean; words: string }>; error?: string } | null
       for (const c of part) { const x = b?.results?.find((y) => y.targetId === c.targetId); out[c.targetId] = x ? { ok: x.ok, words: x.words } : { ok: false, words: b?.error ?? `Not saved (HTTP ${r.status})` } }
-    } catch (e) { for (const c of part) out[c.targetId] = { ok: false, words: e instanceof Error ? e.message : 'No answer from the server.' } }
+    } catch { for (const c of part) out[c.targetId] = { ok: false, words: lostWords() } }
   }
   return out
 }
@@ -208,7 +209,7 @@ export async function sendEbayBids(list: ReadonlyArray<{ row: BidGridRow; bidCen
       const r = await fetch(`${getBackendUrl()}/api/ebay-ads/campaigns/${encodeURIComponent(campaign)}/keywords/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updates: mine.map((l) => ({ keywordId: ebayKeywordId(l.row), bidCents: l.bidCents })) }) })
       const b = (await r.json().catch(() => null)) as { mode?: string; results?: Array<{ ok: boolean; error?: string | null }>; error?: string; message?: string } | null
       mine.forEach((l, i) => { const x = b?.results?.[i]; out[l.row.targetId] = !r.ok || !x ? { ok: false, words: `Refused: ${b?.error ?? b?.message ?? `HTTP ${r.status}`}` } : x.ok ? { ok: true, words: b?.mode === 'sandbox' ? 'Saved: eBay is in test mode' : 'Sent to eBay' } : { ok: false, words: `Refused: ${x.error ?? 'eBay gave no reason'}` } })
-    } catch (e) { for (const l of mine) out[l.row.targetId] = { ok: false, words: e instanceof Error ? e.message : 'No answer from the server.' } }
+    } catch { for (const l of mine) out[l.row.targetId] = { ok: false, words: lostWords() } }
   }
   return out
 }
@@ -219,7 +220,7 @@ export async function saveGoalSetting(body: GoalBody): Promise<{ ok: boolean; wo
     const { response, body: answer } = await sendCommand(commandKeyFor(`brain-control:${body.ref}:${body.key}`), `${getBackendUrl()}/api/advertising/automation/brain/control`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const approvalId = (answer as { approvalId?: unknown } | null)?.approvalId
     return { ...goalResult(response.status, answer), ...(typeof approvalId === 'string' ? { approvalId } : {}) }
-  } catch (e) {
-    return { ok: false, words: e instanceof Error ? e.message : 'No answer from the server.', warnings: [] }
+  } catch {
+    return { ok: false, words: lostWords(), warnings: [] }
   }
 }

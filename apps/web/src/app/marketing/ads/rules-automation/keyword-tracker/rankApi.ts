@@ -1,6 +1,7 @@
 /** Every call of the page Rank & share. A read throws with the server's words; a write says how it went, and never throws. */
 import { newPress, pressIn, queuedIn, sendPress, type PressIn } from '../../_parts/press'
-import { getJson, plainly, refusalOf, send, type Sent } from '../_searches/requests'
+import { lostWords } from '../../_shared/lostWords'
+import { getJson, noOf, plainly, send, type Sent } from '../_searches/requests'
 import type { RowSaid, Stop } from '../_searches/useActs'
 import type { Applied, BidLook, ChangesAnswer, MarketsAnswer, RulesNumbers, ShareAnswer, TermAnswer, WeeksAnswer, WordsAnswer } from './rankTypes'
 
@@ -34,12 +35,12 @@ export async function applyAsk(proposalId: string, sleeping = false): Promise<Bi
     const a = await sendPress(`${ADS}/keyword-actions/apply`, { proposalId, ...(sleeping ? { includeSuppressed: true } : {}) }, newPress())
     if (a.known) return a.known.ok ? { said: { ok: true, words: a.known.words }, lines: {}, stop: a.known.queue ?? null, proposalId, undo: null, sent: a.known.lines, known: true } : nothing(a.known.words, proposalId)
     const b = a.body as (Applied & { error?: string }) | null, lines = Object.fromEntries((b?.rows ?? []).map((r) => [r.adTargetId, lineSaid(r)]))
-    if (a.status >= 400 || !b?.applied) return nothing(refusalOf(a.status, a.body), proposalId, lines)
+    if (a.status >= 400 || !b?.applied) return nothing(noOf(a.status, a.body), proposalId, lines)
     const press: PressIn | null = pressIn(a.body)
     if (press?.stopped) return nothing(press.why ?? 'Stopped. Nothing was sent', proposalId, lines)
     const queued = b.rows.flatMap((r) => queuedIn(press, r) ?? [])
     return { said: { ok: true, words: 'On its way' }, lines, stop: queued.length ? { queueId: press ? `press:${press.pressId}` : queued[0]!.queueId, stopAt: Math.max(...queued.map((q) => q.stopAt)), ...(press ? { pressId: press.pressId } : {}) } : null, proposalId, undo: b.undoHandleActionLogId, sent: b.applied }
-  } catch (e) { return nothing(`No answer: ${e instanceof Error ? e.message : String(e)}`, proposalId) }
+  } catch { return nothing(lostWords(), proposalId) }
 }
 /** Writes down one bid for all lines of a search. Nothing is sent: it waits for a yes. */
 export async function keepBid(market: string, word: string, cents: number, sleeping: boolean): Promise<Sent<{ id: string }>> {

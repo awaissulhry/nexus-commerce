@@ -5,6 +5,7 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { lostWords } from '../../_shared/lostWords'
 import { newPress, pressIn, queuedIn, sendPress, wasStopped, type PressIn } from '../../_parts/press'
 import { stopChange, type Stopped } from '../../_parts/stopChange'
 import { stopAtOf, type Queued } from '../../_parts/stopTime'
@@ -20,6 +21,8 @@ export function refusalOf(status: number, body: unknown): string {
   for (const said of [b?.error, b?.reason]) if (typeof said === 'string' && said.trim()) return said.trim()
   return `HTTP ${status}`
 }
+/** The same for a write: when the server only broke, nobody knows if it is done. */
+export function noOf(status: number, body: unknown): string { const no = refusalOf(status, body); return status >= 500 && (no === `HTTP ${status}` || no === 'Internal Server Error') ? lostWords() : no }
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(`${getBackendUrl()}${path}`, { cache: 'no-store', signal }), body = await r.json().catch(() => null)
   if (!r.ok) throw new Error(refusalOf(r.status, body))
@@ -30,9 +33,9 @@ export async function send<T>(path: string, body: unknown, once?: string, method
   try {
     const init: RequestInit = { method, cache: 'no-store', ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }) }, url = `${getBackendUrl()}${path}`
     const [r, j] = once ? await sendCommand(commandKeyFor(once), url, init).then((x) => [x.response, x.body] as const) : await fetch(url, init).then(async (x) => [x, await x.json().catch(() => null)] as const)
-    return r.ok ? { ok: true, data: j as T } : { ok: false, status: r.status, words: refusalOf(r.status, j) }
-  } catch (e) {
-    return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` }
+    return r.ok ? { ok: true, data: j as T } : { ok: false, status: r.status, words: noOf(r.status, j) }
+  } catch {
+    return { ok: false, status: 0, words: lostWords() }
   }
 }
 
@@ -62,10 +65,10 @@ export async function decideAt(path: string, decisions: readonly WaitingDecision
     if (a.known) { const { ok, words, queue } = a.known; return { ok: true, data: { results: decisions.map((d) => ({ approvalId: d.approvalId, ok, ...(ok ? { queued: [], known: words } : { error: words }), ...(queue ? { queue } : {}) })) } } }
     // One question alone answers with its own refusal, and its line stands beside it.
     const results = (a.body as DecideAnswer | null)?.results
-    if (a.status >= 400 && !results?.length) return { ok: false, status: a.status, words: refusalOf(a.status, a.body) }
+    if (a.status >= 400 && !results?.length) return { ok: false, status: a.status, words: noOf(a.status, a.body) }
     const press = pressIn(a.body)
     return { ok: true, data: { results: (results ?? []).map((r) => (wasStopped(press, { ...r, queued: !!r.queued?.length }) ? { approvalId: r.approvalId, ok: false, error: press!.why } : { ...r, press })) } }
-  } catch (e) { return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` } }
+  } catch { return { ok: false, status: 0, words: lostWords() } }
 }
 
 /** The server asks for the approver's code (it does not since October, but it may again). */

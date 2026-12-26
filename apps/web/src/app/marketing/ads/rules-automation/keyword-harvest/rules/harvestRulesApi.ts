@@ -6,7 +6,8 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import type { BidMode } from '../../bid/rules/bidRulesModel'
-import { decideWaiting, refusalOf, undoHarvests } from '../_shared/harvestApi'
+import { lostWords } from '../../../_shared/lostWords'
+import { decideWaiting, noOf, undoHarvests } from '../_shared/harvestApi'
 import { undoModeBody, type Belt, type ModeBefore } from './harvestRuleChanges'
 import { plainApproveError } from './harvestRulesModel'
 
@@ -25,11 +26,11 @@ async function sendMode(body: Record<string, unknown>, id: string): Promise<{ ok
       method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(body),
     })
     const j = await r.json().catch(() => null) as { results?: ModeResult[] } | null
-    if (!r.ok) return { ok: false, words: refusalOf(r.status, j), ...(r.status >= 500 ? { lost: true as const } : {}) }
+    if (!r.ok) return { ok: false, words: noOf(r.status, j), ...(r.status >= 500 ? { lost: true as const } : {}) }
     const result = j?.results?.find((x) => x.id === id)
     return result?.ok ? { ok: true, result } : { ok: false, words: result?.error ?? 'Not changed' }
-  } catch (e) {
-    return { ok: false, words: `No answer: ${(e as Error).message}`, lost: true }
+  } catch {
+    return { ok: false, words: lostWords(), lost: true }
   }
 }
 
