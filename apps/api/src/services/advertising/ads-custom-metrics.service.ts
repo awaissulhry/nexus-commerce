@@ -192,6 +192,8 @@ export interface ResolvedCustomMetric {
   format: ColumnFormat
   betterWhen: 'higher' | 'lower' | null
   sql: string
+  /** The numbers of the report in its formula. */
+  uses: string[]
 }
 
 /**
@@ -207,7 +209,7 @@ export async function resolveCustomMetrics(reportId: string): Promise<ResolvedCu
   const builtins = builtinSqlMap(spec)
   const out: ResolvedCustomMetric[] = []
   for (const r of rows) {
-    const { sql, error } = compileFormula(r.formula, builtins)
+    const { sql, error, usedMetrics } = compileFormula(r.formula, builtins)
     if (error || !sql) continue
     out.push({
       id: customMetricId(r.name),
@@ -215,6 +217,7 @@ export async function resolveCustomMetrics(reportId: string): Promise<ResolvedCu
       format: r.format as ColumnFormat,
       betterWhen: (r.betterWhen as 'higher' | 'lower' | null) ?? null,
       sql,
+      uses: usedMetrics,
     })
   }
   return out

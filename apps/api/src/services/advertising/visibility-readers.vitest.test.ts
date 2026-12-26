@@ -38,6 +38,7 @@ vi.mock('./ads-cache.js', () => ({
 import { getKeywordTracker } from './keyword-tracker.service.js'
 import { getKeywordTerm } from './keyword-term.service.js'
 import { runReport } from './ads-report-runner.service.js'
+import { SEES_ALL } from './ads-report-rights.js'
 import { getCoverageScoreboard } from './ads-coverage.service.js'
 import { loadLanes } from './brain/hours-research.js'
 
@@ -202,7 +203,7 @@ describe('D2 / D3 — the report specs', () => {
     const out = await inside(() => runReport({
       ...base, reportId: 'sqp', groupBy: ['searchQuery'],
       columns: ['searchQuery', 'volume', 'impressionsTotal', 'impressionsBrand', 'impressionShare', 'clickShare'],
-    }))
+    }, SEES_ALL))
     const helmet = out.rows.find((r) => r.searchQuery === 'helmet')!
     expect(Number(helmet.volume)).toBe(800)              // 500 + 300 — not ×2 ASINs, not the MONTH or brand row
     expect(Number(helmet.impressionsTotal)).toBe(3000)   // 2,000 + 1,000
@@ -214,7 +215,7 @@ describe('D2 / D3 — the report specs', () => {
   })
 
   it('SQP grouped by ASIN: each ASIN against the totals of the query-weeks it holds', async () => {
-    const out = await inside(() => runReport({ ...base, reportId: 'sqp', groupBy: ['asin'], columns: ['asin', 'impressionsTotal', 'impressionShare'] }))
+    const out = await inside(() => runReport({ ...base, reportId: 'sqp', groupBy: ['asin'], columns: ['asin', 'impressionsTotal', 'impressionShare'] }, SEES_ALL))
     const by = new Map(out.rows.map((r) => [r.asin, r]))
     expect([...by.keys()].sort()).toEqual(['ASIN-DE-X', 'ASIN-DE-Y'])
     expect(Number(by.get('ASIN-DE-X')!.impressionsTotal)).toBe(3000)
@@ -223,7 +224,7 @@ describe('D2 / D3 — the report specs', () => {
   })
 
   it('placement: Top-of-search IS is the impression-weighted average of the campaign-days, labelled as Nexus\'s', async () => {
-    const out = await inside(() => runReport({ ...base, reportId: 'placement', groupBy: ['placement'], columns: ['placement', 'impressions', 'topOfSearchIS'] }))
+    const out = await inside(() => runReport({ ...base, reportId: 'placement', groupBy: ['placement'], columns: ['placement', 'impressions', 'topOfSearchIS'] }, SEES_ALL))
     const topRow = out.rows.find((r) => r.placement === 'Top of Search on-Amazon')!
     expect(Number(topRow.topOfSearchIS)).toBeCloseTo((0.5 * 100 + 0.1 * 900) / 1000, 10) // 0.14, where MAX said 0.50
     expect(out.rows.find((r) => r.placement === 'Other on-Amazon')!.topOfSearchIS).toBeNull()
@@ -233,7 +234,7 @@ describe('D2 / D3 — the report specs', () => {
   })
 
   it('campaign: the same weighting; a day with no share is left out of both sides', async () => {
-    const out = await inside(() => runReport({ ...base, reportId: 'campaign', groupBy: ['campaign'], columns: ['campaign', 'topOfSearchIS'] }))
+    const out = await inside(() => runReport({ ...base, reportId: 'campaign', groupBy: ['campaign'], columns: ['campaign', 'topOfSearchIS'] }, SEES_ALL))
     expect(out.rows).toHaveLength(1)
     expect(Number(out.rows[0].topOfSearchIS)).toBeCloseTo((0.5 * 200 + 0.1 * 800) / 1000, 10)
   })

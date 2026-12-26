@@ -33,12 +33,13 @@ vi.mock('./ads-report-runner.service.js', () => ({
     if (id !== 'campaign') throw new Error(`Unknown report "${id}"`)
     return { id, title: 'Campaign performance' }
   },
-  runReport: vi.fn(async (q: Record<string, unknown>) => {
-    ranQueries.push(q)
+  runReport: vi.fn(async (q: Record<string, unknown>, sees: (right: string) => boolean) => {
+    ranQueries.push(q); ranFor = sees
     return { rows: [], total: 0, elapsedMs: 1 }
   }),
 }))
 
+let ranFor: (right: string) => boolean = () => true
 const svc = await import('./ads-report-shares.service.js')
 
 const row = (over: Partial<Record<string, unknown>> = {}) => ({
@@ -58,7 +59,7 @@ beforeEach(() => {
 
 describe('token handling', () => {
   it('never stores the raw token — only a sha256 hash', async () => {
-    const { token } = await svc.createShareLink({
+    const { token } = await svc.createShareLink({ sees: () => true,
       reportId: 'campaign', query: { reportId: 'campaign' } as never,
     })
     const stored = shareCreate.mock.calls[0][0].data
@@ -69,7 +70,7 @@ describe('token handling', () => {
   it('mints high-entropy, non-repeating tokens', async () => {
     const seen = new Set<string>()
     for (let i = 0; i < 25; i++) {
-      const { token } = await svc.createShareLink({ reportId: 'campaign', query: { reportId: 'campaign' } as never })
+      const { token } = await svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never })
       expect(token.length).toBeGreaterThanOrEqual(40)
       seen.add(token)
     }
@@ -81,14 +82,14 @@ describe('the frozen query can never reach export mode', () => {
   // runReport treats `page == null` as EXPORT and streams the whole result set.
   // A public link that hit that path would be a full-table dump.
   it('forces a page at creation even when none was supplied', async () => {
-    await svc.createShareLink({ reportId: 'campaign', query: { reportId: 'campaign' } as never })
+    await svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never })
     const stored = shareCreate.mock.calls[0][0].data.query as Record<string, unknown>
     expect(stored.page).toBe(1)
     expect(stored.pageSize).toBeLessThanOrEqual(200)
   })
 
   it('re-forces a page at read time for rows stored without one', async () => {
-    const { token } = await svc.createShareLink({ reportId: 'campaign', query: { reportId: 'campaign' } as never })
+    const { token } = await svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never })
     // A row predating the clamp, or written by any future path.
     shareFindUnique = vi.fn(async () => row({ query: { reportId: 'campaign' } }))
     await svc.resolveShareLink(token)
@@ -97,7 +98,7 @@ describe('the frozen query can never reach export mode', () => {
   })
 
   it('caps an oversized page size', async () => {
-    await svc.createShareLink({ reportId: 'campaign', query: { reportId: 'campaign', pageSize: 100000 } as never })
+    await svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign', pageSize: 100000 } as never })
     const stored = shareCreate.mock.calls[0][0].data.query as Record<string, unknown>
     expect(stored.pageSize).toBe(200)
   })
@@ -110,7 +111,7 @@ describe('denial is uniform and gives away nothing', () => {
   }
 
   it('returns an identical message for unknown, revoked and expired', async () => {
-    const { token } = await svc.createShareLink({ reportId: 'campaign', query: { reportId: 'campaign' } as never })
+    const { token } = await svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never })
 
     shareFindUnique = vi.fn(async () => null)
     const unknown = await capture(() => svc.resolveShareLink(token))
@@ -135,26 +136,33 @@ describe('denial is uniform and gives away nothing', () => {
 
 describe('creation validation', () => {
   it('refuses an unknown report before minting anything', async () => {
-    await expect(svc.createShareLink({ reportId: 'nope', query: {} as never })).rejects.toThrow()
+    await expect(svc.createShareLink({ sees: () => true, reportId: 'nope', query: {} as never })).rejects.toThrow()
     expect(shareCreate).not.toHaveBeenCalled()
   })
 
   it.each([0, -1, 91, 100000, Number.NaN])('refuses ttlDays=%s', async (ttl) => {
     await expect(
-      svc.createShareLink({ reportId: 'campaign', query: { reportId: 'campaign' } as never, ttlDays: ttl }),
+      svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never, ttlDays: ttl }),
     ).rejects.toThrow()
   })
 
   it('accepts the documented bounds', async () => {
     await expect(
-      svc.createShareLink({ reportId: 'campaign', query: { reportId: 'campaign' } as never, ttlDays: 90 }),
+      svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never, ttlDays: 90 }),
     ).resolves.toBeTruthy()
   })
 })
 
 describe('a resolved link exposes only the report', () => {
+  it('🔴 never shows more than the one who shared it may see, whatever the query that came with it says', async () => {
+    await svc.createShareLink({ sees: (r) => r === 'financials.adspend.view', reportId: 'campaign', query: { reportId: 'campaign', without: [] } as never })
+    const query = (shareCreate.mock.calls[0]![0] as { data: { query: { without: string[] } } }).data.query
+    expect(query.without).toContain('financials.revenue.view'); expect(query.without).not.toContain('financials.adspend.view')
+    shareFindUnique = vi.fn(async () => row({ query })); await svc.resolveShareLink('x'.repeat(43))
+    expect([ranFor('financials.adspend.view'), ranFor('financials.revenue.view'), 'without' in ranQueries[0]!]).toEqual([true, false, false])
+  })
   it('returns no owner, user id or token', async () => {
-    const { token } = await svc.createShareLink({ reportId: 'campaign', query: { reportId: 'campaign' } as never })
+    const { token } = await svc.createShareLink({ sees: () => true, reportId: 'campaign', query: { reportId: 'campaign' } as never })
     shareFindUnique = vi.fn(async () => row())
     const out = await svc.resolveShareLink(token)
     const serialised = JSON.stringify(out)

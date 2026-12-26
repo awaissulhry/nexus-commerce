@@ -1,8 +1,11 @@
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { pressHooks } from '../services/advertising/person-window.js'
 import { rightsOf } from './advertising-manager.routes.js'
-import { snapshotWithoutMoney } from '../services/advertising/one/history.js'
+import { seesRight } from '../lib/auth/sees-money.js'
+import { mailedChange, mailRefusal, reportOfSchedule } from '../services/advertising/ads-report-mail-rights.js'
+import { snapshotWithoutMoney, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
+import { FIELDS } from '@nexus/shared/permissions'
 /**
  * Apex C.2 — advertising intelligence routes (profit-native target ACOS).
  *
@@ -1260,7 +1263,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         sort: q.sortCol ? { col: q.sortCol, dir: q.sortDir === 'asc' ? 'asc' : 'desc' } : null,
         page: q.page ? Number(q.page) : 1,
         pageSize: q.pageSize ? Number(q.pageSize) : 50,
-      })
+      }, seesRight(request))
       reply.header('Cache-Control', 'private, max-age=60')
       return result
     } catch (err) {
@@ -1273,7 +1276,10 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // RPT.11 — TACoS, the ad-vs-organic split and wasted spend. Read-only.
+  // It is money from top to bottom: what the ads cost beside all sales of the shop.
   fastify.get('/advertising/reporting/business-context', async (request, reply) => {
+    const sees = seesRight(request)
+    if (!sees(FIELDS.financialsAdspendView) || !sees(FIELDS.financialsRevenueView)) return reply.code(403).send({ error: 'You need the permission to see money for this: the cost of the ads and the sales of the shop.' })
     const q = request.query as Record<string, string | undefined>
     const { businessContext } = await import('../services/advertising/ads-business-context.service.js')
     const to = q.to ?? new Date().toISOString().slice(0, 10)
@@ -1306,6 +1312,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   // GX.5 — the hourly pulse: today by hour against the same weekday last week, the weekday × hour
   // grid, and which markets are live. UTC throughout, because Amazon's budget day is.
   fastify.get('/advertising/reporting/hourly', async (request, reply) => {
+    if (!seesRight(request)(FIELDS.financialsAdspendView)) return reply.code(403).send({ error: 'You need the permission to see money for this: what the ads cost in each hour.' })
     const q = request.query as Record<string, string | undefined>
     const { hourlyPulse } = await import('../services/advertising/ads-hourly-pulse.service.js')
     const market = (q.marketplace ?? 'IT').trim().toUpperCase()
@@ -1335,7 +1342,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         from, to,
         decompose: q.decompose === 'target' ? 'target' : 'product',
         marketplaces: q.marketplaces ? q.marketplaces.split(',').map((m) => m.trim()).filter(Boolean) : [],
-      })
+      }, seesRight(request))
     } catch (err) {
       if (err instanceof HierarchyError) { reply.code(err.status); return { error: err.message } }
       throw err
@@ -1375,7 +1382,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         sort: null, page: 1,
         compare: (q.compare === 'none' || q.compare === 'yoy' ? q.compare : 'previous'),
         metrics: list(q.metrics),
-      })
+      }, seesRight(request))
       reply.header('Cache-Control', 'private, max-age=60')
       return out
     } catch (err) {
@@ -1437,6 +1444,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { name?: string; description?: string; query?: Record<string, unknown> }
     const svc = await import('../services/advertising/ads-saved-reports.service.js')
+    const no = body?.query ? await mailedChange(seesRight(request), id, body.query) : null
+    if (no) return reply.code(403).send({ error: no })
     try {
       return await svc.updateSavedReport(id, {
         name: body?.name,
@@ -1453,6 +1462,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { version?: number }
     const svc = await import('../services/advertising/ads-saved-reports.service.js')
+    const old = await prisma.savedReportVersion.findFirst({ where: { savedReportId: id, version: Number(body?.version) || 0 }, select: { query: true } }), no = old ? await mailedChange(seesRight(request), id, old.query) : null
+    if (no) return reply.code(403).send({ error: no })
     try {
       return await svc.restoreVersion(id, Number(body?.version))
     } catch (err) {
@@ -1546,6 +1557,9 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         query: body.query as never,
         label: body.label ?? null,
         ttlDays: body.ttlDays,
+        sees: seesRight(request),
+        // Who made it: without this nobody can say later whose link it is.
+        createdBy: (request as { authUser?: { id?: string } }).authUser?.id,
       })
       reply.header('Cache-Control', 'no-store')
       // The token is shown once and is unrecoverable afterwards — it is not stored.
@@ -1634,10 +1648,12 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // RPT.9 — per-feed pipeline health: is every feed landing, how late, what failed.
-  fastify.get('/advertising/reporting/pipeline', async (_request, reply) => {
+  fastify.get('/advertising/reporting/pipeline', async (request, reply) => {
     const { pipelineHealth } = await import('../services/advertising/ads-pipeline-health.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
-    return pipelineHealth()
+    const health = await pipelineHealth()
+    // Its sentences name what a day cost.
+    return seesRight(request)(FIELDS.financialsAdspendView) ? health : wordsWithoutAmounts(health)
   })
 
   // ── RPT.7 — importing Amazon console exports ────────────────────────────
@@ -1702,6 +1718,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/advertising/reporting/schedules', async (request, reply) => {
     const svc = await import('../services/advertising/ads-report-schedules-crud.service.js')
+    const no = await mailRefusal(seesRight(request), (request.body as { savedReportId?: string } | null)?.savedReportId)
+    if (no) return reply.code(403).send({ error: no })
     try {
       reply.code(201)
       return await svc.createSchedule(request.body as never)
@@ -1713,6 +1731,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/reporting/schedules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const svc = await import('../services/advertising/ads-report-schedules-crud.service.js')
+    const no = await mailRefusal(seesRight(request), await reportOfSchedule(id))
+    if (no) return reply.code(403).send({ error: no })
     try {
       return await svc.updateSchedule(id, request.body as never)
     } catch (err) {
@@ -1738,6 +1758,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/reporting/schedules/:id/run', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { runSchedule } = await import('../services/advertising/ads-report-schedules.service.js')
+    const no = await mailRefusal(seesRight(request), await reportOfSchedule(id))
+    if (no) return reply.code(403).send({ error: no })
     try {
       return await runSchedule(id)
     } catch (err) {
@@ -1764,7 +1786,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         groupBy: list(q.groupBy),
         columns: list(q.columns),
         sort: q.sortCol ? { col: q.sortCol, dir: q.sortDir === 'asc' ? 'asc' : 'desc' } : null,
-      }, format)
+      }, format, seesRight(request))
       // The manifest also rides on the response so a CSV — which carries no
       // manifest sheet — is still self-describing to whatever fetched it.
       reply

@@ -25,6 +25,7 @@
 import prisma from '../../db.js'
 import { sendEmail } from '../email/transport.js'
 import { exportReport, type ExportFormat } from './ads-report-export.service.js'
+import { SEES_ALL } from './ads-report-rights.js'
 import { reportFreshness } from './ads-report-runner.service.js'
 import { toReportQuery, type SavedQuery } from './ads-saved-reports.service.js'
 
@@ -153,7 +154,8 @@ export async function runSchedule(scheduleId: string, now = new Date()): Promise
     if (!recipients.length) throw new Error('No recipients configured')
 
     const [out, fresh] = await Promise.all([
-      exportReport(toReportQuery(query, null), format),
+      // Who made the schedule was asked for the rights of its numbers (the routes of the schedules).
+      exportReport(toReportQuery(query, null), format, SEES_ALL),
       reportFreshness(toReportQuery(query, null)),
     ])
     const staleNote = staleNoteFor(fresh.byMarket, win.to)

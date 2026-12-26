@@ -1,0 +1,129 @@
+/**
+ * Reporting for a person who may not see money: the lines and the tiles of every report, its file, a shared link, a mail, and a number a
+ * person wrote. Real requests on PostgreSQL (PGlite, production schema), business profiles ON, with the hooks of the server. A report
+ * answers with columns by their id, so the filter by field names never saw them. Every name and amount is made up.
+ */
+import Fastify, { type FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { FIELDS } from '@nexus/shared/permissions'
+import { financialFilterHook } from '../lib/auth/field-filter.js'
+import type { ResolvedPermissions } from '../lib/auth/rbac.js'
+import { withWorkspace } from '../lib/workspace-context.js'
+import { REPORT_SPECS } from '../services/advertising/ads-report-specs.js'
+import { ago, asker, fillMoneyWorld, moneySeen, NOBODY, NOW, OWNER, reads, SPEND, type Says } from '../test-support/ads-money-rights.js'
+import { formulaDatabase } from '../test-support/formula-database.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>, app: FastifyInstance, who: ResolvedPermissions = OWNER
+vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_t, property) => Reflect.get(database.client, property) }) }))
+const A = 'business-a', inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: A, actorUserId: null, membershipId: null, roleKeys: [] }, work)
+const ask = asker(() => app, (p) => { who = p }), send = async (method: 'PATCH' | 'POST' | 'DELETE', url: string, as: ResolvedPermissions, payload: object = {}) => { who = as; const r = await app.inject({ method, url: `/api/advertising/reporting/${url}`, payload }); return { status: r.statusCode, json: r.json() as any } }
+/** Sees what the ads cost and what the shop takes, and not its fees, its costs and what is left. */
+const SHOP: ResolvedPermissions = { isOwner: false, permissions: new Set([...SPEND.permissions, FIELDS.financialsRevenueView]) }
+
+/** Numbers that are no money, by the reader of this test and not by the code: whatever is not here is money, or must be looked at. */
+const COUNTS = /^(impressions|clicks|orders|units|ctr|cvr|purchases|topOfSearchIS|(orders|units)(SameSku|\d+d)|volume|impressionsTotal|(impressions|clicks|purchases)Brand|(impression|click|cartAdd|purchase)Share|awarenessIndex|considerationIndex|salesIndex|unitsOrdered|(addToCarts|brandCustomers|highValueCustomers|viewedDetailPageOnly|brandedSearches\w+|customerConversionRate|newToBrandCustomerRate|roe[A-Z]\w+|engagedShopperRate)\w*)$/
+const TIME = 'from=2026-02-15&to=2026-03-20', every = (id: string) => `reportId=${id}&${TIME}&columns=${REPORT_SPECS[id]!.metrics.map((m) => m.id).join(',')}`
+const REPORTS = Object.keys(REPORT_SPECS), MONEY = REPORTS.filter((id) => REPORT_SPECS[id]!.metrics.some((m) => !COUNTS.test(m.id)))
+type Run = { columns: Array<{ id: string; label: string; kind: string }>; rows: Array<Record<string, unknown>>; totals: Record<string, unknown> | null; applied: { sort: { col: string } } }
+type Sum = { metrics: Array<{ id: string; label: string; current: number | null; previous: number | null }>; series: Array<Record<string, unknown>> }
+/** Every number of money that stands in an answer, as `column = value`. */
+const inRun = (r: Run) => [...r.rows, ...(r.totals ? [r.totals] : [])].flatMap((x) => r.columns.filter((c) => c.kind === 'metric' && !COUNTS.test(c.id) && x[c.id] != null).map((c) => `${c.id} = ${x[c.id]}`))
+const inSum = (s: Sum) => [...s.metrics.flatMap((m) => (COUNTS.test(m.id) ? [] : [m.current, m.previous].filter((v) => v != null).map((v) => `${m.id} = ${v}`))), ...s.series.flatMap((x) => Object.entries(x).filter(([k, v]) => k !== 'bucket' && !COUNTS.test(k) && v != null).map(([k, v]) => `${k} = ${v}`))]
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW }); database = await formulaDatabase(); await database.db.query(`SET TIME ZONE 'UTC'`)
+  vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+  await database.db.query(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP)`, [A])
+  await inside(async () => {
+    const c = database.client as any, day = (n: number) => new Date(`${ago(n).toISOString().slice(0, 10)}T00:00:00Z`)
+    await fillMoneyWorld(c)
+    for (const n of [3, 4]) await c.amazonEconomicsDaily.create({ data: { marketplaceId: 'M', marketplace: 'IT', date: day(n), parentAsin: 'B0PARENT01', childAsin: 'B0LAMP0001', msku: 'LAMP-S', unitsOrdered: 5, netProductSales: '911.17', feesTotal: '133.37', adsTotal: '77.41', costOfGoodsSold: '201.03', netProceedsTotal: '499.36', raw: {}, reportedAt: day(1) } })
+    for (const n of [3, 4]) await c.amazonAdsDailyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_BRANDS', date: day(n), entityType: 'CAMPAIGN', entityId: 'X-brand', localEntityId: 'cups', impressions: 900, clicks: 30, costMicros: 61_430_000n, currencyCode: 'EUR', orders7d: 1, sales7dCents: 9_377, sales14dCents: 9_377, units7d: 1, reportedAt: ago(1) } })
+    const file = await c.adsConsoleImport.create({ data: { fileName: 'test.csv', fileSize: 1, status: 'COMMITTED' } })
+    await c.adsConsoleRow.create({ data: { importId: file.id, windowStart: day(9), windowEnd: day(3), marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', campaignId: 'X-words', campaignName: 'Words', searchTerm: 'warm lamp', impressions: 900, clicks: 40, costCents: 8_861, salesCents: 19_973, purchases: 3 } })
+  })
+  app = Fastify()
+  app.addHook('onRequest', (request, _reply, done) => { (request as any).__rbacResolved = who; (request as any).authUser = { id: 'u1', roleKeys: [], permissionsVersion: 1 }; void inside(async () => done()) })
+  app.addHook('preSerialization', financialFilterHook)
+  await app.register((await import('./advertising-intel.routes.js')).default, { prefix: '/api' }); await app.ready()
+}, 300_000)
+afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
+
+describe('every report', () => {
+  it('this test knows the reports: nine have money in them', () => { expect(REPORTS.length).toBe(11); expect(MONEY.length).toBe(9) })
+  it.each(MONEY)('🔴 %s: its lines and its sums hold no number of money for a person without a right', async (id) => {
+    const all = await ask(`/advertising/reporting/run?${every(id)}`, OWNER), none = await ask(`/advertising/reporting/run?${every(id)}`, NOBODY)
+    expect([all.status, none.status]).toEqual([200, 200]); expect(inRun(all.json as Run).length, 'the owner sees none: this line proves nothing').toBeGreaterThan(3)
+    expect(inRun(none.json as Run)).toEqual([])
+    // The counts are the same, so the report is still of use.
+    const counts = (r: Run) => r.rows.map((x) => JSON.stringify(r.columns.filter((c) => c.kind === 'dimension' || COUNTS.test(c.id)).map((c) => x[c.id]))).sort()
+    expect(counts(none.json as Run)).toEqual(counts(all.json as Run))
+  })
+  it.each(MONEY)('🔴 %s: nor its tiles and its picture', async (id) => {
+    for (const at of [`reportId=${id}&${TIME}`, `reportId=${id}&${TIME}&metrics=${REPORT_SPECS[id]!.metrics.filter((m) => !COUNTS.test(m.id)).map((m) => m.id).slice(0, 6).join(',')}`]) {
+      const all = await ask(`/advertising/reporting/summary?${at}`, OWNER), none = await ask(`/advertising/reporting/summary?${at}`, NOBODY)
+      expect(inSum(all.json as Sum).length).toBeGreaterThan(0); expect([none.status, inSum(none.json as Sum)]).toEqual([200, []])
+    }
+  })
+  it('🔴 who may see the money of the ads sees that, and nothing of the shop and of what is left', async () => {
+    const ids = (r: unknown) => [...new Set(inRun(r as Run).map((x) => x.split(' ')[0]))].sort(), of = async (as: ResolvedPermissions) => ids((await ask(`/advertising/reporting/run?${every('economics')}`, as)).json)
+    expect(await of(SPEND)).toEqual(['adsTotal']); expect(await of(SHOP)).toEqual(['adsTotal', 'netProductSales'])
+    expect(await of(OWNER)).toEqual(['adsTotal', 'costOfGoodsSold', 'feesTotal', 'netProceedsTotal', 'netProductSales'])
+    expect((await ask(`/advertising/reporting/run?${every('campaign')}`, SPEND)).json).toMatchObject({ rows: ((await ask(`/advertising/reporting/run?${every('campaign')}`, OWNER)).json as Run).rows })
+  })
+  it('🔴 the order of the lines does not tell it either', async () => {
+    const r = (await ask(`/advertising/reporting/run?${every('campaign')}&groupBy=campaign&sortCol=cost`, NOBODY)).json as Run
+    expect(r.applied.sort.col).not.toBe('cost'); expect(r.applied.sort.col).toBe('impressions')
+  })
+})
+describe('the other reads of Reporting', () => {
+  const READS: Record<string, Array<[Says, string]>> = {
+    '/advertising/reporting/coverage': [['none', '']], '/advertising/reporting/pipeline': [['none', '']], '/advertising/reporting/imports': [['none', '']],
+    '/advertising/reporting/business-context': [['closed', '?from=2026-02-15&to=2026-03-20'], ['closed', '?from=2026-02-15&to=2026-03-20&marketplaces=IT']], '/advertising/reporting/brand': [['none', ''], ['none', '?marketplace=IT']],
+    '/advertising/reporting/hourly': [['closed', '?marketplace=IT']], '/advertising/reporting/market-share': [['none', '?marketplace=IT']],
+  }
+  it.each(reads(READS).map((r) => [r.url, r] as const))('🔴 %s', async (_url, a) => expect(await moneySeen(ask, a, [])).toEqual([]))
+  it('🔴 the shop beside the ads asks for both rights', async () => { const at = '/advertising/reporting/business-context?from=2026-02-15&to=2026-03-20'; expect([(await ask(at, SPEND)).status, (await ask(at, SHOP)).status]).toEqual([403, 200]) })
+  it.each(['level=root', 'level=market&parentId=market:IT', 'level=portfolio&parentId=portfolio:IT:PF-1', 'level=campaign&parentId=campaign:words', 'level=campaign&parentId=campaign:cups&decompose=target'])('🔴 the tree of the campaigns, %s: no number of money, and the counts are there', async (at) => {
+    type Tree = { nodes: Array<{ metrics: Record<string, number | null> }>; parentMetrics: Record<string, number | null> | null; remainder: object | null; columns: Array<{ id: string; hidden?: boolean }> }
+    const of = async (as: ResolvedPermissions) => { const r = await ask(`/advertising/reporting/hierarchy?${at}&${TIME}`, as); expect(r.status, r.body.slice(0, 200)).toBe(200); return r.json as Tree }, all = await of(OWNER), none = await of(NOBODY)
+    const money = (t: Tree) => [...t.nodes.map((n) => n.metrics), t.parentMetrics ?? {}].flatMap((m) => Object.entries(m).filter(([k, v]) => !COUNTS.test(k) && v != null).map(([k, v]) => `${k} = ${v}`)), clicks = (t: Tree) => t.nodes.map((n) => n.metrics.clicks)
+    expect(money(all).length).toBeGreaterThan(1); expect([money(none), none.remainder]).toEqual([[], null]); expect(clicks(none)).toEqual(clicks(all)); expect(none.columns.filter((c) => c.hidden).map((c) => c.id).sort()).toEqual(['acos', 'cost', 'cpc', 'roas', 'sales']); expect(await of(SPEND)).toMatchObject({ nodes: all.nodes })
+  })
+})
+describe('what leaves the page', () => {
+  it.each(['csv', 'xlsx'])('🔴 the file (%s) has no column of money', async (format) => {
+    for (const id of MONEY) {
+      const run = (await ask(`/advertising/reporting/run?${every(id)}`, OWNER)).json as Run, label = run.columns.filter((c) => c.kind === 'metric' && !COUNTS.test(c.id)).map((c) => c.label)
+      const all = await ask(`/advertising/reporting/export?${every(id)}&format=${format}`, OWNER), none = await ask(`/advertising/reporting/export?${every(id)}&format=${format}`, NOBODY)
+      expect([none.status, label.filter((l) => !all.body.includes(l)), none.body.split(/[\r\n,]+/).filter((x) => label.includes(x.replace(/^"|"$/g, '')))]).toEqual([200, [], []])
+      expect(none.body.match(/(?<![\d.])\d+\.\d\d(?!\d)/g)?.filter((x) => run.rows.some((r) => run.columns.some((c) => !COUNTS.test(c.id) && typeof r[c.id] === 'number' && (r[c.id] as number) >= 1 && (r[c.id] as number).toFixed(2) === x))) ?? []).toEqual([])
+    }
+  })
+  it('🔴 a shared link shows what the one who shared it may see, whatever stands in the question that came with it', async () => {
+    const query = { reportId: 'economics', from: '2026-02-15', to: '2026-03-20', without: [] }, open = async (token: string) => inRun((await ask(`/advertising/reporting/public/share/${token}`, NOBODY)).json && ((await ask(`/advertising/reporting/public/share/${token}`, NOBODY)).json as { result: Run }).result)
+    const mine = await send('POST', 'shares', NOBODY, { reportId: 'economics', query }), theirs = await send('POST', 'shares', OWNER, { reportId: 'economics', query })
+    expect([mine.status, theirs.status]).toEqual([200, 200]); expect((await open(theirs.json.token)).length).toBeGreaterThan(3); expect(await open(mine.json.token)).toEqual([])
+  })
+  it('🔴 nobody mails themselves a number they may not see: not by a new mail, not by "send now", not by changing the report that is mailed', async () => {
+    const save = async (columns: string[]) => (await send('POST', 'saved', OWNER, { name: `Test ${columns.join()}`, query: { reportId: 'campaign', columns } })).json.id as string, mail = (savedReportId: string) => ({ savedReportId, recipients: 'reader@example.test', frequency: 'weekly' })
+    const money = await save(['clicks', 'cost']), plain = await save(['clicks', 'impressions'])
+    const no = await send('POST', 'schedules', NOBODY, mail(money)); expect(no.status).toBe(403); expect(no.json.error).toMatch(/permission to see money.*Spend/)
+    const own = await send('POST', 'schedules', NOBODY, mail(plain)), theirs = await send('POST', 'schedules', OWNER, mail(money)); expect([own.status, theirs.status]).toEqual([201, 201])
+    expect((await send('POST', `schedules/${theirs.json.id}/run`, NOBODY)).status).toBe(403)
+    expect((await send('PATCH', `schedules/${theirs.json.id}`, NOBODY, { recipients: 'reader@example.test' })).status).toBe(403)
+    expect((await send('PATCH', `saved/${plain}`, NOBODY, { query: { reportId: 'campaign', columns: ['clicks', 'cost'] } })).status).toBe(403)
+    expect((await send('PATCH', `saved/${plain}`, NOBODY, { query: { reportId: 'campaign', columns: ['clicks'] } })).status).toBe(200)
+    expect([(await send('PATCH', `schedules/${theirs.json.id}`, SPEND, { hourLocal: 9 })).status, (await send('PATCH', `saved/${plain}`, OWNER, { query: { reportId: 'campaign', columns: ['clicks', 'cost'] } })).status]).toEqual([200, 200])
+    // Back to the version with money in it: the same as writing it.
+    expect((await send('PATCH', `saved/${plain}`, OWNER, { query: { reportId: 'campaign', columns: ['clicks'] } })).status).toBe(200)
+    const versions = (await ask(`/advertising/reporting/saved/${plain}/versions`, OWNER)).json as { items: Array<{ version: number; query: { columns: string[] } }> }, old = versions.items.find((v) => v.query.columns.includes('cost'))!
+    expect((await send('POST', `saved/${plain}/restore`, NOBODY, { version: old.version })).status).toBe(403)
+  })
+  it('🔴 a number that a person wrote is as hidden as its parts, also when it is a plain number', async () => {
+    const made = await send('POST', 'custom-metrics', OWNER, { reportId: 'campaign', name: 'Cost for each view', formula: 'cost / impressions', format: 'ratio' }); expect(made.status, JSON.stringify(made.json)).toBe(201)
+    await send('POST', 'custom-metrics', OWNER, { reportId: 'campaign', name: 'Views for each click', formula: 'impressions / clicks', format: 'ratio' })
+    const of = async (as: ResolvedPermissions) => { const r = (await ask(`/advertising/reporting/run?reportId=campaign&${TIME}`, as)).json as Run & { options: { columns: Array<{ id: string; label: string }> } }, own = r.options.columns.filter((c) => /for each/.test(c.label)), x = (await ask(`/advertising/reporting/run?reportId=campaign&${TIME}&columns=${own.map((c) => c.id).join(',')}`, as)).json as Run; return own.map((c) => [c.label, typeof x.totals?.[c.id]]).sort() }
+    expect(await of(OWNER)).toEqual([['Cost for each view', 'number'], ['Views for each click', 'number']]); expect(await of(NOBODY)).toEqual([['Cost for each view', 'object'], ['Views for each click', 'number']])
+  })
+})

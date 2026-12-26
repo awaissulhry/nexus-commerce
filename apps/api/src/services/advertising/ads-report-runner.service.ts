@@ -19,6 +19,7 @@
  * remembering to keep two paths in step.
  */
 import prisma from '../../db.js'
+import { maySee, type Sees } from './ads-report-rights.js'
 import {
   REPORT_SPECS,
   specColumns,
@@ -96,7 +97,8 @@ export function getSpec(reportId: string): ReportSpec {
   return spec
 }
 
-export async function runReport(q: ReportQuery): Promise<ReportResult> {
+/** `sees`: what the one who asks may see. A number they may not see is never read: its column stands there, `hidden` and empty. */
+export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResult> {
   const started = Date.now()
   const spec = getSpec(q.reportId)
 
@@ -110,10 +112,10 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     ...spec.metrics,
     ...custom.map((c) => ({
       id: c.id, label: c.label, kind: 'metric' as const,
-      format: c.format, align: 'right' as const, sql: c.sql,
+      format: c.format, align: 'right' as const, sql: c.sql, uses: c.uses,
       help: 'Custom metric.',
     })),
-  ]
+  ].map((m) => (maySee(m, sees) ? { ...m, hidden: false } : { ...m, sql: 'NULL::numeric', hidden: true }))
   const metricById = new Map(allMetrics.map((m) => [m.id, m]))
 
   // ── grouping ────────────────────────────────────────────────────────────
@@ -142,12 +144,12 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     if (!m) continue // a dimension outside the grouping
     seen.add(id)
     selects.push(`${m.sql} AS ${alias(id)}`)
-    outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help })
+    outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help, ...(m.hidden ? { hidden: true } : {}) })
   }
   if (!outCols.some((c) => c.kind === 'metric')) {
     for (const m of allMetrics.slice(0, 5)) {
       selects.push(`${m.sql} AS ${alias(m.id)}`)
-      outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help })
+      outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help, ...(m.hidden ? { hidden: true } : {}) })
     }
   }
 
@@ -164,7 +166,9 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
   const groupSql = groupBy.map((id) => dimById.get(id)!.sql).join(', ')
 
   // ── sort ────────────────────────────────────────────────────────────────
-  const sortCol = q.sort?.col && seen.has(q.sort.col) ? q.sort.col : spec.defaultSort.col
+  // The order of a number tells its size too: one that is hidden sorts nothing.
+  const canSort = (id: string | undefined): id is string => !!id && seen.has(id) && !metricById.get(id)?.hidden, firstSeen = outCols.find((c) => c.kind === 'metric' && !c.hidden)?.id
+  const sortCol = canSort(q.sort?.col) ? q.sort!.col : !metricById.get(spec.defaultSort.col)?.hidden ? spec.defaultSort.col : firstSeen ?? groupBy[0]!
   const sortDir = q.sort?.dir === 'asc' ? 'ASC' : q.sort?.dir === 'desc' ? 'DESC' : spec.defaultSort.dir.toUpperCase()
   // NULLS LAST in both directions: an undefined ACOS is an absence of data, and
   // parking it at the top of a "worst first" sort would be actively misleading.
@@ -249,7 +253,7 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
           id: c.id, label: c.label, kind: 'metric' as const,
           format: c.format, align: 'right' as const, help: 'Custom metric.',
         })),
-      ],
+      ].map((c) => (metricById.get(c.id)?.hidden ? { ...c, hidden: true } : c)),
       dimensions: spec.dimensions.map((d) => ({ id: d.id, label: d.label })),
       marketplaces: optMarkets,
       adProducts: optAdProducts,

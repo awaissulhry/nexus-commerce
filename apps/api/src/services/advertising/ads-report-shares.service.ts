@@ -23,6 +23,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 import { createHash, randomBytes } from 'node:crypto'
 import prisma from '../../db.js'
+import { lacks, seesBut, type Sees } from './ads-report-rights.js'
 import { getSpec, runReport, type ReportQuery } from './ads-report-runner.service.js'
 
 export class ShareLinkError extends Error {
@@ -85,6 +86,8 @@ export async function createShareLink(input: {
   label?: string | null
   ttlDays?: number
   createdBy?: string
+  /** What the one who shares may see. The link never shows more. */
+  sees: Sees
 }): Promise<{ link: ShareLinkDto; token: string }> {
   // Reject unknown reports before minting anything.
   getSpec(input.reportId)
@@ -103,11 +106,12 @@ export async function createShareLink(input: {
   // arriving without a page would therefore turn an unauthenticated link into a
   // full-table dump. Caught by the RPT.15 test, and the reason `page` is forced
   // here and again at read time rather than trusted from either side.
-  const frozen: ReportQuery = {
+  const frozen: ReportQuery & { without: string[] } = {
     ...input.query,
     reportId: input.reportId,
     page: Math.max(1, input.query.page ?? 1),
     pageSize: Math.min(input.query.pageSize ?? 50, MAX_PAGE_SIZE),
+    without: lacks(input.sees),
   }
 
   const row = await prisma.reportShareLink.create({
@@ -174,7 +178,7 @@ export async function resolveShareLink(token: string): Promise<ResolvedShare> {
   const spec = getSpec(row.reportId)
 
   // The stored query, and nothing the caller supplied.
-  const query = row.query as unknown as ReportQuery
+  const { without, ...query } = row.query as unknown as ReportQuery & { without?: string[] }
   // `page` and `pageSize` are re-forced here even though creation already did
   // it. Rows predating that clamp, or written by any future path, must not be
   // able to reach export mode through this endpoint.
@@ -183,7 +187,7 @@ export async function resolveShareLink(token: string): Promise<ResolvedShare> {
     reportId: row.reportId,
     page: Math.max(1, query.page ?? 1),
     pageSize: Math.min(query.pageSize ?? 50, MAX_PAGE_SIZE),
-  })
+  }, seesBut(without))
 
   // Best-effort telemetry: a counter must never fail a legitimate read.
   await prisma.reportShareLink
