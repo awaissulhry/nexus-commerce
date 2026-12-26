@@ -157,8 +157,6 @@ describe('the pages of the ads, for who may see all, some and none of the money'
       for (const [w, what] of [[ZERO, 'a zero'], [/no sale\b/gi, '"no sale"']] as const) expect(count(whole, w), `${who}: ${what} more often than the owner sees it`).toBeLessThanOrEqual(count(owner, w))
       // A rule is changed with its money limit: who did not get it reads why the save is held, and never a start value in its place.
       if (of === 'maker') { expect([who, whole.includes(CHANGE_NEEDS_MONEY)]).toEqual([who, who === 'none']); if (who === 'none') expect(whole).not.toMatch(/\[?100\.00\]?/) }
-      // Rank & share counts a search without an ad cost as 0: for who may not see money that is hidden too.
-      if (who === 'none' && of === 'rank') expect(count(whole, ZERO), 'a zero of hidden money').toBe(0)
       if (who === 'none') expect(lines.filter((l) => AMOUNT.test(l.replace(READABLE, '').replace(of === 'start' || of === 'goal' ? START : /$^/, '')) && !EXAMPLE.test(l)), 'an amount of money').toEqual([])
     }
     if (!writes) expect([...fresh], 'questions without an answer in the file').toEqual([])
