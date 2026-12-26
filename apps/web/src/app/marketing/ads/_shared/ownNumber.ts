@@ -1,4 +1,5 @@
 /** When a page offers no goal, and the number of the person's own that stands in its place: what it needs before anything can be saved. Pure (`ownNumber.vitest.test.ts`). */
+import type { AdsLosing } from '@nexus/shared/ads-places'
 import { percent, readNumber } from '../campaigns/_manager/format'
 import { NO_TAX, type Limits } from './leaves'
 
@@ -11,6 +12,11 @@ export const isTaxWords = (why: string): boolean => why === NO_TAX || why === ON
 /** Why no goal is offered; null: they are open. `least`: under this percent the page can save no target. */
 export const goalsClosed = (l: Limits | null, { least = 0, markets = 1 }: { least?: number; markets?: number } = {}): string | null =>
   l === null ? null : l.safe === null ? (markets > 1 ? ONE_NO_TAX : NO_TAX) : l.safe <= 0 ? 'A sale leaves nothing for ads here, so there is no goal to pick' : l.safe < least ? `A sale leaves only ${percent(l.safe, 1)} for ads here, and the lowest goal is ${least}%` : null
+/** Who loses money before any ad: "Italy loses money: €1,200 of costs and €180 of tax, on sales of €1,000." The first two; `name`: of a market or a product. */
+export const losingWords = (list: readonly AdsLosing[], name: (id: string) => string, euro: (cents: number) => string): string[] => [
+  ...list.slice(0, 2).map((l) => `${name(l.id)} loses money: ${euro(l.costsCents)} of costs${l.taxCents > 0 ? ` and ${euro(l.taxCents)} of tax` : ''}, on sales of ${euro(l.soldCents)}.`),
+  ...(list.length > 2 ? [`${list.length - 2} more ${list.length === 3 ? 'loses' : 'lose'} money too.`] : []),
+]
 /** What a person ticks for a number that nobody could check. */
 export const MAY_LOSE = 'I understand: each sale from an ad may lose money.'
 

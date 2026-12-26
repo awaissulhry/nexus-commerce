@@ -232,6 +232,17 @@ describe('ads cost out of all sales, and profit', () => {
     expect(of([amazonIT], [{ taxCents: 900, knownSalesCents: 7900 }])).toEqual({ leavesPct: null, leavesTax: undefined })
   })
 
+  it('🔴 a market that loses money counts as a loss: all are added up first, then counted once', () => {
+    const at = (de: number, it: number) => {
+      const rows = (p: PlaceRow, costs: number, tax: number) => ({ place: p.id, date: D[2]!, profitBeforeAdsCents: 100_000 - costs * 100, knownSalesCents: 100_000, estimatedSalesCents: 0, taxCents: 100_000 - 100_000 / (1 + tax) })
+      const p = sum([amazonIT, amazonDE], { ...facts, ads: [row(amazonIT, D[2]!, 1000), row(amazonDE, D[2]!, 1000)], shop: [amazonIT, amazonDE].map((p) => ({ channel: 'AMAZON', place: p.id, date: D[2]!, currency: 'EUR', grossRevenueCents: 100_000 })), profit: [rows(amazonDE, de, 0.19), rows(amazonIT, it, 0.22)] }).shop.profit!.sums[0]!
+      return [p.leavesTax?.withTax, p.leavesTax?.withoutTax, (p.losing ?? []).map((l) => [l.id, l.soldCents, l.costsCents, l.taxCents])]
+    }
+    expect(at(600, 1200)).toEqual([10, 0, [['amazon-IT', 100_000, 120_000, 18_033]]]); expect(at(500, 1600)).toEqual([0, 0, [['amazon-IT', 100_000, 160_000, 18_033]]])
+    // It loses only without the tax: 819.67 of sales, 950.00 of costs.
+    expect(at(500, 950)).toEqual([27.5, 12.7, [['amazon-IT', 100_000, 95_000, 18_033]]]); expect(at(500, 500)).toEqual([50, 39.8, []])
+  })
+
   it('too few sales with a known cost: no profit after ads', () => {
     const s = sum([amazonIT], { ...facts, profit: [{ ...profit[0]!, knownSalesCents: 7900 }] })
     expect(s.shop.profit.sums[0]).toMatchObject({ costKnownPct: 79, profitAfterAdsCents: null, profitBeforeAdsCents: 3000 })

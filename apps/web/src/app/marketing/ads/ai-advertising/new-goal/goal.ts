@@ -67,6 +67,8 @@ export function limitStops(f: Pick<GoalForm, 'group' | 'aim' | 'acos' | 'least' 
 }
 /** Where the tax is not known no goal is offered: a number of the person's own, and the tick. `was`: the number that the goal holds already. */
 export const ownStops = (f: Pick<GoalForm, 'market' | 'acos' | 'sure'>, noTax: boolean, was?: string): Stop[] => { const s = noTax ? ownStop(f, [5, 300], was) : null; return s ? [{ ...s, step: 'goal' }] : [] }
+/** What a new goal sends while no goal is offered: an aim that was picked before is closed too, so it is not sent. Its factor would work on the own number. */
+export const sentForm = (f: GoalForm, shut: boolean): GoalForm => (shut && f.aim !== 'balance' ? { ...f, aim: 'balance' } : f)
 export function goalStops(f: GoalForm, currency: string, noTax = false): Stop[] {
   const out: Stop[] = []
   if (!f.products.length) out.push({ id: 'products', step: 'what', words: 'Add a product first' })

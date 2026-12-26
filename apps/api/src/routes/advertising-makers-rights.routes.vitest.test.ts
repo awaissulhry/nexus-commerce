@@ -96,7 +96,7 @@ describe('without the right to see money', () => {
 it('who may see ad spend sees bids and budgets, and the files, but not what is left of a sale', async () => {
   expect((await ask(SPEND, 'GET', '/advertising/makers/starts/start')).json).toMatchObject({ dailyBudgetCents: 8317, campaigns: [{ dailyBudgetCents: 8317, bidNowCents: expect.any(Number) }] })
   expect((await ask(SPEND, 'GET', '/advertising/bulk/import/file')).status).toBe(200)
-  expect((await ask(SPEND, 'GET', '/advertising/makers/earns?market=IT&products=jacket')).json).toEqual({ items: { jacket: {} } })
+  expect((await ask(SPEND, 'GET', '/advertising/makers/earns?market=IT&products=jacket')).json).toEqual({ items: { jacket: {} }, all: {} })
 })
 it('an amount goes out of a sentence, a number of things stays', () => {
   expect(withoutAmounts('rate 9% exceeds break-even 4.00%')).toBe('rate (hidden) exceeds break-even (hidden)')
