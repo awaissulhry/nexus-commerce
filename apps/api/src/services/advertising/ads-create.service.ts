@@ -43,6 +43,7 @@ import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from 
 import { cancelTogether, isPersonCreate, isPersonEdit, personsChangeWaits, PERSONS_TURN, waitsForPerson } from './ads-mutation.service.js'
 import { inPersonsWindow, personsWindow, type QueuedWrite } from './person-window.js'
 import { placeMoved } from './yes-shown.js'
+import { CARD_GONE, noteWritten, stillInHand } from './yes-taken.js'
 import { finalNo } from './low-bid-memory.js'
 import { stopWords } from './press-record.js'
 import type { StopWindow } from './stop-window.js'
@@ -1961,6 +1962,10 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
           gateDenial = 'Amazon\'s current placement settings for this campaign could not be read, so nothing was sent: sending without them could overwrite a change made in Amazon\'s console. Nothing changed; it is safe to try again.'
           gateDeniedAt = 'placement_read'
           logger.warn('[AX2.2] placement write refused: current placements unreadable', { campaignId: input.campaignId, error: readError.slice(0, 300) })
+        } else if (!(await stillInHand())) {
+          // A yes that was so slow that its question went back to the list: nothing of it is sent any more.
+          gateDenial = CARD_GONE
+          gateDeniedAt = 'card_gone'
         } else {
           const r = await updateCampaign(ctx, c.externalCampaignId, { placementBidding: adjustments, biddingStrategy: input.biddingStrategy })
           mode = r.mode
@@ -2004,7 +2009,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // CM-6 — and ONLY that key is written, into the row as it is now. The copy read at the top is seconds old here (the
   // gate, Amazon's read and the PUT ran in between); writing it back whole put back a Target ACoS, bid automation,
   // algorithm, guardrail or CPC ceiling saved meanwhile (`patchDynamicBidding`).
-  await patchDynamicBidding(input.campaignId, { set: { placementBidding: adjustments } }, { ...(syncStamp ?? {}), ...(input.biddingStrategy ? { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' } : {}) })
+  await patchDynamicBidding(input.campaignId, { set: { placementBidding: adjustments } }, { ...(syncStamp ?? {}), ...(input.biddingStrategy ? { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' } : {}) }, (tx) => noteWritten(tx, `place:${input.campaignId}`)) // a yes notes on its card that it is there
   // While a stop holds the places at 0 %, what a person sets is what comes back after it, as with a bid (stop-memory.ts).
   // A full list also names the places as the screen showed them (at 0 % now): only what moved is the wish.
   if (person) await (await import('./bid-brain/stop-memory.js')).rememberWish(input.campaignId, input.partial ? requested : movedFrom(shown, requested))
