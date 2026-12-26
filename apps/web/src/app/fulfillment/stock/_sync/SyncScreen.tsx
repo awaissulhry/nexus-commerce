@@ -440,7 +440,7 @@ export function SyncScreen() {
   const noun = state.view === 'products' ? 'products' : 'rows'
   const footer = (
     <GridSheetFooter
-      count={total == null ? 'Reading…' : `${rangeWords(offset, state.pageSize, total)} ${noun}${state.view === 'listings' ? ' · FBA and Inactive rows cannot be ticked: hover the box for why' : ''}`}
+      count={total == null ? 'Reading…' : `${rangeWords(offset, state.pageSize, total)} ${noun}${state.view === 'listings' && !phone ? ' · FBA and Inactive rows cannot be ticked: hover the box for why' : ''}`}
       hints={phone ? null : KEY_HINTS}
       touch={phone}
       pager={{

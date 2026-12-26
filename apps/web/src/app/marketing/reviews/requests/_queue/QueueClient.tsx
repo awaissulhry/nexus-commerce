@@ -487,7 +487,7 @@ function Queue() {
       {chips.length > 0 && (
         <div className={s.chips} role="group" aria-label="Filters on">
           {chips.map((c) => (
-            <TokenChip key={c.key} onRemove={() => removeChip(c.key)} removeLabel={c.removeLabel}>{c.words}</TokenChip>
+            <TokenChip key={c.key} onRemove={() => removeChip(c.key)} removeLabel={c.removeLabel}><span title={c.words}>{c.words}</span></TokenChip>
           ))}
         </div>
       )}

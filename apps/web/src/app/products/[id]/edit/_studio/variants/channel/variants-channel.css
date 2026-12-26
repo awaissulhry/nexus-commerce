@@ -265,6 +265,13 @@
 /* The mapping band on a phone, as the family band: its chips and its verb take their own lines. */
 @media (max-width: 760px) {
   .nds-pageband.nds-vp-band { height: auto; flex-wrap: wrap; row-gap: var(--nds-space-8); padding-block: var(--nds-space-8); }
+  /* The chips go into more lines, the counts are never cut, and no thin line stands alone. */
+  .nds-vp-band > .nds-vp-band-chips { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; }
+  .nds-vp-band > .nds-vp-band-rule { display: none; }
+  .nds-vp-band > .nds-vp-band-sentence { overflow: visible; line-height: 1.4; white-space: normal; }
+  /* The mapping panel lies over the page, as the record does: its 420 px ran out of the screen, and Save with them. */
+  [data-studio-dock][data-vp-dock='mapping'] { width: 0; border-left: 0; }
+  .nds-vp-dock { position: fixed; inset: var(--nds-topbar-h, 56px) 0 0; z-index: var(--nds-z-rail); width: auto; height: auto; }
   .nds-vp-channel { overflow-y: auto; }
   .nds-vp-channel > .nds-vp-sheet { flex: none; min-height: 440px; }
 }

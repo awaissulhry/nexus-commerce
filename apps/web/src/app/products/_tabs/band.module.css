@@ -12,3 +12,5 @@
   .band :global(.nds-detailhdr.dense .nds-detailhdr-tabs) { order: 9; flex: 1 0 100%; margin: 0; }
   .band :global(.nds-detailhdr.dense .nds-detailhdr-tabs) > * { min-inline-size: 0; }
 }
+/* A phone: the line of the title is as high with a button as without one. The tabs jumped up 21 px from All products to Families. */
+@media (max-width: 760px) { .band :global(.nds-detailhdr.dense .nds-detailhdr-title) { min-block-size: 44px; } }

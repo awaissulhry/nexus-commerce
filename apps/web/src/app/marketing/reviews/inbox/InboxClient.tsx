@@ -498,7 +498,7 @@ function InboxInner() {
         <div className={s.chips} role="group" aria-label="Filters on">
           {chips.map((chip) => (
             <TokenChip key={chip.key} onRemove={() => { setQuery(() => chip.next); if (chip.key === 'q') setSearchDraft('') }} removeLabel={chip.removeLabel}>
-              {chip.label}
+              <span title={chip.label}>{chip.label}</span>
             </TokenChip>
           ))}
         </div>

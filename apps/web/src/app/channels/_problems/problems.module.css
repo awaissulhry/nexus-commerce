@@ -75,6 +75,11 @@
   .lastRow { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .lastRow > :nth-child(3) { display: none; }
   .row > .change { grid-column: 2; }
+  /* A phone has no pointer to tell a cut name: there it is whole. */
+  .rowName > :first-child { display: block; }
+  /* The day has its own line, so "Mute" and "Solved" stay beside each other. */
+  .footDo { inline-size: 100%; }
+  .footDo > .muted { flex: 1 1 100%; }
   .groupFoot { flex-wrap: wrap; padding-block: var(--nds-space-6); }
   .groupWords p.words { display: block; }
   .groupFoot > .muted { display: none; }

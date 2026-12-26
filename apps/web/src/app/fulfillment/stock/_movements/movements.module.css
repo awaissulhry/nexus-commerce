@@ -141,3 +141,7 @@
 
 /* A name that opens nothing (a deleted product, a warehouse line): cut with three dots, as a link is. */
 .plainTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Phone card: the day, the SKU and the place; the SKU goes to the next line as a whole, never broken at a hyphen. */
+.cardSub { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.whole { display: inline-block; max-width: 100%; }

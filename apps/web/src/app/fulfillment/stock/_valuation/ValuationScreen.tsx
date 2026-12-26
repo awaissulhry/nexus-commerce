@@ -234,7 +234,7 @@ export function ValuationScreen() {
   const filtersOn = [state.wh, state.q, state.noCost, state.brand.length > 0].filter(Boolean).length
   const clearAll = () => { setDraft(''); setState((q) => ({ ...q, wh: '', q: '', brand: [], noCost: false, page: 1 })) }
   const exportRows = () => { if (shown?.length) downloadCsv(csvFileName('stock-valuation', { filtered: filtersOn > 0 }), toCsv(shown, VALUE_CSV)) }
-  const countWords = shown ? <><b>{shown.length.toLocaleString('en-GB')}</b> SKUs{filtersOn ? ' match' : ''}{state.wh ? ` at ${state.wh}` : ''} · biggest value first</> : undefined
+  const countWords = shown ? <><b>{shown.length.toLocaleString('en-GB')}</b> SKUs{filtersOn ? ' match' : ''}{state.wh ? ` at ${state.wh}` : ''}</> : undefined
   const toolbar = (
     <>
       <GridToolbar
@@ -250,11 +250,11 @@ export function ValuationScreen() {
           />
         )}
       >
-        <GridSearchSlot>
+        <GridSearchSlot compact>
           <Input ref={searchRef} type="search" size="sm" aria-label="Search a SKU or name" placeholder="Search a SKU" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
         </GridSearchSlot>
       </GridToolbar>
-      <div className={s.filterRow}><FilterBar layout="chips" dimensions={dims} onClear={clearAll} activeCount={filtersOn} /></div>
+      <div className={s.filterRow}><FilterBar layout="chips" dimensions={dims} onClear={clearAll} activeCount={filtersOn} /><span className={s.order}>Biggest value first</span></div>
     </>
   )
   const footer = (

@@ -54,7 +54,8 @@
   color: var(--nds-text);
 }
 
-.railSearch { padding: 0 12px 8px; }
+.railSearch { display: flex; padding: 0 12px 8px; }
+.railSearch > * { flex: 1; min-width: 0; }
 
 .railList {
   flex: 1;
@@ -457,7 +458,17 @@
   .previewPicker { min-width: 0; width: 100%; flex-wrap: wrap; }
   .contextBar, .filterRow { padding: var(--nds-space-10); }
   .gridWrap { padding: var(--nds-space-10); }
+  .railSearch { padding-inline: var(--nds-space-8); }
   .sourcePath { overflow-wrap: anywhere; flex-shrink: 1; min-width: 0; }
+}
+
+/* The head on a phone: the market with "Read again" beside it, then the buttons with straight edges at both sides. */
+@media (max-width: 760px) {
+  .pick { padding-inline: var(--nds-space-12); }
+  .pick > * { flex: 1 1 40%; }
+  .pick > .spacer { display: none; }
+  .pick > :first-child { order: -2; flex: 1 1 200px; }
+  .pick > :last-child:not(:first-child) { order: -1; flex: none; }
 }
 
 .categoryEntry { display: flex; gap: var(--nds-space-6); padding: var(--nds-space-8); }

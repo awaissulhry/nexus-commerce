@@ -165,3 +165,9 @@
   outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
 }
+
+/* The SKU goes to the next line as a whole, never broken at a hyphen. */
+.whole {
+  display: inline-block;
+  max-width: 100%;
+}

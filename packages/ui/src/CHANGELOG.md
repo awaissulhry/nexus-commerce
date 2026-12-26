@@ -13,6 +13,8 @@ No new prop; nothing to change in a feature.
   of its own, a long column name breaks. **StageBar**, **progress card**, **section strip**, **card list**: words break between words.
 - **Pill, Tag, FilterChip, Button in a cell of a grid or a table**: no cap any more: the column takes its width from the words, and the cap cut them.
 - **Modal foot**: an empty gap takes no line of its own.
+- **Button `sm` with `wrap` on a phone**: 44 px high, as every other button.
+- **Workspace head on a phone**: the button of the side menu stands in the line of the title and takes no column.
 - **PerformanceGraph**: the line stands at once; before, it showed a wrong sum for 1.5 seconds.
 - **DataGrid `maxHeight`**: no empty line at the foot where scrollbars float.
 

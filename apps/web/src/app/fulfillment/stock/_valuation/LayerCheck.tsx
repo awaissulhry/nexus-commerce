@@ -112,7 +112,7 @@ export function LayerCheckSection({ phone, writeHeld, onChanged }: { phone: bool
       <ul className={s.plainList} aria-label="Products whose cost layers differ">
         {rows.slice(0, ROWS_OPEN).map((r) => (
           <li key={r.id}>
-            <span><b>{r.name}</b> · {r.sku}</span>
+            <span><b>{r.name}</b> · <span className={s.whole}>{r.sku}</span></span>
             <span className={s.listNums}>Nexus {n(nexusSays(r))} · layers {n(r.layers)} · <Tag tone="warning">{differenceWords(r)}</Tag></span>
           </li>
         ))}

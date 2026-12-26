@@ -113,7 +113,7 @@ export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClo
       open={open}
       onClose={onClose}
       fixedHeight
-      title={<span className={s.titleWrap}>{view?.title ?? sku ?? ''}</span>}
+      title={<span className={s.titleWrap}>{view ? <>{view.title.slice(0, -view.sku.length)}<span className={s.whole}>{view.sku}</span></> : sku ?? ''}</span>}
       subtitle={view?.subtitle}
       nav={nav}
       tabs={view ? windowTabs(runs ? runs.length : null) : undefined}

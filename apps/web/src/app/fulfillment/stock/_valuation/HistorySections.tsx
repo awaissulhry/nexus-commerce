@@ -340,18 +340,18 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
     body = (
       <div className={s.twoCol}>
         <div className={s.card}>
-          <SummaryTable label={`Year-end value ${year} by warehouse`} columns={YE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
-            ...shownYear.byLocation.map((l) => ({ id: l.code, cells: [<>{l.code}{l.name ? <span className="nds-summary-sub"> · {l.name}</span> : null}</>, l.units.toLocaleString('en-GB'), centsWords(l.valueCents)] })),
+          <SummaryTable stackOnPhone label={`Year-end value ${year} by warehouse`} columns={YE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
+            ...shownYear.byLocation.map((l) => ({ id: l.code, cells: [<span key="w">{l.code}{l.name ? <span className="nds-summary-sub"> · {l.name}</span> : null}</span>, l.units.toLocaleString('en-GB'), centsWords(l.valueCents)] })),
             { id: '__total', tone: 'total' as const, cells: [<b key="t">Total</b>, <b key="u">{shownYear.units.toLocaleString('en-GB')}</b>, <b key="v">{centsWords(shownYear.valueCents)}</b>] },
           ]} />
-          <SummaryTable label={`Not inside the year-end value ${year}`} columns={NOT_INSIDE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
-            { id: 'on-top', cells: ['Transport, customs, insurance, broker', '', shownYear.onTopCents == null ? NOT_KEPT : centsWords(shownYear.onTopCents)] },
+          <SummaryTable stackOnPhone label={`Not inside the year-end value ${year}`} columns={NOT_INSIDE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
+            { id: 'on-top', cells: ['Transport, customs, insurance, broker', '—', shownYear.onTopCents == null ? NOT_KEPT : centsWords(shownYear.onTopCents)] },
             {
               id: 'amazon',
               cells: [
-                <>Goods at Amazon{shownYear.amazon && shownYear.amazon.others.length > 0 ? <span className="nds-summary-sub"> · Amazon also says: {amazonOthers(shownYear.amazon.others)}</span> : null}</>,
-                shownYear.amazon == null ? '' : shownYear.amazon.units.toLocaleString('en-GB'),
-                shownYear.amazon == null ? NOT_KEPT : <>{centsWords(shownYear.amazon.valueCents)}{shownYear.amazon.unitsWithoutCost > 0 ? <span className="nds-summary-sub"> · {unitsWords(shownYear.amazon.unitsWithoutCost)} without a cost</span> : null}</>,
+                <span key="a">Goods at Amazon{shownYear.amazon && shownYear.amazon.others.length > 0 ? <span className="nds-summary-sub"> · Amazon also says: {amazonOthers(shownYear.amazon.others)}</span> : null}</span>,
+                shownYear.amazon == null ? '—' : shownYear.amazon.units.toLocaleString('en-GB'),
+                shownYear.amazon == null ? NOT_KEPT : <span key="v">{centsWords(shownYear.amazon.valueCents)}{shownYear.amazon.unitsWithoutCost > 0 ? <span className="nds-summary-sub"> · {unitsWords(shownYear.amazon.unitsWithoutCost)} without a cost</span> : null}</span>,
               ],
             },
           ]} />

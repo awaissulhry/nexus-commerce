@@ -12,7 +12,7 @@
  *
  * Ticks are a walking aid on the phone; only the actions write. No key hints on a phone.
  */
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { CheckCircle2, Check } from 'lucide-react'
 import { Banner, Card, Thumbnail } from '@/design-system/components'
 import { FloorActionBar, FloorButton, type FloorActions, FloorFrame, FloorHeader, FloorList, FloorListRow, ScanInput } from '@/design-system/floor'
@@ -80,7 +80,7 @@ export function PickFloor({ title, lines, ticked, note, onScan, onToggle, action
                   <Thumbnail src={next.thumbnailUrl} alt={itemWords(next) || next.sku} size="lg" hoverPreview={false} />
                   <div className="nds-cell-identity-meta">
                     <div className="nds-cell-title-row"><span className="nds-cell-sku">{next.sku}</span></div>
-                    <p className={s.nextFor}>{[itemWords(next), `for ${lineForWords(next)}`].filter(Boolean).join(' · ')}</p>
+                    <p className={s.nextFor}>{itemWords(next) && `${itemWords(next)} · `}for {lineForWords(next).split(', ').map((order, i, all) => <Fragment key={order}><span className={s.whole}>{order}{i < all.length - 1 && ','}</span> </Fragment>)}</p>
                   </div>
                 </div>
                 {nextStock && nextStock.tone !== 'neutral' && <div><Tag tone={nextStock.tone}>{nextStock.detail}</Tag></div>}
@@ -103,7 +103,7 @@ export function PickFloor({ title, lines, ticked, note, onScan, onToggle, action
                   meta={(
                     <span className={s.rowMeta}>
                       <span className={s.mono}>{line.sku}</span><span>{itemWords(line)}</span>
-                      {late && <span><Tag tone="danger">{late}</Tag></span>}
+                      {late && <span className={s.lateTags}>{late.split(' · ').map((w) => <Tag key={w} tone="danger">{w}</Tag>)}</span>}
                     </span>
                   )}
                   tone={words.tone}

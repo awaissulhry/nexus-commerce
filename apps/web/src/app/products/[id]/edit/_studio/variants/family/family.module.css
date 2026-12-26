@@ -107,6 +107,8 @@
   .band { height: auto; flex-wrap: wrap; row-gap: 8px; padding-block: 8px; }
   .band > :global(.nds-pageband-main) { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; }
   .band > :global(.nds-pageband-right) { margin-left: 0; }
+  /* The thin line between the axes and the count stood alone at the end of a line. */
+  .band :global(.nds-pageband-divider) { display: none; }
   /* The rows keep a height to work in; the page scrolls instead of cutting the footer off. */
   .surface { overflow-y: auto; }
   .surface > .sheet { flex: none; min-height: 440px; }

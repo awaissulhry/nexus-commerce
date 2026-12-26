@@ -88,10 +88,11 @@ export function PackLink({ row }: { row: PackRow }) {
 
 /** The phone row's lines: "Amazon DE · MOSS-BOOT-BRN-43", then the tags. */
 export function PhoneRowMeta({ row, wait }: { row: PackRow; wait?: ReactNode }) {
-  const first = [row.channel ? whoWords({ channel: row.channel, market: row.market, customer: null }) : null, row.lines[0]?.sku].filter(Boolean).join(' · ')
+  const channel = row.channel ? whoWords({ channel: row.channel, market: row.market, customer: null }) : null
+  const sku = row.lines[0]?.sku
   return (
     <span className={s.rowMeta}>
-      <span>{first}</span>
+      <span>{channel}{channel && sku && ' · '}{sku && <span className={s.whole}>{sku}</span>}</span>
       {wait && <span>{wait}</span>}
       {row.waits && <span>{waitsWords(row.waits)}</span>}
       <span><RowTags row={row} /></span>

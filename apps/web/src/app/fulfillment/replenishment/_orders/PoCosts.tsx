@@ -125,7 +125,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk, onFail }: { w: Ord
         </Card>
         <Card header="What this changes">
           <div className={s.col}>
-            <SummaryTable label="New cost by product" columns={['Product', 'Cost now', 'New cost', 'Profit of one sale']} align={[undefined, 'right', 'right', 'right']} widths={['30%']} rows={costs.changes.map((c) => ({
+            <SummaryTable stackOnPhone label="New cost by product" columns={['Product', 'Cost now', 'New cost', 'Profit of one sale']} align={[undefined, 'right', 'right', 'right']} widths={['30%']} rows={costs.changes.map((c) => ({
               id: c.key, cells: [<span key="p" className={s.stack}><b>{c.name}</b><span className={s.sub}>{c.colour}</span></span>, amount(c.nowCents, 'EUR'), <b key="n">{amount(c.newCents, 'EUR')}</b>, <Profit key="m" now={c.profitNowCents} next={c.profitNewCents} />],
             }))} />
             <label className={`${s.row} ${s.tall}`}><Toggle checked={use && canUse} disabled={!canUse || !!held} onChange={setUse} aria-label="Use the new cost" /><span className={s.stack}><b>Use the new cost</b><span className={`${s.sub} ${s.whole}`}>{canUse ? 'In Profit, Pricing and Replenishment. Old orders keep their cost.' : 'Possible when the first pieces are here. Until then the costs are only kept.'}</span></span></label>

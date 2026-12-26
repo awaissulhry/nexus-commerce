@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { PageHeader } from '@/design-system/patterns/PageHeader'
 import { Button, Input, Textarea } from '@/design-system/primitives'
-import { Banner, Card, Disclosure, Field, FileDropzone, Listbox, Tabs, tabPanelProps } from '@/design-system/components'
+import { Banner, Card, Disclosure, Field, FileDropzone, Listbox, Tabs, tabPanelProps, useNarrow } from '@/design-system/components'
 import { getBackendUrl } from '@/lib/backend-url'
 import { SourceMappingEditor } from './SourceMappingEditor'
 import { TransferReview } from './TransferReview'
@@ -28,6 +28,7 @@ async function download(path: string, payload: unknown, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 export default function CatalogTransferPage() {
+  const narrow = useNarrow()
   const [options, setOptions] = useState<TransferOptions | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [tab, setTab] = useState('template'), [market, setMarket] = useState('IT'), [familyId, setFamilyId] = useState(''), [mode, setMode] = useState<TransferMode>('update')
   const [loadAttempt, setLoadAttempt] = useState(0), [downloaded, setDownloaded] = useState('')
@@ -83,7 +84,7 @@ export default function CatalogTransferPage() {
   }
   return <div className={styles.workspace}>
     <PageHeader eyebrow="Products" title="Catalog import & export" subtitle="Prepare products for Amazon and eBay across marketplaces, using one file." actions={<Button asChild><Link href="/products">Back to products</Link></Button>} />
-    <Tabs idBase="catalog-transfer" ariaLabel="Catalog transfer workflow" tabs={[{ id: 'template', label: 'Create workbook', disabled: busy }, { id: 'import', label: 'Import & review', disabled: busy }, { id: 'export', label: 'Export existing products', disabled: busy }, { id: 'sources', label: 'Sources & history', disabled: busy }]} active={tab} onChange={setTab} />
+    <Tabs idBase="catalog-transfer" ariaLabel="Catalog transfer workflow" overflow={narrow ? 'scroll' : undefined} tabs={[{ id: 'template', label: 'Create workbook', disabled: busy }, { id: 'import', label: 'Import & review', disabled: busy }, { id: 'export', label: 'Export existing products', disabled: busy }, { id: 'sources', label: 'Sources & history', disabled: busy }]} active={tab} onChange={setTab} />
     {error && <Banner tone="danger" title="Unable to complete this step">{error}</Banner>}
     {downloaded && <Banner tone="success" title="Workbook downloaded" action={tab !== 'import' ? <Button onClick={() => { reset(); setTab('import'); setFormat('catalog') }}>Import filled workbook</Button> : undefined}>{downloaded}</Banner>}
     {!options ? error ? <div><Button onClick={() => { setError(''); setLoadAttempt(n => n + 1) }}>Try loading options again</Button></div> : <p role="status">Loading catalog options…</p> : <div {...tabPanelProps('catalog-transfer', tab)} className={styles.stack}>

@@ -13,7 +13,7 @@
 import { useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { History as HistoryIcon } from 'lucide-react'
-import { Tabs } from '@/design-system/components'
+import { Tabs, useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { AreaPage } from '../../../fulfillment/_area/AreaShell'
@@ -33,15 +33,19 @@ export function MappingFrame({ actions, children }: { actions?: ReactNode; child
   const active = readMappingView(search.get('view'))
   const values = useRead<ValuesHead>('/channel-desk/values')
   const [feed, setFeed] = useState(search.get('feed') === '1')
+  const narrow = useNarrow()
+  const own = actions ?? <Button asChild size="sm"><Link href={query(historyHref, { kind: 'channels' })}><HistoryIcon size={13} aria-hidden /> History</Link></Button>
   return (
-    <AreaPage title="Field mapping" kind="sheet" actions={actions ?? <Button asChild size="sm"><Link href={query(historyHref, { kind: 'channels' })}><HistoryIcon size={13} aria-hidden /> History</Link></Button>}>
+    <AreaPage title="Field mapping" kind="sheet" actions={own}>
       <div className={styles.frame} data-channels-area="">
         <div className={styles.viewTabs}>
           <Tabs ariaLabel="Parts of field mapping" size="sm" overflow="scroll" active={active}
             tabs={[{ id: 'rules', label: 'Push rules' }, { id: 'values', label: 'Values and sizes', count: values.data?.missing || undefined }, { id: 'files', label: 'File mappings' }, { id: 'look', label: 'eBay look' }]}
             onChange={(id) => { if (id !== active) router.replace(mappingViewHref(search.toString(), id as MappingView), { scroll: false }) }} />
-          <Button size="sm" variant="quiet" onClick={() => setFeed(true)}>Rules for Google and Meta</Button>
+          {!narrow && <Button size="sm" variant="quiet" onClick={() => setFeed(true)}>Rules for Google and Meta</Button>}
         </div>
+        {/* The band of a phone holds the tabs only: its buttons stand here. */}
+        {narrow && <div className={styles.phoneDo}>{own}<Button size="sm" onClick={() => setFeed(true)}>Rules for Google and Meta</Button></div>}
         {children}
       </div>
       {feed && <FeedRules onClose={() => { setFeed(false); if (search.get('feed')) router.replace(mappingViewHref(search.toString(), active), { scroll: false }) }} />}

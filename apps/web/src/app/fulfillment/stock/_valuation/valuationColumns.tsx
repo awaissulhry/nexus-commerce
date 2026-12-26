@@ -56,12 +56,13 @@ function LayersCell({ data, context }: Cell<ValueRow>) {
 }
 
 export const VALUE_COLUMNS: ColDef<ValueRow>[] = [
+  // 756 px in all: they stand whole in the 774 px beside "By warehouse" on a screen of 1280.
   { colId: 'product', headerName: 'Product', cellRenderer: ValueProductCell, minWidth: 260, flex: 1, lockVisible: true },
-  { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand, width: 104, ...numericColumn },
-  { colId: 'cost', headerName: 'Unit cost', headerTooltip: 'The product’s unit cost: the same cost the Overview values stock with', cellRenderer: CostCell, width: 124, ...numericColumn },
-  { colId: 'value', headerName: 'Value', cellRenderer: ValueCell, width: 132, ...numericColumn },
-  { colId: 'share', headerName: 'Share', cellRenderer: ShareCell, width: 96, ...numericColumn },
-  { colId: 'layers', headerName: '', cellRenderer: LayersCell, width: 140 },
+  { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand, width: 88, ...numericColumn },
+  { colId: 'cost', headerName: 'Unit cost', headerTooltip: 'The product’s unit cost: the same cost the Overview values stock with', cellRenderer: CostCell, width: 104, ...numericColumn },
+  { colId: 'value', headerName: 'Value', cellRenderer: ValueCell, width: 112, ...numericColumn },
+  { colId: 'share', headerName: 'Share', cellRenderer: ShareCell, width: 80, ...numericColumn },
+  { colId: 'layers', headerName: '', cellRenderer: LayersCell, width: 112 },
 ]
 
 function TurnProductCell({ data, context }: Cell<TurnoverRow>) {

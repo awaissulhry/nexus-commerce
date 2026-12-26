@@ -429,10 +429,10 @@ export function MovementsScreen() {
   if (phone) {
     const phoneFields = {
       change: { role: 'aside' as const, draw: (r: MovementRow) => <b className={r.fba ? s.muted : r.change > 0 ? s.in : r.change < 0 ? s.out : s.muted}>{r.changeWords}</b> },
-      where: { role: 'subtitle' as const, draw: (r: MovementRow) => <span className="nds-cell-sub">{r.when} · {r.sku} · {r.where}</span> },
+      where: { role: 'subtitle' as const, draw: (r: MovementRow) => <span className={s.cardSub}>{r.when} · <span className={s.whole}>{r.sku}</span> · {r.where}</span> },
       reason: {
         role: 'subtitle' as const,
-        draw: (r: MovementRow) => <span className={s.cardLine}>{[r.reason, r.sub, r.by, r.after == null ? null : `after ${r.after.toLocaleString('en-GB')}`].filter(Boolean).join(' · ')}</span>,
+        draw: (r: MovementRow) => <span className={s.cardLine}>{[r.reason, r.sub, r.by, r.after == null ? null : `after\u00a0${r.after.toLocaleString('en-GB')}`].filter(Boolean).join(' · ')}</span>,
       },
     }
     return (

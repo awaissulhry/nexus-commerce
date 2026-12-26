@@ -13,10 +13,10 @@
 .lead { margin: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; color: var(--nds-text-2); }
 @media (max-width: 760px) {
   .viewTabs, .lead { padding-inline: var(--nds-space-12); }
-  /* The four parts need the whole line on a phone; the rules of the file stand under them. */
-  .viewTabs { flex-wrap: wrap; gap: 0; }
-  .viewTabs > :first-child { flex: 1 1 100%; }
 }
+/* The page's buttons on a phone: straight edges at both sides, a long one takes a line of its own. */
+.phoneDo { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12) 0; }
+.phoneDo > * { flex: 1 1 auto; }
 
 /* ── two panes: versions | the selected version ─────────────────────────────────────────────────── */
 

@@ -24,10 +24,10 @@
 .sub { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .cell .price { flex: 1 1 auto; justify-content: flex-start; min-width: 0; color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; cursor: text; }
 .cell .price:hover { text-decoration: underline; text-underline-offset: 3px; }
-.cell[data-off] .price { color: var(--nds-text-2); font-weight: var(--nds-font-weight-regular); }
+.cell[data-off] .price { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
 .oneLine { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .oneLine .margin { flex: none; }
-.oneLine .price { color: var(--nds-text-2); font-size: inherit; font-weight: var(--nds-font-weight-regular); }
+.oneLine .price { color: var(--nds-text-2); font-size: inherit; font-weight: var(--nds-font-weight-normal); }
 .margin { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; }
 .margin[data-tone='bad'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 .margin[data-tone='warn'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
@@ -95,7 +95,9 @@
 /* The whole cell is one button: its words are too small to be two. */
 .card .cardMarkets .cardMarket.cardMarket { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; min-width: 0; height: auto; min-height: 66px; padding: 0; border: 0; border-radius: 0; background: var(--nds-surface); text-align: left; }
 .cardMarket:focus-visible { outline-offset: -3px; }
-.cardMarketName { padding: var(--nds-space-5) var(--nds-space-8) 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; white-space: normal; }
+.cardMarketName { display: flex; flex-direction: column; min-width: 0; padding: var(--nds-space-5) var(--nds-space-8) 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+.cardMarketName > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardMarketAccount { font-weight: var(--nds-font-weight-normal); }
 .cardMarket .cell { flex: 1; height: auto; padding-bottom: var(--nds-space-5); }
 .cardPrice { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; }
 .cardWhy { overflow: hidden; min-width: 0; text-overflow: ellipsis; }

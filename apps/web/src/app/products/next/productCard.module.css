@@ -18,6 +18,8 @@
 .tick { display: inline-flex; flex: 0 0 44px; align-items: center; justify-content: center; height: 56px; cursor: pointer; }
 .head { display: flex; align-items: center; min-width: 0; }
 .head > :nth-child(2) { flex: 1 1 auto; min-width: 0; }
+/* A long name ended right at the edge of the menu button. */
+.head > :last-child { flex: none; margin-inline-start: var(--nds-space-6); }
 .facts { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); min-width: 0; height: 56px; padding-inline-start: 14px; }
 .price { flex: none; font-variant-numeric: tabular-nums; }
 .fold { align-self: flex-start; margin-block-start: -4px; }

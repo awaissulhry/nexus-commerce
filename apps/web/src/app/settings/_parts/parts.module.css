@@ -8,6 +8,8 @@
 .name { display: flex; flex-direction: column; min-inline-size: 0; }
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
 .sub { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+/* An address in one line: broken in two it reads as two words. The window of the person tells all of it. */
+.oneLine { overflow: hidden; max-inline-size: 100%; overflow-wrap: normal; text-overflow: ellipsis; white-space: nowrap; }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-inline-size: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .facts > * { overflow-wrap: anywhere; }
 .verbs { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--nds-space-6); }

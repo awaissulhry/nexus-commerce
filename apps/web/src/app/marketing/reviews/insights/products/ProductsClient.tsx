@@ -303,7 +303,7 @@ function Products() {
         <div className={shared.chips} role="group" aria-label="This page shows only">
           {chips.map((chip) => (
             <TokenChip key={chip.key} removeLabel={chip.removeLabel} onRemove={() => { setQuery((q) => withoutChip(q, chip.key)); if (chip.key === 'q') setSearchDraft('') }}>
-              {chip.label}
+              <span title={chip.label}>{chip.label}</span>
             </TokenChip>
           ))}
         </div>

@@ -188,6 +188,7 @@
 /* One primary per card; the buttons share the row, 44 px tall for a thumb. */
 .phoneActions {
   display: flex;
+  flex-wrap: wrap; /* two that do not fit beside each other stand under each other, each whole */
   gap: var(--nds-space-8);
   margin-top: 6px;
 }

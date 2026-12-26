@@ -9,13 +9,13 @@
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .do { text-align: right; }
 .prod { display: flex; align-items: center; gap: var(--nds-space-8); }
-.phone .head, .phone .gone { display: none; }
-.phone .row { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: var(--nds-space-6); }
-.phone .prod, .phone .name, .phone .band > .min { grid-column: 1 / -1; }
-.phone .prod + span { grid-column: 1 / -1; }
+/* Three numbers in a line. A big sum is never broken: it takes the next line as a whole. */
+.phone .row { display: flex; flex-wrap: wrap; padding-block: var(--nds-space-6); }
+.phone .row > * { flex: 1 1 100%; }
+.phone .row > [data-label] { flex: 1 1 33%; min-width: max-content; }
 .phone .num { text-align: left; }
+.phone .row.head, .phone .row > .gone { display: none; }
 .phone [data-label]::before { content: attr(data-label); display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
-.phone .do { grid-column: 1 / -1; }
 .phone .do > *, .phone .do > :global(.nds-tooltip) > * { inline-size: 100%; }
 /* On a phone each supplier has a line: two beside each other broke a name inside a word. */
 .valuePhone :global(.nds-stagebar-chips) { grid-template-columns: minmax(0, 1fr); }

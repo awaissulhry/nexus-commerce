@@ -29,6 +29,12 @@ function CardFace({ view, column, money: seesMoney }: { view: CellView; column: 
   )
 }
 
+/** Where it is sold, the account in a line of its own: each in one line, all of it in the hint and in the head of the sheet. */
+function MarketName({ column }: { column: PriceColumn }) {
+  const account = column.account, place = placeName({ ...column, account: null })
+  return <span className={s.cardMarketName} title={placeName(column)}><span>{place}</span>{account && <span className={s.cardMarketAccount}>{account}</span>}</span>
+}
+
 export function PhonePrices({ rows, total, chips, search, onSearch, loading, trouble, nothing, at, onAt }: {
   rows: readonly FamilyRow[]; total: number; chips: ReactNode[]; search: string; onSearch: (text: string) => void; loading: boolean; trouble: ReactNode; nothing: ReactNode
   at: PhoneAt | null; onAt: (at: PhoneAt | null) => void
@@ -65,8 +71,8 @@ export function PhonePrices({ rows, total, chips, search, onSearch, loading, tro
               {columns.map((c) => {
                 const view = cellOf(r.sizes, c.key, true, api.money)
                 const words = view.priceCents === null ? 'not sold here' : `${money(view.priceCents, c.currency)}, ${view.why}${view.end ? `, ${view.end.words}` : ''}`
-                if (!view.cells.length) return <span key={c.key} className={s.cardMarket}><span className={s.cardMarketName}>{placeName(c)}</span><CardFace view={view} column={c} money={api.money} /></span>
-                return <Button key={c.key} variant="quiet" className={s.cardMarket} aria-label={`${shortTitle(r.row.name)} on ${placeName(c)}: ${words}`} onClick={() => onAt({ rowKey: r.row.key, column: c.key, size: null })}><span className={s.cardMarketName}>{placeName(c)}</span><CardFace view={view} column={c} money={api.money} /></Button>
+                if (!view.cells.length) return <span key={c.key} className={s.cardMarket}><MarketName column={c} /><CardFace view={view} column={c} money={api.money} /></span>
+                return <Button key={c.key} variant="quiet" className={s.cardMarket} aria-label={`${shortTitle(r.row.name)} on ${placeName(c)}: ${words}`} onClick={() => onAt({ rowKey: r.row.key, column: c.key, size: null })}><MarketName column={c} /><CardFace view={view} column={c} money={api.money} /></Button>
               })}
             </div>
           </article>

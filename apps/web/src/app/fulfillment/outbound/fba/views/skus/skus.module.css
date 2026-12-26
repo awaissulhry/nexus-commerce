@@ -76,6 +76,12 @@
   overflow-wrap: anywhere;
 }
 
+/* The SKU goes to the next line as a whole, never broken at a hyphen. */
+.whole {
+  display: inline-block;
+  max-width: 100%;
+}
+
 .window {
   display: flex;
   flex-direction: column;

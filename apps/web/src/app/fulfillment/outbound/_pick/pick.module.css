@@ -132,6 +132,19 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* An order number goes to the next line as a whole, never broken at a hyphen. */
+.whole {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* "Ship by passed" · "Late 2 d": two tags, because one was wider than the row of a phone and its end was cut. */
+.lateTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+}
+
 /* A floor row's second line holds the SKU and the title · variant, one under the other. */
 .rowMeta {
   display: flex;

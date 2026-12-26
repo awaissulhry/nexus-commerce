@@ -222,10 +222,10 @@ function NextCell({ line, receivable, receiveHeld, receiveHref, qcHref, touch = 
 }
 
 /** Receive goes to the shipment's receive page (I12: "Receive the rest (I20ReceiveDesk)"); held → a held button. */
-export function ReceiveLink({ href, held, touch = false, variant = 'secondary', label, title, children }: {
-  href: string; held: string | null; touch?: boolean; variant?: 'primary' | 'secondary' | 'quiet'; label?: string; title?: string; children: ReactNode
+export function ReceiveLink({ href, held, touch = false, wide = touch, variant = 'secondary', label, title, children }: {
+  href: string; held: string | null; touch?: boolean; /** The whole width: a finger's default, not in a window's foot. */ wide?: boolean; variant?: 'primary' | 'secondary' | 'quiet'; label?: string; title?: string; children: ReactNode
 }) {
-  const cls = touch ? s.wide : undefined
+  const cls = wide ? s.wide : undefined
   const size = touch ? 'md' : 'sm'
   if (held) return <Button size={size} touch={touch} variant={variant} className={cls} heldReason={held} aria-label={label}>{children}</Button>
   return <Button size={size} touch={touch} variant={variant} className={cls} asChild><Link href={href} aria-label={label} title={title}>{children}</Link></Button>

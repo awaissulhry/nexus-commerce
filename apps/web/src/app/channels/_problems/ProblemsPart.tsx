@@ -30,7 +30,7 @@ function Row({ p, channel }: { p: ProblemProduct; channel: string }) {
     <div className={s.row}>
       <Thumbnail src={p.photo} alt="" />
       <span className={s.rowName}>
-        {href ? <Link href={href} className={s.link}>{p.name}</Link> : <b>{p.name}</b>}
+        {href ? <Link href={href} className={s.link} title={p.name}>{p.name}</Link> : <b title={p.name}>{p.name}</b>}
         <span className={s.muted}>{p.detail}</span>
       </span>
       <span className={s.market}>{p.place}</span>
@@ -114,7 +114,7 @@ function LastRows({ accountId, name }: { accountId: string; name: string }) {
       {data.rows.map((r) => (
         <div key={`${r.kind}${r.id}`} className={s.lastRow}>
           <span className={s.muted} title={momentWords(new Date(r.at), new Date())}>{clock(new Date(r.at))}</span>
-          <span className={s.rowName}><b>{r.title}</b><span className={s.muted}>{r.detail}</span></span>
+          <span className={s.rowName}><b title={r.title}>{r.title}</b><span className={s.muted}>{r.detail}</span></span>
           {r.what.change ? <ChangeValue changes={[changeLine({ label: r.what.change.kind === 'price' ? 'Price' : 'Stock', from: r.what.change.from, to: r.what.change.to, currency: r.what.change.currency })]} /> : <span className={s.quiet}>{r.what.words}</span>}
           <Pill tone={toneOf(r)} dot size="sm">{r.word}</Pill>
         </div>

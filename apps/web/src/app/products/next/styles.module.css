@@ -27,6 +27,8 @@
 .bandSku { font-family: var(--nds-font-mono, ui-monospace, monospace); }
 /* Ticked rows: the same bar, on the colour of a ticked row, so it cannot be missed. */
 .selecting { background: var(--nds-primary-soft); }
+/* A phone: as high as the bar with the search box that it stands in for, or all cards move by 2 px with each first tick. */
+@media (max-width: 760px) { .selecting > :global(.nds-toolbar) { min-height: 111px; } }
 .deletedCount { color: var(--nds-text); font-variant-numeric: tabular-nums; }
 .footWords { display: inline-flex; align-items: center; gap: var(--nds-space-14); min-width: 0; }
 .footNote { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-warning-text); }

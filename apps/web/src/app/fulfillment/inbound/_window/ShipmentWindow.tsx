@@ -544,7 +544,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
         <Button touch={narrow} onClick={() => setDialog('close')} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}>Close short…</Button>
       )}
       {receivable && (
-        <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant={hero?.action?.kind === 'arrive' || hero?.action?.kind === 'expect' ? 'secondary' : 'primary'}
+        <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} wide={false} variant={hero?.action?.kind === 'arrive' || hero?.action?.kind === 'expect' ? 'secondary' : 'primary'}
           title="Opens Receive for this shipment">
           <ScanLine size={14} aria-hidden /> Receive
         </ReceiveLink>

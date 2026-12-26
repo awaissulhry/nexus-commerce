@@ -350,7 +350,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   const total = read.data ? rows.length : null
   const footer = (
     <GridSheetFooter
-      count={total == null ? 'Reading…' : `${rangeWords((state.page - 1) * state.pageSize, state.pageSize, total)} listings · Filters are kept in the URL`}
+      count={total == null ? 'Reading…' : `${rangeWords((state.page - 1) * state.pageSize, state.pageSize, total)} listings${phone ? '' : ' · Filters are kept in the URL'}`}
       hints={phone ? null : KEY_HINTS}
       touch={phone}
       pager={{

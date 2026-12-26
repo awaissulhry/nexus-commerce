@@ -104,7 +104,7 @@ export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: S
           customizable storageKey={STORAGE_KEY} customizeOpen={colsOpen} onCustomizeOpenChange={setColsOpen} customizeTitle="Columns"
           emptyState={emptyState} />
         <GridSheetFooter
-          count={total == null ? 'Reading…' : `${rangeWords(offset, state.pageSize, total)} changes · Columns you pick are kept`}
+          count={total == null ? 'Reading…' : `${rangeWords(offset, state.pageSize, total)} changes${phone ? '' : ' · Columns you pick are kept'}`}
           hints={phone ? null : KEY_HINTS}
           touch={phone}
           pager={{

@@ -243,7 +243,7 @@ function Fixes() {
 
       {productName && (
         <div className={shared.chips} role="group" aria-label="This page shows only">
-          <TokenChip removeLabel={`Remove: ${productName} only — show every product`} onRemove={() => setProduct(null)}>Product: {productName}</TokenChip>
+          <TokenChip removeLabel={`Remove: ${productName} only — show every product`} onRemove={() => setProduct(null)}><span title={productName}>Product: {productName}</span></TokenChip>
         </div>
       )}
 

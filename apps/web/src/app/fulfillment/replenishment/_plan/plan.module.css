@@ -210,6 +210,8 @@
   gap: var(--nds-space-12);
 }
 
+.footNote { margin: 0; padding: var(--nds-space-8) var(--nds-space-12) 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+
 .footerSplit {
   display: flex;
   flex: 1;

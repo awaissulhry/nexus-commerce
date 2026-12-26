@@ -403,6 +403,11 @@
   gap: var(--nds-space-10);
 }
 
+/* A finger's stepper is wider than half a phone: Margin lay on Gap, and the page slid sideways. */
+@media (max-width: 760px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+}
+
 .switchBlock {
   display: flex;
   flex-direction: column;
