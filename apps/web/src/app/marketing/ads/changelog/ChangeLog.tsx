@@ -34,7 +34,7 @@ import { plural } from '../_today/values'
 import { setLevelBack } from '../suggestions/step'
 import { choiceOf, CLEAR, doesMore, fromOld, isNarrowed, queryOf, RESULT, runBackWords, stepOf, WENT_CHOICE, WHAT, withBefore, type Control } from './log'
 import { Weeks } from './Weeks'
-import { NoteWindow, runName, RunWindow } from './windows'
+import { NoteWindow, RaiseWindow, runName, RunWindow, type Raise } from './windows'
 import '../_today/today.css'
 
 const VIEWS = [{ value: 'changes', label: 'Changes' }, { value: 'runs', label: 'Looks' }, { value: 'controls', label: 'Switches and limits' }, { value: 'weeks', label: 'Weeks' }], MAKER_OPTIONS = ADS_TODAY_MAKERS.map((m) => ({ value: m, label: MAKER[m] })), cell = 'nds-ag-cell', DAY = 86_400_000
@@ -51,7 +51,7 @@ const controlCols = (back: Hand<Control>): ColDef<Control>[] => [
   { colId: 'what', headerName: 'What', flex: 1, minWidth: 280, cellClass: cell, valueGetter: (p) => p.data?.what, cellRenderer: (p: { data: Control }) => <b title={p.data.what}>{p.data.what}</b> }, { colId: 'when', headerName: 'When', width: 160, cellClass: cell, valueGetter: (p) => p.data?.at, cellRenderer: (p: { data: Control }) => whenCap(p.data.at) }, { colId: 'who', headerName: 'Who', width: 170, cellClass: cell, valueGetter: (p) => p.data?.by },
   { colId: 'change', headerName: 'From → to', width: 220, cellClass: cell, valueGetter: (p) => `${p.data?.from ?? ''} ${p.data?.to ?? ''}`, cellRenderer: (p: { data: Control }) => <span className="ads-t-ba">{p.data.from ? `${p.data.from} → ` : ''}<b>{p.data.to ?? '–'}</b></span> },
   { colId: 'more', headerName: 'Nexus may now', width: 150, cellClass: cell, valueGetter: (p) => (p.data ? { true: 'Do more', false: 'Do less', null: '' }[String(doesMore(p.data)) as 'true'] : ''), cellRenderer: (p: { data: Control }) => { const m = doesMore(p.data); return m === null ? <span className="ads-muted">–</span> : <Tag tone={m ? 'info' : 'neutral'}>{m ? 'Do more' : 'Do less'}</Tag> } },
-  { colId: 'back', headerName: '', width: 160, sortable: false, cellClass: cell, cellRenderer: (p: { data: Control }) => (p.data.kind === 'rule-level' && p.data.from && p.data.ruleId ? <Button size="xs" onClick={() => back.current(p.data)}><Undo2 size={12} aria-hidden /> Set it back</Button> : <Button size="xs" asChild><AdsLink href={controlHref(p.data)}>Open it…</AdsLink></Button>) },
+  { colId: 'back', headerName: '', width: 160, sortable: false, cellClass: cell, cellRenderer: (p: { data: Control }) => (p.data.kind === 'rule-level' && p.data.from && p.data.ruleId ? <Button size="xs" onClick={() => back.current(p.data)}><Undo2 size={12} aria-hidden /> Set it back{doesMore(p.data) === false ? '…' : ''}</Button> : <Button size="xs" asChild><AdsLink href={controlHref(p.data)}>Open it…</AdsLink></Button>) },
 ]
 
 export function ChangeLog() {
@@ -67,9 +67,11 @@ export function ChangeLog() {
   const h = head.data, narrowed = isNarrowed(c), again = useCallback(() => { log.again(); head.again(); runs.again() }, [log.again, head.again, runs.again]) // eslint-disable-line react-hooks/exhaustive-deps
   const choose = useCallback((change: AddressChange) => put({ page: null, ...change }), [put]), flip = (went: string) => choose({ went: c.went.length === 1 && c.went[0] === went ? null : went, view: null }), only = (w: string) => c.went.length === 1 && c.went[0] === w
   const one = openId ? log.data?.items.find((l) => l.id === openId) ?? null : null, run = win?.startsWith('run-') ? runs.data?.runs.find((r) => r.id === win.slice(4)) ?? null : null
+  /** A step up out of the list of switches waits here for its look. */
+  const [raise, setRaise] = useState<Raise | null>(null)
   const openChange = useRef<(l: AdsTodayChange) => void>(() => {}), openRun = useRef<(r: AdsTodayRun) => void>(() => {}), setBack = useRef<(x: Control) => void>(() => {}), order = useRef<() => string[]>(() => [])
   openChange.current = (l) => put({ open: l.id }, true); openRun.current = (r) => put({ win: `run-${r.id}` }, true)
-  setBack.current = (x) => { const step = stepOf(x.from); if (heldRules || !step || !x.ruleId) { if (heldRules) setSaid({ tone: 'danger', title: 'Not changed', more: heldRules }); return } void setLevelBack(x.ruleId, step).then((r) => { const name = `${x.what.replace(/^Rule: /, '“')}”`; setSaid('why' in r ? { tone: 'danger', title: 'It was not set back', more: r.why } : r.runs === step ? { tone: 'success', title: `${name} is on ${stepWord(step)} again.` } : { tone: 'success', title: `${name} is on ${stepWord(r.runs)}.`, more: `The rule is set to ask first. Open the rule to put it on ${stepWord(step)}.` }); if (!('why' in r)) controls.again() }) }
+  setBack.current = (x) => { const step = stepOf(x.from); if (heldRules || !step || !x.ruleId) { if (heldRules) setSaid({ tone: 'danger', title: 'Not changed', more: heldRules }); return } void setLevelBack(x.ruleId, step).then((r) => { if ('up' in r) { setSaid(null); setRaise({ id: x.ruleId!, name: x.what.replace(/^Rule: /, ''), to: step, ...r.up }); return } const name = `${x.what.replace(/^Rule: /, '“')}”`; setSaid('why' in r ? { tone: 'danger', title: 'It was not set back', more: r.why } : r.runs === step ? { tone: 'success', title: `${name} is on ${stepWord(step)} again.` } : { tone: 'success', title: `${name} is on ${stepWord(r.runs)}.`, more: `The rule is set to ask first. Open the rule to put it on ${stepWord(step)}.` }); if (!('why' in r)) controls.again() }) }
   // The order is the time, over all pages: a sort of one page would tell something else.
   const cols = useMemo(() => logCols((l) => openChange.current(l)).map((x) => ({ ...x, sortable: false })), []), rcols = useMemo(() => runCols(openRun), []), ccols = useMemo(() => controlCols(setBack), [])
   const done = (w: WentBack | null, words: string) => { put({ open: null, win: null }); again(); setSaid(w ? { tone: 'success', title: w.n === 1 ? '1 change went back' : `${w.n} changes of this look went back`, more: `They stand in this list as new changes, made by hand. ${w.asks ? `“${w.rule}” is on Ask me now.` : w.note ?? (w.rule ? `“${w.rule}” may do the same again at its next look.` : '')}` } : { tone: 'success', title: words }) }
@@ -119,6 +121,7 @@ export function ChangeLog() {
       {openId && !one && log.data && changes && <Banner tone="info" title="This change is not on this page of the list" onDismiss={() => put({ open: null })}>It can be older, or a filter hides it.</Banner>}
       {run && <RunWindow r={run} held={held} onClose={() => put({ win: null })} onDone={done} />}
       {win === 'note' && <NoteWindow held={held} where={query} onClose={() => put({ win: null })} onSaved={() => { put({ win: null }); again(); setSaid({ tone: 'success', title: 'The note is saved.' }) }} />}
+      {raise && <RaiseWindow r={raise} onClose={() => setRaise(null)} onChanged={() => controls.again()} />}
       {starting && <StopWindow mode="start" onClose={() => setStarting(false)} onDone={facts.readState} />}
     </AdsPage>
   )

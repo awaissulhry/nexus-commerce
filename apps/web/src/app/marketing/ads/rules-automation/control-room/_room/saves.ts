@@ -16,10 +16,10 @@ import { emitAdsChange } from '../../_shared/adsBus'
 import type { Said } from './lines'
 import { DIAL_WORD, SHOP, type Shop } from './model'
 
-const LEVEL: Readonly<Record<AdsRoomStep, string>> = { OFF: 'OFF', WATCH: 'OBSERVE', ASK: 'PROPOSE', AUTO: 'AUTO' }
+const LEVEL: Readonly<Record<AdsRoomStep, ModeBefore['level']>> = { OFF: 'OFF', WATCH: 'OBSERVE', ASK: 'PROPOSE', AUTO: 'AUTO' }
 const NO_ANSWER = lostWords()
 /** What became of a write, for a line of a look. */
-export const saidOf = (out: Outcome, words: (t: string) => string = serverWords): Said => (out.ok ? null : out.lost ? { words: out.words.startsWith('No answer') ? NO_ANSWER : words(out.words), lost: true } : words(out.words))
+export const saidOf = (out: Outcome, words: (t: string) => string = serverWords): Said => (out.ok ? null : out.lost || out.now ? { words: out.words.startsWith('No answer') ? NO_ANSWER : words(out.words), ...(out.lost ? { lost: true as const } : {}), ...(out.now ? { now: out.now } : {}) } : words(out.words))
 
 type Switched = Pick<AdsRoomHelper, 'id' | 'key' | 'switchedAt' | 'name'>
 const idOf = (h: Pick<AdsRoomHelper, 'id'>) => h.id.slice('rule:'.length)
@@ -43,11 +43,16 @@ export async function saveStep(h: Switched, from: AdsRoomStep, to: AdsRoomStep):
  */
 export function stepWays(h: Switched, from: AdsRoomStep, to: AdsRoomStep): { save: () => Promise<Said>; back: () => Promise<Said> } {
   if (h.switchedAt !== 'rule') return { save: () => saveStep(h, from, to), back: () => saveStep(h, to, from) }
+  return ruleWays(idOf(h), () => saveMode(idOf(h), to))
+}
+/** A level of before for one rule, for one line of a look; its own switch stays as it is. The way back puts exactly this back. */
+export const levelWays = (ruleId: string, to: AdsRoomStep) => ruleWays(ruleId, () => restoreMode(ruleId, { level: LEVEL[to] }))
+function ruleWays(id: string, save: () => Promise<Outcome & { before?: ModeBefore }>): { save: () => Promise<Said>; back: () => Promise<Said> } {
   let before: ModeBefore | undefined
   const told = async (work: () => Promise<Outcome>): Promise<Said> => { try { return saidOf(await work()) } catch { return { words: NO_ANSWER, lost: true } } finally { noteChange(); emitAdsChange('ads.rule.changed') } }
   return {
-    save: () => told(async () => { const out = await saveMode(idOf(h), to); if (out.ok || out.lost) before ??= out.before; return out }),
-    back: () => told(async () => (before ? restoreMode(idOf(h), before) : { ok: false, words: 'What it was is not known: pick its step again' })),
+    save: () => told(async () => { const out = await save(); if (out.ok || out.lost || out.now) before ??= out.before; return out }),
+    back: () => told(async () => (before ? restoreMode(id, before) : { ok: false, words: 'What it was is not known: pick its step again' })),
   }
 }
 /** Into the archive and out of it, for one line of a look. A rule keeps its own switch in there; it comes back at Off, so its level is remembered here. */
