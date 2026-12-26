@@ -852,7 +852,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * source and the response says exactly what state the pair is in — never a silent half.
    */
   fastify.post('/advertising/budget-transfer', async (request, reply) => {
-    const b = request.body as { fromId?: string; toId?: string; cents?: number; /** 'person': both halves wait 20 seconds and can be stopped together (POST /advertising/mutations/stop with the ids in `queued`). */ stopWindow?: string }
+    const b = request.body as { fromId?: string; toId?: string; cents?: number; /** The two budgets a day that stood on the screen. One that moved since: nothing is moved. */ fromCents?: number; toCents?: number; /** 'person': both halves wait 20 seconds and can be stopped together (POST /advertising/mutations/stop with the ids in `queued`). */ stopWindow?: string }
     const cents = Math.round(Number(b?.cents))
     if (!b?.fromId || !b?.toId || b.fromId === b.toId || !Number.isFinite(cents) || cents <= 0) {
       reply.code(400); return { error: 'fromId + toId (distinct) + cents > 0 required' }
@@ -864,6 +864,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (!from || !to) { reply.code(404); return { error: 'campaign not found' } }
     const fromCents = Math.round(Number(from.dailyBudget) * 100)
     const toCents = Math.round(Number(to.dailyBudget) * 100)
+    const moved = [b.fromCents !== undefined && b.fromCents !== fromCents ? from.name : null, b.toCents !== undefined && b.toCents !== toCents ? to.name : null].filter((x) => x !== null)
+    if (moved.length) {
+      reply.code(409)
+      return { ok: false, stage: 'look', error: `Somebody or a rule changed the budget of ${moved.map((x) => `“${x}”`).join(' and ')} meanwhile, so nothing was moved. Look at the budgets again.` }
+    }
     if (fromCents - cents < 100) {
       reply.code(400)
       return { error: `moving €${(cents / 100).toFixed(2)} would take “${from.name}” below Amazon's €1 floor (it holds €${(fromCents / 100).toFixed(2)})` }

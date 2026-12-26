@@ -19,7 +19,7 @@ import { plural } from '../../_today/values'
 import { ymd } from '../../campaigns/_manager/format'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { CostWindow } from '../_list/CostWindow'
-import { PRODUCTS, stepWords, type Limits } from '../_list/model'
+import { costsSaid, PRODUCTS, stepWords, type Limits } from '../_list/model'
 import { useProducts } from '../_list/useProducts'
 import { GoalWindow } from './GoalWindow'
 import { HistoryTab } from './HistoryTab'
@@ -62,7 +62,7 @@ export function ProductPage({ id }: { id: string }) {
         {tab === 'stock' && <StockTab id={id} name={name} facts={facts} read={stock} />}
         {tab === 'history' && <HistoryTab id={id} read={history} what={q.get('show') === 'ads' || q.get('show') === 'shop' ? (q.get('show') as 'ads') : 'all'} onWhat={(v) => put({ show: v === 'all' ? null : v })} />}
       </>}
-      {win === 'cost' && <CostWindow product={id} name={name} held={mayCost ? null : 'Needs the permission to change costs'} onClose={() => put({ win: null })} onDone={(n) => { put({ win: null }); setSaid({ words: `${plural(n, 'cost')} saved, in Commerce too. The profit follows with the next count.` }); void cash.again(); void plan.again(); list.again() }} />}
+      {win === 'cost' && <CostWindow product={id} name={name} held={mayCost ? null : 'Needs the permission to change costs'} onClose={() => put({ win: null })} onDone={(n, kept) => { put({ win: null }); setSaid({ words: costsSaid(n, kept) }); void cash.again(); void plan.again(); list.again() }} />}
       {win === 'why' && <WhyWindow id={id} name={name} onClose={() => put({ win: null })} />}
       {win === 'stage' && planAt && <StageWindow key={`${planAt.market}${stageTo}`} name={name} at={planAt} leaves={stageAt ? leavesAt(stageAt) : null} to={isAdsStage(stageTo) ? (stageTo as AdsStage) : null} onClose={() => put({ win: null, to_stage: null })} />}
       {goal && <GoalWindow id={id} name={name} market={goal.market} now={goal.now} leaves={goal.leaves} target={goal.target} onClose={() => setGoal(null)} onSaved={(words, undoIt) => { setGoal(null); setSaid({ words, undo: undoIt }); void plan.again(); list.again() }} />}

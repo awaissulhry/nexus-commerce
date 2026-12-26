@@ -428,6 +428,16 @@ describe('a change the database could not save', () => {
     expect(await budgets()).toEqual({ n1: 20, n2: 20 })
   })
 
+  it('a budget transfer that was counted from other budgets than those of now moves nothing, and names the campaign', async () => {
+    const look = (more: object) => send('POST', '/advertising/budget-transfer', { fromId: 'n1', toId: 'n2', cents: 300, ...more })
+    const old = await look({ fromCents: 2000, toCents: 1700 })
+    expect([old.status, old.body.ok, old.body.stage]).toEqual([409, false, 'look']); expect(old.body.error).toMatch(/^Somebody or a rule changed the budget of “[^”]+” meanwhile, so nothing was moved/); expect(await budgets()).toEqual({ n1: 20, n2: 20 })
+    // The same press twice: the second was counted from the budgets before the first.
+    expect((await look({ fromCents: 2000, toCents: 2000 })).status).toBe(200); expect((await look({ fromCents: 2000, toCents: 2000 })).status).toBe(409); expect(await budgets()).toEqual({ n1: 17, n2: 23 })
+    // The way back, from what the first one left.
+    expect((await send('POST', '/advertising/budget-transfer', { fromId: 'n2', toId: 'n1', cents: 300, fromCents: 2300, toCents: 1700 })).status).toBe(200); expect(await budgets()).toEqual({ n1: 20, n2: 20 })
+  })
+
   it('a budget transfer whose cut was not saved: nothing moved', async () => {
     brokenSave.ids.add('n1')
     const r = await send('POST', '/advertising/budget-transfer', { fromId: 'n1', toId: 'n2', cents: 500 })

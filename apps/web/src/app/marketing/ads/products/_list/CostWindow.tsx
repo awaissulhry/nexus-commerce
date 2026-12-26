@@ -1,6 +1,6 @@
 'use client'
 
-/** Every missing cost in one table. The other sizes of a product often have one already: a press copies it. They are saved in Commerce, and only where there is none. */
+/** Every missing cost in one table. The other sizes of a product often have one already: a press copies it. They are saved in Commerce, and only where there is none: just before the save it is looked at again. */
 import { useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
 import type { AdsProductCosts } from '@nexus/shared/ads-products'
@@ -12,18 +12,23 @@ import { serverWords } from '../../_shared/serverWords'
 import { plural } from '../../_today/values'
 import { money } from '../../campaigns/_manager/format'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
+import { stillEmpty } from '../../_overview/_model/gaps'
 import { costTyped } from './model'
 
 const SHOWN = 25
-export function CostWindow({ product, name, held, onClose, onDone }: { product: string | null; name?: string; held: string | null; onClose: () => void; onDone: (saved: number) => void }) {
-  const read = useRead<AdsProductCosts>(`products/costs${product ? `?product=${encodeURIComponent(product)}` : ''}`), [typed, setTyped] = useState<Readonly<Record<string, string>>>({}), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null), [many, setMany] = useState(SHOWN)
+export function CostWindow({ product, name, held, onClose, onDone }: { product: string | null; name?: string; held: string | null; onClose: () => void; onDone: (saved: number, kept: number) => void }) {
+  const path = `products/costs${product ? `?product=${encodeURIComponent(product)}` : ''}`, read = useRead<AdsProductCosts>(path), [typed, setTyped] = useState<Readonly<Record<string, string>>>({}), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null), [many, setMany] = useState(SHOWN)
   const lines = useMemo(() => read.data?.lines ?? [], [read.data]), filled = lines.flatMap((l) => { const c = costTyped(typed[l.id] ?? ''); return c === null ? [] : [{ l, c }] }), wrong = filled.find((x) => Number.isNaN(x.c)), near = lines.filter((l) => l.nearCents !== null), shown = lines.slice(0, many)
   const copy = (list: typeof lines) => setTyped((t) => ({ ...t, ...Object.fromEntries(list.filter((l) => l.nearCents !== null && !(t[l.id] ?? '').trim()).map((l) => [l.id, (l.nearCents! / 100).toFixed(2)])) }))
   const save = async () => {
     setBusy(true); setBad(null)
-    const a = await call<{ updated?: number; error?: string }>('PATCH', '../products/costs', { updates: filled.map(({ l, c }) => ({ productId: l.id, costPrice: c / 100 })) })
+    // Somebody may have typed one since the window was opened: a cost that is there is never written over.
+    const now = await call<AdsProductCosts>('GET', path)
+    if (!now.ok || !now.body) { setBusy(false); setBad('Nexus could not look at the costs again. Nothing was saved: press Save once more.'); return }
+    const { save: free, kept } = stillEmpty(filled, (x) => x.l.id, new Set(now.body.lines.map((l) => l.id)))
+    const a = free.length ? await call<{ updated?: number; error?: string }>('PATCH', '../products/costs', { updates: free.map(({ l, c }) => ({ productId: l.id, costPrice: c / 100 })) }) : null
     setBusy(false)
-    if (!a.ok) setBad(serverWords(a.error, { status: a.status })); else onDone(filled.length)
+    if (a && !a.ok) setBad(serverWords(a.error, { status: a.status })); else onDone(free.length, kept.length)
   }
   const total = read.data?.total ?? 0
   return (

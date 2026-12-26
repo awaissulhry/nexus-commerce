@@ -1,9 +1,9 @@
 'use client'
 
 /** Small windows of the Overview: pause all eBay campaigns, the Monday mail, and the first steps of a new business. */
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CirclePause, ExternalLink, Rocket } from 'lucide-react'
-import type { AdsManagerAnswer, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
+import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { Banner, KeyValue, Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -13,17 +13,21 @@ import { euro0, many } from '../../_parts/money/format'
 import { Review, type Results } from '../../_parts/money/Review'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { Planned } from '../../_parts/Planned'
+import { everyLine } from '../../budget-manager/_data/useCamps'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 
 /** The only thing that really stops the cost on eBay: its ads have a rate and no bid, so there is no "very low". Each campaign is asked for itself, at once. */
 export function EbayPause({ query, onDone, onClose }: { query: Record<string, string>; onDone: () => void; onClose: () => void }) {
-  const read = useRead<AdsManagerAnswer<AdsManagerCampaignLine>>(`manager/lines?${new URLSearchParams({ ...query, level: 'campaigns', channels: 'ebay', status: 'on,sleeping', size: '200', sort: 'spend', sets: 'delivery', fresh: '1' })}`), [go, setGo] = useState(false), lines = (read.data?.lines ?? []).filter((l) => l.channel === 'EBAY'), [fixed, setFixed] = useState(lines)
+  // Every page of the list, not only the first: "all" is what the person presses. Were there more than the most that is read, it is said.
+  const asks = JSON.stringify(query), [got, setGot] = useState<{ lines: AdsManagerCampaignLine[]; all: number } | null>(null), [error, setError] = useState(false), [round, setRound] = useState(0), again = useCallback(() => { setError(false); setRound((n) => n + 1) }, [])
+  useEffect(() => { const stop = new AbortController(); everyLine(JSON.parse(asks) as Record<string, string>, stop.signal, { channels: 'ebay', status: 'on,sleeping', sets: 'delivery', fresh: '1' }).then(setGot).catch(() => { if (!stop.signal.aborted) setError(true) }); return () => stop.abort() }, [asks, round])
+  const lines = useMemo(() => (got?.lines ?? []).filter((l) => l.channel === 'EBAY'), [got]), over = got ? Math.max(0, got.all - got.lines.length) : 0, [go, setGo] = useState(false), [fixed, setFixed] = useState(lines)
   const each = async (xs: readonly AdsManagerCampaignLine[], action: 'pause' | 'resume', good: Results[string]): Promise<Results> => { const out: Results = {}; for (const l of xs) { const a = await call<{ ok?: boolean; error?: string }>('POST', `../ebay-ads/campaigns/${encodeURIComponent(l.id)}/action`, { action }); out[l.key] = a.ok && a.body?.ok !== false ? good : { ok: false, words: a.body?.error ?? a.error ?? 'eBay did not take it' } } emitAdsChange('ads.budget.changed'); onDone(); return out }
   if (go) return <Review size={'xl ads-m-top' as 'xl'} atOnce title={`Pause ${many(fixed.length, 'eBay campaign')}`} saveLabel={`Pause ${fixed.length}`} summary="It goes to eBay at once, one campaign after the other." labels={{ undo: 'Start them again', undoing: 'One moment…' }} changes={fixed.map((l) => ({ id: l.key, where: l.name, what: 'Status', now: 'On', next: 'Paused', note: l.market ? marketName(l.market) : undefined }))} send={() => each(fixed, 'pause', { ok: true, words: 'Paused' })} back={(went) => each(fixed.filter((l) => went.includes(l.key)), 'resume', { ok: true, words: 'On again', verb: 'started again' })} onClose={onClose} />
   return (
-    <Modal open onClose={onClose} size="md" title={read.data ? `Pause ${lines.length === 1 ? 'the eBay campaign' : `all ${lines.length} eBay campaigns`}?` : 'Pause the eBay campaigns?'} subtitle="This is the only thing that really stops the cost on eBay." footer={<><span className="ads-grow" /><Button onClick={onClose}>Keep them on</Button><Button variant="danger" heldReason={!read.data ? 'Reading the campaigns' : lines.length ? null : 'No eBay campaign is on'} onClick={() => { setFixed(lines); setGo(true) }}><CirclePause size={14} aria-hidden /> Pause {many(lines.length, 'campaign')}</Button></>}>
-      {read.error && !read.data ? <NotRead what="The campaigns" onRetry={() => void read.again()}>They go on.</NotRead> : <div className="ads-col ads-gap"><p style={{ lineHeight: 1.5 }}>Your listings stay for sale, only without an ad. You start the campaigns again when you want: Nexus does not do it alone.</p><p className="ads-sub">Most eBay ads have a rate and no bid, so “very low bids” are not possible there. It is sent at once. 20 seconds to stop it: <Planned why="eBay takes a pause at once; Nexus has no waiting time there yet" /></p>{lines.length > 0 && <p className="ads-sub">{lines.slice(0, 4).map((l) => l.name).join(', ')}{lines.length > 4 ? ` and ${lines.length - 4} more` : ''}.{lines.some((l) => l.numbers.spendCents === undefined) ? '' : ` In 30 days they cost ${euro0(lines.reduce((a, l) => a + (l.numbers.spendCents ?? 0), 0), lines[0]!.currency)}.`}</p>}</div>}
+    <Modal open onClose={onClose} size="md" title={got ? `Pause ${lines.length === 1 ? 'the eBay campaign' : over ? `${lines.length} of ${lines.length + over} eBay campaigns` : `all ${lines.length} eBay campaigns`}?` : 'Pause the eBay campaigns?'} subtitle="This is the only thing that really stops the cost on eBay." footer={<><span className="ads-grow" /><Button onClick={onClose}>Keep them on</Button><Button variant="danger" heldReason={!got ? 'Reading the campaigns' : lines.length ? null : 'No eBay campaign is on'} onClick={() => { setFixed(lines); setGo(true) }}><CirclePause size={14} aria-hidden /> Pause {many(lines.length, 'campaign')}</Button></>}>
+      {error && !got ? <NotRead what="The campaigns" onRetry={again}>They go on.</NotRead> : <div className="ads-col ads-gap">{over > 0 && <Banner tone="warning" title={`${over} more run on`}>So many cannot go in one press. Do it once more after this one.</Banner>}<p style={{ lineHeight: 1.5 }}>Your listings stay for sale, only without an ad. You start the campaigns again when you want: Nexus does not do it alone.</p><p className="ads-sub">Most eBay ads have a rate and no bid, so “very low bids” are not possible there. It is sent at once. 20 seconds to stop it: <Planned why="eBay takes a pause at once; Nexus has no waiting time there yet" /></p>{lines.length > 0 && <p className="ads-sub">{lines.slice(0, 4).map((l) => l.name).join(', ')}{lines.length > 4 ? ` and ${lines.length - 4} more` : ''}.{lines.some((l) => l.numbers.spendCents === undefined) ? '' : ` In 30 days they cost ${euro0(lines.reduce((a, l) => a + (l.numbers.spendCents ?? 0), 0), lines[0]!.currency)}.`}</p>}</div>}
     </Modal>
   )
 }

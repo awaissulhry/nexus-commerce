@@ -11,6 +11,7 @@ import { Table } from '../../_parts/money/Fit'
 import { centsOf, euro, euro0, many, pct, signOf } from '../../_parts/money/format'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
+import { adSaid, HAS_COST, stillEmpty, withCampaigns, worksAlone, type AdSaid, type RuleNow, type Said } from '../_model/gaps'
 import { asked } from '../parts'
 import { GAP } from '../Stands'
 
@@ -20,12 +21,10 @@ const NOTE: Record<AdsOverviewGapId, string> = {
 }
 const code = (market: string | null) => `EBAY_${market === 'UK' ? 'GB' : market}`
 interface Campaign { id: string; name: string; status: string; marketplace: string; fundingModel: string | null; isRulesBased?: boolean; bidPercentage: number | null; channels?: string[] }
-interface Rule { id: string; name: string; enabled: boolean; mode: string; marketplace: string | null; scope: { campaignIds?: string[] } | null }
-type Said = Record<string, { ok: boolean; words: string }>
 
 export function GapWindow({ id, where, held, onDone, onClose }: { id: AdsOverviewGapId; where: Where; held: string | null; onDone: () => void; onClose: () => void }) {
   const read = useRead<AdsOverviewGapLines>(`overview/gaps/${id}?${asked(where, null)}`), lines = useMemo(() => read.data?.lines ?? [], [read.data]), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [said, setSaid] = useState<Said | null>(null), [busy, setBusy] = useState(false), [more, setMore] = useState(false)
-  const campaigns = useRead<{ campaigns: Campaign[] }>(id === 'no_ad' ? '../ebay-ads/campaigns' : null), rules = useRead<{ rules: Rule[] }>(id === 'rules' ? '../ebay-ads/automation/rules' : null), [into, setInto] = useState<Record<string, string>>({})
+  const campaigns = useRead<{ campaigns: Campaign[] }>(id === 'no_ad' ? '../ebay-ads/campaigns' : null), rules = useRead<{ rules: RuleNow[] }>(id === 'rules' ? '../ebay-ads/automation/rules' : null), [into, setInto] = useState<Record<string, string>>({}), [yes, setYes] = useState('')
   const put = (k: string, v: string) => setTyped((t) => ({ ...t, [k]: v })), done = said != null, n = read.data?.total ?? 0, shown = more ? lines : lines.slice(0, 12)
 
   // ── start ads: into which General campaign of the market, at which rate ──
@@ -35,26 +34,32 @@ export function GapWindow({ id, where, held, onDone, onClose }: { id: AdsOvervie
   const costOf = (l: AdsOverviewGapLine) => centsOf(typed[l.key] ?? ''), costFault = (l: AdsOverviewGapLine): string | null => { const c = costOf(l); return c == null ? null : Number.isNaN(c) || c <= 0 ? 'Type a number, for example 12.50' : null }
   const ruleList = (rules.data?.rules ?? []).filter((r) => (r.scope?.campaignIds?.length ?? 0) > 0), ready = (l: AdsOverviewGapLine) => !off.has(l.key) && (id === 'cost' ? (costOf(l) ?? 0) > 0 : id === 'match' ? !!typed[l.key] : id === 'rules' ? l.channel === 'EBAY' && !!typed[l.key] : !rateFault(l) && !!target(l.market)), picked = lines.filter(ready)
   const wrong = lines.filter((l) => !off.has(l.key) && !homeless(l)).map((l) => (id === 'no_ad' ? rateFault(l) : id === 'cost' ? costFault(l) : null)).find(Boolean) ?? null
+  // A rule that works alone starts at once with what it gets: that needs its own tick, for exactly these rules.
+  const alone = id === 'rules' ? ruleList.filter((r) => worksAlone(r) && picked.some((l) => typed[l.key] === r.id)) : [], aloneKey = alone.map((r) => r.id).join(' '), saidYes = yes === aloneKey
 
   const save = async () => {
     setBusy(true); const out: Said = {}, no = (xs: readonly AdsOverviewGapLine[], words: string) => { for (const l of xs) out[l.key] = { ok: false, words } }
     try {
       if (id === 'no_ad') for (const m of [...new Set(picked.map((l) => l.market))]) {
-        const mine = picked.filter((l) => l.market === m), c = target(m)!, a = await call<{ results?: Array<{ listingId?: string; id?: string; ok: boolean; error?: string }>; error?: string }>('POST', '../ebay-ads/promote', { listingIds: mine.map((l) => l.id), marketplace: code(m), campaignId: c.id, perListing: mine.map((l) => ({ listingId: l.id, ratePct: rateOf(l) })) })
-        if (!a.ok) no(mine, a.error); else for (const l of mine) { const r = a.body?.results?.find((x) => (x.listingId ?? x.id) === l.id); out[l.key] = r && !r.ok ? { ok: false, words: r.error ?? 'eBay did not take it' } : { ok: true, words: `Has an ad in “${c.name}”` } }
+        const mine = picked.filter((l) => l.market === m), c = target(m)!, a = await call<{ results?: AdSaid[]; error?: string }>('POST', '../ebay-ads/promote', { listingIds: mine.map((l) => l.id), marketplace: code(m), campaignId: c.id, perListing: mine.map((l) => ({ listingId: l.id, ratePct: rateOf(l) })) })
+        if (!a.ok) no(mine, a.error); else for (const l of mine) out[l.key] = adSaid(l.id, a.body?.results, c.name)
       }
       if (id === 'cost') {
-        const amazon = picked.filter((l) => l.channel === 'AMAZON')
+        // Somebody may have typed one since the window was opened: a cost that is there is never written over.
+        const now = await call<AdsOverviewGapLines>('GET', `overview/gaps/cost?${asked(where, null)}`); if (!now.ok || !now.body) { no(picked, 'Nexus could not look at the costs again, so nothing was saved'); return }
+        const { save: free, kept } = stillEmpty(picked, (l) => l.key, new Set(now.body.lines.map((l) => l.key))), amazon = free.filter((l) => l.channel === 'AMAZON'); no(kept, HAS_COST)
         if (amazon.length) { const a = await call<{ error?: string }>('PATCH', '../products/costs', { updates: amazon.map((l) => ({ productId: l.id, costPrice: costOf(l)! / 100 })) }); if (a.ok) for (const l of amazon) out[l.key] = { ok: true, words: 'Saved' }; else no(amazon, a.error) }
-        for (const l of picked.filter((x) => x.channel === 'EBAY')) { const a = await call<{ ok?: boolean; error?: string }>('POST', '../ebay-ads/products/cost', { itemId: l.id, marketplace: l.market, costEur: costOf(l)! / 100 }); out[l.key] = a.ok ? { ok: true, words: 'Saved' } : { ok: false, words: a.error } }
+        for (const l of free.filter((x) => x.channel === 'EBAY')) { const a = await call<{ ok?: boolean; error?: string }>('POST', '../ebay-ads/products/cost', { itemId: l.id, marketplace: l.market, costEur: costOf(l)! / 100 }); out[l.key] = a.ok ? { ok: true, words: 'Saved' } : { ok: false, words: a.error } }
       }
       if (id === 'match') for (const l of picked) { const a = await call<{ ok?: boolean }>('POST', '../ebay-ads/products/match', { itemId: l.id, marketplace: l.market, productId: typed[l.key] }); out[l.key] = a.ok ? { ok: true, words: 'Linked' } : { ok: false, words: a.error } }
       if (id === 'rules') for (const r of ruleList) {
         const mine = picked.filter((l) => typed[l.key] === r.id); if (!mine.length) continue
-        const a = await call<{ error?: string }>('POST', `../ebay-ads/automation/rules/${encodeURIComponent(r.id)}`, { scope: { ...(r.scope ?? {}), campaignIds: [...new Set([...(r.scope?.campaignIds ?? []), ...mine.map((l) => l.id)])] } }); if (a.ok) for (const l of mine) out[l.key] = { ok: true, words: r.enabled ? `“${r.name}” watches it` : `In “${r.name}”, which is Off` }; else no(mine, a.error)
+        // Counted from the rule as it stands now: a campaign that somebody else gave it or took from it meanwhile stays so.
+        const path = `../ebay-ads/automation/rules/${encodeURIComponent(r.id)}`, now = await call<RuleNow>('GET', path); if (!now.ok || !now.body) { no(mine, now.error || 'The rule could not be read again'); continue }
+        const next = withCampaigns(now.body, mine.map((l) => l.id), worksAlone(r) && saidYes); if ('why' in next) { no(mine, next.why); continue }
+        const a = await call<{ error?: string }>('POST', path, next); if (a.ok) for (const l of mine) out[l.key] = { ok: true, words: now.body.enabled ? `“${r.name}” watches it` : `In “${r.name}”, which is Off` }; else no(mine, a.error)
       }
-    } finally { setBusy(false) }
-    setSaid(out); onDone()
+    } finally { setBusy(false); setSaid(out); onDone() }
   }
   const cell = (l: AdsOverviewGapLine) => {
     const r = said?.[l.key]; if (r) return <span className={r.ok ? 'ads-m-good' : 'ads-m-bad'}>{r.words}</span>; if (done) return <span className="ads-muted">Not changed</span>
@@ -68,11 +73,12 @@ export function GapWindow({ id, where, held, onDone, onClose }: { id: AdsOvervie
   const facts = (l: AdsOverviewGapLine) => (id === 'no_ad' ? [euro(l.priceCents, l.currency), l.earnsPct == null ? 'Not known' : pct(l.earnsPct, 1)] : id === 'rules' ? [euro0(l.spendCents, l.currency), pct(l.acos)] : [euro(l.priceCents, l.currency), String(Math.round(l.sold ?? 0))]), verb = id === 'no_ad' ? (picked.length ? `Start ads for ${picked.length}` : 'Start ads') : id === 'cost' ? (picked.length ? `Save ${many(picked.length, 'cost')}` : 'Save') : id === 'match' ? (picked.length ? `Link ${picked.length}` : 'Link') : picked.length ? `Give ${picked.length} a rule` : 'Give a rule', bad = said ? Object.values(said).filter((x) => !x.ok).length : 0
   return (
     <Modal open onClose={onClose} size="xxl" title={done ? (bad ? `${Object.keys(said).length - bad} done, ${bad} not` : `${many(Object.keys(said).length, 'line')} done`) : read.data ? `${n} ${GAP[id].title(n)}` : 'Not set up yet'} subtitle={done ? undefined : GAP[id].text}
-      footer={<><span className="ads-sub">{NOTE[id]}</span><span className="ads-grow" />{done ? <Button variant="primary" onClick={onClose}>Done</Button> : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" aria-busy={busy || undefined} heldReason={busy ? 'One moment…' : held ?? wrong ?? (picked.length ? null : id === 'cost' ? 'Type a cost first' : id === 'match' ? 'Pick a product first' : id === 'rules' ? 'Pick a rule first' : 'Nothing is picked')} onClick={() => void save()}><Check size={14} aria-hidden /> {verb}</Button></>}</>}>
+      footer={<><span className="ads-sub">{NOTE[id]}</span><span className="ads-grow" />{done ? <Button variant="primary" onClick={onClose}>Done</Button> : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" aria-busy={busy || undefined} heldReason={busy ? 'One moment…' : held ?? wrong ?? (picked.length ? (alone.length && !saidYes ? `First say yes: ${alone.length === 1 ? 'the rule works' : 'the rules work'} without asking you` : null) : id === 'cost' ? 'Type a cost first' : id === 'match' ? 'Pick a product first' : id === 'rules' ? 'Pick a rule first' : 'Nothing is picked')} onClick={() => void save()}><Check size={14} aria-hidden /> {verb}</Button></>}</>}>
       {read.error && !read.data ? <NotRead what="The list" onRetry={() => void read.again()}>Nothing was changed.</NotRead> : !read.data ? <ReadingLines rows={6} label="the list" /> : !lines.length ? <p className="ads-check ok"><Check size={15} aria-hidden /><span>Nothing is missing here any more.</span></p> : <div className="ads-col ads-gap">
         {id === 'no_ad' && !done && <div className="ads-row">{markets.map((m) => { const g = general(m); return <span key={m} className="ads-row tight"><span className="ads-sub">{m ? marketName(m) : 'Market'}: into</span>{!campaigns.data ? <span className="ads-sub">{campaigns.error ? 'the campaigns could not be read' : 'reading the campaigns'}</span> : g.length ? <Listbox size="sm" width={230} ariaLabel={`Campaign for ${m ? marketName(m) : 'this market'}`} value={target(m)!.id} onChange={(v) => setInto((x) => ({ ...x, [m ?? '']: v }))} options={g.map((c) => ({ value: c.id, label: c.name, note: `${c.status === 'RUNNING' ? 'On' : 'Paused'}${c.bidPercentage == null ? '' : `, ${c.bidPercentage}%`}` }))} /> : <AdsLink className="ads-link" href="/marketing/ads/create/ebay-general">Make a General campaign first</AdsLink>}</span> })}</div>}
         {id === 'rules' && !done && <p className="ads-sub">A rule for a whole market watches its campaigns by itself. <AdsLink className="ads-link" href="/marketing/ads/ebay/automation/rules/new">Make a rule for eBay</AdsLink>{lines.some((l) => l.channel === 'AMAZON') && <> · <AdsLink className="ads-link" href="/marketing/ads/campaigns?who=nobody&status=on">All of Amazon in the Ad Manager</AdsLink>, where many get a rule at once</>}</p>}
         <Table label={GAP[id].title(n)} density="roomy" stackOnPhone columns={heads[id]} widths={['52px', '40%', '14%', '16%', '26%']} align={[undefined, undefined, 'right', 'right', undefined]} rows={shown.map((l) => ({ id: l.key, cells: [homeless(l) || (id === 'rules' && l.channel === 'AMAZON') ? '' : <Checkbox key="c" checked={!off.has(l.key)} disabled={done} aria-label={`Pick ${l.name}`} onChange={() => setOff((o) => { const x = new Set(o); if (x.has(l.key)) x.delete(l.key); else x.add(l.key); return x })} />, <span key="p" className="ads-o-pic">{id !== 'rules' && (l.imageUrl ? <img src={l.imageUrl} alt="" loading="lazy" /> : <i aria-hidden />)}<ChannelMark channel={l.channel.toLowerCase()} size={15} /><span className="ads-two-line"><b>{l.name}</b><em>{[l.sku, l.market && marketName(l.market)].filter(Boolean).join(' · ')}</em></span></span>, ...facts(l), <span key="v">{cell(l)}</span>] }))} />
+        {!done && alone.length > 0 && <Checkbox checked={saidYes} onChange={() => setYes(saidYes ? '' : aloneKey)} label={`Yes: ${alone.map((r) => `“${r.name}”`).join(' and ')} ${alone.length === 1 ? 'is' : 'are'} on Auto and may change these ads at once, without asking me.`} />}
         {!more && lines.length > shown.length && <span><Button size="sm" variant="link" onClick={() => setMore(true)}>Show all {lines.length}{id === 'no_ad' && picked.length > shown.filter(ready).length ? `, ${picked.length} are picked` : ''}</Button></span>}
         {n > lines.length && <p className="ads-sub">The {lines.length} that matter most stand here, of {n}.</p>}
       </div>}

@@ -1,7 +1,7 @@
 /** One goal for all ads: what the products earn, and the ideas for a goal. Made-up numbers. */
 import { describe, expect, it } from 'vitest'
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
-import { earnsOf, GOALS, linesOfGoal, type IdeasAnswer } from './goal'
+import { bidsSaid, earnsOf, GOALS, linesOfGoal, type IdeasAnswer } from './goal'
 
 const summary = (before: number, known: number) => ({ shop: { sums: [{ currency: 'EUR', grossRevenueCents: 20_000 }], profit: { sums: [{ currency: 'EUR', profitBeforeAdsCents: before, spendCents: 1_000, profitAfterAdsCents: before - 1_000, costKnownPct: known, costEstimatedPct: 0 }] } } }) as unknown as AdsPlacesSummary
 const idea = (over: Partial<IdeasAnswer['recommendations'][number]> = {}): IdeasAnswer['recommendations'][number] => ({ id: 'bid:t1', category: 'bid', title: 'Lower bid on “warm lamp” (EXACT)', currency: 'EUR', change: { nowCents: 80, nextCents: 55 }, metrics: { clicks: 40, spendCents: 1_200, salesCents: 3_000 }, apply: { kind: 'bid', payload: { changes: [{ targetId: 't1', proposedBidCents: 55 }] } }, ...over })
@@ -19,4 +19,14 @@ describe('the ideas', () => {
   it('only bids: another idea, or one without its two bids, is left out and not guessed', () => {
     expect(linesOfGoal({ recommendations: [idea({ category: 'budget' }), idea({ apply: null }), idea({ change: undefined })] })).toEqual([])
   })
+})
+
+describe('what happened to each bid', () => {
+  const on = [{ id: '1', targetId: 'a' }, { id: '2', targetId: 'b' }, { id: '3', targetId: 'c' }]
+  it('each line says its own: went, was it already, refused', () => {
+    const r = bidsSaid(on, { applied: 1, stayed: [{ targetId: 'b', why: null }, { targetId: 'c', why: 'writes are off' }] }, 'On its way')
+    expect(r['1']).toEqual({ ok: true, words: 'On its way' }); expect(r['2']).toEqual({ ok: false, words: 'It was this bid already' }); expect(r['3']!.ok).toBe(false); expect(r['3']!.words).not.toBe('')
+  })
+  it('fewer went and nobody says which: no line claims it', () => { for (const x of Object.values(bidsSaid(on, { applied: 2 }, 'On its way'))) expect(x).toEqual({ ok: false, words: 'Only 2 of 3 went. The change log says which' }) })
+  it('an older server that says nothing: all went, as it answered yes', () => { expect(Object.values(bidsSaid(on, {}, 'Gone')).every((x) => x.ok)).toBe(true) })
 })

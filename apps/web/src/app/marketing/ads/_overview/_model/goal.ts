@@ -1,6 +1,7 @@
 /** One goal for all ads: how much of a sale they may cost, as a part of what the products earn; and the ideas of Nexus for it. Pure (`goal.vitest.test.ts`). */
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { ADS_PROFIT_MIN_KNOWN_PCT } from '@nexus/shared/ads-places'
+import { serverWords } from '../../_shared/serverWords'
 
 export type GoalId = 'earn' | 'balance' | 'grow'
 /** `part`: of what a sale leaves before ads. */
@@ -23,4 +24,13 @@ export function linesOfGoal(a: IdeasAnswer): GoalLine[] {
     const c = (r.apply!.payload as { changes?: Array<{ targetId: string; proposedBidCents: number }> }).changes?.[0], name = /“(.*)” \(([^)]*)\)$/.exec(r.title), m = r.metrics ?? {}
     return c && r.change && name ? [{ id: r.id, targetId: c.targetId, name: name[1]!, match: MATCH[name[2]!] ?? 'Automatic', currency: r.currency, nowCents: r.change.nowCents, nextCents: c.proposedBidCents, clicks: m.clicks ?? 0, spendCents: m.spendCents ?? 0, salesCents: m.salesCents ?? 0, acos: m.salesCents ? ((m.spendCents ?? 0) / m.salesCents) * 100 : null }] : []
   }).sort((x, y) => y.spendCents - x.spendCents)
+}
+
+/** A bid that did not change, as the server names it; `why` null: it was that bid already. */
+export interface BidStayed { targetId: string; why: string | null }
+/** What happened to each line. When fewer went than were sent and the server does not say which, no line claims that it went. */
+export function bidsSaid(lines: ReadonlyArray<Pick<GoalLine, 'id' | 'targetId'>>, r: { applied?: number; stayed?: readonly BidStayed[] }, words: string): Record<string, { ok: boolean; words: string }> {
+  const stayed = new Map((r.stayed ?? []).map((x) => [x.targetId, x.why])), known = lines.length - stayed.size, unsure = r.applied !== undefined && r.applied < known
+  return Object.fromEntries(lines.map((l) => { const why = stayed.get(l.targetId)
+    return [l.id, why !== undefined ? { ok: false, words: why === null ? 'It was this bid already' : serverWords(why, { shop: 'Amazon' }) } : unsure ? { ok: false, words: `Only ${r.applied} of ${lines.length} went. The change log says which` } : { ok: true, words }] }))
 }

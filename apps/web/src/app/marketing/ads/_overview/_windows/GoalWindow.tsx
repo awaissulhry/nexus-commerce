@@ -22,7 +22,7 @@ import { useRead } from '../../rules-automation/dayparting/_data/api'
 import { Table } from '../../_parts/money/Fit'
 import { seesSpend } from '../../campaigns/_manager/overview'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
-import { earnsOf, GOALS, linesOfGoal, type GoalId, type GoalLine, type IdeasAnswer } from '../_model/goal'
+import { bidsSaid, earnsOf, GOALS, linesOfGoal, type BidStayed, type GoalId, type GoalLine, type IdeasAnswer } from '../_model/goal'
 
 const ICON = { earn: <Sprout size={18} aria-hidden />, balance: <Scale size={18} aria-hidden />, grow: <TrendingUp size={18} aria-hidden /> }, FIRST = 12
 export function GoalWindow({ summary, held, onClose }: { summary: AdsPlacesSummary | null; held: string | null; onClose: () => void }) {
@@ -32,14 +32,13 @@ export function GoalWindow({ summary, held, onClose }: { summary: AdsPlacesSumma
     const press = newPress(), ids = on.map((l) => l.id), a = await sendPress('/api/advertising/recommendations/apply', { kind: 'bid', payload: { changes: on.map((l) => ({ targetId: l.targetId, proposedBidCents: l.nextCents })) }, ...press }, press).catch(() => null)
     if (!a) return allFailed(ids, 'Nexus did not answer. Look at the change log before you send it again.')
     if (a.known) return Object.fromEntries(ids.map((id) => [id, a.known!]))
-    const b = a.body as { ok?: boolean; error?: string; result?: { applied?: number } } | null, p = pressIn(a.body)
+    const b = a.body as { ok?: boolean; error?: string; result?: { applied?: number; stayed?: BidStayed[] } } | null, p = pressIn(a.body)
     if (a.status >= 400 || !b?.ok) return allFailed(ids, plainWords(b?.error) || 'Nexus did not take it.')
     if (p?.stopped) return allFailed(ids, p.why ?? 'Stopped. Nothing was sent')
     if (p?.stopAt) setQueue([{ queueId: `press:${p.pressId}`, pressId: p.pressId, stopAt: p.stopAt }])
     emitAdsChange('ads.bid.changed')
-    const n = b.result?.applied ?? ids.length, words = p?.stopAt ? `Goes in ${waitWords(secondsLeft(p.stopAt, Date.now()))}` : 'On its way to Amazon'
-    // The server says how many went, not which ones: when some did not, no line may claim that it did.
-    return Object.fromEntries(ids.map((id) => [id, n >= ids.length ? { ok: true, words } : { ok: true, words: `${n} of ${ids.length} went. The change log says which` }]))
+    const words = p?.stopAt ? `Goes in ${waitWords(secondsLeft(p.stopAt, Date.now()))}` : 'On its way to Amazon'
+    return bidsSaid(on, b.result ?? {}, words)
   }
   if (go) return <Review size={'xl ads-m-top' as 'xl'} atOnce title={`${goal.title}: change ${many(on.length, 'bid')}`} saveLabel={`Yes to ${on.length}`} summary={`They wait ${waitWords()} before they go to Amazon.`} changes={on.map((l) => ({ id: l.id, where: keywordWords(l.name), what: 'Bid', now: euro(l.nowCents, l.currency), next: euro(l.nextCents, l.currency) }))} send={send} queued={queue}
     back={queue.length ? async () => { const s = [...(await stopAll(queue)).values()][0]; emitAdsChange('ads.bid.changed'); return Object.fromEntries(on.map((l) => [l.id, s?.ok ? { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' } : { ok: false, words: s?.words ?? 'It has gone already. Take it back in the change log' }])) } : null} onClose={onClose} />

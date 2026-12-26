@@ -78,3 +78,5 @@ export function sumBy<T>(rows: readonly ProductRow[], of: (l: AdsManagerProductL
 export const mainOf = <T extends { currency: string }>(list: readonly T[], cost: AdsManagerProductLine['cost']): T | null => list.find((x) => x.currency === cost?.[0]?.currency) ?? list[0] ?? null
 /** What a person typed for a cost: cents, null for nothing, NaN for no price. */
 export function costTyped(t: string): number | null { const s = t.trim().replace(/^€\s*/, '').replace(',', '.'); return !s ? null : /^\d+(\.\d{1,2})?$/.test(s) && Number(s) > 0 && Number(s) <= 100000 ? Math.round(Number(s) * 100) : NaN }
+/** After a save: how many costs, and how many stay as somebody else typed them while the window was open. */
+export const costsSaid = (saved: number, kept: number): string => [saved ? `${plural(saved, 'cost')} saved, in Commerce too. The profit follows with the next count.` : '', kept ? `${plural(kept, 'size')} had got a cost meanwhile: ${kept === 1 ? 'it stays' : 'they stay'} as ${kept === 1 ? 'it is' : 'they are'}.` : ''].filter(Boolean).join(' ')

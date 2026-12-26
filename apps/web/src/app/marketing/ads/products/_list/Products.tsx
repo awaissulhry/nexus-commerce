@@ -21,7 +21,7 @@ import { useAddress } from '../../_today/useAddress'
 import { listOf, plural, sumWords } from '../../_today/values'
 import { count, money, percent, ymd } from '../../campaigns/_manager/format'
 import { CostWindow } from './CostWindow'
-import { hasAds, inTile, limitsOf, mainOf, namesOf, PRODUCTS, secondWords, STAGE, stageOf, stepWords, sumBy, type ProductRow, type Tile } from './model'
+import { costsSaid, hasAds, inTile, limitsOf, mainOf, namesOf, PRODUCTS, secondWords, STAGE, stageOf, stepWords, sumBy, type ProductRow, type Tile } from './model'
 import { SizeMini, StageTag, StockBar } from './parts'
 import { useProducts } from './useProducts'
 
@@ -100,7 +100,7 @@ export function Products() {
           nothing={<EmptyState title="No product fits" description={`Take a filter away to see all ${rows.length}.`} action={<Button onClick={clear}>Show all</Button>} />} />
         <p className="ads-p-foot"><span><b>{plural(wait, 'next step')}</b> {wait === 1 ? 'waits' : 'wait'} for you.</span>{spent && <span>Ads cost of these products: <b>{sumWords(spent)}</b>{earned ? <>, profit after ads: <b>{earned.map((x) => money(x.cents, x.currency, true)).join(' + ')}</b></> : ''}.</span>}<span>Stage and stock are the same at all places. Sales from ads: each shop counts them in its own way.</span>{lost.length > 0 && lost.every((l) => l.spendCents !== undefined) && <span>{sumWords(lost.map((l) => ({ cents: l.spendCents!, currency: l.currency })))} were spent in campaigns whose product Nexus does not know.</span>}{read.cut > 0 && <span>{count(read.cut)} more products are not in this list: choose fewer places.</span>}</p>
       </>}
-      {win?.startsWith('cost') && <CostWindow key={win} product={costOf} name={costOf ? rows?.find((r) => r.id === costOf)?.line.name : undefined} held={heldCost} onClose={() => put({ win: null })} onDone={(k) => { put({ win: null }); setSaid(`${plural(k, 'cost')} saved, in Commerce too. The profit follows with the next count.`); read.again() }} />}
+      {win?.startsWith('cost') && <CostWindow key={win} product={costOf} name={costOf ? rows?.find((r) => r.id === costOf)?.line.name : undefined} held={heldCost} onClose={() => put({ win: null })} onDone={(k, kept) => { put({ win: null }); setSaid(costsSaid(k, kept)); read.again() }} />}
     </AdsPage>
   )
 }
