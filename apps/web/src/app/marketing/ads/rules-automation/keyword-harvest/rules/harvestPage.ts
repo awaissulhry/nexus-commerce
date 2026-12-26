@@ -8,7 +8,7 @@ import { harvestModeReviewChanges, pickHarvestMode, shownHarvestMode, type ModeB
 import { restoreHarvestMode, saveHarvestMode, type Done } from './harvestRulesApi'
 import { BRAIN_HARVEST_LOCK, bulkModeOptions, harvestHeldStep, harvestLast7Text, keywords7d, plainHold, plainRefusal, ruleLine } from './harvestRulesModel'
 
-const out = (d: Done, body: unknown = null): Outcome => (d.ok ? { ok: true, body } : { ok: false, words: plainRefusal(d.words) })
+const out = (d: Done, body: unknown = null): Outcome => (d.ok ? { ok: true, body } : { ok: false, words: plainRefusal(d.words), ...(d.lost ? { lost: true as const } : {}) })
 const beforeOf = (body: unknown): ModeBefore | null => ((body as { before?: ModeBefore } | null)?.before) ?? null
 
 const NEXT_SAYS = { OFF: 'It does nothing', WATCH: 'It only writes down what it would do', ASK: 'You say yes or no to each search', AUTO: 'Alone, inside its limits of a day' } as const
@@ -34,7 +34,13 @@ export const harvestPage: RulePage = {
   sure: (many) => (many ? 'I understand: from their next check these rules can make keywords and block where they were found.' : 'I understand: from its next check this rule can make keywords and block where they were found.'),
   stays: (one) => `Keywords ${one ? 'it' : 'they'} made stay, and so do their blocks`,
   write: {
-    mode: async (row, next) => { const d = await saveHarvestMode(row.id, next); return d.ok ? { ok: true, body: null, back: async () => out(await restoreHarvestMode(row.id, d.before)) } : { ok: false, words: plainRefusal(d.words) } },
+    mode: async (row, next) => {
+      const d = await saveHarvestMode(row.id, next)
+      if (d.ok) return { ok: true, body: null, back: async () => out(await restoreHarvestMode(row.id, d.before)) }
+      // The answer is lost: what it was exactly is not known. A lower mode is sent again; Auto is never guessed.
+      const was = row.mode.set
+      return { ...out(d), ...(d.lost && was !== 'AUTO' ? { back: async () => out(await saveHarvestMode(row.id, was)) } : {}) }
+    },
     archive: async (row) => { const s = await archiveHarvestRule(row.id); return s.ok ? { ok: true, body: s.data } : { ok: false, words: plainRefusal(s.words) } },
     unarchive: async (row) => { const s = await unarchiveHarvestRule(row.id); return s.ok ? { ok: true, body: s.data } : { ok: false, words: plainRefusal(s.words) } },
     restore: async (row, archived) => {
