@@ -107,6 +107,9 @@
 .ads-check svg { flex: none; margin-top: 2px; }
 .ads-check.ok svg { color: var(--nds-success); }
 .ads-check.warn svg { color: var(--nds-warning-strong, var(--nds-warning)); }
+/* What went already, inside a question about the rest (Underway.tsx). */
+.ads-underway { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8) var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-12); background: var(--nds-info-soft); border-radius: var(--nds-radius-md); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
+.ads-underway > span { flex: 1 1 220px; min-width: 0; font-variant-numeric: tabular-nums; }
 
 /* ── a card ── */
 .ads-card { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; padding: var(--nds-space-18) var(--nds-space-20); background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); }

@@ -24,7 +24,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import type { AdsManagerAnswer, AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
-import { newPress, sendPress, type PressAnswer } from '../../../_parts/press'
+import { newPress, sendPress, STOPPED_WORDS, type PressAnswer } from '../../../_parts/press'
 import type { HELD } from '../../../_parts/stopTime'
 import { adsWrite, SEND_NOW, type WriteResult } from '../../../_shared/adsWrite'
 import { lostWords } from '../../../_shared/lostWords'
@@ -165,7 +165,8 @@ export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCen
   if (waits.length) {
     const limits = waits.flatMap((w) => w.limits)
     const again = entries.filter((e) => waits.some((w) => w.adTargetId === e.targetId))
-    if (await askSendAnyway(limits, again.length)) await run(again, true)
+    const went = [...out.values()].flatMap((r) => (r.ok && r.queue ? [{ id: r.targetId, queue: r.queue }] : [])), stopped = () => { for (const { id } of went) out.set(id, { targetId: id, ok: false, words: STOPPED_WORDS, actionLogId: null }) }
+    if (await askSendAnyway(limits, again.length, { n: went.length, queued: went.map((w) => w.queue), stopped })) await run(again, true)
     else for (const e of again) out.set(e.targetId, { targetId: e.targetId, ok: false, words: notSentPastLimits(limits), actionLogId: null })
   }
   return entries.map((e) => out.get(e.targetId) ?? { targetId: e.targetId, ok: false, words: 'No answer from the server.', actionLogId: null })

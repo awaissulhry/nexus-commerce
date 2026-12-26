@@ -11,12 +11,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
+import { stopAll } from '../_parts/press'
+import { Underway } from '../_parts/Underway'
 import { limitWords } from './limitWords'
 import { plainWords } from './serverWords'
 
 /** A limit in words: no field name and no id, whatever the server said. */
 const inWords = (reason: string): string => { const bid = limitWords(reason); return bid !== reason ? bid : plainWords(reason) || 'It is past a limit you set' }
-import { setSendAnywayAsker, type SendAnywayAsk } from './sendAnyway'
+import { setSendAnywayAsker, type Gone, type SendAnywayAsk } from './sendAnyway'
+
+/** Stops what went already, and tells the page that sent it. Null when all of it was stopped. */
+async function stopGone(gone: readonly Gone[]): Promise<string | null> {
+  let why: string | null = null
+  for (const g of gone) { const no = [...(await stopAll(g.queued)).values()].find((s) => !s.ok); if (no) why = no.words; else g.stopped() }
+  return why
+}
 
 export function SendAnywayHost() {
   const [ask, setAsk] = useState<SendAnywayAsk | null>(null)
@@ -54,6 +63,7 @@ export function SendAnywayHost() {
             your limits, so you can send {ask.changes === 1 ? 'it' : 'them'} anyway; Amazon&apos;s own limits still apply.
           </p>
           <ul>{ask.limits.map((l) => <li key={l.reason}>{inWords(l.reason)}</li>)}</ul>
+          {ask.gone && <Underway n={ask.gone.reduce((n, g) => n + g.n, 0)} queued={ask.gone.flatMap((g) => g.queued)} onStop={() => stopGone(ask.gone!)} />}
         </>
       )}
     </Modal>
