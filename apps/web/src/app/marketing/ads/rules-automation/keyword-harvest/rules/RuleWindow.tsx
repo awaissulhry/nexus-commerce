@@ -54,7 +54,7 @@ export interface HarvestRuleWindowProps {
 }
 
 export function HarvestRuleWindow(p: HarvestRuleWindowProps) {
-  const { rule: r, tab } = p, less = r.mode.acts !== r.mode.set, lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(lines, p.onChanged, harvestAsks)
+  const { rule: r, tab } = p, less = r.mode.acts !== r.mode.set, mine = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === r.id) : null), [p.w.lines, r.id]), a = useAsks(mine, p.onChanged, harvestAsks), lines = a.lines
   const elsewhere = p.whole && lines ? Math.max(0, r.waiting - lines.length) : 0
   return (
     <RuleFrame {...p} page={harvestPage} onTab={(t) => { a.clear(); p.onTab(t as RuleTab) }}
@@ -156,7 +156,7 @@ export function Help({ rule: r, rows }: { rule: BidRuleRow; rows: readonly Row[]
 
 /** The Brain on this page: it is set product by product in its own settings. */
 export function BrainWindow(p: Omit<HarvestRuleWindowProps, 'tab' | 'onTab' | 'saved' | 'onSavedSeen' | 'onBrain'> & { tab: string; onTab: (t: string) => void }) {
-  const { rule: r } = p, products = (r.scope as BidRuleRow['scope'] & { looksAfter?: BrainProduct[] }).looksAfter ?? [], on = products.filter((x) => x.mode !== 'OFF').length, lines = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === 'brain') : null), [p.w.lines]), a = useAsks(lines, p.onChanged, harvestAsks), note = harvestPage.note(r), tab = ['what', 'waiting', 'history', 'help'].includes(p.tab) ? p.tab : 'what'
+  const { rule: r } = p, products = (r.scope as BidRuleRow['scope'] & { looksAfter?: BrainProduct[] }).looksAfter ?? [], on = products.filter((x) => x.mode !== 'OFF').length, mine = useMemo(() => (p.w.lines ? p.w.lines.filter((l) => l.group === 'brain') : null), [p.w.lines]), a = useAsks(mine, p.onChanged, harvestAsks), lines = a.lines, note = harvestPage.note(r), tab = ['what', 'waiting', 'history', 'help'].includes(p.tab) ? p.tab : 'what'
   return (
     <DetailModal open fixedHeight onClose={p.onClose} returnFocusTo={p.returnFocusTo} title="Nexus Brain" subtitle="It makes a keyword of what sold, for the products it looks after. No rule needed." nav={p.nav} activeTab={tab} onTabChange={(t) => { a.clear(); p.onTab(t) }}
       meta={<><Tag tone={r.mode.acts === 'AUTO' ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>{note?.less && <Tag tone="warning">{note.text}</Tag>}<Tag>{plural(on, 'product')}</Tag><Tag>{plural(products.reduce((a, x) => a + x.campaigns, 0), 'campaign')}</Tag></>}

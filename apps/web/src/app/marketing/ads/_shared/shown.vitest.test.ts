@@ -82,5 +82,10 @@ describe('🔴 every yes in the source of the advertising pages carries what the
     expect(doors.length).toBeGreaterThan(5)
     expect(doors.filter(([, text]) => !/\bshown/.test(text)).map(([f]) => f)).toEqual([])
   })
+  it('🔴 a window with a table of questions draws and sends the lines of `useAsks` (`a.lines`, on Budgets and Placements `a.now`), not those it read: they have the numbers of the answer', () => {
+    const asks = all.filter(([f, text]) => f !== 'rules-automation/_rules/AskTable.tsx' && /\buseAsks\(/.test(text)), n = (text: string, r: RegExp) => (text.match(r) ?? []).length
+    expect(asks.length).toBeGreaterThan(4)
+    expect(asks.filter(([, text]) => n(text, /\ba\.(lines\b|now\()/g) < n(text, /= useAsks\(/g)).map(([f]) => f)).toEqual([])
+  })
   it('the old queue that sends none is mounted nowhere', () => expect(all.filter(([f, text]) => f !== PARKED && /import[^\n]*QueueView/.test(text)).map(([f]) => f)).toEqual([]))
 })
