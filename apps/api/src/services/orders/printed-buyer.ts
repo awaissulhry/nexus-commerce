@@ -14,7 +14,7 @@ import { shipToOf } from './ship-to.js'
  * A paper is worked out again at each download, and a number keeps no name. A paper numbered before this moment still prints
  * what it went out with; whether it may change is for the accountant to say, not for Nexus. (As LINE_WORTH_SINCE, line-worth.ts.)
  */
-export const REAL_BUYER_SINCE = new Date('2026-12-26T17:30:00.000Z')
+export const REAL_BUYER_SINCE = new Date('2026-12-26T18:00:00.000Z')
 
 export interface PrintedOrder { channel: string; fiscalKind?: string | null; customerName: string; customerEmail: string; shippingAddress: unknown }
 export interface PrintedBuyer { name: string; street: string; postalCode: string; city: string; country: string; email: string; /** The same in the electronic invoice. */ xml: XmlBuyer }
