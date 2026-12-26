@@ -17,6 +17,8 @@ export interface ColumnMeta {
   format: ColumnFormat
   align: 'left' | 'right'
   help?: string
+  /** This person may not see it: it is empty in every line. */
+  hidden?: boolean
 }
 
 export interface ReportResult {
@@ -111,7 +113,9 @@ export async function runReport(p: ReportParams, signal?: AbortSignal): Promise<
  * AM-30 — percents and ratios always carry 2 decimals, the Ad Manager's precision: "38.50%" and "2.30", where this
  * printed "38.5%" and "2.3" beside the grid's "38.50%" / "2.30" for the same campaign.
  */
-export function formatCell(v: unknown, format: ColumnFormat, currency: string): string {
+/** `hidden`: the server took it out for this person. That is no missing number, so it is no dash. */
+export function formatCell(v: unknown, format: ColumnFormat, currency: string, hidden = false): string {
+  if (hidden) return 'Hidden'
   if (v == null || v === '') return '—'
   if (format === 'text') return String(v)
   if (format === 'date') return String(v)

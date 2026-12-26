@@ -19,6 +19,7 @@
  * remembering to keep two paths in step.
  */
 import prisma from '../../db.js'
+import { maySee, type Sees } from './ads-report-rights.js'
 import {
   REPORT_SPECS,
   specColumns,
@@ -96,7 +97,19 @@ export function getSpec(reportId: string): ReportSpec {
   return spec
 }
 
-export async function runReport(q: ReportQuery): Promise<ReportResult> {
+/** The numbers that the answer to this question has: the ones that were asked for, else the usual ones of the report. One place for the answer and for the look at it. */
+function askedFor<M extends { id: string }>(q: Pick<ReportQuery, 'columns'>, spec: ReportSpec, metrics: readonly M[]): M[] {
+  const known = new Map(metrics.map((m) => [m.id, m])), asked = (q.columns ?? []).filter((id) => known.has(id) || spec.dimensions.some((d) => d.id === id)), wanted = [...new Set(asked.length ? asked : spec.defaultColumns)].flatMap((id) => known.get(id) ?? [])
+  return wanted.length ? wanted : metrics.slice(0, 5)
+}
+/** The numbers of the answer that this person may not see, by their names. Reads no number. */
+export async function hiddenNumbers(q: ReportQuery, sees: Sees): Promise<string[]> {
+  const spec = getSpec(q.reportId), { resolveCustomMetrics } = await import('./ads-custom-metrics.service.js')
+  return askedFor(q, spec, [...spec.metrics, ...(await resolveCustomMetrics(spec.id))]).filter((m) => !maySee(m, sees)).map((m) => m.label)
+}
+
+/** `sees`: what the one who asks may see. A number they may not see is never read: its column stands there, `hidden` and empty. */
+export async function runReport(q: ReportQuery, sees: Sees): Promise<ReportResult> {
   const started = Date.now()
   const spec = getSpec(q.reportId)
 
@@ -110,10 +123,10 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     ...spec.metrics,
     ...custom.map((c) => ({
       id: c.id, label: c.label, kind: 'metric' as const,
-      format: c.format, align: 'right' as const, sql: c.sql,
+      format: c.format, align: 'right' as const, sql: c.sql, uses: c.uses,
       help: 'Custom metric.',
     })),
-  ]
+  ].map((m) => (maySee(m, sees) ? { ...m, hidden: false } : { ...m, sql: 'NULL::numeric', hidden: true }))
   const metricById = new Map(allMetrics.map((m) => [m.id, m]))
 
   // ── grouping ────────────────────────────────────────────────────────────
@@ -125,8 +138,6 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
   // A grouped query can only return grouped dimensions, so silently drop any
   // selected dimension that is not in the grouping rather than emitting SQL that
   // Postgres would reject with an opaque "must appear in GROUP BY".
-  const requested = (q.columns ?? []).filter((id) => dimById.has(id) || metricById.has(id))
-  const wanted = requested.length ? requested : spec.defaultColumns
   const outCols: ColumnMeta[] = []
   const selects: string[] = []
   const seen = new Set<string>()
@@ -136,19 +147,10 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     selects.push(`${d.sql} AS ${alias(id)}`)
     outCols.push({ id: d.id, label: d.label, kind: 'dimension', format: d.format, align: d.align, help: d.help })
   }
-  for (const id of wanted) {
-    if (seen.has(id)) continue
-    const m = metricById.get(id)
-    if (!m) continue // a dimension outside the grouping
-    seen.add(id)
-    selects.push(`${m.sql} AS ${alias(id)}`)
-    outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help })
-  }
-  if (!outCols.some((c) => c.kind === 'metric')) {
-    for (const m of allMetrics.slice(0, 5)) {
-      selects.push(`${m.sql} AS ${alias(m.id)}`)
-      outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help })
-    }
+  for (const m of askedFor(q, spec, allMetrics)) {
+    seen.add(m.id)
+    selects.push(`${m.sql} AS ${alias(m.id)}`)
+    outCols.push({ id: m.id, label: m.label, kind: 'metric', format: m.format, align: m.align, help: m.help, ...(m.hidden ? { hidden: true } : {}) })
   }
 
   // ── filters ─────────────────────────────────────────────────────────────
@@ -164,7 +166,9 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
   const groupSql = groupBy.map((id) => dimById.get(id)!.sql).join(', ')
 
   // ── sort ────────────────────────────────────────────────────────────────
-  const sortCol = q.sort?.col && seen.has(q.sort.col) ? q.sort.col : spec.defaultSort.col
+  // The order of a number tells its size too: one that is hidden sorts nothing.
+  const canSort = (id: string | undefined): id is string => !!id && seen.has(id) && !metricById.get(id)?.hidden, firstSeen = outCols.find((c) => c.kind === 'metric' && !c.hidden)?.id
+  const sortCol = canSort(q.sort?.col) ? q.sort!.col : !metricById.get(spec.defaultSort.col)?.hidden ? spec.defaultSort.col : firstSeen ?? groupBy[0]!
   const sortDir = q.sort?.dir === 'asc' ? 'ASC' : q.sort?.dir === 'desc' ? 'DESC' : spec.defaultSort.dir.toUpperCase()
   // NULLS LAST in both directions: an undefined ACOS is an absence of data, and
   // parking it at the top of a "worst first" sort would be actively misleading.
@@ -249,7 +253,7 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
           id: c.id, label: c.label, kind: 'metric' as const,
           format: c.format, align: 'right' as const, help: 'Custom metric.',
         })),
-      ],
+      ].map((c) => (metricById.get(c.id)?.hidden ? { ...c, hidden: true } : c)),
       dimensions: spec.dimensions.map((d) => ({ id: d.id, label: d.label })),
       marketplaces: optMarkets,
       adProducts: optAdProducts,

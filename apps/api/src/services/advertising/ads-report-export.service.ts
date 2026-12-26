@@ -23,6 +23,7 @@
  */
 import ExcelJS from 'exceljs'
 import { runReport, reportFreshness, type ReportQuery, type ReportResult } from './ads-report-runner.service.js'
+import type { Sees } from './ads-report-rights.js'
 import type { ColumnFormat } from './ads-report-specs.js'
 
 export type ExportFormat = 'csv' | 'xlsx'
@@ -243,13 +244,14 @@ export interface ExportOutput {
 /** Rows above this are refused rather than silently cut. */
 const ROW_CAP = 100_000
 
-export async function exportReport(q: ReportQuery, format: ExportFormat): Promise<ExportOutput> {
+/** What the one who asks may not see is no column of the file. */
+export async function exportReport(q: ReportQuery, format: ExportFormat, sees: Sees): Promise<ExportOutput> {
   // page: null is the export path through the SAME runner the grid uses.
-  const [result, fresh] = await Promise.all([
-    runReport({ ...q, page: null }),
+  const [whole, fresh] = await Promise.all([
+    runReport({ ...q, page: null }, sees),
     reportFreshness(q),
   ])
-  const truncated = result.rows.length >= ROW_CAP
+  const result = { ...whole, columns: whole.columns.filter((c) => !c.hidden) }, truncated = result.rows.length >= ROW_CAP
   const manifest = buildManifest(result, fresh, truncated)
 
   // Filename states the report and the window it covers, so a folder of these

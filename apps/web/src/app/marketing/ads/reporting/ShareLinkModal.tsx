@@ -21,8 +21,9 @@ import { Pill } from '@/design-system/primitives/Pill'
 import { Input } from '@/design-system/primitives/Input'
 import { Select } from '@/design-system/primitives/Select'
 import {
-  createShareLink, listShareLinks, revokeShareLink, shareUrl, type ShareLink,
+  createShareLink, listShareLinks, revokeShareLink, showMoneyInLink, shareUrl, type ShareLink,
 } from './shares-api'
+import { MoneyHidden } from './MoneyHidden'
 
 const TTL_CHOICES = [1, 7, 30, 90]
 
@@ -98,6 +99,11 @@ export function ShareLinkModal({
     }
   }
 
+  const showMoney = async (id: string) => {
+    setBusy(true); setErr(null)
+    try { await showMoneyInLink(id); reload() } catch (e) { setErr(String((e as Error).message ?? e)) } finally { setBusy(false) }
+  }
+
   const windowLabel = (() => {
     const from = query.from as string | undefined
     const to = query.to as string | undefined
@@ -168,6 +174,7 @@ export function ShareLinkModal({
                   {' · '}
                   {l.viewCount} view{l.viewCount === 1 ? '' : 's'}
                 </span>
+                <MoneyHidden hidden={l.hidden} busy={busy} onShow={() => void showMoney(l.id)} />
               </div>
               <Pill tone={l.isActive ? 'success' : 'neutral'}>{l.isActive ? 'Active' : 'Inactive'}</Pill>
               {l.isActive && (

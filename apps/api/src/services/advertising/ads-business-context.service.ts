@@ -37,6 +37,8 @@
  *    spend wasted. Measured effect: 56% → 19.5%. The threshold is returned in the
  *    payload so the number is never a black box.
  */
+import { FIELDS } from '@nexus/shared/permissions'
+import type { Sees } from './ads-report-rights.js'
 import prisma from '../../db.js'
 import { excludeAmsDailySql } from '../ads-core/ams-daily.js'
 
@@ -127,6 +129,28 @@ export interface BusinessContext {
   }
   caveats: string[]
   elapsedMs: number
+}
+
+/** Says of the two sums which one is higher: only for who sees both. */
+const ADS_OVER_ALL = 'Ad-attributed sales exceed total sales in this window'
+/** A field that is absent is hidden from this person: that is no zero, and no number that is missing. */
+export type SeenContext = Omit<BusinessContext, 'totals' | 'byMarket' | 'series' | 'adMix' | 'wasted'> & {
+  totals: Partial<MarketContext>; byMarket: Partial<MarketContext>[]; series: Partial<BusinessWeek>[]; adMix: Array<Omit<AdProductMix, 'spend'> & { spend?: number }>
+  wasted: Omit<BusinessContext['wasted'], 'amount' | 'pctOfSpend'> & { amount?: number; pctOfSpend?: number }
+}
+/**
+ * The same answer for a person with one of the two rights: the ads (their cost and their sales) and the shop (all of its sales). What is
+ * made of both (TACoS, the part of the ads) goes with either, for with one of the sums it gives the other. So does the order of the lines.
+ */
+export function contextFor(c: BusinessContext, sees: Sees): SeenContext {
+  const ads = sees(FIELDS.financialsAdspendView), shop = sees(FIELDS.financialsRevenueView)
+  if (ads && shop) return c
+  const gone = new Set([...(ads ? [] : ['adSpend', 'adSales', 'acos', 'spend', 'amount', 'pctOfSpend']), ...(shop ? [] : ['totalSales']), 'tacos', 'adShare']), line = <T extends object>(x: T) => Object.fromEntries(Object.entries(x).filter(([k]) => !gone.has(k))) as Partial<T>
+  return {
+    ...c, totals: line(c.totals), series: c.series.map(line), byMarket: [...c.byMarket].sort((a, b) => (ads ? b.adSpend - a.adSpend : a.marketplace.localeCompare(b.marketplace))).map(line),
+    adMix: (ads ? c.adMix : [...c.adMix].sort((a, b) => a.adProduct.localeCompare(b.adProduct))).map((x) => line(x) as SeenContext['adMix'][number]),
+    wasted: { ...(line(c.wasted) as SeenContext['wasted']), top: ads ? c.wasted.top : [] }, caveats: c.caveats.filter((x) => !x.startsWith(ADS_OVER_ALL)),
+  }
 }
 
 const num = (v: unknown): number => {
@@ -347,7 +371,7 @@ export async function businessContext(opts: {
   // Amazon credits a click for 7 days, so a sale can be attributed in a window
   // whose order landed outside it.
   if (totals.adShare != null && totals.adShare > 1) {
-    caveats.push('Ad-attributed sales exceed total sales in this window — Amazon’s 7-day attribution can credit a sale to a click made before the window began. Widen the range for a stable read.')
+    caveats.push(`${ADS_OVER_ALL} — Amazon’s 7-day attribution can credit a sale to a click made before the window began. Widen the range for a stable read.`)
   }
 
   if (series.some((p) => p.partial)) {

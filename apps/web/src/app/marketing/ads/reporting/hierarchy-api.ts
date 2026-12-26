@@ -30,7 +30,7 @@ export interface HierarchyResult {
   nodes: HierarchyNode[]
   parentMetrics: Record<string, number | null> | null
   remainder: { amount: number; pctOfParent: number; reason: string } | null
-  columns: Array<{ id: string; label: string; format: string; help?: string }>
+  columns: Array<{ id: string; label: string; format: string; help?: string; hidden?: boolean }>
   caveats: string[]
   elapsedMs: number
 }
