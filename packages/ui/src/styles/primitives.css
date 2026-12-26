@@ -254,8 +254,8 @@
 .nds-pill:where(:not(.ag-cell *, td *, th *)) { max-width: calc(100% + 1px); }
 .nds-pill:not(:has(> *)) { display: inline-block; align-content: center; overflow-x: clip; text-overflow: ellipsis; }
 .nds-pill:where(:not(.ag-cell *, td *, th *)) > .nds-pill-text { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
-/* In a cell the words hold the column open, as words without a box of their own do. */
-:is(.ag-cell, td, th) .nds-pill:not(.is-truncated) > .nds-pill-text { flex: none; max-width: none; overflow: visible; }
+/* In a cell the words hold the column open, and break where the page lets a pill break, as words without a box of their own do. */
+:is(.ag-cell, td, th) .nds-pill:not(.is-truncated) > .nds-pill-text { flex: 0 1 auto; min-width: auto; max-width: none; overflow: visible; }
 .nds-pill.success {
   color: var(--nds-pill-success-fg);
   background: var(--nds-pill-success-bg);
