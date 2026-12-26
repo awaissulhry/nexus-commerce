@@ -62,6 +62,10 @@
 .inactiveNote { display: block; margin-top: 2px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); white-space: normal; }
 .liveDiff { color: var(--nds-warning-text); font-weight: 600; margin-left: 3px; }
 
+/* The name takes the width of its column, never the other way round: the box of its hint did not let it give way, and the column cut it. */
+.nameCell { contain: inline-size; min-width: 0; }
+.nameCell :global(.nds-tooltip) { min-width: 0; max-width: 100%; }
+
 /* ── Tabs that open their current page ── */
 .linkCard { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); max-width: 720px; }
 .linkCard h2 { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }

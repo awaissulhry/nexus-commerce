@@ -129,13 +129,15 @@ export const productRowHref = (r: ProductRow): string => OLD_PAGES.productEditor
 function ProductCell({ r, tree }: { r: ProductRow; tree: ChildRowsControl<ProductRow> }) {
   const name = productRowName(r)
   return (
-    <RowIdentity tree={tree} row={r} image={r.v ? r.v.imageUrl : r.m.imageUrl} fallbackImage={r.m.imageUrl} sku={r.v ? r.v.sku : r.m.sku}
-      title={(
-        // min-width 0: a long name ends in "…", not through a letter.
-        <Tip help={`${name} — ${CONTROL_HELP.productLink}`} style={{ minWidth: 0 }}>
-          <Link href={productRowHref(r)} target="_blank" rel="noopener" className="nds-cell-title-link">{name}</Link>
-        </Tip>
-      )} />
+    // .nameCell: a long name ends in "…", not through a letter.
+    <div className={s.nameCell}>
+      <RowIdentity tree={tree} row={r} image={r.v ? r.v.imageUrl : r.m.imageUrl} fallbackImage={r.m.imageUrl} sku={r.v ? r.v.sku : r.m.sku}
+        title={(
+          <Tip help={`${name} — ${CONTROL_HELP.productLink}`} style={{ minWidth: 0 }}>
+            <Link href={productRowHref(r)} target="_blank" rel="noopener" className="nds-cell-title-link">{name}</Link>
+          </Tip>
+        )} />
+    </div>
   )
 }
 

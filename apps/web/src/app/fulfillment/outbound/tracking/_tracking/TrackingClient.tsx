@@ -183,8 +183,9 @@ function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<T
     // number with its tag, the SKU and "Sendcloud · GLS Euro Business" are whole; Status holds the 8 tries' dots and
     // "3 of 8 tries"; the tab's own column (Last error, Shipped …) takes what is left, and the Action column always fits
     // at 1440 (Missing: Send + Open the order).
-    { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 220, flex: 1.2, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 215, flex: 1.5, sortable: false, suppressHeaderMenuButton: true },
+    // 256: an eBay number and "Own warehouse" beside it stand whole. All minimums: 1,212 px, the grid of a 1280 screen has 1,214.
+    { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 256, flex: 1.2, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 204, flex: 1.5, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 196, flex: 1.2, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 145, width: tab === 'missing' ? 145 : 186, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 140, flex: 0.9, sortable: false, suppressHeaderMenuButton: true },

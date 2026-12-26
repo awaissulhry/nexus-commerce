@@ -271,7 +271,7 @@ function AccountWarehouseCell({ data }: ICellRendererParams<AccountMapRow>) {
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className="nds-cell-title-row"><span className={s.mono}>{data.warehouse?.code ?? '—'}</span></div>
-        <div className="nds-cell-sub"><span>{data.warehouse ? data.warehouse.name : 'No warehouse'}</span></div>
+        <div className="nds-cell-sub"><span className="nds-cell-value-text">{data.warehouse ? data.warehouse.name : 'No warehouse'}</span></div>
       </div>
     </div>
   )

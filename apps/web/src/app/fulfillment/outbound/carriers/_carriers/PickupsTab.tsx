@@ -54,7 +54,7 @@ function LastCell({ data }: ICellRendererParams<PickupRow>) {
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className={`nds-cell-title-row${data.refMono ? ` ${s.mono}` : ''}`}>{data.ref}</div>
-        <div className={`nds-cell-sub${data.lastFailed ? ` ${s.cellSubDanger}` : ''}`} title={data.last}><span>{data.last}</span></div>
+        <div className={`nds-cell-sub${data.lastFailed ? ` ${s.cellSubDanger}` : ''}`} title={data.last}><span className="nds-cell-value-text">{data.last}</span></div>
       </div>
     </div>
   )
