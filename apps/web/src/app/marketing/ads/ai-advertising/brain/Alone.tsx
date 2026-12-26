@@ -18,7 +18,7 @@ import { whenCap } from '../../campaigns/_manager/format'
 import { NewsLine } from '../../rules-automation/_searches/parts'
 import { useRead } from '../../campaigns/_manager/read'
 import { setSteps, startEvery, startParts, stopParts } from './brainApi'
-import { aloneOf, closedOf, everyStops, heldAlone, heldWords, ownStop, PART, placeOf, reachedBy, type EveryStop, type PartRow } from './brainWords'
+import { aloneOf, closedOf, everyStops, heldAlone, heldWords, otherStop, ownStop, PART, placeOf, reachedBy, type EveryStop, type PartRow } from './brainWords'
 import type { BrainActs } from './useBrainActs'
 
 export function Alone({ a, t, held, onOpen }: { a: AdsBrainPageAnswer; t: BrainActs; held: string | null; onOpen: (id: string) => void }) {
@@ -61,11 +61,11 @@ function StartEvery({ stops, onStart, onClose }: { stops: readonly EveryStop[]; 
     <Modal open size="lg" initialFocus="dialog" onClose={onClose} title="Start it again for every product?" subtitle="This stop holds for more than one product. When it ends, each of them goes on with the step it had." footer={<><Button onClick={onClose}>Leave it stopped</Button><span className="ads-grow" /><Button variant="primary" heldReason={!all ? 'Still reading which products it reaches' : list.length ? null : 'Tick what may start again'} onClick={() => onStart(list)}><Play size={13} aria-hidden /> Start again</Button></>}>
       <div className="ads-col ads-gap">
         {read.error && !all && <Banner tone="danger" title="The products could not be read" action={<Button size="sm" onClick={() => read.again()}>Try again</Button>}>Without them nobody can say what starts again, so it stays stopped.</Banner>}
-        {stops.map((s) => { const rows = all ? reachedBy(all, s) : null, alone = rows?.filter((r) => r.now.step === 'AUTO').length ?? 0; return (
+        {stops.map((s) => { const rows = all ? reachedBy(all, s) : null, still = (r: PartRow) => otherStop(r, s, stops, on), alone = rows?.filter((r) => r.now.step === 'AUTO' && !still(r)).length ?? 0; return (
           <div key={s.id} className="ads-col">
             <Checkbox checked={on.has(s.id)} disabled={!rows} onChange={(e) => setOn((x) => { const n = new Set(x); if (e.target.checked) n.add(s.id); else n.delete(s.id); return n })} label={<><b>{s.name}</b>{rows ? `: ${plural(rows.length, 'product')}${alone ? `, ${alone} of them ${alone === 1 ? 'works' : 'work'} alone again` : ''}` : ''}</>} />
             <span className="ads-sub">Stopped by {s.by}, {whenCap(s.at)}. It {PART[s.part].does}.</span>
-            {rows && rows.length > 0 && <Table label={`What starts again: ${s.name}`} columns={['Product', 'After the start']} widths={['64%', '36%']} rows={rows.map((r) => ({ id: r.id, cells: [<b key="p">{placeOf(r.product)}</b>, <Tag key="s" tone={r.now.step === 'AUTO' ? 'warning' : r.now.step === 'ASK' ? 'info' : 'neutral'}>{GOES_ON[r.now.step]}</Tag>] }))} />}
+            {rows && rows.length > 0 && <Table label={`What starts again: ${s.name}`} columns={['Product', 'After the start']} widths={['64%', '36%']} rows={rows.map((r) => ({ id: r.id, cells: [<b key="p">{placeOf(r.product)}</b>, still(r) ? <Tag key="s" tone="danger">Stays stopped: the other stop holds it</Tag> : <Tag key="s" tone={r.now.step === 'AUTO' ? 'warning' : r.now.step === 'ASK' ? 'info' : 'neutral'}>{GOES_ON[r.now.step]}</Tag>] }))} />}
             {rows?.length === 0 && <span className="ads-sub">No product is with the Brain there now. New ones are not held back any more.</span>}
           </div>) })}
         <p className="ads-sub">For one product only: leave this stop, and stop or set the others one by one first.</p>

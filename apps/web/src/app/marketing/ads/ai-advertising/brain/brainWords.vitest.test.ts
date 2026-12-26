@@ -1,7 +1,7 @@
 /** Nexus Brain in words. Every name and number is made up. */
 import { describe, expect, it } from 'vitest'
 import type { AdsBrainPartNow, AdsBrainProduct } from '@nexus/shared/ads-brain'
-import { ALL_PARTS, aloneOf, closedOf, everyStops, heldAlone, heldWords, ownStop, PART, reachedBy, rowOf, startBody, startEveryBody, stepBody, stopBody, type Part } from './brainWords'
+import { ALL_PARTS, aloneOf, closedOf, everyStops, heldAlone, heldWords, otherStop, ownStop, PART, reachedBy, rowOf, startBody, startEveryBody, stepBody, stopBody, type Part } from './brainWords'
 
 const now = (over: Partial<AdsBrainPartNow> = {}): AdsBrainPartNow => ({ step: 'WATCH', does: 'WATCH', held: null, stop: null, by: null, at: null, may: ['OFF', 'WATCH', 'ASK', 'AUTO'], ...over })
 const product = (parts: Partial<Record<Part, AdsBrainPartNow>> = {}, over: Partial<AdsBrainProduct> = {}): AdsBrainProduct => ({ id: 'lamp|IT', productId: 'lamp', market: 'IT', name: 'Desk lamp', sku: 'L', imageUrl: null, enrolled: true, campaigns: 3, live: 0, shared: 0, waiting: 0, parts: { ...(Object.fromEntries(ALL_PARTS.map((p) => [p, now()])) as AdsBrainProduct['parts']), ...parts }, ...over })
@@ -32,6 +32,9 @@ describe('what is sent', () => {
     const held = (step: 'AUTO' | 'WATCH', everywhere = true) => now({ step, held: 'stopped', stop: { ...stop, everywhere } }), of = (id: string, market: string, n: AdsBrainPartNow) => product({ budgets: n }, { id: `${id}|${market}`, productId: id, market, name: id })
     const all = [of('cup', 'IT', held('WATCH')), of('lamp', 'IT', held('AUTO')), of('vase', 'DE', held('AUTO')), of('mat', 'IT', held('AUTO', false)), of('pan', 'IT', now())], [one, two] = everyStops([{ ...stop, part: 'budgets' }, { ...stop, part: 'budgets', market: 'IT' }])
     expect([reachedBy(all, one!).map((x) => [x.product.name, x.now.step]), reachedBy(all, two!).map((x) => x.product.name)]).toEqual([[['lamp', 'AUTO'], ['vase', 'AUTO'], ['cup', 'WATCH']], ['lamp', 'cup']])
+    // 🔴 Two stops hold Italy: with one of them ticked it stays stopped there; with both it starts. Germany has only the first.
+    const [it, de] = [rowOf(all[1]!, 'budgets'), rowOf(all[2]!, 'budgets')], both = [one!, two!], ticked = (...s: string[]) => new Set(s)
+    expect([otherStop(it, one!, both, ticked(one!.id))?.id, otherStop(it, one!, both, ticked(one!.id, two!.id)), otherStop(de, one!, both, ticked(one!.id))]).toEqual([two!.id, null, null])
     expect([startEveryBody(one!), startEveryBody(two!)]).toEqual([{ op: 'end', lever: 'budgets', why: expect.any(String), approve: true }, { op: 'end', lever: 'budgets', market: 'IT', why: expect.any(String), approve: true }])
   })
 })
