@@ -87,11 +87,15 @@ jobs:
 
       - name: Typecheck affected workspaces
         if: ${{ !cancelled() }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         # One at a time: the web and the factory web need 7 to 8 GB each, and the machine has 16.
         run: npx turbo run typecheck --affected --concurrency=1 --cache=local:rw -- --incremental false
 
       - name: Typecheck both apps (always — each one compiles files of the other)
         if: ${{ !cancelled() }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         # On 2026-09-30 a review found that `--affected` picks a workspace only by the files changed inside its own
         # folder or its declared dependencies, while each app type-checks files of the other, which it does not declare:
         # @nexus/api compiles packages/ui's presence.ts, registry.ts and tone.ts; @nexus/web compiles
@@ -209,7 +213,7 @@ jobs:
       fail-fast: false
       matrix:
         # Three since 2026-12-25: part 2 of two needed 14:55 of its 15 minutes.
-        part: [1, 2, 3]
+        part: [1, 2]
     services:
       postgres:
         image: pgvector/pgvector:pg17
