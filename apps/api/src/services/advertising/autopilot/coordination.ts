@@ -192,8 +192,13 @@ export async function followPlan(planId: string): Promise<void> {
   if (links.length) await prisma.automationRule.updateMany({ where: { id: { in: links.map((l) => l.ruleId) }, autonomyLevel: 'AUTO' }, data: { autonomyLevel: 'PROPOSE', dryRun: true } })
   if (!on) await dropQuestions(planId, links.map((l) => l.ruleId), 'system:goal-off')
 }
-/** The open questions of a plan and of its rules go away; what was answered stays. */
+/**
+ * The open questions of a plan and of its rules end: nobody can answer them any more, and a person can still read what was asked
+ * (Suggestions, "Too old"). They are no answers, so the test before "Auto" does not count them. The copies of the rules' questions in the
+ * feed of the plan go: the questions themselves stay with the rules.
+ */
 export async function dropQuestions(planId: string, ruleIds: readonly string[], by: string): Promise<void> {
+  await prisma.autopilotDecision.updateMany({ where: { planId, status: 'PROPOSED', source: 'autopilot' }, data: { status: 'EXPIRED' } })
   await prisma.autopilotDecision.deleteMany({ where: { planId, status: 'PROPOSED' } })
   if (ruleIds.length) await prisma.adsRuleSuggestion.updateMany({ where: { ruleId: { in: [...ruleIds] }, status: 'pending' }, data: { status: 'expired', decidedAt: new Date(), decidedBy: by } })
 }

@@ -120,7 +120,7 @@ export async function readGoals(q: GoalsQuery, at = new Date()): Promise<AdsGoal
     ids.length ? prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true, dailyBudget: true, dailyBudgetCurrency: true, externalCampaignId: true } }) : [],
     ruleIds.length ? prisma.automationRule.findMany({ where: { id: { in: ruleIds } }, select: { id: true, name: true, enabled: true, dryRun: true, autonomyLevel: true } }) : [],
     ids.length ? read<DayRow>(NUMBERS, [ids, q.from, q.to]) : [], ids.length ? read<DayRow>(NUMBERS, [ids, before.from, before.to]) : [],
-    prisma.autopilotDecision.groupBy({ by: ['planId'], where: { status: { not: 'PROPOSED' } }, _count: { _all: true } }), prisma.autopilotDecision.groupBy({ by: ['planId'], where: { status: 'APPLIED' }, _count: { _all: true } }),
+    prisma.autopilotDecision.groupBy({ by: ['planId'], where: { status: { notIn: ['PROPOSED', 'EXPIRED'] } }, _count: { _all: true } }), prisma.autopilotDecision.groupBy({ by: ['planId'], where: { status: 'APPLIED' }, _count: { _all: true } }),
     prisma.autopilotDecision.groupBy({ by: ['planId'], where: { status: 'APPLIED', at: { gte: week } }, _count: { _all: true } }),
     ruleIds.length ? read<{ actor: string; n: number }>(BY_RULE, [week, ruleIds.flatMap((id) => [`automation:${id}`, `automation:rule-${id}`])]) : [],
     // What a sale leaves is a help, not the page: without it the column says "not known".

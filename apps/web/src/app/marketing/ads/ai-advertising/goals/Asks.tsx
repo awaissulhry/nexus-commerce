@@ -4,7 +4,7 @@
  * The questions of goals: of their plans and of the two rules that were made with each. Tick, then one yes or one no; what became of it
  * and "Stop" stand in the same bar. The same questions stand on Suggestions, and an answer here is an answer there.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { Banner, type MenuItemDef } from '@/design-system/components'
 import { Checkbox, Skeleton, Tag } from '@/design-system/primitives'
@@ -19,7 +19,7 @@ import { YesBar } from '../../suggestions/YesBar'
 /** Which goal a question belongs to: by its plan, or by one of its rules. */
 export const asksOf = (all: readonly AdsTodayAsk[], ids: ReadonlySet<string>): AdsTodayAsk[] => all.filter((a) => (a.by.kind === 'goal' || a.by.kind === 'rule') && a.by.id !== null && ids.has(a.by.id))
 
-export function Asks({ asks, s, held, test, nameOf, nothing }: { asks: readonly AdsTodayAsk[]; s: Questions; held: string | null; test: boolean; /** The goal of a question, when goals stand together. */ nameOf?: (a: AdsTodayAsk) => string; nothing: string }) {
+export function Asks({ asks, s, held, test, nameOf, nothing }: { asks: readonly AdsTodayAsk[]; s: Questions; held: string | null; test: boolean; /** The goal of a question, when goals stand together. */ nameOf?: (a: AdsTodayAsk) => string; nothing: ReactNode }) {
   const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string } | null>(null), waiting = asks.filter((a) => !s.told.get(a.id)?.ok), can = useMemo(() => asks.filter((a) => !noYesWords(a)), [asks])
   const picked = waiting.filter((a) => !off.has(a.id)), broken = s.broken.length > 0, all = waiting.length > 0 && picked.length === waiting.length
   const say = (what: 'no' | 'quiet', list: readonly AdsTodayAsk[], days: number | null = null) => { setSaid(null); void s.say(what, list, days, true) }

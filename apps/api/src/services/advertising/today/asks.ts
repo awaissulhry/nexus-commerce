@@ -98,7 +98,7 @@ async function groupNames(rows: ReadonlyArray<{ proposedAction: unknown }>): Pro
 
 // ── the goals ───────────────────────────────────────────────────────────────────────────────────
 
-const GOAL_STATUS: Partial<Record<AdsTodayView, string>> = { waiting: 'proposed', you: 'applied', no: 'dismissed' }
+const GOAL_STATUS: Partial<Record<AdsTodayView, string>> = { waiting: 'proposed', you: 'applied', no: 'dismissed', old: 'expired' }
 type GoalRow = GoalAskRow & { delivery: { state: string; detail: string | null } | null; undo: { actionLogId: string; rolledBack: boolean } | null }
 async function goalAsks(view: AdsTodayView, now: Date): Promise<Part> {
   if (view === 'quiet') {
@@ -118,6 +118,7 @@ async function goalAsks(view: AdsTodayView, now: Date): Promise<Part> {
     total: rows.length, items: rows.map((r): AdsTodayAsk => {
       const ask = goalAsk(r, places.amazon(r.campaignId), count.get(r.campaignId ?? '') ?? null)
       if (view === 'waiting') return ask
+      if (view === 'old') return { ...ask, noYes: 'goal_off' }
       const said = r.status === 'SKIPPED' ? { shop: 'skipped' as const, error: r.reason } : r.status === 'DENIED' ? { shop: 'held' as const, error: r.reason } : shopOf(r.delivery), until = r.at.getTime() + rollbackWindowMsFor(r.module === 'budget' ? 'AD_BUDGET_UPDATE' : r.module === 'placement' ? 'update_placement_bidding' : 'AD_BID_UPDATE')
       return { ...ask, done: { at: r.at.toISOString(), who: null, ...said, from: ask.now, to: ask.next, note: null, back: r.undo && !r.undo.rolledBack && until > now.getTime() ? { id: r.undo.actionLogId, until: new Date(until).toISOString(), via: 'log' } : null, returned: r.undo?.rolledBack === true } }
     }),

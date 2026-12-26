@@ -20,7 +20,7 @@ const db = vi.hoisted(() => {
       updateMany: async ({ where, data }: Row) => { const hit = [...state.rules.values()].filter((r) => fits(r, where)); hit.forEach((r) => put(r, data)); return { count: hit.length } },
     },
     adsRuleSuggestion: { updateMany: async ({ where, data }: Row) => { const hit = state.asks.filter((r) => fits(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length } }, findMany: async () => [] },
-    autopilotDecision: { findFirst: async () => null, create: async () => ({}), createMany: async () => ({ count: 0 }), deleteMany: async ({ where }: Row) => { const n = state.decisions.length; state.decisions = state.decisions.filter((d) => !fits(d, where)); return { count: n - state.decisions.length } } },
+    autopilotDecision: { updateMany: async ({ where, data }: Row) => { const hit = state.decisions.filter((d) => fits(d, where)); hit.forEach((d) => Object.assign(d, data)); return { count: hit.length } }, findFirst: async () => null, create: async () => ({}), createMany: async () => ({ count: 0 }), deleteMany: async ({ where }: Row) => { const n = state.decisions.length; state.decisions = state.decisions.filter((d) => !fits(d, where)); return { count: n - state.decisions.length } } },
   }
 })
 vi.mock('../../db.js', () => ({ default: db }))
@@ -34,7 +34,8 @@ beforeEach(() => {
   // A person had set the blocking rule on Auto.
   db.state.rules = new Map([['find', rule('find')], ['block', rule('block', { dryRun: false, actions: [{ type: 'harvest_and_negate', control: 'automate', sources: ['g1'], destinations: [] }] })], ['other', rule('other')]])
   db.state.asks = [{ id: 'q1', ruleId: 'block', status: 'pending' }, { id: 'q2', ruleId: 'other', status: 'pending' }, { id: 'q3', ruleId: 'find', status: 'applied' }]
-  db.state.decisions = [{ id: 'd1', planId: 'plan', status: 'PROPOSED' }, { id: 'd2', planId: 'plan', status: 'APPLIED' }]
+  // 'm1' is only the copy of a question of its rule, for the feed of the plan: the question itself stands in `asks`.
+  db.state.decisions = [{ id: 'd1', planId: 'plan', status: 'PROPOSED', source: 'autopilot' }, { id: 'd2', planId: 'plan', status: 'APPLIED', source: 'autopilot' }, { id: 'm1', planId: 'plan', status: 'PROPOSED', source: 'rule-setting' }]
 })
 const now = (id: string) => { const r = db.state.rules.get(id)!; return [r.enabled, r.dryRun, r.actions[0].control] }
 
@@ -45,9 +46,9 @@ describe('Off of a goal', () => {
     // Where found keywords go was written by the start of the goal, and stays.
     expect(db.state.rules.get('find')!.actions[0]).toMatchObject({ sources: ['g1'], destinations: ['g2'] })
   })
-  it('🔴 takes its open questions away; what was answered stays', async () => {
+  it('🔴 ends its open questions, and they can still be read; what was answered stays', async () => {
     await changeProductGoal('goal', { mode: 'OFF' })
-    expect([db.state.asks.map((a) => a.status), db.state.decisions.map((d) => d.id)]).toEqual([['expired', 'pending', 'applied'], ['d2']])
+    expect([db.state.asks.map((a) => a.status), db.state.decisions.map((d) => [d.id, d.status])]).toEqual([['expired', 'pending', 'applied'], [['d1', 'EXPIRED'], ['d2', 'APPLIED']]])
   })
   it('🔴 On again: both come back on Ask me, never on Auto', async () => {
     await changeProductGoal('goal', { mode: 'OFF' })
@@ -79,5 +80,5 @@ describe('Off of a goal', () => {
     expect([now('find')[0], now('block')[0]]).toEqual([false, true])
   })
   it('a change of the name alone switches nothing', async () => { await changeProductGoal('goal', { name: 'Lamp Italy 2' }); expect(now('block')).toEqual([true, false, 'automate']) })
-  it('🔴 an archived goal leaves no open question', async () => { await archiveProductGoal('goal'); expect([db.state.asks.map((a) => a.status), db.state.decisions.map((d) => d.id), now('block')[0]]).toEqual([['expired', 'pending', 'applied'], ['d2'], false]) })
+  it('🔴 an archived goal leaves no open question', async () => { await archiveProductGoal('goal'); expect([db.state.asks.map((a) => a.status), db.state.decisions.map((d) => d.status), now('block')[0]]).toEqual([['expired', 'pending', 'applied'], ['EXPIRED', 'APPLIED'], false]) })
 })

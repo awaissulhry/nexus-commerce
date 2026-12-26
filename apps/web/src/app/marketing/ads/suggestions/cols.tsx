@@ -91,10 +91,12 @@ export const SHOP: Readonly<Record<AdsTodayShop, { word: string; tone: 'positive
 export const shopHint = (a: AdsTodayAsk): string | undefined => (a.done?.shop === 'skipped' ? 'When you said yes, it was right already. Nothing was sent.' : a.done?.shop === 'not_known' ? 'Nobody wrote down if the shop took it.' : a.done?.error ? serverWords(a.done.error, { currency: a.currency, shop: shopName(a) }) : undefined)
 export const quietWords = (a: AdsTodayAsk): string => (a.quiet?.until ? `Quiet until ${whenCap(a.quiet.until).replace(/ \d\d:\d\d$/, '')}` : 'Quiet for good')
 /** A no, too old or quiet: what happens next. */
-export const nextFor = (a: AdsTodayAsk, view: string): string => (view === 'quiet' ? quietWords(a) : view === 'old' ? 'It is not true any more' : 'Asks again after 7 days, if it is still true')
+export const nextFor = (a: AdsTodayAsk, view: string): string => (view === 'quiet' ? quietWords(a) : view === 'old' ? (a.from === 'goal' ? 'Its goal was switched off. It asks again when the goal is on' : 'It is not true any more') : 'Asks again after 7 days, if it is still true')
 
 export function doneCols(view: string, act: (a: AdsTodayAsk) => void, now: () => number): Col[] {
   const button = (a: AdsTodayAsk) => {
+    // A question of a goal ends with its goal, and comes back with it: there is nothing to press.
+    if (view === 'old' && a.from === 'goal') return null
     if (view !== 'you') return <Button size="xs" onClick={() => act(a)}><RotateCcw size={12} aria-hidden /> {view === 'quiet' ? 'Wake it up' : 'Ask me again'}</Button>
     const d = a.done
     if (d?.returned) return <span className="ads-muted ads-small">Taken back</span>

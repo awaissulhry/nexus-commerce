@@ -549,7 +549,7 @@ const A5: AutomationAdapter = {
     async gateEvidence(row: SwitchRow): Promise<GateEvidence> {
       const [plan, decided, applied] = await Promise.all([
         prisma.autopilotPlan.findUnique({ where: { id: row.id }, select: { createdAt: true } }),
-        prisma.autopilotDecision.count({ where: { planId: row.id, status: { not: 'PROPOSED' } } }),
+        prisma.autopilotDecision.count({ where: { planId: row.id, status: { notIn: ['PROPOSED', 'EXPIRED'] } } }),
         prisma.autopilotDecision.count({ where: { planId: row.id, status: 'APPLIED' } }),
       ])
       return gateOfCounts({ createdAt: plan?.createdAt ?? new Date(), runs: decided, matches: applied, runsAre: 'decisions with an outcome', matchesAre: 'applied', from: "the plan's decisions (AutopilotDecision): a waiting proposal is re-made every tick and not counted" })
