@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import type { AdsProductFacts } from '@nexus/shared/ads-products'
-import { costTyped, inTile, leavesWords, limitsOf, mainOf, namesOf, rowsOf, secondWords, sizesShown, stageOf, stepWords, sumBy, type ProductRow } from './model'
+import { leavesWords, limitsOf, secondWords } from '../../_shared/leaves'
+import { costTyped, inTile, mainOf, namesOf, rowsOf, sizesShown, stageOf, stepWords, sumBy, type ProductRow } from './model'
 
 const line = (o: Partial<AdsManagerProductLine> = {}) => ({ id: 'p', name: 'Lamp', campaigns: { AMAZON: 2 }, cost: [{ currency: 'EUR', spendCents: 100 }], profit: [], ...o }) as AdsManagerProductLine
 const facts = (o: object = {}) => ({ id: 'p', stages: [], piece: { ofNetPct: 42, ofPricePct: 34, todayPct: 52, inForce: 'today' }, steps: [], colours: [], stock: { units: 10, days: 9 }, servedPct: 80, ...o }) as unknown as AdsProductFacts

@@ -4,6 +4,7 @@
  */
 import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsStartAt } from '@nexus/shared/ads-makers'
+import { ownStop } from '../../_shared/ownNumber'
 import { readNumber, unitsOf } from '../../campaigns/_manager/format'
 import type { PlaceFormPart } from '../../create/_makers/common'
 import { amount, bidWhy, dayWhy, type Product, type Stop } from '../../create/_makers/plans'
@@ -29,6 +30,8 @@ export interface GoalForm extends PlaceFormPart {
   aim: Aim
   /** '' = it follows the aim and what a sale earns. */
   acos: string
+  /** The tick for a number of their own, where the tax is not known (`ownNumber.ts`). */
+  sure: string
   least: string; most: string
   /** By product. */
   budgets: Record<string, string>
@@ -38,7 +41,7 @@ export interface GoalForm extends PlaceFormPart {
   /** The goal that is kept already for exactly these settings: a second press builds its campaigns, not a second goal. */
   kept: { id: string; of: string } | null
 }
-export const goalStart = (): GoalForm => ({ market: '', group: '', portfolio: '', products: [], aim: 'balance', acos: '', least: '', most: '', budgets: {}, shared: false, total: '', words: [], not: [], targets: [], away: [], ask: true, startAt: 'low', kept: null })
+export const goalStart = (): GoalForm => ({ market: '', group: '', portfolio: '', products: [], aim: 'balance', acos: '', sure: '', least: '', most: '', budgets: {}, shared: false, total: '', words: [], not: [], targets: [], away: [], ask: true, startAt: 'low', kept: null })
 export const MOST = 10
 export const acosOf = (f: Pick<GoalForm, 'acos' | 'aim'>, earns: number | null): number | null => (f.acos.trim() ? readNumber(f.acos) : targetFor(f.aim, earns))
 export const dayOf = (f: GoalForm, currency: string): number => { const c = (v: string | undefined) => Math.round((amount(v ?? '') ?? 0) * unitsOf(currency)); return f.shared ? c(f.total) : f.products.reduce((a, p) => a + c(f.budgets[p.id]), 0) }
@@ -62,11 +65,13 @@ export function limitStops(f: Pick<GoalForm, 'group' | 'aim' | 'acos' | 'least' 
   else if (most != null && most <= (f.least.trim() ? least ?? 0 : 0.05)) out.push({ id: 'most', step: 'goal', words: 'The highest bid has to be over the lowest one' })
   return out
 }
-export function goalStops(f: GoalForm, currency: string): Stop[] {
+/** Where the tax is not known no goal is offered: a number of the person's own, and the tick. `was`: the number that the goal holds already. */
+export const ownStops = (f: Pick<GoalForm, 'market' | 'acos' | 'sure'>, noTax: boolean, was?: string): Stop[] => { const s = noTax ? ownStop(f, [5, 300], was) : null; return s ? [{ ...s, step: 'goal' }] : [] }
+export function goalStops(f: GoalForm, currency: string, noTax = false): Stop[] {
   const out: Stop[] = []
   if (!f.products.length) out.push({ id: 'products', step: 'what', words: 'Add a product first' })
   if (!f.market) out.push({ id: 'market', step: 'what', words: 'Pick a market' })
-  out.push(...limitStops(f, currency))
+  out.push(...ownStops(f, noTax), ...limitStops(f, currency))
   if (f.products.length && f.shared && dayWhy(f.total, currency)) out.push({ id: 'total', step: 'money', words: `The budget for all: ${dayWhy(f.total, currency)!.toLowerCase()}` })
   const low = f.shared ? [] : f.products.filter((p) => dayWhy(f.budgets[p.id] ?? '', currency))
   if (low.length) out.push({ id: 'budgets', step: 'what', words: low.length === 1 ? `The budget of ${low[0]!.name || low[0]!.sku}: ${dayWhy(f.budgets[low[0]!.id] ?? '', currency)!.toLowerCase()}` : `${low.length} products have no right budget: ${dayWhy('', currency)!.toLowerCase()}` })

@@ -11,15 +11,15 @@ import { plural } from '../../_today/values'
 import { percent } from '../../campaigns/_manager/format'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../../rules-automation/control-room/strategy/strategyApi'
-import { leavesWords, type Limits } from '../_list/model'
-import { goalLine, mayLose, NO_TAX } from './one'
+import { goalLine, leavesWords, mayLose, NO_TAX, type Limits } from '../../_shared/leaves'
 import { NotDone } from '../../_parts/NotDone'
+import { isWithoutTax, MAY_LOSE } from '../../_shared/ownNumber'
 
 /** Why the yes waits. Without the tax nobody can say if the goal loses money: it needs the tick. */
 export const goalHeld = (look: Pick<StrategyPreview, 'direction' | 'mayRaise'> | null, noTax: boolean, sure: boolean): string | null => (!look ? 'Nexus is still looking' : look.direction === 'same' ? 'It is this already' : look.direction === 'raise' && !look.mayRaise ? 'To let ads cost more needs the right to raise limits' : noTax && !sure ? 'Tick the box first' : null)
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function GoalWindow({ id, name, market, now, leaves, target, onClose, onSaved }: { id: string; name: string; market: string; now: number | null; leaves: Limits; target: number; onClose: () => void; onSaved: (words: string, undo: () => Promise<string | null>) => void }) {
-  const [look, setLook] = useState<StrategyPreview | null>(null), [bad, setBad] = useState<string | null>(null), [busy, setBusy] = useState(false), [round, setRound] = useState(0), [sure, setSure] = useState(false), noTax = leaves.safe === null
+  const [look, setLook] = useState<StrategyPreview | null>(null), [bad, setBad] = useState<string | null>(null), [busy, setBusy] = useState(false), [round, setRound] = useState(0), [sure, setSure] = useState(false), noTax = isWithoutTax(leaves)
   const [body] = useState((): StrategyChangeBody => ({ channel: 'AMAZON', market, level: 'product', productId: id, op: 'set', values: { targetKind: 'ACOS', targetPct: target }, reason: 'Set on the page of the product' }))
   useEffect(() => { let live = true; setBad(null); strategyApi.preview(body).then((p) => { if (live) setLook(p) }, (e) => { if (live) setBad(why(e)) }); return () => { live = false } }, [body, round])
   const own = look?.shadowedCount ?? 0
@@ -36,7 +36,7 @@ export function GoalWindow({ id, name, market, now, leaves, target, onClose, onS
       footer={<><span className="ads-grow" /><Button disabled={busy} onClick={onClose}>Not now</Button><Button variant="primary" disabled={busy} heldReason={goalHeld(look, noTax, sure)} onClick={() => void save()}><Check size={14} aria-hidden /> {busy ? 'Saving…' : 'Yes, save it'}</Button></>}>
       <div className="ads-col ads-gap">
         <div className="ads-p-cap" data-loss={mayLose(target, leaves) || undefined}><div><em>Ads may take</em><span>{now !== null && now !== target && <s>{percent(now, 0)}</s>} <b>{percent(target, 0)} of a sale</b></span></div><p>{leavesWords(leaves)} {goalLine(target, leaves)}</p></div>
-        {noTax && <><p className="ads-check warn"><span><b>{NO_TAX}.</b> This is a number of your own.</span></p><Checkbox checked={sure} disabled={busy} onChange={(e) => setSure(e.target.checked)} label="I understand: each sale from an ad may lose money." /></>}
+        {noTax && <><p className="ads-check warn"><span><b>{NO_TAX}.</b> This is a number of your own.</span></p><Checkbox checked={sure} disabled={busy} onChange={(e) => setSure(e.target.checked)} label={MAY_LOSE} /></>}
         {bad && look && <NotDone title="Not saved" words={bad} />}
         {!look && (bad ? <NotRead what="What it would change" onRetry={() => setRound((n) => n + 1)}>{bad}</NotRead> : <p className="ads-check"><Spinner size={14} /> <span>Nexus looks at what it would change…</span></p>)}
         {look && <><p className="ads-check"><span><b>{plural(look.affects.campaigns, 'campaign')}</b> {look.affects.campaigns === 1 ? 'follows' : 'follow'} it. No bid jumps: the helpers that you allowed go there in small steps.</span></p>
