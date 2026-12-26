@@ -673,6 +673,18 @@ async function lastSetBy(entityType: string, entityId: string, fields: readonly 
   return wrote.every((f) => (f === 'placements' ? samePlacements(after.adjustments, now.placements) : sameValue(after[f], now[f]))) ? whoSet(last.userId) : null
 }
 
+/** The newest change of the entity after this one, as it stands now and by whom: "status paused, set by Kim". Null: none that counts. */
+async function changedAfter(log: AdLog): Promise<string | null> {
+  const later = await prisma.advertisingActionLog.findMany({
+    where: { entityType: log.entityType, entityId: log.entityId, id: { not: log.id }, createdAt: { gt: log.createdAt }, rolledBackAt: null, actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] }, OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { notIn: ['FAILED', 'SKIPPED', 'CANCELLED'] } }] },
+    select: { entityType: true, actionType: true, payloadBefore: true, payloadAfter: true }, orderBy: { createdAt: 'desc' }, take: 50,
+  })
+  const fields = later.map(undoFieldsOf).find((f) => f.length), now = fields ? await currentValues(log.entityType, log.entityId) : null
+  if (!fields || !now) return null
+  const by = await lastSetBy(log.entityType, log.entityId, fields, now.values)
+  return `${fields.map((f) => valueWords(log.entityType, f, now.values[f], now.currency)).join(', ')}${by ? `, set by ${by}` : ''}`
+}
+
 /** The refusal's words: each field as the entity holds it now, and who set it. */
 async function refusalWords(entityType: string, entityId: string, fields: readonly string[]): Promise<string> {
   const now = await currentValues(entityType, entityId)
@@ -822,9 +834,11 @@ export async function reverseRuleWrite(args: { actionLogId: string; ruleId: stri
     return { ok: false, reason: `Older than the ${rollbackWindowLabel(log.actionType)} undo window for this kind of change: Amazon's own state has usually moved on since. Nothing was written.` }
   }
   const moved = await judgedWriteStands(log)
-  // The words of every other "Take back": what stands there now, and who set it.
-  const fields = moved ? undoFieldsOf(log) : []
-  if (moved) return { ok: false, reason: fields.length ? await refusalWords(log.entityType, log.entityId, fields) : `Not put back: ${moved}, and putting the old value back would overwrite that. Nothing was written.` }
+  if (moved) {
+    // Its own value moved: the words of every other "Take back". It stands, and another thing was changed after it: that one, and who did.
+    const since = await changedSinceUndo([log]), other = since ? null : await changedAfter(log)
+    return { ok: false, reason: since ?? (other ? `Not put back: it was changed after this yes, now ${other}. Nothing was written.` : `Not put back: ${moved}, and putting the old value back would overwrite that. Nothing was written.`) }
+  }
   const before = (log.payloadBefore ?? {}) as Record<string, unknown>
   const after = (log.payloadAfter ?? {}) as Record<string, unknown>
   if (log.entityType === 'AD_TARGET' && typeof before.bidCents === 'number' && before.bidCents !== after.bidCents) {
