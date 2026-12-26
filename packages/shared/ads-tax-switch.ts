@@ -46,6 +46,18 @@ export interface AdsTaxLine {
   ratePct?: number | null
   firstRatePct?: number | null
 }
+/** An ad group whose products share one number, and one of them loses money: today that loss does not count, without the tax it does. */
+export interface AdsTaxLoss {
+  id: string
+  campaign: string
+  group: string
+  market: string
+  /** What a sale leaves for ads there, percent points, before and after. */
+  limitTax: AdsTaxPair
+  /** The products that lose money, the biggest loss first; `more`: how many beside these. */
+  products: Array<{ id: string; name: string; code: string }>
+  more: number
+}
 /** One market of the look: how many products (eBay: listings) with an ad get a lower number, a higher one, or keep theirs. */
 export interface AdsTaxMarketLook extends AdsTaxMarket { down: number; up: number; same: number }
 /** What changes at the first look, before a person presses. */
@@ -73,6 +85,8 @@ export interface AdsTaxLook {
   }
   /** The ten that change most. */
   most: AdsTaxLine[]
+  /** Amazon: the ad groups that a product with a loss pulls down, the ones that fall most. Not there for a person who may not see margins. */
+  losses?: { count: number; lines: AdsTaxLoss[] }
   /** eBay, `to: 'off'`: the rates that rules lowered since the switch is on. */
   lowered?: { count: number; lines: Array<{ id: string; item: string; name: string; fromPct?: number; toPct?: number; at: string }> }
   says: string[]

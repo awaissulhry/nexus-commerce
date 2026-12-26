@@ -35,7 +35,7 @@ export interface LimitForAds {
   inForce: number
   /** Why the number of today is still in force; null: the number without tax is. */
   held: TaxHeld | null
-  /** Only of several products or markets together: how many of them lose money. `today` counts them as 0, `withoutTax` as a loss. */
+  /** Only of several products or markets together: how many of them lose money. `today` does not count a loss (it stops at 0), `withoutTax` does. */
   loses?: number
 }
 
@@ -111,6 +111,7 @@ export interface SoldPart { id: string; grossCents: number; leftCents: number; /
  *   today        as the engines took it before the tax went out: the mean of the single limits, the bigger seller counting more. A part
  *                that loses money counts there as "nothing left", not as a loss, so the mean is too high by that loss.
  *   withoutTax   added up first, then counted once: a loss takes from the others. Null as soon as one tax is not known.
+ *                Costs without a sale (returns of a market that sold nothing) are a loss too.
  *   losing       the parts that lose money before any ad once the tax is out, the biggest loss first: why the two are so far apart.
  *
  * `withoutTax` is never above `today`: every loss and every tax only takes away. A part whose market still counts with the number of
@@ -122,17 +123,19 @@ export function goalTogether(parts: readonly SoldPart[], how: Pick<SaleMoney, 's
     return { p, x: withoutTaxOf(m), limit: limitForAds(m)! }
   })
   const sum = (list: typeof all, of: (a: (typeof all)[number]) => number) => list.reduce((n, a) => n + of(a), 0), sold = (list: typeof all) => sum(list, (a) => a.p.grossCents)
-  if (!all.length) return { limit: null, losing: [] }
-  const today = sum(all, (a) => a.limit.today * a.p.grossCents) / sold(all), once = (list: typeof all, most = today) => partOf({ kept: sum(list, (a) => a.x!.kept), base: sum(list, (a) => a.x!.base) }, most)
-  const free = all.filter((a) => !a.limit.held), held = all.filter((a) => a.limit.held), loss = (p: SoldPart) => p.leftCents - (p.taxCents ?? 0), losing = all.map((a) => a.p).filter((p) => loss(p) < 0)
+  const loss = (p: SoldPart) => p.leftCents - (p.taxCents ?? 0), losing = parts.filter((p) => loss(p) < 0).sort((a, b) => loss(a) - loss(b)).map((p) => ({ id: p.id, soldCents: Math.round(p.grossCents), costsCents: Math.round(p.grossCents - p.leftCents), taxCents: Math.round(p.taxCents ?? 0) }))
+  if (!all.length) return { limit: null, losing }
+  const unsold = parts.reduce((n, p) => n + (p.grossCents > 0 ? 0 : Math.min(0, p.leftCents)), 0)
+  const today = sum(all, (a) => a.limit.today * a.p.grossCents) / sold(all), once = (list: typeof all, most = today) => partOf({ kept: sum(list, (a) => a.x!.kept) + unsold, base: sum(list, (a) => a.x!.base) }, most)
+  const free = all.filter((a) => !a.limit.held), held = all.filter((a) => a.limit.held)
   return {
     limit: {
       today,
       withoutTax: all.every((a) => a.x) ? once(all) : null,
       inForce: Math.min(today, !free.length ? today : !held.length ? once(free) : (sum(held, (a) => a.limit.today * a.p.grossCents) + once(free, 1) * sold(free)) / sold(all)),
       held: held[0]?.limit.held ?? null,
-      ...(losing.length && all.length > 1 ? { loses: losing.length } : {}),
+      ...(losing.length && parts.length > 1 ? { loses: losing.length } : {}),
     },
-    losing: losing.sort((a, b) => loss(a) - loss(b)).map((p) => ({ id: p.id, soldCents: Math.round(p.grossCents), costsCents: Math.round(p.grossCents - p.leftCents), taxCents: Math.round(p.taxCents ?? 0) })),
+    losing,
   }
 }

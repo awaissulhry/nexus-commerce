@@ -353,7 +353,12 @@ describe('what is left of a sale before ads', () => {
     expect(a.body.items[ids.known].earns).toBeCloseTo(0.45, 5); expect(a.body.items[ids.known].soldCents).toBe(150_000)
     // 🔴 Nobody filled in the tax of the market: only the number with the tax is there, so no goal is offered. With 22%: 32.9% without it.
     expect(a.body.items[ids.known]).not.toHaveProperty('earnsTax'); const italy = (data: object) => inside(() => db().marketplace.updateMany({ where: { channel: 'AMAZON', code: 'IT' }, data }))
-    await italy({ vatRate: '22.00', taxInclusive: true }); expect((await read(`market=IT&products=${ids.known}`)).body.items[ids.known].earnsTax).toEqual({ withTax: 0.45, withoutTax: 0.329, held: 'off' }); await italy({ vatRate: null, taxInclusive: false })
+    await italy({ vatRate: '22.00', taxInclusive: true }); expect((await read(`market=IT&products=${ids.known}`)).body.items[ids.known].earnsTax).toEqual({ withTax: 0.45, withoutTax: 0.329, held: 'off' })
+    // 🔴 One goal for two products, and one of them costs more than it sells for: the loss takes from the other. 90,000 of 300,000 is left with the tax, 35,902 of 245,902 without it.
+    const loss = await inside(async () => { const p = await db().product.create({ data: { sku: 'TEST-EARN-L', name: 'Test L', basePrice: '50.00' }, select: { id: true } }); for (const d of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) await db().productProfitDaily.create({ data: { productId: p.id, marketplace: 'IT', date: new Date(Date.now() - d * 86_400_000), unitsSold: 2, grossRevenueCents: 10_000, cogsCents: 7000, referralFeesCents: 1500, coverage: {} } as never }); return p.id })
+    const both = (await read(`market=IT&products=${ids.known},${loss}`)).body
+    expect(both.items[loss]).toEqual({ earns: 0.15, earnsTax: { withTax: 0.15, withoutTax: 0, held: 'off' }, soldCents: 150_000 }); expect(both.all).toEqual({ earns: 0.3, earnsTax: { withTax: 0.3, withoutTax: 0.146, held: 'off', loses: 1 }, soldCents: 300_000, losing: [{ id: loss, soldCents: 150_000, costsCents: 127_500, taxCents: 27_049 }] })
+    await italy({ vatRate: null, taxInclusive: false })
     here = 'other'; expect((await read(`market=IT&products=${ids.known}`)).body.items).toEqual({})
   })
   it('needs a market and products', async () => { for (const q of ['products=a', 'market=IT', 'market=IT&products=,']) expect((await read(q)).status, q).toBe(400) })

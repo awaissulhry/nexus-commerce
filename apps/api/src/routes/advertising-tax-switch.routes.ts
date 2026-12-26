@@ -21,7 +21,7 @@ const SHOP = z.object({ shop: z.string().transform((s) => s.toUpperCase()).pipe(
 const TO = z.object({ to: z.enum(['on', 'off']).default('on') })
 const PRESS = z.object({ on: z.boolean(), seen: z.string().max(64).nullish(), understood: z.boolean().default(false) })
 /** What a sale leaves is a margin; a rate is what the ads cost. */
-export const TAX_SWITCH_MONEY: MoneyKeys = { limitTax: FIELDS.financialsMarginsView, ratePct: FIELDS.financialsAdspendView, firstRatePct: FIELDS.financialsAdspendView, fromPct: FIELDS.financialsAdspendView, toPct: FIELDS.financialsAdspendView }
+export const TAX_SWITCH_MONEY: MoneyKeys = { limitTax: FIELDS.financialsMarginsView, losses: FIELDS.financialsMarginsView, ratePct: FIELDS.financialsAdspendView, firstRatePct: FIELDS.financialsAdspendView, fromPct: FIELDS.financialsAdspendView, toPct: FIELDS.financialsAdspendView }
 
 const personOf = (request: FastifyRequest): string => { const id = (request as { authUser?: { id?: string } }).authUser?.id; return `user:${id ?? 'anonymous'}` }
 /** Rights hold where they are switched on, as for the money (rightsOf, advertising-manager.routes.ts). */

@@ -20,7 +20,7 @@ import { serverWords } from '../_shared/serverWords'
 import { count, percent, whenCap } from '../campaigns/_manager/format'
 import { noteChange, useRead } from '../campaigns/_manager/read'
 import { post } from '../campaigns/_manager/send'
-import { lineRow, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
+import { groupName, lineRow, losesNames, lossNote, lossTitle, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
 
 const PATH = '/advertising/automation/tax-out'
 type To = 'on' | 'off'
@@ -56,7 +56,7 @@ function TaxWindow({ shop, to, onClose, onDone, onUnsure }: { shop: AdsTaxShop; 
 /** The window once Nexus knows what changes. What stands here is what the press sends back. */
 export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: { answer: AdsTaxLookAnswer; onAgain: () => void; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
   const [look, setLook] = useState(first.look), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null)
-  const to = look.to, closed = taxNeedsSays(first), ebay = look.shop === 'EBAY', most = look.most.map((x) => ({ x, r: lineRow(x, to) })).filter((m): m is typeof m & { r: NonNullable<typeof m.r> } => !!m.r), moves = to === 'off' ? look.counts.up : look.counts.down
+  const to = look.to, closed = taxNeedsSays(first), ebay = look.shop === 'EBAY', most = look.most.map((x) => ({ x, r: lineRow(x, to) })).filter((m): m is typeof m & { r: NonNullable<typeof m.r> } => !!m.r), losses = (look.losses?.lines ?? []).map((x) => ({ x, r: lineRow(x, to)! })), moves = to === 'off' ? look.counts.up : look.counts.down
   const press = async () => {
     setBusy(true); setNo(null)
     try {
@@ -78,6 +78,9 @@ export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: {
         <Banner tone={to === 'off' ? 'warning' : 'info'} title={taxLookHead(look)} action={look.unread ? <Button size="sm" onClick={onAgain}>Try again</Button> : undefined}><Lines list={look.says} /></Banner>
         {closed && <Banner tone="info" title="You cannot press this">{closed}</Banner>}
         {look.markets.length > 0 && <Block title="Each market" note={ebay ? 'How many listings with an ad get another number.' : 'How many products with an ad get another number.'}><Table label="Each market" columns={['Market', 'Down', 'Up', 'The same']} widths={['61%', '13%', '13%', '13%']} align={[undefined, 'right', 'right', 'right']} rows={marketRows(look).map((m) => ({ id: m.id, cells: [<span key="m" className="ads-two-line ads-i-long"><b>{m.market}</b><em>{m.holds}</em></span>, count(m.down), count(m.up), count(m.same)] }))} /></Block>}
+        {losses.length > 0 && <Block title={lossTitle(look, look.losses!)} note={lossNote(to)}>
+          <Table label="Ad groups that a loss moves" columns={['Ad group', 'Market', 'Now', moves ? 'After' : 'Then']} widths={['50%', '22%', '14%', '14%']} align={[undefined, undefined, 'right', 'right']}
+            rows={losses.map(({ x, r }) => ({ id: x.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{groupName(x)}</b><em>{losesNames(x)}</em></span>, x.market, r.now, <b key="a">{r.next}</b>] }))} /></Block>}
         {look.movers.length > 0 && <Block title="What takes this number"><Table label="What takes this number" columns={['Name', 'How']} widths={['60%', '40%']} rows={look.movers.map((m) => ({ m, r: moverRow(m) })).map(({ m, r }) => ({ id: `${m.kind}:${m.id}`, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{r.name}</b><em>{r.under}</em></span>, <Tag key="h" tone={r.tone}>{r.how}</Tag>] }))} /></Block>}
         {most.length > 0 && <Block title={mostTitle(look)} note="What a sale leaves for ads.">
           <Table label={mostTitle(look)} columns={[ebay ? 'Listing' : 'Product', 'Market', 'Now', moves ? 'After' : 'Then', ...(ebay ? ['Its rate'] : [])]} widths={ebay ? ['40%', '16%', '11%', '11%', '22%'] : ['50%', '22%', '14%', '14%']} align={[undefined, undefined, 'right', 'right', ...(ebay ? ['right' as const] : [])]}

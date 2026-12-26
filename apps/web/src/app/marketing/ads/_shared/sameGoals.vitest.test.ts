@@ -17,14 +17,14 @@ const piece = (taxPct: number | null, on = false) => pieceLimit(adsPiece({ price
 const summary = (leavesTax?: object) => ({ shop: { sums: [], profit: { sums: [{ currency: 'EUR', spendCents: 1, costKnownPct: 100, leavesPct: 52.3, ...(leavesTax ? { leavesTax } : {}) }] } } }) as unknown as AdsPlacesSummary
 
 it('🔴 it is 20 / 29 / 41 on every page: counted from the number without the tax', () => {
-  const made = together({ p: { earns: 0.523, earnsTax: PAIR, soldCents: 1 } })!.safe! / 100, all = leavesOf(summary({ withTax: 52.3, withoutTax: 41.8, held: 'off' }))
+  const made = together({ all: { earns: 0.523, earnsTax: PAIR, soldCents: 1 } })!.safe! / 100, all = leavesOf(summary({ withTax: 52.3, withoutTax: 41.8, held: 'off' }))
   expect(GOALS.map((g) => goalPct(limitsOf(piece(22))!.safe!, g))).toEqual([20, 29, 41])
   expect(GOALS.map((g) => targetFor(g, made))).toEqual([20, 29, 41]); expect(GOALS.map((g) => acosFor(g, made))).toEqual([20, 29, 41]); expect(GOALS.map((g) => goalTarget(all, g))).toEqual([20, 29, 41])
 })
 it('🔴 the switch changes which number is in force, not one goal', () => {
-  const made = together({ p: { earns: 0.418, earnsTax: { ...PAIR, held: null }, soldCents: 1 } })!, all = leavesOf({ shop: { sums: [], profit: { sums: [{ currency: 'EUR', spendCents: 1, costKnownPct: 100, leavesPct: 41.8, leavesTax: { withTax: 52.3, withoutTax: 41.8, held: null } }] } } } as unknown as AdsPlacesSummary), one = limitsOf(piece(22, true))!
+  const made = together({ all: { earns: 0.418, earnsTax: { ...PAIR, held: null }, soldCents: 1 } })!, all = leavesOf({ shop: { sums: [], profit: { sums: [{ currency: 'EUR', spendCents: 1, costKnownPct: 100, leavesPct: 41.8, leavesTax: { withTax: 52.3, withoutTax: 41.8, held: null } }] } } } as unknown as AdsPlacesSummary), one = limitsOf(piece(22, true))!
   expect([one.first, made.first, all!.first]).toEqual([41.8, 41.8, 41.8]); expect(GOALS.map((g) => [goalPct(one.safe!, g), acosFor(g, made.safe! / 100), targetFor(g, made.safe! / 100), goalTarget(all, g)])).toEqual([20, 29, 41].map((n) => [n, n, n, n]))
 })
 it('🔴 the tax is not known: nothing to count from, on every page', () => {
-  expect([limitsOf(piece(null))!.safe, together({ p: { earns: 0.523, soldCents: 1 } })!.safe, leavesOf(summary())!.safe]).toEqual([null, null, null]); expect(goalTarget(leavesOf(summary()), 'grow')).toBeNull()
+  expect([limitsOf(piece(null))!.safe, together({ all: { earns: 0.523, soldCents: 1 } })!.safe, leavesOf(summary())!.safe]).toEqual([null, null, null]); expect(goalTarget(leavesOf(summary()), 'grow')).toBeNull()
 })

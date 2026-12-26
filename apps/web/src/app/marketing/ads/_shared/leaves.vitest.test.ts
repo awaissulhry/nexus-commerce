@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { besideWords, goalLine, leavesWords, limitsFrom, limitsOf, losesWords, mayLose, secondWords } from './leaves'
+import { besideWords, goalLine, leavesWords, limitsFrom, limitsOf, losesWords, lossSaid, mayLose, secondWords } from './leaves'
 
 const off = { withTax: 52.3, withoutTax: 41.8, held: 'off' as const }, on = { ...off, held: null }, waits = { ...off, held: 'not_proven' as const }
 describe('two numbers with their names: the one in force first, the other one beside it', () => {
@@ -13,6 +13,12 @@ describe('two numbers with their names: the one in force first, the other one be
   })
   it('it is on, and the market is not proven: the number of today first, and why', () => {
     expect(leavesWords(limitsFrom(52.3, waits)!)).toBe('A sale leaves 52% for ads. Without the tax: 42%. The lower one does not count yet: it is not proven that Amazon counts ad sales here without the tax.')
+  })
+  it('🔴 one of several products loses money: one line says why the two numbers are so far apart', () => {
+    const l = (held: 'off' | null, loses: number, of?: 'market') => limitsFrom(held ? 20 : 0, { withTax: 20, withoutTax: 0, held, loses }, of)!
+    expect(leavesWords(l('off', 1))).toBe('A sale leaves 20% for ads. Without the tax: 0%. One product here loses money; today Nexus does not count that loss.')
+    expect(leavesWords(l(null, 1))).toBe('A sale leaves 0% for ads, without the tax. With the tax: 20%. One product here loses money; the number with the tax does not count that loss.')
+    expect(lossSaid(l('off', 3, 'market'))).toBe('3 markets here lose money; today Nexus does not count those losses.'); expect(lossSaid(limitsFrom(52.3, off))).toBeNull(); expect(lossSaid(null)).toBeNull()
   })
   it('nobody knows the tax: one number, it says so, and no goal is counted from it', () => {
     const l = limitsFrom(52.3, undefined)!

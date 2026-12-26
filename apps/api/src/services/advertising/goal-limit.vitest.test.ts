@@ -25,9 +25,12 @@ describe('the number that every page counts a goal from', () => {
   it('the tax of a market: an empty row is not "no tax", but in North America; GB is UK', () => {
     const at = taxAt([row('IT'), row('UK', { vatRate: '20' }), row('DE', { vatRate: null, taxInclusive: false }), row('US', { vatRate: null, taxInclusive: false, region: 'NA' })]); expect([at('IT'), at('GB'), at('UK'), at('DE'), at('US'), at('SE'), at(null)]).toEqual([0.22, 0.2, 0.2, null, 0, null, null])
   })
-  it('several markets: each by its own tax, added up and counted once; one without a tax on record, and there is no pair', () => {
-    const at = (id: string, taxCents: number | null) => ({ id, grossCents: 12200, leftCents: 6380, taxCents }), both = goalTogether([at('IT', 2200), at('US', 0)]).limit
-    // 24,400 less 2,200 of tax is 22,200; 10,560 of it are left.
-    expect(pairPct(both)).toEqual({ withTax: 52.3, withoutTax: 47.6, held: 'off' }); expect(onePct(both!.inForce)).toBe(52.3); expect(pairPct(goalTogether([at('IT', 2200), at('SE', null)]).limit)).toBeUndefined()
+  it('several markets: each with its own tax, added up and then counted once; one without a tax on record, and there is no pair', () => {
+    const it22 = { id: 'IT', grossCents: 12200, leftCents: 6380, taxCents: 2200 }, us = { ...it22, id: 'US', taxCents: 0 }, none = { id: 'DE', grossCents: 100, leftCents: 50, taxCents: null }
+    const both = goalTogether([it22, us]); expect(pairPct(both.limit)).toEqual({ withTax: 52.3, withoutTax: 47.6, held: 'off' }); expect(onePct(both.limit!.inForce)).toBe(52.3); expect(both.losing).toEqual([]); expect(pairPct(goalTogether([it22, none]).limit)).toBeUndefined(); expect(goalTogether([])).toEqual({ limit: null, losing: [] })
+  })
+  it('🔴 a loss takes from the others, the biggest loss is named first; costs without a sale are a loss too', () => {
+    const good = { id: 'a', grossCents: 100_000, leftCents: 50_000, taxCents: 0 }, bad = { id: 'b', grossCents: 100_000, leftCents: -20_000, taxCents: 10_000 }, back = { id: 'c', grossCents: 0, leftCents: -500, taxCents: 0 }
+    const l = goalTogether([good, back, bad]); expect(pairPct(l.limit)).toEqual({ withTax: 25, withoutTax: 10.3, held: 'off', loses: 2 }); expect(l.losing).toEqual([{ id: 'b', soldCents: 100_000, costsCents: 120_000, taxCents: 10_000 }, { id: 'c', soldCents: 0, costsCents: 500, taxCents: 0 }])
   })
 })

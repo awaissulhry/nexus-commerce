@@ -2,7 +2,7 @@
 
 /** What a sale of the picked products leaves before ads, as a part of the price: one read for all of them. With the tax in it and without. */
 import { useMemo } from 'react'
-import type { AdsTaxPair } from '@nexus/shared/ads-places'
+import type { AdsLosing, AdsTaxPair } from '@nexus/shared/ads-places'
 import { limitsFrom, type Limits } from '../../_shared/leaves'
 import { useRead } from './api'
 import type { Product } from './plans'
@@ -13,25 +13,23 @@ export const shownOnes = (items: Readonly<Record<string, Partial<One>>>): Record
 export interface Earns {
   /** By product; one whose cost Nexus does not really know is not in it. */
   of: Readonly<Record<string, One>>
-  /** Of all together, by what each sold, in percent: two numbers with their names; null when nobody knows. */
+  /** Of all together, in percent: two numbers with their names; null when nobody knows. The server adds them up, so that a loss takes from the others. */
   limits: Limits | null
   /** The lower of the two, 0 to 1: every goal is counted from it. null when it is not known. */
   goal: number | null
+  /** The products that lose money before any ad, the biggest loss first. */
+  losing: readonly AdsLosing[]
   state: 'reading' | 'ready' | 'notRead'
   /** Nexus knows it, and this person may not see it. */
   hidden: boolean
 }
-export const limitsOne = (x: One): Limits | null => limitsFrom(x.earns * 100, x.earnsTax && { withTax: (x.earnsTax.withTax ?? 0) * 100, withoutTax: (x.earnsTax.withoutTax ?? 0) * 100, held: x.earnsTax.held })
-export function together(of: Readonly<Record<string, One>>): Limits | null {
-  const list = Object.values(of), sold = list.reduce((a, x) => a + x.soldCents, 0), mean = (v: (x: One) => number) => (list.reduce((a, x) => a + v(x) * x.soldCents, 0) / sold) * 100
-  if (!(sold > 0)) return null
-  // One product whose tax nobody knows, and nobody knows it for all of them.
-  const all = list.every((x) => x.soldCents <= 0 || x.earnsTax)
-  return limitsFrom(mean((x) => x.earns), all ? { withTax: mean((x) => x.earnsTax?.withTax ?? 0), withoutTax: mean((x) => x.earnsTax?.withoutTax ?? 0), held: list.find((x) => x.earnsTax?.held)?.earnsTax!.held ?? null } : null)
-}
+export const limitsOne = (x: One): Limits | null => limitsFrom(x.earns * 100, x.earnsTax && { ...x.earnsTax, withTax: (x.earnsTax.withTax ?? 0) * 100, withoutTax: (x.earnsTax.withoutTax ?? 0) * 100 })
+export interface EarnsAnswer { items: Record<string, Partial<One>>; /** Not there: nobody knows it for one of them. */ all?: Partial<One> & { losing?: AdsLosing[] } }
+/** What all the picked products leave together. */
+export const together = (a: Pick<EarnsAnswer, 'all'>): Limits | null => (a.all?.earns === undefined ? null : limitsOne(a.all as One))
 export function useEarns(market: string, products: ReadonlyArray<Pick<Product, 'id'>>): Earns {
-  const ids = useMemo(() => [...new Set(products.map((p) => p.id))].sort().slice(0, 300).join(','), [products]), read = useRead<{ items: Record<string, Partial<One>> }>(market && ids ? `makers/earns?market=${encodeURIComponent(market)}&products=${encodeURIComponent(ids)}` : null)
-  return useMemo(() => { const items = read.data?.items ?? {}, of = shownOnes(items), limits = together(of); return { of, limits, goal: limits?.safe == null ? null : limits.safe / 100, state: read.state, hidden: Object.keys(of).length < Object.keys(items).length } }, [read.data, read.state])
+  const ids = useMemo(() => [...new Set(products.map((p) => p.id))].sort().slice(0, 300).join(','), [products]), read = useRead<EarnsAnswer>(market && ids ? `makers/earns?market=${encodeURIComponent(market)}&products=${encodeURIComponent(ids)}` : null)
+  return useMemo(() => { const items = read.data?.items ?? {}, of = shownOnes(items), limits = together(read.data ?? {}); return { of, limits, goal: limits?.safe == null ? null : limits.safe / 100, losing: read.data?.all?.losing ?? [], state: read.state, hidden: Object.keys(of).length < Object.keys(items).length } }, [read.data, read.state])
 }
 /** Under the goals: what they are counted from, or why they are plain numbers. `NEEDS`: the words for a person who may not see margins. */
 export function countedFrom(e: Pick<Earns, 'limits' | 'goal' | 'state' | 'hidden'>, needs: string, leaves: (l: Limits) => string): string {

@@ -14,23 +14,23 @@
  */
 import { createHash } from 'node:crypto'
 import { expandPermissions, OWNER_ROLE_KEY } from '@nexus/shared/permissions'
-import { taxOffSays, taxSwitchSays, type AdsTaxLine, type AdsTaxLook, type AdsTaxMarket, type AdsTaxMarketLook, type AdsTaxMarketState, type AdsTaxMover, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
+import { taxOffSays, taxSwitchSays, type AdsTaxLine, type AdsTaxLook, type AdsTaxLoss, type AdsTaxMarket, type AdsTaxMarketLook, type AdsTaxMarketState, type AdsTaxMover, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
 import prisma from '../../db.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { listingLimit, rebuildEbayListingEconomics } from '../ads-core/ebay-margin.js'
-import { taxPair, type LimitForAds } from '../ads-core/left-for-ads.js'
+import { goalTogether, taxPair, type LimitForAds } from '../ads-core/left-for-ads.js'
 import { openTax, taxMarket, type TaxView } from '../ads-core/market-tax.js'
 import { AUTOMATION_ACTOR, stepDownForTax } from '../marketing/ebay-ads-automation.service.js'
 import { flushAdsCache } from './ads-cache.js'
 import { getAutomationState } from './ads-automation-state.service.js'
 import { personOf } from './ads-control-changes.service.js'
 import { adsMarketLists } from './ads-markets.service.js'
-import { breakevenByProduct } from './ads-target-acos.service.js'
+import { breakevenByProduct, type ProductBreakeven } from './ads-target-acos.service.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
 
-const MOST = 10
+const MOST = 10, NAMED = 3
 const pct = (fraction: number) => Math.round(fraction * 1000) / 10
 const asText = (v: unknown) => (v == null ? null : Number(String(v)))
 
@@ -74,7 +74,7 @@ export async function readTaxSwitch(shop: AdsTaxShop): Promise<AdsTaxSwitch> {
 // ── what changes ──────────────────────────────────────────────────────────────────────────────────────
 
 type To = 'on' | 'off'
-type Found = Pick<AdsTaxLook, 'movers' | 'counts' | 'most' | 'lowered' | 'says'> & { byMarket: Map<string, { down: number; up: number; same: number }> }
+type Found = Pick<AdsTaxLook, 'movers' | 'counts' | 'most' | 'losses' | 'lowered' | 'says'> & { byMarket: Map<string, { down: number; up: number; same: number }> }
 const STEP = 0.0005
 /** The number before the press and after it, in a market of this state. Only where the number without tax holds do they differ. */
 function moveOf(l: LimitForAds, state: AdsTaxMarketState, to: To): { from: number; to: number; kind: 'down' | 'up' | 'same' } {
@@ -114,24 +114,50 @@ async function amazonMovers(): Promise<{ movers: AdsTaxMover[]; accountTarget: b
   return { movers, accountTarget }
 }
 
+interface GroupAds { id: string; name: string; campaign: string; market: string; state: AdsTaxMarketState; products: ProductBreakeven[] }
+/** The ad groups in which a product with a loss pulls the number of the others down: further than the tax alone would. */
+async function lossesOf(groups: readonly GroupAds[], to: To): Promise<AdsTaxLook['losses']> {
+  const pulled = groups.flatMap((g) => {
+    const { limit, losing } = goalTogether(g.products.map((x) => x.sold)); if (!limit?.loses || limit.withoutTax == null) return []
+    const sold = g.products.reduce((n, x) => n + x.grossRevenueCents, 0), asZero = g.products.reduce((n, x) => n + (x.limit.withoutTax ?? 0) * x.grossRevenueCents, 0) / sold
+    return limit.withoutTax < asZero - STEP ? [{ g, limit, losing }] : []
+  })
+  // Nothing moves yet (no market is proven): the ones that would.
+  const moves = pulled.filter((x) => x.g.state === 'works'), list = (moves.length ? moves : to === 'on' ? pulled : []).sort((a, b) => fall(b.limit) - fall(a.limit) || a.g.id.localeCompare(b.g.id)), lines = list.slice(0, MOST)
+  if (!lines.length) return undefined
+  const names = new Map((await prisma.product.findMany({ where: { id: { in: [...new Set(lines.flatMap((x) => x.losing.slice(0, NAMED).map((l) => l.id)))] } }, select: { id: true, name: true, sku: true } })).map((p) => [p.id, p]))
+  return {
+    count: list.length,
+    lines: lines.map(({ g, limit, losing }): AdsTaxLoss => ({
+      id: g.id, campaign: g.campaign, group: g.name, market: g.market, limitTax: taxPair(limit, pct)!,
+      products: losing.slice(0, NAMED).map((l) => ({ id: l.id, name: names.get(l.id)?.name ?? l.id, code: names.get(l.id)?.sku ?? '' })), more: Math.max(0, losing.length - NAMED),
+    })),
+  }
+}
+
 async function amazonFound(markets: readonly AdsTaxMarket[], to: To): Promise<Found> {
   const [{ movers, accountTarget }, ads] = await Promise.all([
     amazonMovers(),
-    prisma.adProductAd.findMany({ where: { productId: { not: null }, adGroup: { campaign: { status: { not: 'ARCHIVED' } } } }, select: { productId: true, adGroup: { select: { campaign: { select: { marketplace: true } } } } } }),
+    prisma.adProductAd.findMany({ where: { productId: { not: null }, adGroup: { campaign: { status: { not: 'ARCHIVED' } } } }, select: { productId: true, adGroup: { select: { id: true, name: true, campaign: { select: { name: true, marketplace: true } } } } } }),
   ])
   const advertised = new Map<string, Set<string>>()
   for (const a of ads) { const m = taxMarket('AMAZON', a.adGroup.campaign.marketplace); advertised.set(m, (advertised.get(m) ?? new Set()).add(a.productId!)) }
-  const lines = (await Promise.all(markets.map(async ({ market, state }) => {
-    const limits = await breakevenByProduct([...(advertised.get(taxMarket('AMAZON', market)) ?? [])], market === 'UK' ? ['UK', 'GB'] : [market])
-    return [...limits].map(([id, x]) => ({ id, market, state, limit: x.limit }))
-  }))).flat()
+  const read = await Promise.all(markets.map(async ({ market, state }) => ({ market, state, limits: await breakevenByProduct([...(advertised.get(taxMarket('AMAZON', market)) ?? [])], market === 'UK' ? ['UK', 'GB'] : [market]) })))
+  const lines = read.flatMap(({ market, state, limits }) => [...limits].map(([id, x]) => ({ id, market, state, limit: x.limit })))
+  const at = new Map(read.map((r) => [taxMarket('AMAZON', r.market), r])), groups = new Map<string, GroupAds>(), seen = new Set<string>()
+  for (const { productId, adGroup: g } of ads) {
+    const m = at.get(taxMarket('AMAZON', g.campaign.marketplace)), x = m?.limits.get(productId!); if (!m || !x || seen.has(`${g.id}|${productId}`)) continue
+    seen.add(`${g.id}|${productId}`)
+    const group = groups.get(g.id) ?? { id: g.id, name: g.name, campaign: g.campaign.name, market: m.market, state: m.state, products: [] }
+    group.products.push(x); groups.set(g.id, group)
+  }
   const { byMarket, all } = countMoves(lines, to), moves = lines.filter((l) => moveOf(l.limit, l.state, to).kind !== 'same')
   // Nothing moves yet (no market is proven): the ten that would.
   const most = [...(moves.length ? moves : to === 'on' ? lines.filter((l) => isLower(l.limit)) : [])].sort(by((l) => fall(l.limit), (l) => l.id)).slice(0, MOST)
-  const names = new Map((await prisma.product.findMany({ where: { id: { in: most.map((l) => l.id) } }, select: { id: true, name: true, sku: true } })).map((p) => [p.id, p]))
+  const [losses, named] = await Promise.all([lossesOf([...groups.values()], to), prisma.product.findMany({ where: { id: { in: most.map((l) => l.id) } }, select: { id: true, name: true, sku: true } })]), names = new Map(named.map((p) => [p.id, p]))
   const auto = movers.filter((m) => m.mode === 'auto').length
   return {
-    movers, byMarket, counts: all,
+    movers, byMarket, counts: all, ...(losses ? { losses } : {}),
     most: most.map((l): AdsTaxLine => ({ id: l.id, name: names.get(l.id)?.name ?? l.id, code: names.get(l.id)?.sku ?? '', market: l.market, limitTax: taxPair(l.limit, pct) })),
     says: [
       'A target that you set for a product, a campaign or a word stays as it is.',
@@ -222,7 +248,7 @@ export async function taxLook(shop: AdsTaxShop, to: To): Promise<AdsTaxLook> {
   // All that stands in the window: the markets with their counts, who acts and how, the ten lines (in whole percent, as they are read)
   // and the rates that stay down. When one of them is another one now, the person has not seen it.
   const shown = found.most.map((l) => [l.id, Math.round(l.limitTax?.withTax ?? -1), Math.round(l.limitTax?.withoutTax ?? -1), l.ratePct, l.firstRatePct])
-  return { shop, to, seen: fingerprint([shop, to, markets, found.movers, found.counts, shown, found.lowered?.lines.map((l) => [l.id, l.toPct])]), raises: to === 'off', markets, ...found, says }
+  return { shop, to, seen: fingerprint([shop, to, markets, found.movers, found.counts, shown, found.lowered?.lines.map((l) => [l.id, l.toPct]), found.losses && [found.losses.count, found.losses.lines.map((l) => [l.id, Math.round(l.limitTax.withTax!), Math.round(l.limitTax.withoutTax!), l.products.map((p) => p.id), l.more])]]), raises: to === 'off', markets, ...found, says }
 }
 
 /** The look before "off" when what changes cannot be read: that is said, and it is something a person can tick. The way back is never shut. */

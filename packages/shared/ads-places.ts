@@ -189,7 +189,7 @@ export interface AdsTaxPair {
   withTax?: number
   withoutTax?: number
   held: 'off' | 'not_proven' | null
-  /** Several products or markets together, and so many of them lose money: `withTax` counts them as 0, `withoutTax` as a loss. */
+  /** Several products or markets together, and so many of them lose money: `withTax` does not count a loss (it stops at 0), `withoutTax` does. */
   loses?: number
 }
 /** A market or a product that loses money before any ad, once the tax in its sales is taken out: what it sold with that tax, its costs, and the tax. */
@@ -209,7 +209,7 @@ export interface AdsProfitSum {
   profitAfterAdsCents?: number | null
   /** Beside `profitAfterAdsCents`. */
   profitAfterAdsTax?: AdsTaxPair
-  /** What a sale leaves for ads, percent: the number in force, and both beside it. Each market by its own tax, together by what it sold. null: too few costs are known. */
+  /** What a sale leaves for ads, percent: the number in force, and both beside it. `goalTogether`: each market with its own tax. null: too few costs are known. */
   leavesPct?: number | null
   leavesTax?: AdsTaxPair
   /** The places of it that lose money before any ad, the biggest loss first. */

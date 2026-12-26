@@ -34,6 +34,16 @@ describe('the window before the tax goes out', () => {
     expect(t).toMatch(/Lamp a L-a IT 52% 42%/)
     expect(t).toMatch(/Bid to what it earns Rule Alone Nexus Brain Bids for 3 campaigns Stands still now/)
   })
+  it('🔴 it marks what goes down because of a loss, and names the product that loses', () => {
+    const at = (id: string, withTax: number, withoutTax: number, names: string[], more = 0) => ({ id, campaign: 'Lamps', group: `Group ${id}`, market: 'IT', limitTax: { withTax, withoutTax, held: null, loses: names.length + more }, products: names.map((n) => ({ id: n, name: `Lamp ${n}`, code: `L-${n}` })), more })
+    const one = text(draw({ ...on, losses: { count: 1, lines: [at('g1', 20, 0, ['b'])] } }))
+    expect(one).toContain('One ad group goes down because of a loss'); expect(one).toContain('When one of them loses money, today that loss does not count. After this it does, so ads may cost less there.'); expect(one).toContain('Lamps · Group g1 Lamp b (L-b) loses money IT 20% 0%')
+    const many = text(draw({ ...on, losses: { count: 12, lines: [at('g1', 20, 0, ['b', 'c', 'd'], 2), at('g2', 30, 12, ['b', 'c'])] } }))
+    expect(many).toContain('12 ad groups go down because of a loss. The 2 that move most'); expect(many).toContain('Lamp b (L-b), Lamp c (L-c), Lamp d (L-d) and 2 more lose money'); expect(many).toContain('Lamp b (L-b) and Lamp c (L-c) lose money')
+    expect(text(draw({ ...on, counts: { down: 0, up: 0, toZero: 0, waits: 14 }, losses: { count: 1, lines: [at('g1', 20, 0, ['b'])] } }))).toContain('One ad group would go down because of a loss, once its market is proven')
+    const back = text(draw({ ...on, to: 'off', raises: true, counts: { down: 0, up: 14, toZero: 0, waits: 0 }, losses: { count: 1, lines: [at('g1', 20, 0, ['b'])] } })); expect(back).toContain('One ad group goes up because of a loss'); expect(back).toMatch(/loses money IT 0% 20%/)
+    expect(text(draw(on))).not.toContain('because of a loss')
+  })
   it('it only takes away: no tick, and the button is open', () => { const html = draw(on); expect(html).not.toContain('type="checkbox"'); expect(button(html)).not.toMatch(/disabled/) })
   it('no market is proven: it says that nothing goes down now, and which would', () => {
     const t = text(draw({ ...on, counts: { down: 0, up: 0, toZero: 0, waits: 14 } }))

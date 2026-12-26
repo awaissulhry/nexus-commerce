@@ -166,6 +166,19 @@ describe('what changes', () => {
     expect(l.movers).toEqual([])
     expect(l.says.at(-1)).toContain('Nothing moves a bid by itself because of this now.')
   })
+  it('🔴 Amazon: an ad group whose number goes down because of a loss is named, with the products that lose', async () => {
+    proven.IT = 'without_tax'
+    // 14 products share one number. Three cost more than they sell for once the tax is out: 55,930 of 170,800 were left, 25,130 of 140,000 are.
+    const l = await look('amazon'), name = (id: string) => ({ id, name: `Lamp ${id}`, code: id.toUpperCase() })
+    expect(l.losses).toEqual({ count: 1, lines: [{ id: 'g-IT', campaign: 'IT', group: 'IT', market: 'IT', limitTax: { withTax: 32.7, withoutTax: 18, held: 'off', loses: 3 }, products: [name('p14'), name('p13'), name('p12')], more: 0 }] })
+    // A person who may not see margins does not read who loses money, and a list that changed is another look.
+    as(FEATURES.adsView); expect(await look('amazon')).not.toHaveProperty('losses'); who = OWNER
+    await db().productProfitDaily.updateMany({ where: { productId: 'p14' }, data: { cogsCents: 9_900 } })
+    const then = await look('amazon'); await db().productProfitDaily.updateMany({ where: { productId: 'p14' }, data: { cogsCents: 9_300 } })
+    expect(then.losses!.lines[0]!.limitTax.withoutTax).toBe(17.5); expect(then.seen).not.toBe(l.seen)
+    // Not proven anywhere: the same ad group, as one that would.
+    delete proven.IT; expect((await look('amazon')).losses?.count).toBe(1); expect((await look('amazon', 'off')).losses).toBeUndefined()
+  })
   it('Amazon: who takes it by itself; a target of its own or of the account comes before', async () => {
     const rule = (id: string, action: object, o: object = {}) => db().automationRule.create({ data: { id, name: id, trigger: 'T', actions: [{ type: 'bid_to_target_acos', ...action }], enabled: true, dryRun: false, autonomyLevel: 'AUTO', ...o } })
     await rule('earns', { profitMode: true }); await rule('asks', { profitMode: true }, { autonomyLevel: 'PROPOSE', dryRun: true }); await rule('own target', { profitMode: true, targetAcos: 0.2 }); await rule('flat', { profitMode: false }); await rule('is off', { profitMode: true }, { enabled: false })
