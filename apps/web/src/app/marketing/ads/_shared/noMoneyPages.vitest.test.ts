@@ -15,6 +15,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { patched, type Patch } from '@/lib/testing/patched'
 import { read, smallPage, type SmallNode } from '@/lib/testing/small-dom'
 
+// The questions of a page hold the first and the last hour of a day of the person who looks: here always in Rome, on every machine.
+vi.hoisted(() => { process.env.TZ = 'Europe/Rome' })
 const page = vi.hoisted(() => ({ who: 'all' as string, moved: new Set<() => void>(), /** Parts of a page that are still loaded. */ parts: 0, go: (_: string) => {} }))
 vi.mock('next/navigation', async () => {
   const { useMemo, useSyncExternalStore } = await import('react'), at = () => globalThis.location.pathname + globalThis.location.search
