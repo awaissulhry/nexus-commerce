@@ -15,8 +15,9 @@ import { stopAll } from '../../_parts/press'
 import type { Stopped } from '../../_parts/stopChange'
 import { secondsLeft, stopSays, wayBackSays, type Queued } from '../../_parts/stopTime'
 import { emitAdsChange } from '../_shared/adsBus'
+import { changedSaid, type Changed } from '../../_shared/shown'
 import { currencySymbol } from '../bid/_shared/format'
-import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, means, type AskCount, type AskLine } from './asks'
+import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, lineWith, means, type AskCount, type AskLine } from './asks'
 
 /** How a page says yes or no to its questions, and takes that back. */
 export interface AskCalls {
@@ -35,8 +36,10 @@ export interface AskCalls {
 const STOPPED = 'Stopped: it waits again'
 export interface Decided { yes: boolean; /** What went was taken back. */ back?: boolean; results: Record<string, Answered>; lines: AskLine[] }
 /** `queue`: what of this yes still waits and can be stopped. */
-export interface Answered { /** The answer was lost, and the server had the press already. */ known?: true; ok: boolean; words: string; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string }
+export interface Answered { /** The answer was lost, and the server had the press already. */ known?: true; ok: boolean; words: string; /** It moved since the page was read: nothing was sent, and this is what it is now. */ changed?: Changed | { now: string; next: string; stamp?: string }; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string }
 export interface Asks {
+  /** The questions as they are now: with the numbers of an answer until the list has them too. */
+  lines: AskLine[] | null
   yes: ReadonlySet<string>; flip: (ids: readonly string[], on: boolean) => void
   text: Readonly<Record<string, string>>; write: (id: string, t: string) => void
   count: (shown: readonly AskLine[]) => AskCount
@@ -51,8 +54,10 @@ export interface Asks {
 }
 
 /** The ticks, the numbers of the person, and the yes or no itself. Every line starts ticked; a later read keeps the choice. */
-export function useAsks(lines: readonly AskLine[] | null, after: () => void, calls: AskCalls): Asks {
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [text, setText] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [undoable, setUndoable] = useState(false)
+export function useAsks(read: readonly AskLine[] | null, after: () => void, calls: AskCalls): Asks {
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [text, setText] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [undoable, setUndoable] = useState(false), [fresh, setFresh] = useState<Readonly<Record<string, AskLine>>>({})
+  // The rule wrote its new number before the value moved: the answer of the server is newer, while the value of now is the same.
+  const lines = useMemo(() => read?.map((l) => { const f = fresh[l.id]; return f && (l.ebay || f.nowCents === l.nowCents) ? { ...l, now: f.now, next: f.next, nowCents: f.nowCents, nextCents: f.nextCents, shown: f.shown, seen: f.seen } : l }) ?? null, [read, fresh])
   const yes = useMemo(() => new Set((lines ?? []).filter((l) => !off.has(l.id)).map((l) => l.id)), [lines, off])
   const flip = useCallback((ids: readonly string[], on: boolean) => setOff((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])
   const write = useCallback((id: string, t: string) => setText((s) => ({ ...s, [id]: t })), [])
@@ -63,7 +68,10 @@ export function useAsks(lines: readonly AskLine[] | null, after: () => void, cal
     const results = await calls.decide(asked, say, (l) => (isOwn(l, text) ? bidOf(l, text) : null))
     const went = asked.filter((l) => results[l.id]?.ok)
     setUndoable(went.length > 0 && await calls.canGoBack(went, say))
-    setDecided({ yes: say, results, lines: [...asked] }); setBusy(null); tell(say)
+    // What moved stays where it stands, with its new numbers and without its tick.
+    const moved = Object.fromEntries(asked.flatMap((l) => { const n = lineWith(l, results[l.id]?.changed); return n ? [[l.id, n]] : [] }))
+    if (Object.keys(moved).length) { setFresh((s) => ({ ...s, ...moved })); flip(Object.keys(moved), false); setText((s) => Object.fromEntries(Object.entries(s).filter(([id]) => !moved[id]))) }
+    setDecided({ yes: say, results, lines: asked.map((l) => moved[l.id] ?? l) }); setBusy(null); tell(say)
   }
   const back = async () => {
     if (!decided) return
@@ -84,7 +92,7 @@ export function useAsks(lines: readonly AskLine[] | null, after: () => void, cal
     }
     setDecided({ ...decided, results: next }); setUndoable(undoable && Object.values(next).some((r) => r.ok && r.words !== STOPPED)); setBusy(null); tell(true)
   }
-  return { yes, flip, text, write, stop, count: (shown) => countAsks(shown, yes, text), decided, busy, decide, back: undoable ? back : null, clear: () => { setDecided(null); setUndoable(false) }, noun: calls.noun, no: calls.no }
+  return { lines, yes, flip, text, write, stop, count: (shown) => countAsks(shown, yes, text), decided, busy, decide, back: undoable ? back : null, clear: () => { setDecided(null); setUndoable(false) }, noun: calls.noun, no: calls.no }
 }
 
 const Place = ({ p }: { p: { name: string; href: string | null } }) => (p.href ? <AdsLink className="ads-link" href={p.href}>{p.name}</AdsLink> : <>{p.name}</>)
@@ -126,9 +134,10 @@ const stopping = (d: Decided, went: number, now: number): string => { const can 
 export const queueOf = (d: Decided | null): Queued[] => Object.values(d?.results ?? {}).flatMap((r) => r.queue ?? [])
 /** After the yes or the no: what happened, in one sentence, and how long it can be stopped or go back. `now`: the clock. */
 export function DecidedSaid({ d, now, back }: { d: Decided; now: number; back: boolean }) {
-  const all = Object.entries(d.results), ok = all.filter(([, r]) => r.ok), stopped = ok.filter(([, r]) => r.words === STOPPED).length, brain = d.lines.filter((l) => l.brain && d.results[l.id]?.ok).length, bad = all.length - ok.length, went = ok.length - brain - stopped
+  const all = Object.entries(d.results), moved = all.filter(([, r]) => r.changed).length, ok = all.filter(([, r]) => r.ok), stopped = ok.filter(([, r]) => r.words === STOPPED).length, brain = d.lines.filter((l) => l.brain && d.results[l.id]?.ok).length, bad = all.length - ok.length - moved, went = ok.length - brain - stopped
   if (d.back) return <span className="ads-b-said" data-bad={bad > 0}>{ok.length > 0 && <b>{ok.length === 1 ? 'Taken back. The question waits again.' : `${ok.length} taken back. The questions wait again.`}</b>}{bad > 0 && ` ${bad} not: the line says why.`}</span>
   if (all.some(([, r]) => r.known && r.queue?.length)) return <span className="ads-b-said"><b>Nexus got it, and nothing was sent twice.</b>{stopping(d, went, now)} The list shows what waits.</span>
+  if (moved > 0 && moved === all.length) return <span className="ads-b-said" data-bad><b>{changedSaid(moved, all.length)}. Nothing was sent.</b> The new numbers stand in the list: look, and say yes again.</span>
   if (!d.yes) return <span className="ads-b-said" data-bad={bad > 0}><b>{ok.length} times no, saved.</b> Nothing goes to the shop.{bad > 0 && ` ${bad} refused: the line says why.`}</span>
-  return <span className="ads-b-said" data-bad={bad > 0}><b>{[went > 0 || !(brain || stopped) ? `${went} on ${went === 1 ? 'its' : 'their'} way.` : '', stopped ? `${stopped} stopped, nothing was sent.` : ''].filter(Boolean).join(' ')}</b>{brain > 0 && ` ${brain} given to the Brain.`}{bad > 0 && ` ${bad} refused: the line says why.`}{went > 0 && (back ? ` ${wayBackSays(queueOf(d), went, now)}` : stopping(d, went, now))}</span>
+  return <span className="ads-b-said" data-bad={bad > 0}><b>{[went > 0 || !(brain || stopped) ? `${went} on ${went === 1 ? 'its' : 'their'} way.` : '', stopped ? `${stopped} stopped, nothing was sent.` : ''].filter(Boolean).join(' ')}</b>{brain > 0 && ` ${brain} given to the Brain.`}{moved > 0 && ` ${changedSaid(moved, all.length)}, and ${moved === 1 ? 'waits with its new number' : 'wait with their new numbers'}.`}{bad > 0 && ` ${bad} refused: the line says why.`}{went > 0 && (back ? ` ${wayBackSays(queueOf(d), went, now)}` : stopping(d, went, now))}</span>
 }

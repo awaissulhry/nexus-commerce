@@ -16,9 +16,12 @@ import { money } from '../../../campaigns/_grid/format'
 import { kindLabel, type WhyReasoning } from '../_lib/rules'
 import { WhyModal } from '../modals/WhyModal'
 import { Button, FilterChip, Pill } from '@/design-system/primitives'
+import { changedSaid } from '../../../_shared/shown'
 
 export interface SuggestionRow {
   id: string; kind: string; status: string; ruleId: string | null
+  /** What it is about, in one word: it goes back with a yes. */
+  stamp?: string
   entityRef: { campaignId?: string; campaignName?: string; listingId?: string; keywordText?: string; marketplace?: string }
   proposedAction: { from?: unknown; to?: unknown }
   reasoning?: WhyReasoning | null
@@ -62,12 +65,15 @@ function DecideMenu({ row, busy, onDecide }: { row: SuggestionRow; busy: boolean
 }
 
 export function SuggestionsTab({ busy, act, bump, highlightId }: { busy: boolean; act: (fn: () => Promise<unknown>, done?: string) => Promise<void>; bump: number; highlightId?: string | null }) {
-  const [rows, setRows] = useState<SuggestionRow[]>([])
+  const [read, setRows] = useState<SuggestionRow[]>([])
   const [ruleNames, setRuleNames] = useState<Map<string, string>>(new Map())
   const [kind, setKind] = useState<string>('all')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [why, setWhy] = useState<SuggestionRow | null>(null)
   const [loaded, setLoaded] = useState(false)
+  /** The value of now from an answer: the question keeps the one its rule wrote down. */
+  const [fresh, setFresh] = useState<ReadonlyMap<string, { now: string; stamp?: string }>>(new Map())
+  const rows = useMemo(() => read.map((r) => { const f = fresh.get(r.id); return f && f.stamp === r.stamp ? { ...r, proposedAction: { ...r.proposedAction, from: f.now } } : r }), [read, fresh])
 
   const reload = useCallback(async () => {
     const [p, r] = await Promise.all([
@@ -94,10 +100,16 @@ export function SuggestionsTab({ busy, act, bump, highlightId }: { busy: boolean
 
   const decide = useCallback((ids: string[], decision: 'approve' | 'reject', snoozeDays?: number, label?: string) => {
     void act(async () => {
-      await postEbayAds('/automation/proposals/decide', { ids, decision, ...(snoozeDays ? { snoozeDays } : {}) })
+      // A yes says what stood on the page: a rate or a bid that moved since is not overwritten (services/marketing/ebay-ads-automation.service.ts).
+      const shown = Object.fromEntries(rows.flatMap((r) => (ids.includes(r.id) && r.proposedAction.from != null ? [[r.id, { now: String(r.proposedAction.from), stamp: r.stamp }]] : [])))
+      const said = (await postEbayAds<{ results?: Array<{ id: string; ok: boolean; detail: string; changed?: { now: string; stamp?: string } }> }>('/automation/proposals/decide', { ids, decision, ...(snoozeDays ? { snoozeDays } : {}), ...(decision === 'approve' ? { shown } : {}) })).results ?? []
       setSelected(new Set())
+      const moved = new Map(said.flatMap((r) => (r.changed ? [[r.id, r.changed] as const] : []))), bad = said.filter((r) => !r.ok)
+      if (moved.size) setFresh((s) => new Map([...s, ...moved]))
+      if (bad.length) await reload().catch(() => {})
+      if (bad.length) throw new Error([ids.length > 1 ? `${ids.length - bad.length} of ${ids.length} went.` : '', moved.size && ids.length > 1 ? `${changedSaid(moved.size, ids.length)}: the new values stand in the list.` : '', bad.find((r) => !r.changed || ids.length === 1)?.detail ?? ''].filter(Boolean).join(' '))
     }, label ?? (decision === 'approve' ? `applied ${ids.length} change${ids.length === 1 ? '' : 's'}` : 'dismissed'))
-  }, [act])
+  }, [act, rows, reload])
 
   const columns: GridColumn<SuggestionRow>[] = useMemo(() => [
     { key: 'kind', label: 'Suggestion', metric: false, sortValue: (p) => p.kind, render: (p) => <Pill tone="success">{kindLabel(p.kind)}</Pill> },

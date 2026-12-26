@@ -33,7 +33,7 @@ export function RuleWindow({ kind, line: l, asks, asksError, campaigns, held, ta
   held: string | null; tasks: RuleTasks; tab: string | null; onTab: (t: RuleTab) => void; nav: { ids: string[]; onGo: (id: string) => void }; after: () => void; onClose: () => void
 }) {
   const r = l.rule, mine = useMemo(() => (asks ?? []).filter((a) => a.rule === l.id), [asks, l.id]), a = useAsks(after), [mode, setMode] = useState<BidMode | null>(null), pick = mode ?? r.mode.set
-  const tab: RuleTab = RULE_TABS.includes(asked as RuleTab) ? (asked as RuleTab) : r.waiting ? 'waiting' : 'what', hold = holdOf(r), shown = a.decided?.lines ?? mine
+  const tab: RuleTab = RULE_TABS.includes(asked as RuleTab) ? (asked as RuleTab) : r.waiting ? 'waiting' : 'what', hold = holdOf(r), shown = a.decided?.lines ?? a.now(mine)
   const edit = makerHref(kind, { ruleId: l.id }), change = held ? <Button size="sm" asChild><AdsLink href={edit}>Look at the rule</AdsLink></Button> : <Button size="sm" asChild><AdsLink href={edit}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>
   return (
     <DetailModal open fixedHeight onClose={onClose} title={l.name} subtitle={l.says}

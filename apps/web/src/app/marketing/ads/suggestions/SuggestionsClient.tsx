@@ -24,6 +24,7 @@
  * Everything shareable lives in the URL: ?view= ?status= ?market= ?line/portfolio/campaign/
  * adGroup= ?rule= ?row= — a copied link reproduces the view you are looking at.
  */
+import { CHANGED, changedSaid, shownOf, withChanged, type Changed, type Shown } from '../_shared/shown'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
@@ -350,9 +351,9 @@ function SuggestionsInner() {
     fetch(`${getBackendUrl()}/api/advertising/suggestions/${id}/${kind}`, body
       ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
       : { method: 'POST' })
-      .then(async (r): Promise<{ ok: boolean; refused?: boolean; error?: string }> =>
-        (r.ok ? (await r.json()) as { ok: boolean; refused?: boolean; error?: string } : { ok: false, error: `HTTP ${r.status}` }))
-      .catch((): { ok: boolean; refused?: boolean; error?: string } => ({ ok: false, error: 'network' })), [])
+      .then(async (r): Promise<{ ok: boolean; refused?: boolean; error?: string; changed?: Changed }> =>
+        (r.ok ? (await r.json()) as { ok: boolean; refused?: boolean; error?: string; changed?: Changed } : { ok: false, error: `HTTP ${r.status}` }))
+      .catch((): { ok: boolean; refused?: boolean; error?: string; changed?: Changed } => ({ ok: false, error: 'network' })), [])
 
   // Undo a dismiss (single or bulk): restore the rows to pending, then reload.
   const restore = useCallback(async (ids: string[]) => {
@@ -363,7 +364,8 @@ function SuggestionsInner() {
   const act = useCallback(async (id: string, kind: 'apply' | 'dismiss' | 'restore', overrideValue?: number) => {
     setBusy((b) => ({ ...b, [id]: true }))
     try {
-      const body = kind === 'apply' && overrideValue != null ? { value: overrideValue } : undefined
+      const row = kind === 'apply' ? items.find((s) => s.id === id) : undefined
+      const body = kind === 'apply' ? { ...(overrideValue != null ? { value: overrideValue } : {}), ...(row ? { shown: shownOf(row) } : {}) } : undefined
       const res = await post(id, kind, body)
       if (res.ok) {
         setItems((cur) => cur.filter((s) => s.id !== id))
@@ -376,6 +378,10 @@ function SuggestionsInner() {
         if (kind === 'dismiss') toast(<>Removed — back when a new suggestion is generated · <Button variant="link" onClick={() => void restore([id])}>Undo</Button></>, 'info', { duration: 8000 })
         else if (kind === 'restore') toast('Restored to pending', 'success')
         else toast(<>Change applied{overrideValue != null ? ' with your edit' : ''}. It may take a few minutes to complete — view it in the <Link className="nds-btn link" href="/marketing/ads/changelog">Change Log</Link>.</>, 'success')
+      } else if (res.changed?.unit) {
+        // It moved since the page was read: nothing was sent, and the row has its new numbers.
+        setItems((cur) => cur.map((s) => (s.id === id ? withChanged(s, res.changed) : s)))
+        toast(res.error ?? CHANGED, 'warning')
       } else if (res.refused) {
         // SG.0 — a refusal is a governed stop, in the server's words. The row STAYS pending.
         toast(<>Refused — {res.error ?? 'the write gate declined this action'}</>, 'danger')
@@ -383,7 +389,7 @@ function SuggestionsInner() {
         toast(`Could not ${kind}: ${res.error}`, 'danger')
       }
     } finally { setBusy((b) => { const n = { ...b }; delete n[id]; return n }) }
-  }, [post, toast, restore, refreshCounts])
+  }, [post, toast, restore, refreshCounts, items])
 
   /**
    * SG.2/SG.9 — the REAL pause: a status write on the underlying target, allowed because it is
@@ -468,7 +474,7 @@ function SuggestionsInner() {
   /** One bulk call; shared by the staged batch and the Restore-N path. The per-row outcome
    *  report renders OUTSIDE any popover so a partial result survives it (W2). */
   const runOps = useCallback(async (
-    ops: Array<{ id: string; kind: 'apply' | 'dismiss' | 'restore' | 'mute' | 'unmute'; value?: number; resultBidCents?: number; resultBudgetEur?: number }>,
+    ops: Array<{ id: string; kind: 'apply' | 'dismiss' | 'restore' | 'mute' | 'unmute'; value?: number; resultBidCents?: number; resultBudgetEur?: number; shown?: Shown }>,
     onDone?: () => void,
   ) => {
     if (!ops.length || bulkBusy) return
@@ -477,13 +483,14 @@ function SuggestionsInner() {
       const r = await fetch(`${getBackendUrl()}/api/advertising/suggestions/bulk`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ops }),
       })
-      const j = (await r.json()) as { okCount?: number; results?: Array<{ id: string; kind: string; ok: boolean; refused?: boolean; error?: string }> }
+      const j = (await r.json()) as { okCount?: number; results?: Array<{ id: string; kind: string; ok: boolean; refused?: boolean; error?: string; changed?: Changed }> }
       if (!r.ok) { toast(`Could not apply the changes: ${(j as { error?: string })?.error ?? r.status}`, 'danger'); return }
       const results = j.results ?? []
       const okIds = results.filter((x) => x.ok).map((x) => x.id)
+      const moved = new Map(results.flatMap((x) => (x.changed?.unit ? [[x.id, x.changed] as const] : [])))
       const labelById = new Map(items.map((s) => [s.id, srcOf(s).label]))
       const refusals = results.filter((x) => !x.ok).map((x) => ({ id: x.id, label: labelById.get(x.id) ?? x.id, error: x.error ?? 'failed' }))
-      setItems((cur) => cur.filter((s) => !okIds.includes(s.id)))
+      setItems((cur) => cur.filter((s) => !okIds.includes(s.id)).map((s) => withChanged(s, moved.get(s.id))))
       setTotal((t) => (t == null ? t : Math.max(0, t - okIds.length)))
       setBaselineKey((n) => n + 1)
       void refreshCounts()
@@ -521,6 +528,7 @@ function SuggestionsInner() {
           verb: appliedOk || ops.some((o) => o.kind === 'apply') ? 'Applied' : restoredOk ? 'Restored' : 'Removed',
           ok: okIds.length, fail: refusals.length, refusals,
           undoIds: removedOk.length ? removedOk : undefined,
+          ...(moved.size ? { changed: changedSaid(moved.size, ops.filter((o) => o.kind === 'apply').length) } : {}),
         })
       }
       onDone?.()
@@ -530,14 +538,14 @@ function SuggestionsInner() {
   /** Commit the staged buffer: accepts (with inline overrides that differ from the projection)
    *  and removals, one batch — H10's [Apply N Changes]. */
   const applyStaged = useCallback(() => {
-    const ops: Array<{ id: string; kind: 'apply' | 'dismiss' | 'mute'; resultBidCents?: number; resultBudgetEur?: number }> = []
+    const ops: Array<{ id: string; kind: 'apply' | 'dismiss' | 'mute'; resultBidCents?: number; resultBudgetEur?: number; shown?: Shown }> = []
     for (const [id, e] of staged) {
       if (e.kind === 'remove') { ops.push({ id, kind: 'dismiss' }); continue }
       if (e.kind === 'mute') { ops.push({ id, kind: 'mute' }); continue }
       const row = items.find((s) => s.id === id)
       const projBid = row?.suggested?.bidCents ?? null
       const projBud = row?.suggested?.budgetEur ?? null
-      const op: { id: string; kind: 'apply'; resultBidCents?: number; resultBudgetEur?: number } = { id, kind: 'apply' }
+      const op: { id: string; kind: 'apply'; resultBidCents?: number; resultBudgetEur?: number; shown?: Shown } = { id, kind: 'apply', ...(row ? { shown: shownOf(row) } : {}) }
       if (e.value != null && projBid != null && Math.round(e.value * 100) !== projBid) op.resultBidCents = Math.round(e.value * 100)
       else if (e.value != null && projBud != null && e.value !== projBud) op.resultBudgetEur = e.value
       ops.push(op)
@@ -569,15 +577,18 @@ function SuggestionsInner() {
     setBulkBusy(true)
     try {
       const r = await fetch(`${getBackendUrl()}/api/advertising/ai-decisions/bulk`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ops }),
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        // The budget that stands on the page goes with the yes: another one since, and nothing is sent.
+        body: JSON.stringify({ ops: ops.map((o) => { const now = Number(o.kind === 'approve' ? (aiItems ?? []).find((d) => d.id === o.id)?.before?.cents : NaN); return Number.isFinite(now) ? { ...o, shown: { now } } : o }) }),
       })
-      const j = (await r.json()) as { okCount?: number; results?: Array<{ id: string; kind: string; ok: boolean; refused?: boolean; outcome?: string; error?: string }> }
+      const j = (await r.json()) as { okCount?: number; results?: Array<{ id: string; kind: string; ok: boolean; refused?: boolean; outcome?: string; error?: string; changed?: Changed }> }
       if (!r.ok) { toast(`Could not apply the changes: ${(j as { error?: string })?.error ?? r.status}`, 'danger'); return }
       const results = j.results ?? []
       const okIds = results.filter((x) => x.ok).map((x) => x.id)
       const labelById = new Map((aiItems ?? []).map((d) => [d.id, d.campaignName ?? d.planName ?? d.id]))
       const refusals = results.filter((x) => !x.ok).map((x) => ({ id: x.id, label: labelById.get(x.id) ?? x.id, error: x.error ?? 'failed' }))
-      setAiItems((cur) => (cur ?? []).filter((d) => !okIds.includes(d.id)))
+      const moved = new Map(results.flatMap((x) => (x.changed?.unit && x.changed.now != null ? [[x.id, x.changed.now] as const] : [])))
+      setAiItems((cur) => (cur ?? []).filter((d) => !okIds.includes(d.id)).map((d) => (moved.has(d.id) ? { ...d, before: { ...d.before, cents: moved.get(d.id) } } : d)))
       void refreshCounts()
       const appliedOk = results.filter((x) => x.ok && x.kind === 'approve' && x.outcome === 'applied').length
       const skippedOk = results.filter((x) => x.ok && x.kind === 'approve' && x.outcome === 'skipped').length
@@ -667,6 +678,7 @@ function SuggestionsInner() {
 
   /** Commit the A.I. staged buffer — H10's [Apply N Changes], the family interaction. */
   const applyAiStaged = useCallback(() => {
+    // `aiRunOps` puts the budget that was shown beside each yes.
     const ops = [...aiStaged].map(([id, k]) => ({ id, kind: (k === 'apply' ? 'approve' : k === 'mute' ? 'mute' : 'dismiss') as 'approve' | 'dismiss' | 'mute' }))
     void aiRunOps(ops, () => setAiStaged(new Map()))
   }, [aiStaged, aiRunOps])
@@ -1285,7 +1297,7 @@ function SuggestionsInner() {
           outside any popover so a partial result survives it (W2). */}
       {bulkReport && (
         <div className="h10-sug-report" role="status">
-          <b>{bulkReport.verb} {bulkReport.ok} · {bulkReport.fail} refused</b>
+          <b>{bulkReport.verb} {bulkReport.ok} · {bulkReport.fail} refused{bulkReport.changed && `. ${bulkReport.changed}: the new numbers stand in the list`}</b>
           <ul>
             {bulkReport.refusals.slice(0, 8).map((r) => <li key={r.id}><span className="nm">{r.label}</span> — {r.error}</li>)}
             {bulkReport.refusals.length > 8 && <li>…and {bulkReport.refusals.length - 8} more</li>}
@@ -1349,7 +1361,7 @@ function SuggestionsInner() {
             columns={[
               ...(aiStatus === 'muted' ? [] : [
               { key: 'action', label: 'Action', metric: false, sortable: true, sortValue: (r) => r.action, render: (r) => <Tag tone="neutral">{r.action.replace(/_/g, ' ').toLowerCase()}</Tag> } as GridColumn<AiDecision>,
-              { key: 'change', label: 'Change', metric: false, render: (r) => <span className="h10-sug-reason" title={aiChangeText(r.module, r.before, r.after)}>{aiChangeText(r.module, r.before, r.after)}</span> } as GridColumn<AiDecision>,
+              { key: 'change', label: 'Change', metric: false, render: (r) => <span className="h10-sug-reason" title={aiChangeText(r.module, r.before, r.after, r.status)}>{aiChangeText(r.module, r.before, r.after, r.status)}</span> } as GridColumn<AiDecision>,
               ]),
               { key: 'reason', label: aiStatus === 'muted' ? 'Why' : 'Reason', metric: false, render: (r) => <span className="h10-sug-reason" title={r.reason}>{r.reason}</span> } as GridColumn<AiDecision>,
               ...(aiStatus === 'muted' ? [] : [

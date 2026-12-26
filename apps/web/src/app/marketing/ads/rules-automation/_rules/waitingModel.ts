@@ -22,6 +22,7 @@ import type { OwnLimitLine } from '../../_shared/sendAnyway'
 import { periodWord, relWords } from '../bid/_shared/format'
 import { holdWord, marketMoney, plural, type BidRuleRow, type Ref } from '../bid/rules/bidRulesModel'
 import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
+import type { Changed } from '../../_shared/shown'
 
 // ── the API's shapes ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -44,6 +45,8 @@ export interface WaitingSuggestion {
   metrics?: { windowDays: number; clicks: number; orders: number; acos: number | null } | null
   current?: { bidCents?: number | null; entityStatus?: string | null } | null
   suggested?: { bidCents?: number | null } | null
+  /** The content of the card in one word: it goes back with a yes (`_shared/shown.ts`). */
+  stamp?: string | null
   /** Applied rows: the Change-Log handle the rollback service takes. */
   undo?: { actionLogId: string; rolledBack: boolean } | null
 }
@@ -71,6 +74,7 @@ export interface WaitingAsk {
   nextCents: number | null
   /** The market its money is in. */
   market: string | null
+  stamp: string | null
   /** The ask's own numbers in a few words ("30 orders · ACoS 5 %", "120 clicks · 0 orders"), and their window. */
   reason: string
   /** "2 d ago": when it was first asked ("ago", as every time on the page, audit R19); when it expires if no run asks it
@@ -195,6 +199,7 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
     ...change,
     ...cents,
     market: s.marketplace ?? c.market,
+    stamp: s.stamp ?? null,
     reason: askReason(s.metrics),
     age: relWords(s.createdAt, c.now),
     expires: !Number.isFinite(seen) ? null : seen + c.expiryMs <= c.now ? 'now' : relWords(new Date(seen + c.expiryMs).toISOString(), c.now),
@@ -291,7 +296,7 @@ export const approveLabel = (n: number): string => (n > 0 ? `Approve ${n}` : 'Ap
 export const rejectLabel = (n: number): string => (n > 0 ? `Reject ${n}` : 'Reject')
 
 /** `queued`: what a yes put in the queue, and until when it can be stopped (a server that knows the seconds of a person). */
-export interface BulkResult { id: string; kind: string; ok: boolean; refused?: boolean; error?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; /** A number of the person's own that is past a limit of their own: nothing was sent. */ needsConfirmation?: { limits: OwnLimitLine[] }; /** The press of a yes, as the answer named it. */ press?: PressIn | null; /** The server had this press already: what of it can be stopped. */ queue?: Queued; known?: string }
+export interface BulkResult { id: string; kind: string; ok: boolean; refused?: boolean; error?: string; /** It is not what the page showed any more. */ changed?: Changed; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; /** A number of the person's own that is past a limit of their own: nothing was sent. */ needsConfirmation?: { limits: OwnLimitLine[] }; /** The press of a yes, as the answer named it. */ press?: PressIn | null; /** The server had this press already: what of it can be stopped. */ queue?: Queued; known?: string }
 /** What of an answered yes can still be stopped. */
 export const queueOfYes = (r: BulkResult, now = Date.now()): Queued[] => (r.ok ? r.queue ? [r.queue] : (r.queued ?? []).flatMap((q) => queuedIn(r.press ?? null, q, now) ?? []) : [])
 /** The lines of an answer with their press; what was stopped while it was still being sent did not go. Pure. */

@@ -12,6 +12,7 @@ import { keywordSaid, matchWord as bidMatch, MAX_BID_CENTS, MIN_BID_CENTS, parse
 import { GATE_MEANS, type WaitingAsk } from './waitingModel'
 import type { EbayProposal } from './ebayRules'
 import { NEEDS_MONEY } from '../../_shared/whole'
+import type { Changed, Shown } from '../../_shared/shown'
 
 export interface AskLine {
   id: string
@@ -40,6 +41,9 @@ export interface AskLine {
   to?: string
   /** What a yes does, when it is not a new bid. */
   effect?: string
+  /** What stands on the page, sent back with a yes. eBay's: the value of now, in its words. */
+  shown?: Shown
+  seen?: string
   /** One yes sends more than this line shows. */
   also?: { tag: string; lines: readonly string[] }
 }
@@ -50,6 +54,7 @@ export function amazonLine(a: WaitingAsk, group: string, target: string | null =
     campaign: a.campaign ? { name: a.campaign.name, href: a.campaign.href ?? null } : null, adGroup: a.adGroup ? { name: a.adGroup.name, href: a.adGroup.href ?? null } : null,
     why: plainText(a.reason), age: plainText(`Asked ${a.age}${a.expires ? `, ends ${a.expires}` : ''}`), now: a.now, next: a.next, nowCents: a.nowCents, nextCents: a.nextCents,
     currency: currencyOf(a.market), own: a.nextCents != null && !a.held, brain: a.gate === 'brain', held: a.held,
+    shown: { now: a.nowCents, next: a.nextCents, stamp: a.stamp },
   }
 }
 export const BRAIN_MEANS = GATE_MEANS.brain
@@ -58,15 +63,24 @@ const EBAY_KIND: Record<string, string> = { adjust_ad_rate: 'rate', bid_down_key
 export const ebayAsksBid = (p: EbayProposal): boolean => p.kind in EBAY_KIND
 export function ebayLine(p: EbayProposal, group: string, now = Date.now()): AskLine {
   const bid = EBAY_KIND[p.kind] === 'bid', f = p.reasoning?.facts, market = p.entityRef.marketplace?.replace(/^EBAY_/, '') ?? null, currency = currencyOf(market)
-  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
+  // The rule wrote "€0.50" and "6%"; a bare number is cents, or the percent.
+  const n = (v: unknown) => { if (typeof v === 'number') return Number.isFinite(v) ? v : null; const t = typeof v === 'string' ? v.replace(/[€%\s]/g, '').replace(',', '.') : ''; return !t || !Number.isFinite(Number(t)) ? null : String(v).includes('€') ? Math.round(Number(t) * 100) : Number(t) }
   const from = n(p.proposedAction.from), to = n(p.proposedAction.to), say = (v: number | null) => (v == null ? '–' : bid ? money(v, currency) : `${v}%`)
   const why = [f?.clicks != null ? `${f.clicks} clicks` : '', f?.soldQty != null ? `${f.soldQty} sold` : ''].filter(Boolean).join(', ')
   return {
     id: p.id, target: p.entityRef.keywordId ? `ebay:${p.entityRef.keywordId}` : null, group, ebay: true, name: p.entityRef.keywordText ?? (p.entityRef.listingId ? `Listing ${p.entityRef.listingId}` : 'eBay'), match: null,
     campaign: p.entityRef.campaignName ? { name: p.entityRef.campaignName, href: p.entityRef.campaignId ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(p.entityRef.campaignId)}` : null } : null, adGroup: null,
-    why: [why, p.reasoning?.windowDays ? `${p.reasoning.windowDays} days` : ''].filter(Boolean).join(', ') || 'Its rule asks', age: plainText(`Asked ${relWords(p.createdAt, now)}${p.expiresAt ? `, ends ${relWords(p.expiresAt, now)}` : ''}`),
+    why: [why, p.reasoning?.windowDays ? `${p.reasoning.windowDays} days` : ''].filter(Boolean).join(', ') || 'Its rule asks', age: plainText(`Asked ${relWords(p.createdAt, now)}${p.expiresAt ? `, ends ${relWords(p.expiresAt, now)}` : ''}. A yes goes to eBay at once`),
     now: say(from), next: say(to), nowCents: bid ? from : null, nextCents: bid ? to : null, currency, own: false, brain: false, held: p.proposedAction.to === null ? NEEDS_MONEY : null,
+    ...(p.proposedAction.from == null ? {} : { seen: String(p.proposedAction.from), shown: { stamp: p.stamp ?? null } }),
   }
+}
+/** The same line with the numbers of the answer; null: another card, it has to be read again. `next` of eBay's stays: it is a fixed value. */
+export function lineWith(l: AskLine, c: Changed | { now: string; next: string; stamp?: string } | null | undefined): AskLine | null {
+  if (!c) return null
+  if (typeof c.now === 'string') return { ...l, now: c.now, seen: c.now, shown: { stamp: c.stamp ?? null }, ...(l.nowCents == null ? {} : { nowCents: Math.round(Number(c.now.replace(/[€\s]/g, '')) * 100) }) }
+  const { now, next, stamp } = c as Changed
+  return now == null || next == null ? null : { ...l, now: money(now, l.currency), next: money(next, l.currency), nowCents: now, nextCents: next, shown: { now, next, stamp } }
 }
 
 /** What stands in the box: the person's text, or the number Nexus asks for. */

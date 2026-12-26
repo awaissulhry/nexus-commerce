@@ -9,6 +9,7 @@ import { budgetFault, centsOf, euro, euro0 } from '../../_parts/money/format'
 import { relativeWords } from '../dayparting/_model/clock'
 import type { MoneyKind, RuleLine } from './rules'
 import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
+import type { Changed } from '../../_shared/shown'
 
 export interface Suggestion {
   id: string; ruleId: string; entityType: string; entityId: string; entityName: string | null; marketplace: string | null; createdAt: string
@@ -17,6 +18,8 @@ export interface Suggestion {
   metrics?: { windowDays: number; clicks: number; orders: number; spendCents?: number; salesCents?: number; acos?: number | null } | null
   current?: { dailyBudgetEur?: number | null; placementPct?: number | null } | null
   suggested?: { budgetEur?: number | null; placementPct?: number | null } | null
+  /** The content of the card in one word: it goes back with a yes. */
+  stamp?: string | null
 }
 /** What the page knows about a campaign, for the words of a line. */
 export interface AskCampaign { name: string; market: string | null; currency: string | null; startCents?: number | null; /** Nexus may not write there. */ noWrite: { why: string } | null; locked: string | null; /** The Brain sets its places. */ brain?: boolean; /** The places an hourly plan sets: the server passes a yes over there. */ planned?: readonly string[] }
@@ -24,7 +27,7 @@ export interface AskLine {
   id: string; rule: string; campaign: string; name: string; sub: string; why: string; age: string
   unit: '€' | '%'; currency: string | null
   /** Cents, or the %. null: hidden, or not known. */
-  now: number | null; next: number | null
+  now: number | null; next: number | null; stamp?: string | null
   /** Why no yes is possible; a no always is. */
   held: string | null; brain: boolean; start: boolean
   /** The rule's own lowest and highest, in the unit of the line: the server holds a yes inside them. */
@@ -49,7 +52,7 @@ export function askLines(kind: MoneyKind, items: readonly Suggestion[], rules: r
     const next = budget ? cents(s.suggested?.budgetEur ?? said?.[1]) : s.suggested?.placementPct ?? said?.[1] ?? null, blind = next == null && budget && askHidden(s) ? NEEDS_MONEY : next == null ? `New ${budget ? 'budget' : '%'} not known. The next check of the rule asks again` : null
     return [{
       id: s.id, rule: s.ruleId, campaign: id, name: c?.name ?? s.source?.campaignName ?? s.entityName ?? 'A campaign', sub: place ?? (spend != null ? `${euro0(spend, c?.currency ?? 'EUR')} spent in ${m!.windowDays} days` : c?.market ?? s.marketplace ?? ''),
-      why: `${facts.join(', ')}${m ? ` in ${m.windowDays} days` : ''}`, age: `Asked ${relativeWords(s.createdAt, now)}`, unit: budget ? '€' : '%', currency: c?.currency ?? 'EUR',
+      why: `${facts.join(', ')}${m ? ` in ${m.windowDays} days` : ''}`, age: `Asked ${relativeWords(s.createdAt, now)}`, unit: budget ? '€' : '%', currency: c?.currency ?? 'EUR', stamp: s.stamp ?? null,
       now: budget ? cents(s.current?.dailyBudgetEur ?? said?.[0]) : s.current?.placementPct ?? said?.[0] ?? null, next,
       held: rule.mode.set === 'OFF' ? 'Its rule is off' : c?.noWrite?.why ?? c?.locked ?? (place && c?.planned?.includes(place) ? 'An hourly plan sets this place, every 15 minutes' : null) ?? blind, brain: !!c?.brain && !budget, start: !budget || c?.startCents != null, low: line.draft.closed ? null : limit(line.draft.numbers.low, budget), high: line.draft.closed ? null : limit(line.draft.numbers.high, budget),
     }]
@@ -86,4 +89,6 @@ export function countAsks(shown: readonly AskLine[], no: ReadonlySet<string>, ty
   return { picked, can, shut: shown.filter((l) => l.held).length, own: can.filter((l) => isOwn(l, typed)).length, bad: can.filter((l) => faultOf(l, typed)).length }
 }
 /** The lines of the request; a number of the person's own goes as the RESULT it asks for, never as a new percent. */
-export const opsOf = (lines: readonly AskLine[], yes: boolean, typed: Typed) => lines.map((l) => ({ id: l.id, kind: yes ? 'apply' as const : 'dismiss' as const, ...(yes && isOwn(l, typed) ? (l.unit === '€' ? { resultBudgetEur: valueOf(l, typed)! / 100 } : { resultPlacementPct: valueOf(l, typed)! }) : {}) }))
+export const opsOf = (lines: readonly AskLine[], yes: boolean, typed: Typed) => lines.map((l) => ({ id: l.id, kind: yes ? 'apply' as const : 'dismiss' as const, ...(yes ? { shown: { now: l.now, next: l.next, stamp: l.stamp ?? null } } : {}), ...(yes && isOwn(l, typed) ? (l.unit === '€' ? { resultBudgetEur: valueOf(l, typed)! / 100 } : { resultPlacementPct: valueOf(l, typed)! }) : {}) }))
+/** The line with the numbers of the answer; null: another card, it has to be read again. */
+export const lineWith = (l: AskLine, c: Changed | undefined): AskLine | null => (!c?.unit || c.now == null || c.next == null ? null : { ...l, now: c.now, next: c.next, stamp: c.stamp })

@@ -79,15 +79,15 @@ describe('the questions', () => {
   })
   it('counts, and sends the person’s number as the result, never as a new percent', () => {
     expect(countAsks(list, new Set(), { s1: '9' })).toMatchObject({ shut: 1, own: 1, bad: 0 })
-    expect(opsOf([list[0]!], true, {})).toEqual([{ id: 's1', kind: 'apply' }])
-    expect(opsOf([list[0]!], true, { s1: '9,50' })).toEqual([{ id: 's1', kind: 'apply', resultBudgetEur: 9.5 }])
+    expect(opsOf([list[0]!], true, {})).toEqual([{ id: 's1', kind: 'apply', shown: { now: 800, next: 960, stamp: null } }])
+    expect(opsOf([list[0]!], true, { s1: '9,50' })).toEqual([{ id: 's1', kind: 'apply', shown: { now: 800, next: 960, stamp: null }, resultBudgetEur: 9.5 }])
     expect(opsOf(list, false, { s1: '9' })).toEqual([{ id: 's1', kind: 'dismiss' }, { id: 's2', kind: 'dismiss' }])
   })
   it('a place is a whole percent, sent as the percent of the place', () => {
     const p = askLines('placement', [{ ...ask('s4', 'c1'), ruleId: 'p1', proposedAction: { type: 'placement_apply', placement: 'PLACEMENT_REST_OF_SEARCH', wouldChange: '30% → 21%' }, current: { placementPct: 30 }, suggested: { placementPct: 21 } }], linesOf('placement', [place], {}), camps, now)[0]!
     expect([p.sub, p.now, p.next, valueText(p, {}), meansOf(p, {})]).toEqual(['Rest of search', 30, 21, '21', 'A click there costs about 7% less'])
     expect([faultOf(p, { s4: '12.5' }), faultOf(p, { s4: '250' })]).toEqual(['Type a whole number', 'The highest of this rule is 200%'])
-    expect(opsOf([p], true, { s4: '10' })).toEqual([{ id: 's4', kind: 'apply', resultPlacementPct: 10 }])
+    expect(opsOf([p], true, { s4: '10' })).toEqual([{ id: 's4', kind: 'apply', shown: { now: 30, next: 21, stamp: null }, resultPlacementPct: 10 }])
   })
   it('a place that an hourly plan sets gets no yes: the server passes it over', () => {
     const planned = new Map<string, AskCampaign>([['c1', { ...camps.get('c1')!, planned: ['Top of search', 'Rest of search'] }]]), q = (lane: string) => askLines('placement', [{ ...ask('s4', 'c1'), ruleId: 'p1', proposedAction: { type: 'placement_apply', placement: lane }, current: { placementPct: 30 }, suggested: { placementPct: 21 } }], linesOf('placement', [place], {}), planned, now)[0]!.held
