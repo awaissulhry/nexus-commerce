@@ -244,6 +244,9 @@ describe('the answers that the pages are drawn with', () => {
   /** The ids that the database makes are others in each run. */
   const steady = (text: string, seen: Map<string, string>) => text.replace(/\bc[a-z0-9]{24}\b/g, (id) => { if (!seen.has(id)) seen.set(id, `made-${seen.size + 1}`); return seen.get(id)! })
   it('are the ones of today', async () => {
+    // The parts of the Brain load each other when they are asked for the first time, several at once, and one of them can then get the true database
+    // module in place of the one of this test: the first answer of the Control room said "could not be read". So they are asked once before.
+    expect(await inside(async () => (await (await import('../services/advertising/brain/engine-levers.js')).brainEngineFacts()).length)).toBeGreaterThan(0)
     const kept = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, unknown>, now: Record<string, unknown> = {}
     for (const key of Object.keys(kept)) {
       const [, method, url, body] = /^(GET|POST) (\S+)(?: (.*))?$/.exec(key)!, seen = new Map<string, string>(), asked = async (as: typeof OWNER) => { const r = await ask(url!.replace(/^\/api/, ''), as, method === 'POST' ? JSON.parse(body!) as object : undefined); return { status: r.status, json: r.json == null ? null : JSON.parse(steady(JSON.stringify(r.json), seen)) as unknown } }
