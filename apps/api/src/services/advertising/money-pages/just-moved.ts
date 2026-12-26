@@ -5,10 +5,15 @@
  * A read of the change history (`CampaignBidHistory`), nothing else: no engine asks here. A change that was stopped or taken back, or that the shop
  * holds another value for by now, does not stand there and is not named.
  */
+import { Prisma } from '@prisma/client'
 import prisma from '../../../db.js'
+import { normalBidSql } from '../normal-bid.js'
 import { moverOf, type MoverKind } from './pure.js'
 import { moverNames, peopleNames } from './shared.js'
 
+/** The reason in the history of a bid that "Pay less in the weak places" lowered, and how to find it. */
+export const payLessReason = (lessPct: number): string => `pay ${lessPct}% less in the weak places`
+const PAY_LESS_LIKE = 'pay %\\% less in the weak places'
 /** So long the numbers do not show what a change did. */
 export const JUST_MOVED_DAYS = 3
 /** `from`, `to`: as the history has them, a budget in whole money, a bid in cents, a place in percent. */
@@ -38,3 +43,15 @@ export async function justMoved(entityType: 'CAMPAIGN' | 'AD_TARGET', items: Rea
 /** As the pages of the money get it. The amounts of a budget stand under keys that a person without the right to see money does not get; a percent is no money. */
 export const movedBudget = (m: JustMoved | undefined) => { if (!m) return null; const { from, to, ...rest } = m; return { ...rest, fromCents: Math.round(from * 100), toCents: Math.round(to * 100) } }
 export const movedPlace = (m: JustMoved | undefined) => { if (!m) return null; const { from, to, ...rest } = m; return { ...rest, fromPct: from, toPct: to } }
+
+const NORMAL_BID = Prisma.raw(normalBidSql('t'))
+/** Campaigns with bids that "Pay less in the weak places" lowered in the last days and that stand there still: who, when and how many. */
+export async function paidLess(campaignIds: readonly string[], now: Date = new Date()): Promise<Map<string, Omit<JustMoved, 'from' | 'to'> & { bids: number }>> {
+  const rows = campaignIds.length ? await prisma.$queryRaw<Array<{ campaignId: string; actor: string; at: Date; bids: number }>>`
+    SELECT g."campaignId", (ARRAY_AGG(h."changedBy" ORDER BY h."changedAt" DESC))[1] AS actor, MAX(h."changedAt") AS at, COUNT(DISTINCT t.id)::int AS bids
+      FROM "CampaignBidHistory" h JOIN "AdTarget" t ON t.id = h."entityId" JOIN "AdGroup" g ON g.id = t."adGroupId"
+     WHERE h."entityType" = 'AD_TARGET' AND h.field = 'bid' AND h.reason LIKE ${PAY_LESS_LIKE} AND h."changedAt" >= ${new Date(now.getTime() - JUST_MOVED_DAYS * 86_400_000)}
+       AND h."newValue" = (${NORMAL_BID})::text AND g."campaignId" = ANY(${[...campaignIds]}::text[]) GROUP BY 1` : []
+  const who = rows.map((r) => moverOf(r.actor)), [things, people] = await Promise.all([moverNames(who), peopleNames(rows.map((r) => r.actor))])
+  return new Map(rows.map((r, i) => [r.campaignId, { at: r.at.toISOString(), way: 'down' as const, kind: who[i]!.kind, name: who[i]!.id ? things.get(who[i]!.id!) ?? null : people.get(r.actor) ?? null, bids: r.bids }]))
+}

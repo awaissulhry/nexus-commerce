@@ -66,9 +66,11 @@ export function LessBody({ s }: { s: ReturnType<typeof useLess> }) {
 }
 /** Somebody changed the campaign since the page was read, or the first press did go: what it is now. */
 const movedWords = (c: { middleBidCents?: number | null; pct: number }, currency: string | null) => `It is ${c.middleBidCents == null ? '' : `${euro(c.middleBidCents, currency)}, `}+${c.pct}% now. Nothing was sent. Look again`
-/** Some bids were refused, so the % stayed: what the server says, with its reason in plain words. */
+/** Some bids were refused, or would be: what the server says, with its reason in plain words. */
 export function lessWords(said: string, currency: string | null): string {
   const m = /^(\d+) of (\d+) bids were refused \((.*)\), so the % of the best place stays as it was\.(.*)$/s.exec(said)
+  const w = /^(\d+) of (\d+) bids would be refused \((.*)\), so nothing of this campaign was changed\.$/s.exec(said)
+  if (w) return `${w[1]} of ${w[2]} bids would be refused: ${plainWords(w[3], { currency })}. So nothing of this campaign was changed.`
   return m ? `${m[1]} of ${m[2]} bids ${m[1] === '1' ? 'was' : 'were'} refused: ${plainWords(m[3], { currency })}. So the % of the best place stays as it was.${m[4]}` : plainWords(said, { currency }) || said
 }
 export function LessReview({ list, less, onSent, onClose }: { list: readonly Less[]; less: number; onSent: () => void; onClose: () => void }) {

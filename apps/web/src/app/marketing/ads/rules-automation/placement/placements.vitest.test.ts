@@ -87,5 +87,6 @@ it('an address of the page before opens the same thing', () => expect([modernQue
 it('says in plain words why a bid of "Pay less" was refused, and keeps what went', () => {
   expect(lessWords('1 of 6 bids were refused (This goes past your bid or budget limit: bid 9¢ is below the 10¢ floor (Campaign.minBidCents on c1). It is your own limit, so you can send it anyway.), so the % of the best place stays as it was. 5 bids are lower now: the change log takes them back.', 'EUR'))
     .toBe('1 of 6 bids was refused: €0.09 is under your lowest bid, €0.10. So the % of the best place stays as it was. 5 bids are lower now: the change log takes them back.')
+  expect(lessWords('1 of 3 bids would be refused (bid 8¢ is below the 10¢ floor (Campaign.minBidCents on c1)), so nothing of this campaign was changed.', 'EUR')).toBe('1 of 3 bids would be refused: €0.08 is under your lowest bid, €0.10. So nothing of this campaign was changed.')
   expect(lessWords('Somebody is just changing the bids or the places of this campaign. Nothing was changed. Look again in a minute.', 'EUR')).toMatch(/^Somebody is just changing/)
 })

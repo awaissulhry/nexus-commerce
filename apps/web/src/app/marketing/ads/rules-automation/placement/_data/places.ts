@@ -14,6 +14,8 @@ export interface PlaceCamp {
   lock: { places: boolean; bids: boolean; budget: boolean; at: string | null; by: string | null; note: string | null } | null
   plan: { id: string | null; name: string; range: Partial<Record<PlaceKey, { from: number; to: number }>> } | null
   last: { kind: MoverKind; id: string | null; name: string | null; at: string } | null
+  /** "Pay less" lowered these bids in the last days. */
+  paidLess?: JustMoved | null
   /** Amazon's own number: in how many of 100 searches the ad stood at the top. null: not measured, which is not 0. */
   seenPct: number | null
   places: Partial<Record<PlaceKey, PlaceNumbers>>
@@ -82,8 +84,8 @@ export function splitOf(cs: readonly PlaceCamp[]): Split {
 }
 /** Places with 20 clicks or more and no sale. */
 export const deadOf = (cs: readonly PlaceCamp[]) => cs.flatMap((c) => PLACES.filter((p) => verdictOf(c, p.key) === 'noSale').map((p) => ({ c, key: p.key, spend: at(c, p.key).spendCents ?? 0 })))
-/** The change of the last days, of its best place first. */
-export const movedOf = (c: PlaceCamp, best: PlaceKey | null): JustMoved | null => (best && c.places[best]?.moved) || (PLACES.map((p) => c.places[p.key]?.moved).find((m) => !!m) ?? null)
+/** The change of the last days: of its best place, of another one, or bids that went down without a place. */
+export const movedOf = (c: PlaceCamp, best: PlaceKey | null): JustMoved | null => (best && c.places[best]?.moved) || (PLACES.map((p) => c.places[p.key]?.moved).find((m) => !!m) ?? c.paidLess ?? null)
 export interface Weak { c: PlaceCamp; best: PlaceKey; lost: number; /** One of its places was changed in the last days: these numbers are of before that. */ moved: JustMoved | null }
 /** Campaigns that sell well at one place and lose money at another: there the bids can go down while the good place keeps its price. */
 export function weakOf(cs: readonly PlaceCamp[]): Weak[] {

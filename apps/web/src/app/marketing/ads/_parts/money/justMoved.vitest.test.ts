@@ -32,11 +32,13 @@ describe('🔴 campaigns that run out of money', () => {
 
 describe('🔴 pay less in the weak places', () => {
   const n = (pct: number, spend: number, sales: number, clicks: number, moved?: object) => ({ pct, spendCents: spend * 100, salesCents: sales * 100, clicks, orders: sales ? 1 : 0, views: 100, read: true, ...(moved ? { moved } : {}) })
-  const camp = (id: string, lost: number, moved?: object) => ({ id, name: id, marketplace: 'IT', currency: 'EUR', portfolioId: null, status: 'ENABLED', targeting: 'MANUAL', middleBidCents: 50, limitAcosPct: 30, noWrite: null, brain: null, lock: null, plan: null, last: null, seenPct: null, places: { top: n(38, 20, 200, 40, moved), rest: n(0, lost, 10, 60), page: n(20, 1, 0, 3) } }) as never
-  const weak = weakOf([camp('done', 90, { at: at(1), way: 'up', kind: 'you', name: 'Kim', fromPct: 10, toPct: 38 }), camp('free', 30)]), Body = () => createElement(LessBody, { s: useLess(weak, NOW) } as never)
+  const camp = (id: string, lost: number, moved?: object, more: object = {}) => ({ ...more, id, name: id, marketplace: 'IT', currency: 'EUR', portfolioId: null, status: 'ENABLED', targeting: 'MANUAL', middleBidCents: 50, limitAcosPct: 30, noWrite: null, brain: null, lock: null, plan: null, last: null, seenPct: null, places: { top: n(38, 20, 200, 40, moved), rest: n(0, lost, 10, 60), page: n(20, 1, 0, 3) } }) as never
+  const weak = weakOf([camp('done', 90, { at: at(1), way: 'up', kind: 'you', name: 'Kim', fromPct: 10, toPct: 38 }), camp('half', 95, undefined, { paidLess: { at: at(1), way: 'down', kind: 'you', name: 'Kim', bids: 4 } }), camp('free', 30)]), Body = () => createElement(LessBody, { s: useLess(weak, NOW) } as never)
   const html = renderToStaticMarkup(createElement(Body))
   it('the one that was just done has no tick, stands last and says why', () => {
-    expect(weak.map((w) => w.c.id)).toEqual(['free', 'done']); expect(ticks(html)).toEqual({ 'Pick free': true, 'Pick done': false })
+    expect(weak.map((w) => w.c.id)).toEqual(['free', 'half', 'done']); expect(ticks(html)).toEqual({ 'Pick free': true, 'Pick half': false, 'Pick done': false })
     expect(said(html)).toContain('Raised yesterday by Kim, +10% → +38%: the numbers do not show it yet')
+    // The bids went down and the place did not go up: a second press would lower them once more.
+    expect(said(html)).toContain('4 bids went down yesterday by Kim, the place stayed: the numbers do not show it yet')
   })
 })
