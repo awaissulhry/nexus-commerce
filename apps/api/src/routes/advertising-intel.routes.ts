@@ -41,6 +41,9 @@ import { buildManualAdjustments, type ManagedPlacement } from '../services/adver
 import { getShareOfVoice, SOV_WEEKS } from '../services/advertising/share-of-voice.service.js'
 import { readAdsCronStatus } from '../services/runtime-status/process-views.service.js'
 
+/** What the target of a product says of its margin. The target too: it is a known part of the break-even (65, 80 or 95 %), so who sees it can count the other one back. */
+export const TARGET_ACOS_MONEY: Readonly<Record<string, string>> = Object.fromEntries(['breakevenAcos', 'limit', 'marginPct', 'targetAcos', 'tacop'].map((k) => [k, FIELDS.financialsMarginsView]))
+
 const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   pressHooks(fastify) // person-window.ts: one press, one time, one id
   /**
@@ -74,8 +77,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // Per-product profit-native target ACOS + break-even + TACOS/TACoP.
-  // The target too: it is a known part of the break-even (65, 80 or 95 %), so who sees it can count the other one back.
-  const LIMIT_MONEY = { preSerialization: financialFilterHookWith(Object.fromEntries(['breakevenAcos', 'limit', 'marginPct', 'targetAcos', 'tacop'].map((k) => [k, FIELDS.financialsMarginsView]))) }
+  const LIMIT_MONEY = { preSerialization: financialFilterHookWith(TARGET_ACOS_MONEY) }
   fastify.get('/advertising/target-acos', LIMIT_MONEY, async (request, reply) => {
     const q = request.query as { productId?: string; marketplace?: string; windowDays?: string; mode?: string }
     if (!q.productId) { reply.status(400); return { error: 'productId required' } }

@@ -220,7 +220,7 @@ describe('the lists of the ads', () => {
   })
   it('every key asks for one right, and only what gives another number away for the rights of both: a share of two, and what a sale leaves beside the profit', async () => {
     const { ADS_ONE_MONEY } = await import('./advertising-one.routes.js'), { RESTRICTED_FIELDS } = await import('../lib/auth/financial-fields.js')
-    expect(Object.entries(ADS_ONE_MONEY).filter(([, v]) => typeof v !== 'string').map(([k]) => k).sort()).toEqual(['costsCents', 'leavesPct', 'leavesTax', 'previousTacos', 'profitAfterAdsTax', 'soldCents', 'tacos', 'taxCents']); expect(Object.values(RESTRICTED_FIELDS).every((v) => typeof v === 'string')).toBe(true)
+    expect(Object.entries(ADS_ONE_MONEY).filter(([, v]) => typeof v !== 'string').map(([k]) => k).sort()).toEqual(['costsCents', 'leavesPct', 'leavesTax', 'losesOver', 'losesOverPct', 'losesOverTax', 'previousTacos', 'profitAfterAdsTax', 'soldCents', 'tacos', 'taxCents']); expect(Object.values(RESTRICTED_FIELDS).every((v) => typeof v === 'string')).toBe(true)
   })
   it('who may see the money of the ads sees every change as it was: the same answer as the owner', async () => {
     for (const a of reads(CHANGES)) expect([a.url, (await ask(a.url, SPEND)).body]).toEqual([a.url, (await ask(a.url, OWNER)).body])

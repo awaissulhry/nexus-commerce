@@ -11,6 +11,7 @@ import { MAKERS_MONEY } from '../services/advertising/makers/money.js'
 import { GOALS_MONEY } from './advertising-ai.routes.js'
 import { ADS_MANAGER_MONEY } from './advertising-manager.routes.js'
 import { MONEY_PAGES_MONEY } from './advertising-money-pages.routes.js'
+import { TARGET_ACOS_MONEY } from './advertising-intel.routes.js'
 import { ADS_ONE_MONEY } from './advertising-one.routes.js'
 import { ADS_OVERVIEW_MONEY } from './advertising-overview.routes.js'
 import { ADS_PLACES_MONEY } from './advertising-places.routes.js'
@@ -29,6 +30,12 @@ const ANSWERS = [
   ['eBay', EBAY_ADS_MONEY, { ads: [{ breakEvenAdRatePct: 52.21, breakEvenTax: pair }], listings: [{ breakEvenPct: 52.21, breakEvenTax: pair }] }],
   ['budgets and placements', MONEY_PAGES_MONEY, { campaigns: [{ limitAcosPct: 52.2, limitAcosTax: pair }] }],
 ] as const
+
+it('🔴 a target that is worked out from the profit is a known part of it: only for who may see margins, and the sales and the ads cost stay', () => {
+  const answer = { items: [{ productId: 'a', basis: 'profit-data', breakevenAcos: 0.522, limit: pair, targetAcos: 0.3393, marginPct: 0.2, tacos: 0.1, tacop: 0.5, grossRevenueCents: 100, adSpendCents: 10 }] }, sees = [FIELDS.financialsAdspendView, FIELDS.financialsRevenueView]
+  expect(financialPayloadCopy(answer, may(...sees), TARGET_ACOS_MONEY)).toEqual({ items: [{ productId: 'a', basis: 'profit-data', tacos: 0.1, grossRevenueCents: 100, adSpendCents: 10 }] })
+  expect(financialPayloadCopy(answer, may(...sees, FIELDS.financialsMarginsView), TARGET_ACOS_MONEY)).toEqual(answer)
+})
 
 describe.each(ANSWERS)('%s', (_name, keys, answer) => {
   it('without the right for margins neither number is there, whatever else a person may see', () => {
