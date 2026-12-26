@@ -85,6 +85,12 @@ export function draftOf(p: StoredPlan): PlanDraft {
   }
 }
 
+/**
+ * Were prices taken out of this plan's own values? A save sends the whole plan, and would lose them. Looked for in the values as they came:
+ * a level whose only own value was a price is empty now, and looks like one without an own value.
+ */
+export const hidesValues = (p: Pick<StoredPlan, 'values'> | null, seesMoney: boolean): boolean => !seesMoney && !!p && Object.values(p.values ?? {}).some((v) => v != null && typeof v === 'object' && Object.keys(v).length > 0)
+
 /** One level's own value put into the plan's values, or one campaign's; null takes it out. */
 export function setOwn<T extends { planOwn: OwnValues; campaignOwn: Record<string, OwnValues> }>(d: T, level: string, own: Own | null, campaignId?: string): T {
   const put = (all: OwnValues): OwnValues => { const { [level]: _was, ...rest } = all; return own ? { ...rest, [level]: own } : rest }

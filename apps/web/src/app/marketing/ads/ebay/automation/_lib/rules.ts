@@ -73,6 +73,9 @@ export function conditionSentence(c: RuleCondition): string {
   return `${METRIC_LABELS[c.metric]} ${win} ${OP_LABELS[c.op]} ${conditionValueLabel(c)}`
 }
 
+/** Was something taken out of this rule for a person who may not see money: the step of its bid, or an amount in its name? A save would write the rule without it. */
+export const ruleHides = (r: { name: string; action: RuleActionDef }, seesMoney: boolean): boolean => !seesMoney && ((r.action.type === 'bid_down_keyword' && r.action.bidDeltaPct === undefined) || r.name.includes('…'))
+
 export function actionSentence(a: RuleActionDef): string {
   switch (a.type) {
     case 'adjust_ad_rate': return `step the ad rate ${(a.deltaPct ?? -10) > 0 ? '+' : ''}${a.deltaPct ?? -10}% (floor ${a.minRatePct ?? 2}%, never above break-even)`
@@ -80,7 +83,7 @@ export function actionSentence(a: RuleActionDef): string {
     case 'pause_ad': return 'remove the ad from its campaign'
     case 'reactivate_ad': return 're-promote the listing (only if live and in stock)'
     case 'pause_keyword': return 'pause the keyword'
-    case 'bid_down_keyword': return `lower the keyword bid ${a.bidDeltaPct ?? -20}% (floor €0.02 / campaign floor)`
+    case 'bid_down_keyword': return `lower the keyword bid ${a.bidDeltaPct == null ? 'by its own step, or 20% when it has none' : `${a.bidDeltaPct}%`} (floor €0.02 / campaign floor)`
     case 'alert': return 'raise an operator alert (no write)'
   }
 }

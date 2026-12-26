@@ -64,7 +64,7 @@ export interface RuleMakerProps {
 /** A new rule from a stored one: everything of it, but never its id, its mode or the mark that lets it run alone. */
 function copyOf(kind: RuleKind, from: StoredAnswer): RuleDraft {
   const d = draftOf(kind, from)
-  return { ...d, ...(d.was?.spendHidden ? { numbers: { ...d.numbers, spend: newDraft(kind).numbers.spend } } : {}), was: null, closed: null, mode: 'ASK', name: `${d.name}, copy`, openedOnTick: d.openedOnTick }
+  return { ...d, was: null, closed: null, mode: 'ASK', name: `${d.name}, copy`, openedOnTick: d.openedOnTick }
 }
 const picksOf = (p: RuleMakerPlaces | null): { pool: PickCampaign[]; products: PickGroup[] } => ({
   pool: (p?.campaigns ?? []).map((c) => {

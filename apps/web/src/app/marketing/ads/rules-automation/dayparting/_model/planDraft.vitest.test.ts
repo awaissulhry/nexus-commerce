@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftOf, isDirty, newDraft, planBody, saveHeld, setOwn, splitValues, type StoredPlan } from './planDraft'
+import { draftOf, hidesValues, isDirty, newDraft, planBody, saveHeld, setOwn, splitValues, type StoredPlan } from './planDraft'
 import { paint } from './week'
 
 /** Plans as the page of before stored them: every one must come back byte for byte. */
@@ -13,6 +13,15 @@ const STORED: Record<string, StoredPlan> = {
   'the same value in every campaign': { ...base, values: { c1: { pause: { biasPct: 0 } }, c2: { pause: { biasPct: 0 } }, c3: { pause: { biasPct: 0 } } } },
   'no market, no campaign': { ...base, marketplace: null, campaignIds: [] },
 }
+
+describe('a plan for a person who may not see money', () => {
+  // The server takes the highest click price and the bid out of the own values; what is left of a level can be nothing.
+  const only = { ...base, values: { c1: { 'own-top': {} } } }, some = { ...base, values: { '*': { 'own-top': { biasPct: 20 } } } }
+  it('own values may hold a price they did not get, also when nothing of them is left', () => {
+    expect([only, some, base, { ...base, values: { c1: {} } }].map((p) => hidesValues(p, false))).toEqual([true, true, false, false])
+    expect([only, some].map((p) => hidesValues(p, true))).toEqual([false, false]); expect(hidesValues(null, false)).toBe(false)
+  })
+})
 
 describe('a stored plan, opened and saved', () => {
   it.each(Object.entries(STORED))('%s: nothing changed, the same bytes', (_name, p) => {
