@@ -24,7 +24,7 @@ export const ago = (n: number) => new Date(NOW.getTime() - n * 86_400_000)
 
 export async function fillMoneyWorld(c: any): Promise<void> {
   let currency = ''
-  for (const channel of ['AMAZON', 'EBAY']) currency = (await c.marketplace.create({ data: { channel, code: 'IT', name: `${channel} IT`, region: 'EU', currency: PAYS, language: 'en' } })).currency
+  for (const channel of ['AMAZON', 'EBAY']) currency = (await c.marketplace.create({ data: { channel, code: 'IT', name: `${channel} IT`, region: 'EU', currency: PAYS, language: 'en', vatRate: 22, taxInclusive: true } })).currency
   await c.amazonAdsConnection.create({ data: { profileId: 'P-IT', marketplace: 'IT', isActive: true, mode: 'production', writesEnabledAt: day('2026-01-01') } })
   await c.userProfile.create({ data: { id: 'u1', displayName: 'Test person', email: 'u1@example.test' } })
   const product = (id: string, name: string, data = {}) => c.product.create({ data: { id, sku: id.toUpperCase(), name, basePrice: '513.71', status: 'ACTIVE', ...data } })
