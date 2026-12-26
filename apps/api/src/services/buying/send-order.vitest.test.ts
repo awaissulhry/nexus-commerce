@@ -117,9 +117,19 @@ describe('nothing went out, and the page says so', () => {
     expect(await read(id)).toMatchObject({ status: 'APPROVED', inboundShipments: [] })
     // Pressed again: the same link, so a copied one keeps working.
     expect((await press(id)).mail!.link).toBe(done.mail!.link)
-    // Only one of the two switches: still off.
+    // The general switch of all mail is off: off, whatever the own switch says.
     vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1')
     expect((await press(id)).code).toBe('OFF')
+    // The own switch at 0 stops these mails alone.
+    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '0')
+    expect((await press(id)).code).toBe('OFF')
+    expect(mails()).toHaveLength(0)
+  })
+  it('🔴 the own switch was never set (the server on the day of the release): the supplier gets the mail, as before', async () => {
+    switches(true); vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', undefined as never)
+    expect(process.env.NEXUS_ENABLE_SUPPLIER_ORDER_MAIL).toBeUndefined()
+    expect(await press(await order())).toMatchObject({ outcome: 'SENT' })
+    expect(mails()).toHaveLength(1)
   })
   it('no address: a clear reason; the address of the main person counts; an address typed for this order wins', async () => {
     const id = await order({}, { email: null })

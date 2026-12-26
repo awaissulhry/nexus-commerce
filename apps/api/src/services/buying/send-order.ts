@@ -9,7 +9,7 @@
  * No order leaves with a line nobody knows the price of (line-price.ts): not by mail, not by link, not "sent by hand".
  * And none leaves for the first time with a day that is over (wish-day.ts). "I sent it myself" writes down what happened: it may.
  *
- * SWITCH: NEXUS_ENABLE_SUPPLIER_ORDER_MAIL=1 (off by default), and the general one for all mail
+ * SWITCH: on by itself, as it was before (NEXUS_ENABLE_SUPPLIER_ORDER_MAIL=0 stops these mails alone), and the general one for all mail
  * (NEXUS_ENABLE_OUTBOUND_EMAILS=true). With either off nothing is handed to the mail service: the order is approved, the
  * answer says "Not mailed: sending is off", and the link and the PDF are there to send by hand.
  *
@@ -43,7 +43,7 @@ import { assertDayAhead } from './wish-day.js'
 import { languageOf, mailText, noteForSupplier, orderMail, pdfLanguage, type MailKind, type OrderLanguage } from './order-words.js'
 
 export const SUPPLIER_MAIL_SWITCH = 'NEXUS_ENABLE_SUPPLIER_ORDER_MAIL'
-export const supplierMailOn = () => envEnabled(SUPPLIER_MAIL_SWITCH) && process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
+export const supplierMailOn = () => envEnabled(SUPPLIER_MAIL_SWITCH, true) && process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
 
 export type MailState = 'WAITING' | 'SENT' | 'FAILED' | 'OFF' | 'NO_ADDRESS'
 /** Why, in words a person reads. The mail service's own words are kept in the log and on the mail, not shown as the reason. */
