@@ -1,5 +1,5 @@
 /** The page of one product in words. Pure (`one.vitest.test.ts`). */
-import { ADS_GOAL_PART } from '@nexus/shared/ads-goal-part'
+import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import type { AdsPiece } from '@nexus/shared/ads-left'
 import type { AdsHappened, AdsProductColour, AdsProductLight, AdsProductPieceAt, AdsStage, AdsStageDoes, AdsStageLine } from '@nexus/shared/ads-products'
@@ -42,7 +42,7 @@ export const lightWords = (l: AdsProductLight): { name: string; says: string } =
 export const GOALS = [{ id: 'earn', name: 'Earn', says: 'Keep most of it' }, { id: 'balance', name: 'Balance', says: 'Grow, but always earn' }, { id: 'grow', name: 'Grow', says: 'Sell more, earn later' }] as const
 export type GoalId = (typeof GOALS)[number]['id']
 /** What the ads may take, as a whole number: never over the part, never under 1. */
-export const goalPct = (earns: number, g: GoalId): number => Math.max(1, Math.floor(earns * ADS_GOAL_PART.product[g]))
+export const goalPct = (earns: number, g: GoalId): number => adsGoalPct(earns, ADS_GOAL_PART.product[g])
 export const goalOf = (target: number | null, earns: number | null): GoalId | null => (target === null || !earns ? null : GOALS.find((g) => goalPct(earns, g.id) === target)?.id ?? null)
 
 // ── the money of one piece ──

@@ -9,7 +9,7 @@ const idea = (over: Partial<IdeasAnswer['recommendations'][number]> = {}): Ideas
 describe('what a sale leaves before ads', () => {
   it('is counted on the sales whose cost is known', () => { expect(earnsOf(summary(8_000, 100))).toBe(40); expect(earnsOf(summary(8_000, 80))).toBe(50) })
   it('is not known with too few costs, and a loss is no goal', () => { expect(earnsOf(summary(8_000, 10))).toBeNull(); expect(earnsOf(summary(-100, 100))).toBeNull() })
-  it('the goals are parts of it, never more than all of it', () => expect(GOALS.map((g) => g.part)).toEqual([0.7, 0.85, 1]))
+  it('the goals are parts of it, never more than all of it', () => expect(GOALS.map((g) => g.part)).toEqual([0.5, 0.7, 1]))
 })
 describe('the ideas', () => {
   it('a bid of now and next, the most expensive keyword first', () => {

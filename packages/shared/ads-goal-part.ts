@@ -2,17 +2,16 @@
  * ads-goal-part.ts — "Earn", "Balance" and "Grow": which part of what a sale leaves the ads may take, 0 to 1. The one place for every
  * ads page; no page writes a number of its own (`_shared/goalPart.vitest.test.ts`).
  *
- * One name should be one number, and today it is not. `ADS_GOAL_PART` says which numbers each page takes, as they were before they
- * came together here: to make them one, give every page the same.
+ * One name is one number on every page: Earn half of it, Balance 70%, Grow all of it. Only the rate on eBay has its own numbers, and
+ * the page says so beside them.
  *
- * The engine of the AI goals never lets "Earn" go over 65% (autopilot/presets.ts, PROFIT), and "Balance" and "Grow" never over all of it.
- * It keeps a lower number from here; a higher one for "Earn" it cuts back to 65%.
+ * They fill in a NEW goal. A goal that is saved holds a number of percent, not a name, so it does not move when these change; the
+ * server never reads them. The engine of the AI goals keeps "Earn" at 65% at most (autopilot/presets.ts, PROFIT): half is under it.
  */
 export type AdsGoalName = 'earn' | 'balance' | 'grow'
 export type AdsGoalParts = Readonly<Record<AdsGoalName, number>>
 
-const FROM_HALF: AdsGoalParts = { earn: 0.5, balance: 0.7, grow: 1 }
-const AS_THE_ENGINE: AdsGoalParts = { earn: 0.65, balance: 0.8, grow: 0.95 }
+const GOAL: AdsGoalParts = { earn: 0.5, balance: 0.7, grow: 1 }
 
 /**
  *   product     the goal of one product (Products, Money)
@@ -22,5 +21,8 @@ const AS_THE_ENGINE: AdsGoalParts = { earn: 0.65, balance: 0.8, grow: 0.95 }
  *   overview    "One goal for all my ads"
  */
 export const ADS_GOAL_PART: Readonly<Record<'product' | 'aiGoal' | 'simple' | 'simpleEbay' | 'overview', AdsGoalParts>> = {
-  product: FROM_HALF, aiGoal: AS_THE_ENGINE, simple: AS_THE_ENGINE, simpleEbay: { earn: 0.4, balance: 0.7, grow: 0.9 }, overview: { earn: 0.7, balance: 0.85, grow: 1 },
+  product: GOAL, aiGoal: GOAL, simple: GOAL, simpleEbay: { earn: 0.4, balance: 0.7, grow: 0.9 }, overview: GOAL,
 }
+
+/** The target of a goal in whole percent, from what a sale leaves in percent: never over the part, never under 1. */
+export const adsGoalPct = (leavesPct: number, part: number): number => Math.max(1, Math.floor(leavesPct * part + 1e-9))
