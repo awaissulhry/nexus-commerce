@@ -324,24 +324,9 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
 
   // Sets Product.costPrice (the canonical cost field) on the listing's
   // matched product(s) — per-variant refinement stays in the product editor.
-  app.post<{ Body: { itemId: string; marketplace: string; costEur: number } }>('/ebay-ads/products/cost', async (req, reply) => {
-    const { itemId, marketplace, costEur } = req.body
-    if (!Number.isFinite(costEur) || costEur <= 0 || costEur > 100000) return reply.code(400).send({ error: 'costEur must be a positive number' })
-    const idx = await prisma.ebayListingIndex.findUnique({ where: { marketplace_itemId: workspaceKey({ marketplace, itemId }) }, select: { productIds: true } })
-    if (!idx) return reply.code(404).send({ error: 'listing not indexed' })
-    if (!idx.productIds.length) return reply.code(400).send({ error: 'match the listing to a product first' })
-    const products = await prisma.product.findMany({ where: { id: { in: idx.productIds } }, select: { id: true, sku: true, costPrice: true } })
-    await prisma.product.updateMany({ where: { id: { in: idx.productIds } }, data: { costPrice: costEur.toFixed(2) } })
-    await prisma.campaignAction.create({
-      data: {
-        userId: (req as { authUser?: { id?: string } }).authUser?.id ?? null, channel: 'EBAY', actionType: 'set_product_cost', entityType: 'LISTING', entityId: itemId,
-        payloadBefore: { costs: Object.fromEntries(products.map((p) => [p.sku, p.costPrice?.toString() ?? null])) },
-        payloadAfter: { costEur, products: products.map((p) => p.sku), _mode: 'local' } as object, channelResponseStatus: 'SUCCESS',
-      },
-    }).catch(() => {})
-    await rebuildEbayListingEconomics()
-    const eco = await prisma.ebayListingEconomics.findUnique({ where: { marketplace_itemId: workspaceKey({ marketplace, itemId }) } })
-    return { ok: true, updatedProducts: products.map((p) => p.sku), economicsStatus: eco?.dataStatus ?? null, breakEvenAdRatePct: eco?.breakEvenAdRatePct != null ? Number(eco.breakEvenAdRatePct.toString()) : null }
+  app.post('/ebay-ads/products/cost', async (req, reply) => {
+    const { saveListingCost } = await import('../services/marketing/ebay-product-cost.service.js')
+    return answer(reply, await saveListingCost((req.body ?? {}) as Record<string, unknown>, (req as { authUser?: { id?: string } }).authUser?.id ?? null))
   })
 
   // ── Sync status (powers the "as of" panel) ──────────────────────────────
