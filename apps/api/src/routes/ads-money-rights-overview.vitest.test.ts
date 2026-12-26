@@ -155,8 +155,8 @@ describe('every read of these pages', () => {
 describe('the bids that a limit of the person holds ("Pay less")', () => {
   it('how many they are stays, at which amount and how much more it can cost do not', async () => {
     const c = (database.client as any).campaign, limit = (maxBidCents: number | null) => inside(() => c.update({ where: { id: 'words' }, data: { maxBidCents } })), url = '/advertising/money-pages/pay-less?lessPct=20&at=words:top'
-    await limit(1011); const all = await ask(url, OWNER), no = await ask(url, NOBODY); await limit(null)
-    expect((all.json as any).lines[0].stay.high).toMatchObject({ bids: expect.any(Number), atCents: 1011 }); expect((no.json as any).lines[0].stay.high).toEqual({ bids: (all.json as any).lines[0].stay.high.bids }); expect(no.body).not.toMatch(/1011|atCents|moreCents/)
+    await limit(2011); const all = await ask(url, OWNER), no = await ask(url, NOBODY); await limit(null)
+    expect((all.json as any).lines[0].stay.high).toMatchObject({ bids: expect.any(Number), atCents: 2011 }); expect((no.json as any).lines[0].stay.high).toEqual({ bids: (all.json as any).lines[0].stay.high.bids }); expect(no.body).not.toMatch(/2011|atCents|moreCents/)
   })
 })
 
