@@ -20,6 +20,7 @@ import type { AdsActor } from '../ads-mutation.service.js'
 import { contestedLanesByCampaign } from '../ads-placement-autonomy.js'
 import { readLeverHolds } from '../brain/engine-skips.js'
 import { normalBidSql } from '../normal-bid.js'
+import { isContradictoryOrphan } from '../../ads-core/amazon-entity-gone.js'
 import { NO_LIMITS, strategyBidReader } from '../ads-strategy/bids.js'
 import { effectiveBidBounds, withStrategyBand } from '../ads-write-gate.js'
 import { getPlacementGrid } from '../placement-grid.service.js'
@@ -78,7 +79,7 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
       middleBidCents: bidOf.get(id) ?? null, limitAcosPct: limits.get(id) ?? null, noWrite: f ? mayWrite(f) : null, brain: holder ? holder.reason : null,
       lock: f?.pinPlacement || f?.pinBids || f?.pinBudget ? { places: f.pinPlacement, bids: f.pinBids, budget: f.pinBudget, at: f.pinnedAt?.toISOString() ?? null, by: f.pinnedBy ? people.get(f.pinnedBy) ?? null : null, note: f.pinNote } : null,
       plan, last: last ? { kind: who!.kind, id: who!.id, name: who!.id ? names.get(who!.id) ?? null : null, at: last.at.toISOString() } : null,
-      ...(halfway.has(id) ? { paidLess: halfway.get(id)! } : {}),
+      ...(halfway.has(id) ? { paidLess: { ...halfway.get(id)!, ...(PLACE_KEYS.some((k) => coming.has(`${id}:${k}`)) ? { coming: true as const } : {}) } } : {}),
       seenPct: top?.topOfSearchIS == null ? null : Math.round(Number(top.topOfSearchIS) * 1000) / 10,
       places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, ...(coming.has(`${id}:${KEY_OF[x.laneKey]}`) ? { coming: coming.get(`${id}:${KEY_OF[x.laneKey]}`)! } : {}), spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow, ...(moved.has(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])) ? { moved: movedPlace(moved.get(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])))! } : {}) }])) as Record<PlaceKey, { pct: number; coming?: number; moved?: NonNullable<ReturnType<typeof movedPlace>>; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
     }
@@ -166,18 +167,23 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey;
     if (item.saw && ((item.saw.middleBidCents ?? null) !== middleBidCents || item.saw.pct !== now)) return { id: item.id, ok: false, error: 'The middle bid or the % of the best place is another one now. Nothing was changed. Look again.', changed: { middleBidCents, pct: now }, bids: 0, bidsRefused: 0 }
     const next = keepBest(now, o.lessPct)
     if (next == null) return { id: item.id, ok: false, error: `The best place would need more than +900%, the most Amazon takes. Nothing was changed.`, bids: 0, bidsRefused: 0 }
-    const bids = await prisma.$queryRaw<Array<{ id: string; adGroupId: string; cents: number }>>`
-      SELECT t.id, g.id AS "adGroupId", (${NORMAL_BID})::int AS cents FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
-       WHERE g."campaignId" = ${item.id} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND t."bidCents" > 0`
-    if (!bids.length) return { id: item.id, ok: false, error: 'No keyword of it has a bid of its own, so there is nothing to lower.', bids: 0, bidsRefused: 0 }
+    const rows = await prisma.$queryRaw<Array<{ id: string; adGroupId: string; cents: number; gone: boolean; why: string | null; kind: string }>>`
+      SELECT t.id, g.id AS "adGroupId", (${NORMAL_BID})::int AS cents, t."orphanedAt" IS NOT NULL AS gone, t."orphanReason" AS why, t.kind::text AS kind FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
+       WHERE g."campaignId" = ${item.id} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND g."orphanedAt" IS NULL AND t."bidCents" > 0`
+    // Not what Amazon does not have any more: such a bid is refused each time, and the others would go down without the place. A mark that contradicts itself
+    // is no such mark: the write takes it away (ads-mutation.service.ts).
+    const all = rows.filter((b) => !b.gone || isContradictoryOrphan(b.why, b.kind))
+    if (!all.length) return { id: item.id, ok: false, error: 'No keyword of it has a bid of its own, so there is nothing to lower.', bids: 0, bidsRefused: 0 }
     // All of it or nothing: with only a part of its bids lower and the old %, its good place would get less money too.
-    // One that stands at 2 cents already does not move, so no limit is asked about it.
-    const no = await outsideLimits(item.id, bids.map((b) => ({ adGroupId: b.adGroupId, cents: lowerBid(b.cents, o.lessPct), now: b.cents })).filter((b) => b.cents !== b.now))
+    // A bid that does not change (2 cents, or 4 cents by 10%) is not asked about and not sent.
+    const bids = all.map((b) => ({ ...b, to: lowerBid(b.cents, o.lessPct) })).filter((b) => b.to !== b.cents)
+    if (!bids.length) return { id: item.id, ok: false, error: 'No bid of it can go lower, so nothing was changed.', bids: 0, bidsRefused: 0 }
+    const no = await outsideLimits(item.id, bids.map((b) => ({ adGroupId: b.adGroupId, cents: b.to })))
     if (no.length) return { id: item.id, ok: false, error: `${no.length} of ${bids.length} bids would be refused (${no[0]}), so nothing of this campaign was changed.`, bids: 0, bidsRefused: no.length }
     // One set: "Take back" puts the bids and the % back together. They leave together too, at once or after the wait of the
     // press: bids that wait behind a % that is up already would make the best place dearer.
     const changeSetId = `pay-less:${randomUUID()}`
-    const r = await bulkUpdateAdTargetBids({ entries: bids.map((b) => ({ adTargetId: b.id, bidCents: lowerBid(b.cents, o.lessPct) })), actor: o.actor, reason: words, applyImmediately: !o.stopWindow, stopWindow: o.stopWindow, changeSetId, manual: true, askGate: true, confirmOwnLimits: false })
+    const r = await bulkUpdateAdTargetBids({ entries: bids.map((b) => ({ adTargetId: b.id, bidCents: b.to })), actor: o.actor, reason: words, applyImmediately: !o.stopWindow, stopWindow: o.stopWindow, changeSetId, manual: true, askGate: true, confirmOwnLimits: false })
     const bad = r.outcomes.filter((x) => !x.ok), done = bids.length - bad.length, actionLogId = r.outcomes.find((x) => x.ok && x.actionLogId)?.actionLogId ?? null
     if (bad.length) return { id: item.id, ok: false, actionLogId, bids: done, bidsRefused: bad.length, error: `${bad.length} of ${bids.length} bids were refused (${bad[0]!.error ?? bad[0]!.needsConfirmation?.limits[0]?.reason ?? 'no reason'}), so the % of the best place stays as it was.${done ? ` ${done === 1 ? '1 bid is' : `${done} bids are`} lower now: the change log takes ${done === 1 ? 'it' : 'them'} back.` : ''}` }
     const placed = await setOne(updatePlacementBidding, { id: item.id, [item.best]: next }, { actor: o.actor, reason: `${words}: the best place keeps its price`, stopWindow: o.stopWindow }, changeSetId)

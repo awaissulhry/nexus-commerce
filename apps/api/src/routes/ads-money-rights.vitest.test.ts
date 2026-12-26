@@ -203,6 +203,8 @@ beforeAll(async () => {
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   for (const f of ['advertising', 'advertising-ai', 'advertising-intel', 'ebay-ads']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
+  // These two load the database late. Loaded for the first time by many reads at once, they got the real one and not the one of the test.
+  await import('../services/advertising/brain/lever-state.js'); await import('../services/advertising/brain/engine-levers.js')
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
 

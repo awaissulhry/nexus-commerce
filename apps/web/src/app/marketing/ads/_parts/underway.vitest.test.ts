@@ -26,6 +26,9 @@ describe('the line of the question', () => {
   it('the time is over; nothing of it could ever be stopped; it was stopped', () => {
     expect([underwaySays(2, q(T, 2), T), underwaySays(2, [], T), underwaySays(2, q(T + 9, 2), T, true)]).toEqual(['2 other changes are on their way already. The time to stop them is over: take them back after this.', '2 other changes are on their way already.', '2 other changes were stopped. Nothing of them was sent.'])
   })
+  it('🔴 a part of them could never be stopped (eBay takes everything at once): after a stop both are said', () => {
+    expect([underwaySays(3, q(T + 9, 2), T, true), underwaySays(2, q(T + 9, 1), T, true)]).toEqual(['2 other changes were stopped. Nothing of them was sent. 1 went at once: take it back after this.', '1 other change was stopped. Nothing of it was sent. 1 went at once: take it back after this.'])
+  })
 })
 
 const until = () => new Date(Date.now() + 15_000).toISOString(), limits = [{ limit: 'bid', reason: 'over your highest bid of 2.00' }]
@@ -54,6 +57,21 @@ describe('🔴 each page that asks says what went already, and a stop there is t
     const seen = person(true), out = await yesToAll(all, false); expect(went(seen)).toEqual([[1, [[2, true]]]])
     expect(['a', 'b', 'c'].map((id) => { const x = out.get(id)!; return [x.said, 'words' in x && x.words === STOPPED] })).toEqual([['bad', true], ['bad', false], ['bad', true]])
     person(false); expect((await yesToAll(all, false)).get('a')).toMatchObject({ said: 'yes' })
+  })
+  it('🔴 one campaign, rules and guards in one yes: one question for both, that names what went of both and stops both', async () => {
+    const all = [['r1', 'rule'], ['r2', 'rule'], ['g1', 'guard'], ['g2', 'guard']].map(([id, from]) => ({ id, from, what: id, why: '', now: '', next: '' }) as unknown as Ask_), over = new Set(['r2', 'g2'])
+    // The guards answer later than the rules: the question waits for both.
+    const late = (u: string) => new Promise((r) => setTimeout(r, u.includes('ai-decisions') ? 120 : 0)), reply = (b: any) => ({ results: b.ops.map((o: { id: string }) => (over.has(o.id) && !b.confirmOwnLimits ? { id: o.id, ok: false, needsConfirmation: { limits } } : { id: o.id, ok: true, queued: [{ outboundQueueId: `q-${o.id}` }] })), ...press(b) })
+    vi.stubGlobal('fetch', vi.fn(async (u: string, i?: RequestInit) => { await late(String(u)); return new Response(JSON.stringify(reply(JSON.parse(String(i?.body ?? '{}')))), { status: 200 }) }))
+    const seen = person(true), out = await yesToAll(all, false); expect(seen.map((a) => [a.changes, a.gone?.reduce((n, g) => n + g.n, 0), new Set(a.gone?.flatMap((g) => g.queued.map((x) => x.pressId))).size])).toEqual([[2, 2, 2]])
+    expect(all.map((a) => { const x = out.get(a.id)!; return 'words' in x && x.words === STOPPED })).toEqual([true, false, true, false])
+    setSendAnywayAsker(async () => true); expect([...(await yesToAll(all, false)).values()].map((x) => x.said)).toEqual(['yes', 'yes', 'yes', 'yes'])
+  })
+  it('🔴 more than one request (over 200 questions): asked once, after all of them went, and the first ones are named too', async () => {
+    const all = Array.from({ length: 203 }, (_, i) => ({ id: `s${i}`, kind: 'apply' as const })), asked: number[] = []
+    server((b) => { asked.push(b.ops.length); return { results: b.ops.map((o: { id: string }) => (o.id === 's5' || o.id === 's202' ? (b.confirmOwnLimits ? { id: o.id, kind: 'apply', ok: true, queued: [{ outboundQueueId: 'q' }] } : { id: o.id, kind: 'apply', ok: false, needsConfirmation: { limits } }) : { id: o.id, kind: 'apply', ok: true, queued: [{ outboundQueueId: `q-${o.id}` }] })), ...press(b) } })
+    const seen = person(false), no = await decideAsks(all); expect(seen.map((a) => [a.changes, a.gone?.reduce((n, g) => n + g.n, 0)])).toEqual([[2, 201]]); expect(asked).toEqual([200, 3]); expect(no.ok && no.results.map((r) => r.id)).toEqual(all.map((a) => a.id))
+    asked.length = 0; setSendAnywayAsker(async () => true); const yes = await decideAsks(all); expect(yes.ok && yes.results.every((r) => r.ok)).toBe(true); expect(asked).toEqual([200, 3, 2])
   })
   it('nothing went: the question is as it was', async () => { server((b) => ({ results: [ops('a').results[0]], ...press(b) })); const seen = person(false); await decideAsks([{ id: 'a', kind: 'apply' }]); expect(seen[0]).not.toHaveProperty('gone') })
   it('a page that sends many at once and asks for some hands over what went', () => {

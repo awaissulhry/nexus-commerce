@@ -17,6 +17,7 @@ import { useProductSheetInteraction } from '../useProductSheetInteraction';
 import { useSheetGeometry } from '../useSheetGeometry';
 import { formulaCandidates, formulaColumnId } from '../formulaColumns';
 import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste';
+import { withoutClipboardEnd } from '@/app/_shared/paste/withoutClipboardEnd';
 import { chooseCategoryLink, FAMILY_UNSET, setupSentence } from '../channel/rulesStatus';
 import Link from '@/lib/workspaces/Link';
 import { formulaTransfer, sheetEmptyState, type CellEditorContext, type SheetSurfaceModel } from '@/design-system/grid';
@@ -816,7 +817,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     // Wave 2 E14 — paste with a header row: the same module as the channel scopes (`../headerPaste`).
     const headerPaste = useHeaderPaste<StudioRow>(customisableColumns.map((c) => ({ colId: c.key, headerName: c.label, formerNames: c.formerNames })), (message, tone) => toast(message, tone));
     // Add rows — a paste on an empty row's SKU fills the empty rows; any other paste is the header-aware one.
-    const pasteIntoNewRows = useMemo(() => newRowsPaste(newRows.store, headerPaste.processDataFromClipboard), [newRows.store, headerPaste.processDataFromClipboard]);
+    const pasteIntoNewRows = useMemo(() => withoutClipboardEnd(newRowsPaste(newRows.store, headerPaste.processDataFromClipboard)), [newRows.store, headerPaste.processDataFromClipboard]);
     // Add rows — an empty row's cell menu holds only "Remove this row".
     const menuWithNewRows = useMemo(() => newRowsContextMenu(newRows.store, stableContextMenu), [newRows.store, stableContextMenu]);
     const defaultColDef = useMemo<ColDef<StudioRow>>(() => ({ sortable: true, resizable: true, ...headerPaste.defaultColDef }), [headerPaste.defaultColDef]);
@@ -1108,6 +1109,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
             ...publishFenceProps,
             rowClassRules: rowClassRules,
             processDataFromClipboard: pasteIntoNewRows,
+            suppressLastEmptyLineOnPaste: true,
             loading: firstLoad,
             columnDialog: columnDialog,
             initialState: sheetColumns.initialState,

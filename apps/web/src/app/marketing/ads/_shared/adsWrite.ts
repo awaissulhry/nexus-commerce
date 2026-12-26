@@ -10,6 +10,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { askSendAnyway, confirmed, notSentPastLimits, readNeedsConfirmation, type OwnLimitLine } from './sendAnyway'
+import { nothingBack, whyNotBack } from './wentBack'
 
 /**
  * CM-27 — one timing for a person's edit on every campaign-manager screen: sent to Amazon now (the ads drain picks it
@@ -47,10 +48,10 @@ const said = (b: { reason?: unknown; refusal?: unknown; error?: unknown }): unkn
 
 export function readWrite(status: number, body: unknown): WriteResult {
   const b = (body ?? {}) as { ok?: unknown; error?: unknown; reason?: unknown; refusal?: unknown; outboundQueueId?: unknown }
-  if (status >= 200 && status < 300 && b.ok !== false) {
+  if (status >= 200 && status < 300 && b.ok !== false && !nothingBack(body)) {
     return { ok: true, outcome: b.outboundQueueId ? 'queued' : 'applied', reason: null }
   }
-  const reason = reasonText(said(b), status)
+  const reason = reasonText(nothingBack(body) ? whyNotBack(body) : said(b), status)
   // A decision the server made (a refusal, a bound, Amazon's own no) is a refusal; a crash or no answer is an error.
   return { ok: false, outcome: status >= 500 && b.ok !== false && !b.reason ? 'error' : 'refused', reason }
 }

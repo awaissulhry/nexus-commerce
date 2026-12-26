@@ -47,6 +47,7 @@ const due = (id: string, channel: string, marketplace: string | null, deliveredD
   order: {
     id: `o-${id}`, channel, channelOrderId: `ORDER-${id}`, marketplace, deliveredAt: new Date(Date.now() - deliveredDaysAgo * DAY),
     customerEmail: `${id}@example.com`, customerName: 'Test Buyer', items: [{ product: { name: 'Test jacket', productType: 'jacket' } }],
+    status: 'DELIVERED', cancelledAt: null as Date | null, returns: [] as { status: string; refundStatus: string }[], financialTransactions: [] as { id: string }[],
   },
   ...over,
 })
@@ -120,6 +121,45 @@ describe('runReviewMailerOnce', () => {
     const a2 = db.reviewRequest.update.mock.calls.find(([arg]) => arg.where.id === 'a2')![0].data
     expect(a2).toMatchObject({ status: 'SCHEDULED', providerResponseCode: 'OUTSIDE_WINDOW' })
     expect(a2.attemptCount).toBeUndefined()
+  })
+
+  it('a return, a refund or a cancel since the request was planned: the buyer is not asked, with the reason', async () => {
+    const since = (id: string, channel: string, order: Record<string, unknown>, over: Record<string, unknown> = {}) => {
+      const row = due(id, channel, channel === 'AMAZON' ? 'IT' : null, 12, over)
+      return { ...row, order: { ...row.order, ...order } }
+    }
+    const check = { id: 'c1', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null }
+    db.reviewRequest.findMany.mockResolvedValue([
+      since('open', 'SHOPIFY', { returns: [{ status: 'REQUESTED', refundStatus: 'PENDING' }] }),
+      since('open-amazon', 'AMAZON', { returns: [{ status: 'RECEIVED', refundStatus: 'PENDING' }] }),
+      since('open-check', 'SHOPIFY', { returns: [{ status: 'IN_TRANSIT', refundStatus: 'PENDING' }] }, { sentimentCheck: check }),
+      since('paid-back', 'SHOPIFY', { returns: [{ status: 'REFUNDED', refundStatus: 'REFUNDED' }] }),
+      since('paid-back-on-the-shelf', 'SHOPIFY', { returns: [{ status: 'RESTOCKED', refundStatus: 'REFUNDED' }] }),
+      since('money-record', 'AMAZON', { financialTransactions: [{ id: 't1' }] }),
+      since('cancelled', 'SHOPIFY', { status: 'CANCELLED' }),
+      since('sent-back', 'AMAZON', { status: 'RETURNED' }),
+      since('refused-return', 'SHOPIFY', { returns: [{ status: 'REJECTED', refundStatus: 'PENDING' }] }),
+      since('fine', 'AMAZON', {}),
+    ])
+    spies.sendAmazonSolicitation.mockResolvedValue({ ok: true, errorCode: 'OK' })
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: false })
+
+    const result = await runReviewMailerOnce()
+
+    expect(spies.sendAmazonSolicitation.mock.calls.map(([call]) => call.amazonOrderId)).toEqual(['ORDER-fine'])
+    // A return that was refused is settled: this buyer is asked as before.
+    expect(spies.sendReviewRequestEmail.mock.calls.map(([call]) => call.to)).toEqual(['refused-return@example.com'])
+    expect(spies.sendSentimentCheckEmail).not.toHaveBeenCalled()
+    const written = Object.fromEntries(db.reviewRequest.update.mock.calls.map(([arg]) => [arg.where.id, arg.data]))
+    const why = Object.fromEntries(Object.entries(written).filter(([, data]) => data.status === 'SUPPRESSED').map(([id, data]) => [id, data.suppressedReason]))
+    expect(why).toEqual({
+      open: 'rule_exclusion:has_active_return', 'open-amazon': 'rule_exclusion:has_active_return', 'open-check': 'rule_exclusion:has_active_return',
+      'paid-back': 'rule_exclusion:has_refund', 'paid-back-on-the-shelf': 'rule_exclusion:has_refund', 'money-record': 'rule_exclusion:has_refund', cancelled: 'rule_exclusion:is_cancelled', 'sent-back': 'rule_exclusion:has_active_return',
+    })
+    expect(result).toMatchObject({ due: 10, sent: 2, skipped: 8, failed: 0 })
+    // What decides is really read: without these fields the check would pass everybody.
+    expect(db.reviewRequest.findMany.mock.calls[0][0].include.order.select).toMatchObject({ status: true, cancelledAt: true, returns: { select: { status: true, refundStatus: true } }, financialTransactions: { where: { transactionType: 'Refund' } } })
   })
 
   it('email sending switched off: our email requests are SKIPPED in words, never SENT', async () => {

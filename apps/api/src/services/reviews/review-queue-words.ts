@@ -99,6 +99,27 @@ export const EXCLUSION_REASON: Record<string, ReasonKey> = {
   asked_buyer_90d: 'asked_recently',
 }
 
+/** A return in one of these states is not settled yet. */
+const OPEN_RETURN: readonly string[] = ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING']
+/** What the sender reads of an order right before the send. */
+export interface OrderBeforeSend {
+  status: string
+  cancelledAt: Date | null
+  returns: readonly { status: string; refundStatus: string }[]
+  /** The refunds the channel's money records show. */
+  financialTransactions: readonly unknown[]
+}
+/**
+ * Why this buyer is not asked any more, or null. A request is planned on the day of the delivery and goes out days later:
+ * in between the buyer may have opened a return or got the money back, or the order was cancelled. A refund counts
+ * wherever it was made: a money record of the channel, or a return that is paid back.
+ */
+export function stopBeforeSend(order: OrderBeforeSend): 'has_refund' | 'has_active_return' | 'is_cancelled' | null {
+  if (order.status === 'CANCELLED' || order.cancelledAt != null) return 'is_cancelled'
+  if (order.status === 'REFUNDED' || order.financialTransactions.length > 0 || order.returns.some((r) => r.status === 'REFUNDED' || r.refundStatus === 'REFUNDED')) return 'has_refund'
+  return order.status === 'RETURNED' || order.returns.some((r) => OPEN_RETURN.includes(r.status)) ? 'has_active_return' : null
+}
+
 export type ReasonKey =
   // waiting for a try
   | 'first_try_waits' | 'due_now' | 'check_sent' | 'amazon_too_early'

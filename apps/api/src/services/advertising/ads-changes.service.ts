@@ -163,14 +163,15 @@ export function actorsOfOrigin(kind: ChangeOrigin['kind'] | undefined, id: strin
  * between a log an operator can read and one they cannot.
  */
 async function resolveOrigins(rows: ChangeRow[]): Promise<void> {
-  const scheduleIds = new Set<string>(), planIds = new Set<string>(), ruleIds = new Set<string>()
+  const scheduleIds = new Set<string>(), planIds = new Set<string>(), ruleIds = new Set<string>(), peopleIds = new Set<string>()
   for (const r of rows) {
     if (!r.origin.id) continue
     if (r.origin.kind === 'schedule') scheduleIds.add(r.origin.id)
     else if (r.origin.kind === 'plan') planIds.add(r.origin.id)
     else if (r.origin.kind === 'rule') ruleIds.add(r.origin.id)
+    else if (r.origin.kind === 'manual') peopleIds.add(r.origin.id)
   }
-  const [scheds, budgetScheds, plans, rules] = await Promise.all([
+  const [scheds, budgetScheds, plans, rules, people] = await Promise.all([
     scheduleIds.size
       // The actor carries the AdSchedule id, but the operator thinks in named GROUPS — so resolve
       // through to the group's name and fall back to the per-campaign row's name if it has none.
@@ -183,6 +184,7 @@ async function resolveOrigins(rows: ChangeRow[]): Promise<void> {
       : Promise.resolve([]),
     planIds.size ? prisma.productRankPlan.findMany({ where: { id: { in: [...planIds] } }, select: { id: true, parentAsin: true, marketplace: true } }) : Promise.resolve([]),
     ruleIds.size ? prisma.automationRule.findMany({ where: { id: { in: [...ruleIds] } }, select: { id: true, name: true } }) : Promise.resolve([]),
+    peopleIds.size ? prisma.userProfile.findMany({ where: { id: { in: [...peopleIds] } }, select: { id: true, displayName: true, email: true } }) : Promise.resolve([]),
   ])
   const sName = new Map<string, string>([
     ...budgetScheds.map((s) => [s.id, s.name] as [string, string]),
@@ -190,8 +192,11 @@ async function resolveOrigins(rows: ChangeRow[]): Promise<void> {
   ])
   const pName = new Map(plans.map((p) => [p.id, `${p.parentAsin ?? 'family'} · ${p.marketplace}`]))
   const rName = new Map(rules.map((r) => [r.id, r.name]))
+  const who = new Map(people.map((p) => [p.id, p.displayName || p.email]))
   for (const r of rows) {
     if (!r.origin.id) continue
+    // A person is their name. Nobody wrote it down, or the account is gone: still a person, never a "deleted" one.
+    if (r.origin.kind === 'manual') { r.origin.name = who.get(r.origin.id) || 'A person'; continue }
     const hit = r.origin.kind === 'schedule' ? sName.get(r.origin.id)
       : r.origin.kind === 'plan' ? pName.get(r.origin.id)
         : r.origin.kind === 'rule' ? rName.get(r.origin.id) : undefined

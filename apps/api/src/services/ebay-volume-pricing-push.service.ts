@@ -55,6 +55,19 @@ export interface PushVolumePromotionResult {
 
 const MAX_SKUS = 500
 
+/**
+ * The page keeps a day as midnight UTC. Both days are in the offer, by the clock of the market: it begins with the first
+ * moment of its first day and ends with the first moment after its last one ("until 27 December" ended when the 27th began).
+ * A value that is a real moment stays as it is.
+ */
+function offerMoment(day: Date, marketplace: string, last: boolean): Date {
+  if (day.getTime() % 86_400_000 !== 0) return day
+  const midnight = last ? new Date(day.getTime() + 86_400_000) : day
+  const timeZone = ['UK', 'GB'].includes(marketplace.toUpperCase()) ? 'Europe/London' : 'Europe/Rome'
+  const shown = Date.parse(`${midnight.toLocaleString('sv-SE', { timeZone }).replace(' ', 'T')}Z`)
+  return new Date(midnight.getTime() - (shown - midnight.getTime()))
+}
+
 export async function pushVolumePromotion(
   prisma: PrismaClient,
   promotionId: string,
@@ -120,6 +133,10 @@ export async function pushVolumePromotion(
 
   const sortedTiers = [...tiers].sort((a, b) => a.minQty - b.minQty)
 
+  // An offer whose first day has begun already starts now: a moment that is over is no start.
+  const asOf = new Date()
+  const begins = promo.startDate ? offerMoment(promo.startDate, promo.marketplace, false) : asOf
+
   // Build the payload. eBay's Marketing API createItemPromotion
   // (VOLUME_DISCOUNT) shape:
   //   { name, marketplaceId, promotionStatus: 'SCHEDULED',
@@ -132,8 +149,8 @@ export async function pushVolumePromotion(
     promotionStatus: 'SCHEDULED' as const,
     promotionType: 'VOLUME_DISCOUNT' as const,
     applyDiscountToSingleItemOnly: true, // multiples of the SAME SKU
-    startDate: (promo.startDate ?? new Date()).toISOString(),
-    ...(promo.endDate ? { endDate: promo.endDate.toISOString() } : {}),
+    startDate: (begins < asOf ? asOf : begins).toISOString(),
+    ...(promo.endDate ? { endDate: offerMoment(promo.endDate, promo.marketplace, true).toISOString() } : {}),
     inventoryCriterion: skus.length
       ? {
           inventoryCriterionType: 'INVENTORY_BY_VALUE' as const,

@@ -13,7 +13,7 @@ import { Go, GoesTo as GoesWhere, KeepFocus } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
 import { stopPress } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
-import { Underway } from '../../../_parts/Underway'
+import { STOPPING, Underway } from '../../../_parts/Underway'
 import { secondsLeft, stopSays } from '../../../_parts/stopTime'
 import { backSays } from '../wait'
 
@@ -85,7 +85,8 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     },
     again: () => { if (waits.length) setPhase('ask') },
     gone: phase === 'ask' ? gone : [],
-    stopGone: async () => { const o = await stopWaiting(outcomes), left = o.find((x) => gone.some((g) => g.step.id === x.step.id) && x.state === 'on_its_way'); setOutcomes(o); onChanged(o); return left ? left.why ?? 'Not stopped' : null },
+    // What went at once (eBay) was never to be stopped: the line says that beside it.
+    stopGone: async () => { const could = new Set(gone.filter((g) => g.stopAt && g.queueId).map((g) => g.step.id)), o = await stopWaiting(outcomes), left = o.find((x) => could.has(x.step.id) && x.state === 'on_its_way'); setOutcomes(o); onChanged(o); return left ? left.why ?? 'Not stopped' : null },
     stop: () => {
       setBusy(true)
       // Still being sent: the answer of the press itself says that it was stopped, so there is nothing to show here.
@@ -162,14 +163,15 @@ export function DoneFoot({ flow, onClose, test }: { flow: Flow; onClose: () => v
 
 /** One question for all windows: a change by hand goes past a limit the person set. It warns, it never blocks. */
 export function PastLimits({ flow }: { flow: Flow }) {
+  const [stopping, setStopping] = useState(false), held = stopping ? STOPPING : null
   if (flow.phase !== 'ask') return null
   const { past, others } = flow, one = past.length === 1
   return (
-    <Modal className="am-win" open onClose={() => flow.answer(false)} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
-      footer={<><span className="am-grow" /><Button onClick={() => flow.answer(false)}>Do not send {one ? 'it' : 'them'}</Button><Button variant="primary" onClick={() => flow.answer(true)}>Send anyway</Button></>}>
+    <Modal className="am-win" open onClose={() => { if (!stopping) flow.answer(false) }} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
+      footer={<><span className="am-grow" /><Button heldReason={held} onClick={() => flow.answer(false)}>Do not send {one ? 'it' : 'them'}</Button><Button variant="primary" heldReason={held} onClick={() => flow.answer(true)}>Send anyway</Button></>}>
       <div className="am-col am-gap">
         {/* First: its seconds run while the person reads the lines under it. */}
-        <Underway n={flow.gone.length} queued={flow.gone.flatMap((o) => (o.stopAt && o.queueId ? [{ queueId: o.queueId, stopAt: o.stopAt, pressId: o.pressId }] : []))} onStop={flow.stopGone} />
+        <Underway n={flow.gone.length} queued={flow.gone.flatMap((o) => (o.stopAt && o.queueId ? [{ queueId: o.queueId, stopAt: o.stopAt, pressId: o.pressId }] : []))} onStop={flow.stopGone} onBusy={setStopping} />
         <ul className="am-past">{past.slice(0, 12).map((p) => <li key={p.id}><TriangleAlert size={15} aria-hidden /><span>{p.says}</span></li>)}{past.length > 12 && <li><span>and {past.length - 12} more</span></li>}</ul>
         <p className="am-sub">{one ? 'It is your limit, so you can go over it by hand.' : 'They are your limits, so you can go over them by hand.'} Nexus itself never does. The limits of the shop still hold.</p>
       </div>
