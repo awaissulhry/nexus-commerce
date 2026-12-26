@@ -24,7 +24,7 @@ const db = vi.hoisted(() => {
   }
 })
 vi.mock('../../db.js', () => ({ default: db }))
-import { archiveProductGoal, changeProductGoal } from './ai-product-goal.service.js'
+import { archiveProductGoal, changeProductGoal, restoreProductGoal } from './ai-product-goal.service.js'
 import { resolveAutonomy } from './ads-autonomy.js'
 
 const rule = (id: string, over: Row = {}): Row => ({ id, name: `Goal ${id}`, enabled: true, dryRun: true, autonomyLevel: 'PROPOSE', actions: [{ type: 'harvest_and_negate', control: 'manual', sources: ['g1'], destinations: ['g2'] }], ...over })
@@ -59,6 +59,18 @@ describe('Off of a goal', () => {
     await changeProductGoal('goal', { mode: 'OFF' })
     await changeProductGoal('goal', { mode: 'SUGGEST' })
     expect(resolveAutonomy(db.state.rules.get('block') as never)).toBe('PROPOSE')
+  })
+  it('🔴 "Ask me" on a goal that worked alone makes its rules ask too', async () => {
+    db.state.plan.autonomy = 'AUTO'; Object.assign(db.state.rules.get('block')!, { autonomyLevel: 'AUTO' })
+    await changeProductGoal('goal', { mode: 'SUGGEST' })
+    expect(resolveAutonomy(db.state.rules.get('block') as never)).toBe('PROPOSE')
+  })
+  it('back from the archive: off, and "Ask me" then switches its rules on with it', async () => {
+    await archiveProductGoal('goal')
+    await restoreProductGoal('goal')
+    expect([db.state.goal.status, db.state.plan.autonomy, now('find')[0], now('block')[0]]).toEqual(['ACTIVE', 'OFF', false, false])
+    await changeProductGoal('goal', { mode: 'SUGGEST' })
+    expect([now('find'), now('block')]).toEqual([[true, true, 'manual'], [true, true, 'manual']])
   })
   it('a rule that a person had switched off stays off', async () => {
     db.state.rules.get('find')!.enabled = false
