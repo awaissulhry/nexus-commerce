@@ -17,7 +17,9 @@ export interface KpiMetric {
 
 export interface SummaryResult {
   reportId: string
+  /** All numbers are of the markets that pay in this currency; the others are in `currencies`. */
   currency: string
+  currencies?: string[]
   compare: CompareMode
   window: { from: string | null; to: string | null }
   comparisonWindow: { from: string | null; to: string | null } | null
@@ -32,9 +34,10 @@ export interface SummaryResult {
 }
 
 export async function fetchSummary(
-  p: ReportParams, compare: CompareMode, signal?: AbortSignal,
+  p: ReportParams, compare: CompareMode, signal?: AbortSignal, currency?: string | null,
 ): Promise<SummaryResult> {
   const qs = new URLSearchParams({ reportId: p.reportId, compare })
+  if (currency) qs.set('currency', currency)
   if (p.from) qs.set('from', p.from)
   if (p.to) qs.set('to', p.to)
   if (p.marketplaces.length) qs.set('marketplaces', p.marketplaces.join(','))
@@ -48,14 +51,4 @@ export async function fetchSummary(
     throw new Error(b?.error ?? `Summary failed (${res.status})`)
   }
   return (await res.json()) as SummaryResult
-}
-
-/**
- * Is this delta an improvement? null when the metric has no preferred direction
- * (spend) or there is no baseline — in both cases the number is shown without
- * colour rather than guessed at.
- */
-export function deltaIsGood(m: KpiMetric): boolean | null {
-  if (m.deltaPct == null || m.betterWhen == null || m.deltaPct === 0) return null
-  return (m.deltaPct > 0) === (m.betterWhen === 'higher')
 }

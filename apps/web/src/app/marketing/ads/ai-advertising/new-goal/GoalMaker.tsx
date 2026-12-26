@@ -28,6 +28,7 @@ import { useAmazonMarkets, useFirstMarket } from '../../create/_makers/useMarket
 import type { WireIdea } from '../../create/_makers/words'
 import { acosOf, AIMS, byRole, changesOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, limitStops, MAIN, MOST, overMost, overSays, PLAIN_BID, ROLE, SPECIAL, targetFor, type Aim, type GoalForm, type IdeaBudget, type Planned as Camp, type Scaffold, type WireDetail } from './goal'
 import { saveGoal, useGoalRun, useScaffold } from './useGoal'
+import { useSeed } from './useSeed'
 import '../../create/_makers/makers.css'
 
 const HOME = `${ADS_ROOT}/ai-advertising`
@@ -54,12 +55,13 @@ function NewGoal() {
     ...(sug.data?.budgets.length && sug.data.budgets.every((b) => !b.hasHistory) ? [{ id: 'fresh', ok: false, words: 'These products have no ads yet. The first two weeks are to learn.' }] : []), ...(over ? [{ id: 'over', ok: false, words: `${over.n} start ${over.n === 1 ? 'bid is' : 'bids are'} above your highest bid of ${money(over.most, cur)}.` }] : []), ...warnings(checks),
   ]
   const changeMarket = (market: string) => { setNote(marketNote(place, markets.name(market), [f.products.length > 0 && `${f.products.length} ${f.products.length === 1 ? 'product' : 'products'}`, !!f.portfolio && 'the portfolio'])); markets.remember(market); set({ market, products: [], portfolio: '', budgets: {} }) }
+  useSeed(m, markets, setNote)
   const kept = f.kept && f.kept.of === JSON.stringify(body) ? f.kept.id : null
   return (
     <>
       <MakerShell form={m} crumb="New goal" title="New goal" subtitle="Say what to sell, what it may cost and how much you want to keep. Nexus builds the campaigns." channel="amazon" stops={stops} checking={asking} run={run} made={made} names={(plan?.campaigns ?? []).map((c) => c.name)} note={note} onNote={() => setNote(null)}
         save={kept ? 'Build its campaigns' : 'Build the campaigns'} onBuild={() => run.start({ body, startAt: f.startAt, ask: f.ask, goalId: kept })} message={<><b>{f.group.trim() || 'No name yet'}</b> · up to {money(day, cur)} a day · {f.ask ? 'asks you before each change' : 'built, not working'}</>}
-        after={run.answer && <><Sub>The goal has {run.answer.rules?.length ?? plan?.rules.length ?? 0} rules, and they ask you. <Button variant="link" inline wrap onClick={() => router.push(`${HOME}?goal=${encodeURIComponent(run.answer!.goalId)}`)}>Look at the goal</Button></Sub>{!!run.answer.errors?.length && <Banner tone="warning" title="Not everything went as asked"><ul className="mk-list">{run.answer.errors.slice(0, 12).map((e) => <li key={e}>{e}</li>)}</ul></Banner>}</>}
+        after={run.answer && <><Sub>The goal has {run.answer.rules?.length ?? plan?.rules.length ?? 0} rules, and they ask you. <Button variant="link" inline wrap onClick={() => router.push(`${HOME}?open=${encodeURIComponent(run.answer!.goalId)}`)}>Look at the goal</Button></Sub>{!!run.answer.errors?.length && <Banner tone="warning" title="Not everything went as asked"><ul className="mk-list">{run.answer.errors.slice(0, 12).map((e) => <li key={e}>{e}</li>)}</ul></Banner>}</>}
         aside={<Live f={f} plan={plan} day={day} currency={cur} onSee={() => setSee(true)}><BuildLive title="Then it works like this" lines={worksLike(f, target)} dayCents={day} currency={cur} kept={m.kept} stops={stops} checking={asking} checks={notes} seen={seen} onSeen={setSeen} dayWords={`About ${money(day * daysInMonth(), cur, true)} in ${monthName()}. On a busy day Amazon may go a bit over. Over the month it evens out.`} /></Live>}
         sections={[
           { id: 'what', label: 'What to sell', content: <WhatToSell f={f} set={set} currency={cur} place={place} earns={earns} ideas={sug.data?.budgets ?? []} market={<MarketField shop="Amazon" what="products" value={f.market} options={markets.options} state={markets.state === 'ready' ? undefined : markets.state} onChange={changeMarket} />} /> },
@@ -201,7 +203,7 @@ function ChangeGoal({ id }: { id: string }) {
 function ChangeForm({ d }: { d: WireDetail }) {
   const router = useRouter(), markets = useAmazonMarkets(), cur = markets.currency(d.goal.marketplace ?? ''), was = useMemo(() => fromGoal(d, cur), [d, cur]), [f, setF] = useState(was), set: Set = (p) => setF((x) => ({ ...x, ...(typeof p === 'function' ? p(x) : p) })), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null), itself = d.plan?.enabled && d.plan.autonomy === 'AUTO'
   const earns = useEarns(f.market, f.products), acos = f.acos.trim() ? f.acos : String(targetFor(f.aim, earns.all)), change = changesOf(was, { ...f, acos }, cur), n = Object.keys(change).length, stops = limitStops(f, cur), day = d.campaigns.reduce((a, c) => a + c.dailyBudgetCents, 0), target = Math.round((readNumber(acos) ?? 0) * AIMS[f.aim].up), place = markets.name(f.market)
-  const save = async () => { setBusy(true); setBad(null); const why = await saveGoal(d.goal.id, change); setBusy(false); if (why) setBad(why); else router.push(`${HOME}?goal=${encodeURIComponent(d.goal.id)}`) }
+  const save = async () => { setBusy(true); setBad(null); const why = await saveGoal(d.goal.id, change); setBusy(false); if (why) setBad(why); else router.push(`${HOME}?open=${encodeURIComponent(d.goal.id)}`) }
   return (
     <MakerPage crumb={d.goal.name} title={d.goal.name} subtitle="Change what it aims at and how it runs. Its campaigns stay as they are, and Nexus steers them the new way." back={HOME} dirty={n > 0} busy={busy} save="Save changes" held={stops[0]?.words ?? (n ? null : 'Nothing was changed')} onSave={() => void save()} message={<><b>{f.group.trim() || 'No name'}</b> · up to {money(day, cur)} a day · {itself ? 'works by itself' : f.ask ? 'asks you before each change' : 'does nothing'}</>}
       notice={bad && <Banner tone="danger" title="Not saved">{bad}</Banner>}

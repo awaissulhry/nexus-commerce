@@ -3,15 +3,15 @@
 /** The windows of Alerts & health: one alert with its choices · everything that can be repaired · when to warn me · what pulls the health down · bids low, or back. */
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, VolumeX } from 'lucide-react'
-import type { AdsTodayAlert, AdsTodayAlertLine, AdsTodayChoice, AdsTodayHold, AdsTodayLimit, AdsTodayTrouble } from '@nexus/shared/ads-today'
+import type { AdsTodayAlert, AdsTodayAlertLine, AdsTodayChoice, AdsTodayHold, AdsTodayLimit } from '@nexus/shared/ads-today'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, KeyValue, Menu, Modal, Timeline } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, Checkbox, Input, RadioCard, Skeleton, Tag, Toggle } from '@/design-system/primitives'
+import { Button, Checkbox, RadioCard, Tag } from '@/design-system/primitives'
 import { AdsLink, channelName } from '../_frame'
 import { dayWords, money, percent, whenCap } from '../campaigns/_manager/format'
 import type { Step } from '../campaigns/_manager/changes'
-import { post, type Outcome } from '../campaigns/_manager/send'
+import type { Outcome } from '../campaigns/_manager/send'
 import { DoneFoot, Leave, OnTheWay, outcomeWords, PastLimits, Results, useFlow } from '../campaigns/_manager/windows/flow'
 import { Go } from '../campaigns/_manager/parts'
 import { keywordWords } from '../campaigns/_manager/levels'
@@ -19,12 +19,12 @@ import { waitWords } from '../_parts/stopTime'
 import { Swap } from '../_parts/Swap'
 import { Table } from '../_parts/Table'
 import { Planned } from '../_parts/Planned'
-import { serverWords } from '../_shared/serverWords'
 import { campaignHref } from '../_today/ChangeWindow'
 import { valueWords } from '../_today/values'
-import { atOnce, blockHref, HOLD, inAll, limitOf, limitText, LIMITS, MORE_HEAD, moneyOf, nextWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
+import { atOnce, blockHref, HOLD, inAll, MORE_HEAD, moneyOf, nextWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
 import { markOf, type Mark } from './mark'
 import { stepsOf } from './repair'
+import { useWarn, WarnLines } from './WarnLines'
 
 const DAY_CHART = { cost: 'Ads cost', sales: 'Sales', acos: 'ACoS', clicks: 'Clicks', rate: 'Rate', fees: 'Ad fees' } as const
 export const chartWords = (a: AdsTodayAlert): string => (a.chart ? DAY_CHART[a.chart.what] : '')
@@ -102,19 +102,11 @@ export function RepairAll({ alerts, held, test, onClose, onMark }: { alerts: rea
 }
 
 export function AlertSettings({ limits, error, held, onRetry, onClose, onSaved }: { limits: readonly AdsTodayLimit[] | null; error: string | null; held: string | null; onRetry: () => void; onClose: () => void; onSaved: () => void }) {
-  const [text, setText] = useState<Record<string, string>>({}), [on, setOn] = useState<Record<string, boolean>>({}), [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null), was = (t: AdsTodayTrouble) => limits?.find((l) => l.trouble === t)
-  const rows = LIMITS.map((l) => { const w = was(l.trouble), box = l.say.includes('n'), t = text[l.trouble] ?? limitText(l, w?.n ?? null), n = box ? limitOf(l, t) : null; return { l, box, t, on: on[l.trouble] ?? w?.on ?? true, bad: box && n === null, n, changed: !!w && ((on[l.trouble] !== undefined && on[l.trouble] !== w.on) || (box && n !== w.n)) } }), changed = rows.filter((r) => r.changed), bad = rows.some((r) => r.bad && r.on)
-  const save = async () => {
-    setBusy(true); setNo(null)
-    try { const { status, body } = await post({ method: 'PUT', path: '/api/advertising/today/limits', body: { limits: changed.map((r) => ({ trouble: r.l.trouble, on: r.on, n: r.bad ? was(r.l.trouble)?.n ?? null : r.n })) } }); if (status < 300) { onSaved(); onClose() } else setNo(serverWords((body as { error?: string }).error, { status })) } catch { setNo('No answer from Nexus') } finally { setBusy(false) }
-  }
+  const w = useWarn(limits, () => { onSaved(); onClose() })
   return (
-    <Modal open onClose={onClose} size="xl" title="When to warn me" subtitle="Your own limits, for all products and markets. They change nothing at the shops." footer={<><span className="ads-sub">{changed.length ? `${changed.length} changed` : ''}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} heldReason={held ?? (bad ? 'One number is not right yet' : changed.length ? null : 'Nothing is changed')} onClick={() => void save()}><Swap now={busy ? 'Saving…' : 'Save'} all={['Saving…']} /></Button></>}>
+    <Modal open onClose={onClose} size="xl" title="When to warn me" subtitle="Your own limits, for all products and markets. They change nothing at the shops." footer={<><span className="ads-sub">{w.changed.length ? `${w.changed.length} changed` : ''}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={w.busy} heldReason={held ?? w.held} onClick={() => void w.save()}><Swap now={w.busy ? 'Saving…' : 'Save'} all={['Saving…']} /></Button></>}>
       <div className="ads-col ads-gap">
-        {no && <Banner tone="danger" title="Not saved">{no}</Banner>}
-        {error ? <Banner tone="danger" title="Your limits could not be read" action={<Button size="sm" onClick={onRetry}>Try again</Button>}>{error}</Banner> : !limits ? <Skeleton height={320} /> : (['Money', 'Products', 'eBay', 'Nexus'] as const).map((g) => <section key={g}><h4 className="ads-h">{g}</h4><ul className="ads-t-short words ads-t-cols2">{rows.filter((r) => r.l.group === g).map(({ l, box, t, on: is, bad: wrong }) => <li key={l.trouble}>
-          <Toggle checked={is} disabled={!!held} onChange={() => setOn((x) => ({ ...x, [l.trouble]: !is }))} aria-label={TROUBLE[l.trouble]} />
-          <span className="nm"><b>{TROUBLE[l.trouble]}</b><span className="ads-t-say">{l.say.map((w, i) => (w === 'n' ? <span key={i} className="ads-t-inl"><Input size="xs" inputMode="decimal" maxLength={6} disabled={!is || !!held} aria-label={`${TROUBLE[l.trouble]}: the limit`} aria-invalid={(wrong && is) || undefined} title={wrong ? `From ${l.min} to ${l.max}` : undefined} value={t} prefix={l.unit?.before} suffix={l.unit?.after} onChange={(e) => setText((x) => ({ ...x, [l.trouble]: e.target.value }))} /></span> : <span key={i}>{w} </span>))}</span>{box && wrong && is && <em className="ads-t-bad">A number from {l.min} to {l.max}</em>}</span></li>)}</ul></section>)}
+        <WarnLines w={w} limits={limits} error={error} held={held} onRetry={onRetry} />
         <Banner tone="info" title="How you hear about it">Today the bell rings when Nexus stops or a helper fails. <Planned>These alerts in the bell, a short message at 07:30, e-mail for serious ones: </Planned></Banner>
       </div>
     </Modal>

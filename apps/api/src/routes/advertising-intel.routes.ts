@@ -1374,7 +1374,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         search: q.search ?? null, groupBy: list(q.groupBy), columns: list(q.columns),
         sort: null, page: 1,
         compare: (q.compare === 'none' || q.compare === 'yoy' ? q.compare : 'previous'),
-        metrics: list(q.metrics),
+        metrics: list(q.metrics), currency: q.currency ?? null,
       })
       reply.header('Cache-Control', 'private, max-age=60')
       return out
@@ -1649,7 +1649,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   // Upload → PREVIEW. Parses, stages and reports the arithmetic. Writes nothing
   // that any report can see until the operator commits.
-  fastify.post('/advertising/reporting/imports/preview', async (request, reply) => {
+  // A file of some months has many lines: more than the 1 MB a request may have elsewhere.
+  fastify.post('/advertising/reporting/imports/preview', { bodyLimit: 30 * 1024 * 1024 }, async (request, reply) => {
     const body = request.body as { fileName?: string; content?: string }
     const svc = await import('../services/advertising/ads-console-import.service.js')
     try {

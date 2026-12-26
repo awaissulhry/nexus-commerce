@@ -96,7 +96,7 @@ function Aside({ r, done }: { r: Row; /** A yes was given a moment ago: "it wait
   const s = done && r.ask ? signOf({ ...r, ask: null }) : signOf(r)
   return (
     <div className="ads-col ads-gap">
-      {s && <Card header={s.word} headingLevel={3}><p className="ads-sub">{s.says}.{s.next ? ` ${s.next}` : ''}{s.word === 'We bid twice' && <> <AdsLink className="ads-link" href="/marketing/ads/analytics">Open Analytics</AdsLink></>}</p></Card>}
+      {s && <Card header={s.word} headingLevel={3}><p className="ads-sub">{s.says}.{s.next ? ` ${s.next}` : ''}{s.word === 'We bid twice' && <> <AdsLink className="ads-link" href="/marketing/ads/analytics?tab=ours">Open Analytics</AdsLink></>}</p></Card>}
       <Card header="The way to a sale" description="Our part at each step" headingLevel={3}><KeyValue dense labelCase="sentence" items={[{ label: 'They see us', value: pct(r.share) }, { label: 'They click us', value: pct(r.click) }, { label: 'They put us in the basket', value: pct(r.share === null ? null : r.w?.cartShare) }, { label: 'They buy us', value: pct(r.share === null ? null : r.w?.orderShare) }]} /></Card>
       <Card header="Best product" headingLevel={3}>{r.best ? <ProductCell name={r.best.name} src={r.best.image} under={`${pct(r.best.share)} of views${r.products > 1 ? ' alone' : ''}`} /> : <p className="ads-sub">None of your products shows for it.</p>}</Card>
     </div>

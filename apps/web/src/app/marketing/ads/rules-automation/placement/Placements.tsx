@@ -141,7 +141,7 @@ function Amazon({ held }: { held: string | null }) {
         { v: locks, w: <>locked by a person{locks > 0 && <>. <AdsLink className="ads-link" href={`${PATH}?locked=1`}>Show</AdsLink></>}</> }, { v: yours.reduce((a, x) => a + x.month, 0), w: 'changes by you in 30 days' },
       ]} />}
       {b && live.length > 0 && <SplitCard s={split} b={b} held={held} weakCount={weak.length} hidden={noMoney} onLess={() => setWin({ kind: 'less', ids: null })} />}
-      {readOnly ? <Banner tone="info" title={`Nexus may only read ${whereWords}`} action={<Button size="sm" onClick={allMarkets}>Show all markets</Button>}>You see all numbers. A change is made at Amazon. <AdsLink className="ads-link" href="/settings/advertising">Let Nexus write</AdsLink></Banner>
+      {readOnly ? <Banner tone="info" title={`Nexus may only read ${whereWords}`} action={<Button size="sm" onClick={allMarkets}>Show all markets</Button>}>You see all numbers. A change is made at Amazon. <AdsLink className="ads-link" href="/marketing/ads/settings?tab=connections">Let Nexus write</AdsLink></Banner>
         : markets && elsewhere > 0 && <Banner tone="info" title={`${elsewhere} ${view === 'rules' ? (elsewhere === 1 ? 'rule' : 'rules') : elsewhere === 1 ? 'campaign' : 'campaigns'} in other markets ${elsewhere === 1 ? 'is' : 'are'} hidden`} action={<Button size="sm" onClick={allMarkets}>Show all markets</Button>}>The list, the facts and the bars are only from {whereWords}.</Banner>}
 
       {/* Right above the list, where the person who pressed is. */}

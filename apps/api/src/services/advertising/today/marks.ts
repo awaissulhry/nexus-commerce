@@ -1,6 +1,7 @@
 /**
- * What a person said about an alert (seen, quiet, repaired) or a week (read), and their own limits "when to warn me"
- * (AdsAlertMark, AdsAlertLimit). Only the pages Alerts & health and Change log read them: no rule, no engine, no shop.
+ * What a person said about an alert (seen, quiet, repaired), a week (read), a search (away: "Not for me") or a search where two of our
+ * campaigns meet (left: "Leave it so"), and their own limits "when to warn me" (AdsAlertMark, AdsAlertLimit). Only the pages Alerts &
+ * health, Change log and Analytics read them: no rule, no engine, no shop.
  */
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { z } from 'zod'
@@ -16,7 +17,7 @@ export const SEEN_DAYS = 1
 export const FIXED_DAYS = 3
 
 export const MARKS_BODY = z.object({
-  state: z.enum(['seen', 'quiet', 'fixed', 'read', 'open']), days: z.number().int().min(1).max(365).nullable().default(null),
+  state: z.enum(['seen', 'quiet', 'fixed', 'read', 'away', 'left', 'open']), days: z.number().int().min(1).max(365).nullable().default(null),
   items: z.array(z.object({ key: z.string().min(3).max(300), trouble: z.enum(ADS_TODAY_TROUBLES).nullable().default(null), title: z.string().max(400).nullable().default(null), note: z.string().max(400).nullable().default(null), moneyCents: z.number().int().nullable().default(null), currency: z.string().length(3).nullable().default(null) })).min(1).max(200),
 })
 export async function mark(b: z.infer<typeof MARKS_BODY>, by: string): Promise<{ ok: true; count: number }> {

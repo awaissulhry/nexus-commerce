@@ -1,6 +1,6 @@
 /**
- * AM-29 — the ads rail's "Settings" opens the real advertising settings (/settings/advertising: connections and their
- * read/write state). It opened a "This page is not built yet." stub; that route now redirects there too.
+ * AM-29 — the ads rail's "Settings" opens the real advertising settings (connections and their read/write state), never a
+ * stub. They are the part Connections of Ads settings now; the old address of Commerce sends on to it.
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -8,14 +8,14 @@ import { describe, expect, it } from 'vitest'
 import { ADS_NAV, EBAY_ADS_NAV, GOOGLE_ADS_NAV, META_ADS_NAV, adChannelOf, navFor, switchTarget } from './nav'
 
 describe('the rail’s Settings row', () => {
-  it('goes to /settings/advertising', () => {
+  it('goes to the part Connections of Ads settings', () => {
     const row = ADS_NAV.find((n) => n.label === 'Settings')
-    expect(row?.href).toBe('/settings/advertising')
+    expect(row?.href).toBe('/marketing/ads/settings?tab=connections')
   })
 
-  it('the old route redirects there instead of showing a stub', () => {
-    const page = readFileSync(fileURLToPath(new URL('../account-settings/page.tsx', import.meta.url)), 'utf8')
-    expect(page).toMatch(/redirect\(workspaceHref\(.*, '\/settings\/advertising'\)\)/)
+  it.each([['account-settings/page.tsx', '/marketing/ads/settings'], ['trust/page.tsx', '/marketing/ads/settings?tab=trust'], ['../../settings/advertising/page.tsx', '/marketing/ads/settings?tab=connections']])('the old page %s sends on instead of showing a stub', (rel, to) => {
+    const page = readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8')
+    expect(page).toContain(`return movedTo('${to}', searchParams)`)
     expect(page).not.toContain('<p>This page is not built yet.</p>')
   })
 })

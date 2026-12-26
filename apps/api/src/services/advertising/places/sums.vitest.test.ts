@@ -220,7 +220,7 @@ describe('ads cost out of all sales, and profit', () => {
     const s = sum([amazonIT, ebayIT, google], facts)
     expect(s.shop.profit).toEqual({
       places: ['amazon-IT'], leftOut: [{ place: 'google', why: 'no_own_shop' }, { place: 'ebay-IT', why: 'fees_not_known' }],
-      sums: [{ currency: 'EUR', profitBeforeAdsCents: 3000, spendCents: 1000, profitAfterAdsCents: 2000, costKnownPct: 90, costEstimatedPct: 10 }],
+      sums: [{ currency: 'EUR', shopSalesCents: 10_000, knownSalesCents: 9000, profitBeforeAdsCents: 3000, spendCents: 1000, profitAfterAdsCents: 2000, costKnownPct: 90, costEstimatedPct: 10 }],
       notTakenOff: ['vat', 'returns'],
     })
   })
@@ -230,6 +230,10 @@ describe('ads cost out of all sales, and profit', () => {
     expect(s.shop.profit.sums[0]).toMatchObject({ costKnownPct: 79, profitAfterAdsCents: null, profitBeforeAdsCents: 3000 })
     const none = sum([amazonIT], { ...facts, profit: [] })
     expect(none.shop.profit).toMatchObject({ places: [], leftOut: [{ place: 'amazon-IT', why: 'cost_not_known' }], sums: [] })
+  })
+
+  it('the same for each place alone', () => {
+    expect(sum([amazonIT, google], facts).shop.byPlace).toEqual([{ place: 'amazon-IT', currency: 'EUR', grossRevenueCents: 10_000, spendCents: 1000, tacos: 10 }])
   })
 })
 

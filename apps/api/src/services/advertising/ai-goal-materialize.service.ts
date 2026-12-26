@@ -50,7 +50,7 @@ export interface GoalCampaignRef { id: string; role: ScaffoldRole; label: string
 
 // aiTarget (builder vocabulary) → Conductor goal preset. The five-strategy superset:
 // IMPRESSION (launch traffic) · SALES (balanced) · ROAS (profit) · LIQUIDATE · RANK (defend).
-const AI_TARGET_GOAL: Record<string, Goal> = {
+export const AI_TARGET_GOAL: Record<string, Goal> = {
   IMPRESSION: 'LAUNCH', SALES: 'BALANCED', ROAS: 'PROFIT', LIQUIDATE: 'LIQUIDATE', RANK: 'DEFEND_RANK',
 }
 const ROLE_LABEL: Record<ScaffoldRole, string> = { AUTO: 'Auto', RESEARCH: 'Research', PERF: 'Performance', PAT: 'Products' }

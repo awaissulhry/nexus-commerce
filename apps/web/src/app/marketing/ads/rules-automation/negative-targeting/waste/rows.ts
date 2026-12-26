@@ -199,7 +199,7 @@ export function checksOf(w: WasteRow): Check[] {
 // ── what a person can do ───────────────────────────────────────────────────────────────────────────────────────────
 
 /** Where a market is opened for changes. */
-export const ACCOUNTS = '/settings/advertising'
+export const ACCOUNTS = '/marketing/ads/settings?tab=connections'
 export const SKIPS: ReadonlyArray<{ days: 7 | 30; label: string }> = [{ days: 7, label: '7 days' }, { days: 30, label: '30 days' }]
 /** The server keeps a skip at most 30 days. */
 export const NO_FOREVER = 'Planned: Nexus can put a row aside for at most 30 days'

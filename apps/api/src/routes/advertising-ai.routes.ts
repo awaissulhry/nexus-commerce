@@ -7,7 +7,22 @@
 import { inPersonsWindow, stopFields, pressHooks } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import { FIELDS } from '@nexus/shared/permissions'
+import { financialPayloadCopy } from '../lib/auth/field-filter.js'
+import type { ResolvedPermissions } from '../lib/auth/rbac.js'
+import { answer, DAY } from './advertising-manager.routes.js'
+
+const NO_PERMISSIONS: ResolvedPermissions = { isOwner: false, permissions: new Set() }
+const SPEND = ['spendCents', 'acosPct', 'budgetCents', 'nowCents', 'goalCents', 'minBidCents', 'maxBidCents', 'dayLimitCents']
+export const GOALS_MONEY: Readonly<Record<string, string>> = Object.fromEntries([...SPEND.map((k) => [k, FIELDS.financialsAdspendView]), ['salesCents', FIELDS.financialsRevenueView], ...['earns', 'earnedCents'].map((k) => [k, FIELDS.financialsMarginsView])])
+/** The page as this person may read it. */
+function mine<T>(request: FastifyRequest, payload: T): T {
+  if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return payload
+  return financialPayloadCopy(payload, request.__rbacResolved ?? NO_PERMISSIONS, GOALS_MONEY)
+}
+const MARKETS = z.string().max(400).optional().transform((x) => { const all = (x ?? '').toUpperCase().split(',').map((m) => m.trim()).filter(Boolean); return all.length ? all : null })
 
 const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
   /** Money is taken out for a person who may not see it (makers/money.ts). */
@@ -19,6 +34,14 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
     const { productGoalSummary } = await import('../services/advertising/ai-product-goal.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
     return productGoalSummary({ start: q.start, end: q.end, marketplace: q.marketplace ?? null })
+  })
+
+  // The page AI Advertising (goals/page.ts): every goal, the plans without a goal, their numbers and days; and the archive with its way back.
+  fastify.get('/advertising/ai-goals/page', async (request, reply) => answer(reply, z.object({ from: DAY, to: DAY, markets: MARKETS }).refine((q) => q.from <= q.to, 'from is before to'), request.query, async (q) => mine(request, await (await import('../services/advertising/goals/page.js')).readGoals(q))))
+  fastify.get('/advertising/ai-goals/archived', async (request, reply) => answer(reply, z.object({ markets: MARKETS }), request.query, async (q) => ({ items: await (await import('../services/advertising/goals/page.js')).goneGoals(q.markets) })))
+  fastify.post('/advertising/ai-goals/:id/restore', async (request, reply) => {
+    const goal = await (await import('../services/advertising/ai-product-goal.service.js')).restoreProductGoal((request.params as { id: string }).id)
+    return goal ? { ok: true, goal } : reply.code(404).send({ ok: false, error: 'This goal is not in the archive.' })
   })
 
   // AIAD.4 — evidence for the builder: real converting terms (with metrics + starting bids)

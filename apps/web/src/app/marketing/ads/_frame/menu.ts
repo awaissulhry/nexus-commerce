@@ -12,9 +12,9 @@
  * Addresses are without the business (`/w/<id>`): the links add it.
  */
 import {
-  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, 
-  LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, PieChart, Plug, Radar, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
-  Store, Table2, Target, Users, WandSparkles, Workflow, type LucideIcon,
+  Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, 
+  LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, Plug, Radar, Rocket, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
+  Store, Table2, Target, Users, WandSparkles, Workflow, Zap, type LucideIcon,
 } from 'lucide-react'
 import type { WorkspaceNavGroup } from '@/design-system/patterns/WorkspaceSubheader'
 import type { RailNavItem } from '@/design-system/patterns/shell'
@@ -81,35 +81,32 @@ export const PARTS: readonly AdsPart[] = [
     ]),
   ] },
   { id: 'ai', label: 'AI Advertising', href: `${ADS_ROOT}/ai-advertising`, icon: Sparkles },
-  { id: 'analytics', label: 'Analytics', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, listsItself: true, groups: [
+  { id: 'analytics', label: 'Analytics', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, where: true, listsItself: true, groups: [
     { id: 'analytics', label: 'Analytics', hideLabel: true, rows: [
-      { id: 'numbers', label: 'Numbers', href: `${ADS_ROOT}/analytics`, icon: ChartColumn },
+      // The two old pages about groups of people (AMC) are its part "Audiences".
+      { id: 'numbers', label: 'Numbers', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, where: true, also: [`${ADS_ROOT}/amc`, `${ADS_ROOT}/amc/audiences`] },
       { id: 'works', label: 'What works', href: `${ADS_ROOT}/what-works`, icon: FlaskConical, planned: true },
       { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, planned: true },
     ] },
-    old([
-      { id: 'amc', label: 'AMC insights', href: `${ADS_ROOT}/amc`, icon: Atom },
-      { id: 'audiences', label: 'Audience insights', href: `${ADS_ROOT}/amc/audiences`, icon: Users },
-    ]),
   ] },
-  { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, groups: [
-    { id: 'reports', label: 'Reporting', hideLabel: true, rows: [{ id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText }] },
-    old([{ id: 'brand', label: 'Brand metrics', href: `${ADS_ROOT}/reporting/brand-metrics`, icon: PieChart }]),
-  ] },
+  // Every report opens under this address; "Brand metrics" is one of them, and the part Brand.
+  { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, where: true, also: [`${ADS_ROOT}/reporting/brand-metrics`] },
   // Amazon and eBay in one list, and the weeks of both: the old change log and weekly digest of eBay lead here.
   { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, where: true, also: [`${ADS_ROOT}/ebay/change-log`, `${ADS_ROOT}/ebay/digest`] },
-  { id: 'settings', label: 'Ads settings', href: SETTINGS, icon: Settings, planned: true, also: [`${ADS_ROOT}/account-settings`], groups: [
+  // One page with seven parts. The page Trust, the health of the reports and the connections of Commerce are parts of it now.
+  { id: 'settings', label: 'Ads settings', href: SETTINGS, icon: Settings, also: [`${ADS_ROOT}/account-settings`, `${ADS_ROOT}/trust`], groups: [
     { id: 'settings', label: 'Ads settings', hideLabel: true, rows: [
-      { id: 'settings', label: 'Start here', href: SETTINGS, icon: Settings, planned: true },
-      { id: 'trust', label: 'Trust', href: `${ADS_ROOT}/trust`, icon: ShieldCheck },
-      { id: 'limits', label: 'Limits', href: `${RULES}/control-room?tab=limits`, icon: SlidersHorizontal },
+      { id: 'settings', label: 'Start here', href: SETTINGS, icon: Rocket },
+      { id: 'connections', label: 'Connections', href: `${SETTINGS}?tab=connections`, icon: Plug },
+      { id: 'trust', label: 'Trust', href: `${SETTINGS}?tab=trust`, icon: ShieldCheck },
+      { id: 'limits', label: 'Limits', href: `${SETTINGS}?tab=limits`, icon: SlidersHorizontal },
+      { id: 'automation', label: 'Automation', href: `${SETTINGS}?tab=automation`, icon: Zap },
+      { id: 'messages', label: 'Alerts and messages', href: `${SETTINGS}?tab=alerts`, icon: MessageSquareText },
+      { id: 'people', label: 'Who may do what', href: `${SETTINGS}?tab=people`, icon: Users },
     ] },
     { id: 'commerce', label: 'In Commerce, new tab', rows: [
-      { id: 'connections', label: 'Amazon connections', href: '/settings/advertising', icon: Plug, commerce: true },
       { id: 'google-settings', label: 'Google account', href: '/settings/channels/google', icon: Plug, commerce: true },
       { id: 'meta-settings', label: 'Meta account', href: '/settings/channels/meta', icon: Plug, commerce: true },
-      { id: 'messages', label: 'Alerts and messages', href: '/settings/notifications', icon: MessageSquareText, commerce: true },
-      { id: 'people', label: 'Who may do what', href: '/settings/team', icon: Users, commerce: true },
     ] },
   ] },
 ]
@@ -226,7 +223,6 @@ export const isCommerceHref = (href: string): boolean => !href.startsWith(`${ADS
  * uses `AdsPage` and is not in this list; the test holds list and pages together.
  */
 export const TRAIL_ONLY: readonly RegExp[] = [
-  /^\/marketing\/ads\/amc(\/audiences)?$/,
   /^\/marketing\/ads\/autopilot$/,
   /^\/marketing\/ads\/ebay\/automation\/rules\//,
   /^\/marketing\/ads\/rules-automation\/builder(\/|$)/,

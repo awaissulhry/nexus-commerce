@@ -146,7 +146,7 @@ export function repairOf(c: Pick<HarvestCandidateRow, 'state' | 'heldBy'>): { ki
   return c.heldBy?.kind === 'source' ? { kind: 'source', label: 'Switch it on…' } : c.heldBy?.kind === 'bid' ? { kind: 'bid', label: 'Write a bid…' } : c.heldBy?.kind === 'cap' ? { kind: 'bid', label: 'Change the bid…' } : c.heldBy?.kind === 'destination' ? { kind: 'place', label: 'Pick a place…' } : null
 }
 /** Where a market is opened for changes. */
-export const ACCOUNTS = '/settings/advertising'
+export const ACCOUNTS = '/marketing/ads/settings?tab=connections'
 const SKIPPABLE: readonly CandidateState[] = ['READY', 'NEEDS_DESTINATION', 'NEEDS_CAMPAIGN', 'HELD', 'BELOW_BAR', 'OWNED_BY_SIBLING']
 export const mayskip = (c: Pick<HarvestCandidateRow, 'state'>): boolean => SKIPPABLE.includes(c.state)
 /** May this search go to a place a person picks? null: yes. */

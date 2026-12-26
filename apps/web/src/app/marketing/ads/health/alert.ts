@@ -108,7 +108,7 @@ export function pageOf(a: AdsTodayAlert): string {
   switch (a.trouble) {
     case 'month_budget': return '/marketing/ads/budget-manager'
     case 'out_of_budget': return `${RULES}/budget`
-    case 'not_compared': return '/marketing/ads/trust'
+    case 'not_compared': return '/marketing/ads/settings?tab=trust'
     default: return one ? campaignPage('amazon', one) : `/marketing/ads/campaigns${a.product ? `?product=${encodeURIComponent(a.product.id)}` : ''}`
   }
 }

@@ -455,7 +455,7 @@ export const ENTRIES: Entry[] = [
   // Ads brain page A1 — the bid brain's read views (routes/advertising-brain.routes.ts: the same answers as Claude's bid-brain
   // tool; ads.view): named on their own so no reorder of the /automation rules below can make a read need
   // ads.automation.manage. Reads only; the brain's writes keep the /automation rule.
-  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/automation\/brain\/bid-brain\/[^/]+$/.test(p)),
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/automation\/brain\/(bid-brain\/[^/]+|view\/[^/]+|page)$/.test(p)),
   // A5 — the brain's writes (each a request through the approval gate, which checks the tool's own permissions and ai.run):
   // ads.automation.manage, named on its own so the /bid rule below can never catch …/brain/bid-brain/enrollment.
   P(F.adsAutomationManage, (m, p) => !isRead(m) && p.startsWith('/api/advertising/automation/brain/')),
@@ -519,6 +519,12 @@ export const ENTRIES: Entry[] = [
   // Suggestions, Alerts & health and Change log (routes/advertising-today.routes.ts). Reads: ads.view, money taken out for who may not
   // see it. A no, "quiet" and "ask me again", a yes to an idea of Nexus, what a person says about an alert and a note:
   // ads.campaigns.manage, as the questions of the rules. "When to warn me": ads.automation.manage. Named on their own.
+  // Ads settings (routes/advertising-settings.routes.ts): its reads, money keys taken out there. Its writes take the right of the
+  // whole ads area below (campaigns): they change the copy in Nexus, never a shop.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/ads-settings\/(limits|connections|trust)$/.test(p)),
+  // Analytics (routes/advertising-insight.routes.ts): its reads, money keys taken out there; "Stop the second" blocks a search or lowers bids.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/insight\/(market|search|clashes|hours)$/.test(p)),
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/insight\/clashes\/(stop|drop)$/.test(p)),
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/today\//.test(p)),
   P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/today\/(answers|ideas|marks|notes)$/.test(p)),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'PUT' && p === '/api/advertising/today/limits'),

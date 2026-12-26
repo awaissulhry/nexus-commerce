@@ -70,6 +70,7 @@ function validate(input: Partial<ScheduleInput>, partial = false) {
 
 export async function listSchedules() {
   const rows = await prisma.reportSchedule.findMany({
+    where: { savedReport: { isArchived: false } },
     orderBy: { updatedAt: 'desc' },
     take: 200,
     include: {

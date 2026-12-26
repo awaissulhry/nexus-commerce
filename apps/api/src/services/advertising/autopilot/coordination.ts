@@ -120,8 +120,9 @@ export async function syncLinkedRules(plan: PlanLike): Promise<LinkRef[]> {
         if (wantEnabled) await noteOnce(plan.id, link.module, `"${rule.name}" was switched off when this plan's AI goal was archived. The plan leaves it off; switch it on in Rules to hand it back to the plan.`)
         out.push({ ...link, personOff: true })
         continue
-      } else if (!rule.enabled && wantEnabled && link.syncedEnabled !== false) {
-        await noteOnce(plan.id, link.module, `"${rule.name}" was switched off in Rules. The plan leaves it off; switch it on in Rules to hand it back to the plan.`)
+      } else if (!rule.enabled && (wantEnabled ? link.syncedEnabled !== false : link.syncedEnabled === true)) {
+        // Also seen when the plan goes off itself: the person's off must outlive it, or "on again" would undo it.
+        if (wantEnabled) await noteOnce(plan.id, link.module, `"${rule.name}" was switched off in Rules. The plan leaves it off; switch it on in Rules to hand it back to the plan.`)
         out.push({ ...link, personOff: true })
         continue
       }
@@ -154,7 +155,8 @@ export async function syncLinkedRules(plan: PlanLike): Promise<LinkRef[]> {
   // (pre-materialization plans, e.g. SP Super Wizard AI Control launches).
   const haveModule = new Set(out.map((l) => l.module))
   for (const module of ['harvest', 'negate'] as const) {
-    if (haveModule.has(module) || !moduleOn(modules, module)) continue
+    // A plan that is off gets no new rule: it would only stand there switched off.
+    if (haveModule.has(module) || !moduleOn(modules, module) || plan.autonomy === 'OFF') continue
     /**
      * 🔴 CC-15 — never provision a rule for a plan with no campaigns. The SP Super Wizard read the launch answer's wrong
      * field, so its "AI Control" plans were created with `campaignIds: []`, and this created harvest and negative rules
@@ -173,6 +175,32 @@ export async function syncLinkedRules(plan: PlanLike): Promise<LinkRef[]> {
     }
   }
   return out
+}
+
+/**
+ * The rules of a plan follow it at once when a person (or a request they approved) switches it off, or on again to "Ask me". The look
+ * every 15 minutes runs only plans that are on, so it never switched the rules of a plan that went off: they kept asking, and one that
+ * somebody had set on Auto kept blocking. Off: both rules off, back on Ask me underneath, and the open questions go away. "Ask me", also after
+ * an off: both ask; one that a person had switched off in Rules stays off. A plan on Auto is left to its own look.
+ */
+export async function followPlan(planId: string): Promise<void> {
+  const plan = await prisma.autopilotPlan.findUnique({ where: { id: planId } }), on = !!plan?.enabled && plan.autonomy !== 'OFF'
+  if (!plan || (on && plan.autonomy === 'AUTO')) return
+  const links = await syncLinkedRules({ ...plan, autonomy: on ? plan.autonomy : 'OFF' })
+  await prisma.autopilotPlan.update({ where: { id: planId }, data: { linkedRuleIds: links as object } })
+  // The dial of a rule stands above its dry run (ads-autonomy.ts): a person's Auto on it would outlive the off, and "Ask me" would not be true.
+  if (links.length) await prisma.automationRule.updateMany({ where: { id: { in: links.map((l) => l.ruleId) }, autonomyLevel: 'AUTO' }, data: { autonomyLevel: 'PROPOSE', dryRun: true } })
+  if (!on) await dropQuestions(planId, links.map((l) => l.ruleId), 'system:goal-off')
+}
+/**
+ * The open questions of a plan and of its rules end: nobody can answer them any more, and a person can still read what was asked
+ * (Suggestions, "Too old"). They are no answers, so the test before "Auto" does not count them. The copies of the rules' questions in the
+ * feed of the plan go: the questions themselves stay with the rules.
+ */
+export async function dropQuestions(planId: string, ruleIds: readonly string[], by: string): Promise<void> {
+  await prisma.autopilotDecision.updateMany({ where: { planId, status: 'PROPOSED', source: 'autopilot' }, data: { status: 'EXPIRED' } })
+  await prisma.autopilotDecision.deleteMany({ where: { planId, status: 'PROPOSED' } })
+  if (ruleIds.length) await prisma.adsRuleSuggestion.updateMany({ where: { ruleId: { in: [...ruleIds] }, status: 'pending' }, data: { status: 'expired', decidedAt: new Date(), decidedBy: by } })
 }
 
 /** Mirror the harvest/negate engine's pending suggestions into our feed (source='rule-setting'). */

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AIMS, byRole, changesOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, overMost, overSays, PLAIN_BID, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
+import { AIMS, byRole, changesOf, copyOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, overMost, overSays, PLAIN_BID, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
 
 const p = (id: string) => ({ id, name: `Alfa ${id}`, sku: id, asin: `B0ALFA000${id}`, imageUrl: null, parentId: null, stock: 1 })
 const form = (o: Partial<GoalForm> = {}): GoalForm => ({ ...goalStart(), market: 'IT', group: 'Alfa', products: [p('1'), p('2')], budgets: { 1: '12', 2: '15' }, ...o }), ids = (o: Partial<GoalForm>) => goalStops(form(o), 'EUR').map((s) => s.id)
@@ -22,6 +22,7 @@ it('the campaigns by role', () => { const c = (role: Planned['role'], cents: num
 describe('a goal that runs', () => {
   const d: WireDetail = { goal: { id: 'g', name: 'Alfa', aiTarget: 'ROAS', budgetMode: 'STRICT', totalBudgetCents: null, products: [{ productId: '1', asin: 'B0A', budgetCents: 1200 }], seedKeywords: ['a'], excludeKeywords: [], productTargets: [], excludeAsins: [], marketplace: 'IT', portfolioId: null, targetAcosPct: 26, bidMinCents: null, bidMaxCents: 150, status: 'ACTIVE' }, campaigns: [], plan: { id: 'pl', autonomy: 'SUGGEST', enabled: true } }
   it('opens with its numbers; without a change nothing is sent', () => { const f = fromGoal(d, 'EUR'); expect(f).toMatchObject({ aim: 'earn', acos: '26', least: '', most: '1.50', budgets: { 1: '12.00' }, ask: true }); expect(changesOf(f, f, 'EUR')).toEqual({}) })
+  it('🔴 a copy is a new goal: another name, it asks, it begins low, and it is not the goal that is kept', () => { expect(copyOf(d, 'EUR')).toMatchObject({ aim: 'earn', acos: '26', ask: true, startAt: 'low', kept: null, group: `${d.goal.name}, copy` }); expect(copyOf({ ...d, goal: { ...d.goal, name: 'Alfa, copy' } }, 'EUR').group).toBe('Alfa, copy') })
   it('only what is different goes', () => { const f = fromGoal(d, 'EUR'); expect(changesOf(f, { ...f, group: 'Beta', aim: 'grow', acos: '40', most: '', ask: false }, 'EUR')).toEqual({ name: 'Beta', aiTarget: 'SALES', targetAcosPct: 40, bidMaxCents: null, mode: 'OFF' }) })
 })
 describe('start bids above the highest bid', () => {

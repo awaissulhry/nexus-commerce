@@ -101,6 +101,7 @@ const STATUS_SETS: Record<string, string[]> = {
   proposed: ['PROPOSED'],
   applied: ['APPLIED', 'SKIPPED', 'DENIED'],
   dismissed: ['DISMISSED'],
+  expired: ['EXPIRED'], // its goal went off or was archived while it was open (coordination.ts dropQuestions)
   muted: [], // not a row status — the muted view lists MUTES, see listAiMutes
 }
 

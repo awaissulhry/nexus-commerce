@@ -182,6 +182,22 @@
       "types": "./dist/ads-one.d.ts",
       "default": "./dist/ads-one.js"
     },
+    "./ads-goals": {
+      "types": "./dist/ads-goals.d.ts",
+      "default": "./dist/ads-goals.js"
+    },
+    "./ads-insight": {
+      "types": "./dist/ads-insight.d.ts",
+      "default": "./dist/ads-insight.js"
+    },
+    "./ads-brain": {
+      "types": "./dist/ads-brain.d.ts",
+      "default": "./dist/ads-brain.js"
+    },
+    "./ads-settings": {
+      "types": "./dist/ads-settings.d.ts",
+      "default": "./dist/ads-settings.js"
+    },
     "./ads-today": {
       "types": "./dist/ads-today.d.ts",
       "default": "./dist/ads-today.js"

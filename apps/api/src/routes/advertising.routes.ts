@@ -4946,11 +4946,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/advertising/trust', async (request, reply) => {
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
     const [
-      driftByClass, driftOpen, deadLetters, pendingMutations, staleMutations,
+      differs, deadLetters, pendingMutations, staleMutations,
       lastReconcile, lastReceipt, failedWriteCampaigns,
     ] = await Promise.all([
-      prisma.adDrift.groupBy({ by: ['classification'], where: { resolvedAt: null }, _count: true }),
-      prisma.adDrift.count({ where: { resolvedAt: null } }),
+      import('../services/advertising/settings/trust.js').then((m) => m.openDiffers()),
       prisma.outboundSyncQueue.count({ where: { syncType: { startsWith: 'AD_' }, isDead: true } }),
       prisma.adMutation.count({ where: { state: { in: ['PENDING', 'IN_FLIGHT'] } } }),
       // An intent unsettled for over a day is not "in flight" any more, it is stuck.
@@ -4963,7 +4962,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       prisma.campaign.count({ where: { lastSyncStatus: 'FAILED' } }),
     ])
 
-    const counts = Object.fromEntries(driftByClass.map((b) => [b.classification, b._count]))
+    const { open: driftOpen, byClassification: counts } = differs
     // The distinction that matters operationally: WRITE_PENDING and WRITE_LAG resolve themselves.
     // EXTERNAL_CHANGE and WRITE_FAILED do not, and are the only ones worth waking someone for.
     const selfHealing = (counts.WRITE_PENDING ?? 0) + (counts.WRITE_LAG ?? 0)
@@ -7543,7 +7542,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const b = keepHidden(request, stored, (request.body ?? {}) as Record<string, unknown>)
     const data: Record<string, unknown> = {}
     for (const k of ['name', 'marketplace', 'productGroupName', 'campaignIds', 'goal', 'autonomy', 'guardrails', 'modules', 'graph', 'linkedRuleIds', 'stage', 'enabled']) if (b[k] !== undefined) data[k] = b[k]
-    try { const plan = await prisma.autopilotPlan.update({ where: { id }, data }); return { plan } } catch { reply.status(404); return { error: 'not found' } }
+    try {
+      const plan = await prisma.autopilotPlan.update({ where: { id }, data })
+      // Off stops its rules at once, "Ask me" brings them back on Ask me (autopilot/coordination.ts followPlan).
+      if (data.autonomy !== undefined || data.enabled !== undefined) await (await import('../services/advertising/autopilot/coordination.js')).followPlan(id)
+      return { plan }
+    } catch { reply.status(404); return { error: 'not found' } }
   })
   fastify.delete('/advertising/autopilot-plans/:id', async (request, reply) => {
     const { id } = request.params as { id: string }

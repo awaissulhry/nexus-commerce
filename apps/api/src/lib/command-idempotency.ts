@@ -224,6 +224,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/advertising/automation/brain/requests/:approvalId/decide': 'brain-request-decide',
   // Negative Targeting page (lane NWRITE) — one request (or one decision, one skip) per press, even when the answer is
   // lost and the page sends it again: a double click never asks twice, approves twice or skips twice.
+  // Analytics — one request per press of "Stop the second", even when the answer is lost and the page sends it again.
+  '/api/advertising/insight/clashes/stop': 'insight-clash-stop',
   '/api/advertising/waste/apply': 'waste-apply',
   '/api/advertising/waste/skip': 'waste-skip',
   '/api/advertising/waste/unskip': 'waste-unskip',

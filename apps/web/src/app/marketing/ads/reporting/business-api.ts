@@ -1,9 +1,10 @@
 /** RPT.11 — client contract for TACoS, ad-vs-organic and wasted spend. */
 import { getBackendUrl } from '@/lib/backend-url'
-import { completeDaysWindow } from './report-api'
 
 export interface MarketContext {
   marketplace: string
+  /** The currency this market pays in: on the lines by market. */
+  currency?: string
   adSpend: number
   adSales: number
   totalSales: number
@@ -82,12 +83,6 @@ export async function fetchBusinessContext(q: BusinessContextQuery, signal?: Abo
   })
   if (!res.ok) throw new Error(`Business context unavailable (${res.status})`)
   return (await res.json()) as BusinessContext
-}
-
-/** The last N days, every market — the shape the campaign report's panel asks for. */
-export function fetchBusinessContextDays(days = 30, signal?: AbortSignal): Promise<BusinessContext> {
-  // AM-36 — complete local days ending yesterday (was UTC days running into today, which has no daily report).
-  return fetchBusinessContext(completeDaysWindow(days), signal)
 }
 
 // AM-30 — money and percents at the Ad Manager's precision (€1,234.56 · 38.02%); these were whole euros and 1 decimal.

@@ -36,7 +36,11 @@ export interface ReportResult {
   total: number
   page: number
   pageSize: number
+  /** Of the money in it. With more than one (`currencies`) each line has its own, and this is the one of most lines. */
   currency: string
+  currencies?: string[]
+  /** Lines of more than one currency: their sums, one for each. */
+  totalsPer?: Array<Record<string, unknown>>
   applied: {
     from: string | null
     to: string | null
@@ -183,4 +187,21 @@ export function exportUrl(p: ReportParams, format: 'csv' | 'xlsx'): string {
   qs.delete('pageSize')
   qs.set('format', format)
   return `${getBackendUrl()}/api/advertising/reporting/export?${qs.toString()}`
+}
+
+/** The name the server gave the file. */
+function fileNameOf(res: Response, else_: string): string {
+  const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')
+  return m ? decodeURIComponent(m[1]!) : else_
+}
+/**
+ * The file goes through `fetch`, never through a link to the API: the browser does not send the person's cookie with such a link, and
+ * would save the refusal of the server under the name of the file.
+ */
+export async function downloadReport(p: ReportParams, format: 'csv' | 'xlsx'): Promise<void> {
+  const res = await fetch(exportUrl(p, format), { cache: 'no-store' })
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `The file could not be made (${res.status})`)
+  const href = URL.createObjectURL(await res.blob()), a = document.createElement('a')
+  a.href = href; a.download = fileNameOf(res, `${p.reportId}.${format}`); a.rel = 'noopener'
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(href)
 }

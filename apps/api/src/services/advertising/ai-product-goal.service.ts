@@ -108,7 +108,7 @@ export interface GoalChange { name?: unknown; aiTarget?: unknown; targetAcosPct?
 /**
  * What a person changes in a goal that runs: its name, what they want, the target and the limits of the bids, and whether it
  * asks them. The goal and its plan change together, by the rule a launch sets the plan by (planGoalScaffold); the money of the
- * plan, its campaigns and its two rules stay as they are. Nothing goes to Amazon. "By itself" is not opened here: a plan that
+ * plan and its campaigns stay as they are, and its two rules follow its mode (followPlan). Nothing goes to Amazon. "By itself" is not opened here: a plan that
  * runs like that keeps it when no mode is asked.
  */
 export async function changeProductGoal(id: string, b: GoalChange) {
@@ -132,7 +132,10 @@ export async function changeProductGoal(id: string, b: GoalChange) {
   const goal = await prisma.adProductGoal.update({ where: { id }, data: next })
   if (!plan) return { goal, plan: null }
   const s = planGoalScaffold({ ...goal, products: (Array.isArray(goal.products) ? goal.products : []) as unknown as GoalProduct[] }), { targetAcosPct, bidMinCents, bidMaxCents, rampPct } = s.guardrails
-  return { goal, plan: await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { name, goal: s.planGoal, guardrails: { ...(plan.guardrails as object), targetAcosPct, bidMinCents, bidMaxCents, rampPct } as object, ...(has('mode') ? { autonomy: String(b.mode) } : {}) } }) }
+  // "Ask me" also ends an off that was set at the plan itself (`enabled`), or the goal would stay off and say it asks.
+  const saved = await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { name, goal: s.planGoal, guardrails: { ...(plan.guardrails as object), targetAcosPct, bidMinCents, bidMaxCents, rampPct } as object, ...(has('mode') ? { autonomy: String(b.mode), ...(b.mode === 'SUGGEST' ? { enabled: true } : {}) } : {}) } })
+  if (has('mode')) await (await import('./autopilot/coordination.js')).followPlan(plan.id)
+  return { goal, plan: saved }
 }
 
 /** List goals for the dashboard "Goals" table (newest first, non-archived). */
@@ -398,6 +401,23 @@ export async function archiveProductGoal(id: string) {
     data: { enabled: false, ...(links.length ? { linkedRuleIds: links.map((l) => ({ ...l, offBy: 'goal-archive' })) as never } : {}) },
   })
   if (ruleIds.length) await prisma.automationRule.updateMany({ where: { id: { in: ruleIds } }, data: { enabled: false } })
+  // Nobody answers for a goal that is gone: its open questions were counted for ever.
+  await (await import('./autopilot/coordination.js')).dropQuestions(plan.id, ruleIds, 'system:archived')
+  return goal
+}
+
+/**
+ * An archived goal comes back, switched off: nothing works before a person says so. The mark of the archive leaves its two rules, so
+ * "Ask me" switches them on with the goal; one that a person had switched off keeps its off. Null: it is not in the archive.
+ */
+export async function restoreProductGoal(id: string) {
+  const g = await prisma.adProductGoal.findFirst({ where: { id, status: 'ARCHIVED' } })
+  if (!g) return null
+  const goal = await prisma.adProductGoal.update({ where: { id }, data: { status: 'ACTIVE' } }), plan = g.planId ? await prisma.autopilotPlan.findUnique({ where: { id: g.planId }, select: { id: true, linkedRuleIds: true } }) : null
+  if (!plan) return goal
+  const links = (Array.isArray(plan.linkedRuleIds) ? plan.linkedRuleIds : []) as Array<Record<string, unknown>>
+  await prisma.autopilotPlan.update({ where: { id: plan.id }, data: { enabled: true, autonomy: 'OFF', linkedRuleIds: links.map(({ offBy: _, ...l }) => ({ ...l, syncedEnabled: l.personOff ? l.syncedEnabled : false })) as never } })
+  await (await import('./autopilot/coordination.js')).followPlan(plan.id)
   return goal
 }
 

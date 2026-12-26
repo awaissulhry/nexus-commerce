@@ -6,7 +6,7 @@ vi.mock('../../../db.js', () => ({ default: {} }))
 import { digestWeek } from '../ads-weekly-digest.service.js'
 import { spanOf } from '../../../routes/advertising-today.routes.js'
 import { strongest, troubleOf } from './helpers.js'
-import { fits, headOf, inPlaces, makerOf, romeDay, wentOf, withHelp, type LogLine, type LogQuery } from './log.js'
+import { fits, goalOf, headOf, inPlaces, makerOf, romeDay, wentOf, withHelp, type LogLine, type LogQuery } from './log.js'
 import { movesOf } from './weeks.js'
 
 const job = { source: 'automation', origin: { kind: 'job', id: null, name: null } } as never, rule = { source: 'automation', origin: { kind: 'rule', id: 'r1', name: 'Too dear' } } as never
@@ -14,6 +14,11 @@ const line = (p: Partial<LogLine>): LogLine => ({ id: 'amazon:1', at: '2026-03-1
 const all: LogQuery = { from: new Date(0), to: new Date(), hourly: false, channels: null, markets: null, places: null, maker: [], what: [], went: [], by: null, campaign: null, portfolio: null, product: null, help: [], q: '', canBack: false, noName: false, noReason: false, page: 1, per: 50 }
 
 describe('who did it', () => {
+  it('🔴 a goal finds its own changes: by its plan, and with the ids of its rules in one question', () => {
+    expect(['automation:autopilot-p1', 'automation:automation:autopilot-p1', 'automation:autopilot', 'user:1', null].map(goalOf)).toEqual(['p1', 'p1', null, null, null])
+    const of = (makerId: string | null) => fits(line({ maker: 'goal', by: null, makerId } as never), { ...all, by: 'p1,r1,r2' })
+    expect(['p1', 'r2', 'p2', null].map(of)).toEqual([true, true, false, false])
+  })
   it('a person, a rule, a plan, the money of the day, a goal, Claude and the shop each have their own name', () => {
     expect(makerOf('user:1', { source: 'operator', origin: { kind: 'operator' } } as never, 'person')).toBe('you')
     expect(makerOf('automation:r1', rule, 'rule')).toBe('rule')

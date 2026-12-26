@@ -18,6 +18,7 @@
 
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { excludeAmsDailySql } from '../ads-core/ams-daily.js'
+import { SQP_ROWS_ONCE } from './sqp-once.js'
 
 /** How the client should render a value. The server never formats. */
 export type ColumnFormat = 'text' | 'date' | 'int' | 'money' | 'pct' | 'ratio' | 'hour'
@@ -471,18 +472,9 @@ const TOS_IS_HELP = 'Weighted avg (Nexus) of Amazon’s daily campaign shares: A
  * rows only, each carrying its query's market totals for that week as the MAX over the query's rows (`q…`), and
  * the key of that (market, week, query) as `qKey`. The market columns repeat on every ASIN row of a query, so a
  * plain SUM multiplied them by the number of our ASINs (volume ×N, every share ÷N); `onceSum` adds each
- * (market, week, query) total ONCE, at any grouping and in the totals row.
+ * (market, week, query) total ONCE, at any grouping and in the totals row. The rows are the ones every page reads (sqp-once.ts).
  */
-const SQP_FROM = `(SELECT s.*,
-    (s."marketplace" || '|' || s."startDate"::text || '|' || s."searchQuery") AS "qKey",
-    MAX(s."searchQueryVolume") OVER q AS "qVolume",
-    MAX(s."impressionsTotal") OVER q AS "qImpressions",
-    MAX(s."clicksTotal") OVER q AS "qClicks",
-    MAX(s."cartAddsTotal") OVER q AS "qCartAdds",
-    MAX(s."purchasesTotal") OVER q AS "qPurchases"
-  FROM "SearchQueryPerformance" s
-  WHERE s."asin" IS NOT NULL AND s."reportPeriod" = 'WEEK'
-  WINDOW q AS (PARTITION BY s."marketplace", s."startDate", s."searchQuery")) p`
+const SQP_FROM = `${SQP_ROWS_ONCE} p`
 /** Σ over the distinct (market, week, query) keys in the group of that key's market total — each counted once. */
 const onceSum = (col: string) => `(SELECT SUM(e.value::numeric) FROM jsonb_each_text(jsonb_object_agg(p."qKey", p."${col}")) e)`
 const sqpShareSql = (ours: string, totalCol: string) =>
