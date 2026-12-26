@@ -223,6 +223,7 @@
 .h10-cd-field > .nds-field { width: 100%; }
 
 /* EV2 — listing thumbnails (Products grid) + picker resolution select */
+.eb-halted { margin: var(--nds-space-8) 0 var(--nds-space-12); }
 /* The name in a list begins at its first letter and ends in "…": as a flex box its words stood in the middle and were cut on both sides. */
 .nmw > a.t.nds-btn.link { display: block; padding-inline: 0; text-align: left; }
 /* The change log: the time is read whole, the name of the campaign gives way. */
