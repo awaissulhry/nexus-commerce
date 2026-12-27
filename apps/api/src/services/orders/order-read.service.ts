@@ -87,7 +87,8 @@ export async function listOrders(q: any) {
     prisma.order.findMany({ where: { AND: [{ id: { in: orderIds } }, PAID_BACK_WHERE] }, select: { id: true } }),
     emails.length === 0 ? Promise.resolve([] as Array<{ customerEmail: string; _count: number }>) : prisma.order.groupBy({
       by: ['customerEmail'],
-      where: { customerEmail: { in: emails } },
+      // The parcel of a swap is no order of its own.
+      where: { customerEmail: { in: emails }, replacesReturnId: null },
       _count: true,
     }),
   ])

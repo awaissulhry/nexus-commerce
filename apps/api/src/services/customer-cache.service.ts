@@ -138,7 +138,8 @@ export async function ensureCustomerForOrder(orderId: string, { taxData = true }
 export async function refreshCustomerCache(customerId: string): Promise<void> {
   try {
     const orders = await prisma.order.findMany({
-      where: { customerId },
+      // The parcel of a swap is no order of its own: a buyer who changed a size bought once.
+      where: { customerId, replacesReturnId: null },
       select: {
         channel: true,
         status: true,

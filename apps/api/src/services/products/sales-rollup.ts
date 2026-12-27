@@ -1,11 +1,12 @@
 import { Prisma } from '@prisma/client'
 import { lineValueSql } from '../orders/line-money.js'
 
-/** Customer purchase time; legacy orders without it retain their recorded creation time. */
+/** Customer purchase time; legacy orders without it retain their recorded creation time. The parcel of a swap is no second sale (numbers/definition.ts). */
 export const orderInSalesWindow = (since: Date, until: Date): Prisma.Sql => Prisma.sql`
   COALESCE(o."purchaseDate", o."createdAt") >= ${since}
   AND COALESCE(o."purchaseDate", o."createdAt") <= ${until}
-  AND o.status <> 'CANCELLED'`
+  AND o.status <> 'CANCELLED'
+  AND o."replacesReturnId" IS NULL`
 
 /** The same family measure for cells, sorting and groups. Deleted variants retain sales history.
  * A non-EUR order makes the euro total unknown, never a silently mislabelled currency sum. */
