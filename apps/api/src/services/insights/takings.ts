@@ -6,7 +6,8 @@
  *
  * WHICH ORDERS: one rule for both sides (corrispettivi.service.ts takingsPlaceOf), so a day never counts an order here that the
  * file would leave out. What the file leaves out is named with its reason, the buyers nobody marked are named too, and so is
- * what the day said by the rule until 25 December 2026, when that was another sum.
+ * what the day said by the rule until 25 December 2026, when that was another sum. Money that went back to buyers of the file is said
+ * on its day (`file.paidBack`); like eBay's it is in no sum.
  *
  * eBay: sold on that day (time of the business), not cancelled. Apart, never in the sum: orders to companies (they get an
  * invoice) and to other countries (OSS), money that was paid back on that day, and the orders a person must look at, with
@@ -14,7 +15,7 @@
  */
 import prisma from '../../db.js'
 import { MissingBusinessIdentityError, requireCompanyIdentity } from '../business-identity.service.js'
-import { goodsTakingsOf, oldTakingsOf, splitTakings, takingsDay, takingsOf, takingsPlaceOf, TAKINGS_ORDERS, TAKINGS_SELECT, wasInside, type Takings, type TakingsOrder, type TakingsOutside } from '../corrispettivi.service.js'
+import { goodsTakingsOf, oldTakingsOf, splitTakings, takingsDay, takingsOf, takingsPaidBack, takingsPlaceOf, TAKINGS_ORDERS, TAKINGS_SELECT, wasInside, type Takings, type TakingsOrder, type TakingsOutside } from '../corrispettivi.service.js'
 import { centsOf } from '../orders/line-money.js'
 import { dayOf, daysOf, type Period } from '../numbers/period.js'
 import { readRefunds } from '../numbers/refunds.js'
@@ -27,8 +28,8 @@ export interface TakingsDay {
   day: string
   /** This day counts the goods only, without shipping and discounts. */
   goodsOnly: boolean
-  /** `toCheck`: orders without a total. `notMarked`: inside, but nobody marked the buyer. `before`: the sum by the rule until 25 December 2026, null when it is the same. */
-  file: DaySums & { toCheck: number; notMarked: TakingsOutside['orders']; outside: TakingsOutside[]; before: { orders: number; sum: number } | null }
+  /** `paidBack`: went back to buyers of the file on this day, not taken off. `toCheck`: orders without a total. `notMarked`: inside, but nobody marked the buyer. `before`: the sum by the rule until 25 December 2026, null when it is the same. */
+  file: DaySums & { paidBack: number; toCheck: number; notMarked: TakingsOutside['orders']; outside: TakingsOutside[]; before: { orders: number; sum: number } | null }
   ebay: DaySums & { withInvoice: { orders: number; sum: number }; paidBack: number; toCheck: string[] }
 }
 export interface TakingsAnswer {
@@ -55,13 +56,13 @@ export async function takingsByDay(period: Pick<Period, 'firstDay' | 'lastDay' |
   const [first, last] = [takingsDay(period.firstDay).start, takingsDay(period.lastDay).end]
   const sold = (gte: Date, lte: Date) => [{ OR: [{ purchaseDate: { gte, lte } }, { purchaseDate: null, createdAt: { gte, lte } }] }]
   const ctx = await readingContext()
-  const [inFile, ebay, refunds, rule, held] = await Promise.all([
+  const [inFile, ebay, refunds, rule, held, fileBack] = await Promise.all([
     prisma.order.findMany({ where: { ...TAKINGS_ORDERS, AND: sold(first, last) }, select: TAKINGS_SELECT }),
     prisma.order.findMany({
       where: { channel: 'EBAY', deletedAt: null, status: { not: 'CANCELLED' }, AND: sold(period.from, new Date(period.to.getTime() - 1)) },
       select: { ...TAKINGS_SELECT, fiscalInvoice: { select: { id: true } } },
     }),
-    readRefunds(period, ctx, ['EBAY']), paperRule(), fileHeld(),
+    readRefunds(period, ctx, ['EBAY']), paperRule(), fileHeld(), takingsPaidBack(first, last),
   ])
   // An eBay order that was paid back stays a sale of its day; its money stands apart (`paidBack`).
   const home = (country: string | null) => country === ctx.place.country
@@ -75,7 +76,7 @@ export async function takingsByDay(period: Pick<Period, 'firstDay' | 'lastDay' |
   const backDays = group(back.filter((r) => !r.orderId || !companies.has(r.orderId)), (r) => r.day)
   const days = daysOf(period.firstDay, period.lastDay).flatMap((day): TakingsDay[] => {
     const [ofDay, sales, paidBack] = [files.get(day) ?? [], ebayDays.get(day) ?? [], (backDays.get(day) ?? []).reduce((s, r) => s + (r.paidEur ?? 0), 0)]
-    if (!ofDay.length && !sales.length && !paidBack) return []
+    if (!ofDay.length && !sales.length && !paidBack && !fileBack.get(day)) return []
     const { inside: own, notMarked, outside } = splitTakings(ofDay, ctx.place.country)
     const then = ofDay.filter(wasInside)
     const goodsOnly = !countsWhatWasPaid(rule, day)
@@ -85,7 +86,7 @@ export async function takingsByDay(period: Pick<Period, 'firstDay' | 'lastDay' |
     const invoiced = sales.filter((o) => !o.why && o.order.fiscalInvoice).map((o) => o.order)
     const fileOf = (orders: TakingsOrder[]) => all(goodsOnly ? oldTakingsOf(orders) : takingsOf(orders))
     return [{
-      day, goodsOnly, file: { ...sumsOf(own.length, goodsOnly ? oldTakingsOf(own) : paid, paid), toCheck: paid.toCheck.length,
+      day, goodsOnly, file: { ...sumsOf(own.length, goodsOnly ? oldTakingsOf(own) : paid, paid), paidBack: fileBack.get(day) ?? 0, toCheck: paid.toCheck.length,
         notMarked: ordersOf(notMarked), outside, before: then.length === own.length && fileOf(then) === fileOf(own) ? null : { orders: then.length, sum: fileOf(then) } },
       ebay: { ...sumsOf(sure.length, byRule(sure), takingsOf(sure)), withInvoice: { orders: invoiced.length, sum: all(byRule(invoiced)) }, paidBack, toCheck: sales.filter((o) => o.why).map((o) => o.order.channelOrderId) },
     }]

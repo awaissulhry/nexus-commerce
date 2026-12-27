@@ -46,6 +46,8 @@ import { requireCompanyIdentity } from './business-identity.service.js'
 import { logger } from '../utils/logger.js'
 import { drawPaper, goodsOf, paperOf, vatOfItem, type PaperSums } from './fiscal-paper.js'
 import { businessPlace } from './numbers/period.js'
+import { readRefunds } from './numbers/refunds.js'
+import { readingContext, SOLD_WHERE } from './numbers/sales.js'
 import { areaOf } from './numbers/vat.js'
 import { centsOf, MONEY_ITEM_SELECT, MONEY_ORDER_SELECT, oldLineAmount } from './orders/line-money.js'
 import { shipToOf } from './orders/ship-to.js'
@@ -68,6 +70,8 @@ export interface CorrispettiviDailyResult {
   notMarked: number
   /** Orders of the day that are not inside, each with its reason. The file is complete, or it says what is missing. */
   outside: TakingsOutside[]
+  /** What went back on this day to the buyers of these takings, in euro. The file never takes it off; it says it. */
+  paidBack: number
 }
 
 export interface Takings { byRate: Array<{ rate: number; imponibile: number; imposta: number }>; totalImponibile: number; totalImposta: number; toCheck: CorrispettiviDailyResult['toCheck'] }
@@ -103,7 +107,8 @@ export const RESPONSIBLE_CHANNELS = ['SHOPIFY', 'MANUAL'] as const
 /** The orders to look at for the takings; the caller adds the day, and `takingsPlaceOf` says of each if it is inside. */
 export const TAKINGS_ORDERS = {
   channel: { in: [...RESPONSIBLE_CHANNELS] },
-  status: { not: 'CANCELLED' },
+  // An order that left and was paid back whole later stays in the takings of its day (numbers/sales.ts): see `takingsPaidBack`.
+  ...SOLD_WHERE,
   // The parcel of a swap (another size in place of one that comes back) is no sale: nobody pays for it.
   replacesReturnId: null,
 } satisfies Prisma.OrderWhereInput
@@ -114,7 +119,9 @@ export const TAKINGS_SELECT = {
 export type TakingsOrder = Prisma.OrderGetPayload<{ select: typeof TAKINGS_SELECT }>
 
 /**
- * WHICH ORDERS ARE INSIDE: sold to a private buyer at home, paid in euro, not in the recycle bin, not paid back whole.
+ * WHICH ORDERS ARE INSIDE: sold to a private buyer at home, paid in euro, not in the recycle bin, not cancelled. An order of the
+ * shop that left and was paid back later was a sale of its day, and stays: the money that went back is said on its own day
+ * (`takingsPaidBack`). PAID_BACK is only an order whose state here is REFUNDED; no writer of the shop sets that.
  *
  * Private is who has no VAT number and no company name, also when nobody marked the buyer: the shop never says it. A mark by a
  * person wins over the name, but not over the country: a parcel to Switzerland is no Italian sale, whoever buys it. Until 25
@@ -140,7 +147,7 @@ export function takingsPlaceOf(order: PlacedOrder, home: string): TakingsWhy | n
   return (order.currencyCode ?? 'EUR') === 'EUR' ? null : 'OTHER_MONEY'
 }
 /** The rule of the file until 25 December 2026, to say beside a day what it said then. */
-export const wasInside = (o: Pick<TakingsOrder, 'status' | 'marketplace' | 'fiscalKind'>): boolean => o.status !== 'REFUNDED' && (o.fiscalKind === 'B2C' || (o.marketplace === 'IT' && o.fiscalKind === null))
+export const wasInside = (o: Pick<TakingsOrder, 'status' | 'marketplace' | 'fiscalKind'>): boolean => o.status !== 'REFUNDED' && o.status !== 'CANCELLED' && (o.fiscalKind === 'B2C' || (o.marketplace === 'IT' && o.fiscalKind === null))
 
 const WHY_ORDER: TakingsWhy[] = ['NO_COUNTRY', 'OTHER_MONEY', 'AREA', 'ABROAD', 'COMPANY', 'PAID_BACK', 'BIN']
 /** The orders of a day in two parts: what the file holds, and what it leaves out with the reason. Pure. */
@@ -187,10 +194,25 @@ export function oldTakingsOf(orders: readonly TakingsOrder[]): Takings {
 export const takingsDay = (date: string) => ({ start: new Date(`${date}T00:00:00Z`), end: new Date(`${date}T23:59:59.999Z`) })
 
 /**
+ * Money that went back to the buyers of these takings, whole or a part, in cents by the day it went back (the days of the file, UTC).
+ * No file ever took it off, so a person must be able to see it: on the page, in the list for the accountant and in the words of the file.
+ */
+export async function takingsPaidBack(from: Date, to: Date): Promise<Map<string, number>> {
+  const ctx = await readingContext()
+  const { lines } = await readRefunds({ from, to: new Date(to.getTime() + 1) }, { ...ctx, place: { ...ctx.place, timeZone: 'UTC' } }, RESPONSIBLE_CHANNELS)
+  const ids = [...new Set(lines.flatMap((l) => l.orderId ?? []))]
+  const orders = ids.length ? await prisma.order.findMany({ where: { ...TAKINGS_ORDERS, id: { in: ids } }, select: TAKINGS_SELECT }) : []
+  const inside = new Set(orders.filter((o) => !takingsPlaceOf(o, ctx.place.country)).map((o) => o.id))
+  const byDay = new Map<string, number>()
+  for (const l of lines) if (l.orderId && inside.has(l.orderId)) byDay.set(l.day, (byDay.get(l.day) ?? 0) + (l.paidEur ?? 0))
+  return byDay
+}
+
+/**
  * Aggregate B2C orders for a given date + emit the daily summary.
  *
  * Eligibility:
- *   - a private buyer at home, paid in euro, not in the bin, not paid back whole: `takingsPlaceOf`. Everything else of the day
+ *   - a private buyer at home, paid in euro, not in the bin, not cancelled: `takingsPlaceOf`. Everything else of the day
  *     is named in `outside` and in the first words of the file
  *   - Order.purchaseDate (or createdAt fallback) within the day
  *   - Marketplace facilitator orders (Amazon all marketplaces, eBay
@@ -204,10 +226,11 @@ export async function generateCorrispettiviDaily(
   const ISSUER = { vatNumber: legal.vatNumber ?? '', fiscalCode: legal.fiscalCode, rtMatricola: legal.rtMatricola }
   const { start, end } = takingsDay(date)
   const within = { gte: start, lte: end }
-  const [allOrders, rule, place] = await Promise.all([
+  const [allOrders, rule, place, backByDay] = await Promise.all([
     prisma.order.findMany({ where: { ...TAKINGS_ORDERS, AND: [{ OR: [{ purchaseDate: within }, { purchaseDate: null, createdAt: within }] }] }, select: TAKINGS_SELECT }),
-    paperRule(), businessPlace(),
+    paperRule(), businessPlace(), takingsPaidBack(start, end),
   ])
+  const paidBack = (backByDay.get(date) ?? 0) / 100
   const { inside: dayOrders, notMarked, outside } = splitTakings(allOrders, place.country)
   const paidCounts = countsWhatWasPaid(rule, date)
   // The goods only, until a person turned on that shipping and discounts count (paper-rule.ts), and then from the next day on.
@@ -224,7 +247,7 @@ export async function generateCorrispettiviDaily(
   const filename = `corrispettivi_${ISSUER.vatNumber.replace(/^IT/i, '')}_${date}.xml`
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <!--
-${ruleWords(paidCounts, notMarked.length, outside).map((line) => `  ${line}`).join('\n')}
+${ruleWords(paidCounts, notMarked.length, outside, paidBack).map((line) => `  ${line}`).join('\n')}
 -->
 <CorrispettiviGiornalieri xmlns="http://nexus-commerce.example/corrispettivi/v1">
   <Emittente>
@@ -257,7 +280,7 @@ ${ruleWords(paidCounts, notMarked.length, outside).map((line) => `  ${line}`).jo
     totalImponibile: Math.round(totalImponibile * 100) / 100,
     totalImposta: Math.round(totalImposta * 100) / 100,
     grandTotal: Math.round(grandTotal * 100) / 100,
-    toCheck, notMarked: notMarked.length, outside,
+    toCheck, notMarked: notMarked.length, outside, paidBack,
   }
 }
 
@@ -266,14 +289,16 @@ const OUT_WORDS: Record<TakingsWhy, [italian: string, english: string]> = {
   COMPANY: ['aziende', 'companies'], PAID_BACK: ['rimborsati per intero', 'paid back whole'], BIN: ['nel cestino di Nexus', 'in the recycle bin of Nexus'],
 }
 /** The first words of the file: which rule made it, and what is not inside. No "--": it would end an XML comment. */
-function ruleWords(paidCounts: boolean, notMarked: number, outside: readonly TakingsOutside[]): string[] {
+function ruleWords(paidCounts: boolean, notMarked: number, outside: readonly TakingsOutside[], paidBack: number): string[] {
   const money = (o: TakingsOutside) => (o.why === 'OTHER_MONEY' ? ` (${[...new Set(o.orders.map((x) => x.currency))].map((c) => `${o.orders.filter((x) => x.currency === c).length} in ${c}`).join(', ')})` : '')
   const out = (language: 0 | 1) => outside.map((o) => `${OUT_WORDS[o.why][language]}: ${o.orders.length}${money(o)}`).join('; ')
   return [
     `Regola di questo file: vendite del negozio e inserite a mano, a privati in Italia, in euro. ${paidCounts ? 'Quanto il cliente ha pagato, con spedizione e meno sconti.' : 'Solo la merce a prezzo pieno, senza spedizione e sconti.'}`,
     ...(notMarked ? [`Dentro, ma nessuno ha segnato il cliente come privato o azienda: ${notMarked}.`] : []), `Non dentro: ${out(0) || 'niente'}. Gli ordini eBay e Amazon non sono mai qui.`,
+    ...(paidBack ? [`Rimborsato ai clienti in questo giorno, non tolto qui: ${fmtDecimal(paidBack)}.`] : []),
     `Rule of this file: sales of the shop and typed in, to private buyers in Italy, in euro. ${paidCounts ? 'What the buyer paid, with shipping and less discounts.' : 'The goods only, at full price, without shipping and discounts.'}`,
     ...(notMarked ? [`Inside, but nobody marked the buyer as private or company: ${notMarked}.`] : []), `Not inside: ${out(1) || 'nothing'}. Orders of eBay and Amazon are never here.`,
+    ...(paidBack ? [`Paid back to buyers on this day, not taken off here: ${fmtDecimal(paidBack)}.`] : []),
   ].map((line) => line.replace(/-{2,}/g, '-'))
 }
 

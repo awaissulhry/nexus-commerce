@@ -20,8 +20,37 @@ import { readVatRates } from './vat.js'
 
 export interface Span { from: Date; to: Date }
 
+/**
+ * LEFT, AND PAID BACK WHOLE LATER. The webhook of our own shop calls such an order CANCELLED, and stock, holds and the list "cancelled
+ * here, sent there" hang on that word, so it stays. For the numbers it is a sale on its day and a refund on the day of the money
+ * (refunds.ts): until 27 December 2026 it took its sum out of a month that was over. An order that the shop says is cancelled
+ * (`cancelled_at`), and one that was paid back before it left, is no sale.
+ *
+ * What proves that it left: its shipped or delivered time, the shop's word "fulfilled" or "partial", or a parcel that was picked up.
+ * The same rule twice, in SQL (`o` is the order) and in the words of Prisma; sent-and-paid-back.vitest.test.ts holds them together.
+ */
+const PICKED_UP = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED'] as const
+const FULFILLED = ['fulfilled', 'partial'] as const
+export const SENT_AND_PAID_BACK = Prisma.sql`(o.channel = 'SHOPIFY' AND o.status = 'CANCELLED' AND o."shopifyMetadata"->>'financial_status' = 'refunded' AND COALESCE(o."shopifyMetadata"->>'cancelled_at', '') = ''
+  AND (o."shippedAt" IS NOT NULL OR o."deliveredAt" IS NOT NULL OR o."shopifyMetadata"->>'fulfillment_status' IN (${Prisma.join([...FULFILLED])})
+       OR EXISTS (SELECT 1 FROM "Shipment" gone WHERE gone."orderId" = o.id AND gone."deletedAt" IS NULL AND gone.status::text IN (${Prisma.join([...PICKED_UP])}))))`
+const shopSays = (word: string, equals: Prisma.InputJsonValue | Prisma.NullTypes.DbNull | Prisma.NullTypes.JsonNull): Prisma.OrderWhereInput => ({ shopifyMetadata: { path: [word], equals } })
+export const SENT_AND_PAID_BACK_WHERE = {
+  channel: 'SHOPIFY', status: 'CANCELLED',
+  AND: [
+    shopSays('financial_status', 'refunded'),
+    // Not there, or there and empty.
+    { OR: [shopSays('cancelled_at', Prisma.DbNull), shopSays('cancelled_at', Prisma.JsonNull), shopSays('cancelled_at', '')] },
+    { OR: [{ shippedAt: { not: null } }, { deliveredAt: { not: null } }, ...FULFILLED.map((word) => shopSays('fulfillment_status', word)), { shipments: { some: { deletedAt: null, status: { in: [...PICKED_UP] } } } }] },
+  ],
+} satisfies Prisma.OrderWhereInput
+
+/** Not cancelled, or cancelled in name only. */
+const SOLD = Prisma.sql`(o.status <> 'CANCELLED' OR ${SENT_AND_PAID_BACK})`
+/** The same for a read with Prisma. It holds an OR: a caller with an OR of its own puts one of them in AND. */
+export const SOLD_WHERE = { OR: [{ status: { not: 'CANCELLED' } }, SENT_AND_PAID_BACK_WHERE] } satisfies Prisma.OrderWhereInput
 /** Every raw read of orders uses this filter; the comment in definition.ts says why. `o` is the order. */
-export const COUNTS = Prisma.sql`o."deletedAt" IS NULL AND o.status <> 'CANCELLED' AND o."replacesReturnId" IS NULL`
+export const COUNTS = Prisma.sql`o."deletedAt" IS NULL AND ${SOLD} AND o."replacesReturnId" IS NULL`
 /** The day the buyer ordered; the read day only for old rows without one. */
 export const orderedIn = (span: Span) => Prisma.sql`((o."purchaseDate" >= ${span.from} AND o."purchaseDate" < ${span.to}) OR (o."purchaseDate" IS NULL AND o."createdAt" >= ${span.from} AND o."createdAt" < ${span.to}))`
 
@@ -38,7 +67,7 @@ const AMOUNT = '^[0-9]+([.][0-9]+)?$'
 async function orderRows(where: Prisma.Sql, timeZone: string): Promise<OrderInput[]> {
   const local = Prisma.sql`(COALESCE(o."purchaseDate", o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})`
   const rows = await prisma.$queryRaw<Row[]>`
-    SELECT o.id AS "orderId", o."channelOrderId" AS "orderNo", o.channel::text AS channel, o.marketplace, o.status::text AS status,
+    SELECT o.id AS "orderId", o."channelOrderId" AS "orderNo", o.channel::text AS channel, o.marketplace, CASE WHEN ${SENT_AND_PAID_BACK} THEN 'REFUNDED' ELSE o.status::text END AS status,
            COALESCE(o."currencyCode", 'EUR') AS currency, to_char(${local}, 'YYYY-MM-DD') AS day, EXTRACT(HOUR FROM ${local})::int AS hour,
            ROUND(o."totalPrice" * 100)::float8 AS total, o."fulfillmentMethod" AS method, o."fiscalKind" AS kind, o."partitaIva" AS "vatId",
            o."shippingAddress", o."shippingAddressOverride", vat."vatCents", vat."netCents",
@@ -161,7 +190,7 @@ async function dayTotals(span: Span, ctx: Reading, channels: readonly string[]):
   const found = await prisma.$queryRaw<DayTotalRow[]>`
     WITH held AS MATERIALIZED (
       SELECT o.id, o.channel::text AS channel, COALESCE(o.marketplace, 'GLOBAL') AS marketplace, ${localDay(Prisma.sql`COALESCE(o."purchaseDate", o."createdAt")`)} AS day,
-             o."createdAt" <= COALESCE(o."purchaseDate", o."createdAt") + interval '2 days' AND o.status <> 'CANCELLED' AND o."deletedAt" IS NULL AS "asItCame"
+             o."createdAt" <= COALESCE(o."purchaseDate", o."createdAt") + interval '2 days' AND ${SOLD} AND o."deletedAt" IS NULL AS "asItCame"
         FROM "Order" o WHERE o."replacesReturnId" IS NULL AND ${orderedIn(wide)} ${channelIn(channels)}
     ), read_days AS (SELECT DISTINCT channel, marketplace, day FROM held WHERE "asItCame"),
     pieces AS (

@@ -57,7 +57,13 @@ export function TakingsWindow({ query, words, heldExport, onClose }: { query: Re
     try { await navigator.clipboard.writeText(ebayTakingsText(ebayDays)); toast(`eBay sums copied: ${plural(ebayDays.length, 'day')}.`, 'success') } catch { toast('Your browser did not let Nexus copy. Use the file.', 'warning') }
   }
   const goodsOnly = a?.days.filter((d) => d.goodsOnly).length ?? 0
-  const cell = (key: string, sums: DaySums, notes: (string | null)[]) => (sums.orders ? <span key={key}><b className={f.num}>{euros(sums.sum)}</b> <span className={f.small}>{plural(sums.orders, 'order')}</span><br /><span className={f.small}>{rates(sums)}{notes.map((words) => words && <span key={words}><br />{words}</span>)}</span></span> : <span key={key} className={f.quiet}>—</span>)
+  /** A day without a sale can still have a note: money that went back on it. */
+  const cell = (key: string, sums: DaySums, notes: (string | null)[]) => {
+    const said = notes.map((words) => words && <span key={words}><br />{words}</span>)
+    if (!sums.orders) return <span key={key}><span className={f.quiet}>—</span><span className={f.small}>{said}</span></span>
+    return <span key={key}><b className={f.num}>{euros(sums.sum)}</b> <span className={f.small}>{plural(sums.orders, 'order')}</span><br /><span className={f.small}>{rates(sums)}{said}</span></span>
+  }
+  const wentBack = (cents: number) => (cents ? `paid back on this day: ${euros(cents)}, not taken off` : null)
   /** The way to the orders that the file leaves out, and to the buyers nobody marked. */
   const more = (d: TakingsAnswer['days'][number]) => {
     const words = [outsideWords([d.file]) && `${d.file.outside.reduce((n, o) => n + o.orders.length, 0)} not inside`, d.file.notMarked.length && `${d.file.notMarked.length} nobody marked`].filter(Boolean).join(', ')
@@ -82,7 +88,7 @@ export function TakingsWindow({ query, words, heldExport, onClose }: { query: Re
         {a && a.days.length === 0 && <p className={s.note}>No sale to a private buyer at home in these days.</p>}
         {a && !day && a.days.length > 0 && (
           <SummaryTable label="Takings by day" density="roomy" stackOnPhone columns={['Day', 'In the file', 'Not inside: eBay']} align={['left', 'left', 'left']} widths={narrow ? undefined : ['72px', undefined, undefined]}
-            rows={a.days.map((d) => ({ id: d.day, cells: [dayWords(d.day), <span key="f">{cell('f', d.file, [without(d.goodsOnly, d.file), d.file.toCheck ? `${plural(d.file.toCheck, 'order')} without a total` : null])}{more(d)}</span>, cell('e', d.ebay, [without(d.goodsOnly, d.ebay), d.ebay.paidBack ? `paid back on this day: ${euros(d.ebay.paidBack)}, not taken off` : null])] }))} />
+            rows={a.days.map((d) => ({ id: d.day, cells: [dayWords(d.day), <span key="f">{cell('f', d.file, [without(d.goodsOnly, d.file), d.file.toCheck ? `${plural(d.file.toCheck, 'order')} without a total` : null, wentBack(d.file.paidBack)])}{more(d)}</span>, cell('e', d.ebay, [without(d.goodsOnly, d.ebay), wentBack(d.ebay.paidBack)])] }))} />
         )}
         {invoiced > 0 && <p className={s.note}>{plural(invoiced, 'of these eBay orders has', 'of these eBay orders have')} an invoice. Ask your accountant whether an order with an invoice belongs in the takings too.</p>}
         {look.length > 0 && <p className={s.note}>In no sum, look at them: {look.slice(0, 8).join(', ')}{look.length > 8 ? ` and ${look.length - 8} more, all in the file` : ''}. The total or the country is missing, the parcel goes to Livigno or Campione, or the buyer did not pay in euro.</p>}

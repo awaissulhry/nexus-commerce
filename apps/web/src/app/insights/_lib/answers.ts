@@ -96,8 +96,8 @@ export interface TakingsAnswer {
   on: boolean
   /** `goodsOnly`: this day counts the goods only, without shipping and discounts. */
   days: { day: string; goodsOnly: boolean; 
-    /** `notMarked`: inside, but nobody marked the buyer. `before`: what the day said by the rule until 25 December 2026; null = the same. */
-    file: DaySums & { toCheck: number; notMarked: TakingsOrder[]; outside: { why: TakingsWhy; orders: TakingsOrder[] }[]; before: { orders: number; sum: number } | null }
+    /** `paidBack`: went back to buyers of the file on this day; in no sum. `notMarked`: inside, but nobody marked the buyer. `before`: what the day said by the rule until 25 December 2026; null = the same. */
+    file: DaySums & { paidBack: number; toCheck: number; notMarked: TakingsOrder[]; outside: { why: TakingsWhy; orders: TakingsOrder[] }[]; before: { orders: number; sum: number } | null }
     ebay: DaySums & { withInvoice: { orders: number; sum: number }; paidBack: number; toCheck: string[] } }[]
   apart: { companies: number; abroad: number }
   fileHeld: string | null

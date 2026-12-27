@@ -7,7 +7,8 @@
  * (fulfillment/label-still-paid.ts). A voided label, a parcel without a label, a made-up one (the carrier switch is off) and one in
  * the recycle bin cost nothing. `open`: the carrier gave no answer yet, so the money can still come back; it counts ONCE, as not
  * sure, and when a person settles it the parcel loses its price and leaves these numbers (shipment.service.ts LABEL_GONE). The parcel
- * of a swap is no cancelled sale: its label belongs to the return (costs.ts readReturnLabels).
+ * of a swap is no cancelled sale: its label belongs to the return (costs.ts readReturnLabels). An order that left and was paid back
+ * whole later is a sale (sales.ts SENT_AND_PAID_BACK): its label is the shipping of that sale (costs.ts), and never stands here too.
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -15,7 +16,7 @@ import { LABEL_STILL_PAID, NOBODY_KNOWS_YET } from '../fulfillment/label-still-p
 import { voidUnconfirmedIds } from '../fulfillment/void-unconfirmed.js'
 import { share } from './definition.js'
 import { dayOf } from './period.js'
-import { readingContext, type Reading, type Span } from './sales.js'
+import { readingContext, SENT_AND_PAID_BACK, type Reading, type Span } from './sales.js'
 import { marketOfOrder } from './sizes.js'
 
 export interface CancelledLabel { shipmentId: string; orderId: string; at: Date; /** In its own money; null = nobody knows the price. */ cents: number | null; currency: string; quoted: boolean; open: boolean }
@@ -28,7 +29,7 @@ export async function readCancelledLabels(which: { orderIds: readonly string[] }
     SELECT s.id AS "shipmentId", o.id AS "orderId", ${LABEL_DAY} AS at, NULLIF(GREATEST(COALESCE(s."costCents", 0), 0), 0)::float8 AS cents, COALESCE(s."currencyCode", 'EUR') AS currency, COALESCE(s."costSource", '') = 'SENDCLOUD_ESTIMATE' AS quoted,
            s."heldReason" AS reason, s."carrierCode"::text AS "carrierCode", s."sendcloudParcelId", s."carrierShipmentId"
       FROM "Shipment" s JOIN "Order" o ON o.id = s."orderId"
-     WHERE o.status = 'CANCELLED' AND o."deletedAt" IS NULL AND o."replacesReturnId" IS NULL AND s."deletedAt" IS NULL
+     WHERE o.status = 'CANCELLED' AND ${SENT_AND_PAID_BACK} IS NOT TRUE AND o."deletedAt" IS NULL AND o."replacesReturnId" IS NULL AND s."deletedAt" IS NULL
        AND ((s.status::text <> 'CANCELLED' AND s."cancelledAt" IS NULL) OR (s.status::text = 'CANCELLED' AND s."heldReason" LIKE ${`${LABEL_STILL_PAID}%`}))
        AND (s."labelUrl" IS NOT NULL OR s."sendcloudParcelId" IS NOT NULL OR s."carrierShipmentId" IS NOT NULL OR s."shippedAt" IS NOT NULL)
        AND COALESCE(s."trackingNumber", '') !~ '^MOCK[0-9]'

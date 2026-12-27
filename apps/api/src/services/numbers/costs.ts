@@ -16,12 +16,13 @@
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { LABEL_STILL_PAID, NOBODY_KNOWS_YET } from '../fulfillment/label-still-paid.js'
 import { WE_PAY_THE_LABEL } from '../returns/desk/label-payer.js'
 import { labelIsTest, notForStock } from '../returns/return-facts.js'
 import { share, type SaleLine } from './definition.js'
 import { dayOf } from './period.js'
 import type { ProductInfo } from './products.js'
-import { COUNTS, orderedIn, type Reading, type Span } from './sales.js'
+import { COUNTS, orderedIn, SOLD_WHERE, type Reading, type Span } from './sales.js'
 
 export type How = 'REAL' | 'PRESENT' | 'ESTIMATE' | 'NOT_KNOWN'
 export interface LineCosts {
@@ -52,6 +53,8 @@ const DAY = 86_400_000
 const FEES = Prisma.sql`(ABS(f."amazonFee") + ABS(f."fbaFee") + ABS(f."paymentServicesFee") + ABS(f."ebayFee") + ABS(f."paypalFee") + ABS(f."otherFees"))`
 /** A parcel that is there: a draft in the recycle bin made the real label price of its order "missing" until 25 December 2026. */
 const PARCEL = Prisma.sql`s."cancelledAt" IS NULL AND s."deletedAt" IS NULL AND s.status::text <> 'CANCELLED'`
+/** A label that was paid and nobody took back when the shop paid its order back whole: the shipping of that sale (cancelled-labels.ts holds those of orders that are no sale). */
+const STILL_PAID = Prisma.sql`(o.status = 'CANCELLED' AND s."deletedAt" IS NULL AND s.status::text = 'CANCELLED' AND s."heldReason" LIKE ${`${LABEL_STILL_PAID}%`})`
 /** The day the label of a parcel was made. */
 const LABEL_DAY = Prisma.sql`COALESCE(s."labelPrintedAt", s."shippedAt", s."createdAt")`
 const FBA = Prisma.sql`COALESCE(o."fulfillmentMethod" IN ('FBA', 'AFN'), false)`
@@ -84,9 +87,9 @@ export async function readCostBook(span: Span, ctx: Reading, orderIds?: readonly
        GROUP BY 1 HAVING SUM(${FEES}) > 0`,
     prisma.$queryRaw<Array<{ orderId: string; day: Date; cents: number | null; currency: string; missing: boolean; quoted: boolean }>>`
       SELECT s."orderId", MIN(COALESCE(s."shippedAt", s."createdAt")) AS day, SUM(s."costCents")::float8 AS cents, COALESCE(MAX(s."currencyCode"), 'EUR') AS currency,
-             BOOL_OR(s."costCents" IS NULL) AS missing, BOOL_OR(COALESCE(s."costSource", '') = 'SENDCLOUD_ESTIMATE') AS quoted
+             BOOL_OR(s."costCents" IS NULL) AS missing, BOOL_OR(COALESCE(s."costSource", '') = 'SENDCLOUD_ESTIMATE' OR COALESCE(s."heldReason", '') LIKE ${`${LABEL_STILL_PAID}%${NOBODY_KNOWS_YET}%`}) AS quoted
         FROM "Shipment" s JOIN "Order" o ON o.id = s."orderId"
-       WHERE ${PARCEL} AND ${these}
+       WHERE ((${PARCEL}) OR ${STILL_PAID}) AND ${these}
        GROUP BY 1`,
     prisma.$queryRaw<Array<{ channel: string; marketplace: string; fba: boolean; orders: number; fees: number; paid: number }>>`
       SELECT x.channel, x.marketplace, x.fba, COUNT(*)::int AS orders, SUM(x.fees)::float8 AS fees, SUM(x.paid)::float8 AS paid FROM (
@@ -167,11 +170,11 @@ export interface GoodsBack { returnId: string; day: string; channel: string; mar
 /**
  * Pieces that went back into stock and can be sold again. Ours: graded and put back (the rule of Returns). Amazon's: it
  * says "SELLABLE" for the piece it took back. `leftWith` = the order the piece left with, where its cost was kept: for the piece of
- * a swap that is the order of its own parcel.
+ * a swap that is the order of its own parcel. Pieces of an order that is no sale give nothing back: their cost was never counted.
  */
 export async function readGoodsBack(span: Span, orderIds?: readonly string[]): Promise<Array<{ returnId: string; orderId: string | null; leftWith: string | null; at: Date; channel: string; sku: string; productId: string; pieces: number }>> {
   const rows = await prisma.return.findMany({
-    where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), OR: [{ isFbaReturn: false, restockedAt: { gte: span.from, lt: span.to } }, { isFbaReturn: true, channelDisposition: 'SELLABLE', receivedAt: { gte: span.from, lt: span.to } }] },
+    where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), AND: [{ OR: [{ orderId: null }, { order: { deletedAt: null, ...SOLD_WHERE } }] }], OR: [{ isFbaReturn: false, restockedAt: { gte: span.from, lt: span.to } }, { isFbaReturn: true, channelDisposition: 'SELLABLE', receivedAt: { gte: span.from, lt: span.to } }] },
     select: { id: true, orderId: true, channel: true, isFbaReturn: true, restockedAt: true, receivedAt: true, items: { select: { sku: true, productId: true, quantity: true, conditionGrade: true, disposition: true } } },
   })
   const swaps = await prisma.returnSwap.findMany({ where: { sentAt: { gte: span.from, lt: span.to }, ...(orderIds ? { return: { orderId: { in: [...orderIds] } } } : {}) }, select: { returnId: true, sentAt: true, toSku: true, toProductId: true, quantity: true, newOrderId: true, return: { select: { orderId: true, channel: true } } } })

@@ -26,6 +26,8 @@ vi.mock('../db.js', () => ({
     workspace: { findUnique: vi.fn(async () => null) },
     accountSettings: { findFirst: vi.fn(async () => null) },
     shipment: { findUnique: vi.fn(async () => h.shipment) },
+    // What the takings read of refunds and rates (corrispettivi.service.ts takingsPaidBack): nothing went back here.
+    $queryRaw: vi.fn(async () => []), ...Object.fromEntries(['refund', 'return', 'fxRate', 'marketplace', 'vatRate'].map((model) => [model, { findMany: vi.fn(async () => []) }])),
   },
 }))
 

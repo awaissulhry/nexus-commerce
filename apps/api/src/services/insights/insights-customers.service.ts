@@ -13,7 +13,7 @@
  */
 
 import prisma from '../../db.js'
-import { COUNTS } from '../numbers/sales.js'
+import { COUNTS, SOLD_WHERE } from '../numbers/sales.js'
 import { insightsBook } from './book.js'
 import { type InsightsFilters, resolveWindowRange } from './index.js'
 
@@ -205,7 +205,7 @@ export async function computeCustomerReport(
   const allOrders = await prisma.order.findMany({
     where: {
       deletedAt: null,
-      status: { not: 'CANCELLED' },
+      ...SOLD_WHERE,
       ...(whereChannel ? { channel: whereChannel as never } : {}),
       ...(whereMarket ? { marketplace: whereMarket } : {}),
     },

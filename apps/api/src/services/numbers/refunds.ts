@@ -7,15 +7,18 @@
  *     same order are the same money, matched one to one, the oldest first; the amount a person decided counts then, because
  *     Amazon's record holds the price without its VAT and without the shipping.
  *   - an old return marked REFUNDED from before Nexus kept refund rows.
+ *   - the rest of an order of our own shop that left and was paid back whole (sales.ts SENT_AND_PAID_BACK): the shop says that all
+ *     of it went back, so what no refund here says (the shipping, or everything) went back too, on the day of the shop's last refund.
  * Not counted: store credit and exchanges (no money goes back), and refunds of cancelled orders (their sale is not counted).
  *
  * A refund that is known without its amount is never 0: it is counted in `unknown`.
  */
+import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { PIECE_SELECT, piecesOfMoney } from '../returns/rest-of-refund.js'
 import { share, type SaleLine } from './definition.js'
 import { dayOf } from './period.js'
-import { readOrders, type Reading, type Span } from './sales.js'
+import { readOrders, SENT_AND_PAID_BACK, SOLD_WHERE, type Reading, type Span } from './sales.js'
 
 export interface RefundLine {
   refundId: string
@@ -85,6 +88,28 @@ const perLine = (value: unknown, id: string): number | null => {
   return typeof cents === 'number' && cents >= 0 ? cents : null
 }
 
+interface WholeRow { orderId: string; cents: number; currency: string; refunds: unknown; cancelledAt: Date | null; updatedAt: Date }
+
+/** Orders of the shop that left and were paid back whole, whose money can have gone back in these days. */
+async function paidBackWhole(span: Span, channels: readonly string[], orderIds?: readonly string[]): Promise<WholeRow[]> {
+  if (channels.length && !channels.includes('SHOPIFY')) return []
+  return prisma.$queryRaw<WholeRow[]>`
+    SELECT o.id AS "orderId", ROUND(o."totalPrice" * 100)::float8 AS cents, COALESCE(o."currencyCode", 'EUR') AS currency, o."shopifyMetadata"->'refunds' AS refunds, o."cancelledAt", o."updatedAt"
+      FROM "Order" o
+     WHERE ${SENT_AND_PAID_BACK} AND o."deletedAt" IS NULL AND o."replacesReturnId" IS NULL
+       AND ${orderIds ? Prisma.sql`o.id = ANY(${[...orderIds]}::text[])` : Prisma.sql`COALESCE(o."purchaseDate", o."createdAt") < ${span.to} AND o."updatedAt" >= ${span.from}`}`
+}
+/** What is left of such an order beside the refunds that Nexus holds of it (`known`, of all days); null = nothing. `at`: the shop's last refund, else the moment the shop said "refunded", else our last refund. Pure. */
+export function restOfWhole(order: WholeRow, known: ReadonlyArray<Pick<Paid, 'at' | 'cents' | 'currency'>>): Pick<Paid, 'at' | 'cents' | 'currency'> | null {
+  // Two currencies cannot be taken from each other.
+  if (known.some((p) => p.currency !== order.currency)) return null
+  const cents = order.cents - known.reduce((sum, p) => sum + p.cents, 0)
+  if (cents <= 0) return null
+  const said = (Array.isArray(order.refunds) ? order.refunds : []).map((r) => Date.parse(String((r as { created_at?: unknown } | null)?.created_at))).filter(Number.isFinite)
+  const at = said.length ? new Date(Math.max(...said)) : order.cancelledAt ?? (known.length ? new Date(Math.max(...known.map((p) => p.at.getTime()))) : order.updatedAt)
+  return { at, cents, currency: order.currency }
+}
+
 /** `orderIds`: the refunds of these orders only (Orders). */
 export async function readRefunds(span: Span, ctx: Reading, channels: readonly string[] = [], orderIds?: readonly string[]): Promise<RefundReading> {
   const itemSelect = { select: PIECE_SELECT } as const
@@ -93,7 +118,8 @@ export async function readRefunds(span: Span, ctx: Reading, channels: readonly s
     SELECT DISTINCT "orderId" FROM "FinancialTransaction" WHERE "transactionType" = 'Refund' AND "transactionDate" >= ${span.from} AND "transactionDate" < ${span.to}
     UNION SELECT r."orderId" FROM "Refund" f JOIN "Return" r ON r.id = f."returnId"
      WHERE f."channelStatus" = 'POSTED' AND COALESCE(f."channelPostedAt", f."confirmedAt", f."createdAt") >= ${span.from} AND COALESCE(f."channelPostedAt", f."confirmedAt", f."createdAt") < ${span.to} AND r."orderId" IS NOT NULL`
-  const ids = touched.map((t) => t.orderId)
+  const whole = new Map((await paidBackWhole(span, channels, orderIds)).map((o) => [o.orderId, o]))
+  const ids = [...new Set([...touched.map((t) => t.orderId), ...whole.keys()])]
   const [records, rows, old] = await Promise.all([
     ids.length ? prisma.$queryRaw<RecordRow[]>`
       SELECT f.id, f."orderId", f."transactionDate" AS at, ROUND(ABS(f.amount) * 100)::float8 AS cents, f."currencyCode" AS currency, o.channel::text AS channel,
@@ -111,7 +137,7 @@ export async function readRefunds(span: Span, ctx: Reading, channels: readonly s
     }),
     // Marked refunded, and no refund row and no record says how much was paid.
     prisma.return.findMany({
-      where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), refundStatus: 'REFUNDED', refunds: { none: { channelStatus: 'POSTED' } }, OR: [{ refundedAt: { gte: span.from, lt: span.to } }, { refundedAt: null, channelRefundedAt: { gte: span.from, lt: span.to } }, { refundedAt: null, channelRefundedAt: null, updatedAt: { gte: span.from, lt: span.to } }] },
+      where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), refundStatus: 'REFUNDED', refunds: { none: { channelStatus: 'POSTED' } }, OR: [{ refundedAt: { gte: span.from, lt: span.to } }, { refundedAt: null, channelRefundedAt: { gte: span.from, lt: span.to } }, { refundedAt: null, channelRefundedAt: null, updatedAt: { gte: span.from, lt: span.to } }, { orderId: { in: [...whole.keys()] } }] },
       select: { id: true, orderId: true, channel: true, reason: true, refundCents: true, currencyCode: true, refundedAt: true, channelRefundedAt: true, updatedAt: true, items: itemSelect, order: { select: { financialTransactions: { where: { transactionType: 'Refund' }, select: { id: true }, take: 1 } } } },
     }),
   ])
@@ -133,22 +159,27 @@ export async function readRefunds(span: Span, ctx: Reading, channels: readonly s
   for (const r of old) {
     if (r.order?.financialTransactions.length) continue
     const at = r.refundedAt ?? r.channelRefundedAt ?? r.updatedAt
-    if (r.refundCents === null || r.refundCents <= 0) unknown.push({ orderId: r.orderId, returnId: r.id, channel: r.channel, day: dayOf(at, ctx.place.timeZone) })
+    // The amount of one that was paid back whole is known: the rest below.
+    if (r.refundCents === null || r.refundCents <= 0) { if (!r.orderId || !whole.has(r.orderId)) unknown.push({ orderId: r.orderId, returnId: r.id, channel: r.channel, day: dayOf(at, ctx.place.timeZone) }) }
     else paid.push({ id: r.id, orderId: r.orderId, returnId: r.id, at, cents: r.refundCents, withoutVat: false, shippingCents: 0, feeBackCents: null, currency: r.currencyCode, channel: r.channel, reason: r.reason, items: r.items.map((i) => ({ sku: i.sku, productId: i.productId, orderItemId: i.orderItemId, pieces: i.quantity, cents: null })) })
+  }
+  for (const order of whole.values()) {
+    const rest = restOfWhole(order, paid.filter((p) => p.orderId === order.orderId))
+    if (rest) paid.push({ id: `${order.orderId}-rest`, orderId: order.orderId, returnId: null, ...rest, withoutVat: false, shippingCents: 0, feeBackCents: null, channel: 'SHOPIFY', reason: null, items: [] })
   }
 
   const inDays = paid.filter((p) => p.at >= span.from && p.at < span.to && (!channels.length || channels.includes(p.channel)))
   const wanted = [...new Set([...inDays, ...unknown].map((p) => p.orderId).filter((id): id is string => !!id))]
-  const [orders, cancelled] = await Promise.all([
+  const [orders, sold] = await Promise.all([
     readOrders(wanted, ctx),
-    wanted.length ? prisma.order.findMany({ where: { id: { in: wanted }, OR: [{ status: 'CANCELLED' }, { deletedAt: { not: null } }] }, select: { id: true } }) : Promise.resolve([]),
+    wanted.length ? prisma.order.findMany({ where: { id: { in: wanted }, deletedAt: null, ...SOLD_WHERE }, select: { id: true } }) : Promise.resolve([]),
   ])
-  const notCounted = new Set(cancelled.map((o) => o.id))
+  const counted = new Set(sold.map((o) => o.id))
   const linesOf = new Map<string, SaleLine[]>()
   for (const line of orders) linesOf.set(line.orderId, [...(linesOf.get(line.orderId) ?? []), line])
   return {
-    lines: inDays.filter((p) => !p.orderId || !notCounted.has(p.orderId)).flatMap((p) => refundLines(p, p.orderId ? linesOf.get(p.orderId) ?? [] : [], ctx)),
-    unknown: unknown.filter((u) => (!u.orderId || !notCounted.has(u.orderId)) && (!channels.length || channels.includes(u.channel))),
+    lines: inDays.filter((p) => !p.orderId || counted.has(p.orderId)).flatMap((p) => refundLines(p, p.orderId ? linesOf.get(p.orderId) ?? [] : [], ctx)),
+    unknown: unknown.filter((u) => (!u.orderId || counted.has(u.orderId)) && (!channels.length || channels.includes(u.channel))),
   }
 }
 

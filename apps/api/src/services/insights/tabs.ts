@@ -12,7 +12,7 @@ import { noRateOf, change, EMPTY_TOTALS, NO_ROW, readBook, readPair, skuKey, tal
 import { addDays, businessPlace, COMPARES, dayOf, daysBetween, daysOf, periodOf, PeriodError, PERIODS, rangeOfDays, type CompareKey, type Period, type PeriodKey } from '../numbers/period.js'
 import { compareSizes } from '../reviews/review-fit.js'
 import { sharedSku, type ProductInfo } from '../numbers/products.js'
-import { orderedIn, readOrders, readRates, type Reading } from '../numbers/sales.js'
+import { orderedIn, readOrders, readRates, SENT_AND_PAID_BACK, type Reading } from '../numbers/sales.js'
 import { marketOfOrder, readSizeMap, type SizeRow } from '../numbers/sizes.js'
 import { taxPapers, taxRead } from '../numbers/tax.js'
 import { countryName, vatPercentOn } from '../numbers/vat.js'
@@ -114,7 +114,7 @@ async function aboutOf(ask: Asked, book: Book, ctx: Reading, money: boolean) {
   const t = total(book)
   const inChannels = ask.filter.channels.length ? Prisma.sql`AND o.channel::text IN (${Prisma.join([...ask.filter.channels])})` : Prisma.empty
   const [cancelled, notComparedDay, rates] = await Promise.all([
-    prisma.$queryRaw<Array<Parameters<typeof marketOfOrder>[0]>>`SELECT o.marketplace, o."shippingAddress", o."shippingAddressOverride" FROM "Order" o WHERE o.status = 'CANCELLED' AND o."deletedAt" IS NULL AND ${orderedIn(ask.period)} ${inChannels}`,
+    prisma.$queryRaw<Array<Parameters<typeof marketOfOrder>[0]>>`SELECT o.marketplace, o."shippingAddress", o."shippingAddressOverride" FROM "Order" o WHERE o.status = 'CANCELLED' AND ${SENT_AND_PAID_BACK} IS NOT TRUE AND o."deletedAt" IS NULL AND ${orderedIn(ask.period)} ${inChannels}`,
     notCompared(ask),
     readRates(),
   ])
