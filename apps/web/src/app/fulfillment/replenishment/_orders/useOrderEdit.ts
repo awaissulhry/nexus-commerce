@@ -100,9 +100,12 @@ export function useOrderEdit(w: OrderWindow | null, onSaved: () => void, onLost?
   const lost = useRef(onLost); lost.current = onLost
   useEffect(() => () => { if (timer.current) void save(true).then((ok) => { if (!ok && number) lost.current?.(number) }) }, [id, number, save])
 
+  /** The version on the screen, also right after a save (the next drawing comes later). */
+  const versionNow = () => { const e = ref.current; return e && e.id === w?.id ? e.version : w?.version ?? 0 }
+
   /** Typed, and lost when the window closes now: a change of an order the supplier has, or a field nobody can read. */
   const wouldLose = unsaved && (!byItself || !!(mine && cannotSave(mine.now, mine.saved)))
 
-  return { now, dirty, unsaved, wouldLose, state, problem, change, save, undo, drop, kept, /** Something was typed since the server's last answer. */ typed: !!mine, version: mine?.version ?? w?.version ?? 0, start: mine?.start ?? now }
+  return { now, dirty, unsaved, wouldLose, state, problem, change, save, undo, drop, kept, /** Something was typed since the server's last answer. */ typed: !!mine, version: mine?.version ?? w?.version ?? 0, versionNow, start: mine?.start ?? now }
 }
 export type OrderEdit = ReturnType<typeof useOrderEdit>

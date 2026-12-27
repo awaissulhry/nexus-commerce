@@ -7,7 +7,8 @@
  *
  * What went wrong stands in the foot, beside the buttons: it is seen wherever the form was scrolled to, and nothing moves. When
  * the answer does not say whether the address was saved, the window stays open with what was typed: the save writes the whole
- * address, so pressing it again does the same thing, never a second one.
+ * address, so pressing it again does the same thing, never a second one. It also says which address it was opened with (`seen`):
+ * when somebody changed it since, the server saves nothing and says so.
  */
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Field, Modal } from '@/design-system/components'
@@ -39,6 +40,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
   onUnsure: () => void
 }) {
   const formId = useId()
+  const [opened] = useState<ShipToForm>(initial)
   const [form, setForm] = useState<ShipToForm>(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -56,7 +58,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
       const res = await fetch(`${getBackendUrl()}/api/orders/${encodeURIComponent(orderId)}/ship-to`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, seen: opened }),
       })
       const out = await res.json().catch(() => null)
       if (!res.ok && unknownOutcome(res.status, out)) { notSure(); return }

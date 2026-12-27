@@ -84,7 +84,7 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
   const next = async (step: NextKind) => {
     if (!w || !(await edit.save())) return
     setSaid(null)
-    if (step === 'send') actions.sendNow([w.id], setSaid)
+    if (step === 'send') actions.sendNow([{ id: w.id, version: edit.versionNow() }], setSaid)
     else if (step === 'message') onTab('messages')
     else if (step === 'invoice' || step === 'check_invoice') onTab('costs')
     else actions.run(w, step, setSaid)

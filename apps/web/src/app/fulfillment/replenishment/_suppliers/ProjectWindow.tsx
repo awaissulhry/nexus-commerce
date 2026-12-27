@@ -9,10 +9,11 @@ import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
 import { Hidden } from '@/app/_shared/hidden/Hidden'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
+import { useCommandKey } from '@/lib/command-key'
 import { NOT_AN_AMOUNT, amountError, typedCents, typedWhole } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
 import { DayField } from '../_buying/DayField'
-import { openFile, PROJECTS_API, request, wordsOf } from '../_buying/api'
+import { openFile, PROJECTS_API, request, requestOnce, wordsOf } from '../_buying/api'
 import { amount, LANGUAGES, plural } from '../_buying/buyingWords'
 import { EMAIL } from '../_buying/orderModel'
 import { useSupplierNames } from '../_buying/useSupplierNames'
@@ -204,13 +205,15 @@ function Pack({ p, url, run, narrow, held }: Part & { email: string | null }) {
   const [subject, setSubject] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  // Pressed once more after no answer: the factory reads one mail.
+  const press = useCommandKey()
   const address = to ?? names?.find((n) => n.id === chosen?.supplierId)?.email ?? ''
   const files = p.attachments.filter((a) => a.includeInPack !== false).length
   const inside = [`version ${p.revision}`, plural(files, 'file'), p.sizeChart?.rows.length ? plural(p.sizeChart.rows.length, 'size') : 'no size chart', p.materials?.length ? plural(p.materials.length, 'material') : 'no materials', p.colorways?.length ? plural(p.colorways.length, 'colour') : 'no colours']
   const send = async () => {
     setBusy(true)
     await run(async () => {
-      const { delivery } = await request<{ delivery?: { ok?: boolean; dryRun?: boolean } }>('POST', `${url}/send-pack`, { to: address.trim(), locale, ...(subject.trim() ? { subject } : {}), ...(message.trim() ? { message } : {}) })
+      const { delivery } = await requestOnce<{ delivery?: { ok?: boolean; dryRun?: boolean } }>(press, `${url}/send-pack`, { to: address.trim(), locale, ...(subject.trim() ? { subject } : {}), ...(message.trim() ? { message } : {}) }, 'An earlier press, with other words, reached Nexus. Look at the messages of the supplier first. If you press again, this one goes out as a new mail.')
       toast(delivery?.ok === false ? 'The mail did not go out.' : delivery?.dryRun ? 'Not mailed: sending is switched off on this server. Open the PDF and send it yourself.' : `The pack went to ${address.trim()}`, delivery?.dryRun || delivery?.ok === false ? 'warning' : 'success', { duration: 8000 })
     })
     setBusy(false)
@@ -243,11 +246,12 @@ function Sample({ p, url, name, narrow, onClose, onDone }: { p: Project; url: st
   const [size, setSize] = useState('')
   const [cost, setCost] = useState(chosen.quotedCostCents == null ? '' : (chosen.quotedCostCents / 100).toFixed(2))
   const cents = typedCents(cost); const pieces = typedWhole(n)
+  const press = useCommandKey()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const go = async () => {
     setBusy(true); setError(null)
-    try { onDone((await request<{ id: string }>('POST', `${url}/sample-po`, { quantity: pieces, factorySize: size, ...(cents == null ? {} : { unitCostEur: cents / 100 }) })).id) } catch (e) { setError(wordsOf(e)); setBusy(false) }
+    try { onDone((await requestOnce<{ id: string }>(press, `${url}/sample-po`, { quantity: pieces, factorySize: size, ...(cents == null ? {} : { unitCostEur: cents / 100 }) }, 'An earlier press, with other numbers, reached Nexus. Look at Purchase orders first.')).id) } catch (e) { setError(wordsOf(e)); setBusy(false) }
   }
   return (
     <Modal open onClose={onClose} size="sm" busy={busy} title="Order a sample" subtitle={`A draft to ${name}. You see it before it goes out.`}

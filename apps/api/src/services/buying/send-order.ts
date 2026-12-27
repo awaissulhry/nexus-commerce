@@ -271,7 +271,7 @@ export interface SendResult {
 }
 
 const summary = async (id: string) => {
-  const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { id: true, poNumber: true, status: true, totalCents: true, currencyCode: true, deletedAt: true, emailTo: true, expectedDeliveryDate: true, supplier: { select: { id: true, name: true } }, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } } })
+  const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { id: true, poNumber: true, status: true, version: true, totalCents: true, currencyCode: true, deletedAt: true, emailTo: true, expectedDeliveryDate: true, supplier: { select: { id: true, name: true } }, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } } })
   return { po, base: { orderId: po.id, number: po.poNumber, supplier: po.supplier, pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0), totalCents: shownTotal(po.totalCents, po.items), currency: po.currencyCode } }
 }
 const YES_WORDS = { ALWAYS: 'Every order needs a yes first.', LIMIT: 'It is over the limit.', NO_RATE: 'No exchange rate is stored for its currency, so nobody can say that it is under the limit.', NO_PRICE: 'A price is not known, so nobody can say that it is under the limit.' } as const
@@ -280,9 +280,11 @@ const announce = (id: string, number: string, from: string, to: string) => publi
 /**
  * "Approve and send" for one order. `mayApprove`: this person may give the yes an order over the limit needs. A new order
  * over the limit still waits for it (a second look); an order that waits already goes out with their press.
+ * `seen`: the version the person looks at. A yes counts for those numbers: when somebody changed the order since, nothing leaves.
  */
-export async function approveAndSend(id: string, options: { actor: string | null; mayApprove: boolean }): Promise<SendResult> {
+export async function approveAndSend(id: string, options: { actor: string | null; mayApprove: boolean; seen?: number }): Promise<SendResult> {
   let { po, base } = await summary(id)
+  if (options.seen !== undefined && options.seen !== po.version && ['DRAFT', 'REVIEW', 'APPROVED'].includes(po.status)) throw new BuyingError('VERSION', `Somebody changed ${po.poNumber} after you opened it. Nothing was sent. Look at its lines again, then press once more.`)
   if (po.deletedAt) throw new BuyingError('IN_BIN', `${po.poNumber} is in the bin. Restore it first.`)
   if (!po.supplier) throw new BuyingError('NO_SUPPLIER', `${po.poNumber} has no supplier yet. Pick one first.`)
   if (!po.items.some((i) => i.quantityOrdered > 0)) throw new BuyingError('NO_LINES', `${po.poNumber} has no pieces yet.`)
@@ -336,7 +338,7 @@ async function waits(id: string, base: Awaited<ReturnType<typeof summary>>['base
 }
 
 /** A refusal of one supplier is a line of the answer: the others still go out. */
-export async function sendOne(id: string, options: { actor: string | null; mayApprove: boolean }): Promise<SendResult> {
+export async function sendOne(id: string, options: { actor: string | null; mayApprove: boolean; seen?: number }): Promise<SendResult> {
   try {
     return await approveAndSend(id, options)
   } catch (error) {
@@ -353,10 +355,10 @@ export function refusedResult(error: unknown, base: Partial<SendResult> | null):
     code: known ? error.code : moved ? 'MOVED_ON' : 'FAILED', limitCents: null, asked: null, mail: null,
   }
 }
-/** "Approve and send · n": one after the other, one line per order. */
-export async function sendMany(ids: readonly string[], options: { actor: string | null; mayApprove: boolean }): Promise<SendResult[]> {
+/** "Approve and send · n": one after the other, one line per order. `seen`: the version of each order as the page shows it. */
+export async function sendMany(ids: readonly string[], { seen, ...options }: { actor: string | null; mayApprove: boolean; seen?: Readonly<Record<string, unknown>> }): Promise<SendResult[]> {
   const out: SendResult[] = []
-  for (const id of [...new Set(ids)]) out.push(await sendOne(id, options))
+  for (const id of [...new Set(ids)]) { const version = seen?.[id]; out.push(await sendOne(id, { ...options, ...(typeof version === 'number' ? { seen: version } : {}) })) }
   return out
 }
 

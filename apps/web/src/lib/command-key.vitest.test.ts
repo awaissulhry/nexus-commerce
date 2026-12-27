@@ -291,8 +291,12 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // The order window — a note about the buyer (orders/_window/acts.ts `addBuyerNote`).
+      '/api/customers/:id/notes',
       // Settings › Change history › Deleted — "Delete for good" (settings/_history/Deleted.tsx).
       '/api/deleted/for-good',
+      // Pricing › Sales — a new "Buy more, pay less": one offer in the list for one press (pricing/_sales/BuyMoreWindow.tsx `submit`).
+      '/api/ebay/volume-promotions',
       // ISR v2 S (FW-29) — a box size added (Cartons, the Box select).
       '/api/fba/box-sizes',
       // ISR v2 F (FB-9) — a case pack marked as weighed.
@@ -357,6 +361,8 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/carriers/:code/services/sync',
       '/api/fulfillment/carriers/:code/test',
       '/api/fulfillment/carriers/metrics/refresh',
+      // Buying › Suppliers › a new product — "Send the pack": one mail to the factory (replenishment/_suppliers/ProjectWindow.tsx `Pack`).
+      '/api/fulfillment/development/projects/:id/send-pack',
       // Outbound v2 FNSKU labels — "Save as template" under a new name (fulfillment/outbound/fba/labels/FnskuLabelsClient.tsx
       // `saveTemplate`, through sendCommand; a save over a template is a PUT and carries no key).
       '/api/fulfillment/fnsku/templates',
@@ -450,6 +456,8 @@ describe('the API’s command receipts', () => {
       '/api/pricing/sales/:id/put-back',
       '/api/pricing/sales/:id/undo-end',
       '/api/pricing/sales/leftovers/end',
+      // Products — "Send by mail" of the print sheets (products/_print/PrintSheets.tsx `post`).
+      '/api/products-tabs/sheets/mail',
       // Add rows (R3) — the SKU typed into an empty "Listing (alias)" row creates a listing alias.
       '/api/products/:id/aliases',
       // S10 — "Delete the old SKU again" in Publish history after a SKU move.
@@ -505,6 +513,8 @@ describe('the API’s command receipts', () => {
       '/api/stock/adjust-location',
       // ISR v2 K (SK-1) — set many levels: Overview bulk Adjust.
       '/api/stock/adjust-locations',
+      // Stock › Locations — a move from one bin to another (_locations/locationsApi.ts `moveUnits`).
+      '/api/stock/bins/move',
       // ISR v2 K (SK-1) — bulk move, a quantity per row, free units only.
       '/api/stock/bulk-transfer',
       // Stock W2-1 — place, release and write off a non-sellable hold. No web caller yet (the API route only); the walk below

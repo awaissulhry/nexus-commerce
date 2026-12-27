@@ -35,8 +35,8 @@ export interface OrderActions {
   busy: string | null
   openOrder: (ask: OrderAsk) => void
   copyLink: (order: Pick<ActionOrder, 'id' | 'number'>, fail?: Fail) => void
-  /** Sends drafts at once and shows, for each supplier, what happened. */
-  sendNow: (ids: string[], fail?: Fail) => void
+  /** Sends drafts at once and shows, for each supplier, what happened. `version`: the one on the screen; the server sends no other numbers. */
+  sendNow: (orders: ReadonlyArray<{ id: string; version: number }>, fail?: Fail) => void
   changeSupplier: (orders: ReadonlyArray<Pick<ActionOrder, 'id' | 'number'>>) => void
   windows: ReactNode
 }
@@ -70,8 +70,8 @@ export function useOrderActions({ onChanged, onOpen }: { onChanged: () => void; 
     toast(<span className={s.row}>{done ? `Link of ${o.number} copied. Send it by phone or WhatsApp.` : link} <Button size="sm" onClick={() => void byHand(o.id, o.number)}>I sent it</Button></span>, done ? 'success' : 'info', { duration: 20_000 })
   }, fail), [work, toast, byHand])
 
-  const sendNow = useCallback((ids: string[], fail?: Fail) => void work(ids[0], async () => {
-    const { results } = await request<{ results: SendResult[] }>('POST', `${ORDERS_API}/send`, { ids })
+  const sendNow = useCallback((orders: ReadonlyArray<{ id: string; version: number }>, fail?: Fail) => void work(orders[0].id, async () => {
+    const { results } = await request<{ results: SendResult[] }>('POST', `${ORDERS_API}/send`, { ids: orders.map((o) => o.id), seen: Object.fromEntries(orders.map((o) => [o.id, o.version])) })
     setResults(results)
   }, fail), [work])
 

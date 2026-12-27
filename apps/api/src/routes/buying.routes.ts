@@ -47,9 +47,9 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
     return placeOrders({ action: input.action!, blocks: input.blocks!, source: input.source }, { actor: actor(request), mayApprove: await mayApproveOrders(request), pressKey: pressKey(request, 'place') })
   }))
   fastify.post(`${ORDERS}/send`, async (request, reply) => buying(reply, async () => {
-    const ids = texts(body<{ ids: string[] }>(request).ids)
+    const { ids: named, seen } = body<{ ids: string[]; /** The version of each order as the page shows it: a yes counts for those numbers. */ seen: Record<string, number> }>(request), ids = texts(named)
     if (!ids.length || ids.length > 100) throw new BuyingError('BAD_INPUT', 'Tick 1 to 100 orders.', 400)
-    return { results: await sendMany(ids, { actor: actor(request), mayApprove: await mayApproveOrders(request) }) }
+    return { results: await sendMany(ids, { actor: actor(request), mayApprove: await mayApproveOrders(request), ...(seen && typeof seen === 'object' ? { seen } : {}) }) }
   }))
 
   // ── one order
