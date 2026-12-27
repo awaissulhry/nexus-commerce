@@ -17,6 +17,7 @@ import {
 } from '@/design-system/grid'
 
 import { useEditorRoom } from '../../sheet/useEditorRoom'
+import { useNarrowSheet, useUnpinOnNarrowSheet } from '../../sheet/useNarrowSheet'
 import { useRegisterViewChip, useScopeReadiness, useStudioProduct, useStudioScope, useViewChips, type ViewChip } from '../../contracts'
 import { SCOPE_PROGRESS_COLUMN, coordinateReadinessColumns } from '../../sheet/progressColumns'
 import { MappingBand } from './MappingBand'
@@ -207,12 +208,13 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
   live.current = page ? { page, pending: state.pending, pinning, rowMenu: rowActions.menu, onValueChange, onIncludedChange: state.setIncluded, onPinToggle, readiness, locale: currentScope.locale ?? null } : null
   const host = useMemo<ProjectionCellHost>(() => ({ get: () => live.current! }), [])
 
+  const narrow = useNarrowSheet()
   const signature = columnSignature(page)
   const columns = useMemo(
-    () => live.current ? projectionColumns(host, live.current.page) : [],
+    () => live.current ? projectionColumns(host, live.current.page, narrow) : [],
     // The signature IS the dependency: `page` changes on every write, the column set does not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [host, signature],
+    [host, signature, narrow],
   )
 
   /* Stable grid callbacks — an inline literal is a new identity every render, which AG treats as a
@@ -231,6 +233,7 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
   }), [])
   const onGridReady = useCallback((e: { api: GridApi<ProjectionRow> }) => bind(e.api), [bind])
   /* A cell at the right edge gets room for its editor first, as on the Information page: its window was 50 px wide on a phone. */
+  useUnpinOnNarrowSheet(getApi, gridApi)
   useEditorRoom(getApi, gridApi, () => undefined)
 
   // These renderers also show facts that are not their scalar cell value: inclusion, source,

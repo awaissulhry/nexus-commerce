@@ -240,7 +240,8 @@ const ValueCell = memo(function ValueCell(
  * no column — there is no channel value to show — and it is the `Mapping errors` chip and the dock
  * that say so, which is where an operator can act on it.
  */
-export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage): Array<ColDef<ProjectionRow> | ColGroupDef<ProjectionRow>> {
+/** `narrow`: a phone. The Product column is not pinned there (`sheet/useNarrowSheet.ts`): as wide as it is, it left no room to move for an editor. */
+export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage, narrow = false): Array<ColDef<ProjectionRow> | ColGroupDef<ProjectionRow>> {
   const mapped = [...page.mapping].filter(m => m.target !== null).sort((a, b) => a.order - b.order)
   const coordinate = page.coordinate.label.toUpperCase()
 
@@ -334,7 +335,7 @@ export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage
           width: 380,
           minWidth: 380,
           maxWidth: 380,
-          pinned: 'left',
+          pinned: narrow ? null : 'left',
           sortable: false,
           resizable: false,
           suppressSizeToFit: true,
