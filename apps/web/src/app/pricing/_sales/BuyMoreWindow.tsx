@@ -17,7 +17,8 @@ import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer, useProblem } from '../_shell/messages'
 import { moreLines, tiersOf } from './buyMore'
 import { ProductChips } from './ProductChips'
-import { findSkus, joinProducts, ProductPicker, type PickedProduct } from './ProductPicker'
+import { joinProducts, ProductPicker, type PickedProduct } from './ProductPicker'
+import { savedSkus } from './savedProducts'
 import s from './sale.module.css'
 
 interface Kept { id: string; name: string; tiers: Tier[] }
@@ -35,6 +36,8 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
   const [firstDay, setFirstDay] = useState(row?.firstDay ?? '')
   const [lastDay, setLastDay] = useState(row?.lastDay ?? '')
   const [products, setProducts] = useState<PickedProduct[] | null>(row ? null : first ?? [])
+  // SKUs of the offer that the list of Prices does not hold: they stay in it.
+  const [lost, setLost] = useState<string[]>([])
   useEffect(() => { if (products) onProducts?.(products) }, [products, onProducts])
   const [picking, setPicking] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
@@ -45,11 +48,11 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
   const id = row?.id.split(':')[1]
 
   useEffect(() => { void get<{ templates: Kept[] }>('/ebay/volume-tier-templates').then((a) => { if (a.data) setKept(a.data.templates) }) }, [])
-  // An offer keeps SKUs: the products they belong to are found in the list of Prices.
+  // An offer keeps SKUs: the products they belong to are found in the list of Prices. An offer that could not be read is no empty one: it is asked again with the next reading.
   useEffect(() => {
-    if (products !== null || !data || !id) return
-    void get<{ promotion: Offer }>(`${PATH}/${id}`).then((a) => { if (a.data === null) { setError(a.error); setProducts([]) } else setProducts(findSkus(data, (a.data.promotion.skus ?? []).join('\n')).found) })
-  }, [products, data, id])
+    if (products !== null || !data || read.wait || !id) return
+    void get<{ promotion: Offer }>(`${PATH}/${id}`).then((a) => { if (a.data === null) { setError(a.error); return } const saved = savedSkus(a.data.promotion.skus ?? [], data.rows); setError(null); setProducts(saved.products); setLost(saved.lost) })
+  }, [products, data, read.wait, id])
   const key = place && places.some((c) => c.key === place) ? place : places[0]?.key ?? ''
   const column = places.find((c) => c.key === key)
 
@@ -58,14 +61,14 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
   const lines = column && !badTiers && data ? moreLines(picked, key, tiers, data.parts) : []
   const notHere = picked.filter((p) => !p.size.cells[key]?.priceCents).length
   const goes = lines.filter((l) => lowToo || !l.low), left = lines.filter((l) => l.low)
-  const skus = goes.flatMap((l) => l.sizes.map((z) => z.sku))
+  const skus = goes.flatMap((l) => l.sizes.map((z) => z.sku)), whole = [...skus, ...lost]
   const least = goes.reduce<number | null>((m, l) => { const v = l.steps.at(-1)?.margin ?? null; return v === null ? m : m === null ? v : Math.min(m, v) }, null)
-  const missing = !data ? 'The products are read…' : !places.length ? 'There is no eBay market here' : !products?.length ? 'Add products first' : badTiers ?? (firstDay && lastDay && lastDay < firstDay ? 'The last day must not be before the first day' : !skus.length ? 'No size can go' : skus.length > 500 ? 'eBay takes 500 sizes in one offer. Take some out.' : null)
+  const missing = read.wait ?? (products === null ? 'The products are read…' : !places.length ? 'There is no eBay market here' : !products.length && !lost.length ? 'Add products first' : badTiers ?? (firstDay && lastDay && lastDay < firstDay ? 'The last day must not be before the first day' : !skus.length ? 'No size can go' : whole.length > 500 ? 'eBay takes 500 sizes in one offer. Take some out.' : null))
 
   const submit = async (alsoSend: boolean) => {
     if (missing || busy) return
     setBusy(true); setError(null)
-    const body = { name: name.trim() || `Buy more on ${placeName(column!)}`, marketplace: column!.market, tiers, skus, startDate: firstDay || null, endDate: lastDay || null }
+    const body = { name: name.trim() || `Buy more on ${placeName(column!)}`, marketplace: column!.market, tiers, skus: whole, startDate: firstDay || null, endDate: lastDay || null }
     const saved = await send<{ promotion: Offer }>(id ? 'PATCH' : 'POST', id ? `${PATH}/${id}` : PATH, body, id ? undefined : new CommandKey())
     if (saved.data === null) { setBusy(false); setError(saved.error); return }
     if (!alsoSend) { offer(`“${body.name}” is kept. Nothing was sent.`); onSent(); onClose(); return }
@@ -73,7 +76,7 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
     setBusy(false)
     if (sent.data === null || !sent.data.ok) problem(`“${body.name}” is kept, but eBay did not take it: ${sent.data?.error ?? sent.error}`)
     else if (sent.data.liveMode === false) problem(`“${body.name}” is kept. Nexus may not send offers to eBay yet: it is switched off here.`)
-    else offer(`“${body.name}” is on ${placeName(column!)}: ${many(skus.length, 'size')}.`)
+    else offer(`“${body.name}” is on ${placeName(column!)}: ${many(whole.length, 'size')}.`)
     onSent(); onClose()
   }
   const keepSteps = async () => {
@@ -88,7 +91,7 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
   return (
     <Modal open onClose={onClose} size="xxl" headerActions={narrow ? undefined : kinds} title={id ? 'Change “buy more”' : 'Buy more, pay less'} subtitle="On eBay only. Nothing is sent before you press Send" footer={(
       <>
-        <span className={error ? `${s.sum} ${s.bad}` : s.sum} role={error ? 'alert' : undefined} aria-live={error ? undefined : 'polite'}>{error ? error : lines.length ? <><b>{skus.length}</b> {skus.length === 1 ? 'size' : 'sizes'} on <b>{column ? placeName(column) : ''}</b>{least !== null && <> · lowest margin <b>{pct(least)}</b></>}{left.length > 0 && !lowToo && <> · <span className={s.bad}>{many(left.length, 'line')} not sent</span></>}</> : missing}</span>
+        <span className={error ? `${s.sum} ${s.bad}` : s.sum} role={error ? 'alert' : undefined} aria-live={error ? undefined : 'polite'}>{error ? error : lines.length ? <><b>{whole.length}</b> {whole.length === 1 ? 'size' : 'sizes'} on <b>{column ? placeName(column) : ''}</b>{least !== null && <> · lowest margin <b>{pct(least)}</b></>}{left.length > 0 && !lowToo && <> · <span className={s.bad}>{many(left.length, 'line')} not sent</span></>}</> : missing}</span>
         <span className="grow" />
         <Button size={size} touch={narrow} heldReason={missing ?? (busy ? 'It is being kept' : null)} onClick={() => void submit(false)}>Keep, do not send</Button>
         <Button size={size} touch={narrow} variant="primary" heldReason={missing ?? (busy ? 'It is being sent' : null)} onClick={() => void submit(true)}>Send to eBay</Button>
@@ -99,8 +102,8 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
         <div className={s.form}>
           <label className={s.field}><span>Name, only you see it</span><Input size={size} touch={narrow} value={name} placeholder="Two pairs of gloves" onChange={(e) => setName(e.target.value)} /></label>
           <div className={s.field}>
-            <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
-            <ProductChips products={products} touch={narrow} onChange={setProducts} />
+            <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} heldReason={products === null ? missing : null} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
+            <ProductChips products={products} lost={lost} lostIs="SKU" touch={narrow} onChange={setProducts} onLost={setLost} />
           </div>
           <div className={s.field}>
             <span className={s.fieldHead}>How much off{kept.length > 0 && <Listbox size={size ?? 'md'} width={190} ariaLabel="Steps that were kept" placeholder="Steps you kept" value={same?.id ?? ''} onChange={(v) => { const k = kept.find((x) => x.id === v); if (k) setPercents(k.tiers.map((t) => String(t.percentOff))) }} options={kept.map((k) => ({ value: k.id, label: k.name }))} />}</span>

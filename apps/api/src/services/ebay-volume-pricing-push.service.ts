@@ -176,7 +176,11 @@ export async function pushVolumePromotion(
 
   // Inventory size guard.
   // S4 (per-channel SKU) — the stored SKUs are the ones eBay holds (resolveSkusByRule names a listing's own confirmed SKU).
-  const skus = (Array.isArray(promo.skus) ? promo.skus : []) as string[]
+  const skus = ((Array.isArray(promo.skus) ? promo.skus : []) as unknown[]).filter((sku): sku is string => typeof sku === 'string' && !!sku.trim())
+  // Without SKUs the payload says INVENTORY_ANY: the whole shop. No page and no person asks for that, but a list that got lost looks the same.
+  if (!skus.length) {
+    return { ok: false, promotionId, liveMode, warnings, error: 'This offer names no size. Add the products to it, then send it again.', durationMs: Date.now() - startedAt }
+  }
   if (skus.length > MAX_SKUS) {
     return {
       ok: false,

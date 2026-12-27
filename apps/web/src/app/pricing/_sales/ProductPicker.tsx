@@ -70,12 +70,14 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
     return n === null ? (sort === 'PRICE' ? 'No price' : 'No cost') : sort === 'PRICE' ? money(n, data!.master) : `Keeps ${pct(n)}`
   }
   const press = (key: string) => setPicked((was) => { const next = new Set(was); if (next.has(key)) next.delete(key); else next.add(key); return next })
-  const [list, setList] = useState<ReturnType<typeof findSkus> | null>(null)
+  // The pasted text is kept, not its answer: products that are still being read are found when they are here.
+  const [pasted, setPasted] = useState<string | null>(null)
+  const list = useMemo(() => (data && pasted !== null ? findSkus(data, pasted) : null), [data, pasted])
   const paste = (e: ClipboardEvent) => {
     const text = e.clipboardData.getData('text')
     if (!data || !/\S[\n\t,;]+\S/.test(text)) return
     e.preventDefault()
-    setList(findSkus(data, text))
+    setPasted(text)
   }
   const all = rows.length > 0 && rows.every((r) => picked.has(r.key))
   const size = touch ? undefined : 'sm' as const
@@ -94,7 +96,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
           {brands.length > 1 && <Listbox size={size ?? 'md'} ariaLabel="Brand" value={brand} onChange={setBrand} emptyLabel="All brands" options={brands.map((one) => ({ value: one, label: one }))} width={150} />}
           <Listbox size={size ?? 'md'} ariaLabel="Order of the list" value={sort} onChange={(v) => setSort(v as PickSort)} options={[{ value: '', label: 'Best sellers first' }, { value: 'PRICE', label: 'Highest price first' }, ...(margins ? [{ value: 'MARGIN', label: 'Highest margin first' }] : [])]} width={176} />
         </div>
-        {list && <Banner tone={list.missing.length ? 'warning' : 'success'} title={`${list.found.length} of ${list.found.length + list.missing.length} SKUs found`} onDismiss={() => setList(null)}>{list.missing.length ? `Not here: ${list.missing.slice(0, 8).join(', ')}${list.missing.length > 8 ? ` and ${list.missing.length - 8} more` : ''}` : 'Press “Add” to take them.'}</Banner>}
+        {list && <Banner tone={list.missing.length ? 'warning' : 'success'} title={`${list.found.length} of ${list.found.length + list.missing.length} SKUs found`} onDismiss={() => setPasted(null)}>{list.missing.length ? `Not here: ${list.missing.slice(0, 8).join(', ')}${list.missing.length > 8 ? ` and ${list.missing.length - 8} more` : ''}` : 'Press “Add” to take them.'}</Banner>}
         <GridDensityProvider value="compact"><div className={s.pickerList}>
           {!data ? (error ? <EmptyState title="The products could not be read" description={error} /> : [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={44} />))
             : rows.length === 0 ? <EmptyState title="Nothing fits" description="Try another word." />

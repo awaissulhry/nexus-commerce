@@ -202,6 +202,23 @@ describe('the rules', () => {
     await putRuleBack(id, null)
     expect((await autoPage(true)).rules).toEqual([expect.objectContaining({ id, on: true, whereNames: ['Amazon Italy'], forWhat: 'All products', prices: 1 })])
   }))
+  it('🔴 "only for these products" with an empty list is refused; all products only when it is said', () => scoped(async () => {
+    await product('ap-only'); await product('ap-other')
+    const { id } = await makeRule({ kind: 'win_buy_box', productIds: ['ap-only'] }, null)
+    const kept = async () => (await prisma.repricingRule.findUniqueOrThrow({ where: { id } })).productIds
+    // A window that lost its list, and one that sends no real ids: the rule stays as it was.
+    for (const productIds of [[], [''], [null]] as string[][]) await expect(changeRule(id, { kind: 'win_buy_box', productIds }, null)).rejects.toThrow('This rule names no product')
+    await expect(makeRule({ kind: 'win_buy_box', productIds: [] }, null)).rejects.toThrow('This rule names no product')
+    expect(() => draftRule({ kind: 'win_buy_box', productIds: [] })).toThrow('This rule names no product')
+    // Both at once is no answer, and a list that is too long is not cut in silence.
+    await expect(changeRule(id, { allProducts: true, productIds: ['ap-other'] }, null)).rejects.toThrow('all products or for some')
+    await expect(changeRule(id, { productIds: Array.from({ length: 2001 }, (_, i) => `ap-${i}`) }, null)).rejects.toThrow('2,000')
+    expect(await kept()).toEqual(['ap-only'])
+    await changeRule(id, { name: 'Boots' }, null); expect(await kept()).toEqual(['ap-only'])
+    await changeRule(id, { allProducts: true, productIds: [] }, null); expect(await kept()).toEqual([])
+    await changeRule(id, { productIds: ['ap-only', 'ap-gone'] }, null); expect(await kept()).toEqual(['ap-only', 'ap-gone'])
+    expect(draftRule({ kind: 'win_buy_box', allProducts: true, productIds: [] }).productIds).toEqual([])
+  }))
   it('🔴 a rule that works with the cost: without the right to see money no number of it, not in the rule, not in the reason', () => scoped(async () => {
     await product('ap-cost', { costPrice: 71.37 }); await listing('ap-cost')
     await makeRule({ kind: 'cost_plus', params: { percent: 80 } }, null)

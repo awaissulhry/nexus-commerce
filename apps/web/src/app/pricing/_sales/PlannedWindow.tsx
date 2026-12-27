@@ -15,7 +15,8 @@ import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer } from '../_shell/messages'
 import { useQuestion } from '../_shell/useQuestion'
 import { ProductChips } from './ProductChips'
-import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from './ProductPicker'
+import { joinProducts, ProductPicker, type PickedProduct } from './ProductPicker'
+import { savedProducts } from './savedProducts'
 import s from './sale.module.css'
 
 type How = 'PRICE' | 'UP' | 'DOWN'
@@ -27,6 +28,8 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
   const narrow = useNarrow(), offer = useOffer(), question = useQuestion(narrow)
   const read = usePriceRows(0, true), data = read.data
   const [products, setProducts] = useState<PickedProduct[] | null>(start.products ?? (start.productIds ? null : []))
+  // Sizes of the change that the list of Prices does not hold: their change stays.
+  const [lost, setLost] = useState<string[]>([])
   const [how, setHow] = useState<How>('PRICE')
   // A change that waits: each size keeps the price that was planned for it until a new number is typed.
   const planned = useMemo(() => new Map((start.productIds ?? []).map((id, i) => [id, start.toCents?.[i] ?? null])), [start.productIds, start.toCents])
@@ -41,14 +44,14 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const change = start.changeIds
-  /** The sizes of the change that stood in the list at the start: only these can be taken out of it. */
-  const listed = useRef<ReadonlySet<string>>(new Set())
+  /** The sizes behind each line of the list, as they were at the start: a line that is taken out takes these out of the change, and nothing else does. */
+  const behind = useRef<ReadonlyMap<string, readonly string[]>>(new Map())
   useEffect(() => {
-    if (products !== null || !data) return
-    const wanted = new Set(start.productIds)
-    listed.current = new Set(data.rows.flatMap((r) => r.sizes.flatMap((z) => (wanted.has(z.productId) ? [z.productId] : []))))
-    setProducts(data.rows.flatMap((r): PickedProduct[] => { const mine = r.sizes.filter((z) => wanted.has(z.productId)); return !mine.length ? [] : mine.length === r.sizes.length ? [pickedOf(r)] : mine.map((z) => ({ ...pickedOf(r), id: z.productId, size: nameOfSize(z), sizes: 1 })) }))
-  }, [products, data, start.productIds])
+    if (products !== null || !data || read.wait) return
+    const saved = savedProducts(start.productIds ?? [], data.rows)
+    behind.current = new Map(data.rows.map((r) => [r.key, r.sizes.map((z) => z.productId)]))
+    setProducts(saved.products); setLost(saved.lost)
+  }, [products, data, read.wait, start.productIds])
 
   const master = data?.master ?? 'EUR'
   const number = how === 'PRICE' ? typedCents(amount) : typedNumber(amount)
@@ -76,7 +79,9 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
   const asks = picked.flatMap(({ size }) => { const cents = priceOf(size); return cents && cents > 0 ? [{ size, cents }] : [] })
   const looked = data ? checkMaster(asks, { columns: data.columns, parts: data.parts, master, day }) : null
   const [wall] = looked ? [...looked.no.entries()].map(([id, words]) => `${picked.length > 1 ? `Size ${nameOfSize(picked.find((p) => p.size.productId === id)!.size)}: ` : ''}${words}`) : []
-  const missing = !products?.length ? 'Add products first' : !keeps && (number === null || number <= 0) ? amountProblem(amount, how === 'PRICE' ? 'A price' : 'A percent') ?? (how === 'PRICE' ? 'Type the new price' : 'Type how much') : day <= today() ? 'Choose a day after today' : !go.length ? 'No price changes' : wall ?? null
+  // A percent of a price that nobody knows: that size would lose its plan.
+  const blank = change && how !== 'PRICE' ? lost.length + picked.filter((p) => p.size.masterCents === null).length : 0
+  const missing = products === null || read.wait ? read.wait ?? 'The products are read…' : !products.length && !lost.length ? 'Add products first' : blank ? `${many(blank, 'size has', 'sizes have')} no price now. Type a new price, or take ${blank === 1 ? 'it' : 'them'} out.` : !keeps && (number === null || number <= 0) ? amountProblem(amount, how === 'PRICE' ? 'A price' : 'A percent') ?? (how === 'PRICE' ? 'Type the new price' : 'Type how much') : day <= today() ? 'Choose a day after today' : !go.length ? 'No price changes' : wall ?? null
   /** The first market that follows the master says what the new price leaves. */
   const follow = (size: PriceSize) => Object.entries(size.cells).filter(([k, c]) => c.follows && !c.off && data?.columns.find((x) => x.key === k)?.currency === master)
   const marginOf = (size: PriceSize, cents: number) => { const c = follow(size)[0]?.[1]; return !c || c.parts === null || !data ? null : keepOf(cents, data.parts[c.parts])?.margin ?? null }
@@ -86,9 +91,9 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
     // A comma in the wrong place, a loss, a sale that would be no discount: the Prices page asks the same.
     if (looked?.asks.length && !(await question.ask({ title: 'Plan this price?', words: looked.asks.join(' '), yes: 'Yes, plan it', no: 'No, look again' }))) return
     setBusy(true); setError(null)
-    const here = new Set(picked.map((p) => p.size.productId))
+    const here = new Set([...lost, ...(products ?? []).flatMap((p) => [p.id, ...(behind.current.get(p.id) ?? [])])])
     // Sizes that were taken out of the list: their change does not come.
-    const taken = (i: number) => { const id = start.productIds?.[i] ?? ''; return listed.current.has(id) && !here.has(id) }
+    const taken = (i: number) => !here.has(start.productIds?.[i] ?? '')
     const kept = (change ?? []).filter((_, i) => !taken(i)), out = (change ?? []).filter((_, i) => taken(i))
     const answer = change && how === 'PRICE' ? await send<PlannedAnswer>('PATCH', at('/planned'), { ids: kept, day, ...(keeps || (plans.length === 1 && plans[0] === number) ? {} : { priceCents: number }) }) : await command<PlannedAnswer>('POST', at('/planned'), { day, lines: go })
     const drop = answer.data === null || !change ? [] : how === 'PRICE' ? out : change
@@ -115,7 +120,7 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
         <div className={s.form}>
           <div className={s.field}>
             <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} {!change && <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button>}</span>
-            <ProductChips products={products} touch={narrow} onChange={setProducts} />
+            <ProductChips products={products} lost={lost} touch={narrow} onChange={setProducts} onLost={setLost} />
           </div>
           <div className={s.field}>
             <span>New master price</span>

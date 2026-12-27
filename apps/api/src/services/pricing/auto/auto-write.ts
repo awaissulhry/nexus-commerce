@@ -69,8 +69,23 @@ export async function setAuto(state: 'OFF' | 'SUGGESTS', by: string | null, now 
 }
 
 // ── rules ──
-export interface RuleAsk { kind?: string; name?: string; params?: RuleParams; markets?: string[]; types?: string[]; productIds?: string[]; on?: boolean }
+export interface RuleAsk {
+  kind?: string; name?: string; params?: RuleParams; markets?: string[]; types?: string[]; on?: boolean
+  /** Only for these products. An empty list is refused: see `allProducts`. */
+  productIds?: string[]
+  /** The person chose "All of them". The table keeps that as an empty list, and a page that lost its list sends an empty list too: so it is said. */
+  allProducts?: boolean
+}
 const list = (value: unknown, most: number) => (Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200))].slice(0, most) : [])
+const MOST_PRODUCTS = 2000
+function productsOf(ask: Pick<RuleAsk, 'productIds' | 'allProducts'>): { productIds?: string[] } {
+  if (ask.productIds === undefined && ask.allProducts !== true) return {}
+  const productIds = list(ask.productIds, MOST_PRODUCTS + 1)
+  if (ask.allProducts === true && productIds.length) throw new AutoAskError('Say if the rule is for all products or for some of them, not both.')
+  if (ask.allProducts !== true && !productIds.length) throw new AutoAskError('This rule names no product. Add the products, or choose all of them.')
+  if (productIds.length > MOST_PRODUCTS) throw new AutoAskError('A rule can name 2,000 products at most. Take some out, or choose types.')
+  return { productIds }
+}
 function ruleData(ask: RuleAsk, before?: { strategy: string; params: unknown }) {
   const kind = ask.kind ?? before?.strategy
   if (!kind || !isKind(kind)) throw new AutoAskError('Choose what the rule does.')
@@ -84,7 +99,7 @@ function ruleData(ask: RuleAsk, before?: { strategy: string; params: unknown }) 
   return {
     strategy: kind, ...(ask.name !== undefined ? { name: ask.name.trim().slice(0, 100) || info.name } : {}),
     ...(ask.params !== undefined || !same ? { params: { ...(kept.leaveAtLeast ? { leaveAtLeast: kept.leaveAtLeast } : {}), ...paramsOf(kind as RuleKind, ask.params) } as Prisma.InputJsonValue } : {}),
-    ...(markets ? { markets } : {}), ...(ask.types !== undefined ? { productTypes: list(ask.types, 200) } : {}), ...(ask.productIds !== undefined ? { productIds: list(ask.productIds, 2000) } : {}), ...(ask.on !== undefined ? { enabled: !!ask.on } : {}),
+    ...(markets ? { markets } : {}), ...(ask.types !== undefined ? { productTypes: list(ask.types, 200) } : {}), ...productsOf(ask), ...(ask.on !== undefined ? { enabled: !!ask.on } : {}),
   }
 }
 const FIELDS = ['name', 'strategy', 'params', 'markets', 'productTypes', 'productIds', 'enabled', 'place', 'removedAt'] as const
@@ -112,7 +127,7 @@ export async function changeRule(id: string, ask: RuleAsk, by: string | null, no
   const before = await prisma.repricingRule.findUnique({ where: { id } })
   if (!before || before.removedAt) throw new AutoAskError('This rule is not there any more.', 404)
   const old = before.productId !== null
-  if (old && (ask.kind || ask.params || ask.markets || ask.types || ask.productIds)) throw new AutoAskError('This is a rule of before, for one product. Make a new rule instead, then take this one away.')
+  if (old && (ask.kind || ask.params || ask.markets || ask.types || ask.productIds || ask.allProducts)) throw new AutoAskError('This is a rule of before, for one product. Make a new rule instead, then take this one away.')
   const data = old ? { ...(ask.name !== undefined ? { name: ask.name.trim().slice(0, 100) || null } : {}), ...(ask.on !== undefined ? { enabled: !!ask.on } : {}) } : ruleData(ask, before)
   const after = await prisma.repricingRule.update({ where: { id }, data })
   // Another rule, or a rule that is off: what it asked before does not count.
