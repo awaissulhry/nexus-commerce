@@ -77,6 +77,13 @@ const COST_SENTENCES: ReadonlyArray<readonly [RegExp, string]> = [
   [/ < cost €[\d.,]+/g, ' < cost (hidden)'],
   // The price of a listing (pricing-engine.service.ts): "Landed cost 12.40 > entered cost 11.00".
   [/\bLanded cost [\d.,]+ > entered cost [\d.,]+/g, 'The landed cost is above the entered cost'],
+  // A price under the floor worked out from the cost (the same engine; the words of each night are kept in PricingSnapshot). A floor that
+  // a person typed has other words behind it and stays. The second one: before 27 December 2026 nobody said which floor it was.
+  [/ below the floor [\d.,]+ [A-Z]{3} \(cost \+[^)]*\)/g, ' below the floor worked out from the cost'],
+  [/ below the floor [\d.,]+ [A-Z]{3} \(the product's floor, MAP, or cost \+[^)]*\)/g, ' below the floor of this product'],
+  // A label that was paid but not recorded (fulfillment/shipment.service.ts): the hold reason and the answer to the press. All else stays,
+  // above all that it may be paid: that stops a second one. A list can cut the reason short in the middle of the price.
+  [/(\b[Bb]ought at the carrier (?:but not recorded: |\()[^€\n]*?), (?:about )?(?:€|[A-Z]{3} )\d+(?:\.\d{0,2})?(?: \(estimate\))?/g, '$1'],
 ]
 /** A text for a person who may not see what things cost us. Every other text stays as it is. */
-export const withoutCosts = (text: string): string => (/cost|€|c EUR/.test(text) ? COST_SENTENCES.reduce((words, [found, say]) => words.replace(found, say), text) : text)
+export const withoutCosts = (text: string): string => (/cost|€|c EUR|at the carrier/.test(text) ? COST_SENTENCES.reduce((words, [found, say]) => words.replace(found, say), text) : text)

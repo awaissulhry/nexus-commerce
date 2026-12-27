@@ -434,6 +434,28 @@ describe('a paid label that could not be recorded holds the shipment (ov2/api-la
     expect(audit?.metadata).toMatchObject({ carrier: 'SENDCLOUD', carrierShipmentId: parcelId, trackingNumber: `TEST-SC-${parcelId}`, costCents: 1250, held: true })
   })
 
+  it('🔴 who may not see what things cost reads the same words without the price: the label may be paid, and which one it is', async () => {
+    const { filterFinancialPayload } = await import('../../lib/auth/field-filter.js')
+    const says = async (carrierCode: 'AMAZON_BUY_SHIPPING' | 'SENDCLOUD') => {
+      const id = await shipment(carrierCode)
+      carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null })
+      const answer = await buy(id, carrierCode === 'SENDCLOUD' ? sendcloudPick() : undefined)
+      const all = { reason: (await read(id)).heldReason, error: answer.body.error }
+      const seen = (...rights: string[]) => filterFinancialPayload(all, { isOwner: false, permissions: new Set(['orders.fulfill', ...rights]) }, '/api/orders/:id')
+      expect(seen('financials.costs.view')).toEqual(all)
+      return { parcel: answer.body.carrierShipmentId, without: seen() }
+    }
+    expect((await says('AMAZON_BUY_SHIPPING')).without).toEqual({
+      reason: 'Label bought at the carrier but not recorded: Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9. Void it at the carrier or record it before buying again.',
+      error: 'A label was bought at the carrier (Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.',
+    })
+    const { parcel, without } = await says('SENDCLOUD')
+    expect(without).toEqual({
+      reason: `Label bought at the carrier but not recorded: Sendcloud (brt), Sendcloud parcel ${parcel}, tracking TEST-SC-${parcel}. Void it at the carrier or record it before buying again.`,
+      error: `A label was bought at the carrier (Sendcloud (brt), Sendcloud parcel ${parcel}, tracking TEST-SC-${parcel}) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.`,
+    })
+  })
+
   it('after that 409 a second buy (a new Idempotency-Key, and no key) is refused; the carrier is never called again', async () => {
     const amz = await shipment('AMAZON_BUY_SHIPPING')
     carrier.during = meanwhile(amz, { labelAttemptId: null, labelAttemptAt: null })

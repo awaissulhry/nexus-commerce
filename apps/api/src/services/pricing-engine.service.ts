@@ -68,6 +68,11 @@ export interface PriceResolutionInput {
    * for the channel (or its primary), else the account of the product's one listing there — several, a refusal.
    */
   channelConnectionId?: string | null
+  /**
+   * The answer goes to a person who may not see what things cost us. The floor worked out from the cost gives the cost away, so no number
+   * of the answer is made with it (`constraints.floorHidden`). A floor that a person typed (minimum price, MAP) is no cost and stays.
+   */
+  hideCostFloor?: boolean
   /** For promotion-aware queries; defaults to now. */
   asOf?: Date
 }
@@ -110,6 +115,8 @@ export interface PriceResolution {
   breakdown: PriceBreakdown
   constraints: {
     floor: number
+    /** A higher floor, worked out from the cost, is not in this answer (`hideCostFloor`). Absent otherwise. */
+    floorHidden?: true
     ceiling: number | null
     isClamped: boolean
     clampedFrom: number
@@ -385,7 +392,10 @@ export async function resolvePrice(
 
   const minPriceInMp = minPrice != null ? minPrice * fxRate : 0
   const mapPriceInMp = mapPrice != null ? mapPrice * fxRate : 0
-  const floor = Math.max(minPriceInMp, marginFloor, mapPriceInMp)
+  const typedFloor = Math.max(minPriceInMp, mapPriceInMp)
+  const floorIsCost = marginFloor > typedFloor
+  const floorHidden = floorIsCost && input.hideCostFloor === true
+  const floor = floorIsCost && !floorHidden ? marginFloor : typedFloor
   const ceiling = maxPrice != null ? maxPrice * fxRate : null
 
   // ── Layered source resolution ───────────────────────────────────
@@ -535,11 +545,14 @@ export async function resolvePrice(
     const cut = Math.min(ceiling ?? Infinity, Math.max(floor, raw))
     if (cut !== raw) { suggestion.clampedFrom = roundCents(raw); suggestion.reason += ` — clamped to ${roundCents(cut).toFixed(2)}` }
     suggestion.price = roundCents(cut)
+    if (floorHidden && cut < marginFloor) suggestion.reason += ' — without the floor worked out from the cost'
   }
   // In the master currency only: the floor and ceiling are master-currency numbers (refuse, don't convert).
   if (channelListing && resolved.source !== 'FALLBACK' && currency === master) {
     const own = roundCents(resolved.price)
-    if (floor > 0 && own < floor) warnings.push(`The listing's price ${own.toFixed(2)} is below the floor ${roundCents(floor).toFixed(2)} ${currency} (the product's floor, MAP, or cost + ${minMarginPercent}% + fees). It is not changed here.`)
+    // Two sentences, told apart by the words in brackets: the first one names a cost (lib/auth/answer-money.ts takes the number out).
+    if (floorHidden && own < marginFloor) warnings.push(`The listing's price ${own.toFixed(2)} is below the floor worked out from the cost. It is not changed here.`)
+    if (floor > 0 && own < floor) warnings.push(`The listing's price ${own.toFixed(2)} is below the floor ${roundCents(floor).toFixed(2)} ${currency} (${floorIsCost && !floorHidden ? `cost + ${minMarginPercent}% + fees` : 'typed on the product'}). It is not changed here.`)
     if (ceiling != null && own > ceiling) warnings.push(`The listing's price ${own.toFixed(2)} is above the product's ceiling ${roundCents(ceiling).toFixed(2)} ${currency}. It is not changed here.`)
   }
   const preClamp = resolved.price
@@ -560,6 +573,8 @@ export async function resolvePrice(
     isClamped = true
     reasoning.push(`Clamped to ceiling ${ceiling.toFixed(2)} (was ${preClamp.toFixed(2)})`)
   }
+
+  if (floorHidden && !channelListing && clamped < marginFloor) warnings.push('This estimate is below the floor worked out from the cost. You may not see costs, so it stands here without that floor.')
 
   // Round to cents with the one cents helper the cascade, the door and the screens use (1.005 → 1.01).
   const finalPrice = roundCents(clamped)
@@ -592,6 +607,7 @@ export async function resolvePrice(
     },
     constraints: {
       floor,
+      ...(floorHidden ? { floorHidden: true as const } : {}),
       ceiling,
       isClamped,
       clampedFrom: preClamp,

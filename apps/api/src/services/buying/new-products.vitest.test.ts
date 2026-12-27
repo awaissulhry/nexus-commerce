@@ -109,6 +109,35 @@ describe('small presses', () => {
     const draft = await order({ poNumber: 'PO-R-2', status: 'DRAFT' })
     expect((await call('POST', `/purchase-orders/${draft.id}/remind`)).body.code).toBe('NOT_WAITING')
   })
+  it('🔴 "Remind" pressed twice sends one mail; the second press says when it went; after ten minutes it goes again', async () => {
+    const po = await order({ poNumber: 'PO-R-3', status: 'REVIEW' }), other = await order({ poNumber: 'PO-R-4', status: 'REVIEW' })
+    const remind = async (id = po.id) => (await call('POST', `/purchase-orders/${id}/remind`)).body
+    const link = () => inside(() => db().purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { approverAckToken: true } }))
+    const mails = () => post.out.filter((m) => m.tag === 'po-approve:PO-R-3').length
+    const again = { to: 'boss@racing.test', sent: true, words: 'boss@racing.test was asked again.' }, words = /^boss@racing\.test was asked again at \d\d:\d\d\. One reminder in ten minutes is enough\.$/
+    // Two presses at the same moment, and one after them.
+    const both = await Promise.all([remind(), remind()])
+    expect(both).toContainEqual(again)
+    expect(both).toContainEqual({ ...again, words: expect.stringMatching(words) })
+    const sent = await link()
+    expect((await remind()).words).toMatch(words)
+    expect(mails()).toBe(1)
+    // The link in the first mail still works: a press that mails nothing makes no new one.
+    expect(await link()).toEqual(sent)
+    // Another order is another question.
+    expect(await remind(other.id)).toEqual(again)
+    const back = (minutes: number) => inside(() => db().poEventLog.updateMany({ where: { poId: po.id, type: 'po.reminded' }, data: { createdAt: new Date(Date.now() - minutes * 60_000) } }))
+    await back(9); expect((await remind()).words).toMatch(words)
+    await back(11); expect(await remind()).toEqual(again)
+    expect(mails()).toBe(2)
+  })
+  it('🔴 a reminder that did not go out does not count: the next press tries again', async () => {
+    const po = await order({ poNumber: 'PO-R-5', status: 'REVIEW' })
+    const remind = async () => (await call('POST', `/purchase-orders/${po.id}/remind`)).body
+    post.dryRun = true
+    try { expect(await remind()).toEqual({ to: 'boss@racing.test', sent: false, words: 'Not mailed: sending is off on this server.' }) } finally { post.dryRun = false }
+    expect(await remind()).toEqual({ to: 'boss@racing.test', sent: true, words: 'boss@racing.test was asked again.' })
+  })
   it('prices of robots are shown until a person has looked', async () => {
     const product = await inside(() => db().product.create({ data: { sku: 'T-LOOK', name: 'Test look', basePrice: 10 } as never }))
     await inside(() => db().supplierProduct.create({ data: { supplierId: a, productId: product.id, costCents: 500, currencyCode: 'EUR' } as never }))

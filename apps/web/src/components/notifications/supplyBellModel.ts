@@ -11,6 +11,7 @@
  *        type `fba-send`                     a send to Amazon that needs its person (easy send slice 7, plan-notify.ts):
  *                                            its price is ready, its labels are ready, or it stopped; `href` = the send
  *        type `supply-alert-webhook-failed`  the alerts' webhook gave up (X17): under Everything only
+ *        type `auto-po-drafts`               orders to suppliers were made in the night (auto-po.service.ts); `href` = To send
  *   GET/PUT/DELETE /api/notifications/supply/snoozes[/:productId]   the person's snoozes and mutes (FB-6)
  *   GET  /api/settings/notifications/supply-alerts                  quiet hours and the digest time (X17: shown only while on)
  *
@@ -23,6 +24,7 @@ import { isSupplyLevel, type SupplyLevel, type SupplyPage } from '@nexus/shared/
 
 export const SUPPLY_LEVEL_TYPE = 'supply-level'
 export const FBA_SEND_TYPE = 'fba-send'
+export const NIGHT_ORDERS_TYPE = 'auto-po-drafts'
 export const SUPPLY_WEBHOOK_FAILED_TYPE = 'supply-alert-webhook-failed'
 
 /** How many notices one read asks for (the API caps at 200; unread come first). */
@@ -125,7 +127,7 @@ export const isOpenQuestion = (row: NotificationRow, now = Date.now()): boolean 
 export const waitsForYou = (row: NotificationRow): boolean => isOpenChannelAlert(row) || isOpenQuestion(row)
 
 /** What the Supply chip shows and the bell counts: a level change, or a send to Amazon that needs its person. */
-export const isSupplyRow = (row: NotificationRow): boolean => row.type === FBA_SEND_TYPE || supplyEntryOf(row) !== null
+export const isSupplyRow = (row: NotificationRow): boolean => row.type === FBA_SEND_TYPE || row.type === NIGHT_ORDERS_TYPE || supplyEntryOf(row) !== null
 
 /** One line of the Supply chip: `entry` for a level change; null for a send to Amazon (drawn from its row). */
 export interface BellItem { at: string; row: NotificationRow; entry: SupplyEntry | null }

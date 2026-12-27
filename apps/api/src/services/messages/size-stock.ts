@@ -113,6 +113,10 @@ export async function sizeNames(productId: string): Promise<string[]> {
   return [...names.values()].sort(compareSizes)
 }
 
+/** "1 × 52 is kept for this order." With the ×: a size can be a number, and "1 52" reads as one number. */
+export const keptWords = (kept: ReadonlyArray<{ size: string; units: number }>): string | null =>
+  (kept.length ? `${kept.map((k) => `${k.units} × ${k.size}`).join(' and ')} ${kept.length === 1 && kept[0].units === 1 ? 'is' : 'are'} kept for this order.` : null)
+
 /** All sizes of the product's colour; null when the product has no size. */
 export async function sizeStock(input: SizeStockInput): Promise<SizeStockView | null> {
   const product = await prisma.product.findFirst({ where: { id: input.productId, deletedAt: null }, select: FAMILY_SELECT })
@@ -147,7 +151,7 @@ export async function sizeStock(input: SizeStockInput): Promise<SizeStockView | 
   const measures = (body?.table.measures ?? []).map((key) => ({ key, label: measureLabel(key), values: cells.map((cell) => { const value = table.get(sizeKey(cell.size))?.[key]; return isSpan(value) ? value : null }) })).filter((m) => m.values.some(Boolean))
   return {
     productId: product.id, name: parent?.name ?? product.name, colour, cells,
-    kept: kept.length ? `${kept.map((k) => `${k.units} ${k.size}`).join(' and ')} ${kept.length === 1 && kept[0].units === 1 ? 'is' : 'are'} kept for this order.` : null,
+    kept: keptWords(kept),
     measures, measuresFrom: measures.length ? body!.from : null,
   }
 }

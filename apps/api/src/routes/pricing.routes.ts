@@ -18,6 +18,7 @@
  *        too; manual trigger is a debugging convenience.
  */
 import type { FastifyPluginAsync } from 'fastify'
+import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
 import { isPriceRefusal, resolvePrice } from '../services/pricing-engine.service.js'
 import {
@@ -37,6 +38,7 @@ import { readRepricerStatus } from '../services/pricing/pricing-rule.service.js'
 import { createPromotion, endPromotion, listPromotions, PromotionError, type PromotionInput } from '../services/pricing/promotion.service.js'
 import { readPriceHistory } from '../services/pricing/pricing-read.service.js'
 import { sessionActor } from '../lib/auth/request-permission.js'
+import { seesPart } from '../lib/auth/sees-money.js'
 
 const pricingRoutes: FastifyPluginAsync = async (fastify) => {
   // B.1 + F.1.b — KPI strip on /pricing index. Single endpoint serves the
@@ -157,6 +159,7 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
         channel: q.channel.toUpperCase(),
         marketplace: q.marketplace.toUpperCase(),
         fulfillmentMethod: fm,
+        hideCostFloor: !seesPart(request, FIELDS.financialsCostsView),
       })
       return result
     } catch (error: any) {

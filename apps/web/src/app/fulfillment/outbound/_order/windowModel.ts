@@ -188,8 +188,8 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
   }
 
   if (first?.kind === 'address') {
-    return { tone: 'danger', icon: 'alert', title: 'The ship-to address has no country', desc: 'No label and no customs form without it. Edit the address; nothing is sent to the channel.',
-      action: { kind: 'edit_address' }, label: 'Edit address' }
+    return { tone: 'danger', icon: 'alert', title: 'The ship-to address has no country', desc: 'No label and no customs form without it. Change the address; nothing is sent to the channel.',
+      action: { kind: 'edit_address' }, label: 'Change address' }
   }
 
   if (first?.kind === 'customs') {
@@ -340,6 +340,8 @@ export function parcelBlock(o: WindowOrder, shipmentId: string, hero: Pick<Hero,
   if (scan) return { tone: 'warning', tag: STATE_NAMES.noCarrierScan, words: `For ${durationWords(scan.since ? hoursBetween(scan.since, now) : null)}. Ask the carrier where it is.` }
   const a = hero?.action
   const mine = a && ((a.kind === 'buy' || a.kind === 'tracking') && a.shipmentId === shipmentId || (a.kind === 'ship' && a.ids.includes(shipmentId)))
+  // The field for the number stands in this card, right under the line (ParcelsTab, TrackingForm); the other steps are the button at the top.
+  if (mine && a?.kind === 'tracking') return { tone: 'info', tag: 'Next step', words: 'Type the tracking number below and save it.' }
   if (mine && hero?.label) return { tone: 'info', tag: 'Next step', words: `${hero.label}: the button at the top.` }
   return null
 }

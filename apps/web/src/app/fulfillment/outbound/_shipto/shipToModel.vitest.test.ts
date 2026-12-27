@@ -9,7 +9,7 @@ describe('ship-to section model', () => {
     expect(shipToLines(null)).toEqual([])
   })
 
-  it('Edit address is held on Amazon orders, closed orders and once a label exists; revert is not held by Amazon', () => {
+  it('Change address is held on Amazon orders, closed orders and once a label exists; revert is not held by Amazon', () => {
     const base = { channel: 'EBAY', status: 'PROCESSING', shipments: [{ status: 'PACKED' }] }
     expect(shipToEditHeldReason(base)).toBeNull()
     expect(shipToEditHeldReason({ ...base, channel: 'AMAZON' })).toBe(AMAZON_ADDRESS_REASON)

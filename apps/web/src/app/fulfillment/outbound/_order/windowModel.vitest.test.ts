@@ -71,6 +71,13 @@ describe('heroOf — the O10 states', () => {
     expect(parcelBlock(o, 's1', h, NOW, 'eBay')).toBeNull()
   })
 
+  it('a manual parcel: its card names the field under the line, not the button at the top (on a phone that is far away)', () => {
+    const o = order({ shipments: [parcel({ id: 's1', status: 'PACKED', carrierCode: 'MANUAL', trackingNumber: null })] })
+    const h = heroOf(o, ctx)
+    expect(h).toMatchObject({ action: { kind: 'tracking', shipmentId: 's1' }, label: 'Enter tracking' })
+    expect(parcelBlock(o, 's1', h, NOW, 'eBay')).toEqual({ tone: 'info', tag: 'Next step', words: 'Type the tracking number below and save it.' })
+  })
+
   it('5 · shipped, no scan, tracking never reached eBay: "Send tracking to eBay" first; Activity flag', () => {
     const o = order({
       shipments: [parcel({ status: 'SHIPPED', trackingNumber: 'GLS123', shippedAt: iso(NOW - 8 * 24 * H) })],

@@ -137,6 +137,24 @@ describe('financial field filter', () => {
     expect(filterFinancialPayload(said, none)).toEqual(said)
   })
 
+  it('🔴 a label that was paid but not recorded: the hold reason keeps every word but the price, in every money and when a list cut it short', () => {
+    const says = (price: string, end = '. Void it at the carrier or record it before buying again.') => `Label bought at the carrier but not recorded: Sendcloud (brt), Sendcloud parcel 7001, tracking TEST-SC-7001${price}${end}`
+    for (const price of [', €6.40', ', about €1250.00 (estimate)', ', GBP 6.40', ', about GBP 6.40 (estimate)']) expect(filterFinancialPayload([says(price)], none)).toEqual([says('')])
+    expect(filterFinancialPayload([says(', €6.4', '…'), says(', about €1', '…')], none)).toEqual([says('', '…'), says('', '…')])
+    // Nothing to hide: the words stay.
+    for (const text of [says(', price unknown'), 'The buyer paid €6.40 for shipping. Label bought at the carrier by hand.']) expect(filterFinancialPayload([text], none)).toEqual([text])
+  })
+
+  it('🔴 the floor that Nexus works out from the cost is a cost; a floor that a person typed stays', () => {
+    const cost = `The listing's price 10.00 is below the floor 13.20 EUR (cost + 10% + fees). It is not changed here.`
+    // As the nights before 27 December 2026 wrote it: nobody can say which of the three it was.
+    const older = `The listing's price 10.00 is below the floor 13.20 EUR (the product's floor, MAP, or cost + 10% + fees). It is not changed here.`
+    const typed = `The listing's price 10.00 is below the floor 14.00 EUR (typed on the product). It is not changed here.`
+    expect(filterFinancialPayload({ warnings: [cost, older, typed] }, none)).toEqual({ warnings: [
+      `The listing's price 10.00 is below the floor worked out from the cost. It is not changed here.`, `The listing's price 10.00 is below the floor of this product. It is not changed here.`, typed,
+    ] })
+  })
+
   it('a key that needs two rights: ads cost out of all sales gives the sales away to whoever sees the cost', () => {
     const keys: MoneyKeys = { tacos: ['financials.adspend.view', 'financials.revenue.view'], budgetsCents: 'financials.adspend.view' }, answer = { tacos: 8.1, budgetsCents: 900 }
     const seen = (...p: string[]) => financialPayloadCopy(answer, { isOwner: false, permissions: new Set(p) }, keys)

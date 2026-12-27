@@ -362,15 +362,31 @@ export async function sendMany(ids: readonly string[], { seen, ...options }: { a
   return out
 }
 
+/** One reminder of one order in this time is enough: the next press hears when it went. */
+const REMIND_AGAIN_MS = 10 * 60_000
+/** A line in the log of the order (PoEventLog), written before the mail. */
+const REMINDED = 'po.reminded'
+const clock = (at: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(at)
+
 /** "Remind": the approver gets the mail with a fresh link again. The old link ends. */
-export async function remindApprover(id: string): Promise<{ to: string; sent: boolean; words: string }> {
-  const po = await prisma.purchaseOrder.findUnique({ where: { id }, select: { poNumber: true, status: true, deletedAt: true } })
-  if (!po || po.deletedAt) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
-  if (po.status !== 'REVIEW') throw new BuyingError('NOT_WAITING', `${po.poNumber} waits for no yes any more.`)
+export async function remindApprover(id: string, now = new Date()): Promise<{ to: string; sent: boolean; words: string }> {
   const approver = await readApprover()
-  if (!approver) throw new BuyingError('NO_APPROVER', 'Settings › Company names no person who approves orders. Anybody with that right can open the order and send it.')
-  const mail = await notifyApprover(id)
-  const { email: to, name } = approver
+  // Under the lock of the order: of two presses at the same moment one mails, the other one reads its line.
+  const line = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, select: { poNumber: true, status: true, deletedAt: true } })
+    if (!po || po.deletedAt) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
+    if (po.status !== 'REVIEW') throw new BuyingError('NOT_WAITING', `${po.poNumber} waits for no yes any more.`)
+    if (!approver) throw new BuyingError('NO_APPROVER', 'Settings › Company names no person who approves orders. Anybody with that right can open the order and send it.')
+    const last = await tx.poEventLog.findFirst({ where: { poId: id, type: REMINDED, createdAt: { gt: new Date(now.getTime() - REMIND_AGAIN_MS) } }, orderBy: { createdAt: 'desc' }, select: { id: true, createdAt: true } })
+    return last ? { ...last, went: true } : { ...await tx.poEventLog.create({ data: { poId: id, poNumber: po.poNumber, type: REMINDED, payload: {}, createdAt: now }, select: { id: true, createdAt: true } }), went: false }
+  })
+  const { email: to, name } = approver!
+  if (line.went) return { to, sent: true, words: `${name} was asked again at ${clock(line.createdAt)}. One reminder in ten minutes is enough.` }
+  // What did not go out is no reminder: the next press may try again.
+  const forget = () => prisma.poEventLog.deleteMany({ where: { id: line.id } })
+  const mail = await notifyApprover(id).catch(async (error: unknown) => { await forget(); throw error })
+  if (!mail.emailDelivery.sent) await forget()
   return { to, sent: mail.emailDelivery.sent, words: mail.emailDelivery.sent ? `${name} was asked again.` : mail.emailDelivery.dryRun ? 'Not mailed: sending is off on this server.' : `The mail to ${name} did not go out. Ask them another way.` }
 }
 

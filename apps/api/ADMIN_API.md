@@ -300,6 +300,12 @@ Open without a sign-in, so it says only whether Nexus works. The faults of the p
 - `200 OK` - Nexus works
 - `503 Service Unavailable` - the database does not answer: `{ "status": "unhealthy" }`
 
+#### GET /api/admin/health
+
+For a person with the right `admin.view`: the alarms of the last 24 hours (`alerts`), what is wrong with the ads (`adsIntegrity`) and the
+fingerprint of the Amazon token (`amazonTokenFp`), about the business this person stands in. The open `GET /api/health` told them to
+everybody until 27 December 2026.
+
 ---
 
 ## Response Format

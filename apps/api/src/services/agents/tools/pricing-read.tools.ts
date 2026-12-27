@@ -492,7 +492,7 @@ const priceExplain: AgentTool = {
     + 'that channel and market. On Amazon also the business price for business buyers (Amazon Business, business): its rule '
     + '(PERCENT_OFF or FIXED), the price it gives now and the normal price it follows, the quantity tiers and their unit prices, '
     + 'the last send to Amazon and Amazon\'s own value when Nexus knows it — or why there is none. Costs and fees in the '
-    + 'breakdown are shown only to a person who may see them.',
+    + 'breakdown, and a floor worked out from the cost (floorHidden), are shown only to a person who may see them.',
   async handler(args, ctx) {
     const product = await prisma.product.findFirst({ where: liveProduct(String(args.productId ?? '')), select: { id: true, sku: true, name: true } })
     if (!product) return { ok: false, error: PRODUCT_NOT_FOUND }
@@ -507,6 +507,7 @@ const priceExplain: AgentTool = {
       resolution = await resolvePrice(prisma as never, {
         sku: product.sku, channel, marketplace, fulfillmentMethod: (args.fulfillment as 'FBA' | 'FBM' | undefined) ?? null,
         ...(accountId ? { channelConnectionId: accountId } : {}),
+        hideCostFloor: !ctx.can(FIELDS.financialsCostsView),
       })
     } catch (error) {
       if (isPriceRefusal(error)) return { ok: false, error: (error as Error).message }

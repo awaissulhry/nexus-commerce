@@ -9,7 +9,7 @@ vi.mock('../../db.js', () => ({ default: {} }))
 import { permissionForRoute } from '../../lib/auth/permissions-manifest.js'
 import { foreignDatabase } from '../../scripts/seed-messages-guard.js'
 import { composerOf, openOnChannel, routeIsLive, routeOf, routeRefusal, type RouteInput, type RouteOrder, type RouteThread } from './message-route.js'
-import { bodyFromGarment, readBodySizes } from './size-stock.js'
+import { bodyFromGarment, keptWords, readBodySizes } from './size-stock.js'
 import { bandHealth, type HealthSource } from './source-health.js'
 
 const NOW = new Date('2027-01-07T12:00:00Z')
@@ -110,4 +110,11 @@ describe('the made-up chats go only into a local database that is no real one', 
     ['postgresql://u@db.example.com/nexus_test', false], ['postgresql://u@127.0.0.1/nexus', false], ['postgresql://u@127.0.0.1/contest', false], ['postgresql://u@127.0.0.1/prod_test', false],
     ['postgresql://u@127.0.0.1.example.com/nexus_test', false], ['not a url', false], [undefined, false],
   ])('%s: %s', (url, allowed) => expect(foreignDatabase(url) === null).toBe(allowed))
+})
+
+describe('the pieces kept for an order', () => {
+  it('a size that is a number stands apart from how many: "1 52" read as one number', () => {
+    expect([keptWords([]), keptWords([{ size: '52', units: 1 }]), keptWords([{ size: 'M', units: 2 }]), keptWords([{ size: '52', units: 1 }, { size: '54', units: 1 }])])
+      .toEqual([null, '1 × 52 is kept for this order.', '2 × M are kept for this order.', '1 × 52 and 1 × 54 are kept for this order.'])
+  })
 })
