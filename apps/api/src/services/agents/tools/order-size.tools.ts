@@ -15,6 +15,7 @@ import { changesOf, undoable } from '../../orders/change-size/changes.js'
 import { changeSize, checkChange, undoChange } from '../../orders/change-size/change-size.service.js'
 import { isPicked } from '../../orders/change-size/swap.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
+import { readAsks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 
 const flag = z.preprocess((value) => (value === 'true' ? true : value === 'false' ? false : value), z.boolean())
@@ -54,6 +55,9 @@ async function planOf(a: Args): Promise<{ plan: Plan; preview: Record<string, un
   }
   const check = await checkChange({ orderId: order.id, lineId: line.id, fromProductId: line.productId, toProductId, way })
   if (check.ok === false) return no(check.code === 'PICKED' ? 'The parcel is picked already with the old size: a person changes it in the order, with the parcel in the hand' : check.words)
+  const about = { id: order.id, channelOrderId: check.order.channelOrderId }
+  const asks = await readAsks([about])
+  asks.goesOn(about)
   const papers = way === 'SHOP' ? 'Shopify changes the order itself, only when the price stays the same' : 'The order on the channel keeps its size: its papers still say the old one'
   return {
     plan: { orderId: order.id, lineId: line.id, fromProductId: line.productId, toProductId, way, undoOf },
@@ -63,7 +67,7 @@ async function planOf(a: Args): Promise<{ plan: Plan; preview: Record<string, un
       order: { id: order.id, channel: check.order.channel, marketplace: check.order.marketplace, channelOrderId: check.order.channelOrderId, status: check.order.status },
       line: { id: line.id, sku: check.from.sku, quantity: check.quantity },
       changes: { size: { from: check.from.size, to: check.to.size } },
-      way, warning: `${papers}. The buyer is not told by this.`, reason: a.reason ?? null, freePieces: check.free, picked: isPicked(check.order),
+      way, ...asks.fields(), warning: `${papers}. The buyer is not told by this.`, reason: a.reason ?? null, freePieces: check.free, picked: isPicked(check.order),
     },
   }
 }

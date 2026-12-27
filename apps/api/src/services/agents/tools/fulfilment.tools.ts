@@ -32,6 +32,7 @@ import {
 } from '../../../lib/pagination/cursor.js'
 import { openPayments } from '../../orders/unpaid.js'
 import { pendingOrdersWhere, SHIP_QUEUE_TABS, shipmentRates, shipQueueTab, type ShipQueueTab } from '../../fulfillment/shipment-read.service.js'
+import { askField, asksOf } from '../../fulfillment/ask-first.js'
 import { ShipQueueTooLargeError } from '../../fulfillment/ship-readiness.js'
 import {
   AMAZON_FULFILLED_REASON,
@@ -140,6 +141,7 @@ async function queueTab(a: QueueArgs, tab: ShipQueueTab, ctx: ToolContext): Prom
     isPrime: o.isPrime, isBusinessOrder: o.isBusinessOrder, totalPrice: o.totalPrice, currencyCode: o.currencyCode,
     lines: o.itemCount, units: o.totalQuantity, skus: o.items.slice(0, 5).map((it: { sku: string }) => it.sku),
     ...('payment' in o ? { payment: o.payment } : {}),
+    ...(o.askFirst ? { askFirst: o.askFirst } : {}),
     ...(tab === 'waiting' ? { waitsFor: { units: o.shortUnits, lines: o.shortLines } } : {}),
     ...(tab === 'held' ? { hold: o.hold && { ...o.hold, heldAt: iso(o.hold.heldAt) } } : {}),
     ...(tab === 'snoozed' ? { snoozedUntil: iso(o.snoozedUntil), snoozedBy: o.snoozedBy, ...('wait' in o ? { wait: o.wait } : {}) } : {}),
@@ -167,7 +169,7 @@ const shippingQueue: AgentTool = {
     + 'first, with their urgency (OVERDUE, TODAY, TOMORROW, THIS_WEEK, LATER, UNKNOWN); filter by channel, marketplace, '
     + 'urgency or a search text. Orders Amazon ships (FBA or Multi-Channel Fulfilment) are never in the queue: they are '
     + 'counted and named apart under amazonShips, read only. With tab: one tab of the page (ready, '
-    + 'waiting, unpaid = the channel says not paid yet, held, snoozed) with the reason per order; payment says NOT_PAID or ON_DELIVERY. The buyer is masked. Paged: follow nextCursor.',
+    + 'waiting, unpaid = the channel says not paid yet, held, snoozed) with the reason per order; payment says NOT_PAID or ON_DELIVERY. askFirst: why a person must look at the order before its parcel goes (the buyer wants another size, …). The buyer is masked. Paged: follow nextCursor.',
   handler: (args, ctx) =>
     listTool('shipping-queue', async () => {
       const a = args as QueueArgs
@@ -226,13 +228,14 @@ const shippingQueue: AgentTool = {
       })
       const queued = page.items.filter((row) => !amazonShips(row))
       const strays = page.items.filter(amazonShips)
+      const asks = await asksOf(queued.map((row) => row.id))
       return {
         ok: true,
         data: {
           total,
           count: queued.length,
           nextCursor: page.nextCursor,
-          orders: queued.map(shape),
+          orders: queued.map((row) => ({ ...shape(row), ...askField(asks, row.id) })),
           amazonShips: {
             note: 'Amazon ships these orders (FBA or Multi-Channel Fulfilment): Nexus never ships them; read only.',
             total: amazonTotal + strays.length,

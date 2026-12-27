@@ -32,6 +32,7 @@ import {
 import { ACTIVE_REFUND_STATUSES, issueRefund, refundableOn } from '../../refunds/issue-refund.service.js'
 import { getRefundChannelAdapterStatus } from '../../refunds/refund-publisher.service.js'
 import { GOODS_NOT_HERE, goodsOf, notForStock, statusAfterGoods, words } from '../../returns/return-facts.js'
+import { ASK_FIRST_WORDS, readAsks, strayTakeAlong, takeAlongArg, type Asks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult } from '../tool-types.js'
 
@@ -70,6 +71,13 @@ async function loadReturn(returnId: string) {
   })
 }
 type LoadedReturn = NonNullable<Awaited<ReturnType<typeof loadReturn>>>
+/** The other size that a buyer wants for what they send back, as the Returns page reads it: a yes to the return, or its money, sends them no such size. */
+async function sizeWishes(returnIds: string[]): Promise<Asks> {
+  if (!returnIds.length) return readAsks([])
+  const { desks } = await (await import('../../returns/desk/facts.js')).readDesk({ id: { in: returnIds } })
+  const orders = desks.flatMap(({ row }) => (row.order ? [{ id: row.order.id, channelOrderId: row.order.number, wants: row.wants }] : []))
+  return readAsks(orders, new Map(orders.flatMap(({ id: orderId, wants }) => (wants ? [[orderId, `The buyer wants size ${wants}, and this sends them no ${wants}`] as const] : []))))
+}
 const nameOf = (ret: { id: string; rmaNumber: string | null; order?: { channelOrderId: string } | null }) =>
   `Return ${ret.rmaNumber ?? ret.id}${ret.order ? ` (order ${ret.order.channelOrderId})` : ''}`
 
@@ -115,6 +123,8 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
     if (item.quantity > left) return { ok: false, error: `${which}, line ${line.sku}: ${item.quantity} units asked, ${left} of its ${line.quantity} not yet in a return. Nothing was queued.` }
     lines.push({ orderItemId: line.id, sku: line.sku, productId: line.productId, quantity: item.quantity, ordered: line.quantity, alreadyReturned: returnedOf(line.id) })
   }
+  const asks = await readAsks([order])
+  asks.goesOn(order)
   return {
     ok: true,
     preview: {
@@ -123,6 +133,7 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
       returnType: a.returnType ?? 'STANDARD',
       reason: a.reason ?? null,
       items: lines,
+      ...asks.fields(),
       note: 'Opens a return (RMA) in Nexus, REQUESTED. Nothing reaches the channel or the buyer; no stock moves and no money is refunded.',
     },
   }
@@ -205,6 +216,7 @@ const updateInput = z.object({
     warrantyResolution: z.enum(WARRANTY_RESOLUTIONS).nullable().optional().describe('warranty: the decision (a REFUND is then made with issue-refund)'),
     manufacturerRef: z.string().trim().min(1).max(100).nullable().optional().describe('warranty: the claim reference at the manufacturer'),
   })).min(1).max(MAX_RETURNS).describe(`the returns and what to do with each (at most ${MAX_RETURNS})`),
+  takeAlong: takeAlongArg('the returnIds of returns (authorize)', MAX_RETURNS),
 })
 type UpdateArgs = z.infer<typeof updateInput>
 type ReturnState = { returnId: string; rmaNumber: string | null; status: string; warrantyStatus: string | null; warrantyResolution: string | null; manufacturerRef: string | null }
@@ -214,6 +226,9 @@ type UpdateStep = { action: string; from: ReturnState; to: ReturnState; warehous
 
 async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
   if (!unique(a.returns.map((r) => r.returnId))) return { ok: false, error: 'A return is named twice. Nothing was queued.' }
+  const stray = strayTakeAlong(a.takeAlong, a.returns.map((r) => r.returnId), 'returns')
+  if (stray) return { ok: false, error: `${stray} Nothing was queued.` }
+  const asks = await sizeWishes(a.returns.filter((r) => r.action === 'authorize').map((r) => r.returnId))
   const steps: UpdateStep[] = []
   for (const item of a.returns) {
     const ret = await loadReturn(item.returnId)
@@ -223,6 +238,7 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
     const from = stateOf(ret)
     if (item.action === 'authorize' || item.action === 'reject') {
       if (ret.status !== 'REQUESTED') return refuse(`it is ${ret.status}; only a REQUESTED return is authorized or rejected`)
+      if (item.action === 'authorize' && ret.order && asks.staysOut(ret.order, !!a.takeAlong?.includes(ret.id))) continue
       steps.push({ action: item.action, from, to: { ...from, status: item.action === 'authorize' ? 'AUTHORIZED' : 'REJECTED' } })
     } else if (item.action === 'receive') {
       // Goods and money are two stories: a refunded return whose goods are not here yet is received too.
@@ -254,9 +270,10 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
       })
     }
   }
+  if (!steps.length) return { ok: false, error: `${asks.refusal()} Nothing was queued.` }
   return {
     ok: true,
-    preview: { action: 'update-return', returns: steps, note: 'Changes returns in Nexus only: nothing reaches the channel or the buyer, no stock moves and no money is refunded.' },
+    preview: { action: 'update-return', returns: steps, ...asks.fields(), note: 'Changes returns in Nexus only: nothing reaches the channel or the buyer, no stock moves and no money is refunded.' },
   }
 }
 
@@ -295,7 +312,7 @@ const updateReturnTool: AgentTool = {
     + 'record the warranty diagnosis of a WARRANTY/DEFECT return. Nexus only: nothing reaches the channel or the buyer, '
     + 'no stock moves (dispose-return-items does that) and no money is refunded (issue-refund). Refused for a return of '
     + 'an order Amazon ships. Waits for a person: approved in Nexus, or confirmed in Claude where the business allows '
-    + 'it. Undo puts a warranty diagnosis back; the other steps are not taken back.',
+    + `it. Undo puts a warranty diagnosis back; the other steps are not taken back. For authorize: ${ASK_FIRST_WORDS}`,
   handler: (args) => previewUpdate(args as UpdateArgs),
   async execute(args, ctx) {
     const checked = await freshOrStale(() => previewUpdate(args as UpdateArgs), ctx, ['returns'], 'a return')
@@ -474,6 +491,8 @@ async function previewRefund(a: RefundArgs): Promise<ToolResult> {
   if ((ret.currencyCode || 'EUR') !== cap.currencyCode) return refuse(`its currency (${ret.currencyCode}) is not its order's (${cap.currencyCode}); refund it on the Returns page`)
   const eur = (c: number) => Number((c / 100).toFixed(2))
   if (cents > cap.leftCents) return refuse(`${a.amount.toFixed(2)} ${cap.currencyCode} is more than is still refundable on the order: ${eur(cap.leftCents).toFixed(2)} ${cap.currencyCode} (paid ${eur(cap.paidCents).toFixed(2)}, refunded ${eur(cap.refundedCents).toFixed(2)})`)
+  const asks = await sizeWishes([ret.id])
+  asks.goesOn(ret.order)
   return {
     ok: true,
     preview: {
@@ -485,6 +504,7 @@ async function previewRefund(a: RefundArgs): Promise<ToolResult> {
       reason: a.reason ?? null,
       channelRefund: channel.mode,
       goods: goodsOf(ret),
+      ...asks.fields(),
       note: `${eur(cents).toFixed(2)} ${cap.currencyCode} leaves your account to the buyer. A refund cannot be taken back.`,
     },
   }

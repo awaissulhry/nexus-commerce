@@ -16,6 +16,7 @@ import prisma from '../../../db.js'
 import { addOrderNote, deleteOrderNote, markOrderDelivered, orderTagNames, setOrderTags } from '../../orders/order-update.service.js'
 import { addCustomerNote, deleteCustomerNote, MANUAL_REVIEW_STATES, setCustomerTags, setManualReviewState } from '../../customers/customer-update.service.js'
 import { TRIAGE_STATUSES, triageReview } from '../../reviews/review-triage.service.js'
+import { readAsks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 
@@ -105,7 +106,7 @@ const updateOrder: AgentTool = {
     'Change an order inside Nexus: add a note (or delete one), put on or take off existing tags, or mark it delivered. '
     + 'The buyer and the channel are not told. Waits for a person: approved in Nexus, or confirmed in Claude where the '
     + 'business allows it. Undo puts the note and the tags '
-    + 'back; a delivered mark is not taken back from here.',
+    + 'back; a delivered mark is not taken back from here. The preview names the reason when a person must look at the order first (the buyer wants another size, …).',
   handler: (args) => previewUpdateOrder(args as UpdateOrderArgs),
   async execute(args, ctx) {
     const a = args as UpdateOrderArgs
@@ -150,12 +151,17 @@ async function previewUpdateOrder(a: UpdateOrderArgs): Promise<ToolResult> {
     }
   }
   if (!Object.keys(changes).length) return { ok: false, error: 'The order already is as asked. Nothing was queued.' }
+  const asks = await readAsks([order])
+  // A note or a tag leaves the parcel as it is; "delivered" ends the order.
+  if (changes.delivered) asks.goesOn(order)
+  else asks.about(order)
   return {
     ok: true,
     preview: {
       action: 'update-order',
       order: { id: order.id, channel: order.channel, channelOrderId: order.channelOrderId, status: order.status },
       changes,
+      ...asks.fields(),
       note: 'Changes this order in Nexus only: the buyer and the channel are not told.'
         + (changes.delivered ? ' Marking it delivered starts its review-request timing and is not taken back from Claude.' : ''),
     },

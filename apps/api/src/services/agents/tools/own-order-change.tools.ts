@@ -19,6 +19,7 @@ import { holdsUnrecordedLabel } from '../../fulfillment/shipment.service.js'
 import { canTransition } from '../../fulfillment/shipment-state.js'
 import { personLockOf, type PersonLockedTool } from '../person-locks.js'
 import type { AgentTool, ToolChange, ToolContext, ToolResult } from '../tool-types.js'
+import { ASK_FIRST_WORDS, readAsks, strayTakeAlong, takeAlongArg, type Asks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 
 const idArg = z.string().trim().min(1).max(64)
@@ -64,9 +65,10 @@ interface BatchArgs {
   mode?: PickBatchMode
   pickerId?: string | null
   notes?: string | null
+  takeAlong?: string[]
 }
 const BATCH_FIELDS: Record<BatchArgs['action'], ReadonlyArray<keyof BatchArgs>> = {
-  create: ['warehouseId', 'shipmentIds', 'mode', 'pickerId', 'notes'],
+  create: ['warehouseId', 'shipmentIds', 'mode', 'pickerId', 'notes', 'takeAlong'],
   change: ['batchId', 'mode', 'pickerId', 'notes'],
   start: ['batchId'],
   picked: ['batchId'],
@@ -82,27 +84,32 @@ async function pickerName(pickerId: string | null | undefined): Promise<string |
 }
 const shipmentFacts = {
   id: true, status: true, warehouseId: true, heldAt: true, deletedAt: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true, labelAttemptId: true,
-  pickBatch: { select: { status: true } }, order: { select: { channelOrderId: true, ...WAIT_SELECT } }, items: { select: { quantity: true } },
+  pickBatch: { select: { status: true } }, order: { select: { id: true, channelOrderId: true, ...WAIT_SELECT } }, items: { select: { quantity: true } },
 } as const
 
 async function planBatch(a: BatchArgs): Promise<{ version: number | null; preview: Record<string, unknown> }> {
-  const extra = (['batchId', 'warehouseId', 'shipmentIds', 'mode', 'pickerId', 'notes'] as const).filter((key) => a[key] !== undefined && !BATCH_FIELDS[a.action].includes(key))
+  const extra = (['batchId', 'warehouseId', 'shipmentIds', 'mode', 'pickerId', 'notes', 'takeAlong'] as const).filter((key) => a[key] !== undefined && !BATCH_FIELDS[a.action].includes(key))
   if (extra.length) throw new Wrong(`${extra.join(', ')}: not for ${a.action}.`)
   if (a.shipmentIds && new Set(a.shipmentIds).size !== a.shipmentIds.length) throw new Wrong('A shipment is named twice.')
 
   if (a.action === 'create') {
     if (!a.warehouseId || !a.shipmentIds) throw new Wrong('create needs warehouseId and shipmentIds: a batch picks in one warehouse.')
-    const [warehouse, rows] = await Promise.all([
+    const stray = strayTakeAlong(a.takeAlong, a.shipmentIds, 'shipmentIds')
+    if (stray) throw new Wrong(stray)
+    const [warehouse, asked] = await Promise.all([
       prisma.warehouse.findFirst({ where: { id: a.warehouseId }, select: { id: true, code: true } }),
       prisma.shipment.findMany({ where: { id: { in: a.shipmentIds } }, select: shipmentFacts }),
     ])
     if (!warehouse) throw new Wrong('Warehouse not found.')
     const refused = a.shipmentIds.flatMap((shipmentId) => {
-      const row = rows.find((r) => r.id === shipmentId)
+      const row = asked.find((r) => r.id === shipmentId)
       const why = pickBatchRefusal(row ? { ...row, waits: !!row.order && stopsParcel(row.order), pickBatchStatus: row.pickBatch?.status ?? null } : null, warehouse.id)
       return why ? [{ shipmentId, why: PICK_BATCH_REFUSAL_WORDS[why] }] : []
     })
     if (refused.length) throw new Wrong(`These shipments cannot go in the batch. ${named(refused)}`)
+    const asks = await readAsks(asked.map((row) => row.order))
+    const rows = asked.filter((row) => !row.order || !asks.staysOut(row.order, !!a.takeAlong?.includes(row.id)))
+    if (!rows.length) throw new Wrong(`No shipment is left for the batch. ${asks.refusal()}`)
     const mode = a.mode ?? defaultPickMode(rows.map((r) => r.items.length))
     const units = rows.reduce((n, r) => n + r.items.reduce((m, it) => m + it.quantity, 0), 0)
     const picker = await pickerName(a.pickerId)
@@ -111,7 +118,8 @@ async function planBatch(a: BatchArgs): Promise<{ version: number | null; previe
       preview: {
         action: a.action, summary: `Make a pick batch of ${rows.length} shipments (${units} units) in ${warehouse.code}, ${PICK_BATCH_MODE_WORDS[mode]}${picker ? `, for ${picker}` : ''}.`,
         batch: { warehouse: warehouse.code, mode, picker, notes: a.notes ?? null },
-        shipments: a.shipmentIds.map((id) => { const r = rows.find((x) => x.id === id)!; return { shipmentId: id, order: r.order?.channelOrderId ?? null, status: r.status, units: r.items.reduce((m, it) => m + it.quantity, 0) } }),
+        shipments: a.shipmentIds.flatMap((id) => { const r = rows.find((x) => x.id === id); return r ? [{ shipmentId: id, order: r.order?.channelOrderId ?? null, status: r.status, units: r.items.reduce((m, it) => m + it.quantity, 0) }] : [] }),
+        ...asks.fields(),
         note: `No stock moves. ${NOT_YET}`,
       },
     }
@@ -128,6 +136,9 @@ async function planBatch(a: BatchArgs): Promise<{ version: number | null; previe
   const brief = (row: (typeof members)[number], why?: string) => ({ shipmentId: row.id, order: row.order?.channelOrderId ?? null, status: row.status, ...(why ? { why } : {}) })
   const pickable = (row: { status: string }) => (PICKABLE_SHIPMENT_STATUSES as readonly string[]).includes(row.status)
   const base = { action: a.action, batch: view, note: `No stock moves. ${NOT_YET}` }
+  const asks = await readAsks(members.map((row) => row.order))
+  /** The reasons of these shipments. They are in the batch already, so nobody can leave one out here: take it out with remove. */
+  const reasons = (rows: typeof members, goesOn: boolean) => { for (const { order } of rows) if (order) (goesOn ? asks.goesOn : asks.about)(order); return asks.fields() }
 
   if (a.action === 'change') {
     const changes: Record<string, { from: unknown; to: unknown }> = {}
@@ -135,11 +146,11 @@ async function planBatch(a: BatchArgs): Promise<{ version: number | null; previe
     if (a.pickerId !== undefined && (a.pickerId ?? null) !== batch.assignedToUserId) changes.picker = { from: batch.assignedToName, to: await pickerName(a.pickerId) }
     if (a.notes !== undefined && (a.notes || null) !== batch.notes) changes.notes = { from: batch.notes, to: a.notes || null }
     if (!Object.keys(changes).length) throw new Wrong('Nothing to change: the batch has these values now.')
-    return { version: batch.version, preview: { ...base, summary: `Change pick batch ${batch.code}: ${Object.keys(changes).join(', ')}.`, changes } }
+    return { version: batch.version, preview: { ...base, summary: `Change pick batch ${batch.code}: ${Object.keys(changes).join(', ')}.`, changes, ...reasons(members.filter(pickable), false) } }
   }
   if (a.action === 'start') {
     if (batch.status !== 'OPEN') throw new Wrong(`Pick batch ${batch.code} was started already.`)
-    return { version: batch.version, preview: { ...base, summary: `Start pick batch ${batch.code}.` } }
+    return { version: batch.version, preview: { ...base, summary: `Start pick batch ${batch.code}.`, ...reasons(members.filter(pickable), true) } }
   }
   if (a.action === 'picked') {
     const skip = (row: (typeof members)[number]) => pickBatchSkipReason(row)
@@ -150,7 +161,7 @@ async function planBatch(a: BatchArgs): Promise<{ version: number | null; previe
       version: batch.version,
       preview: {
         ...base, summary: `Write down that ${moves.length} shipments of pick batch ${batch.code} were picked, and close the batch.${left.length ? ` ${left.length} are left out.` : ''}`,
-        shipments: moves.map((row) => brief(row)), leftOut: left.map((row) => brief(row, skip(row) === 'HELD' ? 'on hold' : skip(row) === 'BINNED' ? 'in Trash' : 'already further')),
+        ...reasons(moves, true), shipments: moves.map((row) => brief(row)), leftOut: left.map((row) => brief(row, skip(row) === 'HELD' ? 'on hold' : skip(row) === 'BINNED' ? 'in Trash' : 'already further')),
         warning: 'Only when a person picked the goods: it is written down with the name of the person who asked.',
       },
     }
@@ -161,10 +172,10 @@ async function planBatch(a: BatchArgs): Promise<{ version: number | null; previe
     if (bad.length) throw new Wrong(`Not in this batch, or already picked: ${bad.slice(0, 10).join(', ')}.`)
     const out = members.filter((row) => a.shipmentIds!.includes(row.id))
     const closes = !members.some((row) => !row.deletedAt && pickable(row) && !a.shipmentIds!.includes(row.id))
-    return { version: batch.version, preview: { ...base, summary: `Take ${out.length} shipments out of pick batch ${batch.code}; they go back to the queue.${closes ? ' Nothing is left to pick, so the batch closes.' : ''}`, shipments: out.map((row) => brief(row)) } }
+    return { version: batch.version, preview: { ...base, summary: `Take ${out.length} shipments out of pick batch ${batch.code}; they go back to the queue.${closes ? ' Nothing is left to pick, so the batch closes.' : ''}`, shipments: out.map((row) => brief(row)), ...reasons(out, false) } }
   }
   const freed = members.filter(pickable)
-  return { version: batch.version, preview: { ...base, summary: `Cancel pick batch ${batch.code}: ${freed.length} unpicked shipments go back to the queue.`, shipments: freed.map((row) => brief(row)) } }
+  return { version: batch.version, preview: { ...base, summary: `Cancel pick batch ${batch.code}: ${freed.length} unpicked shipments go back to the queue.`, shipments: freed.map((row) => brief(row)), ...reasons(freed, false) } }
 }
 
 const batchState = (batch: Pick<PickBatchView, 'id' | 'status' | 'version'>) => ({ batchId: batch.id, status: String(batch.status), version: batch.version })
@@ -179,6 +190,7 @@ const updatePickBatchTool: AgentTool = {
     batchId: idArg.optional().describe('every action but create: the batch, from pick-batches'),
     warehouseId: idArg.optional().describe('create: the one warehouse the batch picks in'),
     shipmentIds: z.array(idArg).min(1).max(MAX_IN_CALL).optional().describe(`create or remove: the shipments (at most ${MAX_IN_CALL})`),
+    takeAlong: takeAlongArg('shipmentIds (create)', MAX_IN_CALL),
     mode: z.preprocess(upper, z.enum(PICK_BATCH_MODES)).optional().describe('create or change: PILE (one line per SKU) or ORDER (shipment by shipment); left out, Nexus chooses'),
     pickerId: idArg.nullable().optional().describe('create or change: who picks, from pick-batches with pickers: true; null = nobody'),
     notes: z.string().trim().max(NOTES_MAX).nullable().optional().describe('create or change: a note for the picker; null clears it'),
@@ -190,7 +202,7 @@ const updatePickBatchTool: AgentTool = {
   description:
     'Pick batches (shipments picked together): make one from shipments of one warehouse that are not picked, held or labelled; change its picker, mode or notes; start it; '
     + 'write down that it was picked; take shipments out; or cancel it. Say "picked" only when the person told you the goods were picked. No stock moves. '
-    + 'Undo of create cancels the batch; the other actions are not put back. A person approves each request in Nexus.',
+    + `Undo of create cancels the batch; the other actions are not put back. A person approves each request in Nexus. For create: ${ASK_FIRST_WORDS}`,
   undo: {
     async current(change: ToolChange) {
       const { batchId } = change.after as { batchId: string }
@@ -207,12 +219,13 @@ const updatePickBatchTool: AgentTool = {
     const a = args as unknown as BatchArgs
     const actor = actorOf(ctx)
     const { version, preview } = await planBatch(a)
+    const shipmentIds = (preview.shipments as Array<{ shipmentId: string }> | undefined)?.map((one) => one.shipmentId)
     const stale = staleRefusal(ctx.approvedPreview, preview, BATCH_MATERIAL, 'the pick batch or a shipment')
     if (stale) return { ok: false, error: stale }
     const id = a.batchId!
     let batch: PickBatchView
     let more: Record<string, unknown> = {}
-    if (a.action === 'create') batch = await createPickBatch({ warehouseId: a.warehouseId, shipmentIds: a.shipmentIds, mode: a.mode, assignedToUserId: a.pickerId ?? undefined, notes: a.notes ?? undefined, actor })
+    if (a.action === 'create') batch = await createPickBatch({ warehouseId: a.warehouseId, shipmentIds, mode: a.mode, assignedToUserId: a.pickerId ?? undefined, notes: a.notes ?? undefined, actor })
     else if (a.action === 'change') batch = await updatePickBatch(id, { version, mode: a.mode, assignedToUserId: a.pickerId, notes: a.notes })
     else if (a.action === 'start') batch = await updatePickBatch(id, { version, status: 'PICKING' })
     else if (a.action === 'picked') {
@@ -244,10 +257,11 @@ interface HoldArgs {
   reason?: string
   until?: string
   untils?: Array<{ orderId: string; until: string | null }>
+  takeAlong?: string[]
 }
 interface HoldStep { shipmentId: string; orderId: string; order: string; from: { status: string; heldReason: string | null; pickBatchId: string | null }; to: { status: string; heldReason: string | null } }
 interface SnoozeStep { orderId: string; order: string; from: string | null; to: string | null }
-interface HoldPlan { shipments: HoldStep[]; orders: SnoozeStep[]; skipped: Array<{ orderId: string; reason: string }> }
+interface HoldPlan { shipments: HoldStep[]; orders: SnoozeStep[]; skipped: Array<{ orderId: string; reason: string }>; asks: Asks }
 
 const dateArg = (what: string) => z.string().trim().max(40).refine((v) => !Number.isNaN(Date.parse(v)), 'a date and time, like 2026-12-18T09:00:00Z').describe(what)
 
@@ -256,6 +270,9 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
   const holds = a.action === 'hold' || a.action === 'hold-started'
   if (a.reason && !holds) throw new Wrong(`reason: not for ${a.action}.`)
   if ((a.until || a.untils) && a.action !== 'snooze') throw new Wrong(`until: not for ${a.action}.`)
+  if (a.takeAlong && a.action !== 'release') throw new Wrong(`takeAlong: not for ${a.action}.`)
+  const stray = strayTakeAlong(a.takeAlong, a.orderIds, 'orderIds')
+  if (stray) throw new Wrong(stray)
   if (holds && !a.reason) throw new Wrong('reason is required: one short sentence, so the next person knows why.')
   if (a.action === 'snooze' && !a.until === !a.untils) throw new Wrong('snooze needs until (one time for all the orders), or untils (one per order).')
   const orders = await prisma.order.findMany({
@@ -267,7 +284,8 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
   })
   const missing = a.orderIds.filter((id) => !orders.some((o) => o.id === id))
   if (missing.length) throw new Wrong(`Order not found: ${missing.slice(0, 10).join(', ')}.`)
-  const plan: HoldPlan = { shipments: [], orders: [], skipped: [] }
+  const asks = await readAsks(orders)
+  const plan: HoldPlan = { shipments: [], orders: [], skipped: [], asks }
   const list = a.orderIds.map((id) => orders.find((o) => o.id === id)!)
 
   if (holds || a.action === 'release') {
@@ -283,6 +301,9 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
       }
       const paid = a.action === 'release' && movable.find((s) => holdsUnrecordedLabel(s.heldReason))
       if (paid) throw new Wrong(`Order ${order.channelOrderId}: a label was paid for shipment ${paid.id} but is not in Nexus. A person checks it at the carrier first and releases it in Nexus, or a second label could be bought.`)
+      // A release lets the parcel go; a hold stops it, and that never waits because of a reason.
+      if (a.action !== 'release') asks.about(order)
+      else if (asks.staysOut(order, !!a.takeAlong?.includes(order.id))) continue
       for (const s of movable) {
         plan.shipments.push({
           shipmentId: s.id, orderId: order.id, order: order.channelOrderId, from: { status: s.status, heldReason: s.heldReason, pickBatchId: s.pickBatchId },
@@ -310,10 +331,12 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
       if (to && Date.parse(to) > now.getTime() + SNOOZE_MAX_DAYS * 86_400_000) throw new Wrong(`until may be at most ${SNOOZE_MAX_DAYS} days ahead.`)
       if (to && !['PENDING', 'PROCESSING'].includes(order.status)) plan.skipped.push({ orderId: order.id, reason: `it is ${order.status}: only an open order can be snoozed` })
       else if (from === to) plan.skipped.push({ orderId: order.id, reason: to ? 'it is snoozed until then already' : 'it is not snoozed' })
-      else plan.orders.push({ orderId: order.id, order: order.channelOrderId, from, to })
+      else { asks.about(order); plan.orders.push({ orderId: order.id, order: order.channelOrderId, from, to }) }
     }
   }
-  if (!plan.shipments.length && !plan.orders.length) throw new Wrong(`Nothing to change: ${plan.skipped.slice(0, 10).map((s) => `${s.orderId} (${s.reason})`).join('; ')}.`)
+  if (!plan.shipments.length && !plan.orders.length) {
+    throw new Wrong([plan.skipped.length ? `Nothing to change: ${plan.skipped.slice(0, 10).map((s) => `${s.orderId} (${s.reason})`).join('; ')}.` : 'Nothing to change.', asks.refusal()].filter(Boolean).join(' '))
+  }
   return plan
 }
 
@@ -325,7 +348,7 @@ function holdPreview(a: HoldArgs, plan: HoldPlan) {
       : a.action === 'snooze' ? `Snooze ${orders} orders${a.until ? ` until ${a.until}` : ''}: they leave the queue until then.`
         : `Hold ${n} shipments: "${a.reason}".`
   return {
-    action: a.action, summary, shipments: plan.shipments, orders: plan.orders, skipped: plan.skipped,
+    action: a.action, summary, shipments: plan.shipments, orders: plan.orders, skipped: plan.skipped, ...plan.asks.fields(),
     ...(a.action === 'hold-started' ? { warning: 'Picked, packed and batch work on these shipments is lost: a release brings them back only as drafts.' } : {}),
     note: `In Nexus only: no carrier or channel is told. ${NOT_YET}`,
   }
@@ -351,6 +374,7 @@ const holdOrdersTool: AgentTool = {
     orderIds: z.array(idArg).min(1).max(MAX_HOLD).describe(`Nexus order ids, from shipping-queue (at most ${MAX_HOLD})`),
     reason: z.string().trim().min(1).max(300).optional().describe('hold, hold-started: why, in one short sentence'),
     until: dateArg(`snooze: until when, for all the orders (at most ${SNOOZE_MAX_DAYS} days ahead)`).optional(),
+    takeAlong: takeAlongArg('orderIds (release)', MAX_HOLD),
     untils: z.array(z.object({ orderId: idArg.describe('the order'), until: dateArg('until when; null = not snoozed').nullable() }).strict()).min(1).max(MAX_HOLD).optional().describe('snooze: a time of its own for each order, in place of until'),
   }),
   requires: [F.outboundManage],
@@ -362,7 +386,7 @@ const holdOrdersTool: AgentTool = {
     'Hold or release the shipments of whole orders (release frees EVERY held shipment of an order, also one that waits for stock), or snooze orders so they leave the queue '
     + 'until a time, and wake them. An order without a shipment can only be snoozed. An order whose parcel waits for the buyer\'s answer is left to a person. Nothing is told to a carrier, a channel or the buyer, and the ship-by date stays. '
     + 'Undo puts back the hold with its reason, or the old snooze; not for hold-started. '
-    + 'Waits for a person: approved in Nexus, or confirmed in Claude with the asker\'s authenticator code when the business set it so.',
+    + `Waits for a person: approved in Nexus, or confirmed in Claude with the asker's authenticator code when the business set it so. For release: ${ASK_FIRST_WORDS}`,
   undo: {
     current: (change: ToolChange) => {
       const after = change.after as Awaited<ReturnType<typeof holdState>>

@@ -507,6 +507,15 @@ function moreOf(p: Rec): number {
   return num(p.moreChanges) ?? num(p.moreProducts) ?? num(p.moreLines) ?? num(p.moreSent) ?? 0
 }
 
+/**
+ * Why a person must look at an order first, before every other line (agents/tools/ask-first.ts): the orders the change goes on with, those it
+ * left out, and those it only stops or writes a note for. "Look first · 902-…": "The buyer wants size M, not S".
+ */
+const ORDER_REASONS = [['askFirst', 'Look first'], ['leftOut', 'Left out'], ['aboutOrders', 'Order']] as const
+function orderReasons(p: Rec): QueueChange[] {
+  return ORDER_REASONS.flatMap(([field, word]) => recs(p[field]).flatMap((one) => (text(one.order) && text(one.why) ? [{ label: `${word} · ${text(one.order)}`, from: null, to: text(one.why) }] : [])))
+}
+
 /** The convention's lines: a `changes` map or list, else nothing. */
 function genericLines(p: Rec, currency: string | null): { changes: QueueChange[]; items: ResolvedRequest['items'] } {
   if (Array.isArray(p.changes)) {
@@ -1435,7 +1444,7 @@ export function resolveRequest(toolName: string, args: unknown, preview: unknown
   const currency = MASTER_PRICE_TOOLS.has(toolName) ? ctx.masterCurrency : text(p.currency) ?? text(p.currencyCode) ?? null
   const own = rec(preview) ? (READERS[toolName]?.(p, a, ctx, toolName) ?? {}) : {}
   const generic = own.changes ? { changes: own.changes, items: own.items ?? [] } : genericLines(p, currency)
-  const changes = generic.changes
+  const changes = [...orderReasons(p), ...generic.changes]
   const items = own.items ?? generic.items
   const where = genericWhere(toolName, a, p)
   const said = own.summary !== undefined ? own.summary : (text(p.summary) ?? text(p.effect))

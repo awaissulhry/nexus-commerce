@@ -1252,7 +1252,11 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'resend-tracking': () => ({ uploadIds: undefined, shipmentIds: [seeded.b.shipmentId] }),
   'update-mcf-shipment': () => ({ action: 'refresh', mcfShipmentId: seeded.b.mcfShipmentId, reason: undefined }),
   // `picked` and `found` belong to one step each: the plain buy and the plain void name B's shipment.
-  'buy-shipping-label': { picked: undefined },
+  'buy-shipping-label': { picked: undefined, takeAlong: undefined },
+  // Its orders and parcels have nothing that a person must look at first.
+  'create-shipments': { takeAlong: undefined },
+  'confirm-shipment': { takeAlong: undefined },
+  'update-return': { takeAlong: undefined },
   'void-shipping-label': { action: 'void', found: undefined },
   // A7 — a selection (the campaign, ad group and market the loop names) moves by a percent.
   'bulk-ad-bid-change': { percent: 10 },
@@ -1317,9 +1321,9 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
     deadlineAt: undefined, caseId: undefined, outcome: undefined, reimbursedCents: undefined, resolution: undefined,
   },
   // PR 6 — own orders: B's batch, B's order, B's shipment.
-  'update-pick-batch': { action: 'cancel', get batchId() { return seeded.b.pickBatchId }, warehouseId: undefined, shipmentIds: undefined, mode: undefined, pickerId: undefined, notes: undefined },
-  'update-shipment': { get shipments() { return [{ shipmentId: seeded.b.shipmentId, action: 'hold', reason: 'MCP8 probe' }] } },
-  'hold-orders': { action: 'snooze', until: new Date(Date.now() + 86_400_000).toISOString(), untils: undefined, reason: undefined },
+  'update-pick-batch': { action: 'cancel', get batchId() { return seeded.b.pickBatchId }, warehouseId: undefined, shipmentIds: undefined, mode: undefined, pickerId: undefined, notes: undefined, takeAlong: undefined },
+  'update-shipment': { get shipments() { return [{ shipmentId: seeded.b.shipmentId, action: 'hold', reason: 'MCP8 probe' }] }, takeAlong: undefined },
+  'hold-orders': { action: 'snooze', until: new Date(Date.now() + 86_400_000).toISOString(), untils: undefined, reason: undefined, takeAlong: undefined },
   'fba-shipment-options': { show: ['details'], list: undefined, productId: undefined, cursor: undefined },
   // Fulfilment PR 3 — the stock and supply reads name ONE thing each: B's product, B's transfer, B's lot.
   'supply-status': { skus: undefined, query: undefined, levels: undefined, where: undefined, story: undefined, days: undefined, cursor: undefined },
