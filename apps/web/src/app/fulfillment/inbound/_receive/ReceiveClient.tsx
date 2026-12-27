@@ -45,7 +45,7 @@ import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { NO_ACCESS, isNoAccess, readErrorOf } from '../_arrivals/arrivalsExtras'
 import { SHIPMENT_WINDOW } from '../_lib/inboundParams'
-import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
+import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { parseReceiveParams, receiveHref } from '../_lib/inboundParams'
 import { withWindow } from '../../_area/window/windowParam'
 import { InboundFrame, useInboundStripReading } from '../_shell/InboundShell'
@@ -328,7 +328,6 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
     </>
   )
   const qcHref = qcPage()
-  const problemsLive = inboundRoute('problems').live
   const noAccess = list.readFailed && isNoAccess(list.readError)
   const total = dock.here + dock.onTheWay
 
@@ -426,9 +425,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
                   <span>{strip ? <><b>{strip.qc.units}</b> units in Quality check{leader ? ` · ${leader.units} from ${leader.name}` : ''}</> : 'Reading…'}</span>
                   <Button asChild size="sm"><Link href={qcHref}>Quality check</Link></Button>
                   <span>{strip ? <><b>{strip.problems.open}</b> open problems{atStakeWords(strip.problems) ? ` · ${atStakeWords(strip.problems)}` : ''}</> : 'Reading…'}</span>
-                  {problemsLive
-                    ? <Button asChild size="sm"><Link href={`${INBOUND_ROOT}/problems`}>Problems</Link></Button>
-                    : <Button size="sm" heldReason="Coming later: the Problems page. Problems show in each shipment until then.">Problems</Button>}
+                  <Button asChild size="sm"><Link href={`${INBOUND_ROOT}/problems`}>Problems</Link></Button>
                 </div>
               </div>
             </Card>
@@ -436,7 +433,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
               <div className={s.cardBody}>
                 <h2 className={s.cardTitle}>On this desk</h2>
                 <p className={s.muted}>A Bluetooth or USB scanner types into the scan field and presses Enter. The field takes the focus back after every save.</p>
-                <p className={s.muted}>On a phone: the same page; the camera comes with the phone receive.</p>
+                <p className={s.muted}>On a phone: the same page, and its camera reads the codes.</p>
               </div>
             </Card>
           </div>

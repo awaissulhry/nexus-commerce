@@ -6,9 +6,10 @@
 import type { ExpectedEditOutcome, WindowFlash } from './windowModel'
 
 export interface WriteAsk {
-  method: 'POST' | 'PATCH'
+  method: 'POST' | 'PATCH' | 'DELETE'
   path: string
-  body: unknown
+  /** JSON; a FormData goes as it is (a file). Left out: nothing is sent with it. */
+  body?: unknown
   /** The flash when it worked (the answer's body is passed in). */
   done: (answer: unknown) => WindowFlash
   /** The flash title when it was refused (not a 409): "The problem was not added". */

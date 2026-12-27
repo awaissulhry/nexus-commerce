@@ -797,10 +797,7 @@ export const EMPTY = {
   packed: 'No packer is stored for the parcels shipped in this window.',
 } as const
 
-// ── Held controls and states ─────────────────────────────────────────────────────────────────────────────────────────
-
-/** Export CSV is drawn held: the read has no CSV export yet (R3 §1.10). */
-export const EXPORT_HELD = 'Coming later: the analytics read has no CSV export yet.'
+// ── The page's words and states ─────────────────────────────────────────────────────────────────────────────────────────
 
 export const PAGE_TITLE = 'Analytics'
 export const PAGE_SUB = 'How fast we ship, how often we are late and what labels cost'

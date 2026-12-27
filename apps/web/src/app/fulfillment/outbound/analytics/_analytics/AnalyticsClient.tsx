@@ -4,7 +4,7 @@
  * Outbound › Analytics (`/fulfillment/outbound/analytics`, plan U13; boards O29Analytics, O29AnalyticsPhone): how fast we
  * ship, how often we are late and what labels cost, over the last 7, 30 or 90 days.
  *
- *   Header   held Export CSV (Coming later: the read has no CSV export) · Refresh; neither on a phone (the phone board has none)
+ *   Header   Export CSV (every number of the page, `analyticsCsv.ts`) · Refresh; neither on a phone (the phone board has none)
  *   Top      the window switch (7 · 30 · 90 days, `?days=` in the address) and the window's Rome days
  *   Tiles    Shipped · Median time to ship · Late rate · Average label cost (estimated) · Shipments with a cost: each with
  *            the change against the window before and its readings per day as a sparkline (visual pass, board O29)
@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw } from 'lucide-react'
 import { Banner, Card, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
 import { DayBars } from '@/design-system/charts/day-bars'
+import { csvFileName, downloadCsv, toCsv } from '@/design-system/grid'
 import { Button, InfoTip, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
@@ -31,9 +32,10 @@ import { OutboundFrame } from '../../_shell/OutboundShell'
 import { ReadError } from '../../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import {
-  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, dayShipmentsQuery, daysQuery, parseDays,
+  ESTIMATED_TIP, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, dayShipmentsQuery, daysQuery, parseDays,
   pickedWords, previousTotals, readFailedWords, tilesFor, trendView, windowOptions, windowWords, type AnalyticsAnswer, type AnalyticsDays,
 } from './analyticsModel'
+import { csvColumns, csvRows, exportHeld } from './analyticsCsv'
 import { AnalyticsTables } from './AnalyticsTables'
 import s from './analytics.module.css'
 
@@ -132,7 +134,6 @@ export default function AnalyticsClient() {
     : trend?.days ?? []), [trend, pickedDay])
   const insight = useMemo(() => (answer ? costInsight(answer) : null), [answer])
 
-
   return (
     <OutboundFrame
       title={PAGE_TITLE}
@@ -140,8 +141,12 @@ export default function AnalyticsClient() {
       actions={(
         <>
           {!phone && (
-            <Button size="sm" heldReason={EXPORT_HELD}>
-              <Download size={13} aria-hidden /> Export CSV <Tag tone="neutral">Coming later</Tag>
+            <Button
+              size="sm"
+              heldReason={exportHeld(answer, !!current?.error)}
+              onClick={() => { if (answer) downloadCsv(csvFileName('outbound-analytics', { suffix: `last-${days}-days` }), toCsv(csvRows(answer), csvColumns(answer))) }}
+            >
+              <Download size={13} aria-hidden /> Export CSV
             </Button>
           )}
           {!phone && (

@@ -3,9 +3,10 @@ import type { Pickup } from '../../carriers/_carriers/pickupsMetricsModel'
 import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import {
-  HANDOVER_HELD, PICKED_UP_NOTE, axisGap, axisMarkers, byCarrier, carrierCards, closeView, closedTitle, daySubtitle, isSameDay, isTodayPickup,
+  PICKED_UP_NOTE, axisGap, axisMarkers, byCarrier, carrierCards, closeView, closedTitle, daySubtitle, handoverHeld, handoverNote, isSameDay, isTodayPickup,
   lanes, laneNow, nextPickup, outsideWords, phoneMoreWords, pickedUpBody, pickupCarriers, printedView, shipAsides, shipAsks, shipHeld, shipPlan, shippedTitle, todayBar, todayPickups,
 } from './endOfDayModel'
+import { handoverHtml } from './handover'
 
 // Wednesday 9 December 2026, 15:00 in the screen's time.
 const NOW = new Date(2026, 11, 9, 15, 0)
@@ -133,8 +134,43 @@ describe('end of day — step 2, pickups today', () => {
 })
 
 describe('end of day — step 3, handover list', () => {
-  it('printing it is Coming later, in words', () => {
-    expect(HANDOVER_HELD).toBe('Coming later: one handover list for each carrier.')
+  const parcel = (id: string, carrierCode: string, more: Partial<ShipRow> = {}) => row(id, carrierCode, at(9, 10), {
+    trackingNumber: `TRK-${id}`, serviceName: 'BRT Express', warehouse: { code: 'IT-MAIN', name: 'Main' },
+    order: { id: `o-${id}`, channel: 'EBAY', channelOrderId: `12-0000${id}`, customerName: 'Carla Esposito' }, ...more,
+  })
+  const text = (html: string) => html.replace(/<style>.*<\/style>/, '').replace(/<[^>]+>/g, ' ').replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n))).replace(/\s+/g, ' ').trim()
+
+  it('🔴 one paper for each carrier: its parcels only, counted, with a place to sign', () => {
+    const html = handoverHtml([parcel('2', 'SENDCLOUD'), parcel('1', 'SENDCLOUD'), parcel('3', 'MANUAL', { serviceName: null, trackingCarrier: 'GLS' })], NOW)
+    const papers = html.split('<section>').slice(1).map(text)
+    expect(papers).toEqual([
+      'Handover list · Sendcloud 2 parcels · Wednesday 9 December 2026, 15:00 · from IT-MAIN · Main No. Tracking number Order Service 1 TRK-1 12-00001 BRT Express 2 TRK-2 12-00002 BRT Express Handed over by, name and signature Taken by the driver: name, signature and time',
+      'Handover list · Manual (own courier) 1 parcel · Wednesday 9 December 2026, 15:00 · from IT-MAIN · Main No. Tracking number Order Service 1 TRK-3 12-00003 GLS Handed over by, name and signature Taken by the driver: name, signature and time',
+    ])
+  })
+  it('several services behind one carrier: how many of each, the heap of one driver together', () => {
+    const words = text(handoverHtml([parcel('1', 'SENDCLOUD'), parcel('2', 'SENDCLOUD', { serviceName: 'GLS Business' }), parcel('3', 'SENDCLOUD')], NOW))
+    expect(words).toContain('from IT-MAIN · Main 2 × BRT Express · 1 × GLS Business No.')
+    expect(words).toMatch(/TRK-1 .* TRK-3 .* TRK-2 /)
+  })
+  it('🔴 the paper leaves the house: no buyer on it, and a name that holds code stays text', () => {
+    const html = handoverHtml([parcel('1', 'SENDCLOUD', { trackingNumber: null, serviceName: '<img src=x onerror=alert(1)>' })], NOW, handoverNote(false))
+    expect(html).not.toContain('Carla')
+    expect(html).not.toContain('<img')
+    expect(text(html)).toContain('No tracking number')
+    expect(text(html)).toContain('Not every parcel is on this list')
+    expect(handoverNote(true)).toBeNull()
+  })
+  it('the button waits only when there is nothing to print', () => {
+    const plan = (rows: ShipRow[]) => shipPlan(rows)
+    expect(handoverHeld(plan([]), false)).toBe('Reading the printed parcels…')
+    expect(handoverHeld(plan([parcel('1', 'SENDCLOUD')]), true)).toBeNull()
+    expect(handoverHeld(plan([]), true)).toBe('No parcel for this carrier')
+    expect(handoverHeld(plan([parcel('1', 'SENDCLOUD', { voidUnconfirmed: true })]), true)).not.toBeNull()
+  })
+  it('the step says which lists were printed; it never holds the day', () => {
+    expect(closeView(NOW, 0, [], ['Sendcloud']).steps[2]).toEqual({ id: 'handover', label: 'Handover list printed', detail: 'Sendcloud', state: 'done' })
+    expect(closeView(NOW, 0, []).held).toBeNull()
   })
 })
 
@@ -145,7 +181,7 @@ describe('end of day — visual pass (board O34): close the day, today bar, lane
     expect(open.steps.map((c) => [c.label, c.detail, c.state])).toEqual([
       ['Every printed parcel shipped', '3 parcels printed, not shipped', 'current'],
       ['A pickup for every carrier with parcels', '2 of 3 booked · Manual (own courier): none', 'todo'],
-      ['Handover list printed', 'Coming later · does not hold the day', 'todo'],
+      ['Handover list printed', 'For the driver to sign · does not hold the day', 'todo'],
     ])
     expect(open.held).toBe('Mark every printed parcel shipped first.')
     const pick = closeView(NOW, 0, [{ name: 'Manual (own courier)', booked: false }])

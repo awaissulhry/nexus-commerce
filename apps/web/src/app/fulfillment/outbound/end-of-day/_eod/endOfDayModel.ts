@@ -4,10 +4,10 @@
  *
  *   (visual pass, board O34) the tiles went to the shell's flow strip; the numbered step cards became:
  *   checklist  Close the day: (1) every printed parcel shipped, (2) a pickup for every carrier with parcels, (3) handover
- *              list (Coming later, does not hold the day). "Day closed" is held until 1 and 2 hold.
+ *              list (a help, it does not hold the day). "Day closed" is held until 1 and 2 hold.
  *   today bar  GET /fulfillment/outbound/today: due today shipped · labelled · in progress · not started, late from before.
  *   lanes      one lane per carrier with parcels or a pickup today, 08:00–20:00: its windows, a now marker, its words.
- *   cards      one card per carrier with parcels: the parcels as icons (10, then "+n"), Mark n shipped, Close and print.
+ *   cards      one card per carrier with parcels: the parcels as icons (10, then "+n"), Mark n shipped, Print handover list.
  *   step 1     the Label printed parcels (one read, the newest 200): All printed · Printed today; "Mark all n shipped"
  *              asks once ("Mark n parcels shipped?", per carrier; an order that a person must look at first is named there, shipAsks) and sends ≤ 200 ids (bulk-mark-shipped, keyed). A label
  *              whose void has no known outcome never ships from here (the API refuses it): it is left out and said.
@@ -17,10 +17,10 @@
  *              R-V12: Buy Shipping's lane never opens the Sendcloud form: "Mark picked up" records a one-time pickup for
  *              today at this minute (Nexus only, `PICKED_UP_NOTE`), and it counts toward Day closed.
  *              Only a one-time pickup is cancelled here; a recurring one is changed in Settings › Carriers.
- *   step 3     the handover list: parcels per carrier from the same read; printing it is Coming later (no manifest read).
+ *   step 3     the handover list: one paper per carrier from the same read, for the driver to sign (`handover.ts`). Nexus keeps no
+ *              record of it: the step is done while this page is open and one was printed.
  */
 import { italianHolidayOn } from '@nexus/shared/fba-working-day'
-import { comingLater } from '../../../_lib/heldWords'
 import { SHIP_MAX, VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { splitAsks } from '../../_lib/askFirst'
@@ -286,9 +286,10 @@ export const shortDay = (now: Date) => `${WEEKDAY_SHORT[now.getDay()]} ${now.get
 
 /**
  * The close-the-day checklist. `printed` = parcels printed, not shipped (null = not read); `carriers` = the carriers
- * with printed parcels and whether each has a pickup today (null = the pickups were not read).
+ * with printed parcels and whether each has a pickup today (null = the pickups were not read). `papers` = the carriers
+ * whose handover list was printed since this page is open.
  */
-export function closeView(now: Date, printed: number | null, carriers: ReadonlyArray<{ name: string; booked: boolean }> | null): CloseView {
+export function closeView(now: Date, printed: number | null, carriers: ReadonlyArray<{ name: string; booked: boolean }> | null, papers: readonly string[] = []): CloseView {
   const shipDone = printed === 0
   const unbooked = carriers?.filter((c) => !c.booked) ?? []
   const pickDone = carriers != null && unbooked.length === 0
@@ -303,7 +304,7 @@ export function closeView(now: Date, printed: number | null, carriers: ReadonlyA
     steps: [
       { id: 'shipped', label: 'Every printed parcel shipped', detail: shipDetail, state: state('shipped', shipDone) },
       { id: 'pickups', label: 'A pickup for every carrier with parcels', detail: pickDetail, state: state('pickups', pickDone) },
-      { id: 'handover', label: 'Handover list printed', detail: 'Coming later · does not hold the day', state: 'todo' },
+      { id: 'handover', label: 'Handover list printed', detail: papers.length ? papers.join(', ') : 'For the driver to sign · does not hold the day', state: papers.length ? 'done' : 'todo' },
     ],
     held: shipDone && pickDone ? null
       : !shipDone ? (printed == null ? 'The printed parcels were not read.' : 'Mark every printed parcel shipped first.')
@@ -470,7 +471,11 @@ export const closedTitle = (shippedToday: number | null) => (shippedToday == nul
 
 // ── Step 3: handover list ───────────────────────────────────────────────────────────────────────────────────────────
 
-export const HANDOVER_HELD = comingLater('one handover list for each carrier')
+/** Why a carrier's list cannot be printed; null: it can. */
+export const handoverHeld = (plan: Pick<ShipPlan, 'rows' | 'waitingVoid'>, read: boolean): string | null =>
+  (!read ? 'Reading the printed parcels…' : plan.rows.length > 0 ? null : plan.waitingVoid ? VOID_UNSURE : 'No parcel for this carrier')
+/** On the paper when more parcels are printed than one read holds: it never passes for the whole heap. */
+export const handoverNote = (complete: boolean): string | null => (complete ? null : 'Not every parcel is on this list: more are printed than one list holds.')
 
 // ── Words ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 

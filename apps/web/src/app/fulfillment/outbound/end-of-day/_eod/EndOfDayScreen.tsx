@@ -11,7 +11,8 @@
  *   Pickups  PickupsCard: one lane per carrier, 08:00–20:00, the next pickup with a Countdown, Book / Cancel; Amazon
  *            Buy Shipping's lane: Mark picked up (R-V12, Nexus only; it counts toward Day closed).
  *   Carriers one card per carrier with parcels: the parcels as icons, Mark n shipped (that carrier's parcels, the same
- *            ask and bulk call as Mark all), Close and print (Coming later: no manifest read).
+ *            ask and bulk call as Mark all), Print handover list (one paper for its driver, `handover.ts`; after Mark
+ *            shipped the notice offers it once more, for exactly the parcels that left).
  *   Ship     Ship what is printed: All printed · Printed today; the parcels (Order · Items · Carrier · tracking · Label
  *            bought: the Shipments row parts); "Mark all n shipped" asks once ("Mark n parcels shipped?", per carrier),
  *            then ONE keyed bulk-mark-shipped (≤ 200). All shipped → the done end with "See In transit"; anything else →
@@ -60,10 +61,11 @@ import { bulkShipOutcomes, shipTrackingLine, stepResultWords, type StepOutcome }
 import { whenInSentence } from '../../../_lib/whenWords'
 import { closeDay, readPickups, readPrinted, readToday, readWarehouses, type PickupsByCarrier, type Read } from './endOfDayApi'
 import {
-  BOOK_ONLY_SENDCLOUD, CLOSED_BODY, HANDOVER_HELD, KEYS_WORDS, NOTHING_PRINTED, NOTHING_TODAY, PAGE_TITLE, PHONE_ROWS, POLL_MS, STEP_WORDS,
-  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, lanes as lanesOf, parcelWords, phoneMoreWords, printedView, shipAsides, shipAsks,
+  BOOK_ONLY_SENDCLOUD, CLOSED_BODY, KEYS_WORDS, NOTHING_PRINTED, NOTHING_TODAY, PAGE_TITLE, PHONE_ROWS, POLL_MS, STEP_WORDS,
+  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, handoverHeld, handoverNote, lanes as lanesOf, parcelWords, phoneMoreWords, printedView, shipAsides, shipAsks,
   shipHeld, shipPlan, shippedTitle, todayBar, todayPickups, type PrintedFilter, type TodayAnswer,
 } from './endOfDayModel'
+import { printHandover } from './handover'
 import { PickupsCard } from './PickupsCard'
 import s from './endOfDay.module.css'
 
@@ -164,7 +166,7 @@ export default function EndOfDayScreen() {
   const [running, setRunning] = useState(false)
   const runningRef = useRef(false)
   const [result, setResult] = useState<StepOutcome[] | null>(null)
-  const [done, setDone] = useState<{ count: number; line: string } | null>(null)
+  const [done, setDone] = useState<{ count: number; line: string; rows: ShipRow[] } | null>(null)
   const held = shipHeld(plan, { permission: allowed ? null : MANAGE, running, read: !!answer })
 
   const runShip = useCallback(async (list: ShipRow[]) => {
@@ -183,13 +185,20 @@ export default function EndOfDayScreen() {
     setUnsure((u) => new Set([...u, ...outcomes.filter((o) => o.kind === 'unsure').map((o) => o.id)]))
     const shipped = outcomes.filter((o) => o.kind === 'done').length
     if (shipped) emitInvalidation({ type: 'shipment.updated', meta: { count: shipped } })
-    if (shipped === outcomes.length) setDone({ count: shipped, line: shipTrackingLine(list) })
+    if (shipped === outcomes.length) setDone({ count: shipped, line: shipTrackingLine(list), rows: list })
     else setResult(outcomes)
     await load()
   }, [load])
   const openAsk = useCallback(() => { if (!held) setAsk({ rows: plan.rows, asides: shipAsides(plan) }) }, [held, plan])
   /** A carrier card's "Mark n shipped": that carrier's printed parcels, the same ask and the same bulk call. */
   const carrierPlan = useCallback((code: string) => shipPlan(rows.filter((r) => r.carrierCode === code), unsure), [rows, unsure])
+
+  // ── The handover list: before Mark shipped (a carrier's card) or right after it (the parcels that just left) ──
+  const [papers, setPapers] = useState<string[]>([])
+  const printList = useCallback((list: readonly ShipRow[], note: string | null) => {
+    printHandover(list, new Date(), note)
+    setPapers((was) => [...new Set([...was, ...byCarrier(list).map((c) => c.name)])])
+  }, [])
 
   // ── Grid + keys (ONE hint, left of the pager) ──
   const orderLink = useCallback((orderId: string) => orderHref(PATH, orderId), [])
@@ -257,7 +266,7 @@ export default function EndOfDayScreen() {
   // ── Words and parts ──
   const subtitle = daySubtitle(now, warehouses)
   // Close the day: step 1 from the printed count, step 2 from the lanes of the carriers with parcels.
-  const close = closeView(now, answer ? (total ?? rows.length) : null, pickups?.data && canCarriers ? laneViews.filter((l) => l.parcels > 0).map((l) => ({ name: l.name, booked: !!l.pickup })) : null)
+  const close = closeView(now, answer ? (total ?? rows.length) : null, pickups?.data && canCarriers ? laneViews.filter((l) => l.parcels > 0).map((l) => ({ name: l.name, booked: !!l.pickup })) : null, papers)
   // Closed today, here or on another computer: it stays so after a reload. A parcel printed later opens it again.
   const [closed, setClosed] = useState<TodayAnswer['closed']>(null)
   const closedNow = closed ?? page?.today.data?.closed ?? null
@@ -315,11 +324,12 @@ export default function EndOfDayScreen() {
       tone="success"
       title={shippedTitle(done.count)}
       body={`They moved to In transit. ${done.line}`}
-      actions={[{ label: 'See In transit', onClick: () => router.push(IN_TRANSIT_TAB) }]}
+      actions={[{ label: 'See In transit', onClick: () => router.push(IN_TRANSIT_TAB) }, { label: 'Print handover list', onClick: () => printList(done.rows, null) }]}
     />
   ) : null
   const doneBanner = done && view.shown.length > 0 ? (
-    <Banner tone="success" title={shippedTitle(done.count)} onDismiss={() => setDone(null)}>
+    <Banner tone="success" title={shippedTitle(done.count)} onDismiss={() => setDone(null)}
+      action={<Button size="sm" variant="secondary" className={touch} onClick={() => printList(done.rows, null)}><Printer size={13} aria-hidden /> Print handover list</Button>}>
       They moved to In transit. {done.line}
     </Banner>
   ) : null
@@ -482,7 +492,7 @@ export default function EndOfDayScreen() {
                     <Button size="sm" className={touch} heldReason={cheld} onClick={() => setAsk({ rows: cp.rows, asides: shipAsides(cp) })}>
                       <Truck size={13} aria-hidden /> Mark {cp.rows.length || c.n} shipped
                     </Button>
-                    <Button size="sm" className={touch} heldReason={HANDOVER_HELD}><Printer size={13} aria-hidden /> Close and print</Button>
+                    <Button size="sm" className={touch} heldReason={handoverHeld(cp, !!answer)} onClick={() => printList(cp.rows, handoverNote(view.complete))}><Printer size={13} aria-hidden /> Print handover list</Button>
                   </div>
                 </Card>
               )
