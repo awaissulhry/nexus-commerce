@@ -5,7 +5,7 @@
  * goes back to the button that opened it):
  *
  *   AdjustDialog    set the count of ONE own warehouse: the absolute number + the number seen (compare-and-swap), one
- *                   of the ten reasons (Recount first; the Italian fiscal ones kept), one Idempotency-Key per press.
+ *                   of the ten reasons (Recount first; only those that fit the number), one Idempotency-Key per press.
  *                   Only own warehouse levels are offered: Amazon FBA is never adjustable here.
  *   MoveDialog      own warehouse → another own warehouse, at most the units available there (reserved units stay).
  *   ReserveDialog   hold units of one own warehouse: Manual hold / For an order / Promotion, optional end.
@@ -17,7 +17,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Banner, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
-import { COUNT_REASONS, DEFAULT_COUNT_REASON, countKeyName, countPayload, deltaWords, parseCount, type CountAnswer } from '../_overview/countModel'
+import { countReason, countWay, reasonGroups } from '../_overview/bulkModel'
+import { DEFAULT_COUNT_REASON, countKeyName, countPayload, deltaWords, parseCount, type CountAnswer } from '../_overview/countModel'
 import { moveStock, readLocations, releaseHold, reserveStock, setCount, type Answer, type StockLocationLite } from './productWindowApi'
 import type { LocationRow } from './productWindowModel'
 import s from './productWindow.module.css'
@@ -35,13 +36,15 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
   // the window does not move it; the server answers 409 when on hand changed meanwhile.
   const [seen, setSeen] = useState(row?.onHand ?? 0)
   const [draft, setDraft] = useState(String(row?.onHand ?? 0))
-  const [reason, setReason] = useState(DEFAULT_COUNT_REASON)
+  const [chosen, setChosen] = useState(DEFAULT_COUNT_REASON)
   const [busy, setBusy] = useState(false)
   const [bad, setBad] = useState<string | null>(null)
   useEffect(() => { setSeen(row?.onHand ?? 0); setDraft(String(row?.onHand ?? 0)); setBad(null) }, [row?.locationId]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!row) return null
   const value = parseCount(draft)
   const unchanged = value !== null && value === seen
+  const way = countWay(seen, value)
+  const reason = countReason(chosen, way)
   const save = async () => {
     // Enter in a field where nobody typed, and a second Enter while the first one is on its way: nothing is sent.
     if (busy || unchanged) return
@@ -69,10 +72,10 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
           <Input touch={narrow} inputMode="numeric" autoFocus value={draft} onChange={(e) => { setDraft(e.target.value); setBad(null) }} aria-label="New count" />
         </Field>
         <Field label="Reason" hint="Deterioration, Destruction and Internal use are kept for the Italian fiscal stock reconciliation.">
-          <Select touch={narrow} value={reason} onChange={(e) => setReason(e.target.value)}>
-            {(['Count', 'Write-off', 'Adjustment'] as const).map((g) => (
-              <optgroup key={g} label={g}>
-                {COUNT_REASONS.filter((r) => r.group === g).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          <Select touch={narrow} value={reason} onChange={(e) => setChosen(e.target.value)}>
+            {reasonGroups(way).map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.reasons.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
               </optgroup>
             ))}
           </Select>

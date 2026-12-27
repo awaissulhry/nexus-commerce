@@ -1,7 +1,7 @@
 /** ISR v2 ST-3 — the Overview's bulk actions: targets, payloads per row, qty ≤ free, reasons, result grouping, retry set. */
 import { describe, expect, it } from 'vitest'
 import {
-  ADJUST_REASONS, WRITE_OFF_REASONS, allFree, keptReason, pieceWay, reasonGroups, adjustBody, adjustLines, adjustOutcome, adjustSummary, adjustWords, chosenShelves, reorderHeld, typeHeld, costOf, expandTicked, fixableIds, mergeResults, moveBody,
+  ADJUST_REASONS, WRITE_OFF_REASONS, allFree, countReason, countWay, keptReason, pieceWay, reasonGroups, adjustBody, adjustLines, adjustOutcome, adjustSummary, adjustWords, chosenShelves, reorderHeld, typeHeld, costOf, expandTicked, fixableIds, mergeResults, moveBody,
   moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, pausedRows, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, plural, targetOf, tickedWords, transferOutcome,
   transferSource, undoBody, undoOutcome, undoable, type BulkTarget,
@@ -112,6 +112,21 @@ describe('Adjust (S02): the same 10 reasons, one change per row, checked writes'
     expect(keptReason('DAMAGE', 'in', 'in')).toBe('DAMAGE')
     // The number is on its way ("-"): nothing is known yet.
     expect(keptReason('DAMAGE', 'out', null)).toBe('DAMAGE')
+  })
+
+  it('🔴 the count of ONE row: a higher number takes no write-off, a lower one finds nothing; what no longer fits is Recount', () => {
+    const offered = (seen: number, typed: number | null) => reasonGroups(countWay(seen, typed)).flatMap((g) => g.reasons.map((r) => r.id))
+    expect([countWay(9, 12), countWay(9, 7), countWay(9, 9), countWay(9, null)]).toEqual(['in', 'out', 'count', 'count'])
+    // 9 → 12 took "Damage" and "Theft" (27 December 2026).
+    expect(offered(9, 12)).toEqual(['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'])
+    expect(offered(9, 7).filter((id) => ['FOUND', 'INITIAL_LOAD'].includes(id))).toEqual([])
+    // Nothing typed yet: all ten, Recount first.
+    expect([offered(9, 9)[0], [...offered(9, 9)].sort()]).toEqual(['RECOUNT', ADJUST_REASONS.map((r) => r.id).sort()])
+    expect([countReason('DAMAGE', 'out'), countReason('DAMAGE', 'in'), countReason('FOUND', 'out'), countReason('OTHER', 'in')]).toEqual(['DAMAGE', 'RECOUNT', 'RECOUNT', 'OTHER'])
+    // What is shown is always in the list that is offered, and it is what is sent.
+    for (const typed of [null, 0, 1, 9, 12]) for (const r of ADJUST_REASONS) expect(offered(9, typed)).toContain(countReason(r.id, countWay(9, typed)))
+    // "Found" was chosen first, then 12 is typed: the 1 on the way is lower than 9 and must not lose it.
+    expect(['1', '12'].map((x) => countReason('FOUND', countWay(9, Number(x))))).toEqual(['RECOUNT', 'FOUND'])
   })
 
   it('no reason that is known is never written as a write-off', () => {

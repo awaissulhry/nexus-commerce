@@ -6,6 +6,7 @@
  *   view     ✎ 9                       a button: click, Enter or Space opens the editor
  *   edit     9 → [ 7 ] (−2) [Recount ▾]   Enter saves · Esc puts 9 back · leaving the cell saves
  *            9 → [ 12,5 ] Write a whole number, like 12.   in red beside the field: a hint above it hides under the head
+ *                                      the reasons are the ones that fit the number: no "Theft" for pieces that come in
  *   saved    ✓ 7                       the number shows at once, a mark in the pencil's place (saving: a turning ring), so
  *                                      nothing moves; the page toasts "… set to 7 (−2, Recount) · Undo"
  *
@@ -17,7 +18,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, Pencil } from 'lucide-react'
 import { Button, Input, Select, Spinner, Tooltip } from '@/design-system/primitives'
 import { countProblem } from '@/lib/typed-count'
-import { COUNT_REASONS, DEFAULT_COUNT_REASON, deltaWords, parseCount, type CountAnswer } from './countModel'
+import { countReason, countWay, reasonGroups } from './bulkModel'
+import { DEFAULT_COUNT_REASON, deltaWords, parseCount, type CountAnswer } from './countModel'
 import type { OverviewRow } from './overviewModel'
 import s from './overview.module.css'
 
@@ -83,7 +85,7 @@ export function CountCell({ row, ctx, touch }: { row: OverviewRow; ctx: CountCel
     committing.current = true
     setMode({ kind: 'busy', value })
     try {
-      const answer = await ctx.save(row, mode.seen, value, reason)
+      const answer = await ctx.save(row, mode.seen, value, countReason(reason, countWay(mode.seen, value)))
       if (answer.kind === 'saved') setMode({ kind: 'saved', value })
       else setMode({ kind: 'view' })
     } finally {
@@ -99,6 +101,7 @@ export function CountCell({ row, ctx, touch }: { row: OverviewRow; ctx: CountCel
   if (mode.kind === 'edit') {
     const value = parseCount(draft)
     const delta = value === null ? '' : deltaWords(mode.seen, value)
+    const way = countWay(mode.seen, value)
     return (
       <span className={s.count}>
       <span
@@ -128,10 +131,10 @@ export function CountCell({ row, ctx, touch }: { row: OverviewRow; ctx: CountCel
         </Tooltip>
         {bad && <span id={problemId} role="alert" className={s.countProblem}>{countProblem(draft)}</span>}
         {!bad && delta && <span className={delta.startsWith('(−') ? s.minus : s.plus}>{delta}</span>}
-        <Select size="xs" touch={touch} aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)}>
-          {(['Count', 'Write-off', 'Adjustment'] as const).map((g) => (
-            <optgroup key={g} label={g}>
-              {COUNT_REASONS.filter((r) => r.group === g).map((r) => <option key={r.id} value={r.id}>{r.label}{r.fiscal ? ' (Italian fiscal)' : ''}</option>)}
+        <Select size="xs" touch={touch} aria-label="Reason" value={countReason(reason, way)} onChange={(e) => setReason(e.target.value)}>
+          {reasonGroups(way).map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.reasons.map((r) => <option key={r.id} value={r.id}>{r.label}{r.fiscal ? ' (Italian fiscal)' : ''}</option>)}
             </optgroup>
           ))}
         </Select>

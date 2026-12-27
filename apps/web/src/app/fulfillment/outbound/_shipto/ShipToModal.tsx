@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Edit ship-to address — the form of the order popup's "Edit address" (Outbound v2 Overview, board O07; before a label is
+ * Change address — the form behind the button "Change address" of an order (Outbound v2 Overview, board O07; before a label is
  * bought; held on Amazon orders). Nothing is written to the channel. PUT /api/orders/:id/ship-to
  * (apps/api services/orders/ship-to-edit.service.ts).
  *
@@ -82,7 +82,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
   }
 
   return (
-    <Modal open onClose={() => { if (!busy) onClose() }} size="md" title="Edit ship-to address"
+    <Modal open onClose={() => { if (!busy) onClose() }} size="md" title="Change address"
       subtitle="Labels, rates and the packing slip use this address. The channel's order and the invoice keep the original."
       busy={busy}
       footer={<><p className={styles.wrong} role="alert">{error}</p><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy} heldReason={same ? 'Nothing is changed yet' : null}><SteadyWords now={busy ? 'Saving…' : 'Save address'} all={['Save address', 'Saving…']} /></Button></>}>

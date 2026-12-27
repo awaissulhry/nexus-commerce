@@ -11,6 +11,7 @@
  *   typeHeld / adjustWords               why the button waits for a number; what the press will do, before it
  *   ADJUST_REASONS / reasonLabel         the same 10 reasons as one row (S01b), the Italian fiscal ones included
  *   reasonGroups / keptReason            the reasons that fit the way of the pieces first; none is chosen at the start
+ *   countWay / countReason               the same rule for the count of ONE row (its cell and the product window)
  *   adjustLines / adjustSummary / adjustBody / adjustOutcome
  *                                        Adjust (S02): "Set the count" or "Add or remove", each row sent as "after, if it
  *                                        is still now" in ONE batch (one press, one Idempotency-Key); the answer per row
@@ -27,7 +28,7 @@
  *   resultCounts / resultTitle / retryIds / fixableIds   the result window (S02c)
  */
 import type { PauseResult } from '@/components/inventory/pauseOutcome'
-import { COUNT_REASONS, type CountReason } from './countModel'
+import { COUNT_REASONS, DEFAULT_COUNT_REASON, type CountReason } from './countModel'
 import type { OverviewRow } from './overviewModel'
 
 // ── What an action works on ─────────────────────────────────────────────────────────────────────────────────────────
@@ -155,6 +156,14 @@ export function reasonGroups(way: PieceWay): Array<{ label: string; reasons: Cou
 
 /** The number tells the way after the reason was chosen (`chosenFor`): a reason that does not fit it goes, and a person chooses again. */
 export const keptReason = (id: string, chosenFor: PieceWay, now: PieceWay): string => (id && now && now !== chosenFor && !FITS[now].includes(id) ? '' : id)
+
+/** The count of ONE row (its cell, and "Set the count" in the product window): more than was there comes in, less goes out. Nothing typed, or the
+ *  same number: a count, all ten reasons are there, Recount first. */
+export const countWay = (seen: number, typed: number | null): Exclude<PieceWay, null> => (typed === null || typed === seen ? 'count' : typed > seen ? 'in' : 'out')
+
+/** The reason of that count, shown and sent: what the person chose while it fits the number, else Recount. Worked out from the number on the way,
+ *  so the "1" of "12" does not lose a "Found" that was chosen first. */
+export const countReason = (chosen: string, way: Exclude<PieceWay, null>): string => (way === 'count' || FITS[way].includes(chosen) ? chosen : DEFAULT_COUNT_REASON)
 
 /** "Damage · write-off", "Recount · count". */
 export function reasonLabel(r: CountReason): string {
