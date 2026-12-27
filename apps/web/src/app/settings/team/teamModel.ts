@@ -49,6 +49,13 @@ export function accessHeld(team: Team, p: Person, next: { on: boolean; roleIds: 
 }
 export const inviteHeld = (email: string, roleIds: readonly string[]): string | null => (!/^\S+@\S+\.\S+$/.test(email.trim()) ? 'Type the e-mail address first.' : roleIds.length ? null : 'Choose one role or more.')
 
+const sameList = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join()
+/** Why a role cannot be saved; null: it can. A role that nobody changed is not sent again: it counts for all who have it. */
+export function roleHeld(role: Role | null, form: { name: string; description: string; permissions: readonly string[] }): string | null {
+  if (form.name.trim().length < 2) return 'Give it a name first.'
+  if (!form.permissions.length) return 'Tick one right or more.'
+  return role && form.name.trim() === role.name.trim() && form.description.trim() === (role.description ?? '').trim() && sameList(form.permissions, role.permissions) ? 'Nothing is changed yet.' : null
+}
 export const rightsWords = (role: Role): string => (role.owner ? 'Every right' : `${role.permissions.length} ${role.permissions.length === 1 ? 'right' : 'rights'}`)
 export const roleDeleteHeld = (role: Role): string | null => (role.people ? `${role.people} ${role.people === 1 ? 'person has' : 'people have'} it. Give them another role first.` : null)
 const AREA: Record<string, string> = { segments: 'buyer groups', customers: 'buyers', inventory: 'stock', po: 'purchase orders', fnsku: 'FNSKU labels', fulfillment: 'sending', pim: 'catalog set-up', ai: 'AI', aplus: 'A+ content', apikeys: 'API keys', users: 'people', assets: 'photos and files' }
@@ -76,4 +83,9 @@ export function rightGroups(search: string): Array<{ id: string; label: string; 
 export interface Shop { id: string; label: string; channel: string }
 export interface ShopAccess { membershipId: string; restricted: boolean; connectionIds: string[] }
 export const shopsWords = (p: Person, access: ShopAccess | undefined, shops: readonly Shop[] | null): string => (isOwner(p) || !access?.restricted ? 'All shops' : !access.connectionIds.length ? 'No shop' : `${access.connectionIds.length}${shops ? ` of ${shops.length}` : ''} ${access.connectionIds.length === 1 && !shops ? 'shop' : 'shops'}`)
+/** The shops in the window of a person: what stands on the server, until somebody presses (`asked`). */
+export function reachOf(access: ShopAccess | undefined, asked: { some: boolean; reach: readonly string[] } | null): { some: boolean; reach: readonly string[]; changed: boolean } {
+  const has = { some: access?.restricted ?? false, reach: access?.connectionIds ?? [] }, now = asked ?? has
+  return { ...now, changed: now.some !== has.some || (now.some && !sameList(now.reach, has.reach)) }
+}
 export { isOwner }
