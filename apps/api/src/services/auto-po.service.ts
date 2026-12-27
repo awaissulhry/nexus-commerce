@@ -20,7 +20,10 @@
  * Re-running the cron mid-day finds no eligible rows.
  */
 
+import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
+import { FEATURES } from '@nexus/shared/permissions'
+import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../db.js'
 import { pooledProductIds } from './stock-pool/pool-demand.js'
 import { DRAFT_PO_STATUSES } from './atp.service.js'
@@ -547,21 +550,14 @@ export async function runAutoPoSweep(args: {
       }
     }
 
-    // 6. Notification on real-run with non-zero creations.
-    if (!dryRun && counters.posCreated > 0) {
-      // Use prisma.notification only if the model exists. Soft-fail
-      // otherwise — the run log + the POs themselves are the audit.
+    // 6. The bell, for a run of the night. Who presses "Run now" reads the answer on the page.
+    if (!dryRun && args.triggeredBy === 'cron' && counters.posCreated > 0) {
       try {
-        await (prisma as any).notification?.create?.({
-          data: {
-            kind: 'AUTO_PO_BATCH',
-            title: `${counters.posCreated} draft PO${counters.posCreated === 1 ? '' : 's'} created overnight`,
-            body: `${counters.totalUnitsCreated} units, ${(counters.totalCostCentsCreated / 100).toFixed(2)} EUR. Look at them in Replenishment › Purchase orders › To send.`,
-            severity: 'INFO',
-          },
-        })
-      } catch {
-        // Notification model may not exist or shape differs; soft-fail.
+        await tellOfDrafts(startedAt, { orders: counters.posCreated, pieces: counters.totalUnitsCreated, runLogId: runLog.id })
+      } catch (err) {
+        // The orders stand; that nobody was told is said in the run log and in the log of the server.
+        notes.push('the notice for the team could not be saved')
+        logger.error('auto-po: the notice could not be saved', { runLogId: runLog.id, error: err instanceof Error ? err.message : String(err) })
       }
     }
   } catch (err) {
@@ -572,6 +568,32 @@ export async function runAutoPoSweep(args: {
 
   await finalizeRun(runLog.id, counters, createdPoIds, notes)
   return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds, notes, details)
+}
+
+/**
+ * The bell for the people of this business who may send orders to suppliers: the owners, and whoever has the right to make an order. Once
+ * a night for each of them: the id is made of the business, the night and the person, so a run that comes twice rings once. No cost in it
+ * (everybody who may make orders reads it, also without the money right), and no mail.
+ */
+async function tellOfDrafts(night: Date, made: { orders: number; pieces: number; runLogId: string }): Promise<void> {
+  const workspaceId = workspaceIdForQuery()
+  const people = await prisma.workspaceMembership.findMany({
+    where: { workspaceId, status: 'active', user: { status: 'active' }, roles: { some: { role: { OR: [{ key: 'OWNER' }, { permissions: { has: FEATURES.poCreate } }] } } } },
+    select: { userId: true },
+  })
+  const one = made.orders === 1
+  await prisma.notification.createMany({
+    skipDuplicates: true,
+    data: people.map(({ userId }) => ({
+      id: `auto-po-${createHash('sha256').update(JSON.stringify([workspaceId, night.toISOString().slice(0, 10), userId])).digest('hex')}`,
+      userId, type: 'auto-po-drafts', severity: 'info',
+      title: `${made.orders} ${one ? 'order to a supplier was' : 'orders to suppliers were'} made in the night`,
+      body: `${made.pieces} ${made.pieces === 1 ? 'piece' : 'pieces'}. Nothing was sent yet. Look at ${one ? 'it' : 'them'} in Purchase orders › To send.`,
+      entityType: 'AutoPoRunLog', entityId: made.runLogId,
+      // A bare path: the bell's router adds the business prefix.
+      href: '/fulfillment/replenishment/purchase-orders?view=to-send',
+    })),
+  })
 }
 
 function lineDecision(rec: RecRow, skipReason: AutoPoSkipReason | null): AutoPoLineDecision {
