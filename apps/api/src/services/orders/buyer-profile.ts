@@ -14,7 +14,8 @@ import { REAL_RETURN } from '../returns/rest-of-refund.js'
 const SHOWN = 50
 
 export async function buyerProfile(email: string, excludeOrderId?: string) {
-  const where = { customerEmail: { equals: email, mode: 'insensitive' as const }, deletedAt: null }
+  // The parcel of a swap is no order of its own: nobody bought it, and its price is 0.
+  const where = { customerEmail: { equals: email, mode: 'insensitive' as const }, deletedAt: null, replacesReturnId: null }
   const [orders, money, byChannel, returnsCount, refundedOrders, orderCount, span] = await Promise.all([
     prisma.order.findMany({
       where: { ...where, ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}) }, orderBy: [{ purchaseDate: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }], take: SHOWN,

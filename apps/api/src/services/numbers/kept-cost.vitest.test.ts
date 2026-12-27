@@ -78,5 +78,29 @@ describe('the cost of a sold piece', () => {
     expect(await goodsOf('SOLD-typed')).toEqual({ goods: 2500, sure: true })
     expect(await goodsOf('SOLD-nobody')).toEqual({ goods: 7000, sure: false })
   }, 30_000)
+  it('🔴 the second sale keeps it too: no piece lies here, so the average of 0 after the first one is no cost', async () => {
+    const { applyStockMovement } = await import('../stock-movement.service.js')
+    const { receiveLayer } = await import('../cost-layers.service.js')
+    const cost = (id: string, costPrice: string) => inShop(() => db().product.update({ where: { id }, data: { costPrice } }))
+    const sell = (id: string, order: string) => inShop(async () => {
+      await shopOrder(order, 1, 27, { items: { create: [{ id: `${order}-1`, productId: id, sku: `TEST-${id}`, quantity: 1, price: '122.00' }] } })
+      await applyStockMovement({ productId: id, locationId: SHOP_PLACE, change: -1, reason: 'ORDER_PLACED', referenceType: 'Order', referenceId: order, orderId: order } as never)
+    })
+    for (const [id, costingMethod] of [['twice', 'WAC'], ['twice-fifo', 'FIFO'], ['gift', 'WAC']] as const) await inShop(async () => {
+      await db().product.create({ data: { id, sku: `TEST-${id}`, name: id, basePrice: '122.00', costPrice: '25.00', costingMethod } })
+      await db().stockLevel.create({ data: { productId: id, locationId: SHOP_PLACE, quantity: 5, available: 5 } })
+    })
+    for (const id of ['twice', 'twice-fifo']) {
+      await sell(id, `${id}-1st`)
+      await cost(id, '30.00')
+      await sell(id, `${id}-2nd`)
+      await cost(id, '70.00')
+      expect([id, await goodsOf(`${id}-1st`), await goodsOf(`${id}-2nd`)]).toEqual([id, { goods: 2500, sure: true }, { goods: 3000, sure: true }])
+    }
+    // Pieces that came free of charge lie here: their average of 0 is a real one, and no typed cost takes its place.
+    await inShop(() => receiveLayer({ productId: 'gift', unitsReceived: 2, unitCostCents: 0 }))
+    await sell('gift', 'gift-1st')
+    expect(await inShop(() => db().stockMovement.findFirst({ where: { orderId: 'gift-1st' }, select: { cogsCents: true } }))).toEqual({ cogsCents: 0 })
+  }, 30_000)
   it('the sales of eBay and FBA stay as they were', async () => { expect((await goodsOf('A1')).goods).toBe(3800) })
 })

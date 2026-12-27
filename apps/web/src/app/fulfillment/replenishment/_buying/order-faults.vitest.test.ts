@@ -8,7 +8,7 @@ import { changeBody, draftOf, earlierWords, heroOf as heroAt, isChanged, notSure
 import { compareList, parsePriceList, readyRows } from '../_suppliers/priceList'
 import { changedRows, settle, textOf, toCostRows, typeText, unreadEdit } from '../_suppliers/supplierProductModel'
 import type { SupplierProductRow, SupplierSize } from '../_suppliers/supplierTypes'
-import { mailLines, nextButton } from './buyingWords'
+import { fileHeld, mailLines, nextButton } from './buyingWords'
 import { blockOf, blockTotal, dayIsOver, leftOut, linesOf, linesOfSheet, needsYes, placeBody, typeLooseCost, whyNot as whyNotAt, yesWords, type OrderBlock } from './orderModel'
 import { afterMail, pdfLocale } from './OrderResult'
 import { deleteOrdersQuestion, deleteSupplierQuestion, freeQuestion, leaveQuestion } from './questions'
@@ -249,5 +249,13 @@ describe('questions and filters', () => {
   })
   it('the last price stands beside the typed one when it is far away', () => {
     expect([awayFromLast(1150, 1000), awayFromLast(1100, 1000), awayFromLast(800, 1000), awayFromLast(null, 1000), awayFromLast(1000, null)]).toEqual([15, null, -20, null, null])
+  })
+})
+
+describe('🔴 a paper of the order that shows what we pay', () => {
+  it('says why it does not open, and does not call a file an invoice or a quote when nobody said it is one', () => {
+    expect(fileHeld({ href: '/a.pdf', kind: 'QUOTE' })).toBeNull()
+    expect(fileHeld({ href: null, kind: 'INVOICE' })).toBe('You may not see what we pay.')
+    for (const kind of ['QUOTE', 'PROFORMA', undefined]) expect(fileHeld({ href: null, kind })).toBe('This file can show what we pay. You may not see that.')
   })
 })

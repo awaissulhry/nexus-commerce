@@ -206,10 +206,14 @@ export async function consumeLayersInTx(tx: Tx, args: ConsumeArgs): Promise<Cons
   })
   if (!product) throw new Error(`consumeLayers: product not found (${productId})`)
   const method = (product.costingMethod ?? 'WAC') as CostingMethod
-  // Nothing was ever received: the piece keeps the cost a person typed, as it is at this moment. An average of 0 is a real one
-  // (free of charge). No cost at all stays 0 here, and the profit reads that as "not known" (numbers/costs.ts).
+  // No piece with a cost lies here: the piece keeps the cost a person typed, as it is at this moment. An average of 0 is a real one
+  // (free of charge) only while a layer is open: the sale that empties the layers writes a 0 too, also when nothing was ever received,
+  // and the next sale lost its cost (27 December 2026). The same rule as `costWithoutReceipt` (stock/stock-follow.ts).
+  // No cost at all stays 0 here, and the profit reads that as "not known" (numbers/costs.ts).
   const typedCents = Math.round(Number(product.costPrice ?? 0) * 100)
-  const average = product.weightedAvgCostCents ?? (typedCents > 0 ? typedCents : null)
+  const open = product.weightedAvgCostCents === 0 ? await tx.stockCostLayer.count({ where: { productId, unitsRemaining: { gt: 0 } } }) : 0
+  const known = product.weightedAvgCostCents === 0 && open === 0 ? null : product.weightedAvgCostCents
+  const average = known ?? (typedCents > 0 ? typedCents : null)
 
   // WAC: COGS = wac × units. Still deplete layers oldest-first so
   // unitsRemaining reports stay accurate.

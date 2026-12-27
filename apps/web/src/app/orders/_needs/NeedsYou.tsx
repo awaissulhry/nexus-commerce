@@ -49,7 +49,7 @@ const NOT_READ: Record<string, string> = { stock: 'The stock could not be read. 
 export function ShipBar({ view, narrow, onPrint, held }: { view: Pick<NeedsYouView, 'top'>; narrow: boolean; onPrint: () => void; held: string | null }) {
   const { today, late, canGo } = view.top
   const size = narrow ? 'md' as const : 'sm' as const
-  const rest = canGo === null ? 'The stock could not be read, so nobody knows how many can go now.' : canGo.count === 0 ? 'None can go now.' : `${canGo.count} can go now.`
+  const rest = canGo === null ? 'The stock could not be read, so nobody knows how many can go now.' : `${canGo.count === 0 ? 'None' : canGo.count} can go now.${canGo.ask ? ` ${canGo.ask} more ${canGo.ask === 1 ? 'waits' : 'wait'} for you first.` : ''}`
   if (today === 0 && !canGo?.count) return null
   return (
     <div className={s.ship}>

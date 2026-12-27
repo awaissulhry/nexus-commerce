@@ -72,6 +72,16 @@ describe('Shopify ship-by = purchase + 1 business day (Rome)', () => {
     expect(call('order', 'update')!.args.data).toMatchObject({ shipByDate: MONDAY_END, shipBySource: 'BUSINESS_DAY_RULE' })
   })
 
+  it('the holidays of Italy: a new order of 31 Dec leaves on Mon 4 Jan, and a stored 1 Jan moves there with the next message', async () => {
+    const newYear = { ...order, created_at: '2026-12-31T10:00:00Z', updated_at: '2026-12-31T10:00:00Z' }
+    const shipByDate = new Date('2027-01-04T22:59:59.999Z')
+    await webhooks.handleOrderCreate(newYear as any, { connectionId: 'conn-1' })
+    expect(call('order', 'upsert')!.args.create).toMatchObject({ shipByDate, shipBySource: 'BUSINESS_DAY_RULE' })
+    m.existing = { id: 'order-1', status: 'PROCESSING', shopifyMetadata: {}, purchaseDate: new Date('2026-12-31T10:00:00Z'), shipByDate: new Date('2027-01-01T22:59:59.999Z'), shipBySource: 'BUSINESS_DAY_RULE' }
+    await webhooks.handleOrderUpdate(newYear as any, { connectionId: 'conn-1' })
+    expect(call('order', 'update')!.args.data).toMatchObject({ shipByDate, shipBySource: 'BUSINESS_DAY_RULE' })
+  })
+
   it('order/update never replaces a CHANNEL date with the rule', async () => {
     const channelDate = new Date('2026-12-12T12:00:00Z')
     m.existing = { id: 'order-1', status: 'PROCESSING', shopifyMetadata: {}, purchaseDate: new Date('2026-12-11T23:30:00Z'), shipByDate: channelDate, shipBySource: 'CHANNEL' }

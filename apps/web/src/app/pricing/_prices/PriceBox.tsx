@@ -5,13 +5,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { createPortal } from 'react-dom'
 import { Button, Input } from '@/design-system/primitives'
 import type { PriceColumn, Yes } from '../_lib/answers'
-import { listingsOf, most, nameOfSize, newPrice, placeName, rowWords, sizesOf, type GridRow, type NewPrice } from '../_lib/model'
+import { enterDoes, listingsOf, most, nameOfSize, newPrice, placeName, rowWords, sizesOf, type GridRow, type NewPrice } from '../_lib/model'
 import { amountProblem, many, money, pct, shortDay, signOf, toType, typedCents } from '../_lib/words'
 import { usePrices } from './ctx'
 import s from './prices.module.css'
 
 /** What the new price does: Now and New side by side, or why it cannot be saved, with the price that can. */
-export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend, touch, problem }: {
+export function NewPriceWords({ list, view, cents, column, armed, untouched, onUse, onSend, touch, problem }: {
+  /** Nothing is typed yet: Enter only closes the box. */
+  untouched?: boolean
   /** The typed text is no price: why. */
   problem?: string | null; list: ReturnType<typeof listingsOf>; view: NewPrice; cents: number | null; column: PriceColumn; armed: boolean; touch?: boolean; onUse: (cents: number) => void; onSend: () => void
 }) {
@@ -32,7 +34,7 @@ export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend,
           {view.useCents !== null && <Button size={size} touch={touch} variant={view.state === 'LOW' ? 'primary' : undefined} onClick={() => onUse(view.useCents!)}>Use {say(view.useCents)}</Button>}
           {view.state === 'LOW' && <Button size={size} touch={touch} onClick={onSend}>Send {say(cents)}</Button>}
         </span>
-        {view.state === 'LOW' && !touch && <p className={s.popKeys} data-armed={armed || undefined}><kbd>Enter</kbd> {armed ? 'once more sends it' : 'two times sends it'} · <kbd>Esc</kbd> leave it</p>}
+        {view.state === 'LOW' && !touch && <p className={s.popKeys} data-armed={armed || undefined}>{untouched ? 'Type a price' : <><kbd>Enter</kbd> {armed ? 'once more sends it' : 'two times sends it'}</>} · <kbd>Esc</kbd> leave it</p>}
       </>
     )
   }
@@ -47,7 +49,7 @@ export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend,
       </dl>
       {sale && <p className={s.popNote}>A sale runs{sale.until ? ` until ${shortDay(sale.until)}` : ''}. Buyers pay this price after it.</p>}
       <p className={s.popFoot}>Floor {view.floorCents === null ? 'not known' : say(view.floorCents)}{view.ceilingCents === null ? '' : ` · ceiling ${say(view.ceilingCents)}`}. {view.keepNow === null && view.keepNew === null ? 'Add the cost to see what you keep.' : 'After VAT, fees, shipping and returns.'}{view.unknown > 0 && <> <b>{many(view.unknown, 'size has', 'sizes have')} no cost</b>: not in this sum.</>}</p>
-      {!touch && <p className={s.popKeys}><kbd>Enter</kbd> save and send · <kbd>Esc</kbd> leave it</p>}
+      {!touch && <p className={s.popKeys}>{untouched ? 'Type a price' : <><kbd>Enter</kbd> save and send</>} · <kbd>Esc</kbd> leave it</p>}
     </>
   )
 }
@@ -80,6 +82,8 @@ export function PriceBox({ row, column, start }: { row: GridRow; column: PriceCo
   const cells = list.map((l) => l.cell)
   const [text, setText] = useState(() => start ?? toType(most(cells.map((c) => c.normalCents)) ?? null))
   const [armed, setArmed] = useState(false)
+  // Enter on a box where nobody typed changes nothing: over sizes with different prices the box shows the most common one.
+  const [touched, setTouched] = useState(start !== null)
   const cents = typedCents(text)
   const view = newPrice(cells, cents, api.parts)
   const problem = amountProblem(text)
@@ -92,18 +96,19 @@ export function PriceBox({ row, column, start }: { row: GridRow; column: PriceCo
     if (e.key === 'Escape') { e.preventDefault(); stop() }
     if (e.key !== 'Enter') return
     e.preventDefault()
-    if (view.state === 'SAME') stop()
-    else if (view.state === 'OK') save()
-    else if (view.state === 'LOW') { if (armed) save(['LOW']); else setArmed(true) }
+    const does = enterDoes(view.state, touched, armed)
+    if (does === 'CLOSE') stop()
+    else if (does === 'SAVE') save(view.state === 'LOW' ? ['LOW'] : [])
+    else if (does === 'ASK') setArmed(true)
   }
-  const type = (next: string) => { setText(next); setArmed(false) }
+  const type = (next: string) => { setText(next); setTouched(true); setArmed(false) }
   const sizes = sizesOf(row)
   return (
     <div ref={box} className={s.typing} onKeyDown={onKey} onClick={(e) => e.stopPropagation()}>
       <Input size="xs" prefix={signOf(column.currency)} inputMode="decimal" value={text} aria-label={`New price of ${rowWords(row)} on ${placeName(column)}`} aria-invalid={danger || undefined} onChange={(e) => type(e.target.value)} />
       <Under box={box} danger={danger}>
         <div className={s.popHead}><b>{placeName(column)}</b><span>{row.kind === 'size' ? `Size ${nameOfSize(row.size)}` : list.length === row.row.sizes.length ? `All ${list.length} sizes` : `${list.length} of ${sizes.length} sizes`}</span></div>
-        <NewPriceWords list={list} view={view} problem={problem} cents={cents} column={column} armed={armed} onUse={(v) => { type(toType(v)); box.current?.querySelector('input')?.focus() }} onSend={() => save(['LOW'])} />
+        <NewPriceWords list={list} view={view} problem={problem} cents={cents} column={column} armed={armed} untouched={!touched} onUse={(v) => { type(toType(v)); box.current?.querySelector('input')?.focus() }} onSend={() => save(['LOW'])} />
       </Under>
     </div>
   )

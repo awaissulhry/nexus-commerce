@@ -8,6 +8,8 @@ export const NOT_KNOWN = 'Not known'
 export const HIDDEN_WHY = 'You need the right to see what we pay suppliers.'
 /** Beside the supplier's invoice, which such a person cannot open. */
 export const INVOICE_HIDDEN = 'You may not see what we pay.'
+/** Why a paper of the order does not open. A PDF that was added without a kind counts as a quote: it can hold prices, nobody knows. */
+export const fileHeld = (file: { href: string | null; kind?: string }) => (file.href ? null : file.kind === 'INVOICE' ? INVOICE_HIDDEN : 'This file can show what we pay. You may not see that.')
 type Decimals = 'always' | 'whole' | 'auto'
 
 /** "€27.00" · "Not known" · "Hidden": never 0 for what we do not know. */

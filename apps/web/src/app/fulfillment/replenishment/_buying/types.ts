@@ -97,7 +97,7 @@ export interface OrderCosts {
   usedAt: string | null; piecesAtOldCost: number
   arrivals: Array<{ id: string; reference: string | null; status: string; expectedAt: string | null; arrivedAt: string | null; carrier: string | null; tracking: string | null; trackingUrl: string | null; expected: number; received: number }>
 }
-export interface OrderFile { id: string; name: string | null; kind?: string; bytes: number | null; at: string; by: string | null; /** null: the supplier's invoice, for a person who may not see what we pay. */ href: string | null }
+export interface OrderFile { id: string; name: string | null; kind?: string; bytes: number | null; at: string; by: string | null; /** null: the supplier's invoice, proforma or quote, for a person who may not see what we pay. */ href: string | null }
 export interface OrderWindow extends OrderRow {
   editable: boolean; rows: SizeRow[]
   details: {

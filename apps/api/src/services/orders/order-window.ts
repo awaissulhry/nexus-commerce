@@ -119,7 +119,8 @@ async function buyerOf(order: FactOrderRow, more: More): Promise<WindowBuyer> {
   const known = order.channel !== 'AMAZON' && !!order.customer
   const root = order.customer?.joinedInto ?? order.customer
   const ids = known ? await buyerIds(root!.id) : []
-  const others: Prisma.OrderWhereInput = { customerId: { in: ids }, id: { not: order.id }, deletedAt: null, channel: { not: 'AMAZON' } }
+  // The parcel of a swap is no order of its own.
+  const others: Prisma.OrderWhereInput = { customerId: { in: ids }, id: { not: order.id }, deletedAt: null, channel: { not: 'AMAZON' }, replacesReturnId: null }
   const [otherOrders, otherReturns, blocks] = await Promise.all([known ? prisma.order.count({ where: others }) : null, known ? prisma.return.count({ where: { order: others, ...REAL_RETURN } }) : null, root?.manualReviewState === 'REJECTED' ? blockedBy([root.id]) : null])
   const block = root && blocks?.get(root.id)
   const company = isCompanyOrder(order)

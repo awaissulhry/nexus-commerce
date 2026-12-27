@@ -127,11 +127,21 @@ describe('Needs you', () => {
     expect(row('WROTE-1').need).toMatchObject({ title: 'Marco P. asks when it leaves', by: at(4).toISOString() })
     expect(row('RISK-1').need!.short).toBe('First order, costs €900')
   })
-  it('🔴 the bar shows the same numbers as Outbound', async () => {
+  it('🔴 the bar shows the same numbers as Outbound, and "Print labels" leaves out what a person must decide first', async () => {
     const { top } = await read()
     const ready = await inside(() => shipQueueTab({ pageSize: 200 }, 'ready'))
+    const names = ready.items.map((o) => (o as { channelOrderId?: string }).channelOrderId!)
+    // Their goods are here, but the parcel may be the wrong one, or nobody wants it any more.
+    const ask = ['CANCEL-1', 'CANCEL-2', 'RISK-1', 'SIZE-1']
+    expect(names).toEqual(expect.arrayContaining(ask))
+    expect(top.canGo!.orders.map((o) => o.number).sort()).toEqual(names.filter((n) => !ask.includes(n)).sort())
+    expect([top.canGo!.count, top.canGo!.orderIds.length, top.canGo!.ask]).toEqual([names.length - ask.length, names.length - ask.length, ask.length])
+    // Who may not read the chats gets the same list: the wrong size must not leave because of a missing right.
+    const packer = { can: (right: string) => right !== 'messages.view', seesMoney: false, userId: 'packer' }
+    const theirs = await inside(() => needsYou(packer, { first: 50 }, NOW))
+    expect(theirs.top.canGo).toEqual(top.canGo)
+    expect(theirs.first!.map((r) => r.number).filter((n) => ask.includes(n))).toEqual([])
     const waiting = await inside(() => shipQueueTab({ pageSize: 200 }, 'waiting'))
-    expect([...top.canGo!.orderIds].sort()).toEqual(ready.items.map((o) => (o as { id?: string }).id).sort())
     expect(ready.total + waiting.total).toBe(await inside(() => shipQueueToShipCount(NOW)))
     expect(top.late).toBe(ready.counts.overdue + waiting.counts.overdue)
     expect(top.today).toBeGreaterThanOrEqual(top.late)

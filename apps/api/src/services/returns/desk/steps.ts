@@ -50,7 +50,7 @@ export interface StepFacts {
   reason: ReasonId
   /** The size the buyer asked for, when a person or the reader said it and it can be swapped. */
   wants: string | null
-  swap: { state: string; toSize: string; fromSize: string | null; leaves: SwapLeaves; /** Its parcel left the house. */ gone?: boolean } | null
+  swap: { state: string; toSize: string; fromSize: string | null; leaves: SwapLeaves; /** Its parcel left the house. */ gone?: boolean; /** Money went back on the order and nobody knows for what: a person says if the new size still goes (swap-money.ts). `on` = the day in words. */ asks?: (Money & { on: string }) | null } | null
   refund: { /** PERSON · AMAZON (Amazon paid by itself) · CHANNEL; null = not paid. */ how: string | null; confirmedAt: Date | null; amount: Money | null; error: string | null; clearNo: boolean; paidAt: Date | null } | null
   /** A person said "paid", and Amazon's list, which is newer, does not show it. */
   notProven: boolean
@@ -82,6 +82,7 @@ export const isNotSeen = (f: Pick<StepFacts, 'goods' | 'arrivalFrom' | 'received
 export function stepOf(f: StepFacts, now: Date): StepId {
   if (f.ships === 'AMAZON') return 'amazon'
   if (f.closed) return 'done'
+  if (f.swap?.asks) return 'look'
   const waits = MONEY_WAITS.includes(f.money)
   if (f.money === 'unknown' || f.money === 'failed' || f.notProven) return 'look'
   if (!f.hasOrder && arrived(f.goods) && waits) return 'look'
@@ -163,6 +164,7 @@ export function moneyFact(f: StepFacts): ReturnFact {
   const name = channelLabel(f.channel)
   if (f.swap && f.swap.state === 'SENT' && f.money === 'paid') return is('paid_and_swapped', 'Paid back AND swapped', f.swap.gone ? `size ${f.swap.toSize} is gone too` : `size ${f.swap.toSize} is in Outbound: cancel it there`, 'danger')
   if (f.swap && f.swap.state === 'SENT') return is('swapped', 'Swapped', f.swap.gone ? `size ${f.swap.toSize} sent` : `size ${f.swap.toSize} is in Outbound`, 'success')
+  if (f.swap?.asks) return is('swap_asks', `Does ${f.swap.toSize} still go out?`, `${cash(f.swap.asks)} went back on this order`, 'warning')
   if (f.swap && f.swap.state === 'KEPT' && f.money !== 'paid') return is('swap_kept', `Swap: ${f.swap.toSize} is kept`, `leaves when ${f.swap.fromSize ?? 'the old one'} is ${f.swap.leaves === 'HERE' ? 'here' : 'posted'}`, 'info')
   if (f.closed) return is('closed', 'Closed, not paid', f.closedWhy, 'neutral')
   if (!f.hasOrder && f.ships === 'US') return is('no_order', 'Not known', 'no order yet', 'warning')
@@ -266,6 +268,7 @@ export function verbOf(f: StepFacts, step: StepId, now: Date): ReturnVerb | null
     case 'check': return { id: 'check', label: 'Check in' }
     case 'pay': return pay()
     case 'look':
+      if (f.swap?.asks) return { id: 'swap_asks', label: `Send ${f.swap.toSize}?` }
       if (f.notProven) return { id: 'pay_there', label: there }
       if (!f.hasOrder) return { id: 'find_order', label: 'Find the order' }
       if (f.money === 'unknown') return { id: 'compare', label: `Compare with ${channelLabel(f.channel)}` }

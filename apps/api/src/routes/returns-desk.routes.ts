@@ -11,7 +11,7 @@
  *   POST /:id/pay-question · /pay · /paid                 money (orders.refund)
  *   GET  /:id/compare · POST /:id/compare/close|again     did the channel pay? (close and again: orders.refund)
  *   GET  /:id/approve · POST /:id/approve · /decline · /decision/undo · /steps/:stepId/done
- *   GET  /:id/swap?itemId=&toProductId=&leaves= · POST /:id/swap · /swap/stop
+ *   GET  /:id/swap?itemId=&toProductId=&leaves= · POST /:id/swap · /swap/go-on · /swap/stop
  *   POST /:id/posted · /here · /close · /reopen · /reason · /order · /notes · /claim · DELETE /:id/notes/:noteId · POST …/restore
  *   GET  /claims?state= · /claims/:id · POST /claims/look · /claims/:id · /claims/:id/undo
  *   GET  /why?days=&channel=&type= · /why/export.csv
@@ -37,7 +37,7 @@ import { findByCode, matchOrder, ordersFor, parcelWithoutPaper, returnFromOrder 
 import { payQuestion, payReturn, paidOutside } from '../services/returns/desk/pay.js'
 import { allReturns, exportReturns, returnsToDo, returnTabs } from '../services/returns/desk/read.js'
 import { dropException, ruleText, rulesView, saveAddress, saveCell, saveException, saveGrade, saveText, saveWord, tryRules } from '../services/returns/desk/rules-page.js'
-import { makeSwap, stopSwap, swapQuestion } from '../services/returns/desk/swap.js'
+import { makeSwap, stopSwap, swapGoesOn, swapQuestion } from '../services/returns/desk/swap.js'
 import { stationToday } from '../services/returns/desk/today.js'
 import { exportWhy, whyView } from '../services/returns/desk/why.js'
 import { returnHistory, returnWindow } from '../services/returns/desk/window.js'
@@ -131,6 +131,7 @@ const returnsDeskRoutes: FastifyPluginAsync = async (app) => {
   app.post(`${D}/:id/steps/:stepId/done`, async (request, reply) => writing(reply, 'to note it', async () => sayDone(idOf(request), (request.params as { stepId: string }).stepId, who(request))))
   app.get(`${D}/:id/swap`, async (request, reply) => reading(reply, 'the sizes', async () => swapQuestion(idOf(request), request.query as Q, await viewerOf(request))))
   app.post(`${D}/:id/swap`, { preHandler: keyed }, async (request, reply) => writing(reply, 'the swap', async () => makeSwap(idOf(request), bodyOf(request), who(request))))
+  app.post(`${D}/:id/swap/go-on`, async (request, reply) => writing(reply, 'the answer', async () => swapGoesOn(idOf(request), bodyOf(request), who(request))))
   app.post(`${D}/:id/swap/stop`, async (request, reply) => writing(reply, 'to stop the swap', async () => stopSwap(idOf(request), who(request))))
 
   // ── Small things of the window ────────────────────────────────────

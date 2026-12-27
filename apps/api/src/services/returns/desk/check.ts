@@ -30,6 +30,7 @@ import { noteLanguage, noteState, noteText, sendNote, numberInNote } from './not
 import { factsToCopy, namelessWords, NO_REFUND_RIGHT, payHeld, payPage, payReturn } from './pay.js'
 import { cash } from './steps.js'
 import { newSizeCameBack, swapMoves } from './swap.js'
+import { waitsWords } from './swap-money.js'
 
 /** From this grade on a photo is the proof: Amazon and every claim ask for it. */
 const PHOTO_FROM: readonly GradeId[] = ['GOOD', 'DAMAGED', 'UNUSABLE']
@@ -65,6 +66,7 @@ function payMode(desk: Desk, viewer: Viewer): PayMode {
   const { facts, row } = desk
   const can = canOf(row.channel)
   const say = (mode: PayMode['mode'], words: string, held: string | null = null, picked = false): PayMode => ({ mode, picked, held, words })
+  if (facts.swap?.asks) return say('SWAP', waitsWords(facts.swap.toSize, facts.swap.asks))
   if (facts.swap?.state === 'KEPT') return say('SWAP', `Size ${facts.swap.toSize} leaves${facts.swap.leaves === 'POSTED' ? ' now' : ' today'}. No money goes back.`)
   if (facts.swap) return say('SWAP', `Size ${facts.swap.toSize} is ${facts.swap.gone ? 'sent' : 'in Outbound'} already. No money goes back.`)
   if (facts.money === 'paid') return say('PAID', facts.refund?.how === 'AMAZON' ? 'Amazon paid the buyer already.' : 'The money is paid back already.')

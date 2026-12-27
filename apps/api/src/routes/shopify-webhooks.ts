@@ -789,7 +789,16 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
     }
     return written.id;
   };
+  // Money that nobody can put on one return: only an amount, or pieces that stand in more than one. The open returns of the order get a
+  // note, and a new size that is kept for one of them waits for a person then (services/returns/desk/swap-money.ts).
+  const noteNameless = async (): Promise<void> => {
+    if (!orderId) return;
+    const paidIn = (Array.isArray(refund.transactions) ? refund.transactions : []).map((t: any) => t?.currency).find((c: unknown) => typeof c === 'string');
+    const { noteNamelessSum } = await import('../services/returns/desk/swap-money.js');
+    await noteNamelessSum(orderId, { refundId, skus: itemCreates.map((i) => i.sku), amountCents: refundedInAll(refund) ?? refundCents, currencyCode: currencyCode ?? paidIn ?? orderCurrency ?? 'EUR', at: refund.created_at ? new Date(refund.created_at) : new Date() });
+  };
   if (itemCreates.length === 0) {
+    await noteNameless();
     const rest = await restOfReturn();
     if (rest) return { kind: 'rest', returnId: rest };
     console.warn(`[ShopifyWebhooks] Refund ${refundId} has no mappable line items (shipping-only or gift card refund?) — skipping`);
@@ -805,6 +814,7 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
     await recordChannelRefund(waiting, { how: 'SHOPIFY', at: refund.created_at ? new Date(refund.created_at) : new Date(), amountCents: refundedInAll(refund) ?? refundCents, currencyCode, channelRefundId: `gid://shopify/Refund/${refundId}` });
     return { kind: 'duplicate', returnId: waiting };
   }
+  await noteNameless();
   const rest = await restOfReturn();
   if (rest) return { kind: 'rest', returnId: rest };
 

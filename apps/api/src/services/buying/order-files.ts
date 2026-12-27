@@ -20,11 +20,12 @@ export const invoiceFileHeld = () => fileStoreProblem()
 const fileHref = (file: { id: string; url: string }) => (file.url.startsWith(STORE) ? `/api/fulfillment/purchase-orders/files/${file.id}` : file.url)
 
 
-/** The invoice of the supplier, as a file, says what we pay: only a person who may see that money gets its address and opens it. */
-export const isSupplierInvoice = (file: { id: string; kind: string }, invoiceFileId: string | null) => file.kind === 'INVOICE' || file.id === invoiceFileId
+const isSupplierInvoice = (file: { id: string; kind: string }, invoiceFileId: string | null) => file.kind === 'INVOICE' || file.id === invoiceFileId
+/** The invoice of the supplier, their proforma and their quote say what we pay: only a person who may see that money gets the address of such a file and opens it. */
+export const showsWhatWePay = (file: { id: string; kind: string }, invoiceFileId: string | null) => isSupplierInvoice(file, invoiceFileId) || file.kind === 'PROFORMA' || file.kind === 'QUOTE'
 /** The same address for a page, null for a person who may not open this file. */
 export const hrefFor = (file: { id: string; url: string; kind: string }, order: { invoiceFileId: string | null }, mayMoney: boolean): string | null =>
-  (mayMoney || !isSupplierInvoice(file, order.invoiceFileId) ? fileHref(file) : null)
+  (mayMoney || !showsWhatWePay(file, order.invoiceFileId) ? fileHref(file) : null)
 
 const forget = async (keys: string[]) => { try { await removeFiles(keys) } catch (error) { logger.error('buying: an invoice file stayed in the store', { files: keys.length, kind: error instanceof Error ? error.name : 'unknown' }) } }
 const keyOf = (url: string | undefined) => (url?.startsWith(STORE) ? [url.slice(STORE.length)] : [])
@@ -74,10 +75,20 @@ export async function removeInvoiceFile(orderId: string): Promise<{ ok: true }> 
 export async function openOrderFile(fileId: string, options: { mayMoney: boolean }): Promise<{ bytes: Buffer; name: string; mime: string }> {
   const file = await prisma.purchaseOrderAttachment.findFirst({ where: { id: fileId, url: { startsWith: STORE } }, select: { id: true, kind: true, url: true, filename: true, contentType: true, purchaseOrder: { select: { invoiceFileId: true } } } })
   if (!file) throw new BuyingError('NOT_FOUND', 'This file is not there any more.', 404)
-  if (!options.mayMoney && isSupplierInvoice(file, file.purchaseOrder.invoiceFileId)) throw new BuyingError('NO_RIGHT', 'This is the invoice of the supplier. You may not see what we pay.', 403)
+  if (!options.mayMoney && showsWhatWePay(file, file.purchaseOrder.invoiceFileId)) throw new BuyingError('NO_RIGHT', isSupplierInvoice(file, file.purchaseOrder.invoiceFileId) ? 'This is the invoice of the supplier. You may not see what we pay.' : 'This file can show what we pay. You may not see that.', 403)
   const held = fileStoreProblem()
   if (held) throw new BuyingError('STORAGE_OFF', held)
   const bytes = await getFile(file.url.slice(STORE.length))
   if (!bytes) throw new BuyingError('NOT_FOUND', 'This file is not there any more.', 404)
   return { bytes, name: file.filename ?? 'invoice', mime: file.contentType ?? 'application/octet-stream' }
+}
+
+/** Another kind or name for a file. The kind decides who may open it: without the right to see what we pay, a file that shows it keeps its kind. */
+export async function changeOrderFile(orderId: string, fileId: string, change: { kind?: string; filename?: string | null }, options: { mayMoney: boolean }): Promise<{ ok: true }> {
+  const file = await prisma.purchaseOrderAttachment.findFirst({ where: { id: fileId, purchaseOrderId: orderId }, select: { id: true, kind: true, purchaseOrder: { select: { invoiceFileId: true } } } })
+  if (!file) throw new BuyingError('NOT_FOUND', 'This file is not there any more.', 404)
+  if (change.kind !== undefined && change.kind !== file.kind && !options.mayMoney && showsWhatWePay(file, file.purchaseOrder.invoiceFileId)) throw new BuyingError('NO_RIGHT', 'This file can show what we pay. You may not see that, so you cannot change its kind.', 403)
+  await prisma.purchaseOrderAttachment.updateMany({ where: { id: fileId, purchaseOrderId: orderId }, data: change })
+  publishPoEvent({ type: 'po.updated', poId: orderId, reason: 'attachment-edited', ts: Date.now() })
+  return { ok: true }
 }

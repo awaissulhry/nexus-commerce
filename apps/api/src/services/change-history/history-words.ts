@@ -103,7 +103,7 @@ const MADE: Record<string, { label: string; to: (after: Record<string, unknown>)
 const WHOLE: Record<string, string> = {
   'Order·ship-to-edit': 'Address changed', 'Order·ship-to-revert': 'The address of the channel again',
   'PriceSale·end': 'Sale ended', 'PriceSale·undo-end': 'The sale goes on', 'PriceSale·put-back': 'Prices put back',
-  'Return·check': 'Goods checked', 'Return·check-undo': 'Check taken back', 'Return·decision-undo': 'Answer taken back', 'Return·approve': 'Said yes', 'Return·swap': 'Swap of the size', 'Return·swap-sent': 'The other size is sent', 'Return·swap-stop': 'Swap stopped',
+  'Return·check': 'Goods checked', 'Return·check-undo': 'Check taken back', 'Return·decision-undo': 'Answer taken back', 'Return·approve': 'Said yes', 'Return·swap': 'Swap of the size', 'Return·swap-sent': 'The other size is sent', 'Return·swap-stop': 'Swap stopped', 'Return·swap-goes-on': 'The swap goes on', 'Return·refund-sum': 'Money went back on the order',
   'ReturnClaim·claim-undo': 'Claim taken back', 'Shipment·label-purchase-started': 'Label asked for', 'Customer·buyer.tax-data': 'Tax data changed',
 }
 

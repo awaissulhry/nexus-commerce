@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NOT_AN_AMOUNT } from '@/lib/typed-money'
 import { tiersOf } from '../_sales/buyMore'
 import type { PriceCell, PriceRow, PriceSize } from './answers'
-import { cellOf, limitIn, newPrice, openEdits, pastOf, rowsOf, withEdit, withEdits, withLimits } from './model'
+import { cellOf, enterDoes, limitIn, newPrice, openEdits, pastOf, rowsOf, withEdit, withEdits, withLimits } from './model'
 import { amountProblem, lessWords, minus, momentWords, money, pct, placeLines, typedCents, typedNumber } from './words'
 
 const cell = (over: Partial<PriceCell> = {}): PriceCell => ({ listingId: 'l', v: 1, priceCents: 16990, why: 'MASTER', normalCents: 16990, whyNormal: 'MASTER', follows: true, keepCents: 3820, margin: 27.4, parts: 0, floorCents: 13640, floorHow: 'COSTS', ceilingCents: null, ...over })
@@ -69,6 +69,15 @@ describe('the rows', () => {
 describe('typing', () => {
   const parts = [{ vatPercent: 22, feeShare: 0.15, feeCents: 0, shippingCents: 900, returnsShare: 0.03, costCents: 6100, how: { fee: 'LIST', vat: 'KNOWN' } }] as const
   const lost = cell({ buyBox: 'LOST', needs: ['LOST'], winCents: 16490 })
+  it('🔴 Enter in a box where nobody typed sends nothing, also over sizes with different prices', () => {
+    // The box of all sizes shows the most common price. It is OK to save it, but nobody asked for that.
+    const mixed = newPrice([cell(), cell(), cell({ priceCents: 17990, normalCents: 17990 })], 16990, parts)
+    expect(mixed.state).toBe('OK')
+    expect([enterDoes(mixed.state, false, false), enterDoes(mixed.state, true, false)]).toEqual(['CLOSE', 'SAVE'])
+    expect((['SAME', 'LOW', 'WALL', 'OVER', 'EMPTY'] as const).map((state) => enterDoes(state, false, true))).toEqual(['CLOSE', 'CLOSE', 'CLOSE', 'CLOSE', 'CLOSE'])
+    // Typed: too low asks once, and the second Enter sends; a wall holds.
+    expect([enterDoes('LOW', true, false), enterDoes('LOW', true, true), enterDoes('WALL', true, true), enterDoes('SAME', true, false)]).toEqual(['ASK', 'SAVE', 'STAY', 'CLOSE'])
+  })
   it('says what the price leaves and what the Buy Box does', () => {
     expect(newPrice([lost], 15990, parts)).toMatchObject({ state: 'OK', box: 'LOST', boxNew: 'SHOULD_WIN', floorCents: 13640 })
     expect(newPrice([lost, cell()], 16900, parts)).toMatchObject({ boxNew: 'STILL_LOST' })

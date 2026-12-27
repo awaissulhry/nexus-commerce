@@ -23,6 +23,7 @@ import { enqueueContentSyncIfEnabled } from '../content-auto-publish.service.js'
 import { masterContentService } from '../master-content.service.js'
 import { OutboundSyncService } from '../outbound-sync.service.js'
 import { planQueueRetryNamed } from '../sync-logs/queue-retry.service.js'
+import { recordPublicationRequests, settlePublicationRecords } from './studio-publication-records.js'
 
 vi.setConfig({ testTimeout: 60_000 })
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -142,3 +143,79 @@ it('"Send again" leaves a replaced title behind, but not one that a newer descri
   await row(l, { title: 'New', description: 'New words' }, { syncStatus: 'SUCCESS' })
   expect(await planQueueRetryNamed({ ids: [old.id, alone.id] })).toMatchObject({ goes: [alone.id], stays: [{ id: old.id, reason: 'newer' }] })
 }))
+
+describe('Publish of an eBay Inventory listing makes no row: its texts are newer all the same', () => {
+  /** What Publish writes for an Inventory listing: the journal stands on the family's main listing, with the ticked fields. */
+  let presses = 0
+  async function publish(owner: { productId: string }, writes: Array<{ field: string; value: unknown }>, status: 'VERIFIED' | 'FAILED' | null = 'VERIFIED') {
+    const context = { reviewId: `press-${++presses}`, userId: null, channel: 'EBAY', marketplace: 'IT', accountId: accounts.EBAY, aliasKey: '' }
+    await recordPublicationRequests(context, [{ productId: owner.productId, sku: owner.productId, request: { operation: 'PUT inventory_item_group', groupKey: owner.productId, body: {}, intentVersion: 1, writes: writes.map((w) => ({ field: w.field, value: { state: 'value', value: w.value } })) } }])
+    if (status) await prisma.$transaction((tx: any) => settlePublicationRecords(tx, context, { id: context.reviewId, status, message: '', results: [{ sku: owner.productId, status, reference: owner.productId, message: '' }] } as never))
+  }
+  const inventory = (id: string) => prisma.channelListing.update({ where: { id }, data: { platformAttributes: { _autoPublishContent: true, __offerIds: { EBAY_IT: 'offer-1' } } } })
+  const shared = (productId: string, title: string) => masterContentService.update(productId, { title }, { address: { tier: 'source' }, actor: 'test' })
+  /** A family on one eBay item: the main listing and two sizes. */
+  async function family(id: string) {
+    const main = await seed(id)
+    await inventory(main.id)
+    const sizes = []
+    for (const size of ['M', 'L']) {
+      const one = await seed(`${id}-${size}`)
+      await prisma.product.update({ where: { id: one.productId }, data: { parentId: id } })
+      sizes.push(await prisma.channelListing.update({ where: { id: one.id }, data: { externalListingId: `EXT-${id}` } }))
+    }
+    return { main, sizes }
+  }
+
+  it('🔴 the shared title waits for its retry, a person publishes another title: the older one is skipped, with words', () => scoped(async () => {
+    const l = await seed('text-press')
+    await inventory(l.id)
+    await shared(l.productId, 'Older title')
+    channel.down = true; await tick(l.id); channel.down = false
+    await publish(l, [{ field: 'title', value: 'Newer title' }])
+    await tick(l.id)
+    expect(titles()).toEqual([])
+    expect(await rows(l.id)).toMatchObject([{ title: 'Older title', status: 'SKIPPED', code: 'TEXT_REPLACED', words: 'Replaced by a newer text or photo change for this listing' }])
+  }))
+
+  it('🔴 a size of the family: what the press sent for the item stays, and only the rest of its row goes', () => scoped(async () => {
+    const { main, sizes: [m, l] } = await family('text-family')
+    const photos = (listing: { productId: string }) => ({ title: 'Older title', description: 'Its words', images: [`https://example.test/${listing.productId}-old.jpg`], source: 'CONTENT_AUTO_PUBLISH' })
+    await row(m, photos(m)); await row(l, photos(l))
+    await publish(main, [{ field: 'title', value: 'Newer title' }, { field: 'pictures', value: ['https://example.test/gallery.jpg'] }, { field: 'variationPictures', value: { axis: 'Size', bySku: { [m.productId]: ['https://example.test/new.jpg'] } } }])
+    await tick(m.id); await tick(l.id)
+    // Size L got no photo of its own from the press: its own photo still goes.
+    expect(channel.took).toEqual([{ description: 'Its words', source: 'CONTENT_AUTO_PUBLISH' }, { description: 'Its words', images: ['https://example.test/text-family-L-old.jpg'], source: 'CONTENT_AUTO_PUBLISH' }])
+  }))
+
+  it('nothing is held back by a press that came before, that eBay refused, that sent other fields, or for another item', () => scoped(async () => {
+    const [l, other] = [await seed('text-free'), await seed('text-other')]
+    await inventory(l.id); await inventory(other.id)
+    await publish(l, [{ field: 'title', value: 'Before' }])
+    await row(l, { title: 'Now' }, { createdAt: new Date() })
+    await publish(l, [{ field: 'title', value: 'Refused' }], 'FAILED')
+    await publish(l, [{ field: 'aspect:colour', value: ['Black'] }])
+    await publish(other, [{ field: 'title', value: 'Another item' }])
+    await tick(l.id)
+    expect(titles()).toEqual(['Now'])
+  }))
+
+  it('two languages of one market: the press carries the first one, the other language still goes', () => scoped(async () => {
+    const l = await seed('text-press-be', 'EBAY', 'BE')
+    await inventory(l.id)
+    await row(l, { title: 'Nederlands', language: 'nl', marketplace: 'BE' }, { syncType: 'CONTENT_UPDATE' })
+    await row(l, { title: 'Francais', language: 'fr', marketplace: 'BE' }, { syncType: 'CONTENT_UPDATE' })
+    const context = { reviewId: 'press-be', userId: null, channel: 'EBAY', marketplace: 'BE', accountId: accounts.EBAY, aliasKey: '' }
+    await recordPublicationRequests(context, [{ productId: l.productId, sku: l.productId, request: { intentVersion: 1, writes: [{ field: 'title', value: { state: 'value', value: 'Francais 2' } }] } }])
+    await tick(l.id)
+    expect(titles()).toEqual(['Nederlands'])
+  }))
+
+  it('"Send again" leaves it behind too', () => scoped(async () => {
+    const l = await seed('text-press-again')
+    await inventory(l.id)
+    const old = await row(l, { title: 'Old' }, { syncStatus: 'FAILED', isDead: true })
+    await publish(l, [{ field: 'title', value: 'New' }])
+    expect(await planQueueRetryNamed({ ids: [old.id] })).toMatchObject({ goes: [], stays: [{ id: old.id, reason: 'newer' }] })
+  }))
+})
