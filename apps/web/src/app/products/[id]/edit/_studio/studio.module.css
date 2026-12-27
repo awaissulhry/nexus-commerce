@@ -164,12 +164,9 @@
   overflow-y: auto;
 }
 /* A phone: the head and the bar of a sheet took 690 of 844 px, and two rows were left. The sheet is higher than the room now, so
-   its bar scrolls away and the rows fill the screen. */
+   its bar scrolls away and the rows fill the screen. (`nds-grid-sheets-grow` on the panel lets it grow with a notice.) */
 @media (max-width: 760px) {
   .tabPanel { --nds-grid-sheet-min: 640px; }
-  /* A notice over the rows, or a longer foot, makes the sheet higher; it never takes the rows. */
-  .tabPanel :global(.nds-grid-sheet) { height: auto; }
-  .tabPanel :global(.cs-sheet-body) { flex: 1 0 280px; }
 }
 
 /* The way up to the family, in the identity line. A link, not a pill: it navigates. */

@@ -56,7 +56,7 @@ export function StudioTabHost() {
   if (gate && !stays) return gate
   const Surface = TABS[tab] ?? TABS.sheet
   return (
-    <section aria-label={STUDIO_TAB_LABELS[tab]} className={styles.tabPanel}>
+    <section aria-label={STUDIO_TAB_LABELS[tab]} className={`${styles.tabPanel} nds-grid-sheets-grow`}>
       <Surface key={JSON.stringify(stays ? [product.id, tab] : [product.id, tab, scope, market, locale, accountId, listingId])} />
     </section>
   )

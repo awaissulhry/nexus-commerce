@@ -1,3 +1,11 @@
+## a-number-that-reads-two-ways — 2026-12-27
+
+- **FormulaCellEditor, `coerceTyped`, `commitValue`** (number cells): "1.200" and "1,200" stay the text they are; before, they became 1.2.
+  The column decides: a price refuses them and asks "1200 or 1,2?", a weight reads 1.2. A number column of your own reads the text in its
+  setter (`parseScalarValue` does). "1.200,00", "1200" and "1,2" are numbers, as before.
+- **`nds-grid-sheets-grow`** (class on a panel that scrolls): on a phone its sheets grow with a notice or a long foot, and the rows keep
+  their room. The product studio wrote this rule in its own stylesheet; a page does not style the grid.
+
 ## words-keep-their-place, second part — rows, phones and speed — 2026-12-26
 
 No new prop; nothing to change in a feature.

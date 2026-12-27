@@ -1710,6 +1710,13 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
    directly would have hit 40px and quietly reintroduced the step on every selection toggle. */
 .nds-grid-sheet { --nds-grid-toolbar-slot-h: 28px; }
 
+/* `nds-grid-sheets-grow` on a panel that scrolls: on a phone, a notice over the rows or a longer foot makes the sheet higher than its
+   floor (`--nds-grid-sheet-min`); it never takes the rows. */
+@media (max-width: 760px) {
+  .nds-grid-sheets-grow .nds-grid-sheet { height: auto; }
+  .nds-grid-sheets-grow .cs-sheet-body { flex: 1 0 280px; }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    AG's popup layer, on the DS scale (AG.1, hub #232 · DS.1's ruling · DS.2's measurement).
 
