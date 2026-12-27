@@ -15,7 +15,7 @@ import { placeName } from '../_lib/model'
 import { addDays, amountProblem, lessWords, longDay, many, money, pct, shortDay, signOf, today, toType, typedCents, typedNumber } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer, useProblem } from '../_shell/messages'
-import { formProblem, groupLines, groupWords, lowWords, seenLines, type SaleForm } from './plan'
+import { formProblem, sameAsSaved, groupLines, groupWords, lowWords, seenLines, type SaleForm } from './plan'
 import { ProductChips } from './ProductChips'
 import { joinProducts, ProductPicker, type PickedProduct } from './ProductPicker'
 import { savedProducts } from './savedProducts'
@@ -50,6 +50,8 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   const ask = start.ask
   const [products, setProducts] = useState<PickedProduct[] | null>(start.products ?? (ask ? null : []))
   const [lost, setLost] = useState<string[]>([])
+  /** A person added or took away a product (the saved ones are found by themselves). */
+  const [touched, setTouched] = useState(false)
   const [form, setForm] = useState<SaleForm>(() => {
     const first = start.firstDay ?? addDays(today(), 1)
     return {
@@ -161,7 +163,8 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   const sizes = (products ?? []).reduce((k, p) => k + p.sizes, 0)
   const title = start.saleId ? 'Change the sale' : 'New sale'
   const verb = start.saleId ? (start.running ? 'Save' : `Save ${many(count, 'price')}`) : `Send ${many(count, 'price')}`
-  const heldSend = missing ?? (start.running ? null : !plan || old ? (error ? error : 'The prices are worked out…') : count === 0 ? 'No price can be sent' : busy ? 'It is being sent' : null)
+  const unchanged = !!start.saleId && !!ask && !touched && !lowToo && sameAsSaved(form, amount, ask)
+  const heldSend = missing ?? (unchanged ? 'Nothing is changed yet' : start.running ? null : !plan || old ? (error ? error : 'The prices are worked out…') : count === 0 ? 'No price can be sent' : busy ? 'It is being sent' : null)
 
   return (
     <Modal open onClose={onClose} size={start.running ? 'md' : 'xxl'} title={title} headerActions={narrow ? undefined : kinds} subtitle={start.running ? 'It runs. Its name and its last day can change.' : `Nothing is sent before you press ${start.saleId ? 'Save' : 'Send'}`} footer={(
@@ -183,7 +186,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           {!start.running && (
             <div className={s.field}>
               <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} heldReason={products === null ? missing : null} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
-              <ProductChips products={products} lost={lost} touch={narrow} onChange={setProducts} onLost={setLost} />
+              <ProductChips products={products} lost={lost} touch={narrow} onChange={(next) => { setTouched(true); setProducts(next) }} onLost={(next) => { setTouched(true); setLost(next) }} />
               {lost.length > 0 && <small className={s.muted}>Nexus has no price for {lost.length === 1 ? 'it' : 'them'} now, so it sends none.</small>}
             </div>
           )}
@@ -255,7 +258,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           </div>
         )}
       </div>
-      {picking && <ProductPicker opener={addButton} data={read.data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, rows ?? []))} />}
+      {picking && <ProductPicker opener={addButton} data={read.data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => { setTouched(true); setProducts((was) => joinProducts(was ?? [], more, rows ?? [])) }} />}
     </Modal>
   )
 }

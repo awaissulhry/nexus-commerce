@@ -8,14 +8,15 @@
  * What went wrong stands in the foot, beside the buttons: it is seen wherever the form was scrolled to, and nothing moves. When
  * the answer does not say whether the address was saved, the window stays open with what was typed: the save writes the whole
  * address, so pressing it again does the same thing, never a second one. It also says which address it was opened with (`seen`):
- * when somebody changed it since, the server saves nothing and says so.
+ * when somebody changed it since, the server saves nothing and says so. With nothing changed the button is held: a save would keep
+ * the address of the channel as our own copy, and a later correction of the buyer would reach no label.
  */
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Field, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { unknownOutcome } from '../_order/refusals'
-import { missingRequired, type ShipToForm } from './shipToModel'
+import { missingRequired, sameForm, type ShipToForm } from './shipToModel'
 import styles from './shipTo.module.css'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
@@ -46,11 +47,12 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof ShipToForm, string>>>({})
   const inFlight = useRef(false)
+  const same = sameForm(form, opened)
   const notSure = () => { setError('Nexus is not sure it was saved. Press “Save address” again.'); onUnsure() }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (inFlight.current) return
+    if (inFlight.current || same) return
     const missing = missingRequired(form)
     if (missing) { setError(missing); return }
     inFlight.current = true; setBusy(true); setError(null); setFieldErrors({})
@@ -83,7 +85,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
     <Modal open onClose={() => { if (!busy) onClose() }} size="md" title="Edit ship-to address"
       subtitle="Labels, rates and the packing slip use this address. The channel's order and the invoice keep the original."
       busy={busy}
-      footer={<><p className={styles.wrong} role="alert">{error}</p><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}><SteadyWords now={busy ? 'Saving…' : 'Save address'} all={['Save address', 'Saving…']} /></Button></>}>
+      footer={<><p className={styles.wrong} role="alert">{error}</p><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy} heldReason={same ? 'Nothing is changed yet' : null}><SteadyWords now={busy ? 'Saving…' : 'Save address'} all={['Save address', 'Saving…']} /></Button></>}>
       <form id={formId} className={styles.form} onSubmit={submit} aria-busy={busy}>
         {FIELDS.map((f) => (
           <Field key={f.key} label={f.label} required={f.required} hint={f.hint} error={fieldErrors[f.key]}>

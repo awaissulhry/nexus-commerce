@@ -17,6 +17,8 @@
  * The window writes the whole address, so it says which one it was opened with (`seen`, the same fields). When the order ships to
  * another one by now (a colleague corrected it, the buyer gave the shop a new one), nothing is saved: 409 ADDRESS_CHANGED. Until
  * 27 December 2026 a window that stood open put the old street back without a word.
+ * A save that changes nothing writes nothing: until that day it kept the address of the channel as our own copy, and a later correction
+ * of the buyer reached no label.
  * History: one AuditLog row (entityType 'Order', 'ship-to-edit' | 'ship-to-revert') that never holds the street —
  * only which fields changed and the country before and after.
  * When the country changes, the shipping rules (carrier, service, hold) and, before picking, the warehouse routing
@@ -146,6 +148,7 @@ export async function setShipToOverride(orderId: string, input: unknown | null, 
     const before = shipToOf(order)
     // The second press after a lost answer finds its own address: that is no change of somebody else.
     if (override && seen && !isThis(before, seen) && !isThis(before, override)) return { answer: refusal(409, 'ADDRESS_CHANGED', ADDRESS_CHANGED_REFUSAL) }
+    if (override && isThis(before, override)) return { answer: { status: 200, body: { shipTo: before, warnings, rerouted: false } } }
     const nextOrder = { ...order, shippingAddressOverride: override }
     const after = shipToOf(nextOrder)
 

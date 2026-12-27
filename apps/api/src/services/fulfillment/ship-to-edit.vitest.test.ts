@@ -142,6 +142,12 @@ describe('edit ship-to address', () => {
     expect((await edit(orderId, { ...OPENED, phone: '+39 000 111 2222', seen: OPENED })).body).toMatchObject({ code: 'ADDRESS_CHANGED' })
     expect((await readOrder(orderId)).shippingAddressOverride).toBeNull()
   })
+  it('🔴 a save that changes nothing keeps no copy: a later correction of the buyer still reaches the label', async () => {
+    const orderId = await order()
+    for (const body of [{ ...OPENED, seen: OPENED }, { ...OPENED, city: ' Testville ', countryCode: 'it' }]) expect(await edit(orderId, body)).toMatchObject({ status: 200, body: { shipTo: { line1: 'Via Canale 1', edited: false } } })
+    expect((await readOrder(orderId)).shippingAddressOverride).toBeNull()
+    expect(await inside(() => database.client.auditLog.count({ where: { entityId: orderId } } as never))).toBe(0)
+  })
   it('the same press once more after no answer is no fight with oneself', async () => {
     const orderId = await order()
     const body = { ...OPENED, addressLine1: 'Via Canale 100', countryCode: 'it', seen: OPENED }

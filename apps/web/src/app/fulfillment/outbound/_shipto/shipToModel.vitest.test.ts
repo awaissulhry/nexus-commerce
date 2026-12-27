@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AMAZON_ADDRESS_REASON, LABEL_EXISTS_REASON, formFromShipTo, missingRequired, shipToEditHeldReason, shipToLines, type ShipTo } from './shipToModel'
+import { AMAZON_ADDRESS_REASON, LABEL_EXISTS_REASON, formFromShipTo, missingRequired, sameForm, shipToEditHeldReason, shipToLines, type ShipTo } from './shipToModel'
 
 const shipTo: ShipTo = { name: 'Test Receiver', company: null, line1: 'Via Test 1', line2: null, city: 'Testville', state: 'RM', postalCode: '00100', countryCode: 'IT', phone: null, edited: true }
 
@@ -26,5 +26,10 @@ describe('ship-to section model', () => {
     expect(missingRequired(form)).toBeNull()
     expect(missingRequired({ ...form, addressLine1: ' ' })).toMatch(/street/)
     expect(missingRequired({ ...form, countryCode: 'Italy' })).toMatch(/2-letter/)
+  })
+
+  it('nothing typed is no change: spaces and small letters of the country do not count', () => {
+    const form = formFromShipTo(shipTo)
+    expect([sameForm(form, form), sameForm({ ...form, city: ' Testville', countryCode: 'it' }, form), sameForm({ ...form, phone: '1' }, form)]).toEqual([true, true, false])
   })
 })
