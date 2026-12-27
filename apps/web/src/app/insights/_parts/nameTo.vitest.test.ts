@@ -8,7 +8,7 @@ vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ status: 'authed', 
 vi.mock('@/lib/workspaces/Link', () => ({ default: (props: object) => createElement('a', props) }))
 import { NameTo, productHref } from './parts'
 
-const drawn = (href: string | null) => renderToStaticMarkup(createElement(NameTo, { href, title: 'Boots', className: 'n' }, 'Boots'))
+const drawn = (href: string | null) => renderToStaticMarkup(createElement(NameTo, { href, title: 'Boots', className: 'n', children: 'Boots' }))
 
 it('Finance reads the name, and is not led to a closed page', () => {
   rights.list = ['pages.insights']
