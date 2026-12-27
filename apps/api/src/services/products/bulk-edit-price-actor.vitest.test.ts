@@ -68,6 +68,13 @@ it('a write with no person (a system job) still names nobody, as before', async 
   expect(rows.at(-1)).toMatchObject({ userId: null, after: { basePrice: 13 } })
 })
 
+it('🔴 a price of a file that reads two ways is asked, never saved as 1.20; a clear one is read', async () => {
+  const save = (field: string, value: unknown) => scoped(() => applyProductBulkEdits({ changes: [{ id: productId, field, value }], dryRun: true } as never,
+    { formulaCascade: false, userId: 'user-price-editor', logger: { warn: vi.fn(), error: vi.fn() } })) as Promise<{ errors?: Array<{ error: string }> }>
+  for (const field of ['basePrice', 'costPrice']) expect((await save(field, '1.200')).errors?.map((e) => e.error), field).toEqual(['1.200 can be 1200 or 1,2. Type 1200 or 1,2.'])
+  for (const [field, value] of [['basePrice', '1.234,50'], ['basePrice', '12,50'], ['weightValue', '1.200']] as const) expect((await save(field, value)).errors ?? [], value).toEqual([])
+})
+
 it('🔴 a price that is refused is not in the history as "changed", and what was saved with it is', async () => {
   const before = await scoped(() => prisma.product.findUniqueOrThrow({ where: { id: productId }, select: { basePrice: true } }))
   const at = new Date()

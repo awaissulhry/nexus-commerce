@@ -43,6 +43,7 @@ import { productReadCacheService } from '../product-read-cache.service.js'
 import { isPrimaryChannelConnection, primaryConnectionIds, resolveConnection } from '../connection-resolver.service.js'
 import { normalizeEbayListingValue } from '../pim/ebay-listing-values.js'
 import { numericStorageError } from '../pim/numeric-storage.js'
+import { isMoneyKey, moneyOfText, moneyReadsTwoWays } from '../../lib/typed-money.js'
 import { writeChannelPrices } from '../pim/channel-price-write.service.js'
 import { AMAZON_FULFILMENT_KEY } from '../pim/channel-specs/amazon.js'
 import { setFulfillmentMethod } from '../pim/fulfillment-method.service.js'
@@ -1346,7 +1347,7 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
           errors.push({ id: c.id, field: c.field, error: CHANNEL_FIELD_MAP[c.field] === 'quantity' ? 'Enter a whole number, 0 or more.' : 'Enter a price of 0 or more.' })
           continue
         }
-        const numericError = numericStorageError(CHANNEL_FIELD_MAP[c.field], n)
+        const numericError = (CHANNEL_FIELD_MAP[c.field] === 'price' ? moneyReadsTwoWays(value) : null) ?? numericStorageError(CHANNEL_FIELD_MAP[c.field], n)
         if (numericError) {
           errors.push({ id: c.id, field: c.field, error: numericError })
           continue
@@ -1389,8 +1390,9 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
       if (value === '' || value === null || value === undefined) {
         value = null
       } else {
-        const n = numericFromLocale(value)
-        const numericError = numericStorageError(c.field, n)
+        // The price of a file ("1.200", "1.234,50") comes here as text: one that reads two ways is asked, never saved as 1.20.
+        const n = isMoneyKey(c.field) ? moneyOfText(value) : numericFromLocale(value)
+        const numericError = (isMoneyKey(c.field) ? moneyReadsTwoWays(value) : null) ?? numericStorageError(c.field, n)
         if (numericError) {
           errors.push({ id: c.id, field: c.field, error: numericError })
           continue

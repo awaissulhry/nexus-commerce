@@ -7,6 +7,7 @@ import type { SourceExclusion } from './catalog-source-mapping.js'
 import { shopifyChannelKeyOf, shopifyColumnOf, shopifyMetafieldTarget, type ShopifyColumnInfo } from '../channel-mapping/shopify-draft.js'
 import { ignoredReason, unmappedReason, type ReaderMapping } from '../channel-mapping/decisions.js'
 import { listingShopifyProductId, shopifyProductOwners } from '../shopify/product-owner-row.js'
+import { moneyReadsTwoWays } from '../../lib/typed-money.js'
 
 /**
  * NCF (`docs/studies/native-channel-files.md` §2, §3) — Shopify's own product CSV (admin → Products → Export).
@@ -375,7 +376,8 @@ export function mapShopifyCsv(table: ShopifyCsvTable, targets: readonly ShopifyC
           case 'cost': exclude(who, header, `Product cost belongs to Nexus pricing; not imported from a channel file. File value: ${raw.trim()}`); break
           case 'ignored': exclude(who, header, c.reason ?? 'Not carried by Nexus.'); break
           case 'price': case 'compareAt': {
-            const text = raw.trim()
+            const text = raw.trim(), asked = moneyReadsTwoWays(text)
+            if (asked) { refuse(who, header, asked); break }
             if (!PRICE.test(text)) { refuse(who, header, `Use a number with a decimal point for the ${c.role === 'price' ? 'price' : 'compare-at price'} (${text}).`); break }
             emit(target, header, c.role === 'price' ? 'price' : 'compareAt', round2(Number(text)), 'Overrides', fileSku)
             break
