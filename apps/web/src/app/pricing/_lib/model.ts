@@ -277,3 +277,7 @@ export function pastOf(history: ReadonlyArray<{ from: string; priceCents: number
   })
   return steps.slice(-most)
 }
+
+/** What Enter does in the box of a new price. Nobody typed: it closes, also when the sizes have different prices and the box shows the most common one. */
+export const enterDoes = (state: NewPrice['state'], touched: boolean, armed: boolean): 'CLOSE' | 'SAVE' | 'ASK' | 'STAY' =>
+  !touched || state === 'SAME' ? 'CLOSE' : state === 'OK' || (state === 'LOW' && armed) ? 'SAVE' : state === 'LOW' ? 'ASK' : 'STAY'
