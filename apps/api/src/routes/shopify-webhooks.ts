@@ -24,7 +24,7 @@ import { noteOtherShop } from "../services/shopify/other-shop-note.js";
 import { shopifyShopDomain } from "../services/cx/connectors/shopify/auth.js";
 import { inboundHandlerFor } from "../services/cx/ingress/handlers.js";
 import type { RawBodyRequest } from "../utils/webhook.js";
-import { shouldPreserveShippedStatus, shouldPreserveTerminalStatus } from "../services/order-status-guards.js";
+import { changedAt, keepsItsStatus, shopifyOrderKey, storedOrder } from "../services/shopify/old-message.js";
 import { publishListingEvent } from "../services/listing-events.service.js";
 import { productEventService } from "../services/product-event.service.js";
 import {
@@ -280,17 +280,6 @@ async function shopifyOrderState(order: { id: unknown; name?: unknown; financial
   return state;
 }
 
-/** Shopify's own time of the last change of an order; NaN when it is not known, and NaN is never older or newer. */
-const changedAt = (order: unknown): number => Date.parse(String((order as { updated_at?: unknown } | null)?.updated_at));
-/**
- * A cancelled order never goes back to "to ship" by a read, and one that left us not to "not shipped": Shopify learns of our parcel
- * later than we do. Only a parcel that was taken back at Shopify (a cancelled fulfilment) opens a shipped order again.
- */
-function keepsItsStatus(here: string | null | undefined, read: string, message: { fulfillments?: unknown }): boolean {
-  const takenBack = Array.isArray(message.fulfillments) && message.fulfillments.some((f) => (f as { status?: unknown } | null)?.status === 'cancelled');
-  return shouldPreserveTerminalStatus(here, read) || (!takenBack && shouldPreserveShippedStatus(here, read));
-}
-
 export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?: { connectionId?: string | null }): Promise<void> {
   const order = payload as any;
   const shopifyOrderId = String(order.id);
@@ -304,17 +293,15 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     // T13 (decision D5) — our own shop sends no ship-by: purchase + 1 business day, Europe/Rome.
     const shipBy = shopifyShipBy(purchaseDate);
 
-    // Shopify sends this message again when nobody answered it, and the ledger tries a failed one again: the buyer may have cancelled
-    // or moved in between. What stands here with the same time or a newer one stays (2026-12-27: a cancelled order was "to ship" again,
-    // with a piece held for it). Only its lines still come in: the first try may have stopped before them.
-    const where = { channel_channelOrderId: workspaceKey({ channel: 'SHOPIFY' as const, channelOrderId: shopifyOrderId }) };
-    const here = await prisma.order.findUnique({ where, select: { status: true, shopifyMetadata: true, _count: { select: { items: true } } } });
+    // This message can come a second time (services/shopify/old-message.ts): what stands here with the same time or a newer one stays.
+    // Only its lines still come in: the first try may have stopped before them.
+    const here = await storedOrder(shopifyOrderId);
     const nothingNew = !!here && changedAt(order) <= changedAt(here.shopifyMetadata);
     const firstTry = !here || here._count.items === 0;
 
     // Idempotent upsert on (channel, channelOrderId).
     const dbOrder = await prisma.order.upsert({
-      where,
+      where: shopifyOrderKey(shopifyOrderId),
       update: nothingNew ? {} : {
         ...(known && !keepsItsStatus(here?.status, known, order) ? { status: known } : {}),
         totalPrice: parseFloat(order.total_price) || 0,

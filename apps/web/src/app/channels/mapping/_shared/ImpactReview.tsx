@@ -67,7 +67,7 @@ export function ImpactReview({ jobId, alone = false, onApplied }: { jobId: strin
     catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
   }
-  const hrefOf = (r: Row) => productWorkspaceHref({ productId: r.productId, id: r.listingId ?? undefined, channel: impact?.channel, marketplace: impact?.market, channelConnectionId: r.accountId, aliasKey: r.aliasKey }, r.field)
+  const hrefOf = (r: Row) => productWorkspaceHref({ productId: r.productId, id: r.listingId ?? undefined, channel: impact?.channel ?? '', marketplace: impact?.market ?? '', channelConnectionId: r.accountId, aliasKey: r.aliasKey }, r.field)
   const rule = impact?.presentationChange?.rule
   const held = !impact ? null : busy ? 'It is being switched on' : impact.state === 'MAPPING_SCANNING' ? 'Nexus still counts' : impact.state !== 'MAPPING_REVIEW' ? 'Make a new check first'
     : rule?.order ? 'Publishing cannot use an order yet' : impact.counts.introducedInvalid > 0 ? 'Correct the rule first: the channel would refuse some values' : null

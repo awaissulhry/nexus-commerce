@@ -17,7 +17,7 @@
  */
 import { SWAP_LEAVES, canOf, type Happens, type SwapLeaves, type SwapQuestion } from '@nexus/shared/returns'
 import { languageName } from '@nexus/shared/message-language'
-import type { Prisma } from '@prisma/client'
+import type { Prisma, RefundChannelStatus } from '@prisma/client'
 import prisma from '../../../db.js'
 import type { Viewer } from '../../../lib/auth/viewer.js'
 import { logger } from '../../../utils/logger.js'
@@ -99,7 +99,7 @@ export async function swapQuestion(id: string, q: { itemId?: string; toProductId
 }
 
 /** Money of this return went back, or may have: nothing else goes to the buyer. */
-const MONEY_WENT = ['PENDING', 'POSTED', 'MANUAL_REQUIRED', 'UNKNOWN']
+const MONEY_WENT: RefundChannelStatus[] = ['PENDING', 'POSTED', 'MANUAL_REQUIRED', 'UNKNOWN']
 const lockReturn = (tx: Prisma.TransactionClient, id: string) => tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${id} FOR UPDATE`
 class SwapNo extends Error { constructor(readonly code: string, readonly words: string) { super(words) } }
 
