@@ -19,11 +19,11 @@ import type { ReactNode } from 'react'
 import { AlertTriangle, Clock } from 'lucide-react'
 import { GridCardList, type GridCardListTree } from '@/design-system/grid/card-list'
 import { SkuTag, type ColDef } from '@/design-system/grid'
-import { Button } from '@/design-system/primitives'
+import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { RowAction, RowMenu, type RowVerbs } from './suggestionColumns'
 import {
-  coverWords, draftHoldWords, euros, openDraftOf, orderByWords, qtyReason, round1, supplierWords, type DisplayRow,
+  coverWords, draftHoldWords, euros, holdsTooMuch, newWords, openDraftOf, orderByWords, piecesTooMany, qtyReason, round1, supplierWords, tooManyWords, type DisplayRow,
 } from './suggestionsModel'
 import { SuggestionLevelPill } from './supplyParts'
 import s from './suggestions.module.css'
@@ -59,8 +59,8 @@ function cardFields(v: RowVerbs) {
     product: {
       role: 'subtitle' as const,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? d.family.dismissed ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.dismissed} of ${d.family.variations} sizes dismissed` : `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty}${Number.isNaN(d.family.valueCents) ? ' · cost hidden' : ` · ${euros(d.family.valueCents)}`}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
-        : <span className={s.cellStack}><SkuTag>{d.row.sku}</SkuTag><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
+        ? d.family.dismissed ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.dismissed} of ${d.family.variations} sizes dismissed` : d.family.tooMuch && !d.family.needing ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.tooMuch} of ${d.family.variations} sizes with too much stock · ${tooManyWords(d.family.tooMany)}` : `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty}${Number.isNaN(d.family.valueCents) ? ' · cost hidden' : ` · ${euros(d.family.valueCents)}`}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
+        : <span className={s.cellStack}><span className={s.mutedLine}><SkuTag>{d.row.sku}</SkuTag>{d.row.isNew && <Tag tone="success" title={newWords(d.row.isNew)}>New</Tag>}</span><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
     },
     cover: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => `${coverWords(r)} · ${round1(r.velocity)} a day`) },
     stock: {
@@ -71,7 +71,7 @@ function cardFields(v: RowVerbs) {
         return po ? `${r.currentStock} · +${po.remainingUnits} · ${po.poNumber}` : `${r.currentStock} · ${coming ? `+${coming} on the way` : 'none on the way'}`
       }),
     },
-    order: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => `${r.reorderQuantity} · ${draftHoldWords(r) ?? qtyReason(r)}`) },
+    order: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => (holdsTooMuch(r) ? `0 · ${tooManyWords(piecesTooMany(r))}` : `${r.reorderQuantity} · ${draftHoldWords(r) ?? qtyReason(r)}`)) },
     supplier: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => supplierWords(r)) },
     action: {
       role: 'footer' as const,
@@ -79,6 +79,7 @@ function cardFields(v: RowVerbs) {
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
         ? d.family.dismissed
           ? <Button touch heldReason={v.heldReason} onClick={() => v.bringBackFamily(d.family)}>Bring back · {d.family.dismissed} sizes</Button>
+          : d.family.tooMuch && !d.family.needing ? null
           : <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Order · {d.family.needing} {d.family.needing === 1 ? 'size' : 'sizes'}</Button>
         : <span className={s.cardActions}><RowAction r={d.row} v={v} /><RowMenu r={d.row} v={v} /></span>,
     },

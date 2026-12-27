@@ -78,14 +78,16 @@ export interface SuggestionsLadderProps {
   selected: readonly SupplyLevel[]
   onSelect: (level: SupplyLevel | null) => void
   failed: boolean
+  /** What the rows are: "to decide", or "with too much stock". */
+  words?: string
 }
 
 /** "Supply status 47 to decide · 12 out or critical · 9 also low at Amazon" and the five parts. */
-export function SuggestionsLadder({ rows, selected, onSelect, failed }: SuggestionsLadderProps) {
+export function SuggestionsLadder({ rows, selected, onSelect, failed, words = 'to decide' }: SuggestionsLadderProps) {
   const c = rows ? ladderCounts(rows) : null
   const summary = c && rows ? (
     <>
-      <b>{rows.length.toLocaleString('en-GB')}</b> to decide
+      <b>{rows.length.toLocaleString('en-GB')}</b> {words}
       {c.atRisk > 0 && <> · <span className="is-late">{c.atRisk.toLocaleString('en-GB')} out or critical</span></>}
       {c.lowAtAmazon > 0 && <> · {c.lowAtAmazon.toLocaleString('en-GB')} also low at Amazon</>}
     </>

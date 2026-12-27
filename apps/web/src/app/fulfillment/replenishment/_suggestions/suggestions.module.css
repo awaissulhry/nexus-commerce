@@ -66,6 +66,20 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* What a preset lists, in words, under the presets (a phone: over the cards). */
+.presetRule {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* "New · 2 in 30 d": the tag and the pieces on one line. */
+.newSpeed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
 .mutedLine {
   display: inline-flex;
   align-items: center;

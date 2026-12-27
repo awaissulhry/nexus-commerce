@@ -7,6 +7,7 @@
  *   filterRows / sortRows / buildPage       the list: filters, multi-sort (families keep their order inside), paging
  *   familyOf                                a family row = SUM of speed, stock, sales, order qty and value (never the average)
  *   presetCounts / tiles                    the numbers above the grid, each said once (the ladder's: supplyModel)
+ *   holdsTooMuch / PRESET_RULES             "Over cover" and "New SKUs": which SKUs they are, and the rule in words
  *   focusTarget                             the keys act on the row you SEE
  *   euros / eurUnitCents / rowValueCents    money in full euros ("€148,920"), never 10× off
  *   orderStepOf / orderAsk                  the row's one step after the drafts that exist (the server's `orderGap`): raise the
@@ -14,7 +15,7 @@
  *   whyLines / whyNotHere                   the "Why?" equation and "Why isn't my SKU here?"
  */
 import { dismissedUntil, waitsForOrder, type Dismissed } from '../_lib/dismissed'
-import { supplySeverity, type SupplyLevel, type SupplyOrderGap, type SupplyStatus } from '@nexus/shared/supply-status'
+import { SUPPLY_LEVELS, SUPPLY_OVER_DAYS, supplySeverity, type SupplyLevel, type SupplyOrderGap, type SupplyStatus } from '@nexus/shared/supply-status'
 import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { euros } from '../_shell/replFlow'
 import {
@@ -120,6 +121,8 @@ export interface SuggestionRow {
   supply?: SupplyStatus | null
   /** Why there is no status ("Reading…", "status not read"); null with one. */
   supplyNote?: string | null
+  /** The SKU is new (GET …/new-skus), put on the row by the page: the day of its first sale, null when it was not sold yet. */
+  isNew?: { firstSoldOn: string | null } | null
   channelCover?: Array<{ channel: string; marketplace: string; velocityPerDay: number; available: number; daysOfCover: number | null }>
 }
 
@@ -168,8 +171,17 @@ export function readFailedWords(error: string | null | undefined): string {
 // ── The address ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The presets by the urgency bar (R01) that are not a replParams `filter`. */
-export const PRESETS = ['order-now', 'out-of-stock', 'no-supplier'] as const
+export const PRESETS = ['order-now', 'out-of-stock', 'no-supplier', 'over-cover', 'new-skus'] as const
 export type Preset = (typeof PRESETS)[number]
+
+/** GET …/replenishment/new-skus (new-skus.service.ts). */
+export interface NewSkusAnswer { days: number; since: string; products: Array<{ productId: string; firstSoldOn: string | null }> }
+
+/** What the two presets list, in words on the page. `days` = what the server counts as new; `all` = More shows every SKU already. */
+export const PRESET_RULES = {
+  'over-cover': `Stock for more than ${SUPPLY_OVER_DAYS} days at the speed of today, over all or at Amazon. There is nothing to order here. A SKU that does not sell has no speed and is not in this list.`,
+  'new-skus': (days: number, all: boolean) => `First sold in the last ${days} days, or added in these days and not sold yet. The speed counts 30 days, so it can be too low.${all ? '' : ' More › Also SKUs that need nothing shows the rest.'}`,
+} as const
 
 /** "More" (R01): buy or make, forecast source, and "also SKUs that need nothing". */
 export const MORE = ['buy', 'make', 'forecast', 'trailing', 'all'] as const
@@ -452,12 +464,36 @@ const orderByPassed = (r: SuggestionRow) => r.orderByStatus === 'OVERDUE' || (r.
  * The rows the page decides on: those that need an order (More › "also SKUs that need nothing" shows the rest). A
  * dismissed one is never among them: `filter=DISMISSED` lists those, and only those.
  */
-export function baseRows(rows: readonly SuggestionRow[], s: Pick<SuggestionsState, 'more' | 'filter'>): SuggestionRow[] {
+export function baseRows(rows: readonly SuggestionRow[], s: Pick<SuggestionsState, 'more' | 'filter'> & { preset?: Preset | null }): SuggestionRow[] {
   if (s.filter === 'DISMISSED') return rows.filter(r => r.dismissed)
-  return s.more.includes('all') ? rows.filter(r => !r.dismissed) : rows.filter(waitsForOrder)
+  // Too much stock never waits for an order: "Over cover" looks at every SKU.
+  return s.more.includes('all') || s.preset === 'over-cover' ? rows.filter(r => !r.dismissed) : rows.filter(waitsForOrder)
 }
 
+/** Over cover: the supply status Over, and never a SKU that needs an order. While the status is not read: the same rule on the suggestion's own cover. */
+export const holdsTooMuch = (r: Pick<SuggestionRow, 'needsReorder' | 'supply' | 'velocity' | 'currentStock' | 'daysOfStockLeft'>): boolean =>
+  !r.needsReorder && (r.supply ? r.supply.level === 'OVER' : r.velocity > 0 && r.currentStock > 0 && (r.daysOfStockLeft ?? 0) > SUPPLY_OVER_DAYS)
+
+/** The pieces above the days that count as enough (stock here, at Amazon and on the way). */
+export const piecesTooMany = (r: Pick<SuggestionRow, 'effectiveStock' | 'velocity'>): number =>
+  Math.max(0, Math.floor(r.effectiveStock - r.velocity * SUPPLY_OVER_DAYS))
+
+/** "310 too many"; none over all, so it is the stock at Amazon that is too much for what Amazon sells. */
+export const tooManyWords = (pieces: number): string => (pieces > 0 ? `${pieces.toLocaleString('en-GB')} too many` : 'too much at Amazon')
+
+/** The hint of the tag "New": "First sold 14 Dec. The speed counts 30 days, so it can be too low." */
+export function newWords(n: { firstSoldOn: string | null }): string {
+  if (!n.firstSoldOn) return 'Not sold yet.'
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${n.firstSoldOn}T12:00:00Z`))
+  return `First sold ${day}. The speed counts 30 days, so it can be too low.`
+}
+
+/** The number the page suggests: 0 for a SKU with too much stock (the read still carries its usual order size). */
+export const suggestedQty = (r: SuggestionRow): number => (holdsTooMuch(r) ? 0 : r.reorderQuantity)
+
 export function presetMatch(r: SuggestionRow, p: Preset): boolean {
+  if (p === 'over-cover') return holdsTooMuch(r)
+  if (p === 'new-skus') return !!r.isNew
   // The same status as the bar (X09). Order now also keeps the suggestion's own High: Low on the ladder, but due now.
   if (p === 'order-now') return levelOf(r) === 'OUT' || levelOf(r) === 'CRITICAL' || r.urgency === 'CRITICAL' || r.urgency === 'HIGH'
   if (p === 'out-of-stock') return levelOf(r) === 'OUT'
@@ -499,11 +535,40 @@ export function filterRows(rows: readonly SuggestionRow[], s: SuggestionsState, 
   return s.supply.length ? left.filter(r => s.supply.includes(levelOf(r))) : left
 }
 
-export function presetCounts(rows: readonly SuggestionRow[]): Record<Preset, number> {
+/** A press on a preset; pressed again it is off. No SKU is Over and Low, or Over and nearly out: Over cover drops the levels and the tile. */
+export function withPreset(s: SuggestionsState, p: Preset | null): SuggestionsState {
+  const preset = s.preset === p ? null : p
+  return { ...s, preset, ...(preset === 'over-cover' ? { supply: [], filter: null } : {}), page: 1 }
+}
+
+/** A press on a part of the ladder; null = every level. What is Over waits for no order, so it is the preset's list. */
+export function withLevel(s: SuggestionsState, level: SupplyLevel | null): SuggestionsState {
+  if (!level) return { ...s, supply: [], filter: null, page: 1 }
+  if (level === 'OVER' && !s.more.includes('all')) return { ...withPreset(s, 'over-cover'), filter: null }
+  return { ...s, supply: SUPPLY_LEVELS.filter(l => (l === level ? !s.supply.includes(l) : s.supply.includes(l))), preset: s.preset === 'over-cover' ? null : s.preset, filter: null, page: 1 }
+}
+
+/** The levels ticked in the Supply status filter. All of them = no filter; Over stands alone, as its preset. */
+export function withLevels(s: SuggestionsState, next: readonly string[]): SuggestionsState {
+  const on = SUPPLY_LEVELS.filter(l => next.includes(l))
+  const over = on.includes('OVER') && on.length < SUPPLY_LEVELS.length && !s.more.includes('all')
+  if (over && s.preset !== 'over-cover') return withLevel(s, 'OVER')
+  const supply = on.length === SUPPLY_LEVELS.length ? [] : over ? on.filter(l => l !== 'OVER') : on
+  return { ...s, supply, preset: s.preset === 'over-cover' ? null : s.preset, filter: null, page: 1 }
+}
+
+/**
+ * The number on each preset = the SKUs its press lists. null = not known: a SKU that needs nothing has its supply status
+ * read only when it is listed (`over`), and which SKUs are new is a read of its own (`isNew`).
+ */
+export function presetCounts(
+  rows: readonly SuggestionRow[], s: SuggestionsState, events: readonly EventLite[], known: { over: boolean; isNew: boolean },
+): Record<Preset, number | null> {
+  const n = (p: Preset) => filterRows(rows, withPreset({ ...s, preset: null }, p), events).length
   return {
-    'order-now': rows.filter(r => presetMatch(r, 'order-now')).length,
-    'out-of-stock': rows.filter(r => presetMatch(r, 'out-of-stock')).length,
-    'no-supplier': rows.filter(r => presetMatch(r, 'no-supplier')).length,
+    'order-now': n('order-now'), 'out-of-stock': n('out-of-stock'), 'no-supplier': n('no-supplier'),
+    'over-cover': known.over ? n('over-cover') : null,
+    'new-skus': known.isNew ? n('new-skus') : null,
   }
 }
 
@@ -531,10 +596,10 @@ function cmpField(field: string): ((a: SuggestionRow, b: SuggestionRow) => numbe
   }
 }
 
-/** The sort in force: the address's, else Supply status then Order by (X09 "Sort: Supply status, Order by"). */
-export function sortsOf(s: Pick<SuggestionsState, 'sorts'>): string[] {
+/** The sort in force: the address's, else Supply status then Order by (X09 "Sort: Supply status, Order by"); Over cover: the most days first. */
+export function sortsOf(s: Pick<SuggestionsState, 'sorts'> & { preset?: Preset | null }): string[] {
   const valid = s.sorts.filter(x => cmpField(x.split('.')[0]) !== null)
-  return valid.length ? valid : [...DEFAULT_SORTS]
+  return valid.length ? valid : s.preset === 'over-cover' ? ['cover.desc'] : [...DEFAULT_SORTS]
 }
 
 /** Multi-sort, in order; the SKU breaks a tie so the order never jumps between reads. */
@@ -556,6 +621,7 @@ export const SORT_CHOICES: ReadonlyArray<{ value: string; label: string; short: 
   { value: 'orderBy.asc,urgency.asc', label: 'Order by, soonest first', short: 'Order by ↑' },
   { value: 'value.desc,urgency.asc', label: 'Value to order, highest first', short: 'Value ↓' },
   { value: 'cover.asc,urgency.asc', label: 'Cover, lowest first', short: 'Cover ↑' },
+  { value: 'cover.desc', label: 'Cover, highest first', short: 'Cover ↓' },
   { value: 'qty.desc', label: 'Suggested quantity, highest first', short: 'Qty ↓' },
   { value: 'supplier.asc,urgency.asc', label: 'Supplier A–Z, then supply status', short: 'Supplier A–Z' },
   { value: 'sku.asc', label: 'SKU A–Z', short: 'SKU ↑' },
@@ -578,6 +644,9 @@ export interface Family {
   needing: number
   /** Its variations on the list that are dismissed (the Dismissed list only). */
   dismissed: number
+  /** Its variations on the list with too much stock, and their pieces above what is enough. */
+  tooMuch: number
+  tooMany: number
   /** The worst level of its variations on the list, and the variation that sets it. */
   level: SupplyLevel
   worst: SuggestionRow | null
@@ -617,6 +686,8 @@ export function familyOf(parentId: string, members: readonly SuggestionRow[], al
     childIds: members.map(m => m.productId),
     needing: needing.length,
     dismissed: members.filter(m => m.dismissed).length,
+    tooMuch: members.filter(holdsTooMuch).length,
+    tooMany: members.filter(holdsTooMuch).reduce((n, m) => n + piecesTooMany(m), 0),
     level: worst ? levelOf(worst) : 'OK',
     worst,
     worstOrderBy: orderBys.length ? Math.min(...orderBys) : null,
@@ -728,12 +799,14 @@ export function tiles(o: {
   const rows = o.rows
   const passed = rows ? rows.filter(orderByPassed).length : null
   const under7 = rows ? rows.filter(coverUnder7).length : null
+  // Only what needs an order has a value to order: a SKU that is listed for another reason has none.
+  const toOrder = rows?.filter(r => r.needsReorder) ?? null
   let value: number | null = null
   let noCost = 0
-  const hidden = !!rows?.some(costHidden)
-  if (rows && !hidden) {
+  const hidden = !!toOrder?.some(costHidden)
+  if (toOrder && !hidden) {
     value = 0
-    for (const r of rows) { const v = rowValueCents(r); if (v == null) noCost++; else value += v }
+    for (const r of toOrder) { const v = rowValueCents(r); if (v == null) noCost++; else value += v }
   }
   const acc = o.kpis?.forecastAccuracy
   const err = acc && acc.sampleCount > 0 && acc.avgPercentError != null ? `${Math.round(acc.avgPercentError)} %` : '—'
@@ -744,7 +817,7 @@ export function tiles(o: {
     { id: 'stockout7', label: 'Stockout in 7 d', value: n(under7), hint: 'Filters: under 7 days of cover' },
     {
       id: 'value', label: 'Value to order', value: hidden ? HIDDEN_WORD : value == null ? '—' : euros(value),
-      hint: rows ? `${rows.length} SKUs${noCost ? ` · ${noCost} without a cost` : ''}` : '—',
+      hint: toOrder ? `${toOrder.length} ${toOrder.length === 1 ? 'SKU' : 'SKUs'}${noCost ? ` · ${noCost} without a cost` : ''}` : '—',
     },
     { id: 'capital', label: 'Working capital', value: o.kpis?.workingCapital ? euros(o.kpis.workingCapital.totalCents) : '—', hint: `Here now, own and Amazon${o.kpis?.workingCapital?.withoutCost ? ` · ${o.kpis.workingCapital.withoutCost} without a cost in €` : ''}` },
     { id: 'error', label: 'Forecast error · 30 d', value: o.kpis ? err : '—', hint: o.kpis ? band : '—' },
@@ -898,8 +971,8 @@ export const CSV_COLUMNS: ReadonlyArray<{ header: string; value: (r: SuggestionR
   { header: 'Days of cover', value: r => r.daysOfStockLeft ?? '' },
   { header: 'Order by', value: r => r.orderByDate?.slice(0, 10) ?? '' },
   { header: 'Reorder point', value: r => r.reorderPoint },
-  { header: 'Suggested qty', value: r => r.reorderQuantity },
-  { header: 'Value (EUR)', value: r => { const v = rowValueCents(r); return v == null ? '' : Math.round(v / 100) } },
+  { header: 'Suggested qty', value: r => suggestedQty(r) },
+  { header: 'Value (EUR)', value: r => { const v = rowValueCents(r, suggestedQty(r)); return v == null ? '' : Math.round(v / 100) } },
   { header: 'Safety stock', value: r => r.safetyStockUnits ?? '' },
   { header: 'EOQ', value: r => r.eoqUnits ?? '' },
   { header: 'Constraints', value: r => (r.constraintsApplied ?? []).join('|') },
