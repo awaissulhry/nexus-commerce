@@ -4,6 +4,7 @@
  * `lib/auth/team-guardrails.ts`); the page says them before the press. Pure.
  */
 import { permissionCatalog } from '@nexus/shared/permissions'
+import { channelDisplayName } from '@/design-system/lib'
 import { canManageTeam, OWNER_ONLY_TEAM_NOTE } from './workspaceTeamModel'
 
 export interface Role { id: string; key: string; name: string; description: string; permissions: string[]; system: boolean; owner: boolean; version?: number; /** People who have it. */ people: number }
@@ -81,6 +82,8 @@ export function rightGroups(search: string): Array<{ id: string; label: string; 
   }).filter((g) => g.items.length)
 }
 export interface Shop { id: string; label: string; channel: string }
+/** "Rivano Moto · eBay": one business often has the same name on every channel. */
+export const shopWords = (shop: Shop): string => { const on = channelDisplayName(shop.channel); return shop.label.toLowerCase().includes(on.toLowerCase()) ? shop.label : `${shop.label} · ${on}` }
 export interface ShopAccess { membershipId: string; restricted: boolean; connectionIds: string[] }
 export const shopsWords = (p: Person, access: ShopAccess | undefined, shops: readonly Shop[] | null): string => (isOwner(p) || !access?.restricted ? 'All shops' : !access.connectionIds.length ? 'No shop' : `${access.connectionIds.length}${shops ? ` of ${shops.length}` : ''} ${access.connectionIds.length === 1 && !shops ? 'shop' : 'shops'}`)
 /** The shops in the window of a person: what stands on the server, until somebody presses (`asked`). */

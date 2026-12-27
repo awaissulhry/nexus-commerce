@@ -1,6 +1,6 @@
 /** Settings › Team and access in its new build (25 December 2026): one view for both ways, and the server's rules told before the press. */
 import { describe, expect, it } from 'vitest'
-import { accessHeld, inviteHeld, isLastOwner, LAST_OWNER, reachOf, rightGroups, rightWords, roleDeleteHeld, roleHeld, roleWords, shopsWords, teamOfBusiness, teamOfOne, type BusinessRoster, type OneTeam } from './teamModel'
+import { accessHeld, inviteHeld, isLastOwner, LAST_OWNER, reachOf, rightGroups, rightWords, roleDeleteHeld, roleHeld, roleWords, shopsWords, shopWords, teamOfBusiness, teamOfOne, type BusinessRoster, type OneTeam } from './teamModel'
 
 const OWNER = { id: 'r-o', key: 'OWNER', name: 'Owner' }, STAFF = { id: 'r-s', key: 'STAFF', name: 'Staff' }
 const member = (id: string, role: typeof OWNER, status = 'active') => ({ id, status, version: 3, user: { displayName: '', email: `${id}@example.com` }, roles: [{ role }] })
@@ -48,6 +48,10 @@ describe('the rules, before the press', () => {
     expect(reachOf(undefined, null)).toEqual({ some: false, reach: [], changed: false })
     expect(reachOf(access, null)).toEqual({ some: true, reach: ['1', '2'], changed: false })
     expect([reachOf(access, { some: true, reach: ['2', '1'] }).changed, reachOf(access, { some: true, reach: ['1'] }).changed, reachOf(access, { some: false, reach: ['1', '2'] }).changed]).toEqual([false, true, true])
+  })
+  it('🔴 shops with the same name say on which channel they are: three ticks said only "Test shop"', () => {
+    expect(['AMAZON', 'EBAY', 'ETSY'].map((channel) => shopWords({ id: channel, label: 'Test shop', channel }))).toEqual(['Test shop · Amazon', 'Test shop · eBay', 'Test shop · Etsy'])
+    expect(shopWords({ id: '1', label: 'Test shop eBay', channel: 'EBAY' })).toBe('Test shop eBay')
   })
   it('which shops somebody reaches', () => {
     const shops = [{ id: '1', label: 'A', channel: 'EBAY' }, { id: '2', label: 'B', channel: 'AMAZON' }]

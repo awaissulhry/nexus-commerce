@@ -81,7 +81,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
   // ── The selected scenario's runs and the picked run's output ──
   const runs = usePolledList<{ runs: RunSummary[] }>({ url: selected ? `${PLAN_API}/scenarios/${encodeURIComponent(selected.id)}/runs?limit=3` : null, intervalMs: 0 })
   const [runId, setRunId] = useState<string | null>(null)
-  const runList = useMemo(() => runs.data?.runs ?? [], [runs.data])
+  const runList = useMemo(() => (runs.data?.runs ?? []).filter(r => !r.scenarioId || r.scenarioId === selected?.id), [runs.data, selected?.id])
   useEffect(() => { setRunId(null) }, [selected?.id])
   const pickedRun = runList.find(r => r.id === runId) ?? runList[0] ?? null
   const detail = usePolledList<{ run: RunDetail }>({
@@ -297,7 +297,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
           runsFailed={!!runs.error}
           picked={pickedRun}
           onPick={setRunId}
-          detail={detail.data?.run ?? null}
+          detail={detail.data?.run?.id === pickedRun?.id ? detail.data?.run ?? null : null}
           detailError={detail.error}
           detailReading={detail.loading}
           onRetry={() => { runs.refetch(); detail.refetch() }}

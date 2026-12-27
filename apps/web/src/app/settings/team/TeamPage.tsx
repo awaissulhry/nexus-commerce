@@ -24,7 +24,7 @@ import { SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
 import { Line, Lines, partStyles as p } from '../_parts/Lines'
 import { AskWindow, OnceWindow, type Ask, type Once } from '../_parts/windows'
 import { BUSINESSES, deleteRole, invite, readShops, readTeam, resetTwoStep, saveAccess, saveRole, saveShops, signOutEverywhere, takeBack } from './teamApi'
-import { accessHeld, inviteHeld, reachOf, rightGroups, rightsWords, roleDeleteHeld, roleHeld, roleWords, shopsWords, type Person, type Role, type Shop, type ShopAccess, type Team } from './teamModel'
+import { accessHeld, inviteHeld, reachOf, rightGroups, rightsWords, roleDeleteHeld, roleHeld, roleWords, shopsWords, shopWords, type Person, type Role, type Shop, type ShopAccess, type Team } from './teamModel'
 import c from './team.module.css'
 
 export default function TeamPage() {
@@ -133,7 +133,7 @@ function PersonWindow({ person, team, held, shops, onClose, onSaved, onAsk }: { 
         {BUSINESSES && <><h3 className={c.head}>Shops</h3>
           {owner ? <p className={p.note}>An owner reaches every shop.</p> : !shops ? <p className={p.note}>{held ? 'Only an owner sees this.' : 'The shops could not be read, so they stay as they are.'}</p> : <>
             <SegmentedControl ariaLabel="Which shops" options={[{ value: 'all', label: 'All shops' }, { value: 'some', label: 'Only these' }]} value={some ? 'some' : 'all'} onChange={(value) => setAsked({ some: value === 'some', reach })} />
-            {some && <div className={c.ticks} role="group" aria-label="Shops">{shops.shops.map((one) => <Checkbox key={one.id} checked={reach.includes(one.id)} label={one.label} onChange={() => setAsked({ some, reach: reach.includes(one.id) ? reach.filter((id) => id !== one.id) : [...reach, one.id] })} />)}{reach.length === 0 && <p className={`${p.note} ${p.warn}`}>Nothing is ticked: this person reaches no shop.</p>}</div>}
+            {some && <div className={c.ticks} role="group" aria-label="Shops">{shops.shops.map((one) => <Checkbox key={one.id} checked={reach.includes(one.id)} label={shopWords(one)} onChange={() => setAsked({ some, reach: reach.includes(one.id) ? reach.filter((id) => id !== one.id) : [...reach, one.id] })} />)}{reach.length === 0 && <p className={`${p.note} ${p.warn}`}>Nothing is ticked: this person reaches no shop.</p>}</div>}
           </>}</>}
         {!BUSINESSES && <div className={s.row}>
           <Button size="sm" heldReason={held} onClick={() => onAsk({ title: `Sign ${person.name} out everywhere?`, verb: 'Sign out', calm: true, words: 'On every device. They can sign in again at once.', run: async () => { const no = await signOutEverywhere(person); if (!no) onSaved(`${person.name} is signed out everywhere.`); return no } })}><LogOut size={13} aria-hidden /> Sign out everywhere…</Button>

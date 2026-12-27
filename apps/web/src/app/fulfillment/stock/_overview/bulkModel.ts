@@ -141,12 +141,14 @@ const FIT_WORDS: Readonly<Record<Exclude<PieceWay, null>, string>> = { out: 'For
 
 export const pieceWay = (mode: AdjustMode, amount: number | null): PieceWay => (mode === 'set' ? 'count' : !amount ? null : amount < 0 ? 'out' : 'in')
 
-/** The list of reasons: the ones that fit the way of the pieces first, all the others after them. Not known yet: by kind, as always. */
+/** The list of reasons for the way of the pieces: nobody finds pieces by theft, and none are found by taking them out. A count goes both ways,
+ *  so all ten are there, the ones that fit first. Not known yet: by kind, as always. */
 export function reasonGroups(way: PieceWay): Array<{ label: string; reasons: CountReason[] }> {
   if (!way) return (['Write-off', 'Adjustment', 'Count'] as const).map((g) => ({ label: g, reasons: ADJUST_REASONS.filter((r) => r.group === g) }))
   const first = FITS[way]
-  return [
-    { label: FIT_WORDS[way], reasons: first.map((id) => ADJUST_REASONS.find((r) => r.id === id)!) },
+  const fits = { label: FIT_WORDS[way], reasons: first.map((id) => ADJUST_REASONS.find((r) => r.id === id)!) }
+  return way !== 'count' ? [fits] : [
+    fits,
     { label: 'Other reasons', reasons: ADJUST_REASONS.filter((r) => !first.includes(r.id)) },
   ]
 }

@@ -92,14 +92,16 @@ describe('Adjust (S02): the same 10 reasons, one change per row, checked writes'
     expect(reasonLabel(ADJUST_REASONS.find((r) => r.id === 'DAMAGE')!)).toBe('Damage · write-off')
   })
 
-  it('🔴 no reason is chosen at the start; the ones that fit the way of the pieces stand first, and all ten are there', () => {
+  it('🔴 no reason is chosen at the start; only the ones that fit the way of the pieces are there, all ten for a count', () => {
     // "Damage · write-off" stood there, also for a person who typed +5: found pieces were written down as damage.
     const ids = (way: ReturnType<typeof pieceWay>) => reasonGroups(way).map((g) => g.reasons.map((r) => r.id))
     expect([pieceWay('delta', 5), pieceWay('delta', -1), pieceWay('delta', 0), pieceWay('delta', null), pieceWay('set', 5), pieceWay('set', null)]).toEqual(['in', 'out', null, null, 'count', 'count'])
     expect(ids('in')[0]).toEqual(['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'])
     expect(ids('out')[0].slice(0, 2)).toEqual(['DAMAGE', 'DETERIORATION'])
     expect(ids('count')[0][0]).toBe('RECOUNT')
-    for (const way of ['in', 'out', 'count', null] as const) expect([way, ids(way).flat().sort()]).toEqual([way, ADJUST_REASONS.map((r) => r.id).sort()])
+    for (const way of ['count', null] as const) expect([way, ids(way).flat().sort()]).toEqual([way, ADJUST_REASONS.map((r) => r.id).sort()])
+    // "Theft" could be chosen for two pieces that come in (27 December 2026).
+    expect([ids('in').flat(), ids('out').flat().filter((id) => ['FOUND', 'INITIAL_LOAD'].includes(id))]).toEqual([['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'], []])
   })
 
   it('🔴 a reason that was chosen for the other way goes when the number turns; one that a person chose for this way stays', () => {

@@ -6,7 +6,7 @@
 import prisma from '../../db.js'
 
 const RUN_FACTS = { id: true, status: true, recsAffected: true, totalUnitsDelta: true, totalCostDeltaCents: true, startedAt: true, durationMs: true } as const
-const RUN_LIST = { ...RUN_FACTS, finishedAt: true, errorMessage: true } as const
+const RUN_LIST = { ...RUN_FACTS, scenarioId: true, finishedAt: true, errorMessage: true } as const
 
 export async function listScenarios(args: { savedOnly?: boolean; kind?: string } = {}) {
   return prisma.scenario.findMany({

@@ -16,6 +16,13 @@ const rec = (over: Partial<BaselineRec> = {}): BaselineRec => ({
   daysOfStockLeft: 20, effectiveStock: 40, ...over,
 })
 
+describe('SUPPLIER_SWAP', () => {
+  it('🔴 a percent only where a cost is known today: never "+Infinity% cost"', () => {
+    const note = (unitCostCents: number) => planScenario({ kind: 'SUPPLIER_SWAP', params: { targetSupplierId: 'sup-b' }, baseline: [rec({ unitCostCents })], targetSupplierCostBySku: new Map([['JKT-1', 1500]]), today }).recommendations[0].note
+    expect([note(0), note(1000), note(2000)]).toEqual(['no cost known today', '+50% cost', '-25% cost'])
+  })
+})
+
 describe('PROMOTIONAL_UPLIFT', () => {
   it('no dates: the whole planning window is lifted (old behaviour)', () => {
     const out = planScenario({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 100 }, baseline: [rec()], today })

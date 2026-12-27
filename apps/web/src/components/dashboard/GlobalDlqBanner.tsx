@@ -30,6 +30,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, X, ExternalLink, Bell } from 'lucide-react'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import {
@@ -66,6 +67,7 @@ function consoleUrlForArn(arn: string | null, region: string | null): string | n
 }
 
 export function GlobalDlqBanner() {
+  const { status, has } = useAuth(), mayRead = status !== 'loading' && (status !== 'authed' || has('admin.view'))
   const [depth, setDepth] = useState<number | null>(null)
   const [region, setRegion] = useState<string | null>(null)
   const [queueArn, setQueueArn] = useState<string | null>(null)
@@ -74,8 +76,10 @@ export function GlobalDlqBanner() {
   const lastDepthRef = useRef<number>(0)
 
   // Poll backstop — every 60s. Also runs immediately on mount so
-  // banner state is reasonable before the first SSE event.
+  // banner state is reasonable before the first SSE event. Only for a
+  // person who may read it: every page of anybody else got a 403 a minute.
   useEffect(() => {
+    if (!mayRead) return
     let cancelled = false
     const load = async () => {
       try {
@@ -105,7 +109,7 @@ export function GlobalDlqBanner() {
       cancelled = true
       clearInterval(id)
     }
-  }, [])
+  }, [mayRead])
 
   // SSE fast path — listen for sync.dlq.threshold from the cron.
   useEffect(() => {

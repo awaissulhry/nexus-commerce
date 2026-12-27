@@ -36,6 +36,8 @@ export interface ScenarioParams {
 
 export interface RunSummary {
   id: string
+  /** Which scenario it belongs to: the list on the screen is for a moment the one of the scenario before. */
+  scenarioId?: string
   status: string
   recsAffected: number
   totalUnitsDelta: number

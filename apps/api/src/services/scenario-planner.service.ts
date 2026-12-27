@@ -263,8 +263,10 @@ function planSupplierSwap(
       baselineCostCents: baselineCost,
       scenarioCostCents: scenarioCost,
       deltaCostCents: scenarioCost - baselineCost,
-      note:
-        scenarioCost < baselineCost
+      // Nexus knows no cost for it today: a percent of nothing said "+Infinity% cost".
+      note: baselineCost <= 0
+        ? 'no cost known today'
+        : scenarioCost < baselineCost
           ? `-${Math.round((1 - scenarioCost / baselineCost) * 100)}% cost`
           : scenarioCost > baselineCost
             ? `+${Math.round((scenarioCost / baselineCost - 1) * 100)}% cost`
