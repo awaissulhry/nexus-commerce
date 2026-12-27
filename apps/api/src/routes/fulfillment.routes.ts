@@ -2016,7 +2016,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // T8 — `{ trackingNumber, carrier (a tracking-carrier key), carrierOther? }`; the old `carrierName` still works.
       const body = (request.body ?? {}) as { trackingNumber?: string; trackingUrl?: string; carrierName?: string; carrier?: string; carrierOther?: string; seen?: unknown }
       // `seen`: the number that the window showed (null = none); left out by a page from before.
-      const answer = await setManualTrackingNumber(id, { ...body, seen: typeof body.seen === 'string' || body.seen === null ? body.seen : undefined })
+      const seen = typeof body.seen === 'string' ? body.seen : body.seen === null ? null : undefined
+      const answer = await setManualTrackingNumber(id, { ...body, seen })
       return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/tracking] failed')
