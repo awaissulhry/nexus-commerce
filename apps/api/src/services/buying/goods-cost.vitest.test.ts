@@ -370,8 +370,10 @@ describe('🔴 a file with orders', () => {
   const preview = async (csv: string) => (await good('POST', `${ORDERS}/import-preview`, { csv })).groups as Json[]
   it('whole pieces, one kind of day, the supplier\'s own currency, and never euro by itself', async () => {
     const supplier = await inside(() => db().supplier.create({ data: { name: 'Test import factory', defaultCurrency: 'USD', country: 'PK' } as never }))
-    const [a, b, c] = await preview(['groupKey,supplierName,sku,quantityOrdered,unitCostCents,expectedDeliveryDate', '1,Test import factory,F-1,"12,5",100,2027-03-15', '1,Test import factory,F-2,1.200,100,2027-03-15', '1,Test import factory,F-3,30,100,2027-03-15', '2,Test import factory,F-4,5,0,03/04/2027', '3,,F-5,5,700,2027-02-31'].join('\n'))
-    expect(a).toMatchObject({ supplierId: supplier.id, currencyCode: 'USD', expectedDeliveryDate: '2027-03-15' })
+    // Two months from today: a day that is over is no wish, and is left out.
+    const wish = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10)
+    const [a, b, c] = await preview(['groupKey,supplierName,sku,quantityOrdered,unitCostCents,expectedDeliveryDate', `1,Test import factory,F-1,"12,5",100,${wish}`, `1,Test import factory,F-2,1.200,100,${wish}`, `1,Test import factory,F-3,30,100,${wish}`, '2,Test import factory,F-4,5,0,03/04/2027', '3,,F-5,5,700,2027-02-31'].join('\n'))
+    expect(a).toMatchObject({ supplierId: supplier.id, currencyCode: 'USD', expectedDeliveryDate: wish })
     expect(a.lines.map((l: Json) => [l.sku, !!l.error])).toEqual([['F-1', true], ['F-2', true], ['F-3', false]])
     expect(b).toMatchObject({ currencyCode: 'USD', expectedDeliveryDate: null, groupErrors: [expect.stringContaining('03/04/2027')] })
     expect(c).toMatchObject({ currencyCode: null, expectedDeliveryDate: null, blocked: expect.stringContaining('currency') })
