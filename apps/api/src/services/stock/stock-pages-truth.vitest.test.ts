@@ -132,6 +132,17 @@ describe('1 — a hold ends when the person said', () => {
     expect(await level(p.id)).toEqual({ quantity: 20, reserved: 8, available: 12 })
   })
 
+  it('🔴 a part released of a hold whose end is over: the rest stays held, it does not go on sale a moment later', async () => {
+    const p = await aProduct(20)
+    const recall = await hold(p.id, 'MANUAL_HOLD', new Date(Date.now() - 20 * 24 * HOUR), new Date(Date.now() - 6 * 24 * HOUR))
+    const { releaseHoldUnits } = await import('./stock-hold.service.js')
+    const { sweepExpiredReservations } = await import('../stock-level.service.js')
+    await inside(() => releaseHoldUnits(recall, { quantity: 1, actor: PERSON }))
+    vi.useFakeTimers({ now: Date.now() + 5 * 60_000, toFake: ['Date'] })
+    try { expect(await inside(() => sweepExpiredReservations())).toBe(0) } finally { vi.useRealTimers() }
+    expect(await level(p.id)).toEqual({ quantity: 20, reserved: 1, available: 19 })
+  })
+
   it('🔴 a hold whose end passed long ago, while nobody ended holds by themselves, waits for a person: its pieces do not go on sale at once', async () => {
     const p = await aProduct(12)
     const now = Date.now()
