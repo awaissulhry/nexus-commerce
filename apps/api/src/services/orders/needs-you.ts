@@ -80,14 +80,14 @@ export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], ph
   }
 }
 
-/** "9 orders to ship today · 1 is late · Print 14 labels": Outbound's own numbers. */
-export async function topBar(read: Pick<FactsAnswer, 'readyIds' | 'facts'>, now: Date): Promise<TopBar> {
+/** "9 orders to ship today · 1 is late · Print 14 labels": Outbound's own numbers, and the labels without the orders that a person must look at first. */
+export async function topBar(read: Pick<FactsAnswer, 'readyIds' | 'askIds' | 'facts'>, now: Date): Promise<TopBar> {
   const { tomorrowStart } = urgencyWindows(now)
   const toShip = await toShipWhere(now)
   const queue = (extra: object) => prisma.order.count({ where: { AND: [toShip, extra] } })
   const [today, late] = await Promise.all([queue({ shipByDate: { lt: tomorrowStart } }), queue({ shipByDate: { lt: now } })])
   const orders = read.readyIds?.flatMap((id) => { const order = read.facts.get(id)?.order; return order ? [{ id, number: order.channelOrderId, buyer: shortBuyer(order.customerName) }] : [] })
-  return { today, late, canGo: read.readyIds && { count: read.readyIds.length, orderIds: read.readyIds, orders: orders ?? [] } }
+  return { today, late, canGo: read.readyIds && { count: read.readyIds.length, orderIds: read.readyIds, orders: orders ?? [], ask: read.askIds.length } }
 }
 
 /** The number beside "Orders" in the menu: the orders that wait for a person, exactly as Needs you and Today count them. */

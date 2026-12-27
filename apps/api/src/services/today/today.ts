@@ -92,7 +92,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
       const go = top.canGo?.count ?? 0
       const later = go ? await prisma.order.count({ where: { id: { in: top.canGo!.orderIds }, OR: [{ shipByDate: null }, { shipByDate: { gte: urgencyWindows(now).tomorrowStart } }] } }) : 0
       return {
-        count: top.today, tone: top.late || top.canGo?.count ? 'danger' : 'warning', tag: top.late ? `${top.late} late` : null, words: top.canGo === null ? 'The stock could not be read' : go ? `${many(go, 'open order')} can get ${go === 1 ? 'its' : 'their'} label now${later ? `, ${later === go ? 'due later' : `${later} of them due later`}` : ''}` : 'None can get a label now',
+        count: top.today, tone: top.late || top.canGo?.count ? 'danger' : 'warning', tag: top.late ? `${top.late} late` : null, words: top.canGo === null ? 'The stock could not be read' : `${go ? `${many(go, 'open order')} can get ${go === 1 ? 'its' : 'their'} label now${later ? `, ${later === go ? 'due later' : `${later} of them due later`}` : ''}` : 'None can get a label now'}${top.canGo.ask ? `. ${many(top.canGo.ask, 'order')} ${top.canGo.ask === 1 ? 'waits' : 'wait'} for you first` : ''}`,
         button: { label: top.canGo?.count ? `Print ${many(top.canGo.count, 'label')}` : 'Open the ship queue', href: '/fulfillment/outbound' },
       }
     },

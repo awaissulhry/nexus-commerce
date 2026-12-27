@@ -62,8 +62,8 @@ export interface TopBar {
   /** Parcels that must leave today, late ones with them. */
   today: number
   late: number
-  /** Orders in the ship queue whose goods are here: they can get a label now. null = the stock could not be read. */
-  canGo: { count: number; orderIds: string[]; /** The same orders by name, for the list of labels. */ orders: Array<{ id: string; number: string; buyer: string | null }> } | null
+  /** Orders in the ship queue whose goods are here and that can leave as they are: they can get a label now. null = the stock could not be read. */
+  canGo: { count: number; orderIds: string[]; /** The same orders by name, for the list of labels. */ orders: Array<{ id: string; number: string; buyer: string | null }>; /** Their goods are here too, but a person decides something first (another size, a cancel, the buyer): never in the list of labels. */ ask: number } | null
 }
 /** An order that a channel sent and Nexus could not take in: it stands in no list, so it is said here (services/orders/not-taken). */
 export interface NotTakenRow {

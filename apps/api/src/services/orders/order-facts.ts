@@ -70,7 +70,7 @@ const CLOSED_ORDER = ['CANCELLED', 'REFUNDED', 'RETURNED', 'AWAITING_PAYMENT']
 export const channelWords = (channel: string): string => (channel === 'MANUAL' ? 'Own order' : channelLabel(channel))
 
 export interface OrderFact { order: FactOrderRow; facts: NeedFacts }
-export interface FactsAnswer { facts: Map<string, OrderFact>; /** Ids of the Ship queue whose goods are here; null = the stock could not be read. */ readyIds: string[] | null; notRead: string[]; timeZone: string }
+export interface FactsAnswer { facts: Map<string, OrderFact>; /** Ids of the Ship queue whose goods are here and that can leave as they are; null = the stock could not be read. */ readyIds: string[] | null; /** Their goods are here too, but a person decides something first. */ askIds: string[]; notRead: string[]; timeZone: string }
 export interface FactsOptions { now?: Date; /** This person may read the chats; without it a message is no reason. */ chats?: boolean }
 
 /** A part of the page: its problem is logged and named, never thrown. */
@@ -137,7 +137,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
 
   const wentAnyway = await cancelledButShipped(orders)
 
-  const facts = new Map<string, OrderFact>()
+  const facts = new Map<string, OrderFact>(), ask = new Set<string>()
   for (const order of orders) {
     const buyer = order.customer?.joinedInto ?? order.customer
     const left = hasLeftOrder(order)
@@ -172,6 +172,11 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
       }
     }) ?? []
     const plan = short.length ? planPartShipment(order.items, ready!.shortLines) : null
+    const risk = buyer && (buyer.manualReviewState === 'PENDING' || (order.riskScore?.flag === 'HIGH' && buyer.manualReviewState === null)) ? { why: order.riskScore?.reasons ?? [] } : null
+    const voidOpen = order.shipments.some((s) => unsure?.has(s.id))
+    // A label for many never takes these along: the buyer wants another size or no parcel at all, the buyer must be looked at, or the old
+    // label may still be paid. Read for everybody, also for a person who may not see the chats.
+    if (!left && (want || cancel || changeOf(order) || buyerCancels(order) || (risk && !block) || voidOpen)) ask.add(order.id)
     facts.set(order.id, {
       order,
       facts: {
@@ -184,7 +189,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
         block: block && { words: block.reason }, oldMark: !block && !!buyer && buyer.manualReviewState === 'REJECTED' && !blocks.has(buyer.id),
         putAsideUntil: wait ? null : hidden,
         hold: parcel && { reason: parcel.heldReason, kind: parcel.heldReason === WAITING_FOR_STOCK ? 'STOCK' : holdsUnrecordedLabel(parcel.heldReason) ? 'LABEL' : 'PERSON' },
-        voidOpen: order.shipments.some((s) => unsure?.has(s.id)), hasLabel: labelled, addressMoved: order.shipments.some(isAddressMoved),
+        voidOpen, hasLabel: labelled, addressMoved: order.shipments.some(isAddressMoved),
         stock: ready && { short, part: !!plan && plan.now.length > 0 && plan.rest.length > 0, mcf: order.channel !== 'AMAZON' && short.length > 0 && !order.shipments.length && order.items.every((i) => (atAmazon(i.productId) ?? 0) >= i.quantity) },
         sizes: { ordered: [...new Set(lines.map((l) => l.size))], two: [...families.values()].some((sizes) => sizes.size > 1) },
         chat: thread && {
@@ -193,14 +198,15 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
           clock: thread.answerBy && awake.length > 0 ? (({ answerBy, tone, words }) => ({ by: answerBy, tone, words }))(clockWords({ answerBy: thread.answerBy, kind: (thread.clockKind ?? 'GOAL') as ClockKind }, now, settings?.redBeforeHours)) : null,
         },
         buyerCancels: !left && buyerCancels(order),
-        risk: buyer && (buyer.manualReviewState === 'PENDING' || (order.riskScore?.flag === 'HIGH' && buyer.manualReviewState === null)) ? { why: order.riskScore?.reasons ?? [] } : null,
+        risk,
         taxMissing: place.country === 'IT' && (country ?? marketOf(order.marketplace)) === 'IT' && !order.fiscalInvoice && taxMissing(tax, company).length > 0,
         address: gap && { gap, place: [to.line1, to.city].filter(Boolean).join(', ') },
         customs: noCode ? { sku: noCode.sku, country: country!, productId: noCode.product?.parentId ?? noCode.productId } : null,
       },
     })
   }
-  return { facts, readyIds: stock?.readyIds ?? null, notRead, timeZone: place.timeZone }
+  const here = stock?.readyIds ?? null
+  return { facts, readyIds: here && here.filter((id) => !ask.has(id)), askIds: (here ?? []).filter((id) => ask.has(id)), notRead, timeZone: place.timeZone }
 }
 
 /** The lines that have a size. */
