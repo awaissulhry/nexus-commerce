@@ -3,7 +3,7 @@ import { type ReactNode } from 'react'
 import {
   Undo2, Redo2, Copy, ArrowRightLeft, ShieldAlert,
   ClipboardList, ImageIcon, ArrowDownUp, Replace,
-  Paintbrush2, Wand2, BrainCircuit, Columns,
+  Paintbrush2, BrainCircuit, Columns,
 } from 'lucide-react'
 import { Tooltip } from '@/design-system/primitives/Tooltip'
 import { Kbd } from '@/design-system/primitives/Kbd'
@@ -170,11 +170,6 @@ export interface FlatFileToolbarProps {
   onConditionalClick: () => void
   conditionalDisabled?: boolean
 
-  // AI bulk edit
-  aiBulkSelectedCount: number
-  onAiBulkClick: () => void
-  aiBulkDisabled?: boolean
-
   // AI Assistant (only rendered when onAiAssistantClick provided)
   aiAssistantOpen?: boolean
   onAiAssistantClick?: () => void
@@ -213,7 +208,6 @@ export function FlatFileToolbar({
   sortLevelCount, sortPanelOpen, onSortClick, sortDisabled, sortPanel,
   findReplaceOpen, onFindReplaceClick, findReplaceDisabled,
   conditionalEnabledCount, conditionalOpen, onConditionalClick, conditionalDisabled,
-  aiBulkSelectedCount, onAiBulkClick, aiBulkDisabled,
   aiAssistantOpen, onAiAssistantClick,
   onColumnsClick, columnsActive,
   slotAfterReplicate, slotAfterSmartPaste, trailing,
@@ -229,7 +223,6 @@ export function FlatFileToolbar({
   const sortDef = getToolDef('sort')
   const findReplaceDef = getToolDef('find-replace')
   const conditionalDef = getToolDef('conditional-format')
-  const aiBulkDef = getToolDef('ai-bulk')
   const aiAssistantDef = getToolDef('ai-assistant')
   const columnsDef = getToolDef('columns')
 
@@ -394,7 +387,7 @@ export function FlatFileToolbar({
 
       <TbDivider />
 
-      {/* Find/Replace + Highlight rules + AI bulk edit */}
+      {/* Find/Replace + Highlight rules */}
       <TbBtn
         icon={<Replace className="h-3.5 w-3.5" />}
         title={findReplaceDef.label}
@@ -427,25 +420,6 @@ export function FlatFileToolbar({
         active={conditionalOpen}
         disabled={conditionalDisabled}
         badge={conditionalEnabledCount || undefined}
-      />
-      <TbBtn
-        icon={<Wand2 className="h-3.5 w-3.5" />}
-        title={aiBulkDef.label}
-        tooltipContent={
-          <ToolTip
-            label={
-              aiBulkSelectedCount > 0
-                ? `${aiBulkDef.label} (${aiBulkSelectedCount} rows)`
-                : aiBulkDef.label
-            }
-            description={aiBulkDef.description}
-            shortcut={aiBulkDef.shortcut}
-          />
-        }
-        onClick={onAiBulkClick}
-        disabled={aiBulkDisabled || aiBulkSelectedCount === 0}
-        badge={aiBulkSelectedCount || undefined}
-        className={aiBulkDef.iconColor}
       />
 
       {trailing}

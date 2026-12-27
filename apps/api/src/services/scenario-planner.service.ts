@@ -38,7 +38,7 @@
  *
  *   {
  *     summary: { recsAffected, totalUnitsDelta, totalCostDeltaCents,
- *                stockoutCount, warnings },
+ *                stockoutCount, costNotKnown, warnings },
  *     recommendations: [{ id, sku, baselineQty, scenarioQty,
  *                         deltaQty, baselineCostCents,
  *                         scenarioCostCents, deltaCostCents,
@@ -98,9 +98,10 @@ export interface ScenarioRecOutput {
   baselineQty: number
   scenarioQty: number
   deltaQty: number
-  baselineCostCents: number
-  scenarioCostCents: number
-  deltaCostCents: number
+  /** null: nobody knows the cost. Never 0: that would say that the goods are free. */
+  baselineCostCents: number | null
+  scenarioCostCents: number | null
+  deltaCostCents: number | null
   note?: string
 }
 
@@ -110,6 +111,8 @@ export interface ScenarioOutput {
     totalUnitsDelta: number
     totalCostDeltaCents: number
     stockoutCount: number
+    /** Rows whose cost, or change of cost, nobody knows: they are missing in `totalCostDeltaCents`. */
+    costNotKnown: number
   }
   recommendations: ScenarioRecOutput[]
   warnings: string[]
@@ -131,9 +134,14 @@ function matchesFilter(sku: string, filter: string[] | undefined): boolean {
   return false
 }
 
-function unitCost(rec: BaselineRec): number {
-  return rec.landedCostPerUnitCents ?? rec.unitCostCents ?? 0
+/** What one piece costs; null = not known (an empty field, or 0). */
+function unitCost(rec: BaselineRec): number | null {
+  const cost = rec.landedCostPerUnitCents ?? rec.unitCostCents
+  return cost != null && cost > 0 ? cost : null
 }
+const costOf = (qty: number, unit: number | null): number | null => (unit === null ? null : qty * unit)
+/** The change of the cost. The same number of pieces costs the same, also when nobody knows how much. */
+const costChange = (qty: number, baselineQty: number, unit: number | null): number | null => (qty === baselineQty ? 0 : costOf(qty - baselineQty, unit))
 
 /**
  * PROMOTIONAL_UPLIFT planner. New scenario qty:
@@ -153,7 +161,6 @@ function planPromoUplift(
 ): ScenarioRecOutput {
   const uplift = (params.upliftPct ?? 0) / 100
   const baselineQty = rec.reorderQuantity
-  const baselineCost = baselineQty * unitCost(rec)
   // RP-4c: the uplift applies only on the days the window covers. With the whole window covered this is the old
   // velocity × (1 + uplift) × (leadTime + safetyDays).
   const newVelocity = rec.velocity * (1 + uplift)
@@ -162,7 +169,6 @@ function planPromoUplift(
       ? newVelocity * rec.leadTimeDays + newVelocity * rec.safetyDays
       : rec.velocity * (rec.leadTimeDays + rec.safetyDays) + rec.velocity * uplift * upliftDays
   const scenarioQty = Math.max(baselineQty, Math.round(scenarioDemand))
-  const scenarioCost = scenarioQty * unitCost(rec)
   const note =
     scenarioQty > baselineQty * 1.5
       ? `+${Math.round((scenarioQty / baselineQty - 1) * 100)}% qty vs baseline`
@@ -173,9 +179,9 @@ function planPromoUplift(
     baselineQty,
     scenarioQty,
     deltaQty: scenarioQty - baselineQty,
-    baselineCostCents: baselineCost,
-    scenarioCostCents: scenarioCost,
-    deltaCostCents: scenarioCost - baselineCost,
+    baselineCostCents: costOf(baselineQty, unitCost(rec)),
+    scenarioCostCents: costOf(scenarioQty, unitCost(rec)),
+    deltaCostCents: costChange(scenarioQty, baselineQty, unitCost(rec)),
     note,
   }
 }
@@ -194,12 +200,10 @@ function planLeadTimeDisruption(
   const extra = params.extraDays ?? 0
   const newLT = rec.leadTimeDays + extra
   const baselineQty = rec.reorderQuantity
-  const baselineCost = baselineQty * unitCost(rec)
   const newReorderPoint = Math.round(
     rec.velocity * newLT + rec.velocity * rec.safetyDays,
   )
-  const scenarioQty = Math.max(baselineQty, newReorderPoint - rec.effectiveStock)
-  const scenarioCost = scenarioQty * unitCost(rec)
+  const scenarioQty = Math.max(0, baselineQty, newReorderPoint - rec.effectiveStock)
   const stockout =
     rec.daysOfStockLeft != null && rec.daysOfStockLeft < newLT
   return {
@@ -207,11 +211,11 @@ function planLeadTimeDisruption(
       id: rec.id,
       sku: rec.sku,
       baselineQty,
-      scenarioQty: Math.max(0, scenarioQty),
-      deltaQty: Math.max(0, scenarioQty) - baselineQty,
-      baselineCostCents: baselineCost,
-      scenarioCostCents: Math.max(0, scenarioCost),
-      deltaCostCents: Math.max(0, scenarioCost) - baselineCost,
+      scenarioQty,
+      deltaQty: scenarioQty - baselineQty,
+      baselineCostCents: costOf(baselineQty, unitCost(rec)),
+      scenarioCostCents: costOf(scenarioQty, unitCost(rec)),
+      deltaCostCents: costChange(scenarioQty, baselineQty, unitCost(rec)),
       note: stockout
         ? `would stockout — only ${rec.daysOfStockLeft}d cover, new LT ${newLT}d`
         : undefined,
@@ -226,16 +230,15 @@ function planLeadTimeDisruption(
  * target supplier's leadTimeDays + MOQ ships in W5.2b.
  *
  * targetCostCents: caller pre-resolves target supplier's quoted cost
- * for this SKU (from SupplierProduct). undefined => warning + zero
- * delta (operator sees "no cost data for swap").
+ * for this SKU (from SupplierProduct). undefined => warning, and the
+ * cost with that supplier is not known.
  */
 function planSupplierSwap(
   rec: BaselineRec,
   targetCostCents: number | undefined,
 ): { row: ScenarioRecOutput; warning?: string } {
   const baselineQty = rec.reorderQuantity
-  const baseUnit = unitCost(rec)
-  const baselineCost = baselineQty * baseUnit
+  const baselineCost = costOf(baselineQty, unitCost(rec))
   if (targetCostCents == null) {
     return {
       row: {
@@ -245,11 +248,11 @@ function planSupplierSwap(
         scenarioQty: baselineQty,
         deltaQty: 0,
         baselineCostCents: baselineCost,
-        scenarioCostCents: baselineCost,
-        deltaCostCents: 0,
-        note: 'no target supplier cost data',
+        scenarioCostCents: null,
+        deltaCostCents: null,
+        note: 'no cost known from this supplier',
       },
-      warning: `${rec.sku}: no SupplierProduct row for target supplier`,
+      warning: `${rec.sku}: Nexus knows no cost from this supplier.`,
     }
   }
   const scenarioCost = baselineQty * targetCostCents
@@ -262,9 +265,9 @@ function planSupplierSwap(
       deltaQty: 0,
       baselineCostCents: baselineCost,
       scenarioCostCents: scenarioCost,
-      deltaCostCents: scenarioCost - baselineCost,
+      deltaCostCents: baselineCost === null ? null : scenarioCost - baselineCost,
       // Nexus knows no cost for it today: a percent of nothing said "+Infinity% cost".
-      note: baselineCost <= 0
+      note: baselineCost === null || baselineCost <= 0
         ? 'no cost known today'
         : scenarioCost < baselineCost
           ? `-${Math.round((1 - scenarioCost / baselineCost) * 100)}% cost`
@@ -385,9 +388,14 @@ export function planScenario(args: {
     warnings.push(`${outsideWindow} SKU${outsideWindow === 1 ? '' : 's'} left out: the window does not reach their next order (lead time + safety days).`)
   }
 
-  const recsAffected = out.filter((r) => r.deltaQty !== 0 || r.deltaCostCents !== 0).length
+  // Another supplier with a known price changes a row also when nobody knows what it costs today.
+  const recsAffected = out.filter((r) => r.deltaQty !== 0 || (r.deltaCostCents === null ? r.scenarioCostCents !== null : r.deltaCostCents !== 0)).length
   const totalUnitsDelta = out.reduce((s, r) => s + r.deltaQty, 0)
-  const totalCostDeltaCents = out.reduce((s, r) => s + r.deltaCostCents, 0)
+  const totalCostDeltaCents = out.reduce((s, r) => s + (r.deltaCostCents ?? 0), 0)
+  const blind = out.filter((r) => r.deltaCostCents === null), costNotKnown = blind.length
+  // A supplier without a price has its own line above for each SKU.
+  const unsaid = blind.filter((r) => args.kind !== 'SUPPLIER_SWAP' || r.scenarioCostCents !== null).length
+  if (unsaid > 0) warnings.push(`The cost of ${unsaid === 1 ? '1 SKU is not known, so it is' : `${unsaid} SKUs is not known, so they are`} not in the cost of this what-if.`)
 
   return {
     summary: {
@@ -395,6 +403,7 @@ export function planScenario(args: {
       totalUnitsDelta,
       totalCostDeltaCents,
       stockoutCount,
+      costNotKnown,
     },
     recommendations: out,
     warnings,
@@ -527,6 +536,7 @@ export async function executeScenarioRun(
         totalUnitsDelta: 0,
         totalCostDeltaCents: 0,
         stockoutCount: 0,
+        costNotKnown: 0,
       },
       recommendations: [],
       warnings: [errorMessage],
@@ -541,6 +551,8 @@ export async function executeScenarioRun(
         params,
         baselineRecCount: baseline.length,
         kind: scenario.kind,
+        // Beside the counters of the row, for the list (scenario-read.service.ts): how many rows are missing in the cost.
+        costNotKnown: output.summary.costNotKnown,
       } as object,
       output: output as object,
       recsAffected: output.summary.recsAffected,

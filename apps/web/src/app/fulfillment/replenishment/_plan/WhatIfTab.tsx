@@ -28,13 +28,13 @@ import { usePolledList } from '@/lib/sync/use-polled-list'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { withLock } from '../../../_shared/hidden/Hidden'
-import { HIDDEN_HINT, isHidden, shownOr } from '../../../_shared/hidden/hiddenMoney'
+import { HIDDEN_HINT, HIDDEN_WORD, isHidden, shownOr } from '../../../_shared/hidden/hiddenMoney'
 import { PLAN_API, type PlanContext } from './PlanClient'
 import { PlanFooter } from './PlanFooter'
 import { ScenarioModal } from './ScenarioModal'
-import { answerError, conflictOf, euros, plural, readFailedWords, signedEuros, signedUnits } from './planWords'
+import { answerError, conflictOf, plural, readFailedWords, signedUnits } from './planWords'
 import {
-  KINDS, KIND_WORDS, VIEW_WORDS, changedRows, createBody, filterScenarios, kindWords, lastRun, lastRunWords, noteWords, patchBody,
+  KINDS, KIND_WORDS, VIEW_WORDS, changedRows, costSum, costWords, createBody, filterScenarios, kindWords, lastRun, lastRunWords, noteWords, patchBody,
   pickScenario, resultCsv, resultSummary, resultWords, runOutWords, runPickWords, runningWords, scenarioDates, scenarioLine, scenariosCsv,
   type RunDetail, type RunSummary, type Scenario, type ScenarioForm, type ScenarioView, type Supplier,
 } from './whatIfModel'
@@ -411,7 +411,7 @@ function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detail
           metrics={[
             { label: 'SKUs affected', value: String(summary!.affected), hint: 'with a stored suggestion' },
             { label: 'Units vs real', value: signedUnits(summary!.unitsDelta), hint: `${summary!.baseUnits.toLocaleString('en-GB')} → ${summary!.scenarioUnits.toLocaleString('en-GB')}` },
-            { label: 'Cost vs real', value: withLock(shownOr(summary!.costDeltaCents, signedEuros)), hint: isHidden(summary!.costDeltaCents) ? HIDDEN_HINT : `${euros(summary!.baseCostCents)} → ${euros(summary!.scenarioCostCents)}` },
+            { label: 'Cost vs real', ...(isHidden(summary!.costDeltaCents) ? { value: withLock(HIDDEN_WORD), hint: HIDDEN_HINT } : costSum(summary!)) },
             {
               label: 'Run out in this scenario', value: String(summary!.runOut.length), hint: runOutWords(summary!.runOut),
               ...(summary!.runOut.length ? { accent: 'var(--nds-danger)' } : {}),
@@ -433,8 +433,8 @@ function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detail
                 r.baselineQty.toLocaleString('en-GB'),
                 <strong key="q">{r.scenarioQty.toLocaleString('en-GB')}</strong>,
                 signedUnits(r.deltaQty),
-                withLock(shownOr(r.baselineCostCents, euros)),
-                withLock(shownOr(r.scenarioCostCents, euros)),
+                withLock(shownOr(r.baselineCostCents, costWords)),
+                withLock(shownOr(r.scenarioCostCents, costWords)),
                 r.note && /stockout/i.test(r.note) ? <span key="n" className={s.bad}>{noteWords(r)}</span> : noteWords(r),
               ],
             }))}

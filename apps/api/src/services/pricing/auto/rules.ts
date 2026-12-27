@@ -5,6 +5,7 @@
  * No wish ever goes under a floor (the typed one and the worked-out one alike: the higher counts) or over a ceiling, touches a price that is
  * in a sale, or crosses money. Pure: the facts come from the Prices read (`auto-run.ts`).
  */
+import { createHash } from 'node:crypto'
 import { keepOf, lowestPriceFor, type PriceParts } from '@nexus/shared/price-keep'
 import type { PriceCell } from '../prices/prices-read.js'
 import { pickPrice, type RepricingStrategyV2 } from '../../repricing-engine.service.js'
@@ -35,6 +36,9 @@ export const KINDS: Record<RuleKind, KindInfo> = {
   match_amazon: { kind: 'match_amazon', name: 'Match Amazon', hidden: true, never: UNDER, channels: ['AMAZON'], fields: [], words: () => 'Listings that follow "Match Amazon": one cent under the cheapest seller' },
 }
 export const isKind = (value: string): value is RuleKind => value in KINDS
+/** What the window of a rule shows and writes, as one mark: another mark = somebody changed the rule after the window was opened. Its place and its switch are changed elsewhere. */
+export const ruleMark = (r: { name: string | null; strategy: string; params: unknown; markets: string[]; productTypes: string[]; productIds: string[] }): string =>
+  createHash('sha256').update(JSON.stringify([r.name, r.strategy, r.params, r.markets, r.productTypes, r.productIds])).digest('hex').slice(0, 16)
 
 export interface RuleFacts {
   cell: PriceCell

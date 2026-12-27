@@ -86,13 +86,14 @@ const workspacesRoutes: FastifyPluginAsync = async app => {
   app.post<{ Params: { id: string; requestId: string }; Body: { yes?: unknown } }>('/workspaces/:id/right-requests/:requestId/answer', async request =>
     inWorkspace(request.authUser!.id, request.params.id, () => rights.answerRequest(request.authUser!.id, request.params.id, request.params.requestId, request.body?.yes)))
 
-  app.put<{ Params: { id: string; memberId: string }; Body: { restricted?: boolean; connectionIds?: string[] } }>(
+  app.put<{ Params: { id: string; memberId: string }; Body: { restricted?: boolean; connectionIds?: string[]; seen?: { restricted?: unknown; connectionIds?: unknown } } }>(
     '/workspaces/:id/members/:memberId/account-access',
     async request => inWorkspace(request.authUser!.id, request.params.id, async () => ({
       member: await setMemberAccountAccess({
         membershipId: request.params.memberId,
         restricted: request.body?.restricted === true,
         connectionIds: request.body?.connectionIds,
+        ...(request.body?.seen ? { seen: { restricted: request.body.seen.restricted === true, connectionIds: Array.isArray(request.body.seen.connectionIds) ? request.body.seen.connectionIds.map(String) : [] } } : {}),
       }),
     })),
   )

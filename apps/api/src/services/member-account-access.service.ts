@@ -81,6 +81,8 @@ export async function setMemberAccountAccess(input: {
   membershipId: string
   restricted: boolean
   connectionIds?: string[]
+  /** What the window showed when it was opened. Something else stands now: nothing is saved. Left out: a page from before. */
+  seen?: Pick<MemberAccountAccess, 'restricted' | 'connectionIds'>
 }): Promise<MemberAccountAccess> {
   const { workspaceId, actorUserId } = actingOwner()
   const owner = await workspaces.requireOwner(actorUserId, workspaceId)
@@ -105,6 +107,14 @@ export async function setMemberAccountAccess(input: {
   const ids = await validAccountIds(input.restricted ? input.connectionIds ?? [] : [])
 
   const saved = await prisma.$transaction(async tx => {
+    if (input.seen) {
+      // One hand at a time, so that what is compared is what is written over.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`member-shops:${member.id}`}, 0))`
+      const limited = await tx.workspaceMemberAccountLimit.findUnique({ where: { membershipId: member.id }, select: { membershipId: true } }) !== null
+      const shops = limited ? (await tx.workspaceMemberAccount.findMany({ where: { membershipId: member.id }, select: { connectionId: true } })).map(row => row.connectionId) : []
+      const same = limited === input.seen.restricted && (!limited || [...shops].sort().join() === [...new Set(input.seen.connectionIds)].sort().join())
+      if (!same) throw new WorkspaceError('account_access_changed', 'Somebody changed the shops of this person after you opened the window. Nothing was saved. Look at the shops again, then save.', 409)
+    }
     if (!input.restricted) {
       await tx.workspaceMemberAccountLimit.deleteMany({ where: { membershipId: member.id } })
       await tx.workspaceMemberAccount.deleteMany({ where: { membershipId: member.id } })
