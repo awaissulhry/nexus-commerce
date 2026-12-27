@@ -121,6 +121,16 @@ describe('08 S5 — the pricing read routes answer as before', () => {
     expect(body.ended.map((e: Json) => e.name)).toEqual(['TEST winter sale'])
   })
 
+  it('GET /api/pricing/promotions: a promotion runs all of its last day, by the clock of the shop', async () => {
+    const day = (days: number) => new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + days * DAY))}T00:00:00Z`)
+    const ends = async (endDate: Date) => { await inside(() => database.client.retailEvent.update({ where: { id: ids.event }, data: { endDate } })); return (await get('/api/pricing/promotions')).body.counts }
+    const was = (await inside(() => database.client.retailEvent.findUnique({ where: { id: ids.event } })))!.endDate
+    try {
+      expect(await ends(day(0))).toMatchObject({ active: 1, ended: 1 })
+      expect(await ends(day(-1))).toMatchObject({ active: 0, ended: 2 })
+    } finally { await ends(was) }
+  })
+
   it('GET /api/pricing/price-history: events newest first, a series per channel and market; 400 without a product', async () => {
     const { status, body } = await get(`/api/pricing/price-history?productId=${ids.jacket}`)
     expect(status).toBe(200)

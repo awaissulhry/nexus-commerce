@@ -24,7 +24,7 @@
 
 import prisma from '../db.js'
 import { readBook, tally, total } from './numbers/numbers.js'
-import { dayOf } from './numbers/period.js'
+import { addDays, dayOf, rangeOfDays } from './numbers/period.js'
 import { readingContext } from './numbers/sales.js'
 import { sendEmail, type SendResult } from './email/transport.js'
 
@@ -49,55 +49,14 @@ interface DigestData {
   topSkus: Array<{ sku: string; units: number; revenue: number }>
 }
 
-function zonedMidnight(y: number, m: number, d: number, tz: string): Date {
-  const probe = new Date(Date.UTC(y, m, d, 12, 0, 0))
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).formatToParts(probe)
-  const get = (t: string) =>
-    Number(parts.find((p) => p.type === t)?.value ?? '0')
-  const observedLocal = Date.UTC(
-    get('year'),
-    get('month') - 1,
-    get('day'),
-    get('hour') === 24 ? 0 : get('hour'),
-    get('minute'),
-  )
-  const offsetMs = observedLocal - probe.getTime()
-  return new Date(Date.UTC(y, m, d, 0, 0, 0) - offsetMs)
-}
-
-function digestRange(
+/** Whole days of the shop until yesterday. Counted on the calendar: the days with 23 and 25 hours move nothing. */
+export function digestRange(
   frequency: DigestFrequency,
   now: Date,
 ): { from: Date; to: Date; label: string } {
-  const ymd = new Intl.DateTimeFormat('en-CA', {
-    timeZone: OPERATOR_TIMEZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now)
-  const [y, m, d] = ymd.split('-').map(Number)
-  const todayStart = zonedMidnight(y, m - 1, d, OPERATOR_TIMEZONE)
-  if (frequency === 'daily') {
-    const yesterdayStart = new Date(
-      todayStart.getTime() - 24 * 60 * 60 * 1000,
-    )
-    return { from: yesterdayStart, to: todayStart, label: 'Yesterday' }
-  }
-  if (frequency === 'weekly') {
-    const from = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000)
-    return { from, to: todayStart, label: 'Last 7 days' }
-  }
-  // monthly
-  const from = new Date(todayStart.getTime() - 30 * 24 * 60 * 60 * 1000)
-  return { from, to: todayStart, label: 'Last 30 days' }
+  const today = dayOf(now, OPERATOR_TIMEZONE)
+  const { from, to } = rangeOfDays(addDays(today, frequency === 'daily' ? -1 : frequency === 'weekly' ? -7 : -30), addDays(today, -1), OPERATOR_TIMEZONE)
+  return { from, to, label: frequency === 'daily' ? 'Yesterday' : frequency === 'weekly' ? 'Last 7 days' : 'Last 30 days' }
 }
 
 export async function buildDigestData(
