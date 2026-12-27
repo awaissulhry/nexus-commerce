@@ -8,6 +8,8 @@ import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { SYSTEM_ROLES } from '@nexus/shared/permissions'
 
+// It is noon: between 00:00 and 03:00 in Italy an order of some hours ago is an order of yesterday.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${new Date().toISOString().slice(0, 10)}T11:00:00Z`) })
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
 const broken = vi.hoisted(() => ({ reviews: false }))
@@ -47,7 +49,7 @@ beforeAll(async () => {
     await db().channelConnection.create({ data: { id: 'bay', channelType: 'EBAY', displayName: 'prova-bay', isActive: true, authStatus: 'connected', lastSyncAt: at(-0.1) } })
   })
 }, 240_000)
-afterAll(async () => { await database?.close() })
+afterAll(async () => { vi.useRealTimers(); await database?.close() })
 
 describe('the list of work', () => {
   it('🔴 every number is the number of its own page and of the menu', async () => {

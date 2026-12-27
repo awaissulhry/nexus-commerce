@@ -32,7 +32,8 @@ const app = Fastify()
 const call = async (method: 'GET' | 'POST', url: string, payload?: object) => { const res = await app.inject({ method, url: `/api/products-tabs${url}`, ...(payload ? { payload } : {}) }); return { status: res.statusCode, body: res.headers['content-type']?.toString().includes('json') ? res.json() : res.rawPayload, headers: res.headers } }
 const page = async (id = 'fern') => (await call('GET', `/papers/${id}`)).body as PapersPage
 const make = (id: string, data: Record<string, unknown> = {}) => prisma.product.create({ data: { id, sku: id, name: id, basePrice: 122, brand: 'Testa', productType: 'JACKET', ean: '4006381333931', ...data } as never })
-const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+/** The day in Italy, as a person types it: from 00:00 to 01:00 there the server still says the day before. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' })
 const row = (p: PapersPage, id: string) => p.rows.find((r) => r.id === id)
 let me = 0
 
