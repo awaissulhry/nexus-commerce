@@ -18,7 +18,7 @@ vi.mock('../../product-event.service.js', () => ({ productEventService: { emit: 
 import prisma from '../../../db.js'
 import { runRepricingEvaluatorOnce } from '../../../jobs/repricing-evaluator.job.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
-import { forgetPrices } from '../prices/prices-read.js'
+import { forgetPrices, priceTable } from '../prices/prices-read.js'
 import { undoPrices } from '../prices/price-change.js'
 import { priceBook } from '../prices/price-book.js'
 import { createPricingRule, listPricingRules, updatePricingRule } from '../pricing-rule.service.js'
@@ -90,6 +90,27 @@ describe('a look', () => {
     await lookForPrices(); expect((await waiting())[0].to).toBe(94.99)
     await orderRules([b.id, a.id], null)
     await lookForPrices(); expect((await waiting()).map((w) => w.to)).toEqual([85.5])
+  }))
+  it('🔴 "only for these products": one colour, one size or all colours of a product, as the window sends it', () => scoped(async () => {
+    await product('ap-family', { isParent: true, name: 'Jacket' })
+    for (const [colour, size] of [['Black', 'M'], ['Black', 'L'], ['White', 'M']]) {
+      const id = `ap-${colour}-${size}`.toLowerCase()
+      await product(id, { parentId: 'ap-family', name: 'Jacket', variantAttributes: { Color: colour, Size: size } }); await listing(id); await box(id, false, 95)
+    }
+    const black = (await priceTable()).rows.find((r) => r.colour === 'Black')!
+    expect(black.sizes).toHaveLength(2)
+    const looked = async (...productIds: string[]) => {
+      const { id } = await makeRule({ kind: 'win_buy_box', productIds }, null)
+      const { made } = await lookForPrices()
+      const { prices, forWhat } = (await autoPage(true)).rules.find((r) => r.id === id)!
+      await prisma.repricingDecision.deleteMany({}); await prisma.repricingRule.deleteMany({})
+      return [prices, made, forWhat]
+    }
+    expect(await looked(black.key)).toEqual([2, 2, 'Jacket · Black'])
+    expect(await looked('ap-white-m')).toEqual([1, 1, 'Jacket'])
+    expect(await looked('ap-family')).toEqual([3, 3, 'Jacket'])
+    // A product that is not there any more never turns into "All products".
+    expect(await looked('ap-gone')).toEqual([0, 0, 'Products that are gone'])
   }))
   it('stock: too much goes down once a week; too little before new goods goes up', () => scoped(async () => {
     const wh = await prisma.stockLocation.create({ data: { code: 'WH', name: 'WH', type: 'WAREHOUSE', isActive: true } as never })

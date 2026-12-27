@@ -10,7 +10,7 @@ import { cents } from '../prices/price-now.js'
 import { priceBook } from '../prices/price-book.js'
 import { compareSizes } from '../../reviews/review-fit.js'
 import { priceTable, type PriceColumn, type PriceTable } from '../prices/prices-read.js'
-import { isWide, lookAround, matchedOf, oldRuleOf, scopeOf, spotsOf, wishesOf, type RuleLike, type Seen, type Spot } from './auto-run.js'
+import { isWide, lookAround, matchedOf, namedBy, oldRuleOf, scopeOf, spotsOf, wishesOf, type RuleLike, type Seen, type Spot } from './auto-run.js'
 import { copyOldRules } from './old-rules.js'
 import { isKind, KINDS, oldWords, type RuleKind, type RuleParams } from './rules.js'
 
@@ -151,14 +151,16 @@ export function ruleRow(r: RepricingRule, scope: readonly Spot[], waits: number,
   const columns = new Map(table.columns.map((c) => [c.key, c]))
   const keys = kind && !r.markets.length ? [] : isWide(r) ? r.markets : [...new Set(scope.map((s) => s.key))]
   const everywhere = kind ? (KINDS[kind].channels.length === 1 ? 'Every Amazon market' : KINDS[kind].channels.includes('AMAZON') ? 'Everywhere' : 'eBay and the shops') : `${r.channel} ${r.marketplace ?? ''}`.trim()
-  const families = new Map(table.rows.filter((row) => r.productIds.includes(row.familyId) || row.sizes.some((s) => r.productIds.includes(s.productId))).map((row) => [row.familyId, row.name]))
+  const ids = new Set(r.productIds)
+  /** The products of "only for these", each once: one colour that was picked says its colour. */
+  const named = new Map(table.rows.filter((row) => row.sizes.some((s) => namedBy(ids, row, s.productId))).map((row) => (ids.has(row.key) && !ids.has(row.familyId) && row.colour ? [row.key, `${row.name} · ${row.colour}`] : [row.familyId, row.name])))
   const first = scope[0]?.row.name
   const last = r.lastLook as { prices?: number } | null
   return {
     id: r.id, kind, name: r.name ?? (kind ? KINDS[kind].name : 'Rule of before'), words: costHidden ? COST_RULES[r.strategy].words : kind ? KINDS[kind].words(params) : oldWords(oldRuleOf(r), scope[0]?.column.currency ?? 'EUR'), never: kind ? KINDS[kind].never : 'never under the floor, never over the ceiling', on: r.enabled,
     params: costHidden ? {} : { amountCents: params.amountCents, percent: params.percent, days: params.days, everyDays: params.everyDays, leaveAtLeast: params.leaveAtLeast }, markets: r.markets, types: r.productTypes, productIds: r.productIds,
     whereNames: keys.length ? keys.flatMap((k) => (columns.has(k) ? [placeName(columns.get(k)!)] : [])) : [everywhere],
-    forWhat: r.productId ? first ?? 'A product that is gone' : families.size ? (families.size <= 2 ? [...families.values()].join(', ') : `${families.size} products`) : r.productTypes.length ? r.productTypes.join(', ') : 'All products',
+    forWhat: r.productId ? first ?? 'A product that is gone' : named.size ? (named.size <= 2 ? [...named.values()].join(', ') : `${named.size} products`) : ids.size ? 'Products that are gone' : r.productTypes.length ? r.productTypes.join(', ') : 'All products',
     prices: scope.length, sizes: new Set(scope.map((s) => s.size.productId)).size, waits,
     state: !r.enabled ? `Off since ${dayWords(r.updatedAt)}` : waits ? `${many(waits, 'suggestion waits', 'suggestions wait')}` : !r.lastEvaluatedAt || !last ? 'Not looked yet' : 'Nothing to do now',
     lastLook: r.lastEvaluatedAt?.toISOString() ?? null, ...(costHidden ? { costHidden: true as const } : {}),

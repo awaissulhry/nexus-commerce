@@ -32,13 +32,16 @@ export function spotsOf(table: PriceTable): Spot[] {
   return table.rows.flatMap((row) => row.sizes.flatMap((size) => Object.entries(size.cells).map(([key, cell]) => ({ row, size, cell, key, column: column.get(key)! }))))
 }
 
+/** Does "only for these products" name this price? The window sends the key of one colour or the id of one size; the old rules hold families. */
+export const namedBy = (ids: ReadonlySet<string>, row: Pick<PriceRow, 'key' | 'familyId'>, productId: string): boolean => ids.has(productId) || ids.has(row.key) || ids.has(row.familyId)
+
 /** The prices a rule is about. `matched`: listings with the setting "Match Amazon". */
 export function scopeOf(rule: RuleLike, spots: readonly Spot[], matched: ReadonlySet<string>): Spot[] {
   if (!isWide(rule)) return spots.filter((s) => s.size.productId === rule.productId && s.column.channel === rule.channel && (!rule.marketplace || s.column.market === rule.marketplace))
   const channels = isKind(rule.strategy) ? KINDS[rule.strategy].channels : []
   const [markets, types, products] = [new Set(rule.markets), new Set(rule.productTypes), new Set(rule.productIds)]
   return spots.filter((s) => channels.includes(s.column.channel) && (!markets.size || markets.has(s.key)) && (!types.size || types.has(s.row.type ?? ''))
-    && (!products.size || products.has(s.size.productId) || products.has(s.row.familyId)) && (rule.strategy !== 'match_amazon' || matched.has(s.cell.listingId)))
+    && (!products.size || namedBy(products, s.row, s.size.productId)) && (rule.strategy !== 'match_amazon' || matched.has(s.cell.listingId)))
 }
 
 export interface Seen {
