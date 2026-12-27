@@ -71,6 +71,10 @@ export function queueStatusOf(r: Pick<RequestFacts, 'status' | 'scheduledFor' | 
  */
 export const EBAY_ASKS_CODE = 'EBAY_ASKS'
 export const EBAY_ASKS_WORDS = 'Not sent — eBay asks the buyer for feedback itself'
+/** The channels Nexus asks buyers on, by the clock and by hand: Amazon (its own request) and Shopify (our review e-mail). eBay asks its own. */
+export const ASKED_CHANNELS: readonly string[] = ['AMAZON', 'SHOPIFY']
+/** What a rule of another channel says when a person runs it. An order made by hand is asked by nobody: the parcel of a swap is one. */
+export const NOT_ASKED_RULE_WORDS = 'Nexus asks only Amazon and Shopify buyers for a review, so this rule finds no orders.'
 /** What an eBay rule says, wherever a rule is shown or run: it e-mails nobody, and no rule can change that. */
 export const EBAY_RULE_WORDS = 'eBay buyers are not e-mailed — eBay asks its buyers for feedback itself, so no rule can e-mail them.'
 
