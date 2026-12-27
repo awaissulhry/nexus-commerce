@@ -26,7 +26,7 @@ describe('the search window', () => {
     // "Nothing found" stood under the number of a return and of an order to a supplier (27 December 2026).
     expect(lookFurther(' 99-1 & 2 ').map((c) => c.href)).toEqual(['/orders/all?search=99-1%20%26%202', '/fulfillment/returns/all?search=99-1%20%26%202', '/fulfillment/replenishment/purchase-orders?view=all&q=99-1%20%26%202'])
     expect([lookFurther(''), lookFurther('po')]).toEqual([[], []])
-    const found = paletteFound(COMMANDS, [line('EB-22 · Weber', 'Pending orders'), ...lookFurther('orders')], 'orders')
+    const found = paletteFound<{ label: string; keywords?: string; group: PaletteGroup }>(COMMANDS, [line('EB-22 · Weber', 'Pending orders'), ...lookFurther('orders')], 'orders')
     expect(found.flat.at(-1)?.group, 'after everything else, so Enter opens a real hit first').toBe('In the lists')
     const packer = (right: string) => ['orders.view', 'returns.view', 'pages.orders', 'pages.fulfillment'].includes(right)
     expect(lookFurther('kurven').filter((c) => commandAllowed(c as never, packer)).map((c) => c.id)).toEqual(['look-orders', 'look-returns'])
