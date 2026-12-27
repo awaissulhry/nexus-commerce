@@ -360,6 +360,8 @@ describe('the API’s command receipts', () => {
       // Outbound v2 FNSKU labels — "Save as template" under a new name (fulfillment/outbound/fba/labels/FnskuLabelsClient.tsx
       // `saveTemplate`, through sendCommand; a save over a template is a PUT and carries no key).
       '/api/fulfillment/fnsku/templates',
+      // Orders › Needs you — the Undo of "Release" for ticked orders (orders/_window/acts.ts `putHoldsBack`).
+      '/api/fulfillment/outbound/orders/release/undo',
       // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
       // `confirmAsk`, through sendCommand).
       '/api/fulfillment/outbound/tracking-uploads/retry',

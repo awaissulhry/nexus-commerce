@@ -27,7 +27,7 @@ export const holdMany = async (ids: readonly string[], reason: string, until: st
 /** `undo` = the released orders whose hold can come back exactly: the same reason, the same end. */
 export const releaseMany = async (ids: readonly string[]): Promise<Many & { undo: string[] }> => { const answer = await send<Moved>('POST', `${QUEUE}/release`, { orderIds: ids }); return { ...many(answer, 'released'), undo: answer.data?.undo ?? [] } }
 export const putHoldsBack = async (ids: readonly string[]): Promise<Problem> => {
-  const answer = await send<Moved>('POST', `${QUEUE}/release/undo`, { orderIds: ids })
+  const answer = await send<Moved>('POST', `${QUEUE}/release/undo`, { orderIds: ids }, { key: commandKeyFor(`release-undo:${[...ids].sort().join()}`) })
   const not = answer.data?.skipped ?? []
   return answer.error ?? (not.length ? `${not.length} of ${ids.length}: ${not.find((one) => one.detail)?.detail ?? 'it cannot come back as it was.'}` : null)
 }

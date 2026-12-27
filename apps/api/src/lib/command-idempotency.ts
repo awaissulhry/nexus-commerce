@@ -167,6 +167,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/claims/:id/resolve': 'fba-claim-resolve',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
+  // The Undo of "Release" for ticked orders: a second press gets the first one's answer.
+  '/api/fulfillment/outbound/orders/release/undo': 'order-release-undo',
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
   '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
   // Outbound v2 Carriers (O31) — one "Refresh carrier numbers" per press: a resend after a lost answer replays it, never
