@@ -1,10 +1,11 @@
 import { ImpactReview } from '../../_shared/ImpactReview'
+import styles from '../../_shared/impactReview.module.css'
 import { PageHeader } from '@/design-system/patterns'
 
 export default async function MappingImpactPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  return <>
+  return <div className={styles.page}>
     <PageHeader title="Review mapping impact" />
-    <div style={{ padding: 'var(--nds-space-16)' }}><ImpactReview jobId={id} /></div>
-  </>
+    <ImpactReview jobId={id} />
+  </div>
 }
