@@ -43,6 +43,17 @@ export function recordCents(refund: MoneyRecord, sales: readonly MoneyRecord[]):
   return price + (net > 0 ? Math.round((price * vat) / net) : 0)
 }
 
+interface Payment { at: Date; cents: number }
+/**
+ * The refunds the channel shows since that day (`seen`), less those Nexus knows of these days (`mine`): money that went back, and no return
+ * here says so. A person can write the payment some days before the channel does: a week of ours more is looked at, so nothing is found that
+ * is not there.
+ */
+export function namelessCents(seen: readonly Payment[], mine: readonly Payment[], from: Date): number {
+  const sum = (list: readonly Payment[], since: number) => list.reduce((n, r) => n + (r.at.getTime() >= since ? r.cents : 0), 0)
+  return Math.max(0, sum(seen, from.getTime()) - sum(mine, from.getTime() - 7 * 86_400_000))
+}
+
 type RefundReader = Pick<typeof prisma, 'order' | 'refund' | 'financialTransaction'>
 
 /**

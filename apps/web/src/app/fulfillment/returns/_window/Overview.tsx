@@ -11,6 +11,7 @@ import Link from '@/lib/workspaces/Link'
 import { copyWords } from '../../../messages/_lib/clipboard'
 import type { ReturnActs } from '../_asks/useReturnActs'
 import { WAIT, usePress } from '../_asks/ask'
+import { useSwapAnswer } from '../_asks/SwapAsks'
 import { deskOf, drop, press } from '../_lib/api'
 import { printPapers } from '../_lib/returnPaper'
 import { useTold } from '../_lib/useTold'
@@ -158,16 +159,17 @@ function Notes({ data }: { data: ReturnWindow }) {
 
 function SwapCard({ data }: { data: ReturnWindow }) {
   const told = useTold()
-  const { busy, run } = usePress()
+  const { busy, goOn, stop } = useSwapAnswer(data.row, told.fail)
   const swap = data.swap!
-  const stop = () => run(async () => { const answer = await press<{ words: string }>(deskOf(data.row.id, '/swap/stop')); if (!answer.data) { told.fail(answer.error); return } changedReturn(data.row.id, data.row.order?.id); told.done(answer.data.words) })
   return (
     <Card header="The new size" headingLevel={3}>
       <p className={s.quote}>{swap.words}</p>
+      {swap.asks && <p className={s.note}>{swap.asks.words}</p>}
       <div className={s.btns}>
+        {swap.asks && <Button size="sm" heldReason={busy ? WAIT : swap.canStop} onClick={() => void goOn(swap.asks!.cents)}>Yes, send it</Button>}
         {swap.order && <Button size="sm" asChild><Link href={`/orders/all?order=${encodeURIComponent(swap.order.id)}`}>Order {swap.order.number}</Link></Button>}
         {/* Kept: always. Sent: only when its parcel was cancelled, else the server says which order to cancel first. */}
-        {(swap.state === 'KEPT' || (swap.state === 'SENT' && swap.canStop === null)) && <Button size="sm" heldReason={busy ? WAIT : swap.canStop} onClick={() => void stop()}>Stop the swap</Button>}
+        {(swap.state === 'KEPT' || (swap.state === 'SENT' && swap.canStop === null)) && <Button size="sm" heldReason={busy ? WAIT : swap.canStop} onClick={() => void stop()}>{swap.asks ? 'No, stop the swap' : 'Stop the swap'}</Button>}
       </div>
     </Card>
   )

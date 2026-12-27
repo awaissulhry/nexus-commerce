@@ -17,7 +17,7 @@ export const WAIT = 'One moment…'
 const SLOW = 8_000
 
 export interface AskProps { row: ReturnRow; onClose: () => void; /** Another question of the same return takes its place. */ onNext: (kind: AskKind, about?: string) => void }
-export type AskKind = 'pay' | 'answer' | 'approve' | 'decline' | 'swap' | 'compare' | 'find_parcel' | 'find_order' | 'label' | 'claim' | 'close' | 'posted'
+export type AskKind = 'pay' | 'answer' | 'approve' | 'decline' | 'swap' | 'swap_asks' | 'compare' | 'find_parcel' | 'find_order' | 'label' | 'claim' | 'close' | 'posted'
 
 /** "Shopify IT  order #1437 · RMA-26-0861". */
 export const AboutLine = ({ row, words }: { row: ReturnRow; words?: ReactNode }) => <>{row.channel !== 'UNKNOWN' && <ChannelMark channel={row.channel} market={row.market} />} {words ?? [row.order && `order ${row.order.number}`, row.number].filter(Boolean).join(' · ')}</>

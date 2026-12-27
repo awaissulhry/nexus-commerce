@@ -22,14 +22,15 @@ import { shipToOf } from '../../orders/ship-to.js'
 import { shortBuyer } from '../../orders/order-facts.js'
 import { channelLabel } from '../../pim/matrix-cells.js'
 import { partCents } from '@nexus/shared/order-lines'
-import { ACTIVE_REFUND_STATUSES, paidOnOrder, recordCents } from '../../refunds/refundable.js'
+import { ACTIVE_REFUND_STATUSES, namelessCents, paidOnOrder, recordCents } from '../../refunds/refundable.js'
 import { returnClocks } from '../return-clock.js'
 import { restOfId } from '../rest-of-refund.js'
 import { goodsOf, labelIsTest, moneyOf, moneyWhere } from '../return-facts.js'
 import { agreedAmount, offByGrade, wayBackBy, workOut, type Amount } from './amount.js'
 import { reasonOf } from './reasons.js'
 import { daysOfRequest, feeOf, ruleBook, type AppliedRule, type RuleBook } from './rules.js'
-import { canBeLost, clockView, goodsFact, moneyFact, PROOF_DAYS, stepOf, verbOf, type StepFacts } from './steps.js'
+import { canBeLost, clockView, dayWords, goodsFact, moneyFact, PROOF_DAYS, stepOf, verbOf, type StepFacts } from './steps.js'
+import { notedSums, swapAsks } from './swap-money.js'
 
 const DAY = 86_400_000
 /** What a refund row says when Nexus found the payment at the channel and had not asked for it (settle-refund.service.ts). */
@@ -104,7 +105,7 @@ function refundFact(ret: DeskReturn, currency: string): StepFacts['refund'] {
 
 export interface Left {
   paidCents: number; refundedCents: number; leftCents: number
-  /** The channel's refunds since that day, less those Nexus knows of these days: money that went back, and no return here says so. */
+  /** Money that went back since that day, and no return here says so (refundable.ts, namelessCents), with the sums Shopify told without a name. */
   nameless: (from: Date) => number
   /** Returns of this order whose money waits. */
   waiting: number
@@ -116,11 +117,14 @@ async function leftOn(rows: readonly DeskReturn[]): Promise<Map<string, Left>> {
   const orders = new Map(rows.flatMap((r) => (r.order ? [[r.order.id, r.order] as const] : [])))
   if (!orders.size) return new Map()
   const ids = [...orders.keys()]
-  const [own, records, waiting] = await Promise.all([
-    prisma.refund.findMany({ where: { return: { orderId: { in: ids } }, channelStatus: { in: [...ACTIVE_REFUND_STATUSES] } }, select: { amountCents: true, channelStatus: true, channelPostedAt: true, createdAt: true, return: { select: { orderId: true, channelData: true, refunds: { select: { channelStatus: true } } } } } }),
+  const [own, records, waiting, sums] = await Promise.all([
+    prisma.refund.findMany({ where: { return: { orderId: { in: ids } }, channelStatus: { in: [...ACTIVE_REFUND_STATUSES] } }, select: { amountCents: true, channelStatus: true, channelPostedAt: true, channelRefundId: true, createdAt: true, return: { select: { orderId: true, channelData: true, refunds: { select: { channelStatus: true } } } } } }),
     prisma.financialTransaction.findMany({ where: { orderId: { in: ids }, transactionType: { in: ['Order', 'Refund'] } }, select: { orderId: true, transactionType: true, currencyCode: true, transactionDate: true, amount: true, amazonMetadata: true } }),
     prisma.return.groupBy({ by: ['orderId'], where: { AND: [{ orderId: { in: ids }, closedAt: null }, moneyWhere('open')] }, _count: { _all: true } }),
+    // Shopify has no money list here: what it told without a name stands in the log of the return (swap-money.ts).
+    notedSums(rows.filter((r) => r.channel === 'SHOPIFY').map((r) => r.id)),
   ])
+  const orderOf = new Map(rows.map((r) => [r.id, r.order?.id]))
   // An old "to be paid on Etsy" row whose return was paid later under a second row is the same money.
   const counted = own.filter((r) => r.channelStatus !== 'NOT_IMPLEMENTED' || !r.return.refunds.some((o) => o.channelStatus === 'POSTED'))
   return new Map(ids.flatMap((id) => {
@@ -134,9 +138,11 @@ async function leftOn(rows: readonly DeskReturn[]): Promise<Map<string, Left>> {
     const later = new Map<string, number>()
     for (const r of counted) { const first = r.return.orderId === id ? restOfId(r.return) : null; if (first) later.set(first, (later.get(first) ?? 0) + r.amountCents) }
     const sum = (list: ReadonlyArray<{ cents: number }>) => list.reduce((n, r) => n + r.cents, 0)
-    const refundedCents = Math.max(sum(mine), sum(seen))
-    // A person can write the payment some days before Amazon does: a week of ours more is looked at, so nothing is found that is not there.
-    const nameless = (from: Date) => Math.max(0, sum(seen.filter((r) => r.at >= from)) - sum(mine.filter((r) => r.at.getTime() >= from.getTime() - 7 * DAY)))
+    // One payment can be noted on two returns of the order, and a refund here can hold it already.
+    const known = new Set(counted.filter((r) => r.return.orderId === id).map((r) => r.channelRefundId?.split('/').pop()))
+    const noted = [...new Map(sums.filter((s) => orderOf.get(s.returnId) === id && s.currency === (order.currencyCode ?? 'EUR') && !known.has(s.refundId)).map((s) => [s.refundId, s])).values()]
+    const refundedCents = Math.max(sum(mine), sum(seen)) + sum(noted)
+    const nameless = (from: Date) => namelessCents(seen, mine, from) + sum(noted.filter((s) => s.at >= from))
     return [[id, { paidCents, refundedCents, leftCents: Math.max(0, paidCents - refundedCents), nameless, later, waiting: waiting.find((w) => w.orderId === id)?._count._all ?? 0 }] as const]
   }))
 }
@@ -190,8 +196,8 @@ export async function deskOf(rets: readonly DeskReturn[], context: DeskContext):
   const { ctx, book, now } = context
   const timeZone = ctx.place.timeZone
   const productIds = rets.flatMap((r) => r.items.flatMap((i) => i.productId ?? []))
-  const [products, more, left, unproven, gone] = await Promise.all([
-    readProducts(productIds), prisma.product.findMany({ where: { id: { in: [...new Set(productIds)] } }, select: { id: true, ean: true, gtin: true, productType: true, parent: { select: { productType: true } } } }), leftOn(rets), notProven(rets, now), goneSwaps(rets),
+  const [products, more, left, unproven, gone, asks] = await Promise.all([
+    readProducts(productIds), prisma.product.findMany({ where: { id: { in: [...new Set(productIds)] } }, select: { id: true, ean: true, gtin: true, productType: true, parent: { select: { productType: true } } } }), leftOn(rets), notProven(rets, now), goneSwaps(rets), swapAsks(rets.filter((r) => moneyOf(r) === 'swapped' && r.swaps.some((s) => s.state === 'KEPT')).map((r) => r.id)),
   ])
   const eans = new Map(more.map((p) => [p.id, p.ean ?? p.gtin ?? null]))
   const typeOf = new Map(more.map((p) => [p.id, [p.productType, p.parent?.productType].filter((t): t is string => !!t)]))
@@ -268,11 +274,12 @@ export async function deskOf(rets: readonly DeskReturn[], context: DeskContext):
 
     const swap = ret.swaps.find((s) => s.state === 'KEPT' || s.state === 'SENT') ?? null
     const refund = refundFact(ret, currency)
+    const ask = asks.get(ret.id)
     const facts: StepFacts = {
       channel: ret.channel, ships: ret.isFbaReturn ? 'AMAZON' : 'US', goods, money, hasOrder: !!order, closed: !!ret.closedAt, closedWhy: ret.closedWhy, buyerKeeps: ret.buyerKeeps, arrivalFrom: ret.arrivalFrom,
       receivedAt: ret.receivedAt, authorizedAt: ret.authorizedAt, inTransitAt: ret.inTransitAt, lastScanAt: ret.lastScanAt, labelAt: labelIsTest(ret) ? null : ret.returnLabelEmailedAt ?? ret.returnLabelGeneratedAt, labelOurs: payer === 'US' || ourLabel, carrier: carrierOf(ret),
       pieces: pieces.map((p) => ({ quantity: p.quantity, grade: p.grade, place: p.place, odd: p.odd, photos: p.photos.length, note: p.note })), reason, wants: wants.get(ret.id) ?? null,
-      swap: swap && { state: swap.state, toSize: swap.toSize ?? swap.toSku, fromSize: swap.fromSize, leaves: swap.leaves as SwapLeaves, gone: gone.has(swap.newOrderId ?? '') }, refund, notProven: unproven.has(ret.id), disposition: ret.channelDisposition,
+      swap: swap && { state: swap.state, toSize: swap.toSize ?? swap.toSku, fromSize: swap.fromSize, leaves: swap.leaves as SwapLeaves, gone: gone.has(swap.newOrderId ?? ''), asks: ask ? { cents: ask.cents, currency: ask.currency, on: dayWords(ask.at, timeZone) } : null }, refund, notProven: unproven.has(ret.id), disposition: ret.channelDisposition,
       restockedAt: ret.restockedAt, scrappedAt: ret.scrappedAt, inspectedAt: ret.inspectedAt, paid: paidAll, toPay, offPercent, withShipping: start.firstShipping,
     }
     const step = stepOf(facts, now)

@@ -35,6 +35,8 @@ export function openWhere(now: Date): Prisma.ReturnWhereInput {
       moneyWhere(...MONEY_JOB), { AND: [goodsWhere('requested', 'arrived'), { status: { not: 'REJECTED' } }] },
       // Paid already, and the goods still come: for some weeks.
       { AND: [goodsWhere('approved', 'on_the_way'), { OR: [{ updatedAt: { gte: recent } }, { swaps: { some: { state: { in: ['KEPT', 'SENT'] } } } }] }] },
+      // Checked, and the new size waits for the word of a person (swap-money.ts).
+      { swaps: { some: { state: 'KEPT' } } },
       { AND: [{ channel: 'AMAZON' }, { refunds: { some: { channelStatus: 'POSTED', confirmedHow: 'PERSON', confirmedAt: { gte: recent } } } }] },
     ],
   }

@@ -66,7 +66,7 @@ const GOODS: Record<string, LucideIcon> = {
   with_buyer: User, stays: User, kept: User, label: Truck, on_the_way: Truck, lost: PackageX, not_seen: PackageSearch, whose: PackageSearch, here: PackageOpen, odd: PackageX, written_off: PackageX, scrap: PackageX,
   refurbish: Wrench, quarantine: PackageOpen, at_amazon: Home,
 }
-const MONEY: Record<string, LucideIcon> = { unknown: ShieldQuestion, no_order: ShieldQuestion, failed: AlertTriangle, not_proven: AlertTriangle, swapped: Repeat2, swap_kept: Repeat2 }
+const MONEY: Record<string, LucideIcon> = { unknown: ShieldQuestion, no_order: ShieldQuestion, failed: AlertTriangle, not_proven: AlertTriangle, swapped: Repeat2, swap_kept: Repeat2, swap_asks: ShieldQuestion }
 
 export function FactCell({ fact, Icon }: { fact: ReturnFact; Icon: LucideIcon }) {
   return (

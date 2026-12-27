@@ -17,9 +17,10 @@ import { NewReturn } from './NewReturn'
 import { Pay } from './Pay'
 import { ClaimAsk, CloseAsk, LabelAsk, PostedAsk } from './Small'
 import { Swap } from './Swap'
+import { SwapAsks } from './SwapAsks'
 
 const WINDOWS: Record<AskKind, (props: AskProps & { about?: string }) => ReactNode> = {
-  pay: Pay, answer: Approve, approve: Approve, decline: Decline, swap: Swap, compare: Compare, find_parcel: FindParcel, find_order: FindOrder, label: LabelAsk, claim: ClaimAsk, close: CloseAsk, posted: PostedAsk,
+  pay: Pay, answer: Approve, approve: Approve, decline: Decline, swap: Swap, swap_asks: SwapAsks, compare: Compare, find_parcel: FindParcel, find_order: FindOrder, label: LabelAsk, claim: ClaimAsk, close: CloseAsk, posted: PostedAsk,
 }
 export interface ReturnActs {
   /** The one button of a row. */

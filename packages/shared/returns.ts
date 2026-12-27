@@ -94,7 +94,8 @@ export interface ReturnClock {
   /** The channel gave no date: Nexus counted it. */
   about: boolean
 }
-export type VerbId = 'approve' | 'swap' | 'check' | 'pay' | 'pay_there' | 'pay_other' | 'compare' | 'find_parcel' | 'find_order' | 'claim' | 'answer_there'
+/** `swap_asks`: money went back on the order, and a person says if the new size still goes out. */
+export type VerbId = 'approve' | 'swap' | 'swap_asks' | 'check' | 'pay' | 'pay_there' | 'pay_other' | 'compare' | 'find_parcel' | 'find_order' | 'claim' | 'answer_there'
 /** The one button of a row. `held` = grey, with the reason beside it. */
 export interface ReturnVerb { id: VerbId; label: string; held?: string; about?: string }
 
@@ -348,7 +349,7 @@ export interface ReturnWindow {
   label: { carrier: string | null; tracking: string | null; url: string | null; test: boolean; paidBy: 'US' | 'BUYER' | null; costEur: number | null; sentAt: string | null; lastScanAt: string | null } | null
   papers: { barcode: string; /** Why there is no withdrawal form; null = it can be saved. */ withdrawalHeld: string | null; creditNoteNeeded: string | null }
   guarantee: { type: 'STANDARD' | 'WARRANTY' | 'DEFECT'; status: string | null; result: string | null; makerNumber: string | null }
-  swap: { id: string; state: string; words: string; order: { id: string; number: string } | null; canStop: string | null } | null
+  swap: { id: string; state: string; words: string; order: { id: string; number: string } | null; canStop: string | null; /** Money went back on the order without a name: the new size waits for a yes to this sum (`POST …/swap/go-on`). */ asks?: { cents: number; words: string } | null } | null
   told: Array<{ id: string; kind: string; words: string; tone: Tone; at: string; undoUntil: string | null }>
   buyer: { orders: number | null; returns: number | null; threadId: string | null; messages: number | null }
   claims: Array<{ id: string; words: string; tone: Tone }>

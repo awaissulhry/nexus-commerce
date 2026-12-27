@@ -76,7 +76,7 @@ export function PostedAsk({ row, onClose }: AskProps) {
     const answer = await press(deskOf(row.id, '/posted'), { ...(tracking.trim() ? { tracking: tracking.trim() } : {}), ...(carrier ? { carrier } : {}) })
     if (answer.error) { setProblem(answer.error); return }
     changedReturn(row.id, row.order?.id)
-    told.done(`${buyerOf(row)} posted it. ${row.money.code === 'swap_kept' ? 'The new size goes to Outbound when the rule says so.' : 'It is on the way.'}`)
+    told.done(`${buyerOf(row)} posted it. ${row.money.code === 'swap_kept' ? 'The new size goes to Outbound when the rule says so.' : row.money.code === 'swap_asks' ? 'The new size waits for your answer: does it still go out?' : 'It is on the way.'}`)
     onClose()
   })
   return (
