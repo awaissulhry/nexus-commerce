@@ -12,6 +12,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { validateCodiceFiscale, validatePartitaIva } from '../italian-fiscal-validators.service.js'
 import { readTypedBuyer } from '../orders/paper-buyer.js'
+import { NOT_LEFT } from '../customer-cache.service.js'
 import { buyerIds, rootBuyerId } from './buyer-decision.js'
 
 export const TAX_SELECT = { codiceFiscale: true, partitaIva: true, fiscalKind: true, pecEmail: true, codiceDestinatario: true } as const
@@ -46,7 +47,6 @@ export function readTaxData(body: Record<string, unknown>): TaxData | { error: s
 }
 
 export type TaxSaved = { status: 200; body: TaxData & { id: string; orders: number } } | { status: 400 | 404; body: { error: string; field?: string } }
-const NOT_LEFT = ['PENDING', 'AWAITING_PAYMENT', 'PROCESSING', 'ON_HOLD'] as const
 /** Saves it on the buyer and on their orders without an invoice: see above. `orders` = how many took it. */
 export async function saveTaxData(customerId: string, body: Record<string, unknown>, actor: string | null, { orderId = null, alone = false }: { orderId?: string | null; /** Only `orderId`. */ alone?: boolean } = {}): Promise<TaxSaved> {
   const tax = readTaxData(body)

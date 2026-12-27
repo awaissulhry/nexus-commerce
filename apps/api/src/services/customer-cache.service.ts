@@ -33,6 +33,9 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { convertCentsToEur } from './fx-rate.service.js'
 
+/** An order that has not left yet: the only one that takes the tax data of its buyer by itself (customers/tax-data.ts). */
+export const NOT_LEFT = ['PENDING', 'AWAITING_PAYMENT', 'PROCESSING', 'ON_HOLD'] as const
+
 export const LTV_EXCLUDE_STATUSES = ['CANCELLED', 'REFUNDED'] as const
 
 /**
@@ -49,11 +52,14 @@ const newCustomerId = (): string => `cust_${randomUUID().replace(/-/g, '').slice
  * FU.3: also snapshots the Customer's Italian fiscal data (codice
  * fiscale, partita IVA, fiscalKind, PEC, codice destinatario) onto
  * the Order — but only when Order.codiceFiscale et al are still
- * NULL (operator hasn't manually adjusted yet). This way the
- * customer's profile fiscal data lazily flows to incoming orders,
- * and historical orders stay frozen at sale-time values.
+ * NULL (operator hasn't manually adjusted yet), it has no invoice
+ * and has not left. A private sale of last month stays one: a VAT
+ * number on it would take it out of the takings of its day, and an
+ * invoice that is made already keeps what it says. (2026-12-27: any
+ * order without a buyer took it, also the old ones that the nightly
+ * catch-up links; that one passes `taxData: false`.)
  */
-export async function ensureCustomerForOrder(orderId: string): Promise<string | null> {
+export async function ensureCustomerForOrder(orderId: string, { taxData = true }: { taxData?: boolean } = {}): Promise<string | null> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     select: {
@@ -66,6 +72,8 @@ export async function ensureCustomerForOrder(orderId: string): Promise<string | 
       fiscalKind: true,
       pecEmail: true,
       codiceDestinatario: true,
+      status: true,
+      fiscalInvoice: { select: { id: true } },
     },
   })
   if (!order) return null
@@ -98,21 +106,10 @@ export async function ensureCustomerForOrder(orderId: string): Promise<string | 
   // We only snapshot a field if it's currently NULL on the Order
   // AND non-NULL on the Customer; that way historical orders
   // stay frozen and operators can override per-order if needed.
+  const takesTaxData = taxData && !order.fiscalInvoice && (NOT_LEFT as readonly string[]).includes(order.status)
   const fiscalSnapshot: Record<string, string | null> = {}
-  if (!order.codiceFiscale && customer.codiceFiscale) {
-    fiscalSnapshot.codiceFiscale = customer.codiceFiscale
-  }
-  if (!order.partitaIva && customer.partitaIva) {
-    fiscalSnapshot.partitaIva = customer.partitaIva
-  }
-  if (!order.fiscalKind && customer.fiscalKind) {
-    fiscalSnapshot.fiscalKind = customer.fiscalKind
-  }
-  if (!order.pecEmail && customer.pecEmail) {
-    fiscalSnapshot.pecEmail = customer.pecEmail
-  }
-  if (!order.codiceDestinatario && customer.codiceDestinatario) {
-    fiscalSnapshot.codiceDestinatario = customer.codiceDestinatario
+  for (const field of ['codiceFiscale', 'partitaIva', 'fiscalKind', 'pecEmail', 'codiceDestinatario'] as const) {
+    if (takesTaxData && !order[field] && customer[field]) fiscalSnapshot[field] = customer[field]
   }
 
   const orderUpdate: Record<string, any> = {}
@@ -257,7 +254,7 @@ export async function linkOrdersWithoutCustomer(limit = CUSTOMER_CATCH_UP_LIMIT)
   let failed = 0
   for (const { id } of orders) {
     try {
-      const customerId = await ensureCustomerForOrder(id)
+      const customerId = await ensureCustomerForOrder(id, { taxData: false })
       if (!customerId) continue
       customers.add(customerId)
       linked += 1

@@ -68,6 +68,22 @@ describe('an order finds its buyer', () => {
     await expect(within(A, () => ensureCustomerForOrder(hidden.id))).resolves.toBeNull()
   })
 
+  it('🔴 a private sale of last month stays private: only an order that has not left takes the tax data of its buyer', async () => {
+    const taxed = async (id: string) => { const o = await orderNow(A, id); return [o.partitaIva, o.fiscalKind] }
+    const old = await order(A, 'anna@example.com'), waits = await order(A, 'anna@example.com', 'PROCESSING'), printed = await order(A, 'anna@example.com', 'PROCESSING')
+    await within(A, async () => {
+      await db().customer.create({ data: { id: 'anna', email: 'anna@example.com', partitaIva: '12345678903', fiscalKind: 'B2B' } })
+      await db().fiscalInvoice.create({ data: { orderId: printed.id, invoiceNumber: '00001/2026', fiscalYear: 2026, sequenceNumber: 1 } as never })
+      // Read again from the channel: the old one is linked and keeps its words.
+      for (const { id } of [old, waits, printed]) expect(await ensureCustomerForOrder(id)).toBe('anna')
+    })
+    expect([await taxed(old.id), await taxed(waits.id), await taxed(printed.id)]).toEqual([[null, null], ['12345678903', 'B2B'], [null, null]])
+    // The nightly catch-up gives tax data to nobody, not even to an open order.
+    const missed = await order(A, 'anna@example.com', 'PROCESSING')
+    await within(A, () => linkOrdersWithoutCustomer())
+    expect([(await orderNow(A, missed.id)).customerId, ...await taxed(missed.id)]).toEqual(['anna', null, null])
+  })
+
   it('links the orders that were missed, once, without a risk score for old sales', async () => {
     const missed = await order(A, 'late@example.com')
     await order(A, '')
