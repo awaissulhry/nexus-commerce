@@ -4,7 +4,8 @@
  * "Print 13 labels": one window from the press to the paper. A carrier only names a price for a parcel, so the missing parcels are made
  * first; the ones without a label go again when the window closes, and their orders stand in the Ship queue as before. It says the sum
  * and buys only after a yes: one parcel after the other, each with its own key, so a lost answer never buys twice
- * (the same purchase as Outbound › Shipments). What was bought, what was not and what nobody knows stand in the list then.
+ * (the same purchase as Outbound › Shipments). An order that a person must look at first (the server's `askFirst`), or that nobody paid yet,
+ * starts without its tick, with the reason in its row. What was bought, what was not and what nobody knows stand in the list then.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Printer } from 'lucide-react'
@@ -14,6 +15,8 @@ import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../fulfillment/_lib/money'
 import { outboundHref } from '../../fulfillment/outbound/_lib/outboundRoutes'
 import { labelHref, openPaper } from '../../fulfillment/outbound/_lib/openPaper'
+import { startsWithoutTick } from '../../fulfillment/outbound/_lib/askFirst'
+import { AskWords } from '../../fulfillment/outbound/_ui/AskLine'
 import { buyLabel, readRates } from '../../fulfillment/outbound/shipments/_ship/shipmentsApi'
 import { buyAnswer, buyBody, carrierText, chunks, type BulkRate } from '../../fulfillment/outbound/shipments/_ship/shipmentsModel'
 import { readUnrecorded, writeUnrecorded } from '../../fulfillment/outbound/shipments/_ship/unrecordedStore'
@@ -62,8 +65,8 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
       for (const id of part) rates.set(id, answer.body?.results?.find((one) => one.id === id) ?? { id, error: answer.ok ? 'No carrier offers a price for this parcel.' : answer.body?.error ?? 'The carriers did not answer.' })
     }
     const paidAlready = readUnrecorded()
-    // Not paid yet: not ticked. A tick is the person's yes (paid at the door, or the money came).
-    setOut(new Set(made.filter((line) => { const rate = line.parcel ? rates.get(line.parcel) : undefined; return rate && 'notPaid' in rate && rate.notPaid }).map((line) => line.id)))
+    // Not paid yet, or a person must look at the order first: not ticked. A tick is the person's yes (paid at the door, or they looked).
+    setOut(new Set(made.filter((line) => startsWithoutTick(line.parcel ? rates.get(line.parcel) : undefined)).map((line) => line.id)))
     setLines(made.map((line) => {
       if (line.parcel && paidAlready[line.parcel]) return { ...line, state: 'NO', why: 'A label was paid already, but not written down: settle it in the order first' }
       const rate = line.parcel ? rates.get(line.parcel) : undefined
@@ -75,6 +78,8 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
   useEffect(() => { if (started.current) return; started.current = true; void start() }, [start])
 
   const buyable = (lines ?? []).filter((line) => line.state === 'READY' && line.rate && !out.has(line.id))
+  /** Nothing is ticked, but something can be: the reasons stand in the rows. */
+  const canTick = !buyable.length && (lines ?? []).some((line) => line.state === 'READY' && line.rate)
   const total = buyable.reduce((sum, line) => sum + (line.rate?.priceEur ?? 0), 0)
   /** What the person said yes to: the title and the button count against it, not against what is left. */
   const [asked, setAsked] = useState({ labels: 0, sum: 0 })
@@ -111,7 +116,7 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
   const [blocked, setBlocked] = useState(false)
   const openAll = () => setBlocked(!openPaper(labelHref(bought.filter((line) => line.url).map((line) => line.parcel!))))
 
-  const title = phase === 'done' ? `${plural(bought.length, 'label')} bought` : phase === 'reading' ? `Labels for ${plural(orders.length, 'order')}` : phase === 'buying' ? `Buying ${plural(asked.labels, 'label')} for ${moneyWords(asked.sum)}` : buyable.length ? `Print ${plural(buyable.length, 'label')} for ${moneyWords(total)}?` : 'No label can be bought now'
+  const title = phase === 'done' ? `${plural(bought.length, 'label')} bought` : phase === 'reading' ? `Labels for ${plural(orders.length, 'order')}` : phase === 'buying' ? `Buying ${plural(asked.labels, 'label')} for ${moneyWords(asked.sum)}` : buyable.length ? `Print ${plural(buyable.length, 'label')} for ${moneyWords(total)}?` : canTick ? 'Tick the labels you want to print' : 'No label can be bought now'
   return (
     <Modal
       open onClose={() => { if (phase !== 'buying' && phase !== 'reading') close() }} size="lg" sheet title={title}
@@ -120,7 +125,7 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
         <><Button asChild><Link href={outboundHref('shipments', { tab: 'label_printed' })}>See them in Outbound</Link></Button>{bought.some((line) => line.url) ? <Button variant="primary" onClick={openAll}><Printer size={14} aria-hidden />Open {plural(bought.length, 'label')}</Button> : <Button variant="primary" onClick={close}>Close</Button>}</>
       ) : (
         <><Button data-autofocus heldReason={phase === 'buying' ? 'The labels are bought now' : phase === 'reading' ? 'The prices are read…' : null} onClick={close}>Not now</Button>
-          <Button variant="primary" heldReason={phase === 'reading' ? 'The prices are read…' : phase === 'buying' ? 'One moment…' : buyable.length ? null : 'There is no label to buy'} onClick={() => void buy()}><SteadyWords now={phase === 'buying' ? `${Math.min(handled + 1, asked.labels)} of ${asked.labels}…` : buyable.length ? `Buy and print · ${moneyWords(total)}` : 'Buy and print'} all={[`Buy and print · ${moneyWords(asked.sum || total)}`]} /></Button></>
+          <Button variant="primary" heldReason={phase === 'reading' ? 'The prices are read…' : phase === 'buying' ? 'One moment…' : buyable.length ? null : canTick ? 'Tick an order first' : 'There is no label to buy'} onClick={() => void buy()}><SteadyWords now={phase === 'buying' ? `${Math.min(handled + 1, asked.labels)} of ${asked.labels}…` : buyable.length ? `Buy and print · ${moneyWords(total)}` : 'Buy and print'} all={[`Buy and print · ${moneyWords(asked.sum || total)}`]} /></Button></>
       )}
     >
       <div className={s.form}>
@@ -129,7 +134,7 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
             {lines.map((line) => (
               <li key={line.id} data-off={line.state === 'NO' || out.has(line.id) ? '' : undefined}>
                 {(phase === 'ask' || phase === 'buying') && line.rate ? <Checkbox label={<b>{line.number}</b>} checked={!out.has(line.id)} disabled={phase === 'buying'} onChange={() => setOut((old) => { const next = new Set(old); if (next.has(line.id)) next.delete(line.id); else next.add(line.id); return next })} /> : <b>{line.number}</b>}
-                <span className={s.note}>{[line.who, line.rate ? carrierText(line.rate.source, line.rate.serviceName) : null, line.rate?.notPaid && phase === 'ask' ? 'Not paid yet, says the channel. Tick it when it is paid on delivery, or when you know that the money came' : null, line.why].filter(Boolean).join(' · ')}</span>
+                <span className={s.note}>{[line.who, line.rate ? carrierText(line.rate.source, line.rate.serviceName) : null, line.rate?.notPaid && phase === 'ask' ? 'Not paid yet, says the channel. Tick it when it is paid on delivery, or when you know that the money came' : null, line.why].filter(Boolean).join(' · ')}{line.rate?.askFirst && <> · <AskWords why={line.rate.askFirst} /></>}</span>
                 <span className={s.state}>{line.state === 'BUYING' ? <Tag tone="info">Buying…</Tag> : line.state in DONE_WORDS ? <Tag tone={DONE_WORDS[line.state as keyof typeof DONE_WORDS].tone}>{DONE_WORDS[line.state as keyof typeof DONE_WORDS].words}</Tag> : null}</span>
                 {line.url ? <Button size={narrow ? 'md' : 'xs'} touch={narrow} asChild><a href={line.url} target="_blank" rel="noopener noreferrer">Open the label</a></Button> : <b className={s.price}>{line.rate ? moneyWords(line.rate.priceEur) : ''}</b>}
               </li>

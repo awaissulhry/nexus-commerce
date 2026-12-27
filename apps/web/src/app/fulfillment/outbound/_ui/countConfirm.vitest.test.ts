@@ -22,6 +22,23 @@ const shipments = { one: 'shipment', other: 'shipments' }
 const render = (p: Partial<CountConfirmProps>) =>
   renderToStaticMarkup(h(CountConfirm, { open: true, verb: 'cancel', count: 3, noun: shipments, onConfirm: noop, onCancel: noop, ...p }))
 
+describe('orders among them that a person must look at first', () => {
+  const waits = { rows: [{ id: 'a', ref: '12-1', why: 'The buyer pressed Cancel on eBay' }, { id: 'b', ref: '#4471', why: 'Check this buyer before you ship' }], onLeaveOut: noop }
+  const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*class="([^"]*)"[^>]*>(.*?)<\/button>/g)].map((m) => [m[2].replace(/<[^>]+>/g, ''), /primary/.test(m[1])]).filter(([word]) => word)
+  it('🔴 names each one with its reason; "Leave them out" is the main button, "Take them along" stands beside it', () => {
+    const out = render({ waits })
+    const words = out.replace(/<[^>]+>/g, '')
+    expect(words).toContain('2 orders wait for you first')
+    expect(words).toContain('12-1 · The buyer pressed Cancel on eBay')
+    expect(words).toContain('#4471 · Check this buyer before you ship')
+    expect(buttons(out)).toEqual([['Cancel', false], ['Take them along', false], ['Leave them out', true]])
+    expect(buttons(render({ waits: { ...waits, rows: waits.rows.slice(1) } })).slice(1)).toEqual([['Take it along', false], ['Leave it out', true]])
+  })
+  it('none among them: the question as always', () => {
+    expect(buttons(render({ waits: { ...waits, rows: [] } }))).toEqual(buttons(render({})))
+  })
+})
+
 describe('countConfirmWords', () => {
   it('title and button: capital verb, count, noun for the count', () => {
     expect(capitalFirst('cancel')).toBe('Cancel')

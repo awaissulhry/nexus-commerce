@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
   cancelWords, cancelledWords, doneWords, isLiveBatch, keepShapes, markBatchLabel, orderCardWords, parseBatchParam,
-  pickedResult, pileApartWords, pileLines, pileTickWords, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
+  pickedResult, pileApartWords, pileLines, pileTickWords, shapeAsks, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
   viewOfMode, withBatch, writeOutcome,
   type BatchDetailAnswer,
 } from './batchDetailModel'
@@ -204,6 +204,14 @@ describe('Batches by order shape (O13b)', () => {
     expect(shapeGroups(toPick, 'other')).toEqual({ single: [], multi: [] })
     expect(shapeCountWords(g.single, 'PILE')).toEqual({ count: '2 shipments', sub: '3 units · Pick to pile' })
     expect(shapeSubtitle({ id: 'wh', label: 'IT-MAIN' }, false)).toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have.')
+  })
+
+  it('🔴 a shipment that a person must look at first is in no group, and the dialog names it', () => {
+    const w = toPick.warehouses[0]!
+    const asks = { ...toPick, warehouses: [{ ...w, shipments: w.shipments.map((s) => (s.shipmentId === 'a' ? { ...s, askFirst: 'The buyer wants size 43, not 42' } : s)) }] }
+    expect(shapeGroups(asks, 'wh').single.map((s) => s.shipmentId)).toEqual(['d'])
+    expect(shapeAsks(asks, 'wh')).toEqual([{ id: 'a', ref: '402-1', why: 'The buyer wants size 43, not 42' }])
+    expect(shapeAsks(toPick, 'wh')).toEqual([])
   })
 
   it('the groups are frozen: a read never adds a shipment, and drops one that left (or joined a batch)', () => {

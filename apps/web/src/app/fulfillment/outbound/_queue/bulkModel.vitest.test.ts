@@ -40,6 +40,9 @@ describe('Select all N matching (O02d)', () => {
       expect(q.get('search')).toBe('GALE')
     }
   })
+  it('🔴 the server leaves out the orders that a person must look at first', () => {
+    expect(new URLSearchParams(matchingQuery(parseShipQueueParams('tab=ready'), 1)).get('askFirst')).toBe('out')
+  })
   it('one list from the pages; an order read twice counts once', () => {
     const a = order('a'), b = order('b'), c = order('c')
     expect(uniqueOrders([[a, b], [b, c]]).map((o) => o.id)).toEqual(['a', 'b', 'c'])

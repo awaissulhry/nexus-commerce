@@ -18,6 +18,7 @@
 import { OPEN_PICK_BATCH_STATUSES, PICKABLE_SHIPMENT_STATUSES, type PickBatchStatus } from '@nexus/shared/pick-batch'
 import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
 import { needsPermission } from '../../_lib/heldWords'
+import { splitAsks, type AskRow } from '../_lib/askFirst'
 import { channelWords } from '../_lib/outboundWords'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import type { StatusTone } from '../../_ui/statusTone'
@@ -527,12 +528,12 @@ export interface ShapeShipment { shipmentId: string; orderRef: string; words: st
 
 export interface ShapeGroups { single: ShapeShipment[]; multi: ShapeShipment[] }
 
-/** The free To pick shipments of one warehouse (none already in an open batch), split by their lines. */
+/** The free To pick shipments of one warehouse (none already in an open batch, none that waits for a person first), split by their lines. */
 export function shapeGroups(answer: PickListAnswer | null, warehouseId: string): ShapeGroups {
   const w = answer?.warehouses.find((x) => x.warehouseId === warehouseId)
   const out: ShapeGroups = { single: [], multi: [] }
   for (const s of w?.shipments ?? []) {
-    if (s.pickBatch || s.items.length === 0) continue
+    if (s.pickBatch || s.items.length === 0 || s.askFirst) continue
     const channel = s.orderChannel ? channelWords(s.orderChannel, s.marketplace) : 'No channel'
     const units = s.items.reduce((a, i) => a + i.quantity, 0)
     if (s.items.length === 1) out.single.push({ shipmentId: s.shipmentId, orderRef: s.orderRef, units, words: `${channel} · ${s.items[0]!.sku} ×${s.items[0]!.quantity}` })
@@ -540,6 +541,10 @@ export function shapeGroups(answer: PickListAnswer | null, warehouseId: string):
   }
   return out
 }
+
+/** The free shipments that are in no group, because a person must look at their orders first: the dialog names them. */
+export const shapeAsks = (answer: PickListAnswer | null, warehouseId: string): AskRow[] =>
+  splitAsks((answer?.warehouses.find((x) => x.warehouseId === warehouseId)?.shipments ?? []).filter((s) => !s.pickBatch), (s) => ({ id: s.shipmentId, ref: s.orderRef })).rows
 
 /**
  * The groups are frozen when the dialog opens (or the warehouse changes): a later read never adds a shipment nobody saw,

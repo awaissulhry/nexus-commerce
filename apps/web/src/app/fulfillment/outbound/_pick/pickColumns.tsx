@@ -19,6 +19,7 @@ import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
+import { AskWords } from '../_ui/AskLine'
 import { OrderTags } from '../_ui/OrderTags'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import { OnHandMeter, ShipByWhen } from './WalkParts'
@@ -114,6 +115,7 @@ function ShipmentLine({ x, ctx }: { x: PickLineShipment; ctx: PickGridContext })
         ? <Link href={ctx.orderLink(x.orderId)} className="nds-cell-title-link" title="Open the order">{x.orderRef}</Link>
         : <span className="nds-cell-strong">{x.orderRef}</span>}
       {x.sub && <span className={s.muted}>{x.sub}</span>}
+      {x.askFirst && <AskWords why={x.askFirst} />}
       <OrderTags channel={x.channel ?? ''} market={x.market} fulfilment={x.fulfilment} prime={x.prime} business={x.business} payment={x.payment} hideChannel>
         {ctx.showBatch && x.batch && <Tag tone="info" title={`In batch ${x.batch.code}`}>{x.batch.code}</Tag>}
       </OrderTags>

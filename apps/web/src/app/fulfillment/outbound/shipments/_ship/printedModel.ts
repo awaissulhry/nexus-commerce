@@ -103,7 +103,7 @@ const ref = (row: ShipRow) => row.order?.channelOrderId || 'No order'
 
 /** "402-… · XAVIA-GLV-RED-S × 1" — a confirm's line (Mark shipped). */
 export function shipLine(row: ShipRow): string {
-  return `${ref(row)} · ${lineWords(row)}`
+  return [ref(row), lineWords(row), row.askFirst].filter(Boolean).join(' · ')
 }
 
 /** "402-… · Sendcloud GLS Business Parcel 0-2 kg · GLS1" — a void confirm's line (the board's voidRows). */

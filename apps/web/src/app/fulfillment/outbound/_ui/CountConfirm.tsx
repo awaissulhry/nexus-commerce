@@ -6,11 +6,16 @@
  * button, with its reason, until the phrase is typed exactly; `busy` holds it while the request runs. Words in
  * `countConfirmWords.ts`. The body: `subtitle`, a list of `lines` (one per row), `asides` and/or any `body`. On a phone
  * (DS useNarrow) both footer buttons take the DS touch size, 44 px (R9).
+ *
+ * `waits`: some of the orders wait for a person first (`_lib/askFirst.ts`). The same one question names each of them with its reason; its main
+ * button is then "Leave them out" (`onLeaveOut`), and "Take them along" beside it is `onConfirm`: all of them.
  */
 import { useId, useState, type ReactNode } from 'react'
 import { ConfirmPhraseField, Modal, useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import type { CountNoun, Money } from './moneyButtonWords'
+import type { AskRow } from '../_lib/askFirst'
+import { AskWords } from './AskLine'
 import { CONFIRM_WORDS, countConfirmHeld, countConfirmLabel, countConfirmTitle, type TypedPhrase } from './countConfirmWords'
 
 export interface CountConfirmProps {
@@ -32,6 +37,8 @@ export interface CountConfirmProps {
   /** Notes under the list ("Etsy keeps the first tracking number …"). */
   asides?: readonly string[]
   body?: ReactNode
+  /** Orders in it that a person must look at first; none = the question as always. */
+  waits?: { rows: readonly AskRow[]; onLeaveOut: () => void }
   /** `danger` = the red confirm button. A typed confirm is always danger. */
   tone?: 'default' | 'danger'
   typed?: TypedPhrase
@@ -55,7 +62,15 @@ export function CountConfirm(props: CountConfirmProps) {
   const touch = useNarrow()
   const held = countConfirmHeld({ busy, busyWords, typed, typedText: text })
   const danger = tone === 'danger' || !!typed
-  const footer = (
+  const waits = props.waits?.rows.length ? props.waits : null
+  const them = waits?.rows.length === 1 ? 'it' : 'them'
+  const footer = waits ? (
+    <>
+      <Button touch={touch} onClick={onCancel}>{props.cancelLabel ?? CONFIRM_WORDS.cancel}</Button>
+      <Button touch={touch} heldReason={held} onClick={() => { if (!held) onConfirm() }}>Take {them} along</Button>
+      <Button touch={touch} variant="primary" data-autofocus heldReason={held} onClick={() => { if (!held) waits.onLeaveOut() }}>Leave {them} out</Button>
+    </>
+  ) : (
     <>
       <Button touch={touch} data-autofocus={typed ? undefined : true} onClick={onCancel}>{props.cancelLabel ?? CONFIRM_WORDS.cancel}</Button>
       <Button touch={touch} variant={danger ? 'danger' : 'primary'} heldReason={held} onClick={() => { if (!held) onConfirm() }}>
@@ -69,6 +84,12 @@ export function CountConfirm(props: CountConfirmProps) {
       {lines?.length ? <ul className="nds-grid-confirm-list">{lines.map((line, i) => <li key={i}>{line}</li>)}</ul> : null}
       {asides?.map((aside) => <div key={aside} className="nds-grid-confirm-aside spaced">{aside}</div>)}
       {body}
+      {waits && (
+        <div className="nds-confirm-block">
+          <div className="nds-confirm-h">{waits.rows.length === 1 ? 'One order waits' : `${waits.rows.length} orders wait`} for you first</div>
+          <ul className="nds-grid-confirm-list">{waits.rows.map((row) => <li key={row.id}>{row.ref} · <AskWords why={row.why} /></li>)}</ul>
+        </div>
+      )}
       {typed && (
         <div className="nds-confirm-block">
           <ConfirmPhraseField id={`${id}-phrase`} phrase={typed} value={text} onChange={setText} autoFocus disabled={busy} />

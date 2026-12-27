@@ -14,6 +14,7 @@
 
 import type { OrderPayment } from '@nexus/shared/orders'
 import { needsPermission } from '../../_lib/heldWords'
+import { splitAsks } from '../_lib/askFirst'
 import { channelWords } from '../_lib/outboundWords'
 import { asSentence } from '../../_lib/sentence'
 
@@ -47,6 +48,8 @@ export interface PickShipment {
   /** The channel says: not paid yet, or paid at the door. */
   payment?: OrderPayment
   isPrime?: boolean
+  /** Why a person must look at the order first (`_lib/askFirst.ts`): "all" leaves it out until somebody takes it along. */
+  askFirst?: string
   pickBatch?: { id: string; code: string } | null
   createdAt: string
   /** The order's ship-by (visual pass O11; absent from an older API). */
@@ -225,6 +228,7 @@ export interface PickLineShipment {
   prime: boolean
   business: boolean
   payment?: OrderPayment
+  askFirst?: string
   /** The open pick batch the shipment is in. */
   batch: { id: string; code: string } | null
   /** The order's ship-by, or null. */
@@ -276,6 +280,7 @@ function lineShipment(s: PickShipment, quantity: number): PickLineShipment {
     prime: !!s.isPrime,
     business: !!s.isBusinessOrder,
     ...(s.payment ? { payment: s.payment } : {}),
+    ...(s.askFirst ? { askFirst: s.askFirst } : {}),
     batch: s.pickBatch ?? null,
     shipBy: s.shipByDate ?? null,
     quantity,
@@ -427,6 +432,9 @@ export function ticksToKeep(lines: readonly PickLine[], ticked: ReadonlySet<stri
 export function allShipments(warehouses: readonly PickWarehouse[]): PickShipment[] {
   return warehouses.flatMap((w) => w.shipments)
 }
+
+/** "Mark all" and the orders that a person must look at first: named in its question, and what goes without them. */
+export const pickAsks = (shipments: readonly PickShipment[]) => splitAsks(shipments, (s) => ({ id: s.shipmentId, ref: s.orderRef }))
 
 const PICK_PERMISSION = needsPermission('Adjust inventory', 'mark shipments picked')
 

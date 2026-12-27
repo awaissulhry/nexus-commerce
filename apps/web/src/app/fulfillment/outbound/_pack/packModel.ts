@@ -60,6 +60,8 @@ export interface PackShipment {
   wait?: StandsStill
   /** The channel says: not paid yet, or paid at the door. */
   payment?: OrderPayment
+  /** Why a person must look at the order before its label is bought (`_lib/askFirst.ts`). */
+  askFirst?: string
 }
 
 /** The part of GET /fulfillment/outbound/orders/:id the header reads. */

@@ -67,6 +67,8 @@ export interface QueueOrder {
   wait?: { kind: string; reason: string }
   /** The channel says: not paid yet, or paid at the door. */
   payment?: OrderPayment
+  /** Why a person must look at this order first (`_lib/askFirst.ts`). */
+  askFirst?: string
   /** On hold tab only: the held shipment. */
   hold?: {
     shipmentId: string; heldAt: string | null; reason: string | null
@@ -96,6 +98,8 @@ export interface QueueAnswer {
   pageSize: number
   totalPages: number
   counts: QueueCounts
+  /** Asked for all matching orders (`askFirst=out`): how many are not in it, because a person must look at them first. */
+  leftOut?: number
 }
 
 /** The address → the API's query (the API spells urgency in capitals and search as `search`). */

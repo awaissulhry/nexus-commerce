@@ -12,6 +12,7 @@ import prisma from '../../db.js'
 import { doesNotWaitWhere, standsStill, waitsWhere, WAIT_SELECT } from './order-wait.js'
 import { ORDER_FLAG_SELECT, rowDisplay, type RowDisplay } from './row-display.js'
 import { openPayments } from '../orders/unpaid.js'
+import { askField, asksOf } from './ask-first.js'
 
 const SHIPMENT_INCLUDE = {
   warehouse: { select: { id: true, code: true, name: true } },
@@ -80,7 +81,8 @@ async function lineContext(shipments: PickShipment[]) {
     }
   }
   // Outbound v2 — title · variant · photo per line and the order's tags (3 queries for the page).
-  const [display, payments] = await Promise.all([rowDisplay({ productIds, orderIds: shipments.map((s) => s.orderId) }), openPayments()])
+  const orderIds = shipments.map((s) => s.orderId)
+  const [display, payments, asks] = await Promise.all([rowDisplay({ productIds, orderIds }), openPayments(), asksOf(orderIds)])
   // (warehouseId, productId) → the level with the most available. When none has any, the picker still sees the
   // location code, so they know where to look.
   const stockByKey = new Map<string, { quantity: number; available: number; locationCode: string; binCode: string | null }>()
@@ -93,7 +95,7 @@ async function lineContext(shipments: PickShipment[]) {
       stockByKey.set(k, { quantity: sl.quantity, available: sl.available, locationCode: loc.code, binCode: binOfLevel.get(sl.id)?.code ?? null })
     }
   }
-  return { productById, stockByKey, payments, display: display as RowDisplay }
+  return { productById, stockByKey, payments, asks, display: display as RowDisplay }
 }
 
 const stockKey = (whId: string, pid: string) => `${whId}::${pid}`
@@ -121,6 +123,8 @@ function shipmentPickRow(s: PickShipment, ctx: LineContext) {
     heldReason: s.heldAt != null ? (s.heldReason ?? null) : null,
     // The buyer was asked, or somebody holds it: no label until then.
     ...(wait ? { waits: { until: wait.until?.toISOString() ?? null, reason: wait.reason } } : {}),
+    // Why a person must look at the order first: "all" leaves it out until somebody takes it along.
+    ...askField(ctx.asks, s.orderId),
     createdAt: s.createdAt,
     // Outbound visual pass (O11, O15a) — the order's ship-by (the Ship by bar) and when the parcel was picked (Pack's wait).
     shipByDate: s.order?.shipByDate ?? null,

@@ -14,6 +14,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { orderHref } from '../_lib/orderParam'
 import { outboundHref } from '../_lib/outboundRoutes'
+import { AskLine, AskWords } from '../_ui/AskLine'
 import { OrderTags } from '../_ui/OrderTags'
 import { standsLine } from '../../_lib/standsStill'
 import { whenWords } from '../../_lib/whenWords'
@@ -64,14 +65,14 @@ export function OrderIdentity({ row, next }: { row: PackRow; next: boolean }) {
   )
 }
 
-/** Label (shipping rule): "Poste Italiane Crono · €5.92" over "Amazon Buy Shipping"; no price → why. */
-export function LabelIdentity({ read }: { read: RateRead | undefined }) {
+/** Label (shipping rule): "Poste Italiane Crono · €5.92" over "Amazon Buy Shipping"; no price → why. `why`: a person must look at the order before this label is bought; it comes with the row, before the price. */
+export function LabelIdentity({ read, why }: { read: RateRead | undefined; why?: string }) {
   const w = labelWords(read)
   return (
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className="nds-cell-title-row">{w.priced ? w.title : <span className="nds-cell-muted">{w.title}</span>}</div>
-        {w.sub && <div className="nds-cell-sub"><span className="nds-cell-value-text" title={w.sub}>{w.sub}</span></div>}
+        {why ? <div className="nds-cell-sub"><AskLine why={why} /></div> : w.sub && <div className="nds-cell-sub"><span className="nds-cell-value-text" title={w.sub}>{w.sub}</span></div>}
       </div>
     </div>
   )
@@ -95,6 +96,7 @@ export function PhoneRowMeta({ row, wait }: { row: PackRow; wait?: ReactNode }) 
       <span>{channel}{channel && sku && ' · '}{sku && <span className={s.whole}>{sku}</span>}</span>
       {wait && <span>{wait}</span>}
       {row.waits && <span>{waitsWords(row.waits)}</span>}
+      {row.askFirst && <AskWords why={row.askFirst} />}
       <span><RowTags row={row} /></span>
     </span>
   )

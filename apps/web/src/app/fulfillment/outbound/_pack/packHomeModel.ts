@@ -70,6 +70,8 @@ export interface PackRow {
   pickedAt: string | null
   /** No label until then: the buyer was asked, or somebody holds the order. */
   waits?: { until: string | null; reason: string }
+  /** Why a person must look at the order before its label is bought (`_lib/askFirst.ts`). */
+  askFirst?: string
 }
 
 /** A picked parcel on hold: on the Problem shelf, never on the list; a scan of it says so. */
@@ -99,6 +101,7 @@ export function splitPicked(answer: PickListAnswer | null): { rows: PackRow[]; h
         createdAt: s.createdAt,
         pickedAt: s.pickedAt ?? null,
         ...(s.waits ? { waits: s.waits } : {}),
+        ...(s.askFirst ? { askFirst: s.askFirst } : {}),
       }
       if (s.held) held.push({ ...row, reason: s.heldReason?.trim() || null })
       else rows.push(row)
@@ -162,8 +165,10 @@ export interface BulkRateOk {
   matched: 'SERVICE' | 'CHEAPEST'
   /** The channel says that the order is not paid: asked once before the label is bought. */
   notPaid?: true
+  /** Why a person must look at the order first: asked once before the label is bought. */
+  askFirst?: string
 }
-export type BulkRate = BulkRateOk | { id: string; error: string }
+export type BulkRate = BulkRateOk | { id: string; error: string; askFirst?: string }
 
 export type RateRead =
   | { state: 'reading' }

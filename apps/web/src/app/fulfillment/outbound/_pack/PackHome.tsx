@@ -120,7 +120,7 @@ const BatchCell = memo(function BatchCell({ data }: Cell) {
 })
 
 const LabelCell = memo(function LabelCell({ data, context }: Cell) {
-  return data ? <LabelIdentity read={context?.ref.current?.rates[data.id]} /> : null
+  return data ? <LabelIdentity read={context?.ref.current?.rates[data.id]} why={data.askFirst} /> : null
 })
 
 const PackCell = memo(function PackCell({ data }: Cell) {

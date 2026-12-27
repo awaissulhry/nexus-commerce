@@ -9,6 +9,7 @@
  *   Order           the order number (a link that opens the order, as the row does) over OrderTags (channel + market,
  *                   FBM / Own warehouse, Prime, Business)
  *   Items           OrderLine, queue form (photo · first title "+n more" · "SKU × qty · variant")
+ *   Ship by         the time (a bar when it is today or late); under it why a person must look at the order first (AskLine)
  *   Stock           Ready / Short n / Not linked; on Waiting for stock a "Holds" link to Stock › Holds (new tab)
  *   Carrier · rate  no shipment yet → "Create shipment first" (its tip by keyboard too); On hold → the held shipment's
  *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
@@ -27,6 +28,7 @@ import { moneyWords } from '../../_lib/money'
 import { crossLinkHref } from '../../_area/links'
 import { standsLine } from '../../_lib/standsStill'
 import { whenInSentence, whenWords } from '../../_lib/whenWords'
+import { AskLine } from '../_ui/AskLine'
 import { OrderLine } from '../_ui/OrderLine'
 import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
@@ -173,7 +175,8 @@ function SubLine({ text }: { text: string }) {
 
 const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueOrder>) {
   if (!data) return null
-  return <IdentityCell noImage title={<ShipByMark row={data} />} />
+  const why = askShown(data)
+  return <IdentityCell noImage title={<ShipByMark row={data} />} sub={why ? <AskLine why={why} /> : undefined} />
 })
 
 /**
@@ -228,6 +231,11 @@ export function rowHeld(v: Pick<RowVerbs, 'heldReason' | 'busy'>, id: string): s
 
 /** These have no end time and no way out in the list: a cancel, or a change of the size, that is open at the channel. */
 const NO_END = new Set(['CANCEL', 'CHANGE'])
+/**
+ * Why a person must look at this order first, for the second line under the ship-by time (free on every row, so nothing moves) and for the card.
+ * A cancel or a change that is open says so in the Stock line already.
+ */
+export const askShown = (row: Pick<QueueOrder, 'askFirst' | 'wait'>): string | null => (row.wait && NO_END.has(row.wait.kind) ? null : row.askFirst ?? null)
 /**
  * The row's own buttons, for the Action column and the phone card alike: On hold → Release alone; else Create shipment,
  * "Ship what we have" for a short order (every tab but On hold) and Wake for a snoozed one; a parcel that waits → Release

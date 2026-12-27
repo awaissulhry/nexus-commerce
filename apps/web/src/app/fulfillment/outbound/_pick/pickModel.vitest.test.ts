@@ -10,7 +10,7 @@ import {
   markAllAsk, markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
   parsePickParams, phoneRowWords, phoneTitle, pickApiQuery, pickLines, pickTabs, readErrorWords, scanTick, searchLines,
   serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, visibleWarehouses, warehouseChoices,
-  lineStamp, liveTicks, ticksToKeep,
+  lineStamp, liveTicks, pickAsks, ticksToKeep,
   type PickItem, type PickLine, type PickListAnswer, type PickShipment, type PickWarehouse,
 } from './pickModel'
 
@@ -267,6 +267,14 @@ describe('ticks across a read (a tick never vouches for a shipment nobody picked
 
   it('"Mark all" asks when rows are not ticked, and says how many (06-24)', () => {
     expect(markAllAsk(8, 27)).toMatchObject({ title: 'Mark all 8 shipments picked?', consequences: [expect.stringContaining('27 rows are not ticked')] })
+  })
+
+  it('🔴 "Mark all" names the orders that a person must look at first; the ones without a reason go', () => {
+    const s = (shipmentId: string, askFirst?: string) => ({ shipmentId, orderRef: `#${shipmentId}`, ...(askFirst ? { askFirst } : {}) }) as PickShipment
+    const plan = pickAsks([s('1'), s('2', 'Check this buyer before you ship'), s('3')])
+    expect(plan.rows).toEqual([{ id: '2', ref: '#2', why: 'Check this buyer before you ship' }])
+    expect(plan.rest.map((x) => x.shipmentId)).toEqual(['1', '3'])
+    expect(pickAsks([s('1')]).rows).toEqual([])
   })
 
   it('after Mark picked keeps only the rows of refused shipments', () => {

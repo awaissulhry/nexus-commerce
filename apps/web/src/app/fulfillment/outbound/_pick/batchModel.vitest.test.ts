@@ -95,6 +95,15 @@ describe('New batch', () => {
     ])
   })
 
+  it('🔴 a shipment that a person must look at first starts without its tick, with the reason in its line', () => {
+    const w = answer.warehouses[0]!
+    const asks = { ...answer, warehouses: [{ ...w, shipments: w.shipments.map((s) => (s.shipmentId === 's3' ? { ...s, askFirst: 'Check this buyer before you ship' } : s)) }] }
+    const c = batchCandidates(asks, 'wh-it')
+    expect([...firstTicks(c)]).toEqual(['s2'])
+    expect(c.map((x) => x.askFirst)).toEqual([undefined, 'Check this buyer before you ship', undefined])
+    expect(newBatchView(c, new Set(['s2', 's3']), null, { canCreate: true, busy: false }).ticked, 'a person can tick it').toHaveLength(2)
+  })
+
   it('ticks every free shipment, suggests the mode by the shared rule, and follows the person’s choice', () => {
     const c = batchCandidates(answer, 'wh-it')
     const v = newBatchView(c, firstTicks(c), null, { canCreate: true, busy: false })

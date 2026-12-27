@@ -46,6 +46,7 @@ import { needsPermission } from '../../../_lib/heldWords'
 import { keyHintWords } from '../../../_lib/keyHintWords'
 import { orderHref } from '../../_lib/orderParam'
 import { outboundHref } from '../../_lib/outboundRoutes'
+import { AskWords } from '../../_ui/AskLine'
 import { CountConfirm } from '../../_ui/CountConfirm'
 import { ReadError } from '../../../_ui/ReadError'
 import { OrderTags } from '../../_ui/OrderTags'
@@ -60,7 +61,7 @@ import { whenInSentence } from '../../../_lib/whenWords'
 import { closeDay, readPickups, readPrinted, readToday, readWarehouses, type PickupsByCarrier, type Read } from './endOfDayApi'
 import {
   BOOK_ONLY_SENDCLOUD, CLOSED_BODY, HANDOVER_HELD, KEYS_WORDS, NOTHING_PRINTED, NOTHING_TODAY, PAGE_TITLE, PHONE_ROWS, POLL_MS, STEP_WORDS,
-  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, lanes as lanesOf, parcelWords, phoneMoreWords, printedView, shipAsides,
+  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, lanes as lanesOf, parcelWords, phoneMoreWords, printedView, shipAsides, shipAsks,
   shipHeld, shipPlan, shippedTitle, todayBar, todayPickups, type PrintedFilter, type TodayAnswer,
 } from './endOfDayModel'
 import { PickupsCard } from './PickupsCard'
@@ -349,7 +350,7 @@ export default function EndOfDayScreen() {
         fields={{
           // Board O34EndOfDayPhone: the fulfilment tag (FBM) at the top right, beside the order number; the channel line under it.
           fulfilment: { role: 'aside', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.channel && w.fulfilment ? <OrderTags channel={w.channel} fulfilment={w.fulfilment} hideChannel /> : null } },
-          channel: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.channel ? <OrderTags channel={w.channel} market={w.market} prime={w.prime} business={w.business} /> : 'No channel' } },
+          channel: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return <>{r.askFirst && <div><AskWords why={r.askFirst} /></div>}{w.channel ? <OrderTags channel={w.channel} market={w.market} prime={w.prime} business={w.business} /> : 'No channel'}</> } },
           items: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.lines.length ? <CardLine lines={w.lines} /> : null } },
           carrier: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return <>{[w.carrier, w.service].filter(Boolean).join(' · ')}{w.tracking && <> · <span className="nds-cell-sku">{w.tracking}</span></>}</> } },
         }}
@@ -407,6 +408,8 @@ export default function EndOfDayScreen() {
     )
   }
 
+  const asks = shipAsks(ask?.rows ?? [])
+  const answerShip = (list: ShipRow[]) => { setAsk(null); void runShip(list) }
   const resultWords = result ? stepResultWords('ship', result) : null
 
   return (
@@ -514,7 +517,8 @@ export default function EndOfDayScreen() {
         busy={running}
         busyWords="Marking…"
         onCancel={() => setAsk(null)}
-        onConfirm={() => { const list = ask?.rows; setAsk(null); if (list) void runShip(list) }}
+        waits={{ rows: asks.rows, onLeaveOut: () => answerShip(asks.rest) }}
+        onConfirm={() => answerShip(ask?.rows ?? [])}
       />
       <StepResultModal
         words={resultWords}
