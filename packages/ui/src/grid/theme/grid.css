@@ -1421,6 +1421,14 @@
 /* `GridToolbar wrap` (2026-10-26): the bar may take a second line at any width; the right-hand group, kept on one line by
    its owner, moves down whole and stays right (`.nds-toolbar > .grow + *`). */
 .nds-grid-card > .nds-toolbar.wrap { flex-wrap: wrap; row-gap: var(--nds-space-8); }
+/* A tablet (2026-12-27): the bar takes a second line there too. On one line the filter chips stood in a column of three, "Views" lay
+   on them and "Export CSV" was cut. The selection buttons keep the room that is left on the line and fold as on a desktop. */
+@media (max-width: 1199px) {
+  @container (max-width: 1000px) {
+    .nds-grid-card > .nds-toolbar { flex-wrap: wrap; row-gap: var(--nds-space-8); }
+    .nds-grid-card > .nds-toolbar > .nds-grid-selbar { flex: 99 1 0; }
+  }
+}
 @container (max-width: 640px) {
   .nds-grid-card > .nds-toolbar { flex-wrap: wrap; row-gap: var(--nds-space-8); }
   /* A count longer than the phone's card takes a second line; on one line the card cut its end (audit 14, 2026-12-15). */

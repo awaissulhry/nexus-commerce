@@ -14,6 +14,15 @@
 .grow { flex: 1; }
 /* A narrow column: the clock of the country goes into the hint of the language, the button says it shorter. */
 @container chat-head (max-width: 640px) { .whoSub > .place, .longer { display: none; } }
+/* Between the list and the edge of a tablet the buttons alone fill the line, and the name of the buyer was gone. There the buyer has
+   the first line and the buttons the second one. (On a phone the head has two buttons, and all of it is one line.) */
+.wide { flex-wrap: wrap; }
+.wide > .who { flex: 1 1 140px; }
+.wide > .grow { display: none; }
+@container chat-head (max-width: 480px) {
+  .wide > .who { flex-basis: 100%; }
+  .wide > .grow { display: block; }
+}
 
 /* A 28 px button with a finger's 44 px around it. */
 .hit { display: inline-flex; }

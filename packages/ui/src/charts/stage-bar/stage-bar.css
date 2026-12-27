@@ -497,6 +497,16 @@ button.nds-stagebar-node:hover {
     white-space: normal;
   }
 }
+/* ... but a strip that may slide (`phone="scroll"`) slides instead of cutting: with ten equal nodes on a tablet every name was
+   "Qu…", "To …", "Pac…", and "7 late" stood across the border of its node (2026-12-27). */
+@container nds-stagebar (max-width: 1100px) {
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-flow {
+    grid-auto-columns: minmax(min-content, 1fr);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+}
 /* Below 640 px of its own width (P4): a 2-column grid of nodes, order kept, no chevrons, no bracket row. */
 @container nds-stagebar (max-width: 640px) {
   .nds-stagebar-flow {

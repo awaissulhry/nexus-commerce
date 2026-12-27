@@ -1792,6 +1792,13 @@
 /* No room under these tabs for a scrollbar, so the arrows stand at the height of the words (they stood 9 px higher). */
 .nds-detailhdr-tabs .nds-tabs-scroller:has(> .nds-tabs) > .nds-tabs-more.nds-tabs-more { bottom: 0; }
 .nds-detailhdr-tabs .nds-tab { display: inline-flex; align-items: center; height: 48px; padding-block: 0; white-space: nowrap; }
+/* A tablet or half a screen: when the title, the tabs and the buttons have no room in one row, the state and the buttons take a
+   second one. In one row the title of Returns was "R" and "New return" lay on the tabs (820 px, 2026-12-27). */
+@media (min-width: 720px) and (max-width: 1199px) {
+  .nds-detailhdr.dense.has-tabs { height: auto; min-height: 48px; }
+  .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { flex-wrap: wrap; row-gap: 0; }
+  .nds-detailhdr.dense.has-tabs .nds-detailhdr-right { min-height: 40px; max-width: 100%; margin-inline-start: auto; }
+}
 /* The fold (`DETAIL_HEADER_FOLD`): 48 → 32 while the page scrolls. Moved here from the studio's own stylesheet (step 4,
    2026-10-01) so no page restyles this header. The HEIGHT SNAPS — the sheet re-measures its top on resize, so an
    animated height would re-virtualise the grid on every frame; only the contents animate. Every folded rule is scoped

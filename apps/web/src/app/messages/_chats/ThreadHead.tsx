@@ -60,7 +60,7 @@ export function ThreadHead({ known, thread, open, now, redBeforeHours, me, team,
     { value: '', label: 'For: nobody' },
   ]
   return (
-    <header className={s.chatHead}>
+    <header className={narrow ? s.chatHead : `${s.chatHead} ${s.wide}`}>
       {narrow && <span className={s.hit}><ToolbarButton icon={<ChevronLeft size={20} />} label="Back to the chats" onClick={onBack} /></span>}
       <div className={s.who}>
         <div className={s.whoTop}>{who ? <><h2 className={s.buyer} title={who.buyer}>{who.buyer}</h2><ChannelMark channel={who.channel} market={who.market} /></> : <Skeleton width={140} height={16} />}</div>
