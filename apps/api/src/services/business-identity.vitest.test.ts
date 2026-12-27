@@ -48,6 +48,8 @@ vi.mock('../db.js', () => {
 // The chat the message stands in and how a send ends (services/messages) have their own tests on a real database.
 vi.mock('./messages/thread-store.js', () => ({ ensureThreadForOrder: vi.fn(async () => 'test-thread-1'), recount: vi.fn(async () => undefined) }))
 vi.mock('./messages/send-outcome.js', () => ({ finishSend: vi.fn(async () => true) }))
+// Nor has this order a reason why a person must look at it first (agents/tools/ask-first.vitest.test.ts).
+vi.mock('./fulfillment/ask-first.js', () => ({ asksOf: vi.fn(async () => new Map()) }))
 vi.mock('../lib/queue.js', () => ({
   outboundSyncQueue: null, channelSyncQueue: null, bulkJobQueue: null, redis: null,
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,
