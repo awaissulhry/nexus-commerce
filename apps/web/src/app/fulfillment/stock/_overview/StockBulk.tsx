@@ -32,10 +32,10 @@ import { centsWords, NO_MONEY } from '../../_lib/money'
 import { BULK_PATHS, newRun, send } from './bulkApi'
 import {
   ADJUST_REASONS, CHECK_WORDS, DEFAULT_ADJUST_REASON, RESERVE_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustReason,
-  adjustSummary, chosenShelves, costOf, defaultQuantities, expandTicked, fixableIds, mergeResults, moveBody, moveCheck, moveLines, moveOutcome,
-  overWords, parseAmount, parseWriteOff, pauseProductIds, plural, reasonLabel, reorderLines, reorderOutcome, reserveBody, reserveLines,
+  adjustSummary, adjustWords, chosenShelves, costOf, defaultQuantities, expandTicked, fixableIds, mergeResults, moveBody, moveCheck, moveLines, moveOutcome,
+  overWords, parseAmount, parseWriteOff, pauseProductIds, plural, reasonLabel, reorderHeld, reorderLines, reorderOutcome, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, tickedWords, toastWords, transferBody,
-  transferOutcome, transferSource, pausedRows, undoBody, undoOutcome, undoable,
+  transferOutcome, transferSource, typeHeld, pausedRows, undoBody, undoOutcome, undoable,
   type AdjustBody, type AdjustLine, type AdjustMode, type BulkTarget, type MoveLine, type ReserveReason, type ResultRow, type WriteOffFacts,
 } from './bulkModel'
 import { UNDO_MS } from './countModel'
@@ -465,7 +465,8 @@ function AdjustDialog({ targets: offered, phone, running, writeOff, onClose, onR
   onRun: (lines: AdjustLine[], mode: AdjustMode, reasonId: string, note: string, amount: number) => Promise<void>
 }) {
   const [mode, setMode] = useState<AdjustMode>('delta')
-  const [text, setText] = useState(writeOff ? '' : '-1')
+  // Never filled in: with "−1" in it, one press took a piece from every ticked size.
+  const [text, setText] = useState('')
   const [reasonId, setReasonId] = useState(DEFAULT_ADJUST_REASON)
   const [note, setNote] = useState('')
   const [skipUnder, setSkipUnder] = useState(true)
@@ -480,7 +481,7 @@ function AdjustDialog({ targets: offered, phone, running, writeOff, onClose, onR
   const under = lines.filter((l) => l.check === 'underReserved')
   const fam = new Set(targets.map((t) => t.productId)).size
   const pickWords = unpicked.length ? `Pick the warehouse for ${unpicked[0]}${unpicked.length > 1 ? ` and ${unpicked.length - 1} more` : ''}.` : null
-  const typeWords = writeOff ? 'Type the units to write off: a whole number of 1 or more.' : mode === 'set' ? 'Type the count: a whole number of 0 or more.' : 'Type the change: a whole number, − to remove.'
+  const typeWords = writeOff ? 'Type the units to write off: a whole number of 1 or more.' : typeHeld(text, amount, mode)
   const held = running ? 'Sending…' : pickWords ?? (amount == null ? typeWords : sum.change === 0 ? 'No row changes.' : null)
   const cents = writeOff ? costOf(lines.filter((l) => l.send), writeOff) : null
   const checkOf = (l: AdjustLine) => (
@@ -531,9 +532,9 @@ function AdjustDialog({ targets: offered, phone, running, writeOff, onClose, onR
         cells: [
           mono(l.target.sku),
           l.target.locationCode,
-          <span key="n" className={s.tabular}>{l.target.onHand} → <b>{l.after}</b></span>,
+          <span key="n" className={s.tabular}>{l.target.onHand} → <b>{amount == null ? '—' : l.after}</b></span>,
           <span key="a" className={l.availableAfter < 0 ? s.zero : s.tabular}>{l.check === 'belowZero' ? '—' : l.availableAfter}</span>,
-          checkOf(l),
+          amount == null ? <Tag key="c" tone="neutral">Type the pieces</Tag> : checkOf(l),
         ],
       }))}
     />
@@ -551,12 +552,12 @@ function AdjustDialog({ targets: offered, phone, running, writeOff, onClose, onR
       title={writeOff ? `Write off ${rowCount === 1 ? offered[0]?.sku ?? '' : `units of ${fmt(rowCount)} products`}` : `Adjust ${fmt(targets.length)} ticked ${targets.length === 1 ? 'row' : 'rows'}`}
       subtitle={writeOff ? 'The units leave the own shelf for good. The same Adjust as on Overview, with a write-off reason.' : 'Write-off, adjustment or count — the same 10 reasons as one row'}
       footer={(
-        <Foot summary={writeOff && amount == null ? 'No units typed yet' : <><b>{fmt(sum.change)}</b> {sum.change === 1 ? 'row changes' : 'rows change'} · {fmt(sum.skipped)} skipped · {signedUnits(sum.units)}{writeOff && sum.change > 0 ? ` · ${cents == null ? 'value not known' : `${centsWords(cents)} at cost`}` : ''}</>}>
+        <Foot summary={!writeOff ? adjustWords(lines, amount) : amount == null ? 'No units typed yet' : <><b>{fmt(sum.change)}</b> {sum.change === 1 ? 'row changes' : 'rows change'} · {fmt(sum.skipped)} skipped · {signedUnits(sum.units)}{sum.change > 0 ? ` · ${cents == null ? 'value not known' : `${centsWords(cents)} at cost`}` : ''}</>}>
           {phone
             ? <Button touch onClick={() => setShowRows((v) => !v)}>{showRows ? 'Hide the rows' : (rowCount === 1 ? 'Show the row' : `Show the ${fmt(rowCount)} rows`)}</Button>
             : <Button onClick={onClose} heldReason={running ? 'The change is being sent.' : null}>Cancel</Button>}
           <Button variant="primary" touch={phone} heldReason={held} onClick={() => amount != null && void onRun(lines, mode, reasonId, note, amount)}>
-            {writeOff ? (sum.change ? `Write off ${plural(-sum.units, 'unit')}` : 'Write off') : `Adjust ${fmt(sum.change)} ${sum.change === 1 ? 'row' : 'rows'}`}
+            {writeOff ? (sum.change ? `Write off ${plural(-sum.units, 'unit')}` : 'Write off') : sum.change ? `Adjust ${fmt(sum.change)} ${sum.change === 1 ? 'row' : 'rows'}` : 'Adjust'}
           </Button>
         </Foot>
       )}
@@ -569,11 +570,11 @@ function AdjustDialog({ targets: offered, phone, running, writeOff, onClose, onR
             size={phone ? 'md' : 'sm'}
             options={[{ value: 'set', label: 'Set the count' }, { value: 'delta', label: 'Add or remove' }]}
             value={mode}
-            onChange={(v) => { setMode(v as AdjustMode); setText(v === 'set' ? '' : '-1') }}
+            onChange={(v) => { setMode(v as AdjustMode); setText('') }}
           />
         )}
         <div className={s.bulkFields}>
-          <Field label={writeOff ? (rowCount === 1 ? 'Units to write off' : 'Units to write off per row') : mode === 'set' ? 'Count per row' : 'Units per row'} hint={writeOff ? 'These units are taken off the shelf' : mode === 'set' ? 'The number on the shelf after a stock-take' : '− removes, + adds'}>
+          <Field label={writeOff ? (rowCount === 1 ? 'Units to write off' : 'Units to write off per row') : mode === 'set' ? 'Count per row' : 'Pieces per row'} hint={writeOff ? 'These units are taken off the shelf' : mode === 'set' ? 'The number on the shelf after a stock-take' : '− removes, + adds'}>
             <Input size={phone ? 'md' : 'sm'} touch={phone} inputMode="numeric" suffix="u" value={text} onChange={(e) => setText(e.target.value)} data-autofocus />
           </Field>
           <Field label="Reason">
@@ -718,14 +719,15 @@ function ReserveDialog({ targets, phone, running, onClose, onRun }: DialogBase &
   onRun: (list: BulkTarget[], skipped: ResultRow[], units: number, reason: ReserveReason, orderId: string, untilMs: number | null) => Promise<void>
 }) {
   const [reason, setReason] = useState<ReserveReason>('MANUAL_HOLD')
-  const [units, setUnits] = useState<number>(1)
+  // Starts at 0: nobody asked for one piece of every ticked size.
+  const [units, setUnits] = useState<number>(0)
   const [until, setUntil] = useState('')
   const [orderId, setOrderId] = useState('')
   const lines = reserveLines(targets, units)
   const sending = lines.filter((l) => l.send)
   const untilMs = until ? Date.parse(until) : null
   const past = untilMs != null && (!Number.isFinite(untilMs) || untilMs <= Date.now())
-  const held = running ? 'Sending…' : sending.length === 0 ? 'No row has that many units free.' : past ? 'The end time is in the past.' : reason === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order number.' : null
+  const held = running ? 'Sending…' : units <= 0 ? 'Type how many pieces' : sending.length === 0 ? 'No row has that many units free.' : past ? 'The end time is in the past.' : reason === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order number.' : null
   const skipped: ResultRow[] = lines.filter((l) => !l.send).map((l) => ({ id: l.target.id, productId: l.target.productId, locationId: l.target.locationId, sku: l.target.sku, where: l.target.locationCode, state: 'skipped', detail: l.why ?? 'Skipped' }))
   return (
     <Modal
@@ -737,10 +739,10 @@ function ReserveDialog({ targets, phone, running, onClose, onRun }: DialogBase &
       busy={!!running}
       title={`Reserve units on ${fmt(targets.length)} ticked ${targets.length === 1 ? 'row' : 'rows'}`}
       footer={(
-        <Foot summary={`${plural(sending.length, 'row')} · ${plural(sending.length * units, 'unit')} · skips rows with fewer free`}>
+        <Foot summary={units <= 0 ? 'No units typed yet' : `${plural(sending.length, 'row')} · ${plural(sending.length * units, 'unit')} · skips rows with fewer free`}>
           {!phone && <Button onClick={onClose} heldReason={running ? 'The reserve is being sent.' : null}>Cancel</Button>}
           <Button variant="primary" touch={phone} heldReason={held} onClick={() => void onRun(sending.map((l) => l.target), skipped, units, reason, orderId, untilMs)}>
-            {`Reserve ${fmt(sending.length * units)} ${sending.length * units === 1 ? 'unit' : 'units'}`}
+            {units <= 0 ? 'Reserve' : `Reserve ${fmt(sending.length * units)} ${sending.length * units === 1 ? 'unit' : 'units'}`}
           </Button>
         </Foot>
       )}
@@ -754,7 +756,7 @@ function ReserveDialog({ targets, phone, running, onClose, onRun }: DialogBase &
             </Select>
           </Field>
           <Field label="Units per row">
-            <NumberStepper size="sm" value={units} min={1} onChange={setUnits} suffix="u" />
+            <NumberStepper size="sm" value={units} min={0} onChange={setUnits} suffix="u" />
           </Field>
         </div>
         <Field label="Until" hint="Empty = until released" error={past ? 'The end time is in the past.' : undefined}>
@@ -777,12 +779,14 @@ function ReorderDialog({ targets, phone, running, onClose, onRun }: DialogBase &
   onRun: (list: BulkTarget[], skipped: ResultRow[], value: number | null) => Promise<void>
 }) {
   const [text, setText] = useState('')
-  const value = text.trim() === '' ? null : parseAmount(text, 'set')
-  const bad = text.trim() !== '' && value == null
-  const lines = reorderLines(targets, bad ? null : value)
-  const sending = lines.filter((l) => l.send)
+  const [own, setOwn] = useState(false)
+  const value = own ? null : parseAmount(text, 'set')
+  const wait = reorderHeld(text, own)
+  const bad = !!wait && text.trim() !== ''
+  const lines = reorderLines(targets, value)
+  const sending = wait ? [] : lines.filter((l) => l.send)
   const already = lines.length - sending.length
-  const held = running ? 'Sending…' : bad ? 'A whole number of 0 or more, or empty.' : sending.length === 0 ? 'Every row already has this number.' : null
+  const held = running ? 'Sending…' : wait ?? (sending.length === 0 ? 'Every row already has this number.' : null)
   const skipped: ResultRow[] = lines.filter((l) => !l.send).map((l) => ({ id: l.target.id, productId: l.target.productId, locationId: l.target.locationId, sku: l.target.sku, where: l.target.locationCode, state: 'skipped', detail: l.why ?? 'Skipped' }))
   return (
     <Modal
@@ -794,17 +798,18 @@ function ReorderDialog({ targets, phone, running, onClose, onRun }: DialogBase &
       busy={!!running}
       title="Set reorder point"
       footer={(
-        <Foot summary={`${plural(lines.length, 'row')} · ${plural(sending.length, 'change')}${already ? `, ${fmt(already)} already there` : ''}.`}>
+        <Foot summary={wait ? `${plural(lines.length, 'row')} · nothing typed yet` : `${plural(lines.length, 'row')} · ${plural(sending.length, 'change')}${already ? `, ${fmt(already)} already there` : ''}.`}>
           {!phone && <Button onClick={onClose} heldReason={running ? 'The change is being sent.' : null}>Cancel</Button>}
-          <Button variant="primary" touch={phone} heldReason={held} onClick={() => void onRun(sending.map((l) => l.target), skipped, value)}>{`Set on ${fmt(sending.length)} ${sending.length === 1 ? 'row' : 'rows'}`}</Button>
+          <Button variant="primary" touch={phone} heldReason={held} onClick={() => void onRun(sending.map((l) => l.target), skipped, value)}>{wait ? 'Set' : `Set on ${fmt(sending.length)} ${sending.length === 1 ? 'row' : 'rows'}`}</Button>
         </Foot>
       )}
     >
       <div className={s.bulkBody}>
         <Running words={running} />
-        <Field label="Reorder at (units)" hint="Empty = use the product’s own number" error={bad ? 'A whole number of 0 or more, or empty.' : undefined}>
-          <Input size={phone ? 'md' : 'sm'} touch={phone} inputMode="numeric" suffix="u" value={text} onChange={(e) => setText(e.target.value)} data-autofocus />
+        <Field label="Reorder at (units)" error={bad ? wait : undefined}>
+          <Input size={phone ? 'md' : 'sm'} touch={phone} inputMode="numeric" suffix="u" disabled={own} value={text} onChange={(e) => setText(e.target.value)} data-autofocus />
         </Field>
+        <Checkbox checked={own} onChange={(e) => { setOwn(e.target.checked); setText('') }} label="Use the product’s own number" />
         <Banner tone="info" title="This moves to Replenishment › Rules">
           Kept here until Rules can save per-product numbers. It writes the same reorder point Replenishment reads, at each row’s own warehouse.
         </Banner>

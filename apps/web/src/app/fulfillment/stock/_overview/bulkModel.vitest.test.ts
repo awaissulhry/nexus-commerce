@@ -1,7 +1,7 @@
 /** ISR v2 ST-3 — the Overview's bulk actions: targets, payloads per row, qty ≤ free, reasons, result grouping, retry set. */
 import { describe, expect, it } from 'vitest'
 import {
-  ADJUST_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustSummary, chosenShelves, costOf, expandTicked, fixableIds, mergeResults, moveBody,
+  ADJUST_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustSummary, adjustWords, chosenShelves, reorderHeld, typeHeld, costOf, expandTicked, fixableIds, mergeResults, moveBody,
   moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, pausedRows, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, plural, targetOf, tickedWords, transferOutcome,
   transferSource, undoBody, undoOutcome, undoable, type BulkTarget,
@@ -73,6 +73,19 @@ describe('what the ticks stand for (S02, §6.2 #6)', () => {
 })
 
 describe('Adjust (S02): the same 10 reasons, one change per row, checked writes', () => {
+  it('🔴 nothing typed: nothing is sent, the button says what to type, and the window says how many sizes and pieces will change', () => {
+    // The window opened with −1 filled in: one press took a piece from each ticked size.
+    expect([typeHeld('', null, 'delta'), typeHeld(' ', null, 'set'), typeHeld('-1', -1, 'delta')]).toEqual(['Type how many pieces', 'Type how many pieces', null])
+    expect(typeHeld('1.5', null, 'delta')).toMatch(/whole number/)
+    const lines = (amount: number | null, mode: 'set' | 'delta' = 'delta') => adjustLines(targets(), mode, amount, true)
+    expect(adjustBody(lines(null), 'DAMAGE', '').changes).toEqual([])
+    expect(adjustWords(lines(null), null)).toBe('Nothing typed yet · 7 sizes ticked')
+    expect(adjustWords(lines(-1), -1)).toBe('5 sizes change · 5 pieces go out · 2 skipped')
+    expect(adjustWords(lines(2), 2)).toBe('7 sizes change · 14 pieces come in')
+    expect(adjustWords(lines(5, 'set'), 5)).toBe('7 sizes change · 13 pieces come in, 7 go out')
+    expect(adjustWords(lines(4, 'set').slice(0, 2), 4)).toBe('1 size changes · 3 pieces come in · 1 skipped')
+  })
+
   it('offers the 10 reasons of one row, the Italian fiscal ones named', () => {
     expect(ADJUST_REASONS.map((r) => r.id).sort()).toEqual(['DAMAGE', 'DESTRUCTION', 'DETERIORATION', 'FOUND', 'INITIAL_LOAD', 'INTERNAL_USE', 'OTHER', 'RECOUNT', 'SCRAP', 'THEFT'])
     expect(ADJUST_REASONS.filter((r) => r.fiscal).map((r) => r.id).sort()).toEqual(['DESTRUCTION', 'DETERIORATION', 'INTERNAL_USE'])
@@ -293,6 +306,8 @@ describe('Reserve and Set reorder point (kept from live)', () => {
   })
 
   it('reorder point: a row already at the number is not sent; empty = the product\'s number', () => {
+    // An empty field took the own number away from every ticked row: that is said with a tick now.
+    expect([reorderHeld('', false), reorderHeld('', true), reorderHeld('5', false), reorderHeld('x', false)]).toEqual(['Type a number, or tick “Use the product’s own number”.', null, null, 'A whole number of 0 or more.'])
     const lines = reorderLines(targets(), 4)
     expect(lines.filter((l) => !l.send)).toHaveLength(7)
     const set5 = reorderLines(targets(), 5)

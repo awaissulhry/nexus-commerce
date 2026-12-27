@@ -8,6 +8,7 @@
  *
  *   expandTicked(ticked, sizesOf)        the rows an action works on: a family → its sizes; rows with no own shelf apart
  *   tickedWords(expansion)               "7 rows · 5 sizes of 1 product + 2 products"
+ *   typeHeld / adjustWords               why the button waits for a number; what the press will do, before it
  *   ADJUST_REASONS / reasonLabel         the same 10 reasons as one row (S01b), the Italian fiscal ones included
  *   adjustLines / adjustSummary / adjustBody / adjustOutcome
  *                                        Adjust (S02): "Set the count" or "Add or remove", each row sent as "after, if it
@@ -157,6 +158,12 @@ export function parseAmount(text: string, mode: AdjustMode): number | null {
   return Number.isSafeInteger(v) ? v : null
 }
 
+/** Why the button waits for a number. The field starts empty: a number that is filled in is sent by a person who only looks. */
+export function typeHeld(text: string, amount: number | null, mode: AdjustMode): string | null {
+  if (amount != null) return null
+  return !text.trim() ? 'Type how many pieces' : mode === 'set' ? 'Type the count: a whole number of 0 or more.' : 'Type the change: a whole number, − to remove.'
+}
+
 /** The preview: each row's after, and whether it is sent. Below 0 is never sent; under reserved only if asked. */
 export function adjustLines(targets: readonly BulkTarget[], mode: AdjustMode, amount: number | null, skipUnderReserved: boolean): AdjustLine[] {
   return targets.map((target) => {
@@ -225,6 +232,18 @@ export function adjustSummary(lines: readonly AdjustLine[]): AdjustSummary {
     units: sent.reduce((sum, l) => sum + (l.after - l.target.onHand), 0),
     underReserved: lines.filter((l) => l.check === 'underReserved').length,
   }
+}
+
+/** What the press will do, before it: "5 sizes change · 5 pieces go out · 2 skipped". */
+export function adjustWords(lines: readonly AdjustLine[], amount: number | null): string {
+  const sizes = (list: readonly AdjustLine[]) => new Set(list.map((l) => l.target.productId)).size
+  if (amount == null) return `Nothing typed yet · ${plural(sizes(lines), 'size')} ticked`
+  const sent = lines.filter((l) => l.send)
+  const moved = sent.map((l) => l.after - l.target.onHand)
+  const come = moved.filter((d) => d > 0).reduce((a, d) => a + d, 0), go = -moved.filter((d) => d < 0).reduce((a, d) => a + d, 0)
+  const pieces = come ? `${plural(come, 'piece')} ${come === 1 ? 'comes' : 'come'} in${go ? `, ${go.toLocaleString('en-GB')} ${go === 1 ? 'goes' : 'go'} out` : ''}` : go ? `${plural(go, 'piece')} ${go === 1 ? 'goes' : 'go'} out` : ''
+  const skipped = lines.length - sent.length
+  return [`${plural(sizes(sent), 'size changes', 'sizes change')}`, pieces, skipped ? `${skipped.toLocaleString('en-GB')} skipped` : ''].filter(Boolean).join(' · ')
 }
 
 /** "−5 units" / "+3 units" / "0 units" with a true minus. */
@@ -568,6 +587,12 @@ export function reserveOutcome(t: BulkTarget, units: number, status: number, bod
 // ── Set reorder point (RULING O4) ───────────────────────────────────────────────────────────────────────────────────
 
 export interface ReorderLine { target: BulkTarget; send: boolean; why: string | null }
+
+/** Why "Set reorder point" waits. An empty field is no answer: "the product's own number" is said with its tick. */
+export function reorderHeld(text: string, own: boolean): string | null {
+  if (own) return null
+  return !text.trim() ? 'Type a number, or tick “Use the product’s own number”.' : parseAmount(text, 'set') == null ? 'A whole number of 0 or more.' : null
+}
 
 /** `value` null = use the product's own number. A row already there, or with no stock level, is not sent. */
 export function reorderLines(targets: readonly BulkTarget[], value: number | null): ReorderLine[] {

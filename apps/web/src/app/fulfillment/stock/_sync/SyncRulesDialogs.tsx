@@ -103,7 +103,9 @@ export interface MarketSourcesDialogProps {
 export function MarketSourcesDialog({ row, locations, onClose, notify, onSaved }: MarketSourcesDialogProps) {
   const picker = pickerLocations(locations)
   const units = new Map(locations.map((l) => [l.code, l.stockUnits]))
-  const [draft, setDraft] = useState<string[]>(() => row.codes.filter((c) => activeWarehouses(picker).some((l) => l.code === c)))
+  // What the window opened with: a warehouse of the list that is switched off is not shown, and that alone is no change of a person.
+  const [opened] = useState<string[]>(() => row.codes.filter((c) => activeWarehouses(picker).some((l) => l.code === c)))
+  const [draft, setDraft] = useState<string[]>(opened)
   const [dry, setDry] = useState<{ answer: MarketSourcesAnswer | null; error: string | null }>({ answer: null, error: null })
   const [busy, setBusy] = useState(false)
   const body = { channel: row.channel, marketplace: row.marketplace }
@@ -135,7 +137,7 @@ export function MarketSourcesDialog({ row, locations, onClose, notify, onSaved }
     }
   }
 
-  const same = draft.join(',') === row.codes.join(',')
+  const same = draft.join(',') === opened.join(',')
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="sm" title={`Sells from · ${row.label}`}
       subtitle={row.groupMarkets.length ? `${row.groupMarkets.join(' · ')} · one list for the group` : 'Every product of this market'}
