@@ -41,9 +41,9 @@ import s from './plan.module.css'
 const PAGE_SIZE = 25
 const RESULT_ROWS = 12
 const COMING_LATER = {
-  cash: 'Coming later: a scenario\'s effect on cash flow (Owner item H).',
-  week: 'Coming later: the planner returns totals per SKU, with no weekly timeline.',
-  year: 'Coming later: a month-by-month buy plan (Owner item I). Cash flow covers the next 26 weeks today.',
+  cash: 'Coming later: a scenario\'s effect on cash flow.',
+  week: 'Coming later: week by week. Today you see totals per SKU.',
+  year: 'Coming later: a month-by-month buy plan. Cash flow covers the next 26 weeks today.',
   admin: 'Coming later: asking an admin from Nexus.',
 }
 

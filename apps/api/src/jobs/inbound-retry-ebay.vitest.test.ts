@@ -40,7 +40,7 @@ it('runs stored receipts in their own profiles and never invokes legacy completi
   expect(state.finished).toHaveBeenCalledExactlyOnceWith('shopify-receipt')
   expect(state.complete).not.toHaveBeenCalled()
   expect(state.dead).not.toHaveBeenCalled()
-  expect(state.payload).toHaveBeenCalledExactlyOnceWith({ product: 'existing' }, { connectionId: 'preserved-shopify', eventType: 'product/update', channel: 'SHOPIFY', signal: expect.any(AbortSignal) })
+  expect(state.payload).toHaveBeenCalledExactlyOnceWith({ product: 'existing' }, { connectionId: 'preserved-shopify', eventType: 'product/update', channel: 'SHOPIFY', eventId: 'shopify-receipt', signal: expect.any(AbortSignal) })
   // One owner per row type: the eBay processor never saw the generic row, the claimant never saw an eBay row.
   expect(state.process.mock.calls.map(call => call[0])).not.toContain('shopify-receipt')
   expect(state.claimed.mock.calls.map(call => call[0])).toEqual(['shopify-receipt'])

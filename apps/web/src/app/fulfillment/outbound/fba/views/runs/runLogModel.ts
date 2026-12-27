@@ -398,7 +398,7 @@ export function whyView(line: SkuLine, run: RunRow, runSettings: FbaSendSettings
     steps.push({ id: 'ours', kind: 'total', label: `Ours${how ? ` · ${how}` : ''}`, amount: ours })
   }
 
-  const title = ours != null ? `Why ${ours} units on ${day} · ${line.sku}` : `Why no send on ${day} · ${line.sku}`
+  const title = ours != null ? `Why ${ours} ${ours === 1 ? 'unit' : 'units'} on ${day} · ${line.sku}` : `Why no send on ${day} · ${line.sku}`
   const bands: RunwayBand[] = fbaRunwayZones(settings)
   return {
     title,
@@ -494,7 +494,7 @@ export const RUNS_COPY = {
   unreadHeld: 'The run log could not be read: read it again first.',
   skuWindow: 'SKU window',
   waterfall: 'Waterfall',
-  whyChart: (ours: number | null, sku: string) => (ours != null ? `Why ${ours} units · ${sku}` : `Why no send · ${sku}`),
+  whyChart: (ours: number | null, sku: string) => (ours != null ? `Why ${ours} ${ours === 1 ? 'unit' : 'units'} · ${sku}` : `Why no send · ${sku}`),
   runwayOn: (day: string) => `Runway on ${day}`,
   showMaths: 'Show the maths',
   noSales: 'No Amazon sales stored for this SKU that day: no runway to draw.',

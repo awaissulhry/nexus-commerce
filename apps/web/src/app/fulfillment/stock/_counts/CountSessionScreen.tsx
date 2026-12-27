@@ -52,8 +52,8 @@ import { CountPhone } from './CountPhone'
 import { applyLine, cancelCount, completeCount, ignoreLine, readCount, readCountMovements, readLiveLevels, recordCount, startCount } from './countsApi'
 import { ApplyDialog, ReasonDialog } from './CountsDialogs'
 import {
-  LINE_FILTERS, LINE_STATUS, applyPreview, autoMix, bookedByLine, clock, countCarriesLive, countName, countStatus, filterLines, findLine, lineRow, mixOfLines,
-  parseCounted, refusalWords, signed, when,
+  LINE_FILTERS, LINE_STATUS, applyPreview, autoMix, bookedByLine, clock, countCarriesLive, countName, countStatus,
+  filterLines, findLine, lineRow, mixOfLines, parseCounted, refusalWords, signed, when, leftOutWords, unsavedWords,
   type ApiCount, type LineBooking, type LineFilter, type LiveLevel, type WriteResult,
 } from './countsModel'
 import { SESSION_DEFAULT_COLDEF, sessionColumns, type SessionGridContext, type SessionRow } from './sessionColumns'
@@ -95,7 +95,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [failed, setFailed] = useState<Record<string, { value: string; words: string }>>({})
+  const [failed, setFailed] = useState<Record<string, { value: string; words: string; at: number }>>({})
   const [queue, setQueue] = useState<Array<{ id: string; sku: string; value: string }>>([])
   const [reading, setReading] = useState(false)
   const saveRef = useRef<{ countId: string; save: CountSave } | null>(null)
@@ -155,14 +155,15 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const snapshotAt = data?.createdAt ?? new Date().toISOString()
   const allRows: SessionRow[] = useMemo(() => (data?.items ?? []).map((l) => {
     const r = lineRow(l, status, live, booked)
-    return { ...r, draft: drafts[l.id] ?? null, saving: busyIds.has(l.id), failed: failed[l.id]?.words ?? null }
+    const typed = { draft: drafts[l.id] ?? null, saving: busyIds.has(l.id), failed: failed[l.id]?.words ?? null }
+    return { ...r, ...typed, unsaved: unsavedWords(typed) }
   }), [data, status, live, booked, drafts, busyIds, failed])
   const mix = useMemo(() => mixOfLines(allRows), [allRows])
   const [filter, setFilter] = useState<LineFilter | null>(null)
   const [onlyDiffer, setOnlyDiffer] = useState(false)
   const [blind, setBlind] = useState(false)
   const shown = useMemo(() => filterLines(allRows, filter, onlyDiffer), [allRows, filter, onlyDiffer])
-  const differ = allRows.filter((r) => r.books != null && r.books !== 0 && r.canApply).length
+  const differ = allRows.filter((r) => r.books != null && r.books !== 0 && r.canApply && !r.unsaved).length
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const offset = (page - 1) * pageSize < shown.length ? (page - 1) * pageSize : 0
@@ -172,7 +173,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
 
   // ── Offline: counts wait on this page, in order, and go when the signal is back ──
   const [online, setOnline] = useState(true)
-  const [waiting, setWaiting] = useState<Array<{ row: SessionRow; raw: string }>>([])
+  const [waiting, setWaiting] = useState<Array<{ row: SessionRow; raw: string; at: number }>>([])
   useEffect(() => {
     setOnline(navigator.onLine)
     const on = () => setOnline(true)
@@ -185,25 +186,25 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   // ── Writes: one line, one at a time; one press = one keyed write ──
   const [refusal, setRefusal] = useState<string | null>(null)
   const [last, setLast] = useState<{ sku: string; at: number } | null>(null)
-  const record = useCallback(async (row: SessionRow, raw: string) => {
+  const record = useCallback(async (row: SessionRow, raw: string, at: number = Date.now()) => {
     const text = raw.trim()
     if (text === '') return
     const v = parseCounted(text)
-    if (v == null) { setFailed((f) => ({ ...f, [row.id]: { value: text, words: 'Type a whole number, 0 or more.' } })); return }
+    if (v == null) { setFailed((f) => ({ ...f, [row.id]: { value: text, words: 'Type a whole number, 0 or more.', at } })); return }
     if (save.held(row.id) === text) return
     setDrafts((d) => ({ ...d, [row.id]: text }))
-    if (!navigator.onLine) { setWaiting((w) => [...w.filter((x) => x.row.id !== row.id), { row, raw: text }]); return }
+    if (!navigator.onLine) { setWaiting((w) => [...w.filter((x) => x.row.id !== row.id), { row, raw: text, at }]); return }
     setQueue((q) => [...q, { id: row.id, sku: row.sku, value: text }])
     try {
       await save.write(async () => {
-        const a = await recordCount(countId, row.id, v)
+        const a = await recordCount(countId, row.id, v, at)
         if (!a.ok) throw new Refused(a)
       }, { itemId: row.id, draft: text })
       setFailed((f) => { const n = { ...f }; delete n[row.id]; return n })
       setLast({ sku: row.sku, at: Date.now() })
     } catch (e) {
       const r = e instanceof Refused ? e.r : { ok: false, status: 0, code: null, error: null }
-      setFailed((f) => ({ ...f, [row.id]: { value: text, words: r.status === 0 ? 'no answer' : r.error ?? `HTTP ${r.status}` } }))
+      setFailed((f) => ({ ...f, [row.id]: { value: text, words: r.status === 0 ? 'no answer' : r.error ?? `HTTP ${r.status}`, at } }))
     } finally {
       setQueue((q) => { const i = q.findIndex((x) => x.id === row.id && x.value === text); return i < 0 ? q : [...q.slice(0, i), ...q.slice(i + 1)] })
     }
@@ -212,7 +213,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     if (!online || waiting.length === 0) return
     const list = waiting
     setWaiting([])
-    void (async () => { for (const w of list) await record(w.row, w.raw) })()
+    void (async () => { for (const w of list) await record(w.row, w.raw, w.at) })()
   }, [online, waiting, record])
 
   const runApply = useCallback(async (list: SessionRow[]) => {
@@ -221,7 +222,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     for (const row of list) {
       try {
         await save.write(async () => {
-          const a = await applyLine(countId, row.id)
+          const a = await applyLine(countId, row.id, row.counted)
           if (!a.ok) throw new Refused(a)
         }, { itemId: row.id })
         net += row.books ?? 0
@@ -233,7 +234,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     liveApi()?.deselectAll()
     setTicked([])
     if (refused.length) setRefusal(refused.length === 1 ? refused[0] : `${list.length - refused.length} of ${list.length} applied · ${refused.join(' · ')}`)
-    else { setRefusal(null); toast(list.length === 1 ? `${list[0].sku} applied: the shelf is ${list[0].counted}` : `${list.length} lines applied · net about ${signed(net)} (the server booked against live stock)`, 'success') }
+    else { setRefusal(null); toast(list.length === 1 ? `${list[0].sku} applied: the shelf is ${list[0].after}` : `${list.length} lines applied · net about ${signed(net)} (the server booked against live stock)`, 'success') }
     void (serverSide ? save.refresh() : readSide())
   }, [save, countId, toast, readSide, serverSide]) // eslint-disable-line react-hooks/exhaustive-deps
   const runIgnore = useCallback(async (list: SessionRow[], why: string | null) => {
@@ -328,7 +329,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     { key: 'k', label: 'Previous line', run: () => move(-1), repeat: true },
     { key: 'x', label: 'Tick', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; if (node?.selectable) node.setSelected(!node.isSelected()) } },
     { key: 'Enter', label: 'Type the count', run: () => { const r = focusedRow(); if (r) document.querySelector<HTMLInputElement>(`input[data-count-input="${r.id}"]`)?.focus() } },
-    { key: 'a', label: 'Apply the line', run: () => { const r = focusedRow(); if (r?.canApply && !writeHeld) setPending({ kind: 'apply', rows: [r] }) } },
+    { key: 'a', label: 'Apply the line', run: () => { const r = focusedRow(); if (r?.canApply && !writeHeld) { if (r.unsaved) toast(`${r.sku}: ${r.unsaved}`, 'warning'); else setPending({ kind: 'apply', rows: [r] }) } } },
     { key: 'i', label: 'Ignore', run: () => { const r = focusedRow(); if (r?.canIgnore && !writeHeld) setPending({ kind: 'ignore', rows: [r] }) } },
     { key: 'r', label: 'Refresh', run: () => refresh() },
     { key: 'Escape', label: 'Clear', run: () => { liveApi()?.deselectAll(); setTicked([]) } },
@@ -375,7 +376,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   // ── Dialogs ──
   const dialogs = pending && (
     pending.kind === 'apply'
-      ? <ApplyDialog preview={applyPreview(pending.rows)} locationCode={code_} atStartOf={(id) => allRows.find((r) => r.id === id)?.atStart ?? 0} onConfirm={() => runApply(pending.rows.filter((r) => r.canApply && r.now != null))} onClose={() => setPending(null)} />
+      ? <ApplyDialog preview={applyPreview(pending.rows)} locationCode={code_} atStartOf={(id) => allRows.find((r) => r.id === id)?.atStart ?? 0} onConfirm={() => runApply(pending.rows.filter((r) => r.canApply && r.now != null && !r.unsaved))} onClose={() => setPending(null)} />
       : pending.kind === 'ignore'
         ? <ReasonDialog
             title={pending.rows.length === 1 ? `Ignore ${pending.rows[0].sku}?` : `Ignore ${pending.rows.length} lines?`}
@@ -413,7 +414,9 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     )
   }
 
-  const saveLine = (queue.length > 0 || Object.keys(failed).length > 0) && (
+  // It stands here from the start of the count: a line that came with every number typed pushed the whole table down and up again.
+  const quiet = queue.length === 0 && Object.keys(failed).length === 0
+  const saveLine = status === 'IN_PROGRESS' && !writeHeld && (
     <div className={s.saveLine} role="status" aria-live="polite">
       {queue.length > 0 && <><RotateCcw size={14} aria-hidden /><b>Saving {queue[0].sku} = {queue[0].value}…</b><span className={s.saveLineWords}>{queue.length > 1 ? `${queue.length - 1} waiting · ` : ''}counts save one at a time, in the order you typed</span></>}
       {Object.entries(failed).slice(0, 1).map(([id, f]) => {
@@ -421,10 +424,11 @@ export function CountSessionScreen({ countId }: { countId: string }) {
         return (
           <span key={id} className={s.saveLineFailed}>
             {row?.sku ?? 'A line'} not saved ({f.words}) · your {f.value} is kept
-            {row && row.editable && parseCounted(f.value) != null && <Button size="sm" heldReason={writeHeld} onClick={() => void record(row, f.value)}><RotateCcw size={13} aria-hidden /> Try again</Button>}
+            {row && row.editable && parseCounted(f.value) != null && <Button size="sm" heldReason={writeHeld} onClick={() => void record(row, f.value, f.at)}><RotateCcw size={13} aria-hidden /> Try again</Button>}
           </span>
         )
       })}
+      {quiet && <span className={s.saveLineWords}>{waiting.length ? `${waiting.length} ${waiting.length === 1 ? 'count waits' : 'counts wait'} for the signal` : last ? `Last: ${last.sku} · saved ${clock(last.at)}` : 'Each count saves by itself: press Enter or leave the field.'}</span>}
     </div>
   )
 
@@ -451,7 +455,6 @@ export function CountSessionScreen({ countId }: { countId: string }) {
             onApply={(list) => setPending({ kind: 'apply', rows: list })}
             onStart={() => void runTop('start')}
             startHeld={writeHeld ?? busyTop}
-            last={last}
             online={online}
             waiting={waiting.length}
             finishing={finishing}
@@ -467,12 +470,12 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const preview = applyPreview(tickedRows)
   const toolbar = ticked.length > 0 ? (
     <GridToolbar
-      count={<><b>{ticked.length}</b> ticked <span className={s.muted}>counted lines: {preview.lines.map((l) => signed(l.books)).join(' · ') || 'none'} against on hand now</span></>}
+      count={<><b>{ticked.length}</b> ticked <span className={s.muted}>counted lines: {preview.lines.map((l) => signed(l.books)).join(' · ') || 'none'} against on hand now{preview.unsaved ? ` · ${leftOutWords(preview.unsaved)}` : ''}</span></>}
       right={<Button size="sm" onClick={() => { liveApi()?.deselectAll(); setTicked([]) }}>Clear</Button>}
     >
       <GridSelectionActions>
-        <Button size="sm" heldReason={writeHeld ?? (tickedRows.some((r) => r.canIgnore) ? null : 'No ticked line can be ignored.')} onClick={() => setPending({ kind: 'ignore', rows: tickedRows.filter((r) => r.canIgnore) })}>Ignore ticked…</Button>
-        <Button size="sm" variant="primary" heldReason={writeHeld ?? (preview.lines.length ? null : 'Tick counted lines to apply them.')} onClick={() => setPending({ kind: 'apply', rows: tickedRows.filter((r) => r.canApply) })}><CheckCircle2 size={14} aria-hidden /> {`Apply ${preview.lines.length} counted`}</Button>
+        <Button size="sm" heldReason={writeHeld ?? (tickedRows.some((r) => r.canIgnore && !r.unsaved) ? null : 'No ticked line can be ignored.')} onClick={() => setPending({ kind: 'ignore', rows: tickedRows.filter((r) => r.canIgnore && !r.unsaved) })}>Ignore ticked…</Button>
+        <Button size="sm" variant="primary" heldReason={writeHeld ?? (preview.lines.length ? null : preview.unsaved ? leftOutWords(preview.unsaved) : 'Tick counted lines to apply them.')} onClick={() => setPending({ kind: 'apply', rows: tickedRows.filter((r) => r.canApply) })}><CheckCircle2 size={14} aria-hidden /> {`Apply ${preview.lines.length} counted`}</Button>
       </GridSelectionActions>
     </GridToolbar>
   ) : (
@@ -515,11 +518,11 @@ export function CountSessionScreen({ countId }: { countId: string }) {
             segments={LINE_FILTERS.map((f) => ({ id: f, label: LINE_STATUS[f].words, value: f === 'PENDING' ? mix.open : f === 'COUNTED' ? mix.counted : f === 'RECONCILED' ? mix.applied : mix.ignored, tone: FILTER_TONE[f] }))}
           />
           {status === 'IN_PROGRESS' && (
-            <Banner tone="info" icon={<Info size={16} aria-hidden />} title="Apply sets the shelf to the number you counted, against live stock">
-              Nexus books counted − on hand at the moment you apply (one locked step), so a sale or receipt since {clock(snapshotAt)} is never booked twice. A line applies once: a second apply, here or on a phone, is refused and books nothing.
+            <Banner tone="info" icon={<Info size={16} aria-hidden />} title="Apply sets the shelf to the number you counted">
+              What came or left after you counted a line stays as it is: count 10, sell 3, apply, and the shelf is 7. Apply a line soon after you count it. A line applies once: a second apply, here or on a phone, is refused and books nothing.
             </Banner>
           )}
-          {status === 'DRAFT' && <Banner tone="info" title="This count has not started">Start it at the shelf. The expected numbers were noted at {clock(snapshotAt)}; Apply later books against live stock.</Banner>}
+          {status === 'DRAFT' && <Banner tone="info" title="This count has not started">Start it at the shelf. The expected numbers were noted at {clock(snapshotAt)}; what comes or leaves after that is not lost.</Banner>}
           {saveLine}
           {status === 'IN_PROGRESS' && (
             <div className={s.scanCard}>

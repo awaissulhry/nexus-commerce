@@ -15,7 +15,8 @@
  *   GET  /api/settings/notifications/supply-alerts                  quiet hours and the digest time (X17: shown only while on)
  *
  * The bell's count is the unread SUPPLY entries of this business, a send to Amazon included (the Notification isolation
- * policy scopes the read).
+ * policy scopes the read), and the unread RED alerts of a channel (2026-12-24: a shop's sign-in ended and the bell said 0
+ * and "Nothing needs you").
  * Nothing is decided in the bell: an entry is one link to the page that acts.
  */
 import { isSupplyLevel, type SupplyLevel, type SupplyPage } from '@nexus/shared/supply-status'
@@ -28,7 +29,7 @@ export const SUPPLY_WEBHOOK_FAILED_TYPE = 'supply-alert-webhook-failed'
 export const BELL_READ_LIMIT = 100
 export const BELL_READ_PATH = `/api/notifications?limit=${BELL_READ_LIMIT}`
 /** Where the gear goes (X14 / X18 header). */
-export const ALERT_SETTINGS_HREF = '/settings/notifications'
+export const ALERT_SETTINGS_HREF = '/settings/alerts'
 
 /** One notice as GET /api/notifications answers it. */
 export interface NotificationRow {
@@ -114,6 +115,15 @@ export function supplyEntryOf(row: NotificationRow): SupplyEntry | null {
   }
 }
 
+/** An unread red alert of a sales channel (`channel-…`: a sign-in that ended, orders that could not be read, …). */
+export const isOpenChannelAlert = (row: NotificationRow): boolean => row.readAt === null && row.severity === 'danger' && row.type.startsWith('channel-')
+
+/** A question that waits for this person's yes or no (`right.asked`, services/team/right-requests.service.ts). Read is not answered: it
+ *  stands until an answer changes its kind, at most a week, as long as the server counts it. */
+export const isOpenQuestion = (row: NotificationRow, now = Date.now()): boolean => row.type === 'right.asked' && now - Date.parse(row.createdAt) < 7 * 86_400_000
+/** What stands above the Supply entries, whatever chip is chosen. */
+export const waitsForYou = (row: NotificationRow): boolean => isOpenChannelAlert(row) || isOpenQuestion(row)
+
 /** What the Supply chip shows and the bell counts: a level change, or a send to Amazon that needs its person. */
 export const isSupplyRow = (row: NotificationRow): boolean => row.type === FBA_SEND_TYPE || supplyEntryOf(row) !== null
 
@@ -132,8 +142,8 @@ export function rowsForChip(rows: readonly NotificationRow[], chip: BellChip): N
   return [...rows]
 }
 
-/** The bell's count (X14): unread supply entries for this business. */
-export const supplyUnreadCount = (rows: readonly NotificationRow[]): number => rows.filter((r) => r.readAt === null && isSupplyRow(r)).length
+/** The bell's count (X14): what needs somebody. Unread supply entries, the red channel alerts and the questions that stand open. */
+export const bellUnreadCount = (rows: readonly NotificationRow[]): number => rows.filter((r) => waitsForYou(r) || (r.readAt === null && isSupplyRow(r))).length
 
 /** What the bell button is called. */
 export const bellLabel = (unread: number): string => (unread > 0 ? `Notifications, ${unread} unread` : 'Notifications')

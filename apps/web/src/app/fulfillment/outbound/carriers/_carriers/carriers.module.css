@@ -322,3 +322,4 @@
   align-items: center;
   color: var(--nds-text-2);
 }
+.steps { margin: var(--nds-space-10) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }

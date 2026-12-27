@@ -67,3 +67,10 @@
   gap: var(--nds-space-6);
   color: var(--nds-text-2);
 }
+
+/* Phone card: the SKU goes to the next line as a whole, never broken at a hyphen. */
+.whole {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

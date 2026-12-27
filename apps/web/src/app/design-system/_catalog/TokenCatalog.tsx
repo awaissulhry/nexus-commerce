@@ -1269,6 +1269,19 @@ export function TokenCatalog() {
         </DSCard>
 
         <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--nds-text-3)', margin: '18px 0 10px' }}>
+          DetailHeader <span style={{ textTransform: 'none', fontWeight: 500 }}>· dense with tabs — an area&apos;s pages in the band itself</span>
+        </div>
+        <DSCard elevated>
+          <DetailHeader
+            dense
+            title="Orders"
+            tabs={<Tabs ariaLabel="Orders pages" active="needs" onChange={() => {}} tabs={[{ id: 'needs', label: 'Needs you', count: 9 }, { id: 'all', label: 'All orders' }, { id: 'buyers', label: 'Buyers' }]} />}
+            status="Updated 09:11"
+            actions={<Button variant="primary">Print 13 labels</Button>}
+          />
+        </DSCard>
+
+        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--nds-text-3)', margin: '18px 0 10px' }}>
           ScopeBar <span style={{ textTransform: 'none', fontWeight: 500 }}>· which LAYER of a record you are editing — not a filter bar</span>
         </div>
         <DSCard elevated>
@@ -1299,6 +1312,19 @@ export function TokenCatalog() {
             right={<MultiSelect size="sm" width="auto" minSelected={1} ariaLabel="Content languages" value={['it', 'de']} onChange={() => {}}
               options={[{ value: 'it', label: 'Italian' }, { value: 'de', label: 'German' }, { value: 'fr', label: 'French' }]}
               formatLabel={(v) => (v.length > 1 ? `Italian +${v.length - 1}` : 'Italian')} />}
+          />
+        </DSCard>
+        {/* `detail` (opt-in): the words have room, and a card says why the dot has its colour, with one action. */}
+        <DSCard elevated>
+          <ScopeBar variant="menu" label="Editing" active={scope} onChange={setScope}
+            items={[
+              { id: 'master', label: 'Shared product', readiness: { pct: null, state: 'absent', summary: 'Each channel has its own dot', detail: { headline: 'Each channel has its own dot.' } } },
+              { id: 'AMAZON', label: 'Amazon · IT', readiness: { pct: null, state: 'ready', summary: 'Ready', detail: { headline: 'All 21 products can go out.' } } },
+              { id: 'EBAY', label: 'eBay · IT', readiness: { pct: null, state: 'blocked', summary: '1 of 21 products blocked: Brand is required by eBay Italy',
+                detail: { headline: '1 of 21 products cannot go out.', items: [{ id: '1', title: 'DEMO-JACKET-3XL', text: 'Brand is empty. eBay Italy requires it.' }], notes: ['The other 20 have no blocking problem.'],
+                  action: { label: 'Show the row', onSelect: () => {} } } } },
+              { id: 'SHOPIFY', label: 'Shopify', readiness: { pct: null, state: 'absent', summary: 'Not listed yet', detail: { headline: 'Not listed on Shopify yet.', notes: ['Still to fill: Title, Description.'] } } },
+            ]}
           />
         </DSCard>
 

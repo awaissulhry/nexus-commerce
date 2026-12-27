@@ -244,7 +244,9 @@ export function marketStateRow(state: DestinationState): ReviewMarketState | nul
   const said = destinationStateLabel(state)
   const text = stateLine(said)
   switch (state.kind) {
-    case 'checking': case 'not_checked': return { tone: said.tone, text }
+    // One line, as high as the row is from its first moment: the two lines of "Reading the saved values…" lay over the next row.
+    case 'checking': return { tone: said.tone, text: said.label }
+    case 'not_checked': return { tone: said.tone, text }
     case 'error': return { tone: 'danger', text: `${said.label}: ${state.message}`, action: 'check' }
     case 'expired': return { tone: said.tone, text, action: 'check' }
     case 'blocked': return state.problems && !state.request ? null : { tone: said.tone, text, action: 'open' }

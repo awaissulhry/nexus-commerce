@@ -6,9 +6,12 @@
  * and review signals. Powers the per-SKU analytics tab (PA.3) and the
  * portfolio intelligence view (PA.4).
  *
- * Data sources:
- *   - Sales:     DailySalesAggregate (grouped by channel/marketplace)
- *   - Inventory: StockLevel.available (sum)
+ * A FAMILY is read as a whole (2026-12-24): sales, stock and prices are kept per variant, so a parent row alone said
+ * "Available 0" and no sales while its variants held stock and sold. Money is never added across currencies.
+ *
+ * Data sources, over the product and, for a family, its variants:
+ *   - Sales:     DailySalesAggregate (grouped by channel/marketplace; the market's own currency)
+ *   - Inventory: StockLevel.available (sum; no stock row = not known, never 0)
  *   - Pricing:   ChannelListing + BuyBoxHistory + RepricingDecision
  *   - Quality:   ListingQualitySnapshot (latest per channel, from PA.2)
  *   - Reviews:   Review (visible rows of the product and its variants: average + count per channel — Amazon stars only
@@ -22,11 +25,16 @@ import { visibleReviewWhere } from './reviews/review-visibility.js'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
+export interface CurrencyAmount { currency: string | null; amount: number }
+
 export interface SalesChannel {
   channel: string
   marketplace: string | null
   units: number
+  /** In `currency`; two markets in two currencies are never one number. */
   revenue: number
+  /** The market's currency; null = the market is not known and the channel sells in more than one. */
+  currency: string | null
   orders: number
   avgConversionRate: number
   avgBuyBoxPct: number
@@ -39,22 +47,34 @@ export interface ProductAnalytics {
   productId: string
   sku: string
   days: number
+  /** How many variants the figures cover; 0 = this product alone. */
+  variantCount: number
   sales: {
     totalUnits: number
-    totalRevenue: number
+    /** One currency: its sum. More than one: null — read `revenue`. */
+    totalRevenue: number | null
+    /** One amount per currency, the largest first. */
+    revenue: CurrencyAmount[]
+    /** Distinct orders: an order with two variants of the family is one. */
     totalOrders: number
     avgDailyUnits: number
+    /** Days on which the product (for a family: at least one variant) was out of stock. */
     stockoutDays: number
     byChannel: SalesChannel[]
   }
   inventory: {
-    totalAvailable: number
+    /** null = Nexus holds no stock row for it: not known, which is not 0. */
+    totalAvailable: number | null
+    /** Of those, the units in the business's own warehouses and at Amazon (FBA). */
+    ownAvailable: number | null
+    amazonAvailable: number | null
     daysOfInventory: number | null
     stockoutRisk: StockoutRisk
   }
   pricing: {
-    currentPrices: Array<{ channel: string; marketplace: string | null; price: number }>
-    latestBuyBoxPrices: Array<{ channel: string; marketplace: string | null; buyBoxPrice: number | null }>
+    /** One row per listing (its place, account and name). `price`…`priceTo` is the range over a family's variants. */
+    currentPrices: ProductListingPrice[]
+    latestBuyBoxPrices: Array<{ channel: string; marketplace: string | null; buyBoxPrice: number | null; buyBoxPriceTo?: number | null }>
     latestRepricingDecision: { newPrice: number; reason: string; applied: boolean } | null
   }
   quality: {
@@ -72,6 +92,29 @@ export interface ProductAnalytics {
     /** Per channel: stars (product reviews) or % positive (eBay seller feedback). Absent where nothing was read. */
     byChannel?: ProductReviewChannel[]
   }
+  /** A family's variants, the best seller first; empty for a product without variants. */
+  variants: ProductVariantFigures[]
+}
+
+export interface ProductListingPrice {
+  channel: string
+  marketplace: string | null
+  /** The listing's own name when it is not the main one; the account when the channel has more than one. */
+  listing: string | null
+  account: string | null
+  currency: string | null
+  /** null = no price is set on it (never 0). */
+  price: number | null
+  priceTo: number | null
+}
+
+export interface ProductVariantFigures {
+  id: string
+  sku: string
+  name: string
+  units: number
+  revenue: CurrencyAmount[]
+  available: number | null
 }
 
 export interface ProductReviewChannel {
@@ -114,7 +157,6 @@ export function productReviewSummary(rows: ReadonlyArray<{ channel: string; rati
 export interface TrendPoint {
   day: string        // ISO date string
   units: number
-  revenue: number
   sessions: number | null
   conversionRate: number | null
   buyBoxPct: number | null
@@ -122,7 +164,10 @@ export interface TrendPoint {
 
 // ── Health score ───────────────────────────────────────────────────────────
 
-export function computeHealthScore(analytics: ProductAnalytics, benchmarkDailyUnits = 5): number {
+export function computeHealthScore(
+  analytics: { quality: { latestScore: number | null }; sales: { avgDailyUnits: number }; inventory: { daysOfInventory: number | null } },
+  benchmarkDailyUnits = 5,
+): number {
   const qualityScore = analytics.quality.latestScore ?? 50
   const salesIndex = Math.min(analytics.sales.avgDailyUnits / Math.max(benchmarkDailyUnits, 0.1), 1) * 100
   const stockScore = analytics.inventory.daysOfInventory == null
@@ -140,96 +185,156 @@ export function stockoutRisk(daysOfInventory: number | null): StockoutRisk {
 
 // ── Main aggregator ────────────────────────────────────────────────────────
 
+/** The rows a product's figures are kept on: a family's variants, else the product itself. */
+async function figureRows(prisma: PrismaClient, productId: string) {
+  const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true, sku: true, name: true } })
+  if (!product) return null
+  const variants = await prisma.product.findMany({ where: { parentId: productId, deletedAt: null }, select: { id: true, sku: true, name: true }, orderBy: { sku: 'asc' } })
+  // The parent's own rows count too: older sales and stock can be recorded on it.
+  return { product, variants, ids: [product.id, ...variants.map((v) => v.id)], skus: [product.sku, ...variants.map((v) => v.sku)] }
+}
+
+type CurrencyRow = { channel: string; code: string; currency: string | null; isActive?: boolean }
+/**
+ * The currency of one sales bucket: its market's own. A bucket of a whole channel (eBay does not say which site an order
+ * came from) has one only when every market the channel sells on shares it; otherwise null — not known, never a guess.
+ */
+export function salesCurrency(channel: string, marketplace: string | null, rows: readonly CurrencyRow[]): string | null {
+  const mine = rows.filter((r) => r.channel.toUpperCase() === channel.toUpperCase())
+  const exact = mine.find((r) => r.code.toUpperCase() === (marketplace ?? '').toUpperCase())
+  if (exact?.currency) return exact.currency
+  const active = mine.filter((r) => r.isActive !== false)
+  const found = [...new Set((active.length ? active : mine).map((r) => r.currency).filter((c): c is string => !!c))]
+  return found.length === 1 ? found[0] : null
+}
+
+/** Amounts per currency, the largest first. Money of two currencies is never one number. */
+export function revenuePerCurrency(rows: ReadonlyArray<{ currency: string | null; revenue: number }>): CurrencyAmount[] {
+  const by = new Map<string | null, number>()
+  for (const r of rows) by.set(r.currency, (by.get(r.currency) ?? 0) + r.revenue)
+  return [...by].map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 })).sort((a, b) => b.amount - a.amount)
+}
+
 export async function getProductAnalytics(
   prisma: PrismaClient,
   productId: string,
   days = 30,
 ): Promise<ProductAnalytics | null> {
-  // Load product (for sku lookup)
-  const product = await prisma.product.findUnique({
-    where: { id: productId },
-    select: { id: true, sku: true },
-  })
-  if (!product) return null
+  const rows = await figureRows(prisma, productId)
+  if (!rows) return null
+  const { product, variants, ids, skus } = rows
+  const family = variants.length > 0
 
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - days)
 
   // ── Sales aggregation ────────────────────────────────────────────────────
-  // Group by channel+marketplace. Prisma doesn't support groupBy with
-  // conditional sums (isStockOut=true count) natively, so we run two queries.
-  const [salesRows, stockoutRows] = await Promise.all([
+  const inWindow = { sku: { in: skus }, day: { gte: cutoff } }
+  const [salesRows, skuRows, stockoutRows, currencies] = await Promise.all([
     prisma.dailySalesAggregate.groupBy({
       by: ['channel', 'marketplace'],
-      where: { sku: product.sku, day: { gte: cutoff } },
+      where: inWindow,
       _sum: { unitsSold: true, grossRevenue: true, ordersCount: true, sessions: true },
       _avg: { conversionRate: true, buyBoxPct: true },
     }),
-    prisma.dailySalesAggregate.count({
-      where: { sku: product.sku, day: { gte: cutoff }, isStockOut: true },
-    }),
+    family
+      ? prisma.dailySalesAggregate.groupBy({ by: ['sku', 'channel', 'marketplace'], where: inWindow, _sum: { unitsSold: true, grossRevenue: true } })
+      : Promise.resolve([]),
+    // A day counts once, however many channels (or variants) were out of stock on it.
+    prisma.dailySalesAggregate.groupBy({ by: ['day'], where: { ...inWindow, isStockOut: true } }),
+    prisma.marketplace.findMany({ select: { channel: true, code: true, currency: true, isActive: true } }),
   ])
+
+  // `ordersCount` is per SKU: over a family, an order with two of its variants was counted twice.
+  const orderRows = family
+    ? await prisma.$queryRaw<Array<{ channel: string | null; marketplace: string | null; orders: number }>>(Prisma.sql`
+        SELECT o.channel::text AS channel, COALESCE(o.marketplace, 'GLOBAL') AS marketplace, COUNT(DISTINCT o.id)::int AS orders
+        FROM "OrderItem" i JOIN "Order" o ON o.id = i."orderId"
+        WHERE i.sku IN (${Prisma.join(skus)}) AND o.status::text <> 'CANCELLED'
+          AND COALESCE(o."purchaseDate", o."createdAt") >= ${cutoff}
+        GROUP BY o.channel, COALESCE(o.marketplace, 'GLOBAL')`)
+    : []
+  // Sales that came from a channel's report have no order rows here: those keep the report's own count.
+  const ordersOf = (channel: string, marketplace: string | null, counted: number) =>
+    orderRows.find((r) => r.channel === channel && r.marketplace === marketplace)?.orders ?? counted
 
   const byChannel: SalesChannel[] = salesRows.map((r) => ({
     channel: r.channel,
     marketplace: r.marketplace,
     units: r._sum.unitsSold ?? 0,
     revenue: Number(r._sum.grossRevenue ?? 0),
-    orders: r._sum.ordersCount ?? 0,
+    currency: salesCurrency(r.channel, r.marketplace, currencies),
+    orders: ordersOf(r.channel, r.marketplace, r._sum.ordersCount ?? 0),
     avgConversionRate: Number(r._avg.conversionRate ?? 0),
     avgBuyBoxPct: Number(r._avg.buyBoxPct ?? 0),
     avgSessionCount: Math.round((r._sum.sessions ?? 0) / days),
-  }))
+  })).sort((a, b) => b.units - a.units || a.channel.localeCompare(b.channel) || (a.marketplace ?? '').localeCompare(b.marketplace ?? ''))
 
   const totalUnits = byChannel.reduce((s, c) => s + c.units, 0)
-  const totalRevenue = byChannel.reduce((s, c) => s + c.revenue, 0)
+  const revenue = revenuePerCurrency(byChannel)
   const totalOrders = byChannel.reduce((s, c) => s + c.orders, 0)
   const avgDailyUnits = totalUnits / days
 
   // ── Inventory ────────────────────────────────────────────────────────────
-  const stockAgg = await prisma.stockLevel.aggregate({
-    where: { productId },
-    _sum: { available: true },
-  })
-  const totalAvailable = stockAgg._sum.available ?? 0
-  const daysOfInventory = avgDailyUnits > 0
+  const stockRows = await prisma.stockLevel.findMany({ where: { productId: { in: ids } }, select: { productId: true, available: true, location: { select: { type: true } } } })
+  const sumOf = (list: typeof stockRows) => (list.length ? list.reduce((s, r) => s + r.available, 0) : null)
+  const totalAvailable = sumOf(stockRows)
+  const isAmazon = (r: (typeof stockRows)[number]) => r.location?.type === 'AMAZON_FBA'
+  const daysOfInventory = totalAvailable !== null && avgDailyUnits > 0
     ? Math.round(totalAvailable / avgDailyUnits)
     : null
 
   // ── Pricing ──────────────────────────────────────────────────────────────
-  const [listings, latestRepricingRule] = await Promise.all([
+  // A family's prices are its variants' (the parent is not buyable): one row per listing, with the range.
+  const priceIds = family ? variants.map((v) => v.id) : [product.id]
+  const [listings, latestRepricingRule, aliases, accounts] = await Promise.all([
     prisma.channelListing.findMany({
-      where: { productId },
-      select: { channel: true, marketplace: true, price: true, priceOverride: true },
+      where: { productId: { in: priceIds } },
+      select: { channel: true, marketplace: true, price: true, priceOverride: true, aliasKey: true, channelConnectionId: true },
+      orderBy: [{ channel: 'asc' }, { marketplace: 'asc' }, { aliasKey: 'asc' }],
     }),
     prisma.repricingRule.findFirst({
-      where: { productId },
+      where: { productId: { in: ids } },
       select: { id: true },
       orderBy: { updatedAt: 'desc' },
     }),
+    prisma.productListingAlias.findMany({ select: { id: true, label: true, position: true }, where: { productId: { in: ids } } }),
+    prisma.channelConnection.findMany({ select: { id: true, channelType: true, displayName: true, accountLabel: true } }),
   ])
+  const aliasName = new Map(aliases.map((a) => [a.id, a.label]))
+  const accountName = new Map(accounts.map((a) => [a.id, a.accountLabel?.trim() || a.displayName?.trim() || null]))
+  const accountsOn = new Map<string, Set<string>>()
+  for (const l of listings) if (l.channelConnectionId) accountsOn.set(l.channel, (accountsOn.get(l.channel) ?? new Set()).add(l.channelConnectionId))
+  const priceRows = new Map<string, ProductListingPrice>()
+  for (const l of listings) {
+    const key = JSON.stringify([l.channel, l.marketplace, l.channelConnectionId, l.aliasKey])
+    const own = l.priceOverride ?? l.price
+    const price = own == null ? null : Number(own as unknown as Prisma.Decimal)
+    const row = priceRows.get(key) ?? {
+      channel: l.channel, marketplace: l.marketplace,
+      listing: l.aliasKey ? aliasName.get(l.aliasKey) ?? 'Another listing' : null,
+      account: (accountsOn.get(l.channel)?.size ?? 0) > 1 && l.channelConnectionId ? accountName.get(l.channelConnectionId) ?? null : null,
+      currency: salesCurrency(l.channel, l.marketplace, currencies), price: null, priceTo: null,
+    }
+    if (price !== null) { row.price = row.price === null ? price : Math.min(row.price, price); row.priceTo = row.priceTo === null ? price : Math.max(row.priceTo, price) }
+    priceRows.set(key, row)
+  }
+  const currentPrices = [...priceRows.values()]
 
-  const currentPrices = listings.map((l) => ({
-    channel: l.channel,
-    marketplace: l.marketplace,
-    price: Number((l.priceOverride ?? l.price) as unknown as Prisma.Decimal),
-  }))
-
-  // Latest buy box price per channel (last 7 days)
+  // Latest buy box price per product and place (last 7 days), then the range over the family.
   const bbCutoff = new Date()
   bbCutoff.setDate(bbCutoff.getDate() - 7)
-  const bbHistories = await Promise.all(
-    [...new Set(listings.map((l) => `${l.channel}:${l.marketplace ?? ''}`))]
-      .map(async (key) => {
-        const [channel, marketplace] = key.split(':')
-        const obs = await prisma.buyBoxHistory.findFirst({
-          where: { productId, channel, marketplace: marketplace || undefined, observedAt: { gte: bbCutoff } },
-          orderBy: { observedAt: 'desc' },
-          select: { buyBoxPrice: true },
-        })
-        return { channel, marketplace: marketplace || null, buyBoxPrice: obs ? Number(obs.buyBoxPrice as unknown as Prisma.Decimal) : null }
-      }),
-  )
+  const observations = await prisma.buyBoxHistory.findMany({
+    where: { productId: { in: priceIds }, observedAt: { gte: bbCutoff }, buyBoxPrice: { not: null } },
+    orderBy: { observedAt: 'desc' },
+    distinct: ['productId', 'channel', 'marketplace'],
+    select: { channel: true, marketplace: true, buyBoxPrice: true },
+  })
+  const bbHistories = [...new Set(listings.map((l) => JSON.stringify([l.channel, l.marketplace])))].map((key) => {
+    const [channel, marketplace] = JSON.parse(key) as [string, string | null]
+    const seen = observations.filter((o) => o.channel === channel && o.marketplace === marketplace).map((o) => Number(o.buyBoxPrice as unknown as Prisma.Decimal))
+    return { channel, marketplace, buyBoxPrice: seen.length ? Math.min(...seen) : null, buyBoxPriceTo: seen.length ? Math.max(...seen) : null }
+  })
 
   let latestRepricingDecision = null
   if (latestRepricingRule) {
@@ -249,15 +354,20 @@ export async function getProductAnalytics(
 
   // ── Quality ──────────────────────────────────────────────────────────────
   const qualitySnapshots = await prisma.listingQualitySnapshot.findMany({
-    where: { productId },
+    where: { productId: { in: ids } },
     orderBy: { createdAt: 'desc' },
-    take: 10,
+    distinct: ['productId', 'channel'],
     select: { channel: true, overallScore: true, dimensions: true, createdAt: true },
   })
 
+  // One score per channel: the newest snapshot's (over a family, the average of its rows' newest).
   const latestPerChannel = new Map<string, typeof qualitySnapshots[0]>()
   for (const snap of qualitySnapshots) {
-    if (!latestPerChannel.has(snap.channel)) latestPerChannel.set(snap.channel, snap)
+    const first = latestPerChannel.get(snap.channel)
+    if (!first) {
+      const mine = qualitySnapshots.filter((s) => s.channel === snap.channel)
+      latestPerChannel.set(snap.channel, { ...snap, overallScore: Math.round(mine.reduce((s, m) => s + m.overallScore, 0) / mine.length) })
+    }
   }
 
   const qualityByChannel = [...latestPerChannel.values()].map((s) => ({
@@ -274,7 +384,7 @@ export async function getProductAnalytics(
   // ── Reviews ──────────────────────────────────────────────────────────────
   const [spikeCount, reviewRows] = await Promise.all([
     prisma.reviewSpike.count({
-      where: { productId, status: 'OPEN' },
+      where: { productId: { in: ids }, status: 'OPEN' },
     }),
     // The product's own reviews and its variants' (reviews are often imported per SKU); fixtures never count.
     prisma.review.findMany({
@@ -284,12 +394,26 @@ export async function getProductAnalytics(
     }),
   ])
 
+  const variantFigures: ProductVariantFigures[] = variants.map((v) => {
+    const sold = skuRows.filter((r) => r.sku === v.sku)
+    return {
+      id: v.id, sku: v.sku, name: v.name,
+      units: sold.reduce((s, r) => s + (r._sum.unitsSold ?? 0), 0),
+      revenue: revenuePerCurrency(sold.map((r) => ({ currency: salesCurrency(r.channel, r.marketplace, currencies), revenue: Number(r._sum.grossRevenue ?? 0) }))),
+      available: sumOf(stockRows.filter((r) => r.productId === v.id)),
+    }
+  }).sort((a, b) => b.units - a.units || a.sku.localeCompare(b.sku))
+
   return {
     productId,
     sku: product.sku,
     days,
-    sales: { totalUnits, totalRevenue, totalOrders, avgDailyUnits, stockoutDays: stockoutRows, byChannel },
-    inventory: { totalAvailable, daysOfInventory, stockoutRisk: stockoutRisk(daysOfInventory) },
+    variantCount: variants.length,
+    sales: { totalUnits, totalRevenue: revenue.length > 1 ? null : revenue[0]?.amount ?? 0, revenue, totalOrders, avgDailyUnits, stockoutDays: stockoutRows.length, byChannel },
+    inventory: {
+      totalAvailable, ownAvailable: sumOf(stockRows.filter((r) => !isAmazon(r))), amazonAvailable: sumOf(stockRows.filter(isAmazon)),
+      daysOfInventory, stockoutRisk: stockoutRisk(daysOfInventory),
+    },
     pricing: { currentPrices, latestBuyBoxPrices: bbHistories, latestRepricingDecision },
     quality: {
       latestScore: overallQuality,
@@ -297,42 +421,53 @@ export async function getProductAnalytics(
       byChannel: qualityByChannel,
     },
     reviews: { ...productReviewSummary(reviewRows), recentSpikeCount: spikeCount },
+    variants: variantFigures,
   }
 }
 
 // ── Trend time series ──────────────────────────────────────────────────────
 
+/** The calendar days of the window, oldest first, in the business day the aggregate is kept in (Europe/Rome). */
+function windowDays(days: number, now = new Date()): string[] {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  const end = Date.parse(`${today}T00:00:00Z`)
+  return Array.from({ length: days }, (_, i) => new Date(end - (days - 1 - i) * 86_400_000).toISOString().slice(0, 10))
+}
+
+/**
+ * Units per day over the product and, for a family, its variants. EVERY day of the window is there: the aggregate keeps a
+ * row only for a day with a sale, and a line drawn over those alone ran straight over the quiet days between them.
+ * No sale at all in the window = an empty list.
+ */
 export async function getProductTrend(
   prisma: PrismaClient,
   productId: string,
   days = 30,
 ): Promise<TrendPoint[]> {
-  const product = await prisma.product.findUnique({
-    where: { id: productId },
-    select: { sku: true },
-  })
-  if (!product) return []
+  const rows = await figureRows(prisma, productId)
+  if (!rows) return []
 
-  const cutoff = new Date()
-  cutoff.setDate(cutoff.getDate() - days)
-
-  // Group by day, sum across all channels
-  const rows = await prisma.dailySalesAggregate.groupBy({
+  const calendar = windowDays(days)
+  const sold = await prisma.dailySalesAggregate.groupBy({
     by: ['day'],
-    where: { sku: product.sku, day: { gte: cutoff } },
-    _sum: { unitsSold: true, grossRevenue: true, sessions: true },
+    where: { sku: { in: rows.skus }, day: { gte: new Date(`${calendar[0]}T00:00:00Z`) } },
+    _sum: { unitsSold: true, sessions: true },
     _avg: { conversionRate: true, buyBoxPct: true },
     orderBy: { day: 'asc' },
   })
+  if (!sold.length) return []
+  const byDay = new Map(sold.map((r) => [r.day.toISOString().slice(0, 10), r]))
 
-  return rows.map((r) => ({
-    day: r.day.toISOString().slice(0, 10),
-    units: r._sum.unitsSold ?? 0,
-    revenue: Number(r._sum.grossRevenue ?? 0),
-    sessions: r._sum.sessions,
-    conversionRate: r._avg.conversionRate ? Number(r._avg.conversionRate) : null,
-    buyBoxPct: r._avg.buyBoxPct ? Number(r._avg.buyBoxPct) : null,
-  }))
+  return calendar.map((day) => {
+    const r = byDay.get(day)
+    return {
+      day,
+      units: r?._sum.unitsSold ?? 0,
+      sessions: r?._sum.sessions ?? null,
+      conversionRate: r?._avg.conversionRate ? Number(r._avg.conversionRate) : null,
+      buyBoxPct: r?._avg.buyBoxPct ? Number(r._avg.buyBoxPct) : null,
+    }
+  })
 }
 
 // ── Quality history ────────────────────────────────────────────────────────

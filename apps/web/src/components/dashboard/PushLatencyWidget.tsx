@@ -1,13 +1,13 @@
 'use client'
 
 /**
- * RT.3 — Push-latency widget on /insights/live.
+ * RT.3 — Push-latency widget on /sync-logs/live.
  *
  * Charts end-to-end provider-push latency per source:
  *   p50 / p95 / p99 in milliseconds, plus a histogram of where the
  *   sampled deltas fall (0-1s, 1-5s, …, >1h).
  *
- * The chip on /orders + /insights/live (RT.1) tells operators
+ * The chip on /orders (RT.1) tells operators
  * "the push pipeline is alive". This widget tells them "and it's
  * delivering inside SLA" (or doesn't). Without it a degradation —
  * Amazon push latency creeping from 30s to 5min — would only show

@@ -25,6 +25,7 @@
 import { Target, AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslations } from '@/lib/i18n/use-translations'
+import wizard from '../wizard.module.css'
 
 interface Props {
   blockerCount: number
@@ -67,15 +68,16 @@ export default function BlockerBanner({
         'bg-amber-50 border-amber-200 text-amber-900',
         'dark:bg-amber-950 dark:border-amber-900 dark:text-amber-100',
         sticky && 'sticky top-0 z-10',
+        wizard.blocker,
       )}
     >
       <AlertCircle className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-      <div className="flex-1 min-w-0 text-base">
+      <div className={cn('text-base', wizard.blockerWords)}>
         <span className="font-semibold tabular-nums">{countText}</span>
         {top.length > 0 && (
           <>
             <span className="mx-1.5">·</span>
-            <span className="truncate">
+            <span>
               {top.join('; ')}
               {more > 0 && (
                 <span className="text-amber-700 dark:text-amber-300">

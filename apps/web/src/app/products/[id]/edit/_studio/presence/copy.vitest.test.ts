@@ -45,7 +45,7 @@ describe('ListingsPane stored status and local offer mark', () => {
     expect(markup).toContain('Listed')
     expect(markup).toContain('Draft')
     expect(markup).toContain('Offer (Nexus mark)')
-    expect(markup).toContain('not read it')
+    expect(markup).toContain('The Status column of the sheet shows it and changes it.')
     expect(markup).toContain('marked paused')
     expect(markup).toContain('This channel does not act on the Nexus offer mark.')
     expect(markup).not.toContain('>ACTIVE<')

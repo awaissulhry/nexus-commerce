@@ -12,7 +12,7 @@
  *   send-customer-message   the Amazon/eBay messaging warning reads the order's channel.
  *   order-search            the status is filtered before the limit.
  *   product-analytics       revenue per currency; a parent counts its variations.
- *   insights-metric         summed by the database, with the same answer.
+ *   insights-metric         the one sum of services/numbers: without VAT, one line per order line, never a read per order.
  *   channel-price-stock     each listing's currency and the master currency.
  */
 import { randomUUID } from 'node:crypto'
@@ -334,24 +334,26 @@ describe('reads', { timeout: DB_TEST_TIMEOUT }, () => {
   })
 
   it('product-analytics: revenue per currency, and a parent counts its variation', async () => {
+    // Without VAT, as Insights says it: EUR 20 at 22 % in Italy, SEK 100 at 25 % in Sweden. No SEK rate is stored: apart.
     const parent = await dryRun('product-analytics', { productId: ids.parent, days: 30 })
-    expect(parent.data).toMatchObject({ sku: 'REV-PARENT', variationsCounted: 1, unitsSold: 3, orderCount: 2, revenueByCurrency: { EUR: 20, SEK: 100 } })
+    expect(parent.data).toMatchObject({ sku: 'REV-PARENT', variationsCounted: 1, unitsSold: 3, orderCount: 2, revenueByCurrency: { EUR: 16.39, SEK: 80 }, salesEur: 16.39, notInTheSum: { ordersWithoutPrice: 0, currenciesWithoutRate: ['SEK'] } })
     expect(parent.data).not.toHaveProperty('revenue')
     const child = await dryRun('product-analytics', { productId: ids.child, days: 30 })
-    expect(child.data).toMatchObject({ unitsSold: 3, revenueByCurrency: { EUR: 20, SEK: 100 } })
+    expect(child.data).toMatchObject({ unitsSold: 3, revenueByCurrency: { EUR: 16.39, SEK: 80 } })
     expect(child.data).not.toHaveProperty('variationsCounted')
     expect((await dryRun('product-analytics', { productId: ids.loner })).data).toMatchObject({ unitsSold: 0, revenueByCurrency: {} })
     // Money stays with those cleared for it.
     const hidden = await dryRun('product-analytics', { productId: ids.parent }, NO_MONEY)
     expect(hidden.data).toMatchObject({ unitsSold: 3 })
     expect(hidden.data).not.toHaveProperty('revenueByCurrency')
+    expect(hidden.data).not.toHaveProperty('salesEur')
   })
 
   it('insights-metric: the database adds it up, per currency and market', async () => {
     const out = await dryRun('insights-metric', { days: 30 })
     expect(out.ok, out.error).toBe(true)
-    // 22 + 1 + 1 orders at EUR 10 / 10 / 20, and one at SEK 100.
-    expect(out.data).toMatchObject({ orderCount: 25, unitsSold: 3, revenueByCurrency: { EUR: 250, SEK: 100 } })
+    // Without VAT: 22 + 1 orders at EUR 10 (8.20 each), one at EUR 20 (16.39), and one at SEK 100 (80).
+    expect(out.data).toMatchObject({ orderCount: 25, unitsSold: 3, revenueByCurrency: { EUR: 204.99, SEK: 80 }, salesEur: 204.99 })
     expect(out.data!.topMarketplaces).toEqual([{ marketplace: 'IT', orderCount: 24 }, { marketplace: 'SE', orderCount: 1 }])
   })
 

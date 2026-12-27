@@ -298,6 +298,7 @@ export function GridCardList<T>({
             const href = hrefOf?.(row) ?? null
             const name = nameOf(row)
             const metaOfCard = cardMeta?.(row)
+            const hasMeta = metaOfCard != null && metaOfCard !== false && metaOfCard !== ''
             return (
               <li key={id} className={`nds-cardlist-card${on ? ' is-on' : ''}${child ? ' is-child' : ''}`} onKeyDown={(event) => onKey(event, row)}>
                 {selection && selecting && (
@@ -313,11 +314,11 @@ export function GridCardList<T>({
                 )}
                 {picture && <span className="nds-cardlist-photo"><Thumbnail src={picture.src} alt="" /></span>}
                 <div className="nds-cardlist-body">
-                  <div className="nds-cardlist-top">
+                  <div className={byRole('aside').length > 0 && byRole('actions').length === 0 && !hasMeta ? 'nds-cardlist-top aside-alone' : 'nds-cardlist-top'}>
                     <span className="nds-cardlist-title">
                       {title ? href ? <Link className="nds-cardlist-link" href={href}>{name}</Link> : title.draw(row) : href ? <Link className="nds-cardlist-link" href={href}>{name}</Link> : name}
                     </span>
-                    {metaOfCard != null && metaOfCard !== false && metaOfCard !== '' && <span className="nds-cardlist-cardmeta">{metaOfCard}</span>}
+                    {hasMeta && <span className="nds-cardlist-cardmeta">{metaOfCard}</span>}
                     {byRole('aside').map((field) => (
                       <span key={field.id} className="nds-cardlist-aside">{field.draw(row)}</span>
                     ))}

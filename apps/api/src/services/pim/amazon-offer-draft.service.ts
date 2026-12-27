@@ -36,8 +36,10 @@ import {
   type AmazonOfferDraftValues,
 } from '../amazon/offer-draft.js'
 import { announceListingValues } from '../listing-values-events.js'
+import { limitsSayToday, WRITE_IT } from './floor-today.js'
 import { computeListingPrice, listingMarketCurrency, listingSendPrice } from './follower-price.js'
 import { PRICE_PERMISSION_REASON } from './matrix-cells.js'
+import { noDiscount, notLowerPart } from '../pricing/prices/lowest-price.js'
 import { readSaleWindows, validateSaleWindow } from './sale-window.js'
 import { loadSharedInventoryTargets, sharesAmazonEuInventory } from './shared-inventory-targets.js'
 import { loadAmazonFbaListingIds } from './amazon-offer-cells.js'
@@ -57,6 +59,8 @@ export interface AmazonOfferDraftChange {
 export interface AmazonOfferDraftResult {
   outcome: 'applied' | 'noop' | 'refused' | 'conflict'
   reason?: string
+  /** Refused, but a yes saves it: a price or a sale under a floor typed in other money (`floor-today.ts`). */
+  ask?: string
   /** Every row written (each named listing and, for a fulfilment leaf, its EU group), at its new version. */
   written: Array<{ listingId: string; marketplace: string; version: number }>
   /** Each named listing's version after the call: the token the sheet adopts. */
@@ -162,6 +166,8 @@ export async function saveAmazonOfferDrafts(input: {
   changes: AmazonOfferDraftChange[]
   actor: string
   permissions: OfferPermissionCheck
+  /** The questions the person said yes to. */
+  yes?: readonly 'LOW'[]
   /** The audit sentence prefix. */
   reason?: string
   tx?: Prisma.TransactionClient
@@ -174,6 +180,9 @@ export async function saveAmazonOfferDrafts(input: {
   const today = new Date().toISOString().slice(0, 10)
   const at = new Date().toISOString()
   const audit = { actor: input.actor, reason: input.reason ?? 'Product sheet: saved for Publish' }
+
+  // A sale that is not lower than the 30 days before it is no discount (`pricing/prices/lowest-price.ts`).
+  const noSale = await noDiscount(input.changes.flatMap((c) => { const v = c.leaf === 'sale' ? c.value as { price?: unknown; start?: unknown } | null : null; const price = Number(v?.price); return v && price > 0 && typeof v.start === 'string' ? [{ listingId: c.listingId, saleCents: Math.round(price * 100), firstDay: v.start.slice(0, 10) }] : [] }))
 
   const run = <T,>(work: (tx: Db) => Promise<T>): Promise<T> => (input.tx ? work(input.tx) : prisma.$transaction(work))
   let result: AmazonOfferDraftResult
@@ -247,9 +256,19 @@ export async function saveAmazonOfferDrafts(input: {
         }
         if (touched.length === 0) continue
         // The market's own offer, as Publish would send it after this change: price, floor/ceiling, Amazon's bounds.
+        const lowest = touched.includes('sale') ? noSale.get(id) : undefined
+        if (lowest !== undefined) throw refuse(`${who(row)}: the sale was not saved: ${notLowerPart(lowest, listingMarketCurrency(row, currencies as never) ?? master)}. By the EU rule it is no discount. Nothing was changed.`)
         if (namedIds.includes(id)) checkOffer(row, draft, touched, { saleWindow, currencies, master })
         changed.push({ row, before, draft, touched })
       }
+      // In other money than the master's the typed floor and ceiling ask, once for the whole save, when nothing else stands in the way.
+      const typed = input.yes?.includes('LOW') ? [] : changed.flatMap(({ row, draft, touched }) => {
+        const price = touched.includes('our_price') ? record(draft?.leaves.our_price?.value)?.pin : null, sale = touched.includes('sale') ? record(draft?.leaves.sale?.value)?.price : null
+        return row.product?.minPrice == null && row.product?.maxPrice == null ? [] : [price, sale].flatMap((value) => (typeof value === 'number' ? [{ row, value }] : []))
+      })
+      const say = typed.some(({ row }) => !boundsApply(listingMarketCurrency(row, currencies as never), master)) ? await limitsSayToday() : null
+      const asks = say ? typed.flatMap(({ row, value }) => { const words = say(value, priceBoundsOf(row.product ?? {}), listingMarketCurrency(row, currencies as never)); return words ? [{ row, words }] : [] }) : []
+      if (asks.length) throw new Abort(empty({ reason: `${who(asks[0].row)}: ${asks.map((a) => a.words).join(' ')} Nothing was changed.`, ask: `${asks.map((a) => a.words).join(' ')} ${WRITE_IT}` }))
       // Pass 2 — the writes.
       const written: AmazonOfferDraftResult['written'] = []
       const out: Record<string, number> = {}

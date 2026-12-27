@@ -7,11 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const db = vi.hoisted(() => ({ stores: [] as Array<{ region: string | null; isPrimary: boolean; workspaceId: string | null }>, website: null as string | null }))
 vi.mock('../../db.js', () => ({
   default: {
-    channelConnection: { findMany: vi.fn(async () => db.stores) },
     brandSettings: { findFirst: vi.fn(async () => (db.website === null ? null : { websiteUrl: db.website })) },
   },
 }))
-vi.mock('../connection-resolver.service.js', () => ({ isOwnConnection: (row: { workspaceId?: string | null }) => row.workspaceId !== 'other-business' }))
+vi.mock('../connection-resolver.service.js', () => ({ listActiveConnections: async (channel: string) => (channel === 'SHOPIFY' ? db.stores : []), isOwnConnection: (row: { workspaceId?: string | null }) => row.workspaceId !== 'other-business' }))
 
 import { readShopReviewPage, reviewLinkFor, shopOrigin, shopReviewHeld } from './review-links.service.js'
 

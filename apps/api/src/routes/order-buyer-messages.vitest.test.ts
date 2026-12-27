@@ -100,7 +100,7 @@ describe('Outbound v2 — Contact buyer saves a draft', () => {
     const { status, body } = await call('POST', `/api/orders/${ids.shopify}/buyer-messages/draft`, { template: 'delay-apology', message: 'Two more days.' })
     expect(status, JSON.stringify(body)).toBe(200)
     expect(body).toMatchObject({ id: expect.any(String), status: 'DRAFT', route: 'EMAIL', language: 'it', template: 'delay-apology', to: { firstName: 'Testa' } })
-    expect(body.body).toMatch(/^Ci scusiamo: il tuo ordine TEST-DRAFT-\d+ partirà[\s\S]*\n\nTwo more days\.$/)
+    expect(body.body).toMatch(/^Ci scusiamo: il suo ordine TEST-DRAFT-\d+ partirà[\s\S]*\n\nTwo more days\.$/)
     expect(body.internal).toBeUndefined()
     expect(JSON.stringify(body)).not.toMatch(/Persona|testa\.persona/)
     expect(await rowsOf(ids.shopify)).toEqual([expect.objectContaining({ id: body.id, status: 'DRAFT', via: 'app', sentByUserId: null, sentAt: null, route: 'EMAIL', channel: 'SHOPIFY' })])
@@ -112,10 +112,20 @@ describe('Outbound v2 — Contact buyer saves a draft', () => {
   })
 
   it('an Amazon order with a template is a draft too (Amazon route), never sent to Amazon', async () => {
-    const { status, body } = await call('POST', `/api/orders/${ids.amazon}/buyer-messages/draft`, { template: 'delay-apology' })
+    const { status, body } = await call('POST', `/api/orders/${ids.amazon}/buyer-messages/draft`, { template: 'address-check' })
     expect(status, JSON.stringify(body)).toBe(200)
     expect(body).toMatchObject({ status: 'DRAFT', route: 'AMAZON' })
+    expect(body.body).toMatch(/Può rispondere a questo messaggio\?$/)
     expect(sends.amazon).not.toHaveBeenCalled()
+  })
+
+  it('the draft stands in a chat of Messages: its thread comes back, one chat per order', async () => {
+    const first = await call('POST', `/api/orders/${ids.shopify}/buyer-messages/draft`, { message: 'One more note.' })
+    const second = await call('POST', `/api/orders/${ids.shopify}/buyer-messages/draft`, { message: 'And another.' })
+    expect(first.body.threadId).toEqual(expect.any(String))
+    expect(second.body.threadId).toBe(first.body.threadId)
+    const thread = await inside(() => database.client.buyerThread.findUnique({ where: { id: first.body.threadId } }))
+    expect(thread).toMatchObject({ channel: 'SHOPIFY', orderId: ids.shopify, state: 'WAITING', buyerName: 'Testa Persona', language: 'it', lastWords: 'And another.' })
   })
 
   it('refused with the send\'s own sentence: Amazon without a template, unknown order, nothing to say, a non-text field', async () => {

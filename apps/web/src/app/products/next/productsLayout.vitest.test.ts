@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { PreferencesColumnSpec, PreferencesValue } from '@/design-system/patterns/PreferencesModal'
 import { AG_AUTO_COL, AG_SELECTION_COL, type PrefsBridgeOptions } from '@/design-system/grid/columns/columnPrefs'
 import type { GridViewPayload } from '@/design-system/grid/hooks/useGridViews'
-import { buildProductsLayout, readProductsLayout, withoutProductSelection } from './productsLayout'
+import { buildProductsLayout, openingLayout, readProductsLayout, withoutProductSelection } from './productsLayout'
 
 const specs: PreferencesColumnSpec[] = [
   { key: 'product', label: 'Product', group: 'Identity', groupKey: 'identity', defaultLocked: true },
@@ -146,5 +146,23 @@ describe('readProductsLayout', () => {
     for (const value of [null, [], 'view', snapshot(), { v: 3, kind: 'columns', columns: [] }, { v: 1, page: { columnLayout: { v: 3, columns: [] } } }]) {
       expect(readProductsLayout(value)).toBeNull()
     }
+  })
+})
+
+describe('how the grid opens', () => {
+  const saved = { updatedAt: '2026-01-02T10:00:00.000Z', filters: 'saved' }
+  it('takes the newer of the saved layout and the last one used in this browser', () => {
+    expect(openingLayout({ saved, defaultView: 'default', last: { savedAt: '2026-01-02T10:05:00.000Z', payload: 'moved a column' } })).toBe('moved a column')
+    expect(openingLayout({ saved, defaultView: 'default', last: { savedAt: '2026-01-01T09:00:00.000Z', payload: 'old browser' } })).toBe('saved')
+    expect(openingLayout({ saved, defaultView: null, last: null })).toBe('saved')
+  })
+  it('without a saved layout: the default view, else the last one used, else the page as it comes', () => {
+    const last = { savedAt: '2026-01-02T10:05:00.000Z', payload: 'last' }
+    expect(openingLayout({ saved: null, defaultView: 'default', last })).toBe('default')
+    expect(openingLayout({ saved: null, defaultView: null, last })).toBe('last')
+    expect(openingLayout({ saved: null, defaultView: null, last: null })).toBeNull()
+  })
+  it('a stored time that cannot be read never beats the saved layout', () => {
+    expect(openingLayout({ saved, defaultView: null, last: { savedAt: 'not a time', payload: 'x' } })).toBe('saved')
   })
 })

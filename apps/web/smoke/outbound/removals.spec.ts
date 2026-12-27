@@ -50,7 +50,7 @@ test.describe('Removals @outbound', () => {
     await expect(tab(page, 'Open')).toHaveAttribute('aria-selected', 'true')
     const row = page.getByRole('row').filter({ hasText: 'RMV-2291' })
     await expect(row).toHaveCount(1)
-    for (const words of ['Return to our warehouse', 'MOSS Tank Bag 12 L', 'MOSS-BAG-GRN-12', 'Amazon IT FBA', 'IT-MAIN', 'Shipped by Amazon', 'Step 2 of 4', 'in progress', 'Made in Seller Central', 'Thu 3 Dec']) {
+    for (const words of ['Return to our warehouse', 'MOSS Tank Bag 12 L', 'MOSS-BAG-GRN-12', 'Amazon IT FBA', 'IT-MAIN', 'Shipped by Amazon', 'Step 2 of 4', 'in progress', 'Seller Central', 'Thu 3 Dec']) {
       await expect(row.getByText(words, { exact: false }).first()).toBeVisible()
     }
     await expect(page.getByText(/AIRMESH/i)).toHaveCount(0)

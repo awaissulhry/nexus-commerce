@@ -129,13 +129,15 @@ export const productRowHref = (r: ProductRow): string => OLD_PAGES.productEditor
 function ProductCell({ r, tree }: { r: ProductRow; tree: ChildRowsControl<ProductRow> }) {
   const name = productRowName(r)
   return (
-    <RowIdentity tree={tree} row={r} image={r.v ? r.v.imageUrl : r.m.imageUrl} fallbackImage={r.m.imageUrl} sku={r.v ? r.v.sku : r.m.sku}
-      title={(
-        // min-width 0: a long name ends in "…", not through a letter.
-        <Tip help={`${name} — ${CONTROL_HELP.productLink}`} style={{ minWidth: 0 }}>
-          <Link href={productRowHref(r)} target="_blank" rel="noopener" className="nds-cell-title-link">{name}</Link>
-        </Tip>
-      )} />
+    // .nameCell: a long name ends in "…", not through a letter.
+    <div className={s.nameCell}>
+      <RowIdentity tree={tree} row={r} image={r.v ? r.v.imageUrl : r.m.imageUrl} fallbackImage={r.m.imageUrl} sku={r.v ? r.v.sku : r.m.sku}
+        title={(
+          <Tip help={`${name} — ${CONTROL_HELP.productLink}`} style={{ minWidth: 0 }}>
+            <Link href={productRowHref(r)} target="_blank" rel="noopener" className="nds-cell-title-link">{name}</Link>
+          </Tip>
+        )} />
+    </div>
   )
 }
 
@@ -146,13 +148,14 @@ function DriftCell({ n }: { n: number }) {
 }
 
 export function productColumns(tree: ChildRowsControl<ProductRow>): Array<Column<ProductRow>> {
+  // Together with the tick box 1,146 px: Drift and Buffer are in sight on a 1280 screen too. A wider one gives every column its share.
   return [
     {
-      key: 'product', label: <Hdr k="product" label="Product" />, sticky: true, width: 340, prefsLabel: 'Product', prefsLocked: true,
+      key: 'product', label: <Hdr k="product" label="Product" />, sticky: true, width: 288, prefsLabel: 'Product', prefsLocked: true,
       render: (r) => <ProductCell r={r} tree={tree} />,
     },
     {
-      key: 'scope', label: <Hdr k="scope" label="Scope" />, width: 150, prefsLabel: 'Scope',
+      key: 'scope', label: <Hdr k="scope" label="Scope" />, width: 132, prefsLabel: 'Scope',
       render: (r) => r.v ? <span className={s.sub}>{lst(r.v.listingCount)} · {r.v.rollup.channels.length} ch</span> : (
         <span className={s.twoLine}>
           {r.m.family && <span><Pill tone="neutral">{r.m.family.label}</Pill></span>}
@@ -160,20 +163,20 @@ export function productColumns(tree: ChildRowsControl<ProductRow>): Array<Column
         </span>
       ),
     },
-    { key: 'sync', label: <Hdr k="sync" label="Sync rollup" />, width: 240, prefsLabel: 'Sync rollup', render: (r) => <ModeBar byMode={(r.v ?? r.m).rollup.modeCounts} /> },
+    { key: 'sync', label: <Hdr k="sync" label="Sync rollup" />, width: 170, prefsLabel: 'Sync rollup', render: (r) => <ModeBar byMode={(r.v ?? r.m).rollup.modeCounts} /> },
     {
-      key: 'intended', label: <Hdr k="intended" label="Intended" />, align: 'right', width: 90, prefsLabel: 'Intended',
+      key: 'intended', label: <Hdr k="intended" label="Intended" />, align: 'right', width: 84, prefsLabel: 'Intended',
       render: (r) => <span className={s.num}>{syncTotal(r.v ?? r.m, 'intendedTotal') ?? dash}</span>,
     },
     {
-      key: 'live', label: <Hdr k="live" label="Live" />, align: 'right', width: 80, prefsLabel: 'Live',
+      key: 'live', label: <Hdr k="live" label="Live" />, align: 'right', width: 64, prefsLabel: 'Live',
       render: (r) => <span className={s.num}>{syncTotal(r.v ?? r.m, 'liveTotal') ?? dash}</span>,
     },
-    { key: 'stock', label: <Hdr k="stock" label="In stock" />, width: 180, prefsLabel: 'In stock', render: (r) => <span className={s.small}>{r.v ? `pool ${r.v.pool}` : inStockWords(r.m)}</span> },
-    { key: 'drift', label: <Hdr k="drift" label="Drift" />, width: 90, prefsLabel: 'Drift', render: (r) => <DriftCell n={(r.v ?? r.m).rollup.driftCount} /> },
-    { key: 'buffer', label: <Hdr k="buffer" label="Buffer" />, align: 'right', width: 80, prefsLabel: 'Buffer', render: (r) => <span className={s.num}>{(r.v ?? r.m).rollup.maxBuffer || dash}</span> },
+    { key: 'stock', label: <Hdr k="stock" label="In stock" />, width: 158, prefsLabel: 'In stock', render: (r) => <span className={s.small}>{r.v ? `pool ${r.v.pool}` : inStockWords(r.m)}</span> },
+    { key: 'drift', label: <Hdr k="drift" label="Drift" />, width: 84, prefsLabel: 'Drift', render: (r) => <DriftCell n={(r.v ?? r.m).rollup.driftCount} /> },
+    { key: 'buffer', label: <Hdr k="buffer" label="Buffer" />, align: 'right', width: 66, prefsLabel: 'Buffer', render: (r) => <span className={s.num}>{(r.v ?? r.m).rollup.maxBuffer || dash}</span> },
     {
-      key: 'open', label: '', align: 'right', width: 76, stickyRight: true, prefsLabel: 'Open the sync page',
+      key: 'open', label: '', align: 'right', width: 56, stickyRight: true, prefsLabel: 'Open the sync page',
       render: (r) => !r.v && r.m.listingCount > 0 ? (
         <TipText help={CONTROL_HELP.openProductTab}>
           <Button asChild size="xs" variant="ghost">

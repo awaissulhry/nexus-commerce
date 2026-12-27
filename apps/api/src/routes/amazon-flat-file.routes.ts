@@ -41,6 +41,9 @@ import {
   detectWorkbookFamilyKey,
 } from '../services/amazon/template-vault.service.js'
 import { stampPendingSync } from '../services/flat-file/pending-sync-stamp.js'
+import { rowsToSend, rowsWithOldTexts, typedPriceOf } from '../services/amazon/flat-file-sheet-texts.js'
+import { flatFilePriceProblems } from '../services/pricing/flat-file-prices.js'
+import { logger } from '../utils/logger.js'
 import { clampFollowingQtyRowsForFeed } from '../services/available-to-publish.service.js'
 import { verifySkusAgainstLive } from '../services/amazon/flat-file-verify-live.service.js'
 import {
@@ -74,6 +77,7 @@ import { extractBrowseNodes } from '../services/amazon/browse-nodes.js'
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
 import { removeAmazonListing } from '../services/amazon/amazon-flat-file-remove.service.js'
 import { enqueueOutboundRowsInstant } from '../services/outbound-enqueue.js'
+import { writeChannelPrices } from '../services/pim/channel-price-write.service.js'
 
 const amazon = new AmazonService()
 const schemaService = new CategorySchemaService(prisma, amazon)
@@ -380,33 +384,25 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
 
     // SCT.6 — a CLOSED market offer must never be resurrected by a flat-file
     // submit (the feed re-adds price/offer data). Closed SKUs for THIS
-    // marketplace are dropped from the feed and reported per-row.
-    let closedSkipped: string[] = []
+    // marketplace are dropped from the feed and reported per-row. A row whose
+    // title, text or bullets are older than the product sheet's stays out too:
+    // the open page still holds the text from before. When Nexus cannot check
+    // either of the two, nothing is sent: "not known" is not "open".
+    const leftOut: Array<{ sku: string; error: string }> = []
     try {
-      const skus = rows.map((r: { item_sku?: string }) => String(r.item_sku ?? '')).filter(Boolean)
-      const closedRows = await prisma.channelListing.findMany({
-        where: {
-          channel: 'AMAZON',
-          marketplace: { equals: mp, mode: 'insensitive' },
-          offerClosedAt: { not: null },
-          product: { sku: { in: skus } },
-        },
-        select: { product: { select: { sku: true } } },
-      })
-      const closedSet = new Set(closedRows.map((r) => r.product?.sku).filter(Boolean))
-      if (closedSet.size > 0) {
-        closedSkipped = [...closedSet] as string[]
-        const before = rows.length
-        const kept = rows.filter((r: { item_sku?: string }) => !closedSet.has(String(r.item_sku ?? '')))
+      const { sendable, held } = await rowsToSend(rows, mp)
+      leftOut.push(...held)
+      if (held.length > 0) {
+        request.log.warn({ mp, skus: held.map((h) => h.sku) }, 'flat-file/submit: rows left out (closed offer or older text than the product sheet)')
         rows.length = 0
-        rows.push(...kept)
-        request.log.warn({ mp, closedSkipped }, 'flat-file/submit: dropped CLOSED-market rows')
-        if (rows.length === 0) {
-          return reply.code(400).send({ error: `All ${before} row(s) are CLOSED in ${mp} — use Reopen offer in Sync Control first`, closedSkipped })
-        }
+        rows.push(...sendable)
+      }
+      if (rows.length === 0) {
+        return reply.code(400).send({ error: `Nothing was sent to Amazon ${mp}. ${held.slice(0, 3).map((h) => h.error).join(' ')}${held.length > 3 ? ` And ${held.length - 3} more.` : ''}`, skippedRows: held })
       }
     } catch (err) {
-      request.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'flat-file/submit: closed-market check failed (fail-open)')
+      logger.error('[flat-file/submit] the check of closed offers and newer texts failed; nothing was sent', { marketplace: mp, error: err instanceof Error ? err.message : String(err) })
+      return reply.code(503).send({ error: `Nothing was sent to Amazon ${mp}: Nexus could not check whether these offers are closed there. Try again in a minute.` })
     }
 
     // A5 — pre-flight: surface missing-required / invalid-GTIN / missing-image as a
@@ -528,6 +524,7 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
         preflight,
         created: ffcCreated,
         syncErrors: ffcSyncErrors,
+        skippedRows: leftOut,
       })
     }
 
@@ -691,7 +688,7 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
       if (kept.length === 0) {
         return reply.code(400).send({
           error: `Amazon refused every row in its own check (${previewSkipped.length}). Nothing was submitted.`,
-          skippedRows: [...skippedRows, ...previewSkipped],
+          skippedRows: [...leftOut, ...skippedRows, ...previewSkipped],
         })
       }
       if (previewSkipped.length > 0) {
@@ -767,7 +764,7 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
         preflight,
         created: ffcCreated,
         syncErrors: ffcSyncErrors,
-        skippedRows: [...skippedRows, ...previewSkipped],
+        skippedRows: [...leftOut, ...skippedRows, ...previewSkipped],
       })
     } catch (err: any) {
       request.log.error(err, 'flat-file/submit failed')
@@ -1554,7 +1551,15 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
     }
     try {
       const mp = (marketplace ?? 'IT').toUpperCase()
-      const result = await flatFileService.syncRowsToPlatform(rows, mp, expandedFields, { isPublished })
+      // A save from a page that was opened before a newer text came into the product sheet would write the old one over it.
+      // (After a feed the row is what Amazon took: it is recorded with the marks it was loaded with, never as a newer text.)
+      // Nor a price the price door would refuse (0, under the floor, over the ceiling).
+      const oldTexts = isPublished ? [] : [...await rowsWithOldTexts(rows, mp), ...await flatFilePriceProblems('AMAZON', mp, rows.map(typedPriceOf))]
+      const old = new Set(oldTexts.map((r) => r.sku))
+      const saved = old.size ? rows.filter((r: { item_sku?: unknown }) => !old.has(String(r.item_sku ?? '').trim())) : rows
+      const result = saved.length ? await flatFileService.syncRowsToPlatform(saved, mp, expandedFields, { isPublished })
+        : { synced: 0, created: 0, skipped: 0, errors: [] as Array<{ sku: string; error: string }> }
+      result.errors.push(...oldTexts)
 
       // IS.2b — auto-enqueue qty + price pushes for active listings.
       // Unlike eBay (which enqueues inline), the Amazon service only writes
@@ -1562,7 +1567,7 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
       // ~30s instead of waiting for a manual feed submit.
       void (async () => {
         try {
-          const skus = rows.map((r: any) => String(r.item_sku ?? '').trim()).filter(Boolean)
+          const skus = saved.map((r: any) => String(r.item_sku ?? '').trim()).filter(Boolean)
           if (!skus.length) return
 
           const listings = await prisma.channelListing.findMany({
@@ -1587,8 +1592,9 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
           // FFT-I3 (GAP 2) — enqueue only what THIS save actually carried:
           // untouched rows no longer get churn pushes on every save (the
           // dispatch-time re-read + pool clamp remains the backstop).
-          const rowBySku = new Map(rows.map((r: any) => [String(r.item_sku ?? '').trim(), r]))
+          const rowBySku = new Map(saved.map((r: any) => [String(r.item_sku ?? '').trim(), r]))
 
+          const prices: string[] = []
           for (const listing of listings) {
             // FFA.6 — enqueue from the listing's own (already-synced) qty/price; the
             // dead `rows.find(()=>true)` placeholder was removed (it matched the
@@ -1598,7 +1604,8 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
             const rowHasQty = !!savedRow && String(savedRow.fulfillment_availability__quantity ?? '').trim() !== ''
             const rowHasFollowIntent = !!savedRow && (savedRow.follow === 'Follow' || savedRow.follow === 'Pinned')
             const rowHasPrice = !!savedRow && String(savedRow.purchasable_offer__our_price ?? '').trim() !== ''
-            if (!rowHasQty && !rowHasFollowIntent && !(listing.price != null && rowHasPrice)) continue
+            if (listing.price != null && rowHasPrice) prices.push(listing.id)
+            if (!rowHasQty && !rowHasFollowIntent) continue
             // RT.2 — instant-lane enqueue; the 30s holdUntil (operator undo
             // grace + save-burst coalesce window) is honored as the job delay.
             await enqueueOutboundRowsInstant(prisma, [
@@ -1615,21 +1622,12 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
                 maxRetries: 3,
                 holdUntil: new Date(Date.now() + 30_000),
               }] : []),
-              ...(listing.price != null && rowHasPrice ? [{
-                productId: listing.productId,
-                channelListingId: listing.id,
-                targetChannel: 'AMAZON' as const,
-                targetRegion: listing.region ?? mp,
-                syncType: 'PRICE_UPDATE' as const,
-                syncStatus: 'PENDING' as const,
-                payload: { price: Number(listing.price), currency: 'EUR', source: 'AMAZON_FLAT_FILE_SAVE' },
-                externalListingId: listing.externalListingId ?? undefined,
-                retryCount: 0,
-                maxRetries: 3,
-                holdUntil: new Date(Date.now() + 30_000),
-              }] : []),
             ] as any, { source: 'AMAZON_FLAT_FILE_SAVE', skipDuplicates: true })
           }
+          // The price goes out through the ONE price door, with the sale of the listing, instead of the row that waits. This
+          // page queued a row of its own until 24 December 2026: without the sale, marked EUR in every market, beside the
+          // older row.
+          if (prices.length) await writeChannelPrices({ targets: prices.map((listingId) => ({ listingId, resend: true as const, unguardedReason: 'pricing-push' as const })), actor: 'amazon-sheet', source: 'MANUAL_OVERRIDE', reason: 'Amazon sheet saved' })
           // Content auto-publish: enqueue FULL_SYNC for listings
           // that have _autoPublishContent=true in platformAttributes.
           await enqueueContentSyncIfEnabled(listings.map((l) => l.id))
@@ -1655,7 +1653,7 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
               metadata: {
                 source: 'FLAT_FILE_IMPORT' as const,
                 flatFileType: 'AMAZON_INVENTORY_LOADER',
-                rowCount: rows.length,
+                rowCount: saved.length,
               },
             })),
           )

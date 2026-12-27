@@ -32,7 +32,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
 import { needsPermission } from '../../_lib/heldWords'
@@ -54,7 +54,7 @@ import {
 } from './valuationColumns'
 import {
   PAGE_SIZES, TURNOVER_DAYS, VALUATION_VIEWS, VIEW_WORDS, byWarehouse, channelTotals, dohWords, parseValuationParams, ratioWords,
-  serializeValuationParams, turnoverRows, brandMatches, brandOptions, byBrand, unitsWords, valueMatches, valueRows, valueTotals, viewGroup, warehouseCodes, yearEnd,
+  serializeValuationParams, turnoverRows, brandMatches, brandOptions, byBrand, unitsWords, valueMatches, valueRows, valueTotals, viewGroup, warehouseCodes, worthWords, yearEnd,
   type ApiStockLevel, type StockLevelsAnswer, type TurnoverAnswer, type ValuationParams, type ValuationView, type ValueRow,
 } from './valuationModel'
 import s from './valuation.module.css'
@@ -97,11 +97,12 @@ function useOwnLevels(canView: boolean) {
 }
 
 export function ValuationScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { status: authStatus, has } = useAuth()
   const canView = authStatus !== 'authed' || has('inventory.view')
+  const canCosts = authStatus !== 'authed' || has('financials.costs.view')
   const writeHeld = authStatus === 'loading' ? 'Checking your access…'
     : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'recompute costs or save a year-end snapshot')
 
@@ -123,12 +124,12 @@ export function ValuationScreen() {
 
   // ── Reads ──
   const { connected } = useInboundEvents()
-  const own = useOwnLevels(canView)
+  const own = useOwnLevels(canView && canCosts)
   const kpis = useAreaLive<{ fbaOnHand: number }>({ url: canView ? KPIS_URL : null, stream: 'none', invalidationTypes: INVALIDATE, intervalMs: 120_000 })
-  const t365 = useAreaLive<TurnoverAnswer>({ url: canView ? turnoverUrl(365) : null, stream: 'none', intervalMs: 300_000 })
-  const tDays = useAreaLive<TurnoverAnswer>({ url: canView && group === 'value' && state.days !== 365 ? turnoverUrl(state.days) : null, stream: 'none', intervalMs: 300_000 })
+  const t365 = useAreaLive<TurnoverAnswer>({ url: canView && canCosts ? turnoverUrl(365) : null, stream: 'none', intervalMs: 300_000 })
+  const tDays = useAreaLive<TurnoverAnswer>({ url: canView && canCosts && group === 'value' && state.days !== 365 ? turnoverUrl(state.days) : null, stream: 'none', intervalMs: 300_000 })
   const turnover = state.days === 365 ? t365 : tDays
-  const lastYear = useAreaLive<unknown>({ url: canView && phone && view === 'now' ? yearEndUrl(currentYear - 1) : null, stream: 'none', intervalMs: 0 })
+  const lastYear = useAreaLive<unknown>({ url: canView && canCosts && phone && view === 'now' ? yearEndUrl(currentYear - 1) : null, stream: 'none', intervalMs: 0 })
   const refreshAll = useCallback(() => { own.refresh(); kpis.refresh(); t365.refresh(); tDays.refresh() }, [own, kpis, t365, tDays])
   const reading = own.loading || t365.loading
 
@@ -183,10 +184,11 @@ export function ValuationScreen() {
   }, [draft, setState])
 
   // ── Tabs scroll to their section ──
-  const first = useRef(true)
+  const scrolledTo = useRef<ValuationView | null>(null)
   useEffect(() => {
-    const wasFirst = first.current
-    first.current = false
+    if (scrolledTo.current === view) return
+    const wasFirst = scrolledTo.current === null
+    scrolledTo.current = view
     if (wasFirst && (view === 'now' || view === 'as-of')) return
     const el = document.getElementById(`valuation-${view}`)
     if (el) window.setTimeout(() => el.scrollIntoView({ behavior: wasFirst ? 'auto' : 'smooth', block: 'start' }), 60)
@@ -232,7 +234,7 @@ export function ValuationScreen() {
   const filtersOn = [state.wh, state.q, state.noCost, state.brand.length > 0].filter(Boolean).length
   const clearAll = () => { setDraft(''); setState((q) => ({ ...q, wh: '', q: '', brand: [], noCost: false, page: 1 })) }
   const exportRows = () => { if (shown?.length) downloadCsv(csvFileName('stock-valuation', { filtered: filtersOn > 0 }), toCsv(shown, VALUE_CSV)) }
-  const countWords = shown ? <><b>{shown.length.toLocaleString('en-GB')}</b> SKUs{filtersOn ? ' match' : ''}{state.wh ? ` at ${state.wh}` : ''} · biggest value first</> : undefined
+  const countWords = shown ? <><b>{shown.length.toLocaleString('en-GB')}</b> SKUs{filtersOn ? ' match' : ''}{state.wh ? ` at ${state.wh}` : ''}</> : undefined
   const toolbar = (
     <>
       <GridToolbar
@@ -248,11 +250,11 @@ export function ValuationScreen() {
           />
         )}
       >
-        <GridSearchSlot>
+        <GridSearchSlot compact>
           <Input ref={searchRef} type="search" size="sm" aria-label="Search a SKU or name" placeholder="Search a SKU" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
         </GridSearchSlot>
       </GridToolbar>
-      <div className={s.filterRow}><FilterBar layout="chips" dimensions={dims} onClear={clearAll} activeCount={filtersOn} /></div>
+      <div className={s.filterRow}><FilterBar layout="chips" dimensions={dims} onClear={clearAll} activeCount={filtersOn} /><span className={s.order}>Biggest value first</span></div>
     </>
   )
   const footer = (
@@ -276,7 +278,7 @@ export function ValuationScreen() {
       Their {unitsWords(totals.noCostUnits)} are counted and listed with “—”, so the total is not silently low. Add the cost in the product sheet.
     </Banner>
   )
-  const whItems = warehouses.map((w, i) => ({ id: w.code, tone: catTone(i), label: w.name ? `${w.code} · ${w.name}` : w.code, value: w.value, valueText: moneyWords(w.value), sub: `${unitsWords(w.units)}${w.noCost ? ` · ${unitsWords(w.noCost)} without a cost` : ''}` }))
+  const whItems = warehouses.map((w, i) => ({ id: w.code, tone: catTone(i), label: w.code, value: w.value, valueText: worthWords(w), sub: `${w.name ? `${w.name} · ` : ''}${unitsWords(w.units)}${w.noCost ? ` · ${unitsWords(w.noCost)} without a cost` : ''}` }))
   const whPanel = (
     <section className={s.card} aria-labelledby="valuation-by-wh">
       <h2 id="valuation-by-wh" className={s.cardTitle}>By warehouse</h2>
@@ -290,7 +292,7 @@ export function ValuationScreen() {
       {levels
         ? brands.length
           ? <BarList label="Value by brand" format={(v) => moneyWords(v)} onPick={(key) => setState((q) => ({ ...q, view: 'now', brand: q.brand.length === 1 && q.brand[0] === key ? [] : [key], page: 1 }))} active={state.brand.length === 1 ? state.brand[0] : null}
-              items={brands.map((b, i) => ({ id: b.key, tone: catTone(i), label: b.label, value: b.value, valueText: moneyWords(b.value), sub: `${unitsWords(b.units)} · ${b.products} SKUs${b.noCost ? ` · ${unitsWords(b.noCost)} without a cost` : ''}` }))} />
+              items={brands.map((b, i) => ({ id: b.key, tone: catTone(i), label: b.label, value: b.value, valueText: worthWords(b), sub: `${unitsWords(b.units)} · ${b.products} SKUs${b.noCost ? ` · ${unitsWords(b.noCost)} without a cost` : ''}` }))} />
           : <p className={s.muted}>No own stock{state.wh ? ` at ${state.wh}` : ''}.</p>
         : <p className={s.muted}>{own.readFailed ? 'Not read.' : 'Reading…'}</p>}
       <p className={s.note}>A product with no brand of its own takes its parent’s; “No brand” when neither has one. Pick a bar to filter the sheet.</p>
@@ -329,7 +331,7 @@ export function ValuationScreen() {
           <h2 id="valuation-channels" className={s.cardTitle}>Sales by channel</h2>
           {channels
             ? <BarList label={`Sales by channel, ${state.days} days`} format={(v) => moneyWords(v, 'EUR', { decimals: 'whole' })}
-                items={channels.map((c, i) => ({ id: c.id, tone: catTone(i), label: c.label, sub: `${unitsWords(c.units)} · ${c.orders.toLocaleString('en-GB')} orders`, value: c.revenueCents / 100, valueText: moneyWords(c.revenueCents / 100, 'EUR', { decimals: 'whole' }) }))} />
+                items={channels.map((c, i) => ({ id: c.id, tone: catTone(i), label: c.label, sub: `${unitsWords(c.units)} · ${c.orders.toLocaleString('en-GB')} ${c.orders === 1 ? 'order' : 'orders'}`, value: c.revenueCents / 100, valueText: moneyWords(c.revenueCents / 100, 'EUR', { decimals: 'whole' }) }))} />
             : <p className={s.muted}>{turnover.readFailed ? 'Not read.' : 'Reading…'}</p>}
           <p className={s.note}>
             EOQ and reorder points moved to <Link className={s.link} href={replHref('rules')}>Replenishment › Rules</Link>; ABC classes to <Link className={s.link} href={replHref('suggestions')}>Replenishment › Suggestions</Link>.
@@ -362,6 +364,17 @@ export function ValuationScreen() {
     return (
       <StockFrame kind="page" title="Valuation" subtitle={phone ? undefined : SUBTITLE}>
         <div className={s.emptyCentre}><EmptyState title="You cannot see stock values" description={needsPermission('See stock', 'see stock values')} /></div>
+      </StockFrame>
+    )
+  }
+
+  // Everything here is what the stock cost. Without the right the server hides each cost, and "no cost yet" or €0 would be untrue.
+  if (!canCosts) {
+    return (
+      <StockFrame kind="page" title="Valuation" subtitle={phone ? undefined : SUBTITLE}>
+        <div className={s.emptyCentre}>
+          <EmptyState icon={<Lock size={20} aria-hidden />} title="Costs are hidden" description={`${needsPermission('Costs view', 'see what the stock is worth')} How many pieces lie where is in Stock and in Movements.`} />
+        </div>
       </StockFrame>
     )
   }

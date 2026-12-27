@@ -10,9 +10,10 @@
  *   splitWords       extra cost per unit, by value or by quantity (the screen's own sum, nothing is saved)
  *   rateWords / costingWords   "1 USD = 0.9210 EUR · set 9 Dec by Sara" and "How stock is costed"
  */
+import { amountError, typedCents, typedRate } from '@/lib/typed-money'
 import { centsWords, moneyWords } from '../../_lib/money'
 import { shortDay } from '../_arrivals/arrivalsModel'
-import { lineTitle, type WindowHistoryRow, type WindowLine, type WindowShipment } from './windowModel'
+import { type WindowHistoryRow, type WindowLine, type WindowShipment } from './windowModel'
 
 export const CURRENCIES = [
   { code: 'EUR', name: 'Euro' },
@@ -72,20 +73,15 @@ export function costsDirty(d: CostsDraft, s: CostShipment): boolean {
   return !sameDraft(d, costsDraftOf(s))
 }
 
-/** "46.15" → 4615; "" → null; anything else → undefined (wrong). */
+/** "46.15", "46,15" → 4615; "1.234,56" → 123456; "" → null; anything else, "1.050" (it reads two ways) too → undefined (wrong). */
 export function centsOf(text: string): number | null | undefined {
-  const t = text.trim().replace(',', '.')
-  if (t === '') return null
-  if (!/^\d+(\.\d{0,2})?$/.test(t)) return undefined
-  return Math.round(Number(t) * 100)
+  // "46." is on its way to 46.15.
+  return typedCents(text.trim().replace(/[.,]$/, ''))
 }
 
 export function rateValue(d: Pick<CostsDraft, 'currency' | 'rate'>): number | null | undefined {
   if (d.currency === 'EUR') return 1
-  const t = d.rate.trim().replace(',', '.')
-  if (t === '') return null
-  const n = Number(t)
-  return Number.isFinite(n) && n > 0 && n < 100000 ? n : undefined
+  return typedRate(d.rate)
 }
 
 export interface CostsBody {
@@ -115,14 +111,14 @@ export function costsBody(d: CostsDraft, s: CostShipment): { ok: true; body: Cos
   } else if (d.rate !== was.rate || d.currency !== was.currency) { body.exchangeRate = rate; changed += 1 }
   for (const e of EXTRAS) {
     const c = centsOf(d.extras[e.key])
-    if (c === undefined) { errors.push({ field: e.key, error: 'An amount like 310.00.' }); continue }
+    if (c === undefined) { errors.push({ field: e.key, error: amountError(d.extras[e.key], 'An amount like 310.00.')! }); continue }
     if (d.extras[e.key] !== was.extras[e.key]) { body[e.key] = c; changed += 1 }
   }
   const items: Array<{ id: string; unitCostCents: number | null }> = []
   for (const l of s.items) {
     const text = d.lines[l.id] ?? ''
     const c = centsOf(text)
-    if (c === undefined) { errors.push({ field: `line:${l.id}`, error: `${l.sku}: an amount like 46.15.` }); continue }
+    if (c === undefined) { errors.push({ field: `line:${l.id}`, error: `${l.sku}: ${amountError(text, 'an amount like 46.15.')}` }); continue }
     if (text !== was.lines[l.id]) items.push({ id: l.id, unitCostCents: c })
   }
   if (items.length) { body.items = items; changed += items.length }
@@ -204,17 +200,11 @@ export type SplitMode = 'value' | 'quantity'
 export interface SplitView {
   /** "+22 %" by value: extras ÷ goods. */
   pct: number | null
-  /** By value: euro cents per unit for each product (the title's first word: "jacket", "gloves", "helmet"). */
+  /** By value: euro cents per unit, one entry per line cost ("GALE-JKT-BLK-S +3 more"). */
   byValue: Array<{ name: string; cents: number }>
   /** By quantity: euro cents per unit, every unit the same. */
   perUnit: number | null
   units: number
-}
-
-const short = (l: WindowLine) => {
-  const t = lineTitle(l).toLowerCase()
-  const words = t.split(/\s+/)
-  return words[words.length - 1] || t
 }
 
 export function splitOf(d: CostsDraft, s: WindowShipment): SplitView | null {
@@ -224,17 +214,16 @@ export function splitOf(d: CostsDraft, s: WindowShipment): SplitView | null {
   const goods = s.items.reduce((n, l) => n + (centsOf(d.lines[l.id] ?? '') ?? 0) * l.quantityExpected, 0)
   const units = s.items.reduce((n, l) => n + l.quantityExpected, 0)
   const pct = goods > 0 ? extras / goods : null
-  const byName = new Map<string, number>()
+  const byCost = new Map<number, WindowLine[]>()
   if (pct != null) {
     for (const l of s.items) {
       const unit = centsOf(d.lines[l.id] ?? '') ?? 0
-      const name = short(l)
-      if (!byName.has(name)) byName.set(name, Math.round(unit * pct * r))
+      byCost.set(unit, [...(byCost.get(unit) ?? []), l])
     }
   }
   return {
     pct: pct == null ? null : Math.round(pct * 100),
-    byValue: Array.from(byName, ([name, cents]) => ({ name, cents })),
+    byValue: Array.from(byCost, ([unit, same]) => ({ name: `${same[0].sku}${same.length > 1 ? ` +${same.length - 1} more` : ''}`, cents: Math.round(unit * (pct ?? 0) * r) })),
     perUnit: units > 0 ? Math.round((extras * r) / units) : null,
     units,
   }

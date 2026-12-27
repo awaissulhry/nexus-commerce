@@ -668,6 +668,11 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
     const fba = await db.stockLocation.create({ data: { type: 'AMAZON_FBA', code: `${mark}-FBA-${RUN}`, name: `${canary}-FBA` } })
     const secondWarehouse = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH2-${RUN}`, name: `${canary}-SECOND-WAREHOUSE` } })
     const level = await db.stockLevel.create({ data: { productId: product.id, locationId: warehouse.id, quantity: 7, reserved: 1, available: 6 } })
+    // An order of size 42, and size 43 on the shelf (change-order-size).
+    const boots = await db.product.create({ data: { sku: `${mark}-BOOTS-${RUN}`, name: `${canary}-BOOTS`, basePrice: 0, isParent: true } as never })
+    const [boot42, boot43] = await Promise.all(['42', '43'].map((size) => db.product.create({ data: { sku: `${mark}-BOOTS-${size}-${RUN}`, name: `${canary}-BOOTS-${size}`, basePrice: 0, parentId: boots.id, variantAttributes: { Size: size } } as never })))
+    await db.stockLevel.create({ data: { productId: boot43.id, locationId: secondWarehouse.id, quantity: 3, available: 3 } })
+    const sizedOrder = await db.order.create({ data: { channel: 'EBAY', channelOrderId: `${canary}-ORDER-SIZE`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '0.00', status: 'PROCESSING', customerName: `${canary} Buyer`, customerEmail: `${mark.toLowerCase()}.size@example.test`, shippingAddress: {}, purchaseDate: new Date(), items: { create: [{ sku: boot42.sku, productId: boot42.id, quantity: 1, price: '0.00' }] } } as never })
     await db.stockLevel.create({ data: { productId: product.id, locationId: fba.id, quantity: 3, reserved: 0, available: 3 } })
     const movement = await db.stockMovement.create({
       data: { productId: product.id, locationId: warehouse.id, change: 7, balanceAfter: 7, reason: 'MANUAL_ADJUSTMENT', notes: `${canary}-MOVEMENT` },
@@ -900,6 +905,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       transferOrderId: transferOrder.id,
       lotId: lot.id,
       customEventId: customEvent.id,
+      sizedOrderId: sizedOrder.id,
       scenarioId: scenario.id,
       pickBatchId: pickBatch.id,
       mcfShipmentId: mcf.id,
@@ -1118,6 +1124,8 @@ const B_FORMS: Record<string, () => Array<{ form: string; value: unknown }>> = {
  * bulk-attribute-change may set only an attribute the product's family has or the product already holds.
  */
 const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unknown>)> = {
+  // The report that names SKUs. (The made-up market of a business is no country, so the sums call it OTHER: it filters nothing.)
+  'insights-report': { report: 'top-skus', market: undefined },
   // Phase 3 T3 — one eBay category of B's own market, loaded in B only: from A the market is not A's (refused before any
   // read), inside B its details come from B's cache. Neither side calls eBay. `query` is left out (B_VALUES names a
   // product search's words): with it the call would be an eBay search, which no test may send.
@@ -1204,6 +1212,8 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'assign-ad-rules': { get ruleId() { return seeded.b.automationRuleId } },
   'set-coverage-set': { op: 'edit-terms', portfolioId: undefined, get setId() { return seeded.b.coverageSetId }, get terms() { return [{ termId: seeded.b.coverageTermId, status: 'PAUSED' }] } },
   'run-ad-engine-now': { engine: 'rules' },
+  // Its `channel` says which signals, not which marketplace: the alerts (the Meta signal has its own suite).
+  'detect-anomalies': { channel: 'alerts', connectionId: undefined },
   // Negative Targeting — ad-waste lists every row of B's place (show all: nothing in the seed wastes), and B's product
   // advertises in no ad group of the seed, so a product scope would narrow B's own rows to none.
   'ad-waste': { show: 'all', productId: undefined },
@@ -1232,11 +1242,12 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'update-inbound-shipment': { get shipmentId() { return seeded.b.inboundShipmentId } },
   // 07 O7 — an update names at least one change.
   'update-order': { note: 'MCP.8 probe note' },
+  'change-order-size': () => ({ orderId: seeded.b.sizedOrderId, size: '43', takeBack: undefined, sku: undefined }),
   'update-customer': { note: 'MCP.8 probe note' },
   // 07 O12 — its steps are restock or scrap (B_FORMS.returns is update-return's); read after the seeding.
   'dispose-return-items': () => ({ returns: [{ returnId: seeded.b.returnId, action: 'restock' }] }),
   // 07 O17 — a pickup day (a date the schema cannot make up).
-  'schedule-pickup': () => ({ date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), pickupId: undefined }),
+  'schedule-pickup': () => ({ carrier: 'MANUAL', date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), pickupId: undefined }),
   // PR 10 — B's shipped parcel; B's order at Amazon.
   'resend-tracking': () => ({ uploadIds: undefined, shipmentIds: [seeded.b.shipmentId] }),
   'update-mcf-shipment': () => ({ action: 'refresh', mcfShipmentId: seeded.b.mcfShipmentId, reason: undefined }),
@@ -1404,6 +1415,8 @@ const extraOf = (name: string) => {
  * there, but this connection may not confirm, or did not ask for it) — from A the same call is "not found".
  */
 const REACHED_BY_REFUSAL: Record<string, RegExp> = {
+  // Only sums, no name and no id: B's three orders are counted. That A's sums hold only A's orders has its own test below.
+  'insights-metric': /"unitsSold":[1-9]\d*,"orderCount":[1-9]/,
   'confirm-change': /may not confirm changes|Only the person who asked/,
   // Step 4 — the Send to FBA rule judges a plan only once its products were read (from A: "Product not found" first).
   'plan-fba-shipment': /Add units to send|Choose one of your active warehouses as From/,
@@ -1450,8 +1463,8 @@ const CREATES = new Set([
 
 /** An argument named like an id. One with no B_VALUES entry fails the build: the loop would probe nothing. */
 const ID_NAME = /(^id$|Id$|Ids$|^skus?$)/
-/** P10 — names that look like ids but name no row: a company's tax number. */
-const NOT_ROW_IDS = new Set(['taxId'])
+/** P10 — names that look like ids but name no row of ours: a company's tax number, the number of a contract at Sendcloud. */
+const NOT_ROW_IDS = new Set(['taxId', 'contractId'])
 const OMIT = Symbol('omit')
 
 interface ZodNode {
@@ -1809,6 +1822,7 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
     vi.stubEnv('NEXUS_OAUTH_API_ORIGIN', API)
     vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
     vi.stubEnv('NEXUS_AI_KILL_SWITCH', '')
+    vi.stubEnv('NEXUS_ENABLE_CHANGE_SIZE', 'true')
     // This file counts what ran, not how often: the per-minute limits have their own suite.
     vi.stubEnv('NEXUS_MCP_RATE_PER_GRANT', '100000')
     vi.stubEnv('NEXUS_MCP_RATE_PER_BUSINESS', '100000')
@@ -1959,10 +1973,22 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
       expect(missed, missed.join('\n')).toEqual([])
     })
 
+    it("the sums of sales in A hold A's orders only, and the sums in B hold B's only", async () => {
+      const sums = (token: string, tag: Tag) => withClaude(token, tag, async (client) =>
+        JSON.parse(textOf(await client.callTool({ name: 'insights-metric', arguments: {} }))) as { orderCount: number; unitsSold: number })
+      const own = async (workspaceId: string) => (await rowsOf<{ orders: number; pieces: number }>(
+        'SELECT count(DISTINCT o.id)::int AS orders, COALESCE(sum(i.quantity), 0)::int AS pieces FROM "Order" o LEFT JOIN "OrderItem" i ON i."orderId" = o.id WHERE o."workspaceId" = $1 AND o.status <> $2::"OrderStatus"', [workspaceId, 'CANCELLED']))[0]
+      const [a, b] = [await own(A), await own(B)]
+      expect(a.orders).toBeGreaterThan(0)
+      expect(b.orders).toBeGreaterThan(0)
+      expect(await sums(tokens.a.access, 'A')).toMatchObject({ orderCount: a.orders, unitsSold: a.pieces })
+      expect(await sums(tokens.bOwn.access, 'B-control')).toMatchObject({ orderCount: b.orders, unitsSold: b.pieces })
+    })
+
     it('from A: B is not found, the list is empty or the call is refused — never a row of B; a change is refused as not found and nothing is queued', async () => {
       const before = await digest(B)
-      // The digest sees B's rows (control): the seeded products (the product and, I11, a parent), order and approvals.
-      expect(before.Product).toMatch(/^2:/)
+      // The digest sees B's rows (control): the seeded products (the product, I11 a parent, and a pair of boots in two sizes), order and approvals.
+      expect(before.Product).toMatch(/^5:/)
       expect(before.AgentApproval).not.toMatch(/^0:/)
       const approvalsInA = async () =>
         (await rowsOf<{ n: number }>('SELECT count(*)::int AS n FROM "AgentApproval" WHERE "workspaceId" = $1', [A]))[0].n

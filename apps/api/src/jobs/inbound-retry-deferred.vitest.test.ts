@@ -68,7 +68,7 @@ describe('the retry sweep and a deferred event', () => {
   it('runs the handler under the row\'s claim, which completes the row', async () => {
     h.behaviour = 'ok'
     expect(await runInboundRetrySweep()).toMatchObject({ succeeded: 1 })
-    expect(h.contexts).toEqual([{ connectionId: 'conn-etsy', eventType: 'order.paid', channel: 'ETSY', signal: expect.any(AbortSignal) }])
+    expect(h.contexts).toEqual([{ connectionId: 'conn-etsy', eventType: 'order.paid', channel: 'ETSY', eventId: 'row-9', signal: expect.any(AbortSignal) }])
     expect(h.completed).toEqual([{ id: 'row-9', ok: true }])
   })
 })

@@ -27,7 +27,7 @@ const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGAC
 
 /*
  * A: root, M, L at 40 — on Amazon IT and eBay IT; stock M 7 (+3 at Amazon FBA), L 4 → 14 in the roll-up.
- * B: root, M at 40 — on eBay IT only; stock M 9.
+ * B: root, M at 40 — on eBay IT only; stock M 9 (low: the limit of a product is 10 when nobody typed another one).
  * C: no variations, 0, no stock (out). D: family row 0, its variation 25, no stock (out). E: no variations, 12, stock 3 (low).
  */
 beforeAll(() => scoped(async () => {
@@ -72,11 +72,11 @@ describe('PAGE-2b — base price range (the root or any variation, inclusive)', 
 })
 
 describe('PAGE-2b — stock: the products list\'s roll-up and rule', () => {
-  it('in, low (1–5), out, and several together', async () => {
+  it('in, low (up to the limit of the product, 10 here), out, and several together', async () => {
     expect(ids(await read({ stock: ['in'] }))).toEqual([SSR.a.root, SSR.b.root, 'ssr-e'])
-    expect(ids(await read({ stock: ['low'] }))).toEqual(['ssr-e'])
+    expect(ids(await read({ stock: ['low'] }))).toEqual([SSR.b.root, 'ssr-e'])
     expect(ids(await read({ stock: ['out'] }))).toEqual(['ssr-c', 'ssr-d'])
-    expect(ids(await read({ stock: ['low', 'out'] }))).toEqual(['ssr-c', 'ssr-d', 'ssr-e'])
+    expect(ids(await read({ stock: ['low', 'out'] }))).toEqual([SSR.b.root, 'ssr-c', 'ssr-d', 'ssr-e'])
   })
   it('with the other filters, in the totals, and never on a read-back', async () => {
     expect(ids(await read({ stock: ['in'], priceMin: 30 }))).toEqual([SSR.a.root, SSR.b.root])

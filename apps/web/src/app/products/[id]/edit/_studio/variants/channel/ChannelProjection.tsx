@@ -3,6 +3,7 @@
 import { useVariantTransfer } from '../../import/VariantTransfer'
 import { useVariantRowMenu } from '../useVariantRowMenu'
 import { FamilySelectionVerbs } from '../../sheet/master/FamilySelectionBar'
+import { VerbProblem } from '../../sheet/master/VerbProblem'
 
 /** Channel projection of the family, using the shared Information read, controls and writers. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -15,6 +16,8 @@ import {
   columnStateToPrefs, gridGeometry, gridSelection, prefsToColumnState, useGridLifetime, type GridApi,
 } from '@/design-system/grid'
 
+import { useEditorRoom } from '../../sheet/useEditorRoom'
+import { useNarrowSheet, useUnpinOnNarrowSheet } from '../../sheet/useNarrowSheet'
 import { useRegisterViewChip, useScopeReadiness, useStudioProduct, useStudioScope, useViewChips, type ViewChip } from '../../contracts'
 import { SCOPE_PROGRESS_COLUMN, coordinateReadinessColumns } from '../../sheet/progressColumns'
 import { MappingBand } from './MappingBand'
@@ -73,6 +76,7 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
   const rowActions = useVariantRowMenu(productId, state.reload)
   const [search, setSearch] = useState('')
   const [selectedRows, setSelectedRows] = useState<ProjectionRow[]>([])
+  const [verbProblem, setVerbProblem] = useState<string | null>(null)
   const rowSelection = useMemo(() => gridSelection<ProjectionRow>(), [])
   const { gridApi, getApi, bind, onGridPreDestroyed } = useGridLifetime<GridApi<ProjectionRow>>()
   const onSelectionChanged = useCallback((event: { api: GridApi<ProjectionRow> }) => setSelectedRows(event.api.getSelectedRows()), [])
@@ -204,12 +208,13 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
   live.current = page ? { page, pending: state.pending, pinning, rowMenu: rowActions.menu, onValueChange, onIncludedChange: state.setIncluded, onPinToggle, readiness, locale: currentScope.locale ?? null } : null
   const host = useMemo<ProjectionCellHost>(() => ({ get: () => live.current! }), [])
 
+  const narrow = useNarrowSheet()
   const signature = columnSignature(page)
   const columns = useMemo(
-    () => live.current ? projectionColumns(host, live.current.page) : [],
+    () => live.current ? projectionColumns(host, live.current.page, narrow) : [],
     // The signature IS the dependency: `page` changes on every write, the column set does not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [host, signature],
+    [host, signature, narrow],
   )
 
   /* Stable grid callbacks — an inline literal is a new identity every render, which AG treats as a
@@ -227,6 +232,9 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
     'nds-row-is-quiet': (p: { data?: ProjectionRow }) => p.data?.kind === 'variant' && p.data.child?.included === false,
   }), [])
   const onGridReady = useCallback((e: { api: GridApi<ProjectionRow> }) => bind(e.api), [bind])
+  /* A cell at the right edge gets room for its editor first, as on the Information page: its window was 50 px wide on a phone. */
+  useUnpinOnNarrowSheet(getApi, gridApi)
+  useEditorRoom(getApi, gridApi, () => undefined)
 
   // These renderers also show facts that are not their scalar cell value: inclusion, source,
   // completeness and pending writes. Repaint after those facts change without rebuilding columns.
@@ -258,10 +266,22 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
 
   const overflow = useMemo<MenuItemDef[]>(() => overflowVerbs(() => setPreflightOpen(true), page), [page])
 
-  if (state.backendMissing || (state.error && !page)) return <SheetLoadError label="channel variants" unavailable={state.backendMissing} onRetry={state.reload} />
+  if (state.backendMissing || (state.error && !page)) return <SheetLoadError label="the variants of this channel" unavailable={state.backendMissing} message={state.backendMissing ? null : state.error} onRetry={state.reload} />
 
   return (
     <div className="nds-vp-channel" data-dock-open={dockOpen ? 'true' : 'false'}>
+      {/* A re-read that failed used to say nothing: the old rows looked like the newest ones. */}
+      {page && state.error && (
+        <div className="nds-vp-notice">
+          <Banner tone="warning" title="These rows may be old" action={<Button size="sm" onClick={state.reload}>Try again</Button>}>{state.error}</Banner>
+        </div>
+      )}
+      {(verbProblem || rowActions.problem) && (
+        <div className="nds-vp-notice">
+          <VerbProblem problem={verbProblem} onClose={() => setVerbProblem(null)} />
+          <VerbProblem problem={rowActions.problem} onClose={rowActions.clearProblem} />
+        </div>
+      )}
       {page && <MappingBand page={page} editing={dockOpen} onEditMapping={() => setDockOpen(true)} />}
 
       <GridSheet
@@ -284,7 +304,7 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
             onReload={state.reload}
             overflow={overflow}
             /* Selection in the TOOLBAR, as on the sheet (Owner, 2026-09-26): the same verbs, their reasons and confirm. */
-            selectionActions={page ? <FamilySelectionVerbs rows={selectedRows.map(row => projectionActionRow(row, page))} actions={rowActions.actions} onDone={state.reload} /> : null}
+            selectionActions={page ? <FamilySelectionVerbs rows={selectedRows.map(row => projectionActionRow(row, page))} actions={rowActions.actions} onDone={state.reload} onProblem={setVerbProblem} /> : null}
             onClearSelection={clearSelection}
           />
         }

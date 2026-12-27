@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blocking, suggestSku, validateNewVariation, warnings, type NewVariationDraft } from './addVariation'
+import { axisExample, blocking, shownProblems, suggestSku, validateNewVariation, warnings, type NewVariationDraft } from './addVariation'
 import type { FamilyResponse } from './family'
 
 const family = (over: Partial<FamilyResponse> = {}): FamilyResponse => ({
@@ -25,9 +25,9 @@ describe('suggestSku', () => {
     expect(suggestSku('GALE-JACKET', { Colore: 'Blu Navy', Taglia: '3XL' })).toBe('GALE-JACKET-BLU-NAVY-3XL')
   })
 
-  it('falls back to the parent SKU alone rather than a trailing separator', () => {
-    expect(suggestSku('GALE-JACKET', {})).toBe('GALE-JACKET')
-    expect(suggestSku('GALE-JACKET', { Colore: '  ' })).toBe('GALE-JACKET')
+  it('suggests nothing before an option is typed: the parent\'s own SKU is taken', () => {
+    expect(suggestSku('GALE-JACKET', {})).toBe('')
+    expect(suggestSku('GALE-JACKET', { Colore: '  ' })).toBe('')
   })
 
   it('suggests nothing when there is no parent SKU to build from', () => {
@@ -42,7 +42,7 @@ describe('validateNewVariation — what the server does NOT check', () => {
 
   it('blocks a missing SKU or name — the server’s only two required fields', () => {
     expect(blocking(validateNewVariation(draft({ sku: '' }), family()))).toEqual([
-      { field: 'sku', level: 'error', message: 'A SKU is required' },
+      { field: 'sku', level: 'error', message: 'Type a SKU.' },
     ])
     expect(blocking(validateNewVariation(draft({ name: '  ' }), family()))[0].field).toBe('name')
   })
@@ -57,7 +57,7 @@ describe('validateNewVariation — what the server does NOT check', () => {
    */
   it('names the sibling a duplicate SKU clashes with, rather than waiting for a 409', () => {
     const p = blocking(validateNewVariation(draft({ sku: 'GALE-JACKET-NERO-L' }), family()))
-    expect(p[0].message).toBe('GALE-JACKET-NERO-L is already in this family')
+    expect(p[0].message).toBe('GALE-JACKET-NERO-L is already in this family.')
   })
 
   it('catches a clash with the PARENT’s own SKU too', () => {
@@ -75,12 +75,12 @@ describe('validateNewVariation — what the server does NOT check', () => {
   it('warns — never blocks — when an axis has no value', () => {
     const p = validateNewVariation(draft({ axisValues: { Colore: 'Nero' } }), family())
     expect(blocking(p)).toEqual([])
-    expect(warnings(p)[0].message).toContain('Taglia is not set')
+    expect(warnings(p)[0].message).toContain('Taglia is empty')
   })
 
   it('says so when the family has no axes at all', () => {
     const f = family({ self: { ...family().self, variationAxes: [] } })
-    expect(warnings(validateNewVariation(draft({ axisValues: {} }), f))[0].message).toContain('no variation axes set')
+    expect(warnings(validateNewVariation(draft({ axisValues: {} }), f))[0].message).toContain('no options')
   })
 
   it('blocks a price that is not a number and stock that is not whole', () => {
@@ -104,5 +104,23 @@ describe('validateNewVariation — what the server does NOT check', () => {
 
   it('survives a family that has not loaded', () => {
     expect(blocking(validateNewVariation(draft(), null))).toEqual([])
+  })
+})
+
+describe('2026-12-24 — the window that asks', () => {
+  it('shows nothing wrong when it opens, a field once it was left, and everything after Review', () => {
+    const problems = validateNewVariation(draft({ sku: '', name: '', axisValues: {} }), family())
+    expect(shownProblems(problems, new Set(), false)).toEqual([])
+    expect(shownProblems(problems, new Set(['name'] as const), false).map(p => p.field)).toEqual(['name'])
+    expect(shownProblems(problems, new Set(), true)).toHaveLength(problems.length)
+  })
+  it('gives an example that fits the option: a value of a child first, never a colour for a size', () => {
+    expect(axisExample('Size', family())).toBe('L')
+    expect(axisExample('Colore', family({ children: [{ id: 'c', sku: 's', name: null, variantAttributes: { Color: 'Rosso' } }] }))).toBe('Rosso')
+    expect(axisExample('Material', family())).toBe('')
+  })
+  it('takes a price with a decimal comma', () => {
+    expect(validateNewVariation(draft({ basePrice: '139,90' }), family())).toEqual([])
+    expect(blocking(validateNewVariation(draft({ basePrice: '1.050' }), family()))[0].message).toContain('two ways')
   })
 })

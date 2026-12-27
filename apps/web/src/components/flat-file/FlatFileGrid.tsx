@@ -14,6 +14,7 @@ import {
   Search, Trash2, Undo2, Redo2, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import bars from './bars.module.css'
 import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -2423,7 +2424,7 @@ export default function FlatFileGrid({
         {renderChannelStrip?.()}
 
         {/* Bar 1: menus + title + actions */}
-        <div className="px-3 h-10 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800/60">
+        <div className={cn('px-3 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800/60', bars.bar, bars.main)}>
           <button type="button" onClick={() => router.push('/products')}
             className="p-1 -ml-0.5 flex-shrink-0 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label="Back">
             <ChevronLeft className="w-4 h-4" />

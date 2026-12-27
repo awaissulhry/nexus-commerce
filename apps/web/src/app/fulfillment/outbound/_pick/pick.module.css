@@ -132,17 +132,24 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* An order number goes to the next line as a whole, never broken at a hyphen. */
+.whole {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* "Ship by passed" · "Late 2 d": two tags, because one was wider than the row of a phone and its end was cut. */
+.lateTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+}
+
 /* A floor row's second line holds the SKU and the title · variant, one under the other. */
 .rowMeta {
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
-}
-
-/* The line that marks a printed sheet: on paper only. */
-.printOnly {
-  display: none;
-  margin: 0;
 }
 
 @media (max-width: 719px) {
@@ -155,14 +162,10 @@
   .noPrint {
     display: none;
   }
-
-  .printOnly {
-    display: block;
-  }
 }
 
 /* Visual pass (P1 §3.2, board O11 .oc-prog / .oc-walk): the progress ring and its words, then the walk strip, one row
-   that wraps at 1440; on a phone the walk scrolls sideways and its bin pills are 44 px tall (touch). */
+   that wraps at 1440; on a phone the bins slide sideways and their pills are 44 px tall (touch). */
 .prog {
   display: flex;
   flex-wrap: wrap;
@@ -246,19 +249,25 @@
 }
 
 @media (max-width: 760px) {
+  /* Only the bins slide: the words ("0 of 1 bin ticked") stand under them, whole. */
   .walk {
     flex: 1 1 100%;
+  }
+
+  .walk ol {
+    flex: 1 1 0;
     flex-wrap: nowrap;
+    min-width: 0;
     padding-bottom: 2px;
     overflow-x: auto;
   }
 
-  .walk ol {
-    flex-wrap: nowrap;
+  .walk li {
+    flex: none;
   }
 
-  .walk > * {
-    flex: none;
+  .walkWords {
+    flex: 1 1 100%;
   }
 
   .walk :global(.nds-pill) {

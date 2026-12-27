@@ -48,6 +48,23 @@ export async function activeChannelRoutes(channel: string) {
   }
 }
 
+/**
+ * Asks the same small question in every active business, one after the other, each inside its own business: row-level security
+ * stays on, and a business sees only its own rows. For a message or an address that does not name its business in a way that can
+ * be trusted: a parcel message (its signature says whose it is), a tracking number typed by hand. Only for reading.
+ */
+export async function inEveryBusiness<T>(read: (workspaceId: string) => Promise<T>): Promise<Array<{ workspaceId: string; found: T }>> {
+  const PAGE = 50, out: Array<{ workspaceId: string; found: T }> = []
+  for (let after: string | null = null; ;) {
+    const page: Array<{ id: string }> = await legacyIngress(() => prisma.workspace.findMany({
+      where: { status: 'active', ...(after ? { id: { gt: after } } : {}) }, select: { id: true }, orderBy: { id: 'asc' }, take: PAGE,
+    }))
+    for (const { id } of page) out.push({ workspaceId: id, found: await withIngressWorkspace(id, () => read(id)) })
+    if (page.length < PAGE) return out
+    after = page[page.length - 1].id
+  }
+}
+
 /** Only the notification recipient is a routing key. Competitors in Offers are not. */
 export function amazonNotificationSeller(raw: unknown): string | undefined {
   if (!raw || typeof raw !== 'object') return undefined

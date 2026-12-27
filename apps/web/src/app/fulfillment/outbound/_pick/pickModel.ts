@@ -12,6 +12,7 @@
  * The phone walks the same rows one bin at a time (`nextLine`, `scanTick`).
  */
 
+import type { OrderPayment } from '@nexus/shared/orders'
 import { needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { asSentence } from '../../_lib/sentence'
@@ -43,6 +44,8 @@ export interface PickShipment {
   marketplace?: string | null
   fulfilment?: FulfilmentWord | null
   isBusinessOrder?: boolean
+  /** The channel says: not paid yet, or paid at the door. */
+  payment?: OrderPayment
   isPrime?: boolean
   pickBatch?: { id: string; code: string } | null
   createdAt: string
@@ -67,6 +70,8 @@ export interface PickWarehouse {
 export interface PickListAnswer {
   warehouses: PickWarehouse[]
   totals: { warehouses: number; shipments: number; items: number; units: number }
+  /** Parcels left out because they wait (the buyer was asked, or somebody holds the order). */
+  waiting?: number
 }
 
 /** The batch list read (`batchListPath`) — only its per-status counts are read here (the Batches tab's count). */
@@ -219,6 +224,7 @@ export interface PickLineShipment {
   fulfilment: FulfilmentWord | null
   prime: boolean
   business: boolean
+  payment?: OrderPayment
   /** The open pick batch the shipment is in. */
   batch: { id: string; code: string } | null
   /** The order's ship-by, or null. */
@@ -269,6 +275,7 @@ function lineShipment(s: PickShipment, quantity: number): PickLineShipment {
     fulfilment: s.fulfilment ?? null,
     prime: !!s.isPrime,
     business: !!s.isBusinessOrder,
+    ...(s.payment ? { payment: s.payment } : {}),
     batch: s.pickBatch ?? null,
     shipBy: s.shipByDate ?? null,
     quantity,
@@ -355,15 +362,9 @@ export function shipmentWord(n: number): string {
   return plural(n, 'shipment', 'shipments')
 }
 
-export function shipmentCount(warehouses: readonly PickWarehouse[]): number {
-  return warehouses.reduce((n, w) => n + w.shipments.length, 0)
-}
-
-/** The toolbar count: the rows shown, their units, and the list's shipments ("8 rows · 9 units · 12 shipments"). */
-export function totalsWords(lines: readonly PickLine[], warehouses: readonly PickWarehouse[]): string {
-  const units = lines.reduce((n, l) => n + l.quantity, 0)
-  return `${plural(lines.length, 'row', 'rows')} · ${plural(units, 'unit', 'units')} · ${shipmentWord(shipmentCount(warehouses))}`
-}
+/** Parcels nobody should pick yet: said on the page, so the list is never short without a word. null = none. */
+export const waitingWords = (answer: Pick<PickListAnswer, 'waiting'> | null | undefined): string | null =>
+  (answer?.waiting ? `${plural(answer.waiting, 'parcel waits', 'parcels wait')} and ${answer.waiting === 1 ? 'is' : 'are'} not in this list` : null)
 
 /** The toolbar count with rows ticked: "Ticked 2 of 8 rows · 1 shipment complete". */
 export function tickedWords(ticked: number, rows: number, complete: number, elsewhere = 0): string {
@@ -487,6 +488,16 @@ export function markResultWords(
   if (done > 0 && all) parts.push('they wait on Pack')
   if (still) parts.push(still)
   return { words: parts.join(' · ') || 'Nothing was marked.', tone, banner: null }
+}
+
+/** "Mark all n picked" while rows are not ticked: one press at the thumb marked every parcel, and nobody asked (06-24). */
+export function markAllAsk(shipments: number, notTicked: number) {
+  return {
+    level: 'confirm' as const,
+    title: `Mark all ${shipmentWord(shipments)} picked?`,
+    consequences: [`${notTicked} ${notTicked === 1 ? 'row is' : 'rows are'} not ticked. Say yes only when every piece is in the basket: Pack then says that they are ready.`],
+    confirmLabel: 'Yes, all are picked',
+  }
 }
 
 // ── Keys (the ONE hint, left of the pager) ───────────────────────────────────────────────────────────────────────

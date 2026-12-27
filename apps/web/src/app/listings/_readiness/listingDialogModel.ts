@@ -28,7 +28,8 @@ import { SELLING_STATE_WORD } from '@/design-system/grid/renderers/sellingStatus
 import type { Tone } from '@/design-system/primitives/tone'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { liveMark, liveTotals, problemParts, stateParts as liveStateParts } from './liveMarks'
-import { channelLabel, worstChip } from './marketChips'
+import { amountError, typedAmount } from '@/lib/typed-money'
+import { channelLabel, stateWord, worstChip } from './marketChips'
 import { relativeTime } from './relativeTime'
 import type { ReadinessDataRow } from './readinessRows'
 
@@ -92,18 +93,18 @@ export function detailPath(query: Record<string, string>, target: { productId: s
 export interface StatePart { state: ReadinessScopeState; count: number; label: string; tone: ReadinessTone; text: string }
 
 /** Listings by state, worst first, only the states that have any: "3 blocked", "17 ready" (the DS words, lower case). */
-export function stateParts(counts: ReadinessStateCounts): StatePart[] {
+export function stateParts(counts: ReadinessStateCounts, channel?: string | null): StatePart[] {
   return SCOPE_READINESS_STATES
     .filter((state) => (counts[state] ?? 0) > 0)
     .map((state) => {
-      const meta = readinessMeta(state, 'scope')
-      return { state, count: counts[state], label: meta.label, tone: meta.tone, text: `${count(counts[state])} ${meta.label.toLowerCase()}` }
+      const label = stateWord(state, channel)
+      return { state, count: counts[state], label, tone: readinessMeta(state, 'scope').tone, text: `${count(counts[state])} ${label.toLowerCase()}` }
     })
 }
 
 /** The summary's line for one destination: "21 products, all blocked", or "21 products: 18 blocked · 3 ready". */
-export function stateLine(counts: ReadinessStateCounts): string {
-  const parts = stateParts(counts)
+export function stateLine(counts: ReadinessStateCounts, channel?: string | null): string {
+  const parts = stateParts(counts, channel)
   const total = listingTotal(counts)
   const products = `${count(total)} ${total === 1 ? 'product' : 'products'}`
   if (parts.length === 1) return total === 1 ? `${products}, ${parts[0].label.toLowerCase()}` : `${products}, all ${parts[0].label.toLowerCase()}`
@@ -144,9 +145,10 @@ export function productTitle(
  * state that was never measured, or one that is not set up, says so; a Blocked or Warnings state without problem
  * details says that the details did not come, rather than "nothing to fix" under a red pill.
  */
-export function emptyWords(state: ReadinessScopeState, destinationLabel: string): { title: string; description: string | null } {
+export function emptyWords(state: ReadinessScopeState, destinationLabel: string, channel?: string | null): { title: string; description: string | null } {
   const meta = readinessMeta(state, 'scope')
   if (state === 'ready') return { title: `Nothing to fix on ${destinationLabel}`, description: null }
+  if (state === 'absent' && channel && channel !== 'SHARED') return { title: `${stateWord(state, channel)} on ${destinationLabel}`, description: 'There is no listing there, so nothing can be wrong. Open the studio to start one.' }
   if (state === 'notComputed' || state === 'absent') return { title: `${meta.label} on ${destinationLabel}`, description: `${meta.hint}.` }
   return { title: `${meta.label} on ${destinationLabel}`, description: 'The check named no fields here. Open the studio to see its checks.' }
 }
@@ -387,14 +389,16 @@ export function sentOnlyNote(channel: string, field: 'price' | 'quantity'): stri
   return null
 }
 
-/** "49.90 EUR", "49.90" without a currency, "—" without a price. */
+/** "€49.90", as in the list; the number with its code when the currency is not one `Intl` knows. */
 export function moneyWords(value: number | null | undefined, currency: string | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—'
-  const amount = value.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return currency ? `${amount} ${currency}` : amount
+  if (currency) {
+    try { return new Intl.NumberFormat('en', { style: 'currency', currency }).format(value) } catch { /* below */ }
+  }
+  return `${value.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ''}`
 }
 
-/** A listing's price with its sale: "49.90 EUR (sale 39.90 EUR)". */
+/** A listing's price with its sale: "€49.90 (sale €39.90)". */
 export function priceWords(live: Pick<ReadinessLive, 'price' | 'salePrice' | 'currency'>): string {
   const base = moneyWords(live.price, live.currency)
   return live.salePrice != null && Number.isFinite(live.salePrice) ? `${base} (sale ${moneyWords(live.salePrice, live.currency)})` : base
@@ -402,10 +406,11 @@ export function priceWords(live: Pick<ReadinessLive, 'price' | 'salePrice' | 'cu
 
 /** "Pin price…": what the person typed, as a price, or the sentence that says why not. */
 export function parsePinPrice(text: string): { ok: true; value: number } | { ok: false; reason: string } {
-  const cleaned = text.trim().replace(/\s/g, '').replace(',', '.')
-  if (!cleaned) return { ok: false, reason: 'Type a price.' }
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return { ok: false, reason: 'Type a price like 49.90 (two decimals at most).' }
-  const value = Number(cleaned)
+  const otherwise = 'Type a price like 49.90 (two decimals at most).'
+  const value = typedAmount(text.replace(/\s/g, ''))
+  if (value === null) return { ok: false, reason: 'Type a price.' }
+  if (value === undefined) return { ok: false, reason: amountError(text, otherwise) ?? otherwise }
+  if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return { ok: false, reason: otherwise }
   // The price door refuses 0 too.
   if (!(value > 0)) return { ok: false, reason: 'The price must be above 0.' }
   return { ok: true, value }
@@ -434,7 +439,7 @@ export function priceActions(listing: { followMasterPrice?: boolean | null } | n
 
 /** How the listing's price is decided, in words. */
 export function pricingWords(listing: { followMasterPrice?: boolean | null; pricingRule?: string | null }, ruleLabel: string): string {
-  return listing.followMasterPrice === false ? 'Pinned: its own price, not the master' : `Follows the master price (${ruleLabel})`
+  return listing.followMasterPrice === false ? 'Pinned: its own price, not the master' : `Follows the master price${ruleLabel === 'the master price' ? '' : ` (${ruleLabel})`}`
 }
 
 /* ── Refresh from Amazon ────────────────────────────────────────────────────────────────────────────────────────── */
@@ -477,14 +482,14 @@ export function amazonNowTitle(readAt: string, timeZone?: string): string {
   return `Amazon now (read ${time})`
 }
 
-/** "Active · ASIN B0… · 99.00 EUR · Qty 24 · 0 messages"; an FBA listing reads "FBA: not reported by Amazon" for its quantity. */
+/** "Active · ASIN B0… · €99.00 · Qty 24 · 0 messages"; an FBA listing reads "FBA: not reported by Amazon" for its quantity. */
 export function amazonNowLine(now: Pick<AmazonNow, 'status' | 'asin' | 'price' | 'currency' | 'quantity' | 'fulfillment' | 'issues'>): string {
   const quantity = now.quantity != null ? `Qty ${count(now.quantity)}` : now.fulfillment === 'FBA' ? 'FBA: not reported by Amazon' : 'Qty not reported'
   const messages = `${count(now.issues.length)} ${now.issues.length === 1 ? 'message' : 'messages'}`
   return [amazonStatusWords(now.status), now.asin ? `ASIN ${now.asin}` : 'No ASIN', now.price != null ? moneyWords(now.price, now.currency) : 'No price', quantity, messages].join(' · ')
 }
 
-/** "In Nexus: 99.00 EUR · Qty 24": the same listing's price and quantity as Nexus holds them, beside Amazon's. */
+/** "In Nexus: €99.00 · Qty 24": the same listing's price and quantity as Nexus holds them, beside Amazon's. */
 export function nexusNowLine(live: Pick<ReadinessLive, 'price' | 'salePrice' | 'currency' | 'quantity' | 'fulfillment'>): string {
   const quantity = live.quantity == null ? '—' : `${count(live.quantity)}${live.fulfillment === 'FBA' ? ' (FBA)' : ''}`
   return `In Nexus: ${priceWords(live)} · Qty ${quantity}`
@@ -525,16 +530,15 @@ export function syncActivityHref(listingId: string): string {
 }
 
 /**
- * Sales on this destination (`/insights/products` reads `channels` and `markets`; it has no product filter, so it lists
- * every product there). Null where Insights has no such channel (Shared, Etsy).
+ * Sales on this destination (`/insights/sales` reads `channel` and `market`; it lists every product there). Null where Insights has no such channel (Shared).
  */
 export function salesHref(destination: Pick<ReadinessDestination, 'channel' | 'marketplace'>): string | null {
   const channel = destination.channel.toUpperCase()
-  if (!['AMAZON', 'EBAY', 'SHOPIFY'].includes(channel)) return null
-  const params = new URLSearchParams({ channels: channel })
+  if (!['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'].includes(channel)) return null
+  const params = new URLSearchParams({ channel })
   const market = destination.marketplace.toUpperCase()
-  if (market && market !== 'GLOBAL') params.set('markets', market)
-  return `/insights/products?${params}`
+  if (market && market !== 'GLOBAL') params.set('market', market)
+  return `/insights/sales?${params}`
 }
 
 /** The studio's Matrix on this destination: buffer, quantity, fulfilment and rules are written there (with Undo). */
@@ -544,7 +548,7 @@ export function matrixHref(productId: string, destination: Pick<ReadinessDestina
     params.set('scope', destination.channel)
     if (destination.marketplace) params.set('market', destination.marketplace)
     if (destination.accountId) params.set('account', destination.accountId)
-    if (destination.aliasKey) params.set('alias', destination.aliasKey)
+    if (destination.aliasKey) params.set('listing', destination.aliasKey)
   }
   return `/products/${encodeURIComponent(productId)}/edit/studio?${params}`
 }

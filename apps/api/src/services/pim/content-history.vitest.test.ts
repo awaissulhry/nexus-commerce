@@ -34,6 +34,11 @@ it('shows source edits recorded by the current content writer', async () => {
   expect((await getCellHistory({ productId: 'history-product', fieldKey: 'attr_feature_200', locale: 'de' })).entries).toEqual([])
 })
 
+it('a shared field keeps its history when the page names the market it is read in', async () => {
+  const seen = await getCellHistory({ productId: 'history-product', fieldKey: 'name', locale: 'it', marketplace: 'IT' })
+  expect(seen.entries.map(row => row.next)).toContain('Updated source')
+})
+
 it('shows only the requested translation, including its actual previous title and list slot', async () => {
   for (const [language, title] of [['de', 'Alt'], ['fr', 'Autre']]) {
     await writeContent({ productId: 'history-product', address: { tier: 'language', language }, values: { title, bulletPoints: ['First', 'Old'] }, label: 'Text' })

@@ -36,6 +36,7 @@ import {
   fireBrowserNotification,
   requestBrowserNotificationPermission as requestPerm,
 } from '@/lib/notifications/browser-notifications'
+import { keptTab } from '@/lib/workspaces/kept'
 
 interface PushHealthSlim {
   summary: { dlqDepth: number | null }
@@ -91,7 +92,7 @@ export function GlobalDlqBanner() {
         // Auto-clear session dismissal once depth drops to zero so the
         // next breach gets a fresh banner.
         if (d === 0 && typeof window !== 'undefined') {
-          sessionStorage.removeItem(SESSION_DISMISS_KEY)
+          keptTab.drop(SESSION_DISMISS_KEY)
         }
         lastDepthRef.current = d
       } catch {
@@ -125,7 +126,7 @@ export function GlobalDlqBanner() {
         setQueueArn(data.queueArn)
         // Fresh breach (depth grew) clears any prior session dismissal.
         if (data.depth > lastDepthRef.current) {
-          sessionStorage.removeItem(SESSION_DISMISS_KEY)
+          keptTab.drop(SESSION_DISMISS_KEY)
           setDismissed(false)
           fireBrowserNotificationOnce(data)
         }
@@ -144,13 +145,13 @@ export function GlobalDlqBanner() {
   // only if the dismissed depth matches the current depth.
   useEffect(() => {
     if (typeof window === 'undefined' || depth === null) return
-    const dismissedDepth = sessionStorage.getItem(SESSION_DISMISS_KEY)
+    const dismissedDepth = keptTab.get(SESSION_DISMISS_KEY)
     setDismissed(dismissedDepth !== null && Number(dismissedDepth) >= depth)
   }, [depth])
 
   const handleDismiss = () => {
     if (depth !== null) {
-      sessionStorage.setItem(SESSION_DISMISS_KEY, String(depth))
+      keptTab.set(SESSION_DISMISS_KEY, String(depth))
     }
     setDismissed(true)
   }

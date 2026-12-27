@@ -69,7 +69,7 @@ export interface SampleRemoval {
 /** The board's one sample row (FIXTURES.json `removals.example`; product MOSS-BAG-GRN-12). */
 export const SAMPLE_REMOVALS: readonly SampleRemoval[] = [{
   id: 'RMV-2291', type: 'RETURN', sku: 'MOSS-BAG-GRN-12', title: 'MOSS Tank Bag 12 L', variant: 'Green', qty: 4,
-  from: 'Amazon IT FBA', to: 'IT-MAIN', status: 'IN_PROGRESS', source: 'Made in Seller Central', created: 'Thu 3 Dec',
+  from: 'Amazon IT FBA', to: 'IT-MAIN', status: 'IN_PROGRESS', source: 'Seller Central', created: 'Thu 3 Dec',
 }]
 
 /** Where a removal is (visual pass, board O28): Amazon's steps, without dates (none is read). */

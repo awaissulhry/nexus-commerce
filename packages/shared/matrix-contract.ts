@@ -492,6 +492,8 @@ export interface MatrixWriteCell {
    * the version alone decides, as before.
    */
   expected?: MatrixCellStamp
+  /** The yes to the question of this cell (`MatrixWriteOutcome.ask`). */
+  yes?: true
 }
 
 /** `accountId` = the account the caller's read used (the GET's `?accountId=`), so the write resolves the same listings. */
@@ -505,6 +507,8 @@ export interface MatrixWriteOutcome {
   cell: MatrixDoorKind
   outcome: WriteOutcome
   reason?: string
+  /** Refused, but a yes writes it: the question in one sentence. Send the same cell once more with `yes: true`. */
+  ask?: string
   /** The listing's version AFTER the write (unchanged on refused/noop; the CURRENT one on conflict). */
   version: number
   /** A conflict on a stamped write (`MatrixWriteCell.expected`): the cell's field(s) as they are now. */

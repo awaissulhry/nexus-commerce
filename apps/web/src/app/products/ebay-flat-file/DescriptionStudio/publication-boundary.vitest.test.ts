@@ -6,10 +6,12 @@ import { EbayDescriptionStudio } from './EbayDescriptionStudio'
 describe('shared theme editor embedded in Product Presentation', () => {
   it('exposes shared saving and preview without listing-update controls', () => {
     const html = renderToStaticMarkup(createElement(EbayDescriptionStudio, { open: true, embedded: true, marketplace: 'IT', accountId: 'account-b', aliasKey: 'alternate', allowPublish: false, onClose: () => {} }))
-    expect(html).toContain('Save changes edits this shared theme for every product that uses it')
-    expect(html).toContain('Preview market')
-    expect(html).not.toContain('Push to eBay')
+    expect(html).toContain('A change here changes every listing that uses the theme')
+    expect(html).toContain('Save the theme')
+    expect(html).toContain('Market')
+    expect(html).not.toContain('Send to eBay')
     expect(html).not.toContain('description-push-button')
-    expect(html).not.toContain('Checkboxes select families')
+    expect(html).not.toContain('Tick a product to send')
   })
 })
+

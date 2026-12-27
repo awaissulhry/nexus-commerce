@@ -73,9 +73,9 @@ function CardActions({ row, verbs: v }: { row: QueueOrder; verbs: RowVerbs }) {
   const createHeld = held ?? v.createHeld ?? undefined
   return (
     <>
-      <Button variant="primary" onClick={() => v.create(row.id)} heldReason={createHeld} aria-label={words.label}>{words.word}</Button>
+      {act.create && <Button variant="primary" onClick={() => v.create(row.id)} heldReason={createHeld} aria-label={words.label}>{words.word}</Button>}
       {act.partShip && <Button onClick={() => v.partShip(row.id)} heldReason={held}>{PART_SHIP_LABEL}</Button>}
-      {act.wake && <Button onClick={() => v.wake(row.id)} heldReason={held}>{WAKE_NOW}</Button>}
+      {act.wake && <Button onClick={() => v.wake(row.id)} heldReason={held}>{row.wait ? 'Release' : WAKE_NOW}</Button>}
     </>
   )
 }
@@ -93,14 +93,14 @@ function cardFields(v: RowVerbs, now: number) {
     },
     channel: {
       role: 'subtitle' as const,
-      draw: (r: QueueOrder) => <OrderTags channel={r.channel} market={r.marketplace} fulfilment={r.fulfilment ?? null} prime={!!r.isPrime} business={!!r.isBusinessOrder} />,
+      draw: (r: QueueOrder) => <OrderTags channel={r.channel} market={r.marketplace} fulfilment={r.fulfilment ?? null} prime={!!r.isPrime} business={!!r.isBusinessOrder} payment={r.payment} />,
     },
     items: { role: 'subtitle' as const, draw: (r: QueueOrder) => <OrderLine form="queue" size="card" lines={queueLines(r)} /> },
     customer: {
       role: 'field' as const,
       draw: (r: QueueOrder) => { const cc = shipToCountryOfRow(r); return `${r.customerName || 'No name'}${cc ? ` · ${cc}` : ''}` },
     },
-    stock: { role: 'field' as const, draw: (r: QueueOrder) => (r.snoozedUntil && !r.hold ? stockDetailOf(r) : null) },
+    stock: { role: 'field' as const, draw: (r: QueueOrder) => (r.snoozedUntil || r.hold ? stockDetailOf(r) : null) },
     value: { role: 'field' as const, draw: (r: QueueOrder) => moneyWords(r.totalPrice, r.currencyCode) },
     action: { role: 'footer' as const, draw: (r: QueueOrder) => <CardActions row={r} verbs={v} /> },
   }

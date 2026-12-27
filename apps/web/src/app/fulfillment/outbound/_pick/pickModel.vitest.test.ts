@@ -7,9 +7,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   MARK_ALL_TITLE, PICK_LIMIT, allShipments, isTruncated, itemWords, lineForWords, lineKey, markAllHeldReason,
-  markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
+  markAllAsk, markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
   parsePickParams, phoneRowWords, phoneTitle, pickApiQuery, pickLines, pickTabs, readErrorWords, scanTick, searchLines,
-  serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, totalsWords, visibleWarehouses, warehouseChoices,
+  serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, visibleWarehouses, warehouseChoices,
   lineStamp, liveTicks, ticksToKeep,
   type PickItem, type PickLine, type PickListAnswer, type PickShipment, type PickWarehouse,
 } from './pickModel'
@@ -151,9 +151,7 @@ describe('the walk list', () => {
     expect(stockWords({ bin: 'B-01-4', onHand: 14, quantity: 3, warehouseCode: 'IT-MAIN' })).toMatchObject({ label: 'Enough', tone: 'neutral' })
   })
 
-  it('counts rows, units and shipments; ticked rows and complete shipments', () => {
-    expect(totalsWords(pickLines([MAIN]), [MAIN])).toBe('3 rows · 5 units · 2 shipments')
-    expect(totalsWords([], [])).toBe('0 rows · 0 units · 0 shipments')
+  it('the ticked rows, those on other pages, and the complete shipments', () => {
     expect(tickedWords(2, 8, 1)).toBe('Ticked 2 of 8 rows · 1 shipment complete')
     // Ticks stay while a person turns the page: the words say how many of them are not in sight.
     expect(tickedWords(62, 120, 5, 12)).toBe('Ticked 62 of 120 rows, 12 of them on other pages · 5 shipments complete')
@@ -265,6 +263,10 @@ describe('ticks across a read (a tick never vouches for a shipment nobody picked
     const stamps = new Map([['a', lineStamp(line('a', 1, [['s1', 1]]))]])
     const after = [line('a', 2, [['s1', 1], ['s9', 1]])]
     expect(liveTicks(stamps, after).has('a')).toBe(false)
+  })
+
+  it('"Mark all" asks when rows are not ticked, and says how many (06-24)', () => {
+    expect(markAllAsk(8, 27)).toMatchObject({ title: 'Mark all 8 shipments picked?', consequences: [expect.stringContaining('27 rows are not ticked')] })
   })
 
   it('after Mark picked keeps only the rows of refused shipments', () => {

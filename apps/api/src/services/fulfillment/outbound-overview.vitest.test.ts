@@ -147,7 +147,7 @@ describe('GET /fulfillment/outbound/pipeline — outboundPipeline', () => {
     const { outboundPipeline } = await import('./outbound-overview.service.js')
     const answer = await inside(() => outboundPipeline(P))
     expect(answer.exceptions.byReason).toEqual({
-      EXCEPTION: 1, DELIVERY_ATTEMPTED: 0, RETURNED_TO_SENDER: 0, RETURNED: 1, UPLOAD_FAILED: 1, NO_PICKUP_48H: 1, NO_SCAN_72H: 1,
+      EXCEPTION: 1, DELIVERY_ATTEMPTED: 0, RETURNED_TO_SENDER: 0, RETURNED: 1, LABEL_STILL_PAID: 0, LABEL_OUTDATED: 0, UPLOAD_FAILED: 1, NO_PICKUP_48H: 1, NO_SCAN_72H: 1,
     })
     const sum = Object.values(answer.exceptions.byReason!).reduce((a, b) => a + b, 0)
     expect(sum).toBe(answer.exceptions.total)
@@ -157,7 +157,8 @@ describe('GET /fulfillment/outbound/pipeline — outboundPipeline', () => {
   it('tracking = the Tracking screen counts; carrier scans by last code', async () => {
     const { outboundPipeline } = await import('./outbound-overview.service.js')
     const answer = await inside(() => outboundPipeline(P))
-    expect(answer.tracking).toMatchObject({ pending: 2, inFlight: 0, failed: 1, dead: 1, sent: 0, missing: 0, waiting: 1 })
+    // Missing: 'deliv-old' left without a number, and its channel was told nothing (06-7).
+    expect(answer.tracking).toMatchObject({ pending: 2, inFlight: 0, failed: 1, dead: 1, sent: 0, missing: 1, waiting: 1 })
     expect(answer.carrierScan).toEqual({ byCode: { EXCEPTION: 1 }, noScan: 2 })
   })
 

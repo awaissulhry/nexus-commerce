@@ -16,6 +16,7 @@
  *   conflictWords / refusalWords / loadStateOf   I19: 409 words, refused codes in words, 404 / 403 / failed
  *   receivingSheetHtml        "Print receiving sheet" (client side, no backend)
  */
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { dayWords, clockWords, whenWords } from '../../_lib/whenWords'
 import { moneyWords } from '../../_lib/money'
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
@@ -38,6 +39,8 @@ export interface WindowReceipt {
   notes?: string | null
   stockMovementId?: string | null
   receivedBy?: string | null
+  /** The person's name when `receivedBy` is a user id. */
+  receivedByName?: string | null
   receivedAt: string
   lotNumber?: string | null
   expiresAt?: string | null
@@ -105,14 +108,14 @@ export function canReceive(s: Pick<WindowShipment, 'status' | 'type' | 'deletedA
 }
 
 /**
- * Who did it, in words. New rows keep the signed-in person's user id (the server takes it from the session, IB-1c) and
- * the read does not send a name yet: the person themself reads "You", another id "A Nexus user"; older rows keep the
- * name that was typed. NEED (backend): send the name with uploadedBy / reportedBy.
+ * Who did it, in words. New rows keep the signed-in person's user id and the read sends the name beside it (IB-6): the
+ * person themself reads "You", a user that is gone "A Nexus user"; older rows keep the name that was typed.
  */
-export function actorWords(raw: string | null | undefined, meId?: string | null): string {
+export function actorWords(raw: string | null | undefined, meId?: string | null, name?: string | null): string {
   const v = raw?.trim()
   if (!v) return 'Not recorded'
   if (meId && v === meId) return 'You'
+  if (name?.trim()) return name.trim()
   if (/^[a-z]+_[0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}$/i.test(v) || /^c[a-z0-9]{20,}$/.test(v)) return 'A Nexus user'
   return v
 }
@@ -237,6 +240,8 @@ export function lineUnits(l: WindowLine): { good: number; held: number; failed: 
 export type HeroAction =
   | { kind: 'qc'; label: string }
   | { kind: 'arrive'; label: string }
+  /** A draft made here, without a purchase order: its units count as expected from this press on. */
+  | { kind: 'expect'; label: string }
   | { kind: 'receive'; label: string }
 
 export interface WindowHero {
@@ -266,6 +271,9 @@ export function heroOf(s: WindowShipment, now: number = Date.now()): WindowHero 
       ? `${confirmed ? 'The supplier confirmed' : 'ETA'} ${dayWords(eta, { ...WHEN, now })}.`
       : 'No ETA yet.'
     const tail = 'When it is at the door, mark it arrived or just start receiving.'
+    if (s.status === 'DRAFT' && !s.purchaseOrder) {
+      return { tone: 'info', icon: 'go', title: 'Draft: its units are not expected yet', desc: 'Check the lines. Then mark it as expected: its units show as coming in.', action: { kind: 'expect', label: 'Mark as expected' } }
+    }
     if (s.status === 'DRAFT') {
       return { tone: 'neutral', icon: 'pause', title: 'Draft: not sent to the supplier yet', desc: 'Send its purchase order; then its units are expected here.', action: null }
     }
@@ -283,12 +291,12 @@ export function heroOf(s: WindowShipment, now: number = Date.now()): WindowHero 
   if (RECEIVING.has(s.status) || s.status === 'RECEIVED') {
     if (decide && u.notHere > 0) {
       return {
-        tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} wait for a quality decision · ${plural(u.notHere, 'unit')} not here yet`,
+        tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} ${u.toDecide === 1 ? 'waits' : 'wait'} for a quality decision · ${plural(u.notHere, 'unit')} not here yet`,
         desc: `${got} Pass or scrap the held and failed units; then receive the rest or close it short.`, action: decide,
       }
     }
     if (decide) {
-      return { tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} wait for a quality decision`, desc: `${got} Pass or scrap the held and failed units.`, action: decide }
+      return { tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} ${u.toDecide === 1 ? 'waits' : 'wait'} for a quality decision`, desc: `${got} Pass or scrap the held and failed units.`, action: decide }
     }
     if (u.received === 0) {
       return { tone: 'info', icon: 'go', title: 'At the door · nothing counted yet', desc: `${plural(u.expected, 'unit')} on ${plural(s.items.length, 'line')}. Count them in.`, action: { kind: 'receive', label: 'Receive' } }
@@ -299,7 +307,7 @@ export function heroOf(s: WindowShipment, now: number = Date.now()): WindowHero 
     return { tone: 'success', icon: 'ok', title: 'Everything is here', desc: `${got} Every unit is counted and decided.`, action: null }
   }
   // RECONCILED, CLOSED
-  if (decide) return { tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} still wait for a quality decision`, desc: got, action: decide }
+  if (decide) return { tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} still ${u.toDecide === 1 ? 'waits' : 'wait'} for a quality decision`, desc: got, action: decide }
   const short = Math.max(0, u.expected - u.received)
   return {
     tone: 'success', icon: 'ok', title: s.status === 'CLOSED' ? (short ? `Closed short · ${plural(short, 'unit')} never came` : 'Closed') : statusWords(s.status).label,
@@ -331,7 +339,7 @@ export function milestonesOf(s: WindowShipment, now: number = Date.now()): Miles
 
   const expected: MilestoneStep = {
     id: 'expected', label: 'Expected', state: s.status === 'DRAFT' || s.status === 'SUBMITTED' ? 'current' : 'done',
-    note: s.status === 'DRAFT' ? 'Draft: PO not sent' : sent ? `${s.purchaseOrder ? 'PO sent' : 'Created'} ${day(sent)}` : null,
+    note: s.status === 'DRAFT' ? (s.purchaseOrder ? 'Draft: PO not sent' : 'Draft') : sent ? `${s.purchaseOrder ? 'PO sent' : 'Created'} ${day(sent)}` : null,
   }
   const transit: MilestoneStep = {
     id: 'transit', label: 'In transit',
@@ -387,7 +395,8 @@ export interface CostView {
 
 /** The unit cost: lines are costed in the shipment currency; EUR at the shipment rate (B: "€42.50 ($46.15)"). */
 export function costOf(l: Pick<WindowLine, 'unitCostCents'>, s: Pick<WindowShipment, 'currencyCode' | 'exchangeRate'>): CostView {
-  if (l.unitCostCents == null) return { main: 'No cost', original: null, note: null }
+  if (isHidden(l.unitCostCents)) return { main: HIDDEN_WORD, original: null, note: null }
+  if (l.unitCostCents === null) return { main: 'No cost', original: null, note: null }
   const cur = (s.currencyCode || 'EUR').toUpperCase()
   const own = moneyWords(l.unitCostCents / 100, cur)
   if (cur === 'EUR') return { main: own, original: null, note: null }
@@ -467,7 +476,7 @@ export function receiptRows(s: WindowShipment, now: number = Date.now()): Receip
       id: r.id,
       itemId: line.id,
       when: whenWords(r.receivedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, ''),
-      who: r.receivedBy?.trim() || 'Not recorded',
+      who: actorWords(r.receivedBy, null, r.receivedByName),
       sku: line.sku,
       title: lineTitle(line),
       variant: line.product?.variant ?? null,
@@ -503,9 +512,18 @@ const UNDO_ORDER: Record<QcBucket, number> = { good: 0, held: 1, failed: 2, corr
 /** `rcv-1:hold` → `rcv-1`: the save a receipt belongs to; null without a key of a split save. */
 const saveOf = (r: WindowReceipt): string | null => /^(.+):(?:pass|hold|fail)$/.exec(r.idempotencyKey ?? '')?.[1] ?? null
 
-/** "Undo last receipt…": the newest save (one receipt, or its good, held and failed parts), booked back as a lower total through the same receive route (409-safe). */
+/** `undo:r7` → `r7`: the receipt this correction took back; null for any other row. */
+const takesBack = (r: WindowReceipt): string | null => /^undo:(.+)$/.exec(r.idempotencyKey ?? '')?.[1] ?? null
+
+/**
+ * "Undo last receipt…": the newest save that still stands (one receipt, or its good, held and failed parts), booked back as a
+ * lower total through the same receive route (409-safe). A save already taken back and its correction are passed over, so
+ * two wrong saves can both be undone, the newest first.
+ */
 export function undoOf(s: WindowShipment, now: number = Date.now()): UndoView | null {
-  const all = sortedReceipts(s)
+  const rows = sortedReceipts(s)
+  const undone = new Set(rows.map((x) => takesBack(x.r)).filter((id): id is string => id !== null && rows.some((x) => x.r.id === id)))
+  const all = rows.filter((x) => !undone.has(x.r.id) && !undone.has(takesBack(x.r) ?? ''))
   const last = all[0]
   if (!last) return null
   const { r, line } = last
@@ -516,7 +534,7 @@ export function undoOf(s: WindowShipment, now: number = Date.now()): UndoView | 
     .map((x) => x.r).sort((a, b) => UNDO_ORDER[bucketOf(a)] - UNDO_ORDER[bucketOf(b)])
   const unitsIn = (b: QcBucket) => parts.reduce((n, p) => n + (bucketOf(p) === b ? p.quantity : 0), 0)
   const after = Math.max(0, line.quantityReceived - parts.reduce((n, p) => n + p.quantity, 0))
-  const words = `${whenWords(r.receivedAt, { ...WHEN, now })} · ${r.receivedBy?.trim() || 'Not recorded'} · ${line.sku} ${r.quantity > 0 ? '+' : ''}${parts.map((p) => `${p.quantity} ${QC_TAG[bucketOf(p)].word.toLowerCase()}`).join(' · ')}`
+  const words = `${whenWords(r.receivedAt, { ...WHEN, now })} · ${actorWords(r.receivedBy, null, r.receivedByName)} · ${line.sku} ${r.quantity > 0 ? '+' : ''}${parts.map((p) => `${p.quantity} ${QC_TAG[bucketOf(p)].word.toLowerCase()}`).join(' · ')}`
   let held: string | null = null
   if (!canReceive(s)) held = s.deletedAt ? 'In Trash. Restore it first.' : "Closed shipments can't be changed."
   else if (bucket === 'correction') held = 'The last receipt is already a correction.'
@@ -557,7 +575,7 @@ export function loadStateOf(status: number | null): LoadState {
 }
 
 export const NOT_FOUND_WORDS = { title: 'This shipment is not here', hint: 'It may be in Trash, or the link is old.' }
-export const NO_ACCESS_WORDS = { title: "You can't open this shipment", hint: 'It needs the "Manage inbound" right (inbound.manage).' }
+export const NO_ACCESS_WORDS = { title: "You can't open this shipment", hint: 'It needs the "Manage inbound" right.' }
 
 /** The refused codes in words (I19), the code kept for support; an unknown code → the server's own sentence. */
 export const REFUSAL_WORDS: Record<string, string> = {
@@ -622,7 +640,7 @@ export function liveReceiptWords(before: WindowShipment, after: WindowShipment):
   const seen = new Set(sortedReceipts(before).map((x) => x.r.id))
   const fresh = sortedReceipts(after).find((x) => !seen.has(x.r.id))
   if (!fresh) return null
-  const who = fresh.r.receivedBy?.trim() || 'Someone'
+  const who = fresh.r.receivedBy?.trim() ? actorWords(fresh.r.receivedBy, null, fresh.r.receivedByName) : 'Someone'
   const verb = fresh.r.quantity < 0 ? `took back ${-fresh.r.quantity}` : `received ${fresh.r.quantity}`
   return `${who} ${verb} × ${fresh.line.sku} at ${clockWords(fresh.r.receivedAt, WHEN)}`
 }
@@ -641,7 +659,8 @@ export function receivingSheetHtml(s: WindowShipment, header: WindowHeader, now:
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receiving sheet · ${esc(header.title)}</title>`
     + '<style>body{font:13px system-ui,sans-serif;margin:24px}h1{font-size:18px;margin:0}p{margin:4px 0 16px;color:#444}'
     + 'table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}'
-    + '.n{text-align:right}.box{width:90px}small{color:#555}</style></head><body>'
+    // The paper is named: without it the browser takes the size it had last (Letter).
+    + '.n{text-align:right}.box{width:90px}small{color:#555}@page{size:A4;margin:14mm}@media print{body{margin:0}}</style></head><body>'
     + `<h1>Receiving sheet · ${esc(header.title)}</h1><p>${esc(header.subtitle)} · printed ${esc(whenWords(now, { ...WHEN, now }))}</p>`
     + '<table><thead><tr><th>Product</th><th class="n">Expected</th><th class="n">Received</th><th>Lot</th><th>Counted</th></tr></thead>'
     + `<tbody>${rows}</tbody></table></body></html>`

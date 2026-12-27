@@ -1,3 +1,4 @@
+import { NO_RECEIPT } from './stock/stock-follow.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * G.1.2 — Pricing engine.
@@ -7,11 +8,11 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * marketplace × fulfillment-method) tuple by walking a layered chain of
  * inputs in precedence order:
  *
- *   1. SCHEDULED_SALE     ChannelListing.salePrice (in active window)
+ *   1. SCHEDULED_SALE     ChannelListing.salePrice (on its days, by the clock of the market)
  *   2. OFFER_OVERRIDE     Offer.price (FBA-specific or FBM-specific)
  *   3. CHANNEL_OVERRIDE   ChannelListing.priceOverride (when followMasterPrice = false)
  *   4. CHANNEL_RULE       pricingRule × priceAdjustmentPercent (PERCENT_OF_MASTER, MATCH_AMAZON, FIXED)
- *   5. PRICING_RULE       PricingRule engine — cost-plus / match-low / etc.
+ *   5. (PRICING_RULE)     gone: a rule only suggests (Pricing › Auto-pricing)
  *   6. MASTER_INHERIT     Product.basePrice × FX rate (with VAT applied for tax-inclusive markets)
  *   7. FALLBACK           Returns 0 with warning when nothing matches
  *
@@ -28,6 +29,8 @@ import type { PrismaClient } from '@prisma/client'
 import { FxRateMissingError, masterCurrency, storedFxRate } from './fx-rate.service.js'
 import { followerListingPrice, pricingRuleLabel, roundCents } from '@nexus/shared/listing-price'
 import { marketCurrency } from './pim/market-currency.js'
+import { readSaleWindows } from './pim/sale-window.js'
+import { saleWhen, todayIn } from './pricing/sale-days.js'
 import { AmbiguousConnectionError, listActiveConnections, primaryConnectionIds } from './connection-resolver.service.js'
 
 export type PriceSource =
@@ -46,7 +49,7 @@ export type PriceSource =
  * a PricingRule's price, or Match Amazon's undercut of the lowest competitor. Shown labelled as a suggestion.
  */
 export interface PriceSuggestion {
-  kind: 'PRICING_RULE' | 'MATCH_AMAZON'
+  kind: 'MATCH_AMAZON'
   price: number
   /** The suggestion before the engine's floor/ceiling clamp, when it was clamped. */
   clampedFrom?: number
@@ -132,13 +135,15 @@ const DEFAULT_MIN_MARGIN_PERCENT = 10
  * an aging guess. Picks the most recent receipt regardless of
  * unitsRemaining: even when the layer is depleted, it's the most accurate
  * replacement-cost signal we have until the next inbound shipment.
+ * A receipt that was taken back (nothing received any more) is no receipt, nor
+ * is a layer that a count, a return or a number set by hand made.
  */
-async function getLatestLandedCost(
+export async function latestLandedCost(
   prisma: PrismaClient,
   productId: string,
 ): Promise<number | null> {
   const layer = await prisma.stockCostLayer.findFirst({
-    where: { productId },
+    where: { productId, unitsReceived: { gt: 0 }, OR: [{ notes: null }, { NOT: { notes: { startsWith: NO_RECEIPT } } }] },
     orderBy: { receivedAt: 'desc' },
     select: {
       unitCost: true,
@@ -348,7 +353,7 @@ export async function resolvePrice(
   // the floor calc enforces against; fall back to operator-entered
   // costPrice when no receipts exist yet (catalog SKU not yet inbound).
   const landedCost = productId
-    ? await getLatestLandedCost(prisma, productId)
+    ? await latestLandedCost(prisma, productId)
     : null
   const effectiveCostBasis = landedCost ?? costPrice
   if (landedCost != null && costPrice != null && landedCost > costPrice * 1.01) {
@@ -386,23 +391,19 @@ export async function resolvePrice(
   // ── Layered source resolution ───────────────────────────────────
   let resolved: { price: number; source: PriceSource; ruleAppliedId?: string; ruleAppliedType?: string; ruleAdjustment?: number; salePriceWindow?: { startsAt: Date | null; endsAt: Date | null } } | null = null
 
-  // 1. SCHEDULED_SALE — ChannelListing.salePrice within an active window.
-  // The promotion scheduler stamps salePrice + uses lastOverrideAt as the
-  // window-start marker; the value of salePrice itself is the active price.
-  // Engine treats the salePrice as live until cleared by the scheduler.
-  if (
-    channelListing?.salePrice != null &&
-    Number(channelListing.salePrice) > 0
-  ) {
-    resolved = {
-      price: Number(channelListing.salePrice),
-      source: 'SCHEDULED_SALE',
-      salePriceWindow: {
-        startsAt: channelListing.lastOverrideAt ?? null,
-        endsAt: null,
-      },
-    }
-    reasoning.push(`Active scheduled sale: ${resolved.price.toFixed(2)} ${currency}`)
+  // 1. SCHEDULED_SALE — ChannelListing.salePrice, on its days only (`sale-days.ts`): the channel starts and ends the sale
+  // by itself. Until 2026-12-24 only "there is a sale price" was asked, so an ended sale stayed the price for ever.
+  const salePrice = channelListing?.salePrice != null ? Number(channelListing.salePrice) : 0
+  if (channelListing && salePrice > 0) {
+    const days = (await readSaleWindows(prisma as never, [channelListing.id])).get(channelListing.id) ?? { start: null, end: null }
+    const when = saleWhen(days, todayIn(input.marketplace, asOf))
+    // Only Amazon is sent this field. A sale of Shopify is a lower price (Pricing › Sales and offers), eBay's a markdown.
+    if (input.channel !== 'AMAZON') warnings.push(`The sale price ${salePrice.toFixed(2)} of this listing is sent to no buyer: only Amazon takes it. Make a sale in Pricing.`)
+    else if (when === 'RUNNING') {
+      resolved = { price: salePrice, source: 'SCHEDULED_SALE', salePriceWindow: { startsAt: new Date(`${days.start}T00:00:00Z`), endsAt: new Date(`${days.end}T00:00:00Z`) } }
+      reasoning.push(`Active scheduled sale until ${days.end}: ${salePrice.toFixed(2)} ${currency}`)
+    } else if (when === 'ENDED') warnings.push(`The sale ${salePrice.toFixed(2)} ended on ${days.end}. It is not the price any more.`)
+    else if (when === 'NO_DAYS') warnings.push(`The sale price ${salePrice.toFixed(2)} has no days, so it is on no channel. Give it a first and a last day, or take it out.`)
   }
 
   // 2. OFFER_OVERRIDE — Offer.price for the requested FBA/FBM method.
@@ -483,75 +484,8 @@ export async function resolvePrice(
     }
   }
 
-  // 5. PRICING_RULE — variant-level rules from PricingRule table.
-  // Walks the priority chain; first applicable rule wins. Margin clamp
-  // happens inline with the rule.
-  // A listing's price is decided above; a PricingRule's price for it is a SUGGESTION. Without a listing (an estimate
-  // for a market the SKU is not on) the rule prices the estimate, as before.
-  if (variant && masterPrice != null && (!resolved || channelListing)) {
-    const variantRules = await prisma.pricingRuleVariation.findMany({
-      where: { variationId: variant.id, rule: { isActive: true } },
-      include: { rule: true },
-      orderBy: { rule: { priority: 'asc' } },
-    })
-    for (const link of variantRules) {
-      const r = link.rule
-      const params = (r.parameters ?? {}) as Record<string, unknown>
-      let rulePrice: number | null = null
-      switch (r.type) {
-        case 'COST_PLUS_MARGIN': {
-          if (costPrice != null && typeof params.marginPercent === 'number') {
-            rulePrice = costPrice * (1 + params.marginPercent / 100) * fxRate
-          }
-          break
-        }
-        case 'PERCENTAGE_BELOW': {
-          if (
-            channelListing?.lowestCompetitorPrice != null &&
-            typeof params.percentageBelow === 'number'
-          ) {
-            const competitor = Number(channelListing.lowestCompetitorPrice)
-            rulePrice = competitor * (1 - params.percentageBelow / 100)
-          }
-          break
-        }
-        case 'MATCH_LOW': {
-          if (channelListing?.lowestCompetitorPrice != null) {
-            rulePrice = Number(channelListing.lowestCompetitorPrice)
-          }
-          break
-        }
-        case 'FIXED_PRICE': {
-          if (typeof params.fixedPrice === 'number') {
-            rulePrice = params.fixedPrice
-          }
-          break
-        }
-        case 'DYNAMIC_MARGIN': {
-          if (costPrice != null && typeof params.targetMargin === 'number') {
-            rulePrice = costPrice * (1 + params.targetMargin / 100) * fxRate
-          }
-          break
-        }
-      }
-      if (rulePrice != null && Number.isFinite(rulePrice) && rulePrice > 0) {
-        if (channelListing) {
-          suggestion = { kind: 'PRICING_RULE', price: rulePrice, ruleId: r.id, ruleType: r.type, reason: `Pricing rule "${r.name}" (${r.type}) suggests ${rulePrice.toFixed(2)} ${currency}` }
-        } else {
-          resolved = {
-            price: rulePrice,
-            source: 'PRICING_RULE',
-            ruleAppliedId: r.id,
-            ruleAppliedType: r.type,
-          }
-          reasoning.push(
-            `Pricing rule "${r.name}" (${r.type}): ${rulePrice.toFixed(2)} ${currency}`,
-          )
-        }
-        break
-      }
-    }
-  }
+  // 5. (PRICING_RULE) A rule sets no price: automatic pricing only suggests, in Pricing › Auto-pricing
+  // (`pricing/auto/auto-run.ts`). Until 24 December 2026 a rule linked to an old variation priced an estimate here.
 
   // 6. MASTER_INHERIT — Product.basePrice × FX rate: an ESTIMATE for a market the SKU has no listing on. A listing's
   // price was decided above, and a following listing's in another currency is never converted.
@@ -578,25 +512,19 @@ export async function resolvePrice(
   // values, we add VAT here. If it came from CHANNEL_OVERRIDE / SCHEDULED_SALE,
   // those are seller-entered values which we treat as the final displayed
   // price (already inclusive). Caller can opt out via marketplace settings.
-  // 2026-10-01 — only an ESTIMATE (no listing) and a PricingRule SUGGESTION are grossed up: a listing's price is what it
+  // 2026-10-01 — only an ESTIMATE (no listing) is grossed up: a listing's price is what it
   // carries and is sent as it is (the cascade sends the master number as the channel's price).
   if (
     !channelListing &&
     taxInclusive &&
     vatRate > 0 &&
-    (resolved.source === 'MASTER_INHERIT' ||
-      resolved.source === 'PRICING_RULE' ||
-      resolved.source === 'CHANNEL_RULE')
+    (resolved.source === 'MASTER_INHERIT' || resolved.source === 'CHANNEL_RULE')
   ) {
     const withTax = resolved.price * (1 + vatRate / 100)
     reasoning.push(
       `VAT ${vatRate}% applied (tax-inclusive market): ${resolved.price.toFixed(2)} → ${withTax.toFixed(2)} ${currency}`,
     )
     resolved.price = withTax
-  }
-  if (suggestion?.kind === 'PRICING_RULE' && taxInclusive && vatRate > 0) {
-    suggestion.price = suggestion.price * (1 + vatRate / 100)
-    suggestion.reason += ` (VAT ${vatRate}% added: tax-inclusive market)`
   }
 
   // ── Constraint clamping ────────────────────────────────────────

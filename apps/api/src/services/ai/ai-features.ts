@@ -106,6 +106,24 @@ export const AI_FEATURES: AiFeature[] = [
     description: 'AI ranking of candidate product types in the List Wizard (Gemini).',
     lockedProvider: 'gemini',
   },
+  // Messages with buyers (services/messages/message-ai.service.ts). Every prompt is written without the person
+  // (@nexus/shared/message-privacy); an AI only writes a draft, a person sends.
+  {
+    key: 'message-translate',
+    label: 'Messages: English line',
+    description: 'The English line under a buyer’s message, and a reply put into the buyer’s language.',
+  },
+  {
+    key: 'message-draft',
+    label: 'Messages: Draft with Claude',
+    description: 'A draft answer to a buyer from the chat, the order, the sizes and the stock. Never sent by itself.',
+    lockedProvider: 'anthropic',
+  },
+  {
+    key: 'message-size',
+    label: 'Messages: size answer',
+    description: 'Reads the size a buyer wants when the word rules do not understand the answer. A person confirms.',
+  },
   // NAF (docs/AGENT_FLEET.md) — one key per fleet tier so a whole tier's
   // model can be retuned in one row. Unregistered keys are invisible in
   // Settings→Models and isWritableFeatureKey() refuses their overrides.

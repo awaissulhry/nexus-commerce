@@ -7,17 +7,12 @@ import {
   Search,
   Package,
   FileText,
-  Inbox,
-  Settings as SettingsIcon,
-  Tag,
   Layers,
   Upload,
   Boxes,
   Activity,
   ClipboardList,
-  HeartPulse,
   History,
-  Plug,
   FileEdit,
   Warehouse,
   Keyboard,
@@ -32,22 +27,33 @@ import {
   Snowflake,
   Globe,
   Cable,
-  Image as ImageIcon,
-  BookOpen,
-  Palette,
-  Send,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { isAppleKeyboard } from '@/lib/apple-keyboard'
 import { Kbd } from '@/design-system/primitives/Kbd'
 import { Modal } from '@/design-system/components'
+import { PageShortcuts } from './PageShortcuts'
+import { paletteFound, type PaletteGroup } from './paletteSearch'
 import styles from './CommandPalette.module.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
 import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
 import { inboundCommands } from '@/app/fulfillment/inbound/_lib/inboundRoutes'
+import { messagesCommands } from '@/app/messages/_lib/messagesRoutes'
+import { ordersCommands } from '@/app/orders/_lib/ordersRoutes'
+import { returnsCommands } from '@/app/fulfillment/returns/_lib/returnsRoutes'
+import { todayCommands } from '@/app/_today/todayRoutes'
+import { insightsCommands } from '@/app/insights/_lib/insightsRoutes'
+import { calendarCommands } from '@/app/marketing/calendar/_lib/calendarRoutes'
+import { contentCommands } from '@/app/marketing/content/_lib/contentRoutes'
+import { pricingCommands } from '@/app/pricing/_lib/pricingRoutes'
+import { channelsCommands } from '@/app/channels/_lib/channelsRoutes'
+import { settingsCommands } from '@/app/settings/_lib/settingsRoutes'
 import { adsCommands } from '@/app/marketing/ads/_frame/menu'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
+import { CHANNEL_LABEL, channelWords } from '@/app/fulfillment/outbound/_lib/outboundWords'
+import type { StudioTabId } from '@/app/products/[id]/edit/_studio/types'
 import { navPagePermission } from '@/lib/auth/nav-permissions'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
@@ -57,11 +63,13 @@ type AppRouter = ReturnType<typeof useRouterType>
 export interface Command {
   id: string
   label: string
+  /** Which one it is, small beside the label and never cut: "Amazon IT", "ships today". Eight listings of one product read the same without it. */
+  note?: string
   icon: LucideIcon
   /** Comma-separated extra keywords for fuzzy matching, e.g. for
    *  "Refresh page" we want "reload" / "fetch" to also match. */
   keywords?: string
-  group: 'Recent' | 'On this page' | 'Navigation' | 'Catalog' | 'System' | 'Action' | 'Listings' | 'Shipments' | 'Pending orders' | 'Replenishment' | 'Marketing'
+  group: PaletteGroup
   /** Either href (navigate) or run (callback). One must be set. */
   href?: string
   run?: (router: AppRouter) => void
@@ -84,6 +92,9 @@ export function commandAllowed(cmd: Command, has: (permission: string) => boolea
   return (!cmd.permission || has(cmd.permission)) && (page === null || has(page))
 }
 
+/** A listing that is on sale says nothing more; the others say what they are. */
+const LISTING_STATE: Record<string, string | undefined> = { DRAFT: 'draft', INACTIVE: 'not on sale', ENDED: 'ended', ERROR: 'has an error' }
+
 /** A pending order the palette's order search found (GET /api/fulfillment/outbound/pending-orders?search=). */
 export type PendingOrderHit = {
   id: string
@@ -99,36 +110,54 @@ export type PendingOrderHit = {
 
 /** Outbound v2: an order number found by the palette opens the Ship queue with that order's popup (?order=<id>). */
 export function pendingOrderCommand(o: PendingOrderHit): Command {
-  const channelTag = `${o.channel}${o.marketplace ? `:${o.marketplace}` : ''}`
-  const urgencyHint = o.urgency === 'OVERDUE' ? ' · OVERDUE' : o.urgency === 'TODAY' ? ' · ships today' : ''
+  const due = o.urgency === 'OVERDUE' ? 'late' : o.urgency === 'TODAY' ? 'ships today' : null
   return {
     id: `pending-${o.id}`,
     label: `${o.channelOrderId} · ${o.customerName}`,
     icon: Package,
     group: 'Pending orders',
-    keywords: `${channelTag}${urgencyHint}`,
+    note: [channelWords(o.channel, o.marketplace), due].filter(Boolean).join(' · '),
     href: orderHref('/fulfillment/outbound', o.id),
   }
 }
+
+/** From the product on screen to an address about it, in the same business (`/w/…` stays in front). */
+const goFromProduct = (to: (id: string) => string) => {
+  const [, business = '', id] = /^(\/w\/[^/]+)?\/products\/([^/]+)\/edit/.exec(window.location.pathname) ?? []
+  if (id) window.location.assign(`${business}${to(id)}`)
+}
+
+/** A line that stands only in the studio of a product. `/products/<id>/edit` itself always leads there. */
+const inStudio = (id: string, label: string, icon: LucideIcon, tab: StudioTabId, keywords: string): Command => ({
+  id: `page-studio-${id}`, label, icon, group: 'On this page', contextPath: /^\/products\/[^/]+\/edit\/studio(\/|\?|$)/, keywords,
+  run: () => goFromProduct((product) => `/products/${product}/edit/studio?tab=${tab}`),
+})
 
 export const COMMANDS: Command[] = [
   // Navigation
   { id: 'goto-products', label: 'Go to Products', icon: Package, href: '/products', group: 'Navigation', chord: 'g p' },
   { id: 'goto-listings', label: 'Go to Listings', icon: Boxes, href: '/listings', group: 'Navigation', chord: 'g l' },
-  { id: 'goto-orders', label: 'Go to Orders', icon: FileText, href: '/orders', group: 'Navigation', chord: 'g o' },
-  { id: 'goto-pricing', label: 'Go to Pricing', icon: Tag, href: '/pricing', group: 'Navigation', chord: 'g r' },
+  // Today, and Orders with its three pages (g o = Needs you), each from its route table.
+  ...todayCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  ...ordersCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  ...returnsCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  ...pricingCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-stock', label: 'Go to Stock', icon: Warehouse, href: '/fulfillment/stock', group: 'Navigation', chord: 'g s' },
-  { id: 'goto-pos', label: 'Go to Purchase Orders (approval workflow)', icon: FileEdit, href: '/fulfillment/purchase-orders', group: 'Navigation', chord: 'g u' },
+  { id: 'goto-pos', label: 'Go to Purchase orders (every order and its next step)', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders', group: 'Navigation', chord: 'g u', keywords: 'po purchase order ordine acquisto supplier fornitore' },
   // PO.18 — deep navigation into the PO workspace lenses.
-  { id: 'pos-create', label: 'New purchase order', icon: FileEdit, href: '/fulfillment/purchase-orders?create=1', group: 'Replenishment', keywords: 'po create draft new ordine acquisto nuovo bozza' },
-  { id: 'pos-late', label: 'Late POs', icon: Activity, href: '/fulfillment/purchase-orders?lateOnly=true', group: 'Replenishment', keywords: 'po purchase order late overdue ritardo scaduto fornitore' },
-  { id: 'pos-awaiting-approval', label: 'POs awaiting approval', icon: FileEdit, href: '/fulfillment/purchase-orders?status=REVIEW', group: 'Replenishment', keywords: 'po approval review attesa approvazione' },
-  { id: 'pos-drafts', label: 'PO drafts', icon: FileEdit, href: '/fulfillment/purchase-orders?status=DRAFT', group: 'Replenishment', keywords: 'po draft bozza' },
-  { id: 'pos-received', label: 'Recently received POs', icon: Activity, href: '/fulfillment/purchase-orders?status=RECEIVED', group: 'Replenishment', keywords: 'po received ricevuto' },
+  { id: 'pos-create', label: 'New purchase order', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders?new=1', group: 'Replenishment', keywords: 'po create draft new ordine acquisto nuovo bozza' },
+  { id: 'pos-late', label: 'Late POs', icon: Activity, href: '/fulfillment/replenishment/purchase-orders?view=late', group: 'Replenishment', keywords: 'po purchase order late overdue ritardo scaduto fornitore' },
+  { id: 'pos-awaiting-approval', label: 'POs that wait for a yes', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders?view=to-send&state=waits_for_yes', group: 'Replenishment', keywords: 'po approval review attesa approvazione' },
+  { id: 'pos-drafts', label: 'PO drafts', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders?view=to-send', group: 'Replenishment', keywords: 'po draft bozza' },
+  { id: 'pos-received', label: 'Recently received POs', icon: Activity, href: '/fulfillment/replenishment/purchase-orders?view=received', group: 'Replenishment', keywords: 'po received ricevuto' },
   // Outbound v2 — one command per live Outbound page, from the area's route table (keeps g f, g k). Carriers, Warehouse
   // routing and FNSKU labels live there; their old addresses redirect (fulfillment/_area/moves.cjs).
   ...outboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   ...inboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  // Messages — one command per page of the area, from its route table.
+  ...messagesCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  // Insights — one command per tab, and a few into a view of it.
+  ...insightsCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   // Nexus Advertising — one command per page, from its menu (marketing/ads/_frame/menu.ts).
   ...adsCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-cycle-count', label: 'Go to Stock Counts (physical inventory)', icon: ClipboardList, href: '/fulfillment/stock/counts', group: 'Navigation' },
@@ -146,29 +175,27 @@ export const COMMANDS: Command[] = [
   { id: 'goto-stock-import', label: 'Go to Stock Import (CSV upload)', icon: Upload, href: '/fulfillment/stock/import', group: 'Navigation', keywords: 'import csv upload stock inventory carico file import csv' },
   { id: 'goto-shopify-locations', label: 'Go to Shopify Locations (multi-warehouse mapping)', icon: Boxes, href: '/fulfillment/stock/locations?view=shopify', group: 'Navigation', keywords: 'shopify location warehouse multi mapping discover sync sedi mappatura' },
   { id: 'goto-fba-pan-eu', label: 'Go to FBA Pan-EU (cross-marketplace distribution)', icon: Globe, href: '/fulfillment/stock/amazon-fba', group: 'Navigation', keywords: 'fba pan-eu pan eu distribution rebalance amazon IT DE FR ES NL trasferimento amazon paneu' },
-  { id: 'goto-replenishment', label: 'Go to Replenishment (forecast, recommendations, automation)', icon: RefreshCw, href: '/fulfillment/replenishment', group: 'Navigation', chord: 'g r r', keywords: 'replenishment riassortimento riordino reorder forecast previsione recommendation raccomandazione automation automazione' },
+  { id: 'goto-replenishment', label: 'Go to Replenishment (forecast, recommendations, automation)', icon: RefreshCw, href: '/fulfillment/replenishment', group: 'Navigation', chord: 'g e', keywords: 'replenishment riassortimento riordino reorder forecast previsione recommendation raccomandazione automation automazione' },
   { id: 'goto-replen-critical', label: 'Replenishment — Critical only', icon: AlertTriangle, href: '/fulfillment/replenishment?filter=CRITICAL', group: 'Replenishment', keywords: 'critical critico urgent emergenza stockout' },
   { id: 'goto-replen-needs-reorder', label: 'Replenishment — Awaiting review', icon: ClipboardList, href: '/fulfillment/replenishment?filter=NEEDS_REORDER', group: 'Replenishment', keywords: 'awaiting review revisione reorder riordino pending in attesa' },
   { id: 'goto-replen-automation', label: 'Replenishment — Automation rules', icon: Sparkles, href: '/fulfillment/replenishment/rules?tab=automation', group: 'Replenishment', keywords: 'automation regole rules templates auto-approve auto-PO emergency stockout overstock spike' },
   { id: 'goto-replen-scenarios', label: 'Replenishment — What-if scenarios', icon: Beaker, href: '/fulfillment/replenishment/plan?tab=what-if', group: 'Replenishment', keywords: 'scenario what-if simulazione promo black friday lead time disruption supplier swap' },
   { id: 'goto-replen-slow-movers', label: 'Replenishment — Slow-movers / dead-stock', icon: Snowflake, href: '/fulfillment/stock/insights?view=slow-movers', group: 'Replenishment', keywords: 'slow mover dead stock dormant ferma capitale immobilizzato write-off markdown' },
   { id: 'goto-replen-pan-eu', label: 'Replenishment — Pan-EU rebalance (FBA)', icon: Globe, href: '/fulfillment/stock/amazon-fba', group: 'Replenishment', keywords: 'pan-eu fba distribution rebalance riequilibrio marketplace IT DE FR ES NL transfer' },
-  { id: 'goto-replen-supplier-spend', label: 'Replenishment — Supplier spend (30/90/365d)', icon: Activity, href: '/fulfillment/replenishment/by-supplier', group: 'Replenishment', keywords: 'supplier fornitore spend spesa commitment impegno PO ordine purchase order analytics' },
+  { id: 'pos-repeat', label: 'Repeat orders (saved lists, schedules)', icon: RefreshCw, href: '/fulfillment/replenishment/purchase-orders?view=repeat', group: 'Replenishment', keywords: 'template modello ricorrente recurring schedule repeat' },
+  { id: 'goto-suppliers', label: 'Suppliers — what to order from each', icon: Activity, href: '/fulfillment/replenishment/suppliers', group: 'Replenishment', keywords: 'supplier fornitore by supplier container moq' },
+  { id: 'goto-new-products', label: 'New products (ideas, samples, factories)', icon: Sparkles, href: '/fulfillment/replenishment/suppliers?view=new', group: 'Replenishment', keywords: 'development sviluppo sourcing sample campione quote preventivo factory pack' },
+  { id: 'goto-replen-supplier-spend', label: 'Suppliers — All suppliers, by spend', icon: Activity, href: '/fulfillment/replenishment/suppliers?view=all', group: 'Replenishment', keywords: 'supplier fornitore spend spesa commitment impegno PO ordine purchase order analytics' },
   { id: 'goto-replen-forecast-bias', label: 'Replenishment — Forecast bias (over/under)', icon: Activity, href: '/fulfillment/replenishment/health', group: 'Replenishment', keywords: 'bias overforecast underforecast accuracy MAPE percent error calibrated previsione errore segno' },
   { id: 'goto-replen-cannibalization', label: 'Replenishment — Cannibalization (new launch impact)', icon: ArrowRightLeft, href: '/fulfillment/replenishment/insights', group: 'Replenishment', keywords: 'cannibalization cannibalizzazione substitute substitute substitution sostituzione new launch lancio impact velocity drop' },
-  { id: 'goto-returns', label: 'Go to Returns (RMA + refund workflow)', icon: RefreshCw, href: '/fulfillment/returns', group: 'Navigation', chord: 'g t' },
-  { id: 'goto-returns-analytics', label: 'Go to Returns Analytics (rates, top SKUs, processing time)', icon: Activity, href: '/fulfillment/returns/analytics', group: 'Navigation', keywords: 'returns rate sku processing analytics' },
-  { id: 'goto-inbox', label: 'Go to Triage Inbox (alerts, failures, notifications)', icon: Inbox, href: '/inbox', group: 'Navigation', chord: 'g i', keywords: 'inbox triage alert sync failure notification webhook dead letter' },
-  { id: 'goto-activity', label: 'Go to Sync Logs (observability hub)', icon: Activity, href: '/sync-logs', group: 'Navigation', keywords: 'monitoring observability hub kpi cron channel' },
-  { id: 'goto-api-calls', label: 'Go to API Calls (latency, errors, live tail)', icon: Activity, href: '/sync-logs/api-calls', group: 'Navigation', keywords: 'amazon ebay sp-api requests latency p95 p99 csv export live tail' },
-  { id: 'goto-error-groups', label: 'Go to Error Groups (Sentry-tier rolled-up errors)', icon: Activity, href: '/sync-logs/errors', group: 'Navigation', keywords: 'errors fingerprint resolve mute ignore sentry' },
-  { id: 'goto-webhooks', label: 'Go to Inbound Webhooks (replay, payload)', icon: Activity, href: '/sync-logs/webhooks', group: 'Navigation', keywords: 'shopify woocommerce etsy replay payload signature' },
-  { id: 'goto-alerts', label: 'Go to Alerts (rules + events)', icon: Activity, href: '/sync-logs/alerts', group: 'Navigation', keywords: 'alert rule pagerduty error rate latency notify slack email' },
-  { id: 'goto-audit-log', label: 'Go to Audit Log (every mutation)', icon: History, href: '/audit-log', group: 'Navigation', chord: 'g a' },
-  { id: 'goto-health', label: 'Go to Sync Health', icon: HeartPulse, href: '/dashboard/health', group: 'Navigation', chord: 'g h' },
+  // Channels (accounts, activity, field mapping) and Settings: one command per page, from their route tables. The old chords keep
+  // their meaning: g i the problems, g a who changed what, g h the jobs.
+  ...channelsCommands().map((c): Command => ({ ...c, group: 'Navigation', ...(c.href === '/channels' ? { chord: 'g i' } : c.id.endsWith('jobs') ? { chord: 'g h' } : {}) })),
   // Catalog actions
-  { id: 'catalog-organize', label: 'Organize catalog (group orphans, promote standalones)', icon: Layers, href: '/catalog/organize', group: 'Catalog', chord: 'g c' },
-  { id: 'wizard-drafts', label: 'Resume a listing wizard draft', icon: FileEdit, href: '/products/drafts', group: 'Catalog', chord: 'g d' },
+  { id: 'catalog-organize', label: 'Families: put sizes under a parent', icon: Layers, href: '/catalog/organize', group: 'Catalog', chord: 'g c' },
+  { id: 'wizard-drafts', label: 'Products that are not finished', icon: FileEdit, href: '/products?view=unfinished', group: 'Catalog', chord: 'g d' },
+  { id: 'ai-texts', label: 'AI texts: write what is empty', icon: FileEdit, href: '/products/texts', group: 'Catalog' },
+  { id: 'not-listed-yet', label: 'Not listed yet: products that are missing on a place', icon: Layers, href: '/listings?view=missing', group: 'Catalog' },
   { id: 'bulk-upload', label: 'Edit products in bulk', icon: Upload, href: '/bulk-operations', group: 'Catalog', chord: 'g b' },
   { id: 'bulk-history', label: 'View bulk operations history', icon: History, href: '/bulk-operations/history', group: 'Catalog', chord: 'g j' },
   // W14.4 — palette entries for the W9-W13 bulk surfaces.
@@ -204,97 +231,18 @@ export const COMMANDS: Command[] = [
     group: 'Catalog',
     keywords: 'schedule cron recurring scheduled bulk action pianificazione',
   },
-  // ── MC.14.1 — Marketing surfaces ─────────────────────────────
-  {
-    id: 'goto-marketing-content',
-    label: 'Go to Content Hub (DAM — images, videos, A+ assets)',
-    icon: ImageIcon,
-    href: '/marketing/content',
-    group: 'Marketing',
-    chord: 'g m',
-    keywords:
-      'dam digital asset management content hub library photos foto immagini video assets brand cloudinary',
-  },
-  {
-    id: 'goto-marketing-aplus',
-    label: 'Go to A+ Content (Amazon premium PDPs)',
-    icon: Layers,
-    href: '/marketing/aplus',
-    group: 'Marketing',
-    keywords:
-      'a+ aplus a-plus amazon premium pdp module visual builder localization marketplace standard premium',
-  },
-  {
-    id: 'goto-marketing-brand-story',
-    label: 'Go to Brand Story',
-    icon: BookOpen,
-    href: '/marketing/brand-story',
-    group: 'Marketing',
-    keywords:
-      'brand story amazon storefront featured asin carousel narrative storytelling',
-  },
-  {
-    id: 'goto-marketing-brand-kit',
-    label: 'Go to Brand Kit (colors, fonts, logos, watermarks)',
-    icon: Palette,
-    href: '/marketing/brand-kit',
-    group: 'Marketing',
-    keywords:
-      'brand kit guidelines colors palette fonts typography logos watermarks consistency brand identity',
-  },
-  {
-    id: 'goto-marketing-automation',
-    label: 'Go to Marketing Automation (rules + presets)',
-    icon: Sparkles,
-    href: '/marketing/automation',
-    group: 'Marketing',
-    keywords:
-      'automation rules triggers schedule cron presets watermark cascade republish image template apply',
-  },
-  {
-    id: 'goto-marketing-templates',
-    label: 'Go to Image Templates (Cloudinary recipes)',
-    icon: Layers,
-    href: '/marketing/templates',
-    group: 'Marketing',
-    keywords:
-      'image template cloudinary recipe transform watermark badge overlay padding crop aspect',
-  },
-  {
-    id: 'goto-marketing-publish',
-    label: 'Go to Channel Publish (Amazon / eBay / Shopify / Woo)',
-    icon: Send,
-    href: '/marketing/content/publish',
-    group: 'Marketing',
-    keywords:
-      'publish channel fanout cascade amazon ebay shopify woocommerce sandbox live image distribution',
-  },
-  {
-    id: 'goto-marketing-analytics',
-    label: 'Go to Storage Analytics (top assets, format breakdown)',
-    icon: Activity,
-    href: '/marketing/content/analytics',
-    group: 'Marketing',
-    keywords:
-      'storage analytics quota cap usage top assets type format breakdown orphan upload volume',
-  },
-  {
-    id: 'goto-marketing-automation-history',
-    label: 'Marketing automation — execution history',
-    icon: History,
-    href: '/marketing/automation/history',
-    group: 'Marketing',
-    keywords:
-      'automation history executions log runs audit cron schedule fired',
-  },
+  // Content — one command per tab of the page, from its route table.
+  ...contentCommands().map((c): Command => ({ ...c, group: 'Marketing' })),
+  ...calendarCommands().map((c): Command => ({ ...c, group: 'Marketing' })),
+  // The old page of the text rules. It stays until "AI texts for many products, with a check first" has its page.
+  { id: 'goto-marketing-automation', label: 'Go to AI text rules (old page)', icon: Sparkles, href: '/marketing/automation', group: 'Marketing', keywords: 'marketing automation rules ai texts write fill missing translate many products run now' },
+  { id: 'goto-marketing-automation-history', label: 'AI text rules: what ran', icon: History, href: '/marketing/automation/history', group: 'Marketing', keywords: 'marketing automation history executions runs log' },
 
   // System
-  { id: 'connections', label: 'Manage channel connections', icon: Plug, href: '/settings/channels', group: 'System' },
-  { id: 'settings', label: 'Open Settings', icon: SettingsIcon, href: '/settings/account', group: 'System' },
+  ...settingsCommands().map((c): Command => ({ ...c, group: 'System', ...(c.href === '/settings/history' ? { chord: 'g a' } : {}) })),
   // BV.3 / AET.3 — admin AI surface gained brand voices + acceptance
   // counters this engagement; surface it directly so the operator
   // doesn't have to dig through the sidebar.
-  { id: 'settings-ai', label: 'AI settings (prompts, brand voices, usage)', icon: SettingsIcon, href: '/settings/ai', group: 'System', keywords: 'ai prompts brand voice tone style accepted edited callcount usage budget cost' },
   // U.11 — Actions: non-navigation commands that *do* things. Keep
   // them generic enough to be available everywhere (no contextPath);
   // page-specific actions go below in PAGE_COMMANDS.
@@ -315,23 +263,6 @@ export const COMMANDS: Command[] = [
     href: '/products/catalog-transfer?tab=sources',
     group: 'Action',
     keywords: 'import bulk spreadsheet',
-  },
-  {
-    id: 'action-refresh',
-    label: 'Refresh current page',
-    icon: RefreshCw,
-    run: () => {
-      // Soft refresh — emit the same invalidation signal pages
-      // already listen for, so polled lists re-fetch without a full
-      // navigation round-trip.
-      window.dispatchEvent(
-        new CustomEvent('nexus:invalidation', {
-          detail: { type: 'manual.refresh', meta: { source: 'cmd-k' } },
-        }),
-      )
-    },
-    group: 'Action',
-    keywords: 'reload fetch reload poll',
   },
   {
     id: 'action-show-shortcuts',
@@ -355,24 +286,6 @@ export const COMMANDS: Command[] = [
  * needs to listen for the matching event name.
  */
 export const PAGE_COMMANDS: Command[] = [
-  {
-    id: 'page-products-new',
-    label: 'New product',
-    icon: Plus,
-    run: () => window.dispatchEvent(new CustomEvent('nexus:products:new')),
-    group: 'On this page',
-    contextPath: /^\/products(\?|$)/,
-    keywords: 'create add',
-  },
-  {
-    id: 'page-products-toggle-filters',
-    label: 'Toggle filter panel',
-    icon: SettingsIcon,
-    run: () => window.dispatchEvent(new CustomEvent('nexus:products:toggle-filters')),
-    group: 'On this page',
-    contextPath: /^\/products(\?|$)/,
-    keywords: 'sidebar facets',
-  },
   // R1.3 — returns commands. Surface only when we're on the returns
   // workspace; the page listens for these events and handles them
   // locally (no router reach-around).
@@ -382,7 +295,7 @@ export const PAGE_COMMANDS: Command[] = [
     icon: Plus,
     run: () => window.dispatchEvent(new CustomEvent('nexus:returns:new')),
     group: 'On this page',
-    contextPath: /^\/fulfillment\/returns(\?|$)/,
+    contextPath: /^\/fulfillment\/returns(\/|\?|$)/,
     keywords: 'create rma',
   },
   {
@@ -391,7 +304,7 @@ export const PAGE_COMMANDS: Command[] = [
     icon: FileText,
     run: () => window.dispatchEvent(new CustomEvent('nexus:returns:export')),
     group: 'On this page',
-    contextPath: /^\/fulfillment\/returns(\?|$)/,
+    contextPath: /^\/fulfillment\/returns\/all(\?|$)/,
     keywords: 'download csv export',
   },
   {
@@ -400,204 +313,27 @@ export const PAGE_COMMANDS: Command[] = [
     icon: Search,
     run: () => window.dispatchEvent(new CustomEvent('nexus:returns:focus-search')),
     group: 'On this page',
-    contextPath: /^\/fulfillment\/returns(\?|$)/,
+    contextPath: /^\/fulfillment\/returns(\/all)?(\?|$)/,
     keywords: 'find query rma',
   },
   {
     id: 'page-returns-show-pending',
-    label: 'Show pending returns (REQUESTED + IN_TRANSIT)',
+    label: 'Show the returns on the way',
     icon: ClipboardList,
     run: () => window.dispatchEvent(new CustomEvent('nexus:returns:filter-pending')),
     group: 'On this page',
-    contextPath: /^\/fulfillment\/returns(\?|$)/,
-    keywords: 'filter pending awaiting',
+    contextPath: /^\/fulfillment\/returns(\/|\?|$)/,
+    keywords: 'filter pending awaiting transit',
   },
-  // W14.1 — jump-to-tab commands for /products/[id]/edit. Page listens
-  // for `nexus:products-edit:goto-tab` events and routes to the tab.
-  // Surfaced only when the operator is on the edit page itself; the
-  // 8 tabs share one event name with a `tab` detail so adding a new
-  // tab in a future wave needs zero CommandPalette changes.
-  {
-    id: 'page-products-edit-goto-master',
-    label: 'Jump to Master Data',
-    icon: FileText,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'master' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'identity sku name brand description bullets keywords',
-  },
-  {
-    id: 'page-products-edit-goto-pricing',
-    label: 'Jump to Pricing',
-    icon: Tag,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'pricing' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'price tier customer group scheduled change history',
-  },
-  {
-    id: 'page-products-edit-goto-inventory',
-    label: 'Jump to Inventory',
-    icon: Warehouse,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'inventory' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'stock atp reservation movement location',
-  },
-  {
-    /**
-     * LX.16 — the Locales tab is retired (design §8, Owner decision D6: once the studio's Languages
-     * view is on screen). The capability did not go away, so neither does the way to reach it: this
-     * command now opens the SAME product in the studio's Languages view instead of a tab that no
-     * longer exists. Removing the command outright would have left the operator on a page with no
-     * route to translations at all.
-     */
-    id: 'page-products-edit-goto-locales',
-    label: 'Jump to Languages (translations, in the studio)',
-    icon: Globe,
-    run: () => {
-      const id = location.pathname.split('/')[2]
-      if (id) location.assign(`/products/${id}/edit/studio?tab=information`)
-    },
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'translation language italian german french spanish lingue traduzioni akeneo locales',
-  },
-  {
-    id: 'page-products-edit-goto-workflow',
-    label: 'Jump to Workflow',
-    icon: ClipboardList,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'workflow' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'stage gate approval review draft published transition',
-  },
-  {
-    id: 'page-products-edit-goto-relations',
-    label: 'Jump to Relations',
-    icon: Boxes,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'relations' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'cross-sell upsell accessory recommended bundle related',
-  },
-  {
-    id: 'page-products-edit-goto-activity',
-    label: 'Jump to Activity (audit log)',
-    icon: History,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'activity' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'history audit log diff rollback before after',
-  },
-  {
-    id: 'page-products-edit-goto-variations',
-    label: 'Jump to Variations',
-    icon: Boxes,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-tab', {
-          detail: { tab: 'variations' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'variant child sku size color matrix',
-  },
-  // W14.2 — cross-surface routes. Same dispatch pattern as W14.1 jump-
-  // to-tab but carries a `route` detail. Page listener does the
-  // router.push with its own productId so this stays generic.
-  {
-    id: 'page-products-edit-open-datasheet',
-    label: 'Open product datasheet',
-    icon: FileText,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-route', {
-          detail: { route: 'datasheet' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'datasheet attributes mapping channels markets',
-  },
-  {
-    // ATM.1 — separate entry for the printable. The label-as-action
-    // still ends in "printable", so the operator's muscle-memory ⌘K
-    // → "print" search still lands here.
-    id: 'page-products-edit-open-datasheet-print',
-    label: 'Open printable datasheet',
-    icon: FileText,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-route', {
-          detail: { route: 'datasheet-print' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'print pdf spec sheet scheda tecnica datasheet',
-  },
-  {
-    id: 'page-products-edit-open-matrix',
-    label: 'Open variant matrix editor',
-    icon: Boxes,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-route', {
-          detail: { route: 'matrix' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'matrix variant grid size color bulk',
-  },
-  {
-    id: 'page-products-edit-open-images',
-    label: 'Open image manager',
-    icon: FileText,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-route', {
-          detail: { route: 'images' },
-        }),
-      ),
-    group: 'On this page',
-    contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'image photo media gallery upload immagini foto',
-  },
-  // CL.1 — bulk/spreadsheet route removed. MatrixTab covers
-  // price/qty bulk edits inline. Command-palette entry deleted.
+  // The parts of the product on screen: the studio's own tabs, its row in Listings and its sheet to print.
+  inStudio('information', 'Jump to Information', FileText, 'sheet', 'master identity sku name brand description bullets keywords translation language lingue traduzioni'),
+  inStudio('matrix', 'Jump to Matrix (prices and stock of every size)', Boxes, 'matrix', 'variant grid size color price pricing stock inventory bulk'),
+  inStudio('variants', 'Jump to Variants', Boxes, 'variants', 'variations child sku size color'),
+  inStudio('images', 'Jump to Media', FileText, 'images', 'image photo gallery upload immagini foto'),
+  inStudio('errors', 'Jump to Needs attention', ClipboardList, 'errors', 'problems errors missing red dot'),
+  inStudio('activity', 'Jump to Activity', History, 'activity', 'history audit log before after undo'),
+  { ...inStudio('markets', 'Open this product in all markets', FileText, 'sheet', 'datasheet papers certificates ready markets'), run: () => goFromProduct((id) => `/listings?product=${id}`) },
+  { ...inStudio('print', 'Print the product sheet', FileText, 'sheet', 'print pdf spec sheet scheda tecnica datasheet'), run: () => goFromProduct((id) => `/products?print=sheet&ids=${id}`) },
 ]
 
 /**
@@ -674,11 +410,14 @@ export default function CommandPalette() {
   // which already accepts q.search across channelOrderId / customer
   // name / email / SKU.
   const [remotePending, setRemotePending] = useState<PendingOrderHit[]>([])
+  // A product is found by its SKU, name or barcode, also when it stands on no channel.
+  const [remoteProducts, setRemoteProducts] = useState<Array<{ id: string; sku: string; name: string }>>([])
   useEffect(() => {
     if (!open) {
       setRemoteListings([])
       setRemoteShipments([])
       setRemotePending([])
+      setRemoteProducts([])
       return
     }
     const q = query.trim()
@@ -686,13 +425,14 @@ export default function CommandPalette() {
       setRemoteListings([])
       setRemoteShipments([])
       setRemotePending([])
+      setRemoteProducts([])
       return
     }
     const controller = new AbortController()
     const t = setTimeout(async () => {
       setRemoteLoading(true)
       try {
-        const [listingsRes, shipmentsRes, pendingRes] = await Promise.all([
+        const [listingsRes, shipmentsRes, pendingRes, productsRes] = await Promise.all([
           fetch(
             `${getBackendUrl()}/api/listings?search=${encodeURIComponent(q)}&pageSize=8&sortBy=updatedAt&sortDir=desc`,
             { cache: 'no-store', signal: controller.signal },
@@ -703,6 +443,10 @@ export default function CommandPalette() {
           ).catch(() => null),
           fetch(
             `${getBackendUrl()}/api/fulfillment/outbound/pending-orders?search=${encodeURIComponent(q)}&pageSize=8`,
+            { cache: 'no-store', signal: controller.signal },
+          ).catch(() => null),
+          fetch(
+            `${getBackendUrl()}/api/products/search?search=${encodeURIComponent(q)}&limit=8`,
             { cache: 'no-store', signal: controller.signal },
           ).catch(() => null),
         ])
@@ -726,10 +470,13 @@ export default function CommandPalette() {
         } else {
           setRemotePending([])
         }
+        const found = productsRes?.ok ? await productsRes.json() : null
+        setRemoteProducts(Array.isArray(found?.items) ? found.items : [])
       } catch {
         /* AbortError + network failures: silent — palette UX shouldn't crash. */
       } finally {
-        setRemoteLoading(false)
+        // A newer question is on its way: it says itself when it is done.
+        if (!controller.signal.aborted) setRemoteLoading(false)
       }
     }, 200)
     return () => {
@@ -778,7 +525,7 @@ export default function CommandPalette() {
       p: '/products',
       l: '/listings',
       o: '/orders',
-      ',': '/settings/account',
+      ',': '/settings/my-account',
     }
     const cancelChord = () => {
       chordLeader.current = null
@@ -922,16 +669,15 @@ export default function CommandPalette() {
   const remoteListingCommands = useMemo<Command[]>(
     () =>
       remoteListings.map((l) => {
-        const priceLabel =
-          l.price != null
-            ? ` · ${l.currency ?? ''}${l.price.toFixed(2)}`.trim().replace(/^· $/, '')
-            : ''
+        // eBay's site is known on a listing, though not on an order (outboundWords.marketWord).
+        const market = /GLOBAL/i.test(l.marketplace ?? '') ? '' : ` ${l.marketplace ?? ''}`
+        const state = LISTING_STATE[l.listingStatus]
         return {
           id: `listing-${l.id}`,
           label: `${l.product.sku} — ${l.product.name}`,
           icon: Boxes,
           group: 'Listings' as const,
-          keywords: `${l.channel} ${l.marketplace} ${l.listingStatus}${priceLabel}`,
+          note: [`${CHANNEL_LABEL[l.channel] ?? l.channel}${market}`.trim(), state].filter(Boolean).join(' · '),
           // Each hit is one listing (one channel and market): it opens
           // that listing's window on the Listings page.
           href: listingWindowHref(l.id),
@@ -951,9 +697,6 @@ export default function CommandPalette() {
         const tracking = s.trackingNumber ? ` · ${s.trackingNumber}` : ''
         const customer = s.order?.customerName ? ` · ${s.order.customerName}` : ''
         const channelOrder = s.order?.channelOrderId ?? s.id.slice(0, 6)
-        const channelTag = s.order
-          ? ` · ${s.order.channel}${s.order.marketplace ? `:${s.order.marketplace}` : ''}`
-          : ''
         // Order-attached shipments → Shipments with the order popup on that parcel. Order-less
         // manual shipments fall back to the Shipments page pre-
         // filtered to the tracking number (O.63 wires the param).
@@ -967,7 +710,7 @@ export default function CommandPalette() {
           label: `${channelOrder}${customer}${tracking}`,
           icon: Truck,
           group: 'Shipments' as const,
-          keywords: `${s.status} ${s.carrierCode}${channelTag}`,
+          note: s.order ? channelWords(s.order.channel, s.order.marketplace) : undefined,
           href,
         } as Command
       }),
@@ -987,53 +730,15 @@ export default function CommandPalette() {
   // the profile scope allows.
   const { status: authStatus } = useAuth()
   const { has } = useProfileScope()
-  const pool = useMemo(() => {
-    const all = [...activePageCommands, ...remotePendingCommands, ...remoteShipmentCommands, ...remoteListingCommands, ...COMMANDS]
-    return authStatus === 'anon' ? all : all.filter((c) => commandAllowed(c, has))
-  }, [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteListingCommands, authStatus, has])
+  const remoteProductCommands = useMemo<Command[]>(
+    () => remoteProducts.map((p) => ({ id: `product-${p.id}`, label: `${p.sku} — ${p.name}`, icon: Package, group: 'Products' as const, href: `/products/${p.id}/edit/studio` })),
+    [remoteProducts],
+  )
 
-  // U.11 — fuzzy-ish match: query has to appear in label OR keywords
-  // (not full Levenshtein, but enough that "reload" → "Refresh page"
-  // when the keyword is set). Matching is space-insensitive on the
-  // query side so "create product" still hits "Create new product".
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return pool
-    return pool.filter((c) => {
-      const haystack = `${c.label} ${c.keywords ?? ''}`.toLowerCase()
-      return haystack.includes(q)
-    })
-  }, [pool, query])
-
-  // Group filtered list, preserving the canonical group order.
-  // U.2 — Listings sits high so a SKU lookup query lands at the top
-  // of results when remote matches are available.
-  const GROUP_ORDER: Command['group'][] = [
-    'On this page',
-    // O.90: Pending orders sit above Shipments because a freshly-
-    // received order that hasn't been packed yet is the operator's
-    // most likely "where is X" lookup.
-    'Pending orders',
-    'Shipments',
-    'Listings',
-    'Recent',
-    'Action',
-    'Catalog',
-    'Navigation',
-    'System',
-  ]
-  const grouped: Record<string, Command[]> = {}
-  for (const cmd of filtered) {
-    ;(grouped[cmd.group] ??= []).push(cmd)
-  }
-
-  // Flat list (matches keyboard navigation order). Built in group
-  // order so ↓/↑ moves through what the user sees, not insertion
-  // order.
-  const flat: Command[] = []
-  for (const g of GROUP_ORDER) {
-    if (grouped[g]) flat.push(...grouped[g])
-  }
+  const { groups, flat } = useMemo(() => {
+    const allowed = (list: Command[]) => (authStatus === 'anon' ? list : list.filter((c) => commandAllowed(c, has)))
+    return paletteFound(allowed([...activePageCommands, ...COMMANDS]), allowed([...remotePendingCommands, ...remoteShipmentCommands, ...remoteProductCommands, ...remoteListingCommands]), query)
+  }, [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteProductCommands, remoteListingCommands, authStatus, has, query])
 
   const optionId = (cmd: Command) => `${listId}-opt-${cmd.id.replace(/[^\w-]/g, '_')}`
   const activeCmd = flat[activeIdx]
@@ -1099,13 +804,13 @@ export default function CommandPalette() {
         >
           {flat.length === 0 ? (
             <div className={styles.empty}>
-              {remoteLoading ? 'Searching listings…' : 'No commands found'}
+              {remoteLoading ? 'Searching…' : 'Nothing found'}
             </div>
           ) : (
-            GROUP_ORDER.filter((g) => grouped[g]).map((group) => (
+            groups.map(({ group, lines }) => (
               <div key={group} className={styles.group} role="group" aria-labelledby={`${listId}-g-${group.replace(/\W/g, '_')}`}>
                 <div id={`${listId}-g-${group.replace(/\W/g, '_')}`} className={styles.groupLabel}>{group}</div>
-                {grouped[group]!.map((cmd) => {
+                {lines.map((cmd) => {
                   const flatIdx = flat.indexOf(cmd)
                   const isActive = flatIdx === activeIdx
                   const Icon = cmd.icon
@@ -1122,6 +827,7 @@ export default function CommandPalette() {
                     >
                       <Icon className={styles.rowIcon} aria-hidden />
                       <span className={styles.rowLabel}>{cmd.label}</span>
+                      {cmd.note && <span className={styles.rowNote}>{cmd.note}</span>}
                       {cmd.chord && <Kbd>{cmd.chord}</Kbd>}
                     </button>
                   )
@@ -1160,32 +866,14 @@ export default function CommandPalette() {
 function ShortcutHelp({ onClose }: { onClose: () => void }) {
   // Esc, the focus trap and the focus return come from the DS Modal.
   const navChords = COMMANDS.filter((c) => c.chord)
+  // The window opens after a press, so the browser is there: it knows which computer this is.
+  const mod = isAppleKeyboard() ? '⌘' : 'Ctrl'
   const generalShortcuts: Array<{ keys: string; label: string }> = [
-    { keys: '⌘ K', label: 'Open command palette' },
+    { keys: `${mod} K`, label: 'Search, or go to a page' },
     { keys: '?', label: 'Show this help' },
     { keys: '/', label: 'Focus the page search' },
     { keys: 'Esc', label: 'Close any overlay' },
   ]
-  // P.15 — page-specific shortcuts surfaced here so operators
-  // discover them through `?` instead of by trial. Per-page entries
-  // are scoped by pathname; pages that don't match render nothing.
-  // Adding a new page's shortcuts is one entry below — no event-bus
-  // contract needed because the help overlay is global anyway.
-  const pageShortcuts = (() => {
-    const path = typeof window !== 'undefined' ? window.location.pathname : ''
-    if (path === '/products' || path.startsWith('/products?')) {
-      return {
-        title: '/products',
-        items: [
-          { keys: 'n', label: 'New product (open the create wizard)' },
-          { keys: 'f', label: 'Toggle the filter panel' },
-          { keys: 'r', label: 'Refresh the grid' },
-        ],
-      }
-    }
-    return null
-  })()
-
   return (
     <Modal open onClose={onClose} title="Keyboard shortcuts" size="md">
       <div className={styles.helpBody}>
@@ -1201,23 +889,11 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
           </ul>
         </section>
 
-        {pageShortcuts && (
-          <section>
-            <div className={styles.helpSectionLabel}>On {pageShortcuts.title}</div>
-            <ul className={styles.helpList}>
-              {pageShortcuts.items.map((s) => (
-                <li key={s.keys} className={styles.helpItem}>
-                  <span>{s.label}</span>
-                  <Kbd>{s.keys}</Kbd>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <PageShortcuts />
 
         <section>
           <div className={styles.helpSectionLabel}>
-            Navigation (chord — press {'g'} then …)
+            Go to a page: press g, then the letter
           </div>
           <ul className={styles.helpList}>
             {navChords.map((cmd) => (
@@ -1230,9 +906,9 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
         </section>
 
         <p className={styles.helpNote}>
-          Shortcuts are skipped while you&rsquo;re typing in a field. The
-          command palette also accepts ⌘ P / ⌘ L / ⌘ O / ⌘ , as direct
-          navigation (legacy).
+          These keys do nothing while you type in a field. The
+          keys {mod} P, {mod} L, {mod} O and {mod} , go straight to Products,
+          Listings, Orders and Settings.
         </p>
       </div>
     </Modal>

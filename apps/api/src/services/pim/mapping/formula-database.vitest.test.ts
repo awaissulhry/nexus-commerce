@@ -31,7 +31,7 @@ const apply = async (ids = ['one'], expr = '$brand', extra = {}) => {
 }
 beforeAll(async () => { await app.register(cookie); app.addHook('preHandler', rbacHook); if (process.env.FORMULA_BROWSER_FIXTURE === '1') await app.register(import('@fastify/cors'), { origin: 'http://localhost:3101', credentials: true }); await prisma.marketplace.create({ data: { id: 'fixture-market', channel: 'AMAZON', code: 'IT', name: 'Fixture Italy', region: 'EU', currency: 'EUR', language: 'it' } }); await app.register(productRoutes, { prefix: '/api' }); await app.register(globalRoutes, { prefix: '/api' }); await app.register(formulaRoutes, { prefix: '/api' }); await app.ready() }, 60_000)
 beforeEach(async () => {
-  await prisma.auditLog.deleteMany(); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
+  await fixture.database.db.exec('TRUNCATE "AuditLog"'); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
   await prisma.productTranslation.deleteMany(); await prisma.productEvent.deleteMany(); await prisma.channelListing.deleteMany(); await prisma.product.deleteMany()
   await prisma.product.createMany({ data: ['one', 'two'].map(id => ({ id, sku: `fixture-${id}`, name: `${id} jacket`, basePrice: 10, brand: 'Nexus', manufacturer: 'Original' })) })
 })

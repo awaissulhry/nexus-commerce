@@ -38,6 +38,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { MoreHorizontal } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { AssignmentRow } from './AssignmentsClient'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 interface Item {
   key: string
@@ -218,7 +219,7 @@ export function RowActions({
                       onClick={() => call('', 'DELETE')}
                       disabled={busy}
                     >
-                      {busy ? 'Deleting…' : 'Delete'}
+                      <SteadyWords now={busy ? 'Deleting…' : 'Delete'} all={['Delete', 'Deleting…']} />
                     </button>
                   </span>
                 </div>

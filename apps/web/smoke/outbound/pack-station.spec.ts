@@ -214,7 +214,7 @@ test.describe('Pack station @outbound', () => {
     })
     // The label tab asks for the stored label's address (headless Chromium downloads a PDF instead of showing it).
     const labelAsked: string[] = []
-    await context.route(/\/__ov2-label\.pdf$/, (route) => { labelAsked.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4' }) })
+    await context.route(/\/shipments\/labels\.pdf\?ids=/, (route) => { labelAsked.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4' }) })
     await openStation(page, row)
     await scanAll(page, row)
     await printButton(page).click()

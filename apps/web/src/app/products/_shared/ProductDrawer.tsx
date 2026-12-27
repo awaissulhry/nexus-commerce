@@ -61,6 +61,7 @@ import { Listbox } from '@/design-system/components/Listbox'
 import { useSearchParams } from 'next/navigation'
 import { useRouter, usePathname } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { sharedContentAddress } from '@nexus/shared/content-language'
 import { cn } from '@/lib/utils'
@@ -76,6 +77,8 @@ import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { Modal, ModalFooter } from '@/components/ui/Modal'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { dayWords, whenWords } from '@/app/fulfillment/_lib/whenWords'
+import { typeName } from '@/lib/type-name'
 
 // U.1 — focusable-element selector for the drawer's a11y focus trap.
 // Standard set of natively-tabbable elements. We additionally filter
@@ -381,8 +384,8 @@ export default function ProductDrawer({
                 {data?.name ?? (loading ? t('products.drawer.loading') : t('products.drawer.fallback'))}
               </h2>
               {data?.isParent && (
-                <a
-                  href={`/products/${data.id}/matrix`}
+                <Link
+                  href={`/products/${data.id}/edit/studio?tab=matrix`}
                   className="inline-flex items-center h-5 px-1.5 rounded text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/40"
                   title={t('products.drawer.parentBadgeTitle')}
                 >
@@ -392,7 +395,7 @@ export default function ProductDrawer({
                       : 'products.drawer.parentBadge.other',
                     { count: data._count?.variations ?? 0 },
                   )}
-                </a>
+                </Link>
               )}
               {data?.status && (
                 <StatusBadge status={data.status} />
@@ -696,19 +699,17 @@ export default function ProductDrawer({
         {data && (
           <div className="flex items-center justify-between px-5 py-3 border-t border-default dark:border-slate-800 bg-slate-50 dark:bg-slate-800 gap-3">
             <span className="text-sm text-slate-500 dark:text-slate-400 truncate">
-              Updated {new Date(data.updatedAt).toLocaleString()}
+              Updated {whenWords(data.updatedAt)}
             </span>
             <div className="flex items-center gap-3 flex-shrink-0">
-              {/* F.6 — datasheet deep-link. Opens in a new tab so the
-                  drawer + grid context isn't lost when the operator
-                  prints / saves-as-PDF. */}
+              {/* One product in all markets, with its papers and its print sheet. A new tab keeps this drawer and the list. */}
               <Link
-                href={`/products/${data.id}/datasheet`}
+                href={`/listings?product=${data.id}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:underline"
               >
-                Datasheet
+                All markets
               </Link>
               <Link
                 href={`/products/${data.id}/edit`}
@@ -1128,7 +1129,7 @@ function ForecastCard({ productId }: { productId: string }) {
           </div>
           <div className="text-base font-medium tabular-nums text-slate-900">
             {projection.stockoutDate
-              ? new Date(projection.stockoutDate).toLocaleDateString()
+              ? dayWords(projection.stockoutDate)
               : '—'}
           </div>
         </div>
@@ -1217,7 +1218,7 @@ function DetailGrid({ product }: { product: ProductDetail }) {
 
   const fields: Array<{ label: string; value: React.ReactNode }> = [
     { label: t('products.drawer.detail.field.brand'), value: product.brand ?? <em className="text-tertiary">—</em> },
-    { label: t('products.drawer.detail.field.type'), value: product.productType ?? <em className="text-tertiary">—</em> },
+    { label: t('products.drawer.detail.field.type'), value: product.productType ? typeName(product.productType) : <em className="text-tertiary">—</em> },
     { label: t('products.drawer.detail.field.fulfillment'), value: product.fulfillmentMethod ?? <em className="text-tertiary">—</em> },
     {
       label: t('products.drawer.detail.field.weight'),
@@ -1463,7 +1464,7 @@ function ListingsTab({
     setSnapping(listingId)
     setSnapError(null)
     try {
-      const res = await fetch(`${getBackendUrl()}/api/listings/bulk-action`, {
+      const { response: res, body } = await sendCommand<{ error?: string }>(commandKeyFor(`follow-master:${listingId}`), `${getBackendUrl()}/api/listings/bulk-action`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1471,10 +1472,7 @@ function ListingsTab({
           listingIds: [listingId],
         }),
       })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${res.status}`)
-      }
+      if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`)
       emitInvalidation({
         type: 'listing.updated',
         id: listingId,
@@ -1537,7 +1535,7 @@ function ListingsTab({
     <div className="p-5 space-y-4">
       <div className="flex justify-end">
         <a
-          href={`/products/${productId}/recover`}
+          href={`/products/${productId}/edit/studio?tab=activity`}
           className="inline-flex items-center gap-1 h-7 px-2.5 text-base font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md hover:bg-amber-100 transition-colors"
         >
           {t('products.drawer.listings.recover')}
@@ -1651,7 +1649,7 @@ function ListingsTab({
                           open the dedicated /listings/<id> page. */}
                       <div className="text-xs text-slate-500 mt-1">
                         {l.lastSyncedAt
-                          ? t('products.drawer.listings.synced', { when: new Date(l.lastSyncedAt).toLocaleString() })
+                          ? t('products.drawer.listings.synced', { when: whenWords(l.lastSyncedAt) })
                           : t('products.drawer.listings.notSynced')}
                       </div>
                       {l.lastSyncError && l.lastSyncStatus === 'FAILED' && (
@@ -2007,7 +2005,7 @@ function WorkflowTab({ productId }: { productId: string }) {
               className={`inline-flex items-center px-1.5 py-0.5 text-xs rounded font-medium ${SLA_TONE[snap.sla.state]}`}
               title={
                 snap.sla.dueAt
-                  ? t('products.drawer.workflow.sla.due', { when: new Date(snap.sla.dueAt).toLocaleString() })
+                  ? t('products.drawer.workflow.sla.due', { when: whenWords(snap.sla.dueAt) })
                   : t('products.drawer.workflow.sla.none')
               }
             >
@@ -2080,7 +2078,7 @@ function WorkflowTab({ productId }: { productId: string }) {
                 className="border border-default dark:border-slate-800 rounded px-2 py-1.5 text-base text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900"
               >
                 <div className="text-xs text-slate-500 dark:text-slate-400 mb-0.5 tabular-nums">
-                  {new Date(c.createdAt).toLocaleString()}
+                  {whenWords(c.createdAt)}
                 </div>
                 {c.body}
               </div>
@@ -2128,7 +2126,7 @@ function WorkflowTab({ productId }: { productId: string }) {
                 className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"
               >
                 <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums w-32 flex-shrink-0">
-                  {new Date(tr.createdAt).toLocaleString()}
+                  {whenWords(tr.createdAt)}
                 </span>
                 <span className="truncate">
                   {tr.fromStage ? (
@@ -2263,7 +2261,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
           ) : null}
         </span>
         <time dateTime={entry.createdAt} className="font-mono">
-          {new Date(entry.createdAt).toLocaleString()}
+          {whenWords(entry.createdAt)}
         </time>
       </div>
       {diff.length > 0 && (
@@ -2562,7 +2560,7 @@ function ScheduleTab({ productId }: { productId: string }) {
                     : 'products.drawer.schedule.wasScheduledFor',
                 )}{' '}
                 <span className="text-slate-700 dark:text-slate-300 font-medium">
-                  {new Date(r.scheduledFor).toLocaleString()}
+                  {whenWords(r.scheduledFor)}
                 </span>
               </span>
               {r.appliedAt && (
@@ -2574,7 +2572,7 @@ function ScheduleTab({ productId }: { productId: string }) {
                         ? 'products.drawer.schedule.appliedAt'
                         : 'products.drawer.schedule.resolvedAt',
                     )}{' '}
-                    {new Date(r.appliedAt).toLocaleString()}
+                    {whenWords(r.appliedAt)}
                   </span>
                 </>
               )}
@@ -3785,7 +3783,7 @@ function DecisionsModal({
                   className="border-t border-subtle dark:border-slate-800"
                 >
                   <td className="px-2 py-1.5 text-xs tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                    {new Date(d.createdAt).toLocaleString()}
+                    {whenWords(d.createdAt)}
                   </td>
                   <td className="px-2 py-1.5 text-right tabular-nums">
                     €{Number(d.oldPrice).toFixed(2)} → €{Number(d.newPrice).toFixed(2)}
@@ -3834,7 +3832,7 @@ function DecisionsModal({
  * Click the child's SKU → open it in the drawer (replaces current).
  * Click "Open full edit" → /products/<childId>/edit.
  *
- * No bulk operations here — the dedicated /products/[id]/matrix +
+ * No bulk operations here — the studio's Matrix (?tab=matrix) +
  * the bulk-action bar on the main grid are where multi-row work
  * happens. This tab is the "scan + tweak one or two cells" surface.
  */
@@ -4139,7 +4137,7 @@ function VariationsTab({
       <div className="text-sm text-slate-500">
         {t('products.drawer.variations.bulkLink')}{' '}
         <Link
-          href={`/products/${parentId}/matrix`}
+          href={`/products/${parentId}/edit/studio?tab=matrix`}
           className="text-blue-700 hover:underline"
         >
           {t('products.drawer.variations.matrixLink')}
@@ -4640,7 +4638,7 @@ function TranslationRowCard({
               {row.sourceModel && <> · {row.sourceModel}</>}
               {row.reviewedAt && (
                 <>
-                  {t('products.drawer.translations.row.reviewedOn', { date: new Date(row.reviewedAt).toLocaleDateString() })}
+                  {t('products.drawer.translations.row.reviewedOn', { date: dayWords(row.reviewedAt) })}
                 </>
               )}
             </div>

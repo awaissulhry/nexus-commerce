@@ -1,0 +1,2 @@
+/* The state of a market keeps its whole word; the reason beside it breaks. Before, "Mixed" stood there as "M". */
+.state { flex: 0 0 auto; max-width: 60%; }

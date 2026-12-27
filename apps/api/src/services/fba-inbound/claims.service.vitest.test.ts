@@ -91,8 +91,8 @@ beforeEach(async () => {
     await db().fBAShipmentItem.create({ data: { shipmentId: ids.ship, productId: ids.black, quantitySent: 52, quantityReceived: 48, msku: 'GALE-JKT-BLK-L', receivedAt: CHECKED_IN } as never })
     ids.other = (await db().fBAShipment.create({ data: { shipmentId: 'FBA15NOTSENT', destinationFC: 'FCO1', status: 'WORKING', planRowId: ids.plan } as never })).id
     await db().fBAShipmentItem.create({ data: { shipmentId: ids.other, productId: ids.grey, quantitySent: 10 } as never })
-    ids.box1 = (await db().fbaPackedBox.create({ data: { planId: ids.plan, boxNumber: 1, contents: [{ productId: ids.grey, sku: 'GALE-JKT-GRY-M', msku: 'GALE-JKT-GRY-M', fnsku: null, units: 24 }], state: 'SENT', packedBy: 'marco@example.test', weightKg: '15.1', weightVerified: true } as never })).id
-    ids.box5 = (await db().fbaPackedBox.create({ data: { planId: ids.plan, boxNumber: 5, contents: [{ productId: ids.black, sku: 'GALE-JKT-BLK-L', msku: 'GALE-JKT-BLK-L', fnsku: null, units: 24 }], state: 'SENT', packedBy: 'marco@example.test', weightKg: '16.9', weightVerified: true } as never })).id
+    ids.box1 = (await db().fbaPackedBox.create({ data: { planId: ids.plan, boxNumber: 1, contents: [{ productId: ids.grey, sku: 'GALE-JKT-GRY-M', msku: 'GALE-JKT-GRY-M', fnsku: null, units: 24 }], state: 'SENT', packedBy: 'marco@example.test', weightKg: '15.1', weightVerified: true, weightSource: 'SCALE', scaleProofId: 'proof-scale-1' } as never })).id
+    ids.box5 = (await db().fbaPackedBox.create({ data: { planId: ids.plan, boxNumber: 5, contents: [{ productId: ids.black, sku: 'GALE-JKT-BLK-L', msku: 'GALE-JKT-BLK-L', fnsku: null, units: 24 }], state: 'SENT', packedBy: 'marco@example.test', weightKg: '16.9', weightVerified: true, weightSource: 'SCALE', scaleProofId: 'proof-scale-5' } as never })).id
     proof.photo5 = await seedProof('BOX_PHOTO', { boxRef: '5' })
     proof.weight5 = await seedProof('SCALE_WEIGHT', { boxRef: '5', weightGrams: 16900, storageKey: null, url: null, mime: null })
     proof.photo1 = await seedProof('BOX_PHOTO', { boxRef: '1' })

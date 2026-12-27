@@ -71,16 +71,17 @@ beforeEach(() => {
 })
 
 describe('an untranslated required content field', () => {
-  it('raises exactly ONE error naming both facts, with the language-fallback kind', async () => {
+  it('raises exactly ONE warning naming both facts, with the language-fallback kind', async () => {
     const sheet = await getStudioSheet({ productId: PRODUCT, scope: 'channel', channel: 'AMAZON', market: 'DE', locale: 'de' })
     const forTitle = sheet.rows[0].readiness.issues.filter(issue => issue.key === 'name')
     expect(forTitle).toHaveLength(1)
-    expect(forTitle[0].severity).toBe('error')
+    // A warning since 2026-12-24: Publish sends the source text and says so; it does not stop on it.
+    expect(forTitle[0].severity).toBe('warn')
     expect(forTitle[0].kind).toBe('language-fallback')
     // Both producers' facts survive in one sentence and one next click.
     expect(forTitle[0].message).toBe('Product title is required by Amazon · DE — de content is missing; showing it fallback.')
     // The count every summary and ReadinessIndex.missing reads is 1, not 2.
-    expect(sheet.rows[0].readiness.issues.filter(issue => issue.severity === 'error' && issue.key === 'name')).toHaveLength(1)
+    expect(sheet.rows[0].readiness.issues.filter(issue => issue.severity === 'warn' && issue.key === 'name')).toHaveLength(1)
   })
 
   it('POSITIVE CONTROL — the required producer fires ALONE when there is no fallback to merge', async () => {

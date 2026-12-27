@@ -1,12 +1,9 @@
 import { Suspense } from 'react'
-import CustomersClient from './_components/CustomersClient'
+import { AreaPage } from '../../fulfillment/_area/AreaShell'
+import { BuyersInNumbers } from './BuyersInNumbers'
 
-export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Buyers in numbers · Insights · Nexus' }
 
 export default function InsightsCustomersPage() {
-  return (
-    <Suspense fallback={<div className="p-6 text-slate-500">Loading customer insights…</div>}>
-      <CustomersClient />
-    </Suspense>
-  )
+  return <AreaPage kind="sheet" title="Buyers in numbers"><Suspense><BuyersInNumbers /></Suspense></AreaPage>
 }

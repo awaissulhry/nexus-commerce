@@ -44,7 +44,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { withWindow } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -64,6 +64,7 @@ import {
   DECIDED_CSV_COLUMNS, PHOTO_OFF, QC_CSV_COLUMNS, QC_ROW_WINDOW, QC_TABS_WORDS, ageParts, bucketOf, decidedUrl, emptyWords, euro,   decidedComplete, lineAnswerWords, newLinesWords, parseQcParams, photoAnswer, photoTitle, queueComplete, qcRowOf, rowWindowQuery, serializeQcParams, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
   type DecidedAnswer, type DecidedItem, type QcBucket, type QcDetail, type QcParams, type QcRow, type QueueAnswer,
 } from './qcModel'
+import { poHref as purchaseOrderHref } from '../../replenishment/_orders/ordersParams'
 import s from './qc.module.css'
 
 const QC_ROOT = `${INBOUND_ROOT}/qc`
@@ -74,7 +75,7 @@ const SUBTITLE = 'Units held or failed at receiving wait here until someone pass
 const MANAGE = needsPermission('Manage inbound', 'decide units in Quality check')
 const CHECKING = 'Checking your access…'
 const SAVE_VIEWS = needsPermission('Edit products', 'save views')
-const CLAIM_LATER = comingLater('no bulk claim route yet: Scrap… with "Report to the supplier" files the Quality problem')
+const CLAIM_LATER = comingLater('one claim for many pieces. Today: Scrap… with "Report to the supplier" writes the quality problem down')
 const DENSITY_KEY = 'inbound.qc.density'
 const ROW_ID: NonNullable<NexusGridProps<QcRow>['getRowId']> = (p) => p.data.id
 const DECIDED_ID: NonNullable<NexusGridProps<DecidedItem>['getRowId']> = (p) => p.data.id
@@ -99,7 +100,7 @@ export default function QcClient() {
 }
 
 function Qc() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const narrow = useNarrow()
@@ -248,7 +249,7 @@ function Qc() {
   const apiRef = useRef<GridApi<QcRow> | null>(null)
   const decidedApi = useRef<GridApi<DecidedItem> | null>(null)
   const verbs = useMemo<QcVerbs>(() => ({
-    bucket, now, windowHref, rowHref, open: (row) => goRow(row), poHref: (poId) => `/fulfillment/purchase-orders/${encodeURIComponent(poId)}`,
+    bucket, now, windowHref, rowHref, open: (row) => goRow(row), poHref: (poId) => purchaseOrderHref(poId),
     pass: (row) => (bucket === 'HELD' ? void passNow(row) : setDecide({ kind: 'pass', bucket, ids: [row.id] })),
     scrap: (row) => setDecide({ kind: 'scrap', bucket, ids: [row.id] }),
     photos: (row) => setPhotos({ row, index: 0 }),
@@ -418,7 +419,6 @@ function Qc() {
         segments={ageParts(rows, bucket, now)}
         noun="units"
         labels={{ empty: bucket === 'HELD' ? 'Nothing is on hold' : 'No failed units' }}
-        phone={narrow ? 'scroll' : undefined}
       />
       <StageBar
         label="€ at stake by supplier"
@@ -428,7 +428,7 @@ function Qc() {
         segments={supplierParts(rows, bucket).map((x) => ({ id: x.id, label: x.label, value: x.value, tone: x.tone }))}
         format={(cents) => euro(cents)}
         noun="euros"
-        labels={{ empty: 'Nothing priced waits' }}
+        labels={{ empty: Number.isNaN(totals.atStakeCents) ? 'You may not see what things cost us' : 'Nothing priced waits' }}
         phone={narrow ? 'scroll' : undefined}
       />
     </div>
@@ -467,7 +467,7 @@ function Qc() {
   const decidedToolbar = (
     <>
       <GridSearchSlot>
-        <Input size="sm" type="search" aria-label="Search SKU, shipment, PO or reason" placeholder="Search SKU, shipment, PO or reason"
+        <Input size="sm" type="search" aria-label="Search SKU, shipment, PO or reason" placeholder={narrow ? 'SKU, shipment, PO, reason' : 'Search SKU, shipment, PO or reason'}
           leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
       </GridSearchSlot>
       <SegmentedControl ariaLabel="Decision" size="sm" value={p.action} onChange={(v) => setP((q) => ({ ...q, action: v as QcParams['action'], page: 1 }))}
@@ -518,7 +518,7 @@ function Qc() {
     />
   )
   const noAccess = authStatus === 'authed' && !has('inbound.manage')
-  const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title="No access to Inbound" description='You need the "Manage inbound" right (inbound.manage) to see Quality check.' />
+  const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title="No access to Inbound" description='You need the "Manage inbound" right to see Quality check.' />
 
   const decideRows = decide ? allRows.filter((r) => decide.ids.includes(r.id)) : []
   // IN-12 the row window's verbs: this page's own (the row's Pass, THE dialog), never a second path.

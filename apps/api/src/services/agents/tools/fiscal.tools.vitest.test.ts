@@ -122,6 +122,19 @@ describe('issue-fiscal-document (07 O14)', () => {
     expect((await dryRun({})).error).toMatch(/Name the orders .* or the refunds/)
   })
 
+  it('🔴 what a number cannot be taken for is refused in the preview, before any number of the list is taken', async () => {
+    const [good, lost] = [await order(), await order(LEGACY_WORKSPACE_ID, { totalPrice: '0.00' })]
+    const count = () => inside(LEGACY_WORKSPACE_ID, () => database.client.fiscalInvoice.count())
+    const before = await count()
+    // An eBay order to another country: nobody knows its VAT.
+    const abroad = await order(LEGACY_WORKSPACE_ID, { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { countryCode: 'DE' } })
+    expect((await dryRun({ orderIds: [good, abroad] })).error).toContain('goes to Germany')
+    // Without a total, without a name: the same reasons as on the page (services/invoice-refusal.ts).
+    expect((await dryRun({ orderIds: [good, lost] })).error).toMatch(/paid nothing|sent no total/)
+    const nameless = await order(LEGACY_WORKSPACE_ID, { channel: 'AMAZON', customerName: 'Amazon customer' })
+    expect((await dryRun({ orderIds: [good, nameless] })).error).toContain('does not give Nexus the name')
+    expect(await count()).toBe(before)
+  })
   it('always waits for a person in Nexus; cannot be undone', () => {
     expect(getTool('issue-fiscal-document')).toMatchObject({ alwaysAsk: true, maxClaudeTrust: 'ask', reversibility: 'none', openWorld: false })
     expect(getTool('issue-fiscal-document')!.undo).toBeUndefined()

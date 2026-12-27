@@ -25,6 +25,7 @@ import { publishEvent } from '../../lib/events/publish.js'
 import { logger } from '../../utils/logger.js'
 import { validateAddress, type ValidationIssue } from '../address-validation/index.js'
 import { amazonFulfilledRefusal } from '../fulfillment/amazon-fulfilled-order.js'
+import { lockOrderAndParcels } from '../fulfillment/order-lock.js'
 import { UNLABELLED_STATUSES } from '../fulfillment/shipment-state.js'
 import { hasShipToOverride, shipToAddressInput, shipToOf, type ShipTo, type ShipToOverride } from './ship-to.js'
 
@@ -104,12 +105,7 @@ export async function setShipToOverride(orderId: string, input: unknown | null, 
   }
 
   const result = await prisma.$transaction(async (tx: Db) => {
-    const [scope] = await tx.$queryRaw`SELECT COALESCE(NULLIF(current_setting('nexus.workspace_id', true), ''), '') AS "workspaceId"` as Array<{ workspaceId: string }>
-    // The same per-order lock the shipment creator takes: no shipment is born while the address changes.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-shipment-create', scope?.workspaceId ?? '', orderId])}, 0))`
-    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR NO KEY UPDATE`
-    // Lock the shipments too: a label claim waits for this edit, then sees the bumped version and is refused.
-    await tx.$queryRaw`SELECT id FROM "Shipment" WHERE "orderId" = ${orderId} FOR UPDATE`
+    await lockOrderAndParcels(tx, orderId)
 
     const order = await tx.order.findUnique({
       where: { id: orderId },

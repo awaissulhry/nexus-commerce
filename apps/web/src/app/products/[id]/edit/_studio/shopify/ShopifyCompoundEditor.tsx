@@ -2,6 +2,7 @@
 import { shopifyMeasurementUnits, shopifyJson, shopifyUnitName, type ShopifyFieldDefinition } from '@nexus/shared/shopify-linked-products'
 import { Field } from '@/design-system/components'
 import { Input, Select, Textarea } from '@/design-system/primitives'
+import { amountError } from '@/lib/typed-money'
 import styles from './linked.module.css'
 
 /** Edit only declared members. Unknown metadata survives every individual input change. */
@@ -28,7 +29,7 @@ export function ShopifyCompoundEditor({ definition, value, disabled, currency, o
      shows that currency and says so; a changed amount is written in the store's currency, the only one Shopify takes. */
   const code = String(current.currency_code ?? '')
   const money = () => !currency && !code ? <div className={styles.inline}>{input('amount', 'Amount', true)}{input('currency_code', 'Currency')}</div>
-    : <Field label="Amount" hint={currency && code && code !== currency ? `This amount is in ${code}, but the store uses ${currency}: enter the amount in ${currency}.` : undefined}>
+    : <Field label="Amount" hint={currency && code && code !== currency ? `This amount is in ${code}, but the store uses ${currency}: enter the amount in ${currency}.` : undefined} error={amountError(String(current.amount ?? ''), '') || undefined}>
       <Input size="sm" disabled={disabled} value={String(current.amount ?? '')} inputMode="decimal" suffix={code || currency} aria-label={`Amount in ${code || currency}`}
         onChange={e => onChange(shopifyJson.stringify({ ...current, amount: e.target.value, ...(currency ? { currency_code: currency } : {}) }))} /></Field>
   return <div className={styles.stack}>

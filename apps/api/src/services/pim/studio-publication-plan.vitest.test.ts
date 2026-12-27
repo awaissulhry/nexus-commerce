@@ -12,7 +12,13 @@ vi.mock('./mapping/resolve-batch.service.js', () => ({ resolveBatch: m.resolve }
 vi.mock('./market-languages.js', () => ({ marketLanguages: m.languages }))
 // A-32 — the primary content language is pinned here, whatever a local .env says.
 vi.mock('./content-locale.js', async (importOriginal) => ({ ...(await importOriginal<object>()), PRIMARY_CONTENT_LOCALE: 'it' }))
-vi.mock('./publish-review-gate.js', () => ({ resolvePublishContent: async () => [], publishContentIssues: (...args: unknown[]) => m.content(...args), requireReviewedContent: () => false }))
+// The text rule (`rowTextProblems`) is proved in publish-review-gate's own tests; here: what a test says about the text, plus A-32's real rule.
+vi.mock('./publish-review-gate.js', async () => {
+  const { foreignOwnTextIssues } = await import('./foreign-own-text.js')
+  return { rowTextProblems: (input: any) => [...m.content().map((i: any) => ({ ...i, severity: i.severity === 'ERROR' ? 'error' : 'warning' })),
+    ...foreignOwnTextIssues({ ...input, marketLanguages: input.languages }).map(i => ({ ...i, severity: 'warning' }))]
+    .filter(i => !(input.variationText && ['title', 'description'].includes(i.field))) }
+})
 import { readPublicationFacts, publicationScope, publicationDigest } from './studio-publication-plan.js'
 import { permissionForRoute } from '../../lib/auth/permissions-manifest.js'
 const scope = { channel: 'AMAZON', marketplace: 'IT', accountId: 'account-b', listingId: 'alias-parent' }

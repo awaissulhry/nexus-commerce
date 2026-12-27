@@ -25,6 +25,8 @@ import { X, ExternalLink, ChevronRight } from 'lucide-react'
 import { CHANNEL_TONE } from '@/lib/products/theme'
 import { IconButton } from '@/components/ui/IconButton'
 import { Modal } from '@/components/ui/Modal'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
+import { typeName } from '@/lib/type-name'
 
 export interface CompareProduct {
   id: string
@@ -67,7 +69,7 @@ export default function CompareProductsModal({
       n == null ? '—' : `€${Number(n).toFixed(2)}`
     const fmtNum = (n: number | undefined) => (n == null ? '—' : String(n))
     const fmtDate = (s: string | undefined) =>
-      s ? new Date(s).toLocaleDateString() : '—'
+      s ? dayWords(s) : '—'
 
     type Row = {
       label: string
@@ -92,7 +94,7 @@ export default function CompareProductsModal({
       make('SKU', (p) => p.sku, 'mono'),
       make('Name', (p) => p.name),
       make('Brand', (p) => p.brand ?? '—'),
-      make('Type', (p) => p.productType ?? '—'),
+      make('Type', (p) => (p.productType ? typeName(p.productType) : '—')),
       make('Status', (p) => p.status ?? '—'),
       make('Price', (p) => fmtPrice(p.basePrice), 'numeric'),
       make('Stock', (p) => fmtNum(p.totalStock), 'numeric'),

@@ -229,7 +229,10 @@ describe('the FBA page Pause: a real, recorded stock change', () => {
   it('own-warehouse levels of the product and its variations go to their reserved count, one audited movement each, cascaded; FBA and Shopify untouched', async () => {
     const { PAUSE_NOTE } = await import('./location-adjust.service.js')
     const out = await send('POST', '/api/stock/pause', { productIds: [ids.parent, 'not-a-product'] })
-    expect(out).toEqual({ status: 200, body: { ok: true, products: 1, variations: 1, notFound: 1, paused: 3, units: 13, skipped: 0, failed: [], notFollowing: 1 } })
+    expect(out).toEqual({ status: 200, body: { ok: true, products: 1, variations: 1, notFound: 1, paused: 3, units: 13, skipped: 0, failed: [], notFollowing: 1, levels: expect.any(Array) } })
+    // What the page needs to offer Undo: every shelf with its number before and after.
+    expect(out.body.levels).toHaveLength(3)
+    expect(out.body.levels).toContainEqual(expect.objectContaining({ productId: ids.child, locationId: ids.main, before: 10, after: 2 }))
     // The child: main 10 → 2 (2 reserved for open orders stay), second 3 → 0; the parent's own second 2 → 0.
     expect(await qty(ids.child, ids.main)).toBe(2)
     expect(await qty(ids.child, ids.second)).toBe(0)
@@ -260,6 +263,7 @@ describe('the FBA page Pause: a real, recorded stock change', () => {
       expect(out).toEqual({ status: 200, body: {
         ok: true, products: 2, variations: 2, notFound: 0, paused: 1, units: 6, skipped: 0, notFollowing: 0,
         failed: [{ sku: 'TEST-SKU-EB-BROKEN', location: 'TEST-EB-MAIN', reason: 'TEST lock timeout' }],
+        levels: [expect.objectContaining({ productId: ids.leaf, locationId: ids.main, before: 6, after: 0 })],
       } })
     } finally {
       failFor.delete(ids.broken)

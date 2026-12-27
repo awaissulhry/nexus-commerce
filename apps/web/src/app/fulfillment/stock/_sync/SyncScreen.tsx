@@ -36,7 +36,8 @@ import { useInvalidationChannel, type InvalidationType } from '@/lib/sync/invali
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
+import { usePageRouter } from '../../_area/pageRouter'
 import { needsPermission } from '../../_lib/heldWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ReadError } from '../../_ui/ReadError'
@@ -146,7 +147,7 @@ function useAllRows(enabled: boolean) {
 }
 
 export function SyncScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { status: authStatus, has } = useAuth()
@@ -320,6 +321,7 @@ export function SyncScreen() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [refreshAll, clearTicks, tickCount])
+  usePageKeys(!phone && state.tab === 'overview' && !state.excel ? KEY_HINTS : null)
 
   // ── Columns + density (one dialog, Addendum 1) ──
   const [colsOpen, setColsOpen] = useState(false)
@@ -438,7 +440,7 @@ export function SyncScreen() {
   const noun = state.view === 'products' ? 'products' : 'rows'
   const footer = (
     <GridSheetFooter
-      count={total == null ? 'Reading…' : `${rangeWords(offset, state.pageSize, total)} ${noun}${state.view === 'listings' ? ' · FBA and Inactive rows cannot be ticked: hover the box for why' : ''}`}
+      count={total == null ? 'Reading…' : `${rangeWords(offset, state.pageSize, total)} ${noun}${state.view === 'listings' && !phone ? ' · FBA and Inactive rows cannot be ticked: hover the box for why' : ''}`}
       hints={phone ? null : KEY_HINTS}
       touch={phone}
       pager={{
@@ -640,7 +642,7 @@ export function SyncScreen() {
                     </div>
                   ))}
                   <div className={s.phoneTiles}>
-                    <MetricStrip metrics={tiles.map<Metric>((t) => ({ label: t.label, value: t.value ?? '…', title: t.help }))} />
+                    <MetricStrip metrics={tiles.map<Metric>((t) => ({ label: t.label, value: t.value?.toLocaleString('en-GB') ?? '…', title: t.help }))} />
                   </div>
                 </div>
               </Disclosure>

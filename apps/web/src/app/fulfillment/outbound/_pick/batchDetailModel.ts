@@ -454,7 +454,11 @@ export function notesBody(text: string): string {
 
 // ── Print: the batch's own pick sheet ────────────────────────────────────────────────────────────────────────────
 
-export interface PrintLine { bin: string; sku: string; product: string; qty: number }
+export interface PrintLine {
+  bin: string; sku: string; product: string; qty: number
+  /** A smaller line under the product (the pick list: which orders it is for, until when it must ship). */
+  note?: string
+}
 
 export interface PrintSheet {
   title: string
@@ -662,7 +666,7 @@ export interface ShapeView {
   createHeld: string | undefined
 }
 
-export const BUY_LABELS_LATER = 'Coming later: one label purchase and one PDF for a whole batch is new backend (size M). Today: Shipments › Label to buy → Buy labels.'
+export const BUY_LABELS_LATER = 'Coming later: buy all labels of a batch at once, in one PDF. Today: Shipments › Label to buy → Buy labels.'
 
 export function shapeView(
   groups: ShapeGroups,

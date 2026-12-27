@@ -5,7 +5,7 @@ import { lookHrefs } from './overviewLinks'
 import {
   FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, byProductQuery, cardChips, csvColumns,
   lookChips, matrixCellWords, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, sizeRows, productRows, productsQuery, sizeTitle,
-  tagsOf, tilesOf, type ApiLevel, type ApiProduct, type ByProductAnswer, type StockKpis,
+  tagsOf, tilesOf, type ApiLevel, type ApiProduct, type ByProductAnswer, type StockKpis, familiesBySize,
 } from './overviewModel'
 
 const MAIN = { id: 'loc-main', code: 'IT-MAIN', name: 'Main', type: 'WAREHOUSE' }
@@ -100,6 +100,13 @@ describe('queries follow the address', () => {
     expect(productsQuery(state)).toBe('page=2&pageSize=50&search=gale&locationCode=IT-MAIN&abcClass=A%2CB&fulfillmentMethod=FBA')
     expect(productsQuery(state, undefined, 'p1,p2')).toBe('page=2&pageSize=50&search=gale&ids=p1%2Cp2&locationCode=IT-MAIN&abcClass=A%2CB&fulfillmentMethod=FBA')
     expect(productsQuery(DEFAULT_OVERVIEW_PARAMS, 'fam', 'p1')).toBe('parentId=fam&pageSize=200&ids=p1')
+    // A family found by the SKU of a size: its sizes are searched too; found by its own name: all its sizes.
+    const typed = { ...DEFAULT_OVERVIEW_PARAMS, q: 'GALE-BLK-L' }
+    expect(productsQuery(typed, 'fam', null, true)).toBe('parentId=fam&pageSize=200&search=GALE-BLK-L')
+    expect(productsQuery(typed, 'fam')).toBe('parentId=fam&pageSize=200')
+    const found = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `f${i}`, bySize: true }) as ApiProduct)
+    expect(familiesBySize([...found(2), { id: 'own' } as ApiProduct])).toEqual(['f0', 'f1'])
+    expect(familiesBySize(found(6))).toEqual([])
     expect(productsQuery(DEFAULT_OVERVIEW_PARAMS, undefined, '')).toContain('ids=')
   })
 
@@ -124,7 +131,7 @@ describe('tiles', () => {
     low: 21, healthy: 142, totalSkus: 186, sharedSkus: 2, activeLocations: 6,
   }
   it('own tiles, then the three kept apart with a lock', () => {
-    expect(tilesOf({ ...kpis, skusWithoutCost: 50 }).own.find((x) => x.id === 'value')!.hint).toBe('own stock only · product cost price · 50 without a cost')
+    expect(tilesOf({ ...kpis, skusWithoutCost: 50 }).own.find((x) => x.id === 'value')!.hint).toBe('own stock · 50 without a cost')
     const t = tilesOf(kpis, ['IT-MAIN', 'IT-RICCIONE'])
     expect(t.own.map((x) => [x.label, x.value])).toEqual([
       ['On hand', '1,284'], ['Reserved', '96'], ['Available', '1,188'], ['In transit', '24'], ['Value at cost', '€61,420'],

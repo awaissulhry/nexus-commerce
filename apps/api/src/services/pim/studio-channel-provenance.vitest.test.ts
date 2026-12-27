@@ -88,7 +88,7 @@ describe('unavailable channel requirements', () => {
     mocks.columns.mockResolvedValue({ ...set, schemaMissing: ['OUTERWEAR'] })
     const sheet = await getStudioSheet({ productId: 'p', scope: 'channel', channel: 'AMAZON', market: 'IT', locale: 'it', includeMapping: false })
     expect(sheet.rows[0].readiness).toMatchObject({ state: 'errors', issues: expect.arrayContaining([
-      expect.objectContaining({ severity: 'error', message: expect.stringContaining('Readiness cannot be verified') }),
+      expect.objectContaining({ severity: 'error', kind: 'rules-missing', message: expect.stringContaining('are not downloaded yet') }),
     ]) })
     expect(sheet.aliases[0].readiness).toMatchObject({ percent: null, state: 'errors' })
   })

@@ -63,6 +63,13 @@ describe('cell → store: coerceForShape refuses instead of coercing', () => {
       expect(coerceForShape(f, '')).toEqual({ ok: true, value: null })
     }
   })
+  it('🔴 a price from a file that reads two ways is asked: "1.200" was stored as 1.2; a weight is 1.2', () => {
+    const price = { key: 'purchasable_offer__our_price', label: 'Price', shape: 'scalar' as const, kind: 'number' }
+    expect(coerceForShape(price, '1.200')).toEqual({ ok: false, error: 'Price: 1.200 can be 1200 or 1,2. Type 1200 or 1,2.' })
+    expect(coerceForShape(price, '1200.5')).toEqual({ ok: true, value: 1200.5 })
+    expect(coerceForShape(price, 1.2)).toEqual({ ok: true, value: 1.2 })
+    expect(coerceForShape({ ...price, key: 'weightValue' }, '1.200')).toEqual({ ok: true, value: 1.2 })
+  })
   it('list: an array is trimmed and cleaned; the legacy JSON string is accepted; one value is refused', () => {
     expect(coerceForShape(list, [' a ', '', 'b'])).toEqual({ ok: true, value: ['a', 'b'] })
     expect(coerceForShape(list, '["a","b"]')).toEqual({ ok: true, value: ['a', 'b'] })

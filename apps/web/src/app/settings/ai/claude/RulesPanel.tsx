@@ -231,7 +231,7 @@ export function RulesPanel({ rules, onChanged }: { rules: ClaudeRules; onChanged
                 else void run(() => claudeApi.resume(), raised({ kind: 'resume' }))
               }}
             />
-            <span id={pauseLabel}>Pause every change that runs by rule</span>
+            <span className="claude-switch-words" id={pauseLabel}>Pause every change that runs by rule</span>
           </div>
           {!autonomy.paused && <p className="claude-note">{pauseSentence(autonomy)}</p>}
           <div className="claude-row">
@@ -245,7 +245,7 @@ export function RulesPanel({ rules, onChanged }: { rules: ClaudeRules; onChanged
                 else void run(() => claudeApi.setNoApproval(false), 'Claude’s changes need approval again: each kind follows its own level.')
               }}
             />
-            <span id={noApprovalLabel}>{NO_APPROVAL_LABEL}</span>
+            <span className="claude-switch-words" id={noApprovalLabel}>{NO_APPROVAL_LABEL}</span>
           </div>
           {noApprovalOn && <p className="claude-note">{noApprovalOn}</p>}
           <p className="claude-note" id={noApprovalNote}>{noApprovalSentence(noApproval)}</p>

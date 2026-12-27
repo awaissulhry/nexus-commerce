@@ -16,12 +16,16 @@ describe('Routes & policies (ST-14, S16)', () => {
     ])
   })
 
-  it('keeps the old KILL-SWITCH words and adds the board’s three points for a hold', () => {
+  it('a hold says in plain words what stops, and adds the board’s three points', () => {
     const w = policyDialogWords({ channel: 'AMAZON', marketplace: 'GB', patch: { pushesPaused: true }, isNew: true, listings: 14 })
     expect(w.title).toBe('Hold stock sync of Amazon GB?')
     expect(w.subtitle).toBe('New policy · 1 market · all accounts')
     expect(w.sentences[0]).toBe(policyConfirmWords('AMAZON', 'GB', { pushesPaused: true }).description)
-    expect(w.sentences[0]).toContain('KILL-SWITCH: the stock sync of AMAZON:GB is held')
+    expect(w.sentences[0]).toBe('Nexus sends no stock number to Amazon GB until you release it. Buyers keep seeing the numbers of now.')
+    // No code words in a question a person has to answer.
+    for (const patch of [{ pushesPaused: true }, { pushesPaused: false }, { newListingDefaultMode: 'PAUSED' as const }, { newListingDefaultMode: 'FOLLOW' as const }]) {
+      expect(policyConfirmWords('AMAZON', '*', patch).description).not.toMatch(/KILL|AMAZON|recascade|pool|dark/)
+    }
     expect(w.sentences[1]).toBe('It covers 14 listings now.')
     expect(w.points).toHaveLength(3)
     expect(w.confirmLabel).toBe('Hold Amazon GB')
@@ -71,8 +75,8 @@ describe('Routes & policies (ST-14, S16)', () => {
 
   it('routes: tokens as the server reads them, the old confirm words, warehouses first', () => {
     expect(routeTokens(' amazon:it, EBAY ,, ')).toEqual(['AMAZON:IT', 'EBAY'])
-    expect(routeSaveWords('IT-RICCIONE', ['AMAZON:IT', 'EBAY'])).toBe('IT-RICCIONE will sync ONLY to: AMAZON:IT, EBAY — every product stocked here recascades now.')
-    expect(routeSaveWords('IT-MAIN', [])).toBe('IT-MAIN returns to the default (routes everywhere) — every product stocked here recascades now.')
+    expect(routeSaveWords('IT-RICCIONE', ['AMAZON:IT', 'EBAY'])).toBe('The stock of IT-RICCIONE counts only for Amazon IT, eBay. The numbers of every product stocked here are sent again now.')
+    expect(routeSaveWords('IT-MAIN', [])).toBe('The stock of IT-MAIN counts for every channel again. The numbers of every product stocked here are sent again now.')
     const loc = (code: string, type: string): SyncLocation => ({ code, name: code, type, isActive: true, syncRoutes: [], servesMarketplaces: [], stockUnits: 0 })
     expect(sortLocations([loc('FBA-EU', 'AMAZON_FBA'), loc('IT-RICCIONE', 'WAREHOUSE'), loc('IT-MAIN', 'WAREHOUSE')]).map((l) => l.code)).toEqual(['IT-MAIN', 'IT-RICCIONE', 'FBA-EU'])
   })

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { framedHtml } from '@/lib/clean-html'
 import { keptLong } from '@/lib/workspaces/kept'
 import { OldDrafts } from '@/components/flat-file/OldDrafts'
 import { oldEbayDraft, type OldDraft } from '@/components/flat-file/oldDrafts'
@@ -24,7 +25,6 @@ import { Menu } from '@/design-system/components/Menu'
 import { Banner } from '@/design-system/components/Banner'
 import { Combobox } from '@/design-system/components/Combobox'
 import { Skeleton } from '@/design-system/primitives/Skeleton'
-import { framedHtml } from '@/lib/clean-html'
 import { pinBlankRowsLast } from './rowOrder'
 import { moveRowsToParent, detachRowsToStandalone } from './moveRows'
 import { parseThemeAxes } from './themeAxes'
@@ -3170,7 +3170,7 @@ export default function EbayFlatFileClient({ initialRows, initialMarketplace, fa
                         .then((d) => {
                           const msg = d.error
                             ? `reconcile error: ${d.error}`
-                            : `reconciled: ${d.matched}/${d.liveVariations} matched · ${d.rewritten} rewired · ${d.removedStale} stale removed${d.customLabel ? ` · custom label ${d.customLabel === 'set' ? 'SET to parent SKU' : d.customLabel}` : ''}${d.unmatched?.length ? ` · unmatched: ${d.unmatched.slice(0, 2).join(', ')}…` : ''}`
+                            : `reconciled: ${d.matched}/${d.liveVariations} matched · ${d.rewritten} rewired · ${d.removedStale} stale removed · nothing sent to eBay${d.skuless ? ` · ${d.skuless} without a SKU at eBay: use “Relabel variations to pool SKUs…”` : ''}${d.unmatched?.length ? ` · unmatched: ${d.unmatched.slice(0, 2).join(', ')}…` : ''}`
                           setVerifyResults((prev) => ({ ...prev, [id]: msg }))
                         })
                         .catch(() => setVerifyResults((prev) => ({ ...prev, [id]: 'reconcile failed' })))
@@ -4119,7 +4119,7 @@ export default function EbayFlatFileClient({ initialRows, initialMarketplace, fa
       .then((d) => {
         const msg = d.error
           ? `reconcile error: ${d.error}`
-          : `reconciled: ${d.matched}/${d.liveVariations} matched · ${d.rewritten} rewired · ${d.removedStale} stale removed${d.customLabel ? ` · custom label ${d.customLabel === 'set' ? 'SET to parent SKU' : d.customLabel}` : ''}${d.unmatched?.length ? ` · unmatched: ${d.unmatched.slice(0, 2).join(', ')}…` : ''}`
+          : `reconciled: ${d.matched}/${d.liveVariations} matched · ${d.rewritten} rewired · ${d.removedStale} stale removed · nothing sent to eBay${d.skuless ? ` · ${d.skuless} without a SKU at eBay: use “Relabel variations to pool SKUs…”` : ''}${d.unmatched?.length ? ` · unmatched: ${d.unmatched.slice(0, 2).join(', ')}…` : ''}`
         setVerifyResults((prev) => ({ ...prev, [id]: msg }))
         if (d.error) toast.error(`Reconcile ${id}: ${d.error}`); else toast.success(`Reconcile ${id} — ${msg}`)
       })
@@ -4161,7 +4161,7 @@ export default function EbayFlatFileClient({ initialRows, initialMarketplace, fa
   const relabelToPoolSkus = async (id: string) => {
     const ok = await confirm({
       title: `Relabel listing ${id} to pool SKUs?`,
-      description: 'Rewrites this LIVE listing\'s variation custom labels to your pool SKUs on eBay, then rewires its memberships to match. Use when a listing\'s live labels differ from the file\'s SKUs. Prices and quantities are preserved.',
+      description: 'Rewrites this LIVE listing\'s variation custom labels to your pool SKUs on eBay, then rewires its memberships to match. Use when a listing\'s live labels differ from the file\'s SKUs. Variations without a SKU get one, and the listing itself gets the parent\'s SKU as its custom label. Prices and quantities are preserved.',
       tone: 'warning',
       confirmLabel: 'Relabel on eBay',
     })

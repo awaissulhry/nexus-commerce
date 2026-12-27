@@ -65,4 +65,10 @@ describe('productsMissingRequired', () => {
     // A page that is exactly full is the last page: no cursor to an empty one.
     expect(await productsMissingRequired({ channel: 'EBAY', market: 'DE', take: 3 })).toMatchObject({ productIds: ['q-a', 'q-b', 'q-d'], nextCursor: null })
   }))
+  it('a variant left out of the listing misses nothing there (2026-12-24)', () => scoped(async () => {
+    const FR = { channel: 'EBAY', market: 'FR', accountId: 'acc-1', aliasId: null }
+    for (const [productId, standing] of [['q-a', 'listed'], ['q-b', 'leftOut'], ['q-c', 'notListed']]) await prisma.readinessIndex.create({ data: { productId, ...FR, coordinateKey: readinessCoordinateKey(FR),
+      language: 'fr', label: 'x', pct: null, state: standing === 'listed' ? 'blocked' : 'absent', standing, requiredFilled: 0, requiredTotal: 1, missing: [empty('color', ['eBay · FR'])] as never, computedAt: new Date() } })
+    expect((await productsMissingRequired({ channel: 'EBAY', market: 'FR' })).productIds).toEqual(['q-a', 'q-c'])
+  }))
 })

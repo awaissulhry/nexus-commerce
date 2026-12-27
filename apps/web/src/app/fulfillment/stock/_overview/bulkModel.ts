@@ -24,6 +24,7 @@
  *   pauseProductIds                      Pause selling (the old bar's POST /stock/pause)
  *   resultCounts / resultTitle / retryIds / fixableIds   the result window (S02c)
  */
+import type { PauseResult } from '@/components/inventory/pauseOutcome'
 import { COUNT_REASONS, type CountReason } from './countModel'
 import type { OverviewRow } from './overviewModel'
 
@@ -334,13 +335,21 @@ export function adjustOutcome(lines: readonly AdjustLine[], mode: AdjustMode, st
       const value = mode === 'delta' ? current + (l.after - l.target.onHand) : l.after
       return {
         ...base, state: 'notSaved', code, current,
-        detail: `On hand changed: it is ${current} now, you saw ${l.target.onHand}. Not changed (409 STALE_ON_HAND).`,
+        detail: `On hand changed: it is ${current} now, you saw ${l.target.onHand}. Not changed.`,
         ...(value >= 0 && value !== current ? { fix: { kind: 'adjust' as const, label: `Use ${current} → ${value}`, value, expected: current } } : {}),
       }
     }
     const words = r.error?.trim() || 'The server refused this row.'
     return { ...base, state: 'notSaved', code, current, detail: `${words} (${code})` }
   })
+}
+
+/** The shelves Pause selling set down, as saved rows: Undo takes them like the rows of an Adjust. */
+export function pausedRows(levels: PauseResult['levels']): ResultRow[] {
+  return (levels ?? []).map((l) => ({
+    id: `${l.productId}:${l.locationId}`, productId: l.productId, locationId: l.locationId, sku: l.sku, where: l.location,
+    state: 'saved', detail: `${l.before} → ${l.after}`, before: l.before, after: l.after,
+  }))
 }
 
 /** Undo: each saved row back to its number before, only while it still shows the number left. ONE batch, its own key. */

@@ -198,6 +198,21 @@ describe('on low stock', () => {
     expect(await runsOf()).toEqual([])
   })
 
+  it('🔴 a run that the database refuses is never silent: an error in the log, with the SKU, and the job fails', async () => {
+    const ruleId = await rule({})
+    const { logger } = await import('../../utils/logger.js')
+    const said = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    await database.db.exec(`ALTER TABLE "FbaAutomationRun" ADD CONSTRAINT test_refuses CHECK (kind <> 'LOW_STOCK')`)
+    try {
+      await expect(lowOf(ids.a)).rejects.toThrow(/test_refuses/)
+      expect(said).toHaveBeenCalledWith(expect.stringMatching(/refused by the database/), expect.objectContaining({ ruleId, kind: 'LOW_STOCK', sku: 'AUTO-A' }))
+      expect(await cardsOf(ruleId)).toEqual([])
+    } finally {
+      await database.db.exec('ALTER TABLE "FbaAutomationRun" DROP CONSTRAINT test_refuses')
+      said.mockRestore()
+    }
+  })
+
   it('once per SKU per rule per Rome day: a second event the same day is a DUPLICATE; the next day runs', async () => {
     await rule({})
     expect((await lowOf(ids.a))[0].status).toBe('DONE')

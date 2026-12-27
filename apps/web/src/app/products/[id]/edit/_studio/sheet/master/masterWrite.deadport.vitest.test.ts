@@ -147,7 +147,7 @@ describe('the whole write path against a closed port — no mocks between the ce
     })
     w.set('p1', 'name', 'Merino Throw', { row: {} as StudioRow })
     await vi.waitFor(() => expect(t.get('p1', 'name')?.state).toBe('refused'), { timeout: 8_000 })
-    expect(t.get('p1', 'name')?.reason).toMatch(/stored value differs.*review/i)
+    expect(t.get('p1', 'name')?.reason).toMatch(/server now holds another value.*type it again/i)
     expect(w.unreachable).toBe(false)
     w.destroy()
   }, 15_000)

@@ -511,14 +511,18 @@ export function liveFilterCtes(src: string, fill: boolean, view: LiveSqlView | n
  * The live tiles in SQL over the result `src`: `lt_tiles` (one row) — the result's listings in scope (`ChannelListing`
  * rows; under a language filter only those on a destination the result shows) by state and flag; `notListed` = pairs
  * with no listing there, or only removed ones; `unmatched` = listings on no readiness destination of the business.
+ *
+ * `lt_fp` and `lt_shown` are MATERIALIZED: PostgreSQL inlines a CTE that is named once, and each of the two is named only
+ * inside an EXISTS per listing, so the whole readiness index was read again for every listing (2,152 times; the page took
+ * 9 to 19 s). Read once, the answer is the same (`live-tiles-once.db.vitest.test.ts`).
  */
 export function liveTileCtes(src: string, fill: boolean, view: LiveSqlView, languageFiltered: boolean): Prisma.Sql {
   const same = 'd.channel = c.channel AND d.cmarket = c.cmarket AND d.account = c.account AND d.alias IS NOT DISTINCT FROM c.alias'
   const count = (where: string) => Prisma.raw(`(count(*) FILTER (WHERE ${where}))::int`)
   return Prisma.sql`${liveCtes(src, 'lt_', fill, view)},
-    lt_fp AS (SELECT DISTINCT upper(btrim(channel)) AS channel, ${Prisma.raw(canonMarket('market'))} AS cmarket, "accountId" AS account, "aliasId" AS alias
+    lt_fp AS MATERIALIZED (SELECT DISTINCT upper(btrim(channel)) AS channel, ${Prisma.raw(canonMarket('market'))} AS cmarket, "accountId" AS account, "aliasId" AS alias
                 FROM "ReadinessIndex" WHERE channel IS NOT NULL),
-    lt_shown AS (SELECT DISTINCT upper(btrim(channel)) AS channel, ${Prisma.raw(canonMarket('market'))} AS cmarket, account, alias FROM ${Prisma.raw(src)} WHERE channel IS NOT NULL),
+    lt_shown AS MATERIALIZED (SELECT DISTINCT upper(btrim(channel)) AS channel, ${Prisma.raw(canonMarket('market'))} AS cmarket, account, alias FROM ${Prisma.raw(src)} WHERE channel IS NOT NULL),
     lt_v AS (SELECT c.*, EXISTS (SELECT 1 FROM lt_fp d WHERE ${Prisma.raw(same)}) AS footprint FROM lt_cl c
               ${languageFiltered ? Prisma.raw(`WHERE EXISTS (SELECT 1 FROM lt_shown d WHERE ${same})`) : Prisma.empty}),
     lt_tiles AS (SELECT count(*)::int AS listings, ${count(`state = 'active'`)} AS active, ${count(`state = 'paused'`)} AS paused, ${count(`state = 'draft'`)} AS draft,

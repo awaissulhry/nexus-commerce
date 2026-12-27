@@ -35,7 +35,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -141,7 +141,7 @@ type Pending =
   | { kind: 'move'; row: BinRow }
 
 export function LocationsScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
@@ -169,7 +169,7 @@ export function LocationsScreen() {
   // ── Reads ──
   const locations = useAreaLive<{ locations: ApiLocation[] }>({ url: canView ? LOCATIONS_URL : null, stream: 'none', invalidationTypes: INVALIDATE })
   const warehouses = useAreaLive<{ items: ApiWarehouse[] }>({ url: canView ? WAREHOUSES_URL : null, stream: 'none', intervalMs: 120_000 })
-  const shopify = useAreaLive<{ locations: ApiShopifyLocation[] }>({ url: canView ? SHOPIFY_URL : null, stream: 'none', intervalMs: view === 'shopify' ? 30_000 : 120_000 })
+  const shopify = useAreaLive<{ locations: ApiShopifyLocation[]; discoverHeld?: string | null }>({ url: canView ? SHOPIFY_URL : null, stream: 'none', intervalMs: view === 'shopify' ? 30_000 : 120_000 })
   const apiLocations = locations.data?.locations ?? null
   const warehouseList = warehouses.data?.items ?? (warehouses.readFailed ? [] : null)
   const baseRows = useMemo(() => (apiLocations && warehouseList ? locationRows(apiLocations, warehouseList, null) : null), [apiLocations, warehouseList])
@@ -357,7 +357,7 @@ export function LocationsScreen() {
           <h2 className={s.cardTitle} id="shopify-title">Shopify locations</h2>
           <p className={s.pageNote}>Discover is safe to run again: it only adds what is new.</p>
         </div>
-        <Button size="sm" touch={phone} heldReason={held ?? (running === 'discover' ? 'Discovering…' : null)} onClick={() => void runDiscover()}><RefreshCw size={14} aria-hidden /> Discover</Button>
+        <Button size="sm" touch={phone} heldReason={held ?? shopify.data?.discoverHeld ?? null} onClick={() => void runDiscover()}><RefreshCw size={14} aria-hidden /> Discover</Button>
       </div>
       {discovered && (
         <Banner tone={discovered.tone} title={discovered.title} onDismiss={() => setDiscover(null)}>
@@ -367,7 +367,7 @@ export function LocationsScreen() {
       {shopify.readFailed
         ? <ReadError thing="the Shopify locations" error={shopify.error ?? READ_WORDS} shown={false} onRetry={shopify.refresh} reading={shopify.loading} />
         : !shopRows ? <GridLoadingOverlay rows={2} />
-          : shopRows.length === 0 ? <GridNoRowsOverlay title="No Shopify locations yet" message="Discover reads them from the connected Shopify store." />
+          : shopRows.length === 0 ? <GridNoRowsOverlay title="No Shopify locations yet" message={shopify.data?.discoverHeld ?? 'Discover reads them from the connected Shopify store.'} />
             : phone
               ? <GridCardList<ShopifyRow> touch className={s.phoneList} label="Shopify locations" rows={shopRows} rowId={(r) => r.id} linkAs={Link}
                   columns={[{ colId: 'name', headerName: 'Location' }, { colId: 'mirror', headerName: 'Mirror' }, { colId: 'units', headerName: 'Units' }, { colId: 'switch', headerName: '' }]}
@@ -468,8 +468,9 @@ export function LocationsScreen() {
   )
 
   // ── Header ──
-  const newButton = (block?: boolean) => (
-    <Button size={block ? undefined : 'sm'} touch={block} block={block} variant="primary" heldReason={writeHeld} onClick={() => setPending({ kind: 'location', row: null })}>
+  // On the phone the bar makes it as wide as the page; `block` would put its words to the left.
+  const newButton = (touch?: boolean) => (
+    <Button size={touch ? undefined : 'sm'} touch={touch} variant="primary" heldReason={writeHeld} onClick={() => setPending({ kind: 'location', row: null })}>
       <Plus size={14} aria-hidden /> New location
     </Button>
   )

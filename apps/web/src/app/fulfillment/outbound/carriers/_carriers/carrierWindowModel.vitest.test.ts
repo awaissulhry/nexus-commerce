@@ -9,7 +9,7 @@ import {
   marketCountry, reusedNotice, servicesForForm, servicesPath, EMPTY_MAPPING, NOT_CONNECTED_HELD, accountRows, accountTestNotice, addAccountNotice, cardView,
   carrierTabs, connectNotice, connectView, disconnectNotice, keysWords, mappingHint, mappingNotice, mappingRows, modeWords,
   newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, ordersFromWords, parseCarrierParams, preferenceRows, refreshNotice,
-  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, onTimeView, accountMapRows,
+  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, WEBHOOK_STEPS, onTimeView, accountMapRows,
   TEST_MODE_HELD, untimedWords,
   withCarrierParams, type CarrierAccount, type CarrierRow, type CarriersAnswer, type Mapping, type Service, type Warehouse,
 } from './carrierWindowModel'
@@ -213,13 +213,13 @@ describe('the sender table', () => {
 })
 
 describe('the webhook', () => {
-  it('shows the secret\'s end, where else it comes from, and the last update', () => {
-    expect(webhookView(FULL, NOW)).toEqual({ secret: '••••a91c', secretMono: true, last: 'Today 10:31 · Parcel status changed' })
-    const server = answer([], { webhook: { secret: 'server', secretEnd: null, lastUpdateAt: null, lastUpdate: null } })
-    expect(webhookView(server, NOW)).toEqual({ secret: 'Set on the server', secretMono: false, last: 'None received yet' })
-    const none = answer([], { webhook: { secret: 'none', secretEnd: null, lastUpdateAt: null, lastUpdate: null } })
-    expect(webhookView(none, NOW).secret).toBe('None: Sendcloud\'s updates are refused')
-    expect(webhookView(answer([]), NOW)).toEqual({ secret: '—', secretMono: false, last: '—' })
+  it('shows the address, the secret\'s end or where else it comes from, and the last message', () => {
+    expect(webhookView(FULL, NOW)).toEqual({ address: '/api/webhooks/sendcloud', secret: '••••a91c', secretMono: true, last: 'Today 10:31 · Parcel status changed', steps: null })
+    const of = (secret: 'server' | 'key' | 'none') => webhookView(answer([], { webhook: { address: 'https://api.example.test/api/webhooks/sendcloud', secret, secretEnd: null, lastUpdateAt: null, lastUpdate: null } }), NOW)
+    expect(of('server')).toEqual({ address: 'https://api.example.test/api/webhooks/sendcloud', secret: 'Set on the server', secretMono: false, last: 'None came yet', steps: WEBHOOK_STEPS })
+    expect(of('key').secret).toBe('The secret key of your Sendcloud keys')
+    expect(of('none').secret).toBe('None: Sendcloud\'s messages are refused')
+    expect(webhookView(answer([]), NOW)).toEqual({ address: '/api/webhooks/sendcloud', secret: '—', secretMono: false, last: '—', steps: null })
   })
 })
 

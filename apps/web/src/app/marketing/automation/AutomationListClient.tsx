@@ -32,6 +32,8 @@ import { useToast } from '@/components/ui/Toast'
 import FreshnessIndicator from '@/components/filters/FreshnessIndicator'
 import { AutoRefreshSelect, GridToolbar } from '@/app/_shared/grid-lens'
 import { Listbox } from '@/design-system/components/Listbox'
+import { Banner } from '@/design-system/components/Banner'
+import { Button as DsButton } from '@/design-system/primitives/Button'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
 import { useTranslations } from '@/lib/i18n/use-translations'
@@ -48,6 +50,8 @@ import {
 } from './_lib/types'
 import PresetsModal from './_components/PresetsModal'
 import CronField from './_components/CronField'
+import { LookWindow, undoRun, type RunAnswer } from './_components/LookWindow'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
 
 interface Props {
   rules: RuleRow[]
@@ -110,7 +114,11 @@ export default function AutomationListClient({
     }
   }
 
+  /** The three rules that write texts show first what they change; the others only leave a line in the history. */
+  const [looking, setLooking] = useState<RuleRow | null>(null)
+  const [ran, setRan] = useState<RunAnswer | null>(null)
   const fireNow = async (rule: RuleRow) => {
+    if (['generate_content', 'fill_missing_content', 'ai_translate'].includes(rule.action)) { setRan(null); setLooking(rule); return }
     try {
       const res = await fetch(
         `${apiBase}/api/marketing-automation/rules/${encodeURIComponent(rule.id)}/run`,
@@ -225,6 +233,14 @@ export default function AutomationListClient({
         </div>
       )}
 
+      {looking && <LookWindow apiBase={apiBase} rule={looking} onClose={() => setLooking(null)} onRan={(answer) => { setLooking(null); setRan(answer); void refresh() }} />}
+      {ran && (
+        <Banner tone={ran.failed ? 'warning' : 'success'} title={`${ran.texts} ${ran.texts === 1 ? 'text is' : 'texts are'} written in ${ran.products} ${ran.products === 1 ? 'product' : 'products'}.`} onDismiss={() => setRan(null)}
+          action={ran.texts > 0 ? <DsButton size="sm" onClick={() => void undoRun(apiBase, ran.executionId).then((answer) => { if (answer.good) { toast.success(answer.words); setRan(null) } else toast.error(answer.words) })}>Put the old texts back</DsButton> : undefined}>
+          {ran.failed > 0 ? `${ran.failed} ${ran.failed === 1 ? 'product' : 'products'} failed. The history says why. ` : ''}The texts are drafts in Nexus. Buyers see them only when you publish.
+        </Banner>
+      )}
+
       {/* AI deferral notice */}
       <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-xs dark:border-blue-900 dark:bg-blue-950/30">
         <Sparkles className="w-4 h-4 flex-shrink-0 mt-0.5 text-blue-500" />
@@ -238,7 +254,8 @@ export default function AutomationListClient({
         </div>
       </div>
 
-      {rules.length === 0 ? (
+      {/* Not read is not "none yet". */}
+      {error && rules.length === 0 ? null : rules.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-slate-300 bg-white py-16 text-center dark:border-slate-700 dark:bg-slate-900">
           <Zap className="w-8 h-8 text-tertiary" />
           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -391,7 +408,7 @@ function RuleRowCard({
           </span>
           {rule.lastExecutedAt && (
             <span>
-              {new Date(rule.lastExecutedAt).toLocaleDateString()}
+              {dayWords(rule.lastExecutedAt)}
             </span>
           )}
         </div>

@@ -40,6 +40,8 @@ export interface AmazonOfferWriteOutcome {
   lane: 'draft' | 'live'
   outcome: 'applied' | 'noop' | 'refused' | 'conflict'
   reason?: string
+  /** Refused, but a yes writes it (`PriceWriteOutcome.ask`). */
+  ask?: string
   /** The listing's version now (on a conflict: the version it holds). */
   version: number
   notSent?: string
@@ -153,6 +155,8 @@ export async function writeAmazonOfferEdits(input: {
   edits: AmazonOfferEdit[]
   actor: string
   permissions: OfferPermissionCheck
+  /** The questions the person said yes to. */
+  yes?: readonly 'LOW'[]
   reason?: string
 }): Promise<{ results: AmazonOfferWriteOutcome[] }> {
   const results: AmazonOfferWriteOutcome[] = []
@@ -194,16 +198,16 @@ export async function writeAmazonOfferEdits(input: {
       draftListings.push({ id, version: l.version })
       continue
     }
-    results.push(await writeLiveDoors(l.id, expectedVersion, leafValues.values, { actor: input.actor, reason }))
+    results.push(await writeLiveDoors(l.id, expectedVersion, leafValues.values, { actor: input.actor, reason, yes: input.yes }))
   }
 
   if (drafts.length) {
     // One call for every live listing: all of them saved, or — refused or conflicting — none.
-    const saved = await saveAmazonOfferDrafts({ changes: drafts, actor: input.actor, permissions: input.permissions, reason: `${reason}: saved for Publish` })
+    const saved = await saveAmazonOfferDrafts({ changes: drafts, actor: input.actor, permissions: input.permissions, reason: `${reason}: saved for Publish`, ...(input.yes ? { yes: input.yes } : {}) })
     for (const d of draftListings) {
       if (saved.outcome === 'refused' || saved.outcome === 'conflict') {
         const mine = saved.conflict?.listingId === d.id
-        results.push({ listingId: d.id, lane: 'draft', outcome: saved.outcome, reason: saved.reason, version: mine ? saved.conflict!.version : d.version })
+        results.push({ listingId: d.id, lane: 'draft', outcome: saved.outcome, reason: saved.reason, ...(saved.ask ? { ask: saved.ask } : {}), version: mine ? saved.conflict!.version : d.version })
         continue
       }
       const version = saved.versions[d.id] ?? d.version
@@ -214,7 +218,7 @@ export async function writeAmazonOfferEdits(input: {
 }
 
 /** A still-draft listing: the price door for the price, sale and offer settings (ONE write), then the fulfilment door. */
-async function writeLiveDoors(listingId: string, expectedVersion: number, values: Map<AmazonOfferLeaf, unknown>, audit: { actor: string; reason: string }): Promise<AmazonOfferWriteOutcome> {
+async function writeLiveDoors(listingId: string, expectedVersion: number, values: Map<AmazonOfferLeaf, unknown>, audit: { actor: string; reason: string; yes?: readonly 'LOW'[] }): Promise<AmazonOfferWriteOutcome> {
   let version = expectedVersion
   let applied = false
   const notSent: string[] = []
@@ -231,9 +235,9 @@ async function writeLiveDoors(listingId: string, expectedVersion: number, values
   }
   if (Object.keys(offer).length) target.offer = offer
   if (Object.keys(target).length > 2) {
-    const written = await writeChannelPrices({ targets: [target as unknown as PriceWriteTarget], actor: audit.actor, source: 'MANUAL_OVERRIDE', reason: audit.reason })
+    const written = await writeChannelPrices({ targets: [target as unknown as PriceWriteTarget], actor: audit.actor, source: 'MANUAL_OVERRIDE', reason: audit.reason, ...(audit.yes ? { yes: audit.yes } : {}) })
     const r = written.results[0]
-    if (!r || r.outcome === 'refused' || r.outcome === 'conflict') return { listingId, lane: 'live', outcome: r?.outcome ?? 'refused', reason: r?.reason, version: r?.version ?? version }
+    if (!r || r.outcome === 'refused' || r.outcome === 'conflict') return { listingId, lane: 'live', outcome: r?.outcome ?? 'refused', reason: r?.reason, ...(r?.ask ? { ask: r.ask } : {}), version: r?.version ?? version }
     if (r.outcome === 'applied') { applied = true; version = r.version }
     if (r.notSent) notSent.push(r.notSent)
   }
@@ -263,6 +267,7 @@ export async function writeSheetOfferChanges(input: {
   versionOf?: (listingId: string) => number | undefined
   actor: string
   permissions: OfferPermissionCheck
+  yes?: readonly 'LOW'[]
 }): Promise<{ results: Array<AmazonOfferWriteOutcome & { change: SheetOfferChange }> }> {
   const destinations = input.changes.flatMap((change) => input.contexts.map((ctx) => ({ change, ...ctx })))
   if (!destinations.length) return { results: [] }
@@ -282,7 +287,7 @@ export async function writeSheetOfferChanges(input: {
     edits.push({ change: d.change, listingId: l.id, key: d.change.field, value: d.change.value, reset: d.change.reset, expectedVersion: input.versionOf?.(l.id) ?? input.expectedVersion })
   }
   if (results.length) return { results }
-  const written = await writeAmazonOfferEdits({ edits, actor: input.actor, permissions: input.permissions })
+  const written = await writeAmazonOfferEdits({ edits, actor: input.actor, permissions: input.permissions, ...(input.yes ? { yes: input.yes } : {}) })
   for (const e of edits) {
     const outcome = written.results.find((r) => r.listingId === e.listingId)!
     results.push({ ...outcome, change: e.change })

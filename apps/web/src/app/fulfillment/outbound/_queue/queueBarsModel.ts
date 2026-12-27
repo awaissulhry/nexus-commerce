@@ -27,8 +27,8 @@ export const DUE_PARTS: readonly { id: Urgency; label: string; tone: StageSegmen
   { id: 'unknown', label: 'No ship-by date', tone: 'neutral', key: 'unknown', none: 'No orders without a ship-by date' },
 ]
 
-const TAB_NOUN: Record<ShipQueueTab, string> = { ready: 'ready', waiting: 'waiting', held: 'on hold', snoozed: 'snoozed' }
-const TAB_EMPTY: Record<ShipQueueTab, string> = { ready: 'to ship', waiting: 'waiting for stock', held: 'on hold', snoozed: 'snoozed' }
+const TAB_NOUN: Record<ShipQueueTab, string> = { ready: 'ready', waiting: 'waiting', held: 'on hold', snoozed: 'snoozed', unpaid: 'not paid yet' }
+const TAB_EMPTY: Record<ShipQueueTab, string> = { ready: 'to ship', waiting: 'waiting for stock', held: 'on hold', snoozed: 'snoozed', unpaid: 'waiting for their money' }
 
 function countOf(counts: QueueCounts | undefined, key: keyof Omit<QueueCounts, 'byChannel' | 'tabs'>): number {
   const n = counts?.[key]

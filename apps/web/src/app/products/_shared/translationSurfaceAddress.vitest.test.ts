@@ -9,7 +9,7 @@
  *   `products/_shared/ProductDrawer.tsx`   4 calls on `/api/products/:id/translations/…` — all 400
  *   `products/_lenses/TranslationsLens.tsx`      `/api/products/ai/bulk-generate`        — 400
  *   `products/_modals/AiBulkGenerateModal.tsx`   the same route, apply pass                — 400
- *   `products/drafts/DraftsClient.tsx`      2 calls on the same route                     — 400
+ *   `products/drafts/DraftsClient.tsx`      2 calls on the same route                     — 400 (gone 2026-12-24)
  *
  * The two `dryRun: true` previews the scan also found (the old editor's `MasterDataTab.tsx` and
  * `AutoFillCard.tsx`, never affected) were deleted with that editor; a dry run is still not a write.
@@ -72,9 +72,10 @@ const writes = all.filter((call) => !/dryRun:\s*true/.test(call.text))
 describe('catalogue content-write surfaces have an addressed destination', () => {
   it('🔴 POSITIVE CONTROL — the scanner sees both routes', () => {
     // An empty set makes every assertion below vacuous, which is the failure this guards.
-    expect(all.length).toBeGreaterThanOrEqual(8)
+    // Two calls of the old Drafts page left with it (2026-12-24): it is the tab "Not finished" now and writes no text itself.
+    expect(all.length).toBeGreaterThanOrEqual(6)
     expect(all.filter((c) => c.route === 'translations').length).toBeGreaterThanOrEqual(4)
-    expect(all.filter((c) => c.route === 'bulk-generate').length).toBeGreaterThanOrEqual(4)
+    expect(all.filter((c) => c.route === 'bulk-generate').length).toBeGreaterThanOrEqual(2)
   })
 
   it('every /translations write carries a contentAddress', () => {

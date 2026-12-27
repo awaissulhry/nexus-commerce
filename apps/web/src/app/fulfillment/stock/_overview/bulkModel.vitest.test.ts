@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ADJUST_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustSummary, chosenShelves, costOf, expandTicked, fixableIds, mergeResults, moveBody,
-  moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
+  moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, pausedRows, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, plural, targetOf, tickedWords, transferOutcome,
   transferSource, undoBody, undoOutcome, undoable, type BulkTarget,
 } from './bulkModel'
@@ -144,7 +144,7 @@ describe('the result (S02c): saved, not saved in the server\'s words with a fix,
 
   it('409 STALE_ON_HAND says the number now and offers "Use 8 → 7"; it is a fix, not a retry', () => {
     const stale = rows.find((r) => r.sku === 'GALE-JKT-BLK-L')!
-    expect(stale.detail).toBe('On hand changed: it is 8 now, you saw 9. Not changed (409 STALE_ON_HAND).')
+    expect(stale.detail).toBe('On hand changed: it is 8 now, you saw 9. Not changed.')
     expect(stale.fix).toEqual({ kind: 'adjust', label: 'Use 8 → 7', value: 7, expected: 8 })
     expect(fixableIds(rows)).toEqual(['gale-L:main'])
     expect(retryIds(rows)).toEqual(['vest:main'])
@@ -187,6 +187,21 @@ describe('the result (S02c): saved, not saved in the server\'s words with a fix,
   it('a later send replaces only its own rows', () => {
     const merged = mergeResults(rows, [{ ...rows.find((r) => r.sku === 'MOSS-VEST-GRN-M')!, state: 'saved', detail: '7 → 6' }])
     expect(resultCounts(merged).saved).toBe(4)
+  })
+})
+
+describe('Pause selling can be taken back', () => {
+  it('each shelf it set down goes back to its number, only while it still shows the number Pause left', () => {
+    const rows = pausedRows([
+      { productId: 'p1', locationId: 'main', sku: 'GALE-JKT-BLK-M', location: 'IT-MAIN', before: 9, after: 2 },
+      { productId: 'p2', locationId: 'main', sku: 'GALE-JKT-BLK-L', location: 'IT-MAIN', before: 4, after: 0 },
+    ])
+    expect(undoable(rows)).toHaveLength(2)
+    expect(undoBody(rows)).toEqual({ reason: 'INVENTORY_COUNT', notes: '[UNDO]', changes: [
+      { productId: 'p1', locationId: 'main', value: 9, expected: 2 }, { productId: 'p2', locationId: 'main', value: 4, expected: 0 },
+    ] })
+    // An older API names no shelves: then there is nothing to press.
+    expect(pausedRows(undefined)).toEqual([])
   })
 })
 

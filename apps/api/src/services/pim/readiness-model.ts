@@ -3,6 +3,19 @@ import { PRIMARY_CONTENT_LOCALE } from './content-locale.js'
 import type { StudioSheet } from './studio-sheet.service.js'
 import type { SheetColumn } from './sheet-columns.service.js'
 import { columnRequiredHere } from '@nexus/shared/master-sheet'
+import { missingRuleSentence, type ListingStanding, type ReadinessVerdict } from '@nexus/shared/listing-readiness'
+import { channelPlace } from '@nexus/shared/channel-label'
+
+/**
+ * The version of the rules that write a `ReadinessIndex` row. Raise it when a change here, in the sheet's checks or in
+ * Publish's verdict makes stored rows wrong: every row of an older version is then marked pending by the readiness-pending
+ * job (`markStaleReadinessRules`) and written again by the drain; until then its readers say "Checking…".
+ *   2 (2026-12-24) — the dot gives the same answer as Publish; a place with no listing is not "Blocked".
+ */
+export const READINESS_RULES_VERSION = 2
+/** Written by other rules than today's. A row whose version was not read (`undefined`) is not judged. */
+export const staleRules = (row: { rulesVersion?: number | null }) => row.rulesVersion !== undefined && row.rulesVersion !== READINESS_RULES_VERSION
+
 /**
  * R-LX-9 (on LX.R's P1-5) — `notComputed` is a FIFTH scope state, not a flavour
  * of `absent`. `absent` means "nothing is set up for this scope"; `notComputed`
@@ -28,8 +41,26 @@ export const scopeStateRank = (state: string): number => {
   return rank === -1 ? SCOPE_STATES.length : rank
 }
 
+/**
+ * Several rows, languages or destinations become ONE answer: the worst of them (2026-12-24). `absent` is no verdict —
+ * nothing is listed there, or this variant is not in the listing — so any real answer beside it wins, Ready included: 20
+ * variants Ready and one left out is Ready, never "Not set up". (The design system's `worstScopeState` ignores it too.)
+ * `SCOPE_STATES` stays the order of attention for lists and filters; this is the order for folding.
+ */
+export const FOLD_ORDER: readonly ScopeState[] = ['blocked', 'warn', 'notComputed', 'ready', 'absent']
+export const foldRank = (state: string): number => {
+  const rank = FOLD_ORDER.indexOf(state as ScopeState)
+  return rank === -1 ? FOLD_ORDER.length : rank
+}
+export const worseState = (a: ScopeState, b: ScopeState): ScopeState => foldRank(a) <= foldRank(b) ? a : b
+/** The worst of these states; none = nobody computed it. */
+export const worstState = (states: readonly ScopeState[]): ScopeState => states.length ? states.reduce(worseState) : 'notComputed'
+
 export interface ScopeReadiness {
-  languages?: Array<{ language: string; pct: number | null; state: ScopeState }>
+  /** The answer per language, each with its own words. */
+  languages?: Array<{ language: string; pct: number | null; state: ScopeState; verdict?: ReadinessVerdict }>
+  /** What the dot says, in words (readiness-verdict.ts): how many, why, where. The web draws it and rewords nothing. */
+  verdict?: ReadinessVerdict
   /** `master`, or the channel name (`AMAZON`, `EBAY`, …). */
   id: string
   label: string
@@ -58,25 +89,43 @@ export interface ProductReadiness {
   matrix: ReadinessMatrixEntry[]
 }
 
-/** Summarize the same rows and validators the editor serves, including listing aliases. */
+/** The setup problems: no category is chosen there, or its rules are not here. Nothing was checked against the channel. */
+export const SETUP_KINDS: ReadonlySet<string> = new Set(['category-unset', 'rules-missing'])
+/** The channels Publish sends to: rules that ask for nothing there are a real answer, not "no rules known". */
+const RULED_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']
+
+/**
+ * The state of one sheet row (or of the rows given), from the same issues the editor shows. Pure.
+ *
+ * Only a row that is IN a listing can be Blocked or Warn (`standing`): a place where nothing is listed, a variant left out
+ * of the listing and an ended listing are `absent`, with the words that say why. A real listing whose category or rules
+ * are missing stays `blocked` (the setup issue is an error, and Publish cannot check it either).
+ */
 export function readinessFromSheet(sheet: StudioSheet, mappingRules: number | null): ScopeReadiness {
   const required = sheet.rows.reduce((sum, row) => ({
     filled: sum.filled + row.completeness.required.filled,
     total: sum.total + row.completeness.required.total,
   }), { filled: 0, total: 0 })
   const issues = sheet.rows.flatMap(row => row.readiness.issues)
-  const missing = sheet.meta.schemaMissing
-  const mappingUnavailable = sheet.scope.kind === 'channel' && (!sheet.meta.mapping || !!sheet.meta.mapping.skippedReason || sheet.meta.mapping.missingProductIds.length > 0)
-  const unavailable = missing.length > 0 || required.total === 0 || mappingUnavailable
+  const onChannel = sheet.scope.kind === 'channel'
+  const standing: ListingStanding | null = !onChannel || !sheet.rows.length || sheet.rows.some(row => !row.standing || row.standing === 'listed') ? null : sheet.rows[0].standing!
+  // A channel row answers for its own category: another row's missing rules are that row's setup issue.
+  const missing = onChannel ? [] : sheet.meta.schemaMissing
+  const setup = issues.find(issue => issue.kind && SETUP_KINDS.has(issue.kind))
+  const mappingUnavailable = onChannel && (!sheet.meta.mapping || !!sheet.meta.mapping.skippedReason || sheet.meta.mapping.missingProductIds.length > 0)
+  const nothingRequired = required.total === 0 && !(onChannel && RULED_CHANNELS.includes(sheet.scope.channel ?? '') && !setup)
+  const unavailable = missing.length > 0 || !!setup || required.total === 0 || mappingUnavailable
   return {
     id: sheet.scope.channel ?? 'master', label: sheet.scope.label, required,
     pct: unavailable ? null : Math.round(100 * required.filled / required.total),
-    state: issues.some(i => i.severity === 'error') ? 'blocked' : missing.length > 0 || required.total === 0 ? 'absent'
+    state: standing ? 'absent' : issues.some(i => i.severity === 'error') ? 'blocked' : missing.length > 0 || nothingRequired ? 'absent'
       : mappingUnavailable || issues.length > 0 ? 'warn' : 'ready',
-    ...(missing.length ? { note: `Category metadata is incomplete: ${missing.join(', ')}` }
-      : mappingUnavailable ? { note: sheet.meta.mapping?.skippedReason ?? 'Channel mapping values have not been fully checked' }
-      : required.total === 0 ? { note: 'No required attributes are defined for this scope' }
-      : { note: `${required.filled} of ${required.total} required values filled across this scope. Row completeness also includes optional attributes. Information completeness does not establish publication eligibility or provider acceptance.` }),
+    note: standing ? sheet.rows[0].standingReason ?? [`Not listed on ${channelPlace(sheet.scope.channel ?? '', sheet.scope.marketplace)} yet.`, setup?.message].filter(Boolean).join(' ')
+      : setup ? setup.message
+      : missing.length ? missing.map(key => missingRuleSentence(sheet.scope.channel ?? 'AMAZON', sheet.scope.marketplace ?? '', key)).join(' ')
+      : mappingUnavailable ? sheet.meta.mapping?.skippedReason ?? 'Channel mapping values have not been fully checked'
+      : required.total === 0 ? 'No required attributes are defined for this scope'
+      : `${required.filled} of ${required.total} required values filled.`,
     aliasCount: sheet.aliases.filter(alias => alias.id !== null).length,
     mappingRules,
   }
@@ -99,6 +148,10 @@ export interface MissingReadinessField {
    * reader says so ("not recorded yet") instead of listing a guess.
    */
   requiredEmpty?: true
+  /** The rule behind the sentence, as Publish's own check found it (`FindingRule`, value-verdict.ts). Absent: the sheet's check. */
+  rule?: string
+  /** 2026-12-24 — this entry BLOCKS a publish of this product here; without it the entry is a warning (Publish's own answer). */
+  blocks?: true
   /**
    * P7 (docs/attributes/PLAN.md §4.6, §10.8) — WHO requires this field here, on a `requiredEmpty` entry: a channel
    * coordinate's label (`"Amazon · IT"`, its category schema or a mapping rule) and/or `"Family: <label>"` (the
@@ -126,7 +179,7 @@ export const REQUIRED_EMPTY_REASON = 'Required and empty'
 export function readinessMissingEntries(row: Pick<StudioSheet['rows'][number], 'id' | 'readiness' | 'completeness'>, sourcesOf?: (field: string) => string[]): MissingReadinessField[] {
   const empty = new Map((row.completeness?.required?.missing ?? []).map(m => [m.key, m.label]))
   const entries: MissingReadinessField[] = row.readiness.issues.map(issue => ({ productId: row.id, field: issue.key,
-    label: issue.label, reason: issue.message, ...(issue.kind ? { kind: issue.kind } : {}) }))
+    label: issue.label, reason: issue.message, ...(issue.kind ? { kind: issue.kind } : {}), ...(issue.rule ? { rule: issue.rule } : {}), ...(issue.severity === 'error' ? { blocks: true as const } : {}) }))
   const requiredBy = (field: string) => {
     const sources = sourcesOf?.(field) ?? []
     return sources.length ? { requiredBy: sources } : {}

@@ -62,6 +62,8 @@ describe('ship queue phone card', () => {
     expect(snoozed).toContain('Snoozed until')
     expect(snoozed).toContain(WAKE_NOW)
     const held = text(draw({ rows: [row({ hold: { shipmentId: 's1', heldAt: null, reason: 'Address check' } })], verbs: verbs({ tab: 'held' }) }))
+    // Why it waits is read on the row itself: the mark alone says "Manual" for everything a person typed.
+    expect(held).toContain('Held: Address check')
     expect(held).toContain('Address Address check')
     expect(held).toContain('Release')
     expect(held).not.toContain('Create shipment')

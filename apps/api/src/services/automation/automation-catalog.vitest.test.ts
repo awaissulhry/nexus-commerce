@@ -215,13 +215,13 @@ describe('R5 — the automation catalog', () => {
     expect((await catalog()).E1.level).toBe('OFF')
   })
 
-  it('N1 — repricing: OBSERVE until NEXUS_REPRICER_LIVE=1, OFF when the evaluator is switched off', async () => {
+  it('N1 — price rules only suggest, whatever NEXUS_REPRICER_LIVE says; OFF when the evaluator is switched off', async () => {
     env({ NEXUS_REPRICER_LIVE: undefined, NEXUS_ENABLE_REPRICING_EVALUATOR: undefined })
     let all = await catalog()
-    expect(all.N1.level).toBe('OBSERVE')
-    expect(all.N1.levelReason).toContain('NEXUS_REPRICER_LIVE')
+    expect(all.N1.level).toBe('PROPOSE')
+    expect(all.N1.levelReason).toContain('only suggests')
     env({ NEXUS_REPRICER_LIVE: '1' })
-    expect((await catalog()).N1.level).toBe('AUTO')
+    expect((await catalog()).N1.level).toBe('PROPOSE')
     env({ NEXUS_ENABLE_REPRICING_EVALUATOR: '0' })
     all = await catalog()
     expect(all.N1.level).toBe('OFF')

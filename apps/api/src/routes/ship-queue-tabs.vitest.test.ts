@@ -126,7 +126,7 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     expect(body.tab).toBe('ready')
     expect(ids(body)).toEqual(['t-c', 't-a', 't-i'])
     expect(body.items.every((o: any) => o.stockState === 'READY' && o.shortUnits === 0)).toBe(true)
-    expect(body.counts.tabs).toEqual({ ready: 3, waiting: 3, held: 1, snoozed: 1 })
+    expect(body.counts.tabs).toEqual({ ready: 3, waiting: 3, unpaid: 0, held: 1, snoozed: 1 })
     expect(body.total).toBe(3)
   })
 
@@ -157,7 +157,7 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     const { body } = await get('/fulfillment/outbound/pending-orders?tab=nonsense&channel=EBAY')
     expect(body.tab).toBe('ready')
     expect(ids(body)).toEqual(['t-i'])
-    expect(body.counts.tabs).toEqual({ ready: 1, waiting: 0, held: 0, snoozed: 0 })
+    expect(body.counts.tabs).toEqual({ ready: 1, waiting: 0, unpaid: 0, held: 0, snoozed: 0 })
   })
 
   it('Outbound v2 — every line carries title · variant · photo, every order its tags; amazonMetadata never leaves', async () => {
@@ -232,6 +232,26 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     const release = await post('/fulfillment/outbound/orders/release', { orderIds: ['t-h', 't-g', 't-a'] })
     expect(release.body).toEqual({ released: 2, shipments: 2, skipped: [{ orderId: 't-a', reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' }] })
     expect(await shipmentStatus('test-ship-g')).toBe('DRAFT')
+    expect(ids((await get('/fulfillment/outbound/pending-orders?tab=held')).body)).toEqual([])
+  })
+
+  it('🔴 an order that is itself "On hold": the tile and the list behind it say the same, and Release lets it go on', async () => {
+    await inside(async () => {
+      await database.client.order.create({ data: {
+        id: 't-k', channelOrderId: 'TEST-T-K', channel: 'SHOPIFY', marketplace: 'IT', status: 'ON_HOLD', currencyCode: 'EUR', totalPrice: '10.00', customerName: 'Buyer t-k', customerEmail: 't-k@example.test',
+        purchaseDate: hours(-48), shipByDate: hours(9), shippingAddress: { countryCode: 'IT' }, items: { create: [{ id: 'item-t-k-0', sku: 'TEST-SKU-T-K', productId: 'test-p3', quantity: 1, price: '10.00' }] },
+      } as never })
+      await database.client.shipment.create({ data: { id: 'test-ship-k', orderId: 't-k', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'ON_HOLD', heldAt: hours(-1), heldReason: 'Size to be confirmed' } as never })
+    })
+    const held = (await get('/fulfillment/outbound/pending-orders?tab=held')).body
+    expect(ids(held)).toEqual(['t-k'])
+    // The strip counted one held parcel whose list was empty.
+    const { outboundPipeline } = await import('../services/fulfillment/outbound-overview.service.js')
+    const { nodes, queue } = await inside(() => outboundPipeline(NOW))
+    expect([nodes.onHold, queue.held, held.total]).toEqual([{ orders: 1, parcels: 0 }, 1, 1])
+
+    expect((await post('/fulfillment/outbound/orders/release', { orderIds: ['t-k'] })).body).toEqual({ released: 1, shipments: 1, skipped: [] })
+    expect(await inside(async () => (await database.client.order.findUnique({ where: { id: 't-k' } }))?.status)).toBe('PROCESSING')
     expect(ids((await get('/fulfillment/outbound/pending-orders?tab=held')).body)).toEqual([])
   })
 })

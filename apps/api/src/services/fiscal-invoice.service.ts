@@ -20,10 +20,17 @@
  * 4-digit year. Configurable per-issuer in a follow-up.
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
+import { keptSums, noteWords, PaperRefused, sumsForNumber, type PaperSums } from './fiscal-paper.js'
+import { invoiceVatOf } from './fiscal-place.js'
+import { INVOICE_ORDER_SELECT, whyNoInvoice } from './invoice-refusal.js'
+import { businessPlace } from './numbers/period.js'
+import { paperWords } from './orders/paper-buyer.js'
+import { paperRule } from './paper-rule.js'
 
 export interface FiscalInvoiceAssignment {
   invoiceNumber: string
@@ -31,6 +38,8 @@ export interface FiscalInvoiceAssignment {
   fiscalYear: number
   issuer: string
   issuedAt: Date
+  /** What the invoice says, kept with its number; null = the goods only, by the rule of its moment (fiscal-paper.ts). */
+  sums: PaperSums | null
   /** True when the assignment was made on this call; false when an
    *  existing FiscalInvoice was returned. */
   newlyAssigned: boolean
@@ -62,6 +71,8 @@ export async function assignInvoiceNumber(
   const issuer = currentInvoiceIssuer()
   const issuedAt = opts.at ?? new Date()
   const fiscalYear = fiscalYearOf(issuedAt)
+  // Read before the transaction: inside it a second connection would be asked for.
+  const { country: home } = await businessPlace()
 
   return prisma.$transaction(async (tx) => {
     // Idempotency: if an invoice already exists for this order,
@@ -76,19 +87,25 @@ export async function assignInvoiceNumber(
         fiscalYear: existing.fiscalYear,
         issuer: existing.issuer,
         issuedAt: existing.issuedAt,
+        sums: keptSums(existing.sums),
         newlyAssigned: false,
       }
     }
 
-    // Validate the order exists. Cheap pre-check — saves us a
-    // failed FK insert below.
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { id: true },
+      select: INVOICE_ORDER_SELECT,
     })
     if (!order) {
       throw new Error(`Order ${orderId} not found`)
     }
+    // What the paper needs is known, or no number: it could never be given back.
+    const why = whyNoInvoice(order, invoiceVatOf(order, home))
+    if (why) throw new PaperRefused(`Order ${order.channelOrderId}: ${why} No number was taken.`)
+    // What the buyer paid, kept with the number, once the business turned that on. Until then the invoice says the goods only,
+    // as it always did, and the number keeps nothing.
+    const sums = (await paperRule(tx)).on ? sumsForNumber(order) : null
+    const words = await paperWords(tx, order)
 
     // Counter upsert + atomic increment via raw SQL with RETURNING
     // — Prisma's upsert+update would race under concurrent
@@ -118,8 +135,14 @@ export async function assignInvoiceNumber(
         sequenceNumber,
         invoiceNumber,
         issuedAt,
+        words: words as unknown as Prisma.InputJsonValue,
+        ...(sums ? { sums: sums as unknown as Prisma.InputJsonValue } : {}),
       },
     })
+
+    // What the channel left open is said on the order, never guessed in silence.
+    const note = sums && noteWords(invoiceNumber, sums)
+    if (note) await tx.orderNote.create({ data: { orderId, body: note } })
 
     // 07 O14 — with the number, in the same transaction: ids and the number only.
     await publishEvent(tx, 'invoice.issued', { kind: 'INVOICE', documentId: created.id, number: created.invoiceNumber, orderId, refundId: null })
@@ -138,6 +161,7 @@ export async function assignInvoiceNumber(
       fiscalYear: created.fiscalYear,
       issuer: created.issuer,
       issuedAt: created.issuedAt,
+      sums,
       newlyAssigned: true,
     }
   })
@@ -160,6 +184,7 @@ export async function getInvoiceForOrder(
     fiscalYear: inv.fiscalYear,
     issuer: inv.issuer,
     issuedAt: inv.issuedAt,
+    sums: keptSums(inv.sums),
     newlyAssigned: false,
   }
 }

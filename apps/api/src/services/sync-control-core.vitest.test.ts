@@ -268,6 +268,18 @@ describe('SC.0 — token validation helper (future UI)', () => {
     expect(problems).toHaveLength(3)
     expect(validateServesTokens(['AMAZON', 'EBAY:DE'])).toEqual([])
   })
+
+  // A route that matches nothing makes a warehouse feed no channel: its products go to 0 for buyers. It is a typing mistake, so it is refused.
+  it.each([
+    ['AMAZN', /no channel and no market/], ['SHOPFY', /no channel and no market/], ['ITA', /no channel and no market/],
+    ['EBAY:XX', /no market/], ['EBAY:ITA', /no market/], ['EBAY:EBAY_IT', /EBAY:IT/], ['AMAZON:EU', /AMAZON:IT/], ['EU', /each market/],
+  ])('refuses %s, which would feed nobody', (token, why) => {
+    expect(['AMAZON', 'EBAY', 'SHOPIFY'].some((channel) => locationServes([token], channel, 'IT'))).toBe(false)
+    expect(validateServesTokens(['AMAZON:IT', token])).toEqual([{ token, problem: expect.stringMatching(why) }])
+  })
+  it('takes every route that feeds somebody', () => {
+    expect(validateServesTokens(['IT', 'uk', 'GB', 'GLOBAL', 'EBAY:*', 'EBAY:', 'SHOPIFY:GLOBAL', ' amazon:de ', 'WOOCOMMERCE'])).toEqual([])
+  })
 })
 
 // 2026-10-01 — Etsy joins the stock cascade, so Sync Control knows it: its tokens route, its policies pause.

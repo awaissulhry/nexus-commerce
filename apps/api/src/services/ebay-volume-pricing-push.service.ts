@@ -39,7 +39,9 @@
 import type { PrismaClient } from '@prisma/client'
 import { logger } from '../utils/logger.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
-import { postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
+import { endOnEbay, endsNow, postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
+import { stillOnEbay, type EndOnEbay } from './ebay-markdown.service.js'
+import { offerMoments } from './pricing/sale-days.js'
 import { validateVolumeTiers, type VolumeTier } from './ebay-volume-pricing.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
 
@@ -55,18 +57,72 @@ export interface PushVolumePromotionResult {
 
 const MAX_SKUS = 500
 
-/**
- * The page keeps a day as midnight UTC. Both days are in the offer, by the clock of the market: it begins with the first
- * moment of its first day and ends with the first moment after its last one ("until 27 December" ended when the 27th began).
- * A value that is a real moment stays as it is.
- */
-function offerMoment(day: Date, marketplace: string, last: boolean): Date {
-  if (day.getTime() % 86_400_000 !== 0) return day
-  const midnight = last ? new Date(day.getTime() + 86_400_000) : day
-  const timeZone = ['UK', 'GB'].includes(marketplace.toUpperCase()) ? 'Europe/London' : 'Europe/Rome'
-  const shown = Date.parse(`${midnight.toLocaleString('sv-SE', { timeZone }).replace(' ', 'T')}Z`)
-  return new Date(midnight.getTime() - (shown - midnight.getTime()))
+function volumePayload(promo: { name: string; marketplace: string; startDate: Date | null; endDate: Date | null }, tiers: readonly VolumeTier[], skus: readonly string[]) {
+  const sortedTiers = [...tiers].sort((a, b) => a.minQty - b.minQty)
+
+  // Build the payload. eBay's Marketing API createItemPromotion
+  // (VOLUME_DISCOUNT) shape:
+  //   { name, marketplaceId, promotionStatus: 'SCHEDULED',
+  //     promotionType: 'VOLUME_DISCOUNT', applyDiscountToSingleItemOnly,
+  //     startDate, endDate?, inventoryCriterion, discountRules: [...] }
+  // The first discountRule is the required baseline: minQuantity 1 / 0% off.
+  return {
+    name: promo.name,
+    marketplaceId: ebayMarketplaceId(promo.marketplace), // UK is eBay's EBAY_GB
+    promotionStatus: 'SCHEDULED' as const,
+    promotionType: 'VOLUME_DISCOUNT' as const,
+    applyDiscountToSingleItemOnly: true, // multiples of the SAME SKU
+    startDate: (promo.startDate ?? new Date()).toISOString(),
+    ...(promo.endDate ? { endDate: promo.endDate.toISOString() } : {}),
+    inventoryCriterion: skus.length
+      ? {
+          inventoryCriterionType: 'INVENTORY_BY_VALUE' as const,
+          inventoryItems: skus.map((sku) => ({
+            inventoryReferenceId: sku,
+            inventoryReferenceType: 'INVENTORY_ITEM' as const,
+          })),
+        }
+      : { inventoryCriterionType: 'INVENTORY_ANY' as const },
+    discountRules: [
+      {
+        discountSpecification: { minQuantity: 1 },
+        discountBenefit: { percentageOffOrder: '0' },
+        ruleOrder: 1,
+      },
+      ...sortedTiers.map((t, i) => ({
+        discountSpecification: { minQuantity: t.minQty },
+        discountBenefit: { percentageOffOrder: String(t.percentOff) },
+        ruleOrder: i + 2,
+      })),
+    ],
+  }
 }
+
+/**
+ * End a "buy more" offer, on eBay too. Until 24 December 2026 "Delete" took away the row in Nexus and buyers kept the
+ * discount. The same two ways as a markdown (`endMarkdownOnEbay`): not begun = deleted there, running = its last moment is now.
+ */
+export async function endVolumePromotion(prisma: PrismaClient, id: string, now = new Date()): Promise<EndOnEbay> {
+  const found = await prisma.ebayVolumePromotion.findUnique({ where: { id } })
+  if (!found) return { ok: false, status: 404, error: 'volume promotion not found' }
+  const promo = { ...found, ...offerMoments(found, found.marketplace) }
+  if (promo.status === 'ENDED' && !stillOnEbay(promo, now)) return { ok: true, onEbay: false }
+  if (promo.externalPromotionId) {
+    if (process.env.NEXUS_EBAY_VOLUME_LIVE !== '1') return { ok: false, status: 409, error: 'This offer is on eBay, and sending offers to eBay is switched off here. Nothing was ended. End it in the eBay Seller Hub.' }
+    const sent = await endOnEbay('/sell/marketing/v1/item_promotion', promo.externalPromotionId, { startsAt: promo.startDate, endsAt: promo.endDate }, now,
+      () => volumePayload({ ...promo, endDate: endsNow(now) }, (promo.tiers ?? []) as unknown as VolumeTier[], (Array.isArray(promo.skus) ? promo.skus : []) as string[]))
+    if (!sent.ok) {
+      const words = `${sent.errorId ?? sent.status}: ${sent.errorMessage ?? 'eBay did not answer'}`
+      await prisma.ebayVolumePromotion.update({ where: { id }, data: { lastSyncStatus: 'FAILED', lastSyncedAt: now, lastSyncError: words } })
+      return { ok: false, status: 502, error: `eBay did not end it (${words}). Buyers still get this offer.` }
+    }
+  }
+  await prisma.ebayVolumePromotion.update({ where: { id }, data: { status: 'ENDED', endDate: now, ...(promo.externalPromotionId ? { lastSyncStatus: 'SUCCESS', lastSyncedAt: now, lastSyncError: null } : {}) } })
+  return { ok: true, onEbay: !!promo.externalPromotionId }
+}
+
+/** The offer as it stands now, for the answer of a route. */
+export const volumePromotionOf = (prisma: PrismaClient, id: string) => prisma.ebayVolumePromotion.findUnique({ where: { id } })
 
 export async function pushVolumePromotion(
   prisma: PrismaClient,
@@ -76,9 +132,10 @@ export async function pushVolumePromotion(
   const liveMode = process.env.NEXUS_EBAY_VOLUME_LIVE === '1'
   const warnings: string[] = []
 
-  const promo = await prisma.ebayVolumePromotion.findUnique({
+  const found = await prisma.ebayVolumePromotion.findUnique({
     where: { id: promotionId },
   })
+  const promo = found && { ...found, ...offerMoments(found, found.marketplace) }
   if (!promo) {
     return {
       ok: false,
@@ -131,48 +188,9 @@ export async function pushVolumePromotion(
     }
   }
 
-  const sortedTiers = [...tiers].sort((a, b) => a.minQty - b.minQty)
-
-  // An offer whose first day has begun already starts now: a moment that is over is no start.
-  const asOf = new Date()
-  const begins = promo.startDate ? offerMoment(promo.startDate, promo.marketplace, false) : asOf
-
-  // Build the payload. eBay's Marketing API createItemPromotion
-  // (VOLUME_DISCOUNT) shape:
-  //   { name, marketplaceId, promotionStatus: 'SCHEDULED',
-  //     promotionType: 'VOLUME_DISCOUNT', applyDiscountToSingleItemOnly,
-  //     startDate, endDate?, inventoryCriterion, discountRules: [...] }
-  // The first discountRule is the required baseline: minQuantity 1 / 0% off.
-  const payload = {
-    name: promo.name,
-    marketplaceId: ebayMarketplaceId(promo.marketplace), // UK is eBay's EBAY_GB
-    promotionStatus: 'SCHEDULED' as const,
-    promotionType: 'VOLUME_DISCOUNT' as const,
-    applyDiscountToSingleItemOnly: true, // multiples of the SAME SKU
-    startDate: (begins < asOf ? asOf : begins).toISOString(),
-    ...(promo.endDate ? { endDate: offerMoment(promo.endDate, promo.marketplace, true).toISOString() } : {}),
-    inventoryCriterion: skus.length
-      ? {
-          inventoryCriterionType: 'INVENTORY_BY_VALUE' as const,
-          inventoryItems: skus.map((sku) => ({
-            inventoryReferenceId: sku,
-            inventoryReferenceType: 'INVENTORY_ITEM' as const,
-          })),
-        }
-      : { inventoryCriterionType: 'INVENTORY_ANY' as const },
-    discountRules: [
-      {
-        discountSpecification: { minQuantity: 1 },
-        discountBenefit: { percentageOffOrder: '0' },
-        ruleOrder: 1,
-      },
-      ...sortedTiers.map((t, i) => ({
-        discountSpecification: { minQuantity: t.minQty },
-        discountBenefit: { percentageOffOrder: String(t.percentOff) },
-        ruleOrder: i + 2,
-      })),
-    ],
-  }
+  // Its first day has begun already (or it has none): from a minute from now. eBay takes no moment that is over when the call arrives.
+  const soon = endsNow(new Date())
+  const payload = volumePayload({ ...promo, startDate: promo.startDate && promo.startDate > soon ? promo.startDate : soon }, tiers, skus)
 
   if (!liveMode) {
     logger.info('VP.2 eBay volume-pricing dry-run: would push', {

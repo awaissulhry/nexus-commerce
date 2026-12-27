@@ -33,6 +33,8 @@ vi.mock('../db.js', () => {
   return {
     default: {
       brandSettings: { findFirst: vi.fn(async () => h.brand) },
+      // The country of the business: an invoice asks it before it says a VAT (fiscal-place.ts). Never set = Italy.
+      accountSettings: { findFirst: vi.fn(async () => null) },
       order: {
         findUnique: vi.fn(async () => h.order),
         findFirst: vi.fn(async () => h.order),
@@ -43,6 +45,9 @@ vi.mock('../db.js', () => {
     },
   }
 })
+// The chat the message stands in and how a send ends (services/messages) have their own tests on a real database.
+vi.mock('./messages/thread-store.js', () => ({ ensureThreadForOrder: vi.fn(async () => 'test-thread-1'), recount: vi.fn(async () => undefined) }))
+vi.mock('./messages/send-outcome.js', () => ({ finishSend: vi.fn(async () => true) }))
 vi.mock('../lib/queue.js', () => ({
   outboundSyncQueue: null, channelSyncQueue: null, bulkJobQueue: null, redis: null,
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,
@@ -150,8 +155,8 @@ const shipmentContext = (locale: 'it' | 'en') => ({
   destinationCity: 'Testville', brandedTrackingUrl: 'https://web.example.test/track/TEST-TRACK-1', locale,
 })
 const moduloInput = {
-  rmaNumber: 'TEST-RMA-1', channelOrderId: 'TEST-ORDER-1001', customerName: 'Mario Rossi', customerEmail: 'buyer@example.test',
-  shippingAddress: { line1: 'Via Test 1', city: 'Testville' }, items: [{ sku: 'TEST-SKU-1', quantity: 1, productName: null }],
+  rmaNumber: 'TEST-RMA-1', channelOrderId: 'TEST-ORDER-1001',
+  buyer: { name: 'Mario Rossi', address: ['Via Test 1', 'Testville'], email: 'buyer@example.test' }, items: [{ sku: 'TEST-SKU-1', quantity: 1, productName: null }],
   orderDate: new Date('2026-04-01T10:00:00Z'), deliveredAt: new Date('2026-04-05T10:00:00Z'),
 }
 
@@ -189,6 +194,8 @@ beforeEach(() => {
   }
 })
 
+// 25 December 2026: the words of these mails changed on purpose (polite in every language, no "Made in Italy", no promise in hours, a
+// stop link that a person sees). The snapshot holds the new words, written by hand; the identity in them is unchanged.
 describe('O3 — Xavia: every buyer-facing output is byte-identical to before', () => {
   it('send-customer-message', async () => {
     const result = await xavia(() => sendCustomerMessage().execute!({ orderId: ORDER.id, message: 'Your parcel ships today.' }, toolContext))

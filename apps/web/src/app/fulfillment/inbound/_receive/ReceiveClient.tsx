@@ -39,7 +39,7 @@ import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { countProblem, typedCount } from '@/lib/typed-count'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { needsPermission } from '../../_lib/heldWords'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
@@ -56,7 +56,7 @@ import { qcHref as qcPage } from '../_qc/qcModel'
 import { getCandidates, findShipments, getShipment, postPhoto, postProblem, postReceive, postRelease, postScrap, type CallAnswer } from './receiveApi'
 import {
   DESK_LIST_QUERY, HERE_STATUSES, NO_SPLIT, ON_THE_WAY_STATUSES,
-  afterSaveWords, applyOverChoice, candidatesOf, daysLate, deskOrderWords, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked,
+  afterSaveWords, applyOverChoice, candidatesOf, daysLate, deskOrderWords, deskRows, dockUnits, doneSummary, inOfExpected, fillAllBody, keysBooked,
   lastReceiptValues, lineForCode, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overReceipt, overShipmentBody,
   qcLeader, receiveAnswer, receiveBody, refusedRow, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, sessionRow, shipmentName,
   shipmentTotals, splitForCount, supplierName, toGo, totalsWords, unitCostWords,
@@ -72,7 +72,7 @@ import {
 } from './scanEdges'
 import { UndoLastModal } from './undoLast'
 import { WrongItemModal } from './wrongItem'
-import { DoneSummaryModal, LineTile, OverReceiptModal, QualitySplit, SessionLog, ShipmentTile, SoundSwitch, ScanBox } from './ReceiveParts'
+import { DoneSummaryModal, LineTile, OverReceiptModal, QualitySplit, RefusalNote, SessionLog, ShipmentTile, SoundSwitch, ScanBox, type Refusal } from './ReceiveParts'
 import s from './receive.module.css'
 
 const EVENTS: InvalidationType[] = ['inbound.created', 'inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
@@ -98,7 +98,7 @@ export default function ReceiveClient() {
 function Receive() {
   const search = useSearchParams()
   const params = useMemo(() => parseReceiveParams(search?.toString() ?? ''), [search])
-  const router = useRouter()
+  const router = usePageRouter()
   const { status: authStatus, has, user } = useAuth()
   const checking = authStatus === 'loading'
   const canManage = authStatus !== 'authed' || has('inbound.manage')
@@ -351,7 +351,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
           <ScanBox
             ref={scanRef}
             label="Scan an item, a PO number or a packing list"
-            placeholder="Scan or type a SKU, PO no., reference, ASN or tracking"
+            placeholder={narrow ? 'Scan or type' : 'Scan or type a SKU, PO no., reference, ASN or tracking'}
             value={code}
             onChange={setCode}
             onScan={(c) => void scan(c)}
@@ -529,7 +529,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   // ── States of a write ──
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState<{ title: string; detail: string; now: number; was: number } | null>(null)
-  const [refusal, setRefusal] = useState<{ title: string; words: string; retry: boolean } | null>(null)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
   const [retrySave, setRetrySave] = useState<PendingSave | null>(null)
   const [overAsk, setOverAsk] = useState<OverReceipt | null>(null)
   const [scrapAsk, setScrapAsk] = useState<{ choice: OverChoice | null } | null>(null)
@@ -595,7 +595,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         else {
           const mine = answer.conflicts.find((c) => c.itemId === p.lineId) ?? { itemId: p.lineId, sku: line.sku, quantityReceived: freshLine?.quantityReceived ?? p.base }
           setConflict({ title: movedTitle(mine), detail: movedDetail(p.count, false), now: mine.quantityReceived, was: p.base })
-          addRow(refusedRow({ key: p.key, at, shipmentId, line, words: `line moved ${p.base} → ${mine.quantityReceived}`, tag: 'Refused · 409' }))
+          addRow(refusedRow({ key: p.key, at, shipmentId, line, words: `line moved ${p.base} → ${mine.quantityReceived}`, tag: 'Refused' }))
           setRetrySave(null)
           feedback('bad')
           return false
@@ -990,6 +990,11 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       onAside={() => { setNoMatch(null); setNote(null); focusScan() }}
     />
   ) : null
+  // Where the Save button is: the foot of the open line or of the carton, the bar of the phone. With none of them on the page, the banner on top says it.
+  const footNote = refusal && (narrow || cartonMode || (open && liveLine)) ? (
+    <RefusalNote refusal={refusal} busy={busy} onDismiss={() => setRefusal(null)}
+      onRetry={cartonRetry ? () => void sendCarton(cartonRetry.key, cartonRetry.carton, cartonRetry.report) : retrySave ? () => void send(retrySave) : undefined} />
+  ) : null
   const cartonInfo = cartonUnits(carton)
   const cartonHeld = held ?? notReceivable ?? (busy ? 'Saving…' : cartonInfo.units === 0 ? 'Scan the items of the carton first' : null)
   const cartonCard = (
@@ -1004,6 +1009,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       onEmpty={() => { setCarton((c) => newCarton(c.no, Date.now())); setCartonDecided({}); focusScan() }}
       onSave={() => saveCarton()}
       saveHeld={cartonHeld}
+      note={footNote}
       phone={narrow}
     />
   )
@@ -1014,7 +1020,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
               {narrow && <Button touch variant="quiet" className={`icon ${s.phoneIcon}`} aria-label="Back to the lines" title="Back to the lines" onClick={() => { go(shipmentId, null); focusScan() }}><ArrowLeft size={18} aria-hidden /></Button>}
               <Thumbnail src={liveLine.product?.thumbnailUrl ?? null} alt={lineTitle(liveLine)} size="lg" hoverPreview={false} />
               <span className={s.tileMain}>
-                <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
+                <span className={s.tileTitle} title={lineTitle(liveLine)}>{lineTitle(liveLine)}</span>
                 <span className={s.tileSku}>{liveLine.sku}</span>
                 <span className={s.muted}>
                   Received {liveLine.quantityReceived} of {liveLine.quantityExpected}{moved ? ` (was ${open.base} when you started)` : ''}
@@ -1137,10 +1143,11 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             {!narrow && (
             <div className={s.saveBar}>
               <span className={s.saveLine} role="status">
-                {conflict ? `Not saved · line moved from ${conflict.was} to ${conflict.now}` : saveLine(open.split, open.lotBin.bin, after?.over ?? 0)}
+                {/* A number that is not clear is said here too: the line under the field can lie behind this bar. */}
+                {open.odd != null ? <b>{countProblem(open.odd)}</b> : footNote ?? (conflict ? `Not saved · line moved from ${conflict.was} to ${conflict.now}` : saveLine(open.split, open.lotBin.bin, after?.over ?? 0))}
               </span>
               <Button touch size="lg" onClick={damaged} heldReason={held ?? notReceivable}><ShieldAlert size={16} aria-hidden /> Damaged</Button>
-              <Button touch size="lg" variant="primary" onClick={() => void save()} heldReason={saveHeldWords}><Check size={16} aria-hidden /> {saveWords(open.split)}</Button>
+              <Button touch size="lg" variant="primary" onClick={() => void save()} heldReason={saveHeldWords} aria-label={saveWords(open.split)}><Check size={16} aria-hidden /> Save</Button>
             </div>
             )}
           </Card>
@@ -1154,7 +1161,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       <div className={s.phoneShip}>
         <div className={s.spread}>
           <span className={s.tileMain}>
-            <span className={s.tileTitle}>{name}</span>
+            <span className={s.tileTitle} title={name}>{name}</span>
             <span className={s.muted}>{[supplierName(ship) ?? supplier, late ? `${late} d late` : null].filter(Boolean).join(' · ')}</span>
           </span>
           <Button touch onClick={() => go(null)}>Change</Button>
@@ -1163,9 +1170,9 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
           <StageBar
             variant="meter"
             label={`${name} received`}
-            max={Math.max(totals.expected, totals.received, 1)}
+            max={Math.max(totals.expected, 1)}
             segments={[
-              { id: 'good', label: 'good', value: Math.max(0, totals.received - totals.held - totals.failed - totals.scrapped), tone: 'good' },
+              { id: 'good', label: 'good', value: Math.max(0, inOfExpected(totals) - totals.held - totals.failed - totals.scrapped), tone: 'good' },
               { id: 'hold', label: 'on hold', value: totals.held, tone: 'warn' },
               { id: 'fail', label: 'failed', value: totals.failed, tone: 'bad' },
             ]}
@@ -1234,7 +1241,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         <div className={s.lineHead}>
           <Thumbnail src={liveLine.product?.thumbnailUrl ?? null} alt={lineTitle(liveLine)} hoverPreview={false} />
           <span className={s.tileMain}>
-            <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
+            <span className={s.tileTitle} title={lineTitle(liveLine)}>{lineTitle(liveLine)}</span>
             <span className={s.tileSku}>{liveLine.sku}</span>
           </span>
           <span className={s.big}>{open.count}</span>
@@ -1251,19 +1258,23 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       </div>
     </Card>
   ) : null
+  const phoneNote = refusal && <p className={s.phoneNote}>{footNote}</p>
   const phoneBar = cartonMode ? (
     <div className={s.phoneBar}>
+      {phoneNote}
       <Button touch onClick={() => { setCarton((c) => newCarton(c.no, Date.now())); setCartonDecided({}) }} heldReason={cartonInfo.units ? null : 'The carton is empty'}>Empty</Button>
       <Button touch variant="primary" className={s.phoneGrow} onClick={() => saveCarton()} heldReason={cartonHeld}><Check size={16} aria-hidden /> Save carton · {cartonInfo.units}</Button>
     </div>
   ) : open && liveLine ? (
     <div className={s.phoneBar}>
+      {phoneNote}
       <Button touch onClick={() => setCount(leftToCome)} heldReason={restHeld}>Rest {leftToCome}</Button>
       {!cameraScan && <Button touch onClick={damaged} heldReason={held ?? notReceivable}>Damaged</Button>}
       <Button touch variant="primary" className={s.phoneGrow} onClick={() => void save()} heldReason={saveHeldWords}><Check size={16} aria-hidden /> {phoneSave}</Button>
     </div>
   ) : (
     <div className={s.phoneBar}>
+      {phoneNote}
       <Button touch onClick={() => setFillAsk(true)} heldReason={fillHeld}><ListChecks size={16} aria-hidden /> Fill all</Button>
       <Button touch variant="primary" className={s.phoneGrow} onClick={() => setDoneOpen(true)}><Check size={16} aria-hidden /> Done</Button>
     </div>
@@ -1273,7 +1284,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       <RefreshFailedBanner thing="the shipment" error={read.refreshFailed ? read.readError?.words ?? 'Nexus did not answer.' : null} at={read.updatedAt} onRetry={read.refresh} reading={read.loading} />
       {closedNote && <Banner tone="success" title={closedNote} onDismiss={() => setClosedNote(null)} />}
       {notReceivable && <Banner tone="warning" title={notReceivable} />}
-      {refusal && (
+      {refusal && !footNote && (
         <Banner
           tone={refusal.retry ? 'warning' : 'danger'}
           title={refusal.title}
@@ -1356,9 +1367,9 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             <StageBar
               variant="meter"
               label={`${name} received`}
-              max={Math.max(totals.expected, totals.received, 1)}
+              max={Math.max(totals.expected, 1)}
               segments={[
-                { id: 'good', label: 'good', value: Math.max(0, totals.received - totals.held - totals.failed - totals.scrapped), tone: 'good' },
+                { id: 'good', label: 'good', value: Math.max(0, inOfExpected(totals) - totals.held - totals.failed - totals.scrapped), tone: 'good' },
                 { id: 'hold', label: 'on hold', value: totals.held, tone: 'warn' },
                 { id: 'fail', label: 'failed', value: totals.failed, tone: 'bad' },
               ]}
@@ -1409,8 +1420,8 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             )}
           </div>
         </div>
-        {cartonMode && <p className={s.foot}>Over expected inside a carton asks first, line by line (I22). A carton save that hits a 409 books the other lines and keeps the moved one in the carton.</p>}
-        <p className={s.foot}>Every save carries its own key: a double scan, a retry or a lost answer books once.</p>
+        {cartonMode && <p className={s.foot}>More units than expected in a carton: Nexus asks first, line by line. If somebody changed a line meanwhile, the other lines are booked and that one stays in the carton.</p>}
+        <p className={s.foot}>A double scan, a second try or a lost answer is counted only once.</p>
       </div>
       )}
 
@@ -1451,7 +1462,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
           open
           size="sm"
           title="Why scrap?"
-          subtitle={`${open?.split.scrap ?? 0} unit(s) are received as failed, then written off with this reason. The supplier claim gets it too.`}
+          subtitle={`${open?.split.scrap === 1 ? '1 piece is' : `${open?.split.scrap ?? 0} pieces are`} received as failed, then written off with this reason. The supplier claim gets it too.`}
           onClose={() => { setScrapAsk(null); nextAfterSave.current = null; focusScan() }}
           footer={(
             <>
@@ -1489,6 +1500,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       )}
       <DoneSummaryModal
         summary={doneOpen ? doneSummary(ship) : null}
+        unsaved={cartonInfo.units > 0 ? `${cartonInfo.units} in the carton ${cartonInfo.units === 1 ? 'is' : 'are'} counted and not saved` : open && liveLine && open.count > 0 ? `${open.count} of ${liveLine.sku} ${open.count === 1 ? 'is' : 'are'} counted and not saved` : null}
         onClose={() => { setDoneOpen(false); focusScan() }}
         qcHref={qcPage({ shipment: shipmentId })}
         onKeepOpen={() => { setDoneOpen(false); go(null) }}

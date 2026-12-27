@@ -15,6 +15,7 @@
  * One statement reads the products: every number is of the same moment. It only reads: it waits for nobody and nobody for it.
  * The euro of a difference is in the same measure as the sum. What came on top of the price (transport, duty) stands apart.
  */
+import { Prisma } from '@prisma/client'
 import { logger } from '../utils/logger.js'
 import prisma from '../db.js'
 
@@ -22,6 +23,8 @@ import prisma from '../db.js'
 const SUM_HAS_ON_TOP = false
 
 export interface CheckRow {
+  productId: string
+  name: string
   sku: string
   deleted: boolean
   /** On our own shelves, and between two of them. */
@@ -47,7 +50,7 @@ export interface LayerCheck {
   tooMany: Line
   /** On a shelf, in no layer. `withoutCost`: pieces nobody knows a cost of; they are not in the euro. */
   missing: Line & { withoutCost: { products: number; units: number } }
-  products: Array<Omit<CheckRow, 'amazon'>>
+  products: Array<Omit<CheckRow, 'amazon' | 'productId' | 'name'>>
 }
 export interface AmazonGoods {
   savedAt: string
@@ -60,9 +63,10 @@ export interface AmazonGoods {
 /** One of Amazon's own numbers for a seller SKU: where, in which condition, and when Nexus read it. */
 export interface AmazonRow { sku: string; marketplaceId: string; centre: string; condition: string; units: number; readAt: string }
 
-/** Every product with a piece somewhere or a layer that is still open. */
-export async function readYearEndCheck(): Promise<CheckRow[]> {
-  return prisma.$queryRaw<CheckRow[]>`
+/** Every product with a piece somewhere or a layer that is still open; `productId`: this one only. */
+export async function readYearEndCheck(db: Prisma.TransactionClient | typeof prisma = prisma, productId?: string): Promise<CheckRow[]> {
+  const only = productId ? Prisma.sql`AND p.id = ${productId}` : Prisma.empty
+  return db.$queryRaw<CheckRow[]>`
     WITH hand AS (
       SELECT l."productId",
              COALESCE(SUM(l.quantity) FILTER (WHERE s.type = 'WAREHOUSE'), 0) AS shelf,
@@ -84,7 +88,7 @@ export async function readYearEndCheck(): Promise<CheckRow[]> {
       SELECT DISTINCT ON ("productId") "productId", ROUND("unitCost" * 100) AS cents
       FROM "StockCostLayer" WHERE "unitCost" > 0
       ORDER BY "productId", "receivedAt" DESC, id DESC)
-    SELECT p.sku, (p."deletedAt" IS NOT NULL) AS deleted,
+    SELECT p.id AS "productId", p.name, p.sku, (p."deletedAt" IS NOT NULL) AS deleted,
            COALESCE(h.shelf, 0)::int AS shelf, COALESCE(w.units, 0)::int AS way, COALESCE(h.amazon, 0)::int AS amazon,
            COALESCE(y.units, 0)::int AS layers, COALESCE(y.price, 0)::float8 AS "priceCents", COALESCE(y.on_top, 0)::float8 AS "onTopCents",
            NULLIF(ROUND(p."costPrice" * 100), 0)::float8 AS "typedCents", n.cents::float8 AS "newestCents"
@@ -93,8 +97,31 @@ export async function readYearEndCheck(): Promise<CheckRow[]> {
     LEFT JOIN way w ON w."productId" = p.id
     LEFT JOIN layer y ON y."productId" = p.id
     LEFT JOIN newest n ON n."productId" = p.id
-    WHERE COALESCE(h.shelf, 0) <> 0 OR COALESCE(h.amazon, 0) <> 0 OR COALESCE(w.units, 0) <> 0 OR COALESCE(y.units, 0) <> 0
+    WHERE (COALESCE(h.shelf, 0) <> 0 OR COALESCE(h.amazon, 0) <> 0 OR COALESCE(w.units, 0) <> 0 OR COALESCE(y.units, 0) <> 0) ${only}
     ORDER BY p.sku`
+}
+
+/** The two notes without their long lists: what the page shows. An older snapshot has none. */
+export interface YearEndSummary {
+  layerCheck: Omit<LayerCheck, 'products'> | null
+  amazonFba: (Omit<AmazonGoods, 'products' | 'amazonSays'> & { otherConditions: Array<{ condition: string; units: number }> }) | null
+}
+export function yearEndSummary(notes: { layerCheck: LayerCheck | null; amazonFba: AmazonGoods | null }): YearEndSummary {
+  const { layerCheck, amazonFba } = notes
+  const others = new Map<string, number>()
+  for (const r of amazonFba?.amazonSays ?? []) if (r.condition !== 'SELLABLE') others.set(r.condition, (others.get(r.condition) ?? 0) + r.units)
+  return {
+    layerCheck: layerCheck && { savedAt: layerCheck.savedAt, layers: layerCheck.layers, onTopEurCents: layerCheck.onTopEurCents, tooMany: layerCheck.tooMany, missing: layerCheck.missing },
+    amazonFba: amazonFba && {
+      savedAt: amazonFba.savedAt, units: amazonFba.units, valueEurCents: amazonFba.valueEurCents, withoutCost: amazonFba.withoutCost,
+      otherConditions: [...others].map(([condition, units]) => ({ condition, units })),
+    },
+  }
+}
+
+/** The same for this moment, for the year that is not saved yet. */
+export async function yearEndSummaryNow(): Promise<YearEndSummary> {
+  return yearEndSummary(yearEndNotes(await readYearEndCheck(), await readAmazonRows(), new Date().toISOString()))
 }
 
 export async function readAmazonRows(): Promise<AmazonRow[]> {
@@ -121,7 +148,7 @@ export function yearEndNotes(rows: readonly CheckRow[], amazonSays: AmazonRow[],
   for (const r of rows) {
     const piece = pieceCents(r)
     if (r.shelf !== 0 || r.way !== 0 || r.layers !== 0) {
-      const { amazon: _amazon, ...own } = r
+      const { amazon: _amazon, productId: _id, name: _name, ...own } = r
       layerCheck.products.push(own)
       layerCheck.layers.units += r.layers
       layerCheck.layers.valueEurCents += sumCents(r)

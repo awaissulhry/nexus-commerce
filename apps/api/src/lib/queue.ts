@@ -264,6 +264,19 @@ export const ebayOrderNoticeQueue: Queue = new Queue('ebay-order-notice', {
   },
 })
 
+// Messages — one queued message to a buyer leaves after its 10 seconds (services/messages/send.service.ts), run by
+// workers/buyer-message-send.worker.ts; jobId "buyer-message-send-<id>-<when>". attempts 1: the row's own claim decides who
+// sends it and a send is never repeated. The QUEUED row is the durable record: a lost job costs time, up to the minute tick
+// (jobs/messages-tick.job.ts), never the message and never a second one.
+export const buyerMessageSendQueue: Queue = new Queue('buyer-message-send', {
+  connection: redis.connection,
+  defaultJobOptions: {
+    attempts: 1,
+    removeOnComplete: true,
+    removeOnFail: true,
+  },
+})
+
 export const adsSyncQueue: Queue = new Queue('ads-sync', {
   connection: redis.connection,
   defaultJobOptions,

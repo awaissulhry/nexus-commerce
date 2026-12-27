@@ -13,13 +13,14 @@
  * "Listing here" replaces "Listed on", and the Shared product's own filters (Missing required, the tiles' No base price)
  * are not offered there (the read takes them on the Shared product only). "Price follows base" is held until its read.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Banner, MetricStrip, type Metric } from '@/design-system/components'
 import { FilterBar, type FilterBarOption, type FilterDimension } from '@/design-system/patterns'
 import { Button, Skeleton, TokenChip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
+import { useTypedRange } from '@/lib/typed-range'
 import { productTypeLabel } from '@/app/products/[id]/edit/_studio/sheet/useSheetColumns'
-import { priceBound, withFilters, withoutFilters, PRODUCT_STATUSES, STOCK_LEVELS, type BulkOpsQuery, type ProductStatusFilter, type StockLevel } from './bulkOpsQuery'
+import { withFilters, withoutFilters, PRODUCT_STATUSES, STOCK_LEVELS, type BulkOpsQuery, type ProductStatusFilter, type StockLevel } from './bulkOpsQuery'
 import { STATUS_WORDS } from '../_sheet/catalogueSheetModel'
 import { LISTED_WORDS, STOCK_WORDS, channelTiles, coordinateLabel, fieldFilterCount, filterChips, reachBanner, sharedTiles } from './bulkOpsFiltersModel'
 import type { CatalogueTotals } from '../_sheet/catalogueRead'
@@ -73,39 +74,10 @@ export interface BulkOpsFiltersProps {
 /** "Price follows base" on a channel view: held until the read can filter by it. */
 const PRICE_FOLLOWS_LATER = 'Filtering by this comes in the next step.'
 
-/** How long the base price range waits after the last key before it reads again. */
-const RANGE_WAIT_MS = 600
-
-const boundText = (n: number | null) => (n === null ? '' : String(n))
-
-/**
- * The base price range as typed, written to the address once typing stops — and only a range that holds: each bound a
- * price of 0 or more, the lower not above the higher. The fields follow the address when it changes elsewhere (a chip ✕,
- * Clear).
- */
-function usePriceRange(query: BulkOpsQuery, onQuery: (next: BulkOpsQuery) => void) {
-  const [text, setText] = useState({ min: boundText(query.priceMin), max: boundText(query.priceMax) })
-  useEffect(() => { setText({ min: boundText(query.priceMin), max: boundText(query.priceMax) }) }, [query.priceMin, query.priceMax])
-  const live = useRef({ query, onQuery })
-  live.current = { query, onQuery }
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
-  const onChange = (min: string, max: string) => {
-    setText({ min, max })
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      const lo = priceBound(min), hi = priceBound(max)
-      if ((min.trim() && lo === null) || (max.trim() && hi === null) || (lo !== null && hi !== null && lo > hi)) return
-      const { query: now, onQuery: write } = live.current
-      if (lo !== now.priceMin || hi !== now.priceMax) write(withFilters(now, { priceMin: lo, priceMax: hi }))
-    }, RANGE_WAIT_MS)
-  }
-  return { ...text, onChange }
-}
-
 export function BulkOpsFilters({ query, onQuery, read }: BulkOpsFiltersProps) {
   const facets = useFacets()
-  const range = usePriceRange(query, onQuery)
+  /* The base price range as typed, by the one reader of every range: "1.200" is 1200 here, a filter changes nothing. */
+  const range = useTypedRange({ min: query.priceMin, max: query.priceMax }, ({ min, max }) => { if (min !== query.priceMin || max !== query.priceMax) onQuery(withFilters(query, { priceMin: min, priceMax: max })) })
   const channel = query.scope.kind === 'channel'
   const tiles = channel
     ? channelTiles(query, { ...read, totals: read.totals?.scope === 'channel' ? read.totals : null })

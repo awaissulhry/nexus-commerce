@@ -159,7 +159,7 @@ describe('row words', () => {
   it('a missing shipment', () => {
     const v = missingRowView(missing(), NOW)
     expect(v.status).toEqual({ label: 'Not sent', tone: 'warning', sub: 'Delivered · no upload' })
-    expect(v.a).toEqual({ text: 'Mon 7 Dec 17:20', sub: 'shipped, no upload row' })
+    expect(v.a).toEqual({ text: 'Mon 7 Dec 17:20', sub: 'no upload yet' })
     expect(v.carrier).toBe('Manual carrier · PostNL')
     expect(v.orderSub).toBe('Shopify')
     expect(v).toMatchObject({ canSend: true, canRetry: false, hasDetails: false, lines: [] })
@@ -219,7 +219,7 @@ describe('confirms and results', () => {
   it('the retry answer in words, skips included', () => {
     expect(retryResult({ requeued: 2, skipped: [] })).toEqual({
       tone: 'success', title: '2 uploads queued again',
-      description: 'The paced job sends them within 2 minutes, a few per channel account at a time. Tries count again from 0.',
+      description: 'Nexus sends them within 2 minutes. Many go one after the other. The tries count again from 0.',
     })
     expect(retryResult({ requeued: 1, skipped: [{ id: 'x', reason: 'NOT_RETRYABLE_PENDING' }] }).description).toMatch(/sends it .* Skipped 1: not failed or stopped\.$/)
     expect(retryResult({ requeued: 0, skipped: [{ id: 'x', reason: 'ALREADY_QUEUED' }, { id: 'y', reason: 'NOT_FOUND' }] })).toEqual({
@@ -390,7 +390,7 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     expect(etsy.error).toBeNull()
     expect(etsy.lastTry).toBe('No try yet')
     expect(etsy.sendingTo).toEqual({ label: 'Sending to Etsy', value: 'Dry run', tone: 'warning' })
-    expect(etsy.payloadNote).toBe('Nexus stores what it sent and what Etsy answered for each try, but no read serves it to this screen yet.')
+    expect(etsy.payloadNote).toBe('Nexus keeps what it sent and what Etsy answered for each try. You cannot see it here yet.')
 
     // A pending row's rate-limit note is not an error from the channel.
     const pending = uploadDetailView(upload({ status: 'PENDING', lastError: 'rate limited', lastErrorCode: 'RATE_LIMITED_LOCAL' }), mode, NOW)

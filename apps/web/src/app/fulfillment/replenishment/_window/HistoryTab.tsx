@@ -12,6 +12,7 @@ import { ReadError } from '../../_ui/ReadError'
 import { historyRows } from './skuWindowModel'
 import type { WindowRead } from './useWindowRead'
 import type { HistoryBody } from './windowTypes'
+import { poHref } from '../_orders/ordersParams'
 import styles from './skuWindow.module.css'
 
 export function HistoryTab({ history }: { history: WindowRead<HistoryBody> }) {
@@ -31,7 +32,7 @@ export function HistoryTab({ history }: { history: WindowRead<HistoryBody> }) {
               <Pill key="u" tone={r.urgency.tone} dot>{r.urgency.word}</Pill>,
               r.qty,
               <Pill key="d" tone={r.decision.tone}>{r.decision.word}</Pill>,
-              r.poId ? <Link className="nds-cell-title-link" href={`/fulfillment/purchase-orders/${encodeURIComponent(r.poId)}`}>{r.detail}</Link> : r.detail,
+              r.poId ? <Link className="nds-cell-title-link" href={poHref(r.poId)}>{r.detail}</Link> : r.detail,
             ] }))} />
         )}
       <p className={styles.small}>

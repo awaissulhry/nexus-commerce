@@ -17,6 +17,7 @@ import { failureHeadline } from './auditEvents'
 import { formatDuration, outcomeSentence, summariseHealth } from './health'
 import type { PublishJob } from './jobs'
 import styles from '../channel/amazon/matrix.module.css'
+import { dayWords } from '@/app/fulfillment/_lib/whenWords'
 
 export interface HealthCardsProps { jobs: readonly PublishJob[] }
 
@@ -40,7 +41,7 @@ export function HealthCards({ jobs }: HealthCardsProps) {
           <dl className={styles.healthStats}>
             <div>
               <dt>Last attempt</dt>
-              <dd>{h.lastAttemptAt ? new Date(h.lastAttemptAt).toLocaleDateString() : '—'}</dd>
+              <dd>{h.lastAttemptAt ? dayWords(h.lastAttemptAt) : '—'}</dd>
             </div>
             <div>
               <dt>Typical time</dt>

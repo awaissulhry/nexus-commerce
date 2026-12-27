@@ -13,6 +13,7 @@
  */
 
 import prisma from '../db.js'
+import { REAL_RETURN, realReturnSql } from './returns/rest-of-refund.js'
 
 export interface ReturnerRisk {
   email: string
@@ -59,7 +60,7 @@ export async function computeReturnsIntelligence(opts?: { windowDays?: number })
     prisma.$queryRaw<Array<{ email: string; name: string | null; return_count: bigint; refund_cents: bigint }>>`
       SELECT o."customerEmail" AS email,
              MAX(o."customerName") AS name,
-             COUNT(DISTINCT r.id)::bigint AS return_count,
+             COUNT(DISTINCT r.id) FILTER (WHERE ${realReturnSql('r')})::bigint AS return_count,
              COALESCE(SUM(r."refundCents"), 0)::bigint AS refund_cents
       FROM "Return" r
       JOIN "Order" o ON o.id = r."orderId"
@@ -79,7 +80,7 @@ export async function computeReturnsIntelligence(opts?: { windowDays?: number })
       _sum: { amountCents: true },
       where: { channelStatus: 'POSTED', createdAt: { gte: since } },
     }),
-    prisma.return.count({ where: { createdAt: { gte: since } } }),
+    prisma.return.count({ where: { createdAt: { gte: since }, ...REAL_RETURN } }),
   ])
 
   const orderCountByEmail = new Map<string, number>(

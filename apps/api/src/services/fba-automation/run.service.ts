@@ -362,6 +362,10 @@ export async function runRule(ruleId: string, opts: RunOptions, deps: RunDeps = 
       })).id
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return empty('DUPLICATE', level)
+      // Without its row the run log of the page cannot show this run, so the server's log says it.
+      logger.error('fba-automation: the run was refused by the database. Nothing was planned, and the run log does not show it', {
+        ruleId, kind: opts.kind, runDay, sku: opts.lowStock?.sku ?? null, error: error instanceof Error ? error.message : String(error),
+      })
       throw error
     }
   }

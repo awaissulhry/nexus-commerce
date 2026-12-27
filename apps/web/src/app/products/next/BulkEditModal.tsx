@@ -15,6 +15,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Listbox, Modal } from '@/design-system/components'
 import { Button, Checkbox, Pill } from '@/design-system/primitives'
 import type { ProductRow } from '@/app/products/_types'
@@ -89,7 +90,7 @@ export function BulkEditModal({ open, onClose, selection, busy = false, onSubmit
             <Button variant="link" onClick={() => setStep(1)}>Back</Button>
             <span className="grow" />
             <Button variant="primary" disabled={busy} onClick={() => void onSubmit(changes)}>
-              {busy ? 'Applying…' : 'Apply changes'}
+              <SteadyWords now={busy ? 'Applying…' : 'Apply changes'} all={['Applying…', 'Apply changes']} />
             </Button>
           </>
         )

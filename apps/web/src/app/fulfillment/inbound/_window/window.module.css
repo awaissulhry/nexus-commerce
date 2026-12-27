@@ -165,7 +165,8 @@
 .editQty { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .editQty > :first-child { max-width: 88px; }
 .cellInput { width: 100%; min-width: 0; }
-.lineError { font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); text-align: right; white-space: nowrap; }
+/* What is wrong with a line has a line of its own below it: it may break, and no box moves. */
+.editRow > .lineError.lineError { grid-column: 1 / -1; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
 .footBad { margin-right: auto; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
 
 @media (max-width: 760px) {

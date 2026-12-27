@@ -65,6 +65,10 @@ describe('stock by location', () => {
       ['IT-MAIN', 9, 3, 6, 0, true], ['IT-RICCIONE', 4, 0, 4, 2, true],
     ])
     expect(v.total).toEqual({ onHand: 13, reserved: 3, available: 10, inTransit: 2 })
+    // The Overview's "Reorder at" for the same shelf: its own number (4), else the product's (5).
+    const [main, ...rest] = bundle().stockLevels
+    const none = locationRows(bundle({ stockLevels: [{ ...main, reorderThreshold: null }, ...rest] }))
+    expect(none.own.map((r) => r.reorderAt)).toEqual([5, 4])
     expect(v.apart.map((r) => [r.kind, r.code, r.editable, r.inTransit])).toEqual([['fba', 'DE', false, 10], ['mirror', 'Milano store', false, 0]])
   })
   it('the only write door is an own warehouse level: FBA and Shopify are never offered', () => {

@@ -1,5 +1,5 @@
 /**
- * Reviews › Inbox › Import reviews — the window's rules: four steps (File · Match columns · Check · Done; a done step can
+ * Reviews › Inbox › Import reviews — the window's rules: four steps (File · Columns · Check · Done; a done step can
  * be opened again until the import ran), where a file comes from, Nexus's guess per field, the warnings in words, the
  * check's counts, the rows that cannot import as a CSV to download, and the words after the import.
  *
@@ -10,7 +10,7 @@
  */
 import { count, plural } from './inboxTiles'
 
-export const IMPORT_STEPS = ['File', 'Match columns', 'Check', 'Done'] as const
+export const IMPORT_STEPS = ['File', 'Columns', 'Check', 'Done'] as const
 export type ImportStep = 0 | 1 | 2 | 3
 
 export const IMPORT_ACCEPT = '.csv,.tsv,.xlsx,.json'

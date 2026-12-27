@@ -107,9 +107,11 @@ export const RULE_COLUMNS: ColDef<RuleRow>[] = [
   { colId: 'on', headerName: 'On', width: 64, cellRenderer: OnCell, sortable: false, resizable: false, suppressHeaderMenuButton: true },
   { colId: 'name', headerName: 'Name', field: 'name', flex: 1, minWidth: 200, cellRenderer: NameCell, sortable: true },
   { colId: 'when', headerName: 'When', width: 250, cellRenderer: WhenCell, valueGetter: (p) => (p.data ? triggerWords(p.data.trigger) : ''), sortable: true },
-  { colId: 'changes', headerName: 'What it changes', width: 190, cellRenderer: ChangesCell, valueGetter: (p) => (p.data ? changeWords(p.data).words : ''), sortable: true },
+  { colId: 'changes', headerName: 'What it changes', width: 208, cellRenderer: ChangesCell, valueGetter: (p) => (p.data ? changeWords(p.data).words : ''), sortable: true },
   { colId: 'last', headerName: 'Last run', width: 130, cellRenderer: LastCell, valueGetter: (p) => p.data?.lastExecutedAt ?? '', sortable: true },
   { colId: 'runs', headerName: 'Runs', width: 76, type: 'rightAligned', field: 'executionCount', sortable: true, suppressHeaderMenuButton: true },
   { colId: 'cap', headerName: 'Daily cap', width: 100, type: 'rightAligned', valueGetter: (p) => (p.data ? capWords(p.data.maxExecutionsPerDay) : ''), sortable: false, suppressHeaderMenuButton: true },
-  { colId: 'actions', headerName: '', headerTooltip: 'Actions', width: 112, cellRenderer: ActionsCell, sortable: false, resizable: false, suppressHeaderMenuButton: true },
+  { colId: 'actions', headerName: '', headerTooltip: 'Actions', width: 124, cellRenderer: ActionsCell, sortable: false, resizable: false, suppressHeaderMenuButton: true },
 ]
+/** With less room than all of them need (1280 px) the buttons of a row stay in sight; on a phone they would cover half of the table. */
+export const RULE_COLUMNS_PINNED: ColDef<RuleRow>[] = RULE_COLUMNS.map((c): ColDef<RuleRow> => (c.colId === 'actions' ? { ...c, pinned: 'right' } : c))

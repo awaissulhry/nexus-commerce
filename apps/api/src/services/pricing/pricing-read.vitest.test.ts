@@ -98,10 +98,10 @@ afterAll(async () => {
 })
 
 describe('08 S5 — the pricing read routes answer as before', () => {
-  it('GET /api/pricing-rules and /variation/:id: active rules by priority; a variation\'s active rules', async () => {
+  it('GET /api/pricing-rules and /variation/:id: the rules by priority, copied into the one table and OFF; a variation\'s rules', async () => {
     const { status, body } = await get('/api/pricing-rules')
     expect(status).toBe(200)
-    expect(body.map((r: Json) => [r.name, r.type, r.priority, r.minMarginPercent, r.parameters, r.isActive])).toEqual([['TEST match low', 'MATCH_LOW', 1, '15', { offset: 0.5 }, true]])
+    expect(body.map((r: Json) => [r.name, r.type, r.priority, r.minMarginPercent, r.parameters, r.isActive])).toEqual([['TEST match low', 'MATCH_LOW', 1, '15', { offset: 0.5 }, false], ['TEST idle', 'FIXED_PRICE', 2, null, {}, false]])
     expect(await get('/api/pricing-rules/variation/nope')).toEqual({ status: 200, body: [] })
   })
 
@@ -119,6 +119,16 @@ describe('08 S5 — the pricing read routes answer as before', () => {
     expect(body.active).toEqual([expect.objectContaining({ id: ids.event, name: 'TEST spring sale', priceActions: [expect.objectContaining({ action: 'PERCENT_OFF', value: '10' })] })])
     expect(body.upcoming.map((e: Json) => e.name)).toEqual(['TEST summer sale'])
     expect(body.ended.map((e: Json) => e.name)).toEqual(['TEST winter sale'])
+  })
+
+  it('GET /api/pricing/promotions: a promotion runs all of its last day, by the clock of the shop', async () => {
+    const day = (days: number) => new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + days * DAY))}T00:00:00Z`)
+    const ends = async (endDate: Date) => { await inside(() => database.client.retailEvent.update({ where: { id: ids.event }, data: { endDate } })); return (await get('/api/pricing/promotions')).body.counts }
+    const was = (await inside(() => database.client.retailEvent.findUnique({ where: { id: ids.event } })))!.endDate
+    try {
+      expect(await ends(day(0))).toMatchObject({ active: 1, ended: 1 })
+      expect(await ends(day(-1))).toMatchObject({ active: 0, ended: 2 })
+    } finally { await ends(was) }
   })
 
   it('GET /api/pricing/price-history: events newest first, a series per channel and market; 400 without a product', async () => {
@@ -202,9 +212,9 @@ describe("08 S5 — Claude's pricing reads", () => {
     expect(out.data.scheduledPriceChanges).toEqual([{ id: ids.price, newPrice: 110, adjustPercent: null, at: expect.any(String), createdBy: 'test' }])
   })
 
-  it('pricing-rules: active rules with their products; nothing sent; the repricer switches; margins only for a person who may see them', async () => {
+  it('pricing-rules: the rules with on or off and their products; nothing sent; the repricer switches; margins only for a person who may see them', async () => {
     const out = await call('pricing-rules')
-    expect(out.data.rules).toEqual([expect.objectContaining({ name: 'TEST match low', type: 'MATCH_LOW', products: 1, skus: ['TEST-SKU-S5-JACKET'], minMarginPercent: 15 })])
+    expect(out.data.rules).toEqual([expect.objectContaining({ name: 'TEST match low', type: 'MATCH_LOW', isOn: false, products: 1, skus: ['TEST-SKU-S5-JACKET'], minMarginPercent: 15 }), expect.objectContaining({ name: 'TEST idle' })])
     expect(out.data.repricer).toMatchObject({ pricingCron: false, live: false, recentRuns: [expect.objectContaining({ runId: 'TEST-RUN-1' })] })
     expect(out.data.sendsNothing).toMatch(/nothing is sent/)
     expect((await call('pricing-rules', { productId: ids.gloves })).data.rules).toEqual([])

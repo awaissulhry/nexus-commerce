@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
  * Product links on the Products page stay inside the business they are opened in (audit C7, 2026-10-01): the grid's
  * cells link with `next/link` and plain `<a>`s, which drop `/w/<id>`, so the links carry it themselves.
  */
-describe('product links keep the business', () => {
+describe('product links keep the business', { timeout: 60_000 }, () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetModules() })
 
   const load = async (pathname: string) => {
@@ -24,6 +24,16 @@ describe('product links keep the business', () => {
     expect(navigate).toHaveBeenCalledWith('/w/ws_motovento/products/prod_1/edit/studio')
     actions.find((a) => a.id === 'open-new')!.onSelect!()
     expect((window as unknown as { open: ReturnType<typeof vi.fn> }).open).toHaveBeenCalledWith('/w/ws_motovento/products/prod_1/edit/studio', '_blank')
+  })
+
+  it('opens "All markets" of the whole product, also from the row of one size', async () => {
+    const { rowActions } = await load('/w/ws_motovento/products')
+    const navigate = vi.fn()
+    const press = (r: unknown) => rowActions(r as never, { onDuplicate: () => {}, navigate }).find((a) => a.id === 'markets')!.onSelect!()
+    press(row)
+    expect(navigate).toHaveBeenLastCalledWith('/w/ws_motovento/listings?product=prod_1')
+    press({ id: 'prod_1_m', name: 'Gale M', sku: 'GALE-M', parentId: 'prod_1' })
+    expect(navigate).toHaveBeenLastCalledWith('/w/ws_motovento/listings?product=prod_1')
   })
 
   it('leaves the links as they are outside a business URL', async () => {

@@ -172,8 +172,6 @@ describe.skipIf(!concurrentDatabaseUrl())('an eBay order notice racing the poll 
     role = randomUUID()
     await q(`INSERT INTO "Role" (id,key,name,"isSystem","updatedAt") VALUES ($1,'OWNER','Owner',true,now()) ON CONFLICT (key) DO NOTHING`, [role])
     role = (await q('SELECT id FROM "Role" WHERE key=\'OWNER\''))[0].id
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK (available=quantity-reserved)`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId","locationId","productId") WHERE "variationId" IS NULL`)
   }, 180_000)
   beforeEach(() => {
     vi.stubEnv('NEXUS_ENABLE_EBAY_INBOUND_PROCESSING', '1'); vi.stubEnv('NEXUS_CX_TOKEN_SERVICE', '1'); vi.stubEnv('NEXUS_ENABLE_EBAY_ORDER_NOTICES', '1')

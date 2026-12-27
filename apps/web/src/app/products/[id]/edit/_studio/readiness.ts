@@ -9,7 +9,29 @@
 
 import { SCOPE_READINESS_STATES } from '@/design-system/grid/renderers/readiness'
 import { getBackendUrl } from '@/lib/backend-url'
-import type { ReadinessMatrixEntry, ScopeReadiness } from './types'
+import type { ReadinessVerdict } from '@nexus/shared/listing-readiness'
+import type { ReadinessMatrixEntry, ScopeReadiness, ScopeReadinessQuery } from './types'
+
+/**
+ * A dot's words off the wire. Strict: without the sentence and the headline there is no verdict (the dot then says its
+ * state's word); a part that is not what it should be is dropped, never guessed.
+ */
+export function parseVerdict(raw: unknown): ReadinessVerdict | undefined {
+  const v = raw as Partial<Record<keyof ReadinessVerdict, unknown>> | null | undefined
+  if (!v || typeof v !== 'object' || typeof v.summary !== 'string' || !v.summary || typeof v.headline !== 'string') return undefined
+  const text = (value: unknown): value is string => typeof value === 'string'
+  const show = v.show as { aliasId?: unknown; rows?: unknown } | null | undefined
+  const rows = Array.isArray(show?.rows) ? show.rows.filter((row): row is { productId: string; fields: unknown } => text(row?.productId) && !!row.productId)
+    .map((row) => ({ productId: row.productId, fields: Array.isArray(row.fields) ? row.fields.filter(text) : [] })) : []
+  return {
+    summary: v.summary, headline: v.headline,
+    details: Array.isArray(v.details) ? v.details.filter(text) : [],
+    items: Array.isArray(v.items) ? v.items.filter((i): i is ReadinessVerdict['items'][number] => !!i && text(i.productId) && text(i.text))
+      .map((i) => ({ productId: i.productId, sku: text(i.sku) ? i.sku : '', field: text(i.field) ? i.field : '', label: text(i.label) ? i.label : '', text: i.text, imageUrl: text(i.imageUrl) ? i.imageUrl : null })) : [],
+    more: typeof v.more === 'number' && Number.isInteger(v.more) && v.more > 0 ? v.more : 0,
+    show: rows.length ? { aliasId: text(show?.aliasId) ? show.aliasId : null, rows } : null,
+  }
+}
 
 /** The four states the scope vocabulary allows. Anything else is a contract change, not a value. */
 const SCOPE_STATES = new Set<string>(SCOPE_READINESS_STATES)
@@ -42,6 +64,7 @@ export function parseReadinessResponse(json: unknown): Record<string, ScopeReadi
         ? (s.state as ScopeReadiness['state'])
         : 'absent'
 
+    const verdict = parseVerdict(s.verdict)
     const req = s.required as { filled?: unknown; total?: unknown } | undefined
     const required =
       req && typeof req.filled === 'number' && typeof req.total === 'number'
@@ -51,7 +74,9 @@ export function parseReadinessResponse(json: unknown): Record<string, ScopeReadi
     out[s.id] = {
       pct,
       state,
-      ...(Array.isArray(s.languages) ? { languages: s.languages.filter((entry): entry is NonNullable<ScopeReadiness['languages']>[number] => !!entry && typeof entry.language === 'string' && SCOPE_STATES.has(entry.state) && (entry.pct === null || typeof entry.pct === 'number' && Number.isFinite(entry.pct))) } : {}),
+      ...(Array.isArray(s.languages) ? { languages: s.languages.filter((entry): entry is NonNullable<ScopeReadiness['languages']>[number] => !!entry && typeof entry.language === 'string' && SCOPE_STATES.has(entry.state) && (entry.pct === null || typeof entry.pct === 'number' && Number.isFinite(entry.pct)))
+        .map((entry) => { const verdict = parseVerdict(entry.verdict); return { language: entry.language, pct: entry.pct, state: entry.state, ...(verdict ? { verdict } : {}) } }) } : {}),
+      ...(verdict ? { verdict } : {}),
       required,
       // Same strictness as `pct`: only a real finite number counts. `0` is meaningful here — it is
       // the "no rules configured" discriminator — so it must survive, exactly as a measured 0% does.
@@ -81,7 +106,7 @@ export function parseReadinessMatrix(json: unknown): ReadinessMatrixEntry[] {
     const missing = Array.isArray(raw.missing) ? raw.missing
       .filter((m: Record<string, unknown>) => m && ['productId','field','label','reason'].every(key => typeof m[key] === 'string'))
       .map((m: Record<string, unknown>) => ({ productId: m.productId as string, field: m.field as string, label: m.label as string, reason: m.reason as string,
-        ...(typeof m.kind === 'string' ? { kind: m.kind } : {}), ...(m.requiredEmpty === true ? { requiredEmpty: true as const } : {}) })) : []
+        ...(typeof m.kind === 'string' ? { kind: m.kind } : {}), ...(m.requiredEmpty === true ? { requiredEmpty: true as const } : {}), ...(m.blocks === true ? { blocks: true as const } : {}) })) : []
     /**
      * LX.FIN (R-LX-22) — the per-product verdicts, parsed with the SAME strictness as the chip above and
      * for the same reason: these become a CELL in every row of the master sheet's per-coordinate readiness
@@ -184,4 +209,12 @@ export function readinessUrl(productId: string, q: { market: string; locale?: st
   if (q.accountId) params.set('accountId', q.accountId)
   if (q.only) params.set('only', q.only)
   return `${getBackendUrl()}/api/products/${encodeURIComponent(productId)}/readiness?${params}`
+}
+
+/**
+ * A re-read of the SAME coordinate failed: the last answer stays, with the reason and its own time (`at`), so the dot can
+ * say "Not checked since 14:05". `null`: there is no answer to this question yet, so the failure itself is the answer.
+ */
+export function failedReread(previous: ScopeReadinessQuery, coordinate: string, message: string): ScopeReadinessQuery | null {
+  return previous.status === 'ready' && previous.coordinate === coordinate ? { ...previous, refreshError: message } : null
 }

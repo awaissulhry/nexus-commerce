@@ -61,7 +61,7 @@ async function purchaseOrder(status = 'APPROVED') {
     const b = await db.product.create({ data: { sku: `TEST-SKU-CS-${made}-B`, name: `Test close short ${made} B`, basePrice: '10.00' } })
     const po = await db.purchaseOrder.create({
       data: {
-        poNumber: `TEST-PO-CS-${made}`, status, warehouseId: ids.warehouse, expectedDeliveryDate: new Date('2027-01-15'),
+        poNumber: `TEST-PO-CS-${made}`, status, warehouseId: ids.warehouse, expectedDeliveryDate: new Date('2099-01-15'),
         items: { create: [
           { productId: a.id, sku: a.sku, quantityOrdered: 6, unitCostCents: 500, lineOrder: 0 },
           { productId: b.id, sku: b.sku, quantityOrdered: 4, unitCostCents: 700, lineOrder: 1 },

@@ -326,7 +326,7 @@ async function resolveAmazonChildren(
   // own ChannelListing row per (channel, marketplace), and externalListingId
   // holds the child ASIN that VCL.channelProductId used to.
   const variants = await prisma.product.findMany({
-    where: { sku: { in: includedSkus }, parentId: { not: null } },
+    where: { sku: { in: includedSkus }, parentId: { not: null }, deletedAt: null }, // never publish a size that is in the bin
     select: {
       id: true,
       sku: true,

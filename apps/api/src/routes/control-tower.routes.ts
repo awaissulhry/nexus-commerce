@@ -2,7 +2,7 @@
  * Phase 6 Task 2 — Control-tower aggregation + delta-preview endpoints.
  *
  * GET /api/inventory-sync/control-tower
- *   Aggregates all active ChannelListings → ControlTowerRow[] via
+ *   Aggregates the ChannelListings on sale (PUSH_LISTINGS: a failed push of a listing in error too) → ControlTowerRow[] via
  *   buildControlTowerRows(). Returns paginated rows + per-status summary.
  *
  * GET /api/inventory-sync/control-tower/:sku/delta
@@ -13,6 +13,7 @@ import type { FastifyInstance } from 'fastify'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { readProductFaces } from '../services/stock/product-faces.service.js'
+import { PUSH_LISTINGS } from '../services/stock/push-problems.js'
 import {
   buildControlTowerRows,
   type ControlTowerSkuInput,
@@ -40,9 +41,9 @@ export default async function controlTowerRoutes(app: FastifyInstance): Promise<
     const channelFilter = (q.channel ?? '').trim().toUpperCase()
 
     try {
-      // 1. Fetch all active ChannelListings with their product SKU.
+      // 1. Fetch the ChannelListings a person must be able to see here, with their product SKU.
       const listings = await prisma.channelListing.findMany({
-        where: { listingStatus: 'ACTIVE' },
+        where: PUSH_LISTINGS,
         select: {
           id: true,
           channel: true,

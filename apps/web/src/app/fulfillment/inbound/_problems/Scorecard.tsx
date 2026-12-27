@@ -3,7 +3,7 @@
 /**
  * ISR v2 IN-14 — the supplier scorecard above the Problems grid (board I49): folds away, the fold kept per person.
  *
- *   ▸ Supplier scorecard · last 90 days      From received shipments   [30 d | 90 d | 12 m]  By supplier in Replenishment · All suppliers
+ *   ▸ Supplier scorecard · last 90 days      From received shipments   [30 d | 90 d | 12 m]  What to order from each supplier · All suppliers
  *     Supplier · Shipments · Lead time · On time · Defect rate · Spend · Open problems · Fill rate
  *
  * One row per supplier the page's problems name, from ONE read of GET /fulfillment/suppliers/scorecards?period= (IB-8);
@@ -15,6 +15,7 @@ import { Banner, Disclosure, SummaryTable } from '@/design-system/components'
 import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { readErrorOf } from '../_arrivals/arrivalsExtras'
 import {
   FILL_RATE_LATER, SCORE_WINDOWS, scoreWindowOf, scorecardRow, scorecardsOf,
@@ -27,8 +28,8 @@ const WINDOW_KEY = 'inbound.problems.scorecard.window'
 const COLUMNS = ['Supplier', 'Shipments', 'Lead time', 'On time', 'Defect rate', 'Spend', 'Open problems', 'Fill rate'] as const
 const ALIGN = [undefined, 'right', 'right', 'right', 'right', 'right', 'right', 'right'] as const
 const WIDTHS = ['22%', '10%', '11%', '9%', '10%', '14%', '11%', '13%'] as const
-const BY_SUPPLIER = '/fulfillment/replenishment/by-supplier'
-const ALL_SUPPLIERS = '/fulfillment/suppliers'
+const BY_SUPPLIER = '/fulfillment/replenishment/suppliers'
+const ALL_SUPPLIERS = '/fulfillment/replenishment/suppliers?view=all'
 
 export interface ScorecardSupplier { id: string; name: string; open: number }
 
@@ -92,7 +93,7 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
         <span key="l" className={s.money}>{r.lead}{r.leadSub && <span className="nds-summary-sub">{r.leadSub}</span>}</span>,
         r.onTime,
         r.defect,
-        <span key="m" className={s.money}>{r.spend}{r.spendSub && <span className="nds-summary-sub">{r.spendSub}</span>}</span>,
+        <span key="m" className={s.money}>{withLock(r.spend)}{r.spendSub && <span className="nds-summary-sub">{r.spendSub}</span>}</span>,
         String(r.open),
         r.fill === null
           ? <span key="f" title={FILL_RATE_LATER}><Tag tone="neutral">Coming later</Tag></span>
@@ -107,7 +108,7 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
         <span className={s.muted}>From received shipments · the same source as Replenishment&apos;s supplier view</span>
         <span className={s.scoreTools}>
           <SegmentedControl ariaLabel="Scorecard period" size="sm" value={win} options={SCORE_WINDOWS.map((w) => ({ value: w.value, label: w.label }))} onChange={pickWindow} />
-          <Link href={BY_SUPPLIER}>By supplier in Replenishment</Link>
+          <Link href={BY_SUPPLIER}>What to order from each supplier</Link>
           <Link href={ALL_SUPPLIERS}>All suppliers</Link>
         </span>
       </div>

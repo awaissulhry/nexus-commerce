@@ -214,7 +214,7 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
                 </Select>
               </Field>
               <Field label="SKU list" hint="Comma between; capitals do not matter">
-                <Input {...text('skus')} placeholder="XAVIA-HLM-WHT-M, XAVIA-HLM-WHT-L" />
+                <Input {...text('skus')} placeholder="JACKET-BLK-M, JACKET-BLK-L" />
               </Field>
             </div>
           </section>

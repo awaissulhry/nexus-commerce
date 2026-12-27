@@ -25,12 +25,14 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import type { ReadinessChannelListing, ReadinessChannelSection, ReadinessDestination } from '@nexus/shared/listing-readiness'
 import { pricingRuleLabel } from '@nexus/shared/listing-price'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import Link from '@/lib/workspaces/Link'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { Button, Input, Pill, Select, Spinner, Tag } from '@/design-system/primitives'
 import { AsOf, Banner, EmptyState, Field, KeyValue, Modal, SummaryTable, useActionConfirm, useToast, type KeyValueItem } from '@/design-system/components'
 import { SELLING_STATE_TONE, SELLING_STATE_WORD, SellingStatePill, SkuTag } from '@/design-system/grid'
 import { drawerSave, readDrawerListing, RELOAD_FIRST, sendDrawerPatch } from '../drawer-save'
+import { askLimits } from '@/app/_shared/limits-ask/askLimits'
 import { priceDriftView } from '../listing-price-view'
 import { listingCall } from './listingCall'
 import {
@@ -39,8 +41,11 @@ import {
   quantityNote, refreshFailureTone, refreshHeldReason, refusalText, resolveConfirm, sentOnlyNote, statusSentence, syncAttemptRows,
   type AmazonNow, type PublishAttemptRow, type SyncAttemptRow,
 } from './listingDialogModel'
+import { usePermission } from '@/lib/auth/AuthProvider'
+import { EDIT_PERMISSION_REASON, PRICE_PERMISSION_REASON } from './listingsBulk'
 import { channelLabel } from './marketChips'
 import { absoluteTime } from './relativeTime'
+import { EbayRepairs } from '../_missing/EbayRepairs'
 import styles from './ListingDialog.module.css'
 
 const count = (n: number) => n.toLocaleString('en')
@@ -98,7 +103,10 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
   const [diagnoses, setDiagnoses] = useState<Record<string, DiagnoseState>>({})
   const [resolving, setResolving] = useState<string | null>(null)
   // The API's own refusal (403), per kind of write: the buttons of that kind are held with it.
-  const [refused, setRefused] = useState<{ diagnose?: string; resolve?: string; refresh?: string }>({})
+  const [said, setRefused] = useState<{ diagnose?: string; resolve?: string; refresh?: string }>({})
+  // The three write to the listing: without the right they say so at once, not after a press.
+  const noEdit = usePermission('listings.edit') ? undefined : EDIT_PERMISSION_REASON
+  const refused = { diagnose: said.diagnose ?? noEdit, resolve: said.resolve ?? noEdit, refresh: said.refresh ?? noEdit }
   const [amazonRead, setAmazonRead] = useState<AmazonReadState | null>(null)
   const place = destination.label
   const focused = listings.find((listing) => listing.live.listingId === focus) ?? null
@@ -188,7 +196,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
       hint: lastPush ? [family ? lastPush.sku : null, lastPush.message].filter(Boolean).join(' · ') || undefined : undefined,
     },
   ]
-  if (amazon) status.push({ label: 'Buy Box', value: <Link className={styles.extLink} href={inBusiness('/pricing/buybox')}>Open Buy Box</Link> })
+  if (amazon) status.push({ label: 'Buy Box', value: <Link className={styles.extLink} href={inBusiness('/pricing?need=LOST')}>Open Buy Box</Link> })
   if (summary.duplicates > 0) {
     status.push({ label: 'Twin listings', value: `${count(summary.duplicates)} ${summary.duplicates === 1 ? 'product has' : 'products have'} two listings here`, hint: 'Both are listed below; Nexus does not pick one.' })
   }
@@ -199,6 +207,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
       <KeyValue items={status} columns={2} labelCase="sentence" />
       <p className={styles.note}>What Nexus last sent to {word} or read from it, not a fresh read from {word} (as of <AsOf at={channel.readAt} />).</p>
 
+      {destination.channel.toUpperCase() === 'EBAY' && listings.length > 0 && <EbayRepairs listingId={(focused?.live.externalId ? focused : listings.find((l) => l.live.externalId))?.live.listingId ?? null} onChanged={onChanged} />}
       {amazon && listings.length > 0 && (
         <section className={styles.section} aria-label="Refresh from Amazon">
           <ListingPicker listings={listings} focus={focus} onFocus={onFocus} />
@@ -240,7 +249,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
                     <span className={styles.actionsEnd}>
                       {amazon && (
                         <Button size="sm" heldReason={refused.diagnose ?? (diag?.busy ? 'Diagnosing…' : null)} onClick={() => void diagnose(listing)}>
-                          <Sparkles size={13} aria-hidden /> {diag?.result ? 'Diagnose again…' : 'Diagnose with AI…'}
+                          <Sparkles size={13} aria-hidden /> <SteadyWords now={diag?.result ? 'Diagnose again…' : 'Diagnose with AI…'} all={['Diagnose again…', 'Diagnose with AI…']} />
                         </Button>
                       )}
                       {amazon && (
@@ -295,6 +304,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
         <section className={styles.section} aria-label={`Where ${word} differs from Nexus`}>
           <h2 className={styles.heading}>Where {word} differs from Nexus</h2>
           <SummaryTable
+            stackOnPhone
             label={`Where ${word} differs from Nexus`}
             columns={['SKU', 'Field', 'In Nexus', `On ${word}`]}
             rows={differs.map(({ listing, differ, key }) => ({ id: key, cells: [<SkuTag key="s">{listing.sku}</SkuTag>, differ.field, differ.nexus ?? '—', differ.channel ?? '—'] }))}
@@ -307,6 +317,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
           <h2 className={styles.heading}>{family ? `Variations (${count(listings.length)})` : 'Listing'}</h2>
           <div className={styles.tableWrap}>
             <SummaryTable
+              stackOnPhone
               label={family ? `Variations on ${place}` : `The listing on ${place}`}
               columns={['SKU', 'Status', 'Price', 'Qty', channelIdLabel(destination.channel, false), 'Last push', 'Messages']}
               rows={listings.map((listing) => ({ id: listing.live.listingId, cells: variationCells(listing, now) }))}
@@ -396,7 +407,9 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
   const focusRef = useRef(focus)
   focusRef.current = focus
   const [writeError, setWriteError] = useState<string | null>(null)
-  const [refused, setRefused] = useState<string | null>(null)
+  const [said, setRefused] = useState<string | null>(null)
+  const mayPrice = [usePermission('products.price.edit'), usePermission('listings.edit')].every(Boolean)
+  const refused = said ?? (mayPrice ? null : PRICE_PERMISSION_REASON)
   const [busy, setBusy] = useState<'pin' | 'follow' | null>(null)
   const [pinOpen, setPinOpen] = useState(false)
   const [pinText, setPinText] = useState('')
@@ -432,7 +445,10 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
     const seen: { refusal: string | null } = { refusal: null }
     const sent = await sendDrawerPatch(save, id, () => (shown.current?.id === id ? shown.current.version : undefined), body, async (withVersion) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const answer = await listingCall<any>(`listings/${encodeURIComponent(id)}`, { method: 'PATCH', body: withVersion })
+      const press = (more = {}) => listingCall<any>(`listings/${encodeURIComponent(id)}`, { method: 'PATCH', body: { ...withVersion, ...more } })
+      let answer = await press()
+      // A price under a floor in other money: nothing was saved, and Nexus asks once.
+      if (answer.status === 400 && typeof answer.json?.ask === 'string' && await askLimits(answer.json.ask)) answer = await press({ yes: ['LOW'] })
       seen.refusal = refusalText(answer.status, answer.json)
       return answer
     })
@@ -508,7 +524,7 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
           {value ? (
             <div className={styles.actionsRow}>
               {can.pin && (
-                <Button size="sm" heldReason={held} onClick={() => { setPinText(live.price != null ? String(live.price) : ''); setPinError(null); setPinOpen(true) }}>Pin price…</Button>
+                <Button size="sm" heldReason={held} onClick={() => { setPinText(live.price != null ? live.price.toFixed(2) : ''); setPinError(null); setPinOpen(true) }}>Pin price…</Button>
               )}
               {can.follow && <Button size="sm" heldReason={held} onClick={() => void follow()}>Follow master</Button>}
               {!can.follow && <span className={styles.metaText}>It follows the master price now.</span>}
@@ -600,6 +616,7 @@ export function HistoryTab({ channel, destination, focus, onFocus, now }: Histor
       ) : rows ? (
         <div className={styles.tableWrap}>
           <SummaryTable
+            stackOnPhone
             label="Pushes and reads, newest first"
             columns={['When', 'What', 'Result', 'Message']}
             rows={rows.map((row) => ({

@@ -6,22 +6,22 @@
  *   sync-health       per channel: the newest order bought and the newest order Nexus received, and the last 24 h
  *   shipping          the ship queue by urgency (orders Amazon ships counted apart), shipments by status, tracking uploads
  *   returns           returns by status, refund status and reason over the last N days; the return rate
- *   refund-deadlines  received returns not refunded yet, against Italy's 14 days from receipt: overdue, due soon, later
+ *   refund-deadlines  returns whose money is not paid yet, by the clock that ends first: overdue, due soon, later
  *   review-requests   review requests by status and channel over the last N days
  *   corrispettivi     one day's B2C summary by VAT rate (the preview; it is never sent from here)
  */
 
 import prisma from '../../db.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
+import { notPaidIds } from './unpaid.js'
 import { generateCorrispettiviDaily } from '../corrispettivi.service.js'
+import { listDueReturns } from '../return-policies/deadline-tracker.service.js'
+import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
 export const REPORT_KINDS = ['orders', 'sync-health', 'shipping', 'returns', 'refund-deadlines', 'review-requests', 'corrispettivi'] as const
 export type ReportKind = (typeof REPORT_KINDS)[number]
 
 const DAY = 86_400_000
-/** Italy: the refund is due within 14 days of receiving the return (Codice del Consumo art. 56). */
-export const REFUND_DAYS = 14
-const DUE_SOON_DAYS = 3
 const LISTED = 20
 
 const counted = <K extends string>(rows: Array<Record<K, unknown> & { _count: { _all: number } }>, key: K) =>
@@ -32,7 +32,8 @@ async function ordersReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
   const where = { deletedAt: null, purchaseDate: { gte: since } }
   const live = { ...where, status: { notIn: ['CANCELLED' as const, 'REFUNDED' as const] } }
-  const { where: merchantQueue, now } = pendingOrdersWhere({})
+  const { where: queue, now } = pendingOrdersWhere({})
+  const merchantQueue = { AND: [queue, { id: { notIn: await notPaidIds() } }] }
   const [total, byStatus, byChannel, byMarketplace, sales, toShip, late] = await Promise.all([
     prisma.order.count({ where }),
     prisma.order.groupBy({ by: ['status'], where, _count: { _all: true } }),
@@ -75,7 +76,9 @@ async function syncHealthReport() {
 
 async function shippingReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
-  const { where: merchant, now, t24, t48, t7d } = pendingOrdersWhere({})
+  const { where: queue, now, t24, t48, t7d } = pendingOrdersWhere({})
+  const unpaid = await notPaidIds()
+  const merchant = { AND: [queue, { id: { notIn: unpaid } }] }
   const { where: amazonQueue } = pendingOrdersWhere({}, { amazonShips: 'only' })
   const bucket = (shipByDate: Record<string, unknown> | null) => prisma.order.count({ where: { AND: [merchant, { shipByDate }] } })
   const [overdue, today, tomorrow, thisWeek, later, unknown, amazonShips, shipments, uploads] = await Promise.all([
@@ -92,6 +95,7 @@ async function shippingReport(days: number) {
   return {
     days,
     queue: { overdue, today, tomorrow, thisWeek, later, unknown },
+    notPaidYet: await prisma.order.count({ where: { AND: [queue, { id: { in: unpaid } }] } }),
     amazonShipsNotQueued: amazonShips,
     shipmentsByStatus: counted(shipments, 'status'),
     trackingUploadsByStatus: counted(uploads, 'status'),
@@ -100,7 +104,7 @@ async function shippingReport(days: number) {
 
 async function returnsReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
-  const where = { createdAt: { gte: since } }
+  const where = { createdAt: { gte: since }, ...REAL_RETURN }
   const [total, byStatus, byRefundStatus, byReason, orders, fba] = await Promise.all([
     prisma.return.count({ where }),
     prisma.return.groupBy({ by: ['status'], where, _count: { _all: true } }),
@@ -120,38 +124,36 @@ async function returnsReport(days: number) {
   }
 }
 
+/** The returns with a deadline, from the one list the Returns page uses (return-policies/deadline-tracker.service.ts). */
 async function refundDeadlinesReport() {
-  const now = Date.now()
-  const rows = await prisma.return.findMany({
-    where: { receivedAt: { not: null }, refundedAt: null, status: { notIn: ['REFUNDED', 'REJECTED', 'SCRAPPED'] } },
-    orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
-    select: { id: true, rmaNumber: true, channel: true, marketplace: true, status: true, refundStatus: true, refundCents: true, currencyCode: true, receivedAt: true, isFbaReturn: true },
-  })
-  const withDue = rows.map((row) => {
-    const dueBy = row.receivedAt!.getTime() + REFUND_DAYS * DAY
-    return { ...row, dueBy, daysLeft: Math.floor((dueBy - now) / DAY) }
-  })
-  const overdue = withDue.filter((row) => row.dueBy < now)
-  const dueSoon = withDue.filter((row) => row.dueBy >= now && row.daysLeft <= DUE_SOON_DAYS)
+  const rows = await listDueReturns()
+  const overdue = rows.filter((row) => row.due.state === 'late')
+  const dueSoon = rows.filter((row) => row.due.state === 'soon')
   return {
-    rule: `Italy: refund within ${REFUND_DAYS} days of receiving the return`,
-    open: withDue.length,
+    rule: 'The clock that ends first: 14 days (or the return policy\'s days) after the buyer told us; Amazon orders we ship 4 days after the parcel arrived; eBay 3 working days to answer and 2 working days to refund after arrival; Etsy 48 hours to answer. A return stays listed until its money is paid.',
+    open: rows.length,
     overdue: overdue.length,
     dueSoon: dueSoon.length,
-    later: withDue.length - overdue.length - dueSoon.length,
-    mostUrgent: withDue.slice(0, LISTED).map((row) => ({
+    later: rows.length - overdue.length - dueSoon.length,
+    mostUrgent: rows.slice(0, LISTED).map((row) => ({
       returnId: row.id,
       rmaNumber: row.rmaNumber,
       channel: row.channel,
       marketplace: row.marketplace,
       status: row.status,
+      goods: row.goods,
+      money: row.money,
       refundStatus: row.refundStatus,
       refundCents: row.refundCents,
       currencyCode: row.currencyCode,
-      isFbaReturn: row.isFbaReturn,
-      receivedAt: iso(row.receivedAt),
-      dueBy: new Date(row.dueBy).toISOString(),
-      daysLeft: row.daysLeft,
+      isFbaReturn: false,
+      requestedAt: row.toldAt,
+      receivedAt: row.goodsArrivedAt,
+      dueBy: row.due.at,
+      dueFor: row.due.job,
+      why: row.due.why,
+      lateMeans: row.due.lateMeans,
+      daysLeft: row.due.daysLeft,
     })),
   }
 }

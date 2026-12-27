@@ -83,6 +83,17 @@
 .addRow { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 260px) auto; gap: var(--nds-space-8); align-items: start; max-width: 720px; }
 
 /* Phone (S11P) */
+/* Map: field and its column side by side, the note under the column. */
+.phone .mapGrid { grid-template-columns: minmax(80px, auto) minmax(0, 1fr); }
+.phone .mapGrid > :nth-child(3n) { grid-column: 2; }
+.phone .mapGrid > :empty { display: none; }
+/* Matches: the SKU of the file, then the product, then "save as alias" beside the two buttons. The line on top says where one ends. */
+.phone .resolveGrid { grid-template-columns: minmax(0, 1fr) auto; }
+.phone .resolveGrid > .mapHead:nth-child(n) { display: none; }
+.phone .resolveGrid > * { min-width: 0; overflow-wrap: anywhere; }
+.phone .resolveGrid > :nth-child(4n + 1),
+.phone .resolveGrid > :nth-child(4n + 2) { grid-column: 1 / -1; }
+.phone .resolveGrid > :nth-child(4n + 1) { padding-top: 8px; border-top: 1px solid var(--nds-border-subtle); }
 .phoneList { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .phoneMeta > span:first-child { white-space: nowrap; }
 .phoneMeta { display: flex; flex-wrap: wrap; width: 100%; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

@@ -380,17 +380,18 @@ export function cellHoverNote(
 }
 
 /**
- * How many of the columns in view write the Shared product — the toolbar's standing notice.
- *
- * A count, not a boolean: "33 of 35 columns" is the fact that makes an operator read the cell
- * notices, and one column behaving this way is a very different surface from thirty-three.
- * Returns 0 when nothing does, so the caller can omit the notice entirely.
+ * The names of the columns on this sheet that write the Shared product — the footer's standing notice (its count, and the
+ * names on hover). One list drawn as one cell (the bullets) is one column, as the person sees it. Empty when none does.
  */
-export function crossChannelColumnCount(
+export function crossChannelColumns(
   row: { values?: Record<string, StudioCellValue> } | undefined,
-): number {
-  if (!row?.values) return 0
-  return Object.values(row.values).filter((c) => c?.affectsAllChannels && c.editable !== false && c.writable !== false).length
+  columns: ReadonlyArray<{ key: string; label: string; slotGroup?: { keys: readonly string[] } | null }>,
+): string[] {
+  if (!row?.values) return []
+  const inOneCell = new Set(columns.flatMap(column => column.slotGroup?.keys ?? []))
+  const writesShared = (key: string) => { const c = row.values![key]; return !!c?.affectsAllChannels && c.editable !== false && c.writable !== false }
+  return columns.filter(column => column.slotGroup ? column.slotGroup.keys.some(writesShared) : !inOneCell.has(column.key) && writesShared(column.key))
+    .map(column => column.label)
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dueEmptyWords, dueSegments, dueSummary, earnedAllClear, todayFrom, todayFullWords, todaySegments, todayToGo } from './queueBarsModel'
 
-const counts = { overdue: 2, today: 4, tomorrow: 3, thisWeek: 2, later: 0, unknown: 1, byChannel: {}, tabs: { ready: 12, waiting: 4, held: 2, snoozed: 2 } }
+const counts = { overdue: 2, today: 4, tomorrow: 3, thisWeek: 2, later: 0, unknown: 1, byChannel: {}, tabs: { ready: 12, waiting: 4, held: 2, snoozed: 2, unpaid: 0 } }
 const todayBody = {
   done: { picked: 1, packed: 1, labelled: 3, shipped: 2, shippedLate: 0 },
   due: { total: 12, shipped: 2, labelled: 3, inProgress: 3, noParcel: 4, overdueOpen: 2 },

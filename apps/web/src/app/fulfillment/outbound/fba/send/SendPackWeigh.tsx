@@ -356,9 +356,9 @@ function Packing({ station: st, view, narrow, placed }: { station: PackStation; 
 function BoxList({ view, current, expected }: { view: PackingView; current: number | null; expected: number }) {
   const rows = useMemo(() => boxRows(view, { current, expected }), [view, current, expected])
   const columns: Column<BoxRow>[] = [
-    // F52 at 1440: the seven columns fit the right column (Σ 632 px); Contents is cut with its whole text as a tooltip.
+    // F52 at 1440: the seven columns fit the right column (Σ 632 px); Contents goes on in the next line.
     { key: 'n', label: PACK_COPY.boxColumns[0], width: 44, numeric: true, render: (r) => String(r.n) },
-    { key: 'contents', label: PACK_COPY.boxColumns[1], width: 190, render: (r) => <span className={s.cut} title={r.contents}>{r.contents}</span> },
+    { key: 'contents', label: PACK_COPY.boxColumns[1], width: 190, render: (r) => <span className={s.contents}>{r.contents}</span> },
     { key: 'plan', label: PACK_COPY.boxColumns[2], width: 64, numeric: true, render: (r) => r.planKg },
     { key: 'weighed', label: PACK_COPY.boxColumns[3], width: 72, numeric: true, render: (r) => <strong>{r.weighed}</strong> },
     { key: 'size', label: PACK_COPY.boxColumns[4], width: 100, render: (r) => r.size },

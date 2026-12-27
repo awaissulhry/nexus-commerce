@@ -22,13 +22,16 @@ import { workspaceContext, workspaceKey } from '@nexus/database/workspace-contex
  */
 
 import prisma from '../db.js'
-import { saveYearEndNotes } from './year-end-check.js'
+import { saveYearEndNotes, yearEndSummary, yearEndSummaryNow, type AmazonGoods, type LayerCheck, type YearEndSummary } from './year-end-check.js'
 
 export interface YearEndValuation {
   year: number
   asOf: string
   scope: { locationId: string } | { all: true }
   total: { units: number; valueEurCents: number }
+  /** What came on top of the price of these pieces (transport, duty, insurance, broker). NOT in the sum: the accountant decides.
+   *  null = a year saved before it was kept. */
+  onTopEurCents: number | null
   byLocation: Array<{
     locationId: string | null
     locationCode: string
@@ -56,6 +59,8 @@ export interface YearEndValuation {
    *  may have left a note (e.g. "manually replayed 2024 after late
    *  ECB rate update"). */
   notes?: string | null
+  /** When this year was saved last, and the sum it kept; null = never. A sum saved in January holds the stock of January. */
+  saved?: { at: string; valueEurCents: number } | null
 }
 
 export interface ComputeOpts {
@@ -82,7 +87,7 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
     },
     select: {
       id: true, productId: true, locationId: true,
-      unitsRemaining: true, unitCost: true,
+      unitsRemaining: true, unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true,
       costCurrency: true, exchangeRateOnReceive: true,
       unitCostVatExcluded: true, vatRate: true,
       product: { select: { id: true, sku: true, name: true, costingMethod: true } },
@@ -91,6 +96,7 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
   })
 
   let totalValueEurCents = 0
+  let onTopEurCents = 0
   let totalUnits = 0
   const byLocation = new Map<string, {
     locationId: string | null
@@ -112,7 +118,10 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
   }
 
   for (const layer of layers) {
+    // The price only, as every year saved so far. The cost of a product, the margins and the price floor count what came on top
+    // as well (cost-layers.service.ts layerCents); whether the year-end does is for the accountant to say.
     const unitCostNum = Number(layer.unitCost)
+    onTopEurCents += layer.unitsRemaining * ((layer.freightCents ?? 0) + (layer.dutyCents ?? 0) + (layer.insuranceCents ?? 0) + (layer.brokerCents ?? 0))
     const valueEurNum = unitCostNum * layer.unitsRemaining
     const valueEurCents = Math.round(valueEurNum * 100)
     totalUnits += layer.unitsRemaining
@@ -163,6 +172,7 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
     asOf: asOf.toISOString(),
     scope: locationId ? { locationId } : { all: true },
     total: { units: totalUnits, valueEurCents: totalValueEurCents },
+    onTopEurCents,
     byLocation: Array.from(byLocation.values()).sort((a, b) => b.valueEurCents - a.valueEurCents),
     byMethod,
     byCurrency: Array.from(byCurrency.entries()).map(([currency, v]) => ({ currency, ...v })),
@@ -221,6 +231,22 @@ export async function snapshotYearEndValuation(
 }
 
 /**
+ * What stands beside the sum on the page: the layers against the shelves, and the goods at Amazon. Of a saved year what was kept
+ * with it (null when nothing was); of the year that runs, this moment.
+ */
+export async function yearEndBeside(valuation: YearEndValuation): Promise<YearEndSummary> {
+  if (valuation.source === 'live') return yearEndSummaryNow()
+  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year: valuation.year }) }, select: { layerCheck: true, amazonFba: true } })
+  return yearEndSummary({ layerCheck: (row?.layerCheck ?? null) as unknown as LayerCheck | null, amazonFba: (row?.amazonFba ?? null) as unknown as AmazonGoods | null })
+}
+
+/** When a year was saved last, and its sum: the page says it beside the numbers of now. */
+export async function yearEndSaved(year: number): Promise<{ at: string; valueEurCents: number } | null> {
+  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year }) }, select: { snapshotAt: true, totalValueEurCents: true } })
+  return row ? { at: row.snapshotAt.toISOString(), valueEurCents: row.totalValueEurCents } : null
+}
+
+/**
  * Read a persisted snapshot. Returns null when no snapshot exists for
  * the requested year — the caller decides whether to fall back to a
  * live compute or surface the absence.
@@ -233,6 +259,8 @@ export async function readYearEndSnapshot(year: number): Promise<YearEndValuatio
     asOf: row.asOf.toISOString(),
     scope: { all: true },
     total: { units: row.totalUnits, valueEurCents: row.totalValueEurCents },
+    saved: { at: row.snapshotAt.toISOString(), valueEurCents: row.totalValueEurCents },
+    onTopEurCents: (row.layerCheck as unknown as LayerCheck | null)?.onTopEurCents ?? null,
     byLocation: row.byLocation as YearEndValuation['byLocation'],
     byMethod: row.byMethod as YearEndValuation['byMethod'],
     byCurrency: row.byCurrency as YearEndValuation['byCurrency'],

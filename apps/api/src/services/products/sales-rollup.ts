@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client'
+import { lineValueSql } from '../orders/line-money.js'
 
 /** Customer purchase time; legacy orders without it retain their recorded creation time. */
 export const orderInSalesWindow = (since: Date, until: Date): Prisma.Sql => Prisma.sql`
@@ -12,7 +13,7 @@ export const salesRollupCte = (ids: readonly string[], since: Date, until: Date)
   salesq AS (
     SELECT own.id,
       CASE WHEN COUNT(*) FILTER (WHERE o.id IS NOT NULL AND COALESCE(o."currencyCode", 'EUR') <> 'EUR') > 0
-        THEN NULL ELSE COALESCE(ROUND(SUM(CASE WHEN o.id IS NULL THEN 0 ELSE oi.quantity * oi.price END) * 100), 0)
+        THEN NULL ELSE COALESCE(ROUND(SUM(CASE WHEN o.id IS NULL THEN 0 ELSE ${lineValueSql('o', 'oi')} END) * 100), 0)
       END AS "revenueCents",
       COALESCE(SUM(CASE WHEN o.id IS NULL THEN 0 ELSE oi.quantity END), 0) AS units
     FROM unnest(${[...ids]}::text[]) AS own(id)

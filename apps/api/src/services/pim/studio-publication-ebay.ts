@@ -110,10 +110,12 @@ export function ebayLiveStock(item: Record<string, unknown>): EbayLiveStock {
   const variations: EbayLiveStock['variations'] = []
   for (const entry of ebayXmlList(ebayXmlObject(item.Variations).Variation).map(ebayXmlObject)) {
     const sku = ebayXmlText(entry.SKU)?.trim(), quantity = count(entry.Quantity)
-    if (sku && quantity != null) variations.push({ sku, quantity, sold: count(ebayXmlObject(entry.SellingStatus).QuantitySold) ?? 0 })
+    const sold = count(ebayXmlObject(entry.SellingStatus).QuantitySold)
+    // Without the sold count the total says nothing about what is left: that size has no known stock, and the Full update stops.
+    if (sku && quantity != null && sold != null) variations.push({ sku, quantity, sold })
   }
-  const quantity = count(item.Quantity)
-  return { item: quantity == null ? null : { quantity, sold: count(ebayXmlObject(item.SellingStatus).QuantitySold) ?? 0 }, variations }
+  const quantity = count(item.Quantity), sold = count(ebayXmlObject(item.SellingStatus).QuantitySold)
+  return { item: quantity == null || sold == null ? null : { quantity, sold }, variations }
 }
 
 /** What a Full update echoes: eBay's available number per SKU (and the single item's), sorted. */
@@ -181,8 +183,8 @@ export function ebayFullRevision(input: { shared: AddFixedPriceItemInput; settin
     for (const variation of liveVariations) {
       const sku = ebayXmlText(variation.SKU)?.trim()
       if (!sku || shared.variations.some(v => v.sku === sku) || renamedLive.has(sku)) continue
-      const sold = input.stock.variations.find(v => v.sku === sku)?.sold ?? 0
-      extras.push({ sku, action: sold > 0 ? 'zero' : 'delete', specifics: Object.fromEntries(Object.entries(specificsOf(variation)).map(([name, value]) => [nameOf(name), value])),
+      const known = input.stock.variations.find(v => v.sku === sku)
+      extras.push({ sku, action: !known || known.sold > 0 ? 'zero' : 'delete', specifics: Object.fromEntries(Object.entries(specificsOf(variation)).map(([name, value]) => [nameOf(name), value])),
         content: variation })
     }
     // A variation kept at 0 keeps its values in the listing's set (eBay refuses a variation whose value the set lacks).
@@ -370,7 +372,7 @@ export function ebayPublicationXml(input: AddFixedPriceItemInput, itemId: string
   return xml
 }
 
-async function requestLiveItem(itemId: string, accountId: string, market: string) {
+export async function requestLiveItem(itemId: string, accountId: string, market: string) {
   const oauthToken = await ebayAuthService.getValidToken(accountId)
   return callTradingApi('GetItem', `<?xml version="1.0" encoding="UTF-8"?><GetItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>${escapeXml(itemId)}</ItemID><DetailLevel>ReturnAll</DetailLevel><IncludeItemSpecifics>true</IncludeItemSpecifics></GetItemRequest>`, { oauthToken, siteId: siteIdForMarket(market), connectionId: accountId, market })
 }
@@ -613,13 +615,16 @@ export function descriptionSources(shared: { pictureUrls?: string[]; variationPi
 }
 
 /** Images rebuild P2c — the plan's eBay layout, checked, as the Trading/Inventory input's pictures (screen order = payload order). */
-async function ebayPicturesFromPlan(facts: PublicationFacts, shared: Awaited<ReturnType<typeof buildEbayListingInput>>['shared'], channelValues: MediaChannelValues | undefined, problems: EbayProblems) {
+async function ebayPicturesFromPlan(facts: PublicationFacts, shared: Awaited<ReturnType<typeof buildEbayListingInput>>['shared'], channelValues: MediaChannelValues | undefined, problems: EbayProblems, live: boolean) {
   const { scope, parent, products } = facts
   const media = await mediaLayoutFor({ productId: parent.id, channel: 'EBAY', marketplace: scope.marketplace, accountId: scope.accountId, aliasKey: facts.destination.aliasKey ?? '',
     includedIds: products.map(p => p.id), channelValues })
   if (!media || media.layout.channel !== 'EBAY') throw new Error('This product\'s photo plan changed while publishing. Review again.')
   const layout = media.layout as EbayMediaLayout & { channel: 'EBAY' }
   const errors = layout.checks.filter(c => c.severity === 'error')
+  // A listing eBay holds and a product without any photo in Nexus: there is nothing to send, so eBay keeps its photos and
+  // the rest of the publish (a price, a text) goes, as for a product that is not on the plan.
+  if (live && !layout.gallery.length && layout.sets.every(set => !set.items.length)) { shared.pictureUrls = []; shared.variationPictures = undefined; return }
   // Each of the plan's own checks is one problem (audit P1): they were joined into one sentence.
   if (errors.length) { for (const check of errors) problems.add(check.message, { field: 'pictures' }); return }
   shared.pictureUrls = layout.gallery.map(media.url)
@@ -769,7 +774,7 @@ async function finishEbayListingInput(facts: PublicationFacts, built: Awaited<Re
     else problems.note(`${ebayFieldLabel('itemPostalCode')} is not set on the main row, and Nexus has not read this eBay account's location yet. When sending is on, Nexus reads it from eBay.`)
   }
   if (built.media) {
-    try { await ebayPicturesFromPlan(facts, shared, built.media.channelValues, problems) }
+    try { await ebayPicturesFromPlan(facts, shared, built.media.channelValues, problems, !!itemId) }
     catch (error) { problems.add(error instanceof Error ? error.message : String(error), { field: 'pictures' }) }
   }
   else {
@@ -866,6 +871,8 @@ async function finishEbayListingInput(facts: PublicationFacts, built: Awaited<Re
     aliasKey: facts.destination.aliasKey ?? '', mode: products.length > 1 ? 'group' : 'single', body: shared.description, title: shared.title,
     ...descriptionSources(shared, !!built.media) })
   for (const warning of rendered.warnings) problems.add(warning, { field: 'description' })
+  // A live listing keeps its photos when Nexus has none (`ebayPicturesFromPlan`); its description would lose them. Only what sends the description waits.
+  if (itemId && rendered.photosMissing) problems.add('The design of this description shows photos, and Nexus has none for this product: eBay would show the description without photos. Add a photo on the Images page, or publish without the description.', { field: 'description' })
   if (!rendered.warnings.length) shared.description = rendered.html
   return shared
 }

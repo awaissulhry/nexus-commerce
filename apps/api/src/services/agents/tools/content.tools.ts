@@ -592,7 +592,7 @@ const contentGapsInput = z.object({
   market: z.string().trim().toUpperCase().min(2).max(20).optional().describe('only this marketplace code, e.g. IT or DE'),
   language: languageArg.optional().describe('only this language, e.g. it or de'),
   state: z.enum(GAP_STATES).optional()
-    .describe('only blocked (a required value is missing or invalid), warn, absent (requirements not recorded) or checking (being rebuilt after a change); default: every row that is not ready, and ready rows being rebuilt'),
+    .describe('only blocked (Publish would refuse it), warn, absent (nothing listed there, or requirements not recorded) or checking (being rebuilt after a change); default: every row that is not ready, and ready rows being rebuilt'),
   limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).optional()
     .describe(`rows per page (default ${DEFAULT_PAGE_SIZE}, max ${MAX_PAGE_SIZE})`),
   cursor: z.string().min(1).max(MAX_CURSOR_LENGTH).optional()
@@ -619,6 +619,13 @@ function gapsAfter(position: CursorPosition | null): Prisma.ReadinessIndexWhereI
 
 type GapRecord = Prisma.ReadinessIndexGetPayload<{ include: { product: { select: { sku: true; name: true } } } }>
 
+/** Why an `absent` row refuses nothing (`ListingStanding`). What is empty there is still named: it is what is left to fill. */
+const GAP_PLACE: Record<string, string> = {
+  notListed: 'not listed here yet: the fields named are what is still to fill before it can be listed',
+  leftOut: 'this variant is not in the listing here, so nothing of it is sent',
+  ended: 'the listing here is ended: it is not sent until it is listed again',
+}
+
 /** One recorded row, said honestly: what is missing, what was not recorded, and whether it is being rebuilt. */
 function gapItem(record: GapRecord) {
   const entries = (Array.isArray(record.missing) ? record.missing : []) as MissingEntry[]
@@ -627,7 +634,9 @@ function gapItem(record: GapRecord) {
   const untranslated = listed(entries.filter((entry) => entry.requiredEmpty !== true && entry.kind === 'language-fallback').map(name))
   const other = listed(entries.filter((entry) => entry.requiredEmpty !== true && entry.kind !== 'language-fallback')
     .map((entry) => clipText(entry.reason ? `${name(entry)}: ${entry.reason}` : name(entry))))
-  const recorded = record.state !== 'absent'
+  // `absent` with a standing WAS checked: it says why nothing can be refused there. Without one Nexus could not check it.
+  const recorded = record.state !== 'absent' || !!record.standing
+  const place = record.state === 'absent' && record.standing ? GAP_PLACE[record.standing] : undefined
   const empty = Math.max(0, record.requiredTotal - record.requiredFilled)
   const unnamed = recorded ? empty - entries.filter((entry) => entry.requiredEmpty === true).length : 0
   return {
@@ -640,8 +649,9 @@ function gapItem(record: GapRecord) {
     language: record.language,
     label: record.label,
     state: record.state,
-    // `absent`: Nexus could not check the requirements here. Not recorded is never complete.
+    // Not recorded (Nexus could not check the requirements here) is never complete.
     recorded,
+    ...(place ? { place } : {}),
     ...(recorded ? { required: { filled: record.requiredFilled, total: record.requiredTotal } } : {}),
     ...(required.shown.length ? { missingRequired: required.shown, ...(required.more ? { moreMissingRequired: required.more } : {}) } : {}),
     ...(unnamed > 0 ? { unnamedEmpty: unnamed, unnamedNote: `${unnamed} required ${unnamed === 1 ? 'value is' : 'values are'} empty, but this row does not record which.` } : {}),
@@ -666,8 +676,10 @@ const contentGaps: AgentTool = {
     'Where required text or attributes are missing, from the readiness Nexus records per product, coordinate (the '
     + 'shared product, or a channel + market listing) and language: each row\'s state (blocked, warn, absent), the '
     + 'required values filled of total, the missing required fields by name, the fields that show another language\'s '
-    + 'text (untranslated) and other issues. Honest about what is not known: an absent row means Nexus could not check '
-    + 'the requirements there (recorded false, with why) — never read it as complete; checking means values changed '
+    + 'text (untranslated) and other issues. blocked means Publish would refuse it; warn means it can go out with '
+    + 'something to read. An absent row has nothing to refuse: place says why (not listed there yet, the variant is not in '
+    + 'the listing, or the listing is ended). With recorded false Nexus could not check the requirements there (note says '
+    + 'why) — never read it as complete; checking means values changed '
     + 'after it was recorded; and notRecorded counts the products or listings with nothing recorded at all. Pages '
     + 'with nextCursor.',
   async handler(args) {

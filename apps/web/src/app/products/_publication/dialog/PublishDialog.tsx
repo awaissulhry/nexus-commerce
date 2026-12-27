@@ -45,6 +45,7 @@ import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { saveFirstNotice } from '@/app/products/[id]/edit/_studio/saveFirst'
 import { PublishStatusPill, publicationStatusMeta } from '@/design-system/grid'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
 import { matchesPublicationSelection, matchesPublishPlan, optionListingLabel, publicationScopeKey, retainPublicationReceipt, type PublicationDestinationOption } from './model'
@@ -621,11 +622,13 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
     if (tickedKeys.length > 1 || action.batch) return waitingHint ?? removesLine
     if (!singleKey || !singleState) return options.length ? 'Choose a market above.' : null
     if (singleState.kind === 'ready') return removesLine
+    // The banner above says why, in the server's words; here one short line beside the buttons.
+    if (singleState.kind === 'error') return `${destinationStateLabel(singleState).label}.`
     return stateLine(destinationStateLabel(singleState))
   })()
   const primary = (() => {
     if (batch) return null
-    if (checkNowFirst) return <Button size="sm" disabled={!!busy} onClick={checkStatus}>{busy === 'status' ? 'Checking…' : 'Check now'}</Button>
+    if (checkNowFirst) return <Button size="sm" disabled={!!busy} onClick={checkStatus}><SteadyWords now={busy === 'status' ? 'Checking…' : 'Check now'} all={['Check now', 'Checking…']} /></Button>
     // A stale review, or products the channel refused: a new review of the market (the result stays above until then).
     if (staleReview || (result && isRefusedResult(result.status))) return <Button size="sm" variant="primary" disabled={!!busy || blockedSave} onClick={reviewAgain}>Review again</Button>
     if (result) return null
@@ -636,7 +639,7 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
     if (sendWaiting) return <Button {...one} variant="primary" disabled>{tickedKeys.length > 1 ? 'Preparing the requests…' : 'Preparing the request…'}</Button>
     // One market with content only: today's single publish.
     if (tickedKeys.length <= 1 && !action.batch) {
-      return <Button {...one} variant="primary" disabled={!singleCanSend} onClick={publish}>{busy === 'publish' ? 'Publishing…' : singleButtonText()}</Button>
+      return <Button {...one} variant="primary" disabled={!singleCanSend} onClick={publish}><SteadyWords now={busy === 'publish' ? 'Publishing…' : singleButtonText()} all={[singleButtonText(), 'Publishing…']} /></Button>
     }
     // ONE unit on every button: changes (`planButtonText`, the window's one count). "skip N with problems": the markets
     // that send nothing at all (a market whose content has problems but whose status changes go is published, not skipped).
@@ -644,10 +647,10 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
     // Several markets with content only, of which one is ready: that one goes through today's single publish.
     if (!action.batch) {
       return <Button {...one} variant="primary" disabled={!multiReady || !plan.send[0]} onClick={publish}>
-        {busy === 'publish' ? 'Publishing…' : text}</Button>
+        <SteadyWords now={busy === 'publish' ? 'Publishing…' : text} all={[text, 'Publishing…']} /></Button>
     }
     return <Button {...one} variant={action.removes ? 'danger' : 'primary'} disabled={!multiReady}
-      onClick={publish}>{busy === 'batch' ? 'Publishing…' : text}</Button>
+      onClick={publish}><SteadyWords now={busy === 'batch' ? 'Publishing…' : text} all={[text, 'Publishing…']} /></Button>
   })()
   // Markets with nothing to send stay as quiet tabs: they are not counted in the line above the tabs.
   const quiet = plan.nothing.filter(key => !action.send.includes(key))
@@ -681,7 +684,7 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
     const entry = entryOf(key), state = stateOf(key), kids = childrenOf(key)
     const shown = planStateLabel(state, entry, destinationStateLabel(state))
     const status = kids.length || batch || (result && key === shownKey) ? null
-      : <span className={styles.resultTitle}><Pill tone={shown.tone} dot>{shown.label}</Pill><span className={styles.muted}>{shown.hint}</span></span>
+      : <span className={styles.resultTitle}><Pill tone={shown.tone} dot>{shown.label}</Pill>{!(entry.error && !entry.plan) && <span className={styles.muted}>{shown.hint}</span>}</span>
     // One "Check again" per market, under its status (a review error's banner carries its own).
     const canCheckAgain = !locked && !(entry.error && !entry.plan)
       && (state.kind === 'expired' || state.kind === 'error' || (state.kind === 'blocked' && !state.request) || (state.kind === 'earlier' && choice.keys.length > 1))
@@ -757,10 +760,10 @@ function FamilyPublishDialog({ productIds, productLabel, destinations, initialDe
       <Button size="sm" disabled={pending} onClick={onClose}>{result || batch ? 'Done' : 'Cancel'}</Button>
       {batch && !batch.done && <Button size="sm" disabled={!!busy} onClick={() => void readBatch(batch.batchId)}>Check now</Button>}
       {batchCancellable(batch) && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void cancelBatch()}>Stop sending the rest</Button>}
-      {undoText && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void runUndo()}>{busy === 'undo' ? 'Setting Active…' : undoText}</Button>}
+      {undoText && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void runUndo()}><SteadyWords now={busy === 'undo' ? 'Setting Active…' : undoText} all={[undoText, 'Setting Active…']} /></Button>}
       {primary}
     </>}>
-    <div className={styles.body} aria-busy={!!busy}>
+    <div className={`${styles.body} ${styles.steadyWindow}`} aria-busy={!!busy}>
       {options.length > 0 && <div className={styles.top}>
         <DestinationPicker options={options} choice={choice} onChange={pick} locked={locked} />
         {tabs.length > 0 && <Tabs ariaLabel={`Chosen ${word.many}`} size="sm" overflow="scroll" idBase={tabBase} tabs={tabs} active={shownTab ?? ''} onChange={setActive} />}

@@ -70,7 +70,7 @@ beforeAll(async () => {
 }, 60_000)
 beforeEach(() => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, async () => {
   memberships.mockClear()
-  await prisma.auditLog.deleteMany(); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
+  await fixture.database.db.exec('TRUNCATE "AuditLog"'); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
   await prisma.productTranslation.deleteMany(); await prisma.productEvent.deleteMany(); await prisma.product.deleteMany()
   await prisma.product.create({ data: { id: 'one', sku: 'fixture-one', name: 'one jacket', basePrice: 10, brand: 'Nexus', manufacturer: 'Original' } })
 }))

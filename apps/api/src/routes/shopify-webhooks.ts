@@ -24,6 +24,7 @@ import { noteOtherShop } from "../services/shopify/other-shop-note.js";
 import { shopifyShopDomain } from "../services/cx/connectors/shopify/auth.js";
 import { inboundHandlerFor } from "../services/cx/ingress/handlers.js";
 import type { RawBodyRequest } from "../utils/webhook.js";
+import { changedAt, keepsItsStatus, shopifyOrderKey, storedOrder } from "../services/shopify/old-message.js";
 import { publishListingEvent } from "../services/listing-events.service.js";
 import { productEventService } from "../services/product-event.service.js";
 import {
@@ -38,8 +39,15 @@ import { resolveByShopifyId } from "../services/shopify-locations.service.js";
 // (CS.2 — drift threshold + auto-apply / review-needed gating).
 import { logger } from "../utils/logger.js";
 import { mergeShipBy, shopifyShipBy } from "../services/fulfillment/ship-by.js";
+import { tellUnknownWord } from "../services/channel-word.js";
 import { matchInboundSku, shopifyVariantListingStore } from "../services/listings/channel-sku-inbound.js";
 import { shopifyOrderIngressGate, type ShopifyOrderEventType, type ShopifyOrderGate } from "../services/shopify/order-ingest-switch.js";
+import { addressMoved, noteAddressMoved } from "../services/orders/address-moved.js";
+import { lineBySku, linesNow, shopLineChanges, swappedLines, writeReadLine } from "../services/orders/change-size/changes.js";
+import { ownShopifyRefund, refundedInAll } from "../services/refunds/own-shopify-refund.js";
+import { tellOrdersNotRead } from "../services/shopify/order-reading.js";
+import { noteNotTaken, reasonOf, settleShopifyMessage, type Reason } from "../services/orders/not-taken/store.js";
+import { noteWrongSignature, signedByShopItself } from "../services/shopify/message-secret.js";
 import { captureBuyerConsentQuietly, handleEmailConsentWebhook, purgeShopifyMarketingConsent, redactShopifyMarketingConsent } from "../services/shopify/marketing-consent.service.js";
 
 interface ShopifyWebhookPayload {
@@ -255,12 +263,21 @@ export async function handleInventoryUpdate(payload: ShopifyWebhookPayload): Pro
 // S.2.5 — map Shopify financial/fulfillment state to our OrderStatus enum.
 // Re-review (2026-09-26): a partly fulfilled order is PARTIALLY_SHIPPED (was PROCESSING), as the
 // fulfilment webhook sets it: its fulfilled units are taken, the rest stays held.
-function mapShopifyOrderStatus(financial?: string, fulfillment?: string | null): 'PENDING' | 'PROCESSING' | 'PARTIALLY_SHIPPED' | 'SHIPPED' | 'CANCELLED' | 'DELIVERED' {
+// 2026-12-25: money given back for a part (`partially_refunded`) is a paid order that still has to go; it was PENDING, "not paid".
+// null = a word that Nexus does not know: an order that is here keeps its state (services/channel-word.ts).
+type ShopifyOrderState = 'PENDING' | 'PROCESSING' | 'PARTIALLY_SHIPPED' | 'SHIPPED' | 'CANCELLED' | 'DELIVERED';
+function mapShopifyOrderStatus(financial?: string | null, fulfillment?: string | null): ShopifyOrderState | null {
   if (financial === 'voided' || financial === 'refunded') return 'CANCELLED';
   if (fulfillment === 'fulfilled') return 'SHIPPED';
   if (fulfillment === 'partial') return 'PARTIALLY_SHIPPED';
-  if (financial === 'paid' || financial === 'authorized') return 'PROCESSING';
-  return 'PENDING';
+  if (fulfillment && !['unfulfilled', 'restocked'].includes(fulfillment)) return null;
+  if (financial === 'paid' || financial === 'authorized' || financial === 'partially_refunded') return 'PROCESSING';
+  return !financial || ['pending', 'partially_paid', 'expired'].includes(financial) ? 'PENDING' : null;
+}
+async function shopifyOrderState(order: { id: unknown; name?: unknown; financial_status?: string | null; fulfillment_status?: string | null }): Promise<ShopifyOrderState | null> {
+  const state = mapShopifyOrderStatus(order.financial_status, order.fulfillment_status);
+  if (!state) await tellUnknownWord({ channel: 'Shopify', about: 'the state of an order', word: [order.financial_status, order.fulfillment_status].filter(Boolean).join(' / '), example: String(order.name ?? order.id) });
+  return state;
 }
 
 export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?: { connectionId?: string | null }): Promise<void> {
@@ -270,21 +287,23 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
   logger.info('[ShopifyWebhooks] Processing order create', { shopifyOrderId });
 
   try {
-    const status = mapShopifyOrderStatus(order.financial_status, order.fulfillment_status);
+    const known = await shopifyOrderState(order);
+    const status = known ?? 'PENDING'; // for an order that is new here
     const purchaseDate = order.created_at ? new Date(order.created_at) : new Date();
     // T13 (decision D5) — our own shop sends no ship-by: purchase + 1 business day, Europe/Rome.
     const shipBy = shopifyShipBy(purchaseDate);
 
+    // This message can come a second time (services/shopify/old-message.ts): what stands here with the same time or a newer one stays.
+    // Only its lines still come in: the first try may have stopped before them.
+    const here = await storedOrder(shopifyOrderId);
+    const nothingNew = !!here && changedAt(order) <= changedAt(here.shopifyMetadata);
+    const firstTry = !here || here._count.items === 0;
+
     // Idempotent upsert on (channel, channelOrderId).
     const dbOrder = await prisma.order.upsert({
-      where: {
-        channel_channelOrderId: workspaceKey({
-          channel: 'SHOPIFY',
-          channelOrderId: shopifyOrderId,
-        }),
-      },
-      update: {
-        status,
+      where: shopifyOrderKey(shopifyOrderId),
+      update: nothingNew ? {} : {
+        ...(known && !keepsItsStatus(here?.status, known, order) ? { status: known } : {}),
         totalPrice: parseFloat(order.total_price) || 0,
         currencyCode: order.currency ?? 'EUR',
         customerName: order.customer
@@ -323,11 +342,15 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     // ReturnItem.orderItemId reference survives). Same SKU on
     // multiple lines stays valid because the unique key is the line
     // id, not the SKU.
-    const createdItems: Array<{ productId: string | null; quantity: number; sku: string }> = [];
-    if (order.line_items && Array.isArray(order.line_items)) {
+    let createdItems: Array<{ productId: string | null; quantity: number; sku: string }> = [];
+    // Another size (orders/change-size/): a line that another one took the place of never comes back from an old read, and while
+    // Shopify is being asked nobody knows which lines are true: they are left alone.
+    const changed = await shopLineChanges(dbOrder.id);
+    if (order.line_items && Array.isArray(order.line_items) && !changed.open) {
       for (const item of order.line_items) {
         const sku = item.sku || item.title || `shopify-line-${item.id}`;
         const externalLineItemId = String(item.id);
+        if (changed.gone.has(externalLineItemId)) continue;
         // S6 — the one inbound match: this store's listings (own SKU, also one renamed in Nexus that Shopify
         // still holds), the master SKU, then the line's variant id against the variant a listing records.
         const match = await matchInboundSku(prisma, {
@@ -352,15 +375,19 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
             ...(product?.id ? { productId: product.id } : {}),
           },
           update: {
-            sku,
             quantity: item.quantity,
             price: parseFloat(item.price) || 0,
-            ...(product?.id ? { productId: product.id } : {}),
           },
         });
-        createdItems.push({ productId: product?.id ?? null, quantity: item.quantity, sku });
+        // What is SENT stays when a person sends another size.
+        await writeReadLine(dbOrder.id, externalLineItemId, { sku, ...(product?.id ? { productId: product.id } : {}) });
       }
     }
+    // What is held is what the lines say now, not what this read says.
+    createdItems = await linesNow(dbOrder.id);
+    // What the order is now, not what this message says. Nothing is held for one that is cancelled, or that left before.
+    const present: string = here ? dbOrder.status : status;
+    const waits = !['CANCELLED', 'REFUNDED', 'RETURNED'].includes(present) && (firstTry || !['SHIPPED', 'DELIVERED'].includes(present));
 
     // S.2.5 — reserve at IT-MAIN. Idempotent: re-runs of the same
     // webhook (Shopify retries on 5xx) skip already-reserved lines.
@@ -369,7 +396,7 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     const itMainId = await resolveLocationByCode('IT-MAIN');
     if (!itMainId) {
       logger.error('[ShopifyWebhooks] IT-MAIN missing — cannot reserve Shopify stock', { shopifyOrderId });
-    } else {
+    } else if (waits) {
       // R10 — one hold per product, for the units of all its lines.
       for (const { lines, ...it } of unitsPerProduct(createdItems)) {
         try {
@@ -394,7 +421,7 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     // (stock-level.service `recascadeHeldProducts`).
 
     // Created partly fulfilled: its fulfilled units are taken, the rest stays held.
-    if (status === 'PARTIALLY_SHIPPED') {
+    if (waits && present === 'PARTIALLY_SHIPPED') {
       try {
         await applyShopifyFulfilments(dbOrder.id, { actor: 'shopify-webhooks:order-create' });
       } catch (err) {
@@ -404,7 +431,7 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
 
     // If Shopify already says fulfilled at create time (unusual but
     // possible on bulk imports), consume immediately.
-    if (status === 'SHIPPED') {
+    if (waits && present === 'SHIPPED') {
       try {
         const consumed = await consumeOpenOrder({
           orderId: dbOrder.id,
@@ -486,7 +513,7 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
           channelOrderId: shopifyOrderId,
         }),
       },
-      select: { id: true, status: true, shopifyMetadata: true, purchaseDate: true, shipByDate: true, shipBySource: true },
+      select: { id: true, status: true, shopifyMetadata: true, purchaseDate: true, shipByDate: true, shipBySource: true, shippingAddress: true },
     });
     if (!dbOrder) {
       // Webhook arrived before order/create finished or was missed.
@@ -495,8 +522,13 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
       await handleOrderCreate(payload, context);
       return;
     }
+    // One that comes late, or again: what stands here is newer. (An address of 09:30 went over the one of 10:00.)
+    if (changedAt(order) < changedAt(dbOrder.shopifyMetadata)) {
+      logger.info('[ShopifyWebhooks] an older message of this order: nothing changes', { shopifyOrderId });
+      return;
+    }
 
-    const channelStatus = mapShopifyOrderStatus(order.financial_status, order.fulfillment_status);
+    const channelStatus = (await shopifyOrderState(order)) ?? dbOrder.status;
 
     // O.7: terminal-status downgrade guard. Shopify webhook delivery
     // isn't ordered with respect to the orderCancel mutation we send
@@ -504,10 +536,9 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
     // state moments after we issued the cancel. Preserve the local
     // terminal status when the channel still reports a non-terminal
     // one.
-    const { shouldPreserveTerminalStatus } = await import('../services/order-status-guards.js');
-    const preserveStatus = shouldPreserveTerminalStatus(dbOrder.status, channelStatus);
+    const preserveStatus = keepsItsStatus(dbOrder.status, channelStatus, order);
     if (preserveStatus) {
-      logger.info('[ShopifyWebhooks] preserving local terminal status (webhook reports non-terminal)', {
+      logger.info('[ShopifyWebhooks] keeping the status that stands here (the message reports an earlier one)', {
         shopifyOrderId, localStatus: dbOrder.status, channelStatus,
       });
     }
@@ -518,7 +549,7 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
     // T13 — the business-day rule, kept fresh on every update; never over a CHANNEL date.
     const shipBy = mergeShipBy(dbOrder, shopifyShipBy(dbOrder.purchaseDate ?? (order.created_at ? new Date(order.created_at) : null)));
 
-    await prisma.order.update({
+    const write = (db: Pick<typeof prisma, 'order'>) => db.order.update({
       where: { id: dbOrder.id },
       data: {
         status: newStatus,
@@ -536,6 +567,13 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
         shopifyMetadata: withRecordedFulfilments(dbOrder.shopifyMetadata, order) as object,
       },
     });
+    // Another address at the shop: written together with the note on a parcel whose label has the old one (address-moved.ts).
+    if (order.shipping_address && addressMoved(dbOrder.shippingAddress, order.shipping_address)) {
+      await prisma.$transaction(async (tx) => {
+        await write(tx as unknown as typeof prisma);
+        await noteAddressMoved(tx as never, { id: dbOrder.id, channel: 'SHOPIFY', channelOrderId: order.name ?? shopifyOrderId }, dbOrder.shippingAddress, order.shipping_address);
+      });
+    } else await write(prisma);
 
     // Partly fulfilled: the fulfilled units are taken, the rest stays held (idempotent per fulfilment).
     if (newStatus === 'PARTIALLY_SHIPPED') {
@@ -659,7 +697,7 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
  * ReturnId=payload.id). If found, ignore — Shopify retries on 5xx
  * and we don't want duplicate RMAs.
  */
-export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promise<{ kind: 'created' | 'duplicate' | 'no_order' | 'no_lines'; returnId?: string }> {
+export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promise<{ kind: 'created' | 'duplicate' | 'rest' | 'no_order' | 'no_lines'; returnId?: string }> {
   const refund = payload as any;
   const refundId = String(refund.id);
   const channelOrderId = refund.order_id != null ? String(refund.order_id) : null;
@@ -676,6 +714,11 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
     return { kind: 'duplicate', returnId: existing.id };
   }
 
+  // 1b) A refund Nexus sent itself comes back here as a message: it is that refund, not a second one. A send whose
+  //     answer is still open (or never came) is recognised by its order and amount, and confirmed by this message.
+  const ownRefund = await ownShopifyRefund(refundId, channelOrderId, refund);
+  if (ownRefund) return { kind: 'duplicate', returnId: ownRefund };
+
   // 2) Resolve the originating Order. Shopify's order_id is the
   //    numeric channel id; we stored it as Order.channelOrderId
   //    when we ingested the order. If the order isn't in our DB
@@ -683,12 +726,13 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
   //    create the Return with orderId=null so nothing is lost — a
   //    re-sync can attach it later via the channelReturnId pointer.
   let orderId: string | null = null;
+  let orderCurrency: string | null = null;
   if (channelOrderId) {
     const order = await (prisma as any).order.findFirst({
       where: { channel: 'SHOPIFY', channelOrderId },
       select: { id: true, currencyCode: true },
     });
-    if (order) orderId = order.id;
+    if (order) { orderId = order.id; orderCurrency = order.currencyCode ?? null; }
     else console.warn(`[ShopifyWebhooks] Refund ${refundId}: Shopify order ${channelOrderId} not found locally`);
   }
 
@@ -699,6 +743,8 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
   const itemCreates: Array<{ sku: string; quantity: number; productId: string | null; orderItemId: string | null }> = [];
   let refundCents = 0;
   let currencyCode: string | null = null;
+  // Another size was sent than Shopify names (orders/change-size/): that one comes back, so its stock goes up.
+  const swapped = orderId ? await swappedLines(orderId) : [];
   for (const rli of refundLines) {
     const li = rli.line_item ?? {};
     const sku: string | undefined = li.sku;
@@ -709,6 +755,11 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
     refundCents += Math.round(Number(sub) * 100);
     if (!currencyCode) {
       currencyCode = rli.subtotal_set?.shop_money?.currency_code ?? null;
+    }
+    const sent = swapped.find((l) => li.id != null && l.externalLineItemId === String(li.id)) ?? lineBySku(swapped, sku, 'CHANNEL');
+    if (sent?.productId) {
+      itemCreates.push({ sku: sent.sku, quantity, productId: sent.productId, orderItemId: sent.id });
+      continue;
     }
     // Resolve our productId by SKU (Product.sku is unique).
     const product = await (prisma as any).product.findUnique({
@@ -722,10 +773,40 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
       orderItemId: null, // OrderItem mapping by line_item_id is a follow-up
     });
   }
+  // The rest of the money for a return that was paid in part: its own day and its own credit note, but no second return
+  // (services/returns/rest-of-refund.ts). Shopify names no line when a person pays only an amount.
+  const restOfReturn = async (): Promise<string | null> => {
+    const amountCents = refundedInAll(refund) ?? refundCents;
+    if (!orderId || amountCents <= 0) return null;
+    const { partlyPaidReturn, writeRestOfRefund } = await import('../services/returns/rest-of-refund.js');
+    const first = await partlyPaidReturn(orderId, itemCreates);
+    if (!first) return null;
+    const paidIn = (Array.isArray(refund.transactions) ? refund.transactions : []).map((t: any) => t?.currency).find((c: unknown) => typeof c === 'string');
+    const written = await writeRestOfRefund(first, { orderId, channel: 'SHOPIFY', channelRefundId: refundId, amountCents, currencyCode: currencyCode ?? paidIn ?? orderCurrency ?? 'EUR', at: refund.created_at ? new Date(refund.created_at) : new Date(), how: 'SHOPIFY', note: refund.note?.trim() || null });
+    if (written.made) {
+      const { afterMoneyMoved } = await import('../services/refunds/settle-refund.service.js');
+      await afterMoneyMoved({ warn: () => undefined, error: (...args: unknown[]) => logger.error('[ShopifyWebhooks] after the rest of a refund', { detail: String(args[1] ?? args[0]) }) }, { refundId: written.refundId!, returnId: written.id, orderId, channel: 'SHOPIFY', outcome: 'SKIPPED' }, first.rmaNumber, false);
+    }
+    return written.id;
+  };
   if (itemCreates.length === 0) {
+    const rest = await restOfReturn();
+    if (rest) return { kind: 'rest', returnId: rest };
     console.warn(`[ShopifyWebhooks] Refund ${refundId} has no mappable line items (shipping-only or gift card refund?) — skipping`);
     return { kind: 'no_lines' };
   }
+
+  // 3b) This order has a return in Nexus already (made by hand, or asked for by the buyer), and its buyer has no money yet: this
+  //     is its money. A second return would count the pieces twice, and the first one would still ask somebody to pay.
+  const { openReturnOf } = await import('../services/shopify-returns/ingest.service.js');
+  const waiting = orderId ? await openReturnOf(orderId, itemCreates.map((i) => i.sku)) : null;
+  if (waiting) {
+    const { recordChannelRefund } = await import('../services/refunds/settle-refund.service.js');
+    await recordChannelRefund(waiting, { how: 'SHOPIFY', at: refund.created_at ? new Date(refund.created_at) : new Date(), amountCents: refundedInAll(refund) ?? refundCents, currencyCode, channelRefundId: `gid://shopify/Refund/${refundId}` });
+    return { kind: 'duplicate', returnId: waiting };
+  }
+  const rest = await restOfReturn();
+  if (rest) return { kind: 'rest', returnId: rest };
 
   // 4) Compose the RMA. We mark it REFUNDED end-to-end because
   //    Shopify already issued the refund; the operator workflow
@@ -755,6 +836,16 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
       channelRefundId: refundId,
       channelRefundedAt: refundedAt,
       refundedAt,
+      requestedAt: refundedAt,
+      // Shopify's word "return" on a line: the goods were delivered and come back to us. Other words announce no goods.
+      authorizedAt: refundLines.some((rli) => rli.restock_type === 'return') ? refundedAt : null,
+      // The refund itself, so what is still refundable on the order is true (refunds/refundable.ts).
+      refunds: {
+        create: [{
+          amountCents: refundedInAll(refund) ?? refundCents, currencyCode: currencyCode ?? 'EUR', channel: 'SHOPIFY', channelRefundId: refundId,
+          channelStatus: 'POSTED', channelPostedAt: refundedAt, confirmedHow: 'SHOPIFY', confirmedAt: new Date(), notes: 'Refunded in Shopify, not from Nexus',
+        }],
+      },
       items: {
         create: itemCreates.map((it) => ({
           sku: it.sku,
@@ -860,14 +951,52 @@ export async function handleFulfillmentCreate(payload: ShopifyWebhookPayload): P
  * has no start date or the order was created before it (services/shopify/order-ingest-switch.ts). An order created at or
  * after the start date goes to the writer unchanged.
  */
-type ShopifyOrderWriter = (payload: ShopifyWebhookPayload, context?: { connectionId?: string | null }) => Promise<unknown>;
+type ShopifyOrderContext = { connectionId?: string | null; eventId?: string };
+type ShopifyOrderWriter = (payload: ShopifyWebhookPayload, context?: ShopifyOrderContext) => Promise<unknown>;
+
+async function noteShopifyOrder(eventType: ShopifyOrderEventType, payload: ShopifyWebhookPayload, context: ShopifyOrderContext | undefined, reason: Reason): Promise<void> {
+  const body = payload as { id?: unknown; order_id?: unknown; name?: unknown };
+  const ofOrder = eventType === 'order/create' || eventType === 'order/update';
+  const number = ofOrder ? body?.id : body?.order_id;
+  const name = ofOrder && typeof body?.name === 'string' && /^#?[\w-]{1,20}$/.test(body.name) ? ` In the shop it is order ${body.name}.` : '';
+  const about = eventType === 'refunds/create' ? 'Money that went back could not be written. ' : eventType === 'fulfillment/create' ? 'A parcel that left could not be written. ' : '';
+  try {
+    await noteNotTaken({
+      channel: 'SHOPIFY', connectionId: context?.connectionId ?? null, channelOrderId: number == null ? null : String(number), eventId: context?.eventId ?? null,
+      reason: { ...reason, code: ofOrder ? reason.code : `${eventType}:${reason.code}`, words: `${about}${reason.words}${name}` },
+    });
+  } catch (error) {
+    // The stored message is still there and is tried again.
+    logger.error('[ShopifyWebhooks] an order that could not be written could not be written down either', { eventType, error: error instanceof Error ? error.name : 'unknown' });
+  }
+}
+
+async function writeOrNote(eventType: ShopifyOrderEventType, payload: ShopifyWebhookPayload, context: ShopifyOrderContext | undefined, write: ShopifyOrderWriter): Promise<unknown> {
+  let result: unknown;
+  try {
+    result = await write(payload, context);
+  } catch (error) {
+    if (!(error instanceof InboundDeferred)) await noteShopifyOrder(eventType, payload, context, reasonOf(error));
+    throw error;
+  }
+  const body = payload as { id?: unknown; order_id?: unknown };
+  const wholeOrder = eventType === 'order/create' || eventType === 'order/update';
+  await settleShopifyMessage({ channelOrderId: String((wholeOrder ? body?.id : body?.order_id) ?? ''), eventId: context?.eventId ?? null, wholeOrder })
+    .catch((error: unknown) => logger.warn('[ShopifyWebhooks] a row of an order that is in could not be closed yet', { eventType, error: error instanceof Error ? error.name : 'unknown' }));
+  return result;
+}
 
 function fromStartDate(eventType: ShopifyOrderEventType, write: ShopifyOrderWriter) {
-  return async (payload: ShopifyWebhookPayload, context?: { connectionId?: string | null }): Promise<unknown> => {
+  return async (payload: ShopifyWebhookPayload, context?: ShopifyOrderContext): Promise<unknown> => {
     const verdict = await shopifyOrderIngressGate(eventType, payload, context?.connectionId);
-    if (verdict.admit) return write(payload, context);
+    // Shopify sends an order only once, and no second reader asks for it: what cannot be written is written down with its message
+    // (services/orders/not-taken/), beside the few tries of the inbound ledger.
+    if (verdict.admit) return writeOrNote(eventType, payload, context, write);
     const gate = verdict as Extract<ShopifyOrderGate, { admit: false }>; // the api tsconfig is not strict: no narrowing
     const body = payload as { id?: unknown; order_id?: unknown };
+    if (gate.code === 'no_created_at') await noteShopifyOrder(eventType, payload, context, { code: 'NO_DATE', words: 'Shopify sent it without its day, so Nexus cannot know if it was bought after order import began.' });
+    // The shop is connected and nobody said from which day its orders are read: Channels says it, once a day.
+    if (gate.code === 'not_started' && context?.connectionId) await tellOrdersNotRead(context.connectionId);
     logger.info(`[ShopifyWebhooks] ${eventType} acknowledged, nothing written: ${gate.sentence}`, {
       eventType, skip: gate.code, shopifyOrderId: String(body?.order_id ?? body?.id ?? ''), connectionId: context?.connectionId ?? null,
     });
@@ -985,20 +1114,29 @@ export function privacyTopicHandler(topic: string) {
 /**
  * customers/redact — the one erasure that IS automated (the Owner's word, 2026-10-26): the customer's Shopify marketing
  * consent row is deleted (services/shopify/marketing-consent.service.ts), so the customer can never reach a Meta
- * customer list from it. Every other erasure stays the Owner's own unit, as above, and is logged as such.
+ * customer list from it. And since Messages keeps what buyers write (2026-12-24): the person goes out of every chat of
+ * this e-mail address, and of every buyer a person joined with them (services/messages/thread-store.ts, `eraseBuyer`). Every other erasure stays the Owner's own unit, as
+ * above, and is logged as such.
  */
 export async function handleCustomersRedact(
   payload: ShopifyWebhookPayload,
   context?: { connectionId: string | null },
-): Promise<{ consentRowsDeleted: number }> {
+): Promise<{ consentRowsDeleted: number; chatsCleaned: number }> {
   const consentRowsDeleted = await redactShopifyMarketingConsent(payload, context);
-  logger.error(`[ShopifyWebhooks] customers/redact received — acknowledged and recorded; ${consentRowsDeleted} marketing-consent row(s) deleted, other erasure is NOT automated`, {
+  const { eraseBuyer } = await import("../services/messages/thread-store.js");
+  const { emailsOfPerson } = await import("../services/customers/buyer-decision.js");
+  const email = (payload as any)?.customer?.email;
+  let chatsCleaned = 0;
+  // Also the addresses a person joined with this one: it is one person who asks to be forgotten.
+  for (const address of typeof email === "string" && email ? await emailsOfPerson(email) : [email]) chatsCleaned += (await eraseBuyer({ email: address })).purged;
+  logger.error(`[ShopifyWebhooks] customers/redact received — acknowledged and recorded; ${consentRowsDeleted} marketing-consent row(s) deleted, ${chatsCleaned} chat(s) cleaned, other erasure is NOT automated`, {
     shopDomain: (payload as any)?.shop_domain ?? null,
     customerId: (payload as any)?.customer?.id ?? null,
     connectionId: context?.connectionId ?? null,
     consentRowsDeleted,
+    chatsCleaned,
   });
-  return { consentRowsDeleted };
+  return { consentRowsDeleted, chatsCleaned };
 }
 
 /**
@@ -1066,7 +1204,7 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
    * credential path makes for a message no business owns — and its claimed shop is
    * kept as text in the reason rather than trusted as a routing key.
    */
-  type ShopifyTopicHandler = (payload: ShopifyWebhookPayload, context?: { connectionId: string | null }) => Promise<unknown>;
+  type ShopifyTopicHandler = (payload: ShopifyWebhookPayload, context?: { connectionId: string | null; eventId?: string }) => Promise<unknown>;
 
   function receiveShopify(path: string, eventType: string, handle: ShopifyTopicHandler, options: { lifecycle?: boolean } = {}) {
     app.post(path, async (request, reply) => {
@@ -1099,7 +1237,21 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
         return reply.status(503).send({ success: false, error: "Shopify credentials are unavailable." });
       }
 
-      const validation = WebhookValidator.validateShopifySignature(body, signature, appSecret);
+      let validation = WebhookValidator.validateShopifySignature(body, signature, appSecret);
+      // Not the app of Nexus: a person can have made this message by hand in the shop, and then the shop signs it with its own
+      // secret. A wrong one is noted in the business of the shop it claims, so that Channels can say it there.
+      if (!validation.isValid && shopDomain) {
+        try {
+          const claimed = await shopOfMessage(shopDomain);
+          if (!("refused" in claimed) && !claimed.unnamed) {
+            if (await signedByShopItself(claimed, body, signature)) validation = { isValid: true };
+            else await noteWrongSignature(claimed, eventType, body);
+          }
+        } catch (error) {
+          logger.error("[ShopifyWebhooks] the shop of a message could not be looked up", { eventType, shopDomain, error: error instanceof Error ? error.message : String(error) });
+          return reply.status(503).send({ success: false, error: "The shop on this webhook could not be looked up." });
+        }
+      }
       if (!validation.isValid) {
         // Who sent it is not proven, so not one word of it is kept (until 24 December 2026 the whole body was, a buyer's
         // name included, and in the first business whatever shop it claimed): the time, the topic, the shop it claims and a
@@ -1188,7 +1340,7 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
         try {
           // P2.6 — the handler is told WHICH account this webhook routed to, so a
           // revoke never has to work it out for itself.
-          const result = await runWithInboundClaim(claim, stored => handle(stored.payload as ShopifyWebhookPayload, { connectionId: stored.connectionId }));
+          const result = await runWithInboundClaim(claim, stored => handle(stored.payload as ShopifyWebhookPayload, { connectionId: stored.connectionId, eventId: stored.id }));
           const extra = result && typeof result === "object" ? (result as Record<string, unknown>) : {};
           return reply.send({ success: true, ...extra });
         } catch (error) {

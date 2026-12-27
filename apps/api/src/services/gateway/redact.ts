@@ -9,7 +9,31 @@
  */
 import { redact as redactSecrets } from '../../utils/logger.js'
 
-const PERSONAL_KEY = /^(buyer.*|recipient.*|shipTo|shippingAddress|billingAddress|address(line\d*)?|addressLine\d*|street\d*|postalCode|zip(code)?|city|county|stateOrProvince|phone(number)?|email(address)?|buyerEmail|firstName|lastName|fullName|name|contactAddress|customer|taxIdentifier|vatNumber|primaryPhone|deliveryAddress)$/i
+const PERSONAL_KEY = /^(buyer.*|recipient.*|shipTo|shippingAddress|billingAddress|address(line\d*)?|addressLine\d*|street\d*|postalCode|zip(code)?|city|county|stateOrProvince|phone(number)?|email(address)?|buyerEmail|firstName|lastName|fullName|name|contactAddress|customer|taxIdentifier|vatNumber|primaryPhone|deliveryAddress|senderUsername|otherPartyUsername|recipientUsername|messageText|messageBody|messageMedia)$/i
+/**
+ * Messages with buyers (Amazon `messaging.*`, eBay `message.*` and Trading's member messages): their text key is plain
+ * `text` or an XML body, and the words themselves may hold anything. Of these calls NO body is kept, only its size and the
+ * channel's own error words.
+ */
+const MESSAGE_OPERATION = /^(messaging|message)\.|MemberMessage/i
+export const keepsNoBody = (operation: string | null | undefined): boolean => MESSAGE_OPERATION.test(operation ?? '')
+
+/** What the ledger keeps of a call about a buyer's message: sizes, and for a refusal the channel's error codes and words. */
+export function messageLedgerBody(body: unknown, answer = false): unknown {
+  if (body === undefined || body === null || body === '') return undefined
+  const text = typeof body === 'string' ? body : JSON.stringify(body) ?? ''
+  const kept: Record<string, unknown> = { __omitted: 'a message with a buyer is never kept', bytes: text.length }
+  if (!answer) return kept
+  try {
+    const errors = (JSON.parse(text) as { errors?: unknown }).errors
+    if (Array.isArray(errors)) kept.errors = errors.slice(0, 5).map((e) => ({ code: (e as Record<string, unknown>)?.code ?? (e as Record<string, unknown>)?.errorId, message: String((e as Record<string, unknown>)?.message ?? '').slice(0, 300) }))
+  } catch {
+    // eBay Trading answers in XML: its error sentences, nothing else.
+    const words = [...text.matchAll(/<(?:LongMessage|ShortMessage)>([^<]{1,300})</g)].slice(0, 4).map((m) => ({ message: m[1] }))
+    if (words.length) kept.errors = words
+  }
+  return kept
+}
 /**
  * OAuth's form-encoded bodies (`grant_type=refresh_token&refresh_token=…&client_secret=…`) and the
  * answers some token endpoints give in the same shape: the value after each credential name is masked.

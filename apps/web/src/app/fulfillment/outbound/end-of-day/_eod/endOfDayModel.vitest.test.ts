@@ -125,7 +125,7 @@ describe('end of day — step 2, pickups today', () => {
 
 describe('end of day — step 3, handover list', () => {
   it('printing it is Coming later, in words', () => {
-    expect(HANDOVER_HELD).toBe('Coming later: a manifest per carrier needs a new endpoint.')
+    expect(HANDOVER_HELD).toBe('Coming later: one handover list for each carrier.')
   })
 })
 

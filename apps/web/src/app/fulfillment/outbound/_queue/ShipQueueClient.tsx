@@ -50,18 +50,21 @@ import {
 import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { useOrderEventsRefresh, type UseOrderEventsRefreshOptions } from '@/hooks/use-order-events-refresh'
+import { useSteadyBar } from '@/app/_shared/steady-bar/useSteadyBar'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { aloneKeys, useScanGuard } from '../_lib/useScanGuard'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { orderHref, parseOrderParam, withOrder } from '../_lib/orderParam'
 import { MoneyButton } from '../_ui/MoneyButton'
 import { buyAnswer, sendKeyed } from '../_order/ParcelsTab'
 import type { Rate } from '../_order/parcelsModel'
 import { BANNER_START, BUYING, bannerReducer, bannerView, buyRequest, createdShipmentOf, type BannerEvent, type BannerShipment, type BannerState } from './createdBanner'
+import { NOT_PAID_CODE, notPaidAsk, paidOrNot } from '../_lib/notPaid'
+import { isPaidLabelHold, paidLabelAsk } from '../_lib/paidLabel'
 import { usePublishOrderList } from '../_lib/orderList'
 import { SCAN_LABEL, queueScan } from '../_lib/scan'
 import { OutboundFrame } from '../_shell/OutboundShell'
@@ -75,7 +78,7 @@ import {
 } from '../_lib/outboundParams'
 import { actionWidthToSet, partShipShown, rateWidthToSet, shipQueueColumns, stockWidthToSet, type RowVerbs } from './queueColumns'
 import {
-  CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
+  REST_HERE, CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords, queueKeyHints,
   sameHeldRows, type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
@@ -83,6 +86,7 @@ import {
 import { PartShipButton } from './PartShipButton'
 import { QueueCards } from './QueueCards'
 import { EndState } from '@/design-system/components/EndState'
+import { usePageKeys } from '@/lib/page-keys'
 import { QueueBars, type TodayRead } from './QueueBars'
 import { earnedAllClear, todayFrom } from './queueBarsModel'
 import {
@@ -167,7 +171,7 @@ export default function ShipQueueClient() {
 }
 
 function ShipQueue() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const confirm = useActionConfirm()
@@ -576,7 +580,10 @@ function ShipQueue() {
     const req = c?.state.kind === 'offer' ? buyRequest(c.state) : null
     if (!c || !req) return
     step(c.gen, { type: 'buy' })
-    const r = await sendKeyed(req.intent, 'POST', req.path, req.body)
+    let r = await sendKeyed(req.intent, 'POST', req.path, req.body)
+    if ((r.body as { code?: string } | null)?.code === NOT_PAID_CODE && await confirm.ask(notPaidAsk(rows.find((x) => x.id === c.orderId)?.channelOrderId ?? null))) {
+      r = await sendKeyed(`${req.intent}:not-paid-ok`, 'POST', req.path, paidOrNot(req.body, true))
+    }
     const flash = buyAnswer(r, 1, rows.find((x) => x.id === c.orderId)?.channel ?? undefined)
     step(c.gen, { type: 'buy-answer', ok: r.ok, flash })
     if (r.ok) emitInvalidation({ type: 'shipment.updated', meta: { count: 1 } })
@@ -695,12 +702,15 @@ function ShipQueue() {
     if (ids.length === 0) return
     const until = verb === 'snooze' && choice ? snoozeUntil(choice, new Date()).toISOString() : undefined
     const label = (id: string) => orders.find((o) => o.id === id)?.channelOrderId ?? id
+    // One parcel with a paid label that is not in Nexus: the person says that it is void. Among many it stays on hold, with the reason.
+    const paid = verb === 'release' && orders.length === 1 && isPaidLabelHold(orders[0].hold?.reason) ? orders[0] : null
+    if (paid && !(await confirm.ask(paidLabelAsk(paid.channelOrderId, paid.hold!.reason!)))) return
     await withBusy(ids, async () => {
       let tally = NO_VERB
       for (const part of bulkChunks(ids)) {
         try {
           const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${verb}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: part, ...(until ? { until } : {}) }),
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: part, ...(until ? { until } : {}), ...(paid ? { labelSettled: true } : {}) }),
           })
           tally = addVerbAnswer(tally, part, res.ok
             ? { ok: true, ...(await res.json() as { released?: number; snoozed?: number; woken?: number; until?: string; skipped?: Skipped[] }) }
@@ -720,7 +730,7 @@ function ShipQueue() {
       clearSelection()
       void load()
     })
-  }, [withBusy, toast, clearSelection, load])
+  }, [confirm, withBusy, toast, clearSelection, load])
 
   // ── One bulk at a time (a second press while one is open sends nothing); the verbs hold with "Working…" meanwhile ──
   const [running, setRunning] = useState(false)
@@ -788,7 +798,7 @@ function ShipQueue() {
     { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r) openOrder(r.id) } },
     // A key starts at most one run, like the buttons (the runner refuses a second while one is open).
-    { key: 'c', label: 'Create shipment(s)', run: () => void runner.run(async () => doCreate(await targetOrders(BULK_VERB_WORDS.create))), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : buyingLabel ? BUYING : false },
+    { key: 'c', label: 'Create shipments', run: () => void runner.run(async () => doCreate(await targetOrders(BULK_VERB_WORDS.create))), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : buyingLabel ? BUYING : false },
     { key: 'z', label: 'Snooze 1 hour', run: () => void runner.run(async () => doVerb('snooze', await targetOrders(BULK_VERB_WORDS.snooze), '1h')), disabled: !actions.snooze ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : false },
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
@@ -796,8 +806,10 @@ function ShipQueue() {
   // The keys walk the grid: none on a phone (no grid, no key hint).
   // A scan while nothing has the focus: no letter of the code is a key (06-11).
   const alone = useScanGuard({ enabled: !orderOpen && !narrow })
+  useSteadyBar(hostRef, selected.length > 0)
   const hints = useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !orderOpen && !narrow, fromPage: true })
   const keyHints = useMemo(() => queueKeyHints(hints), [hints])
+  usePageKeys(narrow ? null : keyHints)
 
   // ── Tabs, tiles, filters ──
   const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipQueueTab, page: 1 })), [setState])
@@ -815,6 +827,7 @@ function ShipQueue() {
   // Visual pass (P1 §2, board V02): the filters are chips in the grid toolbar — Channel, Market, Due — and Sort is a chip
   // at their end. Due is the same filter as the ship-by tiles (one filter, two controls).
   const dueChoices = useMemo(() => URGENCY_DEFS.map((d) => ({ value: d.id, label: d.label, count: urgencyCount(answer, d.id) ?? undefined })), [answer])
+  const restHere = answer?.counts.restHere ?? 0
   const dimensions = useMemo<FilterDimension[]>(() => [
     { key: 'channel', label: 'Channel', kind: 'multiselect', allLabel: 'All channels', options: channelOptions, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
     { key: 'market', label: 'Market', kind: 'multiselect', allLabel: 'All markets', options: marketChoices, value: state.market, onChange: (next) => setState((q) => ({ ...q, market: [...next].sort(), page: 1 })) },
@@ -822,7 +835,12 @@ function ShipQueue() {
       key: 'due', label: 'Due', kind: 'multiselect', allLabel: 'Any ship-by', options: dueChoices, value: state.urgency,
       onChange: (next) => setState((q) => ({ ...q, urgency: URGENCY_DEFS.map((d) => d.id).filter((id) => next.includes(id)), page: 1 })),
     },
-  ], [channelOptions, marketChoices, dueChoices, state.channel, state.market, state.urgency, setState])
+    // Only where it says something: the rest of a part shipment, and its stock came (06-21).
+    ...(state.tab === 'held' && (state.here || restHere > 0) ? [{
+      key: 'here', label: 'Stock', kind: 'multiselect' as const, allLabel: 'Any', options: [{ value: 'here', label: `${REST_HERE.word} (${restHere})` }], value: state.here ? ['here'] : [],
+      onChange: (next: string[]) => setState(({ here: _here, ...q }) => ({ ...q, ...(next.length ? { here: true as const } : {}), page: 1 })),
+    }] : []),
+  ], [state.tab, state.here, restHere, channelOptions, marketChoices, dueChoices, state.channel, state.market, state.urgency, setState])
   const sortChip = useMemo(() => ({
     options: SORT_OPTIONS, value: state.sort, onChange: (next: string) => setState((q) => ({ ...q, sort: next as ShipQueueSort, page: 1 })),
   }), [state.sort, setState])
@@ -1018,14 +1036,14 @@ function ShipQueue() {
                 ref={searchRef}
                 type="search"
                 aria-label={SEARCH_LABEL}
-                placeholder="Search or scan"
+                placeholder="Search"
                 touch
                 leadingIcon={<Search size={15} aria-hidden />}
                 value={searchDraft}
                 onChange={(e) => setSearchDraft(e.target.value)}
               />
             )}
-            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />}
+            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0) + (state.here ? 1 : 0)} />}
             state={cardState}
             selected={selectedIds}
             onSelect={setSelectedIds}
@@ -1087,7 +1105,7 @@ function ShipQueue() {
                       onChange={(e) => setSearchDraft(e.target.value)}
                     />
                   </GridSearchSlot>
-                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />
+                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0) + (state.here ? 1 : 0)} />
                 </>
               )}
             </GridToolbar>

@@ -71,6 +71,7 @@ function useFamilyMappingCounts(parentId: string): FamilyFooterCounts | null {
   useEffect(() => {
     let live = true
     void (async () => {
+      if (!parentId) return
       const market = await readinessMarket()
       if (!live || !market) return
       try {
@@ -90,10 +91,19 @@ function useFamilyMappingCounts(parentId: string): FamilyFooterCounts | null {
   return counts
 }
 
-export function FamilyFooter({ data }: ICellRendererParams<FamilyFooterRow>) {
+export function FamilyFooter({ data, api, node }: ICellRendererParams<FamilyFooterRow>) {
   /* The hook runs before the early return so the order of hooks is stable across renders; `''` never fetches. */
-  const counts = useFamilyMappingCounts(data?.parentId ?? '')
+  const counts = useFamilyMappingCounts(data && !data.error ? data.parentId : '')
   if (!data) return null
+  // The variations did not come: the row says so and asks again, the rest of the page stays.
+  if (data.error) {
+    return (
+      <div className="nds-grid-famfoot" role="alert">
+        <span>The variations did not load: {data.error}</span>
+        <Button size="sm" onClick={() => api.refreshServerSide({ route: node.parent?.getRoute() ?? [data.parentId], purge: true })}>Try again</Button>
+      </div>
+    )
+  }
   const capped = data.total > data.shown
   return (
     <FamilyFooterFrame

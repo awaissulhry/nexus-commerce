@@ -8,6 +8,8 @@
  *                 value on that day, its export and the whole-business check are Coming later (BE-st-5).
  *   Cost layers   one product's layers, newest first, ALL of them (the old drawer stopped at 10): units in, left (bar),
  *                 unit cost, value left; WAC · units left · value; Recompute WAC (Adjust stock; one press, one key).
+ *   Nexus says /  products whose cost layers hold another number of pieces than their shelves; a person puts them right
+ *   the layers say  (LayerCheck.tsx).
  *   Year-end      the rimanenze finali of a year: a saved snapshot, this year's live numbers ("not saved yet"), or "No
  *                 snapshot for <year>" — today's layers are never shown under a past year's name. Save a snapshot now
  *                 (with a note for the accountant; it says it uses today's layers). Export: Coming later (BE-st-5).
@@ -31,16 +33,20 @@ import { todayIn } from '../_movements/movementsModel'
 import { newRun } from '../_overview/bulkApi'
 import { readAsOf, readCostLayers, recomputeWac, saveSnapshot, yearEndUrl, type AsOfRead } from './valuationApi'
 import { DEFAULT_COLDEF, LAYER_COLUMNS, ROW_ID, asOfColumns, type ValuationGridContext } from './valuationColumns'
+import { LayerCheckSection } from './LayerCheck'
 import {
-  asOfLocationRows, asOfMatches, dayWords, defaultAsOf, gapLines, layerRows, layerTotals, methodWords, unitsWords, yearChoices, yearEnd, yearEndState,
-  type ApiStockLevel, type AsOfLocRow, type CostLayersAnswer, type LayerRow, type ValuationParams,
+  amazonOthers, asOfLocationRows, asOfMatches, checkWords, dayWords, defaultAsOf, gapLines, layerRows, layerTotals,
+  methodWords, savedLate, savedWords, unitsWords, yearChoices, yearEnd, yearEndState, type ApiStockLevel,
+  type AsOfLocRow, type CostLayersAnswer, type LayerRow, type ValuationParams,
 } from './valuationModel'
 import s from './valuation.module.css'
 
-const BACKEND_LATER = comingLater('the server does not work out the € value or the export as of a date yet')
-const EXPORT_LATER = comingLater('the server has no year-end export yet')
+const BACKEND_LATER = comingLater('the € value and the file for a past day')
+const EXPORT_LATER = comingLater('the year-end file')
 const YE_COLUMNS = ['Warehouse', 'Units', 'Value at cost']
 const YE_ALIGN = [undefined, 'right', 'right'] as const
+const NOT_INSIDE_COLUMNS = ['Not inside this value', 'Units', 'Value at cost']
+const NOT_KEPT = 'Not kept for this year'
 const SAVED_BY_WORDS = 'The server does not keep who saved a snapshot yet.'
 
 export interface HistoryProps {
@@ -57,11 +63,14 @@ export interface HistoryProps {
 }
 
 export function HistorySections(p: HistoryProps) {
+  // Layers put right change the year-end value: it is read again.
+  const [compared, setCompared] = useState(0)
   return (
     <>
       <AsOfSection {...p} />
       <LayersSection {...p} />
-      <YearEndSection {...p} />
+      <LayerCheckSection phone={p.phone} writeHeld={p.writeHeld} onChanged={() => setCompared((v) => v + 1)} />
+      <YearEndSection key={compared} {...p} />
       {!p.phone && <p className={s.note}>Value now and the year-end value use different bases (the product’s unit cost; the cost layers) and are never mixed on one line.</p>}
     </>
   )
@@ -251,7 +260,8 @@ function LayersSection({ state, setState, phone, writeHeld, levels, keyHints }: 
       onPageSize={(size) => setState((q) => ({ ...q, pageSize: size, lpage: 1, page: 1 }))} hints={phone ? null : keyHints} />
   )
   let body
-  if (!product) body = <div className={s.emptyCentre}><GridNoRowsOverlay title={state.sku ? `${state.sku} has no own stock level` : 'Pick a product'} message="Its cost layers show here: every receipt, what is left of it and at what cost." /></div>
+  if (!product && state.sku && !levels) body = <GridLoadingOverlay rows={4} />
+  else if (!product) body = <div className={s.emptyCentre}><GridNoRowsOverlay title={state.sku ? `${state.sku} has no own stock level` : 'Pick a product'} message="Its cost layers show here: every receipt, what is left of it and at what cost." /></div>
   else if (error) body = <div className={s.emptyCentre}><ReadError thing="the cost layers" error={error} shown={false} onRetry={retry} reading={reading} /></div>
   else if (!rows) body = <GridLoadingOverlay rows={4} />
   else if (rows.length === 0) body = <div className={s.emptyCentre}><GridNoRowsOverlay title="No cost layers yet" message="A layer is made when stock is received with a cost." /></div>
@@ -330,17 +340,36 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
     body = (
       <div className={s.twoCol}>
         <div className={s.card}>
-          <SummaryTable label={`Year-end value ${year} by warehouse`} columns={YE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
-            ...shownYear.byLocation.map((l) => ({ id: l.code, cells: [<>{l.code}{l.name ? <span className="nds-summary-sub"> · {l.name}</span> : null}</>, l.units.toLocaleString('en-GB'), centsWords(l.valueCents)] })),
+          <SummaryTable stackOnPhone label={`Year-end value ${year} by warehouse`} columns={YE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
+            ...shownYear.byLocation.map((l) => ({ id: l.code, cells: [<span key="w">{l.code}{l.name ? <span className="nds-summary-sub"> · {l.name}</span> : null}</span>, l.units.toLocaleString('en-GB'), centsWords(l.valueCents)] })),
             { id: '__total', tone: 'total' as const, cells: [<b key="t">Total</b>, <b key="u">{shownYear.units.toLocaleString('en-GB')}</b>, <b key="v">{centsWords(shownYear.valueCents)}</b>] },
           ]} />
+          <SummaryTable stackOnPhone label={`Not inside the year-end value ${year}`} columns={NOT_INSIDE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
+            { id: 'on-top', cells: ['Transport, customs, insurance, broker', '—', shownYear.onTopCents == null ? NOT_KEPT : centsWords(shownYear.onTopCents)] },
+            {
+              id: 'amazon',
+              cells: [
+                <span key="a">Goods at Amazon{shownYear.amazon && shownYear.amazon.others.length > 0 ? <span className="nds-summary-sub"> · Amazon also says: {amazonOthers(shownYear.amazon.others)}</span> : null}</span>,
+                shownYear.amazon == null ? '—' : shownYear.amazon.units.toLocaleString('en-GB'),
+                shownYear.amazon == null ? NOT_KEPT : <span key="v">{centsWords(shownYear.amazon.valueCents)}{shownYear.amazon.unitsWithoutCost > 0 ? <span className="nds-summary-sub"> · {unitsWords(shownYear.amazon.unitsWithoutCost)} without a cost</span> : null}</span>,
+              ],
+            },
+          ]} />
+          <p className={s.note}>Whether these two belong inside is for the accountant to say.</p>
         </div>
         <div className={s.card}>
+          {savedLate(shownYear) && <Banner tone="warning" title={`Saved on ${savedLate(shownYear)}, after the year was over`}>It holds the stock of that day, not of 31 December {year}.</Banner>}
+          {checkWords(shownYear.check) && (
+            <Banner tone="warning" title="This value is not sure">
+              {checkWords(shownYear.check)} {st === 'live' ? <a className={s.link} href="#valuation-check">Compare and put right</a> : 'It was so on the day the value was saved.'}
+            </Banner>
+          )}
+          {st === 'snapshot' && !shownYear.check && <Banner tone="info" title="Not compared">When this value was saved, nobody compared the cost layers with the shelves.</Banner>}
           <dl className={s.factsGrid}>
             <div><dt>Costing method</dt><dd>{shownYear.methods.length ? shownYear.methods.map(methodWords).join(' · ') : '—'}</dd></div>
             <div><dt>VAT</dt><dd>{shownYear.vat}</dd></div>
             <div><dt>Currency</dt><dd>{shownYear.currencies.join(' · ') || '—'}</dd></div>
-            <div><dt>Snapshot</dt><dd>{st === 'live' ? <>Live now · not saved yet <Tag tone="info">live</Tag></> : `${dayWords(shownYear.asOf, true)} (end of the year)`}</dd></div>
+            <div><dt>Snapshot</dt><dd>{savedWords(shownYear, st)}{st === 'live' && <> <Tag tone="info">live</Tag></>}</dd></div>
             <div><dt>Saved by</dt><dd title={SAVED_BY_WORDS}>{st === 'live' ? '—' : <span className={s.muted}>— (not kept yet)</span>}</dd></div>
             <div><dt>Note for the accountant</dt><dd>{shownYear.notes ? `“${shownYear.notes}”` : '—'}</dd></div>
           </dl>
@@ -393,7 +422,7 @@ function SaveSnapshotDialog({ year, currentYear, note, onClose, onDone }: { year
       <form className={s.form} onSubmit={(e) => { e.preventDefault(); void go() }}>
         {refusal && <Banner tone="danger" title={refusal} onDismiss={() => setRefusal(null)} />}
         <p className={s.confirmLine}>
-          It saves the value of today’s cost layers under {year}{year < currentYear ? ' — the server does not rebuild a past year, so the note should say when it was taken' : ''}. A snapshot already saved for {year} is replaced.
+          It saves the value of today’s cost layers under {year}{year < currentYear ? ' — the server does not rebuild a past year, so the note should say when it was taken' : ''}. A snapshot already saved for {year} is replaced; its numbers stay in the audit log.
         </p>
         <Field label="Note for the accountant">
           <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Goods held by Amazon FBA are listed apart." />

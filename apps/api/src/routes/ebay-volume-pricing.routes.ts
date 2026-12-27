@@ -28,6 +28,8 @@
  *            category/brand/price/margin rule into the eligible SKU list.
  */
 
+import { isDay } from '../services/numbers/period.js'
+import { saleMoments, savedEnd } from '../services/pricing/sale-days.js'
 import type { FastifyInstance } from 'fastify'
 import { Prisma } from '@nexus/database'
 import prisma from '../db.js'
@@ -36,11 +38,20 @@ import {
   computeTiers,
   type VolumeTier,
 } from '../services/ebay-volume-pricing.service.js'
-import { pushVolumePromotion } from '../services/ebay-volume-pricing-push.service.js'
+import { endVolumePromotion, pushVolumePromotion, volumePromotionOf } from '../services/ebay-volume-pricing-push.service.js'
 import {
   resolveSkusByRule,
   type ResolveSkusRule,
 } from '../services/ebay-volume-pricing-resolve.service.js'
+
+/**
+ * The moments of an offer, from its days. Both days are in it, by the clock of the market, as in a sale: "until 27 December" ends at
+ * midnight after that day. (As a plain date the 27th was its first moment, so the last day was missing.) A full moment stays as it is.
+ */
+function momentsOf(days: { startDate?: string | null; endDate?: string | null }, marketplace: string): { startDate?: Date | null; endDate?: Date | null } {
+  const of = (value: string | null, last: boolean) => (!value ? null : !isDay(value) ? new Date(value) : last ? savedEnd(saleMoments({ start: value, end: value }, marketplace).to) : saleMoments({ start: value, end: null }, marketplace).from)
+  return { ...(days.startDate === undefined ? {} : { startDate: of(days.startDate, false) }), ...(days.endDate === undefined ? {} : { endDate: of(days.endDate, true) }) }
+}
 
 export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) {
   // ── POST /api/ebay/volume-promotions ────────────────────────────────
@@ -75,8 +86,7 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
         marketplace,
         tiers: tiers as unknown as Prisma.InputJsonValue,
         skus: Array.isArray(skus) ? (skus as unknown as Prisma.InputJsonValue) : undefined,
-        startDate: startDate ? new Date(startDate) : null,
-        endDate: endDate ? new Date(endDate) : null,
+        ...momentsOf({ startDate: startDate ?? null, endDate: endDate ?? null }, marketplace),
         status: 'DRAFT',
       },
     })
@@ -134,6 +144,12 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
       return reply.code(404).send({ error: 'volume promotion not found' })
     }
 
+    // An offer that is on eBay ends there first. "Ended" here alone left the offer to the buyers.
+    if (status === 'ENDED' && existing.externalPromotionId) {
+      const ended = await endVolumePromotion(prisma, id)
+      return ended.ok === false ? reply.code(ended.status).send({ error: ended.error }) : reply.send({ promotion: await volumePromotionOf(prisma, id), warnings: [] })
+    }
+
     let warnings: string[] = []
     if (tiers !== undefined) {
       if (!Array.isArray(tiers)) {
@@ -154,8 +170,7 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
         ...(skus !== undefined
           ? { skus: Array.isArray(skus) ? (skus as unknown as Prisma.InputJsonValue) : Prisma.JsonNull }
           : {}),
-        ...(startDate !== undefined ? { startDate: startDate ? new Date(startDate) : null } : {}),
-        ...(endDate !== undefined ? { endDate: endDate ? new Date(endDate) : null } : {}),
+        ...momentsOf({ startDate, endDate }, existing.marketplace),
         ...(status !== undefined ? { status } : {}),
       },
     })
@@ -171,6 +186,11 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
     })
     if (!existing) {
       return reply.code(404).send({ error: 'volume promotion not found' })
+    }
+    // An offer that is on eBay ends there first; its row stays, ended. Only a draft goes away.
+    if (existing.externalPromotionId) {
+      const ended = await endVolumePromotion(prisma, existing.id)
+      return ended.ok === false ? reply.code(ended.status).send({ error: ended.error }) : reply.send({ ok: true, ended: true })
     }
     await prisma.ebayVolumePromotion.delete({ where: { id: request.params.id } })
     return reply.send({ ok: true })
@@ -359,8 +379,7 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
         marketplace,
         tiers: tiers as unknown as Prisma.InputJsonValue,
         skus: Array.isArray(skus) ? (skus as unknown as Prisma.InputJsonValue) : undefined,
-        startDate: startDate ? new Date(startDate) : null,
-        endDate: endDate ? new Date(endDate) : null,
+        ...momentsOf({ startDate: startDate ?? null, endDate: endDate ?? null }, marketplace),
         status: 'DRAFT',
       },
     })

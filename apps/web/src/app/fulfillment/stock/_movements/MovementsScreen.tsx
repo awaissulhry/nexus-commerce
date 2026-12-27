@@ -33,7 +33,7 @@ import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -67,8 +67,8 @@ const NEVER = () => false
 const LINES_WORDS = (r: MovementRow) => (r.others < LINES_MAX ? otherLinesWords(r.others) : `first ${LINES_MAX - 1} of ${otherLinesWords(r.others)}`)
 const LINES_OF = (r: MovementRow) => (r.reference && r.reference !== '—' ? r.reference : r.title)
 const READ_WORDS = 'The movements read did not answer. Check the connection, then try again.'
-const CHART_LATER = comingLater('the 14-day in and out chart needs the daily totals, which the server does not send yet; the list below is complete')
-const BY_LATER = comingLater('the list cannot filter by person yet')
+const CHART_LATER = comingLater('the chart of the last 14 days. The list below is complete')
+const BY_LATER = comingLater('you cannot filter by person yet')
 const PRODUCT_HELD = 'Open Movements from a product (its window or the Overview row menu), or search by SKU.'
 
 export interface StockLocationLite { id: string; code: string; name: string; type: string; isActive?: boolean }
@@ -83,7 +83,7 @@ const CARD_COLUMNS: ColDef<MovementRow>[] = [
 ]
 
 export function MovementsScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
@@ -429,10 +429,10 @@ export function MovementsScreen() {
   if (phone) {
     const phoneFields = {
       change: { role: 'aside' as const, draw: (r: MovementRow) => <b className={r.fba ? s.muted : r.change > 0 ? s.in : r.change < 0 ? s.out : s.muted}>{r.changeWords}</b> },
-      where: { role: 'subtitle' as const, draw: (r: MovementRow) => <span className="nds-cell-sub">{r.when} · {r.sku} · {r.where}</span> },
+      where: { role: 'subtitle' as const, draw: (r: MovementRow) => <span className={s.cardSub}>{r.when} · <span className={s.whole}>{r.sku}</span> · {r.where}</span> },
       reason: {
         role: 'subtitle' as const,
-        draw: (r: MovementRow) => <span className={s.cardLine}>{[r.reason, r.sub, r.by, r.after == null ? null : `after ${r.after.toLocaleString('en-GB')}`].filter(Boolean).join(' · ')}</span>,
+        draw: (r: MovementRow) => <span className={s.cardLine}>{[r.reason, r.sub, r.by, r.after == null ? null : `after\u00a0${r.after.toLocaleString('en-GB')}`].filter(Boolean).join(' · ')}</span>,
       },
     }
     return (

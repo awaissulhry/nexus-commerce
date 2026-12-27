@@ -3,6 +3,8 @@ import { when } from '@/design-system/grid/renderers/format';
 import { useSheetPreferences } from '../useSheetPreferences';
 import { useDeleteRows } from '../deleteRows/useDeleteRows';
 import { useUnpinOnNarrowSheet } from '../useNarrowSheet';
+import { useEditorRoom } from '../useEditorRoom';
+import { bulkFormulaOffer } from '../bulkFormulaOffer';
 import { useSheetPublicationGuard } from '../useSheetPublicationGuard';
 import { buildCompareTargets } from '../compareTargets';
 import { channelLabel, languageLabel } from '../../scopes';
@@ -14,7 +16,7 @@ import { inheritedCell, stateBefore, takeEditPrior } from '@/design-system/grid/
 import { carryShownCell } from '@/design-system/grid/sheet/sheetStamps';
 import { useSheetGridBindings } from '../useSheetGridBindings';
 import { useProductSheetInteraction } from '../useProductSheetInteraction';
-import { useSheetGeometry } from '../useSheetGeometry';
+import { useBandForDensity, useSheetGeometry } from '../useSheetGeometry';
 import { formulaCandidates, formulaColumnId } from '../formulaColumns';
 import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste';
 import { withoutClipboardEnd } from '@/app/_shared/paste/withoutClipboardEnd';
@@ -32,7 +34,7 @@ import { FormulaHistoryDialog } from '../FormulaHistoryDialog';
 import { ExpandButton, ExpandSlot, IdentityBand, BAND_WIDTH_FLOOR, useExpanded, ProvenanceMark, actionContextMenu, actionMenuItems, useActionConfirm, useActionPress, GridExportRefused, writeGate, isFormulaDraft, landOnCell, type FormulaCandidate, type ColDef, type ICellRendererParams, type PrefsBridgeOptions } from '@/design-system/grid';
 import { getBackendUrl } from '@/lib/backend-url';
 import { ClassificationDialog } from './ClassificationDialog';
-import { SCOPE_PROGRESS_COLUMN, SHARED_PROGRESS_TIP, coordinateProgressValue, coordinateReadinessColumns, listingsHref, progressColumn, progressSheetColumn, refreshProgressItem, rowProgressValue, sheetFieldAction, studioFieldHref, withoutProgressColumns, type ColumnPresence } from '../progressColumns';
+import { SCOPE_PROGRESS_COLUMN, SHARED_PROGRESS_TIP, coordinateProgressValue, coordinateReadinessColumns, listingsHref, progressColumn, progressSheetColumn, progressWidth, refreshProgressItem, rowProgressValue, sheetFieldAction, studioFieldHref, withoutProgressColumns, type ColumnPresence } from '../progressColumns';
 import { useStudioScope, useSaveReporter, useStudioRecord, useScopeReadiness, useReadinessRefresh, useViewChips, viewChipHasCell } from '../../contracts';
 import { StudioDock, type RecordWriteRequest, type RecordWriteResult, type SheetRow as DrawerSheetRow } from '../../drawer';
 import { SheetFooterNote } from '../SheetFooterNote';
@@ -49,6 +51,7 @@ import { useFamilyProductPicker } from './FamilyProductPicker';
 import { familyActions } from './familyActions';
 import { familyOps } from './familyOps';
 import { FamilySelectionVerbs } from './FamilySelectionBar';
+import { VerbProblem } from './VerbProblem';
 import { useFamily } from './useFamily';
 import { useCellFormulas } from '../../useCellFormulas';
 import { sheetFormulaLine } from '../formulaWriteLine';
@@ -61,6 +64,8 @@ import { sharedCellDetailsSource, type SharedCellDetailsContext } from './shared
 import { mediaGridTransfer } from '../../media/mediaGridTransfer';
 import { productMediaColumn, useProductMediaEditor, withProductMediaColumn, PRODUCT_MEDIA_COLUMN } from '../../media/productMediaColumn';
 import { withSheetGroups } from '../sheetGroups';
+import { listingColumnNames } from '../listingColumnNames';
+import { channelPlace } from '@nexus/shared/channel-label';
 import { useReferenceNames } from '../useReferenceNames';
 import { referenceSearchText } from '../referenceLabels';
 import { flaggedColumnKeys, IDENTITY_COLUMN, orderColumnKeys, rankOfColumn, RESERVED_COLUMN_IDS } from '../views';
@@ -203,6 +208,9 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         onRefused: announceRefusals,
         onSkuRenames: (renames) => skuRenamedRef.current(renames),
     });
+    // The title as the server holds it now (the sheet is read again after each save): the studio's header shows it at once.
+    const savedName = loadedSheet?.rows.find(row => row.id === productId)?.name ?? null;
+    useEffect(() => { if (savedName) studioSkuRenamed([{ productId, name: savedName }]); }, [savedName, productId, studioSkuRenamed]);
     const sheet = useReferenceNames(loadedSheet, 'MASTER', market);
     useSheetPublicationGuard(writer, tracker, getGridApi);
     const formulaRowIds = useMemo(() => (sheet?.rows ?? []).map((r) => r.id), [sheet]);
@@ -242,7 +250,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         preview: (rowId: string, fieldKey: string, expr: string, signal?: AbortSignal) => formulaLive.current.formulas.preview(rowId, fieldKey, expr, signal),
         functions: () => formulaLive.current.formulas.functions,
         // G5 — the editor's own "replace the formula with this value" is a step of ⌘Z too.
-        replaceFormula: (rowId: string, fieldKey: string, value: unknown) => sendFormulaEdit({ rowId, colId: fieldKey, value, before: value }, formulaLive.current.formulas, recordEditRef.current),
+        replaceFormula: (rowId: string, fieldKey: string, value: unknown) => sendFormulaEdit({ rowId, colId: fieldKey, value, before: value, column: columnByKeyRef.current.get(fieldKey) }, formulaLive.current.formulas, recordEditRef.current),
         unavailableReason: (rowId: string | undefined, fieldKey: string) => formulaLive.current.formulas.unavailableFor(rowId, fieldKey),
         retry: () => formulaLive.current.formulas.reload(),
         sourceLabel: (fieldKey?: string) => formulaLive.current.formulas.sourceLabelFor(fieldKey),
@@ -279,6 +287,8 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     const deleteRows = useDeleteRows<StudioRow>({ productId, target: (row) => ({ productId: row.id, aliasId: null }), onChanged: () => onFamilyChangedRef.current(), hostReloads: true });
     const sheetActions = useMemo(() => [...famActions.filter((action) => action.id !== 'delete-variant'), deleteRows], [famActions, deleteRows]);
     const rowPress = useActionPress<StudioRow>(() => onFamilyChangedRef.current());
+    /** What went wrong with a verb of the ticked rows; the row menu's own stands beside it. */
+    const [verbProblem, setVerbProblem] = useState<string | null>(null);
     const rowMenuRef = useRef<(row: StudioRow) => MenuItemDef[]>(() => []);
     rowMenuRef.current = useMemo(() => actionMenuItems<StudioRow>({
         actions: sheetActions,
@@ -646,10 +656,19 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     const mediaClipboard = useMemo(() => mediaGridTransfer(formulaClipboard, mediaEditor.actions), [formulaClipboard, mediaEditor.actions]);
     /* Progress columns (2026-09-26) — members of the column model (Customise, views, locks), built by `progressColumns`
        below. The per-market ones follow the readiness index for the pressed language. */
-    const coordinateColumns = useMemo(() => coordinateReadinessColumns(readinessMatrix, locale), [readinessMatrix, locale]);
+    /* Each channel column carries the name of its own listing (`../listingColumnNames.ts`): the marks and names come from the
+       Status and Action read, which lists every listing of the family. Keyed on the names, never on the read: a Status
+       choice changes that read, and must not rebuild every column. */
+    const { marketplaces } = languageScope;
+    const listingNamesKey = useMemo(() => JSON.stringify([...new Map(publishActions.rows.flatMap(cell => cell.aliasKey ? [[cell.aliasKey, { position: cell.aliasPosition ?? null, label: cell.aliasLabel ?? null }] as const] : []))]), [publishActions.rows]);
+    const listingNames = useMemo(() => new Map(JSON.parse(listingNamesKey) as Array<[string, { position: number | null; label: string | null }]>), [listingNamesKey]);
+    const coordinateColumns = useMemo(() => listingColumnNames(coordinateReadinessColumns(readinessMatrix, locale), {
+        alias: (id) => listingNames.get(id) ?? null,
+        account: (channel, id) => marketplaces.find(m => m.channel === channel && m.accounts?.some(a => a.id === id))?.accounts?.find(a => a.id === id)?.label ?? null,
+    }), [readinessMatrix, locale, listingNames, marketplaces]);
     const progressSpecs = useMemo<SheetColumn[]>(() => (sheet ? [
         progressSheetColumn<SheetColumn>(SCOPE_PROGRESS_COLUMN, 'Shared product', SHARED_PROGRESS_TIP),
-        ...coordinateColumns.map((c) => progressSheetColumn<SheetColumn>(progressKeyOf(c.colId), c.label, marketProgressTip(c.label, languageLabel(c.language), c.computedAt))),
+        ...coordinateColumns.map((c) => progressSheetColumn<SheetColumn>(progressKeyOf(c.colId), c.name.full, marketProgressTip(c.name.full, languageLabel(c.language), c.computedAt), progressWidth(c.name.header))),
     ] : []), [sheet, coordinateColumns]);
     /* Build shape v2, P9 — Status and Action, right after the progress columns: members of the column model (Customise,
        views), never write fields (`managedBy: 'progress'` keeps them out of the attribute builder). */
@@ -766,23 +785,24 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         });
         const perMarket = coordinateColumns.map((c) => progressColumn<StudioRow>({
             colId: progressKeyOf(c.colId),
-            headerName: c.label,
-            headerTooltip: marketProgressTip(c.label, languageLabel(c.language), c.computedAt),
+            headerName: c.name.header,
+            headerTooltip: marketProgressTip(c.name.full, languageLabel(c.language), c.computedAt),
+            width: progressWidth(c.name.header),
             value: (row) => coordinateProgressValue(c.byProduct[row.id], c.missingByProduct[row.id] ?? [], c.optionalByProduct[row.id] ?? []),
             menu: progressMenu,
             cell: {
-                scopeLabel: c.label,
+                scopeLabel: c.name.full,
                 subjectOf,
                 // A channel field is edited in its own scope: the link opens that scope at this row and field.
                 actionFor: (field, _label, p) => {
                     const row = p.data as StudioRow | undefined;
                     if (!row || !c.channel) return { kind: 'none', text: 'Edit it on the shared product.' };
-                    return { kind: 'link', label: `Open in ${c.label}`, href: studioFieldHref(window.location, {
+                    return { kind: 'link', label: 'Open', href: studioFieldHref(window.location, {
                         scope: c.channel, market: c.market, locale: c.language, accountId: c.accountId, aliasId: c.aliasId,
                         rowId: `${c.aliasId ?? 'primary'}:${row.id}`, field }) };
                 },
                 onGoTo: () => undefined,
-                footerLink: () => ({ label: `All products for ${c.label}`, href: listingsHref({ channel: c.channel, market: c.market, language: c.language }) }),
+                footerLink: () => ({ label: `All products on ${c.channel ? channelPlace(c.channel, c.market) : c.label}`, href: listingsHref({ channel: c.channel, market: c.market, language: c.language }) }),
             },
         }));
         return [own, ...perMarket];
@@ -803,6 +823,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     const secondaryRef = useRef<SecondaryPlan>({ mode: 'none', axisKeys: [] });
     secondaryRef.current = useMemo(() => secondaryPlan(rows, schemaColumns), [rows, schemaColumns]);
     useUnpinOnNarrowSheet(getGridApi, gridReady);
+    useEditorRoom(getGridApi, gridReady, (colId) => columnByKeyRef.current.get(colId));
     const autoGroupColumnDef = useMemo<ColDef<StudioRow>>(() => ({
         headerName: 'Product', colId: 'product', width: bandWidth, minWidth: BAND_WIDTH_FLOOR,
         pinned: 'left',
@@ -933,7 +954,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         onCollectVariation: setNewVariation,
     });
     const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'master', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell });
-    const [exportNote, setExportNote] = useState<string | null>(null);
+    useBandForDensity(sheetColumns.density, remeasureSoon);
     const onExport = useCallback((mode: SheetExportMode) => {
         const api = getGridApi();
         if (!api || api.isDestroyed() || !sheet)
@@ -944,17 +965,18 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
                 leading: [{ colId: '__sku', header: 'SKU', value: row => row.sku }],
                 narrowed: search.trim().length > 0,
             });
-            setExportNote(`${r.rows} rows · ${r.columns} columns → ${r.fileName} · reference table`);
+            // A message, as on the Matrix: in the foot of the sheet the file's name stayed for ever and pushed it out of the page.
+            toast(`Exported ${r.rows} ${r.rows === 1 ? 'row' : 'rows'} · ${r.columns} columns to ${r.fileName}`, 'success');
         }
         catch (e) {
-            setExportNote(e instanceof GridExportRefused ? e.message : 'Could not build the file.');
+            toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger');
         }
-    }, [sheet, market, search, sheetColumns]);
+    }, [sheet, market, search, sheetColumns, toast]);
     const resolveRow = useCallback((rowId: string) => {
         const row = rowsRef.current.find((r) => r.id === rowId);
         return row ? ({ ...row, listings: {} } as unknown as DrawerSheetRow) : null;
     }, []);
-    const drawerScope = useMemo(() => ({ kind: 'master' as const, marketplace: market, locale, label: sheet?.scope.label ?? `Shared product · ${market}` }), [market, locale, sheet]);
+    const drawerScope = useMemo(() => ({ kind: 'master' as const, marketplace: market, locale, label: SHARED_SCOPE_LABEL }), [market, locale]);
     const setupMissing = sheet?.meta.schemaMissing ?? NO_KEYS;
     const familyUnset = setupMissing.includes(FAMILY_UNSET);
     const categoryLink = chooseCategoryLink('EBAY', market, setupMissing);
@@ -998,7 +1020,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         primaryLanguage: languageScope.primaryLanguage,
         coordinates: [],
         labels: { channel: channelLabel, language: languageLabel },
-        masterLabel: sheet.scope.label ?? 'Shared',
+        masterLabel: SHARED_SCOPE_LABEL,
         masterMarket: market,
     }) : [], [sheet, drawerScope, languageScope.options.locales, languageScope.primaryLanguage, market]);
     const staleTypes = sheet?.meta.schemaAge.filter((a) => Date.now() - new Date(a.fetchedAt).getTime() > 7 * 864e5) ?? [];
@@ -1023,7 +1045,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
             total: rows.length,
             selected: selected,
             /* SHEET-VIEWS (2026-09-26): the selection verbs live in the toolbar while rows are selected. */
-            selectionActions: <FamilySelectionVerbs rows={selectedRows} actions={sheetActions} onDone={onFamilyChanged}>
+            selectionActions: <FamilySelectionVerbs rows={selectedRows} actions={sheetActions} onDone={onFamilyChanged} onProblem={setVerbProblem}>
                 {/* Build shape v2, P9 — Action ▾ after "Delete…": fills Status or Action on every market of the ticked products. */}
                 <PublishActionMenu entries={actionEntries} selected={selected} onChoose={(change) => fillPublishCells(change, selectedRows)} disabled={publishActions.status !== 'ready'}/>
             </FamilySelectionVerbs>,
@@ -1042,7 +1064,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
             onReload: onReload,
             loading: loading,
             unavailable: !!error,
-            overflow: [...(waitingRowCount ? [{ id: 'show-waiting', label: waitingOnly ? 'Show all rows' : `Show the ${waitingRowCount === 1 ? 'product' : `${waitingRowCount} products`} waiting for Publish`, description: 'Products with a Status or Action that Publish will send, on any market', onSelect: () => setWaitingOnly((on) => !on) }] : []), { id: 'classification', label: 'Classification…', disabled: loading || !!error || !canEdit, description: !canEdit ? 'You do not have permission to change product classification.' : 'Choose the product family and categories.', onSelect: () => setClassificationOpen(true) }, ...familyVerbs.items, control.cellDetails.overflowItem, { id: 'formula-history', label: 'Formula history…', onSelect: () => setFormulaHistoryOpen(true) }, { id: 'refresh-progress', label: progressMenu()[0].name, description: 'Read the progress bars again — the shared product and every channel · market', onSelect: refreshProgress }, { id: 'bulk-formula', label: 'Apply formula to selected products…', disabled: !selected || !formulas.ready || !canEdit, onSelect: () => setBulkFormulaRows(selectedRows.map(row => ({ id: row.id, label: row.sku ?? row.id })).sort((a, b) => Number(a.id === productId) - Number(b.id === productId))) }],
+            overflow: [...(waitingRowCount ? [{ id: 'show-waiting', label: waitingOnly ? 'Show all rows' : `Show the ${waitingRowCount === 1 ? 'product' : `${waitingRowCount} products`} waiting for Publish`, description: 'Products with a Status or Action that Publish will send, on any market', onSelect: () => setWaitingOnly((on) => !on) }] : []), { id: 'classification', label: 'Classification…', disabled: loading || !!error || !canEdit, description: !canEdit ? 'You do not have permission to change product classification.' : 'Choose the product family and categories.', onSelect: () => setClassificationOpen(true) }, ...familyVerbs.items, control.cellDetails.overflowItem, { id: 'formula-history', label: 'Formula history…', onSelect: () => setFormulaHistoryOpen(true) }, { id: 'refresh-progress', label: progressMenu()[0].name, description: 'Read the progress bars again — the shared product and every channel · market', onSelect: refreshProgress }, { id: 'bulk-formula', label: 'Apply formula to selected products…', ...bulkFormulaOffer({ selected, listings: 1, ready: formulas.ready, canEdit }), onSelect: () => setBulkFormulaRows(selectedRows.map(row => ({ id: row.id, label: row.sku ?? row.id })).sort((a, b) => Number(a.id === productId) - Number(b.id === productId))) }],
             status: [
                 ...(switching ? [{ tone: 'info' as const, label: 'Loading languages…', detail: 'The sheet keeps the languages it shows until the new ones arrive; editing resumes then.' }] : []),
                 /* Step 4 (D3, 2026-10-01) — a missing setup is the notice above the grid, in plain words and with the button
@@ -1054,7 +1076,6 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
                 }] : []),
                 ...familyVerbs.status,
                 ...(waitingMarkStatus ? [waitingMarkStatus] : []),
-                ...(readinessQuery.status === 'ready' && readinessPending(readinessQuery) ? [PROGRESS_CHECKING_STATUS] : []),
                 ...(readinessQuery.status === 'error' ? [{ tone: 'warning' as const, label: 'Progress unavailable', detail: `The channel · market progress bars could not be read: ${readinessQuery.message} Choose ⋯ → Refresh progress to try again.` }]
                     : readinessQuery.status === 'ready' && readinessQuery.refreshError ? [{ tone: 'warning' as const, label: 'Progress not refreshed', detail: `The bars show the last good reading. The refresh failed: ${readinessQuery.refreshError} Choose ⋯ → Refresh progress to try again.` }] : []),
             ],
@@ -1070,18 +1091,19 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         findReplace: titles ? { ...titles, rowLabel: (row: StudioRow) => row.sku, apply: (changes) => writeChangesAsOneOperation(undo.operation, getGridApi, changes) } : undefined,
         footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
         footerBefore: <>
-        {rowPress.problem && <div className="nds-grid-footstrip" role="alert"><span className="nds-cell-stock-out">{rowPress.problem}</span></div>}
         {rowPress.confirmElement}
         {familyVerbs.dialogs}
         {reloadConfirm.element}
-        {deleteConfirm.element}</>, footerExtra: <>{exportNote && <span className="nds-cell-muted">{exportNote}</span>}
+        {deleteConfirm.element}</>, footerExtra: <>{/* Under the sheet, not in the toolbar (2026-12-24): there it came with every save, pushed the buttons 96px aside and
+        folded the row-height switch away for good. */}
+    {readinessQuery.status === 'ready' && readinessPending(readinessQuery) && <span className="nds-cell-muted" role="status" title={PROGRESS_CHECKING_STATUS.detail}>{PROGRESS_CHECKING_STATUS.label}</span>}
     {sheet?.meta.source === 'legacy' && (<InfoTip tip="The studio sheet route is not deployed yet, so this is the catalogue read adapted to the same shape. Cell values and versions are real; the layer each value came from is INFERRED here rather than stated by the server.">
                 <Pill tone="neutral" size="sm">adapted read</Pill>
               </InfoTip>)}
     {conflicts.length > 0 && (<Button size="sm" variant="link" onClick={reload}>
                 {conflicts.length} {conflicts.length === 1 ? 'row' : 'rows'} changed elsewhere — refresh
               </Button>)}</>,
-        notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/>{contractProblems.length > 0 && <Banner tone="warning" title="The sheet read did not match its contract">{contractProblems.join(" · ")}</Banner>}
+        notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/><VerbProblem problem={verbProblem} onClose={() => setVerbProblem(null)}/><VerbProblem problem={rowPress.problem} onClose={rowPress.clearProblem}/>{contractProblems.length > 0 && <Banner tone="warning" title="The sheet read did not match its contract">{contractProblems.join(" · ")}</Banner>}
           {setupNotice}</>,
         grid: {
             noRowsOverlayComponentParams: emptyState,
@@ -1118,7 +1140,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
             onCellFocused: onCellFocused,
         },
         gridOverlay: null,
-        drawer: <StudioDock resolveRow={resolveRow} columns={sheet?.columns ?? []} scope={drawerScope} compareTargets={compareTargets} loading={loading} error={error} onWrite={onDrawerWrite} onRevealCell={revealCell} formulas={formulas} selling={drawerSelling}/>,
+        drawer: <StudioDock resolveRow={resolveRow} columns={sheet?.columns ?? []} scope={drawerScope} compareTargets={compareTargets} loading={loading} error={error} onWrite={onDrawerWrite} onRevealCell={revealCell} formulas={formulas} selling={drawerSelling} saves={tracker}/>,
         preferences: preferences,
         before: <>{mediaEditor.element}
     {formulaHistoryOpen && <FormulaHistoryDialog familyProductId={productId} coordinate={{ scope: 'master', market, locale }} onClose={() => setFormulaHistoryOpen(false)} onApplied={() => { formulas.reload(); refresh(); }}/>}

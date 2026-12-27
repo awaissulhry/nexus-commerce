@@ -325,7 +325,7 @@ export function carrierWords(r: CarrierFields): string {
 }
 
 /** Tracking's own tag on Etsy rows, after OrderTags: Etsy takes one tracking number per order. */
-export const ETSY_ONCE = { label: 'Cannot change once sent', tip: 'Etsy keeps the first tracking number it gets' } as const
+export const ETSY_ONCE = { label: 'Final once sent', tip: 'Etsy keeps the first tracking number it gets. It cannot be changed after that.' } as const
 
 /** A parcel's lines in the shared OrderLine's shape (`_ui/OrderLine.tsx`). */
 export function linesOf(items: readonly UploadItem[] | undefined): OrderLineItem[] {
@@ -495,11 +495,12 @@ export function missingRowView(r: MissingRow, now: number): TrackingRowView {
     lines: linesOf(r.items),
     carrier,
     tracking: r.trackingNumber ?? 'No tracking number',
-    status: { label: w.label, tone: w.tone, sub: `${SHIP_WORDS[r.shipmentStatus] ?? r.shipmentStatus} · no upload` },
+    status: { label: w.label, tone: w.tone, sub: `${SHIP_WORDS[r.shipmentStatus] ?? r.shipmentStatus} · ${r.trackingNumber ? 'no upload' : 'type its number in the order'}` },
     tries: null,
-    a: { text: whenWords(r.shippedAt ?? r.createdAt, { now }), sub: 'shipped, no upload row' },
+    a: { text: whenWords(r.shippedAt ?? r.createdAt, { now }), sub: 'no upload yet' },
     canRetry: false,
-    canSend: true,
+    // Without a number there is nothing to send: the order's Parcels tab takes it, also now, and sends it.
+    canSend: !!r.trackingNumber,
     hasDetails: false,
     confirmLine: [r.channelOrderId ?? 'No order number', chmk, carrier, r.trackingNumber ?? 'no tracking number'].join(' · '),
     raw: 'MISSING',
@@ -558,7 +559,7 @@ export function retryConfirm(rows: readonly TrackingRowView[]): ConfirmWords {
   const n = rows.length
   return {
     title: `Retry ${n} ${n === 1 ? 'upload' : 'uploads'}?`,
-    subtitle: 'Each goes back into the queue; the paced job sends it to its channel within 2 minutes.',
+    subtitle: 'Nexus sends each one to its channel again, within 2 minutes.',
     lines: rows.map((r) => r.confirmLine),
     asides: [
       ...(rows.some((r) => r.etsy) ? ['Etsy keeps the first tracking number it gets: check the number before you send.'] : []),
@@ -572,7 +573,7 @@ export function sendConfirm(rows: readonly TrackingRowView[]): ConfirmWords {
   const n = rows.length
   return {
     title: `Send tracking for ${n} ${n === 1 ? 'shipment' : 'shipments'}?`,
-    subtitle: 'Each goes into the queue; the paced job sends it to its channel within 2 minutes.',
+    subtitle: 'Nexus sends each one to its channel within 2 minutes.',
     lines: rows.map((r) => r.confirmLine),
     asides: ['A shipment that already has an upload, or that Amazon ships, is skipped with its reason.'],
     confirm: `Send ${n}`,
@@ -608,7 +609,7 @@ export function retryResult(answer: RetryAnswer): Notice {
   if (ok === 0) {
     return { tone: 'warning', title: 'No upload was queued again', description: skipped.length ? skippedWords(skipped) : 'Nothing was sent.' }
   }
-  const d = `The paced job sends ${ok === 1 ? 'it' : 'them'} within 2 minutes, a few per channel account at a time. Tries count again from 0.`
+  const d = `Nexus sends ${ok === 1 ? 'it' : 'them'} within 2 minutes. Many go one after the other. The tries count again from 0.`
   return {
     tone: 'success',
     title: `${plural(ok, 'upload', 'uploads')} queued again`,
@@ -912,7 +913,7 @@ export function uploadDetailView(r: UploadRow, mode: Record<string, string> | nu
       qty: `× ${it.quantity}`,
       image: it.thumbnailUrl,
     })),
-    payloadNote: `Nexus stores what it sent and what ${name} answered for each try, but no read serves it to this screen yet.`,
+    payloadNote: `Nexus keeps what it sent and what ${name} answered for each try. You cannot see it here yet.`,
   }
 }
 

@@ -17,6 +17,8 @@ import { Menu } from '@/design-system/components'
 import { IdentityCell, SkuTag, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { Hidden } from '../../../_shared/hidden/Hidden'
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { centsWords, NO_MONEY } from '../../_lib/money'
 import {
   GROUP_WORDS, daysWords, foundWords, lastMoveWords, missingWhy, n, outWords, paceWords, writeOffWhy, type SlowRow, type StockoutRow,
@@ -65,16 +67,16 @@ const OutStatus = memo(function OutStatus({ data }: OutCell) {
 })
 
 export const STOCKOUT_COLUMNS: ColDef<StockoutRow>[] = [
-  { colId: 'product', headerName: 'Product', cellRenderer: OutProduct, minWidth: 220, flex: 1, lockVisible: true },
-  { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouse', width: 130 },
-  { colId: 'out', headerName: 'Out of stock', cellRenderer: OutDates, width: 160 },
-  { colId: 'pace', headerName: 'Sold before', valueGetter: (p) => (p.data ? paceWords(p.data.pace) : ''), width: 120, ...numericColumn, headerTooltip: 'Units a day before it ran out' },
+  { colId: 'product', headerName: 'Product', cellRenderer: OutProduct, minWidth: 200, flex: 1, lockVisible: true },
+  { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouse', width: 104 },
+  { colId: 'out', headerName: 'Out of stock', cellRenderer: OutDates, width: 144 },
+  { colId: 'pace', headerName: 'Sold before', valueGetter: (p) => (p.data ? paceWords(p.data.pace) : ''), width: 100, ...numericColumn, headerTooltip: 'Units a day before it ran out' },
   { colId: 'lostUnits', headerName: 'Lost units', cellRenderer: (p: OutCell) => (!p.data ? null : p.data.lostUnits == null ? <span className={s.none} title={missingWhy(p.data, '')} aria-label={`not known: ${missingWhy(p.data, '')}`}>—</span> : <>{n(p.data.lostUnits)}</>), width: 105, ...numericColumn, headerTooltip: 'Sold-before pace × days out: an estimate' },
   { colId: 'lostSales', headerName: 'Lost sales', cellRenderer: (p: OutCell) => (p.data ? money(p.data.lostSales, missingWhy(p.data, 'no selling price on the product')) : null), width: 115, ...numericColumn },
   { colId: 'lostMargin', headerName: 'Lost margin ↓', cellRenderer: (p: OutCell) => (p.data ? <b>{money(p.data.lostMargin, missingWhy(p.data, 'no selling price or no cost on the product'))}</b> : null), width: 125, ...numericColumn, headerTooltip: 'Sales − cost: an estimate' },
-  { colId: 'found', headerName: 'Found by', cellRenderer: OutFound, width: 110 },
+  { colId: 'found', headerName: 'Found by', cellRenderer: OutFound, width: 100 },
   { colId: 'status', headerName: 'Status', cellRenderer: OutStatus, width: 100 },
-  { colId: 'note', headerName: 'Note', valueGetter: (p) => p.data?.note || '—', minWidth: 140, flex: 1, tooltipValueGetter: (p) => p.data?.note || null },
+  { colId: 'note', headerName: 'Note', valueGetter: (p) => p.data?.note || '—', minWidth: 120, flex: 1, tooltipValueGetter: (p) => p.data?.note || null },
 ]
 
 const SlowProduct = memo(function SlowProduct({ data, context }: SlowCell) {
@@ -130,8 +132,8 @@ export const SLOW_COLUMNS: ColDef<SlowRow>[] = [
   { colId: 'last', headerName: 'Last move', valueGetter: (p) => (p.data ? lastMoveWords(p.data.days) : ''), width: 110, ...numericColumn, headerTooltip: 'Days since the last stock movement of any kind (the read has no last-sale date)' },
   { colId: 'group', headerName: 'Group', cellRenderer: SlowGroupCell, width: 110 },
   { colId: 'units', headerName: 'Own units', valueGetter: (p) => (p.data ? n(p.data.units) : ''), width: 105, ...numericColumn, headerTooltip: 'Own warehouses only; Amazon FBA aged stock is on Amazon FBA' },
-  { colId: 'capital', headerName: 'Capital at cost', cellRenderer: (p: SlowCell) => (p.data ? <b>{p.data.capital == null ? money(null, 'no unit cost known') : centsWords(p.data.capital)}</b> : null), width: 135, ...numericColumn },
-  { colId: 'actions', headerName: '', cellRenderer: SlowActions, width: 356, lockVisible: true, sortable: false },
+  { colId: 'capital', headerName: 'Capital at cost', cellRenderer: (p: SlowCell) => (p.data ? <b>{isHidden(p.data.capital) ? <Hidden /> : p.data.capital == null ? money(null, 'no unit cost known') : centsWords(p.data.capital)}</b> : null), width: 135, ...numericColumn },
+  { colId: 'actions', headerName: '', cellRenderer: SlowActions, width: 356, lockVisible: true, pinned: 'right', sortable: false },
 ]
 
 export const INSIGHTS_DEFAULT_COLDEF: ColDef = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

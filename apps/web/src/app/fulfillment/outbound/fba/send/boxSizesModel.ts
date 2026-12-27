@@ -2,6 +2,7 @@
 import { FBA_BOX_RULES } from '@nexus/shared/fba-cartons'
 import { BOX_SIZE_NAME_MAX, boxSizeProblem, type BoxSizeFields, type BoxSizeView, type FbaMixedBox } from '@nexus/shared/fba-send'
 
+import { amountError, typedAmount } from '@/lib/typed-money'
 import { errorSentence } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 
 const num = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-GB', { maximumFractionDigits: 1 })
@@ -58,7 +59,11 @@ export function boxSizeForm(size: BoxSizeView | null, box: FbaMixedBox): BoxSize
   }
 }
 
-const parsed = (t: string) => (t.trim() === '' ? Number.NaN : Number(t.trim().replace(',', '.')))
+/** NaN for an empty field, no number, or one that reads two ways ("1.200"). */
+const parsed = (t: string) => typedAmount(t) ?? Number.NaN
+
+/** "1.200 can be 1200 or 1,2": both numbers are said; anything else gets the field's own limit. */
+const askAgain = (text: string, limit: string): string => amountError(text, limit) ?? limit
 
 /** Each field's problem, and the body when every field is fine. The server checks the same limits. */
 export function boxSizeCheck(f: BoxSizeForm): { errors: Partial<Record<keyof BoxSizeForm, string>>; body: BoxSizeFields | null } {
@@ -69,10 +74,10 @@ export function boxSizeCheck(f: BoxSizeForm): { errors: Partial<Record<keyof Box
   if (!body.name) errors.name = 'Give the box a name'
   else if (body.name.length > BOX_SIZE_NAME_MAX) errors.name = `At most ${BOX_SIZE_NAME_MAX} characters`
   for (const key of ['lengthCm', 'widthCm', 'heightCm'] as const) {
-    if (!(body[key] > 0 && body[key] <= FBA_BOX_RULES.maxSideCm)) errors[key] = `Above 0, at most ${FBA_BOX_RULES.maxSideCm} cm`
+    if (!(body[key] > 0 && body[key] <= FBA_BOX_RULES.maxSideCm)) errors[key] = askAgain(f[key], `Above 0, at most ${FBA_BOX_RULES.maxSideCm} cm`)
   }
-  if (!(body.emptyKg >= 0 && body.emptyKg < FBA_BOX_RULES.maxKg)) errors.emptyKg = `0 or more, below ${FBA_BOX_RULES.maxKg} kg`
-  if (!(body.maxKg > 0 && body.maxKg <= FBA_BOX_RULES.maxKg)) errors.maxKg = `Above 0, at most ${FBA_BOX_RULES.maxKg} kg`
+  if (!(body.emptyKg >= 0 && body.emptyKg < FBA_BOX_RULES.maxKg)) errors.emptyKg = askAgain(f.emptyKg, `0 or more, below ${FBA_BOX_RULES.maxKg} kg`)
+  if (!(body.maxKg > 0 && body.maxKg <= FBA_BOX_RULES.maxKg)) errors.maxKg = askAgain(f.maxKg, `Above 0, at most ${FBA_BOX_RULES.maxKg} kg`)
   else if (!errors.emptyKg && body.maxKg <= body.emptyKg) errors.maxKg = 'More than the empty box'
   return Object.keys(errors).length || boxSizeProblem(body) ? { errors, body: null } : { errors, body }
 }

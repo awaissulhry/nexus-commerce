@@ -9,6 +9,7 @@ import { startPoEventIntake, stopPoEventIntake } from '../services/po-events.ser
 import { startOrderEventIntake, stopOrderEventIntake } from '../services/order-events.service.js'
 import { startMarketingEventIntake, stopMarketingEventIntake } from '../services/marketing-events.service.js'
 import { startReviewEventIntake, stopReviewEventIntake } from '../services/review-events.service.js'
+import { startMessageEventIntake, stopMessageEventIntake } from '../services/message-events.service.js'
 import { startAdsExecutionEventIntake, stopAdsExecutionEventIntake } from '../services/ads-execution-events.service.js'
 import { startOversellWatchdog } from '../services/inventory-oversell-watchdog.service.js'
 import { startSupplyListener } from '../services/supply/supply-listener.service.js'
@@ -23,6 +24,7 @@ const intakes: Array<[() => Promise<void>, Stop]> = [
   [startOrderEventIntake, stopOrderEventIntake],
   [startMarketingEventIntake, stopMarketingEventIntake],
   [startReviewEventIntake, stopReviewEventIntake],
+  [startMessageEventIntake, stopMessageEventIntake],
   [startAdsExecutionEventIntake, stopAdsExecutionEventIntake],
 ]
 let started = false
@@ -66,7 +68,7 @@ export async function startEventInfrastructure(options: { relay?: boolean; intak
       started = true
       const stats = await outboxStats().catch(() => null)
       logger.info('Event infrastructure started', { broker: broker.name, relay: relayStarted,
-        busesAttached: options.intake === false ? 0 : 9, pending: stats?.pending ?? 'unknown' })
+        busesAttached: options.intake === false ? 0 : intakes.length, pending: stats?.pending ?? 'unknown' })
     } catch (error) { await cleanup(); throw error }
   })()
   try { await starting } finally { starting = null }

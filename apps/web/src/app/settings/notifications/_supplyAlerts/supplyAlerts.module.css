@@ -164,8 +164,8 @@
   gap: var(--nds-space-4) var(--nds-space-16);
 }
 
-@media (max-width: 760px) {
-  /* X18: one column of cards; fields keep their own width and wrap (the board's phone form), never a stacked label list. */
+/* Beside the list of settings a tablet has no room for the table of who hears what: it takes the form of a phone. */
+@media (max-width: 1060px) {
   .desktopOnly {
     display: none;
   }
@@ -175,7 +175,10 @@
     flex-direction: column;
     gap: var(--nds-space-12);
   }
+}
 
+@media (max-width: 760px) {
+  /* X18: one column of cards; fields keep their own width and wrap (the board's phone form), never a stacked label list. */
   .businessField {
     width: 100%;
   }

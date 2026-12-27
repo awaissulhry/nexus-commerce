@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { OrderBlocker } from '@nexus/shared/outbound-order-window'
-import { dueOf, headerOf, heroOf, lineStock, missingUploads, moneyFacts, parcelBlock, tabFlags, timeBar, uploadRows, whereSteps, type WindowOrder } from './windowModel'
+import { headerOf, heroOf, missingUploads, parcelBlock, tabFlags, uploadRows, type WindowOrder } from './windowModel'
 
 const NOW = new Date(2026, 11, 10, 15, 0).getTime()
 const H = 3_600_000
@@ -82,9 +82,6 @@ describe('heroOf — the O10 states', () => {
     expect(heroOf(o, ctx)).toMatchObject({ tone: 'danger', title: 'No carrier scan for 8 d · tracking never reached eBay', label: 'Send tracking to eBay', action: { kind: 'send_missing', shipmentIds: ['s1'] } })
     expect(tabFlags(o).activity).toEqual({ tone: 'danger', word: 'Tracking not sent' })
     expect(uploadRows(o, NOW, 'eBay')[0]).toMatchObject({ word: 'Never sent', tone: 'danger' })
-    const due = dueOf(o, NOW)!
-    expect(due.kind).toBe('done')
-    expect(due.words).toMatch(/^Shipped Wed 2 Dec 15:00 · on time$/)
   })
 
   it('5b · no scan, tracking sent: warning, a link to the carrier\'s page', () => {
@@ -120,19 +117,6 @@ describe('heroOf — the O10 states', () => {
   })
 })
 
-describe('dueOf — R-V2 words on the DueCell bar', () => {
-  it('late: "Late 21 h · ship by …"; today: "Today, 3 h left · ship by 18:00"', () => {
-    const late = dueOf(order(), NOW)!
-    expect(late.kind).toBe('bar')
-    expect(late.labels.lateHours(21)).toBe('Late 21 h · ship by Yesterday 18:00')
-    const today = dueOf(order({ shipByDate: iso(NOW + 3 * H) }), NOW)!
-    expect(today.labels.todayLeft(3)).toBe('Today, 3 h left · ship by 18:00')
-  })
-  it('no ship-by: no due line', () => {
-    expect(dueOf(order({ shipByDate: null }), NOW)).toBeNull()
-  })
-})
-
 describe('header, steps, time bar, stock, money', () => {
   it('the header says buyer · channel · total once (no units) and the tags', () => {
     expect(headerOf(order({ isPrime: true, tags: [{ id: 't', name: 'VIP' }] }))).toEqual({
@@ -140,36 +124,5 @@ describe('header, steps, time bar, stock, money', () => {
       tags: [{ tone: 'info', word: 'Prime' }, { tone: 'neutral', word: 'VIP' }],
     })
     expect(headerOf(order({ channel: 'AMAZON', marketplace: 'IT', fulfilment: 'FBM' })).tags[0]).toEqual({ tone: 'neutral', word: 'FBM' })
-  })
-  it('Where it is: Ordered done; Created current, late past ship-by, "Your turn" when the hero has a button', () => {
-    const s = whereSteps(order(), NOW, { action: { kind: 'create' } })
-    expect(s.map((x) => x.state)).toEqual(['done', 'current', 'todo', 'todo', 'todo', 'todo'])
-    expect(s[1]).toMatchObject({ id: 'created', since: '2 d in this step', late: 'Late 21 h past ship-by', yourTurn: true })
-    expect(s[5].note).toBe('No date sent')
-  })
-  it('two parcels, one labelled: Label is partly done "1 of 2"', () => {
-    const s = whereSteps(order({ shipments: [parcel({ id: 'a', status: 'LABEL_PRINTED', trackingNumber: 'x' }), parcel({ id: 'b' })] }), NOW)
-    expect(s.find((x) => x.id === 'label')).toMatchObject({ state: 'current', note: '1 of 2' })
-  })
-  it('time bar: ordered → ship-by on one scale, the late part bad, "Now" mark', () => {
-    const t = timeBar(order({ latestDeliveryDate: iso(NOW + 48 * H) }), NOW, 'eBay')!
-    expect(t.segments.map((x) => [x.id, Math.round(x.value)])).toEqual([['before', 39], ['late', 21]])
-    expect(t.markers.some((m) => m.label === 'Now' || m.label.startsWith('Now ·'))).toBe(true)
-    expect(t.words).toMatch(/^Ordered .* · deliver by Sat 12 Dec$/)
-  })
-  it('stock per line before a parcel: have / need and the short count', () => {
-    const l = lineStock(order({ stockState: 'SHORT', shortLines: [{ sku: 'MOSS-BOOT-BRN-43', productId: 'p1', need: 2, have: 1, reason: 'SHORT' }] }))
-    expect(l[0].meter).toMatchObject({ have: 1, need: 2, short: 1, text: '1 of 2 in stock, 1 short' })
-    expect(lineStock(order())[0].meter?.text).toBe('2 of 2 held in stock')
-    expect(lineStock(order({ stockState: null }))[0].meter).toBeNull()
-  })
-  it('after the parcel: the parcel state, no meter', () => {
-    const l = lineStock(order({ shipments: [parcel({ status: 'LABEL_PRINTED', trackingNumber: 'x' })] }))
-    expect(l[0]).toMatchObject({ meter: null, parcel: 'Parcel · Label printed' })
-  })
-  it('money: Items · Shipping · Labels · Tax · Invoice · Returns', () => {
-    expect(moneyFacts(order()).map((m) => [m.k, m.v])).toEqual([
-      ['Items', '€59.90'], ['Shipping', '€5.00'], ['Labels', '—'], ['Tax', 'Not stored per line'], ['Invoice', 'Not issued yet'], ['Returns', 'None'],
-    ])
   })
 })

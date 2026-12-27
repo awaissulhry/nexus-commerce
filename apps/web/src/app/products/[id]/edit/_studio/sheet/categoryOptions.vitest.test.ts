@@ -25,7 +25,7 @@ describe('category editor options', () => {
   })
   it.each(['auth', 'auth_missing', 'auth_failed'])('gives connection recovery guidance for %s without exposing credential errors', async code => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({ code, error: 'Credential blob failed authentication' }) }))
-    await expect(loadCategoryOptions('EBAY', 'IT', 'jacket', new AbortController().signal)).rejects.toThrow('Check the eBay connection in Connections')
+    await expect(loadCategoryOptions('EBAY', 'IT', 'jacket', new AbortController().signal)).rejects.toThrow('Check the eBay login in Settings → Channels')
   })
   it('refuses malformed responses instead of calling them no matches', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }))

@@ -11,3 +11,11 @@
   --nds-pill-success-fg: var(--nds-success-text);
   --nds-pill-success-bg: var(--nds-success-soft);
 }
+
+/* A phone's header has ONE row of buttons that slides (DS `phoneCompact`). The main button comes first there: at the end of the
+   row it stood half outside the screen ("Dow…", "New remov…"). */
+@media (max-width: 760px) {
+  .nds-pagehdr.phone-compact > .nds-pagehdr-actions > .nds-btn.primary {
+    order: -1;
+  }
+}

@@ -19,7 +19,6 @@ import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { workspaceIdForQuery } from '../../../lib/workspace-context.js'
-import { likeEscaped } from '../../../lib/like-pattern.js'
 import {
   cursorScope,
   decodeCursor,
@@ -30,10 +29,12 @@ import {
   pageOf,
   type CursorPosition,
 } from '../../../lib/pagination/cursor.js'
-import { orderDetail, orderFinancials, orderListScope, orderTimeline } from '../../orders/order-read.service.js'
+import { orderDetail, orderFinancials, orderTimeline } from '../../orders/order-read.service.js'
+import { orderListScope } from '../../orders/order-scope.js'
 import { maskBuyer } from '../../orders/buyer-mask.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../../fulfillment/amazon-fulfilled-order.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
+import { REAL_RETURN } from '../../returns/rest-of-refund.js'
 
 /** Every order status Nexus holds (schema OrderStatus). */
 export const ORDER_STATUSES = [
@@ -70,7 +71,7 @@ async function listTool(name: string, work: () => Promise<ToolResult>): Promise<
 
 const orderSearchInput = z.object({
   search: z.string().trim().min(1).max(200).optional()
-    .describe('an order number, a buyer name or e-mail, or a SKU (a fragment); matched as typed: _ and % are characters'),
+    .describe('an order number, a buyer name or e-mail, a SKU, a product title, a tracking or a return number (a fragment); matched as typed: _ and % are characters'),
   buyer: z.string().trim().min(1).max(200).optional().describe('the same as search (kept for older calls)'),
   status: z.preprocess(upperList, z.array(z.enum(ORDER_STATUSES)).min(1).max(ORDER_STATUSES.length)).optional()
     .describe(`one or more order statuses: ${ORDER_STATUSES.join(', ')}; omit for every status`),
@@ -112,7 +113,8 @@ function pageQuery(args: OrderSearchArgs): Record<string, string> {
     ...(args.fulfillment ? { fulfillment: args.fulfillment } : {}),
     ...(args.dateFrom ? { dateFrom: args.dateFrom } : {}),
     ...(args.dateTo ? { dateTo: args.dateTo } : {}),
-    ...(text ? { search: likeEscaped(text) } : {}),
+    // The scope itself takes _ and % as characters.
+    ...(text ? { search: text } : {}),
   }
 }
 
@@ -136,8 +138,7 @@ const orderSearch: AgentTool = {
       const { limit: _limit, cursor: _cursor, ...filters } = a
       const scope = cursorScope('order-search', { business: workspaceIdForQuery(), ...filters })
       const position = decodeCursor(scope, a.cursor)
-      const base = orderListScope(pageQuery(a)).where
-      if (a.shipByBefore) base.AND = (base.AND ?? []).concat({ shipByDate: { lte: new Date(a.shipByBefore) } })
+      const base = { AND: [orderListScope(pageQuery(a)).where, ...(a.shipByBefore ? [{ shipByDate: { lte: new Date(a.shipByBefore) } }] : [])] }
       const [total, rows] = await Promise.all([
         prisma.order.count({ where: base }),
         prisma.order.findMany({
@@ -152,7 +153,7 @@ const orderSearch: AgentTool = {
               select: {
                 items: true,
                 shipments: true,
-                returns: true,
+                returns: { where: REAL_RETURN },
                 mcfShipments: { where: { status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } } },
               },
             },
@@ -277,7 +278,9 @@ const orderDetailTool: AgentTool = {
         items: order.items.map((it) => ({
           sku: it.sku,
           quantity: it.quantity,
+          // One piece, and the whole line.
           price: it.price,
+          lineTotal: it.lineTotal,
           productId: it.productId,
           productName: it.product?.name ?? null,
         })),

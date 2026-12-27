@@ -59,6 +59,7 @@ import { runSettlementSync as runAmazonSettlementSync } from './amazon-settlemen
 import { runAplusSync as runAmazonAplusSync } from './amazon-aplus-sync.job.js'
 import { runRetrySweep as runRefundRetry } from './refund-retry.job.js'
 import { runRefundDeadlineScan } from './refund-deadline-tracker.job.js'
+import { runReturnsClaims, runReturnsTick, runShopifyReturns } from './returns-desk.job.js'
 import { runReservationSweep } from './reservation-sweep.job.js'
 import { runLateShipmentFlagSweep } from './late-shipment-flag.job.js'
 import { runLabelPurchaseReconcile } from './label-purchase-reconcile.job.js'
@@ -76,6 +77,8 @@ import { runPricingWatchdogCron } from './pricing-watchdog.job.js'
 import { runAutomationRuleCronOnce } from './automation-rule-evaluator.job.js'
 import { runCycleCountSchedulerOnce } from './cycle-count-scheduler.job.js'
 import { runScheduledChangesOnce } from './scheduled-changes.job.js'
+import { runRepricingEvaluatorOnce } from './repricing-evaluator.job.js'
+import { tickSales } from '../services/pricing/sales/sale-write.js'
 import { runPurgeSoftDeletedOnce } from './purge-soft-deleted-products.job.js'
 import { runLeadTimeStatsCronOnce } from './lead-time-stats.job.js'
 import { runCatalogRefresh } from './catalog-refresh.job.js'
@@ -221,6 +224,9 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'fba-status-poll': () => runFbaStatusPoll(),
   'refund-retry': () => runRefundRetry(),
   'refund-deadline-tracker': () => runRefundDeadlineScan(),
+  'returns-tick': () => runReturnsTick(),
+  'returns-claims': () => runReturnsClaims(),
+  'shopify-returns': () => runShopifyReturns(),
   'reservation-sweep': () => runReservationSweep(),
   'late-shipment-flag': () => runLateShipmentFlagSweep(),
   'tracking-pushback': () => runTrackingPushbackSweep(),
@@ -238,6 +244,9 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'automation-rule-evaluator': () => runAutomationRuleCronOnce(),
   'cycle-count-scheduler': () => runCycleCountSchedulerOnce(),
   'scheduled-changes': () => runScheduledChangesOnce(),
+  // Pricing: the rules look for suggestions; sales start and end on their days.
+  'repricing-evaluator': () => runRepricingEvaluatorOnce(),
+  'price-sales': () => tickSales(),
   'purge-soft-deleted-products': () => runPurgeSoftDeletedOnce(),
   'lead-time-stats': () => runLeadTimeStatsCronOnce(),
   'catalog-refresh': () => runCatalogRefresh(),

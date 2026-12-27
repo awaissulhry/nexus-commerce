@@ -2,14 +2,15 @@ import type { AmazonArchiveKind } from '@nexus/shared/media-plan-archive'
 import { getBackendUrl } from '@/lib/backend-url'
 
 import { MediaRequestError } from '../ebay/transport'
-import { archivePreviewSchema, type ArchivePreview } from './archiveModel'
+import { apiSend } from '../api'
+import { archivePreviewSchema, type ArchivePhoto, type ArchivePreview, type ArchiveProfile, type ArchiveSize } from './archiveModel'
 
 /**
  * Images rebuild P4d — the Amazon ZIP for Seller Central: the preview (every file, what is left out), then the ZIP bound
  * to that preview by its digest. The server refuses a digest that no longer matches (409): the photos changed.
  * The ZIP's own sentences (not the gallery's): every failure says that no ZIP was saved.
  */
-export interface ArchiveQuery { accountId: string; market: string; kind: AmazonArchiveKind }
+export interface ArchiveQuery { accountId: string; market: string; kind: AmazonArchiveKind; size?: ArchiveProfile }
 
 const path = (productId: string, suffix: string, query: Record<string, string>) =>
   `/api/products/${encodeURIComponent(productId)}/media/amazon-archive${suffix}?${new URLSearchParams(query)}`
@@ -36,6 +37,13 @@ export async function requestArchivePreview(productId: string, query: ArchiveQue
   if (!parsed.success) throw new MediaRequestError('The list of files could not be read. Check again.')
   if (parsed.data.market !== query.market.toUpperCase() || parsed.data.kind !== query.kind) throw new MediaRequestError('The list of files belongs to another choice. Check again.')
   return parsed.data
+}
+
+/** Makes the photos of the ZIP ready, for as long as one answer may take (20 s): it is called again until all of them are. */
+export async function prepareArchive(productId: string, query: ArchiveQuery): Promise<{ size: ArchiveSize; photos: ArchivePhoto[] }> {
+  const answer = await apiSend<{ size: ArchiveSize; photos: ArchivePhoto[] }>(`/api/products/${encodeURIComponent(productId)}/media/amazon-archive/prepare`, 'POST', query)
+  if (!answer.ok) throw new MediaRequestError(answer.message, answer.status)
+  return answer.data
 }
 
 /** How much of the ZIP has arrived; `total` is null when the answer does not say its size. */

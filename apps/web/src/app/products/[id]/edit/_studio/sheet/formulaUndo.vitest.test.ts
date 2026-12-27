@@ -104,6 +104,23 @@ describe('a formula edit in the sheet\'s ⌘Z', () => {
   })
 })
 
+describe('a number typed over a formula', () => {
+  const price = { key: 'basePrice', kind: 'number' }
+  it('🔴 a price that reads two ways is not sent and is no step: the server read 1.200 as 1.20', async () => {
+    const { history, record, sender } = sheet({ 'p1:basePrice': '$costPrice * 2' })
+    const result = await sendFormulaEdit({ rowId: 'p1', colId: 'basePrice', value: '1.200', before: '1.200', column: price }, sender, record)
+    expect(result).toEqual({ ok: false, error: '1.200 can be 1200 or 1,2. Type 1200 or 1,2.' })
+    expect(sender.replace).not.toHaveBeenCalled()
+    expect(history.canUndo).toBe(false)
+  })
+  it('a clear price and a weight go out as numbers', async () => {
+    const { record, sender } = sheet({ 'p1:basePrice': '$costPrice * 2', 'p1:weightValue': '1 + 1' })
+    await sendFormulaEdit({ rowId: 'p1', colId: 'basePrice', value: 1200, before: 1200, column: price }, sender, record)
+    await sendFormulaEdit({ rowId: 'p1', colId: 'weightValue', value: '1.200', before: '1.200', column: { key: 'weightValue', kind: 'number' } }, sender, record)
+    expect(vi.mocked(sender.replace).mock.calls).toEqual([['p1', 'basePrice', 1200], ['p1', 'weightValue', 1.2]])
+  })
+})
+
 /** Both sheets send their formula edits this way, and give the formula hook their write line (G4). */
 /** The channel sheet's code is its adapter, its writer and its cell edit (PAGE-3a moved the last two into their own files). */
 const channelFiles = ['channel/useChannelSheetAdapter.tsx', 'channel/useChannelSheetWriter.ts', 'channel/channelCellValueChanged.ts']
@@ -114,7 +131,7 @@ describe.each([['master', ['master/useMasterSheetAdapter.tsx']], ['channel', cha
     expect(src).not.toMatch(/formulas\.save\(|formulas\.replace\(/)
   })
   it('records the cell editor\'s own replace too', () => {
-    expect(src).toMatch(/replaceFormula: \([^)]*\) => sendFormulaEdit\(/)
+    expect(src).toMatch(/replaceFormula: \([^)]*\) => sendFormulaEdit\(\{[^}]*, column: /)
     expect(src).toContain('recordEditRef.current = undo.edit;')
   })
   it('removes a formula before an undo resets the cell to what it inherits', () => {

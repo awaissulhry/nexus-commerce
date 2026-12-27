@@ -447,6 +447,7 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
       marketplace: true,
       deliveredAt: true,
       shippedAt: true,
+      createdAt: true,
       purchaseDate: true,
       customerEmail: true,
       totalPrice: true,
@@ -502,7 +503,8 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
         totalPrice: order.totalPrice as any,
         fulfillmentMethod: order.fulfillmentMethod,
         hasActiveReturn: order.returns.some(r => (ACTIVE_RETURN_STATUSES as readonly string[]).includes(r.status)),
-        hasRefund: order.financialTransactions.length > 0,
+        // Wherever it was made: a money record of the channel, or a return that is paid back (a refund on Shopify).
+        hasRefund: order.financialTransactions.length > 0 || order.returns.some((r) => r.status === 'REFUNDED'),
         productType,
         isCancelled: order.status === 'CANCELLED' || order.cancelledAt != null,
         askedBuyerRecently: buyerIn(askedBefore, buyer) || buyerIn(askedNow, buyer),
@@ -554,6 +556,8 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
           continue
         }
       }
+      // Read long after it was bought (a market that was off, a new account): the day to ask was over before Nexus knew the order.
+      if (order.createdAt > scheduledFor) { result.skipped += 1; continue }
 
       // PR J — the holdout of a test: recorded as not asked on purpose, with the day its group in place would have
       // asked (the window its reviews are looked for in). No request, no "How was it?" e-mail.
