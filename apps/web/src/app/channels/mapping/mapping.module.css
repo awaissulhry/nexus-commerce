@@ -353,14 +353,16 @@
 }
 .sourceEmpty { color: var(--nds-text-muted); font-style: italic; }
 
-.fnList { display: flex; flex-direction: column; gap: 5px; max-height: 210px; overflow-y: auto; }
-.fnRow { font-size: var(--nds-font-size-xs); line-height: 1.5; }
+/* The window scrolls, the list in it does not: it was cut in the middle of a line with empty room under it. */
+.fnList { display: flex; flex-direction: column; gap: 5px; }
+/* What a function does stands beside it, and as a whole under it when there is no room. */
+.fnRow { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--nds-space-8); font-size: var(--nds-font-size-xs); line-height: 1.5; }
 .fnSig {
   font-family: var(--nds-font-mono);
   color: var(--nds-text-link);
   cursor: pointer;
 }
-.fnSummary { color: var(--nds-text-2); }
+.fnSummary { flex: 1 1 260px; min-width: 0; color: var(--nds-text-2); }
 
 .usageList { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); line-height: 1.6; }
 
@@ -379,13 +381,16 @@
 .categoryMappingRow { flex-wrap: wrap; margin-bottom: var(--nds-space-8); }
 .categoryMappingLabel { flex: 1 1 180px; min-width: 0; }
 .categoryMappingControls { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); align-items: center; max-width: 100%; }
+/* A formula, or which field takes its value from where: the end says as much as the start, so it wraps. */
 .ruleBody {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--nds-text-2);
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-xs);
-  color: var(--nds-text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
 }
 
 .emptyPane { padding: 40px 16px; text-align: center; }

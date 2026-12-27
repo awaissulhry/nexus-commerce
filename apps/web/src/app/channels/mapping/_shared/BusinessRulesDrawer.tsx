@@ -22,6 +22,7 @@ import { Button, Input, Textarea } from '@/design-system/primitives'
 import { Banner, Drawer, EmptyState, Field } from '@/design-system/components'
 import styles from '../mapping.module.css'
 import * as api from './api'
+import { channelLabel } from '../files/model'
 import { ImpactReview } from './ImpactReview'
 import type { ExpressionRow, ExprFunctionDoc } from './contracts'
 
@@ -110,9 +111,9 @@ export function BusinessRulesDrawer({ open, channel, code, onClose, onChanged }:
     <Drawer
       open={open}
       onClose={() => { if (saving) return; if (discard) setDiscard(false); else if (editing !== null) setDiscard(true); else onClose() }}
-      width={560}
-      title={discard ? 'Discard business-rule draft?' : 'Business rules'}
-      subtitle={`${channel} · ${code} — formulas authored once, reused across fields`}
+      width={review ? 'min(1100px, 96vw)' : 560}
+      title={discard ? 'Leave without saving?' : 'Named formulas'}
+      subtitle={`${channelLabel(channel)} · ${code}. Write a formula once and use it in many fields.`}
       footer={!discard && (
         editing !== null ? (
           <>
@@ -124,12 +125,12 @@ export function BusinessRulesDrawer({ open, channel, code, onClose, onChanged }:
               onClick={save}
               disabled={saving || !draftName.trim() || !draftExpr.trim() || !!exprError}
             >
-              {saving ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Review affected listings
+              {saving ? <Loader2 size={14} className="spin" /> : <Check size={14} />} See what changes
             </Button>
           </>
         ) : (
           <>
-            <Button variant="ghost" size="sm" onClick={startNew}><Plus size={14} /> New rule</Button>
+            <Button variant="ghost" size="sm" onClick={startNew}><Plus size={14} /> New formula</Button>
             <span className="grow" />
             <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
           </>
@@ -138,16 +139,16 @@ export function BusinessRulesDrawer({ open, channel, code, onClose, onChanged }:
     >
       <div className={styles.drawerBody}>
         {discard ? <>
-          <Banner tone="warning">Your draft has not been saved or activated.</Banner>
+          <Banner tone="warning">Your formula is not saved.</Banner>
           <Button autoFocus onClick={() => setDiscard(false)}>Keep editing</Button>
-          <Button variant="danger" onClick={() => { setDiscard(false); setEditing(null); onClose() }}>Discard draft</Button>
+          <Button variant="danger" onClick={() => { setDiscard(false); setEditing(null); onClose() }}>Leave it</Button>
         </> : <>
-        {error && <Banner tone="danger" title="Something went wrong">{error}</Banner>}
+        {error && <Banner tone="danger" title="That did not work">{error}</Banner>}
 
         {review ? <ImpactReview key={review} jobId={review} onApplied={async () => { await load(); await onChanged() }} /> : editing !== null ? (
           <>
-            <Field label="Name" hint="What the mapping cell will show — e.g. “Amazon price − 20% margin”.">
-              <Input size="sm" value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="Rule name" />
+            <Field label="Name" hint="The fields show this name, for example “Amazon price − 20% margin”.">
+              <Input size="sm" value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="Name of the formula" />
             </Field>
             <div className={styles.section}>
               <span className={styles.sectionTitle}>Formula</span>
@@ -186,9 +187,9 @@ export function BusinessRulesDrawer({ open, channel, code, onClose, onChanged }:
           <p className={styles.hint}>Loading…</p>
         ) : rules.length === 0 ? (
           <EmptyState
-            title="No business rules yet"
-            description="A business rule is a formula you write once and point many fields at — a margin, a title pattern, an identifier fallback. Change it here and every field that uses it moves."
-            action={<Button size="sm" variant="primary" onClick={startNew}><Plus size={14} /> New rule</Button>}
+            title="No formula yet"
+            description="Write a formula once, for example a margin or the pattern of a title, and use it in many fields. Change it here, and every field that uses it follows."
+            action={<Button size="sm" variant="primary" onClick={startNew}><Plus size={14} /> New formula</Button>}
           />
         ) : (
           rules.map((r) => (
@@ -200,8 +201,8 @@ export function BusinessRulesDrawer({ open, channel, code, onClose, onChanged }:
                   // A stored rule that no longer parses resolves to nothing on EVERY field that
                   // points at it, so it is called out rather than listed as dependency-free.
                   <div className={styles.exprError}>
-                    ⊙ This rule no longer parses — {r.parseError.message} (character {r.parseError.pos + 1}).
-                    {r.usedBy.length > 0 && ` ${r.usedBy.length} field${r.usedBy.length === 1 ? '' : 's'} using it resolve to nothing.`}
+                    Nexus cannot read this formula any more: {r.parseError.message} (character {r.parseError.pos + 1}).
+                    {r.usedBy.length > 0 && ` ${r.usedBy.length === 1 ? 'The field that uses it stays empty' : `The ${r.usedBy.length} fields that use it stay empty`}.`}
                   </div>
                 )}
                 <div className={styles.usageList}>

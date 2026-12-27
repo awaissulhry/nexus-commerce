@@ -130,7 +130,7 @@ export const MappingCell = memo(function MappingCell(p: ICellRendererParams<Mapp
   const meta = RULE_KIND_META[f.ruleKind]
   const full =
     f.ruleKind === 'businessRule'
-      ? `Business rule: ${f.ruleRef}\n${(p.context as any)?.expressions?.[f.ruleRef ?? ''] ?? ''}`
+      ? `Named formula: ${f.ruleRef}\n${(p.context as any)?.expressions?.[f.ruleRef ?? ''] ?? ''}`
       : f.ruleSummary ?? ''
   return (
     <Button

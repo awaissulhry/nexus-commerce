@@ -86,12 +86,12 @@ export function OrderRules() {
         { key: 'actions', label: '', render: r => <><Button size="sm" onClick={() => { setReview(null); setDraft(structuredClone(r)) }}>Change</Button><Button size="sm" onClick={() => void preview(r.id, null)}>Review removal</Button></> },
       ]} />}
     </div>
-    <Drawer open={!!draft || !!review} onClose={close} width={760} title={discard ? 'Discard presentation-rule draft?' : review ? 'Review affected listings' : 'Presentation rule'} footer={!discard && draft && <Button variant="primary" disabled={busy || !draft.name.trim()} onClick={() => void preview(draft.id, draft)}><SteadyWords now={busy ? 'Preparing review…' : 'Review affected listings'} all={['Preparing review…', 'Review affected listings']} /></Button>}>
+    <Drawer open={!!draft || !!review} onClose={close} width={review ? 'min(1100px, 96vw)' : 760} title={discard ? 'Leave without saving?' : review ? 'What the rule would change' : 'Rule for the look and the order'} footer={!discard && draft && <Button variant="primary" disabled={busy || !draft.name.trim()} onClick={() => void preview(draft.id, draft)}><SteadyWords now={busy ? 'Preparing review…' : 'Review affected listings'} all={['Preparing review…', 'Review affected listings']} /></Button>}>
       <div style={{ display: 'grid', gap: 'var(--nds-space-12)', padding: 'var(--nds-space-16)', minWidth: 0 }}>
         {discard ? <>
-          <Banner tone="warning">Your draft has not been saved or activated.</Banner>
+          <Banner tone="warning">Your rule is not saved.</Banner>
           <Button autoFocus onClick={() => setDiscard(false)}>Keep editing</Button>
-          <Button variant="danger" onClick={() => { setDiscard(false); setDraft(null); setReview(null) }}>Discard draft</Button>
+          <Button variant="danger" onClick={() => { setDiscard(false); setDraft(null); setReview(null) }}>Leave it</Button>
         </> : <>
         {error && <Banner tone="danger">{error}</Banner>}
         {review ? <ImpactReview key={review} jobId={review} onApplied={() => setRefresh(n => n + 1)} /> : draft && <>
