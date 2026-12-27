@@ -1778,7 +1778,7 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
     const jobId = startPullPreviewJob({
       marketplace,
       productType,
-      skus: Array.isArray(skus) && skus.length > 0 ? skus : undefined,
+      skus: Array.isArray(skus) ? skus : undefined,
     })
     return reply.send({ jobId })
   })

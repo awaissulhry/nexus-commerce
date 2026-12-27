@@ -9,7 +9,7 @@
  *        Reads PricingSnapshot for the matrix UI; supports filter, paginate.
  *
  *   POST /api/pricing/refresh-snapshots
- *        Body { skus?: string[] } — refresh specific SKUs or omit for all.
+ *        Body { skus?: string[] } — refresh specific SKUs or omit for all (an empty list refreshes none).
  *        Useful after manual data corrections; nightly cron handles the
  *        rest automatically.
  *
@@ -736,7 +736,7 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/pricing/refresh-snapshots', async (request, reply) => {
     try {
       const body = (request.body ?? {}) as { skus?: string[] }
-      const result = body.skus && body.skus.length > 0
+      const result = body.skus
         ? await refreshSnapshotsForSkus(prisma, body.skus)
         : await refreshAllSnapshots(prisma)
       return { ok: true, ...result }

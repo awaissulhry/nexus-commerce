@@ -465,7 +465,7 @@ const imagesWorkspaceRoutes: FastifyPluginAsync = async (fastify) => {
           scope: body.fromScope,
           platform: from.platform,
           marketplace: from.marketplace,
-          ...(body.onlySlots?.length ? { amazonSlot: { in: body.onlySlots } } : {}),
+          ...(body.onlySlots ? { amazonSlot: { in: body.onlySlots } } : {}),
         },
       })
 

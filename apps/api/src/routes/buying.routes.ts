@@ -39,8 +39,8 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   // Everything that waits to be ordered, for a page that reads it again and again.
   fastify.get(`${ORDERS}/plan`, async (request, reply) => buying(reply, async () => planOrders({}, { mayApprove: await mayApproveOrders(request) })))
   fastify.post(`${ORDERS}/plan`, async (request, reply) => buying(reply, async () => {
-    const input = body<PlanInput>(request)
-    return planOrders({ productIds: texts(input.productIds), supplierIds: texts(input.supplierIds), orderIds: texts(input.orderIds), again: input.again === true, listId: typeof input.listId === 'string' ? input.listId : undefined, quantities: input.quantities && typeof input.quantities === 'object' ? input.quantities : undefined, forSupplier: input.forSupplier && typeof input.forSupplier.supplierId === 'string' ? input.forSupplier : undefined }, { mayApprove: await mayApproveOrders(request) })
+    const input = body<PlanInput>(request), named = (ids: unknown) => (ids === undefined || ids === null ? undefined : texts(ids))
+    return planOrders({ productIds: named(input.productIds), supplierIds: named(input.supplierIds), orderIds: named(input.orderIds), again: input.again === true, listId: typeof input.listId === 'string' ? input.listId : undefined, quantities: input.quantities && typeof input.quantities === 'object' ? input.quantities : undefined, forSupplier: input.forSupplier && typeof input.forSupplier.supplierId === 'string' ? input.forSupplier : undefined }, { mayApprove: await mayApproveOrders(request) })
   }))
   fastify.post(`${ORDERS}/place`, async (request, reply) => buying(reply, async () => {
     const input = body<{ action: 'send' | 'draft'; blocks: PlaceBlock[]; source: string }>(request)

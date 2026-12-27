@@ -26,7 +26,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
-import { createPricingRule, deactivatePricingRule, listPricingRules, listPricingRulesForVariation, PricingRuleError, updatePricingRule } from '../services/pricing/pricing-rule.service.js'
+import { createPricingRule, deactivatePricingRule, listPricingRules, listPricingRulesForVariation, PricingRuleError, refuseEmptyProducts, updatePricingRule } from '../services/pricing/pricing-rule.service.js'
 
 const VALID_TYPES = new Set([
   'MATCH_LOW',
@@ -52,6 +52,7 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/pricing-rules', async (request, reply) => {
     try {
       const body = (request.body ?? {}) as CreateRuleBody
+      refuseEmptyProducts(body)
       return await createPricingRule(body)
     } catch (error: any) {
       if (error instanceof PricingRuleError) return reply.code(error.status).send({ error: error.message })
@@ -91,6 +92,7 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
         const body = (request.body ?? {}) as CreateRuleBody & {
           isActive?: boolean
         }
+        refuseEmptyProducts(body)
         return await updatePricingRule(request.params.id, body)
       } catch (error: any) {
         if (error instanceof PricingRuleError) return reply.code(error.status).send({ error: error.message })

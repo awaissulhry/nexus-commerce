@@ -119,6 +119,16 @@ export interface PricingRuleInput {
   isActive?: boolean
 }
 
+/**
+ * The old routes: a list of products that is there and empty is refused. The table keeps "all products" as an empty list, so a caller
+ * that lost its list made one rule for every product. Left out: all products (a new rule), or as it was (a change).
+ */
+export function refuseEmptyProducts(body: Pick<PricingRuleInput, 'productIds' | 'variationIds'>): void {
+  if ([body.productIds, body.variationIds].some((ids) => ids !== undefined && !ids?.length) && !body.productIds?.length && !body.variationIds?.length) {
+    throw new PricingRuleError(400, 'This rule names no product. Name the products, or leave the list out for all of them.')
+  }
+}
+
 const settingsOf = (r: PricingRuleView): OldSettings => ({ type: r.type, parameters: r.parameters, minMarginPercent: r.minMarginPercent === null ? null : Number(r.minMarginPercent), maxMarginPercent: r.maxMarginPercent === null ? null : Number(r.maxMarginPercent) })
 const record = (r: PricingRuleView) => ({ name: r.name, type: r.type, priority: r.priority, minMarginPercent: r.minMarginPercent, maxMarginPercent: r.maxMarginPercent, parameters: r.parameters, isActive: r.isActive, productIds: r.productIds })
 const audit = (tx: Prisma.TransactionClient, action: string, id: string, before: object | null, after: object, metadata?: object) =>
@@ -131,6 +141,8 @@ export async function createPricingRule(body: PricingRuleInput): Promise<Pricing
     throw new PricingRuleError(400, `type must be one of ${[...VALID_TYPES].join(', ')}`)
   }
   const variations = body.variationIds?.length ? await prisma.productVariation.findMany({ where: { id: { in: body.variationIds } }, select: { productId: true } }) : []
+  // Sizes that Nexus does not find are no product, never every product.
+  if (body.variationIds?.length && !variations.length && !body.productIds?.length) throw new PricingRuleError(400, 'Nexus does not find these sizes. No rule was made.')
   const { strategy, params } = fromOld({ type: body.type, parameters: body.parameters ?? {}, minMarginPercent: body.minMarginPercent ?? null, maxMarginPercent: body.maxMarginPercent ?? null })
   return prisma.$transaction(async (tx) => {
     const created = view(await tx.repricingRule.create({ data: {

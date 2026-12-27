@@ -296,6 +296,8 @@ async function stuckInbound(productIds: readonly string[], days: number, now: Da
 /** The products a rule may look at before the maths: null = every FBA SKU (a business rule with no filter). */
 async function scopeIds(rule: RuleRow): Promise<string[] | null> {
   if (rule.scope === 'BUSINESS' && rule.brands.length === 0 && rule.productTypes.length === 0 && rule.productIds.length === 0) return null
+  // A rule for some products, or for a brand, that names none looks at nothing, never at everything.
+  if ((rule.scope === 'SKU' && !rule.productIds.length) || (rule.scope === 'BRAND' && !rule.brands.length)) return []
   const and: Prisma.ProductWhereInput[] = []
   if (rule.productIds.length) and.push({ OR: [{ id: { in: rule.productIds } }, { parentId: { in: rule.productIds } }] })
   if (rule.scope !== 'SKU' && rule.brands.length) and.push({ OR: rule.brands.map((brand) => ({ brand: { equals: brand, mode: 'insensitive' as const } })) })

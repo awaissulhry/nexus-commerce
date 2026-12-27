@@ -21,7 +21,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-conte
 import { forgetPrices, priceTable } from '../prices/prices-read.js'
 import { undoPrices } from '../prices/price-change.js'
 import { priceBook } from '../prices/price-book.js'
-import { createPricingRule, listPricingRules, updatePricingRule } from '../pricing-rule.service.js'
+import { createPricingRule, listPricingRules, refuseEmptyProducts, updatePricingRule } from '../pricing-rule.service.js'
 import { autoPage, wouldWish } from './auto-read.js'
 import { lookForPrices } from './auto-run.js'
 import { changeRule, draftRule, makeRule, noUndone, orderRules, putRuleBack, removeRule, sayNo, setAuto, useSuggestions } from './auto-write.js'
@@ -249,5 +249,12 @@ describe('the rules', () => {
     expect(await updatePricingRule(old.id, { isActive: true, parameters: { percentageBelow: 5 } })).toMatchObject({ isActive: true, parameters: { percentageBelow: 5 } })
     expect((await createPricingRule({ name: 'Plus', type: 'COST_PLUS_MARGIN', parameters: { marginPercent: 80 } })).isActive).toBe(true)
     expect(await prisma.pricingRule.count()).toBe(1)
+  }))
+  it('🔴 the old routes: a list that names nothing is refused, never "all products"', () => scoped(async () => {
+    for (const body of [{ productIds: [] }, { variationIds: [] }, { productIds: [], variationIds: [] }]) expect(() => refuseEmptyProducts(body), JSON.stringify(body)).toThrow('names no product')
+    for (const body of [{}, { productIds: ['a'] }, { productIds: [], variationIds: ['v'] }]) expect(() => refuseEmptyProducts(body), JSON.stringify(body)).not.toThrow()
+    const before = await prisma.repricingRule.count()
+    await expect(createPricingRule({ name: 'Gone', type: 'COST_PLUS_MARGIN', parameters: { marginPercent: 80 }, variationIds: ['gone'] })).rejects.toThrow('does not find these sizes')
+    expect(await prisma.repricingRule.count()).toBe(before)
   }))
 })
