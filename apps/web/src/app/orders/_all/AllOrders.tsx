@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, RotateCw, Search, SlidersHorizontal } from 'lucide-react'
+import { shipVerb } from '@nexus/shared/order-needs'
 import { ORDER_SORT_LABELS, ORDER_SORTS, ORDER_VIEW_LABELS, ORDER_VIEWS, type AllOrdersRow, type AllOrdersView, type OrderChoices, type OrderSort, type OrderView } from '@nexus/shared/orders'
 import { Banner, EmptyState, useNarrow, useToast } from '@/design-system/components'
 import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, gridSelection, NexusGrid, numericColumn, type ColDef, type GridApi, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
@@ -53,7 +54,8 @@ function verbOf(row: AllOrdersRow, has: (right: string) => boolean): { id: strin
   const need = row.need?.verbs[0]
   if (need) return need
   const held = (...rights: string[]) => (rights.some(has) ? undefined : NO_RIGHT)
-  if (row.ships === 'US' && (row.state === 'TO_SHIP' || row.state === 'LABEL_READY')) return row.state === 'TO_SHIP' ? { id: 'label', label: 'Print label', held: held('outbound.manage') } : { id: 'open_parcels', label: 'Open the label' }
+  if (row.ships === 'US' && row.state === 'TO_SHIP') { const verb = shipVerb(row.byHand); return { ...verb, held: verb.id === 'open_parcels' ? undefined : held('outbound.manage') } }
+  if (row.ships === 'US' && row.state === 'LABEL_READY') return { id: 'open_parcels', label: 'Open the label' }
   if (row.state === 'RETURNED') return { id: 'refund', label: 'Refund', held: held('orders.refund') }
   if (row.state === 'DELIVERED') return { id: 'review', label: 'Ask for review', held: held('reviews.manage', 'orders.edit') }
   return null
@@ -240,12 +242,12 @@ export function AllOrders() {
           {narrow && bar}
         </div>
         {narrow ? (
-          <div className={s.cards}>
+          <div className={`${s.cards} ${s.numbers}`}>
             <GridCardList<AllOrdersRow>
               label="All orders" rows={view ? rows : read.error ? [] : null} rowId={(row) => row.id} hrefOf={(row) => orderAddress(row.id)} linkAs={RowLink} photo={(row) => ({ src: row.lines[0]?.image ?? null })} state={nothing ?? undefined}
               columns={['order', 'state', 'items', 'buyer', 'due', 'total', 'act'].map((colId) => ({ colId, headerName: { order: 'Order', state: 'State', items: 'Product', buyer: 'Buyer', due: 'Ship by', total: 'Total', act: 'Action' }[colId], valueGetter: colId === 'order' ? (p) => p.data?.number ?? '' : undefined }))}
               fields={{
-                order: { role: 'title', draw: (row) => <span style={{ whiteSpace: 'nowrap' }}>{row.number}</span> },
+                order: { role: 'title', draw: (row) => row.number },
                 state: { role: 'aside', draw: (row) => <StatePill row={row} /> },
                 items: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>} {moreLinesWords(row)}</span> },
                 buyer: { role: 'field', draw: (row) => <span className={s.tags}><ChannelMark channel={row.channel} market={row.market} /> {row.buyer ?? NOT_KNOWN}</span> },

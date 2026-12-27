@@ -126,6 +126,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
     const with_ = async (make: (data: OrderWindowData) => Ask) => { const data = await reading(order); if (data) setAsk({ order, ask: make(data) }) }
     switch (id) {
       case 'label': open(order, 'parcels', { label: true }); return
+      case 'enter_tracking': open(order, 'parcels', { track: true }); return
       case 'check_void': case 'open_parcels': open(order, 'parcels'); return
       case 'reply': case 'copy_reply': case 'write': case 'open_messages': open(order, 'messages', { write: true }); return
       case 'ask_address': open(order, 'messages', { write: true, words: 'ask_address' }); return

@@ -48,6 +48,10 @@
  *     once: one question per order, one draft, the daily limit; "Pause all" in the middle leaves nothing behind.
  *   · `pricing/sales/sale-race-postgres.vitest.test.ts` (Prices, 2026-12-25) — the clock and an Undo pressed by several at once: a
  *     price is sent by one hand, the price to put back is never the sale price, one discount goes to eBay.
+ *   · `pricing/sales/offer-once-postgres.vitest.test.ts` (Prices, 2026-12-27) — one eBay offer for one wish: pressed by six at once, or
+ *     once more after a broken line; and a window from before never saves over a newer sale or offer.
+ *   · `supply/partner-mail-once-postgres.vitest.test.ts` (Buying, 2026-12-27) — one mail to a supplier: six presses, or a second one after
+ *     no answer; "Approve and send" of an old window never sends numbers nobody saw.
  *   · `change-history/undo-once-postgres.vitest.test.ts` (Settings, 2026-12-25) — eight Undos of one stock step take it back once.
  *   · `settings/company-postgres.vitest.test.ts` (Settings, 2026-12-25) — eight saves of one opened company form: one is saved.
  *   · `pim/family-moves-race-postgres.vitest.test.ts` (Products › Families, 2026-12-25) — five persons put sizes into five families at
@@ -301,7 +305,7 @@ const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 
 const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'Shopify colour sync (durable debounce, rollback, claims and stale completion)', file: 'src/services/shopify/colour-products/sync-postgres.vitest.test.ts', expect: 11 },
   { name: 'disposable database teardown (autovacuum retried, a leaked connection fails at once)', file: 'src/test-support/concurrent-database.vitest.test.ts', expect: 4 },
-  { name: 'no answer tells our costs to a person without the money right (every reading address of the whole app)', file: 'src/lib/auth/no-cost-leaks-postgres.vitest.test.ts', expect: 3 },
+  { name: 'no answer tells our costs to a person without the money right (every reading address of the whole app)', file: 'src/lib/auth/no-cost-leaks-postgres.vitest.test.ts', expect: 4 },
   { name: 'saved listing issues (account and profile isolation, live keyset pages)', file: 'src/services/cx/listing-issues-postgres.vitest.test.ts', expect: 7 },
   { name: 'inbound receipt identity (simultaneous delivery and profile isolation)', file: 'src/services/cx/ingress/receipt-postgres.vitest.test.ts', expect: 8 },
   { name: 'retained inbound history (archive/replay races and database deletion guards)', file: 'src/services/cx/ingress/archive-postgres.vitest.test.ts', expect: 14 },
@@ -335,6 +339,8 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'set-stock-source end to end (08 S8: preview per listing, a non-owner refused, the owner switches to the lent stock and undo switches back, other business not found)', file: 'src/services/stock/stock-source-tool-postgres.vitest.test.ts', expect: 4 },
   { name: 'Buying at the same moment (2026-12-24: one press one order, one mail, one turn of the repeat clock)', file: 'src/services/buying/buying-race-postgres.vitest.test.ts', expect: 6 },
   { name: 'Sales at the same moment (six clocks on the first day note the old price once; six Undos of End now make one discount at eBay)', file: 'src/services/pricing/sales/sale-race-postgres.vitest.test.ts', expect: 2 },
+  { name: 'one eBay offer for one wish (six Sends at once, a Send after a broken line; an old window never saves over a newer sale or offer)', file: 'src/services/pricing/sales/offer-once-postgres.vitest.test.ts', expect: 13 },
+  { name: 'one mail to a supplier (six presses at once, a press after no answer; an old window never approves numbers nobody saw)', file: 'src/services/supply/partner-mail-once-postgres.vitest.test.ts', expect: 7 },
   { name: 'a stock step taken back once (eight Undos of one step at once, two steps of one product at once, pieces that are sold)', file: 'src/services/change-history/undo-once-postgres.vitest.test.ts', expect: 3 },
   { name: 'the company form saved once (eight saves of one opened form at once: one is saved, seven hear it)', file: 'src/services/settings/company-postgres.vitest.test.ts', expect: 1 },
   { name: 'family moves at the same moment (five moves into five families all go; one size wanted by two goes once)', file: 'src/services/pim/family-moves-race-postgres.vitest.test.ts', expect: 2 },

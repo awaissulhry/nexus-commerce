@@ -185,6 +185,20 @@ describe('what a person does', () => {
     expect(wire.hints).toEqual([{ type: 'message.thread.changed', threadId: ids.thread }, { type: 'message.thread.changed', threadId: ids.thread }])
   })
 
+  it('🔴 a chat that still waits for something says what, so that "Done" can ask first; a chat that is answered or closed says nothing', async () => {
+    const orderId = await order({ channelOrderId: 'TEST-WAITS' })
+    const { threadId } = (await call('POST', `/messages/for-order/${orderId}`)).body
+    const waits = async (data: Json) => { await inside(() => database.client.buyerThread.update({ where: { id: threadId }, data })); return (await call('GET', '/messages/threads?view=all')).body.rows.find((row: Json) => row.id === threadId).waits }
+    expect(await waits({ state: 'TO_ANSWER', topic: 'DELIVERY' })).toBeNull()
+    expect(await waits({ topic: 'CANCEL' })).toBe('Wants to cancel')
+    expect(await waits({ topic: 'SIZE', sizeAnswer: { kind: 'OTHER', size: 'L', by: 'RULE' } })).toBe('Wants size L')
+    expect(await waits({ hasFailed: true })).toBe('Your message did not go out. Wants size L')
+    expect(await waits({ hasFailed: false, sizeAnswer: { kind: 'RIGHT', by: 'RULE' } }), 'the size is right').toBeNull()
+    expect(await waits({ topic: 'CANCEL', state: 'WAITING' }), 'we answered').toBeNull()
+    expect(await waits({ state: 'DONE', hasFailed: true }), 'it is closed').toBeNull()
+    await inside(() => database.client.buyerThread.delete({ where: { id: threadId } }))
+  })
+
   it('an Undo can put back only what a press can change', async () => {
     await state({ undo: { items: [{ id: ids.thread, fields: { state: 'TO_ANSWER', unread: 1, topic: 'DELIVERY', topicBy: 'RULE', workspaceId: SECOND, orderId: 'x', replyTo: 'evil@example.test' } }] } })
     expect(await inside(() => database.client.buyerThread.findUnique({ where: { id: ids.thread } }))).toMatchObject({ workspaceId: LEGACY_WORKSPACE_ID, orderId: ids.order, replyTo: 'testa@example.test' })

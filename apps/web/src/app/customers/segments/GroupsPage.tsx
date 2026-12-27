@@ -112,7 +112,8 @@ function GroupWindow({ open, onClose, onSaved }: { open: { row: Group | null } |
     const timer = window.setTimeout(() => { void send<{ count: number }>('POST', `${PATH}/count`, JSON.parse(body)).then(({ data, error }) => { if (mine) setInside({ count: data?.count ?? null, error }) }) }, 500)
     return () => { mine = false; window.clearTimeout(timer) }
   }, [open, body])
-  const held = busy ? 'Saving…' : whyHeld(name, rules), set = (key: string, more: Partial<Rule>) => setRules((old) => old.map((one) => (one.key === key ? { ...one, ...more } : one)))
+  const same = row !== null && name.trim() === row.name.trim() && words.trim() === (row.description ?? '').trim() && JSON.stringify(rules.map(conditionOf)) === JSON.stringify(row.conditions.map(ruleOf).map(conditionOf))
+  const held = busy ? 'Saving…' : whyHeld(name, rules) ?? (same ? 'Nothing is changed yet.' : null), set = (key: string, more: Partial<Rule>) => setRules((old) => old.map((one) => (one.key === key ? { ...one, ...more } : one)))
   const save = async () => {
     if (held) return
     setBusy(true); setProblem(null)

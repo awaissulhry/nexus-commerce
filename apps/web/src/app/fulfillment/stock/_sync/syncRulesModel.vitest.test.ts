@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   accountChoices, actorWords, listingsInScope, ownListWords, policyConfirmWords, policyDialogWords, policyLastChange, policyMarketChoices,
-  policyTableRows, routeSaveWords, routeTokens, sellsFromRows, sortLocations,
+  policyTableRows, routeSaveWords, routeTokens, sameRoutes, sellsFromRows, sortLocations,
 } from './syncRulesModel'
 import type { Row, SyncAuditRow, SyncLocation, SyncPolicy } from './syncModel'
 
@@ -75,6 +75,8 @@ describe('Routes & policies (ST-14, S16)', () => {
 
   it('routes: tokens as the server reads them, the old confirm words, warehouses first', () => {
     expect(routeTokens(' amazon:it, EBAY ,, ')).toEqual(['AMAZON:IT', 'EBAY'])
+    // Save without a change sent the number of every product in the warehouse again.
+    expect([sameRoutes('ebay, AMAZON:IT', ['AMAZON:IT', 'EBAY']), sameRoutes('', []), sameRoutes('', ['EBAY']), sameRoutes('EBAY', [])]).toEqual([true, true, false, false])
     expect(routeSaveWords('IT-RICCIONE', ['AMAZON:IT', 'EBAY'])).toBe('The stock of IT-RICCIONE counts only for Amazon IT, eBay. The numbers of every product stocked here are sent again now.')
     expect(routeSaveWords('IT-MAIN', [])).toBe('The stock of IT-MAIN counts for every channel again. The numbers of every product stocked here are sent again now.')
     const loc = (code: string, type: string): SyncLocation => ({ code, name: code, type, isActive: true, syncRoutes: [], servesMarketplaces: [], stockUnits: 0 })

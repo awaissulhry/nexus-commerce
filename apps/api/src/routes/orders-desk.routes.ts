@@ -14,6 +14,7 @@
  *   POST /api/orders/:id/change-size/look         "Look again": what Shopify did, when its answer was not clear
  *   PUT /api/orders/:id/tax                      the tax data of a company, from its order (customers.edit)
  *   POST /api/orders/bulk-tag                     { orderIds, name, on }: one tag on, or off, these orders
+ *   POST /api/orders/bulk-ask                     { act: release | shipped, orderIds }: which of them wait for a person, and why. Changes nothing (orders.view)
  *   GET, POST /api/orders/views · PATCH, DELETE /api/orders/views/:id   a person's own views of All orders (orders.view)
  *
  * Rights (permissions-manifest.ts): the rules of /api/orders (a change needs orders.edit). What a person may not do comes back as a grey button with its
@@ -25,6 +26,7 @@ import { viewerOf } from '../lib/auth/viewer.js'
 import { logger } from '../utils/logger.js'
 import { saveOrderTaxData } from '../services/customers/tax-data.js'
 import { allOrders, exportAllOrders, orderChoices } from '../services/orders/all-orders.js'
+import { ASK_ACTS, bulkAsk } from '../services/orders/bulk-ask.js'
 import { changeSize, lookAtChange, undoChange, type ChangeAnswer } from '../services/orders/change-size/change-size.service.js'
 import { needsYou } from '../services/orders/needs-you.js'
 import { askAgain } from '../services/orders/not-taken/again.js'
@@ -95,6 +97,15 @@ const ordersDeskRoutes: FastifyPluginAsync = async (app) => {
       logger.error('orders: a tag could not be changed', { error: error instanceof Error ? error.message : String(error) })
       return reply.code(500).send({ error: 'Nexus could not change the tag. Try again.', code: 'NOT_CHANGED' })
     }
+  })
+
+  // The question before a button for many orders (services/orders/bulk-ask.ts). A POST because of its long list; it writes nothing.
+  app.post('/orders/bulk-ask', async (request, reply) => {
+    const body = (request.body ?? {}) as { act?: unknown; orderIds?: unknown }
+    const act = ASK_ACTS.find((one) => one === body.act)
+    const ids = Array.isArray(body.orderIds) ? body.orderIds.filter((id): id is string => typeof id === 'string' && !!id) : []
+    if (!act || !ids.length || ids.length > 500) return reply.code(400).send({ error: 'Say what to do, and with which orders (500 at most).', code: 'BAD_INPUT' })
+    return reading(reply, 'which orders wait for you', () => bulkAsk(act, ids))
   })
 
   // An order that a channel sent and Nexus could not take in (services/orders/not-taken/): "Try again", and "I did it by hand".

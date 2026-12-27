@@ -31,9 +31,10 @@ export function bulkChunks<T>(ids: readonly T[]): T[][] {
 /**
  * One read (`GET pending-orders?…`) of the matching orders: the same tab and filters, 200 a page. The page reads page 1,
  * then on to the answer's own `totalPages` (so an order that came in since is read too, and the count can be checked).
+ * The server leaves out the orders that a person must look at first, and says how many they are (`leftOut`).
  */
 export function matchingQuery(state: ShipQueueParams, page: number): string {
-  return shipQueueApiQuery({ ...state, page, pageSize: BULK_MAX })
+  return `${shipQueueApiQuery({ ...state, page, pageSize: BULK_MAX })}&askFirst=out`
 }
 
 /** The pages as one list, in order; an order read twice (it moved while the pages were read) counts once. */

@@ -8,7 +8,9 @@
  *
  *   expandTicked(ticked, sizesOf)        the rows an action works on: a family → its sizes; rows with no own shelf apart
  *   tickedWords(expansion)               "7 rows · 5 sizes of 1 product + 2 products"
+ *   typeHeld / adjustWords               why the button waits for a number; what the press will do, before it
  *   ADJUST_REASONS / reasonLabel         the same 10 reasons as one row (S01b), the Italian fiscal ones included
+ *   reasonGroups / keptReason            the reasons that fit the way of the pieces first; none is chosen at the start
  *   adjustLines / adjustSummary / adjustBody / adjustOutcome
  *                                        Adjust (S02): "Set the count" or "Add or remove", each row sent as "after, if it
  *                                        is still now" in ONE batch (one press, one Idempotency-Key); the answer per row
@@ -124,17 +126,44 @@ export function tickedWords(e: TickExpansion): string {
 // ── Adjust (S02) ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The same 10 reasons as one row (S01b): Damage, Deterioration*, Theft, Scrap, Destruction*, Internal use*, Found,
- *  Initial load, Other, Recount (* Italian fiscal). Bulk starts on Damage · write-off, as the board. */
+ *  Initial load, Other, Recount (* Italian fiscal). Nothing is chosen at the start: "Damage" stood there, also over +5 pieces. */
 export const ADJUST_REASONS: readonly CountReason[] = COUNT_REASONS
-export const DEFAULT_ADJUST_REASON = 'DAMAGE'
+export const CHOOSE_REASON = 'Choose a reason'
+
+/** Which way the pieces go: out, in, or a count of what is there. Null: nobody knows yet. */
+export type PieceWay = 'out' | 'in' | 'count' | null
+const FITS: Readonly<Record<Exclude<PieceWay, null>, readonly string[]>> = {
+  out: ['DAMAGE', 'DETERIORATION', 'THEFT', 'SCRAP', 'DESTRUCTION', 'INTERNAL_USE', 'RECOUNT', 'OTHER'],
+  in: ['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'],
+  count: ['RECOUNT', 'INITIAL_LOAD', 'FOUND', 'OTHER'],
+}
+const FIT_WORDS: Readonly<Record<Exclude<PieceWay, null>, string>> = { out: 'For pieces that go out', in: 'For pieces that come in', count: 'For a count' }
+
+export const pieceWay = (mode: AdjustMode, amount: number | null): PieceWay => (mode === 'set' ? 'count' : !amount ? null : amount < 0 ? 'out' : 'in')
+
+/** The list of reasons for the way of the pieces: nobody finds pieces by theft, and none are found by taking them out. A count goes both ways,
+ *  so all ten are there, the ones that fit first. Not known yet: by kind, as always. */
+export function reasonGroups(way: PieceWay): Array<{ label: string; reasons: CountReason[] }> {
+  if (!way) return (['Write-off', 'Adjustment', 'Count'] as const).map((g) => ({ label: g, reasons: ADJUST_REASONS.filter((r) => r.group === g) }))
+  const first = FITS[way]
+  const fits = { label: FIT_WORDS[way], reasons: first.map((id) => ADJUST_REASONS.find((r) => r.id === id)!) }
+  return way !== 'count' ? [fits] : [
+    fits,
+    { label: 'Other reasons', reasons: ADJUST_REASONS.filter((r) => !first.includes(r.id)) },
+  ]
+}
+
+/** The number tells the way after the reason was chosen (`chosenFor`): a reason that does not fit it goes, and a person chooses again. */
+export const keptReason = (id: string, chosenFor: PieceWay, now: PieceWay): string => (id && now && now !== chosenFor && !FITS[now].includes(id) ? '' : id)
 
 /** "Damage · write-off", "Recount · count". */
 export function reasonLabel(r: CountReason): string {
   return `${r.label} · ${r.group.toLowerCase()}`
 }
 
+/** An id that is not in the list is "Other": never a write-off that nobody chose. */
 export function adjustReason(id: string): CountReason {
-  return ADJUST_REASONS.find((r) => r.id === id) ?? ADJUST_REASONS.find((r) => r.id === DEFAULT_ADJUST_REASON)!
+  return ADJUST_REASONS.find((r) => r.id === id) ?? ADJUST_REASONS.find((r) => r.id === 'OTHER')!
 }
 
 export type AdjustMode = 'set' | 'delta'
@@ -155,6 +184,12 @@ export function parseAmount(text: string, mode: AdjustMode): number | null {
   if (!(mode === 'set' ? /^\d+$/ : /^[+-]?\d+$/).test(t)) return null
   const v = Number(t)
   return Number.isSafeInteger(v) ? v : null
+}
+
+/** Why the button waits for a number. The field starts empty: a number that is filled in is sent by a person who only looks. */
+export function typeHeld(text: string, amount: number | null, mode: AdjustMode): string | null {
+  if (amount != null) return null
+  return !text.trim() ? 'Type how many pieces' : mode === 'set' ? 'Type the count: a whole number of 0 or more.' : 'Type the change: a whole number, − to remove.'
 }
 
 /** The preview: each row's after, and whether it is sent. Below 0 is never sent; under reserved only if asked. */
@@ -225,6 +260,18 @@ export function adjustSummary(lines: readonly AdjustLine[]): AdjustSummary {
     units: sent.reduce((sum, l) => sum + (l.after - l.target.onHand), 0),
     underReserved: lines.filter((l) => l.check === 'underReserved').length,
   }
+}
+
+/** What the press will do, before it: "5 sizes change · 5 pieces go out · 2 skipped". */
+export function adjustWords(lines: readonly AdjustLine[], amount: number | null): string {
+  const sizes = (list: readonly AdjustLine[]) => new Set(list.map((l) => l.target.productId)).size
+  if (amount == null) return `Nothing typed yet · ${plural(sizes(lines), 'size')} ticked`
+  const sent = lines.filter((l) => l.send)
+  const moved = sent.map((l) => l.after - l.target.onHand)
+  const come = moved.filter((d) => d > 0).reduce((a, d) => a + d, 0), go = -moved.filter((d) => d < 0).reduce((a, d) => a + d, 0)
+  const pieces = come ? `${plural(come, 'piece')} ${come === 1 ? 'comes' : 'come'} in${go ? `, ${go.toLocaleString('en-GB')} ${go === 1 ? 'goes' : 'go'} out` : ''}` : go ? `${plural(go, 'piece')} ${go === 1 ? 'goes' : 'go'} out` : ''
+  const skipped = lines.length - sent.length
+  return [`${plural(sizes(sent), 'size changes', 'sizes change')}`, pieces, skipped ? `${skipped.toLocaleString('en-GB')} skipped` : ''].filter(Boolean).join(' · ')
 }
 
 /** "−5 units" / "+3 units" / "0 units" with a true minus. */
@@ -393,8 +440,8 @@ export function moveLines(targets: readonly BulkTarget[], toLocationId: string |
   })
 }
 
-/** The quantities a move starts with: everything free (the person lowers it). */
-export function defaultQuantities(lines: readonly MoveLine[]): Record<string, number> {
+/** All that is free, in every row that can go: one press, when a person asks for it. A move starts with nothing. */
+export function allFree(lines: readonly MoveLine[]): Record<string, number> {
   return Object.fromEntries(lines.filter((l) => l.offered).map((l) => [l.target.id, l.target.free]))
 }
 
@@ -568,6 +615,12 @@ export function reserveOutcome(t: BulkTarget, units: number, status: number, bod
 // ── Set reorder point (RULING O4) ───────────────────────────────────────────────────────────────────────────────────
 
 export interface ReorderLine { target: BulkTarget; send: boolean; why: string | null }
+
+/** Why "Set reorder point" waits. An empty field is no answer: "the product's own number" is said with its tick. */
+export function reorderHeld(text: string, own: boolean): string | null {
+  if (own) return null
+  return !text.trim() ? 'Type a number, or tick “Use the product’s own number”.' : parseAmount(text, 'set') == null ? 'A whole number of 0 or more.' : null
+}
 
 /** `value` null = use the product's own number. A row already there, or with no stock level, is not sent. */
 export function reorderLines(targets: readonly BulkTarget[], value: number | null): ReorderLine[] {

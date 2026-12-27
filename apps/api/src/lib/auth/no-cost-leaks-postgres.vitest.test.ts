@@ -9,7 +9,8 @@
  * Red? The line says the address, the place in the answer and the number. Then:
  *   a clear name (labelCostCents)            → RESTRICTED_FIELDS in financial-fields.ts
  *   a general name (totalCents) at one place → MONEY_BY_ADDRESS in answer-money.ts
- *   a sentence, a file, a stream             → the service leaves the number out (viewer.seesMoney); the page says "Hidden"
+ *   a sentence, a file, a stream             → the service leaves the number out (viewer.seesMoney); the page says "Hidden".
+ *                                              A sentence that many doors hand out: COST_SENTENCES in answer-money.ts
  *   it is meant for this person              → OPEN below, with the reason. This list only gets shorter.
  *
  * A new kind of money (a new table) needs its number planted here. An address that does not name the numbers to the OWNER either
@@ -22,7 +23,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Socket } from 'node:net'
 import type { FastifyInstance } from 'fastify'
-import { ALL_PERMISSIONS } from '@nexus/shared/permissions'
+import { ALL_PERMISSIONS, SYSTEM_ROLES } from '@nexus/shared/permissions'
 import { concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
 import { withWorkspace } from '../workspace-context.js'
 
@@ -30,10 +31,12 @@ const LOCAL = new Set(['127.0.0.1', 'localhost', '::1', undefined])
 const BUSINESS = 'nexus_legacy_workspace'
 
 // ── The planted numbers, in euro. Nothing else in the seed has them.
-const COST = 713.77, LAYER = 789.17, PRICE = 1999.9
+const COST = 713.77, LAYER = 789.17, PRICE = 1999.9, DEARER = 861.43
 const MONEY: ReadonlyArray<{ what: string; euro: number; times: number }> = [
   { what: 'what a piece costs us', euro: COST, times: 12 }, { what: 'the cost of a stock layer', euro: LAYER, times: 12 }, { what: 'price minus cost', euro: PRICE - COST, times: 12 },
   { what: 'transport of an order to a supplier', euro: 4133.71, times: 1 }, { what: 'the invoice of a supplier', euro: 2861.23, times: 1 }, { what: 'the smallest order of a supplier', euro: 4447.13, times: 1 },
+  { what: 'what a piece costs at another supplier', euro: DEARER, times: 12 }, { what: 'how much more another supplier asks', euro: DEARER - COST, times: 1 }, { what: 'how much more another supplier asks, landed', euro: DEARER - LAYER, times: 1 },
+  { what: 'what a buyer spent in all', euro: 6337.19, times: 1 },
   { what: 'what a label cost', euro: 123.71, times: 1 }, { what: 'what a return label cost', euro: 117.93, times: 1 }, { what: 'the fee of the channel', euro: 131.73, times: 1 }, { what: 'the fee for shipping by Amazon', euro: 114.39, times: 1 },
 ]
 const PLANTED = new Map(MONEY.flatMap(({ what, euro, times }) => Array.from({ length: times }, (_, i) => Math.round(euro * 100) * (i + 1)).map((cents) => [cents, what] as const)))
@@ -41,6 +44,7 @@ const PLANTED = new Map(MONEY.flatMap(({ what, euro, times }) => Array.from({ le
 /** Money that a person without the money right is meant to read. Address, place in the answer, why. Only gets shorter. */
 const OPEN: ReadonlyArray<{ address: RegExp; place: RegExp; why: string }> = [
   { address: /^\/api\/fulfillment\/purchase-orders/, place: /approveCents$/, why: 'who gives the second yes sees the sum of that one order (buying-money.ts)' },
+  { address: /^\/api\/insights\/customers$/, place: /^ltvBands\[\]\.totalSpendCents$/, why: 'Insights shows sales in sums to whoever may open Insights; what ONE buyer spent stays back (27 December 2026)' },
 ]
 
 /** Not asked: they never end (streams), or they answer another program with its own key. */
@@ -50,7 +54,8 @@ const NOT_ASKED = /\/(events|stream)$|\/stream\/|^\/(mcp|\.well-known)|^\/(api\/
 function numbersIn(body: string): Array<{ place: string; text: string; what: string }> {
   const found: Array<{ place: string; text: string; what: string }> = []
   const look = (text: string, place: string) => {
-    const plain = text.replace(/\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?/g, ' ')
+    // "costEur=71377c": cents with a letter behind them.
+    const plain = text.replace(/\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?/g, ' ').replace(/(\d)c\b/g, '$1 ')
     for (const [token] of plain.matchAll(/(?<![\w.,])(?<!\w-)\d[\d.,]*\d(?!-?\w)/g)) {
       // 2,861.23 · 2.861,23 · 2861.23 · 286123
       const decimal = /[.,](\d{1,2})$/.exec(token), whole = token.slice(0, decimal ? -decimal[0].length : undefined).replace(/[.,]/g, '')
@@ -76,6 +81,7 @@ describe('the eye of this test', () => {
     const seen = (value: unknown) => numbersIn(typeof value === 'string' ? value : JSON.stringify(value)).map((one) => one.place)
     expect(seen({ a: 71377, b: [{ c: '713.77' }], d: -71377, e: 'The cost is €713.77.', f: '7.137,70', g: 1427.54, h: 713.7700001 })).toEqual(['a', 'b[].c', 'd', 'e', 'f', 'g', 'h'])
     expect(seen('sku,cost,pieces\nA,713.77,9\n').length).toBeGreaterThan(0)
+    expect(seen({ a: 'declined (qty=9, costEur=71377c)', b: 'https://files.example.test/713.77/invoice.pdf' })).toEqual(['a', 'b'])
     expect(seen({ a: '2026-12-25T07:13:77.713Z', b: 'cm71377ab', c: 713, d: 171377, e: '71377-a' , f: 71.38 })).toEqual([])
   })
 })
@@ -84,7 +90,8 @@ let database: Awaited<ReturnType<typeof concurrentDatabase>>
 let app: FastifyInstance
 let addresses: string[] = []
 const only = process.env.COST_GUARD_ONLY ? new RegExp(process.env.COST_GUARD_ONLY) : null
-const cookie = { owner: '', other: '' }
+const cookie = { owner: '', other: '', packer: '' }
+type Who = keyof typeof cookie
 const connect = Socket.prototype.connect
 const saved = { ...process.env }
 
@@ -111,7 +118,7 @@ describe.skipIf(!concurrentDatabaseUrl())('no answer tells our costs to a person
     addresses = [...new Set(index.REGISTERED_ROUTES.filter((r) => r.method === 'GET').map((r) => r.url))].filter((url) => !NOT_ASKED.test(url) && (!only || only.test(url))).sort()
     const { createSession } = await import('./session.js')
     const { sessionCookieName } = await import('./cookies.js')
-    for (const who of ['owner', 'other'] as const) cookie[who] = `${sessionCookieName()}=${(await createSession({ userId: `person-${who}`, mfaSatisfied: true } as never)).rawToken}`
+    for (const who of ['owner', 'other', 'packer'] as const) cookie[who] = `${sessionCookieName()}=${(await createSession({ userId: `person-${who}`, mfaSatisfied: true } as never)).rawToken}`
   }, 600_000)
   afterAll(async () => {
     await app?.close()
@@ -122,13 +129,13 @@ describe.skipIf(!concurrentDatabaseUrl())('no answer tells our costs to a person
     Object.assign(process.env, saved)
   }, 120_000)
 
-  const ask = async (who: 'owner' | 'other', url: string) => {
+  const ask = async (who: Who, url: string) => {
     const answer = await Promise.race([app.inject({ method: 'GET', url, headers: { cookie: cookie[who], 'x-nexus-workspace-id': BUSINESS } }), new Promise<null>((resolve) => { setTimeout(() => resolve(null), 20_000).unref() })])
     return answer && { status: answer.statusCode, body: answer.body }
   }
   /** Six at a time: the app has eight connections. */
-  const each = async <T>(work: (address: string) => Promise<T>): Promise<Map<string, T>> => {
-    const answers = new Map<string, T>(), wait = [...addresses]
+  const each = async <T>(work: (address: string) => Promise<T>, asked = addresses): Promise<Map<string, T>> => {
+    const answers = new Map<string, T>(), wait = [...asked]
     await Promise.all(Array.from({ length: 6 }, async () => { for (let next = wait.shift(); next; next = wait.shift()) answers.set(next, await work(next)) }))
     return answers
   }
@@ -137,9 +144,11 @@ describe.skipIf(!concurrentDatabaseUrl())('no answer tells our costs to a person
     const other = await each((address) => ask('other', urlOf(address)))
     const owner = await each((address) => ask('owner', urlOf(address)))
     const says = [...owner].filter(([, answer]) => answer && numbersIn(answer.body).length > 0).map(([address]) => address)
-    const leaks = [...other].flatMap(([address, answer]) => (!answer ? [] : numbersIn(answer.body).filter((one) => !OPEN.some((open) => open.address.test(address) && open.place.test(one.place))).map((one) => `${address} → ${one.place}: ${one.text} (${one.what})`)))
+    // The people of the warehouse have rights of their own: their default role, where the owner reads a number.
+    const packer = await each((address) => ask('packer', urlOf(address)), says)
+    const leaks = [...other, ...packer].flatMap(([address, answer]) => (!answer ? [] : numbersIn(answer.body).filter((one) => !OPEN.some((open) => open.address.test(address) && open.place.test(one.place))).map((one) => `${address} → ${one.place}: ${one.text} (${one.what})`)))
     // eslint-disable-next-line no-console
-    console.log(`[no cost leaks] ${addresses.length} addresses asked · ${says.length} name a planted number to the owner · ${[...other.values()].filter((a) => a && a.status < 300).length} answered the other person · ${[...other.values()].filter((a) => !a).length} gave no answer in time`)
+    console.log(`[no cost leaks] ${addresses.length} addresses asked · ${says.length} name a planted number to the owner · ${[...other.values()].filter((a) => a && a.status < 300).length} answered the other person · ${[...packer.values()].filter((a) => a && a.status < 300).length} of those with a number answered the role Fulfillment · ${[...other.values()].filter((a) => !a).length} gave no answer in time`)
     for (const leak of new Set(leaks)) console.log(`[no cost leaks] ${leak}`)
     // The eye works: these name the numbers to the owner. One that is missing here means that the seed, not the filter, went blind.
     expect(says).toEqual(expect.arrayContaining([
@@ -157,6 +166,42 @@ describe.skipIf(!concurrentDatabaseUrl())('no answer tells our costs to a person
     expect(answer.json().data.product.sku).toBe('COST-GUARD-M')
     expect(numbersIn(answer.body)).toEqual([])
   }, 60_000)
+
+  it("Claude's answers: every tool that only reads, asked for the same rows", async () => {
+    const [{ callTool }, { listTools }, { z }] = await Promise.all([import('../../services/agents/call-tool.js'), import('../../services/agents/tool-registry.js'), import('zod')])
+    const business = { workspaceId: BUSINESS, actorUserId: null, membershipId: null, roleKeys: [] }
+    const run = async (who: 'owner' | 'other', name: string, args: Record<string, unknown>): Promise<string> => {
+      const permissions = { isOwner: who === 'owner', permissions: new Set<string>(ALL_PERMISSIONS.filter((right) => !right.startsWith('financials.'))) }
+      const principal = { kind: 'user' as const, userId: `person-${who}`, label: who, permissions, workspace: business, via: 'claude' as const }
+      // What it refuses, and why, is an answer too.
+      const answer = callTool(principal, name, args).then((out) => JSON.stringify(out.visible), (error: unknown) => String(error))
+      return Promise.race([answer, new Promise<string>((resolve) => { setTimeout(() => resolve(''), 15_000).unref() })])
+    }
+    const known: Record<string, unknown> = {
+      productId: 'cg-product', productIds: ['cg-product'], products: ['cg-product'], sku: 'COST-GUARD-M', skus: ['COST-GUARD-M'], orderId: 'cg-order', purchaseOrderId: 'cg-po', supplierId: 'cg-supplier',
+      shipmentId: 'cg-inbound', returnId: 'cg-return', customerId: 'cg-customer', listingId: 'cg-listing', planId: 'cg-plan', scenarioId: 'cg-scenario', story: 'cg-product', query: 'COST-GUARD', id: 'cg-product', entityId: 'cg-product',
+    }
+    // The ads tools have their own lists and their own tests.
+    const tools = listTools().filter((tool) => tool.readOnly && !/^(ad|ads|sd|google|meta|ebay-ad|bid|harvest|media-plan)(-|$)/.test(tool.name) && (!only || only.test(`claude:${tool.name}`)))
+    const leaks = new Set<string>()
+    let says = 0
+    for (const tool of tools) {
+      const shape = tool.input instanceof z.ZodObject ? tool.input.shape as Record<string, unknown> : {}
+      const views = ['settings', 'events', 'scenarios', 'jobs', 'automatic-orders'].filter(() => 'view' in shape).map((view) => ({ view }))
+      const both = 'scenarioId' in shape && 'runId' in shape ? [{ scenarioId: 'cg-scenario', runId: 'cg-run' }] : []
+      const place = 'channel' in shape && 'marketplace' in shape && 'productId' in shape ? [{ productId: 'cg-product', channel: 'AMAZON', marketplace: 'IT' }] : []
+      const asks = [{}, ...Object.keys(known).filter((key) => key in shape).map((key) => ({ [key]: known[key] })), ...('shipmentId' in shape ? [{ shipmentId: 'cg-fba-shipment' }, { shipmentId: 'cg-shipment' }] : []), ...views, ...both, ...place]
+      for (const args of asks) {
+        says += numbersIn(await run('owner', tool.name, args)).length ? 1 : 0
+        for (const one of numbersIn(await run('other', tool.name, args))) leaks.add(`${tool.name} ${JSON.stringify(args)} → ${one.place}: ${one.text} (${one.what})`)
+      }
+    }
+    // eslint-disable-next-line no-console
+    console.log(`[no cost leaks] ${tools.length} tools of Claude asked · ${says} answers name a planted number to the owner`)
+    for (const leak of leaks) console.log(`[no cost leaks] ${leak}`)
+    if (!only) expect(says).toBeGreaterThan(8)
+    expect([...leaks]).toEqual([])
+  }, 600_000)
 })
 
 /** An address with real ids in it. */
@@ -166,6 +211,12 @@ function urlOf(address: string): string {
     [/accounts|connections/, 'cg-account'], [/change-history|audit/, 'cg-audit'],
   ]
   const path = address.replace(/:(\w+)(?:\([^)]*\))?/g, (_whole, name: string) => {
+    if (/\/development\/projects/.test(address)) return 'cg-project'
+    if (/\/scenarios/.test(address)) return name === 'runId' ? 'cg-run' : 'cg-scenario'
+    if (/\/segments/.test(address)) return 'cg-segment'
+    if (/\/bundles/.test(address)) return 'cg-bundle'
+    if (/\/fba\/claims/.test(address)) return 'cg-fba-claim'
+    if (/\/fba\/.*shipments/.test(address)) return 'cg-fba-shipment'
     if (/listing/i.test(name)) return 'cg-listing'
     if (/order/i.test(name)) return 'cg-order'
     if (/product|parent|master/i.test(name)) return 'cg-product'
@@ -177,14 +228,14 @@ function urlOf(address: string): string {
   }).replace(/\*$/, 'x')
   const more: Record<string, string> = {
     '/api/pricing/prices/why': 'listingId=cg-listing', '/api/products/selling-now': 'ids=cg-product', '/api/insights/tabs/export': 'tab=overview', '/api/returns/desk/find': 'code=COST-GUARD-M', '/api/returns/desk/claims': 'state=send', '/api/returns/desk/bulk': 'act=pay&ids=cg-return',
-    '/api/stock/year-end-valuation': `year=${new Date().getUTCFullYear()}`,
+    '/api/stock/year-end-valuation': `year=${new Date().getUTCFullYear()}`, '/api/pricing/explain': 'sku=COST-GUARD-M&channel=AMAZON&marketplace=IT',
   }
   return more[address] ? `${path}?${more[address]}` : path
 }
 
 async function seed(): Promise<void> {
   const { pool, client } = database
-  const people = { owner: ['OWNER', []], other: ['ALL_BUT_MONEY', ALL_PERMISSIONS.filter((right) => !right.startsWith('financials.'))] } as const
+  const people = { owner: ['OWNER', []], other: ['ALL_BUT_MONEY', ALL_PERMISSIONS.filter((right) => !right.startsWith('financials.'))], packer: ['FULFILLMENT', SYSTEM_ROLES.FULFILLMENT.permissions] } as const
   for (const [who, [key, rights]] of Object.entries(people)) {
     await pool.query(`INSERT INTO "Role" (id, key, name, description, permissions, "isSystem", "requireMfa", "createdAt", "updatedAt") VALUES ($1, $1, $1, '', $2, true, false, now(), now())`, [key, rights])
     await pool.query(`INSERT INTO "UserProfile" (id, email, "displayName", status, "updatedAt") VALUES ($1, $1 || '@example.test', $1, 'active', now())`, [`person-${who}`])
@@ -220,5 +271,34 @@ async function seed(): Promise<void> {
     await put('repricingDecision', { ruleId: 'cg-rule', channelListingId: 'cg-listing', waitsFor: 'cg-listing', state: 'WAITS', oldPrice: PRICE, newPrice: 1950, reason: `The cost is €${COST.toFixed(2)}`, applied: false })
     await put('auditLog', { id: 'cg-audit', entityType: 'Product', entityId: 'cg-product', action: 'update', userId: 'person-owner', before: { field: 'costPrice', value: 700 }, after: { field: 'costPrice', value: COST }, metadata: { source: 'bulk-patch' } })
     await put('productEvent', { aggregateId: 'cg-product', aggregateType: 'Product', eventType: 'PRODUCT_UPDATED', data: { field: 'costPrice', value: COST } })
+    // 27 December 2026: sentences and papers. The papers carry the number in their address: an address that comes out opens the paper.
+    const paper = (kind: string) => ({ kind, url: `https://files.example.test/${COST}/${kind}.pdf`, filename: `${kind}.pdf` })
+    for (const kind of ['INVOICE', 'PROFORMA', 'QUOTE', 'CONTRACT', 'EMAIL']) {
+      await put('purchaseOrderAttachment', { purchaseOrderId: 'cg-po', ...paper(kind) })
+      await put('inboundShipmentAttachment', { inboundShipmentId: 'cg-inbound', ...paper(kind) })
+    }
+    await put('supplier', { id: 'cg-supplier-2', name: 'Dearer supplier', defaultCurrency: 'EUR', leadTimeDays: 9, autoTriggerEnabled: true, autoTriggerMaxCostCentsPerPo: 6 * cents(COST) })
+    await put('supplierProduct', { supplierId: 'cg-supplier-2', productId: 'cg-product', costCents: cents(DEARER), currencyCode: 'EUR', isPrimary: false })
+    await put('supplierComm', { supplierId: 'cg-supplier', purchaseOrderId: 'cg-po', channel: 'EMAIL', kind: 'ORDER', subject: 'Order CG-PO-1', body: 'Please make this order.', amountCents: 3 * cents(COST), currencyCode: 'EUR' })
+    await put('replenishmentRecommendation', { productId: 'cg-product', sku: 'COST-GUARD-M', status: 'ACTIVE', velocity: 1, velocitySource: 'TRAILING_VELOCITY', leadTimeDays: 20, leadTimeSource: 'SUPPLIER_DEFAULT', safetyDays: 7, totalAvailable: 9, inboundWithinLeadTime: 0, effectiveStock: 9, reorderPoint: 30, reorderQuantity: 4, urgency: 'CRITICAL', needsReorder: true, isManufactured: false, preferredSupplierId: 'cg-supplier', unitCostCents: cents(COST), unitCostCurrency: 'EUR', landedCostPerUnitCents: cents(LAYER) })
+    // As the runs before 27 December 2026 wrote it.
+    await put('autoPoRunLog', { triggeredBy: 'cron', eligibleCount: 1, totalCostCentsCreated: 4 * cents(COST), notes: `Test supplier: declined (COST_CEILING_EXCEEDED, qty=4, costEur=${4 * cents(COST)}c, costSupplier=${4 * cents(COST)}c)\nDearer supplier: would create PO (1 lines, 4 units, ${4 * cents(COST)}c EUR / ${4 * cents(COST)}c supplier)` })
+    await put('stockoutEvent', { productId: 'cg-product', sku: 'COST-GUARD-M', detectedBy: 'cron', velocityAtStart: 1, unitCostCents: cents(COST), sellingPriceCents: cents(PRICE), marginCentsPerUnit: cents(PRICE) - cents(COST) })
+    await put('scenario', { id: 'cg-scenario', name: 'Another supplier', kind: 'SUPPLIER_SWAP' })
+    await put('scenarioRun', { id: 'cg-run', scenarioId: 'cg-scenario', status: 'SUCCESS', inputs: {}, totalCostDeltaCents: 4 * cents(COST), output: { summary: { baselineCostCents: 4 * cents(COST), scenarioCostCents: 4 * cents(DEARER), deltaCostCents: 4 * cents(COST) }, recommendations: [{ sku: 'COST-GUARD-M', deltaQty: 0, unitCostCents: cents(COST) }] } })
+    await put('developmentProject', { id: 'cg-project', code: 'CG-DEV-1', name: 'Test glove', targetCostCents: cents(COST), candidates: { create: [{ supplierId: 'cg-supplier', quotedCostCents: cents(COST), isSelected: true }] } })
+    await put('customerSegment', { id: 'cg-segment', name: 'Everybody', conditions: [] })
+    await client.customer.update({ where: { id: 'cg-customer' }, data: { totalSpentCents: cents(6337.19), totalOrders: 3 } })
+    await put('bundle', { id: 'cg-bundle', productId: 'cg-product', name: 'Test set', computedCostCents: 2 * cents(COST), components: { create: [{ productId: 'cg-product', quantity: 2, unitCostCents: cents(COST) }] } })
+    await put('workOrder', { productId: 'cg-product', quantity: 4, costCents: 4 * cents(COST) })
+    await put('poTemplate', { name: 'Each month', supplierId: 'cg-supplier', items: { create: [{ productId: 'cg-product', sku: 'COST-GUARD-M', quantityOrdered: 4, unitCostCents: cents(COST) }] } })
+    await put('yearEndSnapshot', { year: new Date().getUTCFullYear() - 1, asOf: ago(300), totalUnits: 9, totalValueEurCents: 9 * cents(LAYER), layerCount: 1, byLocation: [{ code: 'CG', units: 9, valueCents: 9 * cents(LAYER) }], byMethod: [], byCurrency: [], vatTreatment: {} })
+    await put('pricingSnapshot', { sku: 'COST-GUARD-M', channel: 'AMAZON', marketplace: 'IT', computedPrice: PRICE, currency: 'EUR', source: 'MASTER', breakdown: { costPrice: COST, landedCost: LAYER }, warnings: [`Landed cost ${LAYER.toFixed(2)} > entered cost ${COST.toFixed(2)} — review supplier estimate`] })
+    await put('fbaInboundPlanV2', { id: 'cg-plan', name: 'Send 1', status: 'SHIPPED' })
+    await put('fBAShipment', { id: 'cg-fba-shipment', shipmentId: 'FBA-CG-1', destinationFC: 'MXP5', status: 'CLOSED', amazonStatus: 'CLOSED', planRowId: 'cg-plan', shippedAt: ago(30), items: { create: [{ productId: 'cg-product', quantitySent: 5, quantityReceived: 1 }] } })
+    await put('fbaInboundClaim', { id: 'cg-fba-claim', planId: 'cg-plan', shipmentId: 'cg-fba-shipment', shipmentConfirmationId: 'FBA-CG-1', createdBy: 'person-owner', unitsMissing: 4, expectedCents: 4 * cents(COST), valueBasis: 'COST', lines: [{ productId: 'cg-product', sku: 'COST-GUARD-M', msku: null, fnsku: null, sent: 5, received: 1, missing: 4, unitValueCents: cents(COST), boxes: [] }] })
+    await put('fbaStorageAge', { sku: 'COST-GUARD-M', marketplace: 'IT', productId: 'cg-product', projectedLtsFee30dCents: cents(114.39), currentStorageFeeCents: cents(114.39) })
+    await put('carrier', { id: 'cg-carrier', code: 'SENDCLOUD', name: 'Test carrier' })
+    await put('carrierMetric', { carrierId: 'cg-carrier', windowDays: 30, totalCostCents: cents(123.71), avgCostCents: cents(123.71) })
   })
 }

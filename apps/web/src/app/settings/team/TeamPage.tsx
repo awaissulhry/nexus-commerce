@@ -24,7 +24,7 @@ import { SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
 import { Line, Lines, partStyles as p } from '../_parts/Lines'
 import { AskWindow, OnceWindow, type Ask, type Once } from '../_parts/windows'
 import { BUSINESSES, deleteRole, invite, readShops, readTeam, resetTwoStep, saveAccess, saveRole, saveShops, signOutEverywhere, takeBack } from './teamApi'
-import { accessHeld, inviteHeld, rightGroups, rightsWords, roleDeleteHeld, roleWords, shopsWords, type Person, type Role, type Shop, type ShopAccess, type Team } from './teamModel'
+import { accessHeld, inviteHeld, reachOf, rightGroups, rightsWords, roleDeleteHeld, roleHeld, roleWords, shopsWords, shopWords, type Person, type Role, type Shop, type ShopAccess, type Team } from './teamModel'
 import c from './team.module.css'
 
 export default function TeamPage() {
@@ -100,12 +100,14 @@ const RoleTicks = ({ roles, picked, disabled, onChange }: { roles: readonly Role
 )
 
 function PersonWindow({ person, team, held, shops, onClose, onSaved, onAsk }: { person: Person | null; team: Team; held: string | null; shops: { shops: Shop[]; access: ShopAccess[] } | null; onClose: () => void; onSaved: (words: string) => void; onAsk: (ask: Ask) => void }) {
-  const [ids, setIds] = useState<string[]>([]), [some, setSome] = useState(false), [reach, setReach] = useState<string[]>([]), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
+  const [ids, setIds] = useState<string[]>([]), [asked, setAsked] = useState<{ some: boolean; reach: readonly string[] } | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
   const access = person ? shops?.access.find((one) => one.membershipId === person.id) : undefined
-  useEffect(() => { if (person) { setIds(person.roles.map((one) => one.id)); setSome(access?.restricted ?? false); setReach(access?.connectionIds ?? []); setProblem(null) } }, [person]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (person) { setIds(person.roles.map((one) => one.id)); setAsked(null); setProblem(null) } }, [person])
   if (!person) return null
   const roles = team.roles.filter((one) => ids.includes(one.id)), owner = roles.some((one) => one.owner), sorted = (list: readonly string[]) => [...list].sort().join()
-  const rolesNew = sorted(ids) !== sorted(person.roles.map((one) => one.id)), shopsNew = shops !== null && !owner && (some !== (access?.restricted ?? false) || (some && sorted(reach) !== sorted(access?.connectionIds ?? [])))
+  // What the person may reach today, until somebody presses here: the shops can be read after the window is open.
+  const { some, reach, changed } = reachOf(access, asked)
+  const rolesNew = sorted(ids) !== sorted(person.roles.map((one) => one.id)), shopsNew = shops !== null && !owner && changed
   const why = busy ? 'Saving…' : held ?? accessHeld(team, person, { on: person.on, roleIds: ids }) ?? (rolesNew || shopsNew ? null : 'Nothing is changed yet.')
   const outHeld = held ?? accessHeld(team, person, { on: !person.on, roleIds: person.roles.map((one) => one.id) })
   const save = async () => {
@@ -130,8 +132,8 @@ function PersonWindow({ person, team, held, shops, onClose, onSaved, onAsk }: { 
         <RoleTicks roles={team.roles} picked={ids} disabled={held !== null || busy} onChange={setIds} />
         {BUSINESSES && <><h3 className={c.head}>Shops</h3>
           {owner ? <p className={p.note}>An owner reaches every shop.</p> : !shops ? <p className={p.note}>{held ? 'Only an owner sees this.' : 'The shops could not be read, so they stay as they are.'}</p> : <>
-            <SegmentedControl ariaLabel="Which shops" options={[{ value: 'all', label: 'All shops' }, { value: 'some', label: 'Only these' }]} value={some ? 'some' : 'all'} onChange={(value) => setSome(value === 'some')} />
-            {some && <div className={c.ticks} role="group" aria-label="Shops">{shops.shops.map((one) => <Checkbox key={one.id} checked={reach.includes(one.id)} label={one.label} onChange={() => setReach(reach.includes(one.id) ? reach.filter((id) => id !== one.id) : [...reach, one.id])} />)}{reach.length === 0 && <p className={`${p.note} ${p.warn}`}>Nothing is ticked: this person reaches no shop.</p>}</div>}
+            <SegmentedControl ariaLabel="Which shops" options={[{ value: 'all', label: 'All shops' }, { value: 'some', label: 'Only these' }]} value={some ? 'some' : 'all'} onChange={(value) => setAsked({ some: value === 'some', reach })} />
+            {some && <div className={c.ticks} role="group" aria-label="Shops">{shops.shops.map((one) => <Checkbox key={one.id} checked={reach.includes(one.id)} label={shopWords(one)} onChange={() => setAsked({ some, reach: reach.includes(one.id) ? reach.filter((id) => id !== one.id) : [...reach, one.id] })} />)}{reach.length === 0 && <p className={`${p.note} ${p.warn}`}>Nothing is ticked: this person reaches no shop.</p>}</div>}
           </>}</>}
         {!BUSINESSES && <div className={s.row}>
           <Button size="sm" heldReason={held} onClick={() => onAsk({ title: `Sign ${person.name} out everywhere?`, verb: 'Sign out', calm: true, words: 'On every device. They can sign in again at once.', run: async () => { const no = await signOutEverywhere(person); if (!no) onSaved(`${person.name} is signed out everywhere.`); return no } })}><LogOut size={13} aria-hidden /> Sign out everywhere…</Button>
@@ -169,7 +171,7 @@ function RoleWindow({ open, roles, held, onClose, onSaved }: { open: { role: Rol
   const [name, setName] = useState(''), [words, setWords] = useState(''), [rights, setRights] = useState<string[]>([]), [search, setSearch] = useState(''), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
   const role = open?.role ?? null, look = held !== null || !!role?.owner || (!!role?.system && BUSINESSES), all = !!role?.owner
   useEffect(() => { if (open) { setName(open.role?.name ?? ''); setWords(open.role?.description ?? ''); setRights(open.role?.permissions ?? []); setSearch(''); setProblem(null) } }, [open])
-  const why = busy ? 'Saving…' : name.trim().length < 2 ? 'Give it a name first.' : rights.length ? null : 'Tick one right or more.', groups = useMemo(() => rightGroups(search), [search])
+  const why = busy ? 'Saving…' : roleHeld(role, { name, description: words, permissions: rights }), groups = useMemo(() => rightGroups(search), [search])
   const flip = (keys: readonly string[], on: boolean) => setRights((old) => (on ? [...new Set([...old, ...keys])] : old.filter((one) => !keys.includes(one))))
   const save = async () => {
     if (why || look) return

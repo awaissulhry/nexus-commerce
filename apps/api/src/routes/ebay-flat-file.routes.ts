@@ -3977,7 +3977,7 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
     const { marketplace = 'IT', skus } = request.body ?? {};
     const jobId = startEbayPullPreviewJob({
       marketplace,
-      skus: Array.isArray(skus) && skus.length > 0 ? skus : undefined,
+      skus: Array.isArray(skus) ? skus : undefined,
     });
     return reply.send({ jobId });
   });

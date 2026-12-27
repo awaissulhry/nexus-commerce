@@ -56,4 +56,6 @@ export function whyHeld(f: RuleForm): string | null {
   if (f.ways.webhook.trim() && !/^https:\/\//.test(f.ways.webhook.trim())) return 'An address starts with https://'
   return null
 }
+/** A stored rule that nobody changed is not sent again. */
+export const sameRule = (r: AlertRule, f: RuleForm): boolean => JSON.stringify(bodyOf(formOf(r))) === JSON.stringify(bodyOf(f))
 export const bodyOf = (f: RuleForm) => ({ name: f.name.trim(), metric: f.metric, operator: f.operator, threshold: (typedAmount(f.threshold) ?? 0) / (metricOf(f.metric).share ? 100 : 1), windowMinutes: Number(f.minutes), channel: f.channel || null, notificationChannels: channelsOf(f.ways) })

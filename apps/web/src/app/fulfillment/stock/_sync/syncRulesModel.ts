@@ -268,6 +268,9 @@ export function sellsFromRows(sellsFrom: readonly SellsFromEntry[], rows: readon
 /** The typed routes, as the server reads them: comma-separated, trimmed, upper case. */
 export const routeTokens = (draft: string): string[] => draft.split(',').map((t) => t.trim().toUpperCase()).filter(Boolean)
 
+/** The same routes as before: nothing is asked, and no number is sent again. */
+export const sameRoutes = (draft: string, now: readonly string[]): boolean => [...routeTokens(draft)].sort().join() === [...routeTokens(now.join())].sort().join()
+
 /** "AMAZON:IT" → "Amazon IT", "EBAY" → "eBay". */
 const tokenWords = (token: string): string => { const [channel, market] = token.split(':'); return [channelWord(channel), market].filter(Boolean).join(' ') }
 

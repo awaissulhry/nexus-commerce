@@ -15,9 +15,10 @@ import { placeName } from '../_lib/model'
 import { addDays, amountProblem, lessWords, longDay, many, money, pct, shortDay, signOf, today, toType, typedCents, typedNumber } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer, useProblem } from '../_shell/messages'
-import { formProblem, groupLines, groupWords, lowWords, seenLines, type SaleForm } from './plan'
+import { formProblem, sameAsSaved, groupLines, groupWords, lowWords, seenLines, type SaleForm } from './plan'
 import { ProductChips } from './ProductChips'
-import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from './ProductPicker'
+import { joinProducts, ProductPicker, type PickedProduct } from './ProductPicker'
+import { savedProducts } from './savedProducts'
 import s from './sale.module.css'
 import { keptLong } from '@/lib/workspaces/kept'
 
@@ -29,6 +30,8 @@ export interface SaleStart {
   /** Change this sale, or do it again (`saleId` left out). */
   ask?: SaleAsk
   saleId?: string
+  /** The mark of that sale when this window opened. The server refuses to save over a sale that somebody changed since. */
+  seen?: string
   /** It runs: only its name and its last day can change. */
   running?: boolean
   name?: string
@@ -46,6 +49,9 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   const read = usePriceRows(0, true)
   const ask = start.ask
   const [products, setProducts] = useState<PickedProduct[] | null>(start.products ?? (ask ? null : []))
+  const [lost, setLost] = useState<string[]>([])
+  /** A person added or took away a product (the saved ones are found by themselves). */
+  const [touched, setTouched] = useState(false)
   const [form, setForm] = useState<SaleForm>(() => {
     const first = start.firstDay ?? addDays(today(), 1)
     return {
@@ -69,36 +75,35 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   // A sale that is changed or done again names sizes: the products they belong to are found in the list of Prices.
   const rows = read.data?.rows
   useEffect(() => {
-    if (products !== null || !rows || !ask) return
-    const wanted = new Set(ask.productIds)
-    setProducts(rows.flatMap((r): PickedProduct[] => {
-      if (wanted.has(r.key) || wanted.has(r.familyId)) return [pickedOf(r)]
-      const sizes = r.sizes.filter((z) => wanted.has(z.productId))
-      return !sizes.length ? [] : sizes.length === r.sizes.length ? [pickedOf(r)] : sizes.map((z) => ({ ...pickedOf(r), id: z.productId, size: z.size ?? z.sku, sizes: 1 }))
-    }))
-  }, [products, rows, ask])
+    if (products !== null || !rows || read.wait || !ask) return
+    const saved = savedProducts(ask.productIds, rows)
+    setProducts(saved.products); setLost(saved.lost)
+  }, [products, rows, read.wait, ask])
   // The places where these products are sold; ticked at the start: those of the last sale, else all.
   const places = useMemo<PriceColumn[]>(() => {
     if (!read.data) return []
     const ids = new Set((products ?? []).map((p) => p.id))
     const mine = read.data.rows.flatMap((r) => r.sizes.filter((z) => ids.has(r.key) || ids.has(z.productId)))
-    return mine.length ? read.data.columns.filter((c) => mine.some((z) => z.cells[c.key])) : read.data.columns
-  }, [read.data, products])
+    // A saved product that the list does not hold: its places stay ticked.
+    return mine.length ? read.data.columns.filter((c) => mine.some((z) => z.cells[c.key]) || (lost.length > 0 && ask?.where.includes(c.key))) : read.data.columns
+  }, [read.data, products, lost, ask])
   const placed = useRef(!!ask)
   useEffect(() => {
-    if (placed.current || !places.length || !products?.length) return
+    if (placed.current || read.wait || !places.length || !products?.length) return
     placed.current = true
     const last = lastWhere().filter((k) => places.some((c) => c.key === k))
     set({ where: last.length ? last : places.map((c) => c.key) })
-  }, [places, products])
+  }, [places, products, read.wait])
+  const tick = (next: string[]) => { placed.current = true; set({ where: next }) }
   const where = form.where.filter((k) => places.some((c) => c.key === k))
 
   const amount = form.how === 'PERCENT' ? typedNumber(form.amount) : typedCents(form.amount)
   // An amount is in one money: the one of the first market that is ticked.
   const currencies = [...new Set(places.filter((c) => where.includes(c.key)).map((c) => c.currency))]
   const currency = form.how === 'PERCENT' ? null : ask?.currency && currencies.includes(ask.currency) ? ask.currency : currencies[0] ?? 'EUR'
-  const missing = formProblem({ ...form, where }, products?.length ?? 0, amount, amountProblem(form.amount, form.how === 'PERCENT' ? 'A percent' : form.how === 'AMOUNT' ? 'An amount' : 'A price'))
-  const body: SaleAsk | null = missing || amount === null ? null : { name: form.name.trim() || `Sale from ${shortDay(form.firstDay)}`, how: form.how, value: amount, currency, endsIn90: form.endsIn90, firstDay: form.firstDay, lastDay: form.lastDay, productIds: products!.map((p) => p.id), where, own: form.own }
+  const ids = products && [...products.map((p) => p.id), ...lost]
+  const missing = ids === null ? read.wait ?? 'The products are read…' : formProblem({ ...form, where }, ids.length, amount, amountProblem(form.amount, form.how === 'PERCENT' ? 'A percent' : form.how === 'AMOUNT' ? 'An amount' : 'A price'))
+  const body: SaleAsk | null = missing || amount === null ? null : { name: form.name.trim() || `Sale from ${shortDay(form.firstDay)}`, how: form.how, value: amount, currency, endsIn90: form.endsIn90, firstDay: form.firstDay, lastDay: form.lastDay, productIds: ids!, where, own: form.own }
   const key = body ? JSON.stringify({ ...body, name: '' }) : ''
 
   useEffect(() => {
@@ -134,8 +139,8 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
     if (!body || busy) return
     setBusy(true); setError(null)
     const answer = start.running
-      ? await send<SaleSaved>('PATCH', at(`/sales/${start.saleId}`), { ...ask, name: body.name, lastDay: body.lastDay })
-      : await send<SaleSaved>(start.saleId ? 'PATCH' : 'POST', at(start.saleId ? `/sales/${start.saleId}` : '/sales'), { ...body, ...(lowToo ? { yes: true } : {}) }, command.current)
+      ? await send<SaleSaved>('PATCH', at(`/sales/${start.saleId}`), { ...ask, name: body.name, lastDay: body.lastDay, seen: start.seen })
+      : await send<SaleSaved>(start.saleId ? 'PATCH' : 'POST', at(start.saleId ? `/sales/${start.saleId}` : '/sales'), { ...body, ...(lowToo ? { yes: true } : {}), ...(start.saleId ? { seen: start.seen } : {}) }, command.current)
     setBusy(false)
     if (answer.data === null) { setError(answer.error); return }
     const made = answer.data
@@ -158,7 +163,8 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   const sizes = (products ?? []).reduce((k, p) => k + p.sizes, 0)
   const title = start.saleId ? 'Change the sale' : 'New sale'
   const verb = start.saleId ? (start.running ? 'Save' : `Save ${many(count, 'price')}`) : `Send ${many(count, 'price')}`
-  const heldSend = missing ?? (start.running ? null : !plan || old ? (error ? error : 'The prices are worked out…') : count === 0 ? 'No price can be sent' : busy ? 'It is being sent' : null)
+  const unchanged = !!start.saleId && !!ask && !touched && !lowToo && sameAsSaved(form, amount, ask)
+  const heldSend = missing ?? (unchanged ? 'Nothing is changed yet' : start.running ? null : !plan || old ? (error ? error : 'The prices are worked out…') : count === 0 ? 'No price can be sent' : busy ? 'It is being sent' : null)
 
   return (
     <Modal open onClose={onClose} size={start.running ? 'md' : 'xxl'} title={title} headerActions={narrow ? undefined : kinds} subtitle={start.running ? 'It runs. Its name and its last day can change.' : `Nothing is sent before you press ${start.saleId ? 'Save' : 'Send'}`} footer={(
@@ -179,8 +185,9 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           <label className={s.field}><span>Name, only you see it</span><Input size={size} touch={narrow} value={form.name} placeholder={`Sale from ${shortDay(form.firstDay)}`} onChange={(e) => set({ name: e.target.value })} /></label>
           {!start.running && (
             <div className={s.field}>
-              <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
-              <ProductChips products={products} touch={narrow} onChange={setProducts} />
+              <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} heldReason={products === null ? missing : null} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
+              <ProductChips products={products} lost={lost} touch={narrow} onChange={(next) => { setTouched(true); setProducts(next) }} onLost={(next) => { setTouched(true); setLost(next) }} />
+              {lost.length > 0 && <small className={s.muted}>Nexus has no price for {lost.length === 1 ? 'it' : 'them'} now, so it sends none.</small>}
             </div>
           )}
           {!start.running && (
@@ -204,9 +211,9 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           </div>
           {!start.running && (
             <div className={s.field}>
-              <span className={s.fieldHead}>Where {places.length > 2 && <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="link" onClick={() => set({ where: where.length === places.length ? [] : places.map((c) => c.key) })}>{where.length === places.length ? 'None' : 'All'}</Button>}</span>
+              <span className={s.fieldHead}>Where {places.length > 2 && <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="link" onClick={() => tick(where.length === places.length ? [] : places.map((c) => c.key))}>{where.length === places.length ? 'None' : 'All'}</Button>}</span>
               <div className={s.markets}>
-                {!read.data ? read.error ? <span className={s.bad}>The places could not be read. Close this window and try again.</span> : <Skeleton height={20} /> : places.map((c) => <Checkbox key={c.key} checked={where.includes(c.key)} label={placeName(c)} onChange={(e) => set({ where: e.target.checked ? places.map((p) => p.key).filter((k) => k === c.key || where.includes(k)) : where.filter((k) => k !== c.key) })} />)}
+                {!read.data ? read.error ? <span className={s.bad}>The places could not be read. Close this window and try again.</span> : <Skeleton height={20} /> : places.map((c) => <Checkbox key={c.key} checked={where.includes(c.key)} label={placeName(c)} onChange={(e) => tick(e.target.checked ? places.map((p) => p.key).filter((k) => k === c.key || where.includes(k)) : where.filter((k) => k !== c.key))} />)}
               </div>
               {places.some((c) => c.channel === 'ETSY') && <small className={s.muted}>Etsy lets no app make a sale. We remind you to do it by hand.</small>}
             </div>
@@ -251,7 +258,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           </div>
         )}
       </div>
-      {picking && <ProductPicker opener={addButton} data={read.data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, rows ?? []))} />}
+      {picking && <ProductPicker opener={addButton} data={read.data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => { setTouched(true); setProducts((was) => joinProducts(was ?? [], more, rows ?? [])) }} />}
     </Modal>
   )
 }

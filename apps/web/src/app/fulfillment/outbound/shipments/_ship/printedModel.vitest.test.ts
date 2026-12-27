@@ -140,6 +140,7 @@ describe('Void', () => {
   it('the confirm lines', () => {
     expect(voidLine(row())).toBe('402-1 · Sendcloud GLS Business Parcel 0-2 kg · GLS1')
     expect(shipLine(row())).toBe('402-1 · XAVIA-GLV-RED-S × 1')
+    expect(shipLine(row({ askFirst: 'Check this buyer before you ship' })), 'ticked by hand: the question says why once more').toBe('402-1 · XAVIA-GLV-RED-S × 1 · Check this buyer before you ship')
   })
 })
 

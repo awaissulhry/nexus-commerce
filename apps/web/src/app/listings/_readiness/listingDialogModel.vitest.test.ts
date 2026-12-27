@@ -6,7 +6,7 @@ import { canConfirmAction } from '@/design-system/components/ActionConfirm'
 import {
   AMAZON_EU_SHARED_MARKETS, amazonNowLine, amazonNowTitle, amazonStatusWords, channelIdLabel, destinationForRow, detailPath, diagnoseConfirm, emptyWords, errorText, followConfirm, followMasterBody,
   historyRows, inBusiness, initialFocus, lastPushOf, listingTotal, listingWords, matrixHref, moneyWords, moreWords, navIds, openDestination,
-  openHeldReason, parsePinPrice, pinPriceBody, priceActions, priceWords, PROBLEM_KIND_LABELS, problemKindLabel, problemSentence, productTitle,
+  openHeldReason, parsePinPrice, pinHeld, pinPriceBody, priceActions, priceWords, PROBLEM_KIND_LABELS, problemKindLabel, problemSentence, productTitle,
   nexusNowLine, publishOutcomeMeta, publishStartKey, pushOutcomeMeta, pushWords, quantityNote, readOutcomeMeta, refreshFailureTone, refreshHeldReason, refusalText,
   requiredByWords, resolveConfirm, salesHref, sentOnlyNote,
   shownTab, stateLine, stateParts, statusSentence, syncActivityHref, syncAttemptRows, syncedWords, tabCount, tabForChip, tabLabel, windowTabs, windowTitle,
@@ -307,6 +307,9 @@ describe('Price & stock', () => {
     expect(parsePinPrice('12.345').ok).toBe(false)
     expect(parsePinPrice('-3').ok).toBe(false)
     expect(parsePinPrice('abc').ok).toBe(false)
+  })
+  it('the window opens with the price of today: a pinned listing is not pinned to it again', () => {
+    expect([pinHeld('49.90', '49.90', true), pinHeld('49.90', '49.90', false), pinHeld('52', '49.90', true)]).toEqual(['Nothing is changed yet.', null, null])
   })
   it('the two edits are the price door’s own bodies: a pin, or follow the master again', () => {
     expect(pinPriceBody(49.9)).toEqual({ priceOverride: 49.9 })

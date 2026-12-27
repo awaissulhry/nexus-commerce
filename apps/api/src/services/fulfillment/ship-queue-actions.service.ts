@@ -8,6 +8,9 @@
  *                                                                                  of many orders never ships to one
  *     … { labelSettled: true }                                                    — a person says that the paid label which is
  *                                                                                  not in Nexus is void (skipped as PAID_LABEL else)
+ *   putBackHolds(ids, actor)           POST …/orders/release/undo                 — the Undo of a release, for ten minutes: the same
+ *                                                                                  reason, the same end. `undo` of a release names the
+ *                                                                                  orders for which that is possible
  *   snoozeOrders(ids, until, actor)    POST /fulfillment/outbound/orders/snooze   — "hide until": out of the queue
  *     … { hold: true, reason, until? }                                            — the parcel WAITS (order-wait.ts)
  *   wakeOrders(ids, actor)             POST /fulfillment/outbound/orders/wake     — ends either
@@ -18,7 +21,7 @@
  * passes requestUserId); it goes on the audit rows and on shipSnoozedBy. Nothing here touches stock.
  */
 import prisma from '../../db.js'
-import { blockOf, BLOCKED_WAY_OUT, doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, openAtChannel, setOrderWait, unblockOrder, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
+import { blockOf, BLOCKED_WAY_OUT, doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, openAtChannel, setOrderWait, unblockOrder, WAIT_KINDS, waitOf, waitTime, WAIT_SELECT, type WaitKind } from './order-wait.js'
 import { canTransition, moveShipment, releaseHeld } from './shipment-state.js'
 
 export const SHIP_QUEUE_ACTION_MAX = 200
@@ -44,7 +47,8 @@ async function sideEffects(rows: Array<{ shipmentId: string; orderId: string; be
   const { publishOutboundEvent } = await import('../outbound-events.service.js')
   const { auditLogService } = await import('../audit-log.service.js')
   for (const r of rows) publishOutboundEvent({ type: 'shipment.updated', shipmentId: r.shipmentId, status: r.status, ts: Date.now() })
-  void auditLogService.writeMany(rows.map((r) => ({
+  // Awaited: the Undo of a release reads here what the hold was. The writer never throws.
+  await auditLogService.writeMany(rows.map((r) => ({
     userId: actor,
     entityType: 'Shipment',
     entityId: r.shipmentId,
@@ -61,7 +65,7 @@ async function liveShipmentsByOrder(orderIds: string[]) {
     prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true } }),
     prisma.shipment.findMany({
       where: { orderId: { in: orderIds }, status: { not: 'CANCELLED' as any }, deletedAt: null },
-      select: { id: true, orderId: true, status: true, heldReason: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true },
+      select: { id: true, orderId: true, status: true, heldAt: true, heldReason: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true },
     }),
   ])
   const found = new Set(orders.map((o) => o.id))
@@ -113,17 +117,20 @@ export async function holdOrders(body: unknown, actor: string, options: MoveOpti
   return { status: 200, body: { held: heldOrders, shipments: moved.length, skipped } }
 }
 
-export async function releaseOrders(body: unknown, actor: string, options: MoveOptions = {}): Promise<Answer<{ released: number; shipments: number; skipped: Skipped[] }>> {
+export async function releaseOrders(body: unknown, actor: string, options: MoveOptions = {}): Promise<Answer<{ released: number; shipments: number; skipped: Skipped[]; undo?: string[] }>> {
   const ids = readOrderIds(body)
   if (!Array.isArray(ids)) return { status: 400, body: ids }
   const { found, byOrder } = await liveShipmentsByOrder(ids)
   const skipped: Skipped[] = []
   const moved: Parameters<typeof sideEffects>[0] = []
+  const undo: string[] = []
   let releasedOrders = 0
   const shipAnyway = (body as { shipAnyway?: unknown }).shipAnyway === true && !options.expect
   const labelSettled = (body as { labelSettled?: unknown }).labelSettled === true
   const { holdsUnrecordedLabel, PAID_LABEL_FIRST } = await import('./shipment.service.js')
-  const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, ...WAIT_SELECT } })
+  const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, ...WAIT_SELECT } })
+  // Moving its parcel lets an order go on that is itself "On hold" (moveShipment): that is the channel's word, and no Undo writes it back.
+  const heldByChannel = new Set(rows.filter((o) => o.status === 'ON_HOLD').map((o) => o.id))
   const blocks = new Map(rows.flatMap((o) => { const block = blockOf(o); return block ? [[o.id, block] as const] : [] }))
   for (const orderId of ids) {
     if (!found.has(orderId)) { skipped.push({ orderId, reason: 'NOT_FOUND' }); continue }
@@ -137,26 +144,94 @@ export async function releaseOrders(body: unknown, actor: string, options: MoveO
     const ended = !options.expect && await prisma.$transaction((tx) => endOrderWait(tx, { orderId, actor, why: 'released' }))
     const onHold = list.filter((s) => s.status === 'ON_HOLD' && (!options.expect || options.expect.has(s.id)))
     if (onHold.length === 0) {
+      if (ended && !unblocked) undo.push(orderId)
       if (ended || unblocked) releasedOrders++
       else if (list.length === 0) skipped.push({ orderId, reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' })
       else skipped.push({ orderId, reason: 'NOT_HELD' })
       continue
     }
+    const exact = !unblocked && !options.expect && !heldByChannel.has(orderId)
     let movedHere = 0
+    let drafts = 0
     let refusal: string | undefined
     for (const s of onHold) {
       const r = await releaseHeld(s)
       if (r.ok) {
         movedHere++
         const status = String(r.row?.status ?? 'DRAFT')
-        moved.push({ shipmentId: s.id, orderId, action: 'release', status, before: { status: 'ON_HOLD', heldReason: s.heldReason }, after: { status } })
+        if (status === 'DRAFT') drafts++
+        // `heldAt` is what the Undo needs: without it nobody puts this hold back.
+        moved.push({ shipmentId: s.id, orderId, action: 'release', status, before: { status: 'ON_HOLD', heldReason: s.heldReason, ...(exact ? { heldAt: s.heldAt?.toISOString() ?? null } : {}) }, after: { status } })
       } else refusal ??= r.refusal.error
     }
+    // A parcel with a label goes on to "Label printed", and from there nobody can hold it again.
+    if (exact && drafts === onHold.length) undo.push(orderId)
     if (movedHere > 0) releasedOrders++
     else skipped.push({ orderId, reason: 'REFUSED', detail: refusal })
   }
   await sideEffects(moved, actor)
-  return { status: 200, body: { released: releasedOrders, shipments: moved.length, skipped } }
+  return { status: 200, body: { released: releasedOrders, shipments: moved.length, skipped, ...(undo.length ? { undo } : {}) } }
+}
+
+/** So long a release can be taken back: after that somebody else may count on it. */
+const PUT_BACK_MS = 10 * 60_000
+const NOT_FRESH = 'Nobody released it in the last ten minutes, or it cannot come back as it was. Hold it again.'
+type Written = Record<string, unknown> | null
+const wordOf = (value: unknown) => (typeof value === 'string' && value ? value : null)
+
+/**
+ * The Undo of `releaseOrders`: the wait of the order and the hold of its parcels stand again as they were, with their reason, their end and
+ * the person who set them. What they were is read from the history, never from the browser. A parcel that went on meanwhile stays as it is.
+ */
+export async function putBackHolds(body: unknown, actor: string, now = new Date()): Promise<Answer<{ held: number; skipped: Skipped[] }>> {
+  const ids = readOrderIds(body)
+  if (!Array.isArray(ids)) return { status: 400, body: ids }
+  const since = new Date(now.getTime() - PUT_BACK_MS)
+  const { found, byOrder } = await liveShipmentsByOrder(ids)
+  const orders = new Map((await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, ...WAIT_SELECT } })).map((o) => [o.id, o]))
+  const skipped: Skipped[] = []
+  const moved: Parameters<typeof sideEffects>[0] = []
+  let heldOrders = 0
+  for (const orderId of ids) {
+    if (!found.has(orderId)) { skipped.push({ orderId, reason: 'NOT_FOUND' }); continue }
+    const parcels = byOrder.get(orderId) ?? []
+    const [waits, acts] = await Promise.all([
+      prisma.auditLog.findMany({ where: { entityType: 'Order', entityId: orderId, action: { in: ['order.wait', 'order.wait.end'] } }, orderBy: { createdAt: 'desc' }, take: 2, select: { action: true, userId: true, before: true, after: true, createdAt: true } }),
+      parcels.length ? prisma.auditLog.findMany({ where: { entityType: 'Shipment', entityId: { in: parcels.map((s) => s.id) }, action: { in: ['hold', 'release'] }, createdAt: { gte: since } }, orderBy: { createdAt: 'desc' }, select: { entityId: true, action: true, before: true } }) : [],
+    ])
+    let back = 0
+    let refusal: string | undefined
+    const [end, set] = waits
+    if (end?.action === 'order.wait.end' && end.createdAt >= since && (end.after as Written)?.why === 'released' && !waitOf(orders.get(orderId)!, now)) {
+      const was = end.before as Written
+      const kind = WAIT_KINDS.find((one) => one === was?.kind)
+      const until = wordOf(was?.until)
+      // The row that set it knows who, and which question to the buyer it belongs to.
+      const by = set?.action === 'order.wait' && (set.after as Written)?.kind === kind ? set : null
+      if (kind && until && (kind === 'HOLD' || by)) {
+        const answer = await prisma.$transaction(async (tx) => {
+          const again = await setOrderWait(tx, { orderId, kind: kind as WaitKind, reason: by ? wordOf((by.after as Written)?.reason) : wordOf(was?.reason), until: new Date(until), runId: wordOf((by?.after as Written)?.runId), actor, now })
+          if (again.ok && by?.userId) await tx.order.update({ where: { id: orderId }, data: { shipSnoozedBy: by.userId } })
+          return again
+        })
+        if (answer.ok === true) back++
+        else refusal ??= answer.words
+      }
+    }
+    for (const s of parcels) {
+      const last = acts.find((act) => act.entityId === s.id)
+      const was = last?.action === 'release' ? last.before as Written : null
+      if (!was || !('heldAt' in was) || s.status === 'ON_HOLD') continue
+      if (s.status !== 'DRAFT') { refusal ??= 'Its parcel went on meanwhile.'; continue }
+      const heldReason = wordOf(was.heldReason)
+      const r = await moveShipment({ id: s.id, from: 'DRAFT', to: 'ON_HOLD', data: { heldAt: wordOf(was.heldAt) ? new Date(was.heldAt as string) : now, heldReason, version: { increment: 1 } } })
+      if (r.ok) { back++; moved.push({ shipmentId: s.id, orderId, action: 'hold', status: 'ON_HOLD', before: { status: 'DRAFT' }, after: { status: 'ON_HOLD', heldReason } }) } else refusal ??= r.refusal.error
+    }
+    if (back && !refusal) heldOrders++
+    else skipped.push({ orderId, reason: 'REFUSED', detail: refusal ?? NOT_FRESH })
+  }
+  await sideEffects(moved, actor)
+  return { status: 200, body: { held: heldOrders, skipped } }
 }
 
 const OPEN_ORDER = { status: { in: ['PENDING', 'PROCESSING'] as any[] }, deletedAt: null }

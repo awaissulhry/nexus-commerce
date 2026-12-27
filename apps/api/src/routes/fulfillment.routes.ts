@@ -15,7 +15,7 @@ import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled
 import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
 import { knownLabelCostCents, labelCostSummary, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
-import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
+import { holdOrders, putBackHolds, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { waitRefusal, WAIT_SELECT } from '../services/fulfillment/order-wait.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
 import { packShipment, splitShipment } from '../services/fulfillment/parcel-change.service.js'
@@ -57,7 +57,7 @@ import { BuyingError } from '../services/buying/buying-error.js'
 import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
 import { FIELDS } from '@nexus/shared/permissions'
 import { seesPart } from '../lib/auth/sees-money.js'
-import { changeOrderFile, showsWhatWePay } from '../services/buying/order-files.js'
+import { changeOrderFile, paperShowsWhatWePay, showsWhatWePay } from '../services/buying/order-files.js'
 import { listedIds } from '../services/buying/order-list.js'
 import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
 import { applyRevision } from '../services/buying/change-order.js'
@@ -2267,6 +2267,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   fastify.post('/fulfillment/outbound/orders/hold', shipQueueAction('hold', holdOrders))
   fastify.post('/fulfillment/outbound/orders/release', shipQueueAction('release', releaseOrders))
+  fastify.post('/fulfillment/outbound/orders/release/undo', shipQueueAction('release/undo', (body, actor) => putBackHolds(body, actor)))
   fastify.post('/fulfillment/outbound/orders/snooze', shipQueueAction('snooze', (body, actor) => snoozeOrders(body, actor)))
   fastify.post('/fulfillment/outbound/orders/wake', shipQueueAction('wake', (body, actor) => wakeOrders(body, actor)))
   // Part shipments (PR A) — "Ship what we have": the root shipment with the units in stock, a held parcel ("Waiting for
@@ -3201,7 +3202,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const shipment = await readInboundShipment(id)
     if (!shipment) return reply.code(404).send({ error: 'Inbound shipment not found' })
-    return shipment
+    // The papers that say what we pay, as on an order: they stand in the list, their address is only for who may see that.
+    if (await maySeeSupplierMoney(request)) return shipment
+    return { ...shipment, attachments: shipment.attachments.map((a) => (paperShowsWhatWePay(a.kind) ? { ...a, url: null } : a)) }
   })
 
   // H.11 — patch costs. Updates shipment-level cost fields and/or
@@ -5129,7 +5132,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const po = await readPurchaseOrder(id)
     if (!po) return reply.code(404).send({ error: 'PO not found' })
-    // The supplier's invoice, proforma and quote say what we pay: their address is only for who may see that.
+    // The papers that say what we pay: their address is only for who may see that.
     if (await maySeeSupplierMoney(request)) return po
     return { ...po, attachments: po.attachments.map((a) => (showsWhatWePay(a, po.invoiceFileId) ? { ...a, url: null } : a)) }
   })
@@ -5439,12 +5442,12 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Pick kind: explicit ?kind= wins (when valid), else MIME guess.
       const requestedKind = (q.kind ?? '').toUpperCase().trim()
-      // A PDF without a kind is taken for a quote, and a quote opens only for people who may see what we pay. A person who may not
-      // see that has read their own paper already (a packing list, a drawing): it is "Other" and opens for everybody.
+      // A PDF without a kind is taken for a quote and a text for a mail, and both open only for people who may see what we pay. A person
+      // who may not see that has read their own paper already (a packing list, a drawing): it is "Other" and opens for everybody.
       const guessed = guessAttachmentKind(mime, filename)
       const kind = ALLOWED_ATTACHMENT_KINDS.has(requestedKind)
         ? requestedKind
-        : guessed === 'QUOTE' && !(await maySeeSupplierMoney(request)) ? 'OTHER' : guessed
+        : paperShowsWhatWePay(guessed) && !(await maySeeSupplierMoney(request)) ? 'OTHER' : guessed
 
       const resourceType = cloudinaryResourceFor(mime)
       const uploaded = await uploadBufferToCloudinary(buffer, {

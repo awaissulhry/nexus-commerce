@@ -13,7 +13,8 @@ import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton, Textarea }
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { failureWords, UNREACHABLE } from '../../insights/_lib/api'
+import { CommandKey } from '@/lib/command-key'
+import { failureWords, send as sendOnce, UNREACHABLE } from '../../insights/_lib/api'
 import { send } from '../_tabs/api'
 import { plural, textsFor } from '../_tabs/places'
 import { useSay } from '../_tabs/useUndoBar'
@@ -30,6 +31,8 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
   const [c, setC] = useState<Choice>(() => ({ ...FIRST, ...kept(), kind: ask.start })), [view, setView] = useState<SheetsView | null>(null), [problem, setProblem] = useState<string | null>(null), [drawing, setDrawing] = useState(true), [at, setAt] = useState(0), [busy, setBusy] = useState<'pdf' | 'print' | 'mail' | null>(null), [mail, setMail] = useState<{ to: string; words: string } | null>(null)
   const set = <K extends keyof Choice>(key: K, value: Choice[K]) => { setC((x) => ({ ...x, [key]: value })); if (['kind', 'lang', 'who', 'paper', 'codes'].includes(key)) setAt(0) }
   const body = useMemo(() => bodyOf(ask.ids, c), [ask.ids, c]), run = useRef(0)
+  // One key for one press: pressed again after no answer, the shop does not get the sheets two times.
+  const mailed = useRef(new CommandKey())
   const draw = useCallback(async () => {
     if (!body) return
     const mine = ++run.current
@@ -62,7 +65,7 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
   const post = async () => {
     if (!mail) return
     setBusy('mail')
-    const a = await send<{ to: string; pages: number }>('/products-tabs/sheets/mail', { ...body, ...mail })
+    const a = await sendOnce<{ to: string; pages: number }>('POST', '/products-tabs/sheets/mail', { ...body, ...mail }, mailed.current)
     setBusy(null)
     if (a.data === null) { setProblem(a.error); return }
     setMail(null); say.done(`${plural(a.data.pages, 'page')} went to ${a.data.to}.`)

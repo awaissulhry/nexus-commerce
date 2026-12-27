@@ -2,7 +2,8 @@
 
 /**
  * What the ticked orders can do, for Needs you, All orders and the trash. What can be taken back is done at once with Undo; what
- * cannot (a paid label, an invoice number, "shipped", delete for good) asks once and says how many.
+ * cannot (a paid label, an invoice number, "shipped", delete for good) asks once and says how many. An order that waits for a person is
+ * named first, with the server's reason: "Release" and "Mark shipped" never take it along without a word.
  */
 import { useState, type ReactNode } from 'react'
 import { Download, FileText, PauseCircle, PlayCircle, Printer, Star, Tag as TagIcon, Trash2, Truck, Undo2 } from 'lucide-react'
@@ -16,14 +17,17 @@ import * as act from '../_window/acts'
 import { Foot } from '../_window/Foot'
 import { HoldWindow } from '../_window/HoldWindow'
 import { LabelsWindow, type LabelOrder } from '../_window/LabelsWindow'
+import { ShippedWindow } from '../_window/ShippedWindow'
 import { TagWindow } from '../_window/TagWindow'
 import { changedOrder } from '../_window/useOrder'
 import { useOrders } from '../_shell/OrdersShell'
 import { PURGE_HELD, PURGE_PERMISSION } from '../../fulfillment/_lib/heldWords'
+import { releaseQuestion } from './waits'
+import { WaitWindow } from './WaitWindow'
 import { useTold } from './useTold'
 import s from '../_window/windows.module.css'
 
-type Asked = 'labels' | 'hold' | 'tag' | 'shipped' | 'invoices' | 'trash' | 'delete' | null
+type Asked = 'labels' | 'hold' | 'tag' | 'invoices' | 'trash' | 'delete' | null
 export interface BulkInput {
   ids: readonly string[]
   /** The rows on the screen, for the names and the clocks. */
@@ -40,6 +44,8 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
   const { done, fail } = useTold()
   const { has } = useOrders()
   const [asked, setAsked] = useState<{ what: Exclude<Asked, null>; ids: string[] } | null>(null)
+  /** What waits for a person among the ticked orders, read before the window opens: so nothing in it moves. */
+  const [waits, setWaits] = useState<{ what: act.AskAct; ids: string[]; rows: OrderRow[]; asks: act.AskAnswer } | null>(null)
   const [labels, setLabels] = useState<LabelOrder[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [phrase, setPhrase] = useState('')
@@ -48,14 +54,16 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
   const chosen = rows.filter((row) => ids.includes(row.id))
 
   const [wrong, setWrong] = useState<string | null>(null)
-  const close = () => { setAsked(null); setWrong(null) }
+  /** While the reasons are read the buttons are held, and a held button is another element: the focus goes back to the one that stands there now. */
+  const pressed = (label: string) => () => document.querySelector<HTMLElement>(`[data-press="${label}"]`)
+  const close = () => { setAsked(null); setWaits(null); setWrong(null) }
   /** `work` answers what stopped all of it: then the window stays with what was typed, and the orders stay ticked. */
   const run = async (work: () => Promise<string | null>) => {
     if (busy) return
     setBusy(true); setWrong(null)
     let stopped: string | null = null
     try { stopped = await work() } finally { setBusy(false); changedOrder(null) }
-    if (!stopped) { close(); clear() } else if (asked) setWrong(stopped)
+    if (!stopped) { close(); clear() } else if (asked || waits) setWrong(stopped)
     else fail(stopped)
   }
   /** "3 orders on hold. 2 not: the parcel has left." */
@@ -65,23 +73,34 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
     if (count < all) fail(`${plural(all - count, 'order')} not: ${not.slice(0, 3).join(' ') || 'nothing had to change.'}`)
     return null
   }
-  const release = () => run(async () => told(await act.releaseMany(ids), 'released', ids.length))
+  /** Undo only when every one of them can be held again as it was. */
+  const release = (list: string[]) => run(async () => { const answer = await act.releaseMany(list); return told(answer, 'released', list.length, answer.undo.length === answer.done ? () => act.putHoldsBack(answer.undo) : undefined) })
+  const look = async (what: act.AskAct) => {
+    if (busy) return
+    const list = [...ids]
+    setBusy(true); setWrong(null)
+    const answer = await act.askBefore(what, list)
+    setBusy(false)
+    if (answer.error !== null) fail(`Nothing was changed. ${answer.error}`)
+    else if (what === 'release' && !answer.data.lines.length) void release(list)
+    else setWaits({ what, ids: list, rows: chosen, asks: answer.data })
+  }
   const trash = (list: string[]) => run(async () => { const answer = await act.toTrash(list); if (answer.error === null) done(`${plural(list.length, 'order')} in the trash.`, async () => (await act.fromTrash(list)).error); return answer.error })
   const back = () => run(async () => { const list = [...ids]; const answer = await act.fromTrash(list); if (answer.error === null) done(`${plural(list.length, 'order')} back in All orders.`, async () => (await act.toTrash(list)).error); return answer.error })
   const reviews = () => run(async () => { const answer = await act.askReviews(ids); if (answer.error !== null) return answer.error; const { good, bad } = reviewWords(answer.data); if (good) done(good); if (bad) fail(bad); return null })
 
   const button = (Icon: typeof TagIcon, label: string, press: () => void, options: { primary?: boolean; right?: string; danger?: boolean } = {}) => (
-    <Button key={label} size={narrow ? 'md' : 'sm'} touch={narrow} variant={options.primary ? 'primary' : options.danger ? 'danger-outline' : 'secondary'} heldReason={options.right && !has(options.right) ? (options.right === PURGE_PERMISSION ? PURGE_HELD : NO_RIGHT) : working} onClick={press}><Icon size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel></Button>
+    <Button key={label} data-press={label} size={narrow ? 'md' : 'sm'} touch={narrow} variant={options.primary ? 'primary' : options.danger ? 'danger-outline' : 'secondary'} heldReason={options.right && !has(options.right) ? (options.right === PURGE_PERMISSION ? PURGE_HELD : NO_RIGHT) : working} onClick={press}><Icon size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel></Button>
   )
   const ask = (what: Exclude<Asked, null>) => { setPhrase(''); setWrong(null); setAsked({ what, ids: [...ids] }) }
   const print = button(Printer, 'Print labels', () => setLabels(chosen.map((row) => ({ id: row.id, number: row.number, who: row.buyer }))), { primary: true, right: 'outbound.manage' })
   const hold = button(PauseCircle, 'Hold', () => ask('hold'), { right: 'outbound.manage' })
   const tag = button(TagIcon, 'Tag', () => ask('tag'), { right: 'orders.edit' })
   const buttons = kind === 'trash' ? <>{button(Undo2, 'Put back', () => void back(), { primary: true, right: 'orders.edit' })}{button(Trash2, 'Delete for good', () => ask('delete'), { danger: true, right: PURGE_PERMISSION })}</>
-    : kind === 'needs' ? <>{print}{button(PlayCircle, 'Release', () => void release(), { right: 'outbound.manage' })}{hold}{tag}</>
+    : kind === 'needs' ? <>{print}{button(PlayCircle, 'Release', () => void look('release'), { right: 'outbound.manage' })}{hold}{tag}</>
       : (
         <>
-          {print}{button(Truck, 'Mark shipped', () => ask('shipped'), { right: 'orders.edit' })}{hold}{tag}{button(FileText, 'Make invoices', () => ask('invoices'), { right: 'orders.edit' })}{button(Star, 'Ask for a review', () => void reviews(), has('reviews.manage') ? {} : { right: 'orders.edit' })}
+          {print}{button(Truck, 'Mark shipped', () => void look('shipped'), { right: 'orders.edit' })}{hold}{tag}{button(FileText, 'Make invoices', () => ask('invoices'), { right: 'orders.edit' })}{button(Star, 'Ask for a review', () => void reviews(), has('reviews.manage') ? {} : { right: 'orders.edit' })}
           {onExport && button(Download, 'Export', onExport, { right: 'orders.export' })}{button(Trash2, 'Move to trash', () => { if (chosen.length < ids.length || chosen.some(mustShip)) ask('trash'); else void trash([...ids]) }, { right: 'orders.edit' })}
         </>
       )
@@ -93,7 +112,10 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
     </Modal>
   )
   let window_: ReactNode = null
-  if (asked) {
+  const question = waits?.what === 'release' ? releaseQuestion(waits.asks, waits.ids) : null
+  if (waits?.what === 'shipped') window_ = <ShippedWindow asks={waits.asks} rows={waits.rows} returnFocusTo={pressed('Mark shipped')} onClose={close} onDone={() => { close(); clear() }} />
+  else if (waits && question) window_ = <WaitWindow {...question} returnFocusTo={pressed('Release')} busy={busy} problem={wrong} onClose={close} onYes={() => void release(waits.ids)} onLeave={question.rest && (() => void release(question.rest!))} />
+  else if (asked) {
     const list = asked.ids
     if (asked.what === 'hold') {
       const clocks = rows.filter((row) => list.includes(row.id)).map((row) => row.shipBy?.at).filter((at): at is string => !!at).sort()
@@ -111,15 +133,6 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
         else done(on ? `They have the tag “${name}” already.` : `None of them had the tag “${name}”.`)
         return null
       })} />
-    } else if (asked.what === 'shipped') {
-      window_ = once(`Mark ${plural(n, 'order')} as shipped?`, 'Only for parcels that have really left. The channel hears it when the parcel has a tracking number. Without one it hears nothing: type the number in the order, now or later.', 'They have left', () => void run(async () => {
-        const answer = await act.markShipped(list)
-        if (answer.error !== null) return answer.error
-        const { updated, refused } = answer.data
-        if (updated) done(`${plural(updated, 'order')} marked shipped.`)
-        if (refused.length) fail(`${plural(refused.length, 'order')} not: ${[...new Set(refused.map((one) => one.reason))].slice(0, 3).join(' ')}`)
-        return null
-      }))
     } else if (asked.what === 'invoices') {
       window_ = once(`Make ${plural(n, 'invoice')}?`, 'Each takes the next number. That cannot be undone. An order that has one already keeps it.', 'Make them', () => void run(async () => {
         const answer = await act.makeInvoices(list)
@@ -137,5 +150,5 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
         <ConfirmPhraseField phrase={PHRASE} value={phrase} onChange={setPhrase} autoFocus />)
     }
   }
-  return { buttons, windows: <>{window_}{labels && <LabelsWindow orders={labels} onClose={() => { setLabels(null); clear() }} />}</> }
+  return { buttons, windows: <>{window_}{labels && <LabelsWindow orders={labels} onClose={(done) => { setLabels(null); if (done) clear() }} />}</> }
 }

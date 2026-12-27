@@ -131,7 +131,8 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
   app.post('/pricing/sales', (request, reply) => answer(request, reply, async () => sold(request, await makeSale(saleOf(request.body), { by: who(request), lowToo: lowToo(request.body) }))))
   app.post('/pricing/sales/leftovers/end', (request, reply) => answer(request, reply, () => endLeftovers(ids(request.body, 'ids'), who(request))))
   app.patch<{ Params: { id: string } }>('/pricing/sales/:id', (request, reply) => answer(request, reply, async () => {
-    const changed = await changeSale(request.params.id, saleOf(request.body), { by: who(request), lowToo: lowToo(request.body) })
+    const { seen } = (request.body ?? {}) as { seen?: unknown }
+    const changed = await changeSale(request.params.id, saleOf(request.body), { by: who(request), lowToo: lowToo(request.body), ...(typeof seen === 'string' ? { seen } : {}) })
     return changed ? sold(request, changed) : notThere(reply, NO_SALE)
   }))
   // The list holds more than our own sales: `endOther` knows an event, a typed sale, "buy more" and a planned price change.

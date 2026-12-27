@@ -104,14 +104,15 @@ export function CreateProfile({ w, lang = 'en', onClose }: { w: Words; lang?: st
 export function RenameProfile({ w, profile, onClose, onSaved }: { w: Words; profile: BusinessProfile; onClose: () => void; onSaved: () => Promise<void> }) {
   const formId = useId()
   const { busy, error, save } = useSave(w)
-  const [name, setName] = useState(profile.name)
+  const [name, setName] = useState(profile.name), same = name.trim() === profile.name.trim()
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (same) return
     if (!(await save(`/${profile.id}`, 'PATCH', { name, version: profile.version }))) return
     await onSaved(); onClose()
   }
   return (
-    <Modal open onClose={() => { if (!busy) onClose() }} title={fill(w.renameT, { name: profile.name })} footer={<Foot w={w} busy={busy} form={formId} words={w.save} onClose={onClose} />}>
+    <Modal open onClose={() => { if (!busy) onClose() }} title={fill(w.renameT, { name: profile.name })} footer={<Foot w={w} busy={busy} form={formId} held={same ? w.same : null} words={w.save} onClose={onClose} />}>
       <form id={formId} className={s.form} onSubmit={submit} aria-busy={busy}>
         {error && <Banner tone="danger">{error}</Banner>}
         <Field label={w.nameL} required><Input touch data-autofocus required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} disabled={busy} /></Field>

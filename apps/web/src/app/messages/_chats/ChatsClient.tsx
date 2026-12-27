@@ -16,7 +16,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { useSearchParams } from '@/lib/workspaces/navigation'
 import { get, messagesPath, paths, send } from '../_lib/api'
 import { keyAction } from '../_lib/keys'
-import { chatAfter, howMany, nextChat, tick, worstChannel } from '../_lib/listModel'
+import { chatAfter, closeQuestion, howMany, nextChat, tick, worstChannel } from '../_lib/listModel'
 import { messagesHref } from '../_lib/messagesRoutes'
 import { readAddress, takeStart, writeAddress, type ChatsAddress } from '../_lib/params'
 import { momentWords } from '../_lib/timeWords'
@@ -25,6 +25,7 @@ import { useChatBox } from '../_lib/useChatBox'
 import { useNow } from '../_lib/useNow'
 import { useThread } from '../_lib/useThread'
 import { useThreads } from '../_lib/useThreads'
+import { WaitWindow } from '../../orders/_parts/WaitWindow'
 import { ColumnsFrame } from '../_parts/ColumnsFrame'
 import { HealthLine } from '../_parts/HealthLine'
 import { MessagesPage, useMessagesArea } from '../_shell/MessagesShell'
@@ -190,10 +191,13 @@ export function ChatsClient() {
       default: return `Changed: ${whom}.`
     }
   }
-  const changeOpen = (act: ThreadChange) => {
-    const row = known
+  /** "Done" for chats that still wait for something: asked first, for one chat and for many. */
+  const [closing, setClosing] = useState<{ rows: ThreadRow[]; act: ThreadChange; one: boolean } | null>(null)
+  const changeOpen = (act: ThreadChange, sure?: ThreadRow) => {
+    const row = sure ?? known
     if (!row) return
     if (!canSend) { toast('You can read. Ask an owner for the right to change chats.', 'info'); return }
+    if (!sure && closeQuestion([row as ThreadRow], act.change)) { setClosing({ rows: [row as ThreadRow], act, one: true }); return }
     open.patch(row.id, (chat) => ({ ...chat, thread: { ...chat.thread, ...(act.change === 'assign' ? { assignedTo: act.userId ? { id: act.userId, name: nameOf(act.userId) } : null } : act.change === 'snooze' ? { snoozedUntil: act.until } : {}) } }))
     const leaves = act.change === 'done' || act.change === 'nothing' ? at.view !== 'done' : act.change === 'snooze' ? !!act.until && at.view === 'answer' : act.change === 'open' ? at.view === 'done' : false
     void changes.change([row], act, words(act, row.buyer), () => { if (leaves) openChat(row.id, 'replace') })
@@ -204,9 +208,13 @@ export function ChatsClient() {
     const chosen = rows.filter((row) => ticked.includes(row.id))
     if (chosen.length === 0) return
     if (act.change === 'erase') { setErase(chosen); return }
+    if (act.change === 'delete' || act.change === 'restore') { setTicked([]); void changes.remove(chosen, act.change); moveOn(chosen.map((row) => row.id)); return }
+    if (closeQuestion(chosen, act.change)) setClosing({ rows: chosen, act, one: false })
+    else changeMany(chosen, act)
+  }
+  const changeMany = (chosen: readonly ThreadRow[], act: ThreadChange) => {
     setTicked([])
     const ids = chosen.map((row) => row.id)
-    if (act.change === 'delete' || act.change === 'restore') { void changes.remove(chosen, act.change); moveOn(ids); return }
     void changes.change(chosen, act, words(act, chosen.length === 1 ? chosen[0].buyer : howMany(chosen.length)))
     if (['done', 'nothing', 'snooze', 'open'].includes(act.change)) moveOn(ids)
   }
@@ -288,6 +296,7 @@ export function ChatsClient() {
     return () => view.removeEventListener('resize', fit)
   }, [narrow])
 
+  const question = closing && closeQuestion(closing.rows, closing.act.change)
   const step = narrow ? (at.step === 'list' ? 'start' : at.step === 'order' ? 'end' : 'main') : 'start'
   const worst = worstChannel(area.band)
   const address = area.sources.find((source) => source.sendingAddress && (source.markets.includes(known?.market ?? '') || source.markets.length === 0) && source.kind === (known?.channel === 'AMAZON' ? 'AMAZON_MAIL' : 'SHOP_MAIL'))?.sendingAddress ?? null
@@ -322,6 +331,13 @@ export function ChatsClient() {
             </>
           )}
         />
+        {closing && question && (
+          <WaitWindow
+            {...question} no={closing.rows.length === 1 ? 'Keep it open' : 'Keep them open'} onClose={() => setClosing(null)}
+            onYes={() => { setClosing(null); if (closing.one) changeOpen(closing.act, closing.rows[0]); else changeMany(closing.rows, closing.act) }}
+            onLeave={question.rest && (() => { setClosing(null); changeMany(question.rest!, closing.act) })}
+          />
+        )}
         <Modal
           open={!!erase} onClose={() => setErase(null)} size="sm" title={`Delete ${howMany(erase?.length ?? 0)} for good?`} subtitle="The words, names and files go away. Nobody can bring them back."
           footer={<><Button data-autofocus onClick={() => setErase(null)}>Keep them</Button><Button variant="danger" onClick={() => { const chosen = erase ?? []; setErase(null); setTicked([]); void changes.remove(chosen, 'erase'); moveOn(chosen.map((row) => row.id)) }}>Delete for good</Button></>}

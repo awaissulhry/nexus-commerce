@@ -115,6 +115,28 @@ describe('financial field filter', () => {
     expect(filterFinancialPayload(rows, { isOwner: false, permissions: new Set(['financials.costs.view']) })).toEqual(rows)
   })
 
+  it('🔴 the same problem of a delivery in the words of Claude (`reason`, `expected`, `actual`) loses its costs too', () => {
+    const rows = [{ reason: 'COST_VARIANCE', status: 'REPORTED', expected: '60', actual: '71.37', quantityImpact: 1 }, { reason: 'SHORT_SHIP', expected: '3', actual: '2' }]
+    expect(filterFinancialPayload(rows, none)).toEqual([{ reason: 'COST_VARIANCE', status: 'REPORTED', quantityImpact: 1 }, rows[1]])
+    expect(filterFinancialPayload(rows, { isOwner: false, permissions: new Set(['financials.costs.view']) })).toEqual(rows)
+  })
+
+  it('🔴 a sentence of ours that names a cost loses the amount, wherever it stands; every other text stays as it is', () => {
+    const run = 'Test supplier: declined (COST_CEILING_EXCEEDED, qty=9, costEur=71377c, costSupplier=81000c)\nOther: would create PO (2 lines, 9 units, 71377c EUR / 81000c supplier)'
+    const answer = {
+      items: [{ notes: run }], candidates: [{ notes: ['+€147.66/unit vs Test supplier', '3d slower'] }, { notes: ['-€1.20/unit vs Test supplier'] }],
+      rows: [{ warnings: ['Landed cost 789.17 > entered cost 713.77 — review supplier estimate'] }], steps: [{ reason: 'below cost: €10.00 < cost €12.40 → raise to 20% markup' }],
+    }
+    expect(filterFinancialPayload(answer, none)).toEqual({
+      items: [{ notes: 'Test supplier: declined (COST_CEILING_EXCEEDED, qty=9, costEur=hidden, costSupplier=hidden)\nOther: would create PO (2 lines, 9 units, cost hidden)' }],
+      candidates: [{ notes: ['another price than Test supplier', '3d slower'] }, { notes: ['another price than Test supplier'] }],
+      rows: [{ warnings: ['The landed cost is above the entered cost — review supplier estimate'] }], steps: [{ reason: 'below cost: €10.00 < cost (hidden) → raise to 20% markup' }],
+    })
+    expect(filterFinancialPayload(answer, { isOwner: false, permissions: new Set(['financials.costs.view']) })).toEqual(answer)
+    const said = { a: 'The jacket costs €199.90 in the shop.', b: 'Shipping cost 4.90', c: '12c EUR', d: 'recomputed 12 suggestion(s) first; 9 stored', e: '+€20 for the big size' }
+    expect(filterFinancialPayload(said, none)).toEqual(said)
+  })
+
   it('a key that needs two rights: ads cost out of all sales gives the sales away to whoever sees the cost', () => {
     const keys: MoneyKeys = { tacos: ['financials.adspend.view', 'financials.revenue.view'], budgetsCents: 'financials.adspend.view' }, answer = { tacos: 8.1, budgetsCents: 900 }
     const seen = (...p: string[]) => financialPayloadCopy(answer, { isOwner: false, permissions: new Set(p) }, keys)

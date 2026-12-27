@@ -21,7 +21,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-conte
 import { forgetPrices, priceTable } from '../prices/prices-read.js'
 import { undoPrices } from '../prices/price-change.js'
 import { priceBook } from '../prices/price-book.js'
-import { createPricingRule, listPricingRules, updatePricingRule } from '../pricing-rule.service.js'
+import { createPricingRule, listPricingRules, refuseEmptyProducts, updatePricingRule } from '../pricing-rule.service.js'
 import { autoPage, wouldWish } from './auto-read.js'
 import { lookForPrices } from './auto-run.js'
 import { changeRule, draftRule, makeRule, noUndone, orderRules, putRuleBack, removeRule, sayNo, setAuto, useSuggestions } from './auto-write.js'
@@ -202,6 +202,23 @@ describe('the rules', () => {
     await putRuleBack(id, null)
     expect((await autoPage(true)).rules).toEqual([expect.objectContaining({ id, on: true, whereNames: ['Amazon Italy'], forWhat: 'All products', prices: 1 })])
   }))
+  it('🔴 "only for these products" with an empty list is refused; all products only when it is said', () => scoped(async () => {
+    await product('ap-only'); await product('ap-other')
+    const { id } = await makeRule({ kind: 'win_buy_box', productIds: ['ap-only'] }, null)
+    const kept = async () => (await prisma.repricingRule.findUniqueOrThrow({ where: { id } })).productIds
+    // A window that lost its list, and one that sends no real ids: the rule stays as it was.
+    for (const productIds of [[], [''], [null]] as string[][]) await expect(changeRule(id, { kind: 'win_buy_box', productIds }, null)).rejects.toThrow('This rule names no product')
+    await expect(makeRule({ kind: 'win_buy_box', productIds: [] }, null)).rejects.toThrow('This rule names no product')
+    expect(() => draftRule({ kind: 'win_buy_box', productIds: [] })).toThrow('This rule names no product')
+    // Both at once is no answer, and a list that is too long is not cut in silence.
+    await expect(changeRule(id, { allProducts: true, productIds: ['ap-other'] }, null)).rejects.toThrow('all products or for some')
+    await expect(changeRule(id, { productIds: Array.from({ length: 2001 }, (_, i) => `ap-${i}`) }, null)).rejects.toThrow('2,000')
+    expect(await kept()).toEqual(['ap-only'])
+    await changeRule(id, { name: 'Boots' }, null); expect(await kept()).toEqual(['ap-only'])
+    await changeRule(id, { allProducts: true, productIds: [] }, null); expect(await kept()).toEqual([])
+    await changeRule(id, { productIds: ['ap-only', 'ap-gone'] }, null); expect(await kept()).toEqual(['ap-only', 'ap-gone'])
+    expect(draftRule({ kind: 'win_buy_box', allProducts: true, productIds: [] }).productIds).toEqual([])
+  }))
   it('🔴 a rule that works with the cost: without the right to see money no number of it, not in the rule, not in the reason', () => scoped(async () => {
     await product('ap-cost', { costPrice: 71.37 }); await listing('ap-cost')
     await makeRule({ kind: 'cost_plus', params: { percent: 80 } }, null)
@@ -232,5 +249,12 @@ describe('the rules', () => {
     expect(await updatePricingRule(old.id, { isActive: true, parameters: { percentageBelow: 5 } })).toMatchObject({ isActive: true, parameters: { percentageBelow: 5 } })
     expect((await createPricingRule({ name: 'Plus', type: 'COST_PLUS_MARGIN', parameters: { marginPercent: 80 } })).isActive).toBe(true)
     expect(await prisma.pricingRule.count()).toBe(1)
+  }))
+  it('🔴 the old routes: a list that names nothing is refused, never "all products"', () => scoped(async () => {
+    for (const body of [{ productIds: [] }, { variationIds: [] }, { productIds: [], variationIds: [] }]) expect(() => refuseEmptyProducts(body), JSON.stringify(body)).toThrow('names no product')
+    for (const body of [{}, { productIds: ['a'] }, { productIds: [], variationIds: ['v'] }]) expect(() => refuseEmptyProducts(body), JSON.stringify(body)).not.toThrow()
+    const before = await prisma.repricingRule.count()
+    await expect(createPricingRule({ name: 'Gone', type: 'COST_PLUS_MARGIN', parameters: { marginPercent: 80 }, variationIds: ['gone'] })).rejects.toThrow('does not find these sizes')
+    expect(await prisma.repricingRule.count()).toBe(before)
   }))
 })

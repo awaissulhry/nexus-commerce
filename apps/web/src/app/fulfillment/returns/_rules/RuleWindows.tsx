@@ -12,6 +12,8 @@ import { DESK, drop, press, put, read } from '../_lib/api'
 import { FootWords, partStyles as s, Reading } from '../_parts/parts'
 
 type Saved = (words: string, undo?: () => Promise<string | null>) => void
+/** A press without a change sends nothing. */
+const SAME = 'Nothing is changed yet.'
 interface Frame { onClose: () => void; onSaved: Saved }
 const COUNTRIES = ['IT', 'DE', 'FR', 'ES', 'UK', 'AT', 'BE', 'NL', 'PL', 'SE', 'IE', 'PT', 'CH', 'DK', 'FI', 'CZ'].map((id) => ({ value: id, label: countryWords(id) }))
 const CHANNELS = [{ value: 'EBAY', label: 'eBay' }, { value: 'SHOPIFY', label: 'Shopify' }, { value: 'ETSY', label: 'Etsy' }]
@@ -24,6 +26,7 @@ export function ExceptionWindow({ one, types, onClose, onSaved }: Frame & { one:
     name: one?.name ?? '', channels: one?.channels ?? [], countries: one?.countries ?? [], productTypes: one?.productTypes ?? [], boughtFrom: one?.boughtFrom?.slice(0, 10) ?? '', boughtTo: one?.boughtTo?.slice(0, 10) ?? '', companies: one?.companies ?? false,
     windowDays: one?.windowDays ? String(one.windowDays) : '', backUntil: one?.backUntil?.slice(0, 10) ?? '', askFirst: one?.askFirst ?? false, feePercent: one?.feePercent ? String(one.feePercent) : '', notTaken: one?.notTaken ?? false,
   }))
+  const [first] = useState(form), same = one !== null && JSON.stringify(form) === JSON.stringify(first)
   const set = (next: Partial<typeof form>) => setForm({ ...form, ...next })
   const body = { ...form, name: form.name.trim(), boughtFrom: form.boughtFrom || null, boughtTo: form.boughtTo || null, backUntil: form.backUntil || null, windowDays: form.windowDays ? Number(form.windowDays) : null, feePercent: form.feePercent ? Number(form.feePercent) : null }
   const path = one ? `${DESK}/rules/exceptions/${encodeURIComponent(one.id)}` : `${DESK}/rules/exceptions`
@@ -44,7 +47,7 @@ export function ExceptionWindow({ one, types, onClose, onSaved }: Frame & { one:
   return (
     <AskWindow title={one ? 'Change the exception' : 'New exception'} about="It wins over the table, only for the returns that fit" size="lg" busy={busy} onClose={onClose} no={null}
       foot={one ? <Button variant="danger-outline" size="sm" heldReason={busy ? WAIT : null} onClick={() => void remove()}><Trash2 size={13} aria-hidden /> Delete</Button> : undefined}
-      main={<><Button heldReason={busy ? WAIT : null} onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? WAIT : !body.name ? 'Give it a name first.' : nothing ? 'Say what is different.' : null} onClick={() => void save()}>Save</Button></>}>
+      main={<><Button heldReason={busy ? WAIT : null} onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? WAIT : !body.name ? 'Give it a name first.' : nothing ? 'Say what is different.' : same ? SAME : null} onClick={() => void save()}>Save</Button></>}>
       <div className={s.ask}>
         {problem && <Problem title="It was not saved">{problem}</Problem>}
         <Field label="Name"><Input value={form.name} data-autofocus maxLength={80} placeholder="Christmas: bought 1 Nov to 25 Dec" onChange={(e) => set({ name: e.target.value })} /></Field>
@@ -74,6 +77,7 @@ export function AddressWindow({ country, own, version, onClose, onSaved }: Frame
   const { busy, run } = usePress()
   const [problem, setProblem] = useState<string | null>(null)
   const [form, setForm] = useState<ReturnAddressInput>(own ?? { country, name: '', address: '', address2: '', postalCode: '', city: '', toCountry: country === '*' ? 'IT' : country })
+  const [first] = useState(form), same = own !== null && JSON.stringify(form) === JSON.stringify(first)
   const set = (next: Partial<ReturnAddressInput>) => setForm({ ...form, ...next })
   const send = (body: Record<string, unknown>, words: string) => run(async () => {
     setProblem(null)
@@ -87,7 +91,7 @@ export function AddressWindow({ country, own, version, onClose, onSaved }: Frame
   return (
     <AskWindow title={`Return address for ${who}`} about="Labels of buyers there lead to it" size="md" busy={busy} onClose={onClose} no={null}
       foot={own ? <Button variant="danger-outline" size="sm" heldReason={busy ? WAIT : null} onClick={() => void send({ country, address: null }, 'The address is gone. The next one counts.')}><Trash2 size={13} aria-hidden /> Take it away</Button> : undefined}
-      main={<><Button heldReason={busy ? WAIT : null} onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? WAIT : missing ? 'Name, street, code and city are needed.' : null} onClick={() => void send({ address: { ...form, address2: form.address2?.trim() || null } }, 'The address is saved. New labels lead there.')}>Save</Button></>}>
+      main={<><Button heldReason={busy ? WAIT : null} onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? WAIT : missing ? 'Name, street, code and city are needed.' : same ? SAME : null} onClick={() => void send({ address: { ...form, address2: form.address2?.trim() || null } }, 'The address is saved. New labels lead there.')}>Save</Button></>}>
       <div className={s.ask}>
         {problem && <Problem title="It was not saved">{problem}</Problem>}
         <Field label="Name"><Input value={form.name} data-autofocus onChange={(e) => set({ name: e.target.value })} /></Field>

@@ -1,6 +1,8 @@
 /* The window "New sale": the form at the left, what every market gets at the right. */
 .panes { display: grid; grid-template-columns: 356px minmax(0, 1fr); gap: var(--nds-space-20); min-width: 0; color: var(--nds-text); font-size: var(--nds-font-size-base); }
 .panes[data-one] { grid-template-columns: minmax(0, 1fr); }
+/* On a tablet the prices stand under the form: beside it their last columns lay outside the window, and a name was four letters. */
+@media (max-width: 960px) { .panes { grid-template-columns: minmax(0, 1fr); } }
 /* Three windows behind one switch: they are equally high, so the switch stays under the pointer when it is pressed. */
 @media (min-width: 761px) { .panes[data-kinds] { align-content: start; min-height: min(640px, calc(100dvh - 330px)); } }
 .form { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
@@ -19,6 +21,8 @@
 .productName { display: flex; flex: 1; align-items: baseline; gap: var(--nds-space-6); min-width: 0; white-space: nowrap; }
 .productName b { flex: 0 1 auto; overflow: hidden; min-width: 0; font-weight: var(--nds-font-weight-medium); text-overflow: ellipsis; }
 .productName small { flex: none; }
+/* A sentence, no name: on a phone it takes a second line, and nothing of it is cut. */
+.productName[data-lost] { white-space: normal; }
 .product .takeOut { flex: none; width: 24px; height: 24px; padding: 0; color: var(--nds-text-2); }
 .markets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-8) var(--nds-space-12); }
 .dates { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-8); }

@@ -73,7 +73,7 @@ export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], ph
   const buyer = order.channel === 'AMAZON' ? null : order.customer?.joinedInto ?? order.customer
   return {
     id: order.id, number: order.channelOrderId, channel: order.channel, channelName: channelWords(order.channel), market: marketOf(order.marketplace), country, city: shipToOf(order).city, buyer: shortBuyer(order.customerName), buyerOrders: buyer ? Math.max(1, buyer.totalOrders) : null, boughtAt: (order.purchaseDate ?? null)?.toISOString() ?? null,
-    shipBy: shipByView(order, hasLeftOrder(order) || amazonShipsOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', ...(order.isPrime ? { prime: true } : {}), ...(facts.payment ? { payment: facts.payment } : {}),
+    shipBy: shipByView(order, hasLeftOrder(order) || amazonShipsOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', ...(facts.byHand ? { byHand: facts.byHand } : {}), ...(order.isPrime ? { prime: true } : {}), ...(facts.payment ? { payment: facts.payment } : {}),
     lines: linesOfOrder(order, photos, ROW_LINES), moreLines: Math.max(0, order.items.length - ROW_LINES), pieces: order.items.reduce((n, i) => n + i.quantity, 0),
     total: { amount: Number(order.totalPrice), currency: order.currencyCode ?? 'EUR' }, tags: order.tags.map(({ tag }) => ({ id: tag.id, name: tag.name, colour: tag.color })),
     need: needs[0] ? needFor(needs[0], ctx.viewer) : null, also: needs.slice(1).map((n) => n.kind),

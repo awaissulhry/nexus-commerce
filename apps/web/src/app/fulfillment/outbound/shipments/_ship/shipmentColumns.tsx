@@ -23,6 +23,7 @@ import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { MoreLines } from '../../_ui/OrderLine'
 import { orderLineWords } from '../../_lib/orderLineModel'
+import { AskLine } from '../../_ui/AskLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { OWN_COURIER } from '../../_order/parcelsModel'
@@ -92,7 +93,9 @@ const OrderCell = memo(function OrderCell({ data, context }: Cell) {
         {title}
         <span className={s.tags}><OrderTags channel={v.channel} market={v.market} fulfilment={v.fulfilment} prime={v.prime} business={v.business} payment={v.payment} hideChannel /></span>
       </div>
-      <div className="nds-cell-sub"><span className="nds-cell-value-text" title={v.chanBuyer}>{v.chanBuyer}</span></div>
+      <div className="nds-cell-sub">
+        {data.askFirst ? <AskLine why={data.askFirst} after={<span title={v.chanBuyer}>{v.chanBuyer}</span>} /> : <span className="nds-cell-value-text" title={v.chanBuyer}>{v.chanBuyer}</span>}
+      </div>
     </div>
   )
 })

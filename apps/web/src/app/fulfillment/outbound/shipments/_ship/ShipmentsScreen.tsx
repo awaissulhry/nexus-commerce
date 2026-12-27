@@ -14,6 +14,7 @@
  *   Sheet       the board's columns per tab (shipmentColumns.tsx); a row or its order number opens the order popup
  *               (`?order=`), which walks this list with J / K (usePublishOrderList)
  *   Label to buy  "Buy label · €price" per row (the rate read for the row, bulk-rates); a manual carrier "Enter tracking";
+ *               an order that a person must look at first says why in its row and starts without its tick (useAskTicks);
  *               ticked rows: "Buy n labels · €total" (asks once, then one keyed buy per parcel and the result), Print
  *               pack slips, Hold, Move to trash. A 409 shows in the board's CONFLICTS words.
  *   States      skeleton (O18b), "Shipments did not load" + Try again, empty per tab, "No shipments match" + Clear filters
@@ -66,7 +67,10 @@ import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
 import { usePublishOrderList, type OrderList } from '../../_lib/orderList'
 import { orderHref, withOrder } from '../../_lib/orderParam'
 import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
+import { AskWords } from '../../_ui/AskLine'
 import { CountConfirm } from '../../_ui/CountConfirm'
+import { useAskTicks } from '../../_ui/useAskTicks'
+import { waitForYou } from '../../_lib/askFirst'
 import { ReadError } from '../../../_ui/ReadError'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { BuyResultModal } from './BuyResultModal'
@@ -238,9 +242,14 @@ export default function ShipmentsScreen() {
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
   const columnDefs = useMemo(() => shipColumns(state.tab), [state.tab])
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const { gridPress, cardPress, watchPress } = useAskTicks<ShipRow>({
+    rows, ticked, setTicked: (ids) => setTicked(new Set(ids)), api: liveApi,
+    onNone: () => setNotice({ tone: 'info', title: 'Every order here waits for you first', desc: 'Its row says why: tick it by hand.' }),
+  })
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<ShipRow>['onSelectionChanged']>>((e) => {
+    if (gridPress(e)) return
     setTicked(new Set(e.api.getSelectedRows().map((r) => r.id)))
-  }, [])
+  }, [gridPress])
   const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTicked(new Set()) }, [liveApi])
   // O22 SHIPMENT_LABELLED "Show them": tick the shipments the 409 named and bring the first into view. False when none is
   // on screen (a phone card list, another page): the caller reads the list again instead.
@@ -724,6 +733,7 @@ export default function ShipmentsScreen() {
   const viewsMenu = <GridViewsMenu views={gridState} heldReason={authStatus === 'loading' ? 'Checking your access…' : canSaveViews ? null : "You need 'Edit products' to save views."} />
   const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
   const n = tickedRows.length
+  const moreWait = n > 0 ? waitForYou(rows.filter((r) => r.askFirst && !ticked.has(r.id)).length) : null
   useSteadyBar(hostRef, n > 0)
   const buyHeld = held ?? buyHeldReason(plan, runningNow)
   const leftOut = buyLeftOutWords(plan)
@@ -831,7 +841,7 @@ export default function ShipmentsScreen() {
   )
   const toolbar = n > 0 ? (
     <GridToolbar
-      count={<>Selected <b>{n}</b>{tabTotal !== undefined ? ` of ${tabTotal}` : ''}</>}
+      count={<>Selected <b>{n}</b>{tabTotal !== undefined ? ` of ${tabTotal}` : ''}{moreWait && ` · ${moreWait}`}</>}
       right={<>
         {trashChip}
         <Button size="sm" onClick={() => exportRows(tickedRows, 'ticked')}><Download size={13} aria-hidden /> Export ticked</Button>
@@ -903,7 +913,7 @@ export default function ShipmentsScreen() {
       key={state.tab}
       rows={failed ? [] : answer ? cardRows : null}
       ctx={ctxRef.current}
-      count={answer ? countLabel(shown, tabTotal, filtered) : undefined}
+      count={answer ? [countLabel(shown, tabTotal, filtered), moreWait].filter(Boolean).join(' · ') : undefined}
       meta={trashChip}
       search={(
         <Input
@@ -924,7 +934,7 @@ export default function ShipmentsScreen() {
       state={cardState}
       selected={[...ticked]}
       loaded={rows.length}
-      onSelect={(ids) => setTicked(new Set(ids))}
+      onSelect={cardPress}
       actions={phoneBulk}
       more={cards.more ? { label: cards.more, onMore: () => setAllCards(true) } : null}
     />
@@ -946,7 +956,7 @@ export default function ShipmentsScreen() {
 
   return (
     <OutboundFrame kind="sheet" title="Shipments" subtitle="Parcels from our own warehouses, from label to delivery" actions={actions}>
-      <div ref={hostRef} className={s.page}>
+      <div ref={hostRef} className={s.page} onClickCapture={watchPress}>
         <div className={phone ? `${s.above} ${s.phoneAbove}` : s.above}>
           {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.desc}</Banner>}
           {conflict && (
@@ -1004,7 +1014,7 @@ export default function ShipmentsScreen() {
         amount={buyAsk ? { value: Math.round(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0) * 100) / 100, currency: 'EUR' } : null}
         title={buyAsk ? `Buy ${buyAsk.length} ${labelsWord(buyAsk.length)} for ${moneyWords(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}?` : undefined}
         subtitle="Each label is paid at the carrier, at the rate shown. One paid label per parcel."
-        lines={(buyAsk ?? []).map((it) => { const w = buyLine(it); return <>{w.head} · <b>{w.price}</b></> })}
+        lines={(buyAsk ?? []).map((it) => { const w = buyLine(it); return <>{w.head} · <b>{w.price}</b>{it.askFirst && <> · <AskWords why={it.askFirst} /></>}</> })}
         body={buyAsk ? (
           <>
             <div className={s.sum}><span>Total</span><span>{moneyWords(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}</span></div>

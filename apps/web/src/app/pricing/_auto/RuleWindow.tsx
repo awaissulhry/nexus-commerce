@@ -6,14 +6,15 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { CommandKey } from '@/lib/command-key'
 import { typeName } from '@/lib/type-name'
 import { Banner, Listbox, Modal, MultiSelect } from '@/design-system/components'
-import { Button, Checkbox, Input, Skeleton } from '@/design-system/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { Hidden } from '../../_shared/hidden/Hidden'
 import type { AutoAnswer, RuleField, RuleParams, RulePreview, RuleRow } from '../_lib/answers'
 import { at, send } from '../_lib/api'
 import { many, money, shortTitle, toType, typedCents, typedNumber } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { ProductChips } from '../_sales/ProductChips'
-import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from '../_sales/ProductPicker'
+import { joinProducts, ProductPicker, type PickedProduct } from '../_sales/ProductPicker'
+import { savedProducts } from '../_sales/savedProducts'
 import { useOffer } from '../_shell/messages'
 import s from './auto.module.css'
 
@@ -32,7 +33,11 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
   const [markets, setMarkets] = useState<string[]>(rule?.markets ?? [])
   const [types, setTypes] = useState<string[]>(rule?.types ?? [])
   const read = usePriceRows(0, !old)
+  // "All of them" and "Only these" are two answers: an empty list never means the first one.
+  const [only, setOnly] = useState(!!rule?.productIds.length)
+  // null: the products of the rule are not found in the list of Prices yet. Nothing is saved before that.
   const [products, setProducts] = useState<PickedProduct[] | null>(rule?.productIds.length ? null : [])
+  const [lost, setLost] = useState<string[]>([])
   const [picking, setPicking] = useState(false)
   const [preview, setPreview] = useState<{ data: RulePreview; key: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -40,10 +45,10 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
   const command = useRef(new CommandKey())
   const rows = read.data?.rows
   useEffect(() => {
-    if (products !== null || !rows || !rule) return
-    const wanted = new Set(rule.productIds)
-    setProducts(rows.flatMap((r): PickedProduct[] => (wanted.has(r.key) || wanted.has(r.familyId) ? [pickedOf(r)] : r.sizes.filter((z) => wanted.has(z.productId)).map((z) => ({ ...pickedOf(r), id: z.productId, size: z.size ?? z.sku, sizes: 1 })))))
-  }, [products, rows, rule])
+    if (products !== null || !rows || read.wait || !rule) return
+    const saved = savedProducts(rule.productIds, rows, false)
+    setProducts(saved.products); setLost(saved.lost)
+  }, [products, rows, read.wait, rule])
 
   const pickKind = (next: string) => {
     const k = data.kinds.find((x) => x.kind === next)
@@ -58,8 +63,13 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
     if (n === null || n < f.from || n > f.to) missing ??= `${f.label}: from ${limit(f, f.from)} to ${limit(f, f.to)}`
     else params[f.key] = n
   }
-  const body = { kind, params, markets, types, productIds: (products ?? []).map((p) => p.id) }
-  const key = missing || old || products === null ? '' : JSON.stringify(body)
+  const none = only && !!products && !products.length && !lost.length
+  if (!old && only) {
+    if (products === null) missing = read.wait ?? 'The products are read…'
+    else if (none) missing ??= 'Add products, or choose “All of them”'
+  }
+  const body = { kind, params, markets, types, ...(only ? { productIds: [...(products ?? []).map((p) => p.id), ...lost] } : { allProducts: true, productIds: [] }) }
+  const key = missing || old ? '' : JSON.stringify(body)
   useEffect(() => {
     if (!key) return
     let gone = false
@@ -75,7 +85,7 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
     if (answer.data === null) { setError(answer.error); return }
     const id = rule?.id ?? (answer.data as { id: string }).id
     // Its Undo: a new rule goes away again, a changed one gets back what it was.
-    const was = rule && (old ? { name: rule.name } : { kind: rule.kind, params: rule.params, markets: rule.markets, types: rule.types, productIds: rule.productIds, name: rule.name })
+    const was = rule && (old ? { name: rule.name } : { kind: rule.kind, params: rule.params, markets: rule.markets, types: rule.types, productIds: rule.productIds, allProducts: !rule.productIds.length, name: rule.name })
     offer(rule ? 'The rule is changed.' : `The rule is on. It looks at the prices in ${data.everyMinutes} minutes.`, async () => {
       const back = was ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(id)}`), was) : await send('POST', at(`/auto/rules/${encodeURIComponent(id)}/remove`), {})
       onSaved()
@@ -100,7 +110,7 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
     if (answer.data === null) { setError(answer.error); setStands(stands) } else onSaved()
   }
   const size = touch ? undefined : 'sm' as const
-  const look = preview?.data
+  const look = none ? undefined : preview?.data
   return (
     <Modal open onClose={onClose} size={old ? 'md' : 'xl'} title={rule ? 'Change the rule' : 'New rule'} subtitle="A rule only suggests. No price changes before you say yes." footer={(
       <>
@@ -131,9 +141,10 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
                 <MultiSelect ariaLabel="Types" options={data.types.map((t) => ({ value: t, label: typeName(t) }))} value={types} onChange={setTypes} placeholder="All types" />
               </div>
               <div className={s.field}>
-                <span>Only for these products{products?.length ? '' : ': none picked = all of them'}</span>
-                {products === null || products.length > 0 ? <ProductChips products={products} touch={touch} onChange={setProducts} /> : null}
-                <span><Button size={size} touch={touch} variant="ghost" onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
+                <span>For which products</span>
+                <span><SegmentedControl size="sm" touch={touch} ariaLabel="For which products" value={only ? 'ONLY' : 'ALL'} onChange={(v) => { setOnly(v === 'ONLY'); if (v === 'ONLY' && products && !products.length && !lost.length) setPicking(true) }} options={[{ value: 'ALL', label: 'All of them' }, { value: 'ONLY', label: 'Only these' }]} /></span>
+                {only && <ProductChips products={products} lost={lost} touch={touch} onChange={setProducts} onLost={setLost} />}
+                {only && <span><Button size={size} touch={touch} variant="ghost" heldReason={products === null ? missing : null} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>}
               </div>
             </>
           )}
@@ -147,7 +158,7 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
         </div>
         {!old && (
           <div className={s.preview} aria-live="polite" aria-busy={!!key && preview?.key !== key}>
-            {!look ? <><Skeleton height={20} width="80%" /><Skeleton height={14} width="60%" /></> : (
+            {none ? <p>Add the products first. Then you see here what the rule would suggest now.</p> : !look ? <><Skeleton height={20} width="80%" /><Skeleton height={14} width="60%" /></> : (
               <>
                 <p><b>{look.words}.</b> It looks at {many(look.prices, 'price')} of {many(look.sizes, 'size')}: {look.forWhat}.</p>
                 <p><b>{look.count === 0 ? 'Now it would suggest nothing.' : `Now it would suggest ${many(look.count, 'price')}.`}</b></p>

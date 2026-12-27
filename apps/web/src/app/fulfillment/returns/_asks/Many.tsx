@@ -16,7 +16,7 @@ import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
 import { AskWindow, Problem, usePress, useQuestion, WAIT } from './ask'
 
 export type ManyAct = 'approve' | 'decline' | 'here' | 'pay'
-interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; says?: string | null; amount: Money | null }>; max: number }
+interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; says?: string | null; /** It can go, but a person ticks it: it starts without its tick. */ ask?: boolean; amount: Money | null }>; max: number }
 interface Result { id: string; ok: boolean; words: string; undoUntil?: string | null; stepId?: string | null }
 const SAY: Record<ManyAct, { title: (n: number, sum: string) => string; sub: string; /** Nobody is picked, or nobody can. */ none: string; /** The button of that moment. */ word: string; yes: (n: number, sum: string) => string; foot: string; warn?: boolean }> = {
   approve: { none: 'Nobody is picked for a yes', word: 'Approve', title: (n) => `Say yes to ${plural(n, 'buyer')}?`, sub: 'Only where Nexus tells the channel itself. The others are answered one by one', yes: (n) => `Approve ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
@@ -36,12 +36,14 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   const { busy, run } = usePress()
   const ids = rows.map((row) => row.id).join()
   const { data, error, reading, again } = useQuestion<Lines>(ids, () => read<Lines>(`${DESK}/bulk?act=${act}&ids=${encodeURIComponent(ids)}`))
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set())
+  /** The ticks a person changed. A line that asks first starts without its tick. */
+  const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
   const [reason, setReason] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [results, setResults] = useState<Result[] | null>(null)
   const line = useMemo(() => new Map(data?.lines.map((one) => [one.id, one])), [data])
-  const picked = rows.filter((row) => !off.has(row.id) && line.get(row.id) && !line.get(row.id)!.held)
+  const isOff = (id: string) => turned.has(id) !== !!line.get(id)?.ask
+  const picked = rows.filter((row) => !isOff(row.id) && line.get(row.id) && !line.get(row.id)!.held)
   const sum = sums(picked.map((row) => line.get(row.id)?.amount ?? null))
   const say = SAY[act]
   const label = picked.length ? say.yes(picked.length, sum) : say.word
@@ -64,7 +66,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   return (
     <AskWindow
       title={results ? 'What happened' : picked.length ? say.title(picked.length, sum) : say.none} about={say.sub} busy={busy} onClose={results ? onDone : onClose} no={results ? 'Close' : 'Not now'} foot={results ? <FootWords>{byId.size - [...byId.values()].filter((one) => one.ok).length} did not go through</FootWords> : <FootWords warn={say.warn}>{say.foot}</FootWords>}
-      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? (off.size ? 'Pick at least one.' : 'None of them can do this now.') : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}><SteadyWords now={busy ? 'Doing it…' : label} all={[label, 'Doing it…']} /></Button>}
+      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? (data.lines.some((one) => !one.held) ? 'Pick at least one.' : 'None of them can do this now.') : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}><SteadyWords now={busy ? 'Doing it…' : label} all={[label, 'Doing it…']} /></Button>}
     >
       <div className={s.ask}>
         {problem && <Problem title="It did not go through">{problem}</Problem>}
@@ -75,7 +77,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
             const held = one?.held ?? (one ? null : 'This return is not here any more.')
             return (
               <div key={row.id} className={s.line}>
-                {results ? result?.ok ? <CheckCircle2 size={18} role="img" aria-label="Done" /> : <CircleAlert size={18} role="img" aria-label="Not done" /> : <Checkbox checked={!held && !off.has(row.id)} disabled={!!held} onChange={() => setOff((was) => { const next = new Set(was); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next })} aria-label={buyerOf(row)} />}
+                {results ? result?.ok ? <CheckCircle2 size={18} role="img" aria-label="Done" /> : <CircleAlert size={18} role="img" aria-label="Not done" /> : <Checkbox checked={!held && !isOff(row.id)} disabled={!!held} onChange={() => setTurned((was) => { const next = new Set(was); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next })} aria-label={buyerOf(row)} />}
                 <Thumbnail src={piece?.image ?? null} alt="" /><SizeTile size={piece?.size ?? null} />
                 <span className={s.grow}><NameLine name={buyerOf(row)} /><span className={s.sub}>{result ? result.words : results ? 'Not picked' : held ?? one?.says ?? [row.channelName, piece && pieceName(piece), piece?.grade && gradeName(piece.grade)?.toLowerCase()].filter(Boolean).join(' · ')}</span></span>
                 <span className={s.money}>{cash(act === 'pay' ? one?.amount ?? row.toPay : row.paid)}</span>

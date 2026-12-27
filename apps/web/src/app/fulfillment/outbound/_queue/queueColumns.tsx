@@ -9,6 +9,7 @@
  *   Order           the order number (a link that opens the order, as the row does) over OrderTags (channel + market,
  *                   FBM / Own warehouse, Prime, Business)
  *   Items           OrderLine, queue form (photo · first title "+n more" · "SKU × qty · variant")
+ *   Ship by         the time (a bar when it is today or late); under it why a person must look at the order first (AskLine)
  *   Stock           Ready / Short n / Not linked; on Waiting for stock a "Holds" link to Stock › Holds (new tab)
  *   Carrier · rate  no shipment yet → "Create shipment first" (its tip by keyboard too); On hold → the held shipment's
  *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
@@ -27,6 +28,7 @@ import { moneyWords } from '../../_lib/money'
 import { crossLinkHref } from '../../_area/links'
 import { standsLine } from '../../_lib/standsStill'
 import { whenInSentence, whenWords } from '../../_lib/whenWords'
+import { AskLine } from '../_ui/AskLine'
 import { OrderLine } from '../_ui/OrderLine'
 import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
@@ -173,7 +175,8 @@ function SubLine({ text }: { text: string }) {
 
 const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueOrder>) {
   if (!data) return null
-  return <IdentityCell noImage title={<ShipByMark row={data} />} />
+  const why = askShown(data)
+  return <IdentityCell noImage title={<ShipByMark row={data} />} sub={why ? <AskLine why={why} /> : undefined} />
 })
 
 /**
@@ -228,6 +231,11 @@ export function rowHeld(v: Pick<RowVerbs, 'heldReason' | 'busy'>, id: string): s
 
 /** These have no end time and no way out in the list: a cancel, or a change of the size, that is open at the channel. */
 const NO_END = new Set(['CANCEL', 'CHANGE'])
+/**
+ * Why a person must look at this order first, for the second line under the ship-by time (free on every row, so nothing moves) and for the card.
+ * A cancel or a change that is open says so in the Stock line already.
+ */
+export const askShown = (row: Pick<QueueOrder, 'askFirst' | 'wait'>): string | null => (row.wait && NO_END.has(row.wait.kind) ? null : row.askFirst ?? null)
 /**
  * The row's own buttons, for the Action column and the phone card alike: On hold → Release alone; else Create shipment,
  * "Ship what we have" for a short order (every tab but On hold) and Wake for a snoozed one; a parcel that waits → Release
@@ -318,7 +326,10 @@ export function stockWidthToSet(tab: ShipQueueTab, current: number): number | nu
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
 
-/** Ship by: 176 ("Today, 3h left" + the DueCell bar); its minimum too, so an older saved 124 opens at 176. */
+/**
+ * Ship by: 176 ("Today, 3h left" + the DueCell bar); its minimum too, so an older saved 124 opens at 176. Where there is room it takes a part
+ * of it, up to 240: "The buyer wants size 43, not 42" under the time needs 190, and at 1440 it ended in "…" beside empty places.
+ */
 export const SHIP_BY_WIDTH = 176
 
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
@@ -354,7 +365,7 @@ function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
       // 108: "€12,347.00" and "CHF 1,347.00" stay whole.
       minWidth: 108, width: 108, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: SHIP_BY_WIDTH, width: SHIP_BY_WIDTH, sortable: false },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: SHIP_BY_WIDTH, maxWidth: 240, flex: 0.75, sortable: false },
     { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: RATE_WIDTH.one, width: RATE_WIDTH.one, sortable: false },
     {
       colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.held, width: ACTION_WIDTH.one,

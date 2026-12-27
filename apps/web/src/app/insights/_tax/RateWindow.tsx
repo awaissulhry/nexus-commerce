@@ -22,10 +22,11 @@ export function RateWindow({ of, firstDay, onClose, onChanged }: { of: RateFor; 
   const [busy, setBusy] = useState(false)
   const percent = typedAmount(typed.replace('%', ''))
   const wrong = percent === null ? 'Type a rate first' : percent === undefined || percent > 40 ? 'Write a rate from 0 to 40, like 22 or 5,5.' : percent > 0 && percent < 1 ? 'This is less than 1 %. For 22 % write 22.' : !fromDay ? 'Choose the first day' : null
+  const same = !!of.set && percent === of.set.percent && fromDay === of.set.fromDay
   const put = (rate: number, day: string) => send<{ before: number | null }>('PUT', tabPath('/tax/rate'), { country: of.country, area: of.area ?? '', percent: rate, fromDay: day })
   const drop = (day: string) => send('DELETE', tabPath('/tax/rate', { country: of.country, area: of.area ?? '', fromDay: day }))
   const save = async () => {
-    if (wrong) return
+    if (wrong || same) return
     setBusy(true)
     const answer = await put(percent as number, fromDay)
     setBusy(false)
@@ -46,7 +47,7 @@ export function RateWindow({ of, firstDay, onClose, onChanged }: { of: RateFor; 
   }
   return (
     <Modal open onClose={onClose} size="sm" sheet title={`VAT rate: ${of.name}`} subtitle={plural(of.orders, 'order')}
-      footer={<>{of.set && <Button variant="quiet" heldReason={busy ? 'Saving…' : null} onClick={() => void takeAway()}>Take away</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : wrong} onClick={() => void save()}><SteadyWords now={busy ? 'Saving…' : 'Save rate'} all={['Save rate', 'Saving…']} /></Button></>}>
+      footer={<>{of.set && <Button variant="quiet" heldReason={busy ? 'Saving…' : null} onClick={() => void takeAway()}>Take away</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : wrong ?? (same ? 'Nothing is changed yet' : null)} onClick={() => void save()}><SteadyWords now={busy ? 'Saving…' : 'Save rate'} all={['Save rate', 'Saving…']} /></Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title={problem} />}
         {of.rates && <Banner tone="info" title={`${ratePct(of.rates.counts)} counts here, ${ratePct(of.rates.market)} on prices and invoices`}>The first one was set on this page. The second one stands at the market.</Banner>}

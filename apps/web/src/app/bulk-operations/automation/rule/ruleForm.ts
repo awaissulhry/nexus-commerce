@@ -363,7 +363,7 @@ export function stepProblem(step: StepForm, index: number, templates: readonly T
   if (step.type === 'create_bulk_job' && step.jobKind && step.jobKind !== 'STATUS_UPDATE' && step.how !== 'ROUND_DOWN_TO_99') {
     if (stepNumber(step) === undefined) return `${at}: ${stepAsks(step) ?? 'enter a number'}`
   }
-  if (step.type === 'create_bulk_job' && !step.productType.trim() && !step.brand.trim() && !Object.keys((step.raw.filters as object) ?? {}).length && !Array.isArray(step.raw.targetProductIds)) {
+  if (step.type === 'create_bulk_job' && !step.productType.trim() && !step.brand.trim() && !Object.keys((step.raw.filters as object) ?? {}).length && !(Array.isArray(step.raw.targetProductIds) && step.raw.targetProductIds.length)) {
     return `${at}: say which products (a product type or a brand)`
   }
   if (step.type === 'pause_schedules_matching' && !step.pauseKind && step.raw.confirmAll !== true) return `${at}: pick which schedules`

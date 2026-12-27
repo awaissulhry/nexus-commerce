@@ -31,7 +31,7 @@ import { CONNECTIONS_URL, OLD_PAGES, POOL_GRANTS_URL, SHOPIFY_LOCATIONS_URL, pos
 import { MarketSourcesDialog } from './SyncRulesDialogs'
 import {
   FOLLOW_STEPS, accountChoices, listingsInScope, locationTypeWords, notSourceWords, ownListWords, policyAccountWords,
-  policyLastChange, policyMarketChoices, policyMarketWords, policyRowKey, policyTableRows, routeSaveWords, routeTokens,
+  policyLastChange, policyMarketChoices, policyMarketWords, policyRowKey, policyTableRows, routeSaveWords, routeTokens, sameRoutes,
   sellsFromRows, sortLocations, type PolicyAsk, type PolicyRow, type SellsFromRow, type SyncConnection,
 } from './syncRulesModel'
 import { channelWord, type Row, type SyncLocation, type SyncOverview } from './syncModel'
@@ -165,7 +165,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
           <Tip help={CONTROL_HELP.routeInput}>
             <Input size="sm" className={s.routeInput} value={draft} onChange={(e) => { setDraft(e.target.value); setPending(null) }}
               placeholder="e.g. AMAZON:IT, EBAY — empty = everywhere" aria-label={`Sync routes of ${l.code}`} autoFocus
-              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); setPending(null) } else if (e.key === 'Enter') setPending({ code: l.code, tokens: routeTokens(draft) }) }} />
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); setPending(null) } else if (e.key === 'Enter' && !sameRoutes(draft, l.syncRoutes)) setPending({ code: l.code, tokens: routeTokens(draft) }) }} />
           </Tip>
         ) : l.syncRoutes.length
           ? <span className={s.inlineEdit}>{l.syncRoutes.map((t) => <Pill key={t} tone="info">{t}</Pill>)}</span>
@@ -176,7 +176,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
       render: (l) => l.type !== 'WAREHOUSE' ? null : editing === l.code ? (
         <span className={s.inlineEdit}>
           <Tip help={CONTROL_HELP.routeCancel}><Button size="xs" variant="ghost" onClick={() => { setEditing(null); setPending(null) }}>Cancel</Button></Tip>
-          <Tip help={CONTROL_HELP.routeSave}><Button size="xs" variant="primary" heldReason={routesHeld} onClick={() => setPending({ code: l.code, tokens: routeTokens(draft) })}>Save…</Button></Tip>
+          <Tip help={CONTROL_HELP.routeSave}><Button size="xs" variant="primary" heldReason={routesHeld ?? (sameRoutes(draft, l.syncRoutes) ? 'Nothing is changed yet.' : null)} onClick={() => setPending({ code: l.code, tokens: routeTokens(draft) })}>Save…</Button></Tip>
         </span>
       ) : (
         <Tip help={CONTROL_HELP.routeEdit}>

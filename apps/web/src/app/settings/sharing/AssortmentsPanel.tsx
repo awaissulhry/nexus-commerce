@@ -64,9 +64,11 @@ function AssortmentEditor({ assortment, onClose, onSaved }: { assortment: Assort
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inFlight = useRef(false)
+  // Enter and Save send only what somebody changed.
+  const same = !creating && name.trim() === assortment.name.trim() && description.trim() === (assortment.description ?? '').trim()
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (inFlight.current) return
+    if (inFlight.current || same) return
     inFlight.current = true; setBusy(true); setError(null)
     try {
       if (creating) await sharingApi('assortments', { name, description, selection })
@@ -79,7 +81,7 @@ function AssortmentEditor({ assortment, onClose, onSaved }: { assortment: Assort
   }
   return <Modal open onClose={() => { if (!busy) onClose() }} size="md" title={creating ? 'Create assortment' : `Rename ${assortment.name}`}
     subtitle={creating ? 'Choose products now or later. Nothing is shared until you share the assortment.' : undefined}
-    footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Saving…' : creating ? 'Create assortment' : 'Save'}</Button></>}>
+    footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy} heldReason={same ? 'Nothing is changed yet.' : null}>{busy ? 'Saving…' : creating ? 'Create assortment' : 'Save'}</Button></>}>
     <form id={formId} className="shared-products-form" onSubmit={submit} aria-busy={busy}>
       {error && <Banner tone="danger">{error}</Banner>}
       <Field label="Assortment name" required hint="For example, Jackets for the Italian store."><Input data-autofocus required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} disabled={busy} /></Field>

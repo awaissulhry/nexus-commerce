@@ -25,8 +25,9 @@
  */
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
+import { moneyOnly } from '../lib/auth/sees-money.js'
 import { Prisma } from '@prisma/client'
-import { createPricingRule, deactivatePricingRule, listPricingRules, listPricingRulesForVariation, PricingRuleError, updatePricingRule } from '../services/pricing/pricing-rule.service.js'
+import { createPricingRule, deactivatePricingRule, listPricingRules, listPricingRulesForVariation, PricingRuleError, refuseEmptyProducts, updatePricingRule } from '../services/pricing/pricing-rule.service.js'
 
 const VALID_TYPES = new Set([
   'MATCH_LOW',
@@ -52,6 +53,7 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/pricing-rules', async (request, reply) => {
     try {
       const body = (request.body ?? {}) as CreateRuleBody
+      refuseEmptyProducts(body)
       return await createPricingRule(body)
     } catch (error: any) {
       if (error instanceof PricingRuleError) return reply.code(error.status).send({ error: error.message })
@@ -91,6 +93,7 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
         const body = (request.body ?? {}) as CreateRuleBody & {
           isActive?: boolean
         }
+        refuseEmptyProducts(body)
         return await updatePricingRule(request.params.id, body)
       } catch (error: any) {
         if (error instanceof PricingRuleError) return reply.code(error.status).send({ error: error.message })
@@ -122,7 +125,8 @@ const pricingRulesRoutes: FastifyPluginAsync = async (fastify) => {
   //
   // No scope ⇒ sample of the first 100 snapshot rows (gives the operator
   // a "what would this look like across the catalog" gut check).
-  fastify.post('/pricing-rules/simulate', async (request, reply) => {
+  // Money from top to bottom: "cost plus 0 %" answers what every product costs.
+  fastify.post('/pricing-rules/simulate', { preHandler: moneyOnly }, async (request, reply) => {
     try {
       const body = (request.body ?? {}) as {
         type?: string

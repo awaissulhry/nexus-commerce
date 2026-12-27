@@ -55,6 +55,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/pricing/sales': 'pricing-sale',
   '/api/pricing/sales/:id/end': 'pricing-sale-end',
   '/api/pricing/planned': 'pricing-planned',
+  // Products, print sheets: "Send by mail" to a shop.
+  '/api/products-tabs/sheets/mail': 'print-sheets-mail',
+  // "Buy more, pay less": one press, one offer in the list. What goes to eBay is counted on its row (services/ebay-offer-once.ts).
+  '/api/ebay/volume-promotions': 'ebay-offer-create',
   '/api/pricing/planned/end': 'pricing-planned-end',
   '/api/pricing/planned/undo-end': 'pricing-planned-undo-end',
   '/api/pricing/sales/leftovers/end': 'pricing-leftovers-end',
@@ -167,6 +171,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/claims/:id/resolve': 'fba-claim-resolve',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
+  // The Undo of "Release" for ticked orders: a second press gets the first one's answer.
+  '/api/fulfillment/outbound/orders/release/undo': 'order-release-undo',
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
   '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
   // Outbound v2 Carriers (O31) — one "Refresh carrier numbers" per press: a resend after a lost answer replays it, never
@@ -306,6 +312,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   // ISR v2 RP-1a (B4) — one "Draft PO" press (one product, or the selection grouped per supplier) makes one set of drafts:
   // a resend after a lost answer replays it, never a second draft.
   '/api/fulfillment/replenishment/bulk-draft-po': 'replenishment-bulk-draft-po',
+  // One mail with the factory pack per press. (A mail to a supplier is counted on its own line: services/supply/supplier-email.service.ts.)
+  '/api/fulfillment/development/projects/:id/send-pack': 'factory-pack-mail',
   '/api/fulfillment/replenishment/:productId/draft-po': 'replenishment-draft-po',
   // ISR v2 R — one Undo / Bring back press brings the dismissed suggestions back once.
   '/api/fulfillment/replenishment/recommendations/restore': 'replenishment-recommendation-restore',
@@ -351,6 +359,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/adjust-locations': 'stock-adjust-locations',
   '/api/stock/transfer': 'stock-move',
   '/api/stock/bulk-transfer': 'stock-bulk-move',
+  // The page sent a key for these two, and nobody looked at it: pressed once more after no answer, the pieces moved to the other bin
+  // a second time, and the note about a buyer stood there twice.
+  '/api/stock/bins/move': 'stock-bin-move',
+  '/api/customers/:id/notes': 'buyer-note-add',
   '/api/stock/reserve': 'stock-reserve',
   '/api/stock/release/:reservationId': 'stock-release',
   '/api/stock/pause': 'stock-pause',

@@ -66,7 +66,7 @@ export default function TerminologyClient() {
 
 function WordWindow({ open, words, onClose, onDrop, onSaved }: { open: { row: WordRow | null } | null; words: readonly WordRow[]; onClose: () => void; onDrop: (row: WordRow) => void; onSaved: (words: string) => void }) {
   const [f, setF] = useState<WordForm>(NEW_WORD), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null), [brands, setBrands] = useState<string[]>([])
-  const row = open?.row ?? null, held = busy ? 'Saving…' : whyHeld(f), use = f.kind === 'USE', set = (more: Partial<WordForm>) => setF((old) => ({ ...old, ...more }))
+  const row = open?.row ?? null, held = busy ? 'Saving…' : whyHeld(f, row), use = f.kind === 'USE', set = (more: Partial<WordForm>) => setF((old) => ({ ...old, ...more }))
   useEffect(() => { if (open) { setF(open.row ? formOf(open.row) : NEW_WORD); setProblem(null) } }, [open])
   // The brands of the products; a person without the right for Content gets the brands of the words.
   useEffect(() => { if (open && !brands.length) void get<{ brands: Array<{ brand: string }> }>('/brand-kits/_meta/brands').then(({ data }) => setBrands([...new Set([...(data?.brands ?? []).map((one) => one.brand), ...words.flatMap((one) => one.brand ?? [])])])) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps

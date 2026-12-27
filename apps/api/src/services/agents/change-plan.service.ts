@@ -40,6 +40,7 @@ import { callTool, executeTool, ToolAccessError, type ToolPrincipal, type UserPr
 import { partlyReason, ranPartly, recordExecutedChangeSafely } from './change-record.service.js'
 import { callBusinessId, sealSecretArgs } from './secret-args.js'
 import { autoFreshRefusal, autoPlanStepRefusal, noApprovalCommitRefusal, noteAutoFailure } from './claude-trust.service.js'
+import { askedOrders, askedWords } from './person-locks.js'
 import { mergedStepUp } from './step-up-approval.js'
 import { resolveToolPolicy } from './tool-policy.service.js'
 import { getTool } from './tool-registry.js'
@@ -186,7 +187,9 @@ export async function queuePlan(
   }
 
   const kinds = kindsOf(checked.map((c) => c.tool))
-  const summary = planSummary(kinds)
+  // An order that a person must look at first stands in the plan's own line too: a person who confirms it in Claude reads that line.
+  const asked = checked.flatMap((c, index) => askedOrders(c.raw).map((one) => ({ ...one, order: `step ${index + 1}, ${one.order}` })))
+  const summary = `${asked.length ? `Look first: ${askedWords(asked)}. ` : ''}${planSummary(kinds)}`
   // Item 7 — the hash is of what is stored (each step's secret arguments sealed): confirm-change recomputes it from the rows
   // (claude-confirm.service.ts storedHash), and no hash covers a secret.
   const planHash = planHashOf({ title, steps: plan.steps.map((step, index) => ({ tool: step.tool, args: checked[index].stored })) })

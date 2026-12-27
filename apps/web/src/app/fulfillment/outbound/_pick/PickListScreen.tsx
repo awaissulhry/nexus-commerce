@@ -10,6 +10,7 @@
  *   Card (GridCard)  the count and the search, or the ticked rows' count, "Mark n shipments picked" and Clear;
  *                    "Batches by order shape" and "Mark all N picked" on the right; a row per warehouse · bin · SKU in walk order, its chevron opens
  *                    the shipments behind it; the pager with the ONE key hint
+ *   Mark (all) picked  orders among them that a person must look at first are named in one question, with their reason (pickAsks)
  *   Batches tab      the batch list with its status chips, Batches by order shape and New batch (BatchesTab,
  *                    ShapeBatchesModal, NewBatchModal)
  *   One batch        `?batch=<id>` opens it over the page (BatchDetail: a DetailModal; J / K walk the open batches)
@@ -47,6 +48,7 @@ import { keyHintWords } from '../../_lib/keyHintWords'
 import { whenWords } from '../../_lib/whenWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
+import { CountConfirm } from '../_ui/CountConfirm'
 import { ScanBox } from '../_ui/ScanBox'
 import { batchListPath } from './batchApi'
 import { BatchDetail } from './BatchDetail'
@@ -65,7 +67,7 @@ import {
   MARK_ALL_TITLE, PICK_BATCH_COUNT_QUERY, PICK_GESTURE_HINTS, PICK_LIMIT, PICK_POLL_MS, PICK_TABS, allShipments, isTruncated,
   markAllAsk, markAllHeldReason, markAllWord, markHeldReason, markResultWords, markWord, parsePickParams, phoneTitle, pickApiQuery, pickLines,
   pickTabDef, pickTabs, readErrorWords, scanTick, searchLines, serializePickParams, shipmentsToMark, showsWarehouse, tickedWords,
-  lineStamp, liveTicks, ticksToKeep, visibleWarehouses, waitingWords, warehouseChoices,
+  lineStamp, liveTicks, pickAsks, shipmentWord, ticksToKeep, visibleWarehouses, waitingWords, warehouseChoices,
   type PickBatchCountsAnswer, type PickLine, type PickListAnswer, type PickParams, type PickShipment, type PickTab,
 } from './pickModel'
 import s from './pick.module.css'
@@ -358,13 +360,35 @@ function PickList() {
       setBusy(false)
     }
   }, [toast, liveApi, load])
-  const markTicked = useCallback(() => { void send(plan.complete, plan.partial.length, false) }, [send, plan])
+  // Orders among them that a person must look at first: one question names each with its reason (the same one that counts the rows not ticked).
+  const [askMark, setAskMark] = useState<{ list: readonly PickShipment[]; left: number; all: boolean } | null>(null)
+  const markTicked = useCallback(() => {
+    const press = { list: plan.complete, left: plan.partial.length, all: false }
+    if (pickAsks(press.list).rows.length > 0) setAskMark(press)
+    else void send(press.list, press.left, press.all)
+  }, [send, plan])
   const confirm = useActionConfirm()
   const notTicked = allRows.length - (narrow ? floorTicked : ticked).size
   const markAll = useCallback(async () => {
+    if (pickAsks(everyShipment).rows.length > 0) { setAskMark({ list: everyShipment, left: 0, all: true }); return }
     if (notTicked > 0 && !(await confirm.ask(markAllAsk(everyShipment.length, notTicked)))) return
     void send(everyShipment, 0, true)
   }, [send, everyShipment, notTicked, confirm])
+  const askMarkRows = pickAsks(askMark?.list ?? [])
+  const answerMark = (list: readonly PickShipment[]) => { const press = askMark; setAskMark(null); if (press) void send(list, press.left, press.all) }
+  const markQuestion = (
+    <CountConfirm
+      open={!!askMark}
+      verb="Mark"
+      count={askMark?.list.length ?? 0}
+      noun="shipment"
+      title={`Mark ${askMark?.all ? 'all ' : ''}${shipmentWord(askMark?.list.length ?? 0)} picked?`}
+      asides={askMark?.all && notTicked > 0 ? markAllAsk(askMark.list.length, notTicked).consequences : undefined}
+      waits={{ rows: askMarkRows.rows, onLeaveOut: () => answerMark(askMarkRows.rest) }}
+      onConfirm={() => answerMark(askMark?.list ?? [])}
+      onCancel={() => setAskMark(null)}
+    />
+  )
   /** Takes the last mark back, a parcel at a time; one that is packed meanwhile stays picked, and that is said. */
   const undoMark = useCallback(async () => {
     if (!marked || busyRef.current) return
@@ -535,6 +559,7 @@ function PickList() {
       <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} pageWarehouse={state.warehouse} canCreate={canPick}
         frozen={shapeFrozen} onFrozen={setShapeFrozen} onCreated={shapesMade} onReread={load} />
       {confirm.element}
+      {markQuestion}
     </>
   )
 
@@ -580,6 +605,7 @@ function PickList() {
           )}
         </div>
         {confirm.element}
+        {markQuestion}
       </OutboundFrame>
     )
   }

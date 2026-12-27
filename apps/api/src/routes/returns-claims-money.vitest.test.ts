@@ -56,7 +56,10 @@ it('🔴 without the right to see money no answer tells what the goods cost us',
   expect(one.body.row).toMatchObject({ amount: null, amountHidden: true })
   expect(one.body.text.en).not.toContain('We ask for')
   const window = await get(`/${returnId}`)
-  for (const { text } of [list, one, window]) expect(text).not.toMatch(/2000|20[.,]00/)
+  // An id ("cmy66da920000b32v…") and a clock time can hold these digits too: they are no money.
+  const noIds = (text: string) => text.replace(/\bc[a-z0-9]{24}\b/g, 'ID').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'TIME')
+  expect(noIds('{"id":"cmy66da920000b32v6bre0o13","at":"2026-12-27T18:21:20.001Z","cents":2000}')).toBe('{"id":"ID","at":"TIME","cents":2000}')
+  for (const { text } of [list, one, window]) expect(noIds(text)).not.toMatch(/2000|20[.,]00/)
 })
 
 it('with the right the sum stands there, in the list, the text and the return', async () => {

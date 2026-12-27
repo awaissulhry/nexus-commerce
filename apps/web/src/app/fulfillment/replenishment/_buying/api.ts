@@ -37,23 +37,26 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DEL
 
 export const readPlan = (ask: PlanAsk, signal?: AbortSignal) => request<Plan>('POST', `${ORDERS_API}/plan`, ask, { signal })
 
-/** The two buttons of the Order window. One key for one press: pressed again after no answer, the server gives its first one. */
-export async function placeOrders(key: CommandKey, input: unknown): Promise<SendResult[]> {
+/** One key for one press: pressed again after no answer, the server gives its first one. `reused`: what to say when that one carried something else. */
+export async function requestOnce<T>(key: CommandKey, path: string, input: unknown, reused: string): Promise<T> {
   const sent = key.take()
   try {
-    const answer = await request<{ results: SendResult[] }>('POST', `${ORDERS_API}/place`, input, { headers: { [IDEMPOTENCY_KEY_HEADER]: sent } })
+    const answer = await request<T>('POST', path, input, { headers: { [IDEMPOTENCY_KEY_HEADER]: sent } })
     key.settle(sent, 200, answer)
-    return answer.results
+    return answer
   } catch (error) {
     if (error instanceof BuyingRefusal && error.status !== null) {
       key.settle(sent, error.status, error.body)
       const conflict = commandConflict(error.status, error.body)
       if (conflict === 'running') throw new BuyingRefusal('Your press is still running. Wait a few seconds, then press again: nothing is sent twice.', error.status, error.code, error.body)
-      if (conflict === 'reused') throw new BuyingRefusal('An earlier press, with other numbers, reached Nexus. Look at Purchase orders first. If you press again, these numbers go out as a new order.', error.status, error.code, error.body)
+      if (conflict === 'reused') throw new BuyingRefusal(reused, error.status, error.code, error.body)
     }
     throw error
   }
 }
+/** The two buttons of the Order window. */
+export const placeOrders = async (key: CommandKey, input: unknown): Promise<SendResult[]> =>
+  (await requestOnce<{ results: SendResult[] }>(key, `${ORDERS_API}/place`, input, 'An earlier press, with other numbers, reached Nexus. Look at Purchase orders first. If you press again, these numbers go out as a new order.')).results
 /** A file of the server in a new tab: the PDF, a paper. */
 export { fileUrl }
 export const openFile = (href: string) => { window.open(fileUrl(href), '_blank', 'noopener') }

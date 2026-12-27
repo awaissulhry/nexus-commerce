@@ -4,7 +4,7 @@ import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import {
   HANDOVER_HELD, PICKED_UP_NOTE, axisGap, axisMarkers, byCarrier, carrierCards, closeView, closedTitle, daySubtitle, isSameDay, isTodayPickup,
-  lanes, laneNow, nextPickup, outsideWords, phoneMoreWords, pickedUpBody, pickupCarriers, printedView, shipAsides, shipHeld, shipPlan, shippedTitle, todayBar, todayPickups,
+  lanes, laneNow, nextPickup, outsideWords, phoneMoreWords, pickedUpBody, pickupCarriers, printedView, shipAsides, shipAsks, shipHeld, shipPlan, shippedTitle, todayBar, todayPickups,
 } from './endOfDayModel'
 
 // Wednesday 9 December 2026, 15:00 in the screen's time.
@@ -63,6 +63,12 @@ describe('end of day — step 1, ship what is printed', () => {
       '1 parcel with a void that did not answer stay: check it in Shipments first.',
     ])
     expect(shipAsides(shipPlan(rows))).toEqual(['Only parcels with a printed label move. Up to 200 at a time.'])
+  })
+  it('🔴 parcels of orders that a person must look at first are named in the question, and the others stand apart', () => {
+    const plan = shipPlan([rows[0]!, row('w', 'SENDCLOUD', at(9, 9), { askFirst: 'The buyer pressed Cancel on eBay', order: { id: 'o-w', channel: 'EBAY', channelOrderId: '12-1' } })])
+    expect(plan.rows.map((r) => r.id)).toEqual(['p1', 'w'])
+    expect(shipAsks(plan.rows)).toEqual({ rows: [{ id: 'w', ref: '12-1', why: 'The buyer pressed Cancel on eBay' }], rest: [rows[0]] })
+    expect(shipAsks(rows).rows).toEqual([])
   })
   it('Mark all shipped is held with its reason', () => {
     const free = { permission: null, running: false, read: true }

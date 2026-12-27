@@ -57,6 +57,8 @@ export interface SaleRow {
   actions: Array<'END' | 'CHANGE' | 'AGAIN' | 'PUT_BACK' | 'BY_HAND'>
   /** For "Change" and "Do again": the window opens filled in. */
   ask: Omit<SaleAsk, 'only'> | null
+  /** The mark of the sale as it was read. "Change" sends it back: another one = somebody changed it since. */
+  seen?: string
   /** TYPED: what "End now" ends. */
   listingIds?: string[]
   /** PRICE_CHANGE: every size it is for. One row = one product, one day. */
@@ -112,7 +114,7 @@ export async function salesList(money: boolean, now = new Date(), older = false)
     const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), ...(no.has(l.id) ? { state: 'REFUSED', words: no.get(l.id)! } : { state: l.state, words: l.words }) }))
     drafts.push({
       id: s.id, kind: 'SALE', when, name: s.name, how: { type: s.how as 'PERCENT', value: Number(s.value), currency: s.currency }, where, firstDay: first, lastDay: when === 'ENDED' && s.endedAt ? minDay(last, dayOf(s.endedAt, book.ctx.place.timeZone)) : last, parts, createdAt: s.createdAt,
-      ask: { name: s.name, how: s.how as SaleAsk['how'], value: s.how === 'PERCENT' ? Number(s.value) : cents(s.value)!, currency: s.currency, endsIn90: s.endsIn90, firstDay: first, lastDay: last ?? first, productIds: [...new Set(s.lines.flatMap((l) => l.productId ?? []))], where, own: when === 'PLANNED' ? typedPrices(s) : {} },
+      seen: s.updatedAt.toISOString(), ask: { name: s.name, how: s.how as SaleAsk['how'], value: s.how === 'PERCENT' ? Number(s.value) : cents(s.value)!, currency: s.currency, endsIn90: s.endsIn90, firstDay: first, lastDay: last ?? first, productIds: [...new Set(s.lines.flatMap((l) => l.productId ?? []))], where, own: when === 'PLANNED' ? typedPrices(s) : {} },
       actions: parts.some((p) => p.state === 'NOT_BACK') ? ['PUT_BACK'] : when === 'ENDED' ? ['AGAIN'] : when === 'RUNNING' ? ['END', 'CHANGE'] : parts.every((p) => wayOf(p.column.split(':')[0]) === 'BY_HAND') ? ['BY_HAND', 'CHANGE', 'END'] : ['CHANGE', 'END'],
     })
   }

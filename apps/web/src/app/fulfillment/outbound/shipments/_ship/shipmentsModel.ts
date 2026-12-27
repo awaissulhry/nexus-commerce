@@ -229,6 +229,8 @@ export interface ShipRow {
   wait?: StandsStill
   /** The channel says: not paid yet, or paid at the door. */
   payment?: OrderPayment
+  /** Why a person must look at its order first (`_lib/askFirst.ts`); said while the parcel is still here. */
+  askFirst?: string
   /** Why it stands on hold; on a cancelled parcel: why its label is still paid. */
   heldReason?: string | null
   warehouse?: { code: string; name: string } | null
@@ -261,8 +263,8 @@ export interface ShipListAnswer {
 
 /** POST /fulfillment/shipments/bulk-rates, one id: the rate the parcel would get, or why there is none. */
 export type BulkRate =
-  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode?: string; source: string; matched?: 'SERVICE' | 'CHEAPEST'; /** The channel says that the order is not paid: asked once before the label is bought. */ notPaid?: true }
-  | { id: string; error: string }
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode?: string; source: string; matched?: 'SERVICE' | 'CHEAPEST'; /** The channel says that the order is not paid: asked once before the label is bought. */ notPaid?: true; /** Why a person must look at the order first. */ askFirst?: string }
+  | { id: string; error: string; askFirst?: string }
 
 /** A row's rate read: not read yet, being read, read, or refused with the API's words. */
 /** `at`: when the answer came (ms); a list read after it re-reads the rate, so a stale price does not stay on a button. */
@@ -610,6 +612,8 @@ export interface BuyItem {
   /** "XAVIA-GLV-RED-S × 1" (+n). */
   line: string
   rate: Extract<BulkRate, { priceEur: number }>
+  /** Ticked by hand although a person must look at the order first: the question before the purchase says why once more. */
+  askFirst?: string
 }
 
 /** "XAVIA-GLV-RED-S × 1 +1" */
@@ -635,7 +639,7 @@ export function buyPlan(rows: readonly ShipRow[], ticked: ReadonlySet<string>, r
     if (blocked[row.id]) { busy += 1; continue }
     const r = rates[row.id]
     if (r?.state !== 'read') { unknown += 1; continue }
-    items.push({ id: row.id, orderRef: row.order?.channelOrderId || 'No order', line: lineWords(row), rate: r.rate })
+    items.push({ id: row.id, orderRef: row.order?.channelOrderId || 'No order', line: lineWords(row), rate: r.rate, ...(row.askFirst ? { askFirst: row.askFirst } : {}) })
   }
   const total = Math.round(items.reduce((sum, it) => sum + it.rate.priceEur, 0) * 100) / 100
   return { items, total, manual, unknown, busy, unrecorded, waits }

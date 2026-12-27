@@ -1,7 +1,7 @@
 {
   "note": "Raw DS-replaceable controls per file. This may only FALL. A file absent here is held at ZERO, so anything NEW must use the design system. See the script header.",
   "updatedAt": "2026-08-25",
-  "total": 3524,
+  "total": 3484,
   "files": {
     "apps/web/src/app/_shared/AppNavRail.tsx": 6,
     "apps/web/src/app/_shared/AppRail.tsx": 3,
@@ -420,7 +420,6 @@
     "apps/web/src/app/products/_shared/FlatFileAiPanel.tsx": 2,
     "apps/web/src/app/products/_shared/OverrideBadge.tsx": 5,
     "apps/web/src/app/products/_shared/PendingPullBanner.tsx": 1,
-    "apps/web/src/app/products/_shared/ProductDrawer.tsx": 39,
     "apps/web/src/app/products/_shared/PullHistoryDrawer.tsx": 2,
     "apps/web/src/app/products/_shared/SyncHelpPanel.tsx": 1,
     "apps/web/src/app/products/_shared/attribute-editor.tsx": 27,
@@ -530,7 +529,6 @@
     "apps/web/src/components/ui/Button.tsx": 1,
     "apps/web/src/components/ui/DataTable.tsx": 1,
     "apps/web/src/components/ui/IconButton.tsx": 1,
-    "apps/web/src/components/ui/InlineEditTrigger.tsx": 1,
     "apps/web/src/components/ui/Input.tsx": 1,
     "apps/web/src/components/ui/LocaleToggle.tsx": 1,
     "apps/web/src/components/ui/Modal.tsx": 1,

@@ -21,7 +21,7 @@ import { swapMoves } from './swap.js'
 export const BULK_MAX = 50
 export type BulkAct = 'approve' | 'decline' | 'here' | 'pay'
 export const BULK_ACTS: readonly BulkAct[] = ['approve', 'decline', 'here', 'pay']
-export interface BulkLine { id: string; number: string; buyer: string | null; channelName: string; image: string | null; name: string; size: string | null; held: string | null; /** What a person must know of a line that can go. */ says: string | null; amount: Money | null }
+export interface BulkLine { id: string; number: string; buyer: string | null; channelName: string; image: string | null; name: string; size: string | null; held: string | null; /** What a person must know of a line that can go. */ says: string | null; /** It can go, but it starts without its tick: a person says yes to this one. */ ask: boolean; amount: Money | null }
 
 const hereHeld = (d: Desk): string | null => (d.row.ships === 'AMAZON' ? 'Amazon does this return.' : d.facts.closed ? 'This return is closed.' : ['arrived', 'graded', 'in_stock', 'written_off'].includes(d.facts.goods) && d.ret.arrivalFrom !== 'CARRIER' && d.ret.arrivalFrom !== 'CHANNEL' ? 'It is here already.' : null)
 function payLine(d: Desk): { held: string | null; says: string | null; amount: Money | null } {
@@ -31,9 +31,10 @@ function payLine(d: Desk): { held: string | null; says: string | null; amount: M
 }
 
 /** A yes or a no to many counts only where Nexus tells the channel itself: else ten returns would say "approved" here while no buyer heard it, and the clock of the channel runs on. */
-function sayLine(act: 'approve' | 'decline', d: Desk): { held: string | null; says: string | null } {
+function sayLine(act: 'approve' | 'decline', d: Desk): { held: string | null; says: string | null; ask: boolean } {
   const tell = canTell({ channel: d.row.channel, channelReturnId: d.ret.channelReturnId, orderKnown: !!d.row.order }, act === 'approve' ? 'YES' : 'NO')
-  return { held: (act === 'approve' ? approveHeld(d) : declineHeld(d)) ?? (typeof tell === 'string' ? tell : null), says: tell === null ? `Only noted here: ${d.row.channelName} does not know this return` : null }
+  const size = act === 'approve' ? d.row.wants : null
+  return { held: (act === 'approve' ? approveHeld(d) : declineHeld(d)) ?? (typeof tell === 'string' ? tell : null), says: [size && `Wants size ${size}. A yes here takes the return, and sends no ${size}`, tell === null && `Only noted here: ${d.row.channelName} does not know this return`].filter(Boolean).join('. ') || null, ask: !!size }
 }
 
 /** The question: every ticked return, what it gets, and why some cannot. */
@@ -47,7 +48,7 @@ export async function bulkQuestion(act: BulkAct, ids: readonly string[], viewer:
     const pay = act === 'pay' ? payLine(d) : null
     const say = act === 'approve' || act === 'decline' ? sayLine(act, d) : null
     const p = d.row.pieces[0]
-    return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : say ? say.held : hereHeld(d)), says: say?.says ?? pay?.says ?? null, amount: pay ? pay.amount : d.row.paid }]
+    return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : say ? say.held : hereHeld(d)), says: say?.says ?? pay?.says ?? null, ask: say?.ask ?? false, amount: pay ? pay.amount : d.row.paid }]
   })
   const totals = new Map<string, number>()
   for (const l of lines) if (!l.held && l.amount) totals.set(l.amount.currency, (totals.get(l.amount.currency) ?? 0) + l.amount.cents)

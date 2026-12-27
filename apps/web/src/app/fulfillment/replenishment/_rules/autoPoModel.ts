@@ -11,6 +11,7 @@
  * business switch (NEXUS_ENABLE_AUTO_PO_CRON) is set only on the server; nothing here writes it.
  */
 import { typedWhole } from '@/lib/typed-money'
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { waitsForOrder, type Dismissed } from '../_lib/dismissed'
 import { euros, plural, whenWords } from '../_plan/planWords'
 
@@ -41,10 +42,11 @@ export interface AutoPoRun {
   eligibleCount: number
   posCreated: number
   totalUnitsCreated: number
-  totalCostCentsCreated: number
+  /** No key here and below: this person may not see what things cost us. */
+  totalCostCentsCreated?: number
   declinedNoOptIn: number
   declinedQtyCeiling: number
-  declinedCostCeiling: number
+  declinedCostCeiling?: number
   declinedPerProductOptOut: number
   errorCount: number
   createdPoIds?: string[]
@@ -56,7 +58,7 @@ export interface AutoPoSupplier {
   isActive?: boolean
   autoTriggerEnabled: boolean
   autoTriggerMaxQtyPerPo: number | null
-  autoTriggerMaxCostCentsPerPo: number | null
+  autoTriggerMaxCostCentsPerPo?: number | null
   autoTriggerEventPrep: boolean
   updatedAt: string
 }
@@ -70,7 +72,7 @@ export interface DryRunLine {
   productId: string
   sku: string
   quantity: number
-  unitCostCents: number | null
+  unitCostCents?: number | null
   currency: string | null
   decision: 'ORDER' | 'SKIP'
   skipReason: SkipReason | null
@@ -82,7 +84,7 @@ export interface DryRunSupplier {
   optedIn: boolean
   decision: 'WOULD_CREATE' | 'CREATED' | 'DECLINED' | 'NOTHING_TO_ORDER' | 'FAILED'
   declineReason: SkipReason | null
-  po: { lines: number; totalQty: number; totalCostCentsEur: number } | null
+  po: { lines: number; totalQty: number; totalCostCentsEur?: number } | null
   lines: DryRunLine[]
 }
 
@@ -93,7 +95,7 @@ export interface DryRunAnswer {
   posCreated: number
   declinedNoOptIn: number
   declinedQtyCeiling: number
-  declinedCostCeiling: number
+  declinedCostCeiling?: number
   declinedPerProductOptOut: number
   errorCount: number
   suppliers: DryRunSupplier[]
@@ -146,7 +148,8 @@ export function autoPoPatch(s: AutoPoSupplier, e: SupplierEdit): Record<string, 
   if (qty !== s.autoTriggerMaxQtyPerPo) body.autoTriggerMaxQtyPerPo = qty
   const euro = whole(e.euros)
   const cents = typeof euro === 'number' ? euro * 100 : euro
-  if (cents !== s.autoTriggerMaxCostCentsPerPo) body.autoTriggerMaxCostCentsPerPo = cents
+  // A limit that the server keeps back is not an empty one: it was sent as "no limit of its own" with every save (27 December 2026).
+  if (!isHidden(s.autoTriggerMaxCostCentsPerPo) && cents !== s.autoTriggerMaxCostCentsPerPo) body.autoTriggerMaxCostCentsPerPo = cents
   if (!Object.keys(body).length) return null
   return { ...body, expectedUpdatedAt: s.updatedAt }
 }
@@ -154,9 +157,10 @@ export function autoPoPatch(s: AutoPoSupplier, e: SupplierEdit): Record<string, 
 /** A phone card's line: "3 SKUs due · most 500 u · €15,000 a PO" / "6 SKUs due · business ceilings". */
 export function ceilingWords(s: AutoPoSupplier, due: number | null): string {
   const d = due == null ? null : plural(due, 'SKU due', 'SKUs due')
-  const own = s.autoTriggerMaxQtyPerPo != null || s.autoTriggerMaxCostCentsPerPo != null
+  const limitHidden = isHidden(s.autoTriggerMaxCostCentsPerPo)
+  const own = s.autoTriggerMaxQtyPerPo != null || s.autoTriggerMaxCostCentsPerPo != null || limitHidden
   const c = own
-    ? `most ${s.autoTriggerMaxQtyPerPo != null ? `${s.autoTriggerMaxQtyPerPo.toLocaleString('en-GB')} u` : 'default u'} · ${s.autoTriggerMaxCostCentsPerPo != null ? euros(s.autoTriggerMaxCostCentsPerPo) : 'default €'} a PO`
+    ? `most ${s.autoTriggerMaxQtyPerPo != null ? `${s.autoTriggerMaxQtyPerPo.toLocaleString('en-GB')} u` : 'default u'} · ${limitHidden ? 'euro limit hidden' : s.autoTriggerMaxCostCentsPerPo != null ? euros(s.autoTriggerMaxCostCentsPerPo) : 'default €'} a PO`
     : 'business ceilings'
   return d ? `${d} · ${c}` : c
 }
@@ -187,12 +191,15 @@ export const SKIP_WORDS: Record<SkipReason, string> = {
   PO_CREATE_FAILED: 'Failed',
 }
 
+/** The two numbers together; "2 or more" when the second one is hidden. */
+const atLeast = (known: number, more: number | undefined) => (more === undefined ? `${known} or more` : String(known + more))
+
 export interface DryRunTile { label: string; value: string; sub: string }
 
 export function dryRunTiles(d: DryRunAnswer): DryRunTile[] {
   const would = d.suppliers.filter(s => s.decision === 'WOULD_CREATE' || s.decision === 'CREATED')
   const units = would.reduce((n, s) => n + (s.po?.totalQty ?? 0), 0)
-  const cents = would.reduce((n, s) => n + (s.po?.totalCostCentsEur ?? 0), 0)
+  const cents = would.some(s => s.po && isHidden(s.po.totalCostCentsEur)) ? undefined : would.reduce((n, s) => n + (s.po?.totalCostCentsEur ?? 0), 0)
   // Every line that is not on a PO, with its reason (its own, else its supplier's).
   const notDrafted: Array<SkipReason | null> = d.suppliers.flatMap(s => {
     const ok = s.decision === 'WOULD_CREATE' || s.decision === 'CREATED'
@@ -206,9 +213,9 @@ export function dryRunTiles(d: DryRunAnswer): DryRunTile[] {
   ].filter(Boolean) as string[]
   return [
     { label: 'SKUs due', value: String(d.eligibleCount), sub: 'Order urgency Critical or High, bought in' },
-    { label: d.dryRun ? 'Would draft' : 'Drafted', value: plural(would.length, 'PO', 'POs'), sub: `${units.toLocaleString('en-GB')} u · ${euros(cents)}` },
+    { label: d.dryRun ? 'Would draft' : 'Drafted', value: plural(would.length, 'PO', 'POs'), sub: `${units.toLocaleString('en-GB')} u · ${cents === undefined ? 'cost hidden' : euros(cents)}` },
     { label: 'Not drafted', value: String(notDrafted.length), sub: parts.join(' · ') || '—' },
-    { label: 'Over a cap', value: String(d.declinedQtyCeiling + d.declinedCostCeiling), sub: `qty ${d.declinedQtyCeiling} · cost ${d.declinedCostCeiling} · errors ${d.errorCount}` },
+    { label: 'Over a cap', value: atLeast(d.declinedQtyCeiling, d.declinedCostCeiling), sub: `qty ${d.declinedQtyCeiling} · cost ${d.declinedCostCeiling ?? 'hidden'} · errors ${d.errorCount}` },
   ]
 }
 
@@ -246,7 +253,7 @@ export function dryRunLines(d: DryRunAnswer): DryRunRow[] {
         productId: l.productId,
         sku: l.sku,
         quantity: l.quantity,
-        value: money(l.unitCostCents != null ? l.unitCostCents * l.quantity : null, l.currency),
+        value: isHidden(l.unitCostCents) ? HIDDEN_WORD : money(l.unitCostCents != null ? l.unitCostCents * l.quantity : null, l.currency),
         result: ok ? (d.dryRun ? 'Would draft' : 'Drafted') : reason ? SKIP_WORDS[reason] : 'Nothing to order',
         tone: ok ? 'success' : reason === 'PO_CREATE_FAILED' ? 'danger' : reason ? 'warning' : 'neutral',
       })
@@ -269,7 +276,7 @@ export function lastWords(d: DryRunAnswer | null, supplierId: string): string {
 
 export function runRow(r: AutoPoRun, now: Date = new Date()) {
   const w = whenWords(r.startedAt, now)
-  const notDrafted = r.declinedNoOptIn + r.declinedQtyCeiling + r.declinedCostCeiling + r.declinedPerProductOptOut
+  const known = r.declinedNoOptIn + r.declinedQtyCeiling + r.declinedPerProductOptOut
   return {
     started: w.charAt(0).toUpperCase() + w.slice(1),
     by: r.triggeredBy === 'cron' ? 'Scheduler' : 'A person',
@@ -277,8 +284,8 @@ export function runRow(r: AutoPoRun, now: Date = new Date()) {
     due: r.eligibleCount,
     made: r.posCreated,
     units: r.totalUnitsCreated ? r.totalUnitsCreated.toLocaleString('en-GB') : '—',
-    cost: r.totalCostCentsCreated ? euros(r.totalCostCentsCreated) : '—',
-    notDrafted: r.declinedNoOptIn && r.declinedNoOptIn === notDrafted ? `${notDrafted} no opt-in` : String(notDrafted),
+    cost: isHidden(r.totalCostCentsCreated) ? HIDDEN_WORD : r.totalCostCentsCreated ? euros(r.totalCostCentsCreated) : '—',
+    notDrafted: r.declinedNoOptIn && r.declinedCostCeiling === 0 && r.declinedNoOptIn === known ? `${known} no opt-in` : atLeast(known, r.declinedCostCeiling),
     errors: r.errorCount,
   }
 }

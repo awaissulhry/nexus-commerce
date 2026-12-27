@@ -174,9 +174,9 @@ export async function planMappingPropagation(input: {
   productId: string
   /** Master attribute key → proposed new value. */
   changes: Record<string, unknown>
-  /** Optional channel filter (default: every channel the product lists on). */
+  /** Optional channel filter. Left out: every channel the product lists on. An empty list is no channel, never every one. */
   channels?: string[]
-  /** Optional marketplace filter. */
+  /** Optional marketplace filter, the same way. */
   markets?: string[]
   locale?: string
   /** Currency source for the price guard (default IT → EUR). */
@@ -200,8 +200,8 @@ export async function planMappingPropagation(input: {
   // fail-closed answer and it is what the comparison below already does with null.
   const sourceCurrency = currencyOf(input.sourceMarketplace ?? 'IT')
   const coords = listings.filter(l => l.channel && l.marketplace
-    && (!input.channels?.length || input.channels.includes(l.channel))
-    && (!input.markets?.length || input.markets.includes(l.marketplace!)))
+    && (!input.channels || input.channels.includes(l.channel))
+    && (!input.markets || input.markets.includes(l.marketplace!)))
   const entries: MappingPropagationEntry[] = []
   // Bounded by this product's listings; each resolution uses the exact account, alias,
   // listing category, market language, schema normalization and destination overrides.

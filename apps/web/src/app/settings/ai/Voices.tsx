@@ -12,7 +12,7 @@ import { agoWords } from '../../channels/_lib/words'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { partStyles as p } from '../_parts/Lines'
 import { LANGUAGE_CHOICES, languageName, MARKET_CHOICES, marketName } from '../terminology/wordsModel'
-import { NEW_VOICE, voiceBody, voiceForm, type VoiceForm, type VoiceRow } from './aiModel'
+import { NEW_VOICE, voiceBody, voiceForm, voiceHeld, type VoiceForm, type VoiceRow } from './aiModel'
 import { NotRead } from './parts'
 import c from './ai.module.css'
 
@@ -52,7 +52,7 @@ export function Voices() {
 
 function VoiceWindow({ open, rows, onClose, onDrop, onSaved }: { open: { row: VoiceRow | null } | null; rows: readonly VoiceRow[]; onClose: () => void; onDrop: (row: VoiceRow) => void; onSaved: (words: string) => void }) {
   const [f, setF] = useState<VoiceForm>(NEW_VOICE), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null), [brands, setBrands] = useState<string[]>([])
-  const row = open?.row ?? null, held = busy ? 'Saving…' : f.body.trim() ? null : 'Write how it should sound.', set = (more: Partial<VoiceForm>) => setF((old) => ({ ...old, ...more }))
+  const row = open?.row ?? null, held = busy ? 'Saving…' : voiceHeld(f, row), set = (more: Partial<VoiceForm>) => setF((old) => ({ ...old, ...more }))
   useEffect(() => { if (open) { setF(open.row ? voiceForm(open.row) : NEW_VOICE); setProblem(null) } }, [open])
   useEffect(() => { if (open && !brands.length) void get<{ brands: Array<{ brand: string }> }>('/brand-kits/_meta/brands').then(({ data }) => setBrands([...new Set([...(data?.brands ?? []).map((one) => one.brand), ...rows.flatMap((one) => one.brand ?? [])])])) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const fits = f.brand.trim() && !brands.includes(f.brand.trim()) ? brands.filter((one) => finds(f.brand, one)).slice(0, 6) : []

@@ -41,7 +41,10 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
   useEffect(() => { setSeen(row?.onHand ?? 0); setDraft(String(row?.onHand ?? 0)); setBad(null) }, [row?.locationId]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!row) return null
   const value = parseCount(draft)
+  const unchanged = value !== null && value === seen
   const save = async () => {
+    // Enter in a field where nobody typed, and a second Enter while the first one is on its way: nothing is sent.
+    if (busy || unchanged) return
     if (value === null) { setBad('Type a whole number of 0 or more.'); return }
     if (value < row.reserved) { setBad(`${row.reserved} ${row.reserved === 1 ? 'unit is' : 'units are'} reserved here: the count cannot go below that.`); return }
     setBusy(true)
@@ -50,7 +53,6 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
     setBusy(false)
     onDone({ answer, where: `${row.code} · ${sku}`, seen, typed: value, reasonId: reason, locationId: row.locationId })
   }
-  const unchanged = value !== null && value === seen
   return (
     <Modal open onClose={onClose} size="sm" title="Set the count" subtitle={`${sku} · own warehouses only (Amazon FBA is read only)`}
       footer={<>
@@ -155,7 +157,7 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
   const narrow = useNarrow()
   const own = rows.filter((r) => r.editable)
   const [loc, setLoc] = useState(start?.locationId ?? own.find((r) => r.available > 0)?.locationId ?? own[0]?.locationId ?? '')
-  const [qty, setQty] = useState('1')
+  const [qty, setQty] = useState('')
   const [reason, setReason] = useState<(typeof HOLD_REASONS)[number]['id']>('MANUAL_HOLD')
   const [orderId, setOrderId] = useState('')
   const [hours, setHours] = useState('')
@@ -164,7 +166,7 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
   const row = own.find((r) => r.locationId === loc) ?? null
   const n = parseCount(qty)
   const h = hours.trim() ? Number(hours.trim().replace(',', '.')) : null
-  const err = n === null ? 'Type a whole number.' : n <= 0 ? 'Reserve at least 1.' : row && n > row.available ? `At most ${row.available} available at ${row.code}.` : null
+  const err = !qty.trim() ? 'Type how many pieces' : n === null ? 'Type a whole number.' : n <= 0 ? 'Reserve at least 1.' : row && n > row.available ? `At most ${row.available} available at ${row.code}.` : null
   const hoursErr = h != null && (!Number.isFinite(h) || h <= 0) ? 'Type hours above 0, or leave it empty.' : null
   const held = busy ? 'Reserving…' : !row ? 'Choose a warehouse.' : err ?? hoursErr ?? (reason === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order number.' : null)
   const save = async () => {
@@ -190,7 +192,7 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
               {own.map((r) => <option key={r.locationId} value={r.locationId}>{r.code} · {r.available} available</option>)}
             </Select>
           </Field>
-          <Field label="Units" error={err}>
+          <Field label="Units" error={qty.trim() ? err : null}>
             <Input touch={narrow} inputMode="numeric" autoFocus value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Units to reserve" />
           </Field>
         </div>

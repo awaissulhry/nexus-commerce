@@ -138,6 +138,8 @@ export interface SaleRow {
   problems: Array<{ sku: string; where: string; words: string }>
   actions: SaleVerb[]
   ask: SaleAsk | null
+  /** The mark of the sale as this row read it: "Change" sends it back, so that an old window never writes over a newer sale. */
+  seen?: string
   listingIds?: string[]
   /** PRICE_CHANGE: every size it is for. */
   changeIds?: string[]

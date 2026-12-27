@@ -52,6 +52,15 @@ describe('Next to pack cells', () => {
     expect(none).not.toContain('€')
   })
 
+  it('🔴 an order that a person must look at first says why under its label, and on the phone', () => {
+    const why = 'The buyer wants size 43, not 42'
+    const asked: PackRow = { ...ROW, askFirst: why }
+    const rate = { id: 'x', priceEur: 5.92, carrier: 'Poste Italiane', serviceName: 'Poste Italiane Crono', serviceCode: 'c', source: 'AMAZON_BUY_SHIPPING', matched: 'SERVICE' as const }
+    expect(text(html(createElement(LabelIdentity, { read: { state: 'ok', rate }, why })))).toBe(`Poste Italiane Crono · €5.92 ${why}`)
+    expect(text(html(createElement(LabelIdentity, { read: undefined, why }))), 'the reason stands there before the price does').toBe(`Reading the rate… ${why}`)
+    expect(text(html(createElement(PhoneRowMeta, { row: asked })))).toContain(why)
+  })
+
   it('Pack: a link to the station, named by the order', () => {
     const out = html(createElement(PackLink, { row: ROW }))
     expect(out).toContain('href="/fulfillment/outbound/pack/ov2_ship_4"')

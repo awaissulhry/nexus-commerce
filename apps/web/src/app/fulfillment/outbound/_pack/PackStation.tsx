@@ -45,6 +45,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
+import { askFirstAsk } from '../_lib/askFirst'
 import { notPaidAsk } from '../_lib/notPaid'
 import { emptyTab, labelHref } from '../_lib/openPaper'
 import { useScanGuard } from '../_lib/useScanGuard'
@@ -381,10 +382,13 @@ function Station({ shipmentId }: { shipmentId: string }) {
     emitInvalidation({ type: 'shipment.updated', id: shipmentId })
   }, [rate, shipmentId, ref, shipment, readNext, readRate])
 
-  const { ask: askNotPaid, element: notPaidQuestion } = useActionConfirm()
+  // One question before a label that a person should look at first, or that nobody paid yet.
+  const { ask, element: labelQuestion } = useActionConfirm()
+  const why = shipment?.askFirst
   const packAndPrint = useCallback(async () => {
     if (printHeld || rate?.state !== 'ok') return
-    if (rate.rate.notPaid && !(await askNotPaid(notPaidAsk(ref)))) return
+    const question = why ? askFirstAsk(ref, why, rate.rate.notPaid) : rate.rate.notPaid ? notPaidAsk(ref) : null
+    if (question && !(await ask(question))) return
     const tab = openTab()
     setBusy('print')
     setResult(null)
@@ -396,7 +400,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     } finally {
       setBusy(null)
     }
-  }, [printHeld, rate, pack, shipmentId, buy, load, askNotPaid, ref])
+  }, [printHeld, rate, pack, shipmentId, buy, load, ask, why, ref])
 
   const tryAgainHeld = busy ? 'Working…' : rate?.state === 'ok' ? null : rate?.state === 'none' ? `No price: ${rate.why.replace(/[.!?]+$/, '')}` : 'Reading the price…'
   const tryAgain = useCallback(async () => {
@@ -655,6 +659,11 @@ function Station({ shipmentId }: { shipmentId: string }) {
           {wait.reason.replace(/[.!?]+$/, '')}. {wait.until ? 'Pack it if you like, but print no label yet. After that time it ships as ordered.' : wait.blocked ? 'Print no label. Ship it anyway, or open the order to cancel it.' : 'Put it aside. Open the order to see the answer.'}
         </Banner>
       )}
+      {why && !wait && !blocked && !end && (
+        <Banner tone="warning" title="Look at this order first" action={orderLink ? <Button size="sm" touch={narrow} asChild><Link href={orderLink}>Open the order</Link></Button> : undefined}>
+          {why}. You can pack it. Nexus asks once before it buys the label.
+        </Banner>
+      )}
       {blocked && !end && (
         <Banner tone="warning" title="Not packable now" action={status === 'ON_HOLD' ? <Button size="sm" asChild><Link href={outboundHref('shipQueue', { tab: 'held' })}>Problem shelf</Link></Button> : undefined}>
           {blocked}
@@ -742,7 +751,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           onProblem={openHold}
         />
         {holdModal}
-        {notPaidQuestion}
+        {labelQuestion}
       </OutboundFrame>
     )
   }
@@ -760,7 +769,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           </div>
         </div>
         {holdModal}
-        {notPaidQuestion}
+        {labelQuestion}
       </OutboundFrame>
     )
   }

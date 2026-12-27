@@ -136,7 +136,7 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
         footer={(
           <>
             <Button onClick={requestClose} heldReason={saving ? 'Saving…' : null}>Cancel</Button>
-            <Button variant="primary" onClick={() => void save()} heldReason={saving ? 'Saving…' : null}>Save rule</Button>
+            <Button variant="primary" onClick={() => void save()} heldReason={saving ? 'Saving…' : !isNew && !isDirty(form, start) ? 'Nothing is changed yet.' : null}>Save rule</Button>
           </>
         )}
       >

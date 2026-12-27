@@ -28,6 +28,8 @@ describe('the two kinds of words', () => {
   it('a row from before the kinds is a word to use', () => {
     expect(formOf({ ...say, kind: undefined }).kind).toBe('USE')
     expect(whyHeld(NEW_WORD)).toBe('Write the word first.')
+    // A press without a change sends nothing; a word under a language that does not exist is repaired by Save alone.
+    for (const row of [say, never]) expect([whyHeld(formOf(row), row), whyHeld({ ...formOf(row), why: 'another' }, row)]).toEqual(['Nothing is changed yet.', null])
   })
 })
 describe('the list', () => {

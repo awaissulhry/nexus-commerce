@@ -125,7 +125,7 @@ async function outboundView(a: OutboundArgs, ctx: ToolContext) {
     return {
       tab, total: out.total, tabs, nextCursor: next(out),
       shipments: out.items.map((s) => ({
-        shipmentId: s.id, status: s.status, why: s.exceptionReason,
+        shipmentId: s.id, status: s.status, why: s.exceptionReason, ...(s.askFirst ? { askFirst: s.askFirst } : {}),
         order: s.order && { id: s.order.id, channelOrderId: s.order.channelOrderId, channel: s.order.channel, marketplace: s.order.marketplace, isPrime: s.order.isPrime, isBusinessOrder: s.order.isBusinessOrder },
         warehouse: s.warehouse?.code ?? null, carrier: s.carrierCode, service: s.serviceName, trackingNumber: s.trackingNumber,
         createdAt: s.createdAt, pickedAt: s.pickedAt, packedAt: s.packedAt, labelPrintedAt: s.labelPrintedAt, shippedAt: s.shippedAt, deliveredAt: s.deliveredAt,
@@ -166,7 +166,7 @@ const outboundTodayTool: AgentTool = {
   requires: [F.outboundManage],
   description:
     'The orders this business ships itself, as the Outbound pages count them. today: what was picked, packed, labelled and shipped, what is due, and the count '
-    + 'per stage (late ones too). shipments: one tab (label_to_buy, label_printed, in_transit, delivered, exceptions) with why a parcel is an exception. tracking: '
+    + 'per stage (late ones too). shipments: one tab (label_to_buy, label_printed, in_transit, delivered, exceptions) with why a parcel is an exception, and askFirst: why a person must look at its order first. tracking: '
     + 'tracking numbers a channel did not take, with the error. tracking_missing: parcels that left with no upload. pickups: carrier pickups (needs carriers.manage). '
     + 'No buyer data: see shipment-detail for one shipment. Reads only; no carrier or channel is called.',
   handler: (args, ctx) => pageRead(ctx, () => outboundView(args as OutboundArgs, ctx)),

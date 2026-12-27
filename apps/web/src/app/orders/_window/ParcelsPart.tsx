@@ -40,7 +40,7 @@ function PlainParcels({ order }: { order: OrderWindowData }) {
   )
 }
 
-export function ParcelsPart({ order, shipping, wantsLabel }: { order: OrderWindowData; shipping: Shipping; wantsLabel: boolean }) {
+export function ParcelsPart({ order, shipping, wantsLabel, wantsTracking = false }: { order: OrderWindowData; shipping: Shipping; wantsLabel: boolean; /** "Enter tracking" in a list: the field for the number has the focus. */ wantsTracking?: boolean }) {
   const narrow = useNarrow()
   const { row } = order
   const { data, flash, busy, create } = shipping
@@ -54,6 +54,13 @@ export function ParcelsPart({ order, shipping, wantsLabel }: { order: OrderWindo
     wanted.current = false
     if (!parcels.length && !busy) create()
   }, [data, parcels.length, busy, create])
+  const track = useRef(wantsTracking)
+  const { hero, step } = shipping
+  useEffect(() => {
+    if (!track.current || !data) return
+    track.current = false
+    if (hero?.action?.kind === 'tracking') step(hero.action)
+  }, [data, hero, step])
 
   if (row.ships === 'AMAZON') return <div className={s.col}>{order.parcels.length ? <PlainParcels order={order} /> : <EmptyState icon={<PackageOpen size={22} />} title="Amazon ships this order" description="Amazon shows us only the state. The label and the carrier are theirs." />}</div>
   if (!data) {

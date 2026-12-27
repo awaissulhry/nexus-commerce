@@ -13,6 +13,7 @@
 
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
+import { seesMoney } from '../lib/auth/sees-money.js'
 import {
   evaluateSegment,
   listCustomersInSegment,
@@ -169,7 +170,8 @@ const customerSegmentsRoutes: FastifyPluginAsync = async (fastify) => {
       ...customers.map((c) => [
         c.email,
         `"${(c.name ?? '').replace(/"/g, '""')}"`,
-        (Number(c.totalSpentCents) / 100).toFixed(2),
+        // A file goes past the filter of the answers. The same as the file of all buyers (customers.routes.ts).
+        seesMoney(req) ? (Number(c.totalSpentCents) / 100).toFixed(2) : '',
         c.totalOrders,
         c.lastOrderAt?.toISOString().slice(0, 10) ?? '',
         c.rfmLabel ?? '',

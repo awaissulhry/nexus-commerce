@@ -141,27 +141,9 @@ if (missingLiteralRefs.size === 0) {
 // entry must stay in sync with the corresponding source enum.
 const dynamic = [
   {
-    desc: 'Related-product relation kinds',
-    ns: 'products.drawer.related.kind',
-    codes: ['CROSS_SELL', 'ACCESSORY', 'UPSELL', 'REPLACEMENT', 'BUNDLE_PART', 'RECOMMENDED'],
-    suffixes: ['label', 'hint'],
-  },
-  {
-    desc: 'Repricing strategy codes',
-    ns: 'products.drawer.repricing.strategy',
-    codes: ['match_buy_box', 'beat_lowest_by_pct', 'beat_lowest_by_amount', 'fixed_to_buy_box_minus', 'manual'],
-    suffixes: [''],
-  },
-  {
-    desc: 'Locale display names (TranslationsLens + drawer)',
+    desc: 'Locale display names (TranslationsLens)',
     ns: 'products.lens.translations.locale',
     codes: ['it', 'en', 'de', 'fr', 'es', 'nl', 'sv', 'pl'],
-    suffixes: [''],
-  },
-  {
-    desc: 'Forecast urgency states',
-    ns: 'products.drawer.forecast.urgency',
-    codes: ['critical', 'warn', 'ok', 'unknown'],
     suffixes: [''],
   },
 ]

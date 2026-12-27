@@ -14,6 +14,7 @@ import { logger } from '../../../utils/logger.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
 import { cancelOrder, channelCancelMode } from '../../order-cancellation/cancel-order.service.js'
 import { LIVE_PARCELS, PARCEL_STOP_WORDS, parcelStop } from '../../order-cancellation/cancel-tries.js'
+import { readAsks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 import { ownActiveAccounts, SYNC_NOW_CHANNELS, syncNowWindow, syncOrdersNow } from '../../orders/order-sync-now.service.js'
 import { isOwnConnection } from '../../connection-resolver.service.js'
@@ -58,12 +59,15 @@ async function previewCancel(a: CancelArgs): Promise<ToolResult> {
     const { amazonMarketplaceIdFor } = await import('../../reviews/amazon-solicitations.service.js')
     if (!amazonMarketplaceIdFor(order.marketplace)) return { ok: false, error: `${which}: Nexus does not know the Amazon marketplace id of market "${order.marketplace ?? 'none'}"; cancel it in Seller Central. Nothing was queued.` }
   }
+  const asks = await readAsks([order])
+  asks.goesOn(order)
   return {
     ok: true,
     preview: {
       action: 'cancel-order',
       order: { id: order.id, channel: order.channel, marketplace: order.marketplace, channelOrderId: order.channelOrderId, status: order.status, totalPrice: Number(order.totalPrice), currencyCode: order.currencyCode },
       reason: a.reason,
+      ...asks.fields(),
       inNexus: {
         status: 'CANCELLED',
         unitsBackInStock: order.items.reduce((n, item) => n + item.quantity, 0),
@@ -93,7 +97,8 @@ const cancelOrderTool: AgentTool = {
     + 'the preview says, with what happens to the money) and in Nexus (stock back, shipments cancelled, labels voided). A '
     + 'live cancel asks the channel first; status ASKED means the channel has it but is not done: the order stands until '
     + 'Nexus has read the answer, so never say it is cancelled. Refused for a shipped, returned or refunded order and for an order Amazon ships. Always waits for a person '
-    + 'to approve it in Nexus; it cannot be undone. If the order changes before the approval runs, nothing is cancelled.',
+    + 'to approve it in Nexus; it cannot be undone. If the order changes before the approval runs, nothing is cancelled. '
+    + 'askFirst in the preview: what the buyer of this order still wants, or why a person must look at it; tell it to the person.',
   handler: (args) => previewCancel(args as CancelArgs),
   async execute(args, ctx) {
     const a = args as CancelArgs

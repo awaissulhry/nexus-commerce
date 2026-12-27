@@ -21,7 +21,7 @@ export function FeedRules({ onClose }: { onClose: () => void }) {
   const held = has('listings.edit') ? null : 'You do not have the right for this. Ask the owner.'
   const read = useRead<{ rules: FeedRule[] }>(RULES)
   const { done, failed } = useUndo()
-  const [form, setForm] = useState<{ id: string | null; values: FeedForm } | null>(null)
+  const [form, setForm] = useState<{ id: string | null; values: FeedForm; /** As it was when the window opened. */ was: FeedForm } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const rules = read.data?.rules
@@ -46,14 +46,14 @@ export function FeedRules({ onClose }: { onClose: () => void }) {
     setForm(null)
     done(`“${body.name}” is saved. The next file has it.`)
   }
-  const edit = (id: string | null, values: FeedForm) => { setError(null); setForm({ id, values }) }
+  const edit = (id: string | null, values: FeedForm) => { setError(null); setForm({ id, values, was: values }) }
 
   if (form) {
     const { values } = form
     const set = (change: Partial<FeedForm>) => setForm({ ...form, values: { ...values, ...change } })
     return (
       <Modal open onClose={() => setForm(null)} size="md" busy={busy} title={form.id ? 'Change this rule' : 'New rule'} subtitle="It changes the product file for Google and Meta, nothing on Amazon, eBay or Shopify."
-        footer={<><Button onClick={() => setForm(null)}>Back</Button><Button variant="primary" heldReason={held ?? (busy ? 'One moment…' : problemOf(values))} onClick={() => void save()}>Save</Button></>}>
+        footer={<><Button onClick={() => setForm(null)}>Back</Button><Button variant="primary" heldReason={held ?? (busy ? 'One moment…' : problemOf(values) ?? (form.id && JSON.stringify(bodyOf(values)) === JSON.stringify(bodyOf(form.was)) ? 'Nothing is changed yet.' : null))} onClick={() => void save()}>Save</Button></>}>
         <div className={s.form}>
           {error && <Banner tone="danger" title="This did not work">{error}</Banner>}
           <Field label="Name"><Input value={values.name} autoFocus onChange={(e) => set({ name: e.target.value })} /></Field>

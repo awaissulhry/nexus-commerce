@@ -29,6 +29,11 @@ describe('one mapping workflow across exact listing coordinates', () => {
     ])
     expect(resolve.mock.calls.every(([args]) => args.productType === undefined && args.locale === undefined)).toBe(true)
   })
+  it('an empty list of channels or markets is none of them, never all', async () => {
+    const plan = (more: object) => planMappingPropagation({ productId: 'p', changes: { material: 'Proposed' }, ...more }).then((r) => r.entries.length)
+    expect([await plan({ channels: [] }), await plan({ channels: ['EBAY'], markets: [] })]).toEqual([0, 0])
+    expect([await plan({ channels: ['EBAY'], markets: ['IT'] }), await plan({ markets: ['DE'] }), await plan({})]).toEqual([1, 0, 1])
+  })
   it('divergence compares mapped destination overrides with the shared baseline', async () => {
     const result = await scanProductDivergence({ productId: 'p' })
     expect(result.entries).toEqual([expect.objectContaining({ listingId: 'listing-a', channelConnectionId: 'account-a', aliasKey: '', overrideValue: 'Pinned', masterValue: 'Leather' })])

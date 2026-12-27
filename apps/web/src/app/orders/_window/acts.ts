@@ -10,7 +10,7 @@ import { get, send, type Answer } from '../../messages/_lib/api'
 
 const QUEUE = '/fulfillment/outbound/orders'
 const at = encodeURIComponent
-interface Moved { held?: number; released?: number; woken?: number; snoozed?: number; skipped?: Array<{ orderId?: string; reason: string; detail?: string }> }
+interface Moved { held?: number; released?: number; woken?: number; snoozed?: number; /** Released orders whose hold can be put back as it was. */ undo?: string[]; skipped?: Array<{ orderId?: string; reason: string; detail?: string }> }
 /** null = done; else why not. */
 export type Problem = string | null
 
@@ -24,7 +24,17 @@ export interface Many { done: number; not: string[]; error: string | null }
 const many = (answer: Answer<Moved>, field: 'held' | 'released' | 'snoozed'): Many => ({ done: answer.data?.[field] ?? 0, not: [...new Set((answer.data?.skipped ?? []).flatMap((one) => one.detail ?? []))], error: answer.error })
 export const holdMany = async (ids: readonly string[], reason: string, until: string | null): Promise<Many> =>
   until ? many(await send<Moved>('POST', `${QUEUE}/snooze`, { orderIds: ids, hold: true, reason, until }), 'snoozed') : many(await send<Moved>('POST', `${QUEUE}/hold`, { orderIds: ids, reason }), 'held')
-export const releaseMany = async (ids: readonly string[]): Promise<Many> => many(await send<Moved>('POST', `${QUEUE}/release`, { orderIds: ids }), 'released')
+/** `undo` = the released orders whose hold can come back exactly: the same reason, the same end. */
+export const releaseMany = async (ids: readonly string[]): Promise<Many & { undo: string[] }> => { const answer = await send<Moved>('POST', `${QUEUE}/release`, { orderIds: ids }); return { ...many(answer, 'released'), undo: answer.data?.undo ?? [] } }
+export const putHoldsBack = async (ids: readonly string[]): Promise<Problem> => {
+  const answer = await send<Moved>('POST', `${QUEUE}/release/undo`, { orderIds: ids }, { key: commandKeyFor(`release-undo:${[...ids].sort().join()}`) })
+  const not = answer.data?.skipped ?? []
+  return answer.error ?? (not.length ? `${not.length} of ${ids.length}: ${not.find((one) => one.detail)?.detail ?? 'it cannot come back as it was.'}` : null)
+}
+/** Before a button for many orders: which of them wait for a person, and why. `go` = the ones it works on without a question. */
+export type AskAct = 'release' | 'shipped'
+export interface AskAnswer { lines: Array<{ id: string; number: string; buyer: string | null; why: string; /** false = the press cannot do it, whatever a person says. */ can: boolean }>; go: string[]; closed: number; stockKnown: boolean }
+export const askBefore = (what: AskAct, ids: readonly string[]) => send<AskAnswer>('POST', '/orders/bulk-ask', { act: what, orderIds: ids })
 /** A wait, a hold or "put aside": whatever it is, it ends. */
 export async function release(ids: readonly string[], shipAnyway = false): Promise<Problem> {
   const first = moved(await send<Moved>('POST', `${QUEUE}/release`, { orderIds: ids, ...(shipAnyway ? { shipAnyway: true } : {}) }), 'released')
@@ -73,7 +83,9 @@ export interface Invoiced { newlyIssued: number; alreadyIssued: number; failed: 
 export const makeInvoices = (ids: readonly string[]) => send<Invoiced>('POST', '/orders/bulk-issue-invoices', { orderIds: ids }, { key: commandKeyFor(`orders:Issue invoices:${[...ids].sort().join(',')}`) })
 export interface ReviewsAsked { results?: Array<{ outcome: 'sent' | 'waiting' | 'not_sent' | 'failed' | 'held'; words: string }>; words?: string }
 export const askReviews = (ids: readonly string[]) => send<ReviewsAsked>('POST', '/orders/bulk-request-reviews', { orderIds: ids }, { key: commandKeyFor(`orders:Request reviews:${[...ids].sort().join(',')}`) })
-export const markShipped = (ids: readonly string[]) => send<{ updated: number; refused: Array<{ orderId: string; reason: string }> }>('POST', '/orders/bulk-mark-shipped', { orderIds: ids })
+/** `untaken`: pieces that left with a marked order, and that did not go out of the stock. */
+export interface MarkedShipped { updated: number; refused: Array<{ orderId: string; reason: string }>; untaken: Array<{ orderId: string; sku: string | null; units: number }> }
+export const markShipped = (ids: readonly string[]) => send<MarkedShipped>('POST', '/orders/bulk-mark-shipped', { orderIds: ids })
 export const toTrash = (ids: readonly string[]) => send('POST', '/orders/bulk-soft-delete', { ids }, { key: commandKeyFor(`orders:Move to Trash:${[...ids].sort().join(',')}`) })
 export const fromTrash = (ids: readonly string[]) => send('POST', '/orders/bulk-restore', { ids }, { key: commandKeyFor(`orders:Restore:${[...ids].sort().join(',')}`) })
 export const deleteForGood = (ids: readonly string[]) => send<{ purged?: number; kept?: Kept[] }>('POST', '/orders/bulk-hard-delete', { ids })

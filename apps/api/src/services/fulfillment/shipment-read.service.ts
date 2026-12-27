@@ -19,6 +19,7 @@
 import { URGENCIES, romeKeyStart, urgencyOf, urgencyShipByWhere, urgencyWindows, type Urgency } from './ship-by-urgency.js'
 import prisma from '../../db.js'
 import { voidUnconfirmedIds } from './void-unconfirmed.js'
+import { askField, asksOf } from './ask-first.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { doesNotWaitWhere, hiddenUntil, hasPrintedLabel, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
@@ -265,6 +266,8 @@ export async function shipQueueToShipCount(now: Date = new Date()): Promise<numb
  *   snoozed  no live shipment, hidden until later, or its parcel waits (order-wait.ts; `wait` says why)
  * `counts.tabs` follows every filter (urgency too); the urgency / channel counts are for the chosen tab, without the
  * urgency filter, as in the legacy answer. READ ONLY.
+ * `askFirst` on a row: why a person must look at this order first (ask-first.ts). `?askFirst=out` ("Select all n matching") leaves these
+ * orders out of the rows and of `total`, and `leftOut` says how many they are; the counts stay as they are.
  */
 export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const page = Math.max(1, safeNum(q.page, 1) ?? 1)
@@ -294,7 +297,9 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   }
   // The rest of a part shipment ("Ship what we have") whose stock is here now: said on its row, and a filter of the On hold tab.
   const restHereWhere = { id: { in: [...readiness].filter(([, r]) => r.stockState === 'READY').map(([id]) => id) }, shipments: { some: { status: 'ON_HOLD' as any, heldReason: 'Waiting for stock', deletedAt: null } } }
-  const where = tab === 'held' ? (q.here === '1' ? { AND: [heldFiltered, restHereWhere] } : heldFiltered) : { AND: [filtered.where, tabClause[tab]] }
+  const matching = tab === 'held' ? (q.here === '1' ? { AND: [heldFiltered, restHereWhere] } : heldFiltered) : { AND: [filtered.where, tabClause[tab]] }
+  const out = q.askFirst === 'out' ? [...(await asksOf((await prisma.order.findMany({ where: matching, select: { id: true } })).map((o) => o.id))).keys()] : null
+  const where = out?.length ? { AND: [matching, { id: { notIn: out } }] } : matching
   const countBase = tab === 'held' ? heldBase : { AND: [queueBase, tabClause[tab]] }
 
   let orderBy: any = [{ shipByDate: 'asc' }, { purchaseDate: 'asc' }]
@@ -358,7 +363,10 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
 
   const unknownReadiness: ShipReadiness = { stockState: 'SHORT', shortUnits: 0, shortLines: [] }
   // Outbound v2 — every line's title · variant · photo and the order's tags (3 queries for the page).
-  const display = await rowDisplay({ productIds: items.flatMap((o: any) => o.items.map((it: any) => it.productId)), orderIds: items.map((o: any) => o.id) })
+  const [display, asks] = await Promise.all([
+    rowDisplay({ productIds: items.flatMap((o: any) => o.items.map((it: any) => it.productId)), orderIds: items.map((o: any) => o.id) }),
+    asksOf(out ? [] : items.map((o: any) => o.id)),
+  ])
   const decorated = items.map((o: any) => {
     const prices = linePrices(o)
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
@@ -387,6 +395,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
       ...(wait ? { wait: { kind: wait.kind, reason: wait.reason } } : {}),
       // Not paid yet, or paid at the door: said on the row, whatever tab it stands on.
       ...(payments.has(o.id) ? { payment: payments.get(o.id)! } : {}),
+      ...askField(asks, o.id),
       ...(tab === 'held'
         ? { hold: shipments?.[0] ? { shipmentId: shipments[0].id, heldAt: shipments[0].heldAt, reason: shipments[0].heldReason, warehouseCode: shipments[0].warehouse?.code ?? null } : null }
         : {}),
@@ -403,6 +412,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    ...(out ? { leftOut: out.length } : {}),
     counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, unpaid, held, snoozed }, ...(tab === 'held' ? { restHere } : {}) },
   }
 }
@@ -724,8 +734,10 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
 
   // Outbound v2 — each line's title · variant · photo and the order's tags (3 queries for the page).
   const display = await rowDisplay({ productIds: items.flatMap((s) => s.items.map((it) => it.productId)), orderIds: items.map((s) => s.orderId) })
+  // Why a person must look at the order first (ask-first.ts), while its parcel is here and can still go.
+  const canStillGo = (s: { status: string; orderId: string | null }) => (tab === 'label_to_buy' || tab === 'label_printed' || tab === 'exceptions') && s.status !== 'CANCELLED' ? s.orderId : null
   // A label whose void has no known outcome (void-unconfirmed.ts): Mark shipped and Void are refused until checked.
-  const [unconfirmed, payments] = await Promise.all([voidUnconfirmedIds(prisma, items), openPayments()])
+  const [unconfirmed, payments, asks] = await Promise.all([voidUnconfirmedIds(prisma, items), openPayments(), asksOf(items.map(canStillGo))])
   // Trash (board O21 "Moved to trash · by M. Prova"): who moved each row, from its newest soft-delete audit row.
   const binnedBy = tab === 'bin' ? await binnedByNames(items.map((s) => s.id)) : new Map<string, string | null>()
   return {
@@ -740,6 +752,7 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       items: s.items.map((it) => ({ ...it, ...display.line(it.productId) })),
       ...waitField(s.order, now, hasPrintedLabel(s)),
       ...(s.orderId && payments.has(s.orderId) ? { payment: payments.get(s.orderId)! } : {}),
+      ...askField(asks, canStillGo(s)),
       order: s.order ? { ...withoutWaitColumns(withoutOrderMetadata(s.order)), ...pickFlags(display.flags(s.order)) } : null,
     })),
     total,
@@ -798,13 +811,13 @@ export async function shipmentById(id: string) {
   if (!shipment) return null
   const { order, ...parcel } = shipment
   const productIds = shipment.items.map((it) => it.productId)
-  const [display, weights, payments] = await Promise.all([rowDisplay({ productIds, orderIds: [] }), productWeightGrams(productIds), openPayments()])
+  const [display, weights, payments, asks] = await Promise.all([rowDisplay({ productIds, orderIds: [] }), productWeightGrams(productIds), openPayments(), asksOf([parcel.orderId])])
   const payment = parcel.orderId ? payments.get(parcel.orderId) : undefined
   const items = shipment.items.map((it) => ({ ...it, ...display.line(it.productId), unitWeightGrams: (it.productId && weights.get(it.productId)) ?? null }))
   const suggestedWeightGrams = items.length > 0 && items.every((it) => it.unitWeightGrams != null)
     ? items.reduce((sum, it) => sum + it.unitWeightGrams! * it.quantity, 0)
     : null
-  return { ...parcel, items, suggestedWeightGrams, ...waitField(order, new Date(), hasPrintedLabel(parcel)), ...(payment ? { payment } : {}) }
+  return { ...parcel, items, suggestedWeightGrams, ...waitField(order, new Date(), hasPrintedLabel(parcel)), ...(payment ? { payment } : {}), ...askField(asks, parcel.orderId) }
 }
 
 /** What GET /fulfillment/shipments/:id/rates answers: its status code and body. */
@@ -1022,8 +1035,8 @@ export const BULK_RATES_MAX = 50
 const BULK_RATES_CONCURRENCY = 4
 
 export type BulkRate =
-  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; matched: 'SERVICE' | 'CHEAPEST'; /** The channel says that the order is not paid: the page asks once before it buys. */ notPaid?: true }
-  | { id: string; error: string }
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; matched: 'SERVICE' | 'CHEAPEST'; /** The channel says that the order is not paid: the page asks once before it buys. */ notPaid?: true; /** Why a person must look at the order first (ask-first.ts). */ askFirst?: string }
+  | { id: string; error: string; askFirst?: string }
 export type ShipmentRatesBulkAnswer = { status: 400; body: { error: string } } | { status: 200; body: { results: BulkRate[] } }
 
 /**
@@ -1042,6 +1055,8 @@ export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<stri
   const memo = newRatesMemo()
   const [payments, parcels] = await Promise.all([openPayments(), prisma.shipment.findMany({ where: { id: { in: list } }, select: { id: true, orderId: true } })])
   const notPaid = new Set(parcels.filter((p) => p.orderId && payments.get(p.orderId) === 'NOT_PAID').map((p) => p.id))
+  // Beside the carriers, who take longer: the reasons cost no time.
+  const reasons = asksOf(parcels.map((p) => p.orderId))
   const results: BulkRate[] = new Array(list.length)
   let next = 0
   const worker = async () => {
@@ -1063,6 +1078,7 @@ export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<stri
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(BULK_RATES_CONCURRENCY, list.length) }, worker))
-  return { status: 200, body: { results } }
+  const [asks] = await Promise.all([reasons, Promise.all(Array.from({ length: Math.min(BULK_RATES_CONCURRENCY, list.length) }, worker))])
+  const orderOf = new Map(parcels.map((p) => [p.id, p.orderId]))
+  return { status: 200, body: { results: results.map((r) => ({ ...r, ...askField(asks, orderOf.get(r.id)) })) } }
 }

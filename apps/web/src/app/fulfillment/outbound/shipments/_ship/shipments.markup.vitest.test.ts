@@ -55,6 +55,10 @@ describe('Order cell', () => {
     expect(out).toContain('href="/fulfillment/outbound/shipments?order=o1"')
     expect(text(out)).toBe('402-1234567-1234567 FBM Prime Amazon IT · Marco Rossi')
   })
+  it('🔴 says why a person must look at the order first, beside the channel and the buyer', () => {
+    const why = 'The buyer wants size 43, not 42'
+    expect(text(cell('OrderCell', {}, { ...ROW, askFirst: why }))).toBe(`402-1234567-1234567 FBM Prime Amazon IT · Marco Rossi ${why}`)
+  })
 })
 
 describe('Carrier cell', () => {

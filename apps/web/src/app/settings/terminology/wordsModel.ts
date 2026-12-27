@@ -46,7 +46,9 @@ export const bodyOf = (f: WordForm) => ({
 })
 /** The row as it was, for Undo. */
 export const backOf = (row: WordRow) => ({ kind: kindOf(row), brand: row.brand, marketplace: row.marketplace, language: row.language, preferred: row.preferred, avoid: row.avoid, context: row.context, english: row.english ?? null })
-export const whyHeld = (f: WordForm): string | null => (f.word.trim() ? null : 'Write the word first.')
+/** `row`: the word that is changed; null for a new one. A press without a change sends nothing; a word under a language that does not exist can always be saved. */
+export const whyHeld = (f: WordForm, row: WordRow | null = null): string | null =>
+  !f.word.trim() ? 'Write the word first.' : row && !rightLanguage(row) && JSON.stringify(bodyOf(f)) === JSON.stringify(bodyOf(formOf(row))) ? 'Nothing is changed yet.' : null
 
 export interface WordFilter { search: string; language: string | null }
 export const wordsShown = (rows: readonly WordRow[], f: WordFilter): WordRow[] => rows.filter((row) => (f.language === null || row.language === f.language) && finds(f.search, row.preferred, ...row.avoid, row.brand, row.context, row.english))

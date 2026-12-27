@@ -230,7 +230,7 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     expect(held.counts.tabs.held).toBe(2)
 
     const release = await post('/fulfillment/outbound/orders/release', { orderIds: ['t-h', 't-g', 't-a'] })
-    expect(release.body).toEqual({ released: 2, shipments: 2, skipped: [{ orderId: 't-a', reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' }] })
+    expect(release.body).toEqual({ released: 2, shipments: 2, undo: ['t-h', 't-g'], skipped: [{ orderId: 't-a', reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' }] })
     expect(await shipmentStatus('test-ship-g')).toBe('DRAFT')
     expect(ids((await get('/fulfillment/outbound/pending-orders?tab=held')).body)).toEqual([])
   })

@@ -315,7 +315,7 @@ export function PricesPage() {
   const actions = (
     <span className={s.headActions}>
       {!narrow && <LiveNote updatedAt={read.at} live={live} failed={!!read.error} reading={read.reading} pollSeconds={60} onRefresh={refresh} />}
-      {!narrow && <Button size="sm" heldReason={heldEdit ?? (rows.length ? null : 'There is no price here')} onClick={openEdit}><Pencil size={13} aria-hidden /> Edit…</Button>}
+      {!narrow && <Button size="sm" heldReason={heldEdit ?? (!rows.length ? 'There is no price here' : ticked.length ? null : read.wait)} onClick={openEdit}><Pencil size={13} aria-hidden /> Edit…</Button>}
       <Button size="sm" touch={narrow} variant="primary" heldReason={heldEdit} onClick={openSale}><BadgePercent size={13} aria-hidden /> New sale</Button>
     </span>
   )

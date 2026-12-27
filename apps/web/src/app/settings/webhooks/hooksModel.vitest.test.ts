@@ -39,4 +39,9 @@ describe('the form', () => {
     expect(whyHeld({ name: 'R', url: 'https://a.example', events: [] })).toBe('Choose what is sent.')
     expect(whyHeld({ name: 'R', url: 'https://a.example/x', events: ['SUPPLY_STATUS'] })).toBeNull()
   })
+  it('a press without a change sends nothing', () => {
+    for (const events of [[], ['SUPPLY_STATUS']]) { const one = row({ events }); expect(whyHeld(formOf(one), one)).toBe('Nothing is changed yet.'); expect(whyHeld({ ...formOf(one), name: 'Another' }, one)).toBeNull() }
+    const two = row({ events: ['SUPPLY_STATUS', 'SYNC_FAILURE'] })
+    expect([whyHeld({ ...formOf(two), events: ['SUPPLY_STATUS', 'SYNC_FAILURE'] }, two), whyHeld({ ...formOf(two), events: ['SYNC_FAILURE'] }, two)]).toEqual(['Nothing is changed yet.', null])
+  })
 })

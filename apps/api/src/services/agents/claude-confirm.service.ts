@@ -25,6 +25,7 @@ import type { GateOutcome } from './approval-gate.service.js'
 import type { UserPrincipal } from './call-tool.js'
 import { planHashOf } from './change-plan.service.js'
 import { CLAUDE_CHARTER, claudeRuleForChange, claudeRulesForSteps, narrowedWhy } from './claude-trust.service.js'
+import { askedOrders, askedWords } from './person-locks.js'
 import { getTool } from './tool-registry.js'
 import { PLAN_TOOL } from './tool-types.js'
 
@@ -71,8 +72,12 @@ function shownValue(value: unknown, nested = false): string {
 
 const SHOWN_CHANGES = 3
 
-/** One plain line for a single change: its preview's summary or effect, else its title and what it changes. */
+/** One plain line for a single change: the orders a person must look at first, then its preview's summary or effect, else its title and what it changes. */
 export function confirmSummaryOf(toolName: string, preview: unknown): string {
+  const asked = askedOrders(preview)
+  return `${asked.length ? `Look first: ${askedWords(asked)}. ` : ''}${changeWords(toolName, preview)}`
+}
+function changeWords(toolName: string, preview: unknown): string {
   const p = (preview ?? {}) as { summary?: unknown; effect?: unknown; changes?: Record<string, { from?: unknown; to?: unknown }>; sku?: unknown }
   if (typeof p.summary === 'string' && p.summary.trim()) return p.summary.trim()
   if (typeof p.effect === 'string' && p.effect.trim()) return p.effect.trim()

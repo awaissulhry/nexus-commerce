@@ -12,6 +12,7 @@
  * publisher both route through.
  */
 import { ebaySend } from './gateway/ebay.js'
+import { GatewayRefusal } from './gateway/gateway.js'
 import prisma from '../db.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
 import { readPushControls } from './listing-push-controls.js'
@@ -29,6 +30,8 @@ export interface EbayMarketingPostResult {
   /** eBay errorId (e.g. 429 rate-limit, 90244 not-enabled) when ok=false. */
   errorId?: number
   errorMessage?: string
+  /** The call left, and no clear answer came back (a broken line, a timeout, an error of eBay's own server): eBay may have done it. */
+  unknown?: boolean
   raw?: unknown
 }
 
@@ -95,35 +98,34 @@ export function changeEbayMarketing(method: 'PUT' | 'DELETE' | 'POST', path: str
   return sendEbayMarketing(method, path, payload)
 }
 
-async function sendEbayMarketing(method: 'POST' | 'PUT' | 'DELETE', path: string, payload: unknown): Promise<EbayMarketingPostResult> {
+/** The account and its token, or why nothing can be asked. */
+async function ebayAccess(): Promise<{ id: string; token: string } | string> {
   // MAP.3 — DECLARED. A generic POST helper takes a path and a payload; there is
   // no row here to derive an account from. 🔴 MAP.7: callers that DO know their
   // account should pass it through rather than letting this pick.
   const conn = await tryResolveConnection({ channel: 'EBAY', primary: true })
-  if (!conn) {
-    return { ok: false, status: 0, errorMessage: 'no active eBay connection' }
-  }
+  if (!conn) return 'no active eBay connection'
+  try { return { id: conn.id, token: await new EbayAuthService().getValidToken(conn.id) } } catch (e) { return `token: ${(e as Error).message}` }
+}
 
-  let token: string
-  try {
-    token = await new EbayAuthService().getValidToken(conn.id)
-  } catch (e) {
-    return { ok: false, status: 0, errorMessage: `token: ${(e as Error).message}` }
-  }
+async function sendEbayMarketing(method: 'POST' | 'PUT' | 'DELETE', path: string, payload: unknown): Promise<EbayMarketingPostResult> {
+  const conn = await ebayAccess()
+  if (typeof conn === 'string') return { ok: false, status: 0, errorMessage: conn }
 
   let res: Response
   try {
     res = await ebaySend(conn.id, `${API_BASE}${path}`, {
       method,
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${conn.token}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
     })
   } catch (e) {
-    return { ok: false, status: 0, errorMessage: `fetch: ${(e as Error).message}` }
+    // A refusal of the gateway: nothing left this server.
+    return { ok: false, status: 0, errorMessage: `fetch: ${(e as Error).message}`, unknown: !(e instanceof GatewayRefusal) }
   }
 
   if (res.status === 201 || res.ok) {
@@ -157,8 +159,32 @@ async function sendEbayMarketing(method: 'POST' | 'PUT' | 'DELETE', path: string
     status: res.status,
     errorId: first?.errorId,
     errorMessage: first?.message ?? `HTTP ${res.status}`,
+    unknown: res.status >= 500,
     raw: errBody,
   }
+}
+
+export interface EbayOfferSeen { promotionId: string; name: string; startsAt: Date | null }
+const PAGE = 200
+/** Every offer of one market as eBay lists them now; null = the list could not be read to its end, so it says nothing. */
+export async function readEbayOffers(marketplaceId: string): Promise<EbayOfferSeen[] | null> {
+  const conn = await ebayAccess()
+  if (typeof conn === 'string') return null
+  const seen: EbayOfferSeen[] = []
+  try {
+    for (let offset = 0; offset < 25 * PAGE; offset += PAGE) {
+      const res = await ebaySend(conn.id, `${API_BASE}/sell/marketing/v1/promotion?marketplace_id=${encodeURIComponent(marketplaceId)}&limit=${PAGE}&offset=${offset}`, { method: 'GET', headers: { Authorization: `Bearer ${conn.token}`, Accept: 'application/json' } })
+      if (res.status === 204) return seen
+      if (!res.ok) return null
+      const page = (await res.json()) as { total?: unknown; promotions?: Array<{ promotionId?: unknown; name?: unknown; startDate?: unknown }> }
+      if (typeof page.total !== 'number' || (page.total > offset && !page.promotions?.length)) return null
+      for (const o of page.promotions ?? []) if (typeof o.promotionId === 'string') seen.push({ promotionId: o.promotionId, name: String(o.name ?? ''), startsAt: typeof o.startDate === 'string' ? new Date(o.startDate) : null })
+      if (offset + PAGE >= page.total) return seen
+    }
+  } catch (error) {
+    logger.warn('[ebay-marketing] the list of offers could not be read', { marketplaceId, error: error instanceof Error ? error.message : String(error) })
+  }
+  return null
 }
 
 /**

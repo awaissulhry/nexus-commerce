@@ -9,7 +9,7 @@
  *   lanes      one lane per carrier with parcels or a pickup today, 08:00–20:00: its windows, a now marker, its words.
  *   cards      one card per carrier with parcels: the parcels as icons (10, then "+n"), Mark n shipped, Close and print.
  *   step 1     the Label printed parcels (one read, the newest 200): All printed · Printed today; "Mark all n shipped"
- *              asks once ("Mark n parcels shipped?", per carrier) and sends ≤ 200 ids (bulk-mark-shipped, keyed). A label
+ *              asks once ("Mark n parcels shipped?", per carrier; an order that a person must look at first is named there, shipAsks) and sends ≤ 200 ids (bulk-mark-shipped, keyed). A label
  *              whose void has no known outcome never ships from here (the API refuses it): it is left out and said.
  *   step 2     today's pickups of every carrier Nexus holds (GET carriers/:code/pickups), and always Amazon Buy Shipping's
  *              (used through Amazon, it may have no carrier row; the API answers none): a one-time pickup for today, a
@@ -22,6 +22,7 @@
 import { comingLater } from '../../../_lib/heldWords'
 import { SHIP_MAX, VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
+import { splitAsks } from '../../_lib/askFirst'
 import { daysWords, today as todayYmd, type PickupWarehouse } from '../../carriers/_carriers/pickupForm'
 import { pickupRows, type Pickup, type PickupRow } from '../../carriers/_carriers/pickupsMetricsModel'
 
@@ -127,6 +128,9 @@ export function shipAsides(plan: ShipPlan): string[] {
     ...(plan.waitingVoid ? [`${parcelWords(plan.waitingVoid)} with a void that did not answer stay: check ${plan.waitingVoid === 1 ? 'it' : 'them'} in Shipments first.`] : []),
   ]
 }
+
+/** Parcels in the question whose orders a person must look at first ("The buyer pressed Cancel on eBay"), and the ones that go without them. */
+export const shipAsks = (rows: readonly ShipRow[]) => splitAsks(rows, (r) => ({ id: r.id, ref: r.order?.channelOrderId || 'No order' }))
 
 // ── Step 2: pickups today ───────────────────────────────────────────────────────────────────────────────────────────
 

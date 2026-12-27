@@ -142,6 +142,8 @@ export interface ThreadRow {
   topic: MessageTopic | null
   /** The one mark on the row beside the channel. */
   tag: { words: string; tone: Tone } | null
+  /** What is still open here: "Wants size L", "Wants to cancel". Closing the chat takes the last warning about it away, so the page asks first. */
+  waits?: string | null
   clock: ClockView | null
   /** In place of a clock: "Asked 11 h ago", "Ready to send", "Done yesterday" is the page's; null = show the time. */
   order: { id: string; number: string } | null

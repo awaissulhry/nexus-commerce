@@ -81,6 +81,10 @@ export function formFromShipTo(shipTo: ShipTo | null | undefined): ShipToForm {
   }
 }
 
+/** Nothing was typed that the server would keep: it trims, and writes the country in capitals. */
+export const sameForm = (a: ShipToForm, b: ShipToForm): boolean =>
+  (Object.keys(a) as Array<keyof ShipToForm>).every((k) => (k === 'countryCode' ? a[k].trim().toUpperCase() === b[k].trim().toUpperCase() : a[k].trim() === b[k].trim()))
+
 /** A missing required field, checked before the call (the API checks again, with the postal-code format). */
 export function missingRequired(form: ShipToForm): string | null {
   if (!form.name.trim()) return 'Enter the recipient name.'

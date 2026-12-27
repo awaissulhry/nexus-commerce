@@ -11,7 +11,7 @@ import { agoWords, momentWords } from '../../channels/_lib/words'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { SupplyAlertsSection } from '../notifications/_supplyAlerts/SupplyAlertsSection'
 import { NotInUse, SetCard, SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
-import { bodyOf, CHANNEL, formOf, metricOf, METRICS, NEW_RULE, numberWords, OPERATORS, ruleWords, waysWords, whyHeld, type AlertEvent, type AlertRule, type RuleForm } from './rulesModel'
+import { bodyOf, CHANNEL, formOf, metricOf, METRICS, NEW_RULE, numberWords, OPERATORS, ruleWords, sameRule, waysWords, whyHeld, type AlertEvent, type AlertRule, type RuleForm } from './rulesModel'
 import c from './alerts.module.css'
 
 const TABS: ReadonlyArray<[AlertEvent['status'] | 'ALL', string]> = [['TRIGGERED', 'Now'], ['ACKNOWLEDGED', 'Seen'], ['RESOLVED', 'Solved'], ['ALL', 'All']]
@@ -84,7 +84,7 @@ function RuleWindow({ open, onClose, onDone }: { open: { rule: AlertRule | null 
   const rule = open?.rule ?? null
   useEffect(() => { if (open) { setF(open.rule ? formOf(open.rule) : NEW_RULE); setError(null) } }, [open])
   const set = (patch: Partial<RuleForm>) => setF((o) => ({ ...o, ...patch })), way = (patch: Partial<RuleForm['ways']>) => set({ ways: { ...f.ways, ...patch } })
-  const why = busy ? 'Saving…' : whyHeld(f), unit = METRICS.find((m) => m.value === f.metric)?.unit
+  const why = busy ? 'Saving…' : whyHeld(f) ?? (rule && sameRule(rule, f) ? 'Nothing is changed yet.' : null), unit = METRICS.find((m) => m.value === f.metric)?.unit
   const save = async () => {
     if (why) return
     setBusy(true)

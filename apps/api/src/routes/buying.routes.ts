@@ -39,17 +39,17 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   // Everything that waits to be ordered, for a page that reads it again and again.
   fastify.get(`${ORDERS}/plan`, async (request, reply) => buying(reply, async () => planOrders({}, { mayApprove: await mayApproveOrders(request) })))
   fastify.post(`${ORDERS}/plan`, async (request, reply) => buying(reply, async () => {
-    const input = body<PlanInput>(request)
-    return planOrders({ productIds: texts(input.productIds), supplierIds: texts(input.supplierIds), orderIds: texts(input.orderIds), again: input.again === true, listId: typeof input.listId === 'string' ? input.listId : undefined, quantities: input.quantities && typeof input.quantities === 'object' ? input.quantities : undefined, forSupplier: input.forSupplier && typeof input.forSupplier.supplierId === 'string' ? input.forSupplier : undefined }, { mayApprove: await mayApproveOrders(request) })
+    const input = body<PlanInput>(request), named = (ids: unknown) => (ids === undefined || ids === null ? undefined : texts(ids))
+    return planOrders({ productIds: named(input.productIds), supplierIds: named(input.supplierIds), orderIds: named(input.orderIds), again: input.again === true, listId: typeof input.listId === 'string' ? input.listId : undefined, quantities: input.quantities && typeof input.quantities === 'object' ? input.quantities : undefined, forSupplier: input.forSupplier && typeof input.forSupplier.supplierId === 'string' ? input.forSupplier : undefined }, { mayApprove: await mayApproveOrders(request) })
   }))
   fastify.post(`${ORDERS}/place`, async (request, reply) => buying(reply, async () => {
     const input = body<{ action: 'send' | 'draft'; blocks: PlaceBlock[]; source: string }>(request)
     return placeOrders({ action: input.action!, blocks: input.blocks!, source: input.source }, { actor: actor(request), mayApprove: await mayApproveOrders(request), pressKey: pressKey(request, 'place') })
   }))
   fastify.post(`${ORDERS}/send`, async (request, reply) => buying(reply, async () => {
-    const ids = texts(body<{ ids: string[] }>(request).ids)
+    const { ids: named, seen } = body<{ ids: string[]; /** The version of each order as the page shows it: a yes counts for those numbers. */ seen: Record<string, number> }>(request), ids = texts(named)
     if (!ids.length || ids.length > 100) throw new BuyingError('BAD_INPUT', 'Tick 1 to 100 orders.', 400)
-    return { results: await sendMany(ids, { actor: actor(request), mayApprove: await mayApproveOrders(request) }) }
+    return { results: await sendMany(ids, { actor: actor(request), mayApprove: await mayApproveOrders(request), ...(seen && typeof seen === 'object' ? { seen } : {}) }) }
   }))
 
   // ── one order

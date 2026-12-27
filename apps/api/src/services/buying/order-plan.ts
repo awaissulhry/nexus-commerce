@@ -25,7 +25,7 @@ import { sizeFacts, type SizeFacts } from './size-table.js'
 import { today } from './wish-day.js'
 
 export interface PlanInput {
-  /** Products to order; with none of these four: every suggestion that waits. */
+  /** Products to order; with none of these four: every suggestion that waits. A list that is there and empty is refused. */
   productIds?: string[]
   supplierIds?: string[]
   orderIds?: string[]
@@ -116,6 +116,9 @@ const iso = (at: Date | null) => at?.toISOString().slice(0, 10) ?? null
 
 export async function planOrders(input: PlanInput, options: { mayApprove: boolean; now?: Date }) {
   const now = options.now ?? new Date()
+  // A list that names nothing (the ticks went, the products are gone) is never "everything that waits": the window came with all of it, ready to send.
+  const lists = [input.productIds, input.supplierIds, input.orderIds]
+  if (!input.forSupplier?.supplierId && !input.listId && lists.some((ids) => ids !== undefined) && !lists.some((ids) => ids?.length)) throw new BuyingError('BAD_INPUT', 'Tick a product, a supplier or an order first.', 400)
   const file = input.forSupplier?.supplierId ? await forSupplier(input.forSupplier) : null
   const { wanted, without } = file ? { wanted: file.wanted, without: [] as string[] } : input.orderIds?.length ? { wanted: await fromOrders(input.orderIds, input.again === true), without: [] as string[] } : input.listId ? { wanted: await fromList(input.listId), without: [] as string[] } : await fromSuggestions(input)
   for (const [id, quantity] of Object.entries(input.quantities ?? {})) for (const w of wanted) if (w.quantities.has(id)) w.quantities.set(id, Math.max(0, Math.floor(Number(quantity) || 0)))

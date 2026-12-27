@@ -190,8 +190,9 @@ async function dayTotals(span: Span, ctx: Reading, channels: readonly string[]):
   const found = await prisma.$queryRaw<DayTotalRow[]>`
     WITH held AS MATERIALIZED (
       SELECT o.id, o.channel::text AS channel, COALESCE(o.marketplace, 'GLOBAL') AS marketplace, ${localDay(Prisma.sql`COALESCE(o."purchaseDate", o."createdAt")`)} AS day,
-             o."createdAt" <= COALESCE(o."purchaseDate", o."createdAt") + interval '2 days' AND ${SOLD} AND o."deletedAt" IS NULL AS "asItCame"
-        FROM "Order" o WHERE o."replacesReturnId" IS NULL AND ${orderedIn(wide)} ${channelIn(channels)}
+             -- The parcel of a swap says nothing about a day, but its piece is in the sum of the day: it is taken off like every held piece.
+             o."replacesReturnId" IS NULL AND o."createdAt" <= COALESCE(o."purchaseDate", o."createdAt") + interval '2 days' AND ${SOLD} AND o."deletedAt" IS NULL AS "asItCame"
+        FROM "Order" o WHERE ${orderedIn(wide)} ${channelIn(channels)}
     ), read_days AS (SELECT DISTINCT channel, marketplace, day FROM held WHERE "asItCame"),
     pieces AS (
       SELECT h.channel, h.marketplace, h.day, i.sku, SUM(i.quantity)::int AS pieces, COUNT(DISTINCT h.id)::int AS orders FROM held h JOIN "OrderItem" i ON i."orderId" = h.id GROUP BY 1, 2, 3, 4

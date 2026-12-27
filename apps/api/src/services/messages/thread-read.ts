@@ -156,10 +156,21 @@ type RowSource = Prisma.BuyerThreadGetPayload<{ select: typeof ROW_SELECT }>
 const iso = (at: Date | null | undefined): string | null => at?.toISOString() ?? null
 const topicView = (topic: string | null): MessageTopic | null => MESSAGE_TOPICS.find((t) => t === topic) ?? null
 
+/** The other size a buyer asks for, while nobody answered: "Wants size L". */
+function wantsOf(row: RowSource): string | null {
+  const wants = row.state === 'TO_ANSWER' ? storedSize(row.sizeAnswer) : null
+  return wants?.kind === 'OTHER' && !wants.gone ? (wants.size ? `Wants size ${wants.size}` : 'Wants another size') : null
+}
+/** What a person must not close by accident: our message that did not go out, another size, a cancel. null = nothing of it. */
+function waitsOf(row: RowSource): string | null {
+  if (row.state === 'DONE') return null
+  const open = [row.hasFailed && 'Your message did not go out', wantsOf(row), row.state === 'TO_ANSWER' && row.topic === 'CANCEL' && TOPIC_WORDS.CANCEL.words].filter(Boolean)
+  return open.length ? open.join('. ') : null
+}
 function tagOf(row: RowSource): ThreadRow['tag'] {
   if (row.hasFailed) return { words: 'Not sent', tone: 'danger' }
-  const wants = row.state === 'TO_ANSWER' ? storedSize(row.sizeAnswer) : null
-  if (wants?.kind === 'OTHER' && !wants.gone) return { words: wants.size ? `Wants size ${wants.size}` : 'Wants another size', tone: 'info' }
+  const wants = wantsOf(row)
+  if (wants) return { words: wants, tone: 'info' }
   const topic = topicView(row.topic)
   return topic ? TOPIC_WORDS[topic] : null
 }
@@ -175,7 +186,7 @@ function rowView(row: RowSource, ctx: { names: Map<string, string | null>; produ
     buyer: row.purgedAt ? NAME_DELETED : row.buyerName ?? shownName(row.order?.customerName) ?? 'Buyer', words: row.lastWords ?? row.subject ?? '', wordsEn: row.lastWordsEn,
     lastFrom: row.lastInAt && (!row.lastOutAt || row.lastInAt > row.lastOutAt) && !row.hasFailed ? 'BUYER' : 'US', language: row.language, lastAt: row.lastAt.toISOString(), unread: row.unread, hasFailed: row.hasFailed, hasDraft: row.messages.length > 0,
     snoozedUntil: row.snoozedUntil && row.snoozedUntil > ctx.now ? row.snoozedUntil.toISOString() : null,
-    assignedTo: row.assignedToUserId ? { id: row.assignedToUserId, name: ctx.names.get(row.assignedToUserId) ?? 'Somebody' } : null, topic: topicView(row.topic), tag: tagOf(row),
+    assignedTo: row.assignedToUserId ? { id: row.assignedToUserId, name: ctx.names.get(row.assignedToUserId) ?? 'Somebody' } : null, topic: topicView(row.topic), tag: tagOf(row), waits: waitsOf(row),
     clock: clock ? { answerBy: clock.answerBy.toISOString(), kind: clock.kind, tone: clock.tone, words: clock.words } : null, order: row.order ? { id: row.order.id, number: row.order.channelOrderId } : null,
     image: productOf(ctx.products, item?.productId ?? row.productId).thumbnailUrl, productName: item?.product?.parent?.name ?? item?.product?.name ?? row.product?.name ?? null,
     doneAs: row.doneAs as ThreadRow['doneAs'], deleted: !!row.deletedAt, version: row.version,

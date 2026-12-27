@@ -150,7 +150,7 @@
 .phoneList { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
 .phoneRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10); min-height: 44px; padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); width: 100%; text-align: left; color: inherit; font: inherit; }
 .phoneRowMain { display: flex; flex-direction: column; min-width: 0; }
-.phoneBar { display: flex; gap: var(--nds-space-8); position: sticky; bottom: 0; padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
+.phoneBar { display: flex; gap: var(--nds-space-8); position: sticky; bottom: var(--area-foot, 0px); padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
 .phoneBar > * { flex: 1 1 0; }
 .phoneMeta { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); margin: 0; }
 .cardHead { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }

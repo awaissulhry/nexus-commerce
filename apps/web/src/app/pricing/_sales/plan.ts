@@ -33,6 +33,13 @@ export function lowWords(low: ReadonlyArray<Pick<PlanLine, 'keepCents' | 'noRate
 }
 /** The sale's words for "how much", as they stand in the list: "20 % off", "€10 off", "€89.90". */
 export interface SaleForm { name: string; how: SaleAsk['how']; amount: string; endsIn90: boolean; firstDay: string; lastDay: string; where: string[]; own: Record<string, number> }
+const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x))
+/** The form still says what the saved sale says. A Save then would take its prices off the channel and send the same ones again. */
+export function sameAsSaved(form: SaleForm, amount: number | null, ask: SaleAsk): boolean {
+  const own = Object.keys(form.own)
+  return form.name.trim() === ask.name.trim() && form.how === ask.how && amount === ask.value && form.endsIn90 === ask.endsIn90 && form.firstDay === ask.firstDay && form.lastDay === ask.lastDay
+    && sameSet(form.where, ask.where) && sameSet(own, Object.keys(ask.own ?? {})) && own.every((id) => form.own[id] === ask.own?.[id])
+}
 /** Why nothing can be asked yet; null = the form is whole. */
 export function formProblem(form: SaleForm, products: number, amount: number | null, typed?: string | null): string | null {
   if (!products) return 'Add products first'

@@ -26,6 +26,7 @@ import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { OWN_COURIER } from '../../_order/parcelsModel'
+import { AskWords } from '../../_ui/AskLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { CardLine } from './CardLine'
@@ -144,7 +145,7 @@ export function ShipmentCards({ rows, loaded, ctx, count, meta, search, tools, s
         : {}),
       channel: {
         role: 'subtitle' as const,
-        draw: (r: ShipRow) => { const w = v(r); return w.channel ? <OrderTags channel={w.channel} market={w.market} fulfilment={w.fulfilment} prime={w.prime} business={w.business} payment={w.payment} /> : 'No channel' },
+        draw: (r: ShipRow) => { const w = v(r); return <>{r.askFirst && <div><AskWords why={r.askFirst} /></div>}{w.channel ? <OrderTags channel={w.channel} market={w.market} fulfilment={w.fulfilment} prime={w.prime} business={w.business} payment={w.payment} /> : 'No channel'}</> },
       },
       items: { role: 'subtitle' as const, draw: (r: ShipRow) => { const w = v(r); return w.lines.length ? <CardLine lines={w.lines} /> : null } },
       carrier: { role: 'subtitle' as const, draw: (r: ShipRow) => cardCarrierLine(v(r), r.trackingNumber, ctx.tab, ctx.rates[r.id]) },

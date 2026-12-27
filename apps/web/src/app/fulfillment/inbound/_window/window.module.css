@@ -120,6 +120,7 @@
 /* I16 Files */
 .filesCols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .fileRow { grid-template-columns: 112px minmax(0, 2fr) minmax(0, 1.3fr) 32px; }
+.fileName { font-weight: 600; overflow-wrap: anywhere; }
 .fileLink { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-link); font-weight: 600; overflow-wrap: anywhere; }
 .dropHeld {
   display: flex; gap: 6px; justify-content: center; align-items: baseline; text-align: center;
