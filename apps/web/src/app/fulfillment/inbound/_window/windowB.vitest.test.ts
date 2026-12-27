@@ -4,7 +4,7 @@ import {
   storedAsWords, suggestedCost, type WindowProblem,
 } from './problemsModel'
 import { centsOf, costingWords, costsBody, costsDirty, costsDraftOf, landedFormat, landedSteps, rateWords, splitOf } from './costsModel'
-import { addFileBody, EMPTY_FILE, fileRows, shortUrl, type WindowFile } from './filesModel'
+import { addFileBody, EMPTY_FILE, emptyFile, fileRows, shortUrl, type WindowFile } from './filesModel'
 import { historyFilter, historyRows } from './historyModel'
 import { isOldFba, oldFbaLines, oldFbaMilestones, oldFbaSubtitle } from './oldFbaModel'
 import { actorWords, type WindowLine, type WindowShipment } from './windowModel'
@@ -191,6 +191,20 @@ describe('Files (I16)', () => {
     expect(rows[3]).toMatchObject({ kind: 'Photo', fromReceive: true })
     expect(shortUrl('not a link')).toBe('not a link')
     expect(shortUrl('data:image/svg+xml;base64,AAAA')).toBe('Kept in Nexus (no web link)')
+  })
+  it('🔴 a paper that says what we pay stands in the list without an address: its name, and why it does not open', () => {
+    const s = po0412()
+    s.attachments = [{ ...s.attachments![0], url: null }, { ...s.attachments![0], id: 'f9', kind: 'QUOTE', filename: null, url: null }, s.attachments![2]]
+    const rows = fileRows(s, NOW)
+    expect(rows.map((r) => [r.name, r.url, r.held])).toEqual([
+      ['packing-list-0412.pdf', 'https://drive.example/isr2/pl-0412.pdf', null],
+      ['Other', null, 'This file can show what we pay. You may not see that.'],
+      ['DRG-INV-88119.pdf', null, 'You may not see what we pay.'],
+    ])
+  })
+  it('the form of a person who may not see what we pay starts with a packing list: an invoice would close itself for them', () => {
+    expect([emptyFile(true).kind, emptyFile(false).kind]).toEqual(['INVOICE', 'PACKING'])
+    expect(emptyFile(false)).toEqual({ ...EMPTY_FILE, kind: 'PACKING' })
   })
   it('Add link: kind + https link, the name optional; no person in the body', () => {
     expect(addFileBody({ kind: 'CUSTOMS', name: ' T1 customs 0412 ', url: 'https://drive.example/t1.pdf' })).toEqual({ ok: true, body: { kind: 'CUSTOMS', url: 'https://drive.example/t1.pdf', filename: 'T1 customs 0412' } })

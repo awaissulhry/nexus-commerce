@@ -48,6 +48,8 @@ add(FIELDS.financialsCostsView, [
   'costPriceCents', 'orderedUnitCostCents', 'receivedAvgUnitCostCents', 'landedUnitCentsPoCcy', 'landedUnitCentsEur', 'landedSubtotalCentsEur', 'unitCostCentsEur',
   'landedCostCents', 'goodsEurCents', 'overheadShippingEurCents', 'overheadTotalEurCents', 'orderCostCents', 'annualHoldingCostCents',
   'totalCostCents', 'avgCostCents', 'estimatedCostCents', 'savingsCentsPerMonth', 'labelCostCents', 'openCommitmentCents',
+  // 27 December 2026: a what-if (real, scenario, change), the plan of an automatic order and its limit, a piece of a claim.
+  'baselineCostCents', 'scenarioCostCents', 'deltaCostCents', 'totalCostCentsEur', 'maxCostCentsEurPerPo', 'unitValueCents',
   // The value of the goods is pieces times cost: divided by the pieces it is the cost.
   'currentInventoryValueCents', 'allInventoryValueCents', 'inventoryValueCents', 'valueAtRiskCents', 'totalStockValue', 'stockValue', 'inventoryValue', 'deadStockValue', 'capitalTiedUpCents', 'totalCapitalTiedUpCents', 'cogs',
 ])

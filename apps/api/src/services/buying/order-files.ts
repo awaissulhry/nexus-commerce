@@ -19,10 +19,16 @@ export const invoiceFileHeld = () => fileStoreProblem()
 /** Where a page opens a paper: our own route for a file in the private store, else its old address. */
 const fileHref = (file: { id: string; url: string }) => (file.url.startsWith(STORE) ? `/api/fulfillment/purchase-orders/files/${file.id}` : file.url)
 
+/**
+ * The kinds of paper that say what we pay, or can say it: the invoice, the proforma and the quote of the supplier, the contract (it agrees the
+ * prices) and a mail with the supplier (our own order mail carries the order with every price). Read for the papers of an order and of a delivery.
+ */
+const PAPERS_WITH_PRICES = new Set(['INVOICE', 'PROFORMA', 'QUOTE', 'CONTRACT', 'EMAIL'])
+export const paperShowsWhatWePay = (kind: string) => PAPERS_WITH_PRICES.has(kind.trim().toUpperCase())
 
 const isSupplierInvoice = (file: { id: string; kind: string }, invoiceFileId: string | null) => file.kind === 'INVOICE' || file.id === invoiceFileId
-/** The invoice of the supplier, their proforma and their quote say what we pay: only a person who may see that money gets the address of such a file and opens it. */
-export const showsWhatWePay = (file: { id: string; kind: string }, invoiceFileId: string | null) => isSupplierInvoice(file, invoiceFileId) || file.kind === 'PROFORMA' || file.kind === 'QUOTE'
+/** A paper of an order that says what we pay: only a person who may see that money gets the address of such a file and opens it. */
+export const showsWhatWePay = (file: { id: string; kind: string }, invoiceFileId: string | null) => isSupplierInvoice(file, invoiceFileId) || paperShowsWhatWePay(file.kind)
 /** The same address for a page, null for a person who may not open this file. */
 export const hrefFor = (file: { id: string; url: string; kind: string }, order: { invoiceFileId: string | null }, mayMoney: boolean): string | null =>
   (mayMoney || !showsWhatWePay(file, order.invoiceFileId) ? fileHref(file) : null)

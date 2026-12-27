@@ -13,7 +13,8 @@
  * (the A+ editor stayed grey for everybody without the money right).
  *
  * What is money: RESTRICTED_FIELDS (financial-fields.ts, by name) and
- * answer-money.ts (a general name at one address, a field named in a value).
+ * answer-money.ts (a general name at one address, a field named in a value,
+ * a sentence of ours that names a cost).
  *
  * Gated to enforce mode: in shadow it is a no-op, so deploying it can't
  * strip fields from the still-unauthenticated app. SSE payloads bypass
@@ -22,7 +23,7 @@
  */
 
 import type { FastifyRequest } from 'fastify'
-import { moneyAt, valueIsMoney } from './answer-money.js'
+import { moneyAt, valueIsMoney, withoutCosts } from './answer-money.js'
 import { RESTRICTED_FIELDS } from './financial-fields.js'
 import type { ResolvedPermissions } from './rbac.js'
 import { FIELDS } from '@nexus/shared/permissions'
@@ -63,6 +64,7 @@ function copyWalk(
   extra: MoneyKeys | undefined,
   depth: number,
 ): unknown {
+  if (typeof value === 'string') return perms.has(FIELDS.financialsCostsView) ? value : withoutCosts(value)
   if (value == null || typeof value !== 'object') return value
   if (depth > MAX_DEPTH) return undefined
   if (Array.isArray(value)) return value.map((item) => copyWalk(item, perms, extra, depth + 1))

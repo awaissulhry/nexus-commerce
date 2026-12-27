@@ -11,6 +11,7 @@ import { getAmazonSellerId } from '../lib/amazon-sp-client.js'
 import type { FastifyInstance } from 'fastify'
 import { DataValidationService, validationDidNotRun } from '../services/sync/data-validation.service.js'
 import { BatchRepairService } from '../services/sync/batch-repair.service.js'
+import { checkDatabaseReadiness } from '../services/health.service.js'
 import { auditSalesDrift } from '../services/revenue/drift-audit.service.js'
 import { syncFinancialEvents } from '../services/amazon-financial-events.service.js'
 import { refreshSalesAggregates } from '../services/sales-aggregate.service.js'
@@ -187,6 +188,8 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/admin/validation/report', async (request, reply) => {
     try {
       const report = await validationService.validateAllProducts()
+      // A check that could not run is not "0 issues".
+      if (validationDidNotRun(report)) return reply.status(503).send({ success: false, error: 'Product validation could not run' })
 
       return reply.send({
         success: true,
@@ -388,10 +391,6 @@ export async function adminRoutes(app: FastifyInstance) {
     }
   })
 
-  /**
-   * GET /admin/health
-   * System health check
-   */
   // F.3 — hydrate Amazon attributes for sparse listings so the flat-file editor
   // shows real fabric_type/country_of_origin/bullets. ATTRIBUTES-ONLY (never
   // writes quantity/price/followMaster*). Body: { onlySparse?: boolean, limit?: number }.
@@ -401,43 +400,19 @@ export async function adminRoutes(app: FastifyInstance) {
     return reply.send({ ok: true, ...result })
   })
 
+  /**
+   * GET /admin/health
+   * Open without a sign-in, so it says only whether Nexus works. The faults of the products stand in /admin/validation/report, for a
+   * person with the right; the release and the server ask /api/health/ready.
+   */
   app.get('/admin/health', async (request, reply) => {
+    reply.header('cache-control', 'no-store')
     try {
-      const report = await validationService.validateAllProducts()
-      // A check that could not run is not "0 issues". This route printed "healthy" for months while
-      // every run failed (an invalid query, then `workspace_required`). Details stay in the logs.
-      if (validationDidNotRun(report)) {
-        request.log.error({ issues: report.issues.filter((i) => i.type === 'VALIDATION_ERROR').map((i) => i.message) }, 'admin health: product validation could not run')
-        return reply.status(503).send({ status: 'unhealthy', error: 'Product validation could not run' })
-      }
-
-      const health = {
-        status: 'healthy',
-        timestamp: new Date(),
-        issues: {
-          orphanedVariants: report.orphanedVariants,
-          inconsistentThemes: report.inconsistentThemes,
-          missingAttributes: report.missingAttributes,
-          invalidChannelListings: report.invalidChannelListings,
-        },
-        totalIssues:
-          report.orphanedVariants +
-          report.inconsistentThemes +
-          report.missingAttributes +
-          report.invalidChannelListings,
-      }
-
-      if (health.totalIssues > 0) {
-        health.status = 'warning'
-      }
-
-      return reply.send(health)
+      await checkDatabaseReadiness()
+      return { status: 'healthy' }
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error'
-      return reply.status(500).send({
-        status: 'unhealthy',
-        error: message,
-      })
+      request.log.error({ err: error }, 'admin health: the database did not answer')
+      return reply.status(503).send({ status: 'unhealthy' })
     }
   })
 

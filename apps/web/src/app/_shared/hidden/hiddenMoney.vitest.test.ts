@@ -10,6 +10,9 @@ import { costHidden, familyOf, tiles, type SuggestionRow } from '../../fulfillme
 import { eoqCsv, eoqRows, unitEuros, type EoqAnswer } from '../../fulfillment/replenishment/_insights/insightsModel'
 import { slowRowWords, slowSummaryWords, type SlowMoversAnswer } from '../../fulfillment/replenishment/_insights/slowMoversModel'
 import { cashHidden, type CashProjection } from '../../fulfillment/replenishment/_plan/cashFlowModel'
+import { changedRows, resultCsv, resultSummary, resultWords, scenariosCsv, type RunOutput, type Scenario } from '../../fulfillment/replenishment/_plan/whatIfModel'
+import { autoPoPatch, ceilingWords, dryRunLines, dryRunTiles, runRow, supplierEdit, type AutoPoRun, type AutoPoSupplier, type DryRunAnswer } from '../../fulfillment/replenishment/_rules/autoPoModel'
+import { claimTitle } from '../../fulfillment/outbound/fba/send/sendReceivingModel'
 import { euroCentsOf, euros as problemEuros, stakeOf, stakeSaid, tilesOf as problemTiles, type ProblemItem } from '../../fulfillment/inbound/_problems/problemsModel'
 import { costOf, type WindowShipment } from '../../fulfillment/inbound/_window/windowModel'
 import { atStakeWords, inboundStripFrom } from '../../fulfillment/inbound/_shell/inboundStripModel'
@@ -144,4 +147,52 @@ it('🔴 Outbound › Analytics: what labels cost', () => {
   expect(label(hidden)).toMatchObject({ value: HIDDEN_WORD, estimated: false })
   expect(costView(hidden)).toMatchObject({ sub: 'What labels cost is hidden for you', rows: [{ cost: HIDDEN_WORD, share: HIDDEN_WORD, bar: null }] })
   expect(JSON.stringify([label(hidden), costView(hidden).rows, costView(hidden).sub])).not.toMatch(BROKEN)
+})
+
+describe('what the server keeps back since 27 December 2026', () => {
+  const rec = (sku: string, deltaQty: number, deltaCostCents: number) => ({ id: sku, sku, baselineQty: 10, scenarioQty: 10 + deltaQty, deltaQty, baselineCostCents: 40_000, scenarioCostCents: 40_000 + deltaCostCents, deltaCostCents })
+  const output: RunOutput = { summary: { recsAffected: 2, totalUnitsDelta: 7, totalCostDeltaCents: 28_000, stockoutCount: 0 }, recommendations: [rec('A', 2, 8000), rec('B', 5, 20_000), rec('C', 0, 0)], warnings: [] }
+  const hidden = without<RunOutput>(output, 'baselineCostCents', 'scenarioCostCents', 'deltaCostCents', 'totalCostDeltaCents')
+
+  it('🔴 what-if: the costs are hidden, the units and the changed sizes stay', () => {
+    expect(resultSummary(output)).toMatchObject({ affected: 2, unitsDelta: 7, costDeltaCents: 28_000, baseCostCents: 120_000, scenarioCostCents: 148_000 })
+    const s = resultSummary(hidden)
+    expect([s.affected, s.unitsDelta, s.costDeltaCents, s.baseCostCents, s.scenarioCostCents]).toEqual([2, 7, undefined, undefined, undefined])
+    // C changes nothing: it does not come in because its cost is hidden. The biggest change stands first, in pieces.
+    expect([changedRows(output), changedRows(hidden)].map((rows) => rows.map((r) => r.sku))).toEqual([['B', 'A'], ['B', 'A']])
+    const run = { id: 'r', status: 'SUCCESS', recsAffected: 2, totalUnitsDelta: 7, totalCostDeltaCents: 28_000, startedAt: '2026-12-27T07:40:00Z' }
+    const scenario = { id: 's', name: 'Later', kind: 'LEAD_TIME_DISRUPTION', params: { extraDays: 15 }, horizonDays: 90, runs: [without(run, 'totalCostDeltaCents')] } as unknown as Scenario
+    expect(resultWords(scenario.runs![0])).toBe('2 SKUs · +7 u · cost hidden')
+    expect(resultCsv(changedRows(hidden)).split('\n')[1]).toContain(`B,10,15,5,${HIDDEN_WORD},${HIDDEN_WORD}`)
+    expect([resultCsv(changedRows(hidden)), scenariosCsv([scenario], [])].join()).not.toMatch(BROKEN)
+    expect(scenariosCsv([scenario], [])).toContain(`,2,7,${HIDDEN_WORD}`)
+  })
+
+  it('🔴 automatic orders: the dry run, the runs and the limit of a supplier', () => {
+    const line = { recommendationId: 'x', productId: 'p', sku: 'A', quantity: 4, unitCostCents: 4000, currency: 'EUR', decision: 'ORDER', skipReason: null }
+    const dry = { runLogId: 'r', dryRun: true, eligibleCount: 1, posCreated: 1, declinedNoOptIn: 0, declinedQtyCeiling: 0, declinedCostCeiling: 0, declinedPerProductOptOut: 0, errorCount: 0,
+      suppliers: [{ supplierId: 's', supplierName: 'Test supplier', optedIn: true, decision: 'WOULD_CREATE', declineReason: null, po: { lines: 1, totalQty: 4, totalCostCentsEur: 16_000 }, lines: [line] }] } as DryRunAnswer
+    const kept = without<DryRunAnswer>(dry, 'unitCostCents', 'totalCostCentsEur', 'declinedCostCeiling')
+    const said = (d: DryRunAnswer) => [dryRunTiles(d)[1].sub, dryRunLines(d)[0].value]
+    expect([said(dry), said(kept)]).toEqual([['4 u · €160', '€160'], ['4 u · cost hidden', HIDDEN_WORD]])
+    expect(JSON.stringify(dryRunTiles(kept))).not.toMatch(BROKEN)
+    const run = { id: 'r', startedAt: '2026-12-27T04:00:00Z', finishedAt: null, triggeredBy: 'cron', dryRun: false, eligibleCount: 1, posCreated: 1, totalUnitsCreated: 4, totalCostCentsCreated: 16_000, declinedNoOptIn: 0, declinedQtyCeiling: 2, declinedCostCeiling: 1, declinedPerProductOptOut: 0, errorCount: 0 } as AutoPoRun
+    expect([runRow(run), runRow(without(run, 'totalCostCentsCreated', 'declinedCostCeiling'))].map((r) => [r.cost, r.notDrafted])).toEqual([['€160', '3'], [HIDDEN_WORD, '2 or more']])
+    const supplier = { id: 's', name: 'Test supplier', autoTriggerEnabled: true, autoTriggerMaxQtyPerPo: 500, autoTriggerMaxCostCentsPerPo: 1_500_000, autoTriggerEventPrep: false, updatedAt: '' } as AutoPoSupplier
+    expect([ceilingWords(supplier, null), ceilingWords(without(supplier, 'autoTriggerMaxCostCentsPerPo'), null)]).toEqual(['most 500 u · €15,000 a PO', 'most 500 u · euro limit hidden a PO'])
+  })
+
+  it('🔴 the hidden euro limit of a supplier stays: nobody typed, so nothing is sent, and a tick sends only the tick', () => {
+    const supplier = { id: 's', name: 'Test supplier', autoTriggerEnabled: false, autoTriggerMaxQtyPerPo: 500, autoTriggerMaxCostCentsPerPo: 1_500_000, autoTriggerEventPrep: false, updatedAt: '2026-12-27T08:00:00Z' } as AutoPoSupplier
+    const hiddenLimit = without<AutoPoSupplier>(supplier, 'autoTriggerMaxCostCentsPerPo')
+    expect([autoPoPatch(supplier, supplierEdit(supplier)), autoPoPatch(hiddenLimit, supplierEdit(hiddenLimit))]).toEqual([null, null])
+    expect(autoPoPatch(hiddenLimit, { ...supplierEdit(hiddenLimit), enabled: true })).toEqual({ autoTriggerEnabled: true, expectedUpdatedAt: supplier.updatedAt })
+  })
+
+  it('🔴 a claim to Amazon: the value of the pieces is what they cost us', () => {
+    const claim = { status: 'DRAFT', unitsMissing: 4, expectedCents: 28_760, currency: 'EUR' } as Parameters<typeof claimTitle>[0]
+    expect([claimTitle(claim, null), claimTitle({ ...claim, expectedCents: null }, null), claimTitle(without(claim, 'expectedCents'), null)]).toEqual([
+      'Claim draft · 4 units · value €287.60', 'Claim draft · 4 units · value not known (no cost)', 'Claim draft · 4 units · value hidden',
+    ])
+  })
 })

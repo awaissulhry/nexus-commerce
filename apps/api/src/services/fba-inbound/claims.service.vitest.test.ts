@@ -67,6 +67,8 @@ beforeAll(async () => {
   await inside(async () => {
     ids.grey = (await db().product.create({ data: { sku: 'GALE-JKT-GRY-M', name: 'GALE jacket grey M', basePrice: '159.00', costPrice: '60.00' } as never })).id
     ids.black = (await db().product.create({ data: { sku: 'GALE-JKT-BLK-L', name: 'GALE jacket black L', basePrice: '159.00', weightedAvgCostCents: 7190 } as never })).id
+    // The average comes from the pieces that lie here.
+    await db().stockCostLayer.create({ data: { productId: ids.black, unitCost: '71.90', unitsReceived: 60, unitsRemaining: 9 } as never })
     ids.plan = (await db().fbaInboundPlanV2.create({ data: { name: 'IT restock 12-15', source: 'matrix', status: 'SHIPPED' } as never })).id
   })
   svc = await import('./claims.service.js')
@@ -173,12 +175,43 @@ describe('draft', () => {
     expect(await inside(() => db().fbaInboundClaim.count())).toBe(0)
   })
 
+  it('🔴 an average of 0 (the last piece has gone, or nobody knew a cost) never wins over the cost a person typed, and never makes a claim of €0.00', async () => {
+    const product = (data: Record<string, unknown>) => inside(() => db().product.update({ where: { id: ids.black }, data: data as never }))
+    const layers = (data: Record<string, unknown>) => inside(() => db().stockCostLayer.updateMany({ where: { productId: ids.black }, data: data as never }))
+    const value = async () => {
+      const { claim } = await inside(() => svc.draftClaim(ids.ship, {}, anna))
+      return [claim.lines[0].unitValueCents, claim.expectedCents, claim.valueBasis]
+    }
+    try {
+      // The sale of the last piece writes an average of 0.
+      await layers({ unitsRemaining: 0 }); await product({ weightedAvgCostCents: 0, costPrice: '60.00' })
+      expect(await value()).toEqual([6000, 4 * 6000, 'COST'])
+      // Nobody typed a cost: what the last delivery cost.
+      await product({ costPrice: null })
+      expect(await value()).toEqual([7190, 4 * 7190, 'COST'])
+      // Pieces that lie there at 0: the typed cost, and without one the value is not known.
+      await layers({ unitsRemaining: 9, unitCost: '0' })
+      expect(await value()).toEqual([null, null, null])
+      await product({ costPrice: '60.00' })
+      expect(await value()).toEqual([6000, 4 * 6000, 'COST'])
+      // A claim from before today holds a 0: "the cost again" does not bring the 0 back.
+      const row = await inside(() => db().fbaInboundClaim.findFirstOrThrow({}))
+      await inside(() => db().fbaInboundClaim.update({ where: { id: row.id }, data: { expectedCents: 0, lines: (row.lines as object[]).map((l) => ({ ...l, unitValueCents: 0 })) } }))
+      expect(await inside(() => svc.changeClaim(row.id, { version: row.version, expectedCents: null }, anna))).toMatchObject({ expectedCents: null, valueBasis: null })
+    } finally {
+      await layers({ unitsRemaining: 9, unitCost: '71.90' }); await product({ weightedAvgCostCents: 7190, costPrice: null })
+    }
+  })
+
   it('no cost known → no value (never a guessed number)', async () => {
+    const layers = await inside(() => db().stockCostLayer.findMany({ where: { productId: ids.black } }))
+    await inside(() => db().stockCostLayer.deleteMany({ where: { productId: ids.black } }))
     await inside(() => db().product.update({ where: { id: ids.black }, data: { weightedAvgCostCents: null } as never }))
     try {
       const { claim } = await inside(() => svc.draftClaim(ids.ship, {}, machine))
       expect(claim).toMatchObject({ expectedCents: null, valueBasis: null })
     } finally {
+      await inside(() => db().stockCostLayer.createMany({ data: layers }))
       await inside(() => db().product.update({ where: { id: ids.black }, data: { weightedAvgCostCents: 7190 } as never }))
     }
   })

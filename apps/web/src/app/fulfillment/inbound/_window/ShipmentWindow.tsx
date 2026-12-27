@@ -501,7 +501,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
         ) : tab === 'costs' ? (
           costs ? <CostsTab shipment={data} state={costs} held={writeHeld} /> : null
         ) : tab === 'files' ? (
-          <FilesTab shipment={data} held={writeHeld} send={send} meId={user?.id ?? null} />
+          <FilesTab shipment={data} held={writeHeld} send={send} meId={user?.id ?? null} seesWhatWePay={authStatus !== 'authed' || has('financials.suppliers.view')} />
         ) : tab === 'history' ? (
           <HistoryTab shipment={data} decidedHref={decidedHref} />
         ) : linePart ? (
