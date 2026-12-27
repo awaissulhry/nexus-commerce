@@ -7,6 +7,9 @@
  * activity outcome in words.
  */
 
+import { matrixNumberText } from '@/design-system/grid/renderers/matrixCells'
+import { amountError, typedWhole } from '@/lib/typed-money'
+
 /** Lowest first. `watch` (ADS AUTONOMY AA-W2-4): checked as Auto would and recorded, but a person still decides. */
 export type ClaudeTrust = 'off' | 'ask' | 'confirm' | 'watch' | 'auto'
 export const TRUST_ORDER: readonly ClaudeTrust[] = ['off', 'ask', 'confirm', 'watch', 'auto']
@@ -190,14 +193,17 @@ export function limitsSummary(rule: Pick<ClaudeRule, 'limits' | 'limitsSchema' |
   return fields.map((f) => `${f.value || '—'} · ${f.label.toLowerCase()}`).join('; ')
 }
 
-/** Parse what was typed into limit fields: numbers inside their bounds, or the first problem in words. */
+/**
+ * Parse what was typed into limit fields: numbers inside their bounds, or the first problem in words. Read by the one reader of every typed
+ * number (lib/typed-money.ts): "1.200" pieces are 1200, and a limit that reads two ways is asked. It was saved as 1.2.
+ */
 export function parseLimits(fields: LimitField[], typed: Record<string, string>): { limits: Record<string, number> } | { error: string } {
   const limits: Record<string, number> = {}
   for (const field of fields) {
-    const raw = (typed[field.key] ?? field.value).trim().replace(',', '.')
-    const value = Number(raw)
-    if (!raw || !Number.isFinite(value)) return { error: `${field.label}: type a number.` }
-    if (field.integer && !Number.isInteger(value)) return { error: `${field.label}: type a whole number.` }
+    const raw = (typed[field.key] ?? field.value).trim()
+    // Not touched: the saved number, written by the machine ("1.125").
+    const value = raw && raw === field.value ? Number(raw) : field.integer ? typedWhole(raw) : matrixNumberText(raw)
+    if (typeof value !== 'number' || !Number.isFinite(value)) return { error: `${field.label}: ${field.integer && /\d/.test(raw) ? 'type a whole number.' : (!field.integer && raw && amountError(raw, '')) || 'type a number.'}` }
     if (field.min != null && value < field.min) return { error: `${field.label}: at least ${field.min}.` }
     if (field.max != null && value > field.max) return { error: `${field.label}: at most ${field.max}.` }
     limits[field.key] = value

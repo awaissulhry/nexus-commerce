@@ -87,6 +87,14 @@ describe('limits', () => {
     expect(parseLimits(fields, { maxChangePercent: '150' })).toEqual({ error: expect.stringContaining('at most 100') })
     expect(parseLimits(fields, { maxChangePercent: 'lots' })).toEqual({ error: expect.stringContaining('type a number') })
   })
+
+  it('🔴 "1.200" is never saved as 1.2: pieces are 1200, and any other limit asks which of the two it is', () => {
+    const fields = limitFields({ properties: { maxProducts: { type: 'integer', description: 'products at once' }, minPrice: { type: 'number', description: 'the lowest price' } } }, { maxProducts: 25, minPrice: 1.125 })
+    expect(parseLimits(fields, { maxProducts: '1.200' })).toEqual({ limits: { maxProducts: 1200, minPrice: 1.125 } })
+    expect(parseLimits(fields, { maxProducts: '12,5' })).toEqual({ error: 'Products at once: type a whole number.' })
+    for (const typed of ['1.200', '1,200']) expect(parseLimits(fields, { minPrice: typed })).toEqual({ error: `The lowest price: ${typed} can be 1200 or 1,2. Type 1200 or 1,2.` })
+    expect(parseLimits(fields, { minPrice: '1.250,50' })).toEqual({ limits: { maxProducts: 25, minPrice: 1250.5 } })
+  })
 })
 
 describe('the brakes', () => {
