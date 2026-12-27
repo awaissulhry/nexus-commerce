@@ -130,9 +130,9 @@ describe('as of, layers, year-end', () => {
     expect(savedLate(again)).toBeNull()
     const inTime = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T17:02:00.000Z', valueEurCents: 9685756 } })!
     expect([savedWords(inTime, 'snapshot'), savedLate(inTime)]).toEqual(['31 Dec 2026 (end of the year) · saved 31 Dec 2026 18:02', null])
-    // Rome, one minute after midnight: the year is over.
-    const late = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T23:01:00.000Z', valueEurCents: 9555556 } })!
-    expect(savedLate(late)).toBe('1 Jan 2027')
+    // Nexus saves it itself in the first minute after midnight in Rome: that is the stock of the 31st. Twenty minutes or a day later is not.
+    const at = (moment: string) => savedLate(yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: moment, valueEurCents: 9555556 } })!)
+    expect(['2026-12-31T23:00:02.000Z', '2026-12-31T23:20:02.000Z', '2027-01-01T00:00:02.000Z', '2027-01-01T23:00:02.000Z'].map(at)).toEqual([null, '1 Jan 2027', '1 Jan 2027', '2 Jan 2027'])
     expect(savedLate(yearEnd({ ...base, year: 2024, source: 'snapshot' })!)).toBeNull() // an older server does not say it
   })
   it('names what is not inside the value, and that the layers do not fit the shelves; a missing sum is not €0', () => {

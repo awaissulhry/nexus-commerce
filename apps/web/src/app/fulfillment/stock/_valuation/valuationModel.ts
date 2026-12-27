@@ -581,13 +581,17 @@ export function savedWords(v: YearEndView, state: 'snapshot' | 'live'): string {
   if (state === 'live') return v.saved ? `Live now · ${at} as ${centsWords(v.saved.valueCents)}` : 'Live now · not saved yet'
   return `${dayWords(v.asOf, true)} (end of the year)${at ? ` · ${at}` : ''}`
 }
+/** Nexus saves a year itself in the first minute after its end. Until this hour of 1 January it is the stock of 31 December. */
+const IN_TIME_UNTIL = '00:10'
 /**
  * A year saved after it was over holds the stock of the day it was saved, not of 31 December: the layers of a past day cannot be read.
  * The day in words, or null when it was saved in time.
  */
 export function savedLate(v: YearEndView): string | null {
-  const day = v.saved ? todayIn(Date.parse(v.saved.at)) : null
-  return v.source === 'snapshot' && day && Number(day.slice(0, 4)) > v.year ? dayWords(day, true) : null
+  if (v.source !== 'snapshot' || !v.saved) return null
+  const day = todayIn(Date.parse(v.saved.at))
+  if (Number(day.slice(0, 4)) <= v.year) return null
+  return day === `${v.year + 1}-01-01` && clockWords(v.saved.at, { timeZone: 'Europe/Rome' }) < IN_TIME_UNTIL ? null : dayWords(day, true)
 }
 
 /** The years the picker offers: this year and the five before, newest first. */
