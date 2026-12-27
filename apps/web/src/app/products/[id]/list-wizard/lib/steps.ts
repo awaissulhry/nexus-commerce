@@ -130,6 +130,10 @@ export const TOTAL_STEPS = STEPS.length
 export function stepNumber(id: number): number {
   return STEPS.filter((s) => !s.hidden && s.id <= id).length || 1
 }
+/** The step that Back opens: the shown one before. The hidden step sends the person forward again, so Back never stops there. */
+export function stepBefore(id: number): number {
+  return STEPS.filter((s) => !s.hidden && s.id < id).at(-1)?.id ?? 1
+}
 export const SHOWN_STEPS = STEPS.filter((s) => !s.hidden).length
 
 /**

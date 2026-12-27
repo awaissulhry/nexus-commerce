@@ -32,6 +32,7 @@ import { useTranslations } from '@/lib/i18n/use-translations'
 import MatrixVariantBuilder from './_MatrixVariantBuilder'
 import { Listbox } from '@/design-system/components/Listbox'
 import { changedVariationSelection, effectiveVariationTheme } from './variation-selection'
+import type { BeforeLeave } from '../lib/leftovers'
 import wizard from '../wizard.module.css'
 import { wizardToTop } from '../lib/scroll'
 
@@ -118,6 +119,7 @@ export default function Step5Variations({
   product,
   reportValidity,
   setJumpToBlocker,
+  setBeforeLeave,
   saveChoices,
 }: StepProps & { saveChoices: SaveVariationChoices }) {
   const { t } = useTranslations()
@@ -304,6 +306,18 @@ export default function Step5Variations({
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commonTheme, themeByChannel, customAttrsByChannel, includedSkus, loading, payload])
+
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = () => {
+    if (!choicesSaving || loading || !payload || error) return null
+    const { variations, channelStates } = choicesToSave({ commonTheme, themeByChannel, customAttrsByChannel, includedSkus: Array.from(includedSkus), channelKeys: Object.keys(payload.themesByChannel) }, originalSelection.current, initialSelection.current)
+    return { state: { variations }, channelStates }
+  }
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
 
   // Effective theme per channel: per-channel override → commonTheme.
   const effectiveTheme = useCallback(
@@ -1313,11 +1327,11 @@ function VariantsTable({
                   )}
                 </td>
                 <td className="px-2 py-1.5">
-                  <div className="flex items-center justify-end gap-1.5">
+                  <div className={cn('flex items-center justify-end gap-1.5', isEditing && wizard.rowEdit)}>
                     {isEditing ? (
                       <>
-                        <div className="flex flex-col gap-1 items-end mr-1">
-                          <label className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap cursor-pointer">
+                        <div className={cn('flex flex-col gap-1 items-end', wizard.rowEditWords)}>
+                          <label className={cn('flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 cursor-pointer', wizard.words)}>
                             <input
                               type="checkbox"
                               checked={inheritByChildId[child.id] ?? false}
@@ -1327,7 +1341,7 @@ function VariantsTable({
                             Inherit parent name/desc
                           </label>
                           {saveError && (
-                            <span className={cn('text-xs text-rose-600 dark:text-rose-400 max-w-[160px] text-right', wizard.words)}>{saveError}</span>
+                            <span className={cn('text-xs text-rose-600 dark:text-rose-400 text-right', wizard.words)}>{saveError}</span>
                           )}
                         </div>
                         <button
@@ -1562,8 +1576,8 @@ function pickDefaultCommonTheme(
   return exact ?? themes[0] ?? null
 }
 
-async function persistThemes(
-  saveChoices: SaveVariationChoices,
+/** The choices as they are saved: the state of the step, and the theme of each channel. */
+function choicesToSave(
   args: {
     commonTheme: string | null
     themeByChannel: Record<string, string>
@@ -1573,7 +1587,7 @@ async function persistThemes(
   },
   original: Record<string, unknown>,
   initial: Record<string, unknown>,
-): Promise<void> {
+): { variations: Record<string, unknown>; channelStates: Record<string, Record<string, unknown>> } {
   // Base slice: commonTheme + themeByChannel + customAttributes +
   // includedSkus.
   const basePatch = {
@@ -1606,7 +1620,12 @@ async function persistThemes(
       channelStates[channelKey] = { variations: slice }
     }
   }
-  if (!await saveChoices(basePatch.state.variations, channelStates)) throw new Error('Could not save variation choices. Reload the draft before continuing.')
+  return { variations: basePatch.state.variations, channelStates }
+}
+
+async function persistThemes(saveChoices: SaveVariationChoices, ...choices: Parameters<typeof choicesToSave>): Promise<void> {
+  const { variations, channelStates } = choicesToSave(...choices)
+  if (!await saveChoices(variations, channelStates)) throw new Error('Could not save variation choices. Reload the draft before continuing.')
 }
 
 // ── VV — single-product setup ───────────────────────────────────────

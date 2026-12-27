@@ -23,6 +23,7 @@ import { useToast } from '@/components/ui/Toast'
 import { ListingPresetPicker } from '@/app/channels/listing-presets/ListingPresetPicker'
 import { BoundPresetDestination } from '../../edit/_studio/presets/BoundPresetDestination'
 import { useTranslations } from '@/lib/i18n/use-translations'
+import { changedChannelChoices, type BeforeLeave } from '../lib/leftovers'
 import wizard from '../wizard.module.css'
 
 interface MarketplaceOption {
@@ -120,6 +121,7 @@ function UnboundChannels({
   updateWizardState,
   updateWizardChannels,
   reportValidity,
+  setBeforeLeave,
   wizardId,
   product,
   saveCurrentChoices,
@@ -436,6 +438,19 @@ function UnboundChannels({
     return channelTuples.filter((c) => disconnectedPlatforms.has(c.platform as Platform))
   }, [status, channelTuples])
 
+  const changedChoices = () => changedChannelChoices(
+    { skuStrategy: readSkuStrategy(wizardState), fulfillmentMethod: wizardState.fulfillmentMethod === 'FBA' ? 'FBA' : 'FBM', channels: initialChannels },
+    { skuStrategy, fulfillmentMethod, channels: channelTuples },
+    wizardState.skuStrategy as object | undefined,
+  )
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = (forward) => (forward && channelTuples.length > 0 ? { state: { skuStrategy, fulfillmentMethod }, channels: channelTuples } : changedChoices())
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
+
   const onContinue = useCallback(async () => {
     if (channelTuples.length === 0) return
     // E.3 + FBA.1 — Persist SKU strategy + fulfillment method
@@ -503,14 +518,8 @@ function UnboundChannels({
           <ListingPresetPicker wizardId={wizardId} productLabel={`${product.sku} · ${product.name}`} beforePreview={async () => {
             // Preserve edits made in this step without turning untouched UI defaults into
             // explicit choices that would prevent the preset from supplying a value.
-            const previous = readSkuStrategy(wizardState)
-            const strategyPatch = Object.fromEntries(Object.entries(skuStrategy).filter(([key, value]) => value !== previous[key as keyof SkuStrategy]))
-            const patch: Record<string, unknown> = {}
-            if (Object.keys(strategyPatch).length) patch.skuStrategy = { ...(wizardState.skuStrategy as object ?? {}), ...strategyPatch }
-            if (fulfillmentMethod !== (wizardState.fulfillmentMethod === 'FBA' ? 'FBA' : 'FBM')) patch.fulfillmentMethod = fulfillmentMethod
-            const keys = (rows: ChannelTuple[]) => rows.map(c => `${c.platform}:${c.marketplace}`).sort().join('|')
-            if (!Object.keys(patch).length && keys(channelTuples) === keys(initialChannels)) return true
-            return saveCurrentChoices(patch, channelTuples)
+            const changed = changedChoices()
+            return changed ? saveCurrentChoices(changed.state ?? {}, channelTuples) : true
           }} />
           {/* AI-6.1 — Step 1 channel suggester trigger. Fires
               /suggest-channels and opens the recommendations panel
@@ -946,7 +955,8 @@ function SkuStrategyRow({
               type="button"
               onClick={() => onChange(o.value)}
               className={cn(
-                'inline-flex items-center gap-1.5 h-7 px-2.5 text-sm rounded-md border transition-colors',
+                'inline-flex items-center gap-1.5 px-2.5 text-sm rounded-md border transition-colors',
+                wizard.choice,
                 active
                   ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 text-blue-800'
                   : 'bg-white dark:bg-slate-900 border-default dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600',

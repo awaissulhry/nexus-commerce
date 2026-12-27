@@ -691,7 +691,7 @@ export default function MatrixVariantBuilder({
                           />
                         </td>
                         <td className="px-2 py-1">
-                          <TypedNumberInput money style={{ textAlign: 'right' }} aria-label="Price" value={ov.price ?? ''} placeholder={defaultPrice || '0.00'}
+                          <TypedNumberInput money width={96} style={{ textAlign: 'right' }} aria-label="Price" value={ov.price ?? ''} placeholder={defaultPrice || '0.00'}
                             onChange={(price) => setOverrides((prev) => ({ ...prev, [idx]: { ...(prev[idx] ?? {}), price } }))} />
                         </td>
                         <td className="px-2 py-1">

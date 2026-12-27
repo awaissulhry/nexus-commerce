@@ -20,8 +20,9 @@ import Step8Pricing from './steps/Step8Pricing'
 import Step9Review from './steps/Step9Review'
 import Step9Submit from './steps/Step9Submit'
 import Step1Channels from './steps/Step1Channels'
-import { STEPS, findStep } from './lib/steps'
+import { STEPS, findStep, stepBefore } from './lib/steps'
 import { postWizardEvent } from './lib/telemetry'
+import { leftoversToSave, type BeforeLeave } from './lib/leftovers'
 import { WIZARD_SCROLLS, wizardToTop } from './lib/scroll'
 import { sheetDockStyle, useSheetDock } from '@/design-system/patterns'
 import wizard from './wizard.module.css'
@@ -108,6 +109,9 @@ export interface StepProps {
    *  unmount to clear the registration. Steps without gating can
    *  ignore. */
   setJumpToBlocker: (fn: (() => void) | null) => void
+  /** A step that saves after a wait registers here what is not saved
+   *  yet; the bar takes it along (lib/leftovers.ts). Null on unmount. */
+  setBeforeLeave: (fn: BeforeLeave | null) => void
 }
 
 interface Props {
@@ -269,14 +273,25 @@ export default function ListWizardClient({
     [wizardId],
   )
 
+  const beforeLeaveRef = useRef<BeforeLeave | null>(null)
+  const setBeforeLeave = useCallback((fn: BeforeLeave | null) => { beforeLeaveRef.current = fn }, [])
+  // What stands in the step and is not saved yet joins the save that leaves it.
+  const takeLeftovers = useCallback((forward: boolean) => {
+    const left = leftoversToSave(stateRef.current.wizardState, beforeLeaveRef.current?.(forward) ?? null)
+    if (left.state) { stateRef.current = { ...stateRef.current, wizardState: left.state }; setWizardState(left.state) }
+    if (left.channels) { stateRef.current = { ...stateRef.current, channels: left.channels }; setChannels(left.channels) }
+    return left
+  }, [])
+
   const navigateTo = useCallback(
-    (target: number) => {
+    (target: number, forward = false) => {
+      const left = takeLeftovers(forward)
       const clamped = Math.min(Math.max(target, 1), STEPS.length)
       setCurrentStep(clamped)
       // Fire the save without awaiting — UI is already updated.
-      void persist({ currentStep: clamped })
+      void persist({ currentStep: clamped, ...left })
     },
-    [persist],
+    [persist, takeLeftovers],
   )
 
   const handleContinue = useCallback(() => {
@@ -289,12 +304,12 @@ export default function ListWizardClient({
       next.add(currentStep)
       return next
     })
-    navigateTo(currentStep + 1)
+    navigateTo(currentStep + 1, true)
   }, [currentStep, navigateTo])
 
   const handleBack = useCallback(() => {
     if (currentStep <= 1) return
-    navigateTo(currentStep - 1)
+    navigateTo(stepBefore(currentStep))
   }, [currentStep, navigateTo])
 
   const handleStepClick = useCallback(
@@ -308,10 +323,10 @@ export default function ListWizardClient({
   )
 
   const handleClose = useCallback(async () => {
-    if (!await persist()) return
+    if (!await persist(takeLeftovers(false))) return
     const scope = stateRef.current.wizardState.productPresetScope as ProductPresetScope | undefined
     router.push(scope ? productPresetStudioHref(scope) : `/products/${product.id}/edit`)
-  }, [persist, router, product.id])
+  }, [persist, takeLeftovers, router, product.id])
 
   // C.0 / A5 — Discard wizard.
   // Soft-deletes the DRAFT wizard server-side (status='DISCARDED' so
@@ -537,12 +552,14 @@ export default function ListWizardClient({
       patch: Record<string, unknown>,
       options?: { advance?: boolean },
     ) => {
+      const goes = !!options?.advance && !typedNumberAsks()
+      const left = goes ? takeLeftovers(true) : {}
       const merged = {
         ...stateRef.current.wizardState,
         ...patch,
       }
       setWizardState(merged)
-      if (options?.advance && !typedNumberAsks()) {
+      if (goes) {
         const target = Math.min(currentStep + 1, STEPS.length)
         setCompletedSteps((prev) => {
           if (prev.has(currentStep)) return prev
@@ -551,12 +568,12 @@ export default function ListWizardClient({
           return next
         })
         setCurrentStep(target)
-        await persist({ currentStep: target, state: merged })
+        await persist({ ...left, currentStep: target, state: merged })
       } else {
         await persist({ state: merged })
       }
     },
-    [currentStep, persist],
+    [currentStep, persist, takeLeftovers],
   )
 
   // Step 1's commit path. Persists channels[] AND optionally bumps
@@ -674,9 +691,10 @@ export default function ListWizardClient({
             updateWizardChannels,
             channel: firstChannel.platform,
             marketplace: firstChannel.marketplace,
-            onJumpToStep: navigateTo,
+            onJumpToStep: (target: number) => navigateTo(target),
             reportValidity,
             setJumpToBlocker,
+            setBeforeLeave,
           }
 
           // ── Phase B step routing ────────────────────────────────

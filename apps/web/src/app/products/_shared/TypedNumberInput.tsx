@@ -27,7 +27,10 @@ export function typedNumberAsks(): string | null {
   const field = document.querySelector<HTMLInputElement>('[data-typed-number][aria-invalid="true"]')
   if (!field) return null
   field.focus()
-  return document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent || 'One number is not clear.'
+  const question = document.getElementById(field.getAttribute('aria-describedby') ?? '')
+  // The browser brings the field into sight, not the question under it.
+  question?.scrollIntoView?.({ block: 'nearest' })
+  return question?.textContent || 'One number is not clear.'
 }
 
 export interface TypedNumberInputProps extends Omit<InputProps, 'value' | 'onChange' | 'type' | 'inputMode'> {
@@ -57,7 +60,7 @@ export function TypedNumberInput({ value, onChange, money = false, width, ...res
           const next = heard(event.target.value, before.current, money)
           if (next !== said.current) { said.current = next; onChange(next) }
         }} />
-      {problem && <span id={id} role="alert" className="nds-type-sm" style={{ color: 'var(--nds-danger-strong)', textAlign: 'start' }}>{problem}</span>}
+      {problem && <span id={id} role="alert" className="nds-type-sm" style={{ color: 'var(--nds-danger-strong)', textAlign: 'start', whiteSpace: 'normal' }}>{problem}</span>}
     </span>
   )
 }

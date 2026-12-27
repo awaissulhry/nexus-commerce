@@ -27,6 +27,7 @@ import {
   type Primitive,
   type UnionManifest,
 } from '../../../_shared/attribute-editor'
+import type { BeforeLeave } from '../lib/leftovers'
 import wizard from '../wizard.module.css'
 
 const SAVE_DEBOUNCE_MS = 600
@@ -43,6 +44,7 @@ export default function Step4Attributes({
   channels,
   reportValidity,
   setJumpToBlocker,
+  setBeforeLeave,
   product,
 }: StepProps) {
   // AET.2 — captures the AI text the wizard wrote into a field at
@@ -437,12 +439,7 @@ export default function Step4Attributes({
     if (overrideSaveTimer.current) window.clearTimeout(overrideSaveTimer.current)
     overrideSaveTimer.current = window.setTimeout(() => {
       // Patch each channel's attributes slice via channelStates.
-      const channelStates: Record<string, Record<string, unknown>> = {}
-      for (const [chKey, slice] of Object.entries(overrides)) {
-        if (Object.keys(slice).length > 0) {
-          channelStates[chKey] = { attributes: slice }
-        }
-      }
+      const channelStates = overridesByChannel(overrides)
       if (Object.keys(channelStates).length > 0) {
         void fetchPatch(wizardId, { channelStates })
       }
@@ -453,6 +450,14 @@ export default function Step4Attributes({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overrides])
+
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = () => (manifest ? { state: { attributes: values, variantAttributes: variantAttrs }, channelStates: overridesByChannel(overrides) } : null)
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
 
   // Fetch the union manifest.
   useEffect(() => {
@@ -1296,6 +1301,15 @@ export default function Step4Attributes({
       )}
     </div>
   )
+}
+
+/** What each channel has of its own, as the server keeps it. */
+function overridesByChannel(overrides: Record<string, Record<string, Primitive>>): Record<string, Record<string, unknown>> {
+  const channelStates: Record<string, Record<string, unknown>> = {}
+  for (const [chKey, slice] of Object.entries(overrides)) {
+    if (Object.keys(slice).length > 0) channelStates[chKey] = { attributes: slice }
+  }
+  return channelStates
 }
 
 async function fetchPatch(

@@ -18,6 +18,7 @@ import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import Step2GtinExemption from './Step2GtinExemption'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
+import type { BeforeLeave } from '../lib/leftovers'
 import wizard from '../wizard.module.css'
 
 // ── GTIN types (mirrored from Step1Identifiers) ───────────────────
@@ -81,6 +82,7 @@ export default function Step3ProductType({
   channels,
   product,
   marketplace,
+  setBeforeLeave,
   ...restProps
 }: StepProps) {
   // Phase K.1: every Amazon channel gets its own picker. Non-Amazon
@@ -318,18 +320,27 @@ export default function Step3ProductType({
     )
   }, [pickableChannelKeys, picks])
 
+  const identifiersNow = (): IdentifiersSlice => hasAmazon
+    ? {
+        path: gtinPath,
+        gtinValue: gtinPath === 'have-code' ? gtinValue : undefined,
+        trademarkNumber:
+          gtinPath === 'have-exemption' ? trademarkNumber : undefined,
+        exemptionApplicationId: exemptCache?.approved?.id,
+      }
+    : { path: 'have-code', gtinValue: existingGtin ?? '' }
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = (forward) => (gtinContinueDisabled || (!forward && !hasAmazon) ? null : { state: { identifiers: identifiersNow() } })
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
+
   const onContinue = useCallback(async () => {
     if (unsatisfied.length > 0) return
     if (gtinContinueDisabled) return
-    const identifiers: IdentifiersSlice = hasAmazon
-      ? {
-          path: gtinPath,
-          gtinValue: gtinPath === 'have-code' ? gtinValue : undefined,
-          trademarkNumber:
-            gtinPath === 'have-exemption' ? trademarkNumber : undefined,
-          exemptionApplicationId: exemptCache?.approved?.id,
-        }
-      : { path: 'have-code', gtinValue: existingGtin ?? '' }
+    const identifiers = identifiersNow()
     await updateWizardState({ identifiers }, { advance: true })
   }, [
     unsatisfied.length,
@@ -533,6 +544,7 @@ export default function Step3ProductType({
                 onJumpToStep={restProps.onJumpToStep}
                 reportValidity={restProps.reportValidity}
                 setJumpToBlocker={restProps.setJumpToBlocker}
+                setBeforeLeave={setBeforeLeave}
                 embedded
               />
             </div>

@@ -27,6 +27,9 @@
 /* Words beside a button: they take the room that is left, and the button goes under them when that is too little to read. */
 .grows { flex: 1 1 200px; min-width: 0; }
 
+/* A choice in words: "Recommended" goes under them when both do not fit on one line. */
+.choice { flex-wrap: wrap; row-gap: 0; min-height: 28px; text-align: start; }
+
 /* A list to choose from is never wider than its row (its longest choice made it so). */
 .pick { min-width: 0; max-width: 100%; }
 
@@ -73,6 +76,9 @@
 /* The table of sizes slides in its box: a SKU, a price and a stock number stay whole, and a field to type in keeps its room. */
 .sizes td, .sizes th { white-space: nowrap; }
 .sizes .words { white-space: normal; }
+/* The row that is changed: Save and Cancel stand over their words, so that the table does not grow past its box and hide them. */
+.rowEdit { flex-wrap: wrap; width: 88px; margin-inline-start: auto; }
+.rowEditWords { flex: 1 0 100%; order: 1; }
 .typed { min-width: 110px; }
 .typedSku { min-width: 190px; }
 .typedNumber { min-width: 84px; }

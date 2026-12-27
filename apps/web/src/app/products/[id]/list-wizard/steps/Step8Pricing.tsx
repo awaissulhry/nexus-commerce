@@ -20,6 +20,7 @@ import { useTranslations } from '@/lib/i18n/use-translations'
 import ChannelGroupsManager, {
   type ChannelGroup,
 } from '../components/ChannelGroupsManager'
+import type { BeforeLeave } from '../lib/leftovers'
 import wizard from '../wizard.module.css'
 import { wizardToTop } from '../lib/scroll'
 
@@ -78,6 +79,7 @@ export default function Step8Pricing({
   channels,
   reportValidity,
   setJumpToBlocker,
+  setBeforeLeave,
 }: StepProps) {
   const { t } = useTranslations()
   const { toast } = useToast()
@@ -202,13 +204,7 @@ export default function Step8Pricing({
     if (loading) return
     if (baseSaveTimer.current) window.clearTimeout(baseSaveTimer.current)
     baseSaveTimer.current = window.setTimeout(() => {
-      void updateWizardState({
-        pricing: {
-          basePrice: parseNum(base.basePrice),
-          minPrice: parseNum(base.minPrice),
-          maxPrice: parseNum(base.maxPrice),
-        },
-      })
+      void updateWizardState({ pricing: basePricing(base) })
     }, SAVE_DEBOUNCE_MS)
     return () => {
       if (baseSaveTimer.current) window.clearTimeout(baseSaveTimer.current)
@@ -223,19 +219,7 @@ export default function Step8Pricing({
     if (overrideSaveTimer.current)
       window.clearTimeout(overrideSaveTimer.current)
     overrideSaveTimer.current = window.setTimeout(() => {
-      const channelStatesPatch: Record<string, Record<string, unknown>> = {}
-      for (const [chKey, slice] of Object.entries(overrides)) {
-        const pricing: ChannelPricingSlice = {}
-        if (slice.marketplacePrice !== '')
-          pricing.marketplacePrice = parseNum(slice.marketplacePrice)
-        if (slice.minPrice !== '') pricing.minPrice = parseNum(slice.minPrice)
-        if (slice.maxPrice !== '') pricing.maxPrice = parseNum(slice.maxPrice)
-        if (slice.referralPercent !== '')
-          pricing.referralPercent = parseNum(slice.referralPercent)
-        if (slice.fulfillmentFee !== '')
-          pricing.fulfillmentFee = parseNum(slice.fulfillmentFee)
-        channelStatesPatch[chKey] = { pricing }
-      }
+      const channelStatesPatch = channelPricing(overrides)
       if (Object.keys(channelStatesPatch).length > 0) {
         void fetch(
           `${getBackendUrl()}/api/listing-wizard/${wizardId}`,
@@ -253,6 +237,14 @@ export default function Step8Pricing({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overrides, loading])
+
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = () => (loading ? null : { state: { pricing: basePricing(base) }, channelStates: channelPricing(overrides) })
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
 
   const setOverride = useCallback(
     (chKey: string, key: keyof ChannelPricingSlice, value: string) => {
@@ -904,6 +896,7 @@ export default function Step8Pricing({
                         </td>
                         <td className="px-2 py-2">
                           <CompactInput
+                            width={70}
                             value={ovr.referralPercent}
                             placeholder={String(c.defaultFees.referralPercent)}
                             onChange={(v) =>
@@ -913,6 +906,7 @@ export default function Step8Pricing({
                         </td>
                         <td className="px-2 py-2">
                           <CompactInput
+                            width={70}
                             value={ovr.fulfillmentFee}
                             placeholder={String(c.defaultFees.fulfillmentFee)}
                             onChange={(v) =>
@@ -1038,13 +1032,15 @@ function CompactInput({
   value,
   onChange,
   placeholder,
+  width = 96,
 }: {
   value: string
   onChange: (v: string) => void
   placeholder?: string
+  width?: number
 }) {
   return (
-    <TypedNumberInput money width={96} style={{ textAlign: 'right' }} value={value} placeholder={placeholder} onChange={onChange} />
+    <TypedNumberInput money width={width} style={{ textAlign: 'right' }} value={value} placeholder={placeholder} onChange={onChange} />
   )
 }
 
@@ -1052,6 +1048,18 @@ function isEmptyOverride(
   ovr: Record<keyof ChannelPricingSlice, string>,
 ): boolean {
   return Object.values(ovr).every((v) => v === '' || v === undefined)
+}
+
+/** The prices as they are saved: the base ones, and what each channel has of its own. */
+function basePricing(base: { basePrice: string; minPrice: string; maxPrice: string }): BasePricingSlice {
+  return { basePrice: parseNum(base.basePrice), minPrice: parseNum(base.minPrice), maxPrice: parseNum(base.maxPrice) }
+}
+function channelPricing(overrides: Record<string, Record<keyof ChannelPricingSlice, string>>): Record<string, Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(overrides).map(([chKey, slice]) => {
+    const pricing: ChannelPricingSlice = {}
+    for (const key of ['marketplacePrice', 'minPrice', 'maxPrice', 'referralPercent', 'fulfillmentFee'] as const) if (slice[key] !== '') pricing[key] = parseNum(slice[key])
+    return [chKey, { pricing }]
+  }))
 }
 
 function parseNum(s: string | undefined): number | undefined {
