@@ -94,9 +94,9 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
   const change = (make: (draft: EditorDraft) => EditorDraft) => setDrafts((was) => ({ ...was, [id]: make(was[id] ?? draftOf(row)) }))
 
   const panel = useRef<HTMLElement>(null)
-  const save = async () => {
+  const save = async (): Promise<string | null> => {
     const answer = await send<{ id: string; templates: TemplateView[] }>(row ? 'PATCH' : 'POST', row ? one(row.id) : PATH, { ...changesOf(row, draft), ...(row ? { version: row.version } : {}) })
-    if (!answer.data) { toast(`Not saved. ${answer.error}`, 'danger', LONG); if (answer.code === 'VERSION') await refresh(); return }
+    if (!answer.data) { if (answer.code === 'VERSION') await refresh(); return `Not saved. ${answer.error}` }
     take(answer.data.templates)
     forget(id)
     setCurrent(answer.data.id)
@@ -104,6 +104,7 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
     toast(`Saved: ${draft.name.trim()}`, 'success')
     // A new answer gets a new form, and Save is held: without this the focus fell to the top of the page.
     window.setTimeout(() => panel.current?.querySelector('input')?.focus(), 0)
+    return null
   }
   const remove = async () => {
     if (!row) return

@@ -7,7 +7,7 @@
 .sub { display: block; overflow-wrap: anywhere; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
 .note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
 .grow { flex: 1; min-width: 0; }
-.size { display: grid; flex: none; place-items: center; min-inline-size: 40px; block-size: 40px; padding: 0 var(--nds-space-8); border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-lg); color: var(--nds-text); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); white-space: nowrap; }
+.size { display: grid; flex: none; place-items: center; min-inline-size: 48px; block-size: 40px; padding: 0 var(--nds-space-8); border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-lg); color: var(--nds-text); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); white-space: nowrap; }
 
 .happens { display: flex; flex-direction: column; gap: var(--nds-space-10); margin: 0; padding: 0; list-style: none; }
 .happens li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: var(--nds-space-10); align-items: start; line-height: 1.4; }
@@ -37,12 +37,14 @@
 
 .ask { display: flex; flex-direction: column; gap: var(--nds-space-14); font-size: var(--nds-font-size-base); }
 .askTwo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: var(--nds-space-16); align-items: start; font-size: var(--nds-font-size-base); }
-/* A choice in a field is as wide as its words, not as the window. */
-.ask :global(.nds-field-w) > :global(.nds-seg) { align-self: flex-start; max-inline-size: 100%; }
+/* A choice is as wide as its words, not as the window: in a field or alone. */
+.ask > :global(.nds-seg), .ask :global(.nds-field-w) > :global(.nds-seg) { align-self: flex-start; max-inline-size: 100%; }
 .ask :global(.nds-ms), .ask :global(.nds-ms-btn) { inline-size: 100%; }
 .reading { display: flex; flex-direction: column; gap: var(--nds-space-12); }
 .foot { display: inline-flex; align-items: center; gap: var(--nds-space-6); margin-inline-end: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); text-align: start; }
 .foot svg { flex: none; }
+/* On a computer the buttons stay together: with three of them and words at the left, the main one fell alone into a second line. */
+.footButtons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-8); }
 .btns { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .gap { margin-block-start: var(--nds-space-16); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-12); }
@@ -60,7 +62,11 @@
 
 @media (max-width: 760px) {
   .askTwo, .two, .three { grid-template-columns: minmax(0, 1fr); }
+  /* Nobody hovers on a phone: a name stands there whole, in two lines. */
+  .nameLine > .cut { overflow-wrap: anywhere; white-space: normal; }
   .foot { inline-size: 100%; }
+  /* Without words it takes no room: the buttons fill the line, before they left a third of it empty. */
+  .status:empty { position: absolute; }
   /* The words of the foot take a line of their own above the buttons: beside them they had 45 px. */
   :global(.nds-modal-f):has(.foot) { flex-wrap: wrap; }
   :global(.nds-modal-f) > :global(.grow):has(.foot) { flex: 1 0 100%; }

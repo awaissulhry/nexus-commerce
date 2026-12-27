@@ -14,7 +14,8 @@
 /* The pages stand in full, beside the title also before the line of the channels is read; that line takes the room that is left. */
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs { flex: 0 0 auto; margin-inline-end: auto; }
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-title { flex: none; }
-.nds-area-frame:has([data-messages-area]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+/* With less than 260 px it takes a row of its own (a tablet): a state is never cut. */
+.nds-area-frame:has([data-messages-area]) .nds-detailhdr-right { flex: 1 1 260px; min-width: 0; justify-content: flex-end; }
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-status { flex: 1 1 0; min-width: 0; }
 
 @media (max-width: 760px) {

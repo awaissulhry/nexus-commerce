@@ -28,9 +28,15 @@
 .facts dd { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; color: var(--nds-text); }
 .facts dd[data-unknown] { font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-muted); }
 .foot { display: flex; align-items: center; gap: var(--nds-space-8); width: 100%; flex-wrap: wrap; }
+.wrong { flex: 1 0 100%; margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; overflow-wrap: anywhere; }
+.wrong:empty { display: none; }
 .changed { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 @media (max-width: 900px) { .body { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 719px) {
   .body :global(.nds-listbox-btn), .parts :global(.nds-token), .parts :global(.nds-token .t) { min-height: 44px; }
   .never { min-height: 44px; }
+  /* On a phone the buttons fill their lines; what stands left and right of a gap on a computer has no gap here. */
+  .foot > .grow { display: none; }
+  .foot > :global(.nds-btn), .foot > :global(.nds-tooltip) { flex: 1 1 auto; }
+  .changed { flex: 1 0 100%; order: -1; }
 }

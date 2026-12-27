@@ -62,7 +62,7 @@ export function SizeWindow({ order, start, onClose, onDone, onWrite }: {
           <p className={s.note}>The number is what is here and free.</p>
         </div>
         <SelectableCardGroup
-          label="Sizes" mode="single" value={productId} onChange={(id) => setProductId(id)} minCardWidth="6.5rem"
+          className={s.sizes} label="Sizes" mode="single" value={productId} onChange={(id) => setProductId(id)} minCardWidth="6.5rem"
           options={(table?.cells ?? []).map((cell) => ({ id: cell.productId, title: cell.size, held: free(cell), ariaLabel: `Size ${cell.size}, ${cell.here} here`, children: <span className={s.note}>{cell.here} here</span> }))}
         />
         {change.ways.length > 0 && (

@@ -15,6 +15,8 @@ import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { useToastOverWindow } from '@/lib/toast-over-window'
 import { ChannelMark } from '../../../messages/_parts/ChannelMark'
 import { openOrder } from '../../../orders/_window/orderDoor'
+import w from '../../../orders/_window/orderWindow.module.css'
+import { usePhonePage } from '../../../orders/_window/usePhonePage'
 import { useReturnActs } from '../_asks/useReturnActs'
 import { cash, dayIn, photosOf } from '../_lib/words'
 import { DueWords, StepPill } from '../_parts/cells'
@@ -72,6 +74,8 @@ export function ReturnWindow(props: ReturnWindowProps) {
   const ready = !!data
   useEffect(() => { if (!ready || place < 0) return; prefetchReturn(ids[place + 1]); if (place > 0) prefetchReturn(ids[place - 1]) }, [ready, ids, place])
 
+  const top = usePhonePage(narrow, ready, tab)
+
   const now = new Date()
   const size = narrow ? 'md' as const : 'sm' as const
   const press = (act: WindowActId) => {
@@ -82,11 +86,12 @@ export function ReturnWindow(props: ReturnWindowProps) {
   }
 
   let lead: ReactNode
-  if (!data) lead = error ? <NextStepHero tone="danger" icon="alert" title={status === 404 ? 'This return is not here' : 'This return could not be read'} description={error} action={status === 404 ? undefined : <Button variant="primary" touch={narrow} onClick={() => void refresh()}>Try again</Button>} /> : <NextStepHero loading labels={{ reading: 'Reading the return…' }} />
+  // In the same box from the first moment, so that a phone draws the frame once.
+  if (!data) lead = <div className={`${s.lead} ${w.lead}`}>{error ? <NextStepHero tone="danger" icon="alert" title={status === 404 ? 'This return is not here' : 'This return could not be read'} description={error} action={status === 404 ? undefined : <Button variant="primary" touch={narrow} onClick={() => void refresh()}>Try again</Button>} /> : <NextStepHero loading labels={{ reading: 'Reading the return…' }} />}</div>
   else {
     const verb = data.row.verb
     lead = (
-      <div className={s.lead}>
+      <div ref={top} className={`${s.lead} ${w.lead}`}>
         <NextStepHero
           tone={data.next.tone === 'success' ? 'neutral' : data.next.tone} title={data.next.title} description={data.next.words}
           action={verb && (verb.id !== 'check' || !data.acts.check.held) ? <span className={s.heroBtns}><Button variant="primary" touch={narrow} heldReason={verb.held ?? null} onClick={() => acts.press(data.row)}>{verb.label}</Button></span> : undefined}
@@ -108,7 +113,7 @@ export function ReturnWindow(props: ReturnWindowProps) {
     <>
       <DetailModal
           open onClose={props.onClose} fixedHeight
-          title={<span className={s.title}>{row?.number ?? (error ? 'Return' : <Skeleton width={160} height={18} />)}</span>}
+          title={<span className={`${s.title} ${w.title}`}>{row?.number ?? (error ? 'Return' : <Skeleton width={160} height={18} />)}</span>}
           subtitle={row ? [row.buyer ?? 'Buyer not known', `asked ${dayIn(row.askedAt, now)}`, row.paid ? `${cash(row.paid)} paid` : 'price not known'].join(' · ') : null}
           meta={row && (
             <>

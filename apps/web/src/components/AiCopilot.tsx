@@ -195,7 +195,7 @@ export default function AiCopilot({
                   {m.content}
                 </div>
                 {m.role === 'assistant' && m.toolsUsed && m.toolsUsed.length > 0 && (
-                  <div className="mt-2 pt-2 border-t border-subtle dark:border-slate-800 text-sm text-tertiary dark:text-slate-500 inline-flex items-center gap-1.5 flex-wrap">
+                  <div className="mt-2 pt-2 border-t border-subtle dark:border-slate-800 text-sm text-tertiary inline-flex items-center gap-1.5 flex-wrap">
                     <Wrench className="w-3 h-3" />
                     used: {m.toolsUsed.join(' → ')}
                   </div>
@@ -264,7 +264,7 @@ export default function AiCopilot({
                 )}
               </button>
             </div>
-            <p className="mt-1.5 text-sm text-tertiary dark:text-slate-500">
+            <p className="mt-1.5 text-sm text-tertiary">
               Suggestions are free; high-stakes actions (pricing, publishing,
               messages) queue for your approval.
             </p>

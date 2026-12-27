@@ -19,7 +19,6 @@ import { hasDrafts, LANGUAGES, putPart, savesOf, shownText, sourceLanguage, star
 import { auto } from './useAutomatic'
 import s from './textWindow.module.css'
 
-const LONG = { duration: 7_000 }
 const NONE = { value: '', label: 'An example' }
 
 export interface TextWindowProps {
@@ -49,6 +48,8 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
   const [orderId, setOrderId] = useState('')
   const [seen, setSeen] = useState<{ view: PreviewView | null; error: string | null }>({ view: null, error: null })
   const [busy, setBusy] = useState<string | null>(null)
+  /** What went wrong at the last press: in the foot until the next one, not in a note that lies over the buttons. */
+  const [wrong, setWrong] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const turn = useRef(0)
   const place = current ? { level: 'LINE', targetId: current } : { level: 'ALL', targetId: '' }
@@ -60,7 +61,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
     setError(answer.error)
     if (answer.data) { setView(answer.data); setOrderId((was) => (answer.data.orders.some((o) => o.id === was) ? was : answer.data.orders[0]?.id ?? '')) }
   }, [ruleId, current])
-  useEffect(() => { setView(null); setDrafts({}); void read() }, [read])
+  useEffect(() => { setView(null); setDrafts({}); setWrong(null); void read() }, [read])
   // Another product, or another language: the box opens where its words stand.
   useEffect(() => { if (view) setLevel(startLevel(view.levels, language)) }, [view, language])
 
@@ -85,13 +86,13 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
   }, [view, ruleId, current, orderId, language, value, english]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (then: 'close' | 'next') => {
-    setBusy('save')
+    setBusy('save'); setWrong(null)
     let id = ruleId
     for (const one of savesOf(levels, drafts)) {
       const answer = await send<{ ruleId: string }>('PUT', auto.texts(id), one)
       if (!answer.data) {
         setBusy(null)
-        toast(`Not saved. ${answer.error}`, 'danger', LONG)
+        setWrong(`Not saved. ${answer.error}`)
         if (answer.code === 'VERSION') { setDrafts({}); await read() }
         return
       }
@@ -105,9 +106,9 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
     else onGo(rows[(i + 1) % rows.length].targetId)
   }
   const never = async (next: boolean) => {
-    setBusy('never')
+    setBusy('never'); setWrong(null)
     const answer = await send<{ ruleId: string }>('PUT', auto.texts(ruleId), { level: 'LINE', targetId: current, texts: {}, never: next })
-    if (answer.data) { await onSaved(answer.data.ruleId); await read(); toast(next ? `Nexus never asks about ${row.name}.` : `Nexus may ask about ${row.name} again.`, 'success') } else toast(answer.error, 'danger', LONG)
+    if (answer.data) { await onSaved(answer.data.ruleId); await read(); toast(next ? `Nexus never asks about ${row.name}.` : `Nexus may ask about ${row.name} again.`, 'success') } else setWrong(answer.error)
     setBusy(null)
   }
   const from = view ? sourceLanguage(levels, drafts, level, language === 'it' ? undefined : language) : null
@@ -117,11 +118,11 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
     // On the language the others come from, all that is missing or old is written; else this one language.
     const into = from === language ? LANGUAGES.filter((l) => { const t = shownText(levels, drafts, level, l); return l !== from && (!t.text || t.old || (shown.own && !t.own)) }) : [language]
     if (!into.length) { toast('All languages are there.', 'info'); return }
-    setBusy('ai')
+    setBusy('ai'); setWrong(null)
     let done = 0
     for (const to of into) {
       const answer = await send<{ text: string }>('POST', auto.translate, { ruleId, text: source, from, to })
-      if (!answer.data) { toast(`${languageName(to)}: ${answer.error}`, 'danger', LONG); break }
+      if (!answer.data) { setWrong(`${languageName(to)}: ${answer.error}`); break }
       put(answer.data.text, { by: 'AI', fromLanguage: from }, to)
       done++
     }
@@ -129,18 +130,18 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
     if (done) toast(`${done === 1 ? languageName(into[0]) : `${done} languages`} written. Read ${done === 1 ? 'it' : 'them'}, then save.`, 'success')
   }
   const write = async () => {
-    setBusy('ai')
+    setBusy('ai'); setWrong(null)
     const answer = await send<{ text: string; by: string }>('POST', auto.write(ruleId), { language, text: value, product: current ? row.name : '' })
     setBusy(null)
-    if (!answer.data) { toast(answer.error, 'danger', LONG); return }
+    if (!answer.data) { setWrong(answer.error); return }
     put(answer.data.text, { by: 'AI' })
     toast(`${answer.data.by} wrote a text. Read it, then save.`, 'success')
   }
   const test = async () => {
-    setBusy('mail')
+    setBusy('mail'); setWrong(null)
     const answer = await send<{ to: string }>('POST', auto.testMail, { ruleId, ...place, orderId: orderId || null, language, text: value, textEn: english || null })
     setBusy(null)
-    if (answer.data) toast(`The test is on its way to ${answer.data.to}. No buyer got it.`, 'success'); else toast(answer.error, 'warning', LONG)
+    if (answer.data) toast(`The test is on its way to ${answer.data.to}. No buyer got it.`, 'success'); else setWrong(answer.error)
   }
   const insert = (part: string) => {
     const next = putPart(value, box.current?.selectionStart ?? value.length, part)
@@ -162,6 +163,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
       nav={{ ids: rows.map((r) => r.targetId || 'general'), current: current || 'general', onGo: (id: string) => { if (changed) toast('The words of the last product were not saved.', 'warning'); onGo(id === 'general' ? '' : id) }, noun: 'text' }}
       footer={(
         <div className={s.foot}>
+          <p className={s.wrong} role="alert">{wrong}</p>
           <Button touch={narrow} heldReason={held ?? wait ?? (value.trim() ? null : 'Write the text first.')} onClick={() => void test()}><Send size={14} aria-hidden />Send a test to me</Button>
           {at?.changedAt && <span className={s.changed}>Last change: {momentWords(at.changedAt, now)}{at.changedBy ? `, ${at.changedBy}` : ''}</span>}
           <span className={s.grow} />

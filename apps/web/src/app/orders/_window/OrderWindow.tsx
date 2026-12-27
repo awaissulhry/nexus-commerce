@@ -8,7 +8,7 @@
  * What stands here is the server's own answer (`GET /orders/:id/window`): the reasons, the buttons and what holds them. The
  * shipping step of an order that waits for nothing is Outbound's (`useShipping`), and so is the tab Parcels.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Copy, ExternalLink, FileText, MapPin, MessageSquare, MoreHorizontal, PauseCircle, PlayCircle, RotateCcw, Ruler, ShieldCheck, Tag as TagIcon, Undo2, XCircle, type LucideIcon } from 'lucide-react'
 import { ORDER_PAYMENT_WORDS, type OrderWindowData, type WindowActionId } from '@nexus/shared/orders'
 import { Banner, Menu, useNarrow } from '@/design-system/components'
@@ -35,6 +35,7 @@ import { ReturnsPart } from './ReturnsPart'
 import { dropHint, hintOf, ORDER_TABS, type OrderHint, type OrderTab } from './orderTabs'
 import { prefetchOrder, useOrder } from './useOrder'
 import { useOrderActs, type ActId } from './useOrderActs'
+import { usePhonePage } from './usePhonePage'
 import { useShipping, type Shipping } from './useShipping'
 import { ACTION_WORDS, needWords, shownActions, wantedSize } from './windowWords'
 import s from './orderWindow.module.css'
@@ -90,16 +91,7 @@ export function OrderWindow(props: OrderWindowProps) {
   const place = ids.indexOf(id)
   const ready = !!order
   useEffect(() => { if (!ready) return; prefetchOrder(ids[place + 1]); if (place > 0) prefetchOrder(ids[place - 1]) }, [ready, ids, place])
-  // A phone reads the whole window as one page: a press on a tab brings the tabs to the top, and what is in it starts right below.
-  const top = useRef<HTMLDivElement>(null)
-  const opened = useRef(false)
-  useLayoutEffect(() => {
-    const lead = top.current, page = lead?.closest<HTMLElement>('.nds-modal')
-    if (!narrow || !ready || !lead || !page) return
-    if (!opened.current && tab === 'overview') { opened.current = true; return }
-    opened.current = true
-    page.scrollTop += lead.getBoundingClientRect().bottom - page.getBoundingClientRect().top
-  }, [narrow, ready, tab])
+  const top = usePhonePage(narrow, ready, tab)
 
   const { clear } = acts
   useEffect(() => { setInvoice(false); clear() }, [id, clear])

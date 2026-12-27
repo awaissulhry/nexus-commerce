@@ -51,10 +51,15 @@
   .foot > .grow { display: none; }
 }
 
-/* A narrow column (a phone, or a small window): one text at a time, the tools slide, the buttons take their own row. */
+/* On a phone the tools slide: the soft edge says that more stand there, and the room at the end lets the last one stand clear of it.
+   A narrow column of a tablet has the height for a second line, so there no tool is out of sight. */
+@media (max-width: 760px) {
+  @container composer (max-width: 480px) {
+    .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-inline-end: var(--nds-space-24); mask-image: linear-gradient(to left, transparent, black var(--nds-space-24)); }
+  }
+}
+/* A narrow column (a phone, or a small window): one text at a time, the buttons take their own row. */
 @container composer (max-width: 480px) {
-  /* The buttons slide; the soft edge says that more stand there, and the room at the end lets the last one stand clear of it. */
-  .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-inline-end: var(--nds-space-24); mask-image: linear-gradient(to left, transparent, black var(--nds-space-24)); }
   .tools .grow, .prepared { display: none; }
   .sides { display: flex; gap: var(--nds-space-6); }
   .panes { grid-template-columns: minmax(0, 1fr); }

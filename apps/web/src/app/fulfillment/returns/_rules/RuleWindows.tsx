@@ -4,10 +4,10 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { REASON_IDS, REASONS, TEXT_KINDS, type ReasonId, type ReturnAddressInput, type ReturnExceptionView, type ReturnTextKind, type RuleText } from '@nexus/shared/returns'
-import { Banner, DateField, Field, Listbox, MultiSelect, Tabs } from '@/design-system/components'
+import { DateField, Field, Listbox, MultiSelect, Tabs } from '@/design-system/components'
 import { Button, Checkbox, Input, Textarea } from '@/design-system/primitives'
 import { countryWords } from '../../../insights/_lib/words'
-import { AskWindow, usePress, useQuestion, WAIT } from '../_asks/ask'
+import { AskWindow, Problem, usePress, useQuestion, WAIT } from '../_asks/ask'
 import { DESK, drop, press, put, read } from '../_lib/api'
 import { FootWords, partStyles as s, Reading } from '../_parts/parts'
 
@@ -46,7 +46,7 @@ export function ExceptionWindow({ one, types, onClose, onSaved }: Frame & { one:
       foot={one ? <Button variant="danger-outline" size="sm" heldReason={busy ? WAIT : null} onClick={() => void remove()}><Trash2 size={13} aria-hidden /> Delete</Button> : undefined}
       main={<><Button heldReason={busy ? WAIT : null} onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? WAIT : !body.name ? 'Give it a name first.' : nothing ? 'Say what is different.' : null} onClick={() => void save()}>Save</Button></>}>
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not saved">{problem}</Banner>}
+        {problem && <Problem title="It was not saved">{problem}</Problem>}
         <Field label="Name"><Input value={form.name} data-autofocus maxLength={80} placeholder="Christmas: bought 1 Nov to 25 Dec" onChange={(e) => set({ name: e.target.value })} /></Field>
         <h3 className={s.h}>For which returns</h3>
         <div className={s.three}>
@@ -89,7 +89,7 @@ export function AddressWindow({ country, own, version, onClose, onSaved }: Frame
       foot={own ? <Button variant="danger-outline" size="sm" heldReason={busy ? WAIT : null} onClick={() => void send({ country, address: null }, 'The address is gone. The next one counts.')}><Trash2 size={13} aria-hidden /> Take it away</Button> : undefined}
       main={<><Button heldReason={busy ? WAIT : null} onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? WAIT : missing ? 'Name, street, code and city are needed.' : null} onClick={() => void send({ address: { ...form, address2: form.address2?.trim() || null } }, 'The address is saved. New labels lead there.')}>Save</Button></>}>
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not saved">{problem}</Banner>}
+        {problem && <Problem title="It was not saved">{problem}</Problem>}
         <Field label="Name"><Input value={form.name} data-autofocus onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label="Street and number"><Input value={form.address} onChange={(e) => set({ address: e.target.value })} /></Field>
         <Field label="Second line" hint="If there is one"><Input value={form.address2 ?? ''} onChange={(e) => set({ address2: e.target.value })} /></Field>
@@ -126,7 +126,7 @@ export function TextWindow({ kind, held, onClose, onSaved }: Frame & { kind: Ret
     <AskWindow title={TEXT_KINDS[kind].name} about={about} busy={busy} onClose={onClose} no="Close" foot={<FootWords>Nexus fills these in: {data.fields.map((field) => `{${field}}`).join(' ')}</FootWords>}
       main={<Button variant="primary" heldReason={busy ? WAIT : held ?? (text.trim() === one.text.trim() ? 'Nothing changed.' : text.trim() ? null : 'Write the text first.')} onClick={() => void save(text.trim(), `The ${one.name} text is saved.`)}>Save {one.name}</Button>}>
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not saved">{problem}</Banner>}
+        {problem && <Problem title="It was not saved">{problem}</Problem>}
         <Tabs ariaLabel="Language" active={one.id} onChange={setLanguage} tabs={data.languages.map((lang) => ({ id: lang.id, label: `${lang.name}${typed[lang.id] !== undefined && typed[lang.id].trim() !== lang.text.trim() ? ' •' : ''}` }))} />
         <Field label={`The text in ${one.name}`}><Textarea value={text} rows={7} readOnly={!!held} lang={one.id} onChange={(e) => setTyped({ ...typed, [one.id]: e.target.value })} /></Field>
         {one.own && !held && <span><Button size="sm" variant="quiet" heldReason={busy ? WAIT : null} onClick={() => void save(null, `The ${one.name} text of Nexus is back.`)}>Take the text of Nexus again</Button></span>}
@@ -150,7 +150,7 @@ export function WordWindow({ version, onClose, onSaved }: Frame & { version: num
   return (
     <AskWindow title="A word of a channel" about="When a return comes with this word, it gets our reason" size="md" busy={busy} onClose={onClose} main={<Button variant="primary" heldReason={busy ? WAIT : word.trim() ? null : 'Write the word first.'} onClick={() => void save()}>Save</Button>}>
       <div className={s.ask}>
-        {problem && <Banner tone="danger" title="It was not saved">{problem}</Banner>}
+        {problem && <Problem title="It was not saved">{problem}</Problem>}
         <Field label="Their word" hint="As the channel writes it"><Input value={word} data-autofocus maxLength={120} placeholder="NOT_AS_DESCRIBED" onChange={(e) => setWord(e.target.value)} /></Field>
         <div className={s.two}>
           <Field label="Channel"><Listbox value={channel} onChange={(v) => setChannel(String(v))} options={[{ value: 'AMAZON', label: 'Amazon' }, ...CHANNELS]} ariaLabel="Channel" searchable={false} width="100%" /></Field>

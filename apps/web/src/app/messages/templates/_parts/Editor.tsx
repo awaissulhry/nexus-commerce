@@ -26,7 +26,8 @@ export interface EditorProps {
   held: string | null
   aiHeld: string | null
   touch: boolean
-  onSave: () => Promise<void>
+  /** Answers what went wrong, or null. */
+  onSave: () => Promise<string | null>
   onDelete: () => void
   onCancel: (() => void) | null
 }
@@ -35,6 +36,8 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
   const { toast } = useToast()
   const [language, setLanguage] = useState<MessageLanguage>(() => LANGUAGES.find((l) => row?.texts[l]?.text) ?? 'it')
   const [busy, setBusy] = useState<string | null>(null)
+  /** What went wrong at the last press: over the buttons until the next one, not in a note that lies on them. */
+  const [wrong, setWrong] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const text = wordsAt(row, draft, language)
   const english = language === 'en' ? '' : wordsAt(row, draft, 'en')
@@ -55,18 +58,18 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
     window.requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(next.cursor, next.cursor) })
   }
   const copy = async () => { if (await copyWords(text)) toast(`Copied: ${draft.name}, ${languageName(language)}`, 'success'); else toast('The browser did not let Nexus copy. Mark the words and copy them.', 'warning', LONG) }
-  const save = async () => { setBusy('save'); await onSave(); setBusy(null) }
+  const save = async () => { setBusy('save'); setWrong(null); const problem = await onSave(); setBusy(null); setWrong(problem) }
   const translate = async () => {
     if (!from) return
     // On a language with words, all missing and old ones are written from it; else only this one.
     const source = text.trim() && state(language) === 'ok' ? language : from
     const into = source === language ? LANGUAGES.filter((l) => l !== language && state(l) !== 'ok') : [language]
     if (!into.length) { toast('All languages are there.', 'info'); return }
-    setBusy('ai')
+    setBusy('ai'); setWrong(null)
     let done = 0
     for (const to of into) {
       const answer = await send<{ text: string }>('POST', messagesPath('/templates/translate'), { id: row?.id ?? null, text: wordsAt(row, draft, source), from: source, to })
-      if (!answer.data) { toast(`${languageName(to)}: ${answer.error}`, 'danger', LONG); break }
+      if (!answer.data) { setWrong(`${languageName(to)}: ${answer.error}`); break }
       put(to, answer.data.text, { by: 'AI', fromLanguage: source })
       done++
     }
@@ -74,10 +77,10 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
     if (done) toast(`${done === 1 ? `${languageName(into[0])} is` : `${done} languages are`} written. Read ${done === 1 ? 'it' : 'them'}, then save.`, 'success')
   }
   const write = async () => {
-    setBusy('ai')
+    setBusy('ai'); setWrong(null)
     const answer = await send<{ text: string; by: string }>('POST', messagesPath('/templates/write'), { id: row?.id ?? null, text, language })
     setBusy(null)
-    if (!answer.data) { toast(answer.error, 'danger', LONG); return }
+    if (!answer.data) { setWrong(answer.error); return }
     put(language, answer.data.text, { by: 'AI' })
     toast(`${answer.data.by} wrote it new. Read it, then save.`, 'success')
   }
@@ -110,6 +113,7 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
       </div>}
       {row && <div className={s.facts}><span>Used <b>{row.used30}</b> times in 30 days, {row.usedCount} in all</span><span>Last: <b>{row.lastUsedAt ? momentWords(row.lastUsedAt, now) : 'never'}</b></span></div>}
       <div className={s.foot}>
+        <p className={s.wrong} role="alert">{wrong}</p>
         <Button {...size} heldReason={held ?? aiHeld ?? wait ?? (text.trim() ? null : 'Write a few words first.')} onClick={() => void write()}><Sparkles size={14} aria-hidden />Write with Claude</Button>
         <Button {...size} heldReason={held ?? aiHeld ?? wait ?? (from || text.trim() ? null : 'There are no words to translate.')} onClick={() => void translate()}><Languages size={14} aria-hidden />Translate</Button>
         <span className={s.grow} />

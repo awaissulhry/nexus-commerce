@@ -83,15 +83,18 @@
   :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) > :global(.nds-tabs-scroller) { position: sticky; z-index: 2; inset-block-start: 0; margin-inline: 0; padding-inline: var(--nds-space-12) 52px; background: var(--nds-surface); }
   :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-b) { overflow: visible; }
   :global(.nds-modal.detail.is-fixed):has(.lead) > :global(.nds-modal-b) { min-block-size: calc(100dvh - 52px); }
-  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) :global(.nds-modal-x) { position: fixed; z-index: 3; inset-block-start: 4px; inset-inline-end: 4px; margin: 0; background: var(--nds-surface); }
-  /* The X stands over the head: a long name of a buyer keeps clear of it. */
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) :global(.nds-modal-x) { position: fixed; z-index: 3; inset-block-start: 4px; inset-inline-end: 4px; margin: 0; border-radius: var(--nds-radius-full); background: var(--nds-surface); box-shadow: 0 0 0 1px var(--nds-border-subtle); }
+  /* The X stands over the page: it is round and has an edge, so a card that goes away under it does not look cut. A long name of a
+     buyer keeps clear of it. */
   .title { padding-inline-end: 36px; }
   .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acts > * { justify-content: center; }
   .more, .more > :first-child { inline-size: 100%; justify-content: center; }
   .acts > span:not(.wrong) { display: flex; min-width: 0; }
   .acts > span:not(.wrong) > * { flex: 1 1 auto; justify-content: center; }
-  .acts > .wrong { grid-column: 1 / -1; justify-content: start; -webkit-line-clamp: 4; }
+  /* Nobody hovers on a phone: what went wrong stands there with all its words. */
+  .wrong { display: block; flex-basis: 100%; overflow: visible; }
+  .acts > .wrong { grid-column: 1 / -1; }
   .item { padding-inline: var(--nds-space-12); }
   .rate { grid-template-columns: minmax(0, 1fr) auto; }
   .why { grid-template-columns: minmax(0, 1fr); }

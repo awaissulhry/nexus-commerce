@@ -1,7 +1,9 @@
 .col { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--nds-surface); }
 .top { display: flex; flex-direction: column; gap: var(--nds-space-8); flex: none; padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-8); }
 .views { width: 100%; }
-.views :global(.nds-seg-opt) { flex: 1 1 auto; min-width: 0; padding-inline: var(--nds-space-4); }
+/* The five views stand on one line, also with their numbers: with the wider room of the shared part they broke into two when the numbers
+   came, and the list below jumped. (`.nds-seg` is named so that this room counts.) */
+.col .views:global(.nds-seg) :global(.nds-seg-opt) { flex: 1 1 auto; min-width: 0; padding-inline: var(--nds-space-4); }
 .viewLabel { display: inline-flex; align-items: center; gap: var(--nds-space-5); white-space: nowrap; }
 .viewLabel b { min-width: 16px; padding: 0 var(--nds-space-4); border-radius: var(--nds-radius-full); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; color: var(--nds-text-2); }
 .viewLabel b[data-hot] { background: var(--nds-rail-badge-bg); color: var(--nds-white); }
@@ -22,5 +24,5 @@
   .bar { height: 50px; }
   .viewLabel { gap: 3px; }
   .viewLabel b { min-width: 14px; padding: 0 3px; }
-  .views :global(.nds-seg-opt) { padding-inline: 2px; }
+  .col .views:global(.nds-seg) :global(.nds-seg-opt) { padding-inline: 2px; }
 }

@@ -29,6 +29,8 @@
 .back { display: flex; gap: var(--nds-space-6); margin: auto 0 0; font-size: var(--nds-font-size-sm); line-height: 16px; color: var(--nds-text-muted); }
 .back svg { flex: none; margin-top: 1px; }
 .foot { display: flex; align-items: center; gap: var(--nds-space-8); width: 100%; flex-wrap: wrap; }
+.wrong { flex: 1 0 100%; margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; overflow-wrap: anywhere; }
+.wrong:empty { display: none; }
 .modeLabel { font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
 .grow { flex: 1; }
 .name { width: 280px; max-width: 100%; }
@@ -41,4 +43,8 @@
   .body :global(.nds-listbox-btn), .line :global(.nds-fchip), .line :global(.nds-token), .line :global(.nds-token .x) { min-height: 44px; }
   .line :global(.nds-token .x) { min-width: 36px; }
   .toggle { min-height: 44px; }
+  /* On a phone the buttons fill their lines; what stands left and right of a gap on a computer has no gap here. */
+  .foot > .grow { display: none; }
+  .foot > :global(.nds-btn), .foot > :global(.nds-tooltip) { flex: 1 1 auto; }
+  .modeLabel { flex: 1 0 100%; }
 }

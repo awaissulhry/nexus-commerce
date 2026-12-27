@@ -1,6 +1,7 @@
 'use client'
 
 /** Left: what must be in the parcel, big enough to see from the table. Three buttons for a parcel that is not right. */
+import { useState } from 'react'
 import { CheckCircle2, ImageOff } from 'lucide-react'
 import type { OddId, ReturnRow } from '@nexus/shared/returns'
 import { Button, Tag } from '@/design-system/primitives'
@@ -13,6 +14,8 @@ import s from './scan.module.css'
 const WRONG: readonly OddId[] = ['NOT_OURS', 'OTHER_SIZE', 'OTHER_PRODUCT', 'NOTHING']
 export function ItemSide({ row, unit, seen, odd, touch, held, notes, onOdd, onOpen }: { row: ReturnRow; unit: Unit; seen: boolean; odd: OddId | null; touch: boolean; held: string | null; notes: readonly string[]; onOdd: (odd: OddId | null) => void; onOpen: () => void }) {
   const piece = row.pieces.find((p) => p.id === unit.itemId) ?? row.pieces[0]
+  // An address that gives no picture is the same as no photo: the browser's broken sign says nothing.
+  const [gone, setGone] = useState<string | null>(null)
   const { en, own } = saysOf(row)
   const others = row.pieces.length - 1
   const wrong = !!odd && WRONG.includes(odd)
@@ -23,7 +26,7 @@ export function ItemSide({ row, unit, seen, odd, touch, held, notes, onOdd, onOp
       <div className={s.body}>
         <div className={s.photo}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {piece.image ? <img src={piece.image} alt={[piece.name, piece.colour].filter(Boolean).join(', ')} /> : <span className={s.noPhoto}><ImageOff size={20} aria-hidden />{touch ? 'No photo' : 'No photo of this product'}</span>}
+          {piece.image && piece.image !== gone ? <img src={piece.image} onError={() => setGone(piece.image)} alt={[piece.name, piece.colour].filter(Boolean).join(', ')} /> : <span className={s.noPhoto}><ImageOff size={20} aria-hidden />{touch ? 'No photo' : 'No photo of this product'}</span>}
           {piece.colour && <span className={s.colour}><Tag tone="neutral">{piece.colour}</Tag></span>}
           {piece.size && <span className={s.sizeBig} data-long={piece.size.length > 3 || undefined} aria-label={`Size ${piece.size}`}>{piece.size}</span>}
         </div>

@@ -48,6 +48,8 @@ export function RuleWindow({ rule, view, lines, now, held, narrow, onClose, onSa
   const [before] = useState(start)
   const [draft, setDraft] = useState<RuleView>(kept ?? start)
   const [busy, setBusy] = useState(false)
+  // What went wrong stands in the foot of the window until the next press: a short note in the corner lay over the choices there.
+  const [wrong, setWrong] = useState<string | null>(null)
   const [test, setTest] = useState<{ view: TestRunView | null; error: string | null; busy: boolean }>({ view: null, error: null, busy: true })
   const set = (change: Partial<RuleView>) => setDraft((now) => ({ ...now, ...change }))
   const changes = ruleChanges(before, draft)
@@ -65,10 +67,13 @@ export function RuleWindow({ rule, view, lines, now, held, narrow, onClose, onSa
   useEffect(() => { void runTest(draft) /* once, when the window opens */ }, [runTest]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
-    setBusy(true)
+    setBusy(true); setWrong(null)
     const answer = rule ? await send<{ id: string }>('PATCH', auto.rule(rule.id), { version: before.version, ...changes }) : await send<{ id: string }>('POST', auto.rules, { ...draft, isOn: false })
     setBusy(false)
-    if (!answer.data) { toast(`Not saved. ${answer.error}`, 'danger', { duration: 7_000 }); if (answer.code === 'VERSION') { await onSaved(); onClose() } return }
+    if (!answer.data) {
+      if (answer.code === 'VERSION') { toast(`Not saved. ${answer.error}`, 'danger', { duration: 7_000 }); await onSaved(); onClose() } else setWrong(`Not saved. ${answer.error}`)
+      return
+    }
     await onSaved()
     onClose()
     if (!rule) toast(`Saved: ${draft.name}. It is off: switch it on in the list.`, 'success', { duration: 7_000 })
@@ -76,10 +81,10 @@ export function RuleWindow({ rule, view, lines, now, held, narrow, onClose, onSa
   }
   const close = () => { onClose(); if (rule ? changed : draft !== start) toast(<span>Your changes are not saved. <Button size="sm" variant="quiet" onClick={() => onAgain(draft)}>Open again</Button></span>, 'info', { duration: 10_000 }) }
   const goBack = async () => {
-    setBusy(true)
+    setBusy(true); setWrong(null)
     const answer = await send('POST', auto.back(rule!.id), { version: before.version })
     setBusy(false)
-    if (answer.error) { toast(answer.error, 'danger', { duration: 7_000 }); return }
+    if (answer.error) { setWrong(answer.error); return }
     await onSaved(); onClose(); toast('The version before the last change is back.', 'success')
   }
 
@@ -108,6 +113,7 @@ export function RuleWindow({ rule, view, lines, now, held, narrow, onClose, onSa
     <Modal open onClose={close} size="xxl" initialFocus="dialog" title={rule ? before.name : 'New message'} subtitle="Read it like a sentence. Change the parts in the boxes."
       footer={(
         <div className={s.foot}>
+          <p className={s.wrong} role="alert">{wrong}</p>
           <span className={s.modeLabel}>This message</span>
           <SegmentedControl size="sm" touch={narrow} ariaLabel="How automatic is this message" overflow="scroll" value={draft.mode} onChange={(mode) => set({ mode: mode as RuleView['mode'] })}
             options={[{ value: 'INHERIT', label: `As the page: ${pageMode}` }, { value: 'DRAFT', label: 'Drafts first' }, { value: 'SEND', label: 'Sends by itself', disabled: !!view.state.sendHeld, title: view.state.sendHeld ?? undefined }]} />

@@ -21,6 +21,7 @@ import { changedOrder } from '../_window/useOrder'
 import { useOrders } from '../_shell/OrdersShell'
 import { PURGE_HELD, PURGE_PERMISSION } from '../../fulfillment/_lib/heldWords'
 import { useTold } from './useTold'
+import s from '../_window/windows.module.css'
 
 type Asked = 'labels' | 'hold' | 'tag' | 'shipped' | 'invoices' | 'trash' | 'delete' | null
 export interface BulkInput {
@@ -86,7 +87,10 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
       )
 
   const once = (title: string, sub: string, yes: string, press: () => void, danger?: boolean, held?: string | null, children?: ReactNode) => (
-    <Modal open onClose={() => { if (!busy) close() }} size="sm" sheet title={title} subtitle={sub} footer={<Foot problem={wrong}><Button data-autofocus={!children} onClick={close}>No</Button><Button variant={danger ? 'danger' : 'primary'} heldReason={working ?? held ?? null} onClick={press}><SteadyWords now={busy ? 'One moment…' : yes} all={[yes, 'One moment…']} /></Button></Foot>}>{children ?? null}</Modal>
+    <Modal open onClose={() => { if (!busy) close() }} size="sm" sheet title={title} footer={<Foot problem={wrong}><Button data-autofocus={!children} onClick={close}>No</Button><Button variant={danger ? 'danger' : 'primary'} heldReason={working ?? held ?? null} onClick={press}><SteadyWords now={busy ? 'One moment…' : yes} all={[yes, 'One moment…']} /></Button></Foot>}>
+      {/* The words are the window: above an empty body they left a strip with nothing between two lines. */}
+      <div className={s.form}><p className={s.note}>{sub}</p>{children}</div>
+    </Modal>
   )
   let window_: ReactNode = null
   if (asked) {

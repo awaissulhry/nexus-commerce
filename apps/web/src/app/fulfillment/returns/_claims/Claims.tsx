@@ -111,15 +111,18 @@ function One({ claim, touch, now, canWork, onGone }: { claim: ClaimDetail; touch
   const { row, acts, page } = claim
   const [number, setNumber] = useState(claim.sent?.caseNumber ?? '')
   const [part, setPart] = useState<string | null>(null)
+  // What went wrong stands in the window that is open, not behind it.
+  const [wrong, setWrong] = useState<string | null>(null)
+  const closePart = () => { setPart(null); setWrong(null) }
   const size = touch ? 'md' as const : 'sm' as const
   const portal = page?.words.replace(/^Open (on |in )?/, '') ?? row.who
   const held = (why: string | null) => (busy ? WAIT : !canWork ? 'You do not have the right for this. Ask the owner.' : why)
   const say = (body: Record<string, unknown>, words: string) => run(async () => {
     const answer = await press<Undo>(path(row.id), body)
-    if (!answer.data) { told.fail(answer.error); return }
+    if (!answer.data) { if (part !== null) setWrong(answer.error); else told.fail(answer.error); return }
     const before = answer.data.undo
     changedReturn(row.returnId)
-    setPart(null)
+    closePart()
     told.done(words, async () => (await press(path(row.id, '/undo'), { before })).error)
     onGone()
   })
@@ -164,8 +167,8 @@ function One({ claim, touch, now, canWork, onGone }: { claim: ClaimDetail; touch
         </span>
       </div>
       {part !== null && (
-        <Modal open onClose={() => setPart(null)} size="sm" sheet title="How much came?" subtitle={row.amountHidden ? 'The sum you asked for is hidden for you' : `You asked for ${cash(row.amount)}`} footer={<><Button onClick={() => setPart(null)}>Not now</Button><Button variant="primary" heldReason={held(amountError(part) ?? (typedCents(part) ? null : 'Type the sum'))} onClick={() => void say({ act: 'part', cents: typedCents(part) }, `${moneySign(row.amount?.currency ?? 'EUR')}${part} came.`)}>Note it</Button></>}>
-          <Field label="Sum" error={amountError(part)}><Input value={part} data-autofocus inputMode="decimal" prefix={moneySign(row.amount?.currency ?? 'EUR')} onChange={(e) => setPart(e.target.value)} /></Field>
+        <Modal open onClose={closePart} size="sm" sheet title="How much came?" subtitle={row.amountHidden ? 'The sum you asked for is hidden for you' : `You asked for ${cash(row.amount)}`} footer={<><Button onClick={closePart}>Not now</Button><Button variant="primary" heldReason={held(amountError(part) ?? (typedCents(part) ? null : 'Type the sum'))} onClick={() => void say({ act: 'part', cents: typedCents(part) }, `${moneySign(row.amount?.currency ?? 'EUR')}${part} came.`)}>Note it</Button></>}>
+          <Field label="Sum" error={amountError(part) ?? wrong}><Input value={part} data-autofocus inputMode="decimal" prefix={moneySign(row.amount?.currency ?? 'EUR')} onChange={(e) => { setWrong(null); setPart(e.target.value) }} /></Field>
         </Modal>
       )}
     </section>
