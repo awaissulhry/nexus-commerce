@@ -1549,21 +1549,29 @@ export function endWasAsked(hold: { createdAt: Date; expiresAt: Date }): boolean
   return !(Math.abs(length - DAY_MS) < 60_000 && hold.createdAt.getTime() < OLD_DAY_HOLDS_UNTIL)
 }
 
+/** A hold by hand ends by itself only while its end is this fresh. Before 2026-12-27 no job ended one, so old ones are still held long after
+ *  their end: released all at once, their pieces would go on sale in every shop in one minute. They wait for a person (Reserved › Expired). */
+const END_IS_FRESH_MS = 6 * 60 * 60 * 1000
+
 /** Cron-driven cleanup: release every PENDING_ORDER reservation past its
- *  expiresAt, and a hold by hand or for a promotion past the end a person
- *  gave it. Idempotent. Returns count of releases.
+ *  expiresAt, and a hold by hand or for a promotion whose end, given by a
+ *  person, has just come (`END_IS_FRESH_MS`). Idempotent. Returns count of
+ *  releases.
  *
  *  OPEN_ORDER (S.2) and non-sellable holds (damaged, quarantine, quality
  *  check) are never auto-released, nor a hold whose end nobody asked for
  *  (`endWasAsked`), nor a hold by hand for an order (the order settles it):
  *  those wait for a person. */
 export async function sweepExpiredReservations(): Promise<number> {
+  const now = new Date()
   const ended = await prisma.stockReservation.findMany({
     where: {
-      reason: { in: ['PENDING_ORDER', 'MANUAL_HOLD', 'PROMOTION'] },
       releasedAt: null,
       consumedAt: null,
-      expiresAt: { lt: new Date() },
+      OR: [
+        { reason: 'PENDING_ORDER', expiresAt: { lt: now } },
+        { reason: { in: ['MANUAL_HOLD', 'PROMOTION'] }, expiresAt: { lt: now, gte: new Date(now.getTime() - END_IS_FRESH_MS) } },
+      ],
     },
     select: { id: true, reason: true, orderId: true, createdAt: true, expiresAt: true },
   })

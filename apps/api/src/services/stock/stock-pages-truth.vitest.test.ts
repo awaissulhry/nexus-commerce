@@ -132,6 +132,17 @@ describe('1 — a hold ends when the person said', () => {
     expect(await level(p.id)).toEqual({ quantity: 20, reserved: 8, available: 12 })
   })
 
+  it('🔴 a hold whose end passed long ago, while nobody ended holds by themselves, waits for a person: its pieces do not go on sale at once', async () => {
+    const p = await aProduct(12)
+    const now = Date.now()
+    // The version before never ended a hold by hand: a recall check of 14 days, and the rest of an old hold of a day, are still held.
+    await hold(p.id, 'MANUAL_HOLD', new Date(now - 20 * 24 * HOUR), new Date(now - 6 * 24 * HOUR))
+    await hold(p.id, 'PROMOTION', new Date(now - 40 * HOUR), new Date(now - 30 * HOUR))
+    const { sweepExpiredReservations } = await import('../stock-level.service.js')
+    expect(await inside(() => sweepExpiredReservations())).toBe(0)
+    expect(await level(p.id)).toEqual({ quantity: 12, reserved: 4, available: 8 })
+  })
+
   it('the rest of an old hold released in part does not end by itself a moment later', async () => {
     const p = await aProduct(10)
     const old = await hold(p.id, 'MANUAL_HOLD', new Date('2026-12-01T10:00:00Z'), new Date('2026-12-02T10:00:00.250Z'))
