@@ -37,6 +37,15 @@ describe('what a channel gets', () => {
   })
 })
 
+describe('Today', () => {
+  it('🔴 what the business sells needs the right of Insights: who packs parcels has the page, not the turnover', () => {
+    for (const path of ['/api/today/sales', '/api/today/channels']) expect(right('GET', path), path).toBe('insights.view')
+    for (const path of ['/api/today', '/api/today/layout']) expect(right('GET', path), path).toBe('pages.dashboard')
+    expect(SYSTEM_ROLES.FULFILLMENT.permissions).toContain('pages.dashboard')
+    expect(SYSTEM_ROLES.FULFILLMENT.permissions).not.toContain('insights.view')
+  })
+})
+
 describe('the Channels area', () => {
   it('everybody with the page reads it; a press needs the right of what it does', () => {
     expect(right('GET', '/api/channel-desk/accounts')).toBe('pages.syncLogs')

@@ -48,8 +48,11 @@ function Page() {
   const live = useOrderStream(authed, refresh)
 
   const jobs = useAnswer<TodayView>(authed ? '/today' : null, tick)
-  const sales = useAnswer<TodaySales>(authed ? '/today/sales' : null, tick)
-  const channels = useAnswer<{ rows: TodayChannel[] }>(authed ? '/today/channels' : null, tick)
+  // What the business sells is Insights' number: without that right these two parts are not on the page, and not in "Customise".
+  const turnover = !authed || has('insights.view')
+  const seen = useCallback((part: TodayPart) => turnover || (part !== 'sales' && part !== 'channels'), [turnover])
+  const sales = useAnswer<TodaySales>(authed && turnover ? '/today/sales' : null, tick)
+  const channels = useAnswer<{ rows: TodayChannel[] }>(authed && turnover ? '/today/channels' : null, tick)
   const week = useAnswer<CalendarAnswer>(authed ? `/calendar?from=${day}&until=${addDays(day, 6)}` : null, 0)
   // Yesterday 17:00 of the shop: the clock of the zone, moved by its own distance to UTC.
   const since = useMemo(() => { const guess = Date.parse(`${addDays(day, -1)}T17:00:00Z`); const there = Date.parse(`${new Date(guess).toLocaleString('sv-SE', { timeZone: SHOP_ZONE }).replace(' ', 'T')}Z`); return new Date(guess - (there - guess)).toISOString() }, [day])
@@ -61,7 +64,7 @@ function Page() {
   const keep = async (visible: string[]) => {
     const order = visible.filter((id): id is TodayPart => (TODAY_PARTS as readonly string[]).includes(id))
     const before = layout
-    const next: TodayLayout = { order: [...order, ...TODAY_PARTS.filter((part) => !order.includes(part))], hidden: TODAY_PARTS.filter((part) => !order.includes(part)) }
+    const next: TodayLayout = { order: [...order, ...TODAY_PARTS.filter((part) => !order.includes(part))], hidden: TODAY_PARTS.filter((part) => !order.includes(part) && (seen(part) || !!before?.hidden.includes(part))) }
     setLayout(next); setCustom(false)
     const answer = await send('PUT', '/today/layout', next)
     if (answer.error !== null) { setLayout(before); toast(`Your page was not kept. ${answer.error}`, 'danger', { duration: 8_000 }) }
@@ -73,7 +76,7 @@ function Page() {
     return { name: 'Orders that wait', page: 'Today', rows: view.waiting.map((row) => ({ id: row.id, ref: row.number, who: row.buyer ?? row.channelName })), total: view.lines.find((line) => line.id === 'waits')?.count ?? view.waiting.length }
   }, [jobs.data]))
 
-  const parts = shownParts(layout)
+  const parts = shownParts(layout).filter(seen)
   const may = (right: string) => !authed || has(right)
   const draw: Record<TodayPart, React.ReactNode> = {
     needs: <Jobs key="needs" read={jobs} has={may} narrow={narrow} now={now} changed={refresh} />,
@@ -92,7 +95,7 @@ function Page() {
       {custom && (
         <PreferencesModal
           open onClose={() => setCustom(false)} title="Customise Today" listLabel="Parts of the page" listHint="Tick what you want to see. Drag to change the order." showSticky={false} pageSizeChoices={[]} sortFieldOptions={[]}
-          allColumns={TODAY_PARTS.map((part) => ({ key: part, label: TODAY_PART_LABELS[part] }))} defaultVisible={[...TODAY_PARTS]} value={{ ...PREFERENCES_DEFAULTS, visibleColumns: parts }} onConfirm={(next) => void keep(next.visibleColumns)}
+          allColumns={TODAY_PARTS.filter(seen).map((part) => ({ key: part, label: TODAY_PART_LABELS[part] }))} defaultVisible={TODAY_PARTS.filter(seen)} value={{ ...PREFERENCES_DEFAULTS, visibleColumns: parts }} onConfirm={(next) => void keep(next.visibleColumns)}
         />
       )}
     </AreaPage>

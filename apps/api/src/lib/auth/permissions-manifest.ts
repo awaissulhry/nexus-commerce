@@ -670,6 +670,8 @@ export const ENTRIES: Entry[] = [
   // area, also before a move). Writing notes keeps the right it had on the old page.
   P(F.marketingCampaignsManage, (m, p) => !isRead(m) && p.startsWith('/api/calendar/entries')),
   P(PG.marketing, (_m, p) => p === '/api/calendar' || p.startsWith('/api/calendar/')),
+  // The turnover of the business is Insights' own number: who packs parcels does not see it on Today either.
+  P(F.insightsView, (_m, p) => p === '/api/today/sales' || p === '/api/today/channels'),
   // Today: everybody's first page. Each line asks the right of its own area (services/today/today.ts); the layout is one's own.
   P(PG.dashboard, (_m, p) => p === '/api/today' || p.startsWith('/api/today/')),
   RW(F.forecastView, F.reportsRun, pfx('/api/forecast')),
