@@ -184,7 +184,7 @@ export function AutoPage() {
                   const gone = undone.has(idOf(d))
                   return (
                     <li key={`${idOf(d)}|${d.at}`} data-undone={gone || undefined}>
-                      <span className={s.doneWhat}><b title={d.name}>{shortTitle(d.name)}, {d.sizes.length === 1 ? d.sizes[0] : many(d.sizes.length, 'size')}</b><small>{shortPlace(d)} · {momentWords(d.at)}</small></span>
+                      <span className={s.doneWhat}><b title={d.name}><span>{shortTitle(d.name)}</span><span>, {d.sizes.length === 1 ? d.sizes[0] : many(d.sizes.length, 'size')}</span></b><small>{shortPlace(d)} · {momentWords(d.at)}</small></span>
                       <span className={s.donePrice}><span>{money(d.oldCents, d.currency)} → <b>{money(d.newCents, d.currency)}</b></span><small data-tone={gone ? undefined : BAD.has(d.outcome) ? 'bad' : GOOD.has(d.outcome) ? 'good' : undefined}>{gone ? 'Undone, the old price is back' : d.words}</small></span>
                       {d.canUndo && !gone ? <Button size={size} touch={narrow} heldReason={heldEdit} aria-label={`Undo: ${shortTitle(d.name)} on ${d.where}`} onClick={() => void undo(d)}>Undo</Button> : <span className={s.noUndo} />}
                     </li>

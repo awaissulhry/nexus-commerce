@@ -7,7 +7,9 @@
 .nds-area-frame:has([data-content-fill]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
 .nds-area-frame:has([data-content-fill]) .nds-detailhdr-tabs { flex: 0 0 auto; }
 .nds-area-frame:has([data-content-fill]) .nds-detailhdr-title { flex: none; }
-.nds-area-frame:has([data-content-fill]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+/* A band in one row (from 1200 px) gives the state and the buttons what the tabs leave. Under it the design system puts them in a second
+   row; with a basis of 0 they never went there and lay on the tabs (820 px, 27 December 2026). */
+@media (min-width: 1200px) { .nds-area-frame:has([data-content-fill]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; } }
 
 @media (min-width: 761px) {
   #main-content:has([data-content-fill]) { display: flex; flex-direction: column; overflow: hidden; }

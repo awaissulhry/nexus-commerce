@@ -1,5 +1,9 @@
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: var(--nds-space-12); align-items: start; }
+/* The room is what the list of channels leaves, not the window: the side cards go under the problems when both do not fit (a tablet),
+   and the cards in .main ask how wide .main is. On a tablet the problems stood in a column of one letter (27 December 2026). */
+.cols { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-12); }
 .main, .side { display: flex; flex-direction: column; gap: var(--nds-space-10); min-inline-size: 0; }
+.main { flex: 999 1 480px; container-type: inline-size; }
+.side { flex: 1 1 316px; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .grow { flex: 1; }
 .muted { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
@@ -65,8 +69,8 @@
 .waits dd { display: flex; flex-direction: column; margin: 0; }
 .waits dd span { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 
-@media (max-width: 760px) {
-  .cols, .ended { grid-template-columns: minmax(0, 1fr); }
+@container (max-width: 460px) {
+  .ended { grid-template-columns: minmax(0, 1fr); }
   .groupHead { flex-wrap: wrap; align-items: flex-start; }
   .groupWords { flex: 1 1 200px; }
   .groupHead > :last-child { inline-size: 100%; }
@@ -75,14 +79,16 @@
   .lastRow { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .lastRow > :nth-child(3) { display: none; }
   .row > .change { grid-column: 2; }
-  /* A phone has no pointer to tell a cut name: there it is whole. */
-  .rowName > :first-child { display: block; }
   /* The day has its own line, so "Mute" and "Solved" stay beside each other. */
   .footDo { inline-size: 100%; }
   .footDo > .muted { flex: 1 1 100%; }
   .groupFoot { flex-wrap: wrap; padding-block: var(--nds-space-6); }
-  .groupWords p.words { display: block; }
   .groupFoot > .muted { display: none; }
+}
+/* A phone has no pointer to tell a cut name or a cut sentence: there they are whole. */
+@media (max-width: 760px) {
+  .rowName > :first-child { display: block; }
+  .groupWords p.words { display: block; }
 }
 .mini { overflow: hidden; }
 .quiet { overflow: hidden; color: var(--nds-text-2); text-overflow: ellipsis; white-space: nowrap; }

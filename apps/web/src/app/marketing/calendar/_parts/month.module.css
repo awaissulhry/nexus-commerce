@@ -1,5 +1,6 @@
 /* The month board (new design part). `--k` = the colour of the kind; the words stay in the page's own ink. */
 .board { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--nds-surface); }
+@media (min-width: 761px) and (max-width: 1000px) { .board { flex: 3 1 0; } }
 .head { display: grid; flex: none; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 24px; border-bottom: 1px solid var(--nds-border); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-medium); }
 .head span { padding: 0 var(--nds-space-8); line-height: 24px; }
 .week { position: relative; display: grid; flex: 1 1 0; grid-template-columns: repeat(7, minmax(0, 1fr)); min-height: 0; border-bottom: 1px solid var(--nds-border); }

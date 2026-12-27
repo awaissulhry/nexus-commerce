@@ -4,11 +4,11 @@
 .page small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .actions { display: flex; align-items: center; gap: var(--nds-space-8); }
 .grow { flex: 1; }
-.state { display: flex; align-items: center; gap: var(--nds-space-16); padding: var(--nds-space-10) var(--nds-space-14); border: 1px solid var(--nds-border); border-left: 4px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-16); padding: var(--nds-space-10) var(--nds-space-14); border: 1px solid var(--nds-border); border-left: 4px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .state[data-mode='off'] { border-left-color: var(--nds-viz-neutral); }
 .state[data-mode='self'] { border-left-color: var(--nds-viz-warn); }
 .state[data-mode='stopped'] { border-left-color: var(--nds-viz-bad); background: color-mix(in srgb, var(--nds-viz-bad) 8%, var(--nds-surface)); }
-.state > p { flex: 1; min-width: 0; max-width: 560px; line-height: 1.45; }
+.state > p { flex: 1 1 240px; min-width: 0; max-width: 560px; line-height: 1.45; }
 .facts { display: flex; gap: var(--nds-space-20); margin-left: auto; }
 .facts dt { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .facts dd { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; }
@@ -20,7 +20,7 @@
 .block li { display: grid; align-items: center; gap: var(--nds-space-12); padding: 0 var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
 .block li:last-child { border-bottom: 0; }
 .block li > span { min-width: 0; line-height: 1.35; }
-.suggestions li { grid-template-columns: 36px minmax(150px, 1.1fr) minmax(170px, 1.2fr) minmax(170px, auto) minmax(230px, 1.3fr) auto; min-height: 50px; }
+.suggestions li { grid-template-columns: 36px minmax(150px, 1.1fr) minmax(170px, 1.2fr) minmax(170px, auto) minmax(230px, 1.3fr) auto; min-height: 50px; padding-block: var(--nds-space-4); }
 .photo { display: grid; place-items: center; width: 36px; height: 36px; }
 .what, .where, .keep, .rule, .doneWhat, .donePrice { display: flex; flex-direction: column; }
 .what b, .what small, .where, .where small, .doneWhat b, .doneWhat small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -29,12 +29,17 @@
 .keep { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .buttons { display: flex; gap: var(--nds-space-6); }
 .two { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); gap: var(--nds-space-12); align-items: start; }
-.rules li { grid-template-columns: auto minmax(0, 1fr) minmax(0, 124px) auto; min-height: 46px; }
+.rules li { grid-template-columns: auto minmax(0, 1fr) minmax(0, 124px) auto; min-height: 46px; padding-block: var(--nds-space-4); }
 .rules li[data-off] .rule { color: var(--nds-text-2); }
 .rule > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .page .where small, .page .rule small { white-space: normal; }
 .result { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
-.done li { grid-template-columns: minmax(0, 1fr) minmax(0, 170px) 58px; min-height: 46px; }
+.done li { grid-template-columns: minmax(0, 1fr) minmax(0, 170px) 58px; min-height: 46px; padding-block: var(--nds-space-4); }
+/* The name gives way, the size and the hour never do. */
+.doneWhat b { display: flex; }
+.doneWhat b > :first-child { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.doneWhat b > :last-child { flex: none; white-space: pre; }
+.page .done small { white-space: normal; }
 .donePrice { font-variant-numeric: tabular-nums; }
 .donePrice > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .done small[data-tone='good'] { color: var(--nds-success-text); }
@@ -49,11 +54,22 @@
   .two { flex: 1; align-items: stretch; }
   .two .block { display: flex; flex-direction: column; }
   .two .block ul { display: flex; flex: 1; flex-direction: column; }
-  .two .block li { flex: 1; max-height: 64px; }
+  .two .block li { flex: 1 0 auto; max-height: 72px; }
+}
+/* A tablet: a suggestion has two lines (the product, where and the buttons; under them the prices), and the two lists stand under each other. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .facts { flex-wrap: wrap; margin-left: 0; }
+  .suggestions li { grid-template-columns: 36px minmax(0, 1.1fr) minmax(0, 1fr) auto; row-gap: var(--nds-space-4); padding-block: var(--nds-space-8); }
+  .suggestions li > .photo, .suggestions li > .buttons { grid-row: 1 / span 2; }
+  .suggestions li > .buttons { grid-column: 4; }
+  .suggestions li > .prices { grid-column: 2; grid-row: 2; }
+  .suggestions li > .keep { grid-column: 3; grid-row: 2; white-space: normal; }
+  .two { flex: none; grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .page { padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-24); }
   .state { flex-direction: column; align-items: stretch; }
+  .state > p { flex: none; }
   .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-left: 0; gap: var(--nds-space-10) var(--nds-space-12); }
   .facts dt { white-space: normal; }
   .facts > :last-child { grid-column: 1 / -1; }
@@ -82,7 +98,10 @@
 .field small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .numbers { display: flex; flex-wrap: wrap; gap: var(--nds-space-12); }
 .numbers > label { width: 132px; }
-.checks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-8) var(--nds-space-12); }
+/* Two in a line; a place with a long shop name takes a line of its own (on a phone its last letter stood alone in a third line). */
+.checks { display: flex; flex-wrap: wrap; gap: var(--nds-space-8) var(--nds-space-12); }
+.checks > * { flex: none; min-width: calc(50% - var(--nds-space-6)); max-width: 100%; }
+.refused { margin-bottom: var(--nds-space-12); }
 .preview { padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); }
 .preview p { margin: 0; line-height: 1.5; }
 .wishes { display: flex; flex-direction: column; overflow-y: auto; max-height: 330px; margin: 0; padding: 0; list-style: none; }

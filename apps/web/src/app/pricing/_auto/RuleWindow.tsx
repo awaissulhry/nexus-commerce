@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { CommandKey } from '@/lib/command-key'
+import { typeName } from '@/lib/type-name'
 import { Banner, Listbox, Modal, MultiSelect } from '@/design-system/components'
 import { Button, Checkbox, Input, Skeleton } from '@/design-system/primitives'
 import { Hidden } from '../../_shared/hidden/Hidden'
@@ -110,7 +111,7 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
         <Button size={size} touch={touch} variant="primary" heldReason={busy ? 'It is being saved' : missing} onClick={() => void save()}>{rule ? 'Save' : 'Switch it on'}</Button>
       </>
     )}>
-      {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
+      {error && <div className={s.refused}><Banner tone="danger" title={error} onDismiss={() => setError(null)} /></div>}
       <div className={s.ruleForm} style={old ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
         <div>
           {old ? <Banner tone="info" title={rule!.words}>This rule is from before, for one product. It can be switched on and off, or taken away. Make a new rule for more.</Banner> : (
@@ -127,7 +128,7 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
               </div>
               <div className={s.field}>
                 <span>For which types</span>
-                <MultiSelect ariaLabel="Types" options={data.types.map((t) => ({ value: t, label: t }))} value={types} onChange={setTypes} placeholder="All types" />
+                <MultiSelect ariaLabel="Types" options={data.types.map((t) => ({ value: t, label: typeName(t) }))} value={types} onChange={setTypes} placeholder="All types" />
               </div>
               <div className={s.field}>
                 <span>Only for these products{products?.length ? '' : ': none picked = all of them'}</span>
@@ -153,7 +154,7 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
                 <ul className={s.wishes}>
                   {look.wishes.map((w, i) => <li key={i}><span className={s.what}><b>{shortTitle(w.name)}{w.size ? `, ${w.size}` : ''}</b><small title={w.reason}>{w.where} · {w.reason}</small></span><span>{money(w.oldCents, w.currency)} → <b>{money(w.newCents, w.currency)}</b></span></li>)}
                 </ul>
-                {look.count > look.wishes.length && <p>And {look.count - look.wishes.length} more.</p>}
+                {look.count > look.wishes.length && <p>And {(look.count - look.wishes.length).toLocaleString('en-GB')} more.</p>}
               </>
             )}
           </div>

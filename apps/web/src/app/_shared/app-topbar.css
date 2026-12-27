@@ -131,6 +131,11 @@
   .nds-topbar .nds-topbar-bell button:not(.nds-btn):not(.nds-tbtn) { min-width: 44px; min-height: 44px; }
 }
 
+/* A tablet held upright: with a long business name the bell stood outside the window, and the page slid sideways (820 px, 2026-12-27). */
+@media (min-width: 720px) and (max-width: 920px) {
+  .nds-topbar .nds-topbar-utility > .nds-menu-wrap > .nds-btn > span { max-inline-size: 7rem; }
+}
+
 /* Right region: identity + utility. */
 .nds-topbar-utility {
   flex: 0 0 auto;

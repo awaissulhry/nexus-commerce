@@ -459,6 +459,7 @@
 }
 
 /* ── Bulk actions (ST-3, boards S02, S02b, S02c) ─────────────────────────────────────────────────────────────────── */
+.bulkEnd { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-8); }
 .bulkBody {
   display: flex;
   flex-direction: column;

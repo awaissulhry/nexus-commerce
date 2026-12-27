@@ -47,9 +47,9 @@ export function AlertsPage({ unused }: { /** The old choices that nothing reads:
           {rules.loading && !rules.error && <Skeleton height={160} />}
           {rules.data?.items.length === 0 && <EmptyState title="No rule yet" description="A rule tells you when calls fail, or when a job stops." />}
           <ul className={s.lines}>{rules.data?.items.map((r) => (
-            <li key={r.id}>
+            <li key={r.id} className={c.line}>
               <span className={c.rule}><b>{r.name} {r.lastFired && <Pill tone="danger" dot size="sm">Now</Pill>}</b><small>{ruleWords(r)}</small><small>{r.lastEvaluatedAt ? `Last look ${agoWords(new Date(r.lastEvaluatedAt), now)}: ${numberWords(r.metric, r.lastValue)}` : 'Not looked at yet'}. {waysWords(r.notificationChannels)}</small></span>
-              <span className={s.row}><Toggle size="sm" checked={r.enabled} onChange={() => void flip(r)} aria-label={`Rule ${r.name}`} /><Button size="sm" variant="quiet" aria-label={`Change ${r.name}`} title="Change" onClick={() => setEdit({ rule: r })}><Pencil size={13} aria-hidden /></Button><Button size="sm" variant="quiet" aria-label={`Delete ${r.name}`} title="Delete" onClick={() => void remove(r)}><Trash2 size={13} aria-hidden /></Button></span>
+              <span className={c.tools}><Toggle size="sm" checked={r.enabled} onChange={() => void flip(r)} aria-label={`Rule ${r.name}`} /><Button size="sm" variant="quiet" aria-label={`Change ${r.name}`} title="Change" onClick={() => setEdit({ rule: r })}><Pencil size={13} aria-hidden /></Button><Button size="sm" variant="quiet" aria-label={`Delete ${r.name}`} title="Delete" onClick={() => void remove(r)}><Trash2 size={13} aria-hidden /></Button></span>
             </li>
           ))}</ul>
         </SetCard>
@@ -59,11 +59,11 @@ export function AlertsPage({ unused }: { /** The old choices that nothing reads:
           {events.loading && !events.error && <Skeleton height={160} />}
           {events.data?.items.length === 0 && <EmptyState icon={<Bell size={20} aria-hidden />} title={tab === 'TRIGGERED' ? 'No rule says anything now' : 'Nothing here'} />}
           <ul className={s.lines}>{events.data?.items.map((e) => (
-            <li key={e.id}>
+            <li key={e.id} className={c.line}>
               <span className={c.rule}><b>{e.rule.name} <Pill tone={e.status === 'TRIGGERED' ? 'danger' : e.status === 'ACKNOWLEDGED' ? 'warning' : 'success'} dot size="sm">{e.status === 'TRIGGERED' ? 'Now' : e.status === 'ACKNOWLEDGED' ? 'Seen' : e.resolvedBy === 'auto' ? 'Solved by itself' : 'Solved'}</Pill></b>
                 <small>{numberWords(e.rule.metric, e.value)}, {momentWords(new Date(e.triggeredAt), now)}</small>
                 {!!e.notifications?.length && <small>{e.notifications.map((n) => `${n.channel.split(':')[0]}: ${n.ok ? 'sent' : 'not sent'}`).join(', ')}</small>}</span>
-              {e.status !== 'RESOLVED' && <span className={s.row}>{e.status === 'TRIGGERED' && <Button size="sm" heldReason={busy === e.id ? 'One moment…' : null} onClick={() => void act(e, 'acknowledge')}>I look at it</Button>}<Button size="sm" heldReason={busy === e.id ? 'One moment…' : null} onClick={() => void act(e, 'resolve')}>Solved</Button></span>}
+              {e.status !== 'RESOLVED' && <span className={c.tools}>{e.status === 'TRIGGERED' && <Button size="sm" heldReason={busy === e.id ? 'One moment…' : null} onClick={() => void act(e, 'acknowledge')}>I look at it</Button>}<Button size="sm" heldReason={busy === e.id ? 'One moment…' : null} onClick={() => void act(e, 'resolve')}>Solved</Button></span>}
             </li>
           ))}</ul>
         </SetCard>

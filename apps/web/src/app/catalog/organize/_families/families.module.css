@@ -1,6 +1,11 @@
 /* Families, layout only (24 December 2026). Left the loose sizes, right the families; the changes wait in a bar at the bottom. */
 .page { display: grid; grid-template-rows: minmax(0, 1fr) auto; flex: 1 0 auto; min-width: 0; block-size: calc(100dvh - var(--nds-grid-sheet-dock, 104px) - var(--nds-grid-sheet-dock-end, 0px) - 41px); font-size: var(--nds-font-size-base); }
 .two { display: grid; grid-template-columns: minmax(400px, 0.44fr) minmax(0, 1fr); min-block-size: 0; }
+/* A tablet: the families under the loose sizes, each scrolls alone; beside them the colours of a family lay under its button. */
+@media (min-width: 761px) and (max-width: 1115px) {
+  .two { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .two > .side + .side { border-block-start: 1px solid var(--nds-border); border-inline-start: 0; }
+}
 .side { background: var(--nds-surface); font-size: var(--nds-font-size-base); display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; }
 .side + .side { border-inline-start: 1px solid var(--nds-border); }
 .head { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-16); border-block-end: 1px solid var(--nds-border); background: var(--nds-surface-raised); }

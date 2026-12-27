@@ -1,7 +1,9 @@
 /* Suppliers › To order: one band for each supplier with the button, its products and sizes under it. */
-.table { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); overflow: hidden; background: var(--nds-surface); font-size: var(--nds-font-size-base); }
-.row { display: grid; grid-template-columns: minmax(230px, 2.4fr) minmax(150px, 1.2fr) 80px 80px 92px 84px 76px 118px 100px 126px; align-items: center; border-top: 1px solid var(--nds-grid-row-rule); min-block-size: 44px; }
+/* With less room than its columns need (a tablet) the table slides sideways, and the column with the button stays in sight. */
+.table { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); overflow-x: auto; overflow-y: hidden; background: var(--nds-surface); font-size: var(--nds-font-size-base); }
+.row { display: grid; grid-template-columns: minmax(230px, 2.4fr) minmax(150px, 1.2fr) 80px 80px 92px 84px 76px 118px 100px 126px; align-items: center; min-inline-size: 1136px; border-top: 1px solid var(--nds-grid-row-rule); min-block-size: 44px; background: var(--nds-surface); }
 .row > * { min-width: 0; padding: var(--nds-space-4) var(--nds-space-10); }
+.row > :last-child { position: sticky; inset-inline-end: 0; display: flex; align-items: center; align-self: stretch; justify-content: flex-end; background: inherit; }
 .head { border-top: 0; min-block-size: 32px; background: var(--nds-grid-header-bg); color: var(--nds-grid-header-fg); font-size: var(--nds-grid-header-size); font-weight: var(--nds-grid-header-weight); }
 .band { background: var(--nds-surface-sunken); border-top-color: var(--nds-border); }
 .band > .name { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.35; }
@@ -10,8 +12,9 @@
 .do { text-align: right; }
 .prod { display: flex; align-items: center; gap: var(--nds-space-8); }
 /* Three numbers in a line. A big sum is never broken: it takes the next line as a whole. */
-.phone .row { display: flex; flex-wrap: wrap; padding-block: var(--nds-space-6); }
+.phone .row { display: flex; flex-wrap: wrap; min-inline-size: 0; padding-block: var(--nds-space-6); }
 .phone .row > * { flex: 1 1 100%; }
+.phone .row > :last-child { position: static; display: block; }
 .phone .row > [data-label] { flex: 1 1 33%; min-width: max-content; }
 .phone .num { text-align: left; }
 .phone .row.head, .phone .row > .gone { display: none; }

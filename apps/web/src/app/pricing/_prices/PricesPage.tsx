@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { BadgePercent, CheckCircle2, Pencil, Search } from 'lucide-react'
+import { BadgePercent, CheckCircle2, Pencil, Search, Send } from 'lucide-react'
 import {
   GridCard, GridDensityProvider, GridSelectionActions, GridSheetFooter, NexusGrid, SelectionLabel, useGridState,
   type ColDef, type ColGroupDef, type GridApi, type GridDensityName, type ICellRendererParams, type IRowNode,
@@ -15,6 +15,7 @@ import { Banner, EmptyState } from '@/design-system/components'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
 import { Button, FilterChip, InfoTip, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
+import { typeName } from '@/lib/type-name'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { usePageKeys } from '@/lib/page-keys'
@@ -365,7 +366,7 @@ export function PricesPage() {
 
   const dimensions: FilterDimension[] = [
     { key: 'channel', label: 'Channel', kind: 'multiselect', allLabel: 'All channels', options: [...new Map((data?.columns ?? []).map((c) => [c.channel, c.channelName]))].map(([value, label]) => ({ value, label })), value: channels, onChange: change(setChannels) },
-    { key: 'type', label: 'Type', kind: 'multiselect', allLabel: 'All types', options: (data?.types ?? []).map((t) => ({ value: t, label: t })), value: types, onChange: change(setTypes) },
+    { key: 'type', label: 'Type', kind: 'multiselect', allLabel: 'All types', options: (data?.types ?? []).map((t) => ({ value: t, label: typeName(t) })), value: types, onChange: change(setTypes) },
     { key: 'why', label: 'Why', kind: 'multiselect', allLabel: 'Every reason', options: [{ value: 'MASTER', label: 'Master price' }, { value: 'OWN', label: 'Own price' }, { value: 'SALE', label: 'On sale' }, { value: 'AUTO', label: 'Auto-pricing' }], value: why, onChange: change(setWhy) },
   ]
   const active = channels.length + types.length + why.length, filtered = active > 0 || !!need || !!search.trim()
@@ -403,7 +404,7 @@ export function PricesPage() {
                     <GridSelectionActions>
                       <Button size="sm" variant="primary" heldReason={heldEdit} onClick={openEdit}><Pencil size={13} aria-hidden /> <SelectionLabel>Edit…</SelectionLabel></Button>
                       <Button size="sm" heldReason={heldEdit} onClick={openSale}><BadgePercent size={13} aria-hidden /> <SelectionLabel>New sale…</SelectionLabel></Button>
-                      <Button size="sm" heldReason={heldEdit} onClick={() => void sendAgain([...new Set(ticked.flatMap((r) => sizesOf(r).flatMap((z) => Object.values(z.cells).filter((c) => !c.off).map((c) => c.listingId))))], 'the channels')}><SelectionLabel>Send again</SelectionLabel></Button>
+                      <Button size="sm" heldReason={heldEdit} onClick={() => void sendAgain([...new Set(ticked.flatMap((r) => sizesOf(r).flatMap((z) => Object.values(z.cells).filter((c) => !c.off).map((c) => c.listingId))))], 'the channels')}><Send size={13} aria-hidden /> <SelectionLabel>Send again</SelectionLabel></Button>
                       <Button size="sm" variant="link" onClick={() => grid.current?.deselectAll()}>Clear</Button>
                     </GridSelectionActions>
                   ) : (

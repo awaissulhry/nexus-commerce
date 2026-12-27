@@ -78,7 +78,7 @@ export const ProductIdentity = memo(function ProductIdentity({ row, isChild, has
           {(kind || business) && (
             <span className={styles.chips}>
               <span className={styles.more} title={[kind, business].filter(Boolean).join(' · ')} aria-hidden />
-              <span className={styles.kinds}>{kind && <Tag>{kind}</Tag>}{business && <Tag tone="info">{business}</Tag>}</span>
+              <span className={styles.kinds}>{kind && <><span className={styles.kindTag}><Tag>{kind}</Tag></span><span className={styles.kindWord}>{kind}</span></>}{business && <Tag tone="info">{business}</Tag>}</span>
             </span>
           )}
         </div>

@@ -6,6 +6,7 @@ import { Check, Search } from 'lucide-react'
 import { Banner, EmptyState, Listbox, Modal, PressableRow, Thumbnail } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
+import { typeName } from '@/lib/type-name'
 import type { PriceRow, PricesAnswer } from '../_lib/answers'
 import { rowsOf } from '../_lib/model'
 import { many, money, pct, shortTitle } from '../_lib/words'
@@ -89,7 +90,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
       <div className={s.picker}>
         <div className={s.pickerTop}>
           <Input type="search" size={size} touch={touch} data-autofocus fieldClassName={s.pickerSearch} aria-label="Search a product or SKU" placeholder="Product or SKU, or paste a list" leadingIcon={<Search size={14} aria-hidden />} value={search} onPaste={paste} onChange={(e) => setSearch(e.target.value)} />
-          <Listbox size={size ?? 'md'} ariaLabel="Type" value={type} onChange={setType} emptyLabel="All types" options={(data?.types ?? []).map((t) => ({ value: t, label: t }))} width={150} />
+          <Listbox size={size ?? 'md'} ariaLabel="Type" value={type} onChange={setType} emptyLabel="All types" options={(data?.types ?? []).map((t) => ({ value: t, label: typeName(t) }))} width={150} />
           {brands.length > 1 && <Listbox size={size ?? 'md'} ariaLabel="Brand" value={brand} onChange={setBrand} emptyLabel="All brands" options={brands.map((one) => ({ value: one, label: one }))} width={150} />}
           <Listbox size={size ?? 'md'} ariaLabel="Order of the list" value={sort} onChange={(v) => setSort(v as PickSort)} options={[{ value: '', label: 'Best sellers first' }, { value: 'PRICE', label: 'Highest price first' }, ...(margins ? [{ value: 'MARGIN', label: 'Highest margin first' }] : [])]} width={176} />
         </div>

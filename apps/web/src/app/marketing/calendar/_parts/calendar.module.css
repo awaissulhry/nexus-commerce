@@ -17,10 +17,18 @@
 .need[data-tone='warning'] b { color: var(--nds-warning-text); }
 .need small { grid-row: 2; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .need > :last-child:not(small) { grid-column: 2; grid-row: 2; }
+/* A tablet: two of them in a line, and the day under the month; beside each other a day had room for three letters. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .needs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .needs h2 { grid-column: 1; }
+  .needs > :last-child:not(.need) { grid-column: 2; justify-self: end; }
+  .needs > .need:nth-child(4n + 6) { grid-column: auto; }
+}
 .chips { display: flex; flex: none; flex-wrap: wrap; gap: var(--nds-space-5); padding: var(--nds-space-4) var(--nds-space-16) var(--nds-space-8); }
 .chip { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 .chip svg { color: var(--k); }
 .main { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--nds-border); }
+@media (min-width: 761px) and (max-width: 1000px) { .main { flex-direction: column; } }
 .ask { display: flex; flex-direction: column; gap: var(--nds-space-12); }
 .ask p, .ask ul { margin: 0; }
 .ask ul { padding-left: var(--nds-space-16); line-height: 1.6; }

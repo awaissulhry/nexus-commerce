@@ -21,9 +21,9 @@ describe('the cells of the products grid', () => {
     const html = draw(ProductIdentity, { row: row({ name: ' ' }), hrefs: { edit: '/e', found: null, family: '/f' } })
     expect(html).toMatch(/<a[^>]*href="\/e"[^>]*>No name yet<\/a>/)
   })
-  it('🔴 a type that has no room leaves a sign that tells it; the number of variations has a short word for a narrow column', () => {
+  it('🔴 a type that has no room leaves a sign that tells it; in a narrow column it is a plain word, and the number of variations a short one', () => {
     const html = draw(ProductIdentity, { row: row({ sku: 'RV-BREZZA-RD', childCount: 6, productType: 'OUTERWEAR' } as never), hasChildren: true, hrefs: { edit: '/e', found: null, family: '/f' } })
-    expect(html).toMatch(/title="Outerwear" aria-hidden="true"><\/span><span[^>]*><span class="nds-tag[^>]*>Outerwear/)
+    expect(html).toMatch(/title="Outerwear" aria-hidden="true"><\/span><span[^>]*><span[^>]*><span class="nds-tag[^>]*>Outerwear<\/span><\/span><span[^>]*>Outerwear</)
     expect(words(html)).toContain('RV-BREZZA-RD 6 variations var. Outerwear')
     expect(html).toContain('aria-label="6 variations of RV-BREZZA-RD: open the family in a new tab"')
   })

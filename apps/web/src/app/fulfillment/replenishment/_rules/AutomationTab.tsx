@@ -187,9 +187,9 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
   // ── The list ──
   const columns: Column<AutoRule>[] = [
     {
-      key: 'rule', label: 'Rule', width: 380, render: r => (
+      key: 'rule', label: 'Rule', width: 270, render: r => (
         <span className={s.cellStack}>
-          <Button size="sm" variant="link" className={s.nameLink} onClick={() => { setFormError(null); setEditing(r) }}>{r.name}</Button>
+          <Button size="sm" variant="link" inline className={s.nameLink} onClick={() => { setFormError(null); setEditing(r) }}>{r.name}</Button>
           {r.description && <span className={`${s.cellSub} ${s.wrap}`}>{r.description.length > 80 ? `${r.description.slice(0, 80)}…` : r.description}</span>}
         </span>
       ),

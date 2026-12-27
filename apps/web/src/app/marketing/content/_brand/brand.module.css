@@ -66,6 +66,12 @@
 .hexRow { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--nds-space-8); }
 .well { padding: 2px; }
 
+/* A tablet: two columns, the third part under them, and the page scrolls as one. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .kit { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; overflow-y: auto; }
+  .col { overflow: visible; }
+  .col:last-child { grid-column: 1 / -1; border-top: 1px solid var(--nds-border-subtle); }
+}
 @media (max-width: 760px) {
   .page { display: block; height: auto; padding-bottom: 80px; }
   .phoneTop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12) 0; }

@@ -396,11 +396,12 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     const fromFamilies = ticked.filter((r) => r.kind === 'parent').flatMap((r) => (sizesOf(r.productId) ?? []).filter((x) => ids.has(x.id) && !shown.includes(x)))
     return [...shown, ...fromFamilies]
   }, [targets, ticked, sizesOf])
+  // One box: where it does not fit beside the buttons (a tablet), both go to the next line together.
   const end = (
-    <>
+    <span className={s.bulkEnd}>
       <Button size="sm" onClick={() => onExport(tickedRows)} heldReason={tickedRows.length ? null : 'No own-shelf rows ticked'}><Download size={13} aria-hidden /> Export ticked</Button>
       <Button size="sm" variant="quiet" onClick={onClear}>Clear</Button>
-    </>
+    </span>
   )
   const words = (
     <span>

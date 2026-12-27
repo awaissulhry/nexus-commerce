@@ -68,6 +68,7 @@
 .blockHead h3 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
 .blockBody { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-10); }
 .blockSet { display: flex; align-items: center; gap: var(--nds-space-14); }
+@media (max-width: 1199px) { .blockSet { flex-wrap: wrap; row-gap: var(--nds-space-8); } }
 .set { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .set > :last-child { min-width: 0; flex: 1 1 auto; }
 .w1 { flex: 0 0 170px; } .w2 { flex: 0 0 204px; } .w3 { flex: 1 1 290px; } .w4 { flex: 0 0 196px; } .w5 { flex: 0 1 162px; }

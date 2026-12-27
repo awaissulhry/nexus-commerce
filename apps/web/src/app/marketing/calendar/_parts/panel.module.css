@@ -1,5 +1,10 @@
 /* The chosen day. */
 .panel { display: flex; flex: none; flex-direction: column; width: 322px; min-height: 0; border-left: 1px solid var(--nds-border); background: var(--nds-surface); color: var(--nds-text); font-size: var(--nds-font-size-base); }
+/* A tablet: under the month, as wide as it. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .panel { flex: 2 1 0; width: auto; border-top: 1px solid var(--nds-border); border-left: 0; }
+  .panel .add { justify-content: flex-start; gap: var(--nds-space-8); }
+}
 .panel h2, .panel h3, .panel p, .panel ul, .panel dl, .panel dd { margin: 0; padding: 0; }
 .panel ul { list-style: none; }
 .top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-14) var(--nds-space-6); }

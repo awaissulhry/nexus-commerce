@@ -54,6 +54,11 @@
 .empty { display: grid; flex: 1; place-items: center; }
 .list[data-old] { opacity: 0.6; }
 .wait { padding: var(--nds-space-12) var(--nds-space-14); }
+/* A tablet: the claim has half of the window. */
+@media (max-width: 1199px) {
+  .h > .send { flex-wrap: wrap; }
+  .proof { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
 @media (max-width: 760px) {
   .page { padding-inline: var(--nds-space-12); }
   /* The list is as high as its claims: stretched to the foot of the screen, it kept a white hole between the last claim and its note. */

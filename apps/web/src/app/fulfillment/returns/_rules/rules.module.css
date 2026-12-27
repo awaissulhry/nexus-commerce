@@ -56,6 +56,14 @@
   .page { grid-template-columns: minmax(0, 1fr); }
   .page > .col:last-child { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
 }
+/* A tablet: the table slides, and the name of the rule stays; in five narrow columns "14 days" was "14 da…". */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .matrix { overflow-x: auto; }
+  .matrix .tr { min-inline-size: 896px; }
+  .matrix .tr > :first-child { position: sticky; z-index: 1; inset-inline-start: 0; }
+  .matrix .tr > .rule { background: var(--nds-surface); }
+  .two { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 760px) {
   .page { padding-inline: var(--nds-space-12); }
   .two { grid-template-columns: minmax(0, 1fr); }
