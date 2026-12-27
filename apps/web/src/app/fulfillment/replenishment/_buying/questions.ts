@@ -6,6 +6,8 @@ import { plural } from './buyingWords'
 const forGood = (phrase: string, title: string, confirmLabel: string, consequences: string[]): ActionImpact => ({
   level: 'type-to-confirm', confirmPhrase: phrase, subject: { kind: 'external-id', value: phrase }, reach: 'local-destructive', reversal: { verb: 'Delete', fidelity: 'none' }, title, confirmLabel, consequences,
 })
+/** The window said "external-id:" before the number or the name. */
+export const DELETE_WORDS = { subject: () => 'To delete' }
 export const deleteOrdersQuestion = (numbers: readonly string[]): ActionImpact => forGood(numbers.length === 1 ? numbers[0] : plural(numbers.length, 'order'), `Delete ${numbers.length === 1 ? numbers[0] : plural(numbers.length, 'order')} for good?`, 'Delete for good', [numbers.length === 1 ? 'The order, its files and its messages are gone.' : 'The orders, their files and their messages are gone.'])
 export const deleteSupplierQuestion = (name: string): ActionImpact => forGood(name.trim(), `Delete ${name.trim()}?`, 'Delete supplier', ['Their products, people, messages and follow-ups go too.', 'With orders a supplier cannot be deleted: set the state to Paused.'])
 /** Before a window with typed, unsaved numbers goes. */

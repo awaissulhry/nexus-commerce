@@ -13,7 +13,7 @@ import { GridCard, GridToolbar, NexusGrid, type ColDef, type ICellRendererParams
 import { Button, Pill, Skeleton, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { clock, dayWords } from '../../channels/_lib/words'
-import { deleteListingRule, deleteQuestion, doWords, onlySay, onlyWhen, readListingRuns, runSku, runWords, sendsWords, turnListingRule, turnOnQuestion, whenWords, type ListingRule, type ListingRun } from './listingRules'
+import { DELETE_WORDS, deleteListingRule, deleteQuestion, doWords, onlySay, onlyWhen, readListingRuns, runSku, runWords, sendsWords, turnListingRule, turnOnQuestion, whenWords, type ListingRule, type ListingRun } from './listingRules'
 import type { ListState } from './automationApi'
 import { useSameOrder } from '../_shell/sameOrder'
 import { resultWords, ruleCountWords, turnOnHeld } from './automationModel'
@@ -60,7 +60,7 @@ const COLUMNS: ColDef<ListingRule>[] = [
 const rowId = (p: { data: ListingRule }) => p.data.id
 
 export default function ListingRulesPanel({ rules, canPrice }: { rules: ListState<ListingRule>; canPrice: boolean }) {
-  const { toast } = useToast(), confirm = useActionConfirm(), [busy, setBusy] = useState<string | null>(null), [open, setOpen] = useState<ListingRule | null>(null), all = useSameOrder(rules.rows)
+  const { toast } = useToast(), confirm = useActionConfirm(DELETE_WORDS), [busy, setBusy] = useState<string | null>(null), [open, setOpen] = useState<ListingRule | null>(null), all = useSameOrder(rules.rows)
   const after = useCallback(async (words: string, tone: 'success' | 'danger') => { setBusy(null); toast(words, tone); await rules.refresh() }, [toast, rules])
   const setOn = async (r: ListingRule, on: boolean) => {
     const q = on ? turnOnQuestion(r) : null

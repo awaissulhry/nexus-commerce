@@ -33,7 +33,7 @@ import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ORDERS_API, fileUrl, openFile, request, wordsOf } from '../_buying/api'
 import { withLock } from '@/app/_shared/hidden/Hidden'
 import { amount, HIDDEN_WHY, longDay, nextButton, openBoxes, plural, sideBySide } from '../_buying/buyingWords'
-import { deleteOrdersQuestion } from '../_buying/questions'
+import { DELETE_WORDS, deleteOrdersQuestion } from '../_buying/questions'
 import { AnswerCell, DueCell, MailCell, StatePill } from '../_buying/cells'
 import type { Board, OrderRow } from '../_buying/types'
 import { NO_CREATE, useOrderActions } from '../_buying/useOrderActions'
@@ -69,7 +69,7 @@ function Orders() {
   const setState = useCallback((fn: (s: OrdersState) => OrdersState) => go(ordersQuery(fn(refs.current.state), refs.current.query)), [go])
   const win = useMemo(() => windowOf(query), [query])
   const { toast } = useToast()
-  const { ask: confirm, element: confirmWindow } = useActionConfirm()
+  const { ask: confirm, element: confirmWindow } = useActionConfirm(DELETE_WORDS)
   const narrow = useNarrow()
   const { status, has } = useAuth()
   const authed = status === 'authed'

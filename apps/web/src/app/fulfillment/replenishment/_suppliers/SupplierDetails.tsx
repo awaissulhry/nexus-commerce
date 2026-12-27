@@ -10,7 +10,7 @@ import { NOT_WHOLE, typedWhole } from '@/lib/typed-money'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { LANGUAGES } from '../_buying/buyingWords'
 import { EMAIL } from '../_buying/orderModel'
-import { deleteSupplierQuestion } from '../_buying/questions'
+import { DELETE_WORDS, deleteSupplierQuestion } from '../_buying/questions'
 import { forgetSupplierNames } from '../_buying/useSupplierNames'
 import { COUNTRIES, countryName, CURRENCIES } from './countries'
 import { SavedInput } from './SupplierProducts'
@@ -21,7 +21,7 @@ const SHIPS: Array<[string, string]> = [['ROAD', 'Road'], ['AIR', 'Air'], ['SEA_
 
 export function SupplierDetails({ w, narrow, held, onChanged, onGone }: { w: SupplierWindowRead; narrow: boolean; held: string | null; onChanged: () => void; onGone: () => void }) {
   const { toast } = useToast()
-  const { ask, element } = useActionConfirm()
+  const { ask, element } = useActionConfirm(DELETE_WORDS)
   const x = w.supplier
   const [person, setPerson] = useState<SupplierContact | 'new' | null>(null)
   const run = async (work: () => Promise<unknown>, words: string) => { try { await work(); forgetSupplierNames(); toast(words, 'success') } catch (e) { toast(wordsOf(e), 'danger', { duration: 8000 }) } onChanged() }

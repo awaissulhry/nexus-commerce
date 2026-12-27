@@ -46,6 +46,8 @@ export function sendsWords(r: ListingRule): { words: string; pill: boolean } {
 /** The question before a rule that sends is turned on; null = no question. */
 export const turnOnQuestion = (r: ListingRule) => (!r.enabled && !r.dryRun && what(r).length ? { title: `Turn on “${r.name}”?`, consequences: [`When somebody starts the check, it sends ${what(r).join(' and ')} to the channels`, ...(r.changes.prices ? ['A listing with its own price loses it: it follows the shared price again, and there is no Undo for a rule'] : []), 'It does not wait for approval'] } : null)
 
+/** The window said "external-id:" before the name. */
+export const DELETE_WORDS = { subject: () => 'To delete' }
 /** Nothing brings it back, and this page makes no new ones: its name is typed first. (As a plain question the window refused it, and no rule could be deleted.) */
 export const deleteQuestion = (r: Pick<ListingRule, 'name'>): ActionImpact => ({
   level: 'type-to-confirm', confirmPhrase: r.name.trim(), subject: { kind: 'external-id', value: r.name.trim() }, reach: 'local-destructive', reversal: { verb: 'Delete', fidelity: 'none' },
