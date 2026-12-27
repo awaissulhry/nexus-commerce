@@ -24,6 +24,7 @@ import { noteOtherShop } from "../services/shopify/other-shop-note.js";
 import { shopifyShopDomain } from "../services/cx/connectors/shopify/auth.js";
 import { inboundHandlerFor } from "../services/cx/ingress/handlers.js";
 import type { RawBodyRequest } from "../utils/webhook.js";
+import { shouldPreserveShippedStatus, shouldPreserveTerminalStatus } from "../services/order-status-guards.js";
 import { publishListingEvent } from "../services/listing-events.service.js";
 import { productEventService } from "../services/product-event.service.js";
 import {
@@ -279,6 +280,17 @@ async function shopifyOrderState(order: { id: unknown; name?: unknown; financial
   return state;
 }
 
+/** Shopify's own time of the last change of an order; NaN when it is not known, and NaN is never older or newer. */
+const changedAt = (order: unknown): number => Date.parse(String((order as { updated_at?: unknown } | null)?.updated_at));
+/**
+ * A cancelled order never goes back to "to ship" by a read, and one that left us not to "not shipped": Shopify learns of our parcel
+ * later than we do. Only a parcel that was taken back at Shopify (a cancelled fulfilment) opens a shipped order again.
+ */
+function keepsItsStatus(here: string | null | undefined, read: string, message: { fulfillments?: unknown }): boolean {
+  const takenBack = Array.isArray(message.fulfillments) && message.fulfillments.some((f) => (f as { status?: unknown } | null)?.status === 'cancelled');
+  return shouldPreserveTerminalStatus(here, read) || (!takenBack && shouldPreserveShippedStatus(here, read));
+}
+
 export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?: { connectionId?: string | null }): Promise<void> {
   const order = payload as any;
   const shopifyOrderId = String(order.id);
@@ -292,16 +304,19 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     // T13 (decision D5) — our own shop sends no ship-by: purchase + 1 business day, Europe/Rome.
     const shipBy = shopifyShipBy(purchaseDate);
 
+    // Shopify sends this message again when nobody answered it, and the ledger tries a failed one again: the buyer may have cancelled
+    // or moved in between. What stands here with the same time or a newer one stays (2026-12-27: a cancelled order was "to ship" again,
+    // with a piece held for it). Only its lines still come in: the first try may have stopped before them.
+    const where = { channel_channelOrderId: workspaceKey({ channel: 'SHOPIFY' as const, channelOrderId: shopifyOrderId }) };
+    const here = await prisma.order.findUnique({ where, select: { status: true, shopifyMetadata: true, _count: { select: { items: true } } } });
+    const nothingNew = !!here && changedAt(order) <= changedAt(here.shopifyMetadata);
+    const firstTry = !here || here._count.items === 0;
+
     // Idempotent upsert on (channel, channelOrderId).
     const dbOrder = await prisma.order.upsert({
-      where: {
-        channel_channelOrderId: workspaceKey({
-          channel: 'SHOPIFY',
-          channelOrderId: shopifyOrderId,
-        }),
-      },
-      update: {
-        ...(known ? { status: known } : {}),
+      where,
+      update: nothingNew ? {} : {
+        ...(known && !keepsItsStatus(here?.status, known, order) ? { status: known } : {}),
         totalPrice: parseFloat(order.total_price) || 0,
         currencyCode: order.currency ?? 'EUR',
         customerName: order.customer
@@ -383,6 +398,9 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     }
     // What is held is what the lines say now, not what this read says.
     createdItems = await linesNow(dbOrder.id);
+    // What the order is now, not what this message says. Nothing is held for one that is cancelled, or that left before.
+    const present: string = here ? dbOrder.status : status;
+    const waits = !['CANCELLED', 'REFUNDED', 'RETURNED'].includes(present) && (firstTry || !['SHIPPED', 'DELIVERED'].includes(present));
 
     // S.2.5 — reserve at IT-MAIN. Idempotent: re-runs of the same
     // webhook (Shopify retries on 5xx) skip already-reserved lines.
@@ -391,7 +409,7 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     const itMainId = await resolveLocationByCode('IT-MAIN');
     if (!itMainId) {
       logger.error('[ShopifyWebhooks] IT-MAIN missing — cannot reserve Shopify stock', { shopifyOrderId });
-    } else {
+    } else if (waits) {
       // R10 — one hold per product, for the units of all its lines.
       for (const { lines, ...it } of unitsPerProduct(createdItems)) {
         try {
@@ -416,7 +434,7 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     // (stock-level.service `recascadeHeldProducts`).
 
     // Created partly fulfilled: its fulfilled units are taken, the rest stays held.
-    if (status === 'PARTIALLY_SHIPPED') {
+    if (waits && present === 'PARTIALLY_SHIPPED') {
       try {
         await applyShopifyFulfilments(dbOrder.id, { actor: 'shopify-webhooks:order-create' });
       } catch (err) {
@@ -426,7 +444,7 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
 
     // If Shopify already says fulfilled at create time (unusual but
     // possible on bulk imports), consume immediately.
-    if (status === 'SHIPPED') {
+    if (waits && present === 'SHIPPED') {
       try {
         const consumed = await consumeOpenOrder({
           orderId: dbOrder.id,
@@ -517,6 +535,11 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
       await handleOrderCreate(payload, context);
       return;
     }
+    // One that comes late, or again: what stands here is newer. (An address of 09:30 went over the one of 10:00.)
+    if (changedAt(order) < changedAt(dbOrder.shopifyMetadata)) {
+      logger.info('[ShopifyWebhooks] an older message of this order: nothing changes', { shopifyOrderId });
+      return;
+    }
 
     const channelStatus = (await shopifyOrderState(order)) ?? dbOrder.status;
 
@@ -526,10 +549,9 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
     // state moments after we issued the cancel. Preserve the local
     // terminal status when the channel still reports a non-terminal
     // one.
-    const { shouldPreserveTerminalStatus } = await import('../services/order-status-guards.js');
-    const preserveStatus = shouldPreserveTerminalStatus(dbOrder.status, channelStatus);
+    const preserveStatus = keepsItsStatus(dbOrder.status, channelStatus, order);
     if (preserveStatus) {
-      logger.info('[ShopifyWebhooks] preserving local terminal status (webhook reports non-terminal)', {
+      logger.info('[ShopifyWebhooks] keeping the status that stands here (the message reports an earlier one)', {
         shopifyOrderId, localStatus: dbOrder.status, channelStatus,
       });
     }
