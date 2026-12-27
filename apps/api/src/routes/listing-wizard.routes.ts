@@ -61,6 +61,7 @@ import {
   normalizeChannels,
 } from '../services/listing-wizard/channels.js'
 import { publishListingEvent } from '../services/listing-events.service.js'
+import { PUBLISHING_NOW, saveAnswers, settled, takeChannels } from '../services/listing-wizard/publish-once.js'
 import { listActiveConnections } from '../services/connection-resolver.service.js'
 import { resolveListingCategory } from '../services/pim/mapping/category-mapping.service.js'
 import { NOT_STORE_PHOTO } from '../services/images/store-photos.js'
@@ -2694,10 +2695,13 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       const payloads = await submissionService.composeMultiChannelPayloads(w)
+      // One hand sends a channel; what is live or on its way from an earlier press is not sent again.
+      const { mine, taken } = await takeChannels(wizard.id, payloads, 'submit')
+      if (mine.size === 0) return reply.code(409).send({ error: taken.length ? PUBLISHING_NOW : 'Every channel of this wizard is published or on its way already.' })
       // Dispatch all channels in parallel. Each adapter handles its
       // own errors and returns a SubmissionEntry — never throws.
-      const submissions = await Promise.all(
-        payloads.map((p) =>
+      const answers = await Promise.all(
+        payloads.filter((p) => mine.has(p.channelKey)).map((p) =>
           channelPublishService.publishToChannel({
             channelKey: p.channelKey,
             platform: p.platform,
@@ -2715,7 +2719,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       // scoped to the right marketplace. Async ASIN assignments arrive later
       // via /poll; the same write-back path handles both.
       await Promise.all(
-        submissions.map(async (entry) => {
+        answers.map(async (entry) => {
           if (entry.platform.toUpperCase() !== 'AMAZON' || !entry.parentAsin) {
             return
           }
@@ -2737,16 +2741,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Wizard status: LIVE if every entry succeeded; FAILED if any
       // are FAILED; SUBMITTED otherwise (in-flight or NOT_IMPLEMENTED).
-      const overallStatus = computeOverallStatus(submissions)
-      const updated = await prisma.listingWizard.update({
-        where: { id: wizard.id },
-        data: {
-          status: overallStatus,
-          completedAt:
-            overallStatus === 'LIVE' ? new Date() : wizard.completedAt,
-          submissions: submissions as any,
-        },
-      })
+      const { wizard: updated, submissions, status: overallStatus } = await saveAnswers(wizard.id, answers)
 
       // DR-C.3 — server-side wizard.submitted emit. Step9Submit
       // already broadcasts this on its end so same-browser tabs
@@ -2779,7 +2774,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       // We pick LIVE and SUBMITTED-with-id: a SUBMITTED entry has been
       // accepted by the channel and is just awaiting indexing, so the
       // listing has effectively been "created" from the user's POV.
-      for (const sub of submissions) {
+      for (const sub of answers) {
         const acknowledged =
           sub.status === 'LIVE' ||
           (sub.status === 'SUBMITTED' && !!sub.submissionId)
@@ -2876,7 +2871,9 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       )
 
       const polled = await Promise.all(
-        current.map((entry) => {
+        current.map(async (entry) => {
+          // Another press waits for the answer of this channel now; or the answer never came.
+          if (entry.status === 'SUBMITTING') return settled(entry)
           const p = payloadByKey.get(entry.channelKey)
           const amazonPayload = p?.payload as
             | {
@@ -2926,18 +2923,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
         }),
       )
 
-      const overallStatus = computeOverallStatus(polled)
-      const updated = await prisma.listingWizard.update({
-        where: { id: wizard.id },
-        data: {
-          submissions: polled as any,
-          status: overallStatus,
-          completedAt:
-            overallStatus === 'LIVE' && !wizard.completedAt
-              ? new Date()
-              : wizard.completedAt,
-        },
-      })
+      const { wizard: updated, submissions, status: overallStatus } = await saveAnswers(wizard.id, polled, current)
 
       // DR-C.3 — same DRAFT → terminal guard as /submit. /poll can
       // legitimately flip a SUBMITTED → LIVE on its own; we only emit
@@ -2969,7 +2955,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       const previousByKey = new Map(
         current.map((e) => [e.channelKey, e] as const),
       )
-      for (const sub of polled) {
+      for (const sub of submissions) {
         const prev = previousByKey.get(sub.channelKey)
         const wasAcknowledged =
           prev?.status === 'LIVE' ||
@@ -2992,7 +2978,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
           status: updated.status,
           completedAt: updated.completedAt,
         },
-        submissions: polled,
+        submissions,
       }
     },
   )
@@ -3054,17 +3040,17 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       const current = (wizard.submissions ?? []) as unknown as SubmissionEntry[]
-      const updatedSubmissions: SubmissionEntry[] = []
+      // One hand sends a channel: a second press, or one from an old window, sends nothing and reads what stands.
+      const { mine, taken } = await takeChannels(wizard.id, current.filter((entry) => wantedKeys.has(entry.channelKey)), 'retry')
+      if (mine.size === 0 && taken.length > 0) return reply.code(409).send({ error: PUBLISHING_NOW })
+      const answers: SubmissionEntry[] = []
       for (const entry of current) {
-        if (!wantedKeys.has(entry.channelKey)) {
-          updatedSubmissions.push(entry)
-          continue
-        }
+        if (!mine.has(entry.channelKey)) continue
         const p = payloadByKey.get(entry.channelKey)
         if (!p) {
           // Shouldn't happen unless channels were edited mid-flight —
           // mark as FAILED with a clear reason.
-          updatedSubmissions.push({
+          answers.push({
             ...entry,
             status: 'FAILED',
             error: 'Channel no longer in wizard.channels — cannot retry.',
@@ -3081,7 +3067,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
           reason: p.reason,
           productId: wizard.productId,
         })
-        updatedSubmissions.push(next)
+        answers.push(next)
 
         // Audit-fix #2 — persist any ASIN that landed inline on this retry.
         // Without this the retried channel held a fresh ASIN on the in-memory
@@ -3105,18 +3091,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
         }
       }
 
-      const overallStatus = computeOverallStatus(updatedSubmissions)
-      const updated = await prisma.listingWizard.update({
-        where: { id: wizard.id },
-        data: {
-          submissions: updatedSubmissions as any,
-          status: overallStatus,
-          completedAt:
-            overallStatus === 'LIVE' && !wizard.completedAt
-              ? new Date()
-              : wizard.completedAt,
-        },
-      })
+      const { wizard: updated, submissions: updatedSubmissions } = await saveAnswers(wizard.id, answers)
 
       // C.1 — same diff-based emit as /poll: a retry that finally lands
       // a previously-failed channel is also a "listing.created" moment.
@@ -3124,7 +3099,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
         current.map((e) => [e.channelKey, e] as const),
       )
       for (const sub of updatedSubmissions) {
-        if (!wantedKeys.has(sub.channelKey)) continue
+        if (!mine.has(sub.channelKey)) continue
         const prev = previousByKey.get(sub.channelKey)
         const wasAcknowledged =
           prev?.status === 'LIVE' ||
@@ -5508,17 +5483,6 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
       }
     },
   )
-}
-
-function computeOverallStatus(
-  submissions: SubmissionEntry[],
-): 'DRAFT' | 'SUBMITTED' | 'LIVE' | 'FAILED' {
-  if (submissions.length === 0) return 'DRAFT'
-  const allLive = submissions.every((s) => s.status === 'LIVE')
-  if (allLive) return 'LIVE'
-  const anyFailed = submissions.some((s) => s.status === 'FAILED')
-  if (anyFailed) return 'FAILED'
-  return 'SUBMITTED'
 }
 
 // ── pricing helpers ────────────────────────────────────────────

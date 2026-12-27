@@ -71,6 +71,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/pim/attach-to-parent': 'pim-attach',
   '/api/pim/promote-to-parent': 'pim-promote',
   '/api/listing-wizard/:id/submit': 'wizard-submit',
+  // "Retry" of one channel or of all failed ones: a press after a lost answer reads the answer of the first one.
+  '/api/listing-wizard/:id/retry': 'wizard-retry',
   // Attribute parity P3 — one "Download rules" click, one sequential run of provider fetches.
   '/api/categories/schema/download': 'schema-download',
   // "Fill other eBay sites" — one Assign press, one run of rules downloads and category reviews.
