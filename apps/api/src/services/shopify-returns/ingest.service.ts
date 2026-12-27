@@ -109,9 +109,12 @@ export async function readShopifyReturns(options: { read?: (accountId: string) =
   return sum
 }
 
-/** The one open return of this order that holds these pieces and whose buyer has no money yet; two that fit, or none: null. */
+/**
+ * The one open return of this order that holds these pieces and whose buyer has no money yet; two that fit, or none: null. One whose
+ * other size is kept or sent counts too: the money that somebody pays on Shopify's page is written on it, and stops the swap.
+ */
 export async function openReturnOf(orderId: string, skus: string[]): Promise<string | null> {
-  const open = await prisma.return.findMany({ where: { AND: [{ orderId }, moneyWhere(...MONEY_JOB)] }, select: { id: true, items: { select: { sku: true } } } })
+  const open = await prisma.return.findMany({ where: { AND: [{ orderId }, moneyWhere(...MONEY_JOB, 'swapped')] }, select: { id: true, items: { select: { sku: true } } } })
   const fits = open.filter((r) => skus.every((sku) => r.items.some((i) => i.sku === sku)))
   return fits.length === 1 ? fits[0].id : null
 }

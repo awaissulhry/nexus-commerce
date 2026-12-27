@@ -358,6 +358,20 @@ describe('yes, no, and a swap', () => {
     await inside(() => shop.db.order.update({ where: { id: order.id }, data: { status: 'CANCELLED' } }))
     await inside(() => swapsTick())
   })
+  it('🔴 paid back on Shopify\'s own page while L was kept: it is the money of THIS return, no second one is made, and L stays', async () => {
+    const before = await stockOf('L')
+    const { handleRefundCreate } = await import('./shopify-webhooks.js')
+    const { id } = await jacketReturn('SHOPIFY', { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null })
+    expect((await post(`/${id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
+    const ret = await inside(() => shop.db.return.findUniqueOrThrow({ where: { id }, include: { items: true, order: true } }))
+    const refund = { id: 990_001, order_id: ret.order!.channelOrderId, created_at: new Date().toISOString(), transactions: [{ kind: 'refund', status: 'success', amount: '100.00', currency: 'EUR' }], refund_line_items: [{ quantity: 1, subtotal: '100.00', line_item: { sku: ret.items[0].sku } }] }
+    expect(await inside(() => handleRefundCreate(refund as never))).toEqual({ kind: 'duplicate', returnId: id })
+    expect(await inside(() => shop.db.return.count({ where: { orderId: ret.orderId } }))).toBe(1)
+    expect((await post(`/${id}/posted`, {}, null)).status).toBe(200)
+    expect(await inside(() => swapsTick())).toMatchObject({ sent: 0, stopped: 1 })
+    expect(await inside(() => shop.db.order.count({ where: { replacesReturnId: id } }))).toBe(0)
+    expect(await stockOf('L')).toEqual(before)
+  })
   it('🔴 a swap whose old size was never posted gives the piece back; so does "stop"', async () => {
     const before = await stockOf('L')
     const a = await jacketReturn('SHOPIFY', { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null })
