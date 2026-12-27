@@ -157,7 +157,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
   const checks = value.trim() ? seen.view?.checks ?? [] : []
 
   return (
-    <DetailModal open onClose={onClose} loading={!view && !error} loadingBody={<div role="status" aria-label="The text is being read"><Skeleton height={380} radius={12} /></div>} error={!view ? error ?? undefined : undefined} onRetry={() => void read()}
+    <DetailModal open onClose={onClose} fixedHeight loading={!view && !error} loadingBody={<div role="status" aria-label="The text is being read"><Skeleton height={380} radius={12} /></div>} error={!view ? error ?? undefined : undefined} onRetry={() => void read()}
       title={<span className={s.title}>{row.image && <Thumbnail src={row.image} size="grid" alt="" />}{row.name}</span>}
       subtitle={<>{RULE_KIND_WORDS[kind]} · {row.sub}</>}
       nav={{ ids: rows.map((r) => r.targetId || 'general'), current: current || 'general', onGo: (id: string) => { if (changed) toast('The words of the last product were not saved.', 'warning'); onGo(id === 'general' ? '' : id) }, noun: 'text' }}

@@ -10,6 +10,7 @@ import { Ban, Check, FlaskConical, MessageSquareText, Package, PackageCheck, Pau
 import { RULE_KIND_WORDS, RULE_KINDS, type AutomationView, type RuleKind, type RuleView, type TestRunView, type TextsRow } from '@nexus/shared/messages'
 import { Listbox, Modal, useToast } from '@/design-system/components'
 import { Button, FilterChip, Input, SegmentedControl, Skeleton, Tag, Toggle, TokenChip, Tooltip } from '@/design-system/primitives'
+import { useFootStays } from '../../../_shared/foot-stays/footStays'
 import { send } from '../../_lib/api'
 import { momentWords } from '../../_lib/timeWords'
 import { ChannelMark } from '../../_parts/ChannelMark'
@@ -50,6 +51,7 @@ export function RuleWindow({ rule, view, lines, now, held, narrow, onClose, onSa
   const [busy, setBusy] = useState(false)
   // What went wrong stands in the foot of the window until the next press: a short note in the corner lay over the choices there.
   const [wrong, setWrong] = useState<string | null>(null)
+  const foot = useFootStays<HTMLParagraphElement>(wrong)
   const [test, setTest] = useState<{ view: TestRunView | null; error: string | null; busy: boolean }>({ view: null, error: null, busy: true })
   const set = (change: Partial<RuleView>) => setDraft((now) => ({ ...now, ...change }))
   const changes = ruleChanges(before, draft)
@@ -113,7 +115,7 @@ export function RuleWindow({ rule, view, lines, now, held, narrow, onClose, onSa
     <Modal open onClose={close} size="xxl" initialFocus="dialog" title={rule ? before.name : 'New message'} subtitle="Read it like a sentence. Change the parts in the boxes."
       footer={(
         <div className={s.foot}>
-          <p className={s.wrong} role="alert">{wrong}</p>
+          <p ref={foot} className={s.wrong} role="alert">{wrong}</p>
           <span className={s.modeLabel}>This message</span>
           <SegmentedControl size="sm" touch={narrow} ariaLabel="How automatic is this message" overflow="scroll" value={draft.mode} onChange={(mode) => set({ mode: mode as RuleView['mode'] })}
             options={[{ value: 'INHERIT', label: `As the page: ${pageMode}` }, { value: 'DRAFT', label: 'Drafts first' }, { value: 'SEND', label: 'Sends by itself', disabled: !!view.state.sendHeld, title: view.state.sendHeld ?? undefined }]} />
