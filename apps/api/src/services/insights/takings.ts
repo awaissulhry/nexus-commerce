@@ -15,7 +15,7 @@
  */
 import prisma from '../../db.js'
 import { MissingBusinessIdentityError, requireCompanyIdentity } from '../business-identity.service.js'
-import { goodsTakingsOf, oldTakingsOf, splitTakings, takingsDay, takingsOf, takingsPaidBack, takingsPlaceOf, TAKINGS_ORDERS, TAKINGS_SELECT, wasInside, type Takings, type TakingsOrder, type TakingsOutside } from '../corrispettivi.service.js'
+import { EBAY_SALES, goodsTakingsOf, oldTakingsOf, splitTakings, takingsDay, takingsOf, takingsPaidBack, takingsPlaceOf, TAKINGS_ORDERS, TAKINGS_SELECT, wasInside, type Takings, type TakingsOrder, type TakingsOutside } from '../corrispettivi.service.js'
 import { centsOf } from '../orders/line-money.js'
 import { dayOf, daysOf, type Period } from '../numbers/period.js'
 import { readRefunds } from '../numbers/refunds.js'
@@ -59,7 +59,7 @@ export async function takingsByDay(period: Pick<Period, 'firstDay' | 'lastDay' |
   const [inFile, ebay, refunds, rule, held, fileBack] = await Promise.all([
     prisma.order.findMany({ where: { ...TAKINGS_ORDERS, AND: sold(first, last) }, select: TAKINGS_SELECT }),
     prisma.order.findMany({
-      where: { channel: 'EBAY', deletedAt: null, status: { not: 'CANCELLED' }, AND: sold(period.from, new Date(period.to.getTime() - 1)) },
+      where: { ...EBAY_SALES, AND: sold(period.from, new Date(period.to.getTime() - 1)) },
       select: { ...TAKINGS_SELECT, fiscalInvoice: { select: { id: true } } },
     }),
     readRefunds(period, ctx, ['EBAY']), paperRule(), fileHeld(), takingsPaidBack(first, last),

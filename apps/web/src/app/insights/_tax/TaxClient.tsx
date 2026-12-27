@@ -10,6 +10,7 @@ import Link from '@/lib/workspaces/Link'
 import type { TaxAnswer, TaxFix, TaxRow } from '../_lib/answers'
 import { saveFile, tabPath } from '../_lib/api'
 import { askedFor } from '../_lib/choice'
+import { invoiceBuyerWords } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
 import { count, dayWords, euros, monthWords, ownMoney, plural, px, rangeWords, ratePct, roomFor } from '../_lib/words'
 import { About } from '../_parts/About'
@@ -216,10 +217,10 @@ export function TaxClient() {
               <div className={s.grid}>
                 {side}
                 {table}
-                <Box className={s.invoices} title="Business invoices" sub={a.invoices.length > LAST ? `last ${LAST} of ${a.invoices.length}` : a.invoices.length ? count(a.invoices.length) : undefined}>
-                  {a.invoices.length ? <SummaryTable label="Business invoices" columns={narrow ? ['Company', 'Without VAT'] : ['Number', 'Company', 'Without VAT', 'VAT', 'State']} align={narrow ? ['left', 'right'] : ['left', 'left', 'right', 'right', 'left']} widths={narrow ? [undefined, px(money(a.invoices.slice(0, LAST), 92))] : ['102px', undefined, px(money(a.invoices.slice(0, LAST), 84)), px(roomFor(a.invoices.slice(0, LAST).map((i) => (i.vat ? ownMoney(i.vat, i.currency) : '0 %')), 66)), '104px']}
-                    rows={a.invoices.slice(0, LAST).map((i) => { const who = [i.company, i.country].filter(Boolean).join(', ') || 'Not known', state = <Pill key="p" size="sm" tone={STATE_TONE[i.state] ?? 'neutral'}>{i.state}</Pill>; return { id: i.id, cells: narrow ? [<span key="w"><span className={s.cut}>{who}</span><Link href={orderAddress(i.orderId, 'money')}>{num(i.number)}</Link> {state}</span>, num(ownMoney(i.net, i.currency))] : [<Link key="n" href={orderAddress(i.orderId, 'money')}>{i.number}</Link>, <span key="w" className={s.cut}>{who}</span>, num(ownMoney(i.net, i.currency)), num(i.vat ? ownMoney(i.vat, i.currency) : '0 %'), state] } })} />
-                    : <p className={f.quiet}>No invoice to a company in these days.</p>}
+                <Box className={s.invoices} title="Invoices" sub={a.invoices.length > LAST ? `last ${LAST} of ${a.invoices.length}` : a.invoices.length ? count(a.invoices.length) : undefined}>
+                  {a.invoices.length ? <SummaryTable label="Invoices" columns={narrow ? ['Buyer', 'Without VAT'] : ['Number', 'Buyer', 'Without VAT', 'VAT', 'State']} align={narrow ? ['left', 'right'] : ['left', 'left', 'right', 'right', 'left']} widths={narrow ? [undefined, px(money(a.invoices.slice(0, LAST), 92))] : ['102px', undefined, px(money(a.invoices.slice(0, LAST), 84)), px(roomFor(a.invoices.slice(0, LAST).map((i) => (i.vat ? ownMoney(i.vat, i.currency) : '0 %')), 66)), '104px']}
+                    rows={a.invoices.slice(0, LAST).map((i) => { const who = <><span className={s.cut}>{[i.name, i.country].filter(Boolean).join(', ') || 'Not known'}</span><span className={f.small}>{invoiceBuyerWords(i)}</span></>, state = <Pill key="p" size="sm" tone={STATE_TONE[i.state] ?? 'neutral'}>{i.state}</Pill>; return { id: i.id, cells: narrow ? [<span key="w">{who}<br /><Link href={orderAddress(i.orderId, 'money')}>{num(i.number)}</Link> {state}</span>, num(ownMoney(i.net, i.currency))] : [<Link key="n" href={orderAddress(i.orderId, 'money')}>{i.number}</Link>, <span key="w">{who}</span>, num(ownMoney(i.net, i.currency)), num(i.vat ? ownMoney(i.vat, i.currency) : '0 %'), state] } })} />
+                    : <p className={f.quiet}>No invoice has a number in these days.</p>}
                 </Box>
                 <Box className={s.credits} title="Credit notes" sub={a.creditNotes.length > LAST ? `last ${LAST} of ${a.creditNotes.length}` : a.creditNotes.length ? count(a.creditNotes.length) : undefined}>
                   {a.creditNotes.length ? <SummaryTable label="Credit notes" columns={narrow ? ['Number', 'Without VAT'] : ['Number', 'Order', 'Why', 'Without VAT']} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'right']}

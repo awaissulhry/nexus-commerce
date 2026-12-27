@@ -126,7 +126,8 @@ export interface TaxAnswer extends Tab {
   rows: TaxRow[]; totals: { orders: number; sales: number; refunds: number; vatToPay: number; paid: number; refundedPaid: number }
   notInVat: string[]; fix: TaxFix[]; months: { month: string; orders: number; sales: number; refunds: number }[]
   papers: { file: string | null; name: string; what: string; state: string; ready: boolean }[]
-  invoices: { id: string; number: string; day: string; orderId: string; company: string | null; country: string | null; vatId: string | null; net: number; vat: number; currency: string; state: string }[]
+  /** Every invoice with a number. `takings`: the same sale stands in the file of its day (FILE), or in the eBay sums a person can add by hand (EBAY). */
+  invoices: { id: string; number: string; day: string; orderId: string; buyer: 'COMPANY' | 'PRIVATE' | 'NOT_MARKED'; takings: 'FILE' | 'EBAY' | null; name: string | null; country: string | null; vatId: string | null; net: number; vat: number; currency: string; state: string }[]
   creditNotes: { id: string; number: string; day: string; orderId: string | null; orderNo: string | null; why: string | null; net: number; currency: string; state: string }[]
   rates: { country: string; area: string | null; name: string; percent: number | null; from: string | null; usualPercent: number | null; otherPercent: number | null; /** The first day of the rate a person set here. */ fromDay: string | null }[]
   /** Paid back before Nexus could prove it, without a credit note number. `amazonCents` can be without the VAT: never subtract the two. */

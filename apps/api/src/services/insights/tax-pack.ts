@@ -1,7 +1,7 @@
 /**
  * "For the accountant": one ZIP with everything of the Tax tab for the chosen days, and the mail that brings it.
  *
- * The ZIP holds the tables, the business invoices and credit notes that ALREADY have a number (making the ZIP never gives
+ * The ZIP holds the tables, all invoices and credit notes that ALREADY have a number (making the ZIP never gives
  * one), and a text that says what is in it and what is missing.
  *
  * SWITCH: NEXUS_ENABLE_ACCOUNTANT_MAIL=1 (off by default), and the general one for all mail
@@ -43,7 +43,7 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
   const missing = tax.fix.map((f) => `${f.title}. ${f.detail}`)
 
   add(`vat-by-country_${days}.xlsx`, await vatWorkbook(tax))
-  for (const [file, name] of [['oss', 'oss'], ['invoices', 'business-invoices'], ['credit-notes', 'credit-notes'], ['orders', 'all-orders']] as const) add(`${name}_${days}.csv`, (await taxFile(ask, file)).body)
+  for (const [file, name] of [['oss', 'oss'], ['invoices', 'invoices'], ['credit-notes', 'credit-notes'], ['orders', 'all-orders']] as const) add(`${name}_${days}.csv`, (await taxFile(ask, file)).body)
   // Takings are always of the whole business: in a ZIP of one channel they would be taken for its part.
   if (!tax.part) { const takings = await taxFile(ask, 'takings'); add(takings.name, takings.body) }
   if (tax.paidBefore.length) add(`paid-back-before_${days}.csv`, (await taxFile(ask, 'paid-before')).body)
@@ -52,17 +52,22 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
   const documents = tax.invoices.length + tax.creditNotes.length
   if (documents > MAX_DOCUMENTS) missing.push(`The ${documents} documents are not in this ZIP: it holds at most ${MAX_DOCUMENTS}. Take a shorter period. The lists hold all of them.`)
   else {
+    /** Why there is no XML → the invoices: one line for a reason, not one for every private buyer. */
+    const withoutXml = new Map<string, string[]>()
     for (const invoice of tax.invoices) {
       const name = `invoices/${safeName(invoice.number)}`
       try { add(`${name}.html`, await invoiceHtml(invoice.orderId)) } catch (error) { missing.push(`Invoice ${invoice.number}: the page to print could not be made. ${words(error)}`) }
       // The XML keeps the file name that the exchange office asks for.
-      try { const { filename, xml } = await generateFatturaPaXml(invoice.orderId); add(`invoices/${safeName(filename)}`, xml) } catch (error) { missing.push(`Invoice ${invoice.number}: no XML. ${words(error)}`) }
+      try { const { filename, xml } = await generateFatturaPaXml(invoice.orderId); add(`invoices/${safeName(filename)}`, xml) } catch (error) { withoutXml.set(words(error), [...(withoutXml.get(words(error)) ?? []), invoice.number]) }
     }
+    for (const [why, numbers] of withoutXml) missing.push(`${numbers.length === 1 ? 'Invoice' : 'Invoices'} ${numbers.sort().slice(0, 20).join(', ')}${numbers.length > 20 ? ` and ${numbers.length - 20} more` : ''}: no XML. ${why}`)
     const refundOf = new Map((await prisma.creditNote.findMany({ where: { id: { in: tax.creditNotes.map((n) => n.id) } }, select: { id: true, refundId: true } })).map((n) => [n.id, n.refundId]))
     for (const note of tax.creditNotes) {
       try { const { filename, xml } = await generateCreditNoteXml(refundOf.get(note.id)!); add(`credit-notes/${safeName(filename)}`, xml) } catch (error) { missing.push(`Credit note ${note.number}: no XML. ${words(error)}`) }
     }
   }
+  const others = tax.invoices.filter((i) => i.buyer !== 'COMPANY'), twice = others.filter((i) => i.takings).length
+  if (others.length) missing.push(`${others.length} of the ${tax.invoices.length} invoices ${others.length === 1 ? 'is' : 'are'} for private buyers, or for buyers that nobody marked.${twice ? ` ${twice} of these sales can stand in the takings too: the list of invoices names ${twice === 1 ? 'it' : 'them'}. Count ${twice === 1 ? 'it' : 'them'} once.` : ''}`)
   if (tax.newPapers.goodsOnly) missing.push(`${tax.newPapers.goodsOnly} papers say the goods at their full price, without shipping and discounts. The list papers-to-check.csv has what the buyers paid.${tax.newPapers.on ? '' : ' New papers say it like this too, until the business turns the new way on.'}`)
   missing.push('The VAT report of Amazon is not in Nexus. Get it in Seller Central: Reports, Tax Document Library.')
   if (tax.paidBefore.length) missing.push(`${tax.paidBefore.length} refunds were paid back before Nexus could prove it. They have no credit note number: see paid-back-before_${days}.csv and decide.`)

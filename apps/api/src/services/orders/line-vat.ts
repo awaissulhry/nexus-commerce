@@ -21,10 +21,10 @@ export async function setLineVat(orderId: string, itemId: string, body: { rate?:
   if (nature !== null && rate !== 0) return no(400, 'Only a line with 0 % VAT has a reason.')
   const item = await prisma.orderItem.findFirst({
     where: { id: itemId, orderId },
-    select: { itVatRatePct: true, itVatNature: true, order: { select: { channel: true, marketplace: true, fiscalInvoice: { select: { invoiceNumber: true, sdiStatus: true } } } } },
+    select: { itVatRatePct: true, itVatNature: true, order: { select: { channel: true, marketplace: true, fiscalKind: true, fiscalInvoice: { select: { invoiceNumber: true, sdiStatus: true } } } } },
   })
   if (!item) return no(404, 'Order item not found')
-  if (!takesLineVat(item.order)) return no(400, 'An Italian VAT rate can only be set for an order of the Italian market or of eBay.')
+  if (!takesLineVat(item.order)) return no(400, 'This order is from a foreign market, and nobody marked its buyer as private or as a company. It gets no invoice, so its lines take no VAT rate.')
   const now = item.itVatRatePct === null ? null : Number(item.itVatRatePct)
   const invoice = item.order.fiscalInvoice
   if (invoice && now !== rate) return no(409, `This order has the invoice ${invoice.invoiceNumber}. A paper with a number never changes, so its VAT stays.`)

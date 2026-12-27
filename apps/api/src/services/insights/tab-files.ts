@@ -1,6 +1,7 @@
 /** The files of Insights: the table a person sees, and the lists for the accountant. Amounts in euro with a dot, one line a row. */
 import type { Asked, SalesGroup, TaxFile } from './tabs.js'
 import type { TakingsWhy } from '../corrispettivi.service.js'
+import type { InvoiceBuyer } from '../numbers/tax.js'
 import { overviewTab, partInName, profitTab, salesTab, taxBook, taxTab } from './tabs.js'
 import { takingsByDay, type DaySums } from './takings.js'
 import { wrongPapers, type WrongPaper } from './wrong-papers.js'
@@ -67,6 +68,9 @@ const OUTSIDE: Record<TakingsWhy, string> = {
 const GROUPS: Record<string, string> = { HOME: 'Home country', EU: 'EU buyers (OSS)', COMPANY: 'EU companies', UK: 'United Kingdom', OUTSIDE: 'Outside EU VAT', NO_COUNTRY: 'No country' }
 const PAYS: Record<string, string> = { US: 'you', CHANNEL: 'the channel', COMPANY: 'the buying company', NOBODY: 'no VAT' }
 
+const BUYERS: Record<InvoiceBuyer, string> = { COMPANY: 'Company', PRIVATE: 'Private', NOT_MARKED: 'Not marked' }
+const IN_TAKINGS = { FILE: 'yes: in the file of the day', EBAY: 'perhaps: eBay, if you added its sums by hand' } as const
+
 const VAT_HEAD = ['Group', 'Country', 'VAT %', 'Orders', 'Sales without VAT', 'Refunds without VAT', 'VAT', 'Who pays it']
 type Tax = Awaited<ReturnType<typeof taxTab>>
 /** The same table for the CSV and for Excel: whole euros and cents as numbers, "not known" as words. */
@@ -130,7 +134,7 @@ export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
     ]) }
   }
   const tax = await taxTab(ask)
-  if (file === 'invoices') return { name, body: table(['Number', 'Day', 'Company', 'Country', 'VAT number', 'Currency', 'Without VAT', 'VAT', 'State'], tax.invoices.map((i) => [i.number, i.day, i.company, i.country, i.vatId, i.currency, euro(i.net), euro(i.vat), i.state])) }
+  if (file === 'invoices') return { name, body: table(['Number', 'Day', 'Buyer', 'Who buys', 'Country', 'VAT number', 'Currency', 'Without VAT', 'VAT', 'State', 'In the takings too'], tax.invoices.map((i) => [i.number, i.day, i.name, BUYERS[i.buyer], i.country, i.vatId, i.currency, euro(i.net), euro(i.vat), i.state, i.takings ? IN_TAKINGS[i.takings] : 'no'])) }
   if (file === 'paid-before') return { name, body: table(['Day of the money', 'Return', 'Order', 'Channel', 'Market', 'Currency', 'What a person wrote', "What Amazon's record says (can be without VAT)"], tax.paidBefore.map((b) => [b.day, b.rmaNumber, b.orderNumber, b.channel, b.market, b.currencyCode, euro(b.amountCents), b.amazonCents === null ? '' : euro(b.amazonCents)])) }
   if (file === 'credit-notes') return { name, body: table(['Number', 'Day', 'Order', 'Why', 'Currency', 'Without VAT', 'State'], tax.creditNotes.map((n) => [n.number, n.day, n.orderNo, n.why, n.currency, euro(n.net), n.state])) }
   const rows = file === 'oss' ? tax.rows.filter((r) => r.group === 'EU') : tax.rows

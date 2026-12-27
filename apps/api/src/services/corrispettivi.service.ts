@@ -131,13 +131,17 @@ export type TakingsOrder = Prisma.OrderGetPayload<{ select: typeof TAKINGS_SELEC
 export type TakingsWhy = 'BIN' | 'PAID_BACK' | 'COMPANY' | 'ABROAD' | 'AREA' | 'NO_COUNTRY' | 'OTHER_MONEY'
 export interface TakingsOutside { why: TakingsWhy; orders: Array<{ id: string; number: string; /** Cents in its own money; null: the channel sent no total. */ paid: number | null; currency: string }> }
 
+/** A company buys: marked so, or not marked as private and with a VAT number or a company name. ONE rule, for the takings and for the list of invoices (numbers/tax.ts). Pure. */
+export const isCompanyBuyer = (order: Pick<TakingsOrder, 'fiscalKind' | 'partitaIva' | 'shippingAddress'>): boolean =>
+  order.fiscalKind === 'B2B' || (order.fiscalKind !== 'B2C' && !!(order.partitaIva?.trim() || shipToOf({ shippingAddress: order.shippingAddress }).company))
+
 type PlacedOrder = Pick<TakingsOrder, 'channel' | 'status' | 'deletedAt' | 'marketplace' | 'fiscalKind' | 'partitaIva' | 'shippingAddress' | 'currencyCode'>
 /** Why an order is not inside; null = it is. `home`: the country of the business. Pure. */
 export function takingsPlaceOf(order: PlacedOrder, home: string): TakingsWhy | null {
   if (order.deletedAt) return 'BIN'
   if (order.status === 'REFUNDED') return 'PAID_BACK'
+  if (isCompanyBuyer(order)) return 'COMPANY'
   const to = shipToOf({ shippingAddress: order.shippingAddress })
-  if (order.fiscalKind === 'B2B' || (order.fiscalKind !== 'B2C' && (order.partitaIva?.trim() || to.company))) return 'COMPANY'
   const code = to.countryCode ?? (order.marketplace === 'IT' ? 'IT' : null)
   const country = code === 'GB' ? 'UK' : code
   // Sold over the counter, or fetched from the shop, and marked as private: no parcel goes anywhere, so no country is missing.
@@ -145,6 +149,19 @@ export function takingsPlaceOf(order: PlacedOrder, home: string): TakingsWhy | n
   if (country && country !== home) return 'ABROAD'
   if (areaOf(country, to.postalCode, to.city)) return 'AREA'
   return (order.currencyCode ?? 'EUR') === 'EUR' ? null : 'OTHER_MONEY'
+}
+/** eBay beside the file: a person adds these sums by hand (insights/takings.ts). Paid back later, it was a sale all the same. */
+export const EBAY_SALES = { channel: 'EBAY', deletedAt: null, status: { not: 'CANCELLED' } } satisfies Prisma.OrderWhereInput
+/** Which of these orders stand in the takings: in the file of their day, or in the eBay sums beside it. `home`: the country of the business. */
+export async function takingsWith(ids: readonly string[], home: string): Promise<Map<string, 'FILE' | 'EBAY'>> {
+  const orders = ids.length ? await prisma.order.findMany({ where: { id: { in: [...ids] }, OR: [TAKINGS_ORDERS, EBAY_SALES] }, select: TAKINGS_SELECT }) : []
+  const held = new Map<string, 'FILE' | 'EBAY'>()
+  for (const o of orders) {
+    const ebay = o.channel === 'EBAY'
+    if (takingsPlaceOf(ebay ? { ...o, status: 'DELIVERED' } : o, home) || (ebay && !((centsOf(o.totalPrice) ?? 0) > 0))) continue
+    held.set(o.id, ebay ? 'EBAY' : 'FILE')
+  }
+  return held
 }
 /** The rule of the file until 25 December 2026, to say beside a day what it said then. */
 export const wasInside = (o: Pick<TakingsOrder, 'status' | 'marketplace' | 'fiscalKind'>): boolean => o.status !== 'REFUNDED' && o.status !== 'CANCELLED' && (o.fiscalKind === 'B2C' || (o.marketplace === 'IT' && o.fiscalKind === null))

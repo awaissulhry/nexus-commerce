@@ -129,7 +129,7 @@ const buyerTaxAsPrinted = (order: XmlOrder): ReturnType<typeof buyerTax> => ({ c
 /** Whom an electronic invoice is made for: a company with its VAT number, or a private buyer in another country. */
 function requireXmlBuyer(order: XmlOrder, words: PaperWords | null): void {
   if (order.fiscalKind !== 'B2B' && words?.buyer.country && words.buyer.country !== 'IT') return
-  if (order.fiscalKind !== 'B2B') throw new PaperRefused('This buyer is a private person in Italy. Nexus makes the electronic invoice only for companies and for buyers in another country.')
+  if (order.fiscalKind !== 'B2B') throw new PaperRefused(`${order.fiscalKind === 'B2C' ? 'This buyer is a private person in Italy.' : 'Nobody marked this buyer in Italy as a company.'} Nexus makes the electronic invoice only for companies and for buyers in another country.`)
   if (!order.partitaIva) throw new PaperRefused('This company has no VAT number (partita IVA). Open the order and press “Add tax data”: the tax code alone is not enough for a company.')
 }
 

@@ -130,9 +130,9 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   // Which orders get an invoice, and whether anybody knows their VAT: fiscal-place.ts.
   const { kind, why } = await invoiceVat(order)
   const made = await getInvoiceForOrder(orderId)
-  // A foreign market prints "PRO FORMA" as before, also with a number; so does an order whose VAT nobody knows and whose number
-  // kept no sums.
-  const inv = made && kind !== 'DRAFT' && (!why || made.sums) ? made : null
+  // A foreign market prints "PRO FORMA" as before, also with a number; so does an order of a buyer nobody marked, whose VAT nobody
+  // knows and whose number kept no sums. One of a marked buyer (FISCAL) was printed as an invoice, and stays one.
+  const inv = made && kind !== 'DRAFT' && (kind === 'FISCAL' || !why || made.sums) ? made : null
   const draft = !made
   const vatKnown = !why || !!inv
   const invoiceNumber = inv?.invoiceNumber ?? ''

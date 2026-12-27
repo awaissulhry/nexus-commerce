@@ -36,6 +36,8 @@ const OCTOBER = 'period=custom&first=2026-10-01&last=2026-10-31&compare=none'
 const get = async (url: string) => (await call('GET', url)).body
 
 beforeAll(async () => {
+  // "… of Alfa jacket M come back" counts the returns of the last 90 days: its returns are of October 2026, so the test would get red by itself in January.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T10:00:00Z') })
   database = await formulaDatabase()
   const db = await numbersShop(database)
   await inShop(async () => { await db.userProfile.create({ data: { id: 'person', email: 'person@example.test', displayName: 'Test Person' } }) })
@@ -47,7 +49,7 @@ beforeAll(async () => {
   await app.register((await import('./insights-tabs.routes.js')).default, { prefix: '/api' })
   await app.register((await import('./insights.routes.js')).default, { prefix: '/api' })
 }, 180_000)
-afterAll(async () => { await app?.close(); await database?.close(); vi.unstubAllEnvs() }, 60_000)
+afterAll(async () => { vi.useRealTimers(); await app?.close(); await database?.close(); vi.unstubAllEnvs() }, 60_000)
 beforeEach(() => { vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); rights = new Set([FIELDS.financialsView]); ai.on = true; ai.off = false })
 
 describe('Overview', () => {
@@ -272,7 +274,7 @@ describe('the ZIP for the accountant', () => {
     const before = await inShop(() => database.client.fiscalInvoice.count())
     const { status, type, zip } = await zipOf(`/tax/export/zip?${OCTOBER}`)
     expect([status, type]).toEqual([200, 'application/zip'])
-    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'business-invoices_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-to-check.csv', 'read-me.txt', 'takings-by-day_2026-10-01_2026-10-31.csv', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
+    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'invoices_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-to-check.csv', 'read-me.txt', 'takings-by-day_2026-10-01_2026-10-31.csv', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
     const words = await zip.file('read-me.txt')!.async('string')
     expect(words).toContain('- 1 order without a price.')
     expect(words).toContain('Nexus sends nothing to the tax office.')

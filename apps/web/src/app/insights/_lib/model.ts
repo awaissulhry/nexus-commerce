@@ -1,5 +1,5 @@
 /** Insights — the sums and places that the pages work out themselves, as pure functions. The numbers come from the API; nothing here makes a second truth. */
-import type { DayNote, DayPoint, LookLine, ProfitNumbers, RuleExample, TakingsAnswer, TakingsWhy } from './answers'
+import type { DayNote, DayPoint, LookLine, ProfitNumbers, RuleExample, TakingsAnswer, TakingsWhy, TaxAnswer } from './answers'
 import { writeChoice, type Choice } from './choice'
 import { dayWords, weekday } from './words'
 
@@ -131,6 +131,10 @@ export function outsideWords(sides: readonly Pick<FileSide, 'outside'>[]): strin
   if (by.size === 1) return `${all} ${all === 1 ? 'order' : 'orders'} ${OUTSIDE[[...by.keys()][0]].words}`
   return all ? `${all} ${all === 1 ? 'order' : 'orders'}: ${[...by].map(([why, n]) => `${n} ${OUTSIDE[why].words}`).join(', ')}` : null
 }
+
+/** Under the name on an invoice: who buys, and that the same sale can stand in the takings too. */
+export const invoiceBuyerWords = (i: Pick<TaxAnswer['invoices'][number], 'buyer' | 'takings'>): string =>
+  [{ COMPANY: 'Company', PRIVATE: 'Private', NOT_MARKED: 'Not marked' }[i.buyer], i.takings === 'FILE' && 'in the takings too', i.takings === 'EBAY' && 'eBay: perhaps in the takings too'].filter(Boolean).join(', ')
 
 /** The eBay sums of each day for a spreadsheet: one line for a day and a VAT rate, with a dot in the numbers. */
 export function ebayTakingsText(days: ReadonlyArray<{ day: string; ebay: { orders: number; byRate: ReadonlyArray<{ rate: number; net: number; vat: number }> } }>): string {

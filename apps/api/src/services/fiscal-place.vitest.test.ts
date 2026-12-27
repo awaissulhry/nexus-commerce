@@ -23,7 +23,7 @@ import { inside, NOT_MARKED, paperShop, TEST_ISSUER, words } from '../test-suppo
 import { assignCreditNoteNumber } from './credit-note.service.js'
 import { dispatchToSdi } from './fattura-pa.service.js'
 import { assignInvoiceNumber } from './fiscal-invoice.service.js'
-import { invoiceVatOf } from './fiscal-place.js'
+import { invoiceVatOf, takesLineVat } from './fiscal-place.js'
 import { setLineVat } from './orders/line-vat.js'
 
 const { order, refund, htmlOf, xmlOf, creditOf, invoicesOf } = paperShop(() => database.client)
@@ -118,13 +118,26 @@ describe('an order of a channel that names no market, of a buyer nobody marked',
 
 describe('who knows the VAT', () => {
   const of = (more: object, home = 'IT', items: Array<{ itVatRatePct?: unknown }> = [{}]) => invoiceVatOf({ channel: 'EBAY', marketplace: 'EBAY-GLOBAL', fiscalKind: null, shippingAddress: { countryCode: 'IT', postalCode: '20121' }, items, ...more }, home)
-  it('an order of the Italian market, or a marked buyer: as always. Another market than eBay: the draft of before', () => {
+  it('an order of the Italian market, or a marked buyer, at home or with no country known: as always. Another market than eBay: the draft of before', () => {
     expect(of({ marketplace: 'IT', shippingAddress: {} })).toEqual({ kind: 'FISCAL', why: null })
-    expect(of({ fiscalKind: 'B2C', shippingAddress: { countryCode: 'DE' } })).toEqual({ kind: 'FISCAL', why: null })
+    for (const fiscalKind of ['B2B', 'B2C']) for (const shippingAddress of [{}, { countryCode: 'IT', postalCode: '20121' }])
+      expect(of({ fiscalKind, shippingAddress })).toEqual({ kind: 'FISCAL', why: null })
     expect(of({ channel: 'AMAZON', marketplace: 'DE' })).toEqual({ kind: 'DRAFT', why: null })
     // Amazon never goes by the parcel, and an order that names a market has one.
     expect(of({ channel: 'AMAZON', marketplace: null }).kind).toBe('DRAFT')
     expect(of({ channel: 'MANUAL', marketplace: 'DE' }).kind).toBe('DRAFT')
+  })
+  it('🔴 a mark says who buys, not which VAT: a parcel to another country, or to Livigno, is asked about, on every market', () => {
+    const TO_GERMANY = { countryCode: 'DE' }
+    for (const more of [{ fiscalKind: 'B2B' }, { fiscalKind: 'B2C' }, { channel: 'AMAZON', marketplace: 'DE', fiscalKind: 'B2B' }, { channel: 'AMAZON', marketplace: 'IT', fiscalKind: 'B2B' }, { channel: 'AMAZON', marketplace: 'IT' }]) {
+      const said = of({ ...more, shippingAddress: TO_GERMANY })
+      expect(said).toEqual({ kind: 'FISCAL', why: of({ shippingAddress: TO_GERMANY }).why })
+      expect(said.why).toContain('goes to Germany')
+      // Everybody who is asked can answer.
+      expect(takesLineVat({ channel: 'EBAY', marketplace: 'EBAY-GLOBAL', fiscalKind: null, ...more })).toBe(true)
+      expect(of({ ...more, shippingAddress: TO_GERMANY }, 'IT', [{ itVatRatePct: 0 }])).toEqual({ kind: 'FISCAL', why: null })
+    }
+    expect(of({ fiscalKind: 'B2C', shippingAddress: { countryCode: 'IT', postalCode: '23041', city: 'Livigno' } }).why).toContain('Livigno')
   })
   it('🔴 only the country of the parcel and of the business say it, never a guess', () => {
     expect(of({})).toEqual({ kind: 'BY_COUNTRY', why: null })
@@ -149,6 +162,23 @@ describe('the VAT of a line, set by a person', () => {
     expect(await set(o, { rate: 0, nature: 'N7' })).toEqual({ ok: true, line: { id: o.items[0].id, itVatRatePct: 0, itVatNature: 'N7' } })
     const { invoiceNumber } = await inside(() => assignInvoiceNumber(o.id))
     expect(await htmlOf(o.id)).toMatchObject({ title: `Fattura n. ${invoiceNumber}`, lines: [{ vat: '0%', all: 122 }] })
+  })
+  it('🔴 a company in another country: no number with 22 % that nobody chose, the draft says no VAT, and a person can answer, on a foreign Amazon market too', async () => {
+    const seat = { fullName: 'Test GmbH', addressLine1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: 'DE' }
+    for (const [channel, marketplace] of [['SHOPIFY', null], ['AMAZON', 'DE'], ['AMAZON', 'IT']]) {
+      const o = await order(channel!, '122.00', [{ quantity: 1, price: '122.00' }], { marketplace, partitaIva: 'DE123456789', shippingAddress: seat })
+      expect(await htmlOf(o.id)).toMatchObject({ title: 'BOZZA', total: 122, lines: [{ vat: '—', net: '—' }] })
+      await expect(inside(() => assignInvoiceNumber(o.id))).rejects.toThrow(/goes to Germany.*No number was taken/)
+      expect(await invoicesOf(o.id)).toEqual([])
+      expect(await set(o, { rate: 0, nature: 'N3.2' })).toMatchObject({ ok: true })
+      const { invoiceNumber } = await inside(() => assignInvoiceNumber(o.id))
+      expect(await htmlOf(o.id)).toMatchObject({ title: `Fattura n. ${invoiceNumber}`, lines: [{ vat: '0%', all: 122 }] })
+    }
+  })
+  it('🔴 a paper that has its number already stays as it was printed: 22 %, with the number', async () => {
+    const o = await order('SHOPIFY', '122.00', [{ quantity: 1, price: '122.00' }], { marketplace: null, partitaIva: 'DE123456789', shippingAddress: { fullName: 'Test GmbH', addressLine1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: 'DE' } })
+    const { invoiceNumber } = await numberFromBefore(o.id) as { invoiceNumber: string }
+    expect(await htmlOf(o.id)).toMatchObject({ title: `Fattura n. ${invoiceNumber}`, total: 122, lines: [{ vat: '22%', net: '100,00\u00a0€' }] })
   })
   it('a reason belongs to 0 % alone, and only one that Nexus knows', async () => {
     const o = await ebay('IT')

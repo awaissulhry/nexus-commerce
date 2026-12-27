@@ -149,6 +149,12 @@ describe('the order window', () => {
     expect((await open(abroad)).papers.invoiceHeld).toBeNull()
     expect((await open('w-open')).papers.lineVat).toEqual({ usual: 22 })
   })
+  it('🔴 a marked company in another country, on a foreign Amazon market: the window asks for the VAT and takes the answer; with an invoice from before it says the 22 % of the paper', async () => {
+    const id = await order('w-amazon-de', { channel: 'AMAZON', marketplace: 'DE', fiscalKind: 'B2B', partitaIva: 'DE123456789', shippingAddress: { fullName: 'Prova GmbH', addressLine1: 'Prüfweg 4', postalCode: '10115', city: 'Berlin', countryCode: 'DE' } })
+    expect((await open(id)).papers).toMatchObject({ invoiceHeld: expect.stringContaining('goes to Germany'), lineVat: { usual: null } })
+    await inside(() => db().fiscalInvoice.create({ data: { orderId: id, fiscalYear: 2026, sequenceNumber: 950, invoiceNumber: '00950/2026', issuedAt: new Date('2026-12-20T10:00:00Z') } }))
+    expect((await open(id)).papers).toMatchObject({ invoice: { number: '00950/2026' }, invoiceHeld: null, lineVat: { usual: 22 } })
+  })
   it('🔴 nobody knows the name: the window says why and what is known, a person types it, and the invoice is free', async () => {
     const id = await order('w-nameless', { channel: 'AMAZON', customerName: 'Amazon customer', customerEmail: '', shippingAddress: { City: 'Torino', PostalCode: '10100', CountryCode: 'IT' } })
     const { papers, actions } = await open(id)

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DayNote, DayPoint } from './answers'
 import { START } from './choice'
-import { changeTone, chartPoints, lookTarget, matches, NO_CHANGE, placeNotes, soldShade, whatIf, type WhatIfBase, ebayTakingsText, ruleRows, outsideWords } from './model'
+import { changeTone, chartPoints, lookTarget, matches, NO_CHANGE, placeNotes, soldShade, whatIf, type WhatIfBase, ebayTakingsText, invoiceBuyerWords, ruleRows, outsideWords } from './model'
 
 const day = (d: string, part: DayPoint['part'], sales: number, profit: number | null = 0): DayPoint => ({ day: d, part, sales, orders: sales ? 1 : 0, pieces: 1, refunds: 0, profit })
 const run = (n: number, part: DayPoint['part'], start: string, sales = 1_000) => Array.from({ length: n }, (_, i) => day(new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10), part, sales))
@@ -108,5 +108,10 @@ describe('what is not in the takings', () => {
     expect(outsideWords([{ outside: [{ why: 'ABROAD', orders: orders(2) }, { why: 'BIN', orders: orders(1) }] }, { outside: [{ why: 'ABROAD', orders: orders(3) }] }])).toBe('6 orders: 5 to another country, 1 in the recycle bin')
     expect(outsideWords([{ outside: [{ why: 'NO_COUNTRY', orders: orders(1) }] }])).toBe('1 order without a country')
     expect(outsideWords([{ outside: [] }])).toBeNull()
+  })
+  it('🔴 an invoice says who buys, and when the same sale can stand in the takings too', () => {
+    expect(invoiceBuyerWords({ buyer: 'COMPANY', takings: null })).toBe('Company')
+    expect(invoiceBuyerWords({ buyer: 'PRIVATE', takings: 'FILE' })).toBe('Private, in the takings too')
+    expect(invoiceBuyerWords({ buyer: 'NOT_MARKED', takings: 'EBAY' })).toBe('Not marked, eBay: perhaps in the takings too')
   })
 })

@@ -162,12 +162,12 @@ describe('the other papers', () => {
     const nobody = await abroad({})
     await expect(inside(() => customsDeclarationHtml(nobody.id))).rejects.toThrow('name of the buyer')
   })
-  it('🔴 the list of business invoices for the accountant has the name of the paper', async () => {
+  it('🔴 the list of invoices for the accountant has the name of the paper', async () => {
     const { id } = await order('EBAY', '122.00', LINE, { ...CHANNELS[0][1], fiscalKind: 'B2B', partitaIva: 'IT01234567890' })
     await make(id)
     const today = new Date().toISOString().slice(0, 10)
     const { invoices } = await inside(() => taxPapers({ firstDay: today, lastDay: today }))
-    expect(invoices.find((i) => i.orderId === id)!.company).toBe('Prova Uno')
+    expect(invoices.find((i) => i.orderId === id)!.name).toBe('Prova Uno')
   })
 })
 

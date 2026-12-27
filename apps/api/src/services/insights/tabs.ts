@@ -467,7 +467,7 @@ export async function taxTab(ask: Asked) {
     papers: [
       ofPart('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing, guessed) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere && !guessed),
       ofPart('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing, guessedEu), !tax.oss.missing.length && !guessedEu),
-      ofPart('invoices', 'Business invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
+      ofPart('invoices', 'Invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
       ofPart('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),
       ofPart('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums.toLocaleString('en-GB')} only as day sums` : 'Ready', !daySums),
       // eBay is never in the takings; the window behind this line has its sums, to add by hand.

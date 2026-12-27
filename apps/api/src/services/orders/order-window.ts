@@ -151,8 +151,10 @@ function invoiceBuyerOf(more: More): WindowPapers['buyer'] {
 
 async function papersOf(order: FactOrderRow, more: More, viewer: Viewer): Promise<WindowPapers> {
   const creditNotes = more.returns.flatMap((r) => r.refunds.flatMap((f) => (f.creditNote ? [{ number: f.creditNote.creditNoteNumber, at: f.creditNote.issuedAt.toISOString(), amountCents: f.creditNote.amountCents, currency: f.creditNote.currencyCode }] : [])))
-  const lineVat = takesLineVat(order) ? { usual: (await invoiceVat({ ...more, items: [{}] })).why ? null : DEFAULT_VAT } : null
   const made = more.fiscalInvoice
+  const vat = await invoiceVat({ ...more, items: [{}] })
+  // An invoice of a marked buyer from before says 22 % where no line has a rate, wherever the parcel went (fiscal-pdf.service.ts).
+  const lineVat = takesLineVat(more) ? { usual: vat.why && !(made && vat.kind === 'FISCAL') ? null : DEFAULT_VAT } : null
   if (made) {
     const country = keptWords(made.words)?.buyer.country
     return { invoice: { number: made.invoiceNumber, issuedAt: made.issuedAt.toISOString() }, invoiceHeld: null, lineVat, xml: more.fiscalKind === 'B2B' ? !!more.partitaIva : !!country && country !== 'IT', buyer: null, creditNotes }

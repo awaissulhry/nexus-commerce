@@ -8,8 +8,9 @@
  */
 import prisma from '../../db.js'
 import type { SaleLine } from './definition.js'
-import { addMonths, addDays, type Range } from './period.js'
+import { addMonths, addDays, businessPlace, type Range } from './period.js'
 import type { Book } from './numbers.js'
+import { isCompanyBuyer, takingsWith } from '../corrispettivi.service.js'
 import { drawnCreditNote, drawnInvoice, keptSums, PAPER_ORDER_SELECT, printedDay } from '../fiscal-paper.js'
 import { keptWords } from '../orders/paper-buyer.js'
 import { shipToOf } from '../orders/ship-to.js'
@@ -190,24 +191,31 @@ export function taxFixes(book: Pick<Book, 'lines' | 'range'>, ctx: Pick<Reading,
 const INVOICE_STATE: Record<string, string> = { PENDING: 'Waiting', SENT: 'Sent', ACCEPTED: 'Accepted', REJECTED: 'Refused', NOT_APPLICABLE: 'Not needed' }
 const stateOf = (status: string | null) => (status ? INVOICE_STATE[status] ?? status : 'Not sent')
 
+/** Who buys, on an invoice. NOT_MARKED: no VAT number, no company name, and nobody said that it is a private buyer. */
+export type InvoiceBuyer = 'COMPANY' | 'PRIVATE' | 'NOT_MARKED'
+
 /**
- * Business invoices and credit notes of the days, newest first, with what stands ON THE PAPER: its amounts are drawn by the function
- * that draws the invoice and its XML (fiscal-paper.ts), and it belongs to the day that is printed on it.
+ * Every invoice with a number and the credit notes of the days, newest first, with what stands ON THE PAPER: its amounts are drawn by
+ * the function that draws the invoice and its XML (fiscal-paper.ts), and it belongs to the day that is printed on it.
+ *
+ * EVERY number: until 27 December 2026 only those of marked companies stood here, so the accountant saw holes in the row and nobody
+ * said what was in them. A sale to a private buyer can stand in the takings of its day too: `takings` says so, and it counts once.
  */
 export async function taxPapers({ firstDay, lastDay }: Pick<Range, 'firstDay' | 'lastDay'>) {
   const within = { gte: new Date(`${firstDay}T00:00:00Z`), lt: new Date(`${addDays(lastDay, 1)}T00:00:00Z`) }
-  const order = { select: { ...PAPER_ORDER_SELECT, customerName: true, shippingAddress: true, partitaIva: true } } as const
+  const order = { select: { ...PAPER_ORDER_SELECT, customerName: true, shippingAddress: true, partitaIva: true, fiscalKind: true } } as const
   const [invoices, notes] = await Promise.all([
-    prisma.fiscalInvoice.findMany({ where: { issuedAt: within, order: { fiscalKind: 'B2B' } }, orderBy: { issuedAt: 'desc' }, select: { id: true, invoiceNumber: true, issuedAt: true, sdiStatus: true, orderId: true, sums: true, words: true, order } }),
+    prisma.fiscalInvoice.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, invoiceNumber: true, issuedAt: true, sdiStatus: true, orderId: true, sums: true, words: true, order } }),
     prisma.creditNote.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, creditNoteNumber: true, issuedAt: true, sdiStatus: true, amountCents: true, currencyCode: true, causale: true, sums: true, refund: { select: { reason: true, return: { select: { reason: true, orderId: true, order } } } } } }),
   ])
+  const takings = await takingsWith(invoices.map((i) => i.orderId), (await businessPlace()).country)
   const cents = (euros: number) => Math.round(euros * 100)
   return {
     invoices: invoices.map((i) => {
       const [drawn, buyer, sent] = [drawnInvoice(i, i.order), keptWords(i.words)?.buyer, shipToOf({ shippingAddress: i.order.shippingAddress })]
       const country = buyer?.country ?? sent.countryCode
       return {
-        id: i.id, number: i.invoiceNumber, day: printedDay(i.issuedAt), orderId: i.orderId, company: buyer?.name ?? sent.company ?? i.order.customerName, country: country === 'GB' ? 'UK' : country, vatId: i.order.partitaIva,
+        id: i.id, number: i.invoiceNumber, day: printedDay(i.issuedAt), orderId: i.orderId, buyer: (isCompanyBuyer(i.order) ? 'COMPANY' : i.order.fiscalKind === 'B2C' ? 'PRIVATE' : 'NOT_MARKED') as InvoiceBuyer, takings: takings.get(i.orderId) ?? null, name: buyer?.name ?? sent.company ?? i.order.customerName, country: country === 'GB' ? 'UK' : country, vatId: i.order.partitaIva,
         // A number without kept sums always says euro.
         net: cents(drawn.net), vat: cents(drawn.vat), currency: keptSums(i.sums)?.currency ?? 'EUR', state: stateOf(i.sdiStatus),
       }
