@@ -33,6 +33,8 @@ vi.mock('../db.js', () => {
   return {
     default: {
       brandSettings: { findFirst: vi.fn(async () => h.brand) },
+      // The country of the business: an invoice asks it before it says a VAT (fiscal-place.ts). Never set = Italy.
+      accountSettings: { findFirst: vi.fn(async () => null) },
       order: {
         findUnique: vi.fn(async () => h.order),
         findFirst: vi.fn(async () => h.order),

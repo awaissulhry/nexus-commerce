@@ -157,7 +157,8 @@ describe('🔴 the supplier\'s link', () => {
     expect(drawn.last).toMatchObject({ poNumber: `PO-D-${n}`, paymentTerms: null })
     expect(drawn.last!.totalNetCents).toBeUndefined()
     const old = JSON.stringify([(await call('GET', `${ORDERS}/${id}`)).body, (await call('GET', ORDERS)).body, (await call('GET', `${ORDERS}/${id}/match`)).body])
-    expect(old).not.toMatch(/44000|"2000"|:2000\b/)
+    // As a whole number: a random id can hold these digits by chance (it did, on 27 December 2026).
+    expect(old).not.toMatch(/\b44000\b|"2000"|:2000\b/)
   })
 })
 
