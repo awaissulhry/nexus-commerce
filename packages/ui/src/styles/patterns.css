@@ -1771,7 +1771,8 @@
 }
 /* Keep identity pills inside their own track instead of shrinking the track under them. */
 @media (min-width: 720px) {
-  .nds-detailhdr.dense .nds-detailhdr-meta { flex-shrink: 0; max-width: 50%; }
+  /* The title gives way before the SKU does: at half of the row the SKU was "RV…" on a tablet, beside a long name. */
+  .nds-detailhdr.dense .nds-detailhdr-meta { flex-shrink: 0; max-width: max(50%, calc(100% - 180px)); }
 }
 .nds-detailhdr.dense .back {
   margin-bottom: 0;
@@ -1792,12 +1793,17 @@
 /* No room under these tabs for a scrollbar, so the arrows stand at the height of the words (they stood 9 px higher). */
 .nds-detailhdr-tabs .nds-tabs-scroller:has(> .nds-tabs) > .nds-tabs-more.nds-tabs-more { bottom: 0; }
 .nds-detailhdr-tabs .nds-tab { display: inline-flex; align-items: center; height: 48px; padding-block: 0; white-space: nowrap; }
+/* As a flex box the tab lost the space before its number: "Needs you5". */
+.nds-detailhdr-tabs .nds-tabs:not(.sm, .lg) .nds-tab-count { margin-inline-start: var(--nds-space-6); }
 /* A tablet or half a screen: when the title, the tabs and the buttons have no room in one row, the state and the buttons take a
    second one. In one row the title of Returns was "R" and "New return" lay on the tabs (820 px, 2026-12-27). */
 @media (min-width: 720px) and (max-width: 1199px) {
   .nds-detailhdr.dense.has-tabs { height: auto; min-height: 48px; }
   .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { flex-wrap: wrap; row-gap: 0; }
   .nds-detailhdr.dense.has-tabs .nds-detailhdr-right { min-height: 40px; max-width: 100%; margin-inline-start: auto; }
+  /* Each row is as high as the tabs, so a title alone in its row does not stick to the edge; the tabs stay beside the title. */
+  .nds-detailhdr.dense.has-tabs .nds-detailhdr-title { min-height: 48px; }
+  .nds-detailhdr.dense.has-tabs .nds-detailhdr-tabs { margin-inline-end: auto; }
 }
 /* The fold (`DETAIL_HEADER_FOLD`): 48 → 32 while the page scrolls. Moved here from the studio's own stylesheet (step 4,
    2026-10-01) so no page restyles this header. The HEIGHT SNAPS — the sheet re-measures its top on resize, so an

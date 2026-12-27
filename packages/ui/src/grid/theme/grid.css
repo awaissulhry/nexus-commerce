@@ -1428,6 +1428,11 @@
     .nds-grid-card > .nds-toolbar { flex-wrap: wrap; row-gap: var(--nds-space-8); }
     .nds-grid-card > .nds-toolbar > .nds-grid-selbar { flex: 99 1 0; }
   }
+  /* Folded to its icons, or with nothing to fold (Stock: Adjust, Move, Reserve, More), it keeps the width of its buttons and the
+     right-hand group goes to the next line. With no least width "Export ticked" lay on "More". */
+  @container (min-width: 641px) and (max-width: 1000px) {
+    .nds-grid-card > .nds-toolbar > .nds-grid-selbar[data-fit~="icons"] { min-width: min-content; }
+  }
 }
 @container (max-width: 640px) {
   .nds-grid-card > .nds-toolbar { flex-wrap: wrap; row-gap: var(--nds-space-8); }

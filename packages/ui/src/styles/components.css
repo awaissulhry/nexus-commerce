@@ -845,6 +845,9 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
   }
   .nds-modal.detail .nds-detail-nav {
     margin-inline-start: auto;
+    /* The 44 px of Close reach down into this line: the arrow of Next was half hidden under it, and a finger on it closed the window. */
+    margin-inline-end: 36px;
+    max-width: calc(100% - 36px);
   }
   .nds-modal.detail .nds-modal-h .sub {
     order: 2;
