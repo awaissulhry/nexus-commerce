@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
 import {
-  PRESETS, PRESET_RULES, SORT_CHOICES, buildPage, filterRows, hasFilters, holdsTooMuch, newWords, piecesTooMany, presetCounts, sortsOf, suggestionsAddress, suggestionsCsv,
+  PRESETS, PRESET_RULES, PRESET_SHORT, SORT_CHOICES, buildPage, filterRows, hasFilters, holdsTooMuch, newWords, piecesTooMany, presetCounts, sortsOf, suggestionsAddress, suggestionsCsv,
   suggestionsQuery, tiles, tooManyWords, withLevel, withLevels, withPreset, type SuggestionRow,
 } from './suggestionsModel'
 
@@ -71,6 +71,8 @@ describe('New SKUs', () => {
   it('the rule on the page names More only while it helps', () => {
     expect(PRESET_RULES['new-skus'](30, false)).toMatch(/^First sold in the last 30 days, .* More › Also SKUs that need nothing shows the rest\.$/)
     expect(PRESET_RULES['new-skus'](30, true)).toMatch(/too low\.$/)
+    // In the line of the bar on a computer: "54 with stock for more than 120 days", "4 to decide, first sold or added in the last 30 days".
+    expect([PRESET_SHORT['over-cover'], PRESET_SHORT['new-skus'](30)].every((words) => words.length < 60)).toBe(true)
   })
   it('its tag says since when', () => {
     expect(newWords({ firstSoldOn: '2026-12-14' })).toBe('First sold 14 Dec. The speed counts 30 days, so it can be too low.')

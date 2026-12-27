@@ -183,6 +183,12 @@ export const PRESET_RULES = {
   'new-skus': (days: number, all: boolean) => `First sold in the last ${days} days, or added in these days and not sold yet. The speed counts 30 days, so it can be too low.${all ? '' : ' More › Also SKUs that need nothing shows the rest.'}`,
 } as const
 
+/** The same rule in a few words, for the line that stands there anyway: a line of its own pushed the table down at each press. */
+export const PRESET_SHORT = {
+  'over-cover': `with stock for more than ${SUPPLY_OVER_DAYS} days`,
+  'new-skus': (days: number) => `to decide, first sold or added in the last ${days} days`,
+} as const
+
 /** "More" (R01): buy or make, forecast source, and "also SKUs that need nothing". */
 export const MORE = ['buy', 'make', 'forecast', 'trailing', 'all'] as const
 export type MoreKey = (typeof MORE)[number]

@@ -8,7 +8,7 @@
  *   Tiles         Order-by passed · Stockout in 7 d · Value to order · Working capital · Forecast error · Lost sales;
  *                 a number no read gives is "—"
  *   Supply bar    the DS SupplyLadderBar (FBA v3 X09): Out · Critical · Low · OK · Over, a press filters; presets (Over
- *                 cover and New SKUs say their rule under them), Basis chip, shared stock. The statuses are put on the rows
+ *                 cover and New SKUs say their rule in the line of the bar, whole behind its "i"), Basis chip, shared stock. The statuses are put on the rows
  *                 (`useSuggestionsSupply`): one level everywhere
  *   Grid          family rows (SUM), Why?, one button "Order · n" / "Raise PO" (both open the ONE Order window) or Work order, "…" menu;
  *                 toolbar = count · search · chips (Supply status · Channel·market · Supplier · More · Sort) · Clear |
@@ -30,7 +30,7 @@ import {
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input } from '@/design-system/primitives'
+import { Button, InfoTip, Input } from '@/design-system/primitives'
 import type { GridDensityName } from '@/design-system/tokens/grid'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -72,7 +72,7 @@ import {
   eventBanner, filterRows, filterRowsExceptLevel, focusTarget, groupSorted, sortRows, fromChannelMarket, hasFilters, orderStepOf, presetCounts,
   readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickNode, tiles,
   viewStateOf, viewUnderAddress, whyNotHere,
-  PRESET_RULES, holdsTooMuch, withLevel, withLevels, withPreset,
+  PRESET_RULES, PRESET_SHORT, holdsTooMuch, withLevel, withLevels, withPreset,
   type DisplayRow, type Family, type KpisAnswer, type MoreKey, type NewSkusAnswer, type Preset, type StockoutSummary, type SuggestionRow,
   type SuggestionsAnswer, type SuggestionsState, type UpcomingEvent, type ViewState,
 } from './suggestionsModel'
@@ -440,7 +440,11 @@ function SuggestionsPage() {
     </p>
   )
   const levelOn = (l: SupplyLevel) => state.supply.includes(l) || (l === 'OVER' && state.preset === 'over-cover')
-  const waitWords = state.preset === 'over-cover' ? 'with too much stock' : 'to decide'
+  const newNotRead = state.preset === 'new-skus' && !!fresh.error && !newOnes
+  // The short rule stands in the line of the bar and the whole one behind its "i", so nothing below moves when a preset is pressed.
+  const waitWords = rule === null ? 'to decide' : (
+    <>{newNotRead ? 'to decide: the new SKUs could not be read' : state.preset === 'over-cover' ? PRESET_SHORT['over-cover'] : PRESET_SHORT['new-skus'](newOnes?.days ?? 30)} <InfoTip tip={rule} /></>
+  )
   const banner = eventBanner(eventList)
   const shared = answer?.sharedStock && answer.sharedStock.products > 0 ? answer.sharedStock : null
 
@@ -672,11 +676,11 @@ function SuggestionsPage() {
                   </Button>
                 ))}
               </div>
-              {ruleLine}
               <div className={s.basisLine}>
                 <BasisChip state={state} onChange={b => setState(q => ({ ...q, ...b, page: 1 }))} />
                 {shared && <span>{shared.products} SKUs restocked by {shared.lenders.join(', ') || 'another business'} (shared stock) are not listed here.</span>}
                 <WhyNotHerePopover rows={all} shared={shared?.products ?? 0} />
+                {state.preset === 'over-cover' && <Link href={`${REPL_ROOT}/insights`} className="nds-cell-title-link">Insights › Slow movers</Link>}
               </div>
             </div>
           </div>}

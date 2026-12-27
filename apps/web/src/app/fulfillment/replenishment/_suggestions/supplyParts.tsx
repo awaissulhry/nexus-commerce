@@ -15,7 +15,7 @@
  * While a status is not read (or not judged) the row keeps the level its suggestion gives, and says so in line 2.
  * Read only: nothing here writes, and never an Amazon FBA quantity.
  */
-import { useMemo, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type { SupplyLevel } from '@nexus/shared/supply-status'
 import { SupplyCell, SupplyLadderBar, SupplyLevelPill, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
@@ -79,7 +79,7 @@ export interface SuggestionsLadderProps {
   onSelect: (level: SupplyLevel | null) => void
   failed: boolean
   /** What the rows are: "to decide", or "with too much stock". */
-  words?: string
+  words?: ReactNode
 }
 
 /** "Supply status 47 to decide · 12 out or critical · 9 also low at Amazon" and the five parts. */
