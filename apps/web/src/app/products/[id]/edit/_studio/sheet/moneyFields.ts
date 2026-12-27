@@ -1,4 +1,5 @@
 import type { ColDef } from '@/design-system/grid'
+import { parseScalarValue } from '@/design-system/grid/editors/scalarValue'
 import { amountError, typedAmount } from '@/lib/typed-money'
 
 /**
@@ -39,6 +40,16 @@ export function readMoney(raw: unknown): unknown {
 /** Why a money cell does not take this text; null when it may. The sheet's setter refuses it and the page says these words. */
 export function moneyRefusal(col: { key: string; kind: string }, raw: unknown): string | null {
   return typeof raw === 'string' && isMoneyColumn(col) ? amountError(raw, '') || null : null
+}
+
+/**
+ * A value typed over a formula goes straight to the server, past the cell's setter, and the server reads "1.200" as 1.2. So it is
+ * read here by the setter's rule: money that reads two ways is refused with the same words, a weight or a length is a number.
+ */
+export function literalOf(col: { key: string; kind: string }, raw: unknown): { value: unknown } | { refusal: string } {
+  if (col.kind !== 'number') return { value: raw }
+  const refusal = moneyRefusal(col, raw)
+  return refusal ? { refusal } : { value: raw === '' ? raw : parseScalarValue(col, isMoneyColumn(col) ? readMoney(raw) : raw) }
 }
 
 /** A pasted text reaches the setter unread: AG would run the plain number reader first, and that one makes 1.2 of "1.200". */

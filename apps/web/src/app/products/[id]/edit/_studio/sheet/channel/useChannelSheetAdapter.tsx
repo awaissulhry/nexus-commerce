@@ -368,7 +368,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         preview: (rowId, fieldKey, expr, signal) => formulaLive.current.formulas.preview(rowId, fieldKey, expr, signal),
         functions: () => formulaLive.current.formulas.functions,
         // G5 — the editor's own "replace the formula with this value" is a step of ⌘Z too.
-        replaceFormula: (rowId: string, fieldKey: string, value: unknown) => sendFormulaEdit({ rowId, colId: fieldKey, value, before: value }, formulaLive.current.formulas, recordEditRef.current),
+        replaceFormula: (rowId: string, fieldKey: string, value: unknown) => sendFormulaEdit({ rowId, colId: fieldKey, value, before: value, column: dataRef.current?.columns.find(column => column.key === fieldKey) }, formulaLive.current.formulas, recordEditRef.current),
         unavailableReason: (rowId, fieldKey) => formulaLive.current.formulas.unavailableFor(rowId, fieldKey),
         retry: () => formulaLive.current.formulas.reload(),
         sourceLabel: fieldKey => formulaLive.current.formulas.sourceLabelFor(fieldKey),

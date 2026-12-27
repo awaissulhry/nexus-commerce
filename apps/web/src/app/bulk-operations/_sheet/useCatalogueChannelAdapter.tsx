@@ -73,6 +73,7 @@ import { ProductsPublishDialog } from '@/app/products/_publication/dialog/Produc
 import { publicationScopeKey } from '@/app/products/_publication/dialog/model'
 import type { CellFormulas } from '@/app/products/[id]/edit/_studio/useCellFormulas'
 import { getBackendUrl } from '@/lib/backend-url'
+import { refusedCells } from '@/lib/refused-cells'
 import Link from '@/lib/workspaces/Link'
 import { BulkActions } from '../_bulk/BulkActions'
 import type { CatalogueReadFacts } from './useCatalogueSheetAdapter'
@@ -155,6 +156,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
   const { apiRef, gridReady, getGridApi, bindGridApi, releaseGrid, refusalReason, onCellFocused, onCellDoubleClicked, onCellKeyDown,
     onSelectionChanged, clearSelection, rowSelection, selectedRows, setSelectedRows, showRefusedOnly, setShowRefusedOnly, announceRefusals } = useProductSheetInteraction<ChannelSheetRow>('channel')
   const { toast } = useToast()
+  const onValueRefused = useMemo(() => refusedCells((words) => toast(words, 'danger')), [toast])
   const scopeLabel = publishDestinationLabel(channel, market)
 
   /* A title saved here is this listing's own and goes with Publish: the footer says so once the save is confirmed. */
@@ -380,7 +382,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
     const gridColumns = withSheetGroups(boardColumns).filter((col) => !RESERVED_COLUMN_IDS.includes(col.key as never))
     const built = control.decorate(buildSheetColumns('channel', {
       data: scopePage, gridColumns, formulaWiring, accountId: accountId ?? undefined, productLevelOnly: false, aliasLabelOf: () => null,
-      refusedReasonFor: (rowId, key) => formulas.errorFor(rowId, key), tracker, activeCellsRef, viewCtx,
+      refusedReasonFor: (rowId, key) => formulas.errorFor(rowId, key), onValueRefused, tracker, activeCellsRef, viewCtx,
       mediaEditor: NO_MEDIA_EDITOR as never, shopifyEditor: NO_SHOPIFY_EDITOR as never, shopifySchema: null,
       auth,
     }))
@@ -394,7 +396,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
         : (p) => !formulaOf(p.data, colId) && !!own
       return colId === TITLE_KEY ? { ...def, editable, flex: 1, minWidth: TITLE_MIN_WIDTH } : { ...def, editable }
     })
-  }, [scopePage, boardColumns, formulaWiring, accountId, formulas, tracker, viewCtx, auth, control.decorate])
+  }, [scopePage, boardColumns, formulaWiring, accountId, formulas, onValueRefused, tracker, viewCtx, auth, control.decorate])
 
   /* Listing status: the selling state Nexus holds for the row's listing here (read; it changes with Publish). */
   const notListed = `Not listed on ${scopeLabel}. Use Publish… to start listings.`

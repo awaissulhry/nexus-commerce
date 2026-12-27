@@ -105,6 +105,21 @@ describe('drawer formula lifecycle guards', () => {
     expect(input.onExit).toHaveBeenCalledWith('Old title')
   })
 
+  it('🔴 a price typed over a formula is read as in the ordinary field: 1.200 is asked, never saved as 1.20', async () => {
+    const replace = vi.fn(async (_row: string, _key: string, _value: unknown) => ({ ok: true }))
+    const over = (key: string) => {
+      const input = props()
+      return composer({ ...input, column: { ...input.column, key, kind: 'number' }, formulas: { ...input.formulas, replace } } as Parameters<typeof FormulaField>[0])
+    }
+    const refused = await over('basePrice').props.onApply('1.200')
+    expect(refused.ok).toBe(false)
+    expect(refused.error).toContain('1200 or as 1.2')
+    expect(replace).not.toHaveBeenCalled()
+    expect(await over('basePrice').props.onApply('1.234,50')).toEqual({ ok: true })
+    expect(await over('weightValue').props.onApply('1.200')).toEqual({ ok: true })
+    expect(replace.mock.calls.map((call) => call[2])).toEqual([1234.5, 1.2])
+  })
+
   it('continues blocking after a refused save and releases the guard after a confirmed save', async () => {
     const save = vi.fn()
       .mockResolvedValueOnce({ ok: false, error: 'Formula refused' })

@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CellSaveTracker } from '@/design-system/grid'
-import { isMoneyColumn, moneyRefusal, moneyText, readMoney } from './moneyFields'
+import { coerceTyped, numberCommitText } from '@/design-system/grid'
+import { isMoneyColumn, literalOf, moneyRefusal, moneyText, readMoney } from './moneyFields'
 import { buildMasterColumns } from './master/columns'
 import { buildChannelColumns } from './master/channelColumns'
 
@@ -65,5 +68,52 @@ describe('a price pasted into a cell', () => {
   it('a weight or a stock is no money: three decimals are three decimals there', () => {
     expect(moneyRefusal({ key: 'weightValue', kind: 'number' }, '1.205')).toBeNull()
     expect(readMoney('=basePrice * 2')).toBe('=basePrice * 2')
+  })
+})
+
+/** What a cell gets when a person types: the editor reads the text, the setter takes what the editor gives. */
+const typeInto = (def: any, row: any, text: string) => def.valueSetter({ data: row, newValue: coerceTyped(numberCommitText(text), 'number') })
+
+describe('a number typed into a cell', () => {
+  const master = (key: string, said: string[]) => buildMasterColumns({
+    columns: [{ key, writeField: key, group: 'Price', defaultVisible: true, label: key, kind: 'number', storage: 'column', scope: 'global', requiredBy: [], editable: true } as any],
+    tracker: new CellSaveTracker(), locale: 'it', onValueRefused: (reason) => said.push(reason),
+  }, { current: [] })[0]
+
+  it('🔴 "1.200" in a price cell asks, as a pasted one does: it became 1.20 euro', () => {
+    const said: string[] = [], def = master('basePrice', said)
+    const row = { id: 'p', values: { basePrice: { value: 1150 } } }
+    for (const text of ['1.200', '1,200']) expect(typeInto(def, row, text), text).toBe(false)
+    expect(row.values.basePrice.value).toBe(1150)
+    expect(said).toHaveLength(2)
+    expect(said[0]).toBe('1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    for (const [text, value] of [['1200', 1200], ['1,2', 1.2], ['1.2', 1.2], ['1.200,00', 1200], ['129,90', 129.9]] as const) {
+      expect(typeInto(def, row, text), text).toBe(true)
+      expect(row.values.basePrice.value, text).toBe(value)
+    }
+  })
+  it('a weight still reads 1.2, as a number', () => {
+    const said: string[] = [], def = master('weightValue', said)
+    const row = { id: 'p', values: { weightValue: { value: 3 } } }
+    for (const text of ['1.200', '1,200']) {
+      expect(typeInto(def, row, text), text).toBe(true)
+      expect(row.values.weightValue.value, text).toBe(1.2)
+    }
+    expect(said).toEqual([])
+  })
+  it('over a formula, where no setter reads it, the same rule holds', () => {
+    expect(literalOf({ key: 'basePrice', kind: 'number' }, '1.200')).toEqual({ refusal: '1.200 can be 1200 or 1,2. Type 1200 or 1,2.' })
+    expect(literalOf({ key: 'basePrice', kind: 'number' }, 1200)).toEqual({ value: 1200 })
+    expect(literalOf({ key: 'weightValue', kind: 'number' }, '1.200')).toEqual({ value: 1.2 })
+    expect(literalOf({ key: 'basePrice', kind: 'number' }, '')).toEqual({ value: '' })
+    expect(literalOf({ key: 'item_name', kind: 'text' }, '1.200')).toEqual({ value: '1.200' })
+  })
+  it.each([
+    'master/useMasterSheetAdapter.tsx', 'channel/useChannelSheetAdapter.tsx',
+    '../../../../../bulk-operations/_sheet/useCatalogueSheetAdapter.tsx', '../../../../../bulk-operations/_sheet/useCatalogueChannelAdapter.tsx',
+  ])('%s says why a price was not taken: a refusal is never silent', (file) => {
+    const src = readFileSync(join(__dirname, file), 'utf8')
+    expect(src).toMatch(/const onValueRefused = useMemo\(\(\) => refusedCells\(/)
+    expect(src.slice(src.indexOf('buildSheetColumns('))).toMatch(/\bonValueRefused\b/)
   })
 })

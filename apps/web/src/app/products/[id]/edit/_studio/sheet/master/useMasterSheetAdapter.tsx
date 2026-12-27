@@ -250,7 +250,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         preview: (rowId: string, fieldKey: string, expr: string, signal?: AbortSignal) => formulaLive.current.formulas.preview(rowId, fieldKey, expr, signal),
         functions: () => formulaLive.current.formulas.functions,
         // G5 — the editor's own "replace the formula with this value" is a step of ⌘Z too.
-        replaceFormula: (rowId: string, fieldKey: string, value: unknown) => sendFormulaEdit({ rowId, colId: fieldKey, value, before: value }, formulaLive.current.formulas, recordEditRef.current),
+        replaceFormula: (rowId: string, fieldKey: string, value: unknown) => sendFormulaEdit({ rowId, colId: fieldKey, value, before: value, column: columnByKeyRef.current.get(fieldKey) }, formulaLive.current.formulas, recordEditRef.current),
         unavailableReason: (rowId: string | undefined, fieldKey: string) => formulaLive.current.formulas.unavailableFor(rowId, fieldKey),
         retry: () => formulaLive.current.formulas.reload(),
         sourceLabel: (fieldKey?: string) => formulaLive.current.formulas.sourceLabelFor(fieldKey),

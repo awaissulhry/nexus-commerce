@@ -61,6 +61,7 @@ import { DEFAULT_VIEW_ID, OFFERED_COLUMN_KEYS, columnsToRead, defaultView, sameC
 import { useCatalogueSheet } from './useCatalogueSheet'
 import type { CatalogueRead, CatalogueTotals } from './catalogueRead'
 import { getBackendUrl } from '@/lib/backend-url'
+import { refusedCells } from '@/lib/refused-cells'
 
 /** The views keep no page state here: the page's search, filters and page live in its address (contract C5). */
 type CataloguePageState = Record<string, never>
@@ -141,6 +142,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
   const { apiRef, gridReady, getGridApi, bindGridApi, releaseGrid, refusalReason, onCellFocused, onCellDoubleClicked, onCellKeyDown,
     onSelectionChanged, clearSelection, rowSelection, selectedRows, setSelectedRows, showRefusedOnly, setShowRefusedOnly, announceRefusals } = useProductSheetInteraction<StudioRow>('master')
   const { toast } = useToast()
+  const onValueRefused = useMemo(() => refusedCells((words) => toast(words, 'danger')), [toast])
   const savedAtRef = useRef<(at: string) => void>(() => undefined)
   const columnByKeyRef = useRef<Map<string, SheetColumn>>(new Map())
 
@@ -271,7 +273,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
 
   const attributeColumns = useMemo(() => {
     if (!sheet) return []
-    const built = control.decorate(buildSheetColumns('master', { columns: schemaColumns.filter((c) => c.key !== SCOPE_PROGRESS_COLUMN), tracker, locale, market, reservedColumnIds: RESERVED_COLUMN_IDS, isChipCell }, rowsRef))
+    const built = control.decorate(buildSheetColumns('master', { columns: schemaColumns.filter((c) => c.key !== SCOPE_PROGRESS_COLUMN), tracker, locale, market, reservedColumnIds: RESERVED_COLUMN_IDS, isChipCell, onValueRefused }, rowsRef))
     // A cell that follows a formula is held here, with its reason (formulas are kept in the product's studio).
     return built.map((def) => {
       if ('children' in def) return def
@@ -282,7 +284,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
         : (p) => !formulaOf(p.data, colId) && !!own
       return colId === 'name' ? { ...def, editable, flex: 1, minWidth: TITLE_MIN_WIDTH } : { ...def, editable }
     })
-  }, [sheet, schemaColumns, tracker, locale, market, isChipCell, control.decorate])
+  }, [sheet, schemaColumns, tracker, locale, market, isChipCell, onValueRefused, control.decorate])
 
   const readinessColumn = useMemo<ColDef<StudioRow>>(() => ({ ...progressColumn<StudioRow>({
     colId: SCOPE_PROGRESS_COLUMN,
