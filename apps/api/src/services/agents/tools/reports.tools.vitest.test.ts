@@ -14,6 +14,7 @@ import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { RESTRICTED_FIELDS } from '../../../lib/auth/financial-fields.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
+import { romeDayKey } from '../../fulfillment/ship-by-urgency.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../../db.js', async () => {
@@ -139,7 +140,7 @@ beforeAll(async () => {
         items: { create: [{ sku: p1.sku, productId: p1.id, quantity: 1, price: '7.77' }] },
       },
     })
-    const day = (at: number) => new Date(new Date(at).toISOString().slice(0, 10))
+    const day = (at: number) => new Date(romeDayKey(new Date(at)))
     await db.dailySalesAggregate.create({ data: { sku: p1.sku, channel: 'AMAZON', marketplace: 'IT', day: day(now - DAY), unitsSold: 3, grossRevenue: '3000.03', ordersCount: 1 } })
     await db.dailySalesAggregate.create({ data: { sku: p1.sku, channel: 'EBAY', marketplace: 'IT', day: day(now - DAY), unitsSold: 1, grossRevenue: '7.77', ordersCount: 1 } })
     await db.dailySalesAggregate.create({ data: { sku: p1.sku, channel: 'AMAZON', marketplace: 'IT', day: day(now - 40 * DAY), unitsSold: 1, grossRevenue: '1500.15', ordersCount: 1 } })

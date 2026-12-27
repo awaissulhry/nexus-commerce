@@ -362,6 +362,8 @@ describe('the day in short', () => {
   it('🔴 with the AI off nothing is asked, and the plain sentences stand there', async () => {
     ai.off = true
     const before = ai.asked
+    // One sale 40 days ago, whatever today is: the third sentence compares the last 28 days with the 28 before.
+    await inShop(() => (database.client as any).order.create({ data: { id: 'DAY40', channel: 'SHOPIFY', channelOrderId: 'TEST-DAY40', purchaseDate: new Date(Date.now() - 40 * 86_400_000), totalPrice: '50.00', currencyCode: 'EUR', customerName: 'Test', customerEmail: 'day40@example.test', shippingAddress: {} } }))
     expect((await call('POST', '/day-text', { language: 'it' })).body).toMatchObject({ state: 'AI_OFF', why: 'The AI is switched off.', text: null, sentences: ['Ieri non è arrivato nessun ordine.', expect.stringContaining('Un giorno normale'), expect.stringContaining('in meno')] })
     expect(ai.asked).toBe(before)
   })

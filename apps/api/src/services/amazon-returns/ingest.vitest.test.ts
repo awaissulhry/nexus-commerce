@@ -10,6 +10,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { inside, noQueue, PRODUCT, returnsShop } from '../../test-support/returns-app.js'
+import { romeDayKey } from '../fulfillment/ship-by-urgency.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, property) => Reflect.get(database.client, property) }) }))
@@ -107,7 +108,7 @@ describe('orders we ship', () => {
     // It is no second try, and the numbers of the day and the last day of a claim stand on the true day.
     expect(await inside(() => shop.db.refundAttempt.count({ where: { refund: { returnId: first } } }))).toBe(1)
     const lines = await inside(async () => (await readRefunds({ from: ago(45), to: new Date(Date.now() + 86_400_000) }, await readingContext(), ['AMAZON'])).lines.filter((l) => l.returnId === first || l.returnId === second).map((l) => [l.day, l.paidCents]))
-    expect(lines).toEqual([[text(30), 5000], [text(20), 2000]])
+    expect(lines, 'the days of the shop').toEqual([[romeDayKey(ago(30)), 5000], [romeDayKey(ago(20)), 2000]])
     await inside(async () => { await shop.db.return.update({ where: { id: first }, data: { inspectedAt: ago(1) } }); await shop.db.returnItem.updateMany({ where: { returnId: first }, data: { conditionGrade: 'DAMAGED', disposition: 'QUARANTINE' } }); await findClaims() })
     const claim = await inside(() => shop.db.returnClaim.findFirstOrThrow({ where: { returnId: first } }))
     expect(claim.lastDay!.toISOString().slice(0, 10)).toBe(text(-30))

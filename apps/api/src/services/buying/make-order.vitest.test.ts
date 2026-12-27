@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import { romeDayKey } from '../fulfillment/ship-by-urgency.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
@@ -33,7 +34,7 @@ const post = async (url: string, payload: unknown, key?: string): Promise<{ stat
   return { status: r.statusCode, body: r.json() }
 }
 const read = (id: string) => inside(() => db().purchaseOrder.findUniqueOrThrow({ where: { id }, include: { items: { orderBy: { lineOrder: 'asc' } }, comments: true, warehouse: true } }))
-const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+const inDays = (n: number) => romeDayKey(new Date(Date.now() + n * 86_400_000))
 
 beforeAll(async () => {
   database = await formulaDatabase()

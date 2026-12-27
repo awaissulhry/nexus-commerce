@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { ALL_PERMISSIONS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import { romeDayKey } from '../fulfillment/ship-by-urgency.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 /** Runs once, in the moment between the read of an order and its write: before the settings of the limit are read. */
@@ -359,7 +360,7 @@ describe('drafts of before the rebuild', () => {
 })
 
 describe('🔴 "We want it by" is a day that is over', () => {
-  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  const day = (days: number) => romeDayKey(new Date(Date.now() + days * 86_400_000))
   const old = { expectedDeliveryDate: new Date(day(-10)) }
   it('no order leaves for the first time with it, by no door; the words name the day', async () => {
     const id = await order(old)

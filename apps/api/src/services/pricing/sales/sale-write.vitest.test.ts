@@ -61,7 +61,7 @@ const listing = async (productId: string, channel: string, over: Record<string, 
 } as never })).id
 const now = async (id: string) => { const l = await prisma.channelListing.findUniqueOrThrow({ where: { id } }); return { price: Number(l.price), sale: l.salePrice === null ? null : Number(l.salePrice), follow: l.followMasterPrice } }
 const waiting = async (channelListingId: string) => (await prisma.outboundSyncQueue.findMany({ where: { channelListingId, syncStatus: 'PENDING' } })).map((q) => q.payload as any)
-const lines = async (saleId: string) => (await prisma.priceSaleLine.findMany({ where: { saleId }, orderBy: { sku: 'asc' } })).map((l) => `${l.way} ${l.state}`)
+const lines = async (saleId: string) => (await prisma.priceSaleLine.findMany({ where: { saleId }, orderBy: { sku: 'asc' } })).map((l) => `${l.way} ${l.state}`).sort()
 const ask = (productIds: string[], where: string[], over: Partial<SaleAsk> = {}): SaleAsk => ({ name: 'January sale', how: 'PERCENT', value: 20, endsIn90: false, firstDay: day(0), lastDay: day(5), productIds, where, ...over })
 const who = { by: 'user-1' }
 /** The table is kept for 15 seconds; a test makes products faster than that. */

@@ -9,6 +9,7 @@ import multipart from '@fastify/multipart'
 import { ALL_PERMISSIONS, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import { romeDayKey } from '../fulfillment/ship-by-urgency.js'
 import { RESTRICTED_FIELDS } from '../../lib/auth/financial-fields.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -84,7 +85,7 @@ describe('the Order window', () => {
     expect(plan.blocks).toHaveLength(1)
     const [block] = plan.blocks
     // The star of the supplier list counts, also when no rule was ever saved.
-    expect(block).toMatchObject({ currency: 'USD', warehouseId: ids.main, date: day(30).toISOString().slice(0, 10), emailTo: 'orders@dollar.test', supplier: { name: 'Test factory dollar', minOrderCents: 100_000, days: 30 }, suggestions: [ids.rec] })
+    expect(block).toMatchObject({ currency: 'USD', warehouseId: ids.main, date: romeDayKey(day(30)), emailTo: 'orders@dollar.test', supplier: { name: 'Test factory dollar', minOrderCents: 100_000, days: 30 }, suggestions: [ids.rec] })
     expect(block.rows).toHaveLength(1)
     expect(block.rows[0]).toMatchObject({ name: 'Test jacket', colour: 'Black', unitCostCents: 4000 })
     expect(block.rows[0].cells.map((c: Json) => [c.label, c.quantity, c.suggested, c.sold])).toEqual([['S', 0, false, 6], ['M', 40, true, 7], ['L', 0, false, 5]])
@@ -117,7 +118,7 @@ describe('the Order window', () => {
     const [late] = (await good('POST', '/purchase-orders/place', { action: 'draft', blocks: [{ key: ids.draft, orderId: ids.draft, version: draft.version, supplierId: ids.usd, lines: [{ productId: ids.S, quantity: 9 }] }] })).results
     expect(late).toMatchObject({ outcome: 'REFUSED', code: 'VERSION' })
     // "Order again" is a new order for today, never the old one opened.
-    expect((await good('POST', '/purchase-orders/plan', { orderIds: [ids.sent], again: true })).blocks[0]).toMatchObject({ key: ids.usd, order: null, date: day(30).toISOString().slice(0, 10), rows: [{ cells: [{ quantity: 10 }, { quantity: 30 }, { quantity: 0 }] }] })
+    expect((await good('POST', '/purchase-orders/plan', { orderIds: [ids.sent], again: true })).blocks[0]).toMatchObject({ key: ids.usd, order: null, date: romeDayKey(day(30)), rows: [{ cells: [{ quantity: 10 }, { quantity: 30 }, { quantity: 0 }] }] })
   })
   it('one supplier that cannot go does not stop the other', async () => {
     const { results } = await good('POST', '/purchase-orders/place', { action: 'draft', blocks: [{ key: 'x', supplierId: 'not-there', lines: [{ productId: ids.S, quantity: 1 }] }, { key: 'y', supplierId: ids.eur, lines: [{ productId: ids.glove, quantity: 7, unitCostCents: 1000 }] }] }, { 'idempotency-key': 'press-4' })
