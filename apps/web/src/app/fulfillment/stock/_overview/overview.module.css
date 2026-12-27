@@ -469,7 +469,8 @@
 
 .bulkFields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  /* 240 px: on a phone one field in a line, so "Found · adjustment" and "Choose where to" stand whole. */
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: var(--nds-space-12);
   align-items: start;
 }
@@ -494,6 +495,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* On a phone the words have a line of their own above the buttons, always: the buttons went to another line when the words grew. */
+@media (max-width: 719px) {
+  .bulkFootWords { flex: 1 1 100%; }
+  .bulkFootGap { display: none; }
+}
+
 .mono {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
@@ -501,9 +508,18 @@
 
 .tabular { font-variant-numeric: tabular-nums; }
 
+/* A stepper in a field is as wide as its parts: stretched, its "+" stood in the middle of an empty box. */
+.stepper { align-self: flex-start; }
+
+/* What can move, and the button that fills it in: on a phone the button goes under the words as a whole. */
+.moveFill { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8) var(--nds-space-12); }
+.moveFill > :first-child { flex: 1 1 260px; }
+.moveFill > :last-child { flex: none; }
+
 .moveQty {
   display: inline-flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
 }
 
@@ -535,7 +551,7 @@
 .phoneList :global(.nds-cardlist-bulk) {
   order: 99;
   position: sticky;
-  bottom: 0;
+  bottom: var(--area-foot, 0px);
   z-index: 3;
   flex-wrap: nowrap;
   gap: var(--nds-space-4);

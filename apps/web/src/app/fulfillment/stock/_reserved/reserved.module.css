@@ -87,7 +87,7 @@
 .phoneList :global(.nds-cardlist-bulk) {
   order: 99;
   position: sticky;
-  bottom: 0;
+  bottom: var(--area-foot, 0px);
   z-index: 3;
   flex-wrap: nowrap;
   gap: var(--nds-space-4);

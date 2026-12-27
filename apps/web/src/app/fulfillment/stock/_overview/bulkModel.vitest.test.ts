@@ -1,7 +1,7 @@
 /** ISR v2 ST-3 — the Overview's bulk actions: targets, payloads per row, qty ≤ free, reasons, result grouping, retry set. */
 import { describe, expect, it } from 'vitest'
 import {
-  ADJUST_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustSummary, adjustWords, chosenShelves, reorderHeld, typeHeld, costOf, expandTicked, fixableIds, mergeResults, moveBody,
+  ADJUST_REASONS, WRITE_OFF_REASONS, allFree, keptReason, pieceWay, reasonGroups, adjustBody, adjustLines, adjustOutcome, adjustSummary, adjustWords, chosenShelves, reorderHeld, typeHeld, costOf, expandTicked, fixableIds, mergeResults, moveBody,
   moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, pausedRows, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, plural, targetOf, tickedWords, transferOutcome,
   transferSource, undoBody, undoOutcome, undoable, type BulkTarget,
@@ -90,6 +90,30 @@ describe('Adjust (S02): the same 10 reasons, one change per row, checked writes'
     expect(ADJUST_REASONS.map((r) => r.id).sort()).toEqual(['DAMAGE', 'DESTRUCTION', 'DETERIORATION', 'FOUND', 'INITIAL_LOAD', 'INTERNAL_USE', 'OTHER', 'RECOUNT', 'SCRAP', 'THEFT'])
     expect(ADJUST_REASONS.filter((r) => r.fiscal).map((r) => r.id).sort()).toEqual(['DESTRUCTION', 'DETERIORATION', 'INTERNAL_USE'])
     expect(reasonLabel(ADJUST_REASONS.find((r) => r.id === 'DAMAGE')!)).toBe('Damage · write-off')
+  })
+
+  it('🔴 no reason is chosen at the start; the ones that fit the way of the pieces stand first, and all ten are there', () => {
+    // "Damage · write-off" stood there, also for a person who typed +5: found pieces were written down as damage.
+    const ids = (way: ReturnType<typeof pieceWay>) => reasonGroups(way).map((g) => g.reasons.map((r) => r.id))
+    expect([pieceWay('delta', 5), pieceWay('delta', -1), pieceWay('delta', 0), pieceWay('delta', null), pieceWay('set', 5), pieceWay('set', null)]).toEqual(['in', 'out', null, null, 'count', 'count'])
+    expect(ids('in')[0]).toEqual(['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'])
+    expect(ids('out')[0].slice(0, 2)).toEqual(['DAMAGE', 'DETERIORATION'])
+    expect(ids('count')[0][0]).toBe('RECOUNT')
+    for (const way of ['in', 'out', 'count', null] as const) expect([way, ids(way).flat().sort()]).toEqual([way, ADJUST_REASONS.map((r) => r.id).sort()])
+  })
+
+  it('🔴 a reason that was chosen for the other way goes when the number turns; one that a person chose for this way stays', () => {
+    expect(keptReason('DAMAGE', 'out', 'in')).toBe('')
+    expect(keptReason('DAMAGE', null, 'in')).toBe('')
+    expect(keptReason('FOUND', 'in', 'out')).toBe('')
+    expect(keptReason('RECOUNT', 'in', 'out')).toBe('RECOUNT')
+    expect(keptReason('DAMAGE', 'in', 'in')).toBe('DAMAGE')
+    // The number is on its way ("-"): nothing is known yet.
+    expect(keptReason('DAMAGE', 'out', null)).toBe('DAMAGE')
+  })
+
+  it('no reason that is known is never written as a write-off', () => {
+    expect(adjustBody(adjustLines(targets(), 'delta', 5, true), '', '').reason).toBe('MANUAL_ADJUSTMENT')
   })
 
   it('reads the number: Set = 0 or more; Add or remove takes a sign (a true minus too)', () => {
@@ -228,6 +252,15 @@ describe('Move (S02b): a quantity per row, never above free, own warehouses only
     ])
     expect(lines[3].why).toBe('Nothing free: every unit is reserved')
     expect(moveLines(three, 'main', 'IT-MAIN').every((l) => !l.offered)).toBe(true)
+  })
+
+  it('🔴 nothing is filled in: no piece moves before somebody typed, and one press fills in all that is free', () => {
+    const lines = moveLines(three, 'ric', 'IT-RICCIONE')
+    expect(moveCheck(lines, {}, 'ric')).toMatchObject({ rows: 0, units: 0, sendable: false })
+    expect(moveBody(lines, {}, 'ric').items).toEqual([])
+    const all = allFree(lines)
+    expect(all).toEqual(Object.fromEntries(lines.filter((l) => l.offered).map((l) => [l.target.id, l.target.free])))
+    expect(moveCheck(lines, all, 'ric').over).toEqual([])
   })
 
   it('more than is free is held, never sent (the board: "Only 6 free: 3 are reserved")', () => {

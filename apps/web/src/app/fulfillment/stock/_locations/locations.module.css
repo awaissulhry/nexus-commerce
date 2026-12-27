@@ -44,7 +44,7 @@
 /* ── Phone (S12P) ── */
 .phoneList { min-width: 0; }
 .phoneMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); width: 100%; }
-.phoneBar { position: sticky; bottom: 0; z-index: 1; display: flex; padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
+.phoneBar { position: sticky; bottom: var(--area-foot, 0px); z-index: 1; display: flex; padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
 .phoneBar > * { flex: 1 1 auto; }
 .cardButtons { display: flex; gap: var(--nds-space-8); }
 

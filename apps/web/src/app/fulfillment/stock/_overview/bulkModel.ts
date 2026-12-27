@@ -10,6 +10,7 @@
  *   tickedWords(expansion)               "7 rows · 5 sizes of 1 product + 2 products"
  *   typeHeld / adjustWords               why the button waits for a number; what the press will do, before it
  *   ADJUST_REASONS / reasonLabel         the same 10 reasons as one row (S01b), the Italian fiscal ones included
+ *   reasonGroups / keptReason            the reasons that fit the way of the pieces first; none is chosen at the start
  *   adjustLines / adjustSummary / adjustBody / adjustOutcome
  *                                        Adjust (S02): "Set the count" or "Add or remove", each row sent as "after, if it
  *                                        is still now" in ONE batch (one press, one Idempotency-Key); the answer per row
@@ -125,17 +126,42 @@ export function tickedWords(e: TickExpansion): string {
 // ── Adjust (S02) ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The same 10 reasons as one row (S01b): Damage, Deterioration*, Theft, Scrap, Destruction*, Internal use*, Found,
- *  Initial load, Other, Recount (* Italian fiscal). Bulk starts on Damage · write-off, as the board. */
+ *  Initial load, Other, Recount (* Italian fiscal). Nothing is chosen at the start: "Damage" stood there, also over +5 pieces. */
 export const ADJUST_REASONS: readonly CountReason[] = COUNT_REASONS
-export const DEFAULT_ADJUST_REASON = 'DAMAGE'
+export const CHOOSE_REASON = 'Choose a reason'
+
+/** Which way the pieces go: out, in, or a count of what is there. Null: nobody knows yet. */
+export type PieceWay = 'out' | 'in' | 'count' | null
+const FITS: Readonly<Record<Exclude<PieceWay, null>, readonly string[]>> = {
+  out: ['DAMAGE', 'DETERIORATION', 'THEFT', 'SCRAP', 'DESTRUCTION', 'INTERNAL_USE', 'RECOUNT', 'OTHER'],
+  in: ['FOUND', 'INITIAL_LOAD', 'RECOUNT', 'OTHER'],
+  count: ['RECOUNT', 'INITIAL_LOAD', 'FOUND', 'OTHER'],
+}
+const FIT_WORDS: Readonly<Record<Exclude<PieceWay, null>, string>> = { out: 'For pieces that go out', in: 'For pieces that come in', count: 'For a count' }
+
+export const pieceWay = (mode: AdjustMode, amount: number | null): PieceWay => (mode === 'set' ? 'count' : !amount ? null : amount < 0 ? 'out' : 'in')
+
+/** The list of reasons: the ones that fit the way of the pieces first, all the others after them. Not known yet: by kind, as always. */
+export function reasonGroups(way: PieceWay): Array<{ label: string; reasons: CountReason[] }> {
+  if (!way) return (['Write-off', 'Adjustment', 'Count'] as const).map((g) => ({ label: g, reasons: ADJUST_REASONS.filter((r) => r.group === g) }))
+  const first = FITS[way]
+  return [
+    { label: FIT_WORDS[way], reasons: first.map((id) => ADJUST_REASONS.find((r) => r.id === id)!) },
+    { label: 'Other reasons', reasons: ADJUST_REASONS.filter((r) => !first.includes(r.id)) },
+  ]
+}
+
+/** The number tells the way after the reason was chosen (`chosenFor`): a reason that does not fit it goes, and a person chooses again. */
+export const keptReason = (id: string, chosenFor: PieceWay, now: PieceWay): string => (id && now && now !== chosenFor && !FITS[now].includes(id) ? '' : id)
 
 /** "Damage · write-off", "Recount · count". */
 export function reasonLabel(r: CountReason): string {
   return `${r.label} · ${r.group.toLowerCase()}`
 }
 
+/** An id that is not in the list is "Other": never a write-off that nobody chose. */
 export function adjustReason(id: string): CountReason {
-  return ADJUST_REASONS.find((r) => r.id === id) ?? ADJUST_REASONS.find((r) => r.id === DEFAULT_ADJUST_REASON)!
+  return ADJUST_REASONS.find((r) => r.id === id) ?? ADJUST_REASONS.find((r) => r.id === 'OTHER')!
 }
 
 export type AdjustMode = 'set' | 'delta'
@@ -412,8 +438,8 @@ export function moveLines(targets: readonly BulkTarget[], toLocationId: string |
   })
 }
 
-/** The quantities a move starts with: everything free (the person lowers it). */
-export function defaultQuantities(lines: readonly MoveLine[]): Record<string, number> {
+/** All that is free, in every row that can go: one press, when a person asks for it. A move starts with nothing. */
+export function allFree(lines: readonly MoveLine[]): Record<string, number> {
   return Object.fromEntries(lines.filter((l) => l.offered).map((l) => [l.target.id, l.target.free]))
 }
 
