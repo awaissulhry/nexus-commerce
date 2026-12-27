@@ -1765,6 +1765,16 @@ describe('MCP.2 — money a person may not see never comes back', () => {
     }
   })
 
+  /**
+   * price-explain works its floor out from the cost: under a key that is no money when a person typed the floor. Without the right to costs
+   * the answer is made without that floor and says so (pricing-read.vitest.test.ts holds both answers). Here: all the rest is the same.
+   */
+  const withoutCostFloor = (name: string, answer: any): any => {
+    if (name !== 'price-explain' || !answer?.data) return answer
+    const { floor: _floor, floorHidden: _hidden, ...constraints } = answer.data.constraints
+    return { ...answer, data: { ...answer.data, constraints, warnings: answer.data.warnings.filter((words: string) => !/ below the floor /.test(words)) } }
+  }
+
   it('for every tool: the same answer minus exactly the money', async () => {
     const problems: string[] = []
     for (const tool of tools()) {
@@ -1799,7 +1809,7 @@ describe('MCP.2 — money a person may not see never comes back', () => {
       const stripped = JSON.parse(
         JSON.stringify(full.visible, (key, value) => (key && restricted(key) ? undefined : value)),
       )
-      if (JSON.stringify(stripped) !== text) problems.push(`${tool.name}: differs beyond the money`)
+      if (JSON.stringify(withoutCostFloor(tool.name, stripped)) !== JSON.stringify(withoutCostFloor(tool.name, partial.visible))) problems.push(`${tool.name}: differs beyond the money`)
     }
     expect(problems).toEqual([])
   }, EVERY_TOOL_TIMEOUT)

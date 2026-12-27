@@ -42,7 +42,7 @@ function fake(setup: Setup) {
 /** A following listing on Amazon IT, at 10 under FIXED, unless told otherwise. */
 const listing = (over: Record<string, unknown> = {}) => ({ id: 'L-A', followMasterPrice: true, pricingRule: 'FIXED', priceAdjustmentPercent: null, price: 10, priceOverride: null,
   salePrice: null, lowestCompetitorPrice: null, estimatedFbaFee: null, referralFeePercent: null, ...over })
-const resolve = (setup: Setup, marketplace = 'IT') => resolvePrice(fake(setup), { sku: 'A', channel: 'AMAZON', marketplace })
+const resolve = (setup: Setup, marketplace = 'IT', more: { hideCostFloor?: boolean } = {}) => resolvePrice(fake(setup), { sku: 'A', channel: 'AMAZON', marketplace, ...more })
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -101,6 +101,48 @@ describe('the engine\'s own numbers are suggestions, labelled', () => {
   it('a market the SKU has no listing on is an estimate, priced and clamped as before', async () => {
     const r = await resolve({ listing: null, taxInclusive: true, vatRate: 22 })
     expect(r).toMatchObject({ price: 12.2, source: 'MASTER_INHERIT' })
+  })
+})
+
+/** 27 December 2026: `/pricing/explain` and Claude's price-explain told the floor (cost + 10% + fees) to people who may not see costs. */
+describe('🔴 for a person who may not see costs no number is made with the floor worked out from the cost', () => {
+  const hidden = { hideCostFloor: true }
+  /** The cost 12 as a floor: 13.20. */
+  const COST_FLOOR = /13\.2/
+  it('a listing under it: the words stay, the number goes', async () => {
+    const setup = { listing: listing(), product: { costPrice: 12 } }
+    expect((await resolve(setup)).warnings).toContain("The listing's price 10.00 is below the floor 13.20 EUR (cost + 10% + fees). It is not changed here.")
+    const r = await resolve(setup, 'IT', hidden)
+    expect(r).toMatchObject({ price: 10, constraints: { floor: 0, floorHidden: true, isClamped: false } })
+    expect(r.warnings).toContain("The listing's price 10.00 is below the floor worked out from the cost. It is not changed here.")
+    expect(JSON.stringify(r)).not.toMatch(COST_FLOOR)
+  })
+
+  it('an estimate is not raised to it, and says so; who sees costs reads the raised price as before', async () => {
+    const setup = { listing: null, product: { costPrice: 12 } }
+    expect(await resolve(setup)).toMatchObject({ price: 13.2, constraints: { floor: 13.200000000000001, isClamped: true } })
+    const r = await resolve(setup, 'IT', hidden)
+    expect(r).toMatchObject({ price: 10, constraints: { floor: 0, floorHidden: true, isClamped: false } })
+    expect(r.warnings.join(' ')).toContain('This estimate is below the floor worked out from the cost.')
+    expect(JSON.stringify(r)).not.toMatch(COST_FLOOR)
+  })
+
+  it('a suggestion is not raised to it', async () => {
+    const setup = { listing: listing({ pricingRule: 'MATCH_AMAZON', price: 14, lowestCompetitorPrice: 13 }), product: { costPrice: 12 } }
+    expect((await resolve(setup)).breakdown.suggestion).toMatchObject({ price: 13.2, clampedFrom: 12.99 })
+    const r = await resolve(setup, 'IT', hidden)
+    expect(r.breakdown.suggestion).toMatchObject({ price: 12.99, reason: expect.stringContaining('without the floor worked out from the cost') })
+    expect(JSON.stringify(r)).not.toMatch(COST_FLOOR)
+  })
+
+  it('a floor that a person typed is no cost: it stays, also under a higher one from the cost', async () => {
+    const typed = await resolve({ listing: listing(), product: { costPrice: 12, minPrice: 14 } }, 'IT', hidden)
+    expect(typed.constraints).toMatchObject({ floor: 14, isClamped: false })
+    expect(typed.constraints).not.toHaveProperty('floorHidden')
+    expect(typed.warnings).toContain("The listing's price 10.00 is below the floor 14.00 EUR (typed on the product). It is not changed here.")
+    const both = await resolve({ listing: null, product: { costPrice: 12, minPrice: 11 } }, 'IT', hidden)
+    expect(both).toMatchObject({ price: 11, constraints: { floor: 11, floorHidden: true, isClamped: true } })
+    expect(JSON.stringify(both)).not.toMatch(COST_FLOOR)
   })
 })
 

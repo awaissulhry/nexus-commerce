@@ -44,5 +44,5 @@ it('a resolved price answers 200 (positive control)', async () => {
   h.answer = async () => ({ price: 8.5, currency: 'GBP' })
   const r = await explain()
   expect(r.statusCode).toBe(200)
-  expect(h.calls).toEqual([[expect.anything(), { sku: 'A', channel: 'AMAZON', marketplace: 'UK', fulfillmentMethod: null }]])
+  expect(h.calls).toEqual([[expect.anything(), { sku: 'A', channel: 'AMAZON', marketplace: 'UK', fulfillmentMethod: null, hideCostFloor: false }]])
 })
