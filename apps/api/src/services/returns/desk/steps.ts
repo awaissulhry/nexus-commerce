@@ -161,8 +161,9 @@ const half = (percent: number) => (percent === 50 ? 'half off' : `${percent} % o
 export function moneyFact(f: StepFacts): ReturnFact {
   const is = (code: string, words: string, sub: string | null, tone: ReturnFact['tone']): ReturnFact => ({ code, words, sub, tone })
   const name = channelLabel(f.channel)
+  if (f.swap && f.swap.state === 'SENT' && f.money === 'paid') return is('paid_and_swapped', 'Paid back AND swapped', f.swap.gone ? `size ${f.swap.toSize} is gone too` : `size ${f.swap.toSize} is in Outbound: cancel it there`, 'danger')
   if (f.swap && f.swap.state === 'SENT') return is('swapped', 'Swapped', f.swap.gone ? `size ${f.swap.toSize} sent` : `size ${f.swap.toSize} is in Outbound`, 'success')
-  if (f.swap && f.swap.state === 'KEPT') return is('swap_kept', `Swap: ${f.swap.toSize} is kept`, `leaves when ${f.swap.fromSize ?? 'the old one'} is ${f.swap.leaves === 'HERE' ? 'here' : 'posted'}`, 'info')
+  if (f.swap && f.swap.state === 'KEPT' && f.money !== 'paid') return is('swap_kept', `Swap: ${f.swap.toSize} is kept`, `leaves when ${f.swap.fromSize ?? 'the old one'} is ${f.swap.leaves === 'HERE' ? 'here' : 'posted'}`, 'info')
   if (f.closed) return is('closed', 'Closed, not paid', f.closedWhy, 'neutral')
   if (!f.hasOrder && f.ships === 'US') return is('no_order', 'Not known', 'no order yet', 'warning')
   switch (f.money) {

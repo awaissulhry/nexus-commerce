@@ -326,6 +326,38 @@ describe('yes, no, and a swap', () => {
     await Promise.all([1, 2].map(() => inside(() => swapsTick())))
     expect(await inside(() => shop.db.order.count({ where: { replacesReturnId: id } }))).toBe(1)
   })
+  it('🔴 the channel paid the buyer back while L was kept: L never leaves, and its piece can be sold again', async () => {
+    const before = await stockOf('L')
+    const { recordChannelRefund } = await import('../services/refunds/settle-refund.service.js')
+    const swapped = async () => {
+      const { id } = await jacketReturn('EBAY', { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null })
+      expect((await post(`/${id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
+      return id
+    }
+    const paidBack = (id: string) => inside(() => recordChannelRefund(id, { how: 'CHANNEL', at: new Date(), amountCents: 10_000, currencyCode: 'EUR', channelRefundId: `R-${id}` } as never))
+    const parcels = (id: string) => inside(() => shop.db.order.count({ where: { replacesReturnId: id } }))
+    // First the money, then the scan of M: by a person's press, and by the job.
+    const pressed = await swapped()
+    expect(await paidBack(pressed)).toMatchObject({ result: 'recorded' })
+    await post(`/${pressed}/posted`, {}, null)
+    expect(await parcels(pressed)).toBe(0)
+    expect(await inside(() => swapsTick())).toMatchObject({ sent: 0, stopped: 1 })
+    expect((await get<ReturnWindow>(`/${pressed}`)).row).toMatchObject({ money: { words: 'Paid back' } })
+    const scanned = await swapped()
+    await paidBack(scanned)
+    await inside(() => shop.db.return.update({ where: { id: scanned }, data: { inTransitAt: new Date() } }))
+    expect(await inside(() => swapsTick())).toMatchObject({ sent: 0, stopped: 1 })
+    expect(await parcels(scanned)).toBe(0)
+    expect(await stockOf('L')).toEqual(before)
+    // L had left already: nobody can stop that, so the row says it in red.
+    const both = await swapped()
+    expect((await post(`/${both}/posted`, {}, null)).status).toBe(200)
+    await paidBack(both)
+    expect((await get<ReturnWindow>(`/${both}`)).row.money).toMatchObject({ words: 'Paid back AND swapped', tone: 'danger' })
+    const order = await inside(() => shop.db.order.findFirstOrThrow({ where: { replacesReturnId: both } }))
+    await inside(() => shop.db.order.update({ where: { id: order.id }, data: { status: 'CANCELLED' } }))
+    await inside(() => swapsTick())
+  })
   it('🔴 a swap whose old size was never posted gives the piece back; so does "stop"', async () => {
     const before = await stockOf('L')
     const a = await jacketReturn('SHOPIFY', { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null })

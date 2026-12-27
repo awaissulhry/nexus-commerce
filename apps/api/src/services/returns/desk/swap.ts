@@ -10,7 +10,8 @@
  *   STOPPED   a person took it back, and the yes that went with it while nobody heard it      OVER   the buyer never posted the old one in time, or the new size came back too: then the
  *             first return waits for its money again
  *
- * While a swap stands no refund can leave (refunds/issue-refund.service.ts, SWAP_STANDS), and the other way round. Shopify's own
+ * While a swap stands no refund can leave (refunds/issue-refund.service.ts, SWAP_STANDS), and the other way round: when the channel
+ * pays the buyer back by itself, a kept piece never leaves and the job stops the swap; one that left already is said in red. Shopify's own
  * exchange (exchange items in a return) is NOT used yet: the order in Shopify keeps the old size, and the window says so.
  * A size that sells from the shared stock of another business is refused: its pieces are not ours to keep.
  */
@@ -91,11 +92,14 @@ export async function swapQuestion(id: string, q: { itemId?: string; toProductId
     ...(labelHeld(desk) !== null ? [{ icon: 'label' as const, words: 'No label from Nexus', sub: labelHeld(desk)! }] : !labelsAreReal() ? [{ icon: 'label' as const, words: 'Test label: no carrier takes it', sub: 'the carrier is switched off here' }] : [{ icon: 'label' as const, words: desk.rule.swapFree ? 'A free label goes to the buyer' : 'A label goes to the buyer', sub: `${price === null ? 'the price is not known yet' : `about ${cash({ cents: price, currency: 'EUR' })}`}, ${desk.rule.swapFree ? 'we pay' : 'the buyer pays'}` }]),
     { icon: 'truck', words: `A new parcel with ${size}`, sub: leaves === 'NOW' ? 'it goes to Outbound now' : leaves === 'HERE' ? `it goes to Outbound when ${old} is here and checked` : `it goes to Outbound when the carrier scans the ${old}` },
     { icon: 'mail', words: note.mode === 'SEND' ? `${name} gets one message` : note.mode === 'COPY' ? 'Copy the message' : 'No message from Nexus', sub: note.mode === 'SEND' ? `in ${languageName(note.language)}` : note.words },
+    ...(row.channel === 'EBAY' ? [{ icon: 'money' as const, words: 'eBay does not know of the swap', sub: `when ${old} is here, eBay can pay ${name} back by itself, and then ${name} has both` }] : []),
     ...(row.channel === 'SHOPIFY' || row.channel === 'EBAY' ? [{ icon: 'open' as const, words: `The order on ${row.channelName} keeps size ${old}`, sub: 'Nexus sends the other one as a parcel of its own' }] : []),
   ] : []
   return { returnId: id, held, piece, sizes, picked: picked && { productId: picked.productId, size: picked.size }, leaves, keptUntil: until.toISOString(), free: desk.rule.swapFree, happens, price: !picked || more === 0 ? 'Same price: nobody pays anything.' : `${size} costs ${cash({ cents: Math.abs(more), currency: 'EUR' })} ${more > 0 ? 'more' : 'less'}. Nobody pays it.` }
 }
 
+/** Money of this return went back, or may have: nothing else goes to the buyer. */
+const MONEY_WENT = ['PENDING', 'POSTED', 'MANUAL_REQUIRED', 'UNKNOWN']
 const lockReturn = (tx: Prisma.TransactionClient, id: string) => tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${id} FOR UPDATE`
 class SwapNo extends Error { constructor(readonly code: string, readonly words: string) { super(words) } }
 
@@ -155,7 +159,7 @@ export async function makeSwap(id: string, body: { itemId?: string; toProductId?
   try {
     made = await prisma.$transaction(async (tx) => {
       await lockReturn(tx, id)
-      const fresh = await tx.return.findUniqueOrThrow({ where: { id }, select: { inspectedAt: true, closedAt: true, status: true, authorizedAt: true, refunds: { where: { channelStatus: { in: ['PENDING', 'POSTED', 'MANUAL_REQUIRED', 'UNKNOWN'] } }, select: { id: true } } } })
+      const fresh = await tx.return.findUniqueOrThrow({ where: { id }, select: { inspectedAt: true, closedAt: true, status: true, authorizedAt: true, refunds: { where: { channelStatus: { in: MONEY_WENT } }, select: { id: true } } } })
       if (fresh.closedAt || fresh.refunds.length || fresh.status === 'REJECTED') throw new SwapNo('CHANGED', 'Somebody changed this return a moment ago. Look again.')
       const apart = await takeApart(tx, desk, piece.id, asked ? now : fresh.authorizedAt, !!fresh.inspectedAt)
       if ((await pooledNow(tx, [to.id])).has(to.id)) throw new SwapNo('SHARED_STOCK', 'This size sells from the stock you share with another business. Nexus cannot keep a piece of it.')
@@ -200,9 +204,13 @@ export async function sendSwap(swapId: string, actor: string | null): Promise<{ 
   const after = nothingAfter()
   try {
     const out = await prisma.$transaction(async (tx) => {
-      const [{ returnId }] = await tx.$queryRaw<Array<{ returnId: string }>>`SELECT "returnId" FROM "ReturnSwap" WHERE id = ${swapId} FOR UPDATE`
+      const { returnId } = await tx.returnSwap.findUniqueOrThrow({ where: { id: swapId }, select: { returnId: true } })
+      // The return first, as in "stop" and in every refund: money that is written down at this moment counts.
+      await lockReturn(tx, returnId)
+      await tx.$queryRaw`SELECT id FROM "ReturnSwap" WHERE id = ${swapId} FOR UPDATE`
       const swap = await tx.returnSwap.findUniqueOrThrow({ where: { id: swapId } })
       if (swap.state !== 'KEPT') return null
+      if (await tx.refund.count({ where: { returnId, channelStatus: { in: MONEY_WENT } } })) throw new SwapNo('PAID', `The money of this return went back, so the ${swap.toSize ?? swap.toSku} stays here.`)
       const ret = await tx.return.findUniqueOrThrow({ where: { id: returnId }, select: { rmaNumber: true, order: { select: { channelOrderId: true, currencyCode: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true } } } })
       if (!ret.order) throw new SwapNo('NO_ORDER', 'The order of this return is not here any more.')
       const hold = swap.reservationId ? await tx.stockReservation.findFirst({ where: { id: swap.reservationId, releasedAt: null, consumedAt: null }, select: { id: true, stockLevel: { select: { locationId: true, location: { select: { warehouseId: true } } } } } }) : null
@@ -241,9 +249,11 @@ export async function sendSwap(swapId: string, actor: string | null): Promise<{ 
 
 /** The goods moved: does a kept piece leave now? Called by every door that moves them, and by the job. */
 export async function swapMoves(returnId: string, actor: string | null): Promise<{ ok: boolean; words: string; order: { id: string; number: string } | null } | null> {
-  const swap = await prisma.returnSwap.findFirst({ where: { returnId, state: 'KEPT' }, select: { id: true, leaves: true, return: { select: { inTransitAt: true, receivedAt: true, inspectedAt: true, closedAt: true, items: { select: { oddKind: true } } } } } })
+  const swap = await prisma.returnSwap.findFirst({ where: { returnId, state: 'KEPT' }, select: { id: true, leaves: true, return: { select: { inTransitAt: true, receivedAt: true, inspectedAt: true, closedAt: true, refunds: { where: { channelStatus: { in: MONEY_WENT } }, select: { id: true } }, items: { select: { oddKind: true } } } } } })
   if (!swap || swap.return.closedAt) return null
   const { inTransitAt, receivedAt, inspectedAt, items } = swap.return
+  // The channel paid the buyer back (eBay does so by itself): the money OR the new size, never both. The job stops the swap.
+  if (swap.return.refunds.length) return null
   // The wrong thing came back: nothing leaves by itself any more.
   if (items.some((i) => i.oddKind)) return null
   return swap.leaves === 'NOW' || (swap.leaves === 'POSTED' && (inTransitAt || receivedAt || inspectedAt)) || (swap.leaves === 'HERE' && inspectedAt) ? sendSwap(swap.id, actor) : null
@@ -318,9 +328,10 @@ export async function swapsTick(now = new Date()): Promise<{ sent: number; over:
   for (const swap of dead) {
     try { if ((await stopSwap(swap.returnId, { userId: null, ip: null }, 'Its parcel was cancelled')).ok) sum.stopped++ } catch (error) { logger.error('returns: a swap whose parcel was cancelled could not be stopped', { swapId: swap.id, error: error instanceof Error ? error.message : String(error) }) }
   }
-  const kept = await prisma.returnSwap.findMany({ where: { state: 'KEPT' }, orderBy: { updatedAt: 'asc' }, take: 200, select: { id: true, returnId: true, keptUntil: true, toProductId: true, reservationId: true, toSize: true } })
+  const kept = await prisma.returnSwap.findMany({ where: { state: 'KEPT' }, orderBy: { updatedAt: 'asc' }, take: 200, select: { id: true, returnId: true, keptUntil: true, toProductId: true, reservationId: true, toSize: true, return: { select: { refunds: { where: { channelStatus: 'POSTED' }, select: { id: true } } } } } })
   for (const swap of kept) {
     try {
+      if (swap.return.refunds.length) { if ((await stopSwap(swap.returnId, { userId: null, ip: null }, 'The channel paid the buyer back')).ok) sum.stopped++; continue }
       const moved = await swapMoves(swap.returnId, null)
       if (moved?.ok) { sum.sent++; continue }
       if (swap.keptUntil > now) continue
