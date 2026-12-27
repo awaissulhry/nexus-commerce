@@ -33,11 +33,11 @@ export const chipOf = (kind: NeedKind): string => NEED_CHIPS.find((chip) => chip
 
 /** What a button does. The page carries it out; the words come from here. */
 export type VerbId =
-  | 'label' | 'mcf' | 'ship_part' | 'release' | 'wake' | 'reply' | 'copy_reply' | 'write' | 'ask_address' | 'change_size' | 'keep_size' | 'confirm_cancel' | 'cancel' | 'cancel_amazon' | 'look_channel' | 'answer_cancel' | 'look_change'
+  | 'label' | 'enter_tracking' | 'mcf' | 'ship_part' | 'release' | 'wake' | 'reply' | 'copy_reply' | 'write' | 'ask_address' | 'change_size' | 'keep_size' | 'confirm_cancel' | 'cancel' | 'cancel_amazon' | 'look_channel' | 'answer_cancel' | 'look_change'
   | 'buyer_safe' | 'ship_anyway' | 'block_buyer' | 'clear_mark' | 'tax' | 'address' | 'link_product' | 'open_product' | 'check_void' | 'open_parcels' | 'open_messages'
 /** The right a button needs (permissions.ts). The API refuses again; this is for the grey button and its reason. */
 export const VERB_RIGHT: Partial<Record<VerbId, string>> = {
-  label: 'outbound.manage', mcf: 'outbound.manage', cancel_amazon: 'outbound.manage', ship_part: 'outbound.manage', release: 'outbound.manage', wake: 'outbound.manage', reply: 'messages.send', write: 'messages.send', ask_address: 'messages.send', change_size: 'orders.edit', look_change: 'orders.edit', keep_size: 'messages.send',
+  label: 'outbound.manage', enter_tracking: 'outbound.manage', mcf: 'outbound.manage', cancel_amazon: 'outbound.manage', ship_part: 'outbound.manage', release: 'outbound.manage', wake: 'outbound.manage', reply: 'messages.send', write: 'messages.send', ask_address: 'messages.send', change_size: 'orders.edit', look_change: 'orders.edit', keep_size: 'messages.send',
   confirm_cancel: 'orders.cancel', cancel: 'orders.cancel', answer_cancel: 'orders.cancel', buyer_safe: 'customers.edit', ship_anyway: 'outbound.manage', block_buyer: 'customers.edit', clear_mark: 'customers.edit', tax: 'customers.edit', address: 'orders.edit', check_void: 'outbound.manage',
 }
 export interface Verb {
@@ -97,6 +97,8 @@ export interface NeedFacts {
   hold: { reason: string | null; kind: 'PERSON' | 'STOCK' | 'LABEL' } | null
   voidOpen: boolean
   hasLabel: boolean
+  /** The parcel goes with a carrier we pay ourselves, so there is no label to buy: its number is missing, or it is typed and the parcel can leave (`parcelStep`). */
+  byHand?: 'TRACKING' | 'SHIP' | null
   /** The buyer changed the address at the shop after the label was printed (api services/orders/address-moved.ts). */
   addressMoved?: boolean
   stock: { short: ShortFact[]; /** Something of it can leave now. */ part: boolean; /** Amazon has all of it and may send it for us. */ mcf: boolean } | null
@@ -127,6 +129,9 @@ const TOPIC_TITLES: Record<string, string> = {
   DELIVERY: 'asks when it leaves', CANCEL: 'wants to cancel', RETURN: 'wants to send it back', SIZE: 'asks about the size', ADDRESS: 'writes about the address', INVOICE: 'asks for an invoice', PROBLEM: 'has a problem', QUESTION: 'has a question', THANKS: 'wrote',
 }
 
+/** The button of an order that nothing stops: the same step as in its window. */
+export const shipVerb = (byHand: NeedFacts['byHand']): Verb => (byHand === 'TRACKING' ? { id: 'enter_tracking', label: 'Enter tracking' } : byHand === 'SHIP' ? { id: 'open_parcels', label: 'Open the parcel' } : { id: 'label', label: 'Print label' })
+
 /** Every reason this order waits, the most important first. Empty = nothing stops it. */
 export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need[] {
   if (f.closed && !f.cancelledButShipped && !f.amazonStillShips) return []
@@ -144,7 +149,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
     return out
   }
   const write: Verb = f.chat?.copyOnly || f.channel === 'ETSY' ? { id: 'open_messages', label: 'Write' } : { id: 'write', label: 'Write' }
-  const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel || f.change || f.payment === 'NOT_PAID' ? [] : [{ id: 'label', label: 'Print label' }]
+  const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel || f.change || f.payment === 'NOT_PAID' ? [] : [shipVerb(f.byHand)]
   const lastDay = (until: Date) => until.getTime() - now.getTime() <= LAST_DAY_MS
   const ago = (since: Date | null) => (since ? `Asked ${durationWords(now.getTime() - since.getTime())} ago. ` : '')
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byUrgency, chipOf, momentWords, NEED_CHIPS, needsOf, orderStateOf, ORDER_STATE_WORDS, VERB_RIGHT, WENT_CHIP, type NeedFacts, type NeedKind } from './order-needs.js'
+import { byUrgency, chipOf, momentWords, shipVerb, NEED_CHIPS, needsOf, orderStateOf, ORDER_STATE_WORDS, VERB_RIGHT, WENT_CHIP, type NeedFacts, type NeedKind } from './order-needs.js'
 import { FEATURES } from './permissions.js'
 
 const NOW = new Date('2026-12-24T09:00:00.000Z') // 10:00 in Rome
@@ -24,6 +24,16 @@ describe('why an order waits', () => {
     expect(first({ stock: { short: [line({ need: 3, have: 1 })], part: true, mcf: false } })).toMatchObject({ tone: 'warning', title: 'Only 1 of 3 in size 43 is here', short: 'Here 1. None is on the way', verbs: [{ id: 'ship_part', label: 'Ship what we have' }, { id: 'write', label: 'Write' }] })
     expect(first({ stock: { short: [line({ size: null, name: 'Gilet Air' })], part: false, mcf: false } }).title).toBe('Gilet Air is not here')
     expect(first({ stock: { short: [line({ reason: 'UNLINKED', sku: 'UNKNOWN-1' })], part: false, mcf: false } })).toMatchObject({ kind: 'NO_PRODUCT', verbs: [{ id: 'link_product', about: 'UNKNOWN-1' }] })
+  })
+  it('🔴 a parcel with a carrier we pay ourselves has no label to buy: the button of the row says what the window of the order says', () => {
+    expect([shipVerb(undefined), shipVerb(null)].map((verb) => verb.label)).toEqual(['Print label', 'Print label'])
+    expect(shipVerb('TRACKING')).toEqual({ id: 'enter_tracking', label: 'Enter tracking' })
+    expect(shipVerb('SHIP')).toEqual({ id: 'open_parcels', label: 'Open the parcel' })
+    expect(VERB_RIGHT.enter_tracking).toBe('outbound.manage')
+    const verbs = (over: Partial<NeedFacts>) => first({ chat: chat({ topic: 'DELIVERY' }), ...over }).verbs.map((verb) => verb.id)
+    expect(verbs({})).toContain('label')
+    expect(verbs({ byHand: 'TRACKING' })).toContain('enter_tracking')
+    expect(verbs({ byHand: 'TRACKING' })).not.toContain('label')
   })
   it('🔴 stock nobody could read is no reason and no "ready"', () => { expect(kinds({ stock: null })).toEqual([]) })
 

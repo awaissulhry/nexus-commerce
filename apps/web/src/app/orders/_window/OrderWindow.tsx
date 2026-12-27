@@ -196,7 +196,7 @@ export function OrderWindow(props: OrderWindowProps) {
             {error && <Banner tone="warning" title="The order could not be read again" action={<Button size="sm" onClick={() => void refresh()}>Try again</Button>}>What you see is the last read. {error}</Banner>}
             {tab === 'overview' && <Overview key={id} order={order} acts={acts} />}
             {tab === 'messages' && <MessagesTab key={id} order={order} hint={mine} />}
-            {tab === 'parcels' && <ParcelsPart key={id} order={order} shipping={shipping} wantsLabel={!!mine?.label} />}
+            {tab === 'parcels' && <ParcelsPart key={id} order={order} shipping={shipping} wantsLabel={!!mine?.label} wantsTracking={!!mine?.track} />}
             {tab === 'money' && <MoneyPart key={`${id}${invoice}`} order={order} acts={acts} askAtOnce={invoice && !order.papers.invoice} />}
             {tab === 'returns' && <ReturnsPart key={id} order={order} acts={acts} />}
             {tab === 'history' && <HistoryPart key={id} order={order} acts={acts} shipping={shipping} />}

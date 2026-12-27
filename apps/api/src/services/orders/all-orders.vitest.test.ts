@@ -99,6 +99,18 @@ describe('the views', () => {
       expect((await inside(() => orderWindow('ebay-left', owner)))!.steps.map((s) => [s.id, s.state])).toEqual([['placed', 'done'], ['shipped', 'done'], ['delivered', 'current']])
     } finally { await inside(() => db().order.deleteMany({ where: { id: { in: ['ebay-left', 'ebay-day', 'ebay-scan'] } } })) }
   }, 60_000)
+  it('🔴 a parcel with a carrier we pay ourselves: the row knows what its window says next, "Enter tracking" and not "Print label"', async () => {
+    await inside(async () => {
+      await order('by-hand'); await parcel('by-hand', { status: 'PACKED' })
+      await order('by-hand-typed'); await parcel('by-hand-typed', { status: 'PACKED', trackingNumber: 'T-1' })
+      await order('by-label'); await parcel('by-label', { status: 'PACKED', carrierCode: 'SENDCLOUD' })
+    })
+    try {
+      const rows = Object.fromEntries((await list({ view: 'to_ship', pageSize: 200 })).rows.map((r) => [r.number, r]))
+      expect(['ship', 'by-hand', 'by-hand-typed', 'by-label'].map((id) => [id, rows[id].state, rows[id].byHand ?? null])).toEqual([['ship', 'TO_SHIP', null], ['by-hand', 'TO_SHIP', 'TRACKING'], ['by-hand-typed', 'TO_SHIP', 'SHIP'], ['by-label', 'TO_SHIP', null]])
+      expect(rows.gone?.byHand).toBeUndefined()
+    } finally { await inside(async () => { const orderId = { in: ['by-hand', 'by-hand-typed', 'by-label'] }; await db().shipment.deleteMany({ where: { orderId } }); await db().order.deleteMany({ where: { id: orderId } }) }) }
+  }, 60_000)
   it('🔴 the count of a view is the number of its rows, under the same filters', async () => {
     for (const q of [{}, { channel: 'SHOPIFY' }, { country: 'IT' }, { search: 'glove' }, { dateFrom: '2026-12-22' }]) {
       const { views } = await list(q)

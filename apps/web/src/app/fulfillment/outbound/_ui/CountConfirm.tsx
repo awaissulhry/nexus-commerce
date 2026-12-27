@@ -8,14 +8,16 @@
  * (DS useNarrow) both footer buttons take the DS touch size, 44 px (R9).
  *
  * `waits`: some of the orders wait for a person first (`_lib/askFirst.ts`). The same one question names each of them with its reason; its main
- * button is then "Leave them out" (`onLeaveOut`), and "Take them along" beside it is `onConfirm`: all of them.
+ * button is then "Leave them out" (`onLeaveOut`), and "Take them along" beside it is `onConfirm`: all of them. X and Esc do nothing at all, as in
+ * the same question of Orders and Messages. On a phone every question is a sheet at the bottom, where the thumb is.
  */
 import { useId, useState, type ReactNode } from 'react'
 import { ConfirmPhraseField, Modal, useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import type { CountNoun, Money } from './moneyButtonWords'
 import type { AskRow } from '../_lib/askFirst'
-import { AskWords } from './AskLine'
+import { WaitList } from '../../../orders/_parts/WaitWindow'
+import s from './askLine.module.css'
 import { CONFIRM_WORDS, countConfirmHeld, countConfirmLabel, countConfirmTitle, type TypedPhrase } from './countConfirmWords'
 
 export interface CountConfirmProps {
@@ -66,7 +68,6 @@ export function CountConfirm(props: CountConfirmProps) {
   const them = waits?.rows.length === 1 ? 'it' : 'them'
   const footer = waits ? (
     <>
-      <Button touch={touch} onClick={onCancel}>{props.cancelLabel ?? CONFIRM_WORDS.cancel}</Button>
       <Button touch={touch} heldReason={held} onClick={() => { if (!held) onConfirm() }}>Take {them} along</Button>
       <Button touch={touch} variant="primary" data-autofocus heldReason={held} onClick={() => { if (!held) waits.onLeaveOut() }}>Leave {them} out</Button>
     </>
@@ -79,15 +80,15 @@ export function CountConfirm(props: CountConfirmProps) {
     </>
   )
   return (
-    <Modal open={open} onClose={onCancel} title={props.title ?? countConfirmTitle(verb, count, noun)} subtitle={subtitle} size="md"
+    <Modal open={open} onClose={onCancel} title={props.title ?? countConfirmTitle(verb, count, noun)} subtitle={subtitle} size="md" sheet
       footer={footer} closeHeld={busy ? (busyWords || CONFIRM_WORDS.busy) : null}>
       {lines?.length ? <ul className="nds-grid-confirm-list">{lines.map((line, i) => <li key={i}>{line}</li>)}</ul> : null}
       {asides?.map((aside) => <div key={aside} className="nds-grid-confirm-aside spaced">{aside}</div>)}
       {body}
       {waits && (
-        <div className="nds-confirm-block">
+        <div className={s.waiting}>
           <div className="nds-confirm-h">{waits.rows.length === 1 ? 'One order waits' : `${waits.rows.length} orders wait`} for you first</div>
-          <ul className="nds-grid-confirm-list">{waits.rows.map((row) => <li key={row.id}>{row.ref} · <AskWords why={row.why} /></li>)}</ul>
+          <WaitList lines={waits.rows.map((row) => ({ id: row.id, number: row.ref, why: row.why }))} />
         </div>
       )}
       {typed && (

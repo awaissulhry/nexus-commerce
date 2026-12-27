@@ -22,6 +22,20 @@ describe('the search window', () => {
     expect(shown('product create')).toContain('Create new product')
     expect(shown('zzz-nothing')).toEqual([])
   })
+  it('a name of the old menu leads to the page of today', () => {
+    // "Inbox", "Organize" and "Gap analysis" found nothing; "Drafts" found the drafts of messages and of purchase orders, not the products.
+    const lead = (typed: string) => paletteFound(COMMANDS, [], typed).flat.map((c) => c.href)
+    for (const [typed, page] of [
+      ['inbox', '/messages'], ['organize', '/catalog/organize'], ['gap analysis', '/listings?view=missing'], ['drafts', '/products?view=unfinished'], ['bulk operations', '/bulk-operations'],
+      ['amazon italy', '/listings'], ['profit & cost', '/insights/profit'], ['listing push queue', '/channels/activity'], ['ads console', '/marketing/ads/dashboard'], ['images', '/marketing/content'], ['invoices', '/insights/tax'],
+    ]) expect(lead(typed), typed).toContain(page)
+    expect(lead('drafts')[0]).toBe('/products?view=unfinished')
+    expect(lead('inbox')[0]).toBe('/messages')
+  })
+  it('a plural finds the word without its s, only when nothing holds the plural itself', () => {
+    expect(shown('refunds').length).toBeGreaterThan(0)
+    expect(shown('returns', [])).toEqual(paletteFound([...PAGE_COMMANDS, ...COMMANDS].filter((c) => /returns/i.test(`${c.label} ${c.keywords ?? ''}`)), [], '').flat.map((c) => c.label))
+  })
   it('the arrows follow the order on the screen', () => {
     const { groups, flat } = paletteFound([line('b', 'System'), line('a', 'Navigation')], [line('c', 'Products')], '')
     expect(groups.map((part) => part.group)).toEqual(['Products', 'Navigation', 'System'])

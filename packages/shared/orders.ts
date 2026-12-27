@@ -41,6 +41,8 @@ export interface OrderRow {
   stateWords: string
   stateTone: Tone
   ships: 'US' | 'AMAZON'
+  /** Its parcel goes with a carrier we pay ourselves: the number is missing, or it is typed. Absent = no such parcel. */
+  byHand?: 'TRACKING' | 'SHIP'
   /** Amazon Prime: a late parcel counts double there. */
   prime?: boolean
   payment?: OrderPayment

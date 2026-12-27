@@ -20,7 +20,7 @@ import { changedOrder } from './useOrder'
 const REALLY = 'Only for parcels that have really left. The channel hears it when the parcel has a tracking number. Without one it hears nothing: type the number in the order, now or later.'
 const YES = 'They have left'
 
-export function ShippedWindow({ asks, rows, onClose, onDone }: { asks: act.AskAnswer; /** The ticked rows, for the names. */ rows: ReadonlyArray<{ id: string; number: string; buyer: string | null }>; onClose: () => void; onDone: () => void }) {
+export function ShippedWindow({ asks, rows, returnFocusTo, onClose, onDone }: { asks: act.AskAnswer; /** The ticked rows, for the names. */ rows: ReadonlyArray<{ id: string; number: string; buyer: string | null }>; returnFocusTo?: () => HTMLElement | null; onClose: () => void; onDone: () => void }) {
   const { done } = useTold()
   const [along, setAlong] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -52,7 +52,7 @@ export function ShippedWindow({ asks, rows, onClose, onDone }: { asks: act.AskAn
   const held = busy ? WAIT : list.length ? null : asks.lines.some((line) => line.can) ? 'Tick an order first' : 'None of them can be marked now'
   return (
     <Modal
-      open onClose={() => { if (!busy) onClose() }} size={size} sheet title={shippedTitle(list.length)}
+      open onClose={() => { if (!busy) onClose() }} returnFocusTo={returnFocusTo} size={size} sheet title={shippedTitle(list.length)}
       footer={<Foot problem={wrong}><Button data-autofocus heldReason={busy ? WAIT : null} onClick={onClose}>No</Button><Button variant="primary" heldReason={held} onClick={() => void press()}><SteadyWords now={busy ? WAIT : YES} all={[YES, WAIT]} /></Button></Foot>}
     >
       <WaitBody notes={[REALLY, ...shippedNotes(asks)]}>{asks.lines.length > 0 && <WaitList lines={tickableFirst(asks.lines)} along={along} onAlong={toggle} busy={busy} />}</WaitBody>

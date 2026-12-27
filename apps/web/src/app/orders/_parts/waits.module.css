@@ -6,4 +6,10 @@
 .list li + li { border-top: 1px solid var(--nds-border-subtle); }
 .who { min-width: 0; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
 .why { min-width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; overflow-wrap: anywhere; }
-@media (max-width: 719px) { .list li { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-4); min-height: 52px; } }
+@media (max-width: 719px) {
+  .list li { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-4); min-height: 52px; }
+  .list li[data-tick] .why { padding-inline-start: var(--nds-space-24); }
+  /* The tick is 44 px high for a finger there: its reason stands under the number, not between two orders. A tap on it ticks too. */
+  :global(.nds-phone-touch) .list li[data-tick] { gap: 0; }
+  :global(.nds-phone-touch) .list li[data-tick] .why { margin-top: calc(-1 * var(--nds-space-10)); padding-block-end: var(--nds-space-6); pointer-events: none; }
+}

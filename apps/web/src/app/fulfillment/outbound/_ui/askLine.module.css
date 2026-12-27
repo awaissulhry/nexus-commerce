@@ -44,3 +44,8 @@
   flex: none;
   max-width: calc(100% - 8ch);
 }
+
+/* CountConfirm.tsx: the orders that wait, apart from what stands above them. */
+.waiting:not(:first-child) {
+  margin-top: var(--nds-space-14);
+}

@@ -19,23 +19,19 @@
 .name { display: block; overflow: hidden; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 719px) { .two { grid-template-columns: minmax(0, 1fr); } }
 
-/* The labels to buy: number, what and who, state, price. */
+/* The labels to buy: number, state and price in the first line, who, how and why under them. The words had a third of the window and broke
+   into three lines beside an empty place. The state and the price keep their columns: nothing moves when "Buying…" becomes "Bought". */
 .labels { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.labels li { display: grid; grid-template-columns: 190px minmax(0, 1fr) 96px 108px; align-items: center; gap: var(--nds-space-10); min-height: 40px; padding: var(--nds-space-4) 0; }
+.labels li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(72px, auto); align-items: center; gap: var(--nds-space-2) var(--nds-space-10); padding: var(--nds-space-8) 0; }
 .labels li + li { border-top: 1px solid var(--nds-border-subtle); }
 .labels li[data-off] { color: var(--nds-text-2); }
 .labels li > b { color: var(--nds-text); overflow-wrap: anywhere; }
-/* The state and the price keep their columns: nothing in the row moves when "Buying…" becomes "Bought". */
+.labels li > .note { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; }
+.labels li[data-tick] > .note { padding-inline-start: var(--nds-space-24); }
 .labels li > :last-child { justify-self: end; }
 .price { font-variant-numeric: tabular-nums; }
-/* No price and no state: the reason takes their place, it stood in a third of the window. */
-@media (min-width: 720px) {
-  .labels li > .note:has(+ .state:empty + .price:empty) { grid-column: 2 / -1; }
-  .labels li > .state:empty:has(+ .price:empty), .labels li > .state:empty + .price:empty { display: none; }
-}
 @media (max-width: 719px) {
-  .labels li { grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; }
-  .labels li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
-  .state { grid-column: 1; grid-row: 3; }
-  .state:empty { display: none; }
+  /* The tick is 44 px high for a finger there (waits.module.css). */
+  :global(.nds-phone-touch) .labels li[data-tick] { padding: 0 0 var(--nds-space-6); }
+  :global(.nds-phone-touch) .labels li[data-tick] > .note { margin-top: calc(-1 * var(--nds-space-10)); pointer-events: none; }
 }

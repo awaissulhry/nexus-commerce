@@ -138,17 +138,18 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
         <div className={s.preview}>
           {!data ? <div className={s.empty}>{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} height={22} />)}</div>
             : !lines.length ? <div className={s.empty}><EmptyState title={missing ?? ''} description="Then you see here the old and the new price of each product." action={products?.length === 0 ? <Button variant="primary" touch={narrow} onClick={() => setPicking(true)}>Add products</Button> : undefined} /></div> : (
-              <div role="table" aria-label="Old and new prices" className={s.table} style={{ gridTemplateColumns: 'minmax(120px, 1fr) repeat(4, auto)' }}>
-                <div role="row" className={s.tr} data-head="">{['Product', 'Now', 'New', 'Margin', 'Markets'].map((h) => <span role="columnheader" key={h}>{h}</span>)}</div>
+              <div role="table" aria-label="Old and new prices" className={s.table} style={{ gridTemplateColumns: narrow ? 'minmax(96px, 1fr) repeat(3, auto)' : 'minmax(120px, 1fr) repeat(4, auto)' }}>
+                <div role="row" className={s.tr} data-head="">{['Product', 'Now', 'New', 'Margin', ...(narrow ? [] : ['Markets'])].map((h) => <span role="columnheader" key={h}>{h}</span>)}</div>
                 {lines.map((l) => {
                   const margin = l.next === null ? null : marginOf(l.sizes[0], l.next), n = follow(l.sizes[0]).length
+                  const markets = n === 0 ? (narrow ? 'no market follows' : 'None follows') : `${narrow ? many(n, 'market') : n} follow${n === 1 ? 's' : ''}`
                   return (
                     <div role="row" key={`${l.row.key}|${l.sizes[0].productId}`} className={s.tr}>
-                      <span role="rowheader" className={s.lineName}><span>{shortTitle(l.row.name)}</span><small>{[l.row.colour, l.sizes.length === l.row.sizes.length ? null : l.sizes.map(nameOfSize).join(', ')].filter(Boolean).join(' · ')}</small></span>
+                      <span role="rowheader" className={s.lineName}><span>{shortTitle(l.row.name)}</span><small>{[l.row.colour, l.sizes.length === l.row.sizes.length ? null : l.sizes.map(nameOfSize).join(', '), /* On a phone a fifth column stood half outside the window. */ narrow ? markets : null].filter(Boolean).join(' · ')}</small></span>
                       <span role="cell">{l.now === null ? 'No price' : money(l.now, master)}</span>
                       <span role="cell"><b>{l.next === null ? '' : money(l.next, master)}</b></span>
                       <span role="cell" data-low={(margin !== null && margin < 20) || undefined} title={looked?.askOf.get(l.sizes[0].productId)}>{l.next === null ? '' : margin === null ? 'Not known' : pct(margin)}</span>
-                      <span role="cell">{n === 0 ? 'None follows' : `${n} follow${n === 1 ? 's' : ''}`}</span>
+                      {!narrow && <span role="cell">{markets}</span>}
                     </div>
                   )
                 })}

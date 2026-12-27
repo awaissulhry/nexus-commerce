@@ -202,7 +202,7 @@ export interface OrderWindowView {
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
 const live = (parcels: readonly ParcelInput[]) => parcels.filter((p) => p.status !== 'CANCELLED')
-const isManual = (p: ParcelInput) => p.carrierCode === 'MANUAL'
+const isManual = (p: Pick<ParcelInput, 'carrierCode'>) => p.carrierCode === 'MANUAL'
 const gone = (p: ParcelInput) => GONE.includes(p.status)
 
 /** True for an event the carrier sent: not Nexus's own "label announced", not a cancel, not typed in by a person. */
@@ -339,6 +339,23 @@ export function orderBlockers(input: OrderWindowInput): OrderBlocker[] {
   return out
 }
 
+export interface ParcelStep { kind: 'buy_label' | 'enter_tracking' | 'mark_shipped'; ids: string[] }
+/**
+ * What parcels that nothing stops need next: a label, else the number of a carrier we pay ourselves (carrier "MANUAL": there is no label to
+ * buy), else they can leave. One rule for the window of the order and for its row in a list: the row said "Print label" where the window
+ * said "Enter tracking".
+ */
+export function parcelStep(list: ReadonlyArray<Pick<ParcelInput, 'id' | 'status' | 'carrierCode' | 'trackingNumber'>>): ParcelStep | null {
+  const parcels = list.filter((p) => p.status !== 'CANCELLED')
+  const label = parcels.find((p) => !isManual(p) && PRE_LABEL.includes(p.status))
+  if (label) return { kind: 'buy_label', ids: [label.id] }
+  const track = parcels.find((p) => isManual(p) && !p.trackingNumber && p.status !== 'ON_HOLD')
+  if (track) return { kind: 'enter_tracking', ids: [track.id] }
+  const ship = parcels.filter((p) => p.status === 'LABEL_PRINTED' || (isManual(p) && !!p.trackingNumber && PRE_LABEL.includes(p.status)))
+  return ship.length ? { kind: 'mark_shipped', ids: ship.map((p) => p.id) } : null
+}
+const STEP_WORDS: Record<ParcelStep['kind'], string> = { buy_label: 'Buy label', enter_tracking: 'Enter tracking', mark_shipped: 'Mark shipped' }
+
 /** The ONE next step: the first blocker that has a fix, else the next step of the flow (board O07 `pri`). */
 export function nextAction(input: OrderWindowInput, blockers: readonly OrderBlocker[]): NextAction | null {
   const act = (kind: NextActionKind, label: string, shipmentIds: string[] = [], productId: string | null = null): NextAction => ({ kind, label, shipmentIds, productId })
@@ -375,12 +392,8 @@ export function nextAction(input: OrderWindowInput, blockers: readonly OrderBloc
     }
   }
   if (!parcels.length) return act('create', 'Create shipment')
-  const label = parcels.find((p) => !isManual(p) && PRE_LABEL.includes(p.status))
-  if (label) return act('buy_label', 'Buy label', [label.id])
-  const track = parcels.find((p) => isManual(p) && !p.trackingNumber && p.status !== 'ON_HOLD')
-  if (track) return act('enter_tracking', 'Enter tracking', [track.id])
-  const ship = parcels.filter((p) => p.status === 'LABEL_PRINTED' || (isManual(p) && !!p.trackingNumber && PRE_LABEL.includes(p.status)))
-  if (ship.length) return act('mark_shipped', 'Mark shipped', ship.map((p) => p.id))
+  const step = parcelStep(parcels)
+  if (step) return act(step.kind, STEP_WORDS[step.kind], step.ids)
   if (parcels.every(gone) && !input.order.deliveredAt && parcels.some((p) => p.status !== 'DELIVERED')) return act('mark_delivered', 'Mark delivered')
   return null
 }

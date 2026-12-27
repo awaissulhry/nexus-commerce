@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isCarrierScan, nextAction, orderBlockers, orderSteps, orderWindow, waitWords, type OrderWindowInput, type ParcelInput } from './outbound-order-window.js'
+import { isCarrierScan, nextAction, orderBlockers, parcelStep, orderSteps, orderWindow, waitWords, type OrderWindowInput, type ParcelInput } from './outbound-order-window.js'
 
 const NOW = new Date('2026-12-14T10:00:00Z')
 const h = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000)
@@ -31,6 +31,22 @@ describe('isCarrierScan', () => {
     expect(isCarrierScan({ code: 'ANNOUNCED', source: 'SENDCLOUD' })).toBe(false)
     expect(isCarrierScan({ code: 'CANCELLED', source: 'SENDCLOUD' })).toBe(false)
     expect(isCarrierScan({ code: 'IN_TRANSIT', source: 'MANUAL' })).toBe(false)
+  })
+})
+
+describe('parcelStep: one rule for the window and for a row', () => {
+  const manual = (over: Partial<ParcelInput> = {}) => parcel({ status: 'PACKED', carrierCode: 'MANUAL', ...over })
+  it('a label to buy, a number to type, or a parcel that can leave; the window says the same', () => {
+    for (const [parcels, kind] of [
+      [[parcel()], 'buy_label'], [[manual()], 'enter_tracking'], [[manual({ trackingNumber: 'T1' })], 'mark_shipped'], [[parcel({ status: 'LABEL_PRINTED' })], 'mark_shipped'],
+      [[manual({ id: 'p2' }), parcel()], 'buy_label'],
+    ] as const) {
+      expect(parcelStep(parcels)?.kind).toBe(kind)
+      expect(nextAction(input({ parcels: [...parcels] }), [])?.kind).toBe(kind)
+    }
+  })
+  it('no parcel, a cancelled or a held one, and one that left: no step', () => {
+    expect([[], [parcel({ status: 'CANCELLED' })], [manual({ status: 'ON_HOLD' })], [parcel({ status: 'SHIPPED' })]].map((parcels) => parcelStep(parcels))).toEqual([null, null, null, null])
   })
 })
 

@@ -11,7 +11,7 @@
 import type { Prisma } from '@prisma/client'
 import { clockWords } from '@nexus/shared/message-clock'
 import type { ClockKind } from '@nexus/shared/messages'
-import { EU_CUSTOMS_UNION } from '@nexus/shared/outbound-order-window'
+import { EU_CUSTOMS_UNION, parcelStep } from '@nexus/shared/outbound-order-window'
 import type { NeedFacts, ShortFact } from '@nexus/shared/order-needs'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
@@ -43,7 +43,7 @@ import { isAddressMoved } from './address-moved.js'
 const PRODUCT = { id: true, sku: true, name: true, parentId: true, hsCode: true, categoryAttributes: true, variantAttributes: true, parent: { select: { name: true, hsCode: true } } } as const
 export const FACT_SELECT = {
   id: true, channel: true, marketplace: true, channelOrderId: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, paidAt: true, deliveredAt: true, shippedAt: true, cancelledAt: true, isPrime: true,
-  fulfillmentMethod: true, customerId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true, amazonMetadata: true, ebayMetadata: true, ...TAX_SELECT, ...WAIT_SELECT, shipSnoozedBy: true, shipSnoozeRunId: true,
+  fulfillmentMethod: true, customerId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true, amazonMetadata: true, ebayMetadata: true, ...TAX_SELECT, ...WAIT_SELECT, shipSnoozedBy: true, shipSnoozeRunId: true, replacesReturnId: true,
   items: { orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }], select: { id: true, sku: true, orderedSku: true, quantity: true, price: true, productId: true, amazonMetadata: true, product: { select: PRODUCT } } },
   shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' as const } }, orderBy: { createdAt: 'asc' as const }, select: { id: true, status: true, labelUrl: true, labelPrintedAt: true, sendcloudParcelId: true, labelAttemptId: true, heldReason: true, trackingNumber: true, trackingUrl: true, carrierCode: true, carrierShipmentId: true } },
   mcfShipments: { where: { status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } }, select: { id: true, status: true } },
@@ -187,7 +187,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
         block: block && { words: block.reason }, oldMark: !block && !!buyer && buyer.manualReviewState === 'REJECTED' && !blocks.has(buyer.id),
         putAsideUntil: wait ? null : hidden,
         hold: parcel && { reason: parcel.heldReason, kind: parcel.heldReason === WAITING_FOR_STOCK ? 'STOCK' : holdsUnrecordedLabel(parcel.heldReason) ? 'LABEL' : 'PERSON' },
-        voidOpen, hasLabel: labelled, addressMoved: order.shipments.some(isAddressMoved),
+        voidOpen, hasLabel: labelled, byHand: left ? null : byHandOf(order.shipments), addressMoved: order.shipments.some(isAddressMoved),
         stock: ready && { short, part: !!plan && plan.now.length > 0 && plan.rest.length > 0, mcf: order.channel !== 'AMAZON' && short.length > 0 && !order.shipments.length && order.items.every((i) => (atAmazon(i.productId) ?? 0) >= i.quantity) },
         sizes: { ordered: [...new Set(lines.map((l) => l.size))], two: [...families.values()].some((sizes) => sizes.size > 1) },
         chat: thread && {
@@ -197,7 +197,8 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
         },
         buyerCancels: !left && buyerCancels(order),
         risk,
-        taxMissing: place.country === 'IT' && (country ?? marketOf(order.marketplace)) === 'IT' && !order.fiscalInvoice && taxMissing(tax, company).length > 0,
+        // The parcel of a swap has no invoice (invoice-refusal.ts), so nobody is asked for the tax code of its company.
+        taxMissing: !order.replacesReturnId && place.country === 'IT' && (country ?? marketOf(order.marketplace)) === 'IT' && !order.fiscalInvoice && taxMissing(tax, company).length > 0,
         address: gap && { gap, place: [to.line1, to.city].filter(Boolean).join(', ') },
         customs: noCode ? { sku: noCode.sku, country: country!, productId: noCode.product?.parentId ?? noCode.productId } : null,
       },
@@ -207,6 +208,11 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
   return { facts, readyIds: here && here.filter((id) => !ask.has(id)), askIds: (here ?? []).filter((id) => ask.has(id)), notRead, timeZone: place.timeZone }
 }
 
+/** A parcel with a carrier we pay ourselves: what the order's window says next (parcelStep). */
+function byHandOf(parcels: FactOrderRow['shipments']): NeedFacts['byHand'] {
+  const step = parcelStep(parcels)
+  return step?.kind === 'enter_tracking' ? 'TRACKING' : step?.kind === 'mark_shipped' ? 'SHIP' : null
+}
 /** A buyer whom nobody has looked at yet, and somebody should. */
 function riskOf(order: FactOrderRow): { why: string[] } | null {
   const buyer = order.customer?.joinedInto ?? order.customer

@@ -326,7 +326,10 @@ export function stockWidthToSet(tab: ShipQueueTab, current: number): number | nu
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
 
-/** Ship by: 176 ("Today, 3h left" + the DueCell bar); its minimum too, so an older saved 124 opens at 176. */
+/**
+ * Ship by: 176 ("Today, 3h left" + the DueCell bar); its minimum too, so an older saved 124 opens at 176. Where there is room it takes a part
+ * of it, up to 240: "The buyer wants size 43, not 42" under the time needs 190, and at 1440 it ended in "…" beside empty places.
+ */
 export const SHIP_BY_WIDTH = 176
 
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
@@ -362,7 +365,7 @@ function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
       // 108: "€12,347.00" and "CHF 1,347.00" stay whole.
       minWidth: 108, width: 108, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: SHIP_BY_WIDTH, width: SHIP_BY_WIDTH, sortable: false },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: SHIP_BY_WIDTH, maxWidth: 240, flex: 0.75, sortable: false },
     { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: RATE_WIDTH.one, width: RATE_WIDTH.one, sortable: false },
     {
       colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.held, width: ACTION_WIDTH.one,

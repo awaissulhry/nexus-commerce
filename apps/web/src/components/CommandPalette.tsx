@@ -133,7 +133,29 @@ const inStudio = (id: string, label: string, icon: LucideIcon, tab: StudioTabId,
   run: () => goFromProduct((product) => `/products/${product}/edit/studio?tab=${tab}`),
 })
 
-export const COMMANDS: Command[] = [
+/**
+ * Names that people still type: those of the menu before December 2026, and of pages that are a part of another page now. They are search
+ * words of the line that leads there today, by its address.
+ */
+const OLD_NAMES: Readonly<Record<string, string>> = {
+  '/products': 'catalog items articles variations barcodes catalogo prodotti',
+  '/listings': 'amazon ebay shopify etsy italy germany france spain marketplaces offers inserzioni',
+  '/messages': 'inbox posta',
+  '/channels': 'inbox sync health',
+  '/channels/activity': 'listing push queue outbox sync logs',
+  '/catalog/organize': 'organize organise group parents children variations famiglie organizza',
+  '/products?view=unfinished': 'drafts draft not finished incomplete bozze',
+  '/products/texts': 'ai listing generate generator',
+  '/listings?view=missing': 'gap analysis gaps missing listings coverage',
+  '/bulk-operations': 'bulk operations mass edit',
+  '/insights/profit': 'profit & cost',
+  '/insights/tax': 'invoices reports exports',
+  '/marketing/content': 'images pictures media',
+  '/marketing/ads/dashboard': 'ads console',
+}
+const withOldNames = (c: Command): Command => (c.href && OLD_NAMES[c.href] ? { ...c, keywords: [c.keywords, OLD_NAMES[c.href]].filter(Boolean).join(' ') } : c)
+
+const LINES: Command[] = [
   // Navigation
   { id: 'goto-products', label: 'Go to Products', icon: Package, href: '/products', group: 'Navigation', chord: 'g p' },
   { id: 'goto-listings', label: 'Go to Listings', icon: Boxes, href: '/listings', group: 'Navigation', chord: 'g l' },
@@ -275,6 +297,7 @@ export const COMMANDS: Command[] = [
     keywords: 'help kbd hotkey reference',
   },
 ]
+export const COMMANDS: Command[] = LINES.map(withOldNames)
 
 /**
  * U.11 — page-scoped commands. Surfaced in an "On this page" group

@@ -18,10 +18,14 @@ export type PaletteGroup = (typeof PALETTE_GROUPS)[number]
 interface Line { label: string; keywords?: string; group: PaletteGroup }
 export interface PaletteFound<C> { groups: Array<{ group: PaletteGroup; lines: C[] }>; /** In the order on the screen, for the arrow keys. */ flat: C[] }
 
-/** Every typed word has to stand in the name or the words of a command, in any order: "create product" finds "Create new product". */
+/**
+ * Every typed word has to stand in the name or the words of a command, in any order: "create product" finds "Create new product". Nothing
+ * found: the same words without the s of the plural, so "refunds" finds "refund".
+ */
 export function paletteFound<C extends Line>(commands: readonly C[], hits: readonly C[], typed: string): PaletteFound<C> {
   const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const mine = commands.filter((c) => { const text = `${c.label} ${c.keywords ?? ''}`.toLowerCase(); return words.every((word) => text.includes(word)) })
+  const holding = (list: readonly string[]) => commands.filter((c) => { const text = `${c.label} ${c.keywords ?? ''}`.toLowerCase(); return list.every((word) => text.includes(word)) })
+  const exact = holding(words), mine = exact.length ? exact : holding(words.map((word) => (word.length > 4 ? word.replace(/s$/, '') : word)))
   const all = [...hits, ...mine]
   const groups = PALETTE_GROUPS.map((group) => ({ group, lines: all.filter((c) => c.group === group) })).filter((part) => part.lines.length > 0)
   return { groups, flat: groups.flatMap((part) => part.lines) }

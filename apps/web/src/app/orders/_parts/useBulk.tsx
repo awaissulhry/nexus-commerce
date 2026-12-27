@@ -54,6 +54,8 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
   const chosen = rows.filter((row) => ids.includes(row.id))
 
   const [wrong, setWrong] = useState<string | null>(null)
+  /** While the reasons are read the buttons are held, and a held button is another element: the focus goes back to the one that stands there now. */
+  const pressed = (label: string) => () => document.querySelector<HTMLElement>(`[data-press="${label}"]`)
   const close = () => { setAsked(null); setWaits(null); setWrong(null) }
   /** `work` answers what stopped all of it: then the window stays with what was typed, and the orders stay ticked. */
   const run = async (work: () => Promise<string | null>) => {
@@ -88,7 +90,7 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
   const reviews = () => run(async () => { const answer = await act.askReviews(ids); if (answer.error !== null) return answer.error; const { good, bad } = reviewWords(answer.data); if (good) done(good); if (bad) fail(bad); return null })
 
   const button = (Icon: typeof TagIcon, label: string, press: () => void, options: { primary?: boolean; right?: string; danger?: boolean } = {}) => (
-    <Button key={label} size={narrow ? 'md' : 'sm'} touch={narrow} variant={options.primary ? 'primary' : options.danger ? 'danger-outline' : 'secondary'} heldReason={options.right && !has(options.right) ? (options.right === PURGE_PERMISSION ? PURGE_HELD : NO_RIGHT) : working} onClick={press}><Icon size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel></Button>
+    <Button key={label} data-press={label} size={narrow ? 'md' : 'sm'} touch={narrow} variant={options.primary ? 'primary' : options.danger ? 'danger-outline' : 'secondary'} heldReason={options.right && !has(options.right) ? (options.right === PURGE_PERMISSION ? PURGE_HELD : NO_RIGHT) : working} onClick={press}><Icon size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel></Button>
   )
   const ask = (what: Exclude<Asked, null>) => { setPhrase(''); setWrong(null); setAsked({ what, ids: [...ids] }) }
   const print = button(Printer, 'Print labels', () => setLabels(chosen.map((row) => ({ id: row.id, number: row.number, who: row.buyer }))), { primary: true, right: 'outbound.manage' })
@@ -111,8 +113,8 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
   )
   let window_: ReactNode = null
   const question = waits?.what === 'release' ? releaseQuestion(waits.asks, waits.ids) : null
-  if (waits?.what === 'shipped') window_ = <ShippedWindow asks={waits.asks} rows={waits.rows} onClose={close} onDone={() => { close(); clear() }} />
-  else if (waits && question) window_ = <WaitWindow {...question} busy={busy} problem={wrong} onClose={close} onYes={() => void release(waits.ids)} onLeave={question.rest && (() => void release(question.rest!))} />
+  if (waits?.what === 'shipped') window_ = <ShippedWindow asks={waits.asks} rows={waits.rows} returnFocusTo={pressed('Mark shipped')} onClose={close} onDone={() => { close(); clear() }} />
+  else if (waits && question) window_ = <WaitWindow {...question} returnFocusTo={pressed('Release')} busy={busy} problem={wrong} onClose={close} onYes={() => void release(waits.ids)} onLeave={question.rest && (() => void release(question.rest!))} />
   else if (asked) {
     const list = asked.ids
     if (asked.what === 'hold') {
@@ -148,5 +150,5 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
         <ConfirmPhraseField phrase={PHRASE} value={phrase} onChange={setPhrase} autoFocus />)
     }
   }
-  return { buttons, windows: <>{window_}{labels && <LabelsWindow orders={labels} onClose={() => { setLabels(null); clear() }} />}</> }
+  return { buttons, windows: <>{window_}{labels && <LabelsWindow orders={labels} onClose={(done) => { setLabels(null); if (done) clear() }} />}</> }
 }
