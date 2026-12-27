@@ -329,6 +329,8 @@ a.nds-tab:hover { text-decoration: none; }
   display: inline-flex;
   align-items: center;
 }
+/* The two other sizes have a gap of their own; here the number stuck to its word: "Messages1". */
+.nds-tabs:not(.sm, .lg) .nds-tab-count { margin-inline-start: var(--nds-space-6); }
 .nds-tab-count {
   display: inline-flex;
   align-items: center;
