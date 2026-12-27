@@ -4,7 +4,7 @@
  * and its sentence. A real fault stays 500.
  */
 import Fastify from 'fastify'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // A plain stand-in, not vi.fn(): the answer is set per case and every call is kept.
 const h = vi.hoisted(() => ({ answer: null as null | (() => Promise<unknown>), calls: [] as unknown[][] }))
@@ -15,14 +15,17 @@ vi.mock('../services/pricing-engine.service.js', async (original) => ({ ...await
 const routes = (await import('./pricing.routes.js')).default
 const { FxRateMissingError } = await import('../services/fx-rate.service.js')
 
-async function explain() {
+/** `rights`: what the person who asks may see; null: nobody knows who asks. */
+async function explain(rights: string[] | null = ['financials.costs.view']) {
   const app = Fastify()
+  app.addHook('onRequest', async (request) => { if (rights) request.__rbacResolved = { isOwner: false, permissions: new Set(rights) } as never })
   await app.register(routes)
   const result = await app.inject({ method: 'GET', url: '/pricing/explain?sku=A&channel=amazon&marketplace=uk' })
   await app.close()
   return result
 }
 beforeEach(() => { h.answer = null; h.calls = [] })
+afterEach(() => { vi.unstubAllEnvs() })
 
 it('no FX rate → 400 with the refusal sentence and its code', async () => {
   h.answer = async () => { throw new FxRateMissingError('EUR', 'GBP', 'SKU A on AMAZON/UK') }
@@ -45,4 +48,10 @@ it('a resolved price answers 200 (positive control)', async () => {
   const r = await explain()
   expect(r.statusCode).toBe(200)
   expect(h.calls).toEqual([[expect.anything(), { sku: 'A', channel: 'AMAZON', marketplace: 'UK', fulfillmentMethod: null, hideCostFloor: false }]])
+})
+it('🔴 a floor worked out from the cost is asked for only for a person who may see costs; nobody known sees none', async () => {
+  h.answer = async () => ({ price: 8.5, currency: 'GBP' })
+  vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+  for (const rights of [['financials.costs.view'], ['financials.view'], ['pages.pricing'], null]) await explain(rights)
+  expect(h.calls.map(([, input]) => (input as { hideCostFloor: boolean }).hideCostFloor)).toEqual([false, false, true, true])
 })
