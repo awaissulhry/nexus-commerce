@@ -2260,8 +2260,19 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
     flex-wrap: wrap;
     row-gap: var(--nds-space-8);
   }
+  /* Its notes go under each other when they have no room beside each other. In one line, "Reconnect … in Settings" got 28 px: one word per
+     line, 244 px high, and the rows of the eBay sheet were pushed out of the card (27 December 2026). */
   .nds-phone-touch .nds-grid-sheet-status-live {
     flex: 1 1 100%;
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-4);
+  }
+  .nds-phone-touch .nds-grid-sheet-noteslot {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-4);
+  }
+  .nds-phone-touch .nds-grid-sheet-status-live > .nds-grid-footstrip-grow {
+    display: none;
   }
   .nds-phone-touch .nds-grid-sheetfoot-pages {
     flex-wrap: wrap;
@@ -2429,6 +2440,7 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
    does: the same row, the strip's own gap, and it takes the rest of the width. */
 .nds-grid-sheet-status-live { display: flex; align-items: center; gap: inherit; flex: 1 1 0; min-width: 0; align-self: stretch; }
 @media (max-width: 760px) {
+  .nds-grid-sheet-status-start { border-right: 0; }
   .nds-grid-sheet-status-start .nds-grid-sheet-status-wide { display: none; }
 }
 /* `GridSheetFooter` (Outbound v2 round 2, L2): the ONE footer of a docked sheet page — count · pages + rows per page
