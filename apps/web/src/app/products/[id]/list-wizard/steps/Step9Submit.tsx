@@ -25,6 +25,7 @@ import { postWizardEvent } from '../lib/telemetry'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Button } from '@/components/ui/Button'
 import { SaveListingPreset } from '@/app/channels/listing-presets/SaveListingPreset'
+import wizard from '../wizard.module.css'
 
 type SubmissionStatus =
   | 'PENDING'
@@ -585,7 +586,7 @@ function UnboundSubmit({
           updating. The poll loop is hard-capped at 15 minutes so a
           stuck channel doesn't run polling forever. */}
       {timedOut && (
-        <div className="mb-4 border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-4 py-3 flex items-center justify-between">
+        <div className={cn('mb-4 border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-4 py-3 flex items-center justify-between', wizard.wrap, wizard.apart)}>
           <div className="text-base text-amber-900">
             <div className="font-semibold">
               Still waiting after 15 minutes.
@@ -609,6 +610,8 @@ function UnboundSubmit({
       <div
         className={cn(
           'mb-4 border rounded-lg px-4 py-3 flex items-center justify-between',
+          wizard.wrap,
+          wizard.apart,
           overallStatus === 'LIVE'
             ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40'
             : overallStatus === 'FAILED'
@@ -661,7 +664,7 @@ function UnboundSubmit({
       </div>
 
       {/* Footer */}
-      <div className="mt-6 flex items-center justify-between gap-3">
+      <div className={cn('mt-6 flex items-center justify-between gap-3', wizard.wrap)}>
         <span className="text-base text-slate-500 dark:text-slate-400">
           {inFlight ? (
             <span className="inline-flex items-center gap-1.5">
@@ -757,7 +760,7 @@ function HistoryStrip({
           return (
             <li
               key={e.id}
-              className="px-4 py-2 flex items-center gap-3 text-sm"
+              className={cn('px-4 py-2 flex items-center text-sm', wizard.facts)}
             >
               {ok ? (
                 <CheckCircle2
@@ -827,14 +830,14 @@ function SubmissionRow({
 
   return (
     <div className={cn('border rounded-lg px-4 py-3', tone)}>
-      <div className="flex items-center justify-between gap-3">
+      <div className={cn('flex items-center justify-between gap-3', wizard.wrap)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <StatusIcon status={entry.status} retrying={retrying} />
           <div className="min-w-0">
             <div className="font-mono text-md text-slate-900 dark:text-slate-100 font-medium truncate">
               {entry.channelKey}
             </div>
-            <div className="text-sm text-slate-500 dark:text-slate-400 truncate">
+            <div className={cn('text-sm text-slate-500 dark:text-slate-400', wizard.words)}>
               {humanStatus(entry.status, retrying)}
               {entry.submissionId && (
                 <span className="ml-1 font-mono text-tertiary dark:text-slate-500">
@@ -953,9 +956,9 @@ function SubmissionWarnings({
 
   return (
     <div className="mt-2 border border-amber-200 dark:border-amber-900 bg-amber-50/60 rounded-md px-3 py-2">
-      <div className="flex items-center gap-2 mb-1">
+      <div className={cn('flex items-center gap-2 mb-1', wizard.wrap)}>
         <AlertCircle className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-        <span className="text-sm font-medium text-amber-900">
+        <span className={cn('text-sm font-medium text-amber-900', wizard.whole)}>
           {(grouped.WARNING ?? 0) > 0 && (
             <>
               {grouped.WARNING} warning{grouped.WARNING === 1 ? '' : 's'}

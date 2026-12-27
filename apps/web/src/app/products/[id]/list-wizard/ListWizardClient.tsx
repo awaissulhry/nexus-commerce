@@ -22,6 +22,10 @@ import Step9Submit from './steps/Step9Submit'
 import Step1Channels from './steps/Step1Channels'
 import { STEPS, findStep } from './lib/steps'
 import { postWizardEvent } from './lib/telemetry'
+import { WIZARD_SCROLLS, wizardToTop } from './lib/scroll'
+import { sheetDockStyle, useSheetDock } from '@/design-system/patterns'
+import wizard from './wizard.module.css'
+import { cn } from '@/lib/utils'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useToast } from '@/components/ui/Toast'
 import { useTranslations } from '@/lib/i18n/use-translations'
@@ -574,6 +578,13 @@ export default function ListWizardClient({
     [currentStep, persist],
   )
 
+  // The next step begins at its top, also when Continue was pressed at the end of a long one.
+  useEffect(() => { wizardToTop('auto') }, [currentStep])
+
+  // The wizard is exactly as high as the room under the top bar and its messages, so the bar with Back and Continue is always in sight.
+  const topRef = useRef<HTMLDivElement>(null)
+  const dock = useSheetDock(topRef, true)
+
   const step = findStep(currentStep) ?? STEPS[0]
   // Single source of truth for "first channel" used by step components
   // not yet widened to multi-channel. Phase D-G replace these reads
@@ -583,7 +594,8 @@ export default function ListWizardClient({
   const firstChannel = channels[0] ?? { platform: '', marketplace: '' }
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-canvas">
+    <div className={cn('bg-canvas', wizard.shell)} style={sheetDockStyle(dock)} {...WIZARD_SCROLLS}>
+      <div ref={topRef} aria-hidden="true" />
       <WizardHeader
         productId={product.id}
         productHref={wizardState.productPresetScope ? productPresetStudioHref(wizardState.productPresetScope as ProductPresetScope) : undefined}
@@ -604,7 +616,7 @@ export default function ListWizardClient({
         )}
         onStepClick={handleStepClick}
       />
-      <div className="flex-1 overflow-y-auto">
+      <div className={wizard.step} {...WIZARD_SCROLLS}>
         {/* C.1 / A.5.5 — resume context banner. Renders briefly when
             the user opened a wizard they had paused (>5min stale +
             beyond Step 1). Self-dismisses after 8s. */}
@@ -628,9 +640,9 @@ export default function ListWizardClient({
         {conflictDetected && (
           <div
             role="alert"
-            className="sticky top-0 z-20 px-6 py-3 bg-rose-50 border-b border-rose-200 flex items-center justify-between gap-3 dark:bg-rose-950 dark:border-rose-800"
+            className={cn('sticky top-0 z-20 px-6 py-3 bg-rose-50 border-b border-rose-200 flex items-center justify-between gap-3 dark:bg-rose-950 dark:border-rose-800', wizard.wrap)}
           >
-            <div className="text-base text-rose-800 dark:text-rose-200">
+            <div className={cn('text-base text-rose-800 dark:text-rose-200', wizard.words)}>
               <span className="font-semibold">
                 {t('listWizard.client.conflictTitle')}
               </span>{' '}

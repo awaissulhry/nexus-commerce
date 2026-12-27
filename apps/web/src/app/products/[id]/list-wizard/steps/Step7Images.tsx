@@ -17,6 +17,7 @@ import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import wizard from '../wizard.module.css'
+import { wizardToTop } from '../lib/scroll'
 
 interface ApiImage {
   id: string
@@ -202,7 +203,7 @@ export default function Step7Images({
         row.scrollIntoView({ behavior: 'smooth', block: 'center' })
         return
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      wizardToTop()
     })
     return () => setJumpToBlocker(null)
   }, [setJumpToBlocker])
@@ -382,10 +383,10 @@ export default function Step7Images({
                       </span>
                       <Thumb url={url} alt={img?.alt ?? ''} />
                       <div className={wizard.photoWords}>
-                        <div className="text-base text-slate-700 dark:text-slate-300 truncate">
+                        <div className={cn('text-base text-slate-700 dark:text-slate-300', wizard.photoName)} title={img?.alt ?? undefined}>
                           {img?.alt ?? '(no alt text)'}
                         </div>
-                        <div className="text-sm text-tertiary dark:text-slate-500 truncate">
+                        <div className="text-sm text-tertiary dark:text-slate-500 truncate" title={url}>
                           {url}
                         </div>
                       </div>
@@ -523,7 +524,7 @@ function ChannelValidationRow({
       : 'text-emerald-600 dark:text-emerald-400'
   return (
     <div className={cn('border rounded px-2 py-1.5 text-sm', tone)}>
-      <div className="flex items-center gap-2">
+      <div className={cn('flex items-center gap-2', wizard.facts)}>
         <Icon className={cn('w-3.5 h-3.5 flex-shrink-0', iconTone)} />
         <span className="font-mono text-slate-700 dark:text-slate-300 font-medium">
           {channelKey}
@@ -588,9 +589,11 @@ function ContinueStatus({
     return (
       <span className="text-base text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5">
         <AlertCircle className="w-3.5 h-3.5" />
-        Blocked on {blockingChannels.length} channel
-        {blockingChannels.length === 1 ? '' : 's'}:{' '}
-        <span className="font-mono">{blockingChannels.join(', ')}</span>
+        <span>
+          Blocked on {blockingChannels.length} channel
+          {blockingChannels.length === 1 ? '' : 's'}:{' '}
+          <span className="font-mono">{blockingChannels.join(', ')}</span>
+        </span>
       </span>
     )
   }

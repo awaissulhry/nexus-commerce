@@ -42,6 +42,8 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/Button'
 import { Listbox } from '@/design-system/components/Listbox'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
+import wizard from '../wizard.module.css'
 
 interface ThemeOption {
   id: string
@@ -416,7 +418,7 @@ export default function MatrixVariantBuilder({
               title="Refresh themes from Amazon SP-API"
             >
               <RefreshCw className={cn('w-2.5 h-2.5', liveLoading && 'animate-spin')} />
-              {liveLoading ? 'Refreshing…' : 'Refresh'}
+              <SteadyWords now={liveLoading ? 'Refreshing…' : 'Refresh'} all={['Refreshing…', 'Refresh']} />
             </button>
           </div>
           <Listbox
@@ -503,7 +505,7 @@ export default function MatrixVariantBuilder({
                         }
                       }}
                       placeholder={`Add ${attr.toLowerCase()} (Enter, or comma-separated)`}
-                      className="flex-1 h-8 px-2 text-base border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900"
+                      className={cn('flex-1 h-8 px-2 text-base border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900', wizard.pick)}
                     />
                     <button
                       type="button"
@@ -613,7 +615,7 @@ export default function MatrixVariantBuilder({
 
         {/* Live matrix preview */}
         <div>
-          <div className="flex items-center justify-between mb-2">
+          <div className={cn('flex items-center justify-between mb-2', wizard.wrap)}>
             <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
               Preview
               <span className="ml-1 text-tertiary dark:text-slate-500">
@@ -639,7 +641,7 @@ export default function MatrixVariantBuilder({
             </div>
           ) : (
             <div className="border border-default dark:border-slate-700 rounded-md overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className={cn('w-full text-sm', wizard.sizes)}>
                 <thead className="bg-slate-50 dark:bg-slate-800">
                   <tr>
                     {selectedTheme?.requiredAttributes.map((attr) => (
@@ -687,6 +689,7 @@ export default function MatrixVariantBuilder({
                             }
                             className={cn(
                               'w-full h-7 px-1.5 text-sm border rounded-md font-mono bg-white dark:bg-slate-900',
+                              wizard.typedSku,
                               isDup
                                 ? 'border-rose-400 dark:border-rose-700'
                                 : 'border-default dark:border-slate-700',
@@ -707,7 +710,7 @@ export default function MatrixVariantBuilder({
                               }))
                             }
                             placeholder={defaultPrice || '0.00'}
-                            className="w-full h-7 px-1.5 text-sm border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 tabular-nums text-right"
+                            className={cn('w-full h-7 px-1.5 text-sm border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 tabular-nums text-right', wizard.typedNumber)}
                           />
                         </td>
                         <td className="px-2 py-1">
@@ -724,7 +727,7 @@ export default function MatrixVariantBuilder({
                               }))
                             }
                             placeholder={defaultStock || '0'}
-                            className="w-full h-7 px-1.5 text-sm border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 tabular-nums text-right"
+                            className={cn('w-full h-7 px-1.5 text-sm border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 tabular-nums text-right', wizard.typedNumber)}
                           />
                         </td>
                       </tr>

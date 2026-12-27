@@ -3,6 +3,8 @@
 import { useMemo } from 'react'
 import { CheckCircle2, ChevronDown, ChevronRight, Filter, Target } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
+import wizard from '../wizard.module.css'
 
 export interface UnsatisfiedEntry {
   id: string
@@ -63,7 +65,8 @@ export default function ValidationSummary({
   return (
     <div
       className={cn(
-        'sticky top-0 z-10 -mx-6 mb-3 px-6 py-3 border-b backdrop-blur',
+        'mb-3 py-3 border-b backdrop-blur',
+        wizard.summary,
         allReady
           ? 'bg-emerald-50/80 border-emerald-200'
           : 'bg-amber-50/80 border-amber-200',
@@ -117,7 +120,7 @@ export default function ValidationSummary({
                   title="Hide every field that's already filled — focus the view on what's left"
                 >
                   <Filter className="w-3 h-3" />
-                  {showOnlyUnfilled ? 'Showing only unfilled' : 'Show only unfilled'}
+                  <SteadyWords now={showOnlyUnfilled ? 'Show all fields' : 'Show only unfilled'} all={['Show all fields', 'Show only unfilled']} />
                 </button>
                 <button
                   type="button"

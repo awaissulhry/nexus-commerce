@@ -1012,8 +1012,8 @@ function AiSuggestionsPanel({
   const highFitCount = recommendations.filter((r) => r.fit === 'high').length
   return (
     <div className="mb-5 border border-purple-200 dark:border-purple-900 bg-purple-50/50 dark:bg-purple-950/20 rounded-lg overflow-hidden">
-      <div className="px-4 py-2.5 border-b border-purple-100 dark:border-purple-900 flex items-center justify-between gap-2 bg-purple-50 dark:bg-purple-950/40">
-        <div className="min-w-0">
+      <div className={cn('px-4 py-2.5 border-b border-purple-100 dark:border-purple-900 flex items-center justify-between gap-2 bg-purple-50 dark:bg-purple-950/40', wizard.wrap)}>
+        <div className={wizard.grows}>
           <div className="text-md font-semibold text-purple-900 dark:text-purple-100 inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
             {t('listWizard.aiSuggestChannels.title')}

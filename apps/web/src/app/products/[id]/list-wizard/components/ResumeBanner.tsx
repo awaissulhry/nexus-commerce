@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react'
 import { History, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslations } from '@/lib/i18n/use-translations'
-import { STEPS, findStep, stepTitleKey } from '../lib/steps'
+import { STEPS, findStep, stepTitleKey, stepNumber } from '../lib/steps'
 
 type Translator = ReturnType<typeof useTranslations>['t']
 
@@ -124,7 +124,7 @@ export default function ResumeBanner({
         {t('listWizard.resume.fromConnector')}
         {' '}
         <span className="font-mono">
-          {t('listWizard.resume.stepLabel', { n: step.id })}
+          {t('listWizard.resume.stepLabel', { n: stepNumber(step.id) })}
         </span>
         {' — '}
         <span className="text-blue-700 dark:text-blue-300">

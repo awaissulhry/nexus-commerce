@@ -30,6 +30,11 @@ import {
 import wizard from '../wizard.module.css'
 
 const SAVE_DEBOUNCE_MS = 600
+const WHY_NO_FIELDS: Record<string, string> = {
+  no_product_type: 'pick its product type first',
+  fetch_failed: 'its list of fields could not be read',
+  unsupported_channel: 'this channel has no list of fields',
+}
 
 export default function Step4Attributes({
   wizardState,
@@ -952,8 +957,7 @@ export default function Step4Attributes({
             {manifest.channelsMissingSchema.map((m) => (
               <li key={m.channelKey}>
                 <span className="font-mono">{m.channelKey}</span> —{' '}
-                <span className="text-amber-700 dark:text-amber-300">{m.reason}</span>
-                {m.detail && <span className="text-amber-600 dark:text-amber-400"> · {m.detail}</span>}
+                <span className="text-amber-700 dark:text-amber-300">{m.detail || WHY_NO_FIELDS[m.reason] || m.reason}</span>
               </li>
             ))}
           </ul>
@@ -1211,8 +1215,8 @@ export default function Step4Attributes({
         </div>
       )}
 
-      <div className="mt-8 flex items-center justify-between gap-3">
-        <div className="text-base">
+      <div className={cn('mt-8 flex items-center justify-between gap-3', wizard.wrap)}>
+        <div className={cn('text-base', wizard.grows)}>
           {unsatisfied.length === 0 && manifest ? (
             <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="w-3.5 h-3.5" />

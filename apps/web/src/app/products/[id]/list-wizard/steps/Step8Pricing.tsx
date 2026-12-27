@@ -20,6 +20,7 @@ import ChannelGroupsManager, {
   type ChannelGroup,
 } from '../components/ChannelGroupsManager'
 import wizard from '../wizard.module.css'
+import { wizardToTop } from '../lib/scroll'
 
 interface ChannelContext {
   platform: string
@@ -374,7 +375,7 @@ export default function Step8Pricing({
         })
         return
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      wizardToTop()
     })
     return () => setJumpToBlocker(null)
   }, [setJumpToBlocker])
@@ -577,7 +578,7 @@ export default function Step8Pricing({
           per-channel rows with Apply CTAs + "Apply all" header. */}
       {(aiPricingRecs.length > 0 || aiPricingError || aiPricingBusy) && (
         <div className="mb-5 border border-purple-200 dark:border-purple-900 bg-purple-50/50 dark:bg-purple-950/20 rounded-lg overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-purple-100 dark:border-purple-900 flex items-center justify-between gap-2 bg-purple-50 dark:bg-purple-950/40">
+          <div className={cn('px-4 py-2.5 border-b border-purple-100 dark:border-purple-900 flex items-center justify-between gap-2 bg-purple-50 dark:bg-purple-950/40', wizard.wrap)}>
             <div className="text-md font-semibold text-purple-900 dark:text-purple-100 inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
               {t('listWizard.aiSuggestPricing.title')}
@@ -858,7 +859,7 @@ export default function Step8Pricing({
                           <div className="font-mono text-sm text-slate-700 dark:text-slate-300 font-medium">
                             {c.channelKey}
                           </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                          <div className={cn('text-xs text-slate-500 dark:text-slate-400', wizard.whole)}>
                             {c.currency}{' '}
                             {r.inheritsBase && (
                               <span className="ml-1 text-tertiary dark:text-slate-500 italic">
@@ -1103,12 +1104,12 @@ function GroupBulkActions({
         {channelGroups.map((g) => (
           <div
             key={g.id}
-            className="flex items-center gap-2 text-base"
+            className={cn('flex items-center gap-2 text-base', wizard.wrap)}
           >
-            <span className="font-medium text-slate-700 dark:text-slate-300 flex-shrink-0 w-32 truncate">
+            <span className="font-medium text-slate-700 dark:text-slate-300 flex-shrink-0 w-32 truncate" title={g.name}>
               {g.name}
             </span>
-            <span className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate flex-1 min-w-0">
+            <span className={cn('text-xs font-mono text-slate-500 dark:text-slate-400', wizard.groupPlaces)}>
               {g.channelKeys.join(', ')}
             </span>
             <input

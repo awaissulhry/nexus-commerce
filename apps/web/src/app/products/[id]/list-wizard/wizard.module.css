@@ -1,6 +1,32 @@
 /* The listing wizard: rows that keep their words (27 December 2026). On a phone the title of a step stood one letter under the other
    beside its two buttons, the reason in the yellow bar ran under "Show me", and the name of the product was "Gi…". `--nds-*` only. */
 
+/* The frame: exactly the room under the top bar and its messages (`--nds-grid-sheet-dock`, measured), above the strip of "Ask AI", without
+   the shell's room around a page. It was as high as the whole window, so the bar with Back and Continue stood below the edge of the
+   screen. On a desk only the step scrolls; on a phone all scrolls and that bar stays. */
+.shell { --room: var(--nds-space-24); display: flex; flex-direction: column; min-block-size: 0; block-size: calc(100dvh - var(--nds-grid-sheet-dock, 56px) - var(--nds-shell-fab-strip, 0px) - 2 * var(--room)); }
+.shell > * { flex: none; }
+.shell > .step { flex: 1; min-block-size: 0; overflow-y: auto; }
+.wait { min-block-size: 50dvh; }
+/* A small arrow or sign never gives up its size for long words beside it. */
+.shell svg { flex: none; }
+@media (max-width: 767px) {
+  .shell { --room: var(--nds-space-12); overflow-y: auto; }
+  .shell > .step { flex: 1 0 auto; overflow-y: visible; }
+  .foot { position: sticky; bottom: 0; z-index: 10; }
+}
+
+/* A row whose parts go under each other when they have no room, each part whole. `.facts`: short facts side by side. The class stands twice,
+   so it wins over the row's older one. */
+.wrap.wrap { flex-wrap: wrap; row-gap: var(--nds-space-4); }
+.apart.apart { column-gap: var(--nds-space-12); }
+.facts.facts { flex-wrap: wrap; gap: var(--nds-space-2) var(--nds-space-8); }
+.facts > * { flex: none; max-width: 100%; white-space: nowrap; }
+.whole { flex: none; white-space: nowrap; }
+.words { min-width: 0; overflow-wrap: anywhere; }
+/* Words beside a button: they take the room that is left, and the button goes under them when that is too little to read. */
+.grows { flex: 1 1 200px; min-width: 0; }
+
 /* A list to choose from is never wider than its row (its longest choice made it so). */
 .pick { min-width: 0; max-width: 100%; }
 
@@ -35,6 +61,55 @@
   .photoWords { flex: 1 1 calc(100% - 110px); }
 }
 
+/* What the photo shows, whole in two lines on a phone: nobody can point at it there to read the rest. */
+.photoName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { .photoName { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } }
+
+/* How far the must-have fields are. It stands over the fields while they scroll; on a phone its list is higher than half the screen, so
+   there it scrolls away with them. */
+.summary { position: sticky; top: 0; z-index: 10; margin-inline: calc(-1 * var(--nds-space-24)); padding-inline: var(--nds-space-24); }
+@media (max-width: 767px) { .summary { position: static; margin-inline: calc(-1 * var(--nds-space-12)); padding-inline: var(--nds-space-12); } }
+
+/* The table of sizes slides in its box: a SKU, a price and a stock number stay whole, and a field to type in keeps its room. */
+.sizes td, .sizes th { white-space: nowrap; }
+.sizes .words { white-space: normal; }
+.typed { min-width: 110px; }
+.typedSku { min-width: 190px; }
+.typedNumber { min-width: 84px; }
+/* The places of one channel group beside its name: they wrap, the price and Apply go under them. */
+.groupPlaces { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 767px) { .groupPlaces { flex-basis: 100%; } }
+/* A value to copy from, in the menu of a field: one line that ends in "…". */
+.menuValue { max-width: 230px; }
+
+/* One value for each place, or for each size. The place has room for its longest name; on a phone it stands over its field, so the field
+   is wide enough to read. */
+.place { flex: none; width: 116px; }
+.ownTheme { margin-inline-start: 124px; }
+.perPlace > :nth-child(2) { flex: 1 1 0; min-width: 0; }
+@media (max-width: 767px) {
+  .perPlace.perPlace { flex-wrap: wrap; row-gap: var(--nds-space-4); }
+  .perPlace > :first-child { flex: 1 0 100%; width: 100%; }
+  .ownTheme { margin-inline-start: 0; }
+}
+
 /* A step in the check list of the last page: what is missing stands behind the name and wraps with it. */
 .checkRow { align-items: flex-start; }
 .checkWords { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* In the dark. Many parts of the wizard have only the colours of the light (dark brown words on a dark box, a white box in the middle of
+   the page). What has no dark colour of its own takes the design system's one here. */
+:global(.dark) .shell :is([class~='text-slate-900'], [class~='text-slate-800'], [class~='text-slate-700']):not([class*='dark:text-']) { color: var(--nds-text); }
+:global(.dark) .shell :is([class~='text-slate-600'], [class~='text-slate-500']):not([class*='dark:text-']) { color: var(--nds-text-2); }
+:global(.dark) .shell :is([class~='text-orange-700'], [class~='text-amber-700'], [class~='text-amber-800'], [class~='text-amber-900']):not([class*='dark:text-']) { color: var(--nds-warning-text); }
+:global(.dark) .shell :is([class~='text-rose-700'], [class~='text-rose-800'], [class~='text-rose-900']):not([class*='dark:text-']) { color: var(--nds-danger-text); }
+:global(.dark) .shell :is([class~='text-emerald-600'], [class~='text-emerald-700'], [class~='text-emerald-800'], [class~='text-emerald-900']):not([class*='dark:text-']) { color: var(--nds-success-text); }
+:global(.dark) .shell :is([class~='text-violet-700'], [class~='text-blue-600'], [class~='text-blue-700'], [class~='text-blue-800'], [class~='text-blue-900']):not([class*='dark:text-']) { color: var(--nds-text-link); }
+:global(.dark) .shell :is([class~='bg-white'], [class~='bg-white/60']):not([class*='dark:bg-']) { background: var(--nds-surface); }
+:global(.dark) .shell :is([class~='bg-slate-100'], [class~='bg-slate-50/30'], [class~='bg-slate-50/40'], [class~='bg-slate-50/50']):not([class*='dark:bg-']) { background: var(--nds-surface-sunken); }
+:global(.dark) .shell :is([class~='bg-orange-50'], [class~='bg-amber-50'], [class~='bg-amber-50/30'], [class~='bg-amber-50/40'], [class~='bg-amber-50/60'], [class~='bg-amber-50/80'], [class~='bg-amber-100'], [class~='bg-amber-200']):not([class*='dark:bg-']) { background: var(--nds-warning-soft); }
+:global(.dark) .shell :is([class~='bg-rose-50'], [class~='bg-rose-50/40'], [class~='bg-rose-50/50']):not([class*='dark:bg-']) { background: var(--nds-danger-soft); }
+:global(.dark) .shell :is([class~='bg-emerald-50'], [class~='bg-emerald-50/50'], [class~='bg-emerald-50/80']):not([class*='dark:bg-']) { background: var(--nds-success-soft); }
+:global(.dark) .shell :is([class~='bg-violet-50'], [class~='bg-blue-50'], [class~='bg-blue-50/40'], [class~='bg-blue-50/50']):not([class*='dark:bg-']) { background: var(--nds-info-soft); }
+:global(.dark) .shell :is([class~='border-orange-200'], [class~='border-violet-200'], [class~='border-rose-200'], [class~='border-default'], [class~='border-subtle'], [class~='border-slate-300'], [class~='border-amber-200'], [class~='border-amber-300'], [class~='border-amber-400'], [class~='border-emerald-200'], [class~='border-rose-300'], [class~='border-blue-200']):not([class*='dark:border-']) { border-color: var(--nds-border); }
+:global(.dark) .shell :is([class*='hover:bg-slate-50'], [class*='hover:bg-amber-50'], [class*='hover:bg-amber-100'], [class*='hover:bg-amber-200'], [class*='hover:bg-emerald-50']):not([class*='dark:hover:bg-']):hover { background: var(--nds-surface-hover); }

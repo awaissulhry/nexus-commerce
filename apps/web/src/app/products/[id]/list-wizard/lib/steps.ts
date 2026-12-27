@@ -126,6 +126,12 @@ export function findStep(id: number): StepConfig | undefined {
 
 export const TOTAL_STEPS = STEPS.length
 
+/** The number that the bar of steps shows for a step. A hidden step has no number of its own: it stands inside the step before it. */
+export function stepNumber(id: number): number {
+  return STEPS.filter((s) => !s.hidden && s.id <= id).length || 1
+}
+export const SHOWN_STEPS = STEPS.filter((s) => !s.hidden).length
+
 /**
  * I.3 — i18n key composers for step labels. Components that render
  * step titles / descriptions / short labels should call these and

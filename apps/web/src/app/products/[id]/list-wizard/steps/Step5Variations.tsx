@@ -32,12 +32,19 @@ import MatrixVariantBuilder from './_MatrixVariantBuilder'
 import { Listbox } from '@/design-system/components/Listbox'
 import { changedVariationSelection, effectiveVariationTheme } from './variation-selection'
 import wizard from '../wizard.module.css'
+import { wizardToTop } from '../lib/scroll'
 
 // Mirrors backend types from variations.service.ts.
 interface ThemeOption {
   id: string
   label: string
   requiredAttributes: string[]
+}
+
+const WHY_NO_THEMES: Record<string, string> = {
+  no_product_type: 'pick its product type first',
+  unsupported_channel: 'this channel has no list of themes',
+  no_themes_in_schema: 'its category has no list of themes',
 }
 
 interface VariationChild {
@@ -422,7 +429,7 @@ export default function Step5Variations({
       }
       // Fall back: scroll the page to top — the theme picker lives
       // there.
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      wizardToTop()
     })
     return () => setJumpToBlocker(null)
   }, [setJumpToBlocker])
@@ -575,7 +582,7 @@ export default function Step5Variations({
                 {effectivePayload.channelsMissingThemes.map((m) => (
                   <li key={m.channelKey}>
                     <span className="font-mono">{m.channelKey}</span> —{' '}
-                    <span className="text-amber-700 dark:text-amber-300">{m.reason}</span>
+                    <span className="text-amber-700 dark:text-amber-300">{WHY_NO_THEMES[m.reason] ?? m.reason}</span>
                   </li>
                 ))}
               </ul>
@@ -783,7 +790,7 @@ export default function Step5Variations({
               common) plus a "Same as" / custom path. */}
           {channelKeys.length > 0 && (
             <div className="mb-4 border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900">
-              <div className="px-4 py-2 border-b border-subtle dark:border-slate-800 flex items-center justify-between text-base">
+              <div className={cn('px-4 py-2 border-b border-subtle dark:border-slate-800 flex items-center justify-between text-base', wizard.wrap, wizard.apart)}>
                 <span className="font-medium text-slate-700 dark:text-slate-300">
                   Per-marketplace themes
                 </span>
@@ -809,8 +816,8 @@ export default function Step5Variations({
                         key={channelKey}
                         className="flex flex-col gap-1.5"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-mono text-slate-600 dark:text-slate-400 w-24 flex-shrink-0">
+                        <div className={cn('flex items-center gap-2', wizard.perPlace)}>
+                          <span className={cn('text-sm font-mono text-slate-600 dark:text-slate-400', wizard.place)}>
                             {channelKey}
                           </span>
                           <select
@@ -909,7 +916,7 @@ export default function Step5Variations({
                         </div>
                         {/* Custom theme inline editor */}
                         {(isCustom || customDraft[channelKey] !== undefined) && (
-                          <div className="ml-[6.5rem] flex items-center gap-2">
+                          <div className={cn('flex items-center gap-2', wizard.ownTheme)}>
                             <span className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400 flex-shrink-0">
                               Attrs:
                             </span>
@@ -971,7 +978,7 @@ export default function Step5Variations({
                                 })
                               }}
                               placeholder="size, color, material"
-                              className="flex-1 h-7 px-2 text-base font-mono border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                              className={cn('flex-1 h-7 px-2 text-base font-mono border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500', wizard.pick)}
                             />
                           </div>
                         )}
@@ -1198,7 +1205,7 @@ function VariantsTable({
 
   return (
     <div className="border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className={cn('w-full text-sm', wizard.sizes)}>
         <thead>
           <tr className="border-b border-default dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
             <th className="w-8 px-2 py-2 text-center">
@@ -1249,7 +1256,7 @@ function VariantsTable({
                       type="text"
                       value={editDraft!.sku}
                       onChange={(e) => setEditDraft((d) => d ? { ...d, sku: e.target.value } : d)}
-                      className="w-full h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 font-mono"
+                      className={cn('w-full h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 font-mono', wizard.typed)}
                     />
                   ) : (
                     <div>
@@ -1272,7 +1279,7 @@ function VariantsTable({
                           )
                         }
                         placeholder={`${attr} (empty = remove)`}
-                        className="w-full h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900"
+                        className={cn('w-full h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900', wizard.typed)}
                       />
                     ) : (
                       <span className="text-slate-700 dark:text-slate-300">
@@ -1323,7 +1330,7 @@ function VariantsTable({
                             Inherit parent name/desc
                           </label>
                           {saveError && (
-                            <span className="text-xs text-rose-600 dark:text-rose-400 max-w-[160px] text-right">{saveError}</span>
+                            <span className={cn('text-xs text-rose-600 dark:text-rose-400 max-w-[160px] text-right', wizard.words)}>{saveError}</span>
                           )}
                         </div>
                         <button
