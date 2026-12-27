@@ -1138,7 +1138,8 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
       ruleId?: string
     }
 
-    const where: Record<string, unknown> = {}
+    // A rule without a product is one of the next version: this page has a product in every row.
+    const where: Record<string, unknown> = { rule: { productId: { not: null } } }
     if (ruleId) where.ruleId = ruleId
     if (applied === 'true') where.applied = true
     if (applied === 'false') where.applied = false
@@ -1276,7 +1277,7 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
       }
       const byRule = new Map<string, Acc>()
       for (const d of decisions) {
-        if (!d.rule) continue
+        if (!d.rule?.productId || !d.rule.product) continue // a rule of the next version has no product
         const oldP = Number(d.oldPrice)
         const newP = Number(d.newPrice)
         const movedNow = Math.abs(newP - oldP) >= 0.01

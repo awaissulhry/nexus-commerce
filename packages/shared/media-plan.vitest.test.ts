@@ -172,3 +172,7 @@ describe('language versions of one photo (W4b)', () => {
     expect(collapseVersionsInPlan(plan, ['n1', 'cover'], 'n1')).toBe(plan)
   })
 })
+
+it('a saved plan with photos of an option that starts with a digit (48, 3XL) is read', () => {
+  for (const key of ['size:48', 'size:3xl']) expect(mediaPlanSchema.safeParse(plan({ values: { [key]: ids('a') } })).success, key).toBe(true)
+})

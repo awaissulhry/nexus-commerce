@@ -63,9 +63,10 @@ let lastSummary: RunSummary | null = null
  * (no decision row, never applied). Null when the rule has no listing.
  */
 export async function repricingMarketFor(
-  rule: { productId: string; channel: string; marketplace: string | null; strategy: string },
+  rule: { productId: string | null; channel: string; marketplace: string | null; strategy: string },
   { observationCutoff, winBoxLookback }: { observationCutoff: Date; winBoxLookback: Date },
 ): Promise<{ listingId: string; observed: boolean; market: MarketContext } | null> {
+  if (!rule.productId) return null
   const listing = await prisma.channelListing.findFirst({
     where: {
       productId: rule.productId,
@@ -184,7 +185,8 @@ export async function runRepricingEvaluatorOnce(): Promise<RunSummary> {
   }
 
   const rules = await prisma.repricingRule.findMany({
-    where: { enabled: true },
+    // Rules of the next version (no product), and rules a person took away there, are not this job's.
+    where: { enabled: true, productId: { not: null }, removedAt: null },
     take: PER_RUN_CAP,
   })
   summary.enabledRules = rules.length

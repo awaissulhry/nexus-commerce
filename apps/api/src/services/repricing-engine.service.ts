@@ -312,7 +312,8 @@ export class RepricingEngineService {
     const rule = await this.client.repricingRule.findUnique({
       where: { id: ruleId },
     })
-    if (!rule) {
+    // A rule without a product is one of the next version: this engine prices one product.
+    if (!rule?.productId) {
       throw new Error(
         `RepricingEngineService: rule ${ruleId} not found`,
       )

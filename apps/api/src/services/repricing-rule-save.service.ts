@@ -73,7 +73,7 @@ const where = (c: { channel: string; marketplace: string | null }) => `${c.chann
 async function configOf(id: string): Promise<{ config: PriceRuleConfig; basis: string; bounds: PriceBounds } | null> {
   const r = await prisma.repricingRule.findUnique({ where: { id }, include: { product: { select: { sku: true, minPrice: true, maxPrice: true, deletedAt: true } } } })
   // A rule of a deleted product is as gone as its product (MCP.12).
-  if (!r || r.product.deletedAt) return null
+  if (!r?.product || !r.productId || r.product.deletedAt) return null
   return {
     // The rule's settings, never the repricing engine's last-run snapshot, which moves updatedAt on every evaluation.
     basis: repricingRuleBasis(r),
