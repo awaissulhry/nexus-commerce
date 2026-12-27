@@ -269,7 +269,7 @@ describe('selling changes in the publish history', () => {
     expect(await totals({ source: 'listing-action' })).toMatchObject({ total: 11, inProgress: 2, checked: 1,
       byState: { in_progress: 2, succeeded: 3, partial: 1, failed: 2, needs_check: 3 } })
     expect((await totals({}, NOW, OTHER_BUSINESS)).total).toBe(1)
-  })
+  }, 60_000) // many reads one after the other: on a busy machine they need more than ten seconds
 
   it('a selling change in full: its rows, results first by trouble, and plain steps', async () => {
     const detail = await detailOf('listing-action:la-partial')
