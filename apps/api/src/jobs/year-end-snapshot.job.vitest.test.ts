@@ -47,6 +47,8 @@ describe('the year-end stock list, when the server was off at the end of the yea
     await saved('2025-12-20T10:00:00Z')
     expect(await look('2026-01-02T05:20:00Z')).toBe(true)
     expect(await rows()).toEqual([{ year: 2025, notes: 'cron-fired, late', totalUnits: 7 }])
+    await saved('2025-12-31T23:59:59.900Z') // the job of midnight, by a database clock that is a blink late
+    expect(await look('2026-01-01T00:20:00Z')).toBe(false)
     await saved('2026-01-01T08:00:00Z')
     expect(await look('2026-01-02T05:20:00Z')).toBe(false)
     expect(await rows()).toEqual([{ year: 2025, notes: 'by a person', totalUnits: 3 }])

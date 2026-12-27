@@ -66,7 +66,8 @@ export async function catchUpYearEnd(now = new Date()): Promise<boolean> {
   const year = now.getUTCFullYear() - 1
   const ended = Date.UTC(year + 1, 0, 1)
   const [saved, business] = await Promise.all([yearEndSaved(year), prisma.workspace.findUnique({ where: { id: workspaceIdForQuery() }, select: { createdAt: true } })])
-  if ((saved && Date.parse(saved.at) >= ended) || !business || business.createdAt.getTime() >= ended) return false
+  // The database says when it was saved, by its own clock: a minute before the end is in time too.
+  if ((saved && Date.parse(saved.at) >= ended - 60_000) || !business || business.createdAt.getTime() >= ended) return false
   logger.warn('year-end-snapshot cron: the year was not saved when it ended, saving it now', { year })
   await runYearEndSnapshotOnce(year, 'cron-fired, late')
   return true
