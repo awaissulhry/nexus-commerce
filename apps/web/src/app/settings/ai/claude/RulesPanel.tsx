@@ -28,6 +28,7 @@ import {
   noApprovalOf,
   noApprovalSentence,
   noApprovalSince,
+  limitsHeld,
   parseLimits,
   pauseSentence,
   raises,
@@ -115,7 +116,9 @@ function LimitsModal({ rule, onSave, onClose }: { rule: ClaudeRule; onSave: (lim
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const base = useId()
+  const held = limitsHeld(rule, fields, typed)
   const save = () => {
+    if (held) return
     const parsed = parseLimits(fields, typed)
     if ('error' in parsed) setError(parsed.error)
     else onSave(parsed.limits)
@@ -132,7 +135,7 @@ function LimitsModal({ rule, onSave, onClose }: { rule: ClaudeRule; onSave: (lim
           <Button variant="secondary" onClick={() => onSave(null)}>Back to Nexus defaults</Button>
           <span className="claude-grow" />
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save}>Save</Button>
+          <Button variant="primary" heldReason={held} onClick={save}>Save</Button>
         </>
       }
     >

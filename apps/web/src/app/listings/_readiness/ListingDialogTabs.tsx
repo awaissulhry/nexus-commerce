@@ -37,7 +37,7 @@ import { priceDriftView } from '../listing-price-view'
 import { listingCall } from './listingCall'
 import {
   amazonNowLine, amazonNowTitle, channelIdLabel, diagnoseConfirm, errorText, followConfirm, followMasterBody, historyRows, inBusiness, lastPushOf,
-  matrixHref, moneyWords, nexusNowLine, parsePinPrice, pinPriceBody, priceActions, priceWords, pricingWords, problemSentence, pushWords,
+  matrixHref, moneyWords, nexusNowLine, parsePinPrice, pinHeld, pinPriceBody, priceActions, priceWords, pricingWords, problemSentence, pushWords,
   quantityNote, refreshFailureTone, refreshHeldReason, refusalText, resolveConfirm, sentOnlyNote, statusSentence, syncAttemptRows,
   type AmazonNow, type PublishAttemptRow, type SyncAttemptRow,
 } from './listingDialogModel'
@@ -413,6 +413,8 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
   const [busy, setBusy] = useState<'pin' | 'follow' | null>(null)
   const [pinOpen, setPinOpen] = useState(false)
   const [pinText, setPinText] = useState('')
+  /** The price the window opened with. */
+  const [pinFrom, setPinFrom] = useState('')
   const [pinError, setPinError] = useState<string | null>(null)
   const pinId = useId()
 
@@ -524,7 +526,7 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
           {value ? (
             <div className={styles.actionsRow}>
               {can.pin && (
-                <Button size="sm" heldReason={held} onClick={() => { setPinText(live.price != null ? live.price.toFixed(2) : ''); setPinError(null); setPinOpen(true) }}>Pin price…</Button>
+                <Button size="sm" heldReason={held} onClick={() => { const now = live.price != null ? live.price.toFixed(2) : ''; setPinText(now); setPinFrom(now); setPinError(null); setPinOpen(true) }}>Pin price…</Button>
               )}
               {can.follow && <Button size="sm" heldReason={held} onClick={() => void follow()}>Follow master</Button>}
               {!can.follow && <span className={styles.metaText}>It follows the master price now.</span>}
@@ -548,14 +550,14 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
           subtitle={destination.label}
           footer={<>
             <Button onClick={() => setPinOpen(false)}>Cancel</Button>
-            <Button variant="primary" heldReason={refused ?? (busy === 'pin' ? 'Saving…' : null)} onClick={() => void savePin()}>Pin price</Button>
+            <Button variant="primary" heldReason={refused ?? (busy === 'pin' ? 'Saving…' : pinHeld(pinText, pinFrom, can.follow))} onClick={() => void savePin()}>Pin price</Button>
           </>}
         >
           <div className={styles.body}>
             <Field label={`Price${live?.currency ? ` (${live.currency})` : ''}`} error={pinError ?? undefined} htmlFor={pinId}
               hint="The listing stops following the master price and keeps this one. Nexus sends it to the channel in about 30 seconds.">
               <Input id={pinId} inputMode="decimal" autoFocus value={pinText} onChange={(e) => { setPinText(e.target.value); setPinError(null) }}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void savePin() } }} />
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (pinText.trim() !== pinFrom && busy !== 'pin') void savePin() } }} />
             </Field>
           </div>
         </Modal>

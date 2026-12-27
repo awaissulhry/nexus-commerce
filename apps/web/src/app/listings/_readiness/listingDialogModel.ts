@@ -421,6 +421,12 @@ export function pinPriceBody(value: number): { priceOverride: number } {
   return { priceOverride: value }
 }
 
+/**
+ * "Pin price…" opens with the price of today in the box. Nothing typed yet: the button may pin that price when the listing
+ * follows the master (that is what it is for), and is held when it is pinned already. Enter alone never pins.
+ */
+export const pinHeld = (typed: string, opened: string, pinned: boolean): string | null => (typed.trim() === opened && pinned ? 'Nothing is changed yet.' : null)
+
 /** The PATCH body of "Follow master": the listing follows the master price by its rule again (the same as `priceOverride: null`). */
 export function followMasterBody(): { followMasterPrice: true } {
   return { followMasterPrice: true }

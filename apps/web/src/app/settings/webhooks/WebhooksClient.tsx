@@ -82,7 +82,7 @@ export default function WebhooksClient() {
 
 function HookWindow({ open, onClose, onSaved }: { open: { row: WebhookRow | null } | null; onClose: () => void; onSaved: (words: string, secret?: { name: string; secret: string }) => void }) {
   const [f, setF] = useState<HookForm>(NEW_HOOK), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
-  const row = open?.row ?? null, held = busy ? 'One moment…' : whyHeld(f)
+  const row = open?.row ?? null, held = busy ? 'One moment…' : whyHeld(f, row)
   useEffect(() => { if (open) { setF(open.row ? formOf(open.row) : NEW_HOOK); setProblem(null) } }, [open])
   const flip = (event: string) => setF((old) => ({ ...old, events: old.events.includes(event) ? old.events.filter((one) => one !== event) : [...old.events, event] }))
   const save = async () => {

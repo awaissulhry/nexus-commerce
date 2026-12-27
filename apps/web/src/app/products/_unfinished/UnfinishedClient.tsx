@@ -20,6 +20,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { usePageKeys } from '@/lib/page-keys'
 import { whenWords } from '../../catalog/organize/_families/model'
 import { NewProductDialog } from '../next/NewProductDialog'
+import { WaitWindow } from '../../orders/_parts/WaitWindow'
 import { copiedWords, inParts, statusUndo, type StatusChange } from '../next/quickChangeModel'
 import { sendBulk } from '../next/useProductChanges'
 import { read, send } from '../_tabs/api'
@@ -33,7 +34,7 @@ import { useSay } from '../_tabs/useUndoBar'
 import { openPrintSheets } from '../_print/printSheets'
 import { AskAmazon } from './AskAmazon'
 import { FactButton, type SaveFact } from './FactButton'
-import { FACTS, deletedWords, deletes, inChip, inJob, kindWord, shownRows, without, type Chip, type Job, type UnfinishedPage, type UnfinishedRow } from './model'
+import { FACTS, deletedWords, deletes, inChip, inJob, kindWord, onSaleAsk, shownRows, without, type Chip, type Job, type UnfinishedPage, type UnfinishedRow } from './model'
 import s from '../_tabs/lists.module.css'
 import u from './unfinished.module.css'
 
@@ -219,7 +220,10 @@ export function UnfinishedClient() {
       {amazon && <AskAmazon row={amazon} held={held} onClose={() => setAmazon(null)} />}
       {anyway && <MakeAnyway rows={anyway} onClose={() => setAnyway(null)} onYes={() => { const list = anyway; setAnyway(null); void activate(list) }} />}
       {setting && page && <SetBrandKind rows={setting} page={page} onClose={() => setSetting(null)} onSave={async (ask) => { for (const r of setting) if (r.miss.includes(ask.fact)) { const no = await saveFact(r, ask); if (no) return no.error } return null }} />}
-      {deleting && <DeleteOnSale rows={deleting} onClose={() => setDeleting(null)} onYes={() => void remove(deleting)} />}
+      {deleting?.length === 1 && <DeleteOnSale r={deleting[0]} onClose={() => setDeleting(null)} onYes={() => void remove(deleting)} />}
+      {deleting && deleting.length > 1 && (() => { const { lines, rest, note } = onSaleAsk(deleting); return (
+        <WaitWindow title={`Delete ${deleting.length} products?`} note={note} lines={lines} yes={rest.length ? (lines.length === 1 ? 'Take it along' : 'Take them along') : 'Delete in Nexus'} no="No, keep them" onYes={() => void remove(deleting)} onLeave={rest.length ? () => void remove(rest) : null} onClose={() => setDeleting(null)} />
+      ) })()}
     </TabsPage>
   )
 }
@@ -232,22 +236,24 @@ function MakeAnyway({ rows, onClose, onYes }: { rows: readonly UnfinishedRow[]; 
     </Modal>
   )
 }
-function DeleteOnSale({ rows, onClose, onYes }: { rows: readonly UnfinishedRow[]; onClose: () => void; onYes: () => void }) {
-  const narrow = useNarrow(), live = rows.filter((r) => r.live.length)
+function DeleteOnSale({ r, onClose, onYes }: { r: UnfinishedRow; onClose: () => void; onYes: () => void }) {
+  const narrow = useNarrow()
   return (
-    <Modal open onClose={onClose} size="sm" sheet={narrow} title={rows.length === 1 ? `Delete ${rows[0].name || rows[0].sku}?` : `Delete ${rows.length} products?`} footer={<><span className="grow" /><Button touch={narrow} onClick={onClose}>No, keep {rows.length === 1 ? 'it' : 'them'}</Button><Button touch={narrow} variant="danger" onClick={onYes}>Delete in Nexus</Button></>}>
-      <p>{live.map((r) => `${r.name || r.sku} is on sale on ${r.live.map((l) => placeWord(l.channel, l.market)).join(', ')}.`).join(' ')} Deleting changes only Nexus: buyers can still buy {live.length === 1 ? 'it' : 'them'} there. End the listing first if you do not want that.</p>
+    <Modal open onClose={onClose} size="sm" sheet={narrow} title={`Delete ${r.name || r.sku}?`} footer={<><span className="grow" /><Button touch={narrow} onClick={onClose}>No, keep it</Button><Button touch={narrow} variant="danger" onClick={onYes}>Delete in Nexus</Button></>}>
+      <p>{r.name || r.sku} is on sale on {r.live.map((l) => placeWord(l.channel, l.market)).join(', ')}. Deleting changes only Nexus: buyers can still buy it there. End the listing first if you do not want that.</p>
     </Modal>
   )
 }
 function SetBrandKind({ rows, page, onClose, onSave }: { rows: readonly UnfinishedRow[]; page: UnfinishedPage; onClose: () => void; onSave: (ask: { fact: 'brand' | 'type'; value: string }) => Promise<string | null> }) {
-  const narrow = useNarrow(), [brand, setBrand] = useState(page.brand?.name ?? ''), [kind, setKind] = useState(''), [busy, setBusy] = useState(false), [wrong, setWrong] = useState<string | null>(null)
+  const narrow = useNarrow(), [brand, setBrand] = useState(''), [kind, setKind] = useState(''), [busy, setBusy] = useState(false), [wrong, setWrong] = useState<string | null>(null)
+  // The box starts empty: a person who came for the kind alone wrote the brand of the shop on every product too. That brand stands first.
+  const usual = page.brand?.name, brands = usual ? [usual, ...page.brands.filter((b) => b !== usual)] : page.brands
   const noBrand = rows.filter((r) => r.miss.includes('brand')).length, noKind = rows.filter((r) => r.miss.includes('type')).length
   const save = async () => { setBusy(true); const no = (brand && noBrand ? await onSave({ fact: 'brand', value: brand }) : null) ?? (kind && noKind ? await onSave({ fact: 'type', value: kind }) : null); setBusy(false); if (no) setWrong(no); else onClose() }
   return (
     <Modal open onClose={onClose} size="sm" sheet={narrow} title="Set brand or kind" subtitle="Only where nothing stands yet. Each product has its Undo." footer={<><span className="grow" /><Button touch={narrow} onClick={onClose}>Close</Button><Button touch={narrow} variant="primary" heldReason={busy ? 'Saving…' : (brand && noBrand) || (kind && noKind) ? null : 'Choose a brand or a kind first.'} onClick={() => void save()}>Save</Button></>}>
       <div className={u.form}>
-        {noBrand > 0 && <label className={u.form}><b>Brand for {plural(noBrand, 'product')}</b><Select touch={narrow} value={brand} onChange={(e) => setBrand(e.target.value)}><option value="">Leave it empty</option>{page.brands.map((b) => <option key={b}>{b}</option>)}</Select></label>}
+        {noBrand > 0 && <label className={u.form}><b>Brand for {plural(noBrand, 'product')}</b><Select touch={narrow} value={brand} onChange={(e) => setBrand(e.target.value)}><option value="">Leave it empty</option>{brands.map((b) => <option key={b}>{b}</option>)}</Select></label>}
         {noKind > 0 && <label className={u.form}><b>Kind for {plural(noKind, 'product')}</b><Select touch={narrow} value={kind} onChange={(e) => setKind(e.target.value)}><option value="">Leave it empty</option>{page.types.map((t) => <option key={t} value={t}>{kindWord(t)}</option>)}</Select></label>}
         {wrong && <p className={u.wrong} role="alert">{wrong}</p>}
       </div>

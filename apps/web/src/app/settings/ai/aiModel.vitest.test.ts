@@ -1,6 +1,6 @@
 /** Settings › AI in its new build (25 December 2026). */
 import { describe, expect, it } from 'vitest'
-import { keptWords, limitWords, promptOrder, racesOf, runState, spendRows, tokens, usd, useWords, voiceBody, voiceForm, type PromptRow, type RollupRow } from './aiModel'
+import { keptWords, limitWords, promptOrder, racesOf, runState, spendRows, tokens, usd, useWords, voiceBody, voiceForm, voiceHeld, type PromptRow, type RollupRow } from './aiModel'
 
 const roll = (name: string, costUSD: number): RollupRow => ({ name, calls: 1, inputTokens: 1, outputTokens: 1, costUSD })
 const prompt = (id: string, more: Partial<PromptRow> = {}): PromptRow => ({ id, feature: 'title', name: id, description: null, body: 'x', status: 'ACTIVE', version: 1, language: null, marketplace: null, callCount: 0, lastUsedAt: null, acceptedCount: 0, editedCount: 0, totalEditChars: 0, ...more })
@@ -41,6 +41,9 @@ describe('agents and voices', () => {
   })
   it('an empty box of a voice means "all"', () => {
     expect(voiceBody({ brand: ' ', marketplace: '', language: 'it', body: ' Short. ', notes: '' })).toEqual({ brand: null, marketplace: null, language: 'it', body: 'Short.', notes: null })
-    expect(voiceForm({ id: 'v', brand: null, marketplace: 'IT', language: null, body: 'b', notes: null, isActive: true, updatedAt: '' })).toEqual({ brand: '', marketplace: 'IT', language: '', body: 'b', notes: '' })
+    const row = { id: 'v', brand: null, marketplace: 'IT', language: null, body: 'b', notes: null, isActive: true, updatedAt: '' }
+    expect(voiceForm(row)).toEqual({ brand: '', marketplace: 'IT', language: '', body: 'b', notes: '' })
+    // A press without a change sends nothing.
+    expect([voiceHeld(voiceForm(row), row), voiceHeld({ ...voiceForm(row), body: 'c' }, row), voiceHeld(voiceForm(row), null), voiceHeld({ ...voiceForm(row), body: ' ' }, row)]).toEqual(['Nothing is changed yet.', null, null, 'Write how it should sound.'])
   })
 })

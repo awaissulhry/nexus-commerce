@@ -212,6 +212,13 @@ export function parseLimits(fields: LimitField[], typed: Record<string, string>)
 }
 
 /**
+ * Why Save sends nothing: no number was typed. A press alone wrote the whole set down, so Nexus's own defaults stood as this business's
+ * limits from then on. Limits that no longer fit the tool can be saved as they stand: that is their repair.
+ */
+export const limitsHeld = (rule: Pick<ClaudeRule, 'limitsInvalid'>, fields: LimitField[], typed: Record<string, string>): string | null =>
+  rule.limitsInvalid || fields.some((field) => (typed[field.key] ?? field.value).trim() !== field.value) ? null : 'Nothing is changed yet.'
+
+/**
  * Do the new limits only TIGHTEN the current ones (the API's convention: a `max…` lower, a `min…` higher)? Then they
  * are a brake. Anything else — or back to the defaults — loosens them: that needs settings.security.manage, and the
  * API decides either way (claude-trust.service.ts limitsTighten).

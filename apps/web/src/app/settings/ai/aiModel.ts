@@ -69,4 +69,7 @@ export interface VoiceRow { id: string; brand: string | null; marketplace: strin
 export interface VoiceForm { brand: string; marketplace: string; language: string; body: string; notes: string }
 export const NEW_VOICE: VoiceForm = { brand: '', marketplace: '', language: '', body: '', notes: '' }
 export const voiceForm = (v: VoiceRow): VoiceForm => ({ brand: v.brand ?? '', marketplace: v.marketplace ?? '', language: v.language ?? '', body: v.body, notes: v.notes ?? '' })
+/** Why a voice cannot be saved; `row`: the one that is changed. A press without a change sends nothing. */
+export const voiceHeld = (f: VoiceForm, row: VoiceRow | null): string | null =>
+  !f.body.trim() ? 'Write how it should sound.' : row && JSON.stringify(voiceBody(f)) === JSON.stringify(voiceBody(voiceForm(row))) ? 'Nothing is changed yet.' : null
 export const voiceBody = (f: VoiceForm) => ({ brand: f.brand.trim() || null, marketplace: f.marketplace || null, language: f.language || null, body: f.body.trim(), notes: f.notes.trim() || null })

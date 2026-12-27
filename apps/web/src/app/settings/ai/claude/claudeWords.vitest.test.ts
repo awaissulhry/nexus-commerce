@@ -10,6 +10,7 @@ import {
   dateTime,
   levelLabel,
   limitFields,
+  limitsHeld,
   limitsSummary,
   noApprovalOf,
   noApprovalSentence,
@@ -86,6 +87,12 @@ describe('limits', () => {
     expect(parseLimits(fields, {})).toEqual({ limits: { maxChangePercent: 10 } })
     expect(parseLimits(fields, { maxChangePercent: '150' })).toEqual({ error: expect.stringContaining('at most 100') })
     expect(parseLimits(fields, { maxChangePercent: 'lots' })).toEqual({ error: expect.stringContaining('type a number') })
+  })
+
+  it('a press without a typed number sends nothing: Nexus\'s own defaults stood as the limits of this business from then on', () => {
+    const fields = limitFields(PRICE_SCHEMA, { maxChangePercent: 10 })
+    expect([limitsHeld({}, fields, {}), limitsHeld({}, fields, { maxChangePercent: ' 10 ' }), limitsHeld({}, [], {})]).toEqual(Array(3).fill('Nothing is changed yet.'))
+    expect([limitsHeld({}, fields, { maxChangePercent: '12' }), limitsHeld({}, fields, { maxChangePercent: '' }), limitsHeld({ limitsInvalid: 'too old' }, fields, {})]).toEqual([null, null, null])
   })
 
   it('🔴 "1.200" is never saved as 1.2: pieces are 1200, and any other limit asks which of the two it is', () => {

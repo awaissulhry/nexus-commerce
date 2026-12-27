@@ -54,8 +54,11 @@ export const NEW_HOOK: HookForm = { name: '', url: '', events: EVENTS.map((one) 
 export const formOf = (row: WebhookRow): HookForm => ({ name: row.label, url: row.url, events: row.events.length ? EVENTS.map((one) => one.value).filter((one) => row.events.includes(one)) : EVENTS.map((one) => one.value) })
 /** The server knows an empty list as "everything", so both boxes ticked are kept as an empty list: what Nexus learns to send later comes too. */
 export const bodyOf = (form: HookForm) => ({ label: form.name.trim(), url: form.url.trim(), events: form.events.length === EVENTS.length ? [] : form.events })
-export function whyHeld(form: HookForm): string | null {
+/** `row`: the webhook that is changed; null for a new one. A press without a change sends nothing. */
+export function whyHeld(form: HookForm, row: WebhookRow | null = null): string | null {
   if (!form.name.trim()) return 'Give it a name first.'
   if (!/^https:\/\/\S+\.\S+/i.test(form.url.trim())) return 'The address begins with https://'
-  return form.events.length ? null : 'Choose what is sent.'
+  if (!form.events.length) return 'Choose what is sent.'
+  const plain = (one: HookForm) => JSON.stringify({ ...bodyOf(one), events: [...one.events].sort() })
+  return row && plain(form) === plain(formOf(row)) ? 'Nothing is changed yet.' : null
 }

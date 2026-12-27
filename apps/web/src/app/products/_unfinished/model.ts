@@ -1,4 +1,6 @@
 /** Not finished: the wire of `/api/products-tabs/unfinished`, the fastest jobs, and what a person types. Pure. */
+import { placeWord } from '../_tabs/places'
+
 export type FactId = 'name' | 'brand' | 'type' | 'photo' | 'text' | 'price' | 'code'
 export const FACTS: readonly { id: FactId; label: string; verb: string }[] = [
   { id: 'name', label: 'Name', verb: 'Type' }, { id: 'brand', label: 'Brand', verb: 'Pick' }, { id: 'type', label: 'Kind', verb: 'Pick' }, { id: 'photo', label: 'Photo', verb: 'Add' },
@@ -35,6 +37,15 @@ export function deletedWords(rows: ReadonlyArray<Pick<UnfinishedRow, 'kind' | 'i
   const n = stays(rows), [r] = rows, more = n ? ` ${n} finished ${n === 1 ? 'size stays' : 'sizes stay'}.` : ''
   if (rows.length > 1) return `${rows.length} products in “Deleted”.${more}`
   return n ? `${r.drafts.length === 1 ? '1 size' : `${r.drafts.length} sizes`} of ${r.name || r.sku} in “Deleted”.${more}` : `${r.name || r.sku} is in “Deleted”.`
+}
+
+/** Delete for many: the products that buyers can still buy, each with where; the button without them takes only the others. */
+export function onSaleAsk(rows: readonly UnfinishedRow[]): { lines: Array<{ id: string; name: string; why: string }>; rest: UnfinishedRow[]; note: string } {
+  const live = rows.filter((r) => r.live.length), one = live.length === 1, others = rows.length - live.length
+  return {
+    lines: live.map((r) => ({ id: r.id, name: r.name || r.sku, why: `On sale on ${r.live.map((l) => placeWord(l.channel, l.market)).join(', ')}` })), rest: rows.filter((r) => !r.live.length),
+    note: `${one ? 'One is' : `${live.length} are`} on sale. Deleting changes only Nexus: buyers can still buy ${one ? 'it' : 'them'} there.${others ? ` “Leave ${one ? 'it' : 'them'} out” deletes only the other ${others === 1 ? 'one' : others}.` : ` End the ${one ? 'listing' : 'listings'} first if you do not want that.`}`,
+  }
 }
 
 /** A row without one of its facts: the page shows a saved fact at once. */

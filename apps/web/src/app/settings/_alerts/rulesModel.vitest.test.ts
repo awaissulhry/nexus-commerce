@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyOf, channelsOf, formOf, NEW_RULE, numberWords, ruleWords, waysOf, waysWords, whyHeld, type AlertRule } from './rulesModel'
+import { bodyOf, channelsOf, formOf, NEW_RULE, numberWords, ruleWords, sameRule, waysOf, waysWords, whyHeld, type AlertRule } from './rulesModel'
 
 const rule: AlertRule = { id: 'r', name: 'eBay fails', description: null, metric: 'errorRate', operator: 'gt', threshold: 0.05, windowMinutes: 15, channel: 'EBAY', notificationChannels: ['log', 'email:a@b.example', 'slack:https://s.example/x'], enabled: true, lastEvaluatedAt: null, lastValue: null, lastFired: false }
 describe('an alert rule', () => {
@@ -10,6 +10,8 @@ describe('an alert rule', () => {
   it('goes through the form and back without a change', () => {
     const { name, metric, operator, threshold, windowMinutes, channel, notificationChannels } = rule
     expect(bodyOf(formOf(rule))).toEqual({ name, metric, operator, threshold, windowMinutes, channel, notificationChannels })
+    // A press without a change is seen, and sends nothing.
+    expect([sameRule(rule, formOf(rule)), sameRule(rule, { ...formOf(rule), threshold: '6' }), sameRule(rule, { ...formOf(rule), ways: { ...formOf(rule).ways, mail: '' } })]).toEqual([true, false, false])
     expect(channelsOf(waysOf(['log', 'email:a@b.example', 'email:c@d.example']))).toEqual(['log', 'email:a@b.example', 'email:c@d.example'])
   })
   it('a daily health check reads as words, never as a name of the code', () => {

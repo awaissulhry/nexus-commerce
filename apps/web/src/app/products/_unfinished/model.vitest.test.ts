@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codeProblem, deletedWords, deletes, inJob, kindWord, shownRows, without, type FactId, type UnfinishedPage, type UnfinishedRow } from './model'
+import { codeProblem, deletedWords, deletes, inJob, kindWord, onSaleAsk, shownRows, without, type FactId, type UnfinishedPage, type UnfinishedRow } from './model'
 
 const row = (id: string, miss: FactId[], more: Partial<UnfinishedRow> = {}): UnfinishedRow => ({ id, kind: 'family', name: `Product ${id}`, sku: `T-${id}`, photo: null, colours: ['Blue'], sizes: 2, ids: [id], drafts: [id], miss, percent: 0, noCode: [], noPrice: 0, live: [], madeAt: '', madeBy: null, madeByMe: false, brand: null, type: null, costCents: null, suggest: {}, wizard: null, ...more })
 const page = (rows: UnfinishedRow[], started: UnfinishedRow[] = []): UnfinishedPage => ({ rows, started, brand: null, brands: [], types: [], currency: 'EUR', keep: null, at: '' })
@@ -27,6 +27,11 @@ describe('Not finished', () => {
     expect(deletedWords([loose])).toBe('1 size of Product m in “Deleted”. 1 finished size stays.')
     expect(deletedWords([family])).toBe('Product f is in “Deleted”.')
     expect(deletedWords([loose, family])).toBe('2 products in “Deleted”. 1 finished size stays.')
+  })
+  it('Delete for many names the products that are on sale, and can leave them out', () => {
+    const live = [{ channel: 'AMAZON', market: 'IT' }, { channel: 'SHOPIFY', market: 'GLOBAL' }], asked = onSaleAsk([row('a', []), row('b', [], { live }), row('c', [])])
+    expect(asked.lines).toEqual([{ id: 'b', name: 'Product b', why: 'On sale on Amazon IT, Shopify' }])
+    expect([ids(asked.rest), asked.note.startsWith('One is on sale.'), ids(onSaleAsk([row('b', [], { live })]).rest)]).toEqual(['ac', true, ''])
   })
   it('says a kind in words', () => { expect(kindWord('PROTECTIVE_GEAR')).toBe('Protective gear') })
 })
