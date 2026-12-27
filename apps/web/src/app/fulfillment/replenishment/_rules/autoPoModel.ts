@@ -10,6 +10,7 @@
  * Auto-PO needs both: the supplier's opt-in here and the SKU's "Auto-PO for this SKU" in Reorder settings. The
  * business switch (NEXUS_ENABLE_AUTO_PO_CRON) is set only on the server; nothing here writes it.
  */
+import { typedWhole } from '@/lib/typed-money'
 import { waitsForOrder, type Dismissed } from '../_lib/dismissed'
 import { euros, plural, whenWords } from '../_plan/planWords'
 
@@ -124,16 +125,14 @@ export const supplierEdit = (s: AutoPoSupplier): SupplierEdit => ({
   eventPrep: s.autoTriggerEventPrep,
 })
 
-const WHOLE = /^\d+$/
-const clean = (v: string) => v.trim().replace(/[,\s€]/g, '')
+/** Whole units or whole euros: "15.000", "15,000" and "15 000 €" are 15000. "12,5" is refused: it was 125 euros. */
+const whole = (v: string) => typedWhole(v.replace(/€/g, ''))
 
 /** What is wrong with one row's ceilings. Empty = the business default ceiling. */
 export function editErrors(e: SupplierEdit): { qty?: string; euros?: string } {
   const out: { qty?: string; euros?: string } = {}
-  const q = clean(e.qty)
-  const m = clean(e.euros)
-  if (q && (!WHOLE.test(q) || Number(q) > 2_147_483_647)) out.qty = 'Whole units, or empty for the default.'
-  if (m && (!WHOLE.test(m) || Number(m) * 100 > 2_147_483_647)) out.euros = 'Whole euros, or empty for the default.'
+  if (whole(e.qty) === undefined) out.qty = 'Whole units, or empty for the default.'
+  if (whole(e.euros) === undefined) out.euros = 'Whole euros, or empty for the default.'
   return out
 }
 
@@ -142,11 +141,11 @@ export function autoPoPatch(s: AutoPoSupplier, e: SupplierEdit): Record<string, 
   const body: Record<string, unknown> = {}
   if (e.enabled !== s.autoTriggerEnabled) body.autoTriggerEnabled = e.enabled
   if (e.eventPrep !== s.autoTriggerEventPrep) body.autoTriggerEventPrep = e.eventPrep
-  const q = clean(e.qty)
-  const qty = q ? Number(q) : null
+  // A text that is no whole number is `undefined` here: the row counts as changed, and `editErrors` holds the save.
+  const qty = whole(e.qty)
   if (qty !== s.autoTriggerMaxQtyPerPo) body.autoTriggerMaxQtyPerPo = qty
-  const m = clean(e.euros)
-  const cents = m ? Number(m) * 100 : null
+  const euro = whole(e.euros)
+  const cents = typeof euro === 'number' ? euro * 100 : euro
   if (cents !== s.autoTriggerMaxCostCentsPerPo) body.autoTriggerMaxCostCentsPerPo = cents
   if (!Object.keys(body).length) return null
   return { ...body, expectedUpdatedAt: s.updatedAt }

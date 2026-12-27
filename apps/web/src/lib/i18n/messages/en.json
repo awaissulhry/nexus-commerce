@@ -4575,7 +4575,7 @@
   "listWizard.aiComplete.close": "Close",
   "listWizard.aiComplete.toastSuccess": "AI completed — {cost} spent across {calls} calls",
   "listWizard.aiComplete.toastFailed": "AI run hit an error",
-  "listWizard.aiComplete.toastReviewHint": "Open Step 5 (Attributes) to review and apply",
+  "listWizard.aiComplete.toastReviewHint": "Open the step Attributes to review and apply",
   "listWizard.aiComplete.applyAll": "Apply all to wizard",
   "listWizard.aiComplete.applying": "Applying…",
   "listWizard.aiComplete.applied": "Applied — reloading wizard…",

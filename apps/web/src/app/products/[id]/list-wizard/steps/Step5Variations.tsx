@@ -23,6 +23,7 @@ import {
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { cn } from '@/lib/utils'
+import { TypedNumberInput, typedNumberAsks } from '@/app/products/_shared/TypedNumberInput'
 import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -1131,6 +1132,8 @@ function VariantsTable({
   const commitEdit = useCallback(
     async (child: MultiChannelVariationChild) => {
       if (!editDraft) return
+      const asks = typedNumberAsks()
+      if (asks) { setSaveError(asks); return }
       setSaving(true)
       setSaveError(null)
       try {
@@ -1290,14 +1293,8 @@ function VariantsTable({
                 ))}
                 <td className="px-2 py-1.5 text-right">
                   {isEditing ? (
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={editDraft!.price}
-                      onChange={(e) => setEditDraft((d) => d ? { ...d, price: e.target.value } : d)}
-                      className="w-20 h-7 px-2 text-sm text-right border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900"
-                    />
+                    <TypedNumberInput money width={96} style={{ textAlign: 'right' }} aria-label="Price" value={editDraft!.price}
+                      onChange={(price) => setEditDraft((d) => d ? { ...d, price } : d)} />
                   ) : (
                     <span className="tabular-nums text-slate-700 dark:text-slate-300">€{child.price.toFixed(2)}</span>
                   )}
@@ -1405,6 +1402,8 @@ function AddVariantRow({
 
   const handleAdd = useCallback(async () => {
     if (!sku.trim()) return
+    const asks = typedNumberAsks()
+    if (asks) { setError(asks); return }
     setBusy(true)
     setError(null)
     try {
@@ -1469,15 +1468,7 @@ function AddVariantRow({
             className="h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 w-24"
           />
         ))}
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          placeholder="Price"
-          className="h-7 px-2 text-sm border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 w-20"
-        />
+        <TypedNumberInput money width={96} aria-label="Price" value={price} onChange={setPrice} placeholder="Price" />
         <input
           type="number"
           min="0"
@@ -2083,6 +2074,8 @@ function PromotePanel({ onPromoted }: { onPromoted: () => void }) {
 
   const handlePromote = async () => {
     if (!valid) return
+    const asks = typedNumberAsks()
+    if (asks) { setError(asks); return }
     setSubmitting(true)
     setError(null)
     try {
@@ -2273,15 +2266,7 @@ function PromoteVariantRow({
         />
       </div>
       <div className="grid grid-cols-2 gap-2 mb-2">
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={row.price}
-          onChange={(e) => onChange({ price: e.target.value })}
-          placeholder="Price (opt)"
-          className="h-7 px-2 text-base border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900"
-        />
+        <TypedNumberInput money aria-label="Price" value={row.price} onChange={(price) => onChange({ price })} placeholder="Price (opt)" />
         <input
           type="number"
           min="0"

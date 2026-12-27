@@ -13,10 +13,10 @@ import { GridCard, GridToolbar, NexusGrid, type ColDef, type ICellRendererParams
 import { Button, Pill, Skeleton, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { clock, dayWords } from '../../channels/_lib/words'
-import { deleteListingRule, doWords, onlySay, onlyWhen, readListingRuns, runSku, runWords, sendsWords, turnListingRule, turnOnQuestion, whenWords, type ListingRule, type ListingRun } from './listingRules'
+import { deleteListingRule, deleteQuestion, doWords, onlySay, onlyWhen, readListingRuns, runSku, runWords, sendsWords, turnListingRule, turnOnQuestion, whenWords, type ListingRule, type ListingRun } from './listingRules'
 import type { ListState } from './automationApi'
 import { useSameOrder } from '../_shell/sameOrder'
-import { resultWords, ruleCountWords, ruleDeleteQuestion, turnOnHeld } from './automationModel'
+import { resultWords, ruleCountWords, turnOnHeld } from './automationModel'
 import s from './automation.module.css'
 
 interface Doing { setOn(r: ListingRule, on: boolean): void; runs(r: ListingRule): void; say(r: ListingRule): void; remove(r: ListingRule): void; busy: string | null; canPrice: boolean }
@@ -71,8 +71,7 @@ export default function ListingRulesPanel({ rules, canPrice }: { rules: ListStat
   }
   const say = async (r: ListingRule) => { setBusy(r.id); const a = await onlySay(r.id); await after(a.ok ? `“${r.name}” sends nothing now. It only writes down what it would do.` : a.error, a.ok ? 'success' : 'danger') }
   const remove = async (r: ListingRule) => {
-    const q = ruleDeleteQuestion([r])
-    if (!(await confirm.ask({ level: 'confirm', title: q.title, reach: 'local-destructive', consequences: ['The rule and its runs are removed', 'What it sent before stays as it is'], confirmLabel: q.confirmLabel, reversal: { verb: 'Nexus cannot bring it back', fidelity: 'none' }, acknowledge: q.acknowledge }))) return
+    if (!(await confirm.ask(deleteQuestion(r)))) return
     setBusy(r.id); const a = await deleteListingRule(r.id); const { words } = resultWords('Deleted', a.ok ? 1 : 0, a.ok ? 0 : 1); await after(a.ok ? words : a.error, a.ok ? 'success' : 'danger')
   }
   const doing = useRef<Doing>({ setOn: () => {}, runs: () => {}, say: () => {}, remove: () => {}, busy: null, canPrice })

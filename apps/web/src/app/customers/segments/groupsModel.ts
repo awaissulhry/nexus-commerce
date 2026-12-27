@@ -1,5 +1,6 @@
 /** Orders › Buyer groups — the rules of a group in words, the form, and what is sent. The rules are those the server can use (`customer-segment.service.ts`). Pure. */
 import { count } from '../../channels/_lib/words'
+import { amountError, typedCents, typedWhole } from '@/lib/typed-money'
 
 export type Op = 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'contains' | 'exists'
 export interface Condition { field: string; op: Op; value?: unknown }
@@ -36,7 +37,10 @@ export function ruleOf(c: Condition): Rule {
   return { ...newRule(c.field), op, text: days ?? (kind === 'money' ? String(Number(c.value ?? 0) / 100) : list ? list.join(', ') : c.value === undefined ? '' : String(c.value)), picked: list ?? (kind === 'choice' && c.value !== undefined ? [String(c.value)] : []) }
 }
 const list = (text: string) => [...new Set(text.split(',').map((one) => one.trim()).filter(Boolean))]
-const number = (text: string): number | null => { const n = Number(text.trim().replace(/\s|€/g, '').replace(',', '.')); return text.trim() && Number.isFinite(n) && n >= 0 ? n : null }
+/** Cents for money, whole numbers for orders and days; undefined: no number, or money that reads two ways ("1.200" was 1.20 euro). */
+const number = (kind: Kind, text: string): number | null | undefined => (kind === 'money' ? typedCents(text) : typedWhole(text))
+/** The question of a sum that reads two ways ("1.200"), for the foot of the window; undefined when there is nothing to ask. */
+export const ruleAsks = (rules: readonly Rule[]): string | undefined => rules.map((r) => (factOf(r.field).kind === 'money' && r.op !== 'exists' ? amountError(r.text, '') : undefined)).find(Boolean)
 /** Why a rule is not ready; null: it is. */
 export function ruleProblem(r: Rule): string | null {
   const { label, kind } = factOf(r.field)
@@ -44,16 +48,16 @@ export function ruleProblem(r: Rule): string | null {
   if (r.op === 'exists') return null
   if (kind === 'choice') return r.picked.length ? null : `Choose something for “${label}”.`
   if (kind === 'text' || kind === 'tag') return list(r.text).length ? null : `Write something for “${label}”.`
-  const n = number(r.text)
-  return n === null || (kind !== 'money' && !Number.isInteger(n)) ? `“${label}” needs a number.` : null
+  if (typeof number(kind, r.text) === 'number') return null
+  return (kind === 'money' && amountError(r.text, '')) || `“${label}” needs a number.`
 }
 export function conditionOf(r: Rule): Condition {
   const { kind } = factOf(r.field)
   if (r.op === 'exists') return { field: r.field, op: r.op }
   if (kind === 'choice') return { field: r.field, op: r.op, value: r.op === 'ne' ? r.picked[0] : r.picked }
-  if (kind === 'day') return { field: r.field, op: r.op, value: { daysAgo: number(r.text) ?? 0 } }
-  if (kind === 'money') return { field: r.field, op: r.op, value: Math.round((number(r.text) ?? 0) * 100) }
-  if (kind === 'number') return { field: r.field, op: r.op, value: number(r.text) ?? 0 }
+  if (kind === 'day') return { field: r.field, op: r.op, value: { daysAgo: number(kind, r.text) ?? 0 } }
+  if (kind === 'money') return { field: r.field, op: r.op, value: number(kind, r.text) ?? 0 }
+  if (kind === 'number') return { field: r.field, op: r.op, value: number(kind, r.text) ?? 0 }
   return { field: r.field, op: r.op, value: r.op === 'in' ? list(r.text) : r.text.trim() }
 }
 /** "Spent in all at least €500", "Last order in the last 30 days", "Kind of buyer is Best buyers or New". */

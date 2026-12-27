@@ -6,12 +6,13 @@ import { amountError, typedAmount } from '@/lib/typed-money'
  * A sheet NUMBER that is money (Owner 1A, 2026-10-13: "99.75" sat next to "105" in Base price, so the digits of a
  * right-aligned column did not line up). The field list carries no money flag, so the key decides: a number whose key
  * names a price — the master's `basePrice` / `costPrice` / `minPrice` / `maxPrice`, a channel's `list_price`,
- * `purchasable_offer__our_price`, `…__value_with_tax`, Shopify's `compare_at_price` — draws two decimals.
+ * `purchasable_offer__our_price`, `…__value_with_tax`, Shopify's `compare_at_price` — draws two decimals. eBay's two best-offer
+ * limits are money too: "1.200" for "auto-accept from" would sell for 1.20.
  *
  * The cell's value, its editor, copy and export keep the stored number, so "105.00" never has to be parsed back; a pasted text is
  * read by `readMoney`. A stored value with more decimals keeps them (99.999 stays 99.999): the screen never hides precision.
  */
-const MONEY_KEY = /(^|_)(price|value_with_tax)(_|$)|Price$/
+const MONEY_KEY = /(^|_)(price|value_with_tax)(_|$)|Price$|^bestOffer(Floor|Ceiling)$/
 
 export const isMoneyColumn = (col: { key: string; kind: string }): boolean => col.kind === 'number' && MONEY_KEY.test(col.key)
 

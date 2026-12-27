@@ -1,6 +1,6 @@
 /** Orders › Buyer groups in their new build (25 December 2026). */
 import { describe, expect, it } from 'vitest'
-import { brokenRules, conditionOf, FACTS, newRule, opsOf, ruleOf, ruleProblem, ruleWords, whyHeld, type Condition, type Group } from './groupsModel'
+import { brokenRules, conditionOf, FACTS, newRule, opsOf, ruleAsks, ruleOf, ruleProblem, ruleWords, whyHeld, type Condition, type Group } from './groupsModel'
 
 const CASES: Array<[Condition, string]> = [
   [{ field: 'totalSpentCents', op: 'gte', value: 50_000 }, 'Spent in all at least €500'],
@@ -22,6 +22,13 @@ describe('the rules of a group', () => {
   })
   it('money is typed in euros, not in cents', () => {
     expect(conditionOf({ ...newRule('totalSpentCents'), text: '199,90' })).toEqual({ field: 'totalSpentCents', op: 'gte', value: 19_990 })
+    expect(conditionOf({ ...newRule('totalSpentCents'), text: '€ 1.200,50' })).toEqual({ field: 'totalSpentCents', op: 'gte', value: 120_050 })
+  })
+  it('🔴 "1.200" euros is asked: it put every buyer of 1.20 in the group. 1.200 orders are 1200', () => {
+    expect(ruleProblem({ ...newRule('totalSpentCents'), text: '1.200' })).toBe('1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    expect([ruleAsks([newRule('totalOrders'), { ...newRule('totalSpentCents'), text: '1.200' }]), ruleAsks([{ ...newRule('totalSpentCents'), text: '1200' }])]).toEqual(['1.200 can be 1200 or 1,2. Type 1200 or 1,2.', undefined])
+    expect(ruleProblem({ ...newRule('totalSpentCents'), text: 'much' })).toBe('“Spent in all” needs a number.')
+    expect(conditionOf({ ...newRule('totalOrders'), text: '1.200' })).toEqual({ field: 'totalOrders', op: 'gte', value: 1200 })
   })
   it('offers for a tag only what the server can use', () => {
     expect(opsOf('tags').map((one) => one.value)).toEqual(['contains', 'in'])

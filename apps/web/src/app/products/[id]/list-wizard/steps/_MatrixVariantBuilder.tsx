@@ -40,6 +40,7 @@ import {
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
+import { TypedNumberInput, typedNumberAsks } from '@/app/products/_shared/TypedNumberInput'
 import { Button } from '@/components/ui/Button'
 import { Listbox } from '@/design-system/components/Listbox'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
@@ -318,6 +319,8 @@ export default function MatrixVariantBuilder({
       )
       return
     }
+    const asks = typedNumberAsks()
+    if (asks) { setError(asks); return }
     const price = Number(defaultPrice)
     if (!Number.isFinite(price) || price <= 0) {
       setError('Default price is required and must be greater than 0.')
@@ -528,16 +531,7 @@ export default function MatrixVariantBuilder({
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
               Default price (€)
             </label>
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              value={defaultPrice}
-              onChange={(e) => setDefaultPrice(e.target.value)}
-              placeholder="0.00"
-              className="w-full h-8 px-2 text-base border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 tabular-nums"
-            />
+            <TypedNumberInput money aria-label="Default price (€)" value={defaultPrice} onChange={setDefaultPrice} placeholder="0.00" />
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -697,21 +691,8 @@ export default function MatrixVariantBuilder({
                           />
                         </td>
                         <td className="px-2 py-1">
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            step="0.01"
-                            min="0"
-                            value={ov.price ?? ''}
-                            onChange={(e) =>
-                              setOverrides((prev) => ({
-                                ...prev,
-                                [idx]: { ...(prev[idx] ?? {}), price: e.target.value },
-                              }))
-                            }
-                            placeholder={defaultPrice || '0.00'}
-                            className={cn('w-full h-7 px-1.5 text-sm border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 tabular-nums text-right', wizard.typedNumber)}
-                          />
+                          <TypedNumberInput money style={{ textAlign: 'right' }} aria-label="Price" value={ov.price ?? ''} placeholder={defaultPrice || '0.00'}
+                            onChange={(price) => setOverrides((prev) => ({ ...prev, [idx]: { ...(prev[idx] ?? {}), price } }))} />
                         </td>
                         <td className="px-2 py-1">
                           <input

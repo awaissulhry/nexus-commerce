@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { Listbox } from '@/design-system/components/Listbox'
 import { cn } from '@/lib/utils'
+import { isMoneyColumn } from '../[id]/edit/_studio/sheet/moneyFields'
+import { TypedNumberInput } from './TypedNumberInput'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { type ChannelGroup } from '../[id]/list-wizard/components/ChannelGroupsManager'
@@ -946,18 +948,7 @@ export function FieldInput({
     }
     return (
       <div className="flex items-center gap-2">
-        <input
-          type="number"
-          step="any"
-          value={numVal}
-          placeholder={placeholder ?? '0'}
-          onChange={(e) => emit(e.target.value, unitVal)}
-          className={cn(
-            'flex-1 px-2 text-md border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500',
-            wizard.pick,
-            compact ? 'h-7' : 'h-8',
-          )}
-        />
+        <TypedNumberInput value={String(numVal)} placeholder={placeholder ?? '0'} onChange={(v) => emit(v, unitVal)} />
         {field.unitOptions && field.unitOptions.length > 0 ? (
           <Listbox
             options={field.unitOptions.map((u) => ({ value: u, label: u }))}
@@ -1078,23 +1069,7 @@ export function FieldInput({
   if (field.kind === 'number') {
     const v = value === undefined ? '' : String(value)
     return (
-      <input
-        type="number"
-        value={v}
-        placeholder={placeholder}
-        onChange={(e) => {
-          const raw = e.target.value
-          if (raw === '') onChange('')
-          else {
-            const n = Number(raw)
-            if (!Number.isNaN(n)) onChange(n)
-          }
-        }}
-        className={cn(
-          'w-full px-2 text-md border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500',
-          compact ? 'h-7' : 'h-8',
-        )}
-      />
+      <TypedNumberInput money={isMoneyColumn({ key: field.id, kind: 'number' })} value={v} placeholder={placeholder} onChange={(raw) => onChange(raw === '' ? '' : Number(raw))} />
     )
   }
 

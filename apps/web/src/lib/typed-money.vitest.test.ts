@@ -19,6 +19,7 @@ describe('money a person types', () => {
     // Typed again as 1,205 it would read two ways again.
     expect(amountError('1.205')).toBe('1.205 can be 1205 or 1,205. Type 1205 or 1,21.')
     for (const said of ['1200', '1,2', '1050', '1,05', '1205', '1,21']) expect(typedAmount(said), said).toBeTypeOf('number')
+    expect(amountError('-1.200')).toBe('-1.200 can be -1200 or -1,2. Type -1200 or -1,2.')
     expect(amountError('abc')).toBe(NOT_AN_AMOUNT)
     expect(amountError('abc', 'A number above 0')).toBe('A number above 0')
     for (const fine of ['', '25,90', '1.234,56']) expect(amountError(fine)).toBeUndefined()

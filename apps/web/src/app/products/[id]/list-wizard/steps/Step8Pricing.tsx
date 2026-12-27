@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
+import { TypedNumberInput, typedNumberAsks } from '@/app/products/_shared/TypedNumberInput'
 import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -1028,14 +1029,7 @@ function BaseField({
       <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-0.5">
         {label}
       </label>
-      <input
-        type="number"
-        step="0.01"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full h-8 px-2 text-md border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-      />
+      <TypedNumberInput money aria-label={label} value={value} placeholder={placeholder} onChange={onChange} />
     </div>
   )
 }
@@ -1050,14 +1044,7 @@ function CompactInput({
   placeholder?: string
 }) {
   return (
-    <input
-      type="number"
-      step="0.01"
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      className="w-20 h-7 px-1.5 text-base border border-default dark:border-slate-700 rounded text-right tabular-nums focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 placeholder:text-slate-300"
-    />
+    <TypedNumberInput money width={96} style={{ textAlign: 'right' }} value={value} placeholder={placeholder} onChange={onChange} />
   )
 }
 
@@ -1112,22 +1099,14 @@ function GroupBulkActions({
             <span className={cn('text-xs font-mono text-slate-500 dark:text-slate-400', wizard.groupPlaces)}>
               {g.channelKeys.join(', ')}
             </span>
-            <input
-              type="number"
-              step="0.01"
-              value={drafts[g.id] ?? ''}
-              onChange={(e) =>
-                setDrafts((prev) => ({ ...prev, [g.id]: e.target.value }))
-              }
-              placeholder="price"
-              className="w-24 h-7 px-1.5 text-base border border-default dark:border-slate-700 rounded text-right tabular-nums focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 placeholder:text-slate-300"
-            />
+            <TypedNumberInput money width={112} style={{ textAlign: 'right' }} aria-label={`Price of ${g.name}`} value={drafts[g.id] ?? ''}
+              onChange={(price) => setDrafts((prev) => ({ ...prev, [g.id]: price }))} placeholder="price" />
             <Button
               variant="primary"
               size="sm"
               onClick={() => {
                 const raw = drafts[g.id]
-                if (!raw) return
+                if (!raw || typedNumberAsks()) return
                 const n = Number(raw)
                 if (!Number.isFinite(n)) return
                 onApply(g.id, n)

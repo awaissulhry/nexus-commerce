@@ -36,7 +36,8 @@ export function typedRate(text: string): number | null | undefined {
 /** "1.200" is 1200 to one person and 1.2 to another: the two numbers it can be, or null when it reads one way. */
 function twoWays(text: string): { whole: string; decimal: string; typeDecimal: string } | null {
   if (!matrixNumberTextAmbiguous(text)) return null
-  const digits = text.replace(/[^\d.,]/g, '')
+  // A discount keeps its minus: "-1.200" can be -1200 or -1,2.
+  const digits = (text.includes('-') ? '-' : '') + text.replace(/[^\d.,]/g, '')
   const value = Number(digits.replace(',', '.'))
   const comma = (n: number) => String(n).replace('.', ',')
   // Two decimals at most: "1,205" typed again would read two ways again.

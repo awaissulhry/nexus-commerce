@@ -13,6 +13,7 @@
  */
 import type { QueueAsker, QueueChange, QueueDetail, QueueEvent, QueueRow, QueueState, QueueTarget } from '@nexus/shared/approval-queue'
 import type { Tone } from '@/design-system/primitives'
+import { amountError, typedAmount, typedWhole } from '@/lib/typed-money'
 import { isPending, stateMeta } from './queueWords'
 
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
@@ -445,11 +446,12 @@ export function parseEditInput(field: EditField, raw: string): { ok: true; value
     if (field.initial && text === field.initial.trim()) return { ok: false, error: 'That is the value the request already has.' }
     return { ok: true, value: text }
   }
-  // "49,90" is a decimal comma; "1,234.50" or "1.234,50" are not accepted (no guessing at thousands).
-  const normal = /^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text
-  if (!/^-?\d+(\.\d+)?$/.test(normal)) return { ok: false, error: spec.kind === 'money' ? 'Type an amount, for example 49.90.' : 'Type a number.' }
-  const value = Number(normal)
-  if (spec.integer && !Number.isInteger(value)) return { ok: false, error: 'Use a whole number.' }
+  // Read by the one reader of every typed number: "49,90" is 49.90, "1.200" euros is asked (never 1.20), "1.200" pieces are 1200.
+  const value = spec.kind === 'money' ? typedAmount(text) : typedWhole(text)
+  if (typeof value !== 'number') {
+    const wrong = spec.kind === 'money' ? 'Type an amount, for example 49.90.' : value === null ? 'Type a number.' : 'Use a whole number.'
+    return { ok: false, error: (spec.kind === 'money' && amountError(text, wrong)) || wrong }
+  }
   if (spec.kind === 'money' && Math.abs(Math.round(value * 100) - value * 100) > 1e-6) return { ok: false, error: 'Use at most 2 decimals.' }
   if (spec.min !== undefined && (spec.minExclusive ? value <= spec.min : value < spec.min)) {
     return { ok: false, error: spec.minExclusive ? `Use more than ${formatTyped(field, spec.min)}.` : `Use at least ${formatTyped(field, spec.min)}.` }

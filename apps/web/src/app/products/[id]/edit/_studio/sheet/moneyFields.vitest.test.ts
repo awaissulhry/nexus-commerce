@@ -10,7 +10,7 @@ import { buildChannelColumns } from './master/channelColumns'
 describe('money in a sheet number cell', () => {
   it('takes the price keys of the master and the channels, and nothing else', () => {
     for (const key of ['basePrice', 'costPrice', 'minPrice', 'maxPrice', 'list_price', 'purchasable_offer__our_price', 'purchasable_offer__map_price',
-      'purchasable_offer__minimum_seller_allowed_price', 'purchasable_offer__discounted_price__value_with_tax', 'price', 'compare_at_price']) {
+      'purchasable_offer__minimum_seller_allowed_price', 'purchasable_offer__discounted_price__value_with_tax', 'price', 'compare_at_price', 'bestOfferFloor', 'bestOfferCeiling']) {
       expect(isMoneyColumn({ key, kind: 'number' }), key).toBe(true)
     }
     for (const key of ['minMargin', 'totalStock', 'lowStockThreshold', 'weightValue', 'max_order_quantity', 'purchasable_offer__automated_pricing_merchandising_rule_plan']) {
@@ -91,6 +91,11 @@ describe('a number typed into a cell', () => {
       expect(typeInto(def, row, text), text).toBe(true)
       expect(row.values.basePrice.value, text).toBe(value)
     }
+  })
+  it('🔴 "auto-accept from 1.200" asks: eBay would have sold for 1.20', () => {
+    expect(moneyRefusal({ key: 'bestOfferCeiling', kind: 'number' }, '1.200')).toBe('1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    expect(literalOf({ key: 'bestOfferFloor', kind: 'number' }, '1,200')).toHaveProperty('refusal')
+    expect(literalOf({ key: 'packageLength', kind: 'number' }, '1.200')).toEqual({ value: 1.2 })
   })
   it('a weight still reads 1.2, as a number', () => {
     const said: string[] = [], def = master('weightValue', said)

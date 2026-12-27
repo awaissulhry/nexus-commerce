@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { validateImpact } from '@/design-system/grid/actions/registry'
 import { tabOf } from './automationModel'
-import { doWords, onlyWhen, runSku, runWords, sendsWords, turnOnQuestion, whenWords, type ListingRule } from './listingRules'
+import { deleteQuestion, doWords, onlyWhen, runSku, runWords, sendsWords, turnOnQuestion, whenWords, type ListingRule } from './listingRules'
 
 const rule = (more: Partial<ListingRule> = {}): ListingRule => ({ id: 'r', name: 'Same price', description: null, trigger: 'price_diverged', conditions: [], actions: [{ type: 'sync_price_to_marketplaces' }], enabled: false, dryRun: false, maxExecutionsPerDay: 50, executionCount: 0, lastExecutedAt: null, changes: { prices: true, stock: false, texts: false }, lastRun: null, ...more })
 const run = (status: string, steps: unknown[], more = {}) => runWords({ status, dryRun: false, actionResults: steps, errorMessage: null, ...more })
@@ -12,6 +13,10 @@ describe('listing rules', () => {
     // Turning off never asks: a live rule always has its "off".
     expect(turnOnQuestion(rule({ enabled: true }))).toBeNull()
     expect(sendsWords(rule({ changes: { prices: false, stock: false, texts: false } })).words).toBe('Nothing')
+  })
+  it('🔴 a rule can be deleted: its question is one that the window accepts', () => {
+    expect(validateImpact(deleteQuestion({ name: ' One price in Italy ' }))).toEqual([])
+    expect(deleteQuestion({ name: ' One price in Italy ' }).confirmPhrase).toBe('One price in Italy')
   })
   it('🔴 what a run did: put in line is not "sent"; a failure keeps its reason', () => {
     expect(run('SUCCESS', [{ type: 'sync_price_to_marketplaces', ok: true, output: { enqueued: 3 } }])).toEqual({ words: 'Done', tone: 'success', text: 'Put 3 prices in line to send' })

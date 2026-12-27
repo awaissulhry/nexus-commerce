@@ -10,13 +10,13 @@
  */
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { Info, Plus, Power, PowerOff, Search, Trash2, Workflow } from 'lucide-react'
-import { Banner, EmptyState, useActionConfirm, useToast } from '@/design-system/components'
+import { Banner, EmptyState, useActionConfirm, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry, type GridApi,
 } from '@/design-system/grid'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { RULE_COLUMNS, type RuleCellContext, type RuleCellHandlers } from './ruleColumns'
+import { RULE_COLUMNS, RULE_COLUMNS_PINNED, type RuleCellContext, type RuleCellHandlers } from './ruleColumns'
 import { deleteRules, setRulesEnabled, type ListState } from './automationApi'
 import { useSameOrder } from '../_shell/sameOrder'
 import { RULES_NOTE, resultWords, ruleBulk, ruleCountWords, ruleDeleteQuestion, type RuleRow } from './automationModel'
@@ -32,7 +32,7 @@ export interface RulesPanelProps {
 
 export default function RulesPanel({ rules, canPrice, onShowRuns }: RulesPanelProps) {
   const { toast } = useToast()
-  const confirm = useActionConfirm()
+  const confirm = useActionConfirm(), narrow = useNarrow()
   const [search, setSearch] = useState('')
   const [api, setApi] = useState<GridApi<RuleRow> | null>(null)
   const [ticked, setTicked] = useState<RuleRow[]>([])
@@ -155,7 +155,7 @@ export default function RulesPanel({ rules, canPrice, onShowRuns }: RulesPanelPr
             domLayout="autoHeight"
             rows="two-line"
             rowData={rowData}
-            columnDefs={RULE_COLUMNS}
+            columnDefs={narrow ? RULE_COLUMNS : RULE_COLUMNS_PINNED}
             getRowId={getRowId}
             context={context}
             rowSelection={rowSelection}

@@ -4574,7 +4574,7 @@
   "listWizard.aiComplete.close": "Chiudi",
   "listWizard.aiComplete.toastSuccess": "IA completata — {cost} spesi in {calls} chiamate",
   "listWizard.aiComplete.toastFailed": "Esecuzione IA con errori",
-  "listWizard.aiComplete.toastReviewHint": "Apri il Passaggio 5 (Attributi) per rivedere e applicare",
+  "listWizard.aiComplete.toastReviewHint": "Apri il passaggio Attributi per rivedere e applicare",
   "listWizard.aiComplete.applyAll": "Applica tutto alla guida",
   "listWizard.aiComplete.applying": "Applicazione…",
   "listWizard.aiComplete.applied": "Applicato — ricarico la guida…",

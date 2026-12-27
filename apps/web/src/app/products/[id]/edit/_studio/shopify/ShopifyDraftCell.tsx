@@ -17,7 +17,7 @@ import { LinkedFieldEditor } from './LinkedFieldEditor'
 import { EntryEditor } from './EntryEditor'
 import { ShopifyNativeEditor } from './ShopifyNativeEditor'
 import { InformationTagsEditor } from './InformationTagsEditor'
-import { informationValueLabel, informationDraftCellError } from './informationEditing'
+import { informationValueLabel, informationDraftCellError, readShopifyMoney } from './informationEditing'
 import { linkedEndpoint, linkedRequest } from './api'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { isShopifyHistoryValue, noteShopifyEdit, noteShopifyReplay, replayShopifyHistory } from './draftHistory'
@@ -194,8 +194,11 @@ export type ShopifyPanelSave = { kind: 'close' } | { kind: 'refuse'; message: st
  */
 export function shopifyPanelSave(p: { field: InformationField; schema: ShopifyStoreSchema; value: string | null; baseline: string | null; locked: boolean
   translated: boolean; contentWrite: boolean; current: string | null | undefined; hasSession: boolean }): ShopifyPanelSave {
-  const { field, schema, value, baseline } = p
-  if (p.locked || value === baseline) return { kind: 'close' }
+  const { field, schema, baseline } = p
+  if (p.locked || p.value === baseline) return { kind: 'close' }
+  const money = readShopifyMoney(field, p.value)
+  if ('problem' in money) return { kind: 'refuse', message: `Not saved: ${money.problem}` }
+  const { value } = money
   const current = schema.definitions.find(d => d.ownerType === field.owner && d.namespace === field.definition?.namespace && d.key === field.definition?.key)
   const problem = field.definition && JSON.stringify(current) !== JSON.stringify(field.definition) ? 'Shopify changed this field’s rules. Your value stays here; reload the sheet to use the new rules.'
     : p.translated && value === null ? null : informationDraftCellError(field, value, baseline, p.contentWrite)

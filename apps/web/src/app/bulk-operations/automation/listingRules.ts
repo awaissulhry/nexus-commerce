@@ -4,6 +4,7 @@
  * Listing rules (24 December 2026; until then the page Products › Automation): the rules of the domain "listings" on the shared
  * engine. Nexus has no clock for them: they check the listings only when a person starts the check. The words are pure and tested.
  */
+import type { ActionImpact } from '@/design-system/grid/actions/registry'
 import { call, each, json, useList } from './automationApi'
 import { conditionWords, type LiveChanges, type RuleRow } from './automationModel'
 import type { StatusWords } from '../history/historyModel'
@@ -44,6 +45,12 @@ export function sendsWords(r: ListingRule): { words: string; pill: boolean } {
 }
 /** The question before a rule that sends is turned on; null = no question. */
 export const turnOnQuestion = (r: ListingRule) => (!r.enabled && !r.dryRun && what(r).length ? { title: `Turn on “${r.name}”?`, consequences: [`When somebody starts the check, it sends ${what(r).join(' and ')} to the channels`, ...(r.changes.prices ? ['A listing with its own price loses it: it follows the shared price again, and there is no Undo for a rule'] : []), 'It does not wait for approval'] } : null)
+
+/** Nothing brings it back, and this page makes no new ones: its name is typed first. (As a plain question the window refused it, and no rule could be deleted.) */
+export const deleteQuestion = (r: Pick<ListingRule, 'name'>): ActionImpact => ({
+  level: 'type-to-confirm', confirmPhrase: r.name.trim(), subject: { kind: 'external-id', value: r.name.trim() }, reach: 'local-destructive', reversal: { verb: 'Delete', fidelity: 'none' },
+  title: `Delete “${r.name.trim()}”?`, confirmLabel: 'Delete', consequences: ['The rule and its runs are removed', 'What it sent before stays as it is'],
+})
 
 const STATUS: Record<string, StatusWords> = { SUCCESS: { words: 'Done', tone: 'success' }, PARTIAL: { words: 'Partly done', tone: 'warning' }, FAILED: { words: 'Failed', tone: 'danger' }, DRY_RUN: { words: 'Only said it', tone: 'info' }, NO_MATCH: { words: 'Nothing to do', tone: 'neutral' }, CAP_EXCEEDED: { words: 'Over the daily limit', tone: 'neutral' }, YIELDED: { words: 'Another rule went first', tone: 'neutral' } }
 interface Step { type?: string; ok?: boolean; error?: string; output?: Record<string, unknown> }

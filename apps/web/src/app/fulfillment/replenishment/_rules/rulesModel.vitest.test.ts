@@ -129,6 +129,10 @@ describe('auto-PO', () => {
     expect(autoPoPatch(s, supplierEdit(s))).toBeNull()
     expect(autoPoPatch(s, { ...supplierEdit(s), enabled: true, qty: '', euros: '15,000' }))
       .toEqual({ autoTriggerEnabled: true, autoTriggerMaxQtyPerPo: null, autoTriggerMaxCostCentsPerPo: 1_500_000, expectedUpdatedAt: s.updatedAt })
+    // "12,5" was 125 euros, "15.000" was refused.
+    expect(autoPoPatch(s, { ...supplierEdit(s), euros: '15.000' })).toMatchObject({ autoTriggerMaxCostCentsPerPo: 1_500_000 })
+    expect(editErrors({ ...supplierEdit(s), euros: '12,5' })).toHaveProperty('euros')
+    expect(autoPoPatch(s, { ...supplierEdit(s), euros: '12,5' })).not.toBeNull()
     expect(editErrors({ enabled: true, qty: '1.5', euros: 'x', eventPrep: false })).toEqual({ qty: 'Whole units, or empty for the default.', euros: 'Whole euros, or empty for the default.' })
   })
 

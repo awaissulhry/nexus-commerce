@@ -28,6 +28,7 @@ import wizard from './wizard.module.css'
 import { cn } from '@/lib/utils'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useToast } from '@/components/ui/Toast'
+import { typedNumberAsks } from '@/app/products/_shared/TypedNumberInput'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
@@ -146,6 +147,7 @@ export default function ListWizardClient({
       ? initialStepOverride
       : initialWizard.currentStep,
   )
+  const [openedStep] = useState(currentStep)
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(() => {
     // On resume, every step strictly before initialWizard.currentStep
     // counts as completed (the user got there by clicking Continue).
@@ -279,6 +281,8 @@ export default function ListWizardClient({
 
   const handleContinue = useCallback(() => {
     if (currentStep >= STEPS.length) return
+    // A price that reads two ways ("1.200") waits for its answer: the cursor goes into that field.
+    if (typedNumberAsks()) return
     setCompletedSteps((prev) => {
       if (prev.has(currentStep)) return prev
       const next = new Set(prev)
@@ -538,7 +542,7 @@ export default function ListWizardClient({
         ...patch,
       }
       setWizardState(merged)
-      if (options?.advance) {
+      if (options?.advance && !typedNumberAsks()) {
         const target = Math.min(currentStep + 1, STEPS.length)
         setCompletedSteps((prev) => {
           if (prev.has(currentStep)) return prev
@@ -617,13 +621,16 @@ export default function ListWizardClient({
         onStepClick={handleStepClick}
       />
       <div className={wizard.step} {...WIZARD_SCROLLS}>
-        {/* C.1 / A.5.5 — resume context banner. Renders briefly when
-            the user opened a wizard they had paused (>5min stale +
-            beyond Step 1). Self-dismisses after 8s. */}
-        <ResumeBanner
-          currentStep={initialWizard.currentStep}
-          updatedAt={initialWizard.updatedAt}
-        />
+        {/* C.1 / A.5.5 — resume context banner, when the user opened a
+            wizard they had paused (>5min stale + beyond Step 1). It goes
+            with the first step they leave, or with its own ×: when it went
+            by itself after 8 s, all below it jumped under the pointer. */}
+        {currentStep === openedStep && (
+          <ResumeBanner
+            currentStep={initialWizard.currentStep}
+            updatedAt={initialWizard.updatedAt}
+          />
+        )}
         {/* C.0 / A2 — global sticky blocker banner. Hidden on Step 5
             (Attributes) which has its richer in-step ValidationSummary.
             Visible on Steps 4, 6, 7, 8 — the steps where validity is

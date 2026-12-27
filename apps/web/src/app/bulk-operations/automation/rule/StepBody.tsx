@@ -16,7 +16,9 @@ import {
   STOCK_HOWS,
   liveWords,
   newStep,
+  stepAsks,
   stepChanges,
+  templateStep,
   type MakeKind,
   type StepForm,
   type StepType,
@@ -71,7 +73,7 @@ export function StepBody({ step, index, templates, onChange }: Props) {
             const put = (v: string) => set({ params: { ...step.params, [p.name]: v } })
             const options = optionsOf(p)
             return (
-              <Field key={p.name} label={p.label} required={p.required} hint={p.helpText ?? "The template's own value"}>
+              <Field key={p.name} label={p.label} required={p.required} hint={p.helpText ?? "The template's own value"} error={template && p.type === 'number' ? stepAsks(templateStep(template, value)) : undefined}>
                 {p.type === 'select' && options.length <= 4 ? (
                   <div className={s.segScroll}><SegmentedControl size="sm" ariaLabel={p.label} options={options} value={value} onChange={put} /></div>
                 ) : p.type === 'select' ? (
@@ -113,7 +115,7 @@ export function StepBody({ step, index, templates, onChange }: Props) {
                     <Select size="sm" aria-label="How it changes" value={step.how} onChange={(e) => set({ how: e.target.value })}>{optionsOf2(step.jobKind === 'PRICING_UPDATE' ? PRICE_HOWS : STOCK_HOWS)}</Select>
                   </Field>
                   {step.how !== 'ROUND_DOWN_TO_99' && (
-                    <Field label="Value" required>
+                    <Field label="Value" required error={stepAsks(step)}>
                       <Input size="sm" inputMode="decimal" value={step.value} onChange={(e) => set({ value: e.target.value })} />
                     </Field>
                   )}

@@ -20,7 +20,7 @@ import { agoWords, count, plural } from '../../channels/_lib/words'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { TabsBand } from '../../products/_tabs/TabsBand'
 import { TabsPage, WithToasts } from '../../products/_tabs/TabsPage'
-import { brokenRules, BUYER_KINDS, conditionOf, FACTS, factOf, newRule, opsOf, ruleOf, ruleProblem, ruleWords, whyHeld, type Buyer, type Group, type Op, type Rule } from './groupsModel'
+import { brokenRules, BUYER_KINDS, conditionOf, FACTS, factOf, newRule, opsOf, ruleAsks, ruleOf, ruleProblem, ruleWords, whyHeld, type Buyer, type Group, type Op, type Rule } from './groupsModel'
 import { downloadGroup } from './groupFile'
 import g from './groups.module.css'
 
@@ -123,7 +123,7 @@ function GroupWindow({ open, onClose, onSaved }: { open: { row: Group | null } |
   }
   return (
     <Modal open={open !== null} onClose={onClose} size="lg" busy={busy} title={row ? 'Change the group' : 'New group'}
-      footer={<><span className={g.inside} role="status">{inside.error ? <span className={g.bad}>{inside.error}</span> : !ready ? '' : inside.count === null ? 'Counting…' : rules.length ? `${plural(inside.count, 'buyer')} now` : `Every buyer: ${count(inside.count)}`}</span><span className="grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>Save</Button></>}>
+      footer={<><span className={g.inside} role="status">{inside.error ? <span className={g.bad}>{inside.error}</span> : !ready ? <span className={g.bad}>{ruleAsks(rules)}</span> : inside.count === null ? 'Counting…' : rules.length ? `${plural(inside.count, 'buyer')} now` : `Every buyer: ${count(inside.count)}`}</span><span className="grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>Save</Button></>}>
       <div className={g.stack}>
         {problem && <Banner tone="danger" title="Not saved">{problem}</Banner>}
         <div className={g.pair}><Field label="Name"><Input data-autofocus value={name} maxLength={80} placeholder="Good buyers of this year" onChange={(e) => setName(e.target.value)} /></Field><Field label="What it is for"><Input value={words} maxLength={200} onChange={(e) => setWords(e.target.value)} /></Field></div>
