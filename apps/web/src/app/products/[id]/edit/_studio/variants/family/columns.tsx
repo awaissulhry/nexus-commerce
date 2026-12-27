@@ -219,6 +219,8 @@ export interface BuildVariantColumnsOptions {
   axesRef: MutableRefObject<AxisSummary[]>
   rowMenuRef: MutableRefObject<(row: StudioRow) => MenuItemDef[]>
   write: ProjectionWrite
+  /** A phone: the Product column is not pinned, also not for a moment when the columns are made again (`sheet/useNarrowSheet.ts`). */
+  narrow?: boolean
 }
 
 export function buildVariantColumns(opts: BuildVariantColumnsOptions): (ColDef<StudioRow> | ColGroupDef<StudioRow>)[] {
@@ -233,7 +235,7 @@ export function buildVariantColumns(opts: BuildVariantColumnsOptions): (ColDef<S
        (#709a). Pinned to the same number, so nothing can squeeze the band below what it draws. */
     minWidth: IDENTITY_COL_W,
     maxWidth: IDENTITY_COL_W,
-    pinned: 'left',
+    pinned: opts.narrow ? null : 'left',
     lockPinned: true,
     lockPosition: 'left',
     suppressMovable: true,

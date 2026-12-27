@@ -12,9 +12,9 @@ type AnyApi = Pick<GridApi, 'getFocusedCell' | 'getEditingCells' | 'getDisplayed
 /**
  * Moves the sheet before an editor opens, so that it has its room (`editorRoom.ts`). It listens BEFORE the grid (capture):
  * the editor measures its cell when it mounts, so the scroll must have happened by then. Tab inside an editor opens the
- * next cell's: that one gets its room too.
+ * next cell's: that one gets its room too. `columnOf` answers `null` for a column whose cells open a window, not an editor.
  */
-export function useEditorRoom(getGridApi: () => AnyApi | null | undefined, gridReady: unknown, columnOf: (colId: string) => { kind?: string; shape?: string; slotGroup?: unknown } | undefined) {
+export function useEditorRoom(getGridApi: () => AnyApi | null | undefined, gridReady: unknown, columnOf: (colId: string) => { kind?: string; shape?: string; slotGroup?: unknown } | undefined | null) {
   const live = useRef({ getGridApi, columnOf })
   live.current = { getGridApi, columnOf }
   useEffect(() => {
@@ -23,11 +23,12 @@ export function useEditorRoom(getGridApi: () => AnyApi | null | undefined, gridR
     if (!host) return
     const make = (cell: Element | null | undefined, colId: string | null | undefined) => {
       if (!cell || !colId || !takesEditor(cell) || live.current.getGridApi()?.getDisplayedLeftColumns().some(column => column.getColId() === colId)) return
+      const column = live.current.columnOf(colId)
       const viewport = gridScrollViewport(host)
-      if (!viewport) return
+      if (column === null || !viewport) return
       const fixed = host.getBoundingClientRect().left + (live.current.getGridApi()?.getDisplayedLeftColumns() ?? []).reduce((sum, column) => sum + column.getActualWidth(), 0)
       const next = scrollForEditor({ cellLeft: cell.getBoundingClientRect().left, windowWidth: window.innerWidth, fixedRight: fixed,
-        scrollLeft: viewport.scrollLeft, maxScroll: viewport.scrollWidth - viewport.clientWidth, wish: editorWish(live.current.columnOf(colId)) })
+        scrollLeft: viewport.scrollLeft, maxScroll: viewport.scrollWidth - viewport.clientWidth, wish: editorWish(column) })
       if (next !== null) scrollGridTo(viewport, next)
     }
     const cellAt = (rowIndex: number, colId: string) => host.querySelector(`.ag-row[row-index="${rowIndex}"] [col-id="${CSS.escape(colId)}"]`)

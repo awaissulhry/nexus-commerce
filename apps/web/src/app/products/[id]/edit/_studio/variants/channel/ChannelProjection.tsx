@@ -16,6 +16,7 @@ import {
   columnStateToPrefs, gridGeometry, gridSelection, prefsToColumnState, useGridLifetime, type GridApi,
 } from '@/design-system/grid'
 
+import { useEditorRoom } from '../../sheet/useEditorRoom'
 import { useRegisterViewChip, useScopeReadiness, useStudioProduct, useStudioScope, useViewChips, type ViewChip } from '../../contracts'
 import { SCOPE_PROGRESS_COLUMN, coordinateReadinessColumns } from '../../sheet/progressColumns'
 import { MappingBand } from './MappingBand'
@@ -229,6 +230,8 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
     'nds-row-is-quiet': (p: { data?: ProjectionRow }) => p.data?.kind === 'variant' && p.data.child?.included === false,
   }), [])
   const onGridReady = useCallback((e: { api: GridApi<ProjectionRow> }) => bind(e.api), [bind])
+  /* A cell at the right edge gets room for its editor first, as on the Information page: its window was 50 px wide on a phone. */
+  useEditorRoom(getApi, gridApi, () => undefined)
 
   // These renderers also show facts that are not their scalar cell value: inclusion, source,
   // completeness and pending writes. Repaint after those facts change without rebuilding columns.

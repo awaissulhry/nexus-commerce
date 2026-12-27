@@ -67,7 +67,8 @@ import { useFamilyProductPicker } from '../../sheet/master/FamilyProductPicker'
 import { useFamily } from '../../sheet/master/useFamily'
 import { useMasterSheet } from '../../sheet/master/useMasterSheet'
 import { useReferenceNames } from '../../sheet/useReferenceNames'
-import { useUnpinOnNarrowSheet } from '../../sheet/useNarrowSheet'
+import { useEditorRoom } from '../../sheet/useEditorRoom'
+import { useNarrowSheet, useUnpinOnNarrowSheet } from '../../sheet/useNarrowSheet'
 import type { NewVariationDraft } from '../../sheet/master/addVariation'
 import type { StudioRow } from '../../sheet/master/types'
 
@@ -427,6 +428,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
     }
   }, [productId, reporter, toast, onFamilyChanged, inLine])
 
+  const narrow = useNarrowSheet()
   const columnDefs = useMemo(
     () =>
       buildVariantColumns({
@@ -441,8 +443,9 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
         /* §5.4 HELD: no `setIncluded`, so the tick renders, shows the state and refuses with the
            reason above. The column also stays non-editable, so AG's fill cannot carry inclusion. */
         write: { setIncluded },
+        narrow,
       }),
-    [sheet?.columns, tracker, locale, market, axes, projections.channels, setIncluded],
+    [sheet?.columns, tracker, locale, market, axes, projections.channels, setIncluded, narrow],
   )
   const defaultColDef = useMemo<ColDef<StudioRow>>(() => ({ sortable: true, resizable: true }), [])
   /* 🔴 Memoised, not inline. An inline literal is a new identity on every render and AG re-runs its
@@ -455,6 +458,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
      was wider than a 390px phone's grid, so no value cell could be tapped (final local browser round, Variants long text). */
   const [gridReady, setGridReady] = useState(false)
   useUnpinOnNarrowSheet(getGridApi, gridReady)
+  useEditorRoom(getGridApi, gridReady, (colId) => sheet?.columns.find((column) => `axis:${column.key}` === colId || column.key === colId))
   const onGridReady = useCallback((e: GridReadyEvent<StudioRow>) => {
     bindGridApi(e.api)
     bindGrid(e.api)

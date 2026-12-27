@@ -113,7 +113,7 @@ describe('drawer formula lifecycle guards', () => {
     }
     const refused = await over('basePrice').props.onApply('1.200')
     expect(refused.ok).toBe(false)
-    expect(refused.error).toContain('1200 or as 1.2')
+    expect(refused.error).toBe('1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
     expect(replace).not.toHaveBeenCalled()
     expect(await over('basePrice').props.onApply('1.234,50')).toEqual({ ok: true })
     expect(await over('weightValue').props.onApply('1.200')).toEqual({ ok: true })

@@ -39,6 +39,10 @@
   border-bottom: 1px solid var(--nds-border-subtle);
   background: var(--nds-surface);
 }
+/* On a phone a tab is 44 px high: in a strip of 40 px its line lay 4 px deep on the fields under it. */
+@media (max-width: 760px) {
+  .tabsRow { height: auto; min-height: var(--nds-toolbar-h); }
+}
 
 /* The one scroll container. Every pane scrolls here, so switching tabs cannot leave a second
    scrollbar behind, and `overscroll-behavior` stops a pane's end from scrolling the sheet. */
@@ -599,6 +603,13 @@
 }
 .confirmAck {
   margin-right: auto;
+}
+.confirmAnswers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 
 /* ═══ HtmlField ═════════════════════════════════════════════════════ */

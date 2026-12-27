@@ -262,16 +262,28 @@
   white-space: nowrap;
 }
 
-/* The mapping band on a phone, as the family band: its chips and its verb take their own lines. */
-@media (max-width: 760px) {
-  .nds-pageband.nds-vp-band { height: auto; flex-wrap: wrap; row-gap: var(--nds-space-8); padding-block: var(--nds-space-8); }
-  /* The chips go into more lines, the counts are never cut, and no thin line stands alone. */
+/* The band is one line of 40 px where all fits. The counts are never cut ("12 of 12 variants i…" on a tablet): they take two lines
+   beside the button. Where the chips have no room beside them (a phone, a tablet with the mapping panel open), the counts and the
+   button take the next line. */
+.nds-pageband.nds-vp-band {
+  height: auto;
+  min-height: var(--nds-toolbar-h);
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-8);
+  padding-block: 3px;
+  container: nds-vp-band / inline-size;
+}
+.nds-vp-band > .nds-vp-band-sentence { flex: 1 1 150px; min-width: 150px; overflow: visible; line-height: 1.3; white-space: normal; }
+@container nds-vp-band (max-width: 620px) {
   .nds-vp-band > .nds-vp-band-chips { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; }
   .nds-vp-band > .nds-vp-band-rule { display: none; }
-  .nds-vp-band > .nds-vp-band-sentence { overflow: visible; line-height: 1.4; white-space: normal; }
+  .nds-vp-band > .nds-vp-band-sentence { min-width: 0; }
+}
+@media (max-width: 760px) {
+  .nds-pageband.nds-vp-band { padding-block: var(--nds-space-8); }
   /* The mapping panel lies over the page, as the record does: its 420 px ran out of the screen, and Save with them. */
   [data-studio-dock][data-vp-dock='mapping'] { width: 0; border-left: 0; }
   .nds-vp-dock { position: fixed; inset: var(--nds-topbar-h, 56px) 0 0; z-index: var(--nds-z-rail); width: auto; height: auto; }
   .nds-vp-channel { overflow-y: auto; }
-  .nds-vp-channel > .nds-vp-sheet { flex: none; min-height: 440px; }
+  .nds-vp-channel > .nds-vp-sheet { flex: none; min-height: var(--nds-grid-sheet-min, 440px); }
 }

@@ -180,6 +180,8 @@ export function CaseDialog(p: CaseDialogProps) {
           <div key={row.key} className={styles.sizeRow}>
             <span className={styles.units}>{numberInput(row, 'unitsPerCase', { ariaLabel: `${CASE_DIALOG_COPY.units}, size ${i + 1}`, first: i === 0 })}</span>
             <span className={styles.sides}>
+              {/* On a phone the sides stand under the units: their word stands with them, not over the units. */}
+              <span className={styles.sidesWord} aria-hidden>{CASE_DIALOG_COPY.size}</span>
               {SIDES.map(([f, word], k) => (
                 <span key={f} className={styles.side}>
                   {k > 0 && <span className={styles.times} aria-hidden>×</span>}

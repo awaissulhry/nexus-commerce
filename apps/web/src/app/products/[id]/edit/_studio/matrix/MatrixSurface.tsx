@@ -78,7 +78,8 @@ import { DEFAULT_DENSITY } from '@/app/products/next/density'
 import { usePublicationBarrier, useRegisterViewChip, useSaveReporter, useStudioScope, useViewChips } from '../contracts'
 import { useMasterSheet } from '../sheet/master/useMasterSheet'
 import { useReferenceNames } from '../sheet/useReferenceNames'
-import { useUnpinOnNarrowSheet } from '../sheet/useNarrowSheet'
+import { useEditorRoom } from '../sheet/useEditorRoom'
+import { useNarrowSheet, useUnpinOnNarrowSheet } from '../sheet/useNarrowSheet'
 import type { PublishActionCell } from '@nexus/shared/publish-actions'
 import { usePublishActions } from '../sheet/usePublishActions'
 import type { PublishActionsDestination } from '../sheet/publishActionsApi'
@@ -137,6 +138,9 @@ const PERSIST_KEYS = ['columnSizing', 'columnPinning', 'sort'] as const
 const INVENTORY_KINDS: readonly MatrixCellKind[] = ['fulfilment', 'syncMode', 'syncQty', 'syncBuffer']
 const PRICING_KINDS: readonly MatrixCellKind[] = ['price', 'salePrice', 'businessPrice', 'businessTiers']
 const BUSINESS_KINDS: readonly MatrixCellKind[] = ['businessPrice', 'businessTiers']
+/** For `useEditorRoom`: the cells of these columns open a window of their own, so the table need not move for them. */
+const matrixEditorColumn = (colId: string) => (colId === STOCK_COL || colId === CASE_COL || colId === FBA_COL || isMatrixFromColId(colId)
+  || BUSINESS_KINDS.includes(parseMatrixColId(colId)?.kind as MatrixCellKind) ? null : undefined)
 
 /** The Status columns' read: every market, each as its own channel sheet reads it (new rows on each main listing). */
 const MATRIX_PUBLISH_DESTINATION: PublishActionsDestination = { newRows: 'every' }
@@ -504,6 +508,9 @@ export function MatrixSurface({ productId }: { productId: string }) {
      and keeps its whole SKU. */
   const [gridReady, setGridReady] = useState(0)
   useUnpinOnNarrowSheet(getGridApi, gridReady)
+  const narrow = useNarrowSheet()
+  /* A cell at the right edge gets room for its editor first, as on the Information page: its window was 50 px wide there. */
+  useEditorRoom(getGridApi, gridReady, matrixEditorColumn)
   /* The parent's chevron reads the fold at paint time: redraw the Product cells when it turns. */
   useEffect(() => {
     const api = getGridApi()
@@ -984,9 +991,9 @@ export function MatrixSurface({ productId }: { productId: string }) {
       coordinates: visibleCoordinates, cellsOf: matrix.cellsOf, rowOf: matrix.rowOf, tracker,
       sheetColumns: sheet?.columns ?? [], locale: localeOrFirst, market: marketOrFirst,
       axesRef, rowMenuRef, onPickFulfilment, rowsRef, variantsCollapsedRef, onToggleVariants,
-      statusColumnOf, onOpenStock: stockDoor, onOpenFrom: fromDoor, onOpenCase: caseDoor, onOpenBusiness: openBusiness, fbaPlansOf, onValueRefused,
+      statusColumnOf, onOpenStock: stockDoor, onOpenFrom: fromDoor, onOpenCase: caseDoor, onOpenBusiness: openBusiness, fbaPlansOf, onValueRefused, narrow,
     }),
-    [visibleCoordinates, matrix.cellsOf, matrix.rowOf, tracker, sheet?.columns, localeOrFirst, marketOrFirst, onPickFulfilment, onToggleVariants, statusColumnOf, stockDoor, fromDoor, caseDoor, openBusiness, fbaPlansOf, onValueRefused],
+    [visibleCoordinates, matrix.cellsOf, matrix.rowOf, tracker, sheet?.columns, localeOrFirst, marketOrFirst, onPickFulfilment, onToggleVariants, statusColumnOf, stockDoor, fromDoor, caseDoor, openBusiness, fbaPlansOf, onValueRefused, narrow],
   )
   const defaultColDef = useMemo<ColDef<StudioRow>>(() => ({ sortable: true, resizable: true }), [])
   const rowSelection = useMemo(() => gridSelection<StudioRow>(), [])

@@ -100,6 +100,18 @@
     white-space: nowrap;
   }
 }
+/* On a computer the words change at each save ("Autosave on", "Saving…", "Saved 03:48") and the SKU and the states beside them
+   slid by 25 to 100 px. The place has one width now; longer words take two lines in it. */
+@media (min-width: 761px) {
+  .saveState {
+    inline-size: 96px;
+    justify-content: flex-end;
+    line-height: 1.2;
+    text-align: right;
+    white-space: normal;
+  }
+  .saveState > svg { flex: none; }
+}
 /* The saving ring is the DS `Spinner` (step 4, D6); this file only places it. */
 
 /* ── tab placeholders ────────────────────────────────────────────── */

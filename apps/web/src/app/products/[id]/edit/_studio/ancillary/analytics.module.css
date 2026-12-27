@@ -51,6 +51,10 @@
 
 @media (max-width: 600px) {
   .page { padding: 12px 16px 16px; }
+  /* Two tiles beside each other on a phone: a sum broke in two ("€875.0" and "0" under it in the big tiles, from €10,000.00 in
+     the small ones). */
+  .page :global(.nds-metrics .nds-metric .val),
+  .page :global(.nds-metrics.sm .nds-metric .val) { font-size: var(--nds-font-size-md); overflow-wrap: normal; }
 }
 
 /* ── activity ─────────────────────────────────────────────────────── */

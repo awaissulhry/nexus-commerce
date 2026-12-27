@@ -26,7 +26,7 @@ import { sameTable } from '../../sheet/garmentMeasurements'
 import { EbayPolicyInput, isEbayPolicyField } from '../../sheet/EbayPolicyInput'
 import ProductTypePicker from '@/components/products/ProductTypePicker'
 import { AttributeShapeInput } from '../../sheet/AttributeShapeInput'
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { History, Pencil, Pin, RotateCcw } from 'lucide-react'
 import { mappingHref } from '@/app/channels/mapping/_shared/navigation'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
@@ -165,6 +165,18 @@ function RecordFieldImpl({
   const effective = isVariationTheme ? asVariationThemeText(cell?.value) : column.key === 'fitGarment' ? garmentSummary(cell?.value) : asText(cell?.value)
 
   const [editing, setEditing] = useState(false)
+  /* A press on an inherited value opens its field, and the person types at once. A text, a list and a switch did not take the
+     keyboard: the letters went to the page, whose shortcuts then opened another page. */
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = root.current
+    if (!editing || !el || el.contains(document.activeElement)) return
+    const text = el.querySelector<HTMLElement>('[contenteditable="true"]')
+    const field = text ?? el.querySelector<HTMLElement>('input, textarea, select, [role="combobox"], [role="switch"]')
+    field?.focus()
+    if (text) window.getSelection()?.selectAllChildren(text)
+    if (text) window.getSelection()?.collapseToEnd()
+  }, [editing])
   const [draft, setDraft] = useState(effective)
   const [autosave] = useState(() => createIdleCommit(IDLE_MS))
   const { registerPublicationBarrier } = usePublicationSave()
@@ -605,6 +617,7 @@ function RecordFieldImpl({
 
   return (
     <div
+      ref={root}
       className={`${styles.field}${focused ? ` ${styles.fieldFocused}` : ''}`}
       data-field={column.key}
     >
@@ -614,7 +627,8 @@ function RecordFieldImpl({
         required={required}
         hint={isVariationTheme
           ? [column.helpText, 'Edit the variation theme in the sheet.'].filter(Boolean).join(' ')
-          : column.helpText}
+          // The table of measurements says its own help above the table: the same sentence stood under it once more.
+          : column.key === 'fitGarment' && (!inherited || editing) ? undefined : column.helpText}
       >
         {control}
       </Field>
