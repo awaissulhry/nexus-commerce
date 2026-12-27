@@ -26,11 +26,13 @@ const LISTED = 20
 
 const counted = <K extends string>(rows: Array<Record<K, unknown> & { _count: { _all: number } }>, key: K) =>
   Object.fromEntries(rows.map((row) => [String(row[key] ?? 'none'), row._count._all]))
+/** The parcel of a swap is no order that somebody made: it is to ship like every other (`toShip`), and it is in no count of orders. */
+const BOUGHT = { deletedAt: null, replacesReturnId: null }
 const iso = (value: Date | null | undefined) => (value ? value.toISOString() : null)
 
 async function ordersReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
-  const where = { deletedAt: null, purchaseDate: { gte: since } }
+  const where = { ...BOUGHT, purchaseDate: { gte: since } }
   const live = { ...where, status: { notIn: ['CANCELLED' as const, 'REFUNDED' as const] } }
   const { where: queue, now } = pendingOrdersWhere({})
   const merchantQueue = { AND: [queue, { id: { notIn: await notPaidIds() } }] }
@@ -58,9 +60,9 @@ async function ordersReport(days: number) {
 async function syncHealthReport() {
   const dayAgo = new Date(Date.now() - DAY)
   const [newestBought, newestReceived, lastDay] = await Promise.all([
-    prisma.order.groupBy({ by: ['channel'], where: { deletedAt: null }, _max: { purchaseDate: true } }),
-    prisma.order.groupBy({ by: ['channel'], where: { deletedAt: null }, _max: { createdAt: true } }),
-    prisma.order.groupBy({ by: ['channel'], where: { deletedAt: null, createdAt: { gte: dayAgo } }, _count: { _all: true } }),
+    prisma.order.groupBy({ by: ['channel'], where: BOUGHT, _max: { purchaseDate: true } }),
+    prisma.order.groupBy({ by: ['channel'], where: BOUGHT, _max: { createdAt: true } }),
+    prisma.order.groupBy({ by: ['channel'], where: { ...BOUGHT, createdAt: { gte: dayAgo } }, _count: { _all: true } }),
   ])
   const received = new Map(newestReceived.map((row) => [row.channel, row._max.createdAt]))
   const recent = new Map(lastDay.map((row) => [row.channel, row._count._all]))
@@ -110,9 +112,11 @@ async function returnsReport(days: number) {
     prisma.return.groupBy({ by: ['status'], where, _count: { _all: true } }),
     prisma.return.groupBy({ by: ['refundStatus'], where, _count: { _all: true } }),
     prisma.return.groupBy({ by: ['reason'], where, _count: { _all: true }, orderBy: { _count: { reason: 'desc' } }, take: 10 }),
-    prisma.order.count({ where: { deletedAt: null, purchaseDate: { gte: since } } }),
+    prisma.order.count({ where: { ...BOUGHT, purchaseDate: { gte: since } } }),
     prisma.return.count({ where: { ...where, isFbaReturn: true } }),
   ])
+  // A swapped size that came back too is one more return to work on, and not one more order that came back.
+  const ofSwaps = await prisma.return.count({ where: { ...where, order: { replacesReturnId: { not: null } } } })
   return {
     days,
     total,
@@ -120,7 +124,7 @@ async function returnsReport(days: number) {
     byStatus: counted(byStatus, 'status'),
     byRefundStatus: counted(byRefundStatus, 'refundStatus'),
     topReasons: byReason.map((row) => ({ reason: row.reason, count: row._count._all })),
-    returnRatePct: orders ? Math.round((total / orders) * 1000) / 10 : null,
+    returnRatePct: orders ? Math.round(((total - ofSwaps) / orders) * 1000) / 10 : null,
   }
 }
 

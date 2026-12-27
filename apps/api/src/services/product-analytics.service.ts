@@ -10,7 +10,7 @@
  * "Available 0" and no sales while its variants held stock and sold. Money is never added across currencies.
  *
  * Data sources, over the product and, for a family, its variants:
- *   - Sales:     DailySalesAggregate (grouped by channel/marketplace; the market's own currency)
+ *   - Sales:     DailySalesAggregate (grouped by channel/marketplace; the market's own currency), without the parcels of swaps
  *   - Inventory: StockLevel.available (sum; no stock row = not known, never 0)
  *   - Pricing:   ChannelListing + BuyBoxHistory + RepricingDecision
  *   - Quality:   ListingQualitySnapshot (latest per channel, from PA.2)
@@ -22,6 +22,7 @@ import type { PrismaClient } from '@nexus/database'
 import { Prisma } from '@prisma/client'
 import { countsAsStars, ratingInMeasure, ratingMeasureOf, ratingOf } from './reviews/review-rating.js'
 import { visibleReviewWhere } from './reviews/review-visibility.js'
+import { swapPieces, type SwapPieces } from './sales-aggregate.service.js'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -215,6 +216,9 @@ export function revenuePerCurrency(rows: ReadonlyArray<{ currency: string | null
   return [...by].map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 })).sort((a, b) => b.amount - a.amount)
 }
 
+/** The pieces of these rows that a swap sent: they left, and nobody bought them. */
+const swapped = (rows: readonly SwapPieces[], of: (row: SwapPieces) => boolean): number => rows.reduce((n, row) => n + (of(row) ? row.pieces : 0), 0)
+
 export async function getProductAnalytics(
   prisma: PrismaClient,
   productId: string,
@@ -230,7 +234,7 @@ export async function getProductAnalytics(
 
   // ── Sales aggregation ────────────────────────────────────────────────────
   const inWindow = { sku: { in: skus }, day: { gte: cutoff } }
-  const [salesRows, skuRows, stockoutRows, currencies] = await Promise.all([
+  const [salesRows, skuRows, stockoutRows, currencies, swaps] = await Promise.all([
     prisma.dailySalesAggregate.groupBy({
       by: ['channel', 'marketplace'],
       where: inWindow,
@@ -243,6 +247,7 @@ export async function getProductAnalytics(
     // A day counts once, however many channels (or variants) were out of stock on it.
     prisma.dailySalesAggregate.groupBy({ by: ['day'], where: { ...inWindow, isStockOut: true } }),
     prisma.marketplace.findMany({ select: { channel: true, code: true, currency: true, isActive: true } }),
+    swapPieces(prisma, skus, cutoff),
   ])
 
   // `ordersCount` is per SKU: over a family, an order with two of its variants was counted twice.
@@ -250,7 +255,7 @@ export async function getProductAnalytics(
     ? await prisma.$queryRaw<Array<{ channel: string | null; marketplace: string | null; orders: number }>>(Prisma.sql`
         SELECT o.channel::text AS channel, COALESCE(o.marketplace, 'GLOBAL') AS marketplace, COUNT(DISTINCT o.id)::int AS orders
         FROM "OrderItem" i JOIN "Order" o ON o.id = i."orderId"
-        WHERE i.sku IN (${Prisma.join(skus)}) AND o.status::text <> 'CANCELLED'
+        WHERE i.sku IN (${Prisma.join(skus)}) AND o.status::text <> 'CANCELLED' AND o."replacesReturnId" IS NULL
           AND COALESCE(o."purchaseDate", o."createdAt") >= ${cutoff}
         GROUP BY o.channel, COALESCE(o.marketplace, 'GLOBAL')`)
     : []
@@ -261,14 +266,15 @@ export async function getProductAnalytics(
   const byChannel: SalesChannel[] = salesRows.map((r) => ({
     channel: r.channel,
     marketplace: r.marketplace,
-    units: r._sum.unitsSold ?? 0,
+    units: (r._sum.unitsSold ?? 0) - swapped(swaps, (s) => s.channel === r.channel && s.marketplace === r.marketplace),
     revenue: Number(r._sum.grossRevenue ?? 0),
     currency: salesCurrency(r.channel, r.marketplace, currencies),
     orders: ordersOf(r.channel, r.marketplace, r._sum.ordersCount ?? 0),
     avgConversionRate: Number(r._avg.conversionRate ?? 0),
     avgBuyBoxPct: Number(r._avg.buyBoxPct ?? 0),
     avgSessionCount: Math.round((r._sum.sessions ?? 0) / days),
-  })).sort((a, b) => b.units - a.units || a.channel.localeCompare(b.channel) || (a.marketplace ?? '').localeCompare(b.marketplace ?? ''))
+    // A place where nothing but parcels of swaps left sold nothing.
+  })).filter((c) => c.units > 0 || c.orders > 0 || !swaps.some((s) => s.channel === c.channel && s.marketplace === c.marketplace)).sort((a, b) => b.units - a.units || a.channel.localeCompare(b.channel) || (a.marketplace ?? '').localeCompare(b.marketplace ?? ''))
 
   const totalUnits = byChannel.reduce((s, c) => s + c.units, 0)
   const revenue = revenuePerCurrency(byChannel)
@@ -280,8 +286,10 @@ export async function getProductAnalytics(
   const sumOf = (list: typeof stockRows) => (list.length ? list.reduce((s, r) => s + r.available, 0) : null)
   const totalAvailable = sumOf(stockRows)
   const isAmazon = (r: (typeof stockRows)[number]) => r.location?.type === 'AMAZON_FBA'
-  const daysOfInventory = totalAvailable !== null && avgDailyUnits > 0
-    ? Math.round(totalAvailable / avgDailyUnits)
+  // How long the stock lasts counts every piece that leaves, a swap too.
+  const leaving = totalUnits + swapped(swaps, () => true)
+  const daysOfInventory = totalAvailable !== null && leaving > 0
+    ? Math.round(totalAvailable / (leaving / days))
     : null
 
   // ── Pricing ──────────────────────────────────────────────────────────────
@@ -398,7 +406,7 @@ export async function getProductAnalytics(
     const sold = skuRows.filter((r) => r.sku === v.sku)
     return {
       id: v.id, sku: v.sku, name: v.name,
-      units: sold.reduce((s, r) => s + (r._sum.unitsSold ?? 0), 0),
+      units: sold.reduce((s, r) => s + (r._sum.unitsSold ?? 0), 0) - swapped(swaps, (s) => s.sku === v.sku),
       revenue: revenuePerCurrency(sold.map((r) => ({ currency: salesCurrency(r.channel, r.marketplace, currencies), revenue: Number(r._sum.grossRevenue ?? 0) }))),
       available: sumOf(stockRows.filter((r) => r.productId === v.id)),
     }
@@ -448,21 +456,32 @@ export async function getProductTrend(
   if (!rows) return []
 
   const calendar = windowDays(days)
-  const sold = await prisma.dailySalesAggregate.groupBy({
-    by: ['day'],
-    where: { sku: { in: rows.skus }, day: { gte: new Date(`${calendar[0]}T00:00:00Z`) } },
-    _sum: { unitsSold: true, sessions: true },
-    _avg: { conversionRate: true, buyBoxPct: true },
-    orderBy: { day: 'asc' },
+  const since = new Date(`${calendar[0]}T00:00:00Z`)
+  const [left, swaps] = await Promise.all([
+    prisma.dailySalesAggregate.groupBy({
+      by: ['day'],
+      where: { sku: { in: rows.skus }, day: { gte: since } },
+      _sum: { unitsSold: true, sessions: true },
+      _avg: { conversionRate: true, buyBoxPct: true },
+      orderBy: { day: 'asc' },
+    }),
+    swapPieces(prisma, rows.skus, since),
+  ])
+  const sold = left.flatMap((r) => {
+    const day = r.day.toISOString().slice(0, 10)
+    const swap = swapped(swaps, (s) => s.day === day)
+    const units = (r._sum.unitsSold ?? 0) - swap
+    // Nothing but the parcel of a swap: no sale on this day.
+    return swap && units <= 0 && !r._sum.sessions ? [] : [{ ...r, day, units }]
   })
   if (!sold.length) return []
-  const byDay = new Map(sold.map((r) => [r.day.toISOString().slice(0, 10), r]))
+  const byDay = new Map(sold.map((r) => [r.day, r]))
 
   return calendar.map((day) => {
     const r = byDay.get(day)
     return {
       day,
-      units: r?._sum.unitsSold ?? 0,
+      units: r?.units ?? 0,
       sessions: r?._sum.sessions ?? null,
       conversionRate: r?._avg.conversionRate ? Number(r._avg.conversionRate) : null,
       buyBoxPct: r?._avg.buyBoxPct ? Number(r._avg.buyBoxPct) : null,

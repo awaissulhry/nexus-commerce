@@ -41,8 +41,8 @@ const LISTED: Where = { joinedIntoId: null, OR: [{ orders: { some: NOT_AMAZON } 
 
 const COMPANY: Where = { OR: [{ fiscalKind: 'B2B' }, { AND: [{ partitaIva: { not: null } }, { partitaIva: { not: '' } }] }, { orders: { some: { fiscalKind: 'B2B', deletedAt: null } } }] }
 const empty = (field: 'partitaIva' | 'codiceDestinatario' | 'pecEmail'): Where => ({ OR: [{ [field]: null }, { [field]: '' }] })
-/** The same question as the reason "no tax code" of an order: a company in Italy, an order without an invoice, and something missing. */
-const TAX_ORDER: Prisma.OrderWhereInput = { AND: [{ deletedAt: null, fiscalInvoice: null, status: { notIn: ['CANCELLED', 'REFUNDED', 'RETURNED'] } }, shipsToWhere(['IT'])] }
+/** The same question as the reason "no tax code" of an order: a company in Italy, an order without an invoice (the parcel of a swap never gets one), and something missing. */
+const TAX_ORDER: Prisma.OrderWhereInput = { AND: [{ deletedAt: null, fiscalInvoice: null, replacesReturnId: null, status: { notIn: ['CANCELLED', 'REFUNDED', 'RETURNED'] } }, shipsToWhere(['IT'])] }
 const TAX: Where = { AND: [COMPANY, { OR: [empty('partitaIva'), { AND: [empty('codiceDestinatario'), empty('pecEmail')] }] }, { orders: { some: TAX_ORDER } }] }
 /** "BOOTS" → "Boots". */
 const kindWords = (type: string | null | undefined): string | null => { const words = type?.trim().replace(/_/g, ' ').toLowerCase(); return words ? words[0].toUpperCase() + words.slice(1) : null }
@@ -54,7 +54,7 @@ async function readMarks(): Promise<Marks> {
     prisma.customer.findMany({ where: { joinedIntoId: null, manualReviewState: 'REJECTED' }, select: { id: true } }),
     prisma.$queryRaw<Array<{ id: string }>>`
       SELECT COALESCE(c."joinedIntoId", c.id) AS id FROM "Return" r JOIN "Order" o ON o.id = r."orderId" JOIN "Customer" c ON c.id = o."customerId"
-       WHERE o.channel::text <> 'AMAZON' AND o."deletedAt" IS NULL AND ${realReturnSql('r')} GROUP BY 1 HAVING count(*) >= ${RETURNS_A_LOT}`,
+       WHERE o.channel::text <> 'AMAZON' AND o."deletedAt" IS NULL AND o."replacesReturnId" IS NULL AND ${realReturnSql('r')} GROUP BY 1 HAVING count(*) >= ${RETURNS_A_LOT}`,
   ])
   const words = await blockedBy(rejected.map((c) => c.id))
   return { blocked: rejected.filter((c) => words.has(c.id)).map((c) => c.id), oldMarks: rejected.filter((c) => !words.has(c.id)).map((c) => c.id), words, returnsALot: back.map((b) => b.id) }

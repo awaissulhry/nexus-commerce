@@ -129,8 +129,8 @@ async function buyerOf(order: FactOrderRow, more: More): Promise<WindowBuyer> {
     id: known ? root!.id : null, name: to.name ?? shownName(order.customerName), email: order.channel === 'AMAZON' ? null : ownEmail(order.customerEmail), phone: to.phone, country: to.countryCode, addressChanged: to.edited, language: languageName(languageOf(order)), otherOrders, otherReturns, company,
     address: [to.company, to.line1, to.line2, [to.postalCode, to.city, to.state].filter(Boolean).join(' ')].filter((x): x is string => !!x),
     decision: block ? { id: 'BLOCKED', words: block.words, tone: 'danger' } : root?.manualReviewState === 'REJECTED' ? { id: 'OLD_MARK', words: 'Marked Rejected in the past. Nobody noted by whom', tone: 'warning' } : root?.manualReviewState === 'PENDING' ? { id: 'CHECK', words: 'Check before you ship', tone: 'warning' } : root?.manualReviewState === 'APPROVED' ? { id: 'SAFE', words: 'Safe', tone: 'success' } : null,
-    // The invoice reads the order, not the buyer: what only the buyer has is shown, and still waits to be saved on the order.
-    tax: { ...tax, missing: taxMissing(more, company) },
+    // The invoice reads the order, not the buyer: what only the buyer has is shown, and still waits to be saved on the order. The parcel of a swap has no invoice: nothing is missing.
+    tax: { ...tax, missing: order.replacesReturnId ? [] : taxMissing(more, company) },
   }
 }
 

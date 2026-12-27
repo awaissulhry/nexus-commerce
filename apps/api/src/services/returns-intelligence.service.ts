@@ -60,7 +60,8 @@ export async function computeReturnsIntelligence(opts?: { windowDays?: number })
     prisma.$queryRaw<Array<{ email: string; name: string | null; return_count: bigint; refund_cents: bigint }>>`
       SELECT o."customerEmail" AS email,
              MAX(o."customerName") AS name,
-             COUNT(DISTINCT r.id) FILTER (WHERE ${realReturnSql('r')})::bigint AS return_count,
+             -- The parcel of a swap is no order of its own, and its return is not one of the buyer's orders that came back.
+             COUNT(DISTINCT r.id) FILTER (WHERE ${realReturnSql('r')} AND o."replacesReturnId" IS NULL)::bigint AS return_count,
              COALESCE(SUM(r."refundCents"), 0)::bigint AS refund_cents
       FROM "Return" r
       JOIN "Order" o ON o.id = r."orderId"
@@ -70,7 +71,7 @@ export async function computeReturnsIntelligence(opts?: { windowDays?: number })
     prisma.$queryRaw<Array<{ email: string; order_count: bigint }>>`
       SELECT "customerEmail" AS email, COUNT(*)::bigint AS order_count
       FROM "Order"
-      WHERE "createdAt" >= ${since} AND "customerEmail" IS NOT NULL
+      WHERE "createdAt" >= ${since} AND "customerEmail" IS NOT NULL AND "replacesReturnId" IS NULL
       GROUP BY "customerEmail"
     `,
     // Posted refunds by kind — the retention/leakage lens.
