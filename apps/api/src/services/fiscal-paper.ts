@@ -19,6 +19,7 @@
 import type { Prisma } from '@prisma/client'
 import { share, type PaidNote } from '@nexus/shared/order-lines'
 import { vatReason, type VatReason } from '@nexus/shared/vat-reasons'
+import { dayOf } from './numbers/period.js'
 import { orderedSkuOf } from './orders/change-size/changes.js'
 import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT, paidOf, unkeptLine, valuesOf, type MoneyItem, type MoneyOrder } from './orders/line-money.js'
 
@@ -196,8 +197,20 @@ export function drawUnkeptPaper(order: Pick<PaperOrder, 'channel' | 'items'>, is
 export const drawnInvoice = (paper: { sums: unknown; issuedAt: Date }, order: Pick<PaperOrder, 'channel' | 'items'>, usualVat = DEFAULT_VAT): Drawn => { const sums = keptSums(paper.sums); return sums ? drawPaper(sums) : drawUnkeptPaper(order, paper.issuedAt, { usualVat }) }
 /** The same of a credit note: without kept sums, the refund's part of the full price of each line. */
 export const drawnCreditNote = (paper: { sums: unknown; issuedAt: Date; amountCents: number }, order: Pick<PaperOrder, 'channel' | 'items'>): Drawn => { const sums = keptSums(paper.sums); return sums ? drawPaper(sums) : drawUnkeptPaper(order, paper.issuedAt, { paidBackCents: paper.amountCents }) }
-/** The day that stands on a paper, printed and in its XML: the day in UTC, also at the edge of a month. */
-export const printedDay = (issuedAt: Date): string => issuedAt.toISOString().slice(0, 10)
+/**
+ * From this day on, a paper and a day of takings follow the clock of the business: midnight in Rome, not midnight UTC (01:00 there).
+ * Everything of before keeps the day in UTC, as Nexus always counted it: it may be with the tax office already. So 31 December 2026
+ * is one hour shorter, and nothing stands in two days or in none.
+ */
+export const OWN_DAYS_FROM = '2027-01-01'
+const utcDay = (at: Date): string => at.toISOString().slice(0, 10)
+/** The day of a paper made at this moment, and of a sale in the takings (YYYY-MM-DD). */
+export const paperDay = (at: Date, timeZone: string): string => { const own = dayOf(at, timeZone); return own < OWN_DAYS_FROM ? utcDay(at) : own }
+/** The year whose row of numbers it takes: the one of its day. */
+export const fiscalYearOf = (issuedAt: Date, timeZone: string): number => Number(paperDay(issuedAt, timeZone).slice(0, 4))
+/** The day that stands on a paper, printed and in its XML: always a day of the year of its number, also when that was given by an older version. */
+export const printedDay = (paper: { issuedAt: Date; fiscalYear: number }, timeZone: string): string =>
+  (paper.fiscalYear < Number(OWN_DAYS_FROM.slice(0, 4)) ? utcDay(paper.issuedAt) : paperDay(paper.issuedAt, timeZone))
 
 /** Stamp duty (DPR 642/72): 2 euro on an invoice with more than 77.47 euro without VAT. */
 const STAMP = 2, STAMP_ABOVE = 77.47

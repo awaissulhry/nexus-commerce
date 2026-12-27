@@ -44,8 +44,8 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
 import { logger } from '../utils/logger.js'
-import { drawPaper, goodsOf, paperOf, vatOfItem, type PaperSums } from './fiscal-paper.js'
-import { businessPlace } from './numbers/period.js'
+import { drawPaper, goodsOf, OWN_DAYS_FROM, paperOf, vatOfItem, type PaperSums } from './fiscal-paper.js'
+import { addDays, businessPlace, startOf } from './numbers/period.js'
 import { readRefunds } from './numbers/refunds.js'
 import { readingContext, SOLD_WHERE } from './numbers/sales.js'
 import { areaOf } from './numbers/vat.js'
@@ -207,16 +207,21 @@ export function oldTakingsOf(orders: readonly TakingsOrder[]): Takings {
   return { byRate: [...byRate].sort((a, b) => b[0] - a[0]).map(([rate, v]) => ({ rate, imponibile: cents(v.imponibile), imposta: cents(v.imposta) })), totalImponibile, totalImposta, toCheck: [] }
 }
 
-/** The day as this service has always cut it (UTC). */
-export const takingsDay = (date: string) => ({ start: new Date(`${date}T00:00:00Z`), end: new Date(`${date}T23:59:59.999Z`) })
+/** A day of takings, first and last moment: from 2027 on by the clock of the business, before that in UTC, as its file always said it (`paperDay`). */
+export const takingsDay = (date: string, timeZone: string) => {
+  const begins = (day: string) => (day < OWN_DAYS_FROM ? new Date(`${day}T00:00:00Z`) : startOf(day, timeZone))
+  return { start: begins(date), end: new Date(begins(addDays(date, 1)).getTime() - 1) }
+}
 
 /**
- * Money that went back to the buyers of these takings, whole or a part, in cents by the day it went back (the days of the file, UTC).
+ * Money that went back to the buyers of these takings, whole or a part, in cents by the day it went back (the days of the file: `takingsDay`).
  * No file ever took it off, so a person must be able to see it: on the page, in the list for the accountant and in the words of the file.
  */
 export async function takingsPaidBack(from: Date, to: Date): Promise<Map<string, number>> {
   const ctx = await readingContext()
-  const { lines } = await readRefunds({ from, to: new Date(to.getTime() + 1) }, { ...ctx, place: { ...ctx.place, timeZone: 'UTC' } }, RESPONSIBLE_CHANNELS)
+  const [end, turn] = [new Date(to.getTime() + 1), startOf(OWN_DAYS_FROM, ctx.place.timeZone)]
+  const read = async (from: Date, to: Date, timeZone: string) => (from < to ? (await readRefunds({ from, to }, { ...ctx, place: { ...ctx.place, timeZone } }, RESPONSIBLE_CHANNELS)).lines : [])
+  const lines = [...await read(from, end < turn ? end : turn, 'UTC'), ...await read(from > turn ? from : turn, end, ctx.place.timeZone)]
   const ids = [...new Set(lines.flatMap((l) => l.orderId ?? []))]
   const orders = ids.length ? await prisma.order.findMany({ where: { ...TAKINGS_ORDERS, id: { in: ids } }, select: TAKINGS_SELECT }) : []
   const inside = new Set(orders.filter((o) => !takingsPlaceOf(o, ctx.place.country)).map((o) => o.id))
@@ -241,11 +246,12 @@ export async function generateCorrispettiviDaily(
 ): Promise<CorrispettiviDailyResult> {
   const legal = await requireCompanyIdentity(['vat'], 'the daily corrispettivi')
   const ISSUER = { vatNumber: legal.vatNumber ?? '', fiscalCode: legal.fiscalCode, rtMatricola: legal.rtMatricola }
-  const { start, end } = takingsDay(date)
+  const place = await businessPlace()
+  const { start, end } = takingsDay(date, place.timeZone)
   const within = { gte: start, lte: end }
-  const [allOrders, rule, place, backByDay] = await Promise.all([
+  const [allOrders, rule, backByDay] = await Promise.all([
     prisma.order.findMany({ where: { ...TAKINGS_ORDERS, AND: [{ OR: [{ purchaseDate: within }, { purchaseDate: null, createdAt: within }] }] }, select: TAKINGS_SELECT }),
-    paperRule(), businessPlace(), takingsPaidBack(start, end),
+    paperRule(), takingsPaidBack(start, end),
   ])
   const paidBack = (backByDay.get(date) ?? 0) / 100
   const { inside: dayOrders, notMarked, outside } = splitTakings(allOrders, place.country)

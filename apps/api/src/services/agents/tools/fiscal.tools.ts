@@ -21,8 +21,9 @@ import { auditLogService } from '../../audit-log.service.js'
 import { currentInvoiceIssuer, MissingBusinessIdentityError, requireInvoiceIdentity } from '../../business-identity.service.js'
 import { assignInvoiceNumber } from '../../fiscal-invoice.service.js'
 import { assignCreditNoteNumber } from '../../credit-note.service.js'
-import { PaperRefused, sumsForNumber } from '../../fiscal-paper.js'
+import { fiscalYearOf, PaperRefused, sumsForNumber } from '../../fiscal-paper.js'
 import { INVOICE_ORDER_SELECT, whyNoInvoiceNow } from '../../invoice-refusal.js'
+import { businessPlace } from '../../numbers/period.js'
 import { paperRule } from '../../paper-rule.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
@@ -93,7 +94,7 @@ async function preview(a: Args): Promise<ToolResult> {
     ok: true,
     preview: {
       action: 'issue-fiscal-document',
-      series: { issuer: currentInvoiceIssuer(), fiscalYear: new Date().getFullYear() },
+      series: { issuer: currentInvoiceIssuer(), fiscalYear: fiscalYearOf(new Date(), (await businessPlace()).timeZone) },
       invoices,
       creditNotes,
       causale: a.causale ?? null,
