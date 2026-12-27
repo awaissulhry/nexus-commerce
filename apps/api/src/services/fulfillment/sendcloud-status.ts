@@ -50,6 +50,9 @@ const WORDS: ReadonlyArray<[RegExp, ParcelMeaning]> = [
   [/(delivery|deliver) attempt|attempt\w* (to )?deliver|recipient (was )?not (at )?home/, { trackingCode: 'DELIVERY_ATTEMPTED' }],
   [/not collected|not (yet )?picked up|error collecting|announcement failed/, { trackingCode: 'INFO' }],
   [/unable to deliver|undeliverable|not deliver|could not be delivered|damaged|\blost\b|refused|address (is )?(invalid|wrong|incorrect)/, { trackingCode: 'EXCEPTION' }],
+  // The buyer or the shop changed something, and the parcel may still lie here: it moves nothing.
+  [/(method|date|address|time|slot|point) (was |is |has been )?changed|\bchang\w* (of|the) (delivery|address)/, { trackingCode: 'INFO' }],
+  [/exception/, { trackingCode: 'EXCEPTION' }],
   [/ready to send|being announced|\bannounced\b|no label|label (printed|created)/, { trackingCode: 'ANNOUNCED' }],
   [/await\w* (customer )?pick ?up|ready (for|to be) (pick ?up|collect)|at (a |the )?(service|pick ?up) point/, { trackingCode: 'INFO', shipmentStatus: 'IN_TRANSIT' }],
   [/collected by customer|\bdelivered\b/, { trackingCode: 'DELIVERED', shipmentStatus: 'DELIVERED' }],
@@ -58,7 +61,7 @@ const WORDS: ReadonlyArray<[RegExp, ParcelMeaning]> = [
   [/en route|on (its|the) way|in transit|transport|sort(ed|ing)|depot|\bhub\b|customs|delayed/, { trackingCode: 'IN_TRANSIT', shipmentStatus: 'IN_TRANSIT' }],
 ]
 /** Words that say trouble, in the languages of our shops: such a state never says "it left us". */
-const TROUBLE = /error|errore|erreur|fehler|fail|fallit|unknown|unbekannt|sconosciut|inconn|problem|\bnot\b|\bnon\b|nicht|unable|impossib|wait|attes|refus|rifiut|lost|smarrit|damage|danneggi|hold|cancel|annul|storn|anul|request|richiest/
+const TROUBLE = /error|errore|erreur|fehler|exception|eccezion|ausnahme|\bchang|cambia|geänder|modif|fail|fallit|unknown|unbekannt|sconosciut|inconn|problem|\bnot\b|\bnon\b|nicht|unable|impossib|wait|attes|refus|rifiut|lost|smarrit|damage|danneggi|hold|cancel|annul|storn|anul|request|richiest/
 
 const plain = (words: string | null | undefined) => (words ?? '').toLowerCase().replace(/\(mock\)/g, '').replace(/\s+/g, ' ').trim()
 export const meaningOfWords = (words: string | null | undefined): ParcelMeaning | null => { const text = plain(words); return text ? WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? null : null }

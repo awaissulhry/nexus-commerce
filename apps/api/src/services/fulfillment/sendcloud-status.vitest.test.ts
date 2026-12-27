@@ -18,6 +18,12 @@ describe('what a state of Sendcloud means', () => {
     expect(move(3, 'En route to sorting center')).toEqual(['PICKED_UP', 'SHIPPED', true])
     expect(move(11)).toEqual(['DELIVERED', 'DELIVERED', true])
   })
+  it('🔴 a changed date, method or address says nothing about where the parcel is, and an exception is trouble: no "shipped" goes to the shop', () => {
+    for (const [id, words] of [[62993, 'Delivery method changed'], [62994, 'Delivery date changed'], [62995, 'Delivery address changed']] as const) expect(move(id, words), words).toEqual(['INFO', null, true])
+    expect(move(62996, 'Exception')).toEqual(['EXCEPTION', null, true])
+    for (const words of ['Data di consegna cambiata', 'Lieferadresse geändert', 'Eccezione']) expect(move(70_005, words), words).toEqual(['INFO', null, false])
+    expect(move(70_006, 'Arrived at exchange office')).toEqual(['MOVED_UNKNOWN', 'SHIPPED', false])
+  })
   it('a state nobody knows says that the parcel left; an error, a cancel or an empty one does not', () => {
     expect(move(70_002, 'Loaded on the ferry')).toEqual(['MOVED_UNKNOWN', 'SHIPPED', false])
     for (const words of ['Unknown status', 'Errore di ritiro', 'Fehler beim Scan', 'In attesa del corriere', '']) expect(move(70_003, words)).toEqual(['INFO', null, false])
