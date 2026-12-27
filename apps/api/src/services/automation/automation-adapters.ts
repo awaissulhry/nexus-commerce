@@ -235,9 +235,10 @@ const N1: AutomationAdapter = {
     flagOn('NEXUS_REPRICER_LIVE', isOne('NEXUS_REPRICER_LIVE'), 'OBSERVE', 'NEXUS_REPRICER_LIVE is not 1 — it records decisions and writes no price.', 'The repricer writes prices.'),
   ]),
   async rows() {
-    const rules = await prisma.repricingRule.findMany({ select: { id: true, enabled: true, strategy: true, channel: true, marketplace: true, minPrice: true, maxPrice: true, lastEvaluatedAt: true, lastDecisionReason: true, product: { select: { sku: true } } }, orderBy: { createdAt: 'asc' } })
+    const rules = await prisma.repricingRule.findMany({ select: { id: true, enabled: true, strategy: true, channel: true, marketplace: true, minPrice: true, maxPrice: true, lastEvaluatedAt: true, lastDecisionReason: true, product: { select: { sku: true } } }, where: { productId: { not: null } }, orderBy: { createdAt: 'asc' } })
+    // A rule without a product is one of the next version.
     return rules.map((r) => ({
-      id: r.id, name: `${r.product.sku} on ${r.channel}${r.marketplace ? ` ${r.marketplace}` : ''} (${r.strategy})`, level: on(r.enabled),
+      id: r.id, name: `${r.product?.sku} on ${r.channel}${r.marketplace ? ` ${r.marketplace}` : ''} (${r.strategy})`, level: on(r.enabled),
       priceBounds: { min: Number(r.minPrice), max: Number(r.maxPrice) }, lastEvaluatedAt: iso(r.lastEvaluatedAt), lastDecisionReason: r.lastDecisionReason,
     }))
   },
@@ -271,7 +272,7 @@ const N1: AutomationAdapter = {
   async runPreview(input: PreviewInput): Promise<PreviewOutcome> {
     if (!input.rowId) return { refused: 'Name the repricing rule to preview (rowId).' }
     const rule = await prisma.repricingRule.findUnique({ where: { id: input.rowId }, include: { product: { select: { sku: true } } } })
-    if (!rule) return { refused: 'not found', notFound: true }
+    if (!rule?.product) return { refused: 'not found', notFound: true }
     const { repricingMarketFor, repricingWindows } = await import('../../jobs/repricing-evaluator.job.js')
     const { pickPrice } = await import('../repricing-engine.service.js')
     const subject = { id: rule.id, name: `${rule.product.sku} on ${rule.channel}${rule.marketplace ? ` ${rule.marketplace}` : ''} (${rule.strategy})` }
@@ -292,7 +293,7 @@ const N1: AutomationAdapter = {
     levels: ['OFF', 'AUTO'], needsRow: true, manage: FEATURES.repricingRulesManage,
     async read(rowId) {
       const r = rowId ? await prisma.repricingRule.findUnique({ where: { id: rowId }, include: { product: { select: { sku: true } } } }) : null
-      return r ? { id: r.id, name: `${r.product.sku} on ${r.channel}${r.marketplace ? ` ${r.marketplace}` : ''} (${r.strategy})`, level: (r.enabled ? 'AUTO' : 'OFF') as AutomationLevel, basis: repricingRuleBasis(r), brake: null } : null
+      return r?.product ? { id: r.id, name: `${r.product.sku} on ${r.channel}${r.marketplace ? ` ${r.marketplace}` : ''} (${r.strategy})`, level: (r.enabled ? 'AUTO' : 'OFF') as AutomationLevel, basis: repricingRuleBasis(r), brake: null } : null
     },
     async write(row: SwitchRow, level: AutomationLevel, actorUserId: string | null) {
       await prisma.repricingRule.update({ where: { id: row.id }, data: { enabled: level !== 'OFF' } })
