@@ -3,9 +3,14 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { errorMarkAt, functionHint, previewLine, signatureArgs, unknownRefNames } from './formulaPreview'
+import { errorMarkAt, functionHint, previewLine, signatureArgs, unknownRefNames, valueWords } from './formulaPreview'
 
 const base = { expr: '$brand', inFlight: false, response: null, lastGood: null }
+
+it('🔴 only a field that holds a formula says that the value replaces it', () => {
+  // An empty field said "This replaces the formula with a value." too: there was no formula (27 December 2026).
+  expect([valueWords(true), valueWords(false)]).toEqual(['This replaces the formula with a value.', 'This is saved as a value. A formula starts with ='])
+})
 
 describe('previewLine', () => {
   it('an empty expression is idle, not an error — a cleared field is how you abandon a formula', () => {

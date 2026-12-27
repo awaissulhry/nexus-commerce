@@ -9,7 +9,12 @@ import { Button, type ButtonProps } from './Button'
 
 type El = ReactElement<Record<string, unknown>>
 /** The element Button returns (forwardRef's render), so its handlers can be called without a DOM. */
-const tree = (props: ButtonProps) => (Button as unknown as { render: (p: ButtonProps, ref: null) => El }).render(props, null)
+const tree = (props: ButtonProps): El => {
+  let out: El | null = null
+  const Probe = () => { out = (Button as unknown as { render: (p: ButtonProps, ref: null) => El }).render(props, null); return null }
+  renderToStaticMarkup(createElement(Probe))
+  return out!
+}
 
 describe('Button heldReason', () => {
   it('held: focusable (no disabled), aria-disabled, the reason as its description, and never a submit', () => {

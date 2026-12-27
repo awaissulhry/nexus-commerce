@@ -1,3 +1,12 @@
+## five-small-repairs — 2026-12-27
+
+No new prop; nothing to change in a feature.
+- **GridCardList**: "Select" keeps the height of the bar, so the cards stay under the finger. Its one line stands at the top.
+- **Button `heldReason`**: a pressed button that turns held keeps the keyboard focus; before, the next Tab began at the top of the page.
+- **Actions column of a grid**: when it shrinks to its buttons, the `flex` columns take the room at once, not only after a resize of the window.
+- **FormulaComposer**: "This replaces the formula with a value." only on a field that holds a formula.
+- **FormulaCellEditor**: Enter or Tab on a wrong formula shows the whole "Not saved …"; before, its end stood behind the line with the keys.
+
 ## a-number-that-reads-two-ways — 2026-12-27
 
 - **FormulaCellEditor, `coerceTyped`, `commitValue`** (number cells): "1.200" and "1,200" stay the text they are; before, they became 1.2.

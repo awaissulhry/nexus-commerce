@@ -1,5 +1,5 @@
-import { cloneElement, forwardRef, isValidElement } from 'react'
-import type { ButtonHTMLAttributes, MouseEvent, ReactElement, ReactNode } from 'react'
+import { cloneElement, forwardRef, isValidElement, useCallback, useLayoutEffect, useRef } from 'react'
+import type { ButtonHTMLAttributes, FocusEvent, MouseEvent, ReactElement, ReactNode } from 'react'
 import type { Tone } from './tone'
 import { Tooltip } from './Tooltip'
 
@@ -135,6 +135,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   { variant = 'secondary', size = 'md', type = 'button', active, tone, inline, block, wrap, muted, touch, asChild, heldReason, className, children, ...rest },
   ref,
 ) {
+  // Held, the button stands inside its tooltip: another element for React. The pressed one ("Save" → "Saving…") left the page with the
+  // focus on it, and the next Tab began at the top of the page. The one that takes its place takes the focus too.
+  const own = useRef<HTMLButtonElement | null>(null), focused = useRef(false), isHeld = !!heldReason
+  const setOwn = useCallback((node: HTMLButtonElement | null) => { own.current = node; if (typeof ref === 'function') ref(node); else if (ref) ref.current = node }, [ref])
+  const { onFocus, onBlur } = rest
+  const watch = {
+    onFocus: (e: FocusEvent<HTMLButtonElement>) => { focused.current = true; onFocus?.(e) },
+    onBlur: (e: FocusEvent<HTMLButtonElement>) => { focused.current = false; onBlur?.(e) },
+  }
+  useLayoutEffect(() => { if (focused.current && document.activeElement === document.body) own.current?.focus({ preventScroll: true }) }, [isHeld])
   const cls = ['nds-btn', variant === 'secondary' ? '' : variant, size === 'md' ? '' : size, active ? 'on' : '', active && tone && tone !== 'neutral' ? tone : '', block ? 'block' : '', muted ? 'muted' : '', inline ? 'inline' : '', wrap ? 'wrap' : '', touch ? 'touch' : '', className ?? '']
     .filter(Boolean)
     .join(' ')
@@ -150,7 +160,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
           ...heldProps,
           className: [cls, (children as ReactElement<{ className?: string }>).props.className].filter(Boolean).join(' '),
         })
-      : <button ref={ref} type="button" className={cls} {...heldProps}>{children}</button>
+      : <button ref={setOwn} type="button" className={cls} {...heldProps} {...watch}>{children}</button>
     return <Tooltip label={heldReason} portal>{control}</Tooltip>
   }
   if (asChild && isValidElement(children)) {
@@ -161,7 +171,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     })
   }
   return (
-    <button ref={ref} type={type} className={cls} {...rest}>
+    <button ref={setOwn} type={type} className={cls} {...rest} {...watch}>
       {children}
     </button>
   )

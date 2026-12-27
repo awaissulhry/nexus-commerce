@@ -86,7 +86,9 @@ function hold(api: GridApi, colId: string, fit: ColumnFit): void {
     fit.queued = false
     if (!fit.need || api.isDestroyed()) return
     const column = api.getColumn(colId)
-    if (column && Math.abs(column.getActualWidth() - fit.need) >= 1) api.setColumnWidths([{ key: colId, newWidth: fit.need }], true)
+    // The column state, not `setColumnWidths`: that one shares the room between the `flex` columns with the width from BEFORE this change (AG
+    // Grid 36.1, a pinned column), so the px the actions gave back stayed empty at the right until the window was resized (27 December 2026).
+    if (column && Math.abs(column.getActualWidth() - fit.need) >= 1) api.applyColumnState({ state: [{ colId, width: fit.need }] })
   })
 }
 
