@@ -8,6 +8,7 @@ import {
 import { Tooltip } from '@/design-system/primitives/Tooltip'
 import { Kbd } from '@/design-system/primitives/Kbd'
 import { cn } from '@/lib/utils'
+import bars from './bars.module.css'
 import { getToolDef } from './toolbar-icons'
 
 // ── TbBtn ──────────────────────────────────────────────────────────────────
@@ -233,7 +234,7 @@ export function FlatFileToolbar({
   const columnsDef = getToolDef('columns')
 
   return (
-    <div className="flex h-8 items-center gap-0.5 border-b border-slate-100 bg-white px-3 dark:border-slate-800/60 dark:bg-slate-950">
+    <div className={cn('flex items-center gap-0.5 border-b border-slate-100 bg-white px-3 dark:border-slate-800/60 dark:bg-slate-950', bars.bar)}>
 
       {/* History */}
       <TbBtn

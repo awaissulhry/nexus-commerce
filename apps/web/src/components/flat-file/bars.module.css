@@ -1,0 +1,4 @@
+/* The bars above the old file sheets. When their parts have no room in one line they take a second one: on a phone the name of the
+   page ran through the hint, and "Save" and "Submit" were out of reach at the right. */
+.bar { flex-wrap: wrap; min-height: var(--nds-space-32); white-space: nowrap; }
+.main { min-height: var(--nds-space-40); }
