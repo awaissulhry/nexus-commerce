@@ -218,8 +218,12 @@ export function TaxClient() {
                 {side}
                 {table}
                 <Box className={s.invoices} title="Invoices" sub={a.invoices.length > LAST ? `last ${LAST} of ${a.invoices.length}` : a.invoices.length ? count(a.invoices.length) : undefined}>
-                  {a.invoices.length ? <SummaryTable label="Invoices" columns={narrow ? ['Buyer', 'Without VAT'] : ['Number', 'Buyer', 'Without VAT', 'VAT', 'State']} align={narrow ? ['left', 'right'] : ['left', 'left', 'right', 'right', 'left']} widths={narrow ? [undefined, px(money(a.invoices.slice(0, LAST), 92))] : ['102px', undefined, px(money(a.invoices.slice(0, LAST), 84)), px(roomFor(a.invoices.slice(0, LAST).map((i) => (i.vat ? ownMoney(i.vat, i.currency) : '0 %')), 66)), '104px']}
-                    rows={a.invoices.slice(0, LAST).map((i) => { const who = <><span className={s.cut}>{[i.name, i.country].filter(Boolean).join(', ') || 'Not known'}</span><span className={f.small}>{invoiceBuyerWords(i)}</span></>, state = <Pill key="p" size="sm" tone={STATE_TONE[i.state] ?? 'neutral'}>{i.state}</Pill>; return { id: i.id, cells: narrow ? [<span key="w">{who}<br /><Link href={orderAddress(i.orderId, 'money')}>{num(i.number)}</Link> {state}</span>, num(ownMoney(i.net, i.currency))] : [<Link key="n" href={orderAddress(i.orderId, 'money')}>{i.number}</Link>, <span key="w">{who}</span>, num(ownMoney(i.net, i.currency)), num(i.vat ? ownMoney(i.vat, i.currency) : '0 %'), state] } })} />
+                  {/* The number and the state stand under the buyer: in columns of their own they left the buyer 60 px, one word in each line. */}
+                  {a.invoices.length ? <SummaryTable label="Invoices" columns={narrow ? ['Buyer', 'Without VAT'] : ['Buyer', 'Without VAT', 'VAT']} align={narrow ? ['left', 'right'] : ['left', 'right', 'right']} widths={[undefined, px(money(a.invoices.slice(0, LAST), 92)), ...(narrow ? [] : [px(roomFor(a.invoices.slice(0, LAST).map((i) => (i.vat ? ownMoney(i.vat, i.currency) : '0 %')), 66))])]}
+                    rows={a.invoices.slice(0, LAST).map((i) => ({ id: i.id, cells: [
+                      <span key="w"><span className={s.cut}>{[i.name, i.country].filter(Boolean).join(', ') || 'Not known'}</span><span className={f.small}>{invoiceBuyerWords(i)}</span><br /><Link href={orderAddress(i.orderId, 'money')}>{num(i.number)}</Link> <Pill size="sm" tone={STATE_TONE[i.state] ?? 'neutral'}>{i.state}</Pill></span>,
+                      num(ownMoney(i.net, i.currency)), ...(narrow ? [] : [num(i.vat ? ownMoney(i.vat, i.currency) : '0 %')]),
+                    ] }))} />
                     : <p className={f.quiet}>No invoice has a number in these days.</p>}
                 </Box>
                 <Box className={s.credits} title="Credit notes" sub={a.creditNotes.length > LAST ? `last ${LAST} of ${a.creditNotes.length}` : a.creditNotes.length ? count(a.creditNotes.length) : undefined}>
