@@ -151,6 +151,27 @@ const lineWords = (name: string, words: PaperWords | null): string => {
   return title ? inFile(`${latin(title) ?? title.replace(/[^\x20-\x7e\xa0-\xff]/g, '').trim()} (${name})`, 1000) : name
 }
 
+/** One letter for each year from 2027 to 2051. No C: the credit notes of 2026 begin with it. After 2051 this needs a new rule. */
+const YEAR_LETTERS = 'ABDEFGHIJKLMNOPQRSTUVWXYZ'
+/** Four signs of 36 behind the letter: "0001" to "TZZZ" for invoices (1,399,679 in a year), "U001" to "ZZZZ" for credit notes (279,935). */
+const FIRST_NOTE = 30 * 36 ** 3
+/**
+ * The five signs in the name of an electronic file, the same as its ProgressivoInvio. The exchange office takes a name only once, and
+ * the numbers of each year begin at 1 again: so the year stands in the name, from 2027 on. (Until then it did not: invoice 1 of 2027
+ * would have had the name of invoice 1 of 2026.) A paper of 2026 or before keeps the name it always had, "00001" or "C0001": it may be
+ * sent already. A number that has no place is refused, never cut: a cut name is the name of another paper.
+ */
+export function fileMark(kind: 'INVOICE' | 'CREDIT_NOTE', fiscalYear: number, sequence: number): string {
+  const note = kind === 'CREDIT_NOTE', before = fiscalYear < 2027
+  const letter = before ? (note ? 'C' : '') : YEAR_LETTERS[fiscalYear - 2027]
+  const after = !before && note ? FIRST_NOTE : 0
+  const end = !before && !note ? FIRST_NOTE : 36 ** (5 - (letter ?? '').length)
+  if (letter === undefined || !Number.isInteger(sequence) || sequence < 1 || after + sequence >= end) {
+    throw new PaperRefused(`Nexus has no file name for ${note ? 'credit note' : 'invoice'} ${sequence} of ${fiscalYear}: the tax office allows five signs, and they are used up. Tell the people who look after Nexus.`)
+  }
+  return letter + (after + sequence).toString(36).toUpperCase().padStart(5 - letter.length, '0')
+}
+
 export interface FatturaPaResult {
   xml: string
   filename: string
@@ -184,9 +205,7 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
 
   // Filename per SDI convention:
   //   {country}{vat}_{progressive}.xml
-  // Progressive is alphanumeric, max 5 chars per invoice. We use
-  // padded sequence number from the F.2 counter.
-  const progressive = inv.sequenceNumber.toString(36).toUpperCase().padStart(5, '0').slice(-5)
+  const progressive = fileMark('INVOICE', inv.fiscalYear, inv.sequenceNumber)
   const filename = `${ISSUER.countryCode}${vatBare(ISSUER.vatNumber)}_${progressive}.xml`
 
   const buyer = words ? buyerBlock(words.buyer) : buyerBlockAsPrinted(order, inv.issuedAt)
@@ -427,17 +446,8 @@ export async function generateCreditNoteXml(
   requireEuro(cn.sums?.currency)
   const noVat = reasonWithoutVat(order.items, cn.sums)
 
-  // Filename per SDI convention. We reuse the (year, seq) of the
-  // credit-note counter — base36 progressive max-5 chars, prefixed
-  // with "C" so credit-note filenames don't collide with invoices
-  // when uploaded to the same provider.
-  const progressive =
-    'C' +
-    cn.sequenceNumber
-      .toString(36)
-      .toUpperCase()
-      .padStart(4, '0')
-      .slice(-4)
+  // Filename per SDI convention: never the name of an invoice, never the one of another year.
+  const progressive = fileMark('CREDIT_NOTE', cn.fiscalYear, cn.sequenceNumber)
   const filename = `${ISSUER.countryCode}${vatBare(ISSUER.vatNumber)}_${progressive}.xml`
 
   const buyer = words ? buyerBlock(words.buyer) : buyerBlockAsPrinted(order, cn.issuedAt)
