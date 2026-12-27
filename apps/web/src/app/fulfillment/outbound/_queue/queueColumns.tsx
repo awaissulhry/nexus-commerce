@@ -91,7 +91,10 @@ function OrderCell({ data, verbs }: Cell) {
 
 const CustomerCell = memo(function CustomerCell({ data }: ICellRendererParams<QueueOrder>) {
   if (!data) return null
-  return <IdentityCell noImage title={data.customerName || 'No name'} sub={data.customerEmail ? <span className={s.cut} title={data.customerEmail}>{data.customerEmail}</span> : undefined} />
+  const why = askShown(data)
+  const mail = data.customerEmail ? <span className={`${s.cut}${why ? ` ${s.mailBeforeWhy}` : ''}`} title={data.customerEmail}>{data.customerEmail}</span> : undefined
+  // On a tablet the column "Ship by", with why a person must look first, stands behind the pinned button: there the reason takes the place of the e-mail.
+  return <IdentityCell noImage title={data.customerName || 'No name'} sub={why ? <>{mail}<span className={s.whyOnTablet}><AskLine why={why} /></span></> : mail} />
 })
 
 const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<QueueOrder>) {

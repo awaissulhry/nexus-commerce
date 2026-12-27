@@ -116,7 +116,7 @@ export interface CustomsPreflight {
 }
 export const readCustoms = (id: string) => call<CustomsPreflight>(`/fulfillment/shipments/${id}/customs-preflight`)
 
-export const saveTracking = (id: string, body: { trackingNumber: string; carrier: string; carrierOther?: string }) =>
+export const saveTracking = (id: string, body: { trackingNumber: string; carrier: string; carrierOther?: string; /** The number that the window showed; null = none. */ seen: string | null }) =>
   call<Refusal>(`/fulfillment/shipments/${id}/tracking`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(body) })
 
 /** "I use my own courier": no label is bought; the number is typed by hand. */

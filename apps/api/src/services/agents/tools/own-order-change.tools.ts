@@ -229,7 +229,8 @@ const updatePickBatchTool: AgentTool = {
     else if (a.action === 'change') batch = await updatePickBatch(id, { version, mode: a.mode, assignedToUserId: a.pickerId, notes: a.notes })
     else if (a.action === 'start') batch = await updatePickBatch(id, { version, status: 'PICKING' })
     else if (a.action === 'picked') {
-      const out = await markPickBatchPicked(id, { version, actorUserId: actor })
+      // The preview named each order that a person must look at first, with its reason; the person said yes to all of them.
+      const out = await markPickBatchPicked(id, { version, actorUserId: actor, along: shipmentIds })
       batch = out.batch
       more = { picked: out.picked, leftOut: out.skipped }
     } else if (a.action === 'remove') batch = await removeFromPickBatch(id, { version, shipmentIds: a.shipmentIds })

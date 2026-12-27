@@ -10,6 +10,7 @@ import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { sendPaper } from '../lib/api-content-security-policy.js'
 import { noPaper } from '../lib/paper-prints.js'
+import { forExcel } from '../lib/csv.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
 import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
@@ -956,6 +957,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const limit = Math.min(20, Math.max(1, Number(q.limit ?? 12) || 12))
       const items = await prisma.shipment.findMany({
         where: {
+          deletedAt: null, // a parcel in the trash stood beside the real one, under the same order number
           OR: [
             { trackingNumber: { contains: term, mode: 'insensitive' } },
             { sendcloudParcelId: { contains: term, mode: 'insensitive' } },
@@ -2012,8 +2014,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const { id } = request.params as { id: string }
       // T8 — `{ trackingNumber, carrier (a tracking-carrier key), carrierOther? }`; the old `carrierName` still works.
-      const body = (request.body ?? {}) as { trackingNumber?: string; trackingUrl?: string; carrierName?: string; carrier?: string; carrierOther?: string }
-      const answer = await setManualTrackingNumber(id, body)
+      const body = (request.body ?? {}) as { trackingNumber?: string; trackingUrl?: string; carrierName?: string; carrier?: string; carrierOther?: string; seen?: unknown }
+      // `seen`: the number that the window showed (null = none); left out by a page from before.
+      const answer = await setManualTrackingNumber(id, { ...body, seen: typeof body.seen === 'string' || body.seen === null ? body.seen : undefined })
       return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/tracking] failed')
@@ -6924,7 +6927,7 @@ Return ONLY valid JSON, no prose:
       reply
         .header('Content-Type', 'text/csv; charset=utf-8')
         .header('Content-Disposition', `attachment; filename="${filename}"`)
-      return rows.join('\n') + '\n'
+      return forExcel(rows.join('\n') + '\n')
     } catch (err: any) {
       fastify.log.error({ err }, '[purchase-orders/export.csv] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })

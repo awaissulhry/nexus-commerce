@@ -251,13 +251,22 @@ export function cancelledWords(code: string, freed: number): string {
   return `${code} cancelled · ${shipmentWord(freed)} back on To pick`
 }
 
+// ── Mark batch picked: the question ──
+
+/** Orders of the batch that a person must look at first, among those that Mark picked would move; `rest`: how many others it moves. */
+export function batchAsks(orders: readonly BatchShipment[]): { rows: AskRow[]; rest: number } {
+  const { rows, rest } = splitAsks(orders.filter((o) => isPickable(o) && o.held !== true), (o) => ({ id: o.shipmentId, ref: o.orderRef }))
+  return { rows, rest: rest.length }
+}
+
 // ── Mark batch picked: the answer (O-14e) ────────────────────────────────────────────────────────────────────────
 
-export interface SkippedShipment { shipmentId: string; status: string; reason: string }
+export interface SkippedShipment { shipmentId: string; status: string; reason: string; /** ASK_FIRST: why a person must look at the order first. */ why?: string }
 export interface PickedAnswerBody { batch?: PickBatchRow; picked?: number; skipped?: SkippedShipment[]; code?: string; error?: string; status?: string }
 
 /** Why the API skipped a shipment, in words: "on hold: release it first. It waits in Ship queue › On hold." */
-export function skipWords(s: Pick<SkippedShipment, 'status' | 'reason'>): string {
+export function skipWords(s: Pick<SkippedShipment, 'status' | 'reason' | 'why'>): string {
+  if (s.reason === 'ASK_FIRST') return `it waits for you first: ${s.why ?? 'look at the order'}. It is back on To pick.`
   if (s.reason === 'HELD') return 'on hold: release it first. It waits in Ship queue › On hold.'
   if (s.reason === 'BINNED') return 'in Trash: restore it first.'
   return `already ${shipmentStatusWords(s.status).label.toLowerCase()}: only a shipment not picked yet is marked.`

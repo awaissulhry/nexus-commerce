@@ -161,6 +161,23 @@ describe('a parcel that left without a tracking number (06-7)', () => {
     expect(await inside(() => setManualTrackingNumber(parcel, { ...options, trackingNumber: 'TEST-LATER-2' }))).toMatchObject({ status: 409, body: { code: 'TRACKING_ALREADY_QUEUED' } })
     expect((await parcelNow(parcel)).trackingNumber).toBe('TEST-LATER-1')
   })
+  it('🔴 a number typed into an old window does not take the place of a newer one', async () => {
+    const { setManualTrackingNumber } = await service()
+    const { parcel } = await order({}, { carrierCode: 'MANUAL' })
+    expect(await inside(() => setManualTrackingNumber(parcel, { ...options, seen: null }))).toMatchObject({ status: 200 })
+    // The second window still shows no number.
+    expect(await inside(() => setManualTrackingNumber(parcel, { ...options, trackingNumber: 'TEST-LATER-2', seen: null }))).toMatchObject({ status: 409, body: { code: 'TRACKING_CHANGED', error: expect.stringContaining('TEST-LATER-1') } })
+    expect((await parcelNow(parcel)).trackingNumber).toBe('TEST-LATER-1')
+    // The same number once more is no fault, and who sees the first one may change it.
+    expect(await inside(() => setManualTrackingNumber(parcel, { ...options, seen: null }))).toMatchObject({ status: 200 })
+    expect(await inside(() => setManualTrackingNumber(parcel, { ...options, trackingNumber: 'TEST-LATER-3', seen: 'TEST-LATER-1' }))).toMatchObject({ status: 200, body: { trackingNumber: 'TEST-LATER-3' } })
+    // The link of the buyer goes with the number, and with the carrier; a link that a person typed stays.
+    expect((await parcelNow(parcel)).trackingUrl).toMatch(/brt\.it.*TEST-LATER-3$/)
+    await inside(() => setManualTrackingNumber(parcel, { trackingNumber: 'TEST-LATER-3', carrier: 'GLS' })); expect((await parcelNow(parcel)).trackingUrl).toMatch(/gls.*TEST-LATER-3/i)
+    await inside(() => setManualTrackingNumber(parcel, { ...options, trackingNumber: 'TEST-LATER-3', trackingUrl: 'https://follow.example.test/mine' }))
+    // A page from before says nothing: it saves as it did.
+    expect(await inside(() => setManualTrackingNumber(parcel, { ...options, trackingNumber: 'TEST-LATER-4' }))).toMatchObject({ status: 200, body: { trackingNumber: 'TEST-LATER-4', trackingUrl: 'https://follow.example.test/mine' } })
+  })
   it('"I use my own courier" (06-20): the parcel takes a typed number, and no price of another carrier stays on it', async () => {
     const { setShipmentService, setManualTrackingNumber } = await service()
     const { parcel } = await order({}, { serviceName: 'Small 0-2 kg', serviceCode: '1' })

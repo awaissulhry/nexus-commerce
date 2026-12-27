@@ -107,6 +107,28 @@ describe('Outbound says which orders wait for a person first', () => {
     expect(reads.asked, 'a list of parcels that left is not asked at all').toHaveLength(2)
   })
 
+  it('🔴 a pick batch: "Mark batch picked" leaves such an order out and says why; one press takes it along', async () => {
+    const { createPickBatch, markPickBatchPicked } = await import('./pick-batch.service.js')
+    const ids = ['s-GO-3', 's-SIZE-3', 's-FAR-3'], states = async () => Object.fromEntries((await db().shipment.findMany({ where: { id: { in: ids } }, select: { id: true, status: true } })).map((s: any) => [s.id, s.status]))
+    const batch = () => createPickBatch({ warehouseId: 'wh', shipmentIds: ids, actor: 'test' })
+    await inside(async () => {
+      // A page from before sends no names: nothing goes along unseen.
+      const first = await batch(), done = await markPickBatchPicked(first.id, { version: first.version, actorUserId: 'test' })
+      expect(done.pickedShipmentIds).toEqual(['s-GO-3'])
+      expect(done.skipped.sort((a, b) => a.shipmentId.localeCompare(b.shipmentId))).toEqual(['s-FAR-3', 's-SIZE-3'].map((shipmentId) => ({ shipmentId, status: 'DRAFT', reason: 'ASK_FIRST', why: SIZE })))
+      expect(await states()).toEqual({ 's-GO-3': 'PICKED', 's-SIZE-3': 'DRAFT', 's-FAR-3': 'DRAFT' })
+      expect(await db().shipment.count({ where: { pickBatchId: first.id } }), 'the others are free again').toBe(1)
+      // Only such orders are left: the batch stays open, and the reason is said.
+      const second = await createPickBatch({ warehouseId: 'wh', shipmentIds: ['s-SIZE-3', 's-FAR-3'], actor: 'test' })
+      await expect(markPickBatchPicked(second.id, { version: second.version, actorUserId: 'test' })).rejects.toMatchObject({ code: 'ASK_FIRST', status: 409, message: expect.stringContaining('wants size 43') })
+      expect(await db().pickBatch.findUnique({ where: { id: second.id }, select: { status: true, version: true } })).toEqual({ status: 'OPEN', version: second.version })
+      // A person saw the reasons and takes one of them along.
+      expect(await markPickBatchPicked(second.id, { version: second.version, actorUserId: 'test', along: ['s-SIZE-3'] })).toMatchObject({ pickedShipmentIds: ['s-SIZE-3'], skipped: [{ shipmentId: 's-FAR-3', reason: 'ASK_FIRST' }] })
+      await db().shipment.updateMany({ where: { id: { in: ids } }, data: { status: 'DRAFT', pickBatchId: null, pickedAt: null, pickedBy: null } })
+    })
+    reads.asked = []
+  })
+
   it('🔴 the pick list and the parcel on the station', async () => {
     const list = await inside(() => buildPickListWithoutWaiting({ status: 'DRAFT' }, 100))
     expect(why(list.warehouses.flatMap((w) => w.shipments), (s) => s.shipmentId)).toEqual({ 's-GO-3': null, 's-SIZE-3': SIZE, 's-FAR-3': SIZE })

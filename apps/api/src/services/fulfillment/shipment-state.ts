@@ -88,6 +88,9 @@ export function printLabelRefusal(shipment: { status: string; labelUrl?: string 
   return null
 }
 
+/** An old tab or link of a parcel in the trash: its order can have another parcel by now, so a second label would be paid and a second box packed. */
+export const SHIPMENT_IN_TRASH = { error: 'This parcel is in the trash, so nothing was done. Look at the order: it can have another parcel. Or put this one back in Shipments › Trash.', code: 'SHIPMENT_IN_TRASH' } as const
+
 /**
  * The one rule for a change that may only happen before a label (carrier, service, cancel): no label, and no label being
  * bought. Goes in the `where` of the write itself, so a purchase that starts after the caller's read still refuses it.

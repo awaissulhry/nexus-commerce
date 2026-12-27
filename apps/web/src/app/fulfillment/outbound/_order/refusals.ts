@@ -61,6 +61,8 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
       return { tone: 'danger', title: `${carrier} refused${body?.reason ? `: ${body.reason}` : ''}`, desc: 'Nothing was changed in Nexus.' }
     case 'TRACKING_ALREADY_SENT':
       return { tone: 'info', title: `${channel} already has this parcel's tracking`, desc: `Change it on ${channel}. Nexus does not send a second tracking number.` }
+    case 'TRACKING_CHANGED':
+      return { tone: 'warning', title: 'Another number stands on this parcel now', desc: body?.error || 'Somebody typed it after you opened this window. Nothing was saved.', reload: true }
     // ov2/order-parcels (lead FIX, contract ov2/api-label-buy-guard): the label purchase guards.
     case 'RATE_GONE':
       return { tone: 'warning', title: 'This rate is not offered any more', desc: 'Nothing was bought. Pick a rate again from the fresh list.' }
