@@ -607,6 +607,13 @@ describe('claims, rules, reasons, several at once', () => {
       expect([(await shop.row(amazon.id)).status, (await shop.row(ebayOne.id)).status]).toEqual(['REQUESTED', 'AUTHORIZED'])
     } finally { delete process.env.NEXUS_ENABLE_EBAY_RETURN_ACTIONS }
   })
+  it('🔴 "Approve" for many names a buyer who wants another size: a yes to the return sends them no size, so a person says it', async () => {
+    const asks = { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null }
+    const plain = await jacketReturn('SHOPIFY', asks), size = await jacketReturn('SHOPIFY', { ...asks, buyerComment: 'Vorrei la taglia L' })
+    const lines = async (act: string) => (await get<{ lines: Array<{ held: string | null; ask: boolean; says: string | null }> }>(`/bulk?act=${act}&ids=${plain.id},${size.id}`)).lines
+    expect(await lines('approve')).toMatchObject([{ held: null, ask: false }, { held: null, ask: true, says: expect.stringMatching(/^Wants size L\. A yes here takes the return, and sends no L/) }])
+    expect(await lines('decline'), 'a no is the same for both').toMatchObject([{ ask: false }, { ask: false }])
+  })
   it('closed without money leaves To do, and can be opened again; notes and history have names', async () => {
     const { id } = await jacketReturn('SHOPIFY', { status: 'AUTHORIZED', receivedAt: null })
     expect(await post(`/${id}/close`, {}, null)).toMatchObject({ status: 400 })
