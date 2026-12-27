@@ -60,12 +60,12 @@ import { SyncPush } from './SyncPush'
 import { SyncDrift } from './SyncDrift'
 import { usePolicyDialog } from './SyncRulesDialogs'
 import { listingsInScope, type PolicyAsk } from './syncRulesModel'
-import type { AuditPage } from './syncHistoryModel'
+import type { AuditFacets, AuditPage } from './syncHistoryModel'
 import {
   LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModeBar, ModePill, modeNote, PRODUCT_COLUMN_KEYS, productColumns, productRowHref, productRowName, productRowTickable, productRows, type ProductRow,
 } from './syncColumns'
 import {
-  OLD_PAGES, STOCK_NAV_COUNTS_URL, SYNC_OVERVIEW_URL, auditUrl, productsUrl, readAllRows,
+  OLD_PAGES, STOCK_NAV_COUNTS_URL, SYNC_OVERVIEW_URL, auditFacetsUrl, auditUrl, productsUrl, readAllRows,
 } from './syncApi'
 import {
   ROW_NOT_TICKABLE, actionTargets, channelCards, channelWord, driftCount, familyOptions, filterListingRows,
@@ -198,13 +198,18 @@ export function SyncScreen() {
     invalidationTypes: INVALIDATE,
   })
   const audit = usePolledList<AuditPage>({
-    url: canView && state.tab === 'history' && !state.excel ? auditUrl({ page: state.page, pageSize: state.pageSize, scope: state.scope, field: state.field }) : null,
+    url: canView && state.tab === 'history' && !state.excel ? auditUrl(state, state.page, state.pageSize) : null,
     intervalMs: 30_000,
+    invalidationTypes: INVALIDATE,
+  })
+  const auditFacets = usePolledList<AuditFacets>({
+    url: canView && state.tab === 'history' && !state.excel ? auditFacetsUrl(state) : null,
+    intervalMs: 60_000,
     invalidationTypes: INVALIDATE,
   })
   const reading = overview.loading || all.loading || products.loading || audit.loading
   const [refreshTick, setRefreshTick] = useState(0)
-  const refreshAll = useCallback(() => { overview.refetch(); nav.refetch(); void all.refresh(); products.refetch(); audit.refetch(); setRefreshTick((n) => n + 1) }, [overview, nav, all, products, audit])
+  const refreshAll = useCallback(() => { overview.refetch(); nav.refetch(); void all.refresh(); products.refetch(); audit.refetch(); auditFacets.refetch(); setRefreshTick((n) => n + 1) }, [overview, nav, all, products, audit, auditFacets])
   const updatedAt = Math.max(overview.lastFetchedAt ?? 0, all.updatedAt ?? 0) || null
   const refreshFailed = (!!overview.error && !!overview.data) || (!!all.error && !!all.rows) || (!!products.error && !!products.data)
 
@@ -314,7 +319,7 @@ export function SyncScreen() {
       const t = e.target as HTMLElement | null
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[role="dialog"]')) return
-      if (e.key === '/' && !typing && stateRef.current.tab === 'overview') { e.preventDefault(); searchRef.current?.focus() }
+      if (e.key === '/' && !typing && (stateRef.current.tab === 'overview' || stateRef.current.tab === 'history')) { e.preventDefault(); searchRef.current?.focus() }
       else if (e.key === 'r' && !typing) { e.preventDefault(); refreshAll() }
       else if (e.key === 'Escape' && !typing && tickCount > 0) clearTicks()
     }
@@ -508,7 +513,7 @@ export function SyncScreen() {
   const overviewTop = (
     <>
       <HeldBanners banners={banners} policiesHref={tabHref('routes')} onRelease={releaseBanner} heldReason={switchHeld} phone={phone} />
-      {!phone && <ChannelTable cards={cards} pushHref={tabHref('push')} policiesHref={tabHref('routes')} onHold={holdChannel} onRelease={releaseChannel}
+      {!phone && <ChannelTable cards={cards} pushes={overview.data?.pushes} pushHref={tabHref('push')} policiesHref={tabHref('routes')} onHold={holdChannel} onRelease={releaseChannel}
         heldReason={switchHeld} reading={!all.rows} />}
       {!phone && <NumbersFold tiles={tiles} routesHref={tabHref('routes')} />}
     </>
@@ -522,7 +527,7 @@ export function SyncScreen() {
     <SyncDrift state={state} setState={setState} overview={overview.data} listingDrift={drift} heldReason={writeHeld} refreshTick={refreshTick} phone={phone}
       showDriftRows={() => setState((q) => ({ ...q, tab: 'overview', drift: true, page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE }), true)} />
   ) : state.tab === 'history' ? (
-    <SyncHistory read={audit} state={state} phone={phone}
+    <SyncHistory read={audit} facets={auditFacets} state={state} phone={phone} searchRef={searchRef}
       set={(patch) => setState((q) => ({ ...q, ...patch, page: 1 }))}
       setPage={(page) => setState((q) => ({ ...q, page }))}
       setPageSize={(size) => setState((q) => ({ ...q, pageSize: size, page: 1 }))} />

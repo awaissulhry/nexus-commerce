@@ -43,7 +43,7 @@ import { StockSupplyLadder, SupplyDeskChip, SupplyPhonePill, supplyDeskItem, sup
 import { useStockSupply, useSupplyMatch } from '../../_area/supply/useStockSupply'
 import { windowHref } from '../../_area/window/windowParam'
 import { usePublishProductList } from '../_window/productList'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
@@ -56,6 +56,7 @@ import {
   hasOverviewState, legacyStatusLevels, overviewFiltersOn, parseOverviewParams, serializeOverviewParams,
   type OverviewLayout, type OverviewParams, type OverviewSort,
 } from '../_lib/stockParams'
+import { INSIGHTS_READ_URL } from '../_lib/insightsRead'
 import { stockHref } from '../_lib/stockRoutes'
 import { UNDO_MS, countKeyName, countPayload, savedWords, staleWords, undoKeyName, undoPayload, undoStaleWords, type CountAnswer } from './countModel'
 import { readFamily, sendCount } from './overviewApi'
@@ -161,7 +162,7 @@ export function OverviewScreen() {
   const byProduct = useAreaLive<ByProductAnswer>({ url: listReady && !table ? `/api/stock/by-product?${byProductQuery(state, match.stockIds)}` : null, stream: 'none', invalidationTypes: INVALIDATE })
   const kpis = useAreaLive<StockKpis>({ url: canView ? '/api/stock/kpis' : null, stream: 'none', invalidationTypes: INVALIDATE })
   const locations = usePolledList<LocationsAnswer>({ url: canView ? '/api/stock/locations' : null, intervalMs: 120_000 })
-  const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
+  const insights = usePolledList<InsightsAnswer>({ url: canView ? INSIGHTS_READ_URL : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
   const sync = usePolledList<SyncStatus>({ url: canView ? '/api/stock/sync-status' : null, intervalMs: 60_000 })
   // The queue of the pushes is for who may open the admin pages; the chip says the rest without it.
   const push = usePolledList<PushHealth>({ url: canView && (authStatus !== 'authed' || has('admin.view')) ? '/api/admin/push-health' : null, intervalMs: 60_000 })
@@ -330,9 +331,7 @@ export function OverviewScreen() {
       { id: 'adjust', label: 'Adjust stock…', disabled: true, description: IN_WINDOW },
       { id: 'transfer', label: 'Transfer…', disabled: true, description: 'Open the product, then press Move. Or make a transfer in Stock › Transfers.' },
       { id: 'reserve', label: 'Reserve…', disabled: true, description: IN_WINDOW },
-      stockLink('movements')
-        ? { id: 'moves', label: 'See movements', href: stockLink('movements', { q: row.sku }) ?? undefined }
-        : { id: 'moves', label: 'See movements', disabled: true, description: comingLater('the Movements page is built next') },
+      { id: 'moves', label: 'See movements', href: stockHref('movements', { q: row.sku }) },
     ],
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
