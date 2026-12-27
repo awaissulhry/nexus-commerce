@@ -86,6 +86,18 @@ describe('the order window', () => {
     expect(w.row.money).toMatchObject({ paid: 12200, vat: 2200 })
     expect(w.notRead).toEqual([])
   })
+  it('🔴 a person who may not read the chats is told that the buyer wants another size, and never that nothing stops the order', async () => {
+    const packer = { can: (right: string) => !right.startsWith('messages.'), seesMoney: false, userId: 'user-1' }
+    const w = await open('w-open', packer)
+    expect(w.needs).toMatchObject([{ kind: 'WANTS_SIZE', tone: 'warning', title: 'The buyer wants size 43, not 42', short: expect.stringContaining('Do not ship it yet'), verbs: [] }])
+    expect(w.chats, 'the words of the buyer stay closed').toBeNull()
+    expect((await open('w-colours', packer)).needs, 'an order that can go says nothing').toEqual([])
+    expect((await open('w-gone', packer)).needs, 'and an order that left').toEqual([])
+    // Somebody put the chat aside for some hours: the parcel would leave meanwhile, so the window says it to everybody.
+    await inside(() => db().buyerThread.updateMany({ where: { orderId: 'w-open' }, data: { snoozedUntil: at(5) } }))
+    expect((await open('w-open')).needs).toMatchObject([{ title: 'The buyer wants size 43, not 42', short: expect.stringContaining('put aside') }])
+    await inside(() => db().buyerThread.updateMany({ where: { orderId: 'w-open' }, data: { snoozedUntil: null } }))
+  })
   it('🔴 two colours of one jacket: a table for each, with its own colour and its own pieces', async () => {
     const { sizes } = await open('w-colours')
     expect(sizes.map((table) => [table.name, table.colour, table.cells.map((cell) => [cell.size, cell.here])])).toEqual([['Giacca Prova', 'Nero', [['M', 3]]], ['Giacca Prova', 'Giallo', [['M', 7]]]])
@@ -201,6 +213,9 @@ describe('the history', () => {
       expect.objectContaining({ words: 'Shopify was asked to cancel the order', detail: 'Reason: The buyer asked to cancel' }), expect.objectContaining({ words: 'Shopify did not cancel it.', detail: 'Already fulfilled', tone: 'danger' }), expect.objectContaining({ words: 'Ordered on Shopify' }), expect.objectContaining({ words: 'Note written', who: 'Prova Titolare' }),
     ]))
     expect(JSON.stringify(events)).not.toMatch(/segreto|Vorrei|Pack it as a gift/)
+    // The names of acts are for the machine: "Ship to edit" stood here on 27 December 2026.
+    await inside(() => db().auditLog.createMany({ data: ['ship-to-edit', 'ship-to-revert'].map((action) => ({ entityType: 'Order', entityId: 'w-parts', action })) }))
+    expect((await inside(() => orderHistory('w-parts', { chats: true })))!.map((e) => e.words)).toEqual(expect.arrayContaining(['The address was changed', 'The address is again the one of the channel']))
     expect(JSON.stringify(await inside(() => orderHistory('w-open', { chats: false })))).not.toContain('The buyer wrote')
     expect((await inside(() => orderHistory('w-gone', { chats: true })))!.map((e) => e.words)).toEqual(expect.arrayContaining(['Delivered', 'The parcel left', 'Return asked', '€122.00 paid back']))
   })

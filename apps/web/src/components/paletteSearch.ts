@@ -12,6 +12,8 @@ export const PALETTE_GROUPS = [
   // Orders that wait stand above parcels: a new order that nobody packed yet is the usual "where is it".
   'Pending orders', 'Shipments', 'Products', 'Listings',
   'Recent', 'Action', 'Catalog', 'Navigation', 'Replenishment', 'Marketing', 'System',
+  // Last: the same words in a whole list, for what the window itself does not read (an old order, a return, an order to a supplier).
+  'In the lists',
 ] as const
 export type PaletteGroup = (typeof PALETTE_GROUPS)[number]
 
@@ -29,4 +31,16 @@ export function paletteFound<C extends Line>(commands: readonly C[], hits: reado
   const all = [...hits, ...mine]
   const groups = PALETTE_GROUPS.map((group) => ({ group, lines: all.filter((c) => c.group === group) })).filter((part) => part.lines.length > 0)
   return { groups, flat: groups.flatMap((part) => part.lines) }
+}
+
+/** Where the typed words can be looked for further, each a list with its own search. Three letters at least: "to" stands in every order. */
+export function lookFurther(typed: string): Array<{ id: string; label: string; href: string; permission: string; group: PaletteGroup }> {
+  const words = typed.trim()
+  if (words.length < 3) return []
+  const q = encodeURIComponent(words)
+  return [
+    { id: 'look-orders', label: `Look for “${words}” in all orders`, href: `/orders/all?search=${q}`, permission: 'orders.view', group: 'In the lists' },
+    { id: 'look-returns', label: `Look for “${words}” in all returns`, href: `/fulfillment/returns/all?search=${q}`, permission: 'returns.view', group: 'In the lists' },
+    { id: 'look-pos', label: `Look for “${words}” in all orders to suppliers`, href: `/fulfillment/replenishment/purchase-orders?view=all&q=${q}`, permission: 'po.view', group: 'In the lists' },
+  ]
 }

@@ -19,6 +19,7 @@ import { setManualReviewState } from '../customers/customer-update.service.js'
 import { shipQueueTab, shipQueueToShipCount } from '../fulfillment/shipment-read.service.js'
 import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
 import { snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
+import { allOrders } from './all-orders.js'
 import { needsYou, needsYouCount } from './needs-you.js'
 import { askFirst } from './order-facts.js'
 import { tagOrders } from './order-update.service.js'
@@ -159,6 +160,11 @@ describe('Needs you', () => {
   it('a button this person may not press is grey with the reason; without the right to messages no word of a chat shows', async () => {
     const view = await read({}, { can: (right) => !['messages.view', 'messages.send', 'orders.cancel'].includes(right), seesMoney: false, userId: 'u2' })
     expect(reasons(view)).not.toHaveProperty('WROTE-1')
+    // Another size is no word of the chat: the parcel must wait, and their row must not say "Print label" (27 December 2026).
+    const wish = view.rows.find((r) => r.need!.kind === 'WANTS_SIZE')!
+    expect(wish.need).toMatchObject({ title: 'The buyer wants size 43, not 42', short: expect.stringContaining('Do not ship it yet'), verbs: [] })
+    const listed = await inside(() => allOrders({ can: (right) => right !== 'messages.view', seesMoney: false, userId: 'u2' }, { search: wish.number }, NOW))
+    expect(listed.rows[0].need, 'the same in All orders').toMatchObject({ kind: 'WANTS_SIZE', verbs: [] })
     expect(view.rows.find((r) => r.number === 'BLOCK-1')!.need!.verbs).toMatchObject([{ id: 'cancel', held: expect.stringContaining('right') }, { id: 'ship_anyway' }])
   })
   it('🔴 the stock cannot be read: the page says so, and no order is called "not here" or "ready" because of it', async () => {

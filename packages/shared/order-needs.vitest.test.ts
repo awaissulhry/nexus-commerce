@@ -62,6 +62,10 @@ describe('why an order waits', () => {
     expect(first({ chat: chat({ wants: { size: 'M', here: 3 }, clock: { by: at(5), tone: 'warning', words: '5 h left' } }) })).toMatchObject({ kind: 'WANTS_SIZE', title: 'Marco F. wants size M, not L', short: '3 of M here. The right reply is ready', by: at(5).toISOString(), verbs: [{ id: 'change_size', about: 'M' }, { id: 'reply' }, { id: 'keep_size', label: 'Keep L', about: 'L' }] })
     expect(first({ chat: chat({ wants: { size: 'M', here: 0 } }) }).short).toBe('No M here')
     expect(first({ chat: chat({ wants: { size: null, here: null } }) })).toMatchObject({ kind: 'WANTS_SIZE', verbs: [{ id: 'reply' }, { id: 'keep_size' }] })
+    // A person who may not read the chats: the order waits all the same, without a word of the chat and without a button.
+    expect(first({ wish: 'The buyer wants size M, not L' })).toMatchObject({ kind: 'WANTS_SIZE', tone: 'warning', turn: 'YOU', title: 'The buyer wants size M, not L', verbs: [] })
+    expect(kinds({ wish: 'The buyer wants size M, not L', wait: { kind: 'SIZE_CHECK', until: at(40), reason: 'We asked', since: at(-22) } }), 'said once').toEqual(['WANTS_SIZE'])
+    expect(kinds({ wish: 'The buyer wants size M, not L', change: { state: 'NOT_SURE' } })).not.toContain('WANTS_SIZE')
   })
 
   it('🔴 a blocked buyer is red until a person decides, with who and when, "Cancel order" and "Ship anyway"', () => {

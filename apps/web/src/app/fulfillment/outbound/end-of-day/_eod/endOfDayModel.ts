@@ -19,6 +19,7 @@
  *              Only a one-time pickup is cancelled here; a recurring one is changed in Settings › Carriers.
  *   step 3     the handover list: parcels per carrier from the same read; printing it is Coming later (no manifest read).
  */
+import { italianHolidayOn } from '@nexus/shared/fba-working-day'
 import { comingLater } from '../../../_lib/heldWords'
 import { SHIP_MAX, VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
@@ -144,10 +145,13 @@ export function pickupCarriers(items: readonly { code: string }[] | null | undef
   return [...known.filter((c) => codes.includes(c)), ...codes.filter((c) => !known.includes(c)).sort()]
 }
 
-/** A pickup that comes today: a one-time pickup for today (stored as midnight UTC of its day), a weekly one on today's day. */
-export function isTodayPickup(p: Pick<Pickup, 'isRecurring' | 'daysOfWeek' | 'scheduledFor' | 'status'>, now: Date): boolean {
+/** A pickup that comes today: a one-time pickup for today (stored as midnight UTC of its day), a weekly one on today's day. No weekly one on a
+ *  national holiday: the daily job books none then (one that it booked all the same still stands here). */
+export function isTodayPickup(p: Pick<Pickup, 'isRecurring' | 'daysOfWeek' | 'scheduledFor' | 'status'> & Partial<Pick<Pickup, 'lastDispatchAt'>>, now: Date): boolean {
   if (p.status !== 'ACTIVE' && p.status !== 'CANCELLATION_REQUESTED') return false
   if (p.isRecurring) {
+    const today = todayYmd(now.getTime())
+    if (italianHolidayOn(today) && !(p.lastDispatchAt && todayYmd(Date.parse(p.lastDispatchAt)) === today)) return false
     // The API's bitmap: Mon = 1 … Sun = 64 (pickupForm DAYS); getDay() counts from Sunday.
     return ((p.daysOfWeek ?? 0) & (1 << ((now.getDay() + 6) % 7))) !== 0
   }
@@ -314,6 +318,8 @@ export interface TodayBarView {
   toGo: number
   due: number
   lateBefore: number
+  /** Orders that left today and were due on another day: the late ones a person sent count too. */
+  otherDays: number
 }
 
 /** The today bar (the queue's, kit V-03): orders due today in four parts, the open late ones from before. */
@@ -331,6 +337,7 @@ export function todayBar(t: TodayAnswer): TodayBarView {
     toGo: d.inProgress + d.noParcel,
     due: d.total,
     lateBefore: d.overdueOpen,
+    otherDays: Math.max(0, t.done.shipped - d.shipped),
   }
 }
 

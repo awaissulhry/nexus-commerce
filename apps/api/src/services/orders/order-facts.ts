@@ -195,6 +195,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
           wants: want && { size: want.size, here: want.size && lines.length === 1 ? other?.get(`${lines[0].product.id}|${sizeKey(want.size)}`) ?? null : null },
           clock: thread.answerBy && awake.length > 0 ? (({ answerBy, tone, words }) => ({ by: answerBy, tone, words }))(clockWords({ answerBy: thread.answerBy, kind: (thread.clockKind ?? 'GOAL') as ClockKind }, now, settings?.redBeforeHours)) : null,
         },
+        ...(options.chats === false && !left ? { wish: wishWords(order, now) } : {}),
         buyerCancels: !left && buyerCancels(order),
         risk,
         // The parcel of a swap has no invoice (invoice-refusal.ts), so nobody is asked for the tax code of its company.
@@ -228,8 +229,8 @@ function askWordsOf(order: FactOrderRow, voidOpen: boolean, now: Date): string |
   if (cancelOf(order)) return 'A cancel of this order is still open'
   if (buyerCancels(order)) return `The buyer pressed Cancel on ${channelWords(order.channel)}`
   if (changeOf(order)) return 'Another size was asked for at the shop, and it is not clear yet'
-  const want = wantOf(order, now, true)
-  if (want) { const lines = sized(order); return want.size ? `The buyer wants size ${want.size}${lines.length === 1 ? `, not ${lines[0].size}` : ''}` : 'The buyer wants another size' }
+  const wish = wishWords(order, now)
+  if (wish) return wish
   if (riskOf(order) && !blockOf(order)) return 'Check this buyer before you ship'
   return voidOpen ? 'Not sure the old label was cancelled' : null
 }
@@ -242,6 +243,11 @@ export async function askFirst(orderIds: readonly string[], now = new Date()): P
 
 /** The lines that have a size. */
 const sized = (order: FactOrderRow) => order.items.flatMap((item) => { const size = item.product && sizeOfVariant(item.product); return size && item.product ? [{ product: item.product, size }] : [] })
+/** The same wish in words that everybody may read. */
+function wishWords(order: FactOrderRow, now: Date): string | null {
+  const want = wantOf(order, now, true), lines = sized(order)
+  return want && (want.size ? `The buyer wants size ${want.size}${lines.length === 1 ? `, not ${lines[0].size}` : ''}` : 'The buyer wants another size')
+}
 /** The other size a buyer asks for in a chat nobody answered yet. `asleepToo`: also when somebody put the chat aside for some hours: the parcel would leave meanwhile. */
 function wantOf(order: FactOrderRow, now: Date, asleepToo = false): { size: string | null } | null {
   for (const thread of order.buyerThreads) {

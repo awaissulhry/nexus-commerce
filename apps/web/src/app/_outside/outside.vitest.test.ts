@@ -145,7 +145,7 @@ describe('a closed page', () => {
     for (const key of keys) { expect(rightWords(key!, 'en'), key).toBeTruthy(); expect(rightWords(key!, 'it'), key).toBeTruthy() }
   })
   it('leads on to a page the person may open; Today is open to everybody', () => {
-    expect(firstPage(['pages.fulfillment'])).toBe('/fulfillment/outbound'); expect(firstPage(['pages.orders', 'pages.products'])).toBe('/orders'); expect(firstPage([])).toBe('/'); expect(firstPage(['*'])).toBe('/fulfillment/outbound')
+    expect(firstPage(['pages.fulfillment', 'outbound.manage'])).toBe('/fulfillment/outbound'); expect(firstPage(['pages.fulfillment', 'pages.orders']), 'who may not ship is not sent to the ship queue').toBe('/orders'); expect(firstPage(['pages.orders', 'pages.products'])).toBe('/orders'); expect(firstPage([])).toBe('/'); expect(firstPage(['*'])).toBe('/fulfillment/outbound')
   })
 })
 

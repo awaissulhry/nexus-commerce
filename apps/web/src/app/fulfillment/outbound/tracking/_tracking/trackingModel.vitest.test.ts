@@ -300,6 +300,11 @@ describe('words of the list', () => {
     expect(countWords('missing', 2)).toBe('2 shipments')
     expect(emptyWords('failed')).toEqual({ title: 'No failed uploads', message: 'Every tracking number reached its channel.' })
     expect(emptyWords('missing').title).toBe('Nothing missing')
+    // 27 December 2026: 58 parcels were never sent, and the empty first tab said that every number had arrived.
+    const counts = { failed: 0, dead: 0, pending: 2, inFlight: 0, sent: 0, missing: 58 } as never
+    expect(emptyWords('failed', counts).message).toBe('58 parcels were never sent: open Missing. 2 numbers still wait: open Waiting.')
+    expect(emptyWords('pending', { ...(counts as object), failed: 1 } as never).message).toBe('58 parcels were never sent: open Missing. 1 number did not arrive: open Failed.')
+    expect(emptyWords('sent', { ...(counts as object), pending: 0, missing: 0 } as never).message).toBe('Every tracking number reached its channel.')
     const words = (tab: never) => keyHints(tab).filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')
     expect(`Keys: ${words('failed' as never)}`).toBe('Keys: / Search · j Next row · k Previous row · x Tick the row · Enter Open the details · r Retry · 1–4 Tabs · Esc Clear the ticks')
     expect(words('sent' as never)).toBe('/ Search · j Next row · k Previous row · Enter Open the details · 1–4 Tabs')

@@ -533,11 +533,13 @@ export function footWords(tab: TrackingTab, total: number): string {
   return tab === 'missing' ? plural(total, 'shipment', 'shipments') : plural(total, 'upload', 'uploads')
 }
 
-/** The empty card per tab (board O23 `emptyTitle` / `emptyMsg`). */
-export function emptyWords(tab: TrackingTab): { title: string; message: string } {
+/** The empty card per tab (board O23 `emptyTitle` / `emptyMsg`). `counts`: "all arrived" is said only when nothing waits and nothing is missing on the other tabs. */
+export function emptyWords(tab: TrackingTab, counts?: UploadCounts | null): { title: string; message: string } {
   const title = tab === 'failed' ? 'No failed uploads' : tab === 'missing' ? 'Nothing missing' : tab === 'pending' ? 'Nothing waiting' : 'Nothing sent in this window'
-  const message = tab === 'missing' ? 'Every shipped parcel with a tracking number has an upload.' : 'Every tracking number reached its channel.'
-  return { title, message }
+  if (tab === 'missing') return { title, message: 'Every shipped parcel with a tracking number has an upload.' }
+  const [missing, waiting, failed] = (['missing', 'pending', 'failed'] as const).map((other) => (other === tab ? 0 : tabCount(counts, other) ?? 0))
+  const open = [missing ? `${plural(missing, 'parcel was', 'parcels were')} never sent: open Missing.` : null, failed ? `${plural(failed, 'number', 'numbers')} did not arrive: open Failed.` : null, waiting ? `${plural(waiting, 'number still waits', 'numbers still wait')}: open Waiting.` : null]
+  return { title, message: open.filter(Boolean).join(' ') || 'Every tracking number reached its channel.' }
 }
 
 /** The date chip: "Queued" on the upload tabs, "Shipped" on Missing (a from–to window). */

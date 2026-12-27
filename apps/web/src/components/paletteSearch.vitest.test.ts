@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/workspaces/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }))
-import { paletteFound, PALETTE_GROUPS, type PaletteGroup } from './paletteSearch'
+import { lookFurther, paletteFound, PALETTE_GROUPS, type PaletteGroup } from './paletteSearch'
 
-const { COMMANDS, PAGE_COMMANDS } = await import('./CommandPalette')
+const { COMMANDS, PAGE_COMMANDS, commandAllowed } = await import('./CommandPalette')
 const line = (label: string, group: PaletteGroup, keywords?: string) => ({ label, group, keywords })
 const shown = (typed: string, hits: Array<ReturnType<typeof line>> = []) => paletteFound<{ label: string; keywords?: string; group: PaletteGroup }>([...PAGE_COMMANDS, ...COMMANDS], hits, typed).flat.map((c) => c.label)
 
@@ -22,6 +22,15 @@ describe('the search window', () => {
     expect(shown('product create')).toContain('Create new product')
     expect(shown('zzz-nothing')).toEqual([])
   })
+  it('🔴 what the window does not read has a door: an old order, a return, an order to a supplier', () => {
+    // "Nothing found" stood under the number of a return and of an order to a supplier (27 December 2026).
+    expect(lookFurther(' 99-1 & 2 ').map((c) => c.href)).toEqual(['/orders/all?search=99-1%20%26%202', '/fulfillment/returns/all?search=99-1%20%26%202', '/fulfillment/replenishment/purchase-orders?view=all&q=99-1%20%26%202'])
+    expect([lookFurther(''), lookFurther('po')]).toEqual([[], []])
+    const found = paletteFound(COMMANDS, [line('EB-22 · Weber', 'Pending orders'), ...lookFurther('orders')], 'orders')
+    expect(found.flat.at(-1)?.group, 'after everything else, so Enter opens a real hit first').toBe('In the lists')
+    const packer = (right: string) => ['orders.view', 'returns.view', 'pages.orders', 'pages.fulfillment'].includes(right)
+    expect(lookFurther('kurven').filter((c) => commandAllowed(c as never, packer)).map((c) => c.id)).toEqual(['look-orders', 'look-returns'])
+  })
   it('a name of the old menu leads to the page of today', () => {
     // "Inbox", "Organize" and "Gap analysis" found nothing; "Drafts" found the drafts of messages and of purchase orders, not the products.
     const lead = (typed: string) => paletteFound(COMMANDS, [], typed).flat.map((c) => c.href)
@@ -31,6 +40,15 @@ describe('the search window', () => {
     ]) expect(lead(typed), typed).toContain(page)
     expect(lead('drafts')[0]).toBe('/products?view=unfinished')
     expect(lead('inbox')[0]).toBe('/messages')
+    expect(lead('corrispettivi')).toEqual(['/insights/tax'])
+  })
+  it('everybody finds their password and their two-step sign-in, one line each time', () => {
+    // Finance, the warehouse and a viewer may not open Settings: "password" found nothing for them.
+    const lead = (typed: string, ...rights: string[]) => paletteFound(COMMANDS.filter((c) => commandAllowed(c, (right) => rights.includes(right))), [], typed).flat.map((c) => c.href)
+    for (const typed of ['password', 'two-step', 'my account', 'logout']) {
+      expect(lead(typed, 'pages.settings'), typed).toEqual(['/settings/my-account'])
+      expect(lead(typed), typed).toEqual(['/settings/profile'])
+    }
   })
   it('a plural finds the word without its s, only when nothing holds the plural itself', () => {
     expect(shown('refunds').length).toBeGreaterThan(0)

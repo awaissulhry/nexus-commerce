@@ -61,6 +61,9 @@ export function beforeWords(buyer: Pick<OrderWindowData['buyer'], 'otherOrders' 
 /** The size the buyer asked for, from the reason that says it. */
 export const wantedSize = (needs: readonly Need[]): string | null => needs.find((need) => need.kind === 'WANTS_SIZE')?.verbs.find((verb) => verb.id === 'change_size')?.about ?? null
 
+/** Why a button is grey for a person who may only look at an order. */
+export const NO_RIGHT = 'You do not have the right for this. Ask the owner.'
+
 /** The buttons that always show, in their order; "Release" in the place of "Hold" while the parcel waits. */
 export function shownActions(actions: OrderWindowData['actions']): WindowActionId[] {
   return [actions.release.held === null ? 'release' : 'hold', ...(actions.ship_anyway.held === null ? ['ship_anyway' as const] : []), 'change_size', 'address', 'cancel', 'refund', 'return', 'invoice', 'write']

@@ -6,6 +6,8 @@ import type { OrderWindowData } from '@nexus/shared/orders'
 import { Card, KeyValue, Thumbnail, useNarrow } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Pill, Tag } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../fulfillment/_lib/money'
 import { countryWords } from '../../insights/_lib/words'
@@ -18,7 +20,7 @@ import { MoneyCard } from './MoneyCard'
 import { Notes, orderNotes } from './Notes'
 import type { OrderActs } from './useOrderActs'
 import { changedOrder } from './useOrder'
-import { beforeWords, betweenWords, wantedSize } from './windowWords'
+import { beforeWords, betweenWords, NO_RIGHT, wantedSize } from './windowWords'
 import s from './orderWindow.module.css'
 
 function Where({ order }: { order: OrderWindowData }) {
@@ -33,7 +35,7 @@ function Where({ order }: { order: OrderWindowData }) {
           const current = step.state === 'current'
           return {
             id: step.id, label: current && step.id === 'answer' && wants ? `Wants ${wants}` : step.label, state: step.state, date: step.state === 'done' && step.at ? boughtWords(step.at, now) : null,
-            note: step.note ?? (current && step.id === 'shipped' && order.row.shipBy ? `Ship by ${order.row.shipBy.words}` : null), yourTurn: current && waits?.turn === 'YOU',
+            note: step.note ?? (current && step.id === 'shipped' && order.row.shipBy ? `Ship by ${order.row.shipBy.words}` : null), yourTurn: current && waits?.turn === 'YOU' && waits.verbs.length > 0,
           }
         })}
       />
@@ -42,6 +44,7 @@ function Where({ order }: { order: OrderWindowData }) {
 }
 
 function Items({ order }: { order: OrderWindowData }) {
+  const mayOpen = useMayOpen()
   const wants = wantedSize(order.needs)
   const { currency } = order.row.total
   const between = betweenWords(order)
@@ -54,7 +57,7 @@ function Items({ order }: { order: OrderWindowData }) {
             <li key={line.id} className={s.item}>
               <Thumbnail src={line.image} alt="" size="lg" />
               <span className={s.grow}>
-                <span className={s.name}>{line.productId ? <Link className={`${s.link} ${s.tap}`} href={`/products/${encodeURIComponent(line.productId)}`} title="Open the product">{productWords(line)}</Link> : productWords(line)}</span>
+                <span className={s.name}>{line.productId && mayOpen('/products') ? <Link className={`${s.link} ${s.tap}`} href={`/products/${encodeURIComponent(line.productId)}`} title="Open the product">{productWords(line)}</Link> : productWords(line)}</span>
                 <span className={s.sub}>{line.size && <>Size <b>{line.size}</b> </>}× {line.quantity} · {line.sku}</span>
               </span>
               {other && <Tag tone="info">Ordered {other.size ?? other.sku}, we send {line.size}</Tag>}
@@ -78,6 +81,7 @@ function Items({ order }: { order: OrderWindowData }) {
 }
 
 function Buyer({ order, acts, held }: { order: OrderWindowData; acts: OrderActs; held: string | null }) {
+  const mayOpen = useMayOpen()
   const narrow = useNarrow()
   const { buyer, row } = order
   const size = narrow ? 'md' as const : 'xs' as const
@@ -104,17 +108,18 @@ function Buyer({ order, acts, held }: { order: OrderWindowData; acts: OrderActs;
       <div className={s.kvBtns}>
         <Button size={size} touch={narrow} heldReason={buyer.address.length ? null : 'There is no address to copy.'} onClick={() => void copy()}><Copy size={12} aria-hidden />Copy address</Button>
         {buyer.addressChanged && <Button size={size} touch={narrow} heldReason={held} onClick={() => void back()}>Use the address of {row.channelName}</Button>}
-        {buyer.id ? <Button size={size} touch={narrow} asChild><Link href={`${ordersHref('buyers')}?buyer=${encodeURIComponent(buyer.id)}`}><UserRound size={12} aria-hidden />Open buyer</Link></Button> : null}
+        {buyer.id && mayOpen(ordersHref('buyers')) ? <Button size={size} touch={narrow} asChild><Link href={`${ordersHref('buyers')}?buyer=${encodeURIComponent(buyer.id)}`}><UserRound size={12} aria-hidden />Open buyer</Link></Button> : null}
       </div>
     </Card>
   )
 }
 
 export function Overview({ order, acts }: { order: OrderWindowData; acts: OrderActs }) {
+  const { has } = useAuth()
   return (
     <div className={s.grid}>
       <div className={s.col}><Where order={order} /><Items order={order} /></div>
-      <div className={s.col}><Buyer order={order} acts={acts} held={order.actions.address.held} /><MoneyCard order={order} /><Notes store={orderNotes(order.row.id)} notes={order.notes} acts={acts} /></div>
+      <div className={s.col}><Buyer order={order} acts={acts} held={order.actions.address.held} /><MoneyCard order={order} /><Notes store={orderNotes(order.row.id)} notes={order.notes} acts={acts} held={has('orders.edit') ? null : NO_RIGHT} /></div>
     </div>
   )
 }

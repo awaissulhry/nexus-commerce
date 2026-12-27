@@ -64,6 +64,8 @@ export function actionsOf(order: PanelOrder, now: Date): OrderView['actions'] {
   const block = blockOf(order)
   const blocked = block && held(`${block.reason}. ${BLOCKED_WAY_OUT}`)
   const noTime = !order.shipByDate ? held('This order has no ship-by time, so Nexus does not know when the wait must end.')
+    // "Within 2 hours" stood on an order that was three days late, and nobody read there how to stop its parcel.
+    : order.shipByDate < now ? held('It is late already, so no wait can be set. To stop it, hold its parcel in Outbound › Shipments.')
     : order.shipByDate.getTime() - now.getTime() <= SHIP_BY_MARGIN_HOURS * HOUR ? held('It must ship within 2 hours: there is no time left to wait.') : null
   const closed = order.status === 'CANCELLED' ? held('This order is cancelled.') : left ? held('The parcel has left.') : null
   const label = live.some((s) => s.labelPrintedAt || s.labelUrl)

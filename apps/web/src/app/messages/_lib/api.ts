@@ -22,7 +22,8 @@ export const moreWords = (error: string): string => (error === GENERIC ? '' : ` 
 export function failureWords(status: number, body: unknown): string {
   const own = sentence(object(body)?.error) ?? sentence(object(body)?.message)
   if (status === 401) return 'Your sign-in has ended. Sign in again, then try again.'
-  if (own) return own
+  // The gate in front of every route says only "Access denied": no sentence a person can act on.
+  if (own && !(status === 403 && own === 'Access denied')) return own
   if (status === 403) return 'You do not have the right to do this. Ask an owner.'
   if (status === 404) return 'This chat is not here. It may be deleted, or it belongs to another business.'
   if (status === 409) return 'Somebody changed this in the meantime. It is read again now.'

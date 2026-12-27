@@ -7,6 +7,7 @@ import { gradeName, REASON_IDS, REASONS, type ReasonId, type ReturnWindow } from
 import { Banner, Card, Listbox, Thumbnail, useNarrow } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Input, Pill, Tag } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
 import { copyWords } from '../../../messages/_lib/clipboard'
 import type { ReturnActs } from '../_asks/useReturnActs'
@@ -20,6 +21,12 @@ import { NameLine, Photos, pieceSub, SizeTile } from '../_parts/parts'
 import type { ReturnTab } from './returnDoor'
 import { changedReturn } from './useReturn'
 import s from './returnWindow.module.css'
+
+/** Why this person may only read here; null = they work on returns. */
+function useMayNot(): string | null {
+  const { status, has } = useAuth()
+  return status === 'authed' && !has('returns.process') ? 'You do not have the right for this. Ask the owner.' : null
+}
 
 const GRADE_TONE = { NEW: 'success', LIKE_NEW: 'success', GOOD: 'info', DAMAGED: 'warning', UNUSABLE: 'danger' } as const
 
@@ -119,9 +126,10 @@ function Says({ data, onTab }: { data: ReturnWindow; onTab: (tab: ReturnTab) => 
     changedReturn(row.id)
     told.done(`The reason is “${reasonId ? REASONS[reasonId] : 'the channel’s own'}” now.`, async () => (await press(deskOf(row.id, '/reason'), { reasonId: was })).error)
   })
+  const mayNot = useMayNot()
   const facts = buyer.orders === null ? (row.channel === 'AMAZON' ? 'Amazon hides who the buyer is' : null) : buyer.orders <= 1 ? 'First order' : `${buyer.orders} orders, ${buyer.returns ?? 0} came back`
   return (
-    <Card header={`What ${firstName(row)} says`} headingLevel={3} headerAction={<Listbox size="sm" value={row.reason.id === 'none' ? undefined : row.reason.id} onChange={(v) => void change(v as ReasonId)} options={REASON_IDS.filter((id) => id !== 'none').map((id) => ({ value: id, label: REASONS[id] }))} placeholder={REASONS.none} ariaLabel="Our word for the reason" searchable={false} disabled={busy} width={190} />}>
+    <Card header={`What ${firstName(row)} says`} headingLevel={3} headerAction={<Listbox size="sm" value={row.reason.id === 'none' ? undefined : row.reason.id} onChange={(v) => void change(v as ReasonId)} options={REASON_IDS.filter((id) => id !== 'none').map((id) => ({ value: id, label: REASONS[id] }))} placeholder={REASONS.none} ariaLabel="Our word for the reason" searchable={false} disabled={busy || !!mayNot} width={190} />}>
       <p className={s.quote}>{own ? quoted(own) : `${row.reason.words}. ${firstName(row)} wrote no words.`}</p>
       {en && <p className={s.note}>In English: {en}</p>}
       <div className={s.btns}>
@@ -137,6 +145,7 @@ function Notes({ data }: { data: ReturnWindow }) {
   const told = useTold()
   const narrow = useNarrow()
   const { busy, run } = usePress()
+  const mayNot = useMayNot()
   const [text, setText] = useState('')
   const id = data.row.id
   const now = new Date()
@@ -150,9 +159,9 @@ function Notes({ data }: { data: ReturnWindow }) {
   return (
     <Card header="Notes for the team" headingLevel={3}>
       {data.notes.length === 0 ? <p className={s.note}>No note yet.</p> : (
-        <ul className={s.notes}>{data.notes.map((note) => <li key={note.id}><span className={s.noteWords}><b>{[note.by ?? 'Somebody', moment(note.at, now)].join(', ')}</b> · {note.text}</span><Button size="xs" variant="quiet" touch={narrow} aria-label="Take this note away" heldReason={busy ? WAIT : null} onClick={() => void remove(note.id)}><Trash2 size={12} aria-hidden /></Button></li>)}</ul>
+        <ul className={s.notes}>{data.notes.map((note) => <li key={note.id}><span className={s.noteWords}><b>{[note.by ?? 'Somebody', moment(note.at, now)].join(', ')}</b> · {note.text}</span><Button size="xs" variant="quiet" touch={narrow} aria-label="Take this note away" heldReason={mayNot ?? (busy ? WAIT : null)} onClick={() => void remove(note.id)}><Trash2 size={12} aria-hidden /></Button></li>)}</ul>
       )}
-      <div className={s.noteRow}><Input size={narrow ? 'md' : 'sm'} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) void add() }} placeholder="Write a note. The buyer never sees it" aria-label="Write a note" /><Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={busy ? WAIT : text.trim() ? null : 'Write the note first.'} onClick={() => void add()}>Add</Button></div>
+      <div className={s.noteRow}><Input size={narrow ? 'md' : 'sm'} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) void add() }} placeholder="Write a note. The buyer never sees it" aria-label="Write a note" disabled={!!mayNot} /><Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={mayNot ?? (busy ? WAIT : text.trim() ? null : 'Write the note first.')} onClick={() => void add()}>Add</Button></div>
     </Card>
   )
 }
