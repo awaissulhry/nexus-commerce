@@ -57,7 +57,7 @@ import { BuyingError } from '../services/buying/buying-error.js'
 import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
 import { FIELDS } from '@nexus/shared/permissions'
 import { seesPart } from '../lib/auth/sees-money.js'
-import { isSupplierInvoice } from '../services/buying/order-files.js'
+import { changeOrderFile, showsWhatWePay } from '../services/buying/order-files.js'
 import { listedIds } from '../services/buying/order-list.js'
 import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
 import { applyRevision } from '../services/buying/change-order.js'
@@ -5129,9 +5129,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const po = await readPurchaseOrder(id)
     if (!po) return reply.code(404).send({ error: 'PO not found' })
-    // The supplier's invoice says what we pay: its address is only for who may see that.
+    // The supplier's invoice, proforma and quote say what we pay: their address is only for who may see that.
     if (await maySeeSupplierMoney(request)) return po
-    return { ...po, attachments: po.attachments.map((a) => (isSupplierInvoice(a, po.invoiceFileId) ? { ...a, url: null } : a)) }
+    return { ...po, attachments: po.attachments.map((a) => (showsWhatWePay(a, po.invoiceFileId) ? { ...a, url: null } : a)) }
   })
 
   // R.7 — workflow state machine. submit-for-review / approve / send /
@@ -5439,9 +5439,12 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Pick kind: explicit ?kind= wins (when valid), else MIME guess.
       const requestedKind = (q.kind ?? '').toUpperCase().trim()
+      // A PDF without a kind is taken for a quote, and a quote opens only for people who may see what we pay. A person who may not
+      // see that has read their own paper already (a packing list, a drawing): it is "Other" and opens for everybody.
+      const guessed = guessAttachmentKind(mime, filename)
       const kind = ALLOWED_ATTACHMENT_KINDS.has(requestedKind)
         ? requestedKind
-        : guessAttachmentKind(mime, filename)
+        : guessed === 'QUOTE' && !(await maySeeSupplierMoney(request)) ? 'OTHER' : guessed
 
       const resourceType = cloudinaryResourceFor(mime)
       const uploaded = await uploadBufferToCloudinary(buffer, {
@@ -5479,7 +5482,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           attachmentId: string
         }
         const body = (request.body ?? {}) as { kind?: string; filename?: string }
-        const data: any = {}
+        const data: { kind?: string; filename?: string | null } = {}
         if (body.kind !== undefined) {
           const k = String(body.kind).toUpperCase().trim()
           if (!ALLOWED_ATTACHMENT_KINDS.has(k)) {
@@ -5495,15 +5498,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         if (Object.keys(data).length === 0) {
           return reply.code(400).send({ error: 'no editable fields supplied' })
         }
-        const result = await prisma.purchaseOrderAttachment.updateMany({
-          where: { id: attachmentId, purchaseOrderId: id },
-          data,
-        })
-        if (result.count === 0) {
-          return reply.code(404).send({ error: 'Attachment not found' })
-        }
-        publishPoEvent({ type: 'po.updated', poId: id, reason: 'attachment-edited', ts: Date.now() })
-        return { ok: true }
+        return await buying(reply, async () => changeOrderFile(id, attachmentId, data, { mayMoney: await maySeeSupplierMoney(request) }))
       } catch (err: any) {
         fastify.log.error({ err }, '[purchase-orders/:id/attachments PATCH] failed')
         return reply.code(500).send({ error: err?.message ?? String(err) })

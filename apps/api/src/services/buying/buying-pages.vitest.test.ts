@@ -31,6 +31,8 @@ vi.mock('../messages/file-store.js', async (original) => ({
   getFile: vi.fn(async (key: string) => store.files.get(key) ?? null), removeFiles: vi.fn(async (keys: string[]) => { for (const k of keys) store.files.delete(k) }),
 }))
 
+vi.mock('../cloudinary.service.js', async (original) => ({ ...(await original<object>()), isCloudinaryConfigured: () => true, uploadBufferToCloudinary: vi.fn(async () => ({ url: 'https://files.example.test/paper.pdf' })) }))
+
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(BUSINESS, work)
 type Json = any
@@ -38,7 +40,7 @@ let app: FastifyInstance
 let permissions = new Set<string>(ALL_PERMISSIONS)
 const NO_MONEY = new Set<string>([...ALL_PERMISSIONS].filter((p) => !p.startsWith('financials.')))
 const db = () => database.client
-const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: Json; headers: Json }> => {
+const call = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: Json; headers: Json }> => {
   const r = await app.inject({ method, url: `/api/fulfillment${url}`, headers, ...(payload === undefined ? {} : { payload: payload as never }) })
   return { status: r.statusCode, headers: r.headers, body: r.headers['content-type']?.toString().includes('json') ? r.json() : r.rawPayload }
 }
@@ -244,6 +246,69 @@ describe('costs and invoice', () => {
       permissions = new Set<string>(ALL_PERMISSIONS)
       await inside(async () => { await db().purchaseOrder.update({ where: { id: ids.sent }, data: { invoiceFileId: null } }); await db().purchaseOrderAttachment.deleteMany({ where: { id: { in: [mine.id, old.id, drawing.id] } } }) })
       store.files.clear()
+    }
+  })
+  it('🔴 a proforma and a quote say what we pay too, and nobody opens a file by calling it something else', async () => {
+    const file = (kind: string, name = kind) => inside(() => db().purchaseOrderAttachment.create({ data: { purchaseOrderId: ids.sent, kind, url: `store:test/${name}.pdf`, filename: `${name}.pdf` } as never }))
+    const kinds = ['INVOICE', 'PROFORMA', 'QUOTE', 'OTHER', 'ART']
+    const files: Record<string, { id: string }> = {}
+    for (const kind of kinds) { files[kind] = await file(kind); store.files.set(`test/${kind}.pdf`, Buffer.from(`%PDF-1.4 ${kind}`)) }
+    // The invoice of the order under another kind, as the old page could leave it.
+    files.MINE = await file('OTHER', 'MINE'); store.files.set('test/MINE.pdf', Buffer.from('%PDF-1.4 MINE'))
+    await inside(() => db().purchaseOrder.update({ where: { id: ids.sent }, data: { invoiceFileId: files.MINE.id } }))
+    const open = async (kind: string) => (await call('GET', `/purchase-orders/files/${files[kind].id}`)).status
+    const change = (kind: string, body: object) => call('PATCH', `/purchase-orders/${ids.sent}/attachments/${files[kind].id}`, body)
+    const kindNow = async (kind: string) => (await inside(() => db().purchaseOrderAttachment.findUniqueOrThrow({ where: { id: files[kind].id } }))).kind
+    try {
+      permissions = NO_MONEY
+      expect(await Promise.all(['INVOICE', 'PROFORMA', 'QUOTE', 'MINE'].map(open))).toEqual([403, 403, 403, 403])
+      expect(await Promise.all(['OTHER', 'ART'].map(open))).toEqual([200, 200])
+      expect((await call('GET', `/purchase-orders/files/${files.QUOTE.id}`)).body).toEqual({ code: 'NO_RIGHT', error: 'This file can show what we pay. You may not see that.' })
+      const [w, detail] = [await good('GET', `/purchase-orders/${ids.sent}/window`), await good('GET', `/purchase-orders/${ids.sent}`)]
+      const held = (list: Json[], address: string) => list.filter((f) => f[address] === null).map((f) => f.kind).sort()
+      expect(held(w.files, 'href')).toEqual(['INVOICE', 'PROFORMA', 'QUOTE'])
+      expect(held(detail.attachments, 'url')).toEqual(['INVOICE', 'OTHER', 'PROFORMA', 'QUOTE'])
+
+      for (const kind of ['INVOICE', 'PROFORMA', 'QUOTE', 'MINE']) {
+        const before = await kindNow(kind)
+        expect(await change(kind, { kind: 'ART' })).toMatchObject({ status: 403, body: { code: 'NO_RIGHT', error: 'This file can show what we pay. You may not see that, so you cannot change its kind.' } })
+        expect([kind, await kindNow(kind), await open(kind)]).toEqual([kind, before, 403])
+      }
+      // Its name says no price, and the kind of any other file stays free; also to a kind that holds prices.
+      expect(await change('QUOTE', { filename: 'quote 2.pdf' })).toMatchObject({ status: 200, body: { ok: true } })
+      expect([(await change('ART', { kind: 'LABEL' })).status, (await change('OTHER', { kind: 'QUOTE' })).status, await open('OTHER')]).toEqual([200, 200, 403])
+      // The own fresh file, also a quote, can be taken away.
+      expect((await call('DELETE', `/purchase-orders/${ids.sent}/attachments/${files.OTHER.id}`)).status).toBe(200)
+
+      permissions = new Set<string>(ALL_PERMISSIONS)
+      expect(await Promise.all(['INVOICE', 'PROFORMA', 'QUOTE', 'MINE'].map(open))).toEqual([200, 200, 200, 200])
+      expect([(await change('QUOTE', { kind: 'ART' })).status, await kindNow('QUOTE')]).toEqual([200, 'ART'])
+      expect(await call('PATCH', `/purchase-orders/${ids.sent}/attachments/none`, { kind: 'ART' })).toMatchObject({ status: 404 })
+    } finally {
+      permissions = new Set<string>(ALL_PERMISSIONS)
+      await inside(async () => { await db().purchaseOrder.update({ where: { id: ids.sent }, data: { invoiceFileId: null } }); await db().purchaseOrderAttachment.deleteMany({ where: { id: { in: Object.values(files).map((f) => f.id) } } }) })
+      store.files.clear()
+    }
+  })
+  it('a PDF without a kind: a quote from who may see what we pay, and an open paper from who may not (they have read it already)', async () => {
+    const add = async (query = '') => {
+      const body = Buffer.from('--x\r\nContent-Disposition: form-data; name="file"; filename="packing list.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\r\n--x--\r\n')
+      const { status, body: row } = await call('POST', `/purchase-orders/${ids.sent}/attachments${query}`, body, { 'content-type': 'multipart/form-data; boundary=x' })
+      expect(status).toBe(200)
+      return row as { id: string; kind: string }
+    }
+    const added: string[] = []
+    try {
+      const mine = await add(); added.push(mine.id)
+      expect(mine.kind).toBe('QUOTE')
+      permissions = NO_MONEY
+      const theirs = await add(), said = await add('?kind=QUOTE'); added.push(theirs.id, said.id)
+      expect([theirs.kind, said.kind]).toEqual(['OTHER', 'QUOTE'])
+      const files = (await good('GET', `/purchase-orders/${ids.sent}/window`)).files as Json[]
+      expect([mine.id, theirs.id, said.id].map((id) => files.find((f) => f.id === id).href !== null)).toEqual([false, true, false])
+    } finally {
+      permissions = new Set<string>(ALL_PERMISSIONS)
+      await inside(() => db().purchaseOrderAttachment.deleteMany({ where: { id: { in: added } } }))
     }
   })
 })
