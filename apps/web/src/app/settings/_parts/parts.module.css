@@ -32,4 +32,6 @@
   .verbs { justify-content: flex-start; }
   .search { flex: 1 1 100%; inline-size: 100%; }
   .pair { grid-template-columns: minmax(0, 1fr); }
+  /* A person gives a role its name. A phone has no hover to tell the rest of a long one, so its tag takes a second line. */
+  .tag.tag { overflow-wrap: anywhere; white-space: normal; }
 }
