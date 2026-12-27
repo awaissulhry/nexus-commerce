@@ -59,8 +59,8 @@ describe('the takings at the change of the year', () => {
   it('money that went back at 00:30 in Rome on 1 January is said on 1 January', async () => {
     const back = async (day: string) => (await inside(() => generateCorrispettiviDaily(day))).paidBack
     const db = database.client as any
-    const o = await inside(() => db.order.findFirst({ where: { channelOrderId: `SHOPIFY ${OLD_EVENING}` } }))
-    const ret = await inside(() => db.return.create({ data: { orderId: o.id, channel: 'SHOPIFY', status: 'REFUNDED', refundStatus: 'REFUNDED', refundCents: 2000, refundedAt: new Date('2026-12-31T23:30:00Z') } }))
+    const o = await inside(() => db.order.findFirst({ where: { channelOrderId: `SHOPIFY ${OLD_EVENING}` } })) as { id: string }
+    const ret = await inside(() => db.return.create({ data: { orderId: o.id, channel: 'SHOPIFY', status: 'REFUNDED', refundStatus: 'REFUNDED', refundCents: 2000, refundedAt: new Date('2026-12-31T23:30:00Z') } })) as { id: string }
     await inside(() => db.refund.create({ data: { returnId: ret.id, amountCents: 2000, channel: 'SHOPIFY', channelStatus: 'POSTED', channelPostedAt: new Date('2026-12-31T23:30:00Z') } }))
     expect([await back('2026-12-31'), await back('2027-01-01')]).toEqual([0, 20])
   })
