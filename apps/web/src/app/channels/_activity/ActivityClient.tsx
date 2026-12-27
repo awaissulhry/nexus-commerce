@@ -202,8 +202,8 @@ export function ActivityClient() {
               </div>
               <MetricStrip size="sm" minTileWidth={118} metrics={[
                 { label: 'Waiting to go', value: f ? count(f.waiting) : '…', hint: f?.oldestAt ? `oldest ${agoWords(new Date(f.oldestAt), now).replace(' ago', '')}` : f ? 'nothing waits' : 'reading', onClick: () => pick('push', 'wait', { hours: 720 }), active: isNow({ kind: 'push', state: 'wait' }) },
-                { label: 'Failed', value: f ? count(f.failed) : '…', hint: 'can go again', onClick: () => pick('push', 'failed'), active: isNow({ kind: 'push', state: 'failed' }) },
-                { label: 'Refused', value: f ? count(f.refused) : '…', hint: 'the channel said no', onClick: () => pick('push', 'refused'), active: isNow({ kind: 'push', state: 'refused' }) },
+                { label: 'Failed, 24 h', value: f ? count(f.failed) : '…', hint: 'can go again', onClick: () => pick('push', 'failed'), active: isNow({ kind: 'push', state: 'failed' }) },
+                { label: 'Refused, 24 h', value: f ? count(f.refused) : '…', hint: 'the channel said no', onClick: () => pick('push', 'refused'), active: isNow({ kind: 'push', state: 'refused' }) },
                 { label: 'Slow calls', value: !f ? '…' : f.slowMs === null ? 'Not known' : `${(f.slowMs / 1000).toFixed(1)} s`, hint: !f ? 'reading' : f.slowMs === null ? 'no call in 24 hours' : '5 of 100 are slower' },
                 { label: 'Nearest limit', value: !f ? '…' : f.limit ? `${f.limit.percent} %` : 'Not known', hint: f ? f.limit?.words ?? 'no channel said it' : 'reading' },
               ]} />

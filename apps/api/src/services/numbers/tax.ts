@@ -158,7 +158,7 @@ export function taxFixes(book: Pick<Book, 'lines' | 'range'>, ctx: Pick<Reading,
       const usual = vatPercentOn(ctx.rates, country!, area || null, book.range.lastDay).usualPercent
       const name = area ? areaName(country!, area) : countryName(country)
       out.push({ ...base, country, area: area || null, usualPercent: usual, title: `${name}: no VAT rate`, detail: area ? `${orders(n)}, ${money(paid)}. This place lies outside the VAT of its country.` : `${orders(n)}, ${money(paid)}. The usual rate there is ${usual} %.` })
-    } else if (kind === 'NO_COUNTRY') out.push({ ...base, title: `${orders(n)} without a country`, detail: `${money(paid)}. ${ids.length ? 'The channel did not say where the buyer is.' : 'The day sums of the channel do not say where the buyer is.'}` })
+    } else if (kind === 'NO_COUNTRY') out.push({ ...base, title: `${orders(n)} without a country`, detail: `${money(paid)} with VAT. ${ids.length ? 'The channel did not say where the buyer is.' : 'The day sums of the channel do not say where the buyer is.'}` })
     else if (kind === 'COMPANY_NUMBER') out.push({ ...base, title: `${orders(n)} to EU companies without VAT`, detail: `${money(paid)}. Nexus cannot check a VAT number yet: check it before you leave the VAT out.` })
     else if (kind === 'NO_PRICE') out.push({ ...base, title: `${orders(n)} without a price`, detail: 'Amazon has not sent the price yet. They are in no sum.' })
     else if (kind === 'NO_FX') out.push({ ...base, title: `${orders(n)} in ${country} without an exchange rate`, detail: `${(lines.reduce((s, l) => s + (l.paidCents ?? 0), 0) / 100).toFixed(2)} ${country}. They are in no sum.` })

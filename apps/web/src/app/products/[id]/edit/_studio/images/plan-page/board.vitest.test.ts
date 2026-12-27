@@ -63,6 +63,14 @@ describe('the slot board', () => {
     const m = skuRow(own, at(own, ALL), b, 'bk-m')!
     expect([m.mark, m.from, m.tiles.every(t => t.index === null)]).toEqual([null, 'Same as Nero', true])
   })
+  it('sizes that no dictionary knows stand from small to big, not A to Z', () => {
+    const read = testRead({ SHARED: SHARED_SETS }), sizes = ['L', 'M', 'S', 'XL', 'XXL'], key = (size: string) => `size:text:${size.toLowerCase()}`
+    read.family = { ...read.family, defaultAxis: 'size', valueOrder: { size: sizes.map(key) }, valueLabels: Object.fromEntries(sizes.map(size => [key(size), size])),
+      variants: sizes.map(size => ({ productId: size, sku: size, values: { size: key(size) }, included: true })), axes: [{ code: 'size', label: 'size', dictionary: false, values: [] }] }
+    const b = boardOf(read, null, null)
+    expect(b.values.map(row => row.label)).toEqual(['S', 'M', 'L', 'XL', 'XXL'])
+    expect(b.skus.map(sku => sku.label)).toEqual(['S', 'M', 'L', 'XL', 'XXL'])
+  })
   it('the row of one size shows what it is sent: a Common photo that also stands in the row of its colour too (03-20)', () => {
     const own = testRead({ SHARED: { common: ids('care', 'b2'), values: { 'color:black': ids('b1', 'b2') }, skus: { 'bk-xl': ids('fit') } } }), b = board(own, ALL), xl = skuRow(own, at(own, ALL), b, 'bk-xl')!
     const sent = at(own, ALL)!.layout as { items: Array<{ productId: string; slots: Record<string, string> }> }

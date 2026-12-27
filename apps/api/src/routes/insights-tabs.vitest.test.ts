@@ -294,7 +294,7 @@ describe('the ZIP for the accountant', () => {
       expect(t.papers.find((p: any) => p.file === 'oss')).toMatchObject({ what: '1 country', state: '1 order to check', ready: false })
       expect(t.papers.find((p: any) => p.file === 'orders')).toMatchObject({ what: '0 orders', state: '4 only as day sums', ready: false })
       expect(t.fix.map((f: any) => [f.kind, f.orders, f.list.length])).toEqual([['WRONG_PAPERS', 1, 0], ['NO_COUNTRY', 1, 0], ['DAY_SUMS', 4, 0]])
-      expect(t.fix[1].detail).toBe('€122.00. The day sums of the channel do not say where the buyer is.')
+      expect(t.fix[1].detail).toBe('€122.00 with VAT. The day sums of the channel do not say where the buyer is.')
       const { zip } = await zipOf(`/tax/export/zip?${SEPTEMBER}`)
       expect(await zip.file('read-me.txt')!.async('string')).toContain('4 orders only as day sums. Until 2 September 2026 Nexus has no single orders')
       expect((await zip.file('all-orders_2026-09-01_2026-09-30.csv')!.async('string')).trim().split('\n')).toHaveLength(1)

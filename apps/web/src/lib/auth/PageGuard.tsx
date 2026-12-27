@@ -9,7 +9,7 @@
  * direct navigation. The server remains the real boundary; this is UX.
  */
 
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { usePathname } from '@/lib/workspaces/navigation'
 import { useAuth, isPublicPath } from './AuthProvider'
@@ -17,6 +17,12 @@ import { navPagePermission } from './nav-permissions'
 
 /** Read only when a page is closed: this guard stands around every page. */
 const NoRight = dynamic(() => import('@/app/_outside/NoRightInside'), { ssr: false })
+
+/** Their own account is open to everybody: who may not open Settings gets the same page without a business around it. */
+function OwnAccount() {
+  useEffect(() => { window.location.replace(`/settings/profile${window.location.search}`) }, [])
+  return null
+}
 
 export function PageGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '/'
@@ -27,6 +33,7 @@ export function PageGuard({ children }: { children: ReactNode }) {
   if (status === 'authed' && !isPublicPath(pathname)) {
     const required = navPagePermission(pathname)
     if (required && !has(required)) {
+      if (pathname === '/settings' || pathname === '/settings/my-account') return <OwnAccount />
       return <NoRight page={pathname} />
     }
   }

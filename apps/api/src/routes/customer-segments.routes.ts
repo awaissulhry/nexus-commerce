@@ -14,6 +14,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
 import { seesMoney } from '../lib/auth/sees-money.js'
+import { forExcel } from '../lib/csv.js'
 import {
   evaluateSegment,
   listCustomersInSegment,
@@ -183,7 +184,7 @@ const customerSegmentsRoutes: FastifyPluginAsync = async (fastify) => {
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="segment-${id}.csv"`)
-      .send(lines.join('\n'))
+      .send(forExcel(lines.join('\n')))
   })
 
   // ── CI.4: Bulk tag ────────────────────────────────────────────────────────

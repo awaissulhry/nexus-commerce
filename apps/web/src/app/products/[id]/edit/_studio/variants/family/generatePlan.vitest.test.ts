@@ -18,6 +18,7 @@ import {
   codeFor,
   codeLines,
   defaultCode,
+  typedValues,
   deriveSkuPattern,
   nearestSibling,
   renderSku,
@@ -95,6 +96,8 @@ describe('deriveSkuPattern', () => {
 
   it('gives up on a childless family rather than inventing a convention', () => {
     expect(deriveSkuPattern('GALE-JACKET', [], axes).derived).toBe(false)
+    // A new product has no variant yet: nothing is wrong with it.
+    expect(deriveSkuPattern('GALE-JACKET', [], axes)).toMatchObject({ reason: 'Each new variant gets its SKU like this.' })
   })
 })
 
@@ -258,4 +261,12 @@ describe('codeSource — whose answer a code is (VP.2, 2026-09-11)', () => {
     const line = codeLines(withRed, pattern, pattern.pattern).find(l => l.axisKey === 'color')!
     expect(line.entries.map(e => [e.label, e.source])).toEqual([['Nero', 'sibling'], ['Giallo', 'sibling'], ['Rosso', 'default']])
   })
+})
+
+it('several values typed at once are several values; a half shoe size stays one', () => {
+  expect(typedValues('S, M, L; XL')).toEqual(['S', 'M', 'L', 'XL'])
+  expect(typedValues(' S,M , S,')).toEqual(['S', 'M'])
+  expect([typedValues('42,5'), typedValues('42,5, 43,5; 44')]).toEqual([['42,5'], ['42,5', '43,5', '44']])
+  expect([typedValues('42,43,44'), typedValues('Nero,Rosso')]).toEqual([['42', '43', '44'], ['Nero', 'Rosso']])
+  expect(typedValues('  ')).toEqual([])
 })

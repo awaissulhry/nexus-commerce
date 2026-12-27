@@ -15,6 +15,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import type { BuyerDecision } from '@nexus/shared/buyers'
 import { requestUserId } from '../lib/auth/request-permission.js'
 import { viewerOf } from '../lib/auth/viewer.js'
+import { forExcel } from '../lib/csv.js'
 import { buyerDetail, buyersList, exportBuyers } from '../services/customers/buyers.js'
 import { setManualReviewState } from '../services/customers/customer-update.service.js'
 import { joinBuyers, takeApart } from '../services/customers/join-buyers.js'
@@ -31,7 +32,7 @@ const buyersRoutes: FastifyPluginAsync = async (app) => {
   app.get('/buyers', async (request, reply) => reading(reply, 'the buyers', async () => buyersList(request.query as Record<string, unknown>, await viewerOf(request))))
   app.get('/buyers/export.csv', async (request, reply) => reading(reply, 'the file', async () => {
     const file = await exportBuyers(request.query as Record<string, unknown>, await viewerOf(request))
-    return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${file.filename}"`).send(file.body)
+    return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${file.filename}"`).send(forExcel(file.body))
   }))
   app.get<Id>('/buyers/:id', async (request, reply) => reading(reply, 'this buyer', async () => (await buyerDetail(request.params.id, await viewerOf(request))) ?? reply.code(404).send(gone)))
 

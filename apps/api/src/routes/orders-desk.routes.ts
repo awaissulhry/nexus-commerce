@@ -23,6 +23,7 @@
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { requestUserId } from '../lib/auth/request-permission.js'
 import { viewerOf } from '../lib/auth/viewer.js'
+import { forExcel } from '../lib/csv.js'
 import { logger } from '../utils/logger.js'
 import { saveOrderTaxData } from '../services/customers/tax-data.js'
 import { allOrders, exportAllOrders, orderChoices } from '../services/orders/all-orders.js'
@@ -74,7 +75,7 @@ const ordersDeskRoutes: FastifyPluginAsync = async (app) => {
     const file = await exportAllOrders(await viewerOf(request), request.query as Record<string, unknown>)
     reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${file.filename}"`)
     // More orders than one file holds: the page says so instead of a short file that looks whole.
-    return reply.header('X-Orders-Rows', String(file.rows)).header('X-Orders-Cut', file.cut ? '1' : '0').send(file.body)
+    return reply.header('X-Orders-Rows', String(file.rows)).header('X-Orders-Cut', file.cut ? '1' : '0').send(forExcel(file.body))
   }))
 
   const gone = { error: 'This order is not here.', code: 'NOT_FOUND' }

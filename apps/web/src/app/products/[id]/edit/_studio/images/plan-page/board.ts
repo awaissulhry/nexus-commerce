@@ -1,5 +1,6 @@
 import { AMAZON_SAFETY_SLOTS, AMAZON_SLOTS, MEDIA_LIMITS, pickVersion, type MediaAsset } from '@nexus/shared/media-plan-channels'
 import { resolveSet, type MediaOp, type MediaSetRef } from '@nexus/shared/media-plan'
+import { sortGarmentSizes } from '@nexus/shared/garment-size-order'
 
 import { aliasMarkGlyph } from '@/design-system/primitives'
 import { CHANNEL_LABEL, assetMap, cardOf, listingName, rowReset, sameGroupOf, setRows, siblingListings, swatchRows, valueLabel, viewAxis, viewStack, type LayerView, type LibraryAsset, type MediaChannel, type MediaDestinationRow, type MediaRead, type SetRow } from './model'
@@ -144,7 +145,10 @@ export function boardOf(read: MediaRead, at: PlaceLayout | null, place: PlaceRea
       count: Number.isFinite(capacity) ? `${filled} of ${capacity} slots` : plural(filled, 'photo'), mark, reset, from: mark ? null : from(row),
       held: null }
   }
-  const values = rows.filter(r => r.kind === 'value').map(row => make(row))
+  /** The order of an axis. Sizes that are no words of the dictionary have none of their own (they come A to Z: L, M, S): then S, M, L, XL. */
+  const valuesOf = (code: string): string[] => { const list = read.family.valueOrder[code] ?? []; return list.length && list.every(key => key.startsWith(`${code}:text:`)) ? sortGarmentSizes(list, key => valueLabel(read, key)) : list }
+  const keys = axis.axis ? valuesOf(axis.axis) : [], placeOf = (ref: string) => { const i = keys.indexOf(ref.slice('value:'.length)); return i < 0 ? keys.length : i }
+  const values = rows.filter(r => r.kind === 'value').sort((a, b) => placeOf(a.ref) - placeOf(b.ref)).map(row => make(row))
   const longest = Math.max(0, ...values.map(v => v.own))
   // The Common photos stand in the columns where buyers get them; many of them need the room more than that.
   const commonStart = !values.length ? 0 : follows ? Math.max(0, Math.min(longest, COLUMNS - Math.max(1, common.items.length))) : 0
@@ -158,7 +162,7 @@ export function boardOf(read: MediaRead, at: PlaceLayout | null, place: PlaceRea
     return { productId: variant.productId, sku: variant.sku, value, own, photo: tiles[0]?.shown ?? null, label: words.map(w => w.text).join(' ') || variant.sku, short: words.filter(w => w.code !== axis.axis).map(w => w.text).join(' ') || variant.sku,
       differs: own ? tiles.flatMap((tile, index) => tile.shown !== colour[index]?.shown && tile.index !== null ? [{ index, tile }] : []) : [] }
   })
-  const order = (id: string) => { const v = read.family.variants.find(x => x.productId === id)!; return [axis.axis, ...others.map(o => o.code)].map(code => code ? (read.family.valueOrder[code] ?? []).indexOf(v.values[code]) : 0) }
+  const order = (id: string) => { const v = read.family.variants.find(x => x.productId === id)!; return [axis.axis, ...others.map(o => o.code)].map(code => code ? valuesOf(code).indexOf(v.values[code]) : 0) }
   skus.sort((a, b) => { const x = order(a.productId), y = order(b.productId); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0 })
   return { at: at?.at ?? { key: null, market: null }, channel, axis: axis.info ? { code: axis.info.code, word: axisWord(axis.info) } : null, common: make(common), values, safety: safety && (channel === null || channel === 'AMAZON') ? make(safety as SetRow) : null, commonStart, swatches, skus }
 }

@@ -6,7 +6,7 @@ import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input, Tag, TokenChip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { AxisSummary } from './coverage'
-import { deriveSkuPattern, defaultCode, type PlanFamily } from './generatePlan'
+import { deriveSkuPattern, defaultCode, typedValues, type PlanFamily } from './generatePlan'
 import styles from './family.module.css'
 
 interface Preview {
@@ -47,10 +47,13 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
     valueCodes: Object.fromEntries(axes.map(a => [a.key, { ...derived.codes[a.key], ...codeEdit[a.key] }])),
   }), [version, pattern, axes, added, derived.codes, codeEdit])
   const key = JSON.stringify(request)
+  /** The first axis without any value: there is nothing to ask the server for yet, and nothing went wrong. */
+  const empty = axes.find(axis => !request.axisValues[axis.key].length)?.label ?? null
   const [reviewedKey, setReviewedKey] = useState('')
   const endpoint = `${getBackendUrl()}/api/products/${encodeURIComponent(productId)}/studio/family/generate`
   useEffect(() => {
     if (!open) return
+    if (empty) { setPreview(null); setError(null); setPreviewing(false); return }
     const controller = new AbortController()
     setPreviewing(true); setError(null)
     const timer = setTimeout(() => {
@@ -62,12 +65,12 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
         .finally(() => { if (!controller.signal.aborted) setPreviewing(false) })
     }, 250)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [open, endpoint, key])
+  }, [open, endpoint, key, empty])
   const add = (axis: string) => {
-    const value = (drafts[axis] ?? '').trim()
-    if (value && !request.axisValues[axis].includes(value)) {
-      setAdded(current => ({ ...current, [axis]: [...(current[axis] ?? []), value] }))
-      setCodeEdit(current => ({ ...current, [axis]: { ...current[axis], [value]: defaultCode(value) } }))
+    const values = typedValues(drafts[axis] ?? '').filter(value => !request.axisValues[axis].includes(value))
+    if (values.length) {
+      setAdded(current => ({ ...current, [axis]: [...(current[axis] ?? []), ...values] }))
+      setCodeEdit(current => ({ ...current, [axis]: { ...current[axis], ...Object.fromEntries(values.map(value => [value, defaultCode(value)])) } }))
     }
     setDrafts(current => ({ ...current, [axis]: '' }))
   }
@@ -87,7 +90,7 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
     subtitle={`${parentSku} · ${axes.map(a => a.label).join(' × ')} · every combination that does not exist yet becomes a variant`}
     onClose={() => { if (!busy) onClose() }} footer={<>
       <Button size="sm" heldReason={busy ? 'Creating the variants. Wait a moment.' : null} onClick={onClose}>Cancel</Button>
-      <Button size="sm" variant="primary" aria-busy={busy || undefined} heldReason={busy ? 'Creating the variants. Wait a moment.' : previewing || (reviewedKey !== key && !error) ? 'Nexus is counting the combinations.' : error ? 'Solve the message first.'
+      <Button size="sm" variant="primary" aria-busy={busy || undefined} heldReason={busy ? 'Creating the variants. Wait a moment.' : empty ? `Type a value for ${empty} first.` : previewing || (reviewedKey !== key && !error) ? 'Nexus is counting the combinations.' : error ? 'Solve the message first.'
         : preview?.skipped.some(row => row.reason === 'sku_collision') ? 'Some of these SKUs are used already. Change the pattern.' : !count ? 'Every combination exists already. Add a value above.' : null}
         onClick={() => void create()}><SteadyWords now={busy ? 'Creating…' : `Create ${count} ${count === 1 ? 'variant' : 'variants'}`} all={['Creating…', `Create ${count} ${count === 1 ? 'variant' : 'variants'}`]} /></Button>
     </>}>
@@ -97,7 +100,7 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
           <div className={styles.valueRow}>
             {axis.values.map(value => <Tag key={value.code} tone="neutral">{value.label}</Tag>)}
             {(added[axis.key] ?? []).map(value => <TokenChip key={value} removeLabel={`Remove ${value}`} onRemove={() => setAdded(current => ({ ...current, [axis.key]: current[axis.key].filter(v => v !== value) }))}>+ {value}</TokenChip>)}
-            <Input size="sm" fieldClassName={styles.addValue} aria-label={`Add a ${axis.label} value`} placeholder="Add a value…" value={drafts[axis.key] ?? ''} disabled={busy}
+            <Input size="sm" fieldClassName={styles.addValue} aria-label={`Add a ${axis.label} value`} placeholder="Add values, with a comma between them" value={drafts[axis.key] ?? ''} disabled={busy}
               onChange={e => setDrafts(current => ({ ...current, [axis.key]: e.target.value }))} onBlur={() => add(axis.key)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(axis.key) } }} />
           </div>
         </Field>
@@ -117,7 +120,7 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
         {!!preview?.skuConventionWarnings.length && <span className={styles.preview}>Check the SKU convention: {preview.skuConventionWarnings.map(w => `${w.value} → ${w.code}; existing ${w.exampleSku}`).join(' · ')}</span>}
       </div>
       <div className={styles.summary} role="status">{previewing ? 'Checking combinations…' : preview && <span>
-        <b>{Object.values(request.axisValues).map(v => v.length).join(' × ')} = {preview.counts.combinations}</b> combinations · {preview.counts.existing} exist · <b>{count} will be created</b> as drafts. No channel gets them until you tick them
+        <b>{axes.length > 1 && `${Object.values(request.axisValues).map(v => v.length).join(' × ')} = `}{preview.counts.combinations}</b> {preview.counts.combinations === 1 ? 'combination' : 'combinations'} · {preview.counts.existing} exist · <b>{count} will be created</b> as drafts. No channel gets them until you tick them
       </span>}</div>
       {!!preview?.skipped.filter(row => row.reason === 'sku_collision').length && <Banner tone="danger" title="These SKUs are used already">{preview.skipped.filter(row => row.reason === 'sku_collision').map(row => row.sku).join(', ')}. Change the pattern.</Banner>}
       {error && <Banner tone="danger" title="That did not work">{error}</Banner>}

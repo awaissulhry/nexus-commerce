@@ -140,7 +140,7 @@ it('🔴 VTR step 0: a variant with NO listing row here is not included — the 
   m.listingRead.mockResolvedValue([{ id: 'alias-parent', productId: 'parent' }])
   const empty = await readPublicationFacts('parent', scope)
   expect(empty.products.map(p => p.id)).toEqual(['parent'])
-  expect(empty.issues).toContainEqual(expect.objectContaining({ severity: 'error', message: 'This family has no included variants to publish.' }))
+  expect(empty.issues).toContainEqual(expect.objectContaining({ severity: 'error', message: 'No variant is ticked for this place. Tick them on Variants, then check again.' }))
 })
 
 it('VTR step 0: the family root and a single product keep their answer — only a VARIANT needs its own row', async () => {
@@ -340,7 +340,7 @@ it('P4: an eBay family with no row here yet publishes all its variants, and the 
   const facts = await readPublicationFacts('parent', ebay)
   expect(facts.products.map(p => p.id).sort()).toEqual(['child', 'excluded', 'parent'])
   expect(facts.issues).toContainEqual({ severity: 'warning', message: 'No variant had an eBay row here yet, so all 2 variants are included. Publishing starts their eBay rows.' })
-  expect(facts.issues.some(i => i.message === 'This family has no included variants to publish.')).toBe(false)
+  expect(facts.issues.some(i => i.message === 'No variant is ticked for this place. Tick them on Variants, then check again.')).toBe(false)
   // Only the main row started: still unstarted for its variants.
   m.listingRead.mockResolvedValue([{ id: 'alias-parent', productId: 'parent' }])
   expect((await readPublicationFacts('parent', ebay)).products).toHaveLength(3)
@@ -357,7 +357,7 @@ it('P4 control: a started eBay family, an alias, and Amazon keep the VTR step-0 
   m.listingRead.mockResolvedValue([])
   const alias = await readPublicationFacts('parent', { ...scope, channel: 'EBAY' })
   expect(alias.products.map(p => p.id)).toEqual(['parent'])
-  expect(alias.issues).toContainEqual(expect.objectContaining({ message: 'This family has no included variants to publish.' }))
+  expect(alias.issues).toContainEqual(expect.objectContaining({ message: 'No variant is ticked for this place. Tick them on Variants, then check again.' }))
   // Amazon: unchanged.
   m.destination.mockResolvedValue({ familyId: 'parent', accountId: 'account-b', aliasKey: '' })
   expect((await readPublicationFacts('parent', scope)).products.map(p => p.id)).toEqual(['parent'])

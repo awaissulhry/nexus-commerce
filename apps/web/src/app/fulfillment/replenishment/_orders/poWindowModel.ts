@@ -69,7 +69,9 @@ export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: s
 const LABELS = ['Draft', 'Sent', 'Said yes', 'On the way', 'Received', 'Invoice'] as const
 export function stepsOf(w: OrderWindow, now = new Date()): MilestoneStep[] {
   const invoiced = w.invoice?.state === 'matches' || w.invoice?.state === 'checked'
-  const at = w.group === 'to-send' ? 0 : w.group === 'with-supplier' ? (w.state === 'confirmed' ? 2 : 1) : w.group === 'on-the-way' ? (w.state === 'partly_received' ? 4 : 3) : w.group === 'received' ? (invoiced ? 6 : 5) : -1
+  const at = w.group === 'to-send' ? 0 : w.group === 'with-supplier' ? (w.state === 'confirmed' ? 2 : 1) : w.group === 'on-the-way' ? (w.state === 'partly_received' ? 4 : 3) : w.group === 'received' ? (invoiced ? 6 : 5) : w.received > 0 ? 5 : w.answer.word === 'yes' ? 3 : w.sentAt ? 2 : 1
+  // A cancelled order stands nowhere any more: what was done stays done, the rest never comes. It said "Draft" was now.
+  const off = w.group === 'cancelled'
   const difference = w.invoice?.differenceCents
   const notes = [
     near(w.made.at, now), w.group === 'to-send' ? null : near(w.sentAt, now), w.answer.word === 'yes' ? near(w.answer.at, now) : w.answer.word === 'other_date' ? `for ${shortDay(w.answer.date, now)}` : w.answer.word === 'no' ? 'No' : null, null,
@@ -77,7 +79,7 @@ export function stepsOf(w: OrderWindow, now = new Date()): MilestoneStep[] {
     !w.invoice ? null : w.invoice.state === 'missing' ? 'No invoice yet' : w.invoice.state === 'matches' ? 'Invoice matches' : w.invoice.state === 'checked' ? 'Checked' : difference == null ? 'Differs' : `Invoice is ${amount(Math.abs(difference), w.currency)} ${difference > 0 ? 'more' : 'less'}`,
   ]
   return LABELS.map((label, i) => ({
-    id: label, label, note: notes[i], state: i < at ? 'done' : i === at ? (w.state === 'partly_received' ? 'partly' : 'current') : 'todo', current: i === at, late: i === 3 && w.due.lateDays ? `${plural(w.due.lateDays, 'day')} late` : null,
+    id: label, label, note: notes[i], state: i < at ? 'done' : off ? 'skipped' : i === at ? (w.state === 'partly_received' ? 'partly' : 'current') : 'todo', current: !off && i === at, late: i === 3 && w.due.lateDays ? `${plural(w.due.lateDays, 'day')} late` : null,
   })) as MilestoneStep[]
 }
 export const invoiceTag = (w: OrderWindow): string | null => {
