@@ -353,6 +353,12 @@ describe('drafts of before the rebuild', () => {
     expect(await good('POST', `${ORDERS}/bulk-soft-delete`, { ids: [here, draft] })).toMatchObject({ changed: 1, skipped: 1, refused: [{ id: here }] })
     expect([(await read(here)).deletedAt, (await read(draft)).deletedAt !== null]).toEqual([null, true])
   })
+  it('a list that names nothing is never "everything that waits"', async () => {
+    for (const ask of [{ productIds: [] }, { supplierIds: [], quantities: {} }, { productIds: [''], orderIds: [] }]) expect(await call('POST', `${ORDERS}/plan`, ask), JSON.stringify(ask)).toMatchObject({ status: 400, body: { code: 'BAD_INPUT' } })
+    // No list at all still is, and one list beside an empty one is that list.
+    expect(await call('POST', `${ORDERS}/plan`, {})).toMatchObject({ status: 200 })
+    expect((await good('POST', `${ORDERS}/plan`, { productIds: [], orderIds: [await order()] })).blocks).toHaveLength(1)
+  })
   it('half a piece is no piece', async () => {
     const id = await order()
     expect(await place(id, 'draft', [{ sku: 'TEST-A', quantity: 12.5, unitCostCents: 2000 }], { allLines: true })).toMatchObject({ outcome: 'REFUSED', code: 'LINE_QUANTITY' })
