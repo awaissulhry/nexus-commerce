@@ -4,14 +4,26 @@
 // two processes running the same schedule, exactly ONE executes a given tick.
 // And the property that keeps a single replica working: if Redis is gone, the
 // tick still runs.
+//
+// That is the way with business profiles OFF. Live runs with them ON, and there the rule is another one: a tick visits every
+// active business and needs a lease of Redis for each; without a lease nothing runs. The block "profiles on" holds that.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // A shared Redis stand-in with real SET NX PX semantics, so two "replicas"
 // contend the way they would in production.
 const store = new Map<string, string>()
-const { redisSet } = vi.hoisted(() => ({ redisSet: vi.fn() }))
-vi.mock('../queue.js', () => ({ redis: { get connection() { return { set: redisSet } } } }))
+const { redisSet, redis, businesses } = vi.hoisted(() => ({ redisSet: vi.fn(), redis: { status: 'ready', leases: new Map<string, number | string>() }, businesses: vi.fn() }))
+vi.mock('../queue.js', () => ({ redis: { get connection() { return { set: redisSet, get status() { return redis.status }, eval: lease } } } }))
+vi.mock('../../db.js', () => ({ default: { workspace: { findMany: businesses } } }))
+/** The two keys of `workspace-lease.ts`: claim (tick, lease), renew and release. */
+async function lease(_script: string, keys: number, ...args: Array<string | number>): Promise<number> {
+  if (keys !== 2) { const own = redis.leases.get(String(args[0])) === args[1]; if (own) redis.leases.delete(String(args[0])); return own ? 1 : 0 }
+  const [tickKey, leaseKey, tick, token] = args as [string, string, number, string]
+  if (Number(redis.leases.get(tickKey) ?? -1) >= tick || redis.leases.has(leaseKey)) return 0
+  redis.leases.set(tickKey, tick); redis.leases.set(leaseKey, token)
+  return 1
+}
 
 vi.mock('node-cron', () => {
   const tasks: Array<(...a: never[]) => unknown> = []
@@ -27,9 +39,12 @@ vi.mock('node-cron', () => {
   }
 })
 
-import { tickLockKey, jobIdFor, schedule, validate } from './clustered.js'
+import { tickLockKey, jobIdFor, schedule, schedulePlatform, validate } from './clustered.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace, workspaceContext } from '../workspace-context.js'
 
+afterEach(() => { vi.unstubAllEnvs() })
 beforeEach(() => {
+  vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '0') // the block "profiles on" says so itself
   store.clear()
   redisSet.mockReset()
   // SET key val PX ttl NX — returns 'OK' only if the key was absent.
@@ -128,5 +143,50 @@ describe('LX.F P3-26 — the claim can outlive a long RUN', () => {
     expect(redisSet.mock.calls[0][3]).toBe(30 * 60_000)
     // …and it is still far shorter than that job's own daily period.
     expect(30 * 60_000).toBeLessThan(24 * 60 * 60_000)
+  })
+})
+
+describe('profiles on — a tick runs once in each active business', () => {
+  type Task = { __handler: () => Promise<void> }
+  const ran: Array<string | undefined> = []
+  const job = () => { ran.push(workspaceContext()?.workspaceId) }
+  beforeEach(() => {
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+    ran.length = 0; redis.status = 'ready'; redis.leases.clear()
+    businesses.mockReset().mockImplementation(async ({ where }: { where: { id?: string } }) => [{ id: 'business-a' }, { id: 'business-b' }].filter((row) => !where.id || row.id === where.id))
+  })
+
+  it('gives the handler the business, and a second replica finds the tick taken', async () => {
+    const task = schedule('* * * * *', job) as never as Task
+    await task.__handler()
+    expect(ran).toEqual(['business-a', 'business-b'])
+    expect(businesses).toHaveBeenCalledWith(expect.objectContaining({ where: { status: 'active' } }))
+    await task.__handler() // the same job in the same minute
+    expect(ran).toEqual(['business-a', 'business-b'])
+  })
+
+  it('one business that fails does not stop the next one', async () => {
+    const task = schedule('* * * * *', () => { job(); if (ran.length === 1) throw new Error('no stock service') }) as never as Task
+    await task.__handler()
+    expect(ran).toEqual(['business-a', 'business-b'])
+  })
+
+  it('a schedule made inside a business stays in it', async () => {
+    const task = withWorkspace({ workspaceId: 'business-b', actorUserId: null, membershipId: null, roleKeys: [] }, () => schedule('* * * * *', job)) as never as Task
+    await task.__handler()
+    expect(ran).toEqual(['business-b'])
+  })
+
+  it('a schedule of the whole platform runs once, in the first business', async () => {
+    const task = schedulePlatform('* * * * *', async () => { job() }) as never as Task
+    await task.__handler()
+    expect(ran).toEqual([LEGACY_WORKSPACE_ID])
+  })
+
+  it('without Redis nothing runs: two replicas must never both do the work of a business', async () => {
+    redis.status = 'reconnecting'
+    const task = schedule('* * * * *', job) as never as Task
+    await task.__handler()
+    expect(ran).toEqual([])
   })
 })

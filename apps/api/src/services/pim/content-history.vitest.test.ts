@@ -11,6 +11,9 @@ vi.mock('./readiness-index.service.js', () => ({ produceReadiness: vi.fn() }))
 import prisma from '../../db.js'
 import { writeContent } from './content-write.js'
 import { getCellHistory } from './cell-history.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 beforeAll(async () => {
   await prisma.product.create({ data: { id: 'history-product', sku: 'HISTORY', name: 'Source', basePrice: 10, status: 'DRAFT' } })

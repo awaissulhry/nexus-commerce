@@ -13,7 +13,7 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
 import { withWorkspace } from '@nexus/database/workspace-context'
-import { workspaceIdForQuery } from '../../lib/workspace-context.js'
+import { LEGACY_WORKSPACE_ID, workspaceIdForQuery } from '../../lib/workspace-context.js'
 
 process.env.NEXUS_CREDENTIAL_ENC_KEY = randomBytes(32).toString('base64')
 delete process.env.NEXUS_KMS_KEY_ID
@@ -181,7 +181,7 @@ const { shopifySpec } = await import('./connectors/shopify/spec.js')
 const { etsySpec } = await import('./connectors/etsy/spec.js')
 await import('./connectors/amazon-sp/spec.js')
 const { decryptCredentials, encryptCredentials } = await import('../../lib/crypto.js')
-const { start, complete, sweepSessions, callbackUrlFor, OAuthFlowError, SESSION_TTL_MS, COOKIE_PREFIX } = await import('./oauth.service.js')
+const { start: startInBusiness, complete, sweepSessions, callbackUrlFor, OAuthFlowError, SESSION_TTL_MS, COOKIE_PREFIX } = await import('./oauth.service.js')
 
 const EBAY_TOKEN_URL = 'https://api.ebay.com/identity/v1/oauth2/token'
 const AMAZON_TOKEN_URL = 'https://api.amazon.com/auth/o2/token'
@@ -274,6 +274,18 @@ const exchangeBody = () => new URLSearchParams(String(exchangeCalls()[0][1]?.bod
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 const ACTOR = { kind: 'operator' as const, userId: 'user-1' }
+/**
+ * The two doors as they are on live. `start` is pressed by a signed-in person inside a business (POST /cx/connect/:channel/start,
+ * `lib/workspace-hook.ts`). `complete` answers the callback of the channel, which is PUBLIC: it comes without a business and has to
+ * find the one that the sign-in was started in, so every test calls it bare.
+ */
+const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: ACTOR.userId, membershipId: 'member-1', roleKeys: ['OWNER'] }
+const start: typeof startInBusiness = (input) => withWorkspace(BUSINESS, () => startInBusiness(input))
+/** The membership of ACTOR that `complete` reads again before it stores a grant. */
+const membershipIn = (workspaceId: string, id: string) => ({ id, status: 'active', version: 1, userId: ACTOR.userId,
+  user: { status: 'active' }, workspace: { id: workspaceId, name: 'A business', status: 'active', version: 1 },
+  roles: [{ role: { id: 'owner-role', key: 'OWNER', name: 'Owner', permissions: [] } }],
+})
 const eventsOf = (type: string) => events.filter((e) => e.type === type)
 
 async function startEbay(extra: Partial<Parameters<typeof start>[0]> = {}) {
@@ -303,7 +315,7 @@ function seedConnection(row: Record<string, unknown>): string {
   const id = String(row.id ?? `seed-${++connSeq}`)
   connections.set(id, {
     id,
-    workspaceId: workspaceIdForQuery(),
+    workspaceId: BUSINESS.workspaceId,
     channelType: 'EBAY',
     managedBy: 'oauth',
     isActive: true,
@@ -344,6 +356,7 @@ beforeEach(() => {
   fetchMock.mockClear()
   prismaMock.channelConnection.create.mockClear()
   prismaMock.channelConnection.update.mockClear()
+  prismaMock.workspaceMembership.findUnique.mockReset().mockResolvedValue(membershipIn(BUSINESS.workspaceId, BUSINESS.membershipId))
   tokenResponse = () => json({ access_token: 'granted-access', refresh_token: 'granted-refresh', expires_in: 7200, refresh_token_expires_in: 47_304_000, token_type: 'User Access Token' })
   identityResponse = () => json({ userId: 'U1', username: 'seller1' })
 })
@@ -460,15 +473,12 @@ describe('real Shopify and Etsy connection contracts', () => {
 
 describe('chosen business profile', () => {
   const chosen = { workspaceId: 'chosen-business', actorUserId: 'user-1', membershipId: 'chosen-member', roleKeys: ['OWNER'] }
-  const membership = () => ({ id: 'chosen-member', status: 'active', version: 1, userId: 'user-1',
-    user: { status: 'active' }, workspace: { id: 'chosen-business', name: 'Chosen business', status: 'active', version: 1 },
-    roles: [{ role: { id: 'owner-role', key: 'OWNER', name: 'Owner', permissions: [] } }],
-  })
+  const membership = () => membershipIn(chosen.workspaceId, chosen.membershipId)
 
   it('finishes in the initiating profile even if the browser now uses another profile', async () => {
     vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
     prismaMock.workspaceMembership.findUnique.mockResolvedValue(membership())
-    const attempt = await withWorkspace(chosen, () => startEbay())
+    const attempt = await withWorkspace(chosen, () => startInBusiness({ channelKey: 'EBAY', intent: 'connect', actor: ACTOR }))
     expect(sessions.get(attempt.state)).toMatchObject({ workspaceId: chosen.workspaceId, startedByUserId: chosen.actorUserId })
     const result = await withWorkspace({ ...chosen, workspaceId: 'later-page-business' }, () => completeEbay(attempt, { actorUserId: 'user-1' }))
     expect(result.workspaceId).toBe(chosen.workspaceId)
@@ -477,7 +487,7 @@ describe('chosen business profile', () => {
 
   it('refuses a callback before exchanging credentials when destination access has been revoked', async () => {
     vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
-    const attempt = await withWorkspace(chosen, () => startEbay())
+    const attempt = await withWorkspace(chosen, () => startInBusiness({ channelKey: 'EBAY', intent: 'connect', actor: ACTOR }))
     prismaMock.workspaceMembership.findUnique.mockResolvedValue({ ...membership(), status: 'revoked' })
     await expect(completeEbay(attempt, { actorUserId: 'user-1' })).rejects.toMatchObject({ code: 'workspace_unavailable' })
     expect(exchangeCalls()).toHaveLength(0)
@@ -675,7 +685,16 @@ describe('complete — session checks', () => {
     expect(sessions.get(s.state)?.consumedAt).toBeNull()
   })
 
-  it('supports the legacy missing-cookie rollout flag', async () => {
+  it('with profiles on, no flag lets a sign-in come back without its cookie', async () => {
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+    process.env.NEXUS_OAUTH_COOKIE_ENFORCE = '0'
+    const s = await startEbay()
+    expect((await flowError(completeEbay(s, { cookies: {} }))).code).toBe('state_cookie_missing')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('supports the legacy missing-cookie rollout flag (profiles off only)', async () => {
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '0')
     process.env.NEXUS_OAUTH_COOKIE_ENFORCE = '0'
     const s = await startEbay()
     const r = await completeEbay(s, { cookies: {} })

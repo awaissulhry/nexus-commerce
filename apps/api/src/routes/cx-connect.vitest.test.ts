@@ -39,7 +39,9 @@ describe('connection callback page', () => {
     await app.register(cookie)
     await app.register(routes, { prefix: '/api' })
     try {
-      const response = await app.inject({ url: `/api/cx/callback/${channel}?state=attempt&code=fixture` })
+      // The browser that started the sign-in: without its cookie the page is not drawn but handed on (the next test).
+      const callback = { url: `/api/cx/callback/${channel}?state=attempt&code=fixture`, headers: { cookie: 'nexus_oauth_attempt=fixture' } }
+      const response = await app.inject(callback)
       expect(response.statusCode).toBe(200)
       const nonce = response.body.match(/<script nonce="([^"]+)">/)?.[1]
       expect(nonce).toBeTruthy()
@@ -47,7 +49,7 @@ describe('connection callback page', () => {
       expect(response.headers['content-security-policy']).toContain(`script-src 'nonce-${nonce}'`)
       expect(response.headers['content-security-policy']).toContain(`style-src 'nonce-${nonce}'`)
       expect(response.headers['content-security-policy']).not.toContain('unsafe-inline')
-      const again = await app.inject({ url: `/api/cx/callback/${channel}?state=attempt&code=fixture` })
+      const again = await app.inject(callback)
       expect(again.headers['content-security-policy']).not.toBe(response.headers['content-security-policy'])
       const other = await app.inject({ url: '/api/not-an-html-page' })
       expect(other.headers['content-security-policy']).not.toContain('script-src')
