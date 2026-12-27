@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HealthView, SourceView, ThreadCounts, ThreadRow } from '@nexus/shared/messages'
-import { bandWords, chatAfter, countsWith, drawn, emptyWords, footWords, headClock, nextChat, overlayOf, placeOptions, rowClock, rowName, secondLine, tick, worstChannel, type Overlay } from './listModel'
+import { bandWords, chatAfter, closeQuestion, countsWith, drawn, emptyWords, footWords, headClock, nextChat, overlayOf, placeOptions, rowClock, rowName, secondLine, tick, worstChannel, type Overlay } from './listModel'
 
 const NOW = new Date('2026-12-24T09:00:00Z')
 const HOUR = 3_600_000
@@ -11,6 +11,23 @@ const row = (over: Partial<ThreadRow> = {}): ThreadRow => ({
   order: null, image: null, productName: 'Test jacket', doneAs: null, deleted: false, version: 1, ...over,
 })
 const counts: ThreadCounts = { answer: 2, waiting: 1, drafts: 0, done: 4, all: 7, notices: 0, deleted: 0, red: 0 }
+
+describe('closing chats', () => {
+  const size = row({ id: 's', buyer: 'Anna B.', waits: 'Wants size M' }), cancel = row({ id: 'c', buyer: 'Marco P.', waits: 'Wants to cancel' }), plain = row({ id: 'p' })
+  it('🔴 no question when nothing is open, and none for another press', () => {
+    expect(closeQuestion([plain], 'done')).toBeNull()
+    expect(closeQuestion([size, plain], 'read')).toBeNull()
+  })
+  it('🔴 many: each chat that still waits is named with what it waits for; the others can be closed without them', () => {
+    const question = closeQuestion([plain, size, cancel], 'done')!
+    expect(question).toMatchObject({ title: '2 of these 3 chats still wait for something', lines: [{ id: 's', name: 'Anna B.', why: 'Wants size M' }, { id: 'c', name: 'Marco P.', why: 'Wants to cancel' }], yes: 'Take them along' })
+    expect(question.rest!.map((r) => r.id)).toEqual(['p'])
+  })
+  it('🔴 one chat, or all of them wait: there is nobody to leave out', () => {
+    expect(closeQuestion([size], 'done')).toMatchObject({ title: 'Close the chat with Anna B.?', rest: null, yes: 'Done' })
+    expect(closeQuestion([size, cancel], 'nothing')).toMatchObject({ title: 'These 2 chats still wait for something', rest: null, yes: 'Nothing to do' })
+  })
+})
 
 describe('the corner of a row', () => {
   it('runs the clock in the browser and turns red by itself', () => {

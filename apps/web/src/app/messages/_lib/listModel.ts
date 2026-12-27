@@ -13,6 +13,22 @@ export const VIEW_TITLES: Record<MainView, string> = {
   answer: 'To answer: the buyer waits for us', waiting: 'Waiting for the buyer, or snoozed', drafts: 'Drafts: they wait for your yes', done: 'Done', all: 'All chats',
 }
 
+export interface CloseQuestion { title: string; note: string; lines: Array<{ id: string; name: string; why: string }>; /** The chats that wait for nothing; null = there is none. */ rest: ThreadRow[] | null; yes: string }
+/**
+ * Before "Done" or "Nothing to do": the chats that still wait for something (the server says what). A closed chat takes its last warning
+ * off the order, so the parcel leaves with the old size. null = nothing to ask.
+ */
+export function closeQuestion(rows: readonly ThreadRow[], change: ThreadChange['change']): CloseQuestion | null {
+  const open = change === 'done' || change === 'nothing' ? rows.filter((row) => row.waits) : []
+  if (!open.length) return null
+  const rest = rows.filter((row) => !row.waits)
+  return {
+    title: rows.length === 1 ? `Close the chat with ${rows[0].buyer}?` : rest.length ? `${open.length} of these ${howMany(rows.length)} still ${open.length === 1 ? 'waits' : 'wait'} for something` : `These ${howMany(rows.length)} still wait for something`,
+    note: 'Nothing reminds you of a closed chat any more, and its order goes on as it was bought.',
+    lines: open.map((row) => ({ id: row.id, name: row.buyer, why: row.waits! })), rest: rest.length ? rest : null, yes: rest.length ? (open.length === 1 ? 'Take it along' : 'Take them along') : change === 'done' ? 'Done' : 'Nothing to do',
+  }
+}
+
 export interface RowClock { words: string; tone: Tone; icon: 'clock' | 'snooze' | null }
 /** The top right corner of a row: the running clock, or what the chat waits for, or its time. */
 export function rowClock(row: ThreadRow, view: ThreadView, now: Date, redBeforeHours: number | null): RowClock {
