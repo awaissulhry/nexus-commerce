@@ -14,7 +14,7 @@
  *
  * Rate limits:
  *   listFinancialEvents: 0.5 req/s (restore_rate 2)
- *   Call with 30-day chunks. Daily cron uses yesterday window.
+ *   Call with 30-day chunks. The daily cron asks for the last three days (syncLastDaysFinancialEvents).
  */
 
 import type { Prisma } from '@prisma/client'
@@ -165,12 +165,20 @@ export function recordsToAdd<R extends Pick<RecordRow, 'transactionDate' | 'amou
   })
 }
 
+/** Amazon said the day of this record. Without it `transactionDate` is the moment of the read, another one each night. */
+const hasDay = (row: { amazonMetadata?: unknown }): boolean => !!(row.amazonMetadata as { postedDate?: string } | null | undefined)?.postedDate
+/** Records without a day cannot be counted by their second: of each amount only as many are new as there are more than stored ones without a day. */
+function withoutDayToAdd<R extends Pick<RecordRow, 'amount'>>(records: readonly R[], stored: ReadonlyArray<{ amount: unknown }>): R[] {
+  const free = stored.map((row) => centsOf(row.amount))
+  return records.filter((record) => { const i = free.indexOf(centsOf(record.amount)); if (i >= 0) free.splice(i, 1); return i < 0 })
+}
+
 /** Stores the records of one order that are not here yet. The order's row is locked: two runs at once cannot both add one. */
 async function saveRecords(orderId: string, kind: RecordKind, records: RecordRow[]): Promise<RecordRow[]> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
-    const stored = await tx.financialTransaction.findMany({ where: { orderId, transactionType: kind, amazonTransactionId: String(records[0].amazonTransactionId) }, select: { transactionDate: true, amount: true } })
-    const added = recordsToAdd(records, stored)
+    const stored = await tx.financialTransaction.findMany({ where: { orderId, transactionType: kind, amazonTransactionId: String(records[0].amazonTransactionId) }, select: { transactionDate: true, amount: true, amazonMetadata: true } })
+    const added = [...recordsToAdd(records.filter(hasDay), stored), ...withoutDayToAdd(records.filter((r) => !hasDay(r)), stored.filter((r) => !hasDay(r)))]
     if (added.length) await tx.financialTransaction.createMany({ data: added })
     return added
   })
@@ -416,12 +424,14 @@ export async function syncFinancialEvents(
   }
 }
 
-/** Convenience: sync yesterday's financial events. Used by daily cron. */
-export async function syncYesterdayFinancialEvents(): Promise<FinancialSyncSummary> {
+/**
+ * The daily cron: the last days, each whole, until midnight. Three and not one: a night without a run, or a record that Amazon
+ * posts a day late, was lost for good. A day that is read again adds nothing (recordsToAdd).
+ */
+export async function syncLastDaysFinancialEvents(days = 3): Promise<FinancialSyncSummary> {
   const now = new Date()
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate()) // midnight today
-  const start = new Date(end.getTime() - 24 * 60 * 60 * 1000) // midnight yesterday
-  return syncFinancialEvents(start, end)
+  return syncFinancialEvents(new Date(end.getTime() - days * 24 * 60 * 60 * 1000), end)
 }
 
 // ─────────────────────────────────────────────────────────────────────

@@ -533,14 +533,14 @@ export async function startScheduler(): Promise<void> {
   // Opt out via NEXUS_ENABLE_AMS_SUBSCRIPTION_CHECK=0.
   startAmsSubscriptionCheckCron();
 
-  // Amazon financial events — daily 02:00 UTC, pulls yesterday's
+  // Amazon financial events — daily 02:00 UTC, pulls the last three days of
   // /finances/v0/financialEvents and writes FinancialTransaction rows.
   // Idempotent. Gated behind NEXUS_ENABLE_AMAZON_FINANCIAL_CRON=1.
   if (process.env.NEXUS_ENABLE_AMAZON_FINANCIAL_CRON === '1') {
     startAmazonFinancialSyncCron();
   }
 
-  // eBay financial events — daily 03:30 UTC, pulls yesterday's
+  // eBay financial events — daily 03:30 UTC, pulls the last three days of
   // Sell Finances transactions → FinancialTransaction rows.
   // Gated behind NEXUS_ENABLE_EBAY_FINANCIAL_CRON=1.
   if (process.env.NEXUS_ENABLE_EBAY_FINANCIAL_CRON === '1') {
