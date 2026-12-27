@@ -23,6 +23,7 @@ import { useToast } from '@/components/ui/Toast'
 import { ListingPresetPicker } from '@/app/channels/listing-presets/ListingPresetPicker'
 import { BoundPresetDestination } from '../../edit/_studio/presets/BoundPresetDestination'
 import { useTranslations } from '@/lib/i18n/use-translations'
+import wizard from '../wizard.module.css'
 
 interface MarketplaceOption {
   code: string
@@ -486,7 +487,7 @@ function UnboundChannels({
 
   return (
     <div className="max-w-3xl mx-auto py-4 md:py-10 px-3 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-3">
+      <div className={wizard.head}>
         <div className="min-w-0">
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
             Channels &amp; Markets
@@ -498,7 +499,7 @@ function UnboundChannels({
             per-marketplace pricing.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className={wizard.tools}>
           <ListingPresetPicker wizardId={wizardId} productLabel={`${product.sku} · ${product.name}`} beforePreview={async () => {
             // Preserve edits made in this step without turning untouched UI defaults into
             // explicit choices that would prevent the preset from supplying a value.

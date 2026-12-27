@@ -27,6 +27,7 @@ import {
   type Primitive,
   type UnionManifest,
 } from '../../../_shared/attribute-editor'
+import wizard from '../wizard.module.css'
 
 const SAVE_DEBOUNCE_MS = 600
 
@@ -815,7 +816,7 @@ export default function Step4Attributes({
 
   return (
     <div className="max-w-3xl mx-auto py-4 md:py-10 px-3 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-3">
+      <div className={wizard.head}>
         <div>
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
             Required Attributes
@@ -850,7 +851,7 @@ export default function Step4Attributes({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className={wizard.tools}>
           {/* C.10 — provider picker. Only renders when more than one
               configured provider is available; with a single provider
               the picker would be a no-op clutter. */}

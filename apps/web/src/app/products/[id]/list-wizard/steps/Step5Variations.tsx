@@ -31,6 +31,7 @@ import { useTranslations } from '@/lib/i18n/use-translations'
 import MatrixVariantBuilder from './_MatrixVariantBuilder'
 import { Listbox } from '@/design-system/components/Listbox'
 import { changedVariationSelection, effectiveVariationTheme } from './variation-selection'
+import wizard from '../wizard.module.css'
 
 // Mirrors backend types from variations.service.ts.
 interface ThemeOption {
@@ -583,11 +584,11 @@ export default function Step5Variations({
 
           {/* Common theme picker */}
           <div className="border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 px-4 py-3 mb-4">
-            <div className="flex items-baseline justify-between gap-2 mb-2">
+            <div className={wizard.row}>
               <label className="text-base font-medium text-slate-700 dark:text-slate-300">
                 Common theme (applies to every selected channel)
               </label>
-              <div className="flex items-center gap-2">
+              <div className={wizard.tools}>
                 {liveThemes.length > 0 && (
                   <span className="text-xs bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded font-medium">
                     Live from Amazon SP-API
@@ -867,7 +868,7 @@ export default function Step5Variations({
                                 })
                               }
                             }}
-                            className="flex-1 h-7 px-2 text-base border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900"
+                            className={cn('flex-1 h-7 px-2 text-base border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900', wizard.pick)}
                           >
                             <option value="">
                               {inherits && commonTheme

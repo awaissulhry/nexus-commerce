@@ -17,6 +17,7 @@ import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useTranslations } from '@/lib/i18n/use-translations'
+import wizard from '../wizard.module.css'
 
 // C.2 (list-wizard) — per-channel compliance status returned by
 // /:id/compliance-status. Mirrors the backend shape so the response
@@ -533,7 +534,7 @@ export default function Step9Review({
 
   return (
     <div className="max-w-3xl mx-auto py-4 md:py-10 px-3 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-3">
+      <div className={wizard.head}>
         <div>
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
             Review &amp; Verify
@@ -543,7 +544,7 @@ export default function Step9Review({
             full step-by-step status or the prepared channel payload.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className={wizard.tools}>
           {/* AI-6.4 — listing quality scorer trigger. Disabled until
               data has loaded (no payloads to score) or while a call
               is in flight. */}
@@ -1153,20 +1154,21 @@ function ChannelCard({
                     }
                   : {})}
                 className={cn(
-                  'w-full flex items-center gap-2 text-base text-left rounded px-1 -mx-1',
+                  'w-full flex gap-2 text-base text-left rounded px-1 -mx-1',
                   clickable && 'hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer',
+                  wizard.checkRow,
                 )}
               >
                 <StatusIcon status={it.status} />
                 <span className="font-mono text-slate-500 dark:text-slate-400 w-12 text-sm">
                   Step {it.step}
                 </span>
-                <span className="text-slate-700 dark:text-slate-300">{it.title}</span>
-                {it.message && (
-                  <span className="text-slate-500 dark:text-slate-400 text-sm truncate">
-                    · {it.message}
-                  </span>
-                )}
+                <span className={cn('text-slate-700 dark:text-slate-300', wizard.checkWords)}>
+                  {it.title}
+                  {it.message && (
+                    <span className="text-slate-500 dark:text-slate-400 text-sm"> · {it.message}</span>
+                  )}
+                </span>
               </Wrapper>
             )
           })}

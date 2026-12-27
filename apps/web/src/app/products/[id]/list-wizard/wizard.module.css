@@ -1,0 +1,40 @@
+/* The listing wizard: rows that keep their words (27 December 2026). On a phone the title of a step stood one letter under the other
+   beside its two buttons, the reason in the yellow bar ran under "Show me", and the name of the product was "Gi…". `--nds-*` only. */
+
+/* A list to choose from is never wider than its row (its longest choice made it so). */
+.pick { min-width: 0; max-width: 100%; }
+
+/* A title or a label with its buttons at the right. When both have no room beside each other, the buttons go under it as a group. */
+.head, .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--nds-space-8) var(--nds-space-12); }
+.head { align-items: flex-start; margin-bottom: var(--nds-space-24); }
+.row { align-items: baseline; margin-bottom: var(--nds-space-8); }
+.head > :first-child, .row > :first-child { flex: 1 1 240px; min-width: 0; }
+.tools { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; white-space: nowrap; }
+.tools > * { flex: none; max-width: 100%; }
+
+/* What stops the step: the reason wraps, and "Show me" goes under it when it has no room beside it. */
+.blocker { flex-wrap: wrap; }
+.blockerWords { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+
+/* The bar with the product. On a phone the name has the first line, the places and the buttons the second one. */
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barTools { flex: none; }
+@media (max-width: 767px) {
+  .bar { flex-wrap: wrap; }
+  .barName { flex: 1 1 100%; }
+  .name { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .barTools { flex: 1 1 100%; min-width: 0; }
+  .barTools > :first-child { margin-inline-end: auto; }
+}
+
+/* A photo in the order of the listing. On a phone its words stay beside the picture, and its buttons get a line of their own. */
+.photoWords { flex: 1; min-width: 0; }
+.photoRow { white-space: nowrap; }
+@media (max-width: 767px) {
+  .photoRow { flex-wrap: wrap; }
+  .photoWords { flex: 1 1 calc(100% - 110px); }
+}
+
+/* A step in the check list of the last page: what is missing stands behind the name and wraps with it. */
+.checkRow { align-items: flex-start; }
+.checkWords { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -19,6 +19,7 @@ import { useTranslations } from '@/lib/i18n/use-translations'
 import ChannelGroupsManager, {
   type ChannelGroup,
 } from '../components/ChannelGroupsManager'
+import wizard from '../wizard.module.css'
 
 interface ChannelContext {
   platform: string
@@ -544,7 +545,7 @@ export default function Step8Pricing({
 
   return (
     <div className="max-w-3xl mx-auto py-4 md:py-10 px-3 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-3">
+      <div className={wizard.head}>
         <div className="min-w-0">
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Pricing</h2>
           <p className="text-md text-slate-600 dark:text-slate-400 mt-1">
