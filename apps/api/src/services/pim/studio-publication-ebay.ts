@@ -871,6 +871,8 @@ async function finishEbayListingInput(facts: PublicationFacts, built: Awaited<Re
     aliasKey: facts.destination.aliasKey ?? '', mode: products.length > 1 ? 'group' : 'single', body: shared.description, title: shared.title,
     ...descriptionSources(shared, !!built.media) })
   for (const warning of rendered.warnings) problems.add(warning, { field: 'description' })
+  // A live listing keeps its photos when Nexus has none (`ebayPicturesFromPlan`); its description would lose them. Only what sends the description waits.
+  if (itemId && rendered.photosMissing) problems.add('The design of this description shows photos, and Nexus has none for this product: eBay would show the description without photos. Add a photo on the Images page, or publish without the description.', { field: 'description' })
   if (!rendered.warnings.length) shared.description = rendered.html
   return shared
 }

@@ -168,6 +168,13 @@ describe('renderListingDescriptionSafe — {{policies}} wiring', () => {
     expect(res.html).toContain('<strong>Pagamento:</strong>')
   })
 
+  it('says when its design shows photos and there is none', async () => {
+    const render = (themeHtml: string, shared: string[]) => renderListingDescriptionSafe(asPrisma(mockPrisma({ themeHtml })), { productId: 'prod-1', marketplace: 'IT', mode: 'single', sku: 'SKU-1', body: 'Corpo', galleries: { shared, byGroup: [] } } as never)
+    expect((await render('<div>{{gallery}}{{body}}</div>', [])).photosMissing).toBe(true)
+    expect((await render('<div>{{gallery}}{{body}}</div>', ['https://img.example/1.jpg'])).photosMissing).toBeUndefined()
+    expect((await render('<div>{{body}}</div>', [])).photosMissing).toBeUndefined()
+  })
+
   it('without policies the block renders empty (inert) — no labels, no throw', async () => {
     const prisma = mockPrisma({ themeHtml: '<div>{{policies}}</div>' })
     const res = await renderListingDescriptionSafe(asPrisma(prisma), {

@@ -64,6 +64,8 @@ export interface RenderListingDescriptionResult {
   /** ED v2 P5 — the rendered theme's version counter (staleness stamp input).
    *  Absent for raw-body renders and unsaved draft previews. */
   themeVersion?: number
+  /** The design shows photos, and there is none to show: whoever sends it would take the photos out of a live description. */
+  photosMissing?: true
   warnings: string[]
 }
 
@@ -438,7 +440,9 @@ export async function renderListingDescriptionSafe(
     }
     if (!theme) return rawResolved()
 
-    const rendered = renderDescriptionTheme(theme.html, await buildData())
+    const data = await buildData()
+    const rendered = renderDescriptionTheme(theme.html, data)
+    const photosMissing = /\{\{\s*gallery\w*\s*\}\}/i.test(`${theme.html}${data.body}`) && !data.sharedImages.length && !data.rowImages?.length && !data.imagesByGroup.some((group) => group.urls.length)
     const themeVersion = (theme as { version?: number }).version
     return {
       html: rendered.html,
@@ -446,6 +450,7 @@ export async function renderListingDescriptionSafe(
       themeId: theme.id,
       themeName: theme.name,
       ...(typeof themeVersion === 'number' ? { themeVersion } : {}),
+      ...(photosMissing ? { photosMissing } : {}),
       warnings: rendered.warnings,
     }
   } catch (err) {
