@@ -68,11 +68,50 @@ const speaking = (listingIds: string[], cancelledToo = true): Prisma.OutboundSyn
   ...(cancelledToo ? { OR: [{ syncStatus: { not: 'CANCELLED' } }, { errorMessage: null }, { errorMessage: { not: REPLACED_TEXT_MESSAGE } }] } : { syncStatus: { not: 'CANCELLED' } }),
 })
 
+/**
+ * Publish makes no row: what it sent stands in the journal of the family's main listing (`studio-publication-records.ts`). An eBay Inventory
+ * listing takes texts from both, so a row that waited brought the old text back after a press (27 December 2026). The presses after these
+ * rows, as rows of the same listing. One eBay item has one title and one description; photos count for the listing that they were sent for.
+ */
+async function publishedAfter(rows: readonly TextRow[]): Promise<TextRow[]> {
+  const asked = rows.filter((row) => row.targetChannel === 'EBAY')
+  if (asked.length === 0) return []
+  const listings = await prisma.channelListing.findMany({ where: { id: { in: [...new Set(asked.map((row) => row.channelListingId!))] } },
+    select: { id: true, channelConnectionId: true, externalListingId: true, channelSku: true, liveChannelSku: true, product: { select: { sku: true } } } })
+  const items = [...new Set(listings.map((l) => l.externalListingId).filter((id): id is string => !!id))]
+  const members = items.length === 0 ? [] : await prisma.channelListing.findMany({ where: { channel: 'EBAY', externalListingId: { in: items } }, select: { id: true, channelConnectionId: true, externalListingId: true } })
+  const presses = await prisma.channelListingSnapshot.findMany({ where: { channelListingId: { in: [...new Set([...listings, ...members].map((l) => l.id))] }, reason: 'publish',
+    // A press that eBay refused changed nothing there. One without a clear answer may have.
+    outcome: { not: 'FAILED' }, createdAt: { gt: new Date(Math.min(...asked.map((row) => row.createdAt.getTime()))) } }, select: { id: true, channelListingId: true, createdAt: true, payload: true } })
+  return listings.flatMap((listing) => {
+    const skus = [listing.liveChannelSku, listing.channelSku, listing.product?.sku].filter((sku): sku is string => !!sku)
+    const sameItem = new Set([listing.id, ...members.filter((m) => m.externalListingId === listing.externalListingId && m.channelConnectionId === listing.channelConnectionId).map((m) => m.id)])
+    return presses.filter((press) => sameItem.has(press.channelListingId)).map((press) => ({
+      id: press.id, syncType: 'CONTENT_UPDATE', targetChannel: 'EBAY', channelListingId: listing.id, createdAt: press.createdAt, payload: textsOfPress(press.payload, press.channelListingId === listing.id, skus),
+    }))
+  })
+}
+/** What a press sent for one listing of the item, by the names of a row. */
+function textsOfPress(journal: unknown, own: boolean, skus: readonly string[]): Payload {
+  const sent: Payload = {}
+  const requests = ((journal ?? {}) as { requests?: Array<{ writes?: Array<{ field?: string; value?: { value?: unknown } }> }> }).requests ?? []
+  for (const { field, value } of requests.flatMap((request) => request?.writes ?? [])) {
+    if (field === 'title' || field === 'description') sent[field] = value?.value ?? null
+    else if (field === 'pictures' && own) sent.images = value?.value ?? null
+    else if (field === 'variationPictures') {
+      const bySku = (value?.value as { bySku?: Record<string, unknown> } | undefined)?.bySku ?? {}
+      const photos = skus.map((sku) => bySku[sku]).find(filled)
+      if (photos) sent.images = photos
+    }
+  }
+  return sent
+}
+
 /** The sender: the row as it may leave now (without the texts that a newer row carries), or the words why it stays. */
 export async function textToSend<T extends TextRow>(row: T): Promise<{ row: T } | { replaced: string }> {
   if (!isTextRow(row)) return { row }
   const younger = await prisma.outboundSyncQueue.findMany({ where: { ...speaking([row.channelListingId!]), createdAt: { gt: row.createdAt } }, select: SELECT, orderBy: { createdAt: 'desc' } })
-  const gone = await overtakenTexts(row, younger)
+  const gone = await overtakenTexts(row, [...younger, ...await publishedAfter([row])])
   if (gone.size === 0) return { row }
   if (nothingLeft(row, gone)) return { replaced: REPLACED_TEXT_MESSAGE }
   return { row: { ...row, payload: Object.fromEntries(Object.entries(payloadOf(row)).filter(([key]) => !gone.has(key))) } }
@@ -97,7 +136,8 @@ export async function overtakenTextRows(rowIds: readonly string[], cancelledToo:
   const overtaken = new Set<string>()
   if (rows.length) {
     const oldest = new Date(Math.min(...rows.map((row) => row.createdAt.getTime())))
-    const all = await prisma.outboundSyncQueue.findMany({ where: { ...speaking([...new Set(rows.map((row) => row.channelListingId!))], cancelledToo), createdAt: { gt: oldest } }, select: SELECT })
+    const younger = await prisma.outboundSyncQueue.findMany({ where: { ...speaking([...new Set(rows.map((row) => row.channelListingId!))], cancelledToo), createdAt: { gt: oldest } }, select: SELECT })
+    const all: TextRow[] = [...younger, ...await publishedAfter(rows)]
     for (const row of rows) if (nothingLeft(row, await overtakenTexts(row, all))) overtaken.add(row.id)
   }
   return { texts: new Set(rows.map((row) => row.id)), overtaken }
