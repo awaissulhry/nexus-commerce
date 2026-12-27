@@ -17,8 +17,9 @@ import { pushMarkdownToEbay } from './ebay-markdown.service.js'
 import { pushVolumePromotion } from './ebay-volume-pricing-push.service.js'
 
 const prisma = {
-  ebayMarkdown: { findUnique: s.markdown, update: s.updateMarkdown },
-  ebayVolumePromotion: { findUnique: s.volume, update: s.updateVolume },
+  // `updateMany`: one hand takes the offer before it goes out (ebay-offer-once.ts).
+  ebayMarkdown: { findUnique: s.markdown, update: s.updateMarkdown, updateMany: async () => ({ count: 1 }) },
+  ebayVolumePromotion: { findUnique: s.volume, update: s.updateVolume, updateMany: async () => ({ count: 1 }) },
 } as any
 const locks = [{ syncPaused: true }, { offerClosedAt: new Date('2026-09-13') },
   ...['HELD', 'WITHDRAWN', 'ENDED', 'DISCONTINUED', 'RELEASED'].map(presenceIntent => ({ presenceIntent }))]

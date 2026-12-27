@@ -30,6 +30,8 @@ export interface SaleStart {
   /** Change this sale, or do it again (`saleId` left out). */
   ask?: SaleAsk
   saleId?: string
+  /** The mark of that sale when this window opened. The server refuses to save over a sale that somebody changed since. */
+  seen?: string
   /** It runs: only its name and its last day can change. */
   running?: boolean
   name?: string
@@ -135,8 +137,8 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
     if (!body || busy) return
     setBusy(true); setError(null)
     const answer = start.running
-      ? await send<SaleSaved>('PATCH', at(`/sales/${start.saleId}`), { ...ask, name: body.name, lastDay: body.lastDay })
-      : await send<SaleSaved>(start.saleId ? 'PATCH' : 'POST', at(start.saleId ? `/sales/${start.saleId}` : '/sales'), { ...body, ...(lowToo ? { yes: true } : {}) }, command.current)
+      ? await send<SaleSaved>('PATCH', at(`/sales/${start.saleId}`), { ...ask, name: body.name, lastDay: body.lastDay, seen: start.seen })
+      : await send<SaleSaved>(start.saleId ? 'PATCH' : 'POST', at(start.saleId ? `/sales/${start.saleId}` : '/sales'), { ...body, ...(lowToo ? { yes: true } : {}), ...(start.saleId ? { seen: start.seen } : {}) }, command.current)
     setBusy(false)
     if (answer.data === null) { setError(answer.error); return }
     const made = answer.data

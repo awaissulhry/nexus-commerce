@@ -5,13 +5,13 @@ const s = vi.hoisted(() => ({ send: vi.fn(), volume: vi.fn() }))
 vi.mock('./ebay-marketing-dispatch.service.js', async (original) => ({ ...(await original<object>()), postEbayMarketing: s.send, readEbayPromotionPushControls: vi.fn(async () => [{}]) }))
 import { pushVolumePromotion } from './ebay-volume-pricing-push.service.js'
 
-const prisma = { ebayVolumePromotion: { findUnique: s.volume, update: vi.fn(async () => ({})) } } as never
+const prisma = { ebayVolumePromotion: { findUnique: s.volume, update: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 1 })) } } as never
 const push = async (over: Record<string, unknown>) => {
   s.volume.mockResolvedValue({ id: 'volume', name: 'Local fixture', status: 'DRAFT', marketplace: 'IT', skus: ['SKU'], tiers: [{ minQty: 2, percentOff: 5 }], startDate: null, endDate: null, ...over })
   await pushVolumePromotion(prisma, 'volume')
   return JSON.stringify(s.send.mock.calls.at(-1)).match(/"(?:startDate|endDate)[\\]*":[\\]*"[^"\\]+/g)!.map((m) => m.replace(/[\\"]/g, ''))
 }
-beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-12-25T10:00:00Z') }); vi.stubEnv('NEXUS_EBAY_VOLUME_LIVE', '1'); s.send.mockReset(); s.send.mockResolvedValue(new Response('', { status: 201, headers: { location: '/promotion/fixture' } })) })
+beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-12-25T10:00:00Z') }); vi.stubEnv('NEXUS_EBAY_VOLUME_LIVE', '1'); s.send.mockReset(); s.send.mockResolvedValue({ ok: true, status: 201, promotionId: 'fixture' }) })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
 const day = (d: string) => new Date(`${d}T00:00:00.000Z`)
 

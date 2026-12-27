@@ -22,7 +22,7 @@ import { savedSkus } from './savedProducts'
 import s from './sale.module.css'
 
 interface Kept { id: string; name: string; tiers: Tier[] }
-interface Offer { id: string; name: string; marketplace: string; tiers: Tier[]; skus: string[] | null; startDate: string | null; endDate: string | null }
+interface Offer { id: string; name: string; marketplace: string; tiers: Tier[]; skus: string[] | null; startDate: string | null; endDate: string | null; updatedAt: string }
 const PATH = '/ebay/volume-promotions'
 
 export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSent, kinds }: { row?: SaleRow; products?: PickedProduct[]; onProducts?: (products: PickedProduct[]) => void; onClose: () => void; onSent: () => void; kinds?: ReactNode }) {
@@ -46,12 +46,16 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const id = row?.id.split(':')[1]
+  /** The mark of the offer when this window read it: the server refuses to save over a newer one. */
+  const [seen, setSeen] = useState<string>()
+  /** One wish, one offer: pressed once more after no answer, the server gives the offer it made the first time. */
+  const made = useRef(new CommandKey())
 
   useEffect(() => { void get<{ templates: Kept[] }>('/ebay/volume-tier-templates').then((a) => { if (a.data) setKept(a.data.templates) }) }, [])
   // An offer keeps SKUs: the products they belong to are found in the list of Prices. An offer that could not be read is no empty one: it is asked again with the next reading.
   useEffect(() => {
     if (products !== null || !data || read.wait || !id) return
-    void get<{ promotion: Offer }>(`${PATH}/${id}`).then((a) => { if (a.data === null) { setError(a.error); return } const saved = savedSkus(a.data.promotion.skus ?? [], data.rows); setError(null); setProducts(saved.products); setLost(saved.lost) })
+    void get<{ promotion: Offer }>(`${PATH}/${id}`).then((a) => { if (a.data === null) { setError(a.error); return } const saved = savedSkus(a.data.promotion.skus ?? [], data.rows); setError(null); setSeen(a.data.promotion.updatedAt); setProducts(saved.products); setLost(saved.lost) })
   }, [products, data, read.wait, id])
   const key = place && places.some((c) => c.key === place) ? place : places[0]?.key ?? ''
   const column = places.find((c) => c.key === key)
@@ -69,12 +73,13 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
     if (missing || busy) return
     setBusy(true); setError(null)
     const body = { name: name.trim() || `Buy more on ${placeName(column!)}`, marketplace: column!.market, tiers, skus: whole, startDate: firstDay || null, endDate: lastDay || null }
-    const saved = await send<{ promotion: Offer }>(id ? 'PATCH' : 'POST', id ? `${PATH}/${id}` : PATH, body, id ? undefined : new CommandKey())
+    const saved = await send<{ promotion: Offer }>(id ? 'PATCH' : 'POST', id ? `${PATH}/${id}` : PATH, id ? { ...body, seen } : body, id ? undefined : made.current)
     if (saved.data === null) { setBusy(false); setError(saved.error); return }
     if (!alsoSend) { offer(`“${body.name}” is kept. Nothing was sent.`); onSent(); onClose(); return }
     const sent = await send<{ ok: boolean; liveMode?: boolean; error?: string; warnings?: string[] }>('POST', `${PATH}/${saved.data.promotion.id}/push`, {})
     setBusy(false)
-    if (sent.data === null || !sent.data.ok) problem(`“${body.name}” is kept, but eBay did not take it: ${sent.data?.error ?? sent.error}`)
+    if (sent.data === null && (sent.status === 0 || sent.status >= 502)) problem(`“${body.name}” is kept. Nexus did not hear if eBay has it: look at it in the list before you send it again.`)
+    else if (sent.data === null || !sent.data.ok) problem(`“${body.name}” is kept. ${sent.data?.error ?? sent.error}`)
     else if (sent.data.liveMode === false) problem(`“${body.name}” is kept. Nexus may not send offers to eBay yet: it is switched off here.`)
     else offer(`“${body.name}” is on ${placeName(column!)}: ${many(whole.length, 'size')}.`)
     onSent(); onClose()

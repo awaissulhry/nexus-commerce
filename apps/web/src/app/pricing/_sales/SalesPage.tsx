@@ -156,7 +156,7 @@ export function SalesPage() {
     else if (verb === 'AGAIN' && r.ask) { const first = addDays(today(), 1); setWindow({ what: 'sale', start: { ask: r.ask, firstDay: first, lastDay: addDays(first, Math.max(0, (r.days ?? 14) - 1)) } }) }
     else if (r.kind === 'BUY_MORE') setWindow({ what: 'more', row: r })
     else if (r.kind === 'PRICE_CHANGE') setWindow({ what: 'planned', row: r })
-    else if (r.ask) setWindow({ what: 'sale', start: { ask: r.ask, saleId: r.id, running: r.when === 'RUNNING' } })
+    else if (r.ask) setWindow({ what: 'sale', start: { ask: r.ask, saleId: r.id, seen: r.seen, running: r.when === 'RUNNING' } })
     if (verb !== 'BY_HAND') setOpen(null)
   }
   const verbs = useMemo(() => ({ run, open: (r: SaleRow) => setOpen(r.id), held: heldEdit }),

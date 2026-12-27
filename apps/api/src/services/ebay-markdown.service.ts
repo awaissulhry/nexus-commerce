@@ -51,6 +51,7 @@ import { logger } from '../utils/logger.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
 import { changeEbayMarketing, endOnEbay, endsNow, postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
+import { BEING_SENT, isOpen, lookForOffer, NO_CLEAR_ANSWER, ON_EBAY, SENDING, UNKNOWN } from './ebay-offer-once.js'
 import { ebayMarkdownBenefit, type EbayMarkdownBenefit } from './ebay-markdown-benefit.js'
 import { offerMoments } from './pricing/sale-days.js'
 
@@ -61,6 +62,8 @@ export interface PushMarkdownResult {
   externalPromotionId?: string
   warnings: string[]
   error?: string
+  /** Nobody knows if eBay took it: it is no "no". `settleMarkdown` finds it out. */
+  unknown?: boolean
   durationMs: number
 }
 
@@ -77,7 +80,7 @@ function markdownPayload(
   photo: string | null,
 ) {
   return {
-    name: `Markdown ${markdown.id}`,
+    name: nameOf(markdown.id),
     ...(photo ? { promotionImageUrl: photo } : {}),
     marketplaceId: ebayMarketplaceId(markdown.channelListing.marketplace),
     promotionStatus: 'SCHEDULED' as const,
@@ -106,14 +109,38 @@ export type EndOnEbay = { ok: true; onEbay: boolean; status?: undefined; error?:
 export const stillOnEbay = (o: { status: string; externalPromotionId: string | null; endDate: Date | null }, now = new Date()) =>
   ['ENDED', 'CANCELLED'].includes(o.status) && !!o.externalPromotionId && (o.endDate === null || o.endDate > now)
 
+/** Its name on eBay holds our id: nobody else has it. */
+const nameOf = (id: string) => `Markdown ${id}`
+/**
+ * A discount whose answer was lost, looked up on eBay by its name. FOUND: its number is written down, so it can be ended. CLEAR: it is
+ * not there, or it never left. WAIT: nobody knows yet; nothing may be sent again, and nobody may call it over.
+ */
+export async function settleMarkdown(prisma: PrismaClient, row: { id: string; status: string; startDate: Date; channelListingId: string; externalPromotionId: string | null; lastSyncStatus: string | null; lastSyncedAt: Date | null }, now = new Date()): Promise<{ state: 'CLEAR'; words?: undefined; promotionId?: undefined } | { state: 'FOUND'; promotionId: string; words?: undefined } | { state: 'WAIT'; words: string; promotionId?: undefined }> {
+  if (!isOpen(row)) return { state: 'CLEAR' }
+  const { marketplace } = await prisma.channelListing.findUniqueOrThrow({ where: { id: row.channelListingId }, select: { marketplace: true } })
+  const seen = await lookForOffer(row, { marketplaceId: ebayMarketplaceId(marketplace), name: nameOf(row.id) }, now)
+  if (seen.state === 'FOUND') await prisma.ebayMarkdown.updateMany({ where: { id: row.id, externalPromotionId: null }, data: { externalPromotionId: seen.promotionId, ...(['ENDED', 'CANCELLED'].includes(row.status) ? {} : { status: row.startDate <= now ? 'ACTIVE' : 'SCHEDULED' }), lastSyncStatus: 'OK', lastSyncedAt: now, lastSyncError: null } })
+  if (seen.state === 'NOT_THERE') {
+    await prisma.ebayMarkdown.updateMany({ where: { id: row.id, externalPromotionId: null }, data: { lastSyncStatus: 'FAILED', lastSyncError: 'It did not arrive at eBay.' } })
+    return { state: 'CLEAR' }
+  }
+  return seen
+}
+
 /**
  * End a markdown, on eBay too. Until 24 December 2026 "End now" and "Cancel" changed only the row in Nexus, and buyers kept
  * the discount. One that waits for its first day is deleted at eBay; a running one gets "now" as its last moment. When
  * eBay does not take it, the row stays as it is and says eBay's words: a discount that runs is never shown as ended.
  */
 export async function endMarkdownOnEbay(prisma: PrismaClient, id: string, status: 'ENDED' | 'CANCELLED' = 'ENDED', now = new Date()): Promise<EndOnEbay> {
-  const markdown = await prisma.ebayMarkdown.findUnique({ where: { id }, include: { channelListing: { select: { marketplace: true, externalListingId: true, product: LISTING_PHOTO } } } })
+  const read = () => prisma.ebayMarkdown.findUnique({ where: { id }, include: { channelListing: { select: { marketplace: true, externalListingId: true, product: LISTING_PHOTO } } } })
+  let markdown = await read()
   if (!markdown) return { ok: false, status: 404, error: 'markdown not found' }
+  if (isOpen(markdown)) {
+    const seen = await settleMarkdown(prisma, markdown, now)
+    if (seen.state === 'WAIT') return { ok: false, status: 409, error: seen.words }
+    markdown = (await read())!
+  }
   if (['ENDED', 'CANCELLED'].includes(markdown.status) && !stillOnEbay(markdown, now)) return { ok: true, onEbay: false }
   if (markdown.externalPromotionId) {
     if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'This discount is on eBay, and sending discounts to eBay is switched off here. Nothing was ended. End it in the eBay Seller Hub.' }
@@ -186,7 +213,11 @@ export async function pushMarkdownToEbay(
     }
   }
 
-  // Status guard — refuse re-pushes.
+  const refuse = (error: string): PushMarkdownResult => ({ ok: false, markdownId, liveMode, warnings, error, durationMs: Date.now() - startedAt })
+  const onEbay = (id: string): PushMarkdownResult => ({ ok: true, markdownId, liveMode: true, externalPromotionId: id, warnings, durationMs: Date.now() - startedAt })
+
+  // Status guard — refuse re-pushes. One that waits on eBay for its first day is SCHEDULED too: its number says that it is there.
+  if (markdown.externalPromotionId) return refuse(ON_EBAY)
   if (!['DRAFT', 'SCHEDULED'].includes(markdown.status)) {
     return {
       ok: false,
@@ -272,6 +303,17 @@ export async function pushMarkdownToEbay(
     }
   }
 
+  // The answer of an earlier press was lost: what became of it comes first. Then one hand sends it (ebay-offer-once.ts).
+  let mark = markdown.updatedAt
+  if (isOpen(markdown)) {
+    const seen = await settleMarkdown(prisma, markdown)
+    if (seen.state === 'WAIT') return { ...refuse(seen.words), unknown: true }
+    if (seen.state === 'FOUND') return onEbay(seen.promotionId)
+    mark = (await prisma.ebayMarkdown.findUniqueOrThrow({ where: { id: markdownId } })).updatedAt
+  }
+  const { count: mine } = await prisma.ebayMarkdown.updateMany({ where: { id: markdownId, externalPromotionId: null, updatedAt: mark }, data: { lastSyncStatus: SENDING, lastSyncedAt: new Date(), lastSyncError: null } })
+  if (!mine) return { ...refuse(BEING_SENT), unknown: true }
+
   try {
     const controls = await readEbayPromotionPushControls(payload)
     for (const listing of controls) {
@@ -289,40 +331,25 @@ export async function pushMarkdownToEbay(
     MARKDOWN_PATH,
     payload,
   )
+  if (result.unknown || (result.ok && !result.promotionId)) {
+    const open = await prisma.ebayMarkdown.update({ where: { id: markdownId }, data: { lastSyncStatus: UNKNOWN, lastSyncError: NO_CLEAR_ANSWER } })
+    const seen = await settleMarkdown(prisma, open)
+    return seen.state === 'FOUND' ? onEbay(seen.promotionId) : { ...refuse(NO_CLEAR_ANSWER), unknown: true }
+  }
   if (!result.ok) {
-    await prisma.ebayMarkdown.update({
-      where: { id: markdownId },
-      data: {
-        lastSyncStatus: 'FAILED',
-        lastSyncedAt: new Date(),
-        lastSyncError: `${result.errorId ?? result.status}: ${result.errorMessage ?? 'dispatch failed'}`,
-      },
-    })
-    return {
-      ok: false,
-      markdownId,
-      liveMode: true,
-      warnings,
-      error: `eBay dispatch failed (${result.errorId ?? result.status}): ${result.errorMessage ?? 'unknown'}`,
-      durationMs: Date.now() - startedAt,
-    }
+    const error = `eBay did not take it (${result.errorId ?? result.status}): ${result.errorMessage ?? 'it gave no reason'}`
+    await prisma.ebayMarkdown.update({ where: { id: markdownId }, data: { lastSyncStatus: 'FAILED', lastSyncedAt: new Date(), lastSyncError: error } })
+    return refuse(error)
   }
   await prisma.ebayMarkdown.update({
     where: { id: markdownId },
     data: {
       status: markdown.startDate <= new Date() ? 'ACTIVE' : 'SCHEDULED',
-      externalPromotionId: result.promotionId ?? null,
+      externalPromotionId: result.promotionId!,
       lastSyncStatus: 'OK',
       lastSyncedAt: new Date(),
       lastSyncError: null,
     },
   })
-  return {
-    ok: true,
-    markdownId,
-    liveMode: true,
-    externalPromotionId: result.promotionId,
-    warnings,
-    durationMs: Date.now() - startedAt,
-  }
+  return onEbay(result.promotionId!)
 }
