@@ -53,7 +53,7 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   }))
 
   // ── one order
-  fastify.get(`${ORDERS}/:id/window`, async (request, reply) => buying(reply, async () => readOrderWindow(idOf(request), { mayApprove: await mayApproveOrders(request), mayLink: await mayCopyLink(request) })))
+  fastify.get(`${ORDERS}/:id/window`, async (request, reply) => buying(reply, async () => readOrderWindow(idOf(request), { mayApprove: await mayApproveOrders(request), mayLink: await mayCopyLink(request), mayMoney: await maySeeSupplierMoney(request) })))
   fastify.post(`${ORDERS}/:id/send-again`, async (request, reply) => buying(reply, () => {
     const { emailTo } = body<{ emailTo: string | null }>(request)
     return sendAgain(idOf(request), { actor: actor(request), ...(emailTo !== undefined ? { emailTo: mailIn(emailTo) } : {}) })
@@ -98,7 +98,7 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   }))
   fastify.delete(`${ORDERS}/:id/invoice/file`, async (request, reply) => buying(reply, () => removeInvoiceFile(idOf(request))))
   fastify.get(`${ORDERS}/files/:id`, async (request, reply) => buying(reply, async () => {
-    const file = await openOrderFile(idOf(request))
+    const file = await openOrderFile(idOf(request), { mayMoney: await maySeeSupplierMoney(request) })
     reply.headers(fileHeaders(file.bytes, file.name))
     return file.bytes
   }))

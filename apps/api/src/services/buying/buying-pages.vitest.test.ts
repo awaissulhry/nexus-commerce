@@ -74,6 +74,7 @@ beforeAll(async () => {
   // The one filter of all answers, as index.ts adds it.
   app.addHook('preSerialization', (await import('../../lib/auth/field-filter.js')).financialFilterHook)
   await app.register((await import('../../routes/buying.routes.js')).default, { prefix: '/api' })
+  await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
   await app.ready()
 }, 180_000)
 afterAll(async () => { await app?.close(); await database?.close(); vi.unstubAllEnvs() }, 60_000)
@@ -219,6 +220,31 @@ describe('costs and invoice', () => {
     store.problem = null
     await good('DELETE', `/purchase-orders/${ids.sent}/invoice/file`)
     expect(store.files.size).toBe(0)
+  })
+  it('🔴 the invoice says what we pay: without that right it does not open, and no answer gives its address; the other files of the order do', async () => {
+    const file = (kind: string, more: object = {}) => inside(() => db().purchaseOrderAttachment.create({ data: { purchaseOrderId: ids.sent, kind, url: `https://files.example.test/${kind}.pdf`, filename: `${kind}.pdf`, ...more } as never }))
+    store.files.set('test/invoice.pdf', Buffer.from('%PDF-1.4 mine')); store.files.set('test/drawing.pdf', Buffer.from('%PDF-1.4 drawing'))
+    // The invoice of the order; one from before with an address of its own; and a drawing.
+    const [mine, old, drawing] = [await file('OTHER', { url: 'store:test/invoice.pdf', filename: 'mine.pdf' }), await file('INVOICE'), await file('ART', { url: 'store:test/drawing.pdf' })]
+    await inside(() => db().purchaseOrder.update({ where: { id: ids.sent }, data: { invoiceFileId: mine.id } }))
+    const look = async () => {
+      const [w, detail] = [await good('GET', `/purchase-orders/${ids.sent}/window`), await good('GET', `/purchase-orders/${ids.sent}`)]
+      return { mine: w.invoiceForm.file, files: Object.fromEntries(w.files.map((f: Json) => [f.name, f.href])), urls: Object.fromEntries(detail.attachments.map((a: Json) => [a.filename, a.url])) }
+    }
+    try {
+      const at = (id: string) => `/api/fulfillment/purchase-orders/files/${id}`
+      expect(await look()).toMatchObject({ mine: { name: 'mine.pdf', href: at(mine.id) }, files: { 'INVOICE.pdf': old.url, 'ART.pdf': at(drawing.id) }, urls: { 'mine.pdf': 'store:test/invoice.pdf', 'INVOICE.pdf': old.url } })
+      permissions = NO_MONEY
+      const refused = await call('GET', `/purchase-orders/files/${mine.id}`)
+      expect(refused).toMatchObject({ status: 403, body: { code: 'NO_RIGHT', error: 'This is the invoice of the supplier. You may not see what we pay.' } })
+      expect((await call('GET', `/purchase-orders/files/${drawing.id}`)).body.toString()).toBe('%PDF-1.4 drawing')
+      const without = await look()
+      expect(without).toMatchObject({ mine: { name: 'mine.pdf', href: null }, files: { 'INVOICE.pdf': null, 'ART.pdf': at(drawing.id) }, urls: { 'mine.pdf': null, 'INVOICE.pdf': null, 'ART.pdf': 'store:test/drawing.pdf' } })
+    } finally {
+      permissions = new Set<string>(ALL_PERMISSIONS)
+      await inside(async () => { await db().purchaseOrder.update({ where: { id: ids.sent }, data: { invoiceFileId: null } }); await db().purchaseOrderAttachment.deleteMany({ where: { id: { in: [mine.id, old.id, drawing.id] } } }) })
+      store.files.clear()
+    }
   })
 })
 

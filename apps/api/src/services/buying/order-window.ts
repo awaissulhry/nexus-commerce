@@ -8,7 +8,7 @@ import { ORDERED_POS } from '../supply/supplier-scorecard.js'
 import { readApprover, readYesCheck } from './approval-limit.js'
 import { BuyingError } from './buying-error.js'
 import type { ChangeHead, ChangeLine } from './change-order.js'
-import { fileHref, invoiceFileHeld } from './order-files.js'
+import { hrefFor, invoiceFileHeld } from './order-files.js'
 import { readOrderCosts } from './order-costs.js'
 import { shownTotal } from './line-price.js'
 import { familyRows, groupLines } from './order-lines.js'
@@ -30,7 +30,7 @@ export function lineChanges(c: Pick<Change, 'before' | 'after'>) {
   })
 }
 
-export async function readOrderWindow(id: string, options: { mayApprove: boolean; /** May make orders AND see what we pay: only they get the supplier's link. */ mayLink?: boolean; now?: Date }) {
+export async function readOrderWindow(id: string, options: { mayApprove: boolean; /** May make orders AND see what we pay: only they get the supplier's link. */ mayLink?: boolean; /** May see what we pay: only they get the address of the supplier's invoice. */ mayMoney: boolean; now?: Date }) {
   const now = options.now ?? new Date()
   const [[entry], po] = await Promise.all([
     allOrders(now, { id }),
@@ -90,12 +90,12 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
     costs,
     invoiceForm: {
       ...invoiceOf({ ...po, unpricedLines: entry.pieces.unpricedLines, closedShortCents: entry.pieces.closedShortCents, supplierCountry: po.supplier?.country ?? null }), number: po.invoiceNumber, cents: po.invoiceCents, date: po.invoiceDate?.toISOString().slice(0, 10) ?? null, dueAt: po.invoiceDueAt?.toISOString().slice(0, 10) ?? null, note: po.invoiceNote, savedAt: po.invoiceSavedAt, checkedAt: po.invoiceCheckedAt, checkedBy: who(po.invoiceCheckedBy),
-      file: invoiceFile ? { id: invoiceFile.id, name: invoiceFile.filename, bytes: invoiceFile.sizeBytes, at: invoiceFile.uploadedAt, by: who(invoiceFile.uploadedBy), href: fileHref(invoiceFile) } : null, fileHeld: invoiceFileHeld(),
+      file: invoiceFile ? { id: invoiceFile.id, name: invoiceFile.filename, bytes: invoiceFile.sizeBytes, at: invoiceFile.uploadedAt, by: who(invoiceFile.uploadedBy), href: hrefFor(invoiceFile, po, options.mayMoney) } : null, fileHeld: invoiceFileHeld(),
     },
     // ── Messages and files
     messages: po.mails.filter((m) => m.channel !== 'LINK').map((m) => ({ id: m.id, from: m.direction === 'IN' ? ('supplier' as const) : ('us' as const), channel: m.channel, kind: m.kind, subject: m.subject, body: m.body, amountCents: m.amountCents, currency: m.currencyCode, language: m.language, to: m.emailTo, at: m.sentAt ?? m.createdAt, by: who(m.byUserId), state: m.mailState ?? (m.emailOk == null ? null : m.emailOk ? 'SENT' : 'FAILED'), reason: m.mailError ? MAIL_REASONS[m.mailError] ?? null : null })),
     comments: po.comments.map((c) => ({ id: c.id, body: c.body, at: c.createdAt, by: who(c.userId) })),
-    files: po.attachments.filter((a) => a.id !== po.invoiceFileId).map((a) => ({ id: a.id, name: a.filename, kind: a.kind, bytes: a.sizeBytes, at: a.uploadedAt, by: who(a.uploadedBy), href: fileHref(a) })),
+    files: po.attachments.filter((a) => a.id !== po.invoiceFileId).map((a) => ({ id: a.id, name: a.filename, kind: a.kind, bytes: a.sizeBytes, at: a.uploadedAt, by: who(a.uploadedBy), href: hrefFor(a, po, options.mayMoney) })),
     // ── Changes
     changes: po.revisions.map((r) => {
       const c = r.snapshotJson as unknown as Change

@@ -8,7 +8,7 @@ import { PartnerThread } from '@/design-system/patterns/PartnerThread'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { ORDERS_API, SUPPLIERS_API, openFile, request, wordsOf } from '../_buying/api'
-import { clock, relativeDay, shortDay } from '../_buying/buyingWords'
+import { clock, INVOICE_HIDDEN, relativeDay, shortDay } from '../_buying/buyingWords'
 import type { OrderWindow } from '../_buying/types'
 import s from '../_buying/buying.module.css'
 
@@ -45,7 +45,7 @@ export function MessagesTab({ w, narrow, held, onChanged, onFail }: { w: OrderWi
         <Card header="Files" headerAction={<Tag>{w.files.length + 1}</Tag>}>
           <div className={s.col}>
             <FileRow name={`${w.number}.pdf`} status={w.group === 'to-send' ? 'Goes out with the order' : 'The order as it is now'} actions={<Button size="sm" touch={narrow} onClick={() => openFile(w.pdfHref)}><FileText size={13} aria-hidden /> Open</Button>} />
-            {w.files.map((f) => <FileRow key={f.id} name={f.name ?? KINDS[f.kind ?? ''] ?? 'File'} size={f.bytes ?? undefined} status={[KINDS[f.kind ?? ''], f.by ? `added by ${f.by}` : 'added', shortDay(f.at)].filter(Boolean).join(', ')} onRemove={held ? undefined : () => void run(async () => { await request('DELETE', `${ORDERS_API}/${w.id}/attachments/${f.id}`); toast(`${f.name ?? 'The file'} is removed`, 'info') })} actions={<Button size="sm" touch={narrow} onClick={() => openFile(f.href)}>Open</Button>} />)}
+            {w.files.map((f) => <FileRow key={f.id} name={f.name ?? KINDS[f.kind ?? ''] ?? 'File'} size={f.bytes ?? undefined} status={[KINDS[f.kind ?? ''], f.by ? `added by ${f.by}` : 'added', shortDay(f.at)].filter(Boolean).join(', ')} onRemove={held ? undefined : () => void run(async () => { await request('DELETE', `${ORDERS_API}/${w.id}/attachments/${f.id}`); toast(`${f.name ?? 'The file'} is removed`, 'info') })} actions={<Button size="sm" touch={narrow} heldReason={f.href ? null : INVOICE_HIDDEN} onClick={() => { if (f.href) openFile(f.href) }}>Open</Button>} />)}
             {!held && <FileDropzone onFiles={upload} multiple disabled={busy} hint="Any file up to 20 MB" />}
           </div>
         </Card>

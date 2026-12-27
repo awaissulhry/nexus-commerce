@@ -6,6 +6,8 @@ export const HIDDEN = 'Hidden'
 export const NOT_KNOWN = 'Not known'
 /** Why an amount is not there. */
 export const HIDDEN_WHY = 'You need the right to see what we pay suppliers.'
+/** Beside the supplier's invoice, which such a person cannot open. */
+export const INVOICE_HIDDEN = 'You may not see what we pay.'
 type Decimals = 'always' | 'whole' | 'auto'
 
 /** "€27.00" · "Not known" · "Hidden": never 0 for what we do not know. */

@@ -57,6 +57,7 @@ import { BuyingError } from '../services/buying/buying-error.js'
 import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
 import { FIELDS } from '@nexus/shared/permissions'
 import { seesPart } from '../lib/auth/sees-money.js'
+import { isSupplierInvoice } from '../services/buying/order-files.js'
 import { listedIds } from '../services/buying/order-list.js'
 import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
 import { applyRevision } from '../services/buying/change-order.js'
@@ -5128,7 +5129,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const po = await readPurchaseOrder(id)
     if (!po) return reply.code(404).send({ error: 'PO not found' })
-    return po
+    // The supplier's invoice says what we pay: its address is only for who may see that.
+    if (await maySeeSupplierMoney(request)) return po
+    return { ...po, attachments: po.attachments.map((a) => (isSupplierInvoice(a, po.invoiceFileId) ? { ...a, url: null } : a)) }
   })
 
   // R.7 — workflow state machine. submit-for-review / approve / send /

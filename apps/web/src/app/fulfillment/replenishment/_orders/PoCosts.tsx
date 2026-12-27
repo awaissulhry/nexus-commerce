@@ -15,7 +15,7 @@ import Link from '@/lib/workspaces/Link'
 import { DayField } from '../_buying/DayField'
 import { pickFile } from '../_buying/pickFile'
 import { ORDERS_API, openFile, request, wordsOf } from '../_buying/api'
-import { amount, currencyName, HIDDEN, longDay, NOT_KNOWN, plural, shortDay } from '../_buying/buyingWords'
+import { amount, currencyName, HIDDEN, INVOICE_HIDDEN, longDay, NOT_KNOWN, plural, shortDay } from '../_buying/buyingWords'
 import { freeQuestion } from '../_buying/questions'
 import type { Cents, OrderCosts, OrderWindow } from '../_buying/types'
 import s from '../_buying/buying.module.css'
@@ -177,7 +177,7 @@ function Invoice({ w, narrow, held, onChanged, onAsk, onFail }: { w: OrderWindow
           <Field label="Pay by"><DayField size="sm" ariaLabel="Pay by" disabled={readOnly} value={typed.dueAt ?? f.dueAt?.slice(0, 10) ?? ''} onChange={(dueAt) => setTyped((x) => ({ ...x, dueAt }))} /></Field>
         </div>
         {early ? <span className={s.sub}>{early}. The invoice comes with the goods or after them.</span> : f.fileHeld ? <span className={s.sub}>{f.fileHeld}</span> : f.file ? (
-          <FileRow name={f.file.name ?? 'Invoice'} size={f.file.bytes ?? undefined} status={`Added${f.file.by ? ` by ${f.file.by}` : ''}, ${shortDay(f.file.at)}`} onReplace={held ? undefined : () => void pickFile(INVOICE_TYPES).then(upload)} onRemove={held ? undefined : () => void run(async () => { await request('DELETE', `${ORDERS_API}/${w.id}/invoice/file`); toast('The file is removed', 'info') })} actions={<Button size="sm" touch={narrow} onClick={() => openFile(f.file!.href)}><FileText size={13} aria-hidden /> Open</Button>} />
+          <FileRow name={f.file.name ?? 'Invoice'} size={f.file.bytes ?? undefined} status={`Added${f.file.by ? ` by ${f.file.by}` : ''}, ${shortDay(f.file.at)}`} onReplace={held ? undefined : () => void pickFile(INVOICE_TYPES).then(upload)} onRemove={held ? undefined : () => void run(async () => { await request('DELETE', `${ORDERS_API}/${w.id}/invoice/file`); toast('The file is removed', 'info') })} actions={<Button size="sm" touch={narrow} heldReason={f.file.href ? null : INVOICE_HIDDEN} onClick={() => { if (f.file?.href) openFile(f.file.href) }}><FileText size={13} aria-hidden /> Open</Button>} />
         ) : held ? null : <FileDropzone onFiles={(files) => upload(files[0])} accept={INVOICE_TYPES} disabled={busy} hint="PDF or photo of the invoice" />}
         {changed && <div className={s.tools}><span className={s.grow} /><Button size="sm" touch={narrow} onClick={() => setTyped({})}>Undo</Button><Button size="sm" variant="primary" touch={narrow} heldReason={busy ? 'Saving…' : bad ? amountError(cents)! : null} onClick={() => void save()}><Save size={13} aria-hidden /> Save invoice</Button></div>}
         {f.state === 'differs' && !changed && (

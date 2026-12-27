@@ -17,7 +17,14 @@ export const INVOICE_MAX_BYTES = 20 * 1024 * 1024
 const STORE = 'store:'
 export const invoiceFileHeld = () => fileStoreProblem()
 /** Where a page opens a paper: our own route for a file in the private store, else its old address. */
-export const fileHref = (file: { id: string; url: string }) => (file.url.startsWith(STORE) ? `/api/fulfillment/purchase-orders/files/${file.id}` : file.url)
+const fileHref = (file: { id: string; url: string }) => (file.url.startsWith(STORE) ? `/api/fulfillment/purchase-orders/files/${file.id}` : file.url)
+
+
+/** The invoice of the supplier, as a file, says what we pay: only a person who may see that money gets its address and opens it. */
+export const isSupplierInvoice = (file: { id: string; kind: string }, invoiceFileId: string | null) => file.kind === 'INVOICE' || file.id === invoiceFileId
+/** The same address for a page, null for a person who may not open this file. */
+export const hrefFor = (file: { id: string; url: string; kind: string }, order: { invoiceFileId: string | null }, mayMoney: boolean): string | null =>
+  (mayMoney || !isSupplierInvoice(file, order.invoiceFileId) ? fileHref(file) : null)
 
 const forget = async (keys: string[]) => { try { await removeFiles(keys) } catch (error) { logger.error('buying: an invoice file stayed in the store', { files: keys.length, kind: error instanceof Error ? error.name : 'unknown' }) } }
 const keyOf = (url: string | undefined) => (url?.startsWith(STORE) ? [url.slice(STORE.length)] : [])
@@ -64,9 +71,10 @@ export async function removeInvoiceFile(orderId: string): Promise<{ ok: true }> 
   return { ok: true }
 }
 
-export async function openOrderFile(fileId: string): Promise<{ bytes: Buffer; name: string; mime: string }> {
-  const file = await prisma.purchaseOrderAttachment.findFirst({ where: { id: fileId, url: { startsWith: STORE } }, select: { url: true, filename: true, contentType: true } })
+export async function openOrderFile(fileId: string, options: { mayMoney: boolean }): Promise<{ bytes: Buffer; name: string; mime: string }> {
+  const file = await prisma.purchaseOrderAttachment.findFirst({ where: { id: fileId, url: { startsWith: STORE } }, select: { id: true, kind: true, url: true, filename: true, contentType: true, purchaseOrder: { select: { invoiceFileId: true } } } })
   if (!file) throw new BuyingError('NOT_FOUND', 'This file is not there any more.', 404)
+  if (!options.mayMoney && isSupplierInvoice(file, file.purchaseOrder.invoiceFileId)) throw new BuyingError('NO_RIGHT', 'This is the invoice of the supplier. You may not see what we pay.', 403)
   const held = fileStoreProblem()
   if (held) throw new BuyingError('STORAGE_OFF', held)
   const bytes = await getFile(file.url.slice(STORE.length))
