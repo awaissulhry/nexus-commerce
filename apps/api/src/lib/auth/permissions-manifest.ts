@@ -586,6 +586,8 @@ export const ENTRIES: Entry[] = [
   // A person's own views of All orders and Buyers: whoever may read the list may keep a view of it. Nothing of an order changes.
   P(F.ordersView, (_m, p) => p === '/api/orders/views' || p.startsWith('/api/orders/views/')),
   P(F.customersView, (_m, p) => p === '/api/buyers/views' || p.startsWith('/api/buyers/views/')),
+  // Which of the ticked orders wait for a person, and why: a read with a long list. Who releases a parcel has no right to edit orders.
+  P(F.ordersView, (m, p) => m === 'POST' && p === '/api/orders/bulk-ask'),
   // The tax data of a company names a person: the same right as on the buyer's page.
   P(F.customersEdit, (_m, p) => p === '/api/orders/:id/tax'),
   RW(F.ordersView, F.ordersEdit, pfx('/api/orders')),

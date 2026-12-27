@@ -37,6 +37,9 @@ describe('A person\'s own views of All orders and Buyers', () => {
     ['DELETE', '/api/buyers/views/:id', 'customers.view'],
     ['POST', '/api/orders/bulk-mark-shipped', 'orders.edit'],
     ['POST', '/api/orders/bulk-tag', 'orders.edit'],
+    // The question before a button for many: who releases a parcel may ask too.
+    ['POST', '/api/orders/bulk-ask', 'orders.view'],
+    ['POST', '/api/fulfillment/outbound/orders/release/undo', 'outbound.manage'],
     ['PUT', '/api/orders/:id/tax', 'customers.edit'],
   ])('%s %s requires %s', (method, path, permission) => {
     expect(permissionForRoute(method, path)).toBe(permission)

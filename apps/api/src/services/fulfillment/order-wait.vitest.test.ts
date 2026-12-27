@@ -352,7 +352,7 @@ describe('on the database', () => {
     it('Release ends it, with and without a parcel on hold', async () => {
       const id = await order()
       await wait(id)
-      expect((await act('release', { orderIds: [id] })).body).toEqual({ released: 1, shipments: 0, skipped: [] })
+      expect((await act('release', { orderIds: [id] })).body).toEqual({ released: 1, shipments: 0, skipped: [], undo: [id] })
       expect(waitOf(await read(id))).toBeNull()
       const held = await order({}, { status: 'ON_HOLD', heldReason: 'Address', heldAt: NOW })
       await wait(held)

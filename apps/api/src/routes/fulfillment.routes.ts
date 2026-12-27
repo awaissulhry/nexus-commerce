@@ -15,7 +15,7 @@ import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled
 import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
 import { knownLabelCostCents, labelCostSummary, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
-import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
+import { holdOrders, putBackHolds, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { waitRefusal, WAIT_SELECT } from '../services/fulfillment/order-wait.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
 import { packShipment, splitShipment } from '../services/fulfillment/parcel-change.service.js'
@@ -2267,6 +2267,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   fastify.post('/fulfillment/outbound/orders/hold', shipQueueAction('hold', holdOrders))
   fastify.post('/fulfillment/outbound/orders/release', shipQueueAction('release', releaseOrders))
+  fastify.post('/fulfillment/outbound/orders/release/undo', shipQueueAction('release/undo', (body, actor) => putBackHolds(body, actor)))
   fastify.post('/fulfillment/outbound/orders/snooze', shipQueueAction('snooze', (body, actor) => snoozeOrders(body, actor)))
   fastify.post('/fulfillment/outbound/orders/wake', shipQueueAction('wake', (body, actor) => wakeOrders(body, actor)))
   // Part shipments (PR A) — "Ship what we have": the root shipment with the units in stock, a held parcel ("Waiting for

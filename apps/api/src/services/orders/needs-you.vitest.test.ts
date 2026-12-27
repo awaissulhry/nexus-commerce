@@ -20,6 +20,7 @@ import { shipQueueTab, shipQueueToShipCount } from '../fulfillment/shipment-read
 import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
 import { snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
 import { needsYou, needsYouCount } from './needs-you.js'
+import { askFirst } from './order-facts.js'
 import { tagOrders } from './order-update.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
@@ -136,6 +137,15 @@ describe('Needs you', () => {
     expect(names).toEqual(expect.arrayContaining(ask))
     expect(top.canGo!.orders.map((o) => o.number).sort()).toEqual(names.filter((n) => !ask.includes(n)).sort())
     expect([top.canGo!.count, top.canGo!.orderIds.length, top.canGo!.ask]).toEqual([names.length - ask.length, names.length - ask.length, ask.length])
+    // The same rule for every button that works on many orders, with the reason in words.
+    const why = await inside(() => askFirst(ready.items.map((o) => (o as { id: string }).id), NOW))
+    expect(Object.fromEntries(ready.items.flatMap((o) => { const { id, channelOrderId } = o as { id: string; channelOrderId: string }; return why.has(id) ? [[channelOrderId, why.get(id)]] : [] }))).toEqual({
+      'CANCEL-1': 'The buyer pressed Cancel on eBay', 'CANCEL-2': 'The buyer pressed Cancel on Amazon', 'RISK-1': 'Check this buyer before you ship', 'SIZE-1': 'The buyer wants size 43, not 42',
+    })
+    // Somebody puts the chat aside until later: the parcel with the old size waits all the same.
+    const chat = await inside(() => db().buyerThread.findFirstOrThrow({ where: { topic: 'SIZE' } }))
+    await inside(() => db().buyerThread.update({ where: { id: chat.id }, data: { snoozedUntil: at(5) } }))
+    try { expect((await inside(() => askFirst([chat.orderId], NOW))).get(chat.orderId)).toBe('The buyer wants size 43, not 42') } finally { await inside(() => db().buyerThread.update({ where: { id: chat.id }, data: { snoozedUntil: null } })) }
     // Who may not read the chats gets the same list: the wrong size must not leave because of a missing right.
     const packer = { can: (right: string) => right !== 'messages.view', seesMoney: false, userId: 'packer' }
     const theirs = await inside(() => needsYou(packer, { first: 50 }, NOW))

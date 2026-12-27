@@ -172,11 +172,9 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
       }
     }) ?? []
     const plan = short.length ? planPartShipment(order.items, ready!.shortLines) : null
-    const risk = buyer && (buyer.manualReviewState === 'PENDING' || (order.riskScore?.flag === 'HIGH' && buyer.manualReviewState === null)) ? { why: order.riskScore?.reasons ?? [] } : null
+    const risk = riskOf(order)
     const voidOpen = order.shipments.some((s) => unsure?.has(s.id))
-    // A label for many never takes these along: the buyer wants another size or no parcel at all, the buyer must be looked at, or the old
-    // label may still be paid. Read for everybody, also for a person who may not see the chats.
-    if (!left && (want || cancel || changeOf(order) || buyerCancels(order) || (risk && !block) || voidOpen)) ask.add(order.id)
+    if (askWordsOf(order, voidOpen, now)) ask.add(order.id)
     facts.set(order.id, {
       order,
       facts: {
@@ -209,12 +207,39 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
   return { facts, readyIds: here && here.filter((id) => !ask.has(id)), askIds: (here ?? []).filter((id) => ask.has(id)), notRead, timeZone: place.timeZone }
 }
 
+/** A buyer whom nobody has looked at yet, and somebody should. */
+function riskOf(order: FactOrderRow): { why: string[] } | null {
+  const buyer = order.customer?.joinedInto ?? order.customer
+  return buyer && (buyer.manualReviewState === 'PENDING' || (order.riskScore?.flag === 'HIGH' && buyer.manualReviewState === null)) ? { why: order.riskScore?.reasons ?? [] } : null
+}
+/**
+ * Why a person must look at this order before its parcel leaves; null = nothing. What a button for many never takes along without a word: the
+ * buyer wants another size or no parcel at all, the buyer must be looked at, or the old label may still be paid. The formal waits (a hold, a
+ * blocked buyer, no money) are order-wait.ts. The same for everybody, also for a person who may not see the chats.
+ */
+function askWordsOf(order: FactOrderRow, voidOpen: boolean, now: Date): string | null {
+  if (hasLeftOrder(order)) return null
+  if (cancelOf(order)) return 'A cancel of this order is still open'
+  if (buyerCancels(order)) return `The buyer pressed Cancel on ${channelWords(order.channel)}`
+  if (changeOf(order)) return 'Another size was asked for at the shop, and it is not clear yet'
+  const want = wantOf(order, now, true)
+  if (want) { const lines = sized(order); return want.size ? `The buyer wants size ${want.size}${lines.length === 1 ? `, not ${lines[0].size}` : ''}` : 'The buyer wants another size' }
+  if (riskOf(order) && !blockOf(order)) return 'Check this buyer before you ship'
+  return voidOpen ? 'Not sure the old label was cancelled' : null
+}
+/** The same for a button that works on many orders: order id → why it waits for a person. An order that can go is not in it. */
+export async function askFirst(orderIds: readonly string[], now = new Date()): Promise<Map<string, string>> {
+  const orders = await prisma.order.findMany({ where: { id: { in: [...new Set(orderIds)] } }, select: FACT_SELECT })
+  const unsure = await voidUnconfirmedIds(prisma, orders.flatMap((o) => o.shipments))
+  return new Map(orders.flatMap((order) => { const words = askWordsOf(order, order.shipments.some((s) => unsure.has(s.id)), now); return words ? [[order.id, words] as const] : [] }))
+}
+
 /** The lines that have a size. */
 const sized = (order: FactOrderRow) => order.items.flatMap((item) => { const size = item.product && sizeOfVariant(item.product); return size && item.product ? [{ product: item.product, size }] : [] })
-/** The other size a buyer asks for in a chat nobody answered yet. */
-function wantOf(order: FactOrderRow, now: Date): { size: string | null } | null {
+/** The other size a buyer asks for in a chat nobody answered yet. `asleepToo`: also when somebody put the chat aside for some hours: the parcel would leave meanwhile. */
+function wantOf(order: FactOrderRow, now: Date, asleepToo = false): { size: string | null } | null {
   for (const thread of order.buyerThreads) {
-    const answer = thread.state === 'TO_ANSWER' && (!thread.snoozedUntil || thread.snoozedUntil <= now) ? storedSize(thread.sizeAnswer) : null
+    const answer = thread.state === 'TO_ANSWER' && (asleepToo || !thread.snoozedUntil || thread.snoozedUntil <= now) ? storedSize(thread.sizeAnswer) : null
     if (answer?.kind !== 'OTHER') continue
     // The size they want is sent already (orders/change-size/): only the answer is missing.
     const lines = sized(order)
