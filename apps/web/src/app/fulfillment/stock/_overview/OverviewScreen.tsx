@@ -163,7 +163,8 @@ export function OverviewScreen() {
   const locations = usePolledList<LocationsAnswer>({ url: canView ? '/api/stock/locations' : null, intervalMs: 120_000 })
   const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
   const sync = usePolledList<SyncStatus>({ url: canView ? '/api/stock/sync-status' : null, intervalMs: 60_000 })
-  const push = usePolledList<PushHealth>({ url: canView ? '/api/admin/push-health' : null, intervalMs: 60_000 })
+  // The queue of the pushes is for who may open the admin pages; the chip says the rest without it.
+  const push = usePolledList<PushHealth>({ url: canView && (authStatus !== 'authed' || has('admin.view')) ? '/api/admin/push-health' : null, intervalMs: 60_000 })
   const recalls = usePolledList<{ total?: number }>({ url: canView ? '/api/stock/recalls?status=OPEN&pageSize=1' : null, intervalMs: 120_000 })
   const cycles = usePolledList<CyclesAnswer>({ url: canView ? '/api/fulfillment/cycle-counts?limit=50' : null, intervalMs: 120_000 })
   const list = table ? products : byProduct
