@@ -3,7 +3,7 @@
  * Year, in three clocks at once — with the real write gate, engine lock, hourly job, queue, worker and watch
  * (test-support/low-bid-calendar.ts). Whatever happens in between, each bid that comes back is the one its person wants.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { amazonMock, closeWorld, db, dbMock, inside, meanwhile, openWorld, queueMock } from '../test-support/low-bid-world.js'
 import { HOUR, MINUTE, campaign, clockAt, emptyAccount, liveServer, nothingLeft, standsAtAmazon, wanted, wish } from '../test-support/low-bid-calendar.js'
 
@@ -27,6 +27,8 @@ vi.mock('../services/advertising/ads-api-client.js', (original) => amazonMock(or
 vi.setConfig({ testTimeout: 120_000 })
 
 const { runRankDefendCron } = await import('./ad-rank-defend.job.js')
+const { runBudgetEnforceOnce } = await import('./ad-budget-enforce.job.js')
+const { setEngineSwitch } = await import('../services/automation/engine-switch.service.js')
 const { runLowBidWatchOnce } = await import('./ads-low-bid-watch.job.js')
 const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
 const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
@@ -222,6 +224,47 @@ describe('a plan that goes while somebody else holds its campaign low', () => {
     await inside(() => restoreCampaignBids('c1', { actor: BUDGET })); await drain(); await quarter()
     expect(standsAtAmazon()).toEqual(wanted())
     await nothingLeft('after the budget')
+  })
+})
+
+describe('a budget stop that ends', () => {
+  const december = async () => {
+    await account('2026-12-31T20:00:00Z', ['IT', 'IT'])
+    vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1')
+    await inside(async () => {
+      await db().amazonAdsDailyPerformance.deleteMany({}); await db().adBudgetPlan.deleteMany({})
+      await db().amazonAdsDailyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: new Date('2026-12-30T00:00:00Z'), entityType: 'CAMPAIGN', entityId: 'X-c1', localEntityId: 'c1', costMicros: BigInt(30_000_000), currencyCode: 'EUR', reportRunId: 'test-run', reportedAt: new Date('2026-12-31T05:00:00Z') } as never })
+      for (const month of ['2026-12', '2027-01']) await db().adBudgetPlan.create({ data: { marketplace: 'IT', month, monthlyBudgetCents: 2900, stopOverSpend: true } as never })
+    })
+    await plan('Night and noon', ['c1'], [low(23, 24), low(0, 7), low(12, 13)])
+    await budgets()
+    expect(standsAtAmazon()).toEqual(LOW()) // December is spent: both campaigns are stopped
+  }
+  const budgets = async () => { await inside(() => runBudgetEnforceOnce()); await drain() }
+  afterEach(() => { vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '') })
+
+  it('on 1 January in a low hour of the plan: the bids stay low until that hour ends, and the low hours of the next evening work', async () => {
+    await december()
+    for (const [when, c1] of [['2026-12-31T22:00:00Z', 'low'], ['2027-01-01T00:00:00Z', 'low'], ['2027-01-01T05:30:00Z', 'low'], ['2027-01-01T06:00:00Z', 'normal'], ['2027-01-01T11:00:00Z', 'low'], ['2027-01-01T12:00:00Z', 'normal'], ['2027-01-01T22:00:00Z', 'low'], ['2027-01-02T06:00:00Z', 'normal']] as const) {
+      at(Date.parse(when) - 15 * MINUTE); await quarter() // the hourly job runs every quarter of an hour
+      at(when); await budgets()
+      if (when === '2027-01-01T00:00:00Z') expect({ when, ...standsAtAmazon() }).toEqual({ when, ...LOW('c1'), ...wanted('c2') }) // before the hourly job had its turn
+      await quarter()
+      expect({ when, ...standsAtAmazon('c1') }).toEqual({ when, ...(c1 === 'low' ? LOW('c1') : wanted('c1')) })
+    }
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after New Year')
+  })
+
+  it.each(['hourly bids are switched off for this business', 'ads automation only suggests', 'the hourly job stands still'])('%s: the plan lowers nothing, so it keeps nothing low', async (why) => {
+    await december()
+    if (why.startsWith('the hourly job')) { at('2026-12-31T22:00:00Z'); await quarter() } // it ran two hours ago for the last time
+    at('2026-12-31T23:45:00Z'); if (!why.startsWith('the hourly job')) await quarter()
+    if (why.startsWith('hourly bids')) await inside(() => setEngineSwitch('rank-defend', 'OFF', PERSON))
+    if (why.startsWith('ads automation')) await inside(() => db().adsAutomationState.updateMany({ data: { autonomy: 'SUGGEST' } }))
+    at('2027-01-01T00:00:00Z'); await budgets()
+    expect(standsAtAmazon()).toEqual(wanted())
+    if (why.startsWith('hourly bids')) await inside(() => setEngineSwitch('rank-defend', 'AUTO', PERSON))
   })
 })
 
