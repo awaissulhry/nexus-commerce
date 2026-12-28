@@ -55,7 +55,7 @@ export type AdsLimitInForce = 'today' | 'without_tax'
 /** What a sale leaves for ads, percent: with the tax left in the price, and without it, as the shop counts the sales of its ads. */
 export interface AdsPieceLimit { todayPct: number | null; withoutTaxPct: number | null; /** Which of the two the engines use, and why it is still the first. */ inForce: AdsLimitInForce; held: TaxHeld | null }
 /** How a shop counts the sales of its ads, and whether the tax is taken out there. */
-export type AdsPieceHow = Pick<SaleMoney, 'shop' | 'counts' | 'taxOnFees' | 'on'>
+export type AdsPieceHow = Pick<SaleMoney, 'shop' | 'counts' | 'taxOnFees' | 'on' | 'shopOn'>
 /** Both numbers of this piece, by the formula of the engines (ads-limit.ts). Without a price, a cost or a fee there is none. */
 export function pieceLimit(p: Pick<AdsPiece, 'priceCents' | 'taxCents' | 'costCents' | 'feeCents' | 'shippingCents' | 'returnsCents'>, how: AdsPieceHow): AdsPieceLimit {
   const l = p.priceCents === null || p.costCents === null || p.feeCents === null ? null : limitForAds({ ...how, grossCents: p.priceCents, taxCents: p.taxCents, costsCents: p.costCents + p.feeCents + (p.shippingCents ?? 0) + (p.returnsCents ?? 0) })

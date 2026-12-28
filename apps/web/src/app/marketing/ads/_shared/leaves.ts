@@ -18,7 +18,7 @@ export interface Limits {
   /** The lower one: every goal is counted from it. null while the tax is not known: no goal is counted from the higher one alone. */
   safe: number | null
   /** Why the number without the tax is not in force; null: it is, or there is no tax. */
-  held: 'off' | 'not_proven' | 'no_rate' | null
+  held: 'off' | 'not_proven' | 'waits' | 'no_rate' | null
   /** Several products or markets together, and so many of them lose money. The number with the tax does not count a loss, the other one does. */
   loses?: { count: number; of: 'product' | 'market' }
 }
@@ -38,14 +38,17 @@ export function limitsOf(p: Pick<AdsPieceLimit, 'todayPct' | 'withoutTaxPct' | '
 }
 
 const NOT_OFF = 'The tax in the price is not taken off: Nexus does not know it'
-const NOT_PROVEN = 'The lower one does not count yet: it is not proven that Amazon counts ad sales here without the tax.'
+const YET: Readonly<Partial<Record<NonNullable<Limits['held']>, string>>> = {
+  not_proven: 'The lower one does not count yet: it is not proven that Amazon counts ad sales here without the tax.',
+  waits: 'The lower one does not count yet: this market waits for a yes in Ads settings.',
+}
 /** "One product here loses money; today Nexus does not count that loss." Why the two numbers are further apart than the tax. */
 export function lossSaid(l: Limits | null): string | null {
   if (!l?.loses) return null
   const { count, of } = l.loses, one = count === 1
   return `${one ? `One ${of}` : `${count} ${of}s`} here ${one ? 'loses' : 'lose'} money; ${l.firstIs === 'with_tax' ? 'today Nexus' : 'the number with the tax'} does not count ${one ? 'that loss' : 'those losses'}.`
 }
-const other = (l: Limits): string => (l.second === null ? '' : ` ${l.firstIs === 'with_tax' ? 'Without' : 'With'} the tax: ${percent(l.second, 0)}.`) + (l.loses ? ` ${lossSaid(l)}` : '') + (l.held === 'not_proven' ? ` ${NOT_PROVEN}` : '')
+const other = (l: Limits): string => (l.second === null ? '' : ` ${l.firstIs === 'with_tax' ? 'Without' : 'With'} the tax: ${percent(l.second, 0)}.`) + (l.loses ? ` ${lossSaid(l)}` : '') + (l.held && YET[l.held] ? ` ${YET[l.held]}` : '')
 const named = (l: Limits): string => (l.firstIs === 'without_tax' ? ', without the tax' : l.second === null ? `. ${NOT_OFF}` : '')
 /** "A sale leaves 52% for ads. Without the tax: 42%." */
 export const leavesWords = (l: Limits): string => `A sale leaves ${percent(l.first, 0)} for ads${named(l)}.${other(l)}`

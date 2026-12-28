@@ -66,6 +66,12 @@ describe('what holds the number of today', () => {
   it('the switch is off', () => {
     for (const l of [amazon({ on: false }), ebay({ on: false })]) { expect(l.inForce).toBe(l.today); expect(l.withoutTax).toBeLessThan(l.today); expect(l.held).toBe('off') }
   })
+  it('the switch is on, and this market does not count with it: it says what it waits for, and no number moves', () => {
+    const off = [amazon({ on: false }), ebay({ on: false })], on = [amazon({ on: false, shopOn: true }), ebay({ on: false, shopOn: true })]
+    expect(on.map((l) => ({ ...l, held: 'off' }))).toEqual(off); expect(on.map((l) => l.held)).toEqual(['waits', 'waits'])
+    expect(amazon({ on: false, shopOn: true, counts: null }).held).toBe('not_proven'); expect(amazon({ on: false, shopOn: true, taxCents: null }).held).toBe('no_rate')
+    expect(amazon({ shopOn: true })).toEqual(amazon())
+  })
   it('no tax rate: the number of today, never "not known" and never a rate of zero', () => {
     for (const l of [amazon({ taxCents: null }), ebay({ taxCents: null })]) { expect(l.withoutTax).toBeNull(); expect(l.inForce).toBe(l.today); expect(l.held).toBe('no_rate') }
   })

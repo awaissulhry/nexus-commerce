@@ -363,7 +363,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
       at.money.push({ leftCents: r.profitBeforeAdsCents, taxCents: r.taxCents ?? null, on: r.taxOut === true })
     }
     // Each market has its own tax, and its own answer to what Amazon counts there.
-    const all = (of: (r: ProfitFact) => number) => rows.reduce((n, r) => n + of(r), 0), part: SoldPart = { id: p.id, grossCents: all((r) => r.knownSalesCents), leftCents: all((r) => r.profitBeforeAdsCents), taxCents: rows.some((r) => r.taxCents == null) ? null : all((r) => r.taxCents!), counts: rows[0]?.counts ?? null, on: rows.every((r) => r.limitOut === true) }
+    const all = (of: (r: ProfitFact) => number) => rows.reduce((n, r) => n + of(r), 0), part: SoldPart = { id: p.id, grossCents: all((r) => r.knownSalesCents), leftCents: all((r) => r.profitBeforeAdsCents), taxCents: rows.some((r) => r.taxCents == null) ? null : all((r) => r.taxCents!), counts: rows[0]?.counts ?? null, on: rows.every((r) => r.limitOut === true), shopOn: rows.every((r) => r.taxOut === true) }
     at.parts.push(part)
     for (const r of sales) at.sales += r.grossRevenueCents
     for (const day of counted) for (const r of facts.rows(p.id, day)) if (r.currency === currency) at.spend += r.costMicros

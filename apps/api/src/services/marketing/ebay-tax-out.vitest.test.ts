@@ -79,6 +79,10 @@ describe('the rebuild', () => {
     expect(await limits('lamp', 'FR')).toEqual([TODAY, TODAY, null])
     expect(await limits('costless')).toEqual([null, null, null])
   })
+  it('🔴 on, but the press left Italy out: the number of today, and the page says that it waits for a yes', async () => {
+    await switchTo(true); await db().marketingAutomationState.updateMany({ where: { channel: 'EBAY' }, data: { taxOutMarkets: ['DE'] } }); await rebuildEbayListingEconomics()
+    expect(await limits()).toEqual([TODAY, TODAY, WITHOUT]); expect(storedLimit(await row(), await openTax('EBAY')).tax).toEqual({ withTax: TODAY, withoutTax: WITHOUT, held: 'waits' })
+  })
   it('an engine takes one number from a row that no run has written yet: the one of today', () => {
     expect(storedLimit({ breakEvenAdRatePct: '55.43', breakEvenTodayPct: null, breakEvenWithoutTaxPct: null }, null)).toEqual({ pct: 55.43, todayPct: 55.43, tax: undefined })
     expect(storedLimit(undefined, null)).toEqual({ pct: null, todayPct: null, tax: undefined })

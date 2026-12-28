@@ -188,7 +188,7 @@ export interface AdsShopChange {
 export interface AdsTaxPair {
   withTax?: number
   withoutTax?: number
-  held: 'off' | 'not_proven' | null
+  held: 'off' | 'not_proven' | 'waits' | null
   /** Several products or markets together, and so many of them lose money: `withTax` does not count a loss (it stops at 0), `withoutTax` does. */
   loses?: number
 }

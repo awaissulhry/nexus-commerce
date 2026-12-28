@@ -67,14 +67,14 @@ export function breakevenAcos(c: ProfitComponents): number | null {
  */
 export function limitOfProfit(c: ProfitComponents, tax: TaxView, market: string | null): LimitForAds | null {
   return limitForAds({
-    shop: 'AMAZON', grossCents: c.grossRevenueCents, taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), counts: tax.counts(market), on: tax.onIn(market),
+    shop: 'AMAZON', grossCents: c.grossRevenueCents, taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), counts: tax.counts(market), on: tax.onIn(market), shopOn: tax.on,
     costsCents: c.cogsCents + c.referralFeesCents + c.fbaFulfillmentFeesCents + c.fbaStorageFeesCents + c.returnsRefundsCents + c.otherFeesCents,
   })
 }
 
 /** One product as a part of several (`togetherOf`): in money, so that a loss stays a loss. */
 export function soldOf(id: string, c: ProfitComponents, tax: TaxView, market: string | null): SoldPart {
-  return { id, grossCents: c.grossRevenueCents, leftCents: leftBeforeAds(c), taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), on: tax.onIn(market), counts: tax.counts(market) }
+  return { id, grossCents: c.grossRevenueCents, leftCents: leftBeforeAds(c), taxCents: taxInside(c.grossRevenueCents, tax.rate(market)), on: tax.onIn(market), shopOn: tax.on, counts: tax.counts(market) }
 }
 /**
  * The limit of several products of Amazon under one bid, goal or plan. Off, it is the mean that it always was; on, they are added up

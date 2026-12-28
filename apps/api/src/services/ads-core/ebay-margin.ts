@@ -127,7 +127,7 @@ export function storedLimit(row: StoredLimit | null | undefined, view: TaxView |
   const counted = unwritten && view && row.marketplace && row.priceCents && row.cogsCents != null ? listingLimit({ marketplace: row.marketplace, grossCents: row.priceCents, costsCents: row.cogsCents + (row.ebayFeesCents ?? 0) + (row.shippingCostCents ?? 0) }, view)?.withoutTax ?? null : null
   // Never over the number that stands in the row, whatever its rounding.
   const withoutTax = n(row?.breakEvenWithoutTaxPct) ?? (counted === null || withTax === null ? null : Math.min(withTax, pctOf(counted)))
-  return { pct, todayPct: withTax, tax: withTax == null || withoutTax == null ? undefined : { withTax, withoutTax, held: !unwritten && pct === withoutTax ? null : 'off' } }
+  return { pct, todayPct: withTax, tax: withTax == null || withoutTax == null ? undefined : { withTax, withoutTax, held: !unwritten && pct === withoutTax ? null : view?.on && row?.marketplace && !view.onIn(row.marketplace) ? 'waits' : 'off' } }
 }
 
 /** The two fields of an answer: `breakEvenAdRatePct`, the limit in force, and `breakEvenTax` beside it. */
@@ -159,7 +159,7 @@ export function estimateEbayFeesCents(adFeeBaseCentsValue: number): number {
 
 /** The limit of one listing, both numbers and the one in force. `grossCents`: the whole amount eBay takes its rate from. Pure. */
 export function listingLimit(l: { marketplace: string; grossCents: number; costsCents: number }, tax: TaxView): LimitForAds | null {
-  return limitForAds({ shop: 'EBAY', grossCents: l.grossCents, costsCents: l.costsCents, taxCents: taxInside(l.grossCents, tax.rate(l.marketplace)), taxOnFees: VAT_ON_FEES, on: tax.onIn(l.marketplace) })
+  return limitForAds({ shop: 'EBAY', grossCents: l.grossCents, costsCents: l.costsCents, taxCents: taxInside(l.grossCents, tax.rate(l.marketplace)), taxOnFees: VAT_ON_FEES, on: tax.onIn(l.marketplace), shopOn: tax.on })
 }
 
 /** What the product costs, from its cost price, else the average of its stock; null when neither says more than 0. Pure. */

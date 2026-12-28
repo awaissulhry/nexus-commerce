@@ -5,7 +5,7 @@
  */
 import { ADS_PROFIT_MIN_KNOWN_PCT, type AdsTaxPair } from '@nexus/shared/ads-places'
 import prisma from '../../../db.js'
-import { goalTogether, onePct, taxInside, taxPair, type AdSalesCount } from '../../ads-core/left-for-ads.js'
+import { goalTogether, taxInside, taxPair, type AdSalesCount } from '../../ads-core/left-for-ads.js'
 import { openTax } from '../../ads-core/market-tax.js'
 import { hundredthsToMinor } from '../places/sums.js'
 import type { ManagerPlace } from './scope.js'
@@ -46,9 +46,11 @@ export function saleLimit(rows: readonly ProfitRow[], sold: number): SaleLimit |
   if (breakEvenPct(rows.reduce((n, r) => n + r.knownCents, 0), rows.reduce((n, r) => n + r.leftCents, 0), sold) == null) return null
   const { limit } = goalTogether([...new Set(rows.map((r) => r.place))].map((id) => {
     const own = rows.filter((r) => r.place === id)
-    return { id, grossCents: own.reduce((n, r) => n + r.knownCents, 0), leftCents: own.reduce((n, r) => n + r.leftCents, 0), taxCents: taxOf(own), counts: own[0]!.counts, on: own[0]!.limitOut }
+    return { id, grossCents: own.reduce((n, r) => n + r.knownCents, 0), leftCents: own.reduce((n, r) => n + r.leftCents, 0), taxCents: taxOf(own), counts: own[0]!.counts, on: own[0]!.limitOut, shopOn: own[0]!.taxOut }
   }))
-  return limit && { pct: onePct(limit.inForce), tax: taxPair(limit, onePct) }
+  // Two digits, as `breakEvenPct`: the page rounds, and only once. 50.48 said as 50.5 would stand there as 51.
+  const pct = (part: number) => round2(part * 100)
+  return limit && { pct: pct(limit.inForce), tax: taxPair(limit, pct) }
 }
 
 export async function losesOver(productIds: string[], places: readonly ManagerPlace[], from: Date, to: Date): Promise<(productId: string, place: string) => SaleLimit | null> {

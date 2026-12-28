@@ -26,7 +26,8 @@ import type { AdsLosing, AdsTaxPair } from './ads-places.js'
 export type TaxedShop = 'AMAZON' | 'EBAY'
 /** What the shop's ad sales count; null: not proven against our own orders yet (the API's market-tax.ts). */
 export type AdSalesCount = 'without_tax' | 'with_tax' | null
-export type TaxHeld = 'off' | 'no_rate' | 'not_proven'
+/** `waits`: the switch is on, and this market got ready after the press: it counts after a yes of its own. */
+export type TaxHeld = 'off' | 'no_rate' | 'not_proven' | 'waits'
 
 export interface LimitForAds {
   /** Fractions of a sale, 0 and up: 0 = nothing is left for ads. */
@@ -60,6 +61,8 @@ export interface SaleMoney {
   taxOnFees?: number
   /** The switch: engines take the number without tax. */
   on: boolean
+  /** The switch of the shop is on, also where this market does not count without the tax (`on` false). It moves no number: `held` says what the market waits for. */
+  shopOn?: boolean
 }
 
 /** What is kept of the sale without the tax, below zero for a loss, and the amount the shop measures the ads against. Null: the tax is not known. */
@@ -79,7 +82,7 @@ export function limitForAds(m: SaleMoney): LimitForAds | null {
   const today = Math.max(0, (m.grossCents - m.costsCents) / baseOf(m)), x = withoutTaxOf(m)
   if (!x) return { today, withoutTax: null, inForce: today, held: 'no_rate' }
   const withoutTax = partOf(x, today)
-  const held: TaxHeld | null = !m.on ? 'off' : m.shop === 'AMAZON' && !m.counts ? 'not_proven' : null
+  const held: TaxHeld | null = !m.on && !m.shopOn ? 'off' : m.shop === 'AMAZON' && !m.counts ? 'not_proven' : m.on ? null : 'waits'
   return { today, withoutTax, inForce: held ? today : withoutTax, held }
 }
 
@@ -103,7 +106,7 @@ export function moneyTogether(parts: ReadonlyArray<{ leftCents: number; taxCents
   return { today: sum((m) => m.today), withoutTax: each.every((m) => m.withoutTax != null) ? sum((m) => m.withoutTax!) : null, inForce: sum((m) => m.inForce), held: each.find((m) => m.held === 'no_rate')?.held ?? each.find((m) => m.held)?.held ?? null }
 }
 
-/** A part of 1 as a percent with one digit: every page rounds a limit like this, so one piece never says 41 here and 42 there. */
+/** A part of 1 as a percent with one digit: the pages with goals round a limit like this, so one piece never says 41 here and 42 there. */
 export const onePct = (part: number): number => Math.round(part * 1000) / 10
 
 /** Both numbers for an answer, in the unit of `of`; nothing while there is only the one with the tax in it (AdsTaxPair). */
@@ -112,7 +115,7 @@ export function taxPair(l: LimitForAds | MoneyLeft | null, of: (x: number) => nu
 }
 
 /** What one product, or one market, sold in all and what was left of it before ads, the tax still in both: below zero for a loss. */
-export interface SoldPart { id: string; grossCents: number; leftCents: number; /** The tax inside `grossCents`; null: not known. */ taxCents: number | null; /** The switch, and what its market's ad sales count. */ on?: boolean; counts?: AdSalesCount }
+export interface SoldPart { id: string; grossCents: number; leftCents: number; /** The tax inside `grossCents`; null: not known. */ taxCents: number | null; /** The switch, in this market and of the shop, and what its market's ad sales count. */ on?: boolean; shopOn?: boolean; counts?: AdSalesCount }
 
 /**
  * Several products (or markets) under one limit or one goal.
@@ -128,7 +131,7 @@ export interface SoldPart { id: string; grossCents: number; leftCents: number; /
  */
 export function goalTogether(parts: readonly SoldPart[], how: Pick<SaleMoney, 'shop' | 'taxOnFees'> = { shop: 'AMAZON' }): { limit: LimitForAds | null; losing: AdsLosing[] } {
   const all = parts.filter((p) => p.grossCents > 0).map((p) => {
-    const m: SaleMoney = { ...how, grossCents: p.grossCents, costsCents: p.grossCents - p.leftCents, taxCents: p.taxCents, counts: p.counts, on: p.on ?? false }
+    const m: SaleMoney = { ...how, grossCents: p.grossCents, costsCents: p.grossCents - p.leftCents, taxCents: p.taxCents, counts: p.counts, on: p.on ?? false, shopOn: p.shopOn ?? false }
     return { p, x: withoutTaxOf(m), limit: limitForAds(m)! }
   })
   const sum = (list: typeof all, of: (a: (typeof all)[number]) => number) => list.reduce((n, a) => n + of(a), 0), sold = (list: typeof all) => sum(list, (a) => a.p.grossCents)

@@ -13,6 +13,7 @@ describe('two numbers with their names: the one in force first, the other one be
   })
   it('it is on, and the market is not proven: the number of today first, and why', () => {
     expect(leavesWords(limitsFrom(52.3, waits)!)).toBe('A sale leaves 52% for ads. Without the tax: 42%. The lower one does not count yet: it is not proven that Amazon counts ad sales here without the tax.')
+    expect(losesWords(limitsFrom(52.3, { ...off, held: 'waits' })!)).toBe('Loses money over 52%. Without the tax: 42%. The lower one does not count yet: this market waits for a yes in Ads settings.')
   })
   it('🔴 one of several products loses money: one line says why the two numbers are so far apart', () => {
     const l = (held: 'off' | null, loses: number, of?: 'market') => limitsFrom(held ? 20 : 0, { withTax: 20, withoutTax: 0, held, loses }, of)!
