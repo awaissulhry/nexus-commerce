@@ -42,7 +42,9 @@ export function underOf(c: AdsTodayChange): string {
   return [what, at].filter(Boolean).join(' · ')
 }
 export const changeWords = (c: AdsTodayChange): string => (c.went === 'note' ? '–' : fromTo(asOne(c)))
-export const beforeAfter = (c: AdsTodayChange): [string, string] => { const w = changeWords(c); if (w === '–') return ['–', '–']; const [a, b] = w.split(' → '); return [a?.trim() || 'Nothing', b?.trim() ?? '–'] }
+/** Nobody wrote down a value of before: a new thing was not there, a place had no percent, of the rest it is not known. */
+const noBefore = (c: AdsTodayChange): string => (/_new$|^(?:block|keywords|found|copied|listings_in)$/.test(c.what) ? 'Nothing' : /^place/.test(c.what) ? 'Not set' : 'Not known')
+export const beforeAfter = (c: AdsTodayChange): [string, string] => { const w = changeWords(c); if (w === '–') return ['–', '–']; if (c.before == null) return [noBefore(c), w.replace(/^→\s*/, '')]; const [a, b] = w.split(' → '); return [a!.trim(), b?.trim() ?? '–'] }
 export const whyOf = (c: AdsTodayChange): string => whyWords(c.why, { currency: c.currency, shop: shopOf(c) })
 export const errorOf = (c: AdsTodayChange): string => (c.error ? serverWords(c.error, { currency: c.currency, shop: shopOf(c) }) : '')
 /** A change that rests on few numbers says so. */
@@ -50,7 +52,8 @@ export const thinOf = (c: Pick<AdsTodayChange, 'evidence'>): string | null => (c
 const onWords = (e: Evidence): string | null => (e.sampleSize == null ? null : `${e.sampleSize} ${e.sampleUnit === 'impressions' ? 'views' : e.sampleUnit === 'days' ? (e.sampleSize === 1 ? 'day' : 'days') : 'lines of numbers'}`)
 /** What its maker wrote down: measured, limit, on how much, until which day. */
 export function factsOf(c: AdsTodayChange): Array<{ label: string; value: string }> {
-  const e = (c.evidence ?? {}) as Evidence, day = e.dataDay ?? e.brain?.dataDay ?? e.week
+  // A person looked at nothing that Nexus measured: what is written there is only the new value once more.
+  const all = (c.evidence ?? {}) as Evidence, e: Evidence = c.maker === 'you' && all.observed == null ? { ...all, metric: undefined, threshold: undefined } : all, day = e.dataDay ?? e.brain?.dataDay ?? e.week
   const say = (v: number | string | null | undefined) => (v == null ? null : /cents$/i.test(e.metric ?? '') && typeof v === 'number' ? money(v, c.currency) : evidenceValue(e.metric, v))
   const name = e.metric ? (/acos/i.test(e.metric) ? 'ACoS' : e.metric.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/ cents$/, '').replace(/^./, (x) => x.toUpperCase())) : null
   return ([['What it looked at', name], ['Measured', say(e.observed)], ['Its limit', say(e.threshold)], ['On', onWords(e)], ['Days it looked at', e.windowDays != null ? String(e.windowDays) : null], ['Numbers until', day && /^\d{4}-\d{2}-\d{2}/.test(day) ? dayWords(day.slice(0, 10)) : null]] as const).flatMap(([label, value]) => (value ? [{ label, value }] : []))

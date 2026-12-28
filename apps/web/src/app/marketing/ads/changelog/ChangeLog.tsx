@@ -35,7 +35,7 @@ import { useLastPart } from '../_today/useLastPart'
 import { plural } from '../_today/values'
 import { useStep } from '../rules-automation/_rules/StepUp'
 import { notDone } from '../_shared/lostWords'
-import { choiceOf, CLEAR, doesMore, fromOld, isNarrowed, LOG_SORTS, queryOf, RESULT, runBackWords, stepOf, WENT_CHOICE, WHAT, withBefore, type Control } from './log'
+import { choiceOf, CLEAR, doesMore, firstTile, fromOld, isNarrowed, LOG_SORTS, queryOf, RESULT, runBackWords, stepOf, WENT_CHOICE, WHAT, withBefore, type Control } from './log'
 import { Weeks } from './Weeks'
 import { NoteWindow, runName, RunWindow } from './windows'
 import '../_today/today.css'
@@ -94,6 +94,7 @@ export function ChangeLog() {
   const more: FilterDimension[] = [pick('campaign', 'Campaign', choices.data?.campaigns), pick('portfolio', 'Portfolio', choices.data?.portfolios), { key: 'rule', label: 'Rule or plan', kind: 'multiselect', value: c.by ? [c.by] : [], onChange: (v) => choose({ by: v.at(-1) ?? null }), options: (h?.by ?? []).map((b) => ({ value: b.id ?? b.name, label: b.name, count: b.n })), searchable: true }, toggle('back', 'Can be taken back'), toggle('noname', 'Only without a name'), toggle('noreason', 'Only without a reason')]
   const total = log.data?.total ?? 0, bad = h ? h.notArrived.held + h.notArrived.refused : 0, none = <EmptyState icon={<Clock size={28} aria-hidden />} title={narrowed || !c.hourly ? 'No change fits this choice' : 'Nothing changed in these days'} description={narrowed ? 'Other changes are there: take a filter away, or choose more days.' : h?.hourly && !c.hourly ? `${count(h.hourly)} hourly bids are not shown.` : 'Choose more days, or look at all places.'} action={<span className="ads-row">{narrowed && <Button onClick={() => { setText(''); asked.current = ''; put(CLEAR) }}>Show all changes</Button>}{!narrowed && !!h?.hourly && !c.hourly && <Button onClick={() => choose({ hourly: '1' })}>Show the hourly bids</Button>}</span>} />
   const [result, setResult] = useState<string[]>([]), runRows = useMemo(() => runs.data?.runs.filter((r) => (!c.maker.length || c.maker.includes(r.maker)) && (!result.length || RESULT.some((x) => result.includes(x.id) && x.fits(r))) && where.has(r.channel)) ?? null, [runs.data, c.maker, result, where]), rowsOfControls = useMemo(() => (controls.data ? withBefore(controls.data.rows).filter((r) => r.at.slice(0, 10) <= c.to) : null), [controls.data, c.to])
+  const first = firstTile(h ?? { today: 0, byDay: [] }, c.to, ymd(new Date()))
   const setView = (v: string) => { const part = v === 'changes' ? null : v; keepPart(part); put({ view: part, open: null, win: null, page: null }) }, trend = h && h.byDay.length > 1 ? { values: h.byDay.map((d) => d.n), label: 'Changes each day' } : undefined
   const file_ = <Button size="sm" disabled={busy === 'file' || !total} onClick={() => void file()}><Swap icon={<FileDown size={13} aria-hidden />} now={busy === 'file' ? 'Making it…' : `All ${count(total)} as a file`} all={['Making it…']} /></Button>
 
@@ -103,10 +104,10 @@ export function ChangeLog() {
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
       {view === 'weeks' ? <Weeks where={where} views={VIEWS} asked={q.get('week')} onWeek={(week) => put({ week })} onView={setView} held={held} /> : <>
         <Tiles minTileWidth={200} metrics={[
-          { label: 'Changes today', value: h ? count(h.today) : head.error ? '–' : '…', accent: 'var(--nds-primary)', hint: h ? (h.newest ? `Newest ${whenWords(h.newest).replace(/^today /, '')}` : 'Nothing in these days') : head.error ? 'Could not be read' : 'Reading…', trend, onClick: () => put({ ...CLEAR, view: null }) },
+          { label: first.label, value: h ? count(first.n) : head.error ? '–' : '…', accent: 'var(--nds-primary)', hint: h ? (h.newest ? `Newest ${whenWords(h.newest).replace(/^today /, '')}` : 'Nothing in these days') : head.error ? 'Could not be read' : 'Reading…', trend, onClick: () => put({ ...CLEAR, view: null }) },
           { label: 'By hand', value: h ? count(h.byYou) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-4)', hint: h?.people ? `By ${plural(h.people, 'person', 'people')}, ${inDays}` : cap(inDays), onClick: () => choose({ maker: c.maker.includes('you') ? null : 'you', view: null }), active: c.maker.includes('you') },
           { label: 'On their way', value: fateless ? '–' : h ? count(h.onTheirWay) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-1)', hint: fateless ? 'Could not be read' : h?.onTheirWay ? 'What has not left can be stopped' : 'Nothing is on its way', onClick: () => flip('on_its_way'), active: only('on_its_way') },
-          { label: 'Did not arrive', value: fateless ? '–' : h ? count(bad) : head.error ? '–' : '…', accent: 'var(--nds-danger)', hint: fateless ? 'Could not be read' : h ? `${h.notArrived.held} held back by Nexus, ${h.notArrived.refused} refused by the shop` : '', onClick: () => flip('bad'), active: only('bad') },
+          { label: 'Did not arrive', value: fateless ? '–' : h ? count(bad) : head.error ? '–' : '…', accent: 'var(--nds-danger)', hint: fateless ? 'Could not be read' : h ? `${count(h.notArrived.held)} held back by Nexus, ${count(h.notArrived.refused)} refused by the shop` : '', onClick: () => flip('bad'), active: only('bad') },
           { label: 'With a reason', value: h ? (h.withReason.all ? percent((h.withReason.n / h.withReason.all) * 100, 0) : '–') : head.error ? '–' : '…', accent: 'var(--nds-success)', hint: h?.withReason.all ? `${count(h.withReason.all - h.withReason.n)} of ${count(h.withReason.all)} have none` : 'Every change should say why', onClick: () => choose({ noreason: c.noreason ? null : '1', view: null }), active: c.noreason },
           { label: 'Taken back', value: h ? count(h.takenBack) : head.error ? '–' : '…', accent: 'var(--nds-warning)', hint: cap(inDays), onClick: () => flip('back'), active: only('back') },
         ]} />

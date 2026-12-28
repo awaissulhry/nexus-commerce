@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ADS_TODAY_FATE, type AdsTodayChange, type AdsTodayRun } from '@nexus/shared/ads-today'
 import { ADS_ONE_KINDS } from '@nexus/shared/ads-one'
 import { backWords, beforeAfter, changeWords, factsOf, helpWords, notReadOf, thinOf, titleOf, underOf } from '../_today/change'
-import { choiceOf, doesMore, fromOld, isNarrowed, queryOf, RESULT, runIdOf, weekSays, weekWords, WHAT, withBefore, type Control } from './log'
+import { choiceOf, doesMore, firstTile, fromOld, isNarrowed, queryOf, RESULT, runIdOf, weekSays, weekWords, WHAT, withBefore, type Control } from './log'
 
 const now = new Date(2026, 2, 10, 12), of = (q: string) => choiceOf(new URLSearchParams(q), now)
 const change = (p: Partial<AdsTodayChange> = {}): AdsTodayChange => ({ id: 'amazon:1', at: '2026-03-10T09:00:00Z', channel: 'amazon', market: 'IT', currency: 'EUR', maker: 'rule', by: 'Too dear', makerId: 'r1', what: 'bid', name: 'red lamp', campaign: { id: 'c1', name: 'Lamp exact' }, unit: 'money', before: '50', after: '40', why: null, evidence: null, went: 'arrived', error: null, tries: null, back: { can: 'no', why: '' }, count: 1, run: null, ...p })
@@ -28,8 +28,24 @@ describe('the choice', () => {
   })
 })
 
+it('🔴 days without today never say "0 changes today"', () => {
+  const h = { today: 0, byDay: [{ day: '2026-03-01', n: 4 }, { day: '2026-03-02', n: 3 }] }
+  expect(firstTile(h, '2026-03-02', '2026-03-05')).toEqual({ label: 'Changes', n: 7 }); expect(firstTile({ ...h, today: 3 }, '2026-03-05', '2026-03-05')).toEqual({ label: 'Changes today', n: 3 })
+})
+
 describe('a change in words', () => {
   it('says what, where, and from what to what', () => { const c = change(); expect([titleOf(c), underOf(c), changeWords(c), beforeAfter(c)]).toEqual(['red lamp', 'Bid · Lamp exact', '€0.50 → €0.40', ['€0.50', '€0.40']]) })
+  it('🔴 a value that nobody wrote down for before is not told as the new one', () => {
+    const of = (p: Partial<AdsTodayChange>) => beforeAfter(change({ before: null, ...p }))
+    expect(of({ what: 'place_page', unit: 'percent', after: '25' })).toEqual(['Not set', '25%'])
+    expect(of({ what: 'budget', after: '900' })).toEqual(['Not known', '€9.00'])
+    expect(of({ what: 'keyword_new', unit: 'money', after: '40' })).toEqual(['Nothing', '€0.40'])
+    expect(of({ what: 'bid', after: null })).toEqual(['–', '–'])
+  })
+  it('a change by hand does not say that something was looked at', () => {
+    const evidence = { metric: 'placementBidding', threshold: 25 }
+    expect(factsOf(change({ maker: 'you', evidence }))).toEqual([]); expect(factsOf(change({ maker: 'rule', evidence })).map((f) => f.label)).toEqual(['What it looked at', 'Its limit'])
+  })
   it('a change of the whole campaign does not say its name twice', () => { const c = change({ what: 'budget', name: 'Lamp exact', before: '700', after: '900' }); expect([titleOf(c), underOf(c), changeWords(c)]).toEqual(['Lamp exact', 'Budget a day', '€7.00 → €9.00']) })
   it('🔴 a switch, a limit, a cost and a listing say what they are about, and from what to what', () => {
     const of = (p: Partial<AdsTodayChange>) => { const c = change({ campaign: null, ...p }); return [titleOf(c), underOf(c), changeWords(c)] }
