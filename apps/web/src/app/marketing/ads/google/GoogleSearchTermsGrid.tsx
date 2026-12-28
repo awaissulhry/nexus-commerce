@@ -22,6 +22,7 @@ import {
 } from '@/lib/google-ads/contract'
 import type { FilterState, GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
 import { LookGrid } from '../campaigns/_manager/look/LookGrid'
+import { Figure, TileRoom } from '../campaigns/_manager/parts'
 import { GoogleGrainState } from './GoogleGrainState'
 import { campaignTypeLabel, coverageNote, formatConversions, formatInt, formatMoney, metricColumns, TYPE_FILTER_OPTIONS } from './googleAds'
 import { BRAND_FILTER_OPTIONS, brandKey, brandLabel, brandRuleText, NOUN, SEARCH_TERM_SCOPE_TEXT } from './googleGrains'
@@ -114,7 +115,7 @@ export function GoogleSearchTermsGrid({ campaignId, account, window: range, curr
       count={data?.items.length ?? 0} windowed truncated={data?.truncated} nextReadAt={nextReadAt}
       above={(
         <>
-          {tiles && <MetricStrip metrics={tiles} />}
+          {tiles && <TileRoom><MetricStrip metrics={tiles.map((t) => ({ ...t, value: typeof t.value === 'string' ? <Figure>{t.value}</Figure> : t.value }))} /></TileRoom>}
           {tiles && splitGapsOwn && <p className="gads-note">Brand split: {splitGapsOwn}</p>}
           {page && split.error && <p className="gads-note">The brand split could not be loaded: {split.error}</p>}
           <p className="gads-brand">
