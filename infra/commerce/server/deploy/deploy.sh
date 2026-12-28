@@ -9,6 +9,7 @@
 # release → backup when the release adds migrations → env-check, db-guard, migrate, app-login (one-shots; the old API
 # still serves) → api (ready AND build = sha) → web → worker + scheduler (exactly one each) → the public check → prune.
 # A failure before the API switch changes nothing that runs. A failure after it puts the previous tag back by itself.
+# Only one failure does not: the public address is silent now, and it was silent for the old version before the release too.
 #
 # Public logs: GitHub streams this output into a PUBLIC repository's run log. Print SHAs, names and timings only:
 # never a host, a domain, an address or a secret.
@@ -60,16 +61,40 @@ wait_healthy() {
 }
 exactly_one() { local n; n=$(container "$1" | wc -l); [ "$n" -eq 1 ] || { say "$1 runs $n times (must be 1)"; return 1; }; }
 
+# Start programs. Docker's own words can hold a name of this server, so they stay in a file here and never go to the public log.
+start() {
+  "$DC" up -d --no-deps "$@" > "$HERE/last-start.log" 2>&1 && return 0
+  say "Docker did not start: $* (its words: $HERE/last-start.log)"; return 1
+}
+
+# One question over the public address: does it serve this build? Leaves the answer code in PUBLIC_CODE; prints nothing.
+PUBLIC_CODE=
+ask_public() {
+  local want=${1:0:8} body
+  body=$(curl -sS --max-time 10 -w '\n%{http_code}' "$(setting COMMERCE_PUBLIC_API_URL)/api/health/ready" 2>/dev/null) || true
+  PUBLIC_CODE=${body##*$'\n'}
+  [ "$PUBLIC_CODE" = 200 ] && grep -q "\"build\":\"$want\"" <<< "$body"
+}
+# A few tries: one lost call is no reason to take a good release back. Says the answer code, never the address.
+wait_public() {
+  local sha=$1 tries=$2 n
+  for n in $(seq 1 "$tries"); do
+    ask_public "$sha" && return 0
+    [ "$n" = "$tries" ] || sleep 3
+  done
+  say "the public address does not serve ${sha:0:8} ($tries tries, the last answer: ${PUBLIC_CODE:-none})"; return 1
+}
+
 switch_programs() {
   local sha=$1
   say "api → ${sha:0:8}"
-  "$DC" up -d --no-deps api >/dev/null 2>&1 || return 1
+  start api || return 1
   wait_api "$sha" 180 || { say "api did not serve ${sha:0:8} within 3 min"; return 1; }
   say "web → ${sha:0:8}"
-  "$DC" up -d --no-deps web >/dev/null 2>&1 || return 1
+  start web || return 1
   wait_web 120 || { say "web did not answer within 2 min"; return 1; }
   say "worker + scheduler → ${sha:0:8}"
-  "$DC" up -d --no-deps worker scheduler >/dev/null 2>&1 || return 1
+  start worker scheduler || return 1
   wait_healthy worker 180 || { say "worker not healthy within 3 min"; return 1; }
   wait_healthy scheduler 180 || { say "scheduler not healthy within 3 min"; return 1; }
   exactly_one worker && exactly_one scheduler
@@ -81,8 +106,11 @@ roll_back() {
   local from=$1 to=$2
   say "↩ rolling back to ${to:0:8}"
   set_tag "$to"
-  "$DC" up -d --no-deps api web worker scheduler >/dev/null 2>&1 || true
-  if wait_api "$to" 180; then say "↩ ${to:0:8} serves again"; record rolled-back "$from" "$to"
+  start api web worker scheduler || true
+  if wait_api "$to" 180; then
+    say "↩ ${to:0:8} serves again"; record rolled-back "$from" "$to"
+    # The API alone is not Nexus: without these two no order comes in and no stock number goes out.
+    local svc; for svc in worker scheduler; do wait_healthy "$svc" 120 && say "↩ $svc runs again" || say "✗ $svc does NOT run: a person must look now"; done
   else say "✗ ${to:0:8} is NOT healthy either: a person must look now"; record rollback-failed "$from" "$to"; fi
   exit 1
 }
@@ -157,6 +185,10 @@ main() {
     record rolled-back-by-hand "$current" "$sha"; say "✓ ${sha:0:8} serves (rollback)"; exit 0
   fi
 
+  # Does the public address serve the version that runs now? Asked before anything changes: at the end it says whose fault a silence is.
+  local public_before=no
+  wait_public "$current" 2 && public_before=yes
+
   local new_migrations
   new_migrations=$(git -C "$SRC" diff --name-only --diff-filter=A "$current" "$sha" -- packages/database/prisma/migrations | grep -c '/migration\.sql$' || true)
   if [ "$new_migrations" -gt 0 ]; then
@@ -181,16 +213,22 @@ main() {
 
   switch_programs "$sha" || roll_back "$sha" "$current"
 
-  local public; public=$(setting COMMERCE_PUBLIC_API_URL)
-  curl -fsS --max-time 10 "$public/api/health/ready" 2>/dev/null | grep -q "\"build\":\"${sha:0:8}\"" \
-    || roll_back "$sha" "$current"
-  say "✓ the public address serves ${sha:0:8}"
+  local public_after=yes
+  if wait_public "$sha" 10; then say "✓ the public address serves ${sha:0:8}"
+  elif [ "$public_before" = yes ]; then roll_back "$sha" "$current"
+  else
+    public_after=no
+    # It did not serve the old version either, so the fault is not in the release, and the old version would not bring it back.
+    say "⚠ it did not serve the old version before this release either: ${sha:0:8} stays. A person must look at the tunnel, the DNS and COMMERCE_PUBLIC_API_URL"
+  fi
 
-  prune "$current"
+  prune "$current" || say "the old images were not cleaned up"
   record deployed "$current" "$sha"
   # The next deploy runs this release's own scripts. `install` writes a new file, so the copy running now is untouched.
   install -m 755 "$BASE/repo/deploy/deploy.sh" "$BASE/repo/deploy/deploy-entry.sh" "$HERE/"
   say "✓ deployed ${sha:0:8} in $(( $(date +%s) - START ))s"
+  # Red on purpose: the run is green only when people reach what was released (GitHub e-mails a red run).
+  [ "$public_after" = yes ] || die "it runs, but nobody reaches it over the public address"
 }
 
 main "$@"
