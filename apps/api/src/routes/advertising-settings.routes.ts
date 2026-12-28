@@ -20,6 +20,7 @@ import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { z } from 'zod'
 import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import { hasPermission } from '../lib/auth/rbac.js'
+import { refusalWithoutAmounts, withoutAmounts } from '../services/advertising/one/history.js'
 import { readConnections } from '../services/advertising/settings/connections.js'
 import { readLimits } from '../services/advertising/settings/limits.js'
 import { dropOlderLimit, olderLimitLook, putBackOlderLimit } from '../services/advertising/settings/older-limit.js'
@@ -37,7 +38,12 @@ export const ADS_SETTINGS_MONEY: Readonly<Record<string, string>> = Object.fromE
 
 const advertisingSettingsRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preSerialization', financialFilterHookWith(ADS_SETTINGS_MONEY))
-  app.get('/advertising/ads-settings/limits', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return readLimits() })
+  app.get('/advertising/ads-settings/limits', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const a = await readLimits()
+    // What a limit stopped is told in a sentence with the bid and the limit in it: "bid 71¢ exceeds the 70¢ ceiling". The filter by field names does not see it.
+    return rightsOf(request).adSpend ? a : { ...a, stopped: { ...a.stopped, lines: a.stopped.lines.map((l) => ({ ...l, reason: l.reason && refusalWithoutAmounts(withoutAmounts(l.reason)) })) } }
+  })
   app.get('/advertising/ads-settings/older-limit', (request, reply) => answer(reply, OLDER, request.query, async (q) => ({ look: await olderLimitLook(q.market, { min: q.min, max: q.max }), mayRaise: mayRaise(request) })))
   app.post('/advertising/ads-settings/older-limit/drop', async (request, reply) => {
     const b = DROP.safeParse(request.body)
