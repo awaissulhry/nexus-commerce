@@ -120,7 +120,7 @@ describe('two jobs at once on a row from before', () => {
   })
   it('🔴 the same for the ads cost', async () => {
     await old(); await db().campaign.create({ data: { id: 'c', name: 'c', type: 'SP', status: 'ENABLED', dailyBudget: '5.00', startDate: dayAt(60), marketplace: 'UK', externalCampaignId: 'X', adGroups: { create: { id: 'g', name: 'g', defaultBidCents: 30, productAds: { create: { productId: 'lamp', asin: 'B0TEST' } } } } } })
-    await db().amazonAdsDailyPerformance.create({ data: { profileId: 'P', marketplace: 'UK', adProduct: 'SPONSORED_PRODUCTS', entityType: 'CAMPAIGN', entityId: 'X', localEntityId: 'c', date: dayAt(1), currencyCode: 'GBP', costMicros: 7_000_000n } })
+    await db().amazonAdsDailyPerformance.create({ data: { profileId: 'P', marketplace: 'UK', adProduct: 'SPONSORED_PRODUCTS', entityType: 'CAMPAIGN', entityId: 'X', localEntityId: 'c', date: dayAt(1), currencyCode: 'GBP', costMicros: 7_000_000n, reportedAt: new Date() } })
     try {
       between.run = repair; expect(await fillAdSpend(dayAt(1))).toEqual({ productsUpdated: 1, errors: [] }); expect(between.run).toBeNull()
       const right = { cogsCents: 3_400, advertisingSpendCents: 700, trueProfitCents: 4_400, coverage: { hasAdSpend: true, costInMarketMoney: true } }
