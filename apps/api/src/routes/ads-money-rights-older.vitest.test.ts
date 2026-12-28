@@ -330,6 +330,8 @@ describe('a limit that a person cannot see', () => {
     await put('bid-policies', OWNER, { ...at, minBidCents: 12, maxBidCents: 5_009 })
     const said = await put('bid-policies', NOBODY, { ...at, minBidCents: null, maxBidCents: null, enabled: false })
     expect(said.policy).not.toHaveProperty('minBidCents'); expect(said.policy).not.toHaveProperty('maxBidCents'); expect(await kept()).toMatchObject({ minBidCents: 12, maxBidCents: 5_009, enabled: false })
+    // Below the hidden lowest one: no, and the answer does not tell how low that is.
+    who = NOBODY; const no = await app.inject({ method: 'PUT', url: '/api/advertising/bid-policies', payload: { ...at, maxBidCents: 7 } }); expect(no.statusCode).toBe(400); expect(no.body).not.toMatch(/12/)
     await put('bid-policies', OWNER, { ...at, minBidCents: null, maxBidCents: 5_009 }); expect(await kept()).toMatchObject({ minBidCents: null, maxBidCents: 5_009 })
   })
 })

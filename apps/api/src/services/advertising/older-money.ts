@@ -58,15 +58,6 @@ const filtering = () => process.env.NEXUS_RBAC_MODE === 'enforce' || process.env
 const own = <T>(list: Readonly<Record<string, T>>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(list, key) ? list[key] : undefined)
 export const NEEDS_MONEY = 'You need the permission to see the money of the ads for this.'
 
-/**
- * A save by a person who did not get these numbers: an empty one says nothing, because the page never had it. It is left out, and what
- * is stored stays. A number that they typed is saved.
- */
-export function keepUnseen<B extends object>(request: FastifyRequest, body: B, keys: ReadonlyArray<keyof B>): B {
-  if (!body || seesRight(request)(SPEND)) return body
-  return Object.fromEntries(Object.entries(body).filter(([k, v]) => v !== null || !keys.includes(k as keyof B))) as B
-}
-
 /** Both lists for the routes of one file. Only a read is closed: a save has its own right. The names go out of the answer to a save, too. */
 export function olderMoney(app: FastifyInstance): void {
   app.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {

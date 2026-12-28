@@ -40,7 +40,7 @@ import {
 } from '../services/advertising/placement-grid.service.js'
 import { buildManualAdjustments, type ManagedPlacement } from '../services/advertising/ads-placement-manual.js'
 import { getShareOfVoice, SOV_WEEKS } from '../services/advertising/share-of-voice.service.js'
-import { keepUnseen, olderMoney } from '../services/advertising/older-money.js'
+import { olderMoney } from '../services/advertising/older-money.js'
 import { readAdsCronStatus } from '../services/runtime-status/process-views.service.js'
 
 const personOf = (request: unknown): string | null => (request as { authUser?: { id?: string } }).authUser?.id ?? null
@@ -1907,7 +1907,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.put('/advertising/spend-ceilings', async (request, reply) => {
     const { setSpendCeiling } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await setSpendCeiling(keepUnseen(request, request.body as SpendCeilingInput, ['dailyCapCents']), guardrailActor(request)))
+    return answer(reply, await setSpendCeiling(request.body as SpendCeilingInput, guardrailActor(request), rightsOf(request).adSpend))
   })
 
   fastify.delete('/advertising/spend-ceilings', async (request, reply) => {
@@ -1929,7 +1929,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.put('/advertising/bid-policies', async (request, reply) => {
     const { setBidPolicy } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await setBidPolicy(keepUnseen(request, request.body as BidPolicyInput, ['minBidCents', 'maxBidCents']), guardrailActor(request)))
+    return answer(reply, await setBidPolicy(request.body as BidPolicyInput, guardrailActor(request), rightsOf(request).adSpend))
   })
 
   fastify.delete('/advertising/bid-policies', async (request, reply) => {

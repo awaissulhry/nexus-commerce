@@ -47,7 +47,8 @@ export async function listSpendCeilings(): Promise<{ ceilings: AdSpendCeiling[] 
 
 export interface SpendCeilingInput { grain?: string; scopeId?: string; label?: string; dailyCapCents?: number | null; enabled?: boolean; note?: string | null }
 
-export async function setSpendCeiling(b: SpendCeilingInput, actor: string): Promise<ServiceOutcome<{ ceiling: AdSpendCeiling }>> {
+/** `sees`: may this person see the amount? If not, the page never had it: an empty one says nothing, and what is stored stays. */
+export async function setSpendCeiling(b: SpendCeilingInput, actor: string, sees = true): Promise<ServiceOutcome<{ ceiling: AdSpendCeiling }>> {
   const GRAINS = new Set(SPEND_CEILING_GRAINS)
   if (!b?.grain || !GRAINS.has(b.grain) || !b.scopeId || !b.label?.trim()) {
     return refused(400, { error: 'grain (CAMPAIGN|LINE|PORTFOLIO|MARKET) + scopeId + label required' })
@@ -59,8 +60,7 @@ export async function setSpendCeiling(b: SpendCeilingInput, actor: string): Prom
   const row = await prisma.adSpendCeiling.upsert({
     where: { grain_scopeId: workspaceKey({ grain: b.grain, scopeId: b.scopeId }) },
     create: { grain: b.grain, scopeId: b.scopeId, label: b.label.trim(), dailyCapCents: b.dailyCapCents ?? null, enabled: b.enabled ?? true, note: b.note ?? null, createdBy: 'operator' },
-    update: { label: b.label.trim(), dailyCapCents: b.dailyCapCents, // null: opened but not set; left out: as it is
-      ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
+    update: { label: b.label.trim(), dailyCapCents: b.dailyCapCents ?? (sees ? null : before?.dailyCapCents ?? null), ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
   })
   await audit(actor, 'set_spend_ceiling', 'SPEND_CEILING', row.id, config(before), config(row), `${row.grain} ${row.label}: ${row.dailyCapCents ?? 'not set'}¢/day${row.enabled ? '' : ' (off)'}`)
   return done({ ceiling: row })
@@ -84,7 +84,8 @@ export async function listBidPolicies(): Promise<{ policies: AdBidPolicy[] }> {
 
 export interface BidPolicyInput { grain?: string; scopeId?: string; label?: string; minBidCents?: number | null; maxBidCents?: number | null; enabled?: boolean; note?: string | null }
 
-export async function setBidPolicy(b: BidPolicyInput, actor: string): Promise<ServiceOutcome<{ policy: AdBidPolicy }>> {
+/** `sees`: as in setSpendCeiling, for the lowest and the highest bid. */
+export async function setBidPolicy(b: BidPolicyInput, actor: string, sees = true): Promise<ServiceOutcome<{ policy: AdBidPolicy }>> {
   const GRAINS = new Set(BID_POLICY_GRAINS)
   if (!b?.grain || !GRAINS.has(b.grain) || !b.scopeId || !b.label?.trim()) {
     return refused(400, { error: 'grain (LINE|PORTFOLIO|MARKET) + scopeId + label required — the CAMPAIGN grain is the Campaign columns, set via the guardrails PATCH' })
@@ -92,16 +93,16 @@ export async function setBidPolicy(b: BidPolicyInput, actor: string): Promise<Se
   for (const [name, v] of [['minBidCents', b.minBidCents], ['maxBidCents', b.maxBidCents]] as const) {
     if (v != null && (!Number.isFinite(v) || v < 2)) return refused(400, { error: `${name} must be ≥ 2 cents or null` })
   }
-  if (b.minBidCents != null && b.maxBidCents != null && b.minBidCents > b.maxBidCents) {
-    return refused(400, { error: `minBidCents (${b.minBidCents}¢) is above maxBidCents (${b.maxBidCents}¢)` })
-  }
   const before = await prisma.adBidPolicy.findUnique({ where: { grain_scopeId: workspaceKey({ grain: b.grain, scopeId: b.scopeId }) } })
+  const minBidCents = b.minBidCents ?? (sees ? null : before?.minBidCents ?? null), maxBidCents = b.maxBidCents ?? (sees ? null : before?.maxBidCents ?? null)
+  if (minBidCents != null && maxBidCents != null && minBidCents > maxBidCents) {
+    return refused(400, { error: sees ? `minBidCents (${minBidCents}¢) is above maxBidCents (${maxBidCents}¢)` : 'The lowest bid would be above the highest bid. One of them is hidden from you.' })
+  }
   const { grain, scopeId } = b, label = b.label.trim()
   const row = await onceMore(() => prisma.adBidPolicy.upsert({
     where: { grain_scopeId: workspaceKey({ grain, scopeId }) },
-    create: { grain, scopeId, label, minBidCents: b.minBidCents ?? null, maxBidCents: b.maxBidCents ?? null, enabled: b.enabled ?? true, note: b.note ?? null, createdBy: 'operator' },
-    update: { label, minBidCents: b.minBidCents, maxBidCents: b.maxBidCents, // null: none; left out: as it is
-      ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
+    create: { grain, scopeId, label, minBidCents, maxBidCents, enabled: b.enabled ?? true, note: b.note ?? null, createdBy: 'operator' },
+    update: { label, minBidCents, maxBidCents, ...(b.enabled !== undefined ? { enabled: b.enabled } : {}), ...(b.note !== undefined ? { note: b.note } : {}) },
   }))
   await audit(actor, 'set_bid_policy', 'BID_POLICY', row.id, config(before), config(row), `${row.grain} ${row.label}: ${row.minBidCents ?? '–'}¢…${row.maxBidCents ?? '–'}¢${row.enabled ? '' : ' (off)'}`)
   return done({ policy: row })
