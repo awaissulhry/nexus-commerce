@@ -6,6 +6,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { stopAll } from '../_parts/press'
 import { askedBack } from '../_shared/askedBack'
 import { leftWords } from '../_shared/leftOut'
+import { normalBackWords } from '../_shared/normalBack'
 import { plainWords, serverWords } from '../_shared/serverWords'
 
 const NO = 'No answer from Nexus. Look at the list again before you press once more'
@@ -35,10 +36,10 @@ export async function lookBefore(id: string): Promise<Before> {
     return b.eligible ? { ok: true, why: null, together: b.groupedWith ?? 1 } : { ok: false, why: plainWords(b.reason) || 'It cannot go back', together: 1 }
   } catch { return { ok: false, why: 'Nexus could not look if this can go back. Try again', together: 1 } }
 }
-/** `why`: it did not go back; null when it did. `left`: a part of it stayed, and why (eBay: many ads in one yes). */
+/** `why`: it did not go back; null when it did. `left`: a part of it stayed, and why (eBay: many ads in one yes; Amazon: the bid of an hour or a stop). */
 export async function goBack(back: Extract<AdsTodayChange['back'], { can: 'back' }>): Promise<{ why: string | null; left: string | null }> {
   const { why, body } = await tell(back.via === 'log' ? `/advertising/changes/${encodeURIComponent(back.id)}/undo` : `/ebay-ads/automation/proposals/${encodeURIComponent(back.id)}/rollback`, {}, back.via === 'log' ? 'Amazon' : 'eBay')
-  return { why, left: why ? null : leftWords(body.detail) }
+  return { why, left: why ? null : leftWords(body.detail) ?? normalBackWords(body) }
 }
 /** A whole look of a rule, for 24 hours. */
 export const runBack = async (run: string): Promise<string | null> => (await tell(`/advertising/actions/${encodeURIComponent(run)}/rollback`, { reason: 'Taken back from the change log' }, 'Amazon')).why

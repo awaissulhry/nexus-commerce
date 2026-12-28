@@ -1,6 +1,7 @@
 /** Every call of the page Rank & share. A read throws with the server's words; a write says how it went, and never throws. */
 import { newPress, pressIn, queuedIn, sendPress, type PressIn } from '../../_parts/press'
 import { askedBack } from '../../_shared/askedBack'
+import { normalBackWords } from '../../_shared/normalBack'
 import { isLost, lostWords } from '../../_shared/lostWords'
 import { plainWords } from '../../_shared/serverWords'
 import { getJson, noOf, plainly, send, type Sent } from '../_searches/requests'
@@ -63,7 +64,8 @@ export async function takeBack(actionLogId: string): Promise<{ ok: boolean; word
   const { out } = await askedBack(async (yes) => { const out = await send<{ reversed: number; changedSince?: number; reason?: string; failed?: number }>(`${ADS}/keyword-actions/undo`, { actionLogId, ...yes }); return { out, status: out.ok ? 200 : out.status, body: out.ok ? out.data : out.body } })
   if (!out.ok) return { ok: false, words: isLost(out) ? out.words : plainWords(out.words) || 'It did not go back' }
   const b = out.data
-  return { ok: true, words: `${b.reversed === 1 ? '1 bid goes' : `${b.reversed} bids go`} back now.${b.changedSince && b.reason ? ` ${b.reason}` : ''}` }
+  const only = normalBackWords(b)
+  return { ok: true, words: `${only ? `Taken back. ${only}.` : `${b.reversed === 1 ? '1 bid goes' : `${b.reversed} bids go`} back now.`}${b.changedSince && b.reason ? ` ${b.reason}` : ''}` }
 }
 
 // ── lists ────────────────────────────────────────────────────────────────────────────────────────────────────────────
