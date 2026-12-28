@@ -17,4 +17,6 @@ export const RUNNABLE_REPORT_IDS: string[] = [
   'sqp',
   'brand-metrics',
   'economics',
+  // Not in the list of reports: the window "Read a file" opens it, on the days of the file.
+  'console-import',
 ]

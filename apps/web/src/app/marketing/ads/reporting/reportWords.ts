@@ -20,6 +20,7 @@ const SAID: Readonly<Record<string, Said>> = {
   sqp: { name: 'Share of each search', answers: 'Your part of all views, clicks and orders', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true }, 'brand-metrics': { name: 'Brand numbers', answers: 'Your brand beside the others', about: 'Market', noun: 'weeks', channel: 'AMAZON', weekly: true },
   coverage: { name: 'Coverage', answers: 'Share of views by search and week', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true, opens: { href: '/marketing/ads/analytics', label: 'Opens in Analytics' } },
   economics: { name: 'Money by product', answers: 'Sales, fees, ads, cost and what is left', about: 'Money', noun: 'products', channel: 'AMAZON' }, 'ebay-economics': { name: 'eBay money by listing', answers: 'Margin and the highest rate you can pay', about: 'Money', noun: 'listings', channel: 'EBAY' },
+  'console-import': { name: 'Read from files', answers: 'Old days, from the files of Amazon that you read in', about: 'Ads', noun: 'searches', channel: 'AMAZON' },
   'ad-group': { name: 'Ad groups', answers: 'Results by ad group', about: 'Ads', noun: 'ad groups', channel: 'AMAZON' }, pipeline: { name: 'Data and jobs', answers: 'Did every report arrive in time', about: 'Nexus', noun: 'jobs', channel: 'AMAZON', opens: { href: '/marketing/ads/settings?tab=trust', label: 'Opens in Ads settings' } },
 }
 /** In the list instead of "Every Monday by mail…", and on the page of a report that somebody opened by its address. */
@@ -82,7 +83,7 @@ export function spanWords(first: string | null, last: string | null, lag: number
 // ── columns ─────────────────────────────────────────────────────────────────────
 
 const COLUMN: Readonly<Record<string, string>> = {
-  date: 'Day', campaign: 'Campaign', marketplace: 'Market', adProduct: 'Kind of ad', portfolio: 'Portfolio', asin: 'ASIN', childAsin: 'ASIN', sku: 'SKU', msku: 'SKU', query: 'Search', searchQuery: 'Search', searchTerm: 'Search', matchType: 'Match', placement: 'Place', hour: 'Hour', weekday: 'Weekday', target: 'Keyword or target', kind: 'Kind', currency: 'Currency',
+  date: 'Day', windowStart: 'First day', windowEnd: 'Last day', campaign: 'Campaign', campaignName: 'Campaign', marketplace: 'Market', adProduct: 'Kind of ad', portfolio: 'Portfolio', asin: 'ASIN', childAsin: 'ASIN', sku: 'SKU', msku: 'SKU', query: 'Search', searchQuery: 'Search', searchTerm: 'Search', matchType: 'Match', placement: 'Place', hour: 'Hour', weekday: 'Weekday', target: 'Keyword or target', kind: 'Kind', currency: 'Currency',
   impressions: 'Views', clicks: 'Clicks', cost: 'Spend', sales: 'Sales', orders: 'Orders', purchases: 'Orders', units: 'Pieces', ctr: 'Clicks of views', cpc: 'Price of a click', acos: 'ACoS', roas: 'ROAS', cvr: 'Clicks that buy', topOfSearchIS: 'Part of the top views',
   volume: 'How often searched', impressionsTotal: 'Views, all sellers', impressionsBrand: 'Your views', impressionShare: 'Part of views', clicksBrand: 'Your clicks', clickShare: 'Part of clicks', cartAddShare: 'Part of carts', purchasesBrand: 'Your orders', purchaseShare: 'Part of orders',
   computationDate: 'Week', categoryNodeName: 'Category', brandName: 'Brand', awarenessIndex: 'Known', considerationIndex: 'Liked', salesIndex: 'Bought', brandCustomers: 'Buyers', addToCarts: 'Put in the cart', viewedDetailPageOnly: 'Looked, no more', highValueCustomers: 'Good customers', newToBrandCustomerRate: 'New buyers', customerConversionRate: 'Bought after a look',
@@ -178,6 +179,8 @@ export function versionSaid(note: string | null, version: number): string {
   }
   return said.join(', ')
 }
+/** The report with the numbers of a file that was read in, on the days of that file: without them it opens on the last 30, where such a file has nothing. */
+export const fileReport = (f: { windowStart: string | null; windowEnd: string | null } | null | undefined): string => `/marketing/ads/reporting/console-import?chs=amazon${f?.windowStart && f.windowEnd ? `&from=${f.windowStart.slice(0, 10)}&to=${f.windowEnd.slice(0, 10)}` : ''}`
 /** Why a file was not read. */
 export function fileSaid(said: string): string {
   const m = /^Not an Amazon unified-report export — missing (.+)$/.exec(said)

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReportingCoverage } from './coverage'
 import type { SavedReport } from './saved-api'
 import type { Schedule } from './schedules-api'
-import { ofEbay, columnSaid, dateSaid, fileSaid, leftOutSaid, staleSaid, versionSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
+import { notMade, ofEbay, reportSaid, columnSaid, dateSaid, fileReport, fileSaid, leftOutSaid, staleSaid, versionSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
 
 const day = (rows: number, lag: number, over = {}) => ({ rows, firstDay: '2026-09-01', lastDay: '2026-12-24', days: 115, spanDays: 115, lagDays: lag, byMarket: rows ? [{ marketplace: 'IT', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag }, { marketplace: 'DE', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag + 6 }] : [], ...over })
 const coverage = (reports: Record<string, unknown>, enabled = 5): ReportingCoverage => ({ asOf: '', reports, campaigns: [{ adProduct: 'SPONSORED_PRODUCTS', enabled, paused: 2, other: 0 }], ebayEconomicsStatus: [{ status: 'MISSING_COGS', rows: 12 }], pipeline: { reportJobs: [{ status: 'DONE', jobs: 7, rowsIngested: 1 }], reportTypes: [], exportJobFailures: 0, dataKioskJobs: 0 }, warnings: [] }) as unknown as ReportingCoverage
@@ -71,4 +71,8 @@ it('🔴 the days that a change does not count are named', () => {
   expect([said(false, 1), said(false, 4)]).toEqual(['The last day has no numbers yet, so it is not in the change.', 'The last 4 days have no numbers yet, so they are not in the change.'])
   expect([{ days: 12, lateDays: 4 }, { weeks: 4 }, { weeks: 1 }].map((x) => leftOutSaid({ todayLeftOut: false, ...x }))).toEqual(['A change counts 12 days and the 12 before: only so many have numbers on both sides.', 'A change counts 4 weeks and the 4 before: only so many have numbers on both sides.', 'A change counts 1 week and the one before: only so many have numbers on both sides.'])
   expect([said(true, 1), said(true, 4)]).toEqual(['Today and yesterday have no numbers yet, so they are not in the change.', 'Today and the 4 days before it have no numbers yet, so they are not in the change.'])
+})
+it('🔴 the report of the files that were read in is there, and opens on the days of the file', () => {
+  expect([fileReport({ windowStart: '2026-03-01T00:00:00.000Z', windowEnd: '2026-03-31' }), fileReport(undefined)]).toEqual(['/marketing/ads/reporting/console-import?chs=amazon&from=2026-03-01&to=2026-03-31', '/marketing/ads/reporting/console-import?chs=amazon'])
+  expect([notMade('console-import'), reportSaid('console-import').name, notMade('no-such')?.title]).toEqual([null, 'Read from files', 'There is no such report'])
 })
