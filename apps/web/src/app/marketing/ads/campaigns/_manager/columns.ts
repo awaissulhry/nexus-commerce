@@ -16,6 +16,7 @@ import { DASH, count, dayWords, money, ordersWords, percent, ratio, whenWords } 
 import { act, attrs, button, domCell, h, icon, link, mark, muted, nameButton, nameWords, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
 import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, lowShort, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
+import { searchUse } from './searchUse'
 import { stamp } from './stamps'
 import { plainWords } from '../../_shared/serverWords'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
@@ -348,8 +349,8 @@ export function searchColumns(w: World, o: { phone: boolean; sort: { sort: AdsMa
   type S = AdsManagerSearchLine
   const next = of<S>('searches', (l) => {
     if (l.state !== 'new') return muted('Nothing to do')
-    const why = heldWhy(l) ?? (l.channel === 'EBAY' && !w.current.inside ? 'On eBay you add and block words on the page of the campaign' : null)
-    if (why) return muted(l.channel === 'EBAY' ? 'At the campaign' : 'Only read', why)
+    const why = heldWhy(l) ?? (w.current.inside ? null : searchUse([l]).why)
+    if (why) return muted('Only read', why)
     const sold = (l.numbers.orders ?? 0) > 0, b = (words: string, what: string, first: boolean) => { const el = act(stamp(first ? 'xs-tonal' : 'xs'), what, `${words}: ${l.name}`); el.textContent = words; return el }
     return h('span', 'am-lv', b('Keyword', 'keyword', sold), b('Block', 'block', !sold))
   })

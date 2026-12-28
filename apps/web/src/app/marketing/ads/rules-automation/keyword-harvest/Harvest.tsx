@@ -21,6 +21,7 @@ import { Wraps } from '../../_parts/Wraps'
 import { useWriteBlock, useWriteBlockOf } from '../../_shell/WriteBlocked'
 import { useAdsMarketplace } from '../../_shell/MarketplaceContext'
 import { OpenMaker, type SavedKind, useSavedRule } from '../_maker/OpenMaker'
+import { EbaySearches } from '../_shared/EbaySearches'
 import { makerHref } from '../_maker/kinds'
 import { AskWindow } from '../_rules/AskWindow'
 import { lineOf, RulesList } from '../_rules/RulesList'
@@ -180,10 +181,10 @@ function Page() {
 
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=new,block"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
-      {onlyEbay ? <EmptyState icon={<Store size={26} aria-hidden />} title="eBay is planned here" description="Nexus cannot list the searches of eBay on this page yet, and no rule harvests there. The keywords of your eBay campaigns stand in their own list." action={<div className="ads-row"><Button variant="primary" onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button><Button asChild><AdsLink href="/marketing/ads/campaigns?chs=ebay">Open the eBay campaigns</AdsLink></Button></div>} /> : <>
+      {onlyEbay ? <EbaySearches job="sold_no_keyword" /> : <>
         <MetricStrip minTileWidth={tileWidth(tiles)} metrics={tiles} />
         {mayAds && !noAccount && <Banner tone="info" icon={<Eye size={18} aria-hidden />} title="You can see ads here, not change them">To say yes, harvest, block or set a bid, you need the permission “Manage campaigns”.{!seesMoney && ' Money is hidden: that is the permission “See ad spend”.'} The owner of the business gives them.</Banner>}
-        {!noAccount && view !== 'rules' && <div className="ads-dataline"><Info size={14} aria-hidden /><span className="say">Searches of {days} days{s.answer?.freshness.dataDay ? <>, <b>until {dayWords(s.answer.freshness.dataDay)}</b></> : ''}. Amazon sends late sales some days later.{where.has('ebay') && ' eBay is not in this list yet.'}</span>{freshPill}</div>}
+        {!noAccount && view !== 'rules' && <div className="ads-dataline"><Info size={14} aria-hidden /><span className="say">Searches of {days} days{s.answer?.freshness.dataDay ? <>, <b>until {dayWords(s.answer.freshness.dataDay)}</b></> : ''}. Amazon sends late sales some days later.{where.has('ebay') && <> eBay has its own list: <Button variant="link" inline onClick={() => where.set({ channels: ['ebay'], places: null })}>show eBay</Button>.</>}</span>{freshPill}</div>}
         {others_ && <div className="ads-b-line"><span><b>{plural(others, 'rule')}</b> {others === 1 ? 'works' : 'work'} only in other markets</span><Button size="sm" variant="link" onClick={() => where.set({ markets: null, places: null })}>Show all markets</Button></div>}
         {shut && <Banner tone="info" title={`Nexus may only read Amazon ${codes.map(marketName).join(', ')}`} action={<Button size="sm" asChild><AdsLink href={ACCOUNTS}>{codes.length === 1 ? `Open ${marketName(codes[0]!)}…` : 'Open them…'}</AdsLink></Button>}>You see everything here. Nexus cannot harvest, block or pause there until you open it.</Banner>}
         {filter.state === 'failed' && <NotRead what="The lists of the filters" onRetry={filter.retry}>You can work without them.</NotRead>}
