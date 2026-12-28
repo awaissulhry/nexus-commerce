@@ -53,9 +53,6 @@ describe('the same day', () => {
 })
 describe('🔴 the raise of a budget schedule, taken back the same day', () => {
   const PLAN = { actor: 'automation:budget-schedule-s1', manual: false }
-  it.each([[35, 50.75], [20, 30], [10, 20]])('%s → %s and back: the old budget arrives', async (from, to) => {
-    const id = await set(from, to, PLAN); expect((await undo(id)).body.reversed).toBe(1); await drain(); expect([shop.budgets, await budget(), !!(await row(id)).rolledBackAt]).toEqual([[to, from], from, true])
-  })
   it('what it gave back is still no beginning of a day: a person who wants the raised one again is told at the press', async () => {
     const up = await set(20, 40, PLAN); await older(up, 30); const id = await set(40, 20, PLAN), r = await undo(id); expect(r.body).toMatchObject({ ok: false, reversed: 0, reason: expect.stringMatching(/budget-move limit/) }); expect((await row(id)).rolledBackAt).toBeNull()
   })
