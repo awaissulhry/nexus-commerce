@@ -25,6 +25,7 @@ import { DoneFoot, Leave, LeftOut, OnTheWay, PastLimits, Results, outcomeWords, 
 import { RulesPart, useBudgetRules } from './RulesPart'
 import { Planned } from '../../../_parts/Planned'
 import { NEEDS_MONEY } from '../../../_shared/whole'
+import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
 const WHATS: Array<{ id: Kind; label: string; icon: ReactNode }> = [
   { id: 'budget', label: 'Budget a day', icon: <HandCoins size={15} /> }, { id: 'rate', label: 'Rate', icon: <HandCoins size={15} /> }, { id: 'rates', label: 'Lowest, highest rate', icon: <Ruler size={15} /> }, { id: 'onoff', label: 'On, sleep, pause', icon: <Power size={15} /> },
@@ -121,7 +122,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged, onKeep }: Chan
   const plans = lines.map((l) => ({ l, by: new Map(now.map((k) => [k, k === 'rate' ? ratePlan(l, listings.rows, rateHow, readNumber(rate) ?? 0, reason) : k === 'rates' ? ratesPlan(l, pair(rates)) : badOf(k) ? null : planOf(l, k, askedNow, { budgetRules: budgetRules.of(l.id) })])) }))
   const steps = plans.flatMap(({ by }) => [...by.values()].flatMap((x): Step[] => (x?.state === 'change' ? [...(x.first ? [x.first] : []), x.step] : [])))
   const out = plans.flatMap(({ l, by }) => { const all = [...by.values()], held = all.find((x) => x?.state === 'out'); return held?.state === 'out' && all.every((x) => x?.state === 'out') ? [{ name: l.name, why: held.why }] : [] })
-  const bad = now.map(badOf).find(Boolean) ?? null, moved = new Set(steps.map((x) => x.line.key)).size
+  const boxes = useBoxes(), bad = boxes.why ?? now.map(badOf).find(Boolean) ?? null, moved = new Set(steps.map((x) => x.line.key)).size
   const past = steps.filter((x) => x.past), test = lines.some(isTest)
   const more = steps.filter((x) => x.kind === 'budget').reduce((a, x) => a + centsIn(x), 0)
   const toShop = now.some(goesToShop), danger = now.includes('onoff') && onoff === 'archive'
@@ -134,7 +135,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged, onKeep }: Chan
   const wait = goesSays(now.filter(goesToShop).map((kind) => ({ to: 'shop', kind, stops: kind === 'onoff' && onoff !== 'on', line: first }))) || 'It stays in Nexus.'
 
   return (
-    <>
+    <BoxesOf boxes={boxes}>
       <Modal className="am-win" open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : <span className="am-sub3">{`You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}</span>}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} />
           : <><GoesTo to={toShop && !test ? shop : 'Nexus'} />{what !== 'agent' && <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} label="Only test it" />}{(more > 0 || what === 'budget') && <span className="am-sub am-moreaday">{more > 0 && <>Up to <b>{money(more, cur)}</b> more a day</>}</span>}<OnTheWay flow={flow} all={steps.length} /><span className="am-grow am-newline" /><Leave flow={flow} onClose={onClose} />{onKeep && !trial && <Button heldReason={bad ?? (moved ? null : 'Nothing is changed yet')} onClick={() => onKeep(steps)}>Keep, send later</Button>}
@@ -208,7 +209,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged, onKeep }: Chan
         )}
       </Modal>
       <PastLimits flow={flow} />
-    </>
+    </BoxesOf>
   )
 }
 
