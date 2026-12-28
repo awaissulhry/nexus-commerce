@@ -12,6 +12,7 @@ import { AdsLink, marketName } from '../_frame'
 import { euro, euro0, int, many, pct } from '../_parts/money/format'
 import { useRead } from '../rules-automation/dayparting/_data/api'
 import { mainCurrency } from './_model/numbers'
+import { salesOfDay } from './ebay'
 import { asked, shopsOf, type PartProps } from './parts'
 import { seesCost } from '../campaigns/_manager/overview'
 import { NEEDS_MONEY } from '../_shared/whole'
@@ -40,12 +41,12 @@ const nextHour = (hours: AdsOverviewToday['money'][number]['hours']) => { const 
 
 /** eBay, Google and Meta tell a day after it is over. */
 function Yesterday({ where, summary }: Pick<PartProps, 'where' | 'summary'>) {
-  const s = summary.data, d = [...(s?.days ?? [])].reverse().find((x) => x.numbers.clicks != null || x.numbers.cost?.length), cur = s ? mainCurrency(s) : 'EUR', names = where.places.length ? [...new Set(where.places.map((p) => p.channel.toUpperCase()))].map((c) => (c === 'EBAY' ? 'eBay' : c === 'GOOGLE' ? 'Google' : c === 'META' ? 'Meta' : c)).join(' and ') : 'eBay', ebay = where.only('ebay'), spent = d && !seesCost(d.numbers) ? null : d?.numbers.cost?.find((c) => c.currency === cur)?.spendCents ?? 0, sales = d?.sales.filter((x) => x.currency === cur) ?? []
+  const s = summary.data, d = [...(s?.days ?? [])].reverse().find((x) => x.numbers.clicks != null || x.numbers.cost?.length), cur = s ? mainCurrency(s) : 'EUR', names = where.places.length ? [...new Set(where.places.map((p) => p.channel.toUpperCase()))].map((c) => (c === 'EBAY' ? 'eBay' : c === 'GOOGLE' ? 'Google' : c === 'META' ? 'Meta' : c)).join(' and ') : 'eBay', ebay = where.only('ebay'), costs = d && !seesCost(d.numbers) ? [{ currency: cur, spendCents: null }] : d?.numbers.cost?.length ? d.numbers.cost : [{ currency: cur, spendCents: 0 }], sales = salesOfDay(d?.sales ?? [])
   return (
     <section aria-label="The newest day">
       <div className="ads-o-hd"><h3>{d && d.date === s?.days.at(-1)?.date ? 'Yesterday' : 'The newest day'}</h3><span className="ads-small ads-sub">{names}{d ? `, ${new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}` : ''}</span></div>
       {!s ? summary.error ? <p className="ads-sub">It could not be read.</p> : <Skeleton width="100%" height={70} /> : !d ? <p className="ads-sub">No day of these places was read yet.</p>
-        : <div className="ads-o-trio"><span><em>{ebay ? 'Ad fees' : 'Ads cost'}</em><b><Fig>{euro0(spent, cur)}</Fig></b><i>{ebay ? 'can move for 72 hours' : 'as they count it'}</i></span><span><em>Sales with an ad</em><b>{sales.length ? sales.map((x, i) => <Fig key={i}>{`${i ? '· ' : ''}${euro0(x.salesCents, cur)}`}</Fig>) : '–'}</b><i>{sales.length > 1 ? 'one for each channel' : ebay ? 'after any click' : 'in your own shop'}</i></span><span><em>Sold</em><b>{d.numbers.orders == null ? '–' : int(d.numbers.orders)}</b><i>from {many(d.numbers.clicks ?? 0, 'click')}</i></span></div>}
+        : <div className="ads-o-trio"><span><em>{ebay ? 'Ad fees' : 'Ads cost'}</em><b>{costs.map((c, i) => <Fig key={c.currency}>{`${i ? '+ ' : ''}${euro0(c.spendCents, c.currency)}`}</Fig>)}</b><i>{ebay ? 'can move for 72 hours' : 'as they count it'}</i></span><span><em>Sales with an ad</em><b>{sales.length ? sales.map((x, i) => <Fig key={i}>{`${i ? '· ' : ''}${x.map((y) => euro0(y.cents, y.currency)).join(' + ')}`}</Fig>) : '–'}</b><i>{sales.length > 1 ? 'one for each channel' : ebay ? 'after any click' : 'in your own shop'}</i></span><span><em>Sold</em><b>{d.numbers.orders == null ? '–' : int(d.numbers.orders)}</b><i>from {many(d.numbers.clicks ?? 0, 'click')}</i></span></div>}
       <p className="ads-sub">{names} {/ and /.test(names) ? 'tell' : 'tells'} us {/ and /.test(names) ? 'their' : 'its'} numbers one day later, and never by the hour. For Amazon you see today by the hour.</p>
     </section>
   )
