@@ -25,7 +25,7 @@ const HEAD: Record<string, string[]> = {
   [`${LISTINGS}|${SALE}`]: ['campaign_id', 'listing_id', 'impressions', 'clicks', 'ctr', 'ad_fees', 'sale_amount', 'sales'],
   [`${LISTINGS}|${CLICK}`]: ['campaign_id', 'ad_group_id', 'listing_id', 'cpc_impressions', 'cpc_clicks', 'cpc_ctr', 'cost_per_click_listingsite_currency', 'cpc_ad_fees_listingsite_currency', 'cpc_sale_amount_listingsite_currency', 'cpc_attributed_sales'],
   [`${SEARCHES}|${CLICK}`]: ['campaign_id', 'ad_group_id', 'search_query', 'cpc_impressions', 'cpc_clicks', 'cpc_ad_fees_listingsite_currency', 'cpc_sale_amount_listingsite_currency', 'cpc_attributed_sales'],
-  [`KEYWORD_PERFORMANCE_REPORT|${CLICK}`]: ['campaign_id', 'ad_group_id', 'seller_keyword_id', 'day'],
+  [`KEYWORD_PERFORMANCE_REPORT|${CLICK}`]: ['campaign_id', 'ad_group_id', 'seller_keyword_id', 'day', 'cpc_impressions', 'cpc_clicks', 'cpc_ad_fees_listingsite_currency', 'cpc_sale_amount_listingsite_currency', 'cpc_attributed_sales'],
 }
 interface Task { reportType: string; fundingModels: string[]; campaignIds: string[]; dateFrom: string }
 /** What eBay holds, by report and kind of campaign: the same rows for every day, or the rows of a day. */
@@ -202,6 +202,13 @@ describe('a report takes the place of its own parts only', { timeout: 60_000 }, 
     await read()
     expect([await of('LISTING', 'LAMP'), await of('LISTING', 'VASE'), await of('LISTING', 'SHIRT')]).toEqual([[1200, 45, 1350, 12000, 4], [50, 1, 30, 0, 0], [0, 0, 0, 0, 0]])
     expect(await byCampaign('LAMP')).toEqual({ P1: [1000, 40, 1200, 9000, 3], P2: [200, 5, 150, 3000, 1] })
+  }))
+
+  it('a campaign that only the report on keywords has keeps its number, though no listing of it is there', () => inside(async () => {
+    await campaign('P1', CLICK); await campaign('P2', CLICK)
+    ebay.rows[`${LISTINGS}|${CLICK}`] = [priority('P1', 'g1', 'LAMP', 1000, 40, 12, 90, 3)]
+    ebay.rows[`KEYWORD_PERFORMANCE_REPORT|${CLICK}`] = [{ campaign_id: 'P2', ad_group_id: 'g2', seller_keyword_id: 'K1', day: ymd(dayBefore(1)), cpc_impressions: '90', cpc_clicks: '9', cpc_ad_fees_listingsite_currency: eur(2), cpc_sale_amount_listingsite_currency: eur(0), cpc_attributed_sales: '0' }]
+    await read(); await report(CLICK, []); expect([await of('CAMPAIGN', 'P2'), await of('KEYWORD', 'K1')]).toEqual([[90, 9, 200, 0, 0], [90, 9, 200, 0, 0]])
   }))
 
   it('a day that eBay no longer reports keeps its old number, under the campaign it names', () => inside(async () => {

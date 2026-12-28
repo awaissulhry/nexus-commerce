@@ -627,9 +627,12 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
           update: mData,
         })
       }
-      // A campaign that a corrected report no longer has: its day is nothing now, as the parts of its listings are.
+      // A campaign that a corrected report no longer has: its day is nothing now, as the parts of its listings are. Only a number that a
+      // report on listings wrote: what the report on keywords says of a campaign is not this one's to take back.
       if (isListings) {
-        const gone = (await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'CAMPAIGN', reportedAt: { lt: now } }, select: { entityId: true } })).map((c) => c.entityId).filter((cid) => speaksFor(cid) && !byCampaign.has(`${cid}|${ymd(task.dateFrom)}`))
+        const stood = (await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'CAMPAIGN', reportedAt: { lt: now } }, select: { entityId: true, reportTaskId: true } })).filter((c) => speaksFor(c.entityId) && !byCampaign.has(`${c.entityId}|${ymd(task.dateFrom)}`))
+        const mine = new Set((await prisma.ebayAdsReportTask.findMany({ where: { id: { in: stood.flatMap((c) => c.reportTaskId ?? []) }, reportType: LISTING_REPORT }, select: { id: true } })).map((t) => t.id))
+        const gone = stood.filter((c) => c.reportTaskId && mine.has(c.reportTaskId)).map((c) => c.entityId)
         if (gone.length) {
           const none = { impressions: 0, clicks: 0, reportedAt: now }
           await prisma.ebayAdsDailyPerformance.updateMany({ where: { ...own, entityType: 'CAMPAIGN', entityId: { in: gone } }, data: { ...none, adFeesCents: 0, salesCents: 0, soldQty: 0, reportTaskId: task.id } })
