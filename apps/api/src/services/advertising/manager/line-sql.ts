@@ -509,7 +509,8 @@ export class LineSql {
     }
     if (level === 'searches' && f.state?.length) where.push(`f.st = ANY(${this.p.add(f.state)}::text[])`)
     if (f.job === 'sold_no_keyword') where.push(`f.orders > 0 AND f.st = 'new'`)
-    if (f.job === 'clicks_no_sale') where.push(`f.clicks > 0 AND f.orders = 0`)
+    // A shop can name money without an order (eBay does): a search that brought money is never offered for a block.
+    if (f.job === 'clicks_no_sale') where.push(`f.clicks > 0 AND f.orders = 0 AND COALESCE(f.sales, 0) = 0`)
     for (const [key, range] of Object.entries(f.ranges) as Array<[AdsManagerRange, Range]>) {
       // A person writes money in euro, a line holds it in cents.
       const column = `f.${key}`
