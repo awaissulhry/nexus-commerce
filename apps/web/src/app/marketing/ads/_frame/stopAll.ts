@@ -11,7 +11,8 @@
  */
 import { claudeApi } from '@/app/settings/ai/claude/claudeApi'
 import { getBackendUrl } from '@/lib/backend-url'
-import { RAISE_FIRST, spentMarkets, stillStopped, type MonthOf } from '../_shared/ebayMonth'
+import { RAISE_FIRST } from '@nexus/shared/ads-ebay-stop'
+import { spentMarkets, stillStopped, type MonthOf } from '../_shared/ebayMonth'
 import type { AutomationState } from './frameFacts'
 
 export type SwitchId = 'amazon' | 'ebay' | 'claude'

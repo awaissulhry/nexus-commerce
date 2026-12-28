@@ -2,6 +2,7 @@
 
 /** Tab Campaigns: may Nexus change it, its limits, its locks, who works there. Every edit is a draft; one look before anything is saved. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ALONE } from '@nexus/shared/ads-manager'
 import { ChevronDown, LockKeyhole, Moon } from 'lucide-react'
 import { Banner, EmptyState, Menu } from '@/design-system/components'
 import type { FilterDimension } from '@/design-system/patterns'
@@ -24,7 +25,7 @@ import { dayWords, money, unitsOf } from '../../../campaigns/_manager/format'
 import { SHOP_SAYS, SHOP_WORDS, shopTone, STATUS_WORDS } from '../../../campaigns/_manager/levels'
 import { sendSteps, stopWaiting, takeBack, wrote, type Outcome } from '../../../campaigns/_manager/send'
 import { emitAdsChange } from '../../_shared/adsBus'
-import { backCamps, edit, editMany, folderOf, faultOf, faultsIn, GAPS, groupsOf, hasGap, inGroup, linesOf, locksOf, lockWords, mayOf, mayWord, movedOf, NO_GROUP, retidy, sendCamps, stepsOf, valueOf, type Camp, type CampDraft, type CampGroup, type CampStep, type Edit, type Gap, type GroupBy, type NumField } from './camps'
+import { ALONE_SAYS, backCamps, edit, editMany, folderOf, faultOf, faultsIn, GAPS, groupsOf, hasGap, inGroup, linesOf, locksOf, lockWords, mayOf, mayWord, movedOf, NO_GROUP, retidy, sendCamps, stepsOf, valueOf, type Camp, type CampDraft, type CampGroup, type CampStep, type Edit, type Gap, type GroupBy, type NumField } from './camps'
 import { CHANGE_NEEDS_MONEY, NEEDS_MONEY } from '../../../_shared/whole'
 import { CampaignWindow, LockWindow, NumberWindow, RulesWindow, StatusWindow, type NumKind } from './CampWindows'
 import { useRoomCamps } from './useRoomCamps'
@@ -95,6 +96,7 @@ export function Campaigns({ q, put, held, onDirty }: { q: URLSearchParams; put: 
       {read.cut > 0 && <Banner tone="info" title={`${read.cut.toLocaleString('en-GB')} campaigns are not in this list`}>It holds the 2,000 that spend most. Choose fewer places to see the others.</Banner>}
       {group && camps && <Banner tone="info" title={`Only ${groupsOf(camps.filter(inIt), group.slice(0, group.indexOf(':')) as GroupBy, marketName).find((g) => group.endsWith(`:${g.id}`))?.name ?? 'one group'}`} onDismiss={() => put({ gr: null })}>{plural(camps.filter(inIt).length, 'campaign')}.</Banner>}
       {lowOn && camps && <Banner tone="info" title={`${plural(camps.filter((c) => c.low).length, 'campaign')} ${camps.filter((c) => c.low).length === 1 ? 'has' : 'have'} bids held low`} action={<Button size="sm" asChild><AdsLink href="/marketing/ads/budget-manager?tab=campaigns&f=low">Give them back…</AdsLink></Button>}>The old bids are kept. They come back when what holds them ends, or when you give them back.</Banner>}
+      {fGap.length === 1 && fGap[0] === 'none' && camps && <Banner tone="info" title={GAPS.none} action={<Button size="sm" asChild><AdsLink href={`/marketing/ads/campaigns?${new URLSearchParams({ status: ALONE.status.join(), who: ALONE.who.join(), kind: ALONE.kind.join() })}`}>Give many a rule…</AdsLink></Button>}>{ALONE_SAYS}</Banner>}
       <ListCard<Row> key={lowOn ? 'low' : 'all'} noun="campaigns" rows={rows} total={camps?.length ?? 0} cols={cols} searchIn={(c) => `${c.line.name} ${c.line.portfolio?.name ?? ''} ${c.line.products.first.map((p) => p.name).join(' ')}`} remember={lowOn ? 'room-low' : 'room-campaigns'} kind="two-line" searchWords="Search campaigns" views={VIEWS} view="campaign" onView={(v) => put({ by: v === 'campaign' ? null : v })} filters={filters} more={more} onClear={clear} bulk={bulk} onOpen={(c) => put({ open: c.id }, true)} cardSub={(c) => c.line.portfolio?.name ?? 'No portfolio'} nothing={nothing} />
       {n > 0 && <SaveBar column="hi" rows={Object.keys(draft)} count={n} message={<><b>{plural(n, 'campaign')}</b> changed, not saved</>} applyLabel="Look and save…" applyHeldReason={held ?? (faults[0] ? `${faults[0].name}: ${faults[0].words}` : null)} onApply={start} onDiscard={() => setDraft({})} />}
       {one && <CampaignWindow key={one.id} c={one} draft={draft} held={held} onEdit={(e) => change(one, e)} onLook={() => { put({ open: null }); start() }} onOpen={(w) => setWin({ w, ids: [one.id] })} onClose={() => put({ open: null })} />}
@@ -123,7 +125,7 @@ function Groups({ by, rows, onView, onOpen }: { by: GroupBy; rows: CampGroup[]; 
   const cols: ColDef<CampGroup>[] = [
     { colId: 'name', headerName: word, flex: 1, minWidth: 220, cellClass: 'nds-ag-cell nds-ag-cell-clip', valueGetter: (p) => p.data?.name, cellRenderer: ({ data: g }: { data: CampGroup }) => <span className="ads-two-line"><b><Name full={g.name} /></b>{g.id === NO_GROUP && by === 'portfolio' && <em>No portfolio rule can reach these</em>}</span> }, { colId: 'n', headerName: 'Campaigns', width: 118, type: 'rightAligned', valueGetter: (p) => p.data?.n },
     part('on', 'On', 104), part('may', 'Nexus may', 128), part('limits', 'With both bid limits', 172), part('shows', 'Shows at the shop', 164), { colId: 'locked', headerName: 'Locked', width: 104, type: 'rightAligned', valueGetter: (p) => p.data?.locked },
-    { colId: 'none', headerName: 'No helper', width: 118, type: 'rightAligned', valueGetter: (p) => p.data?.none, cellRenderer: ({ data: g }: { data: CampGroup }) => (g.none ? <Tag tone="warning">{g.none}</Tag> : <span className="ads-muted">0</span>) }, { colId: 'budget', headerName: 'Budget a day', width: 150, type: 'rightAligned', valueGetter: (p) => p.data?.budgets.reduce((s, b) => s + b.cents, 0), cellRenderer: ({ data: g }: { data: CampGroup }) => (g.budgets.length ? sumWords(g.budgets) : '–') },
+    { colId: 'none', headerName: GAPS.none, width: 172, type: 'rightAligned', valueGetter: (p) => p.data?.none, cellRenderer: ({ data: g }: { data: CampGroup }) => (g.none ? <Tag tone="warning">{g.none}</Tag> : <span className="ads-muted">0</span>) }, { colId: 'budget', headerName: 'Budget a day', width: 150, type: 'rightAligned', valueGetter: (p) => p.data?.budgets.reduce((s, b) => s + b.cents, 0), cellRenderer: ({ data: g }: { data: CampGroup }) => (g.budgets.length ? sumWords(g.budgets) : '–') },
   ]
   return <ListCard<CampGroup> key={by} noun={{ portfolio: 'portfolios', product: 'products', market: 'markets' }[by]} rows={rows} total={rows.length} cols={cols} searchIn={(g) => g.name} remember={`room-${by}`} views={VIEWS} view={by} onView={onView} onOpen={(g) => onOpen(g.id)} cardSub={(g) => plural(g.n, 'campaign')} kind="two-line" />
 }

@@ -20,6 +20,7 @@ const SAID: Readonly<Record<string, Said>> = {
   sqp: { name: 'Share of each search', answers: 'Your part of all views, clicks and orders', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true }, 'brand-metrics': { name: 'Brand numbers', answers: 'Your brand beside the others', about: 'Market', noun: 'weeks', channel: 'AMAZON', weekly: true },
   coverage: { name: 'Coverage', answers: 'Share of views by search and week', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true, opens: { href: '/marketing/ads/analytics', label: 'Opens in Analytics' } },
   economics: { name: 'Money by product', answers: 'Sales, fees, ads, cost and what is left', about: 'Money', noun: 'products', channel: 'AMAZON' }, 'ebay-economics': { name: 'eBay money by listing', answers: 'Margin and the highest rate you can pay', about: 'Money', noun: 'listings', channel: 'EBAY' },
+  'console-import': { name: 'Read from files', answers: 'Old days, from the files of Amazon that you read in', about: 'Ads', noun: 'searches', channel: 'AMAZON' },
   'ad-group': { name: 'Ad groups', answers: 'Results by ad group', about: 'Ads', noun: 'ad groups', channel: 'AMAZON' }, pipeline: { name: 'Data and jobs', answers: 'Did every report arrive in time', about: 'Nexus', noun: 'jobs', channel: 'AMAZON', opens: { href: '/marketing/ads/settings?tab=trust', label: 'Opens in Ads settings' } },
 }
 /** In the list instead of "Every Monday by mail…", and on the page of a report that somebody opened by its address. */
@@ -82,7 +83,7 @@ export function spanWords(first: string | null, last: string | null, lag: number
 // ── columns ─────────────────────────────────────────────────────────────────────
 
 const COLUMN: Readonly<Record<string, string>> = {
-  date: 'Day', campaign: 'Campaign', marketplace: 'Market', adProduct: 'Kind of ad', portfolio: 'Portfolio', asin: 'ASIN', childAsin: 'ASIN', sku: 'SKU', msku: 'SKU', query: 'Search', searchQuery: 'Search', searchTerm: 'Search', matchType: 'Match', placement: 'Place', hour: 'Hour', weekday: 'Weekday', target: 'Keyword or target', kind: 'Kind', currency: 'Currency',
+  date: 'Day', windowStart: 'First day', windowEnd: 'Last day', campaign: 'Campaign', campaignName: 'Campaign', marketplace: 'Market', adProduct: 'Kind of ad', portfolio: 'Portfolio', asin: 'ASIN', childAsin: 'ASIN', sku: 'SKU', msku: 'SKU', query: 'Search', searchQuery: 'Search', searchTerm: 'Search', matchType: 'Match', placement: 'Place', hour: 'Hour', weekday: 'Weekday', target: 'Keyword or target', kind: 'Kind', currency: 'Currency',
   impressions: 'Views', clicks: 'Clicks', cost: 'Spend', sales: 'Sales', orders: 'Orders', purchases: 'Orders', units: 'Pieces', ctr: 'Clicks of views', cpc: 'Price of a click', acos: 'ACoS', roas: 'ROAS', cvr: 'Clicks that buy', topOfSearchIS: 'Part of the top views',
   volume: 'How often searched', impressionsTotal: 'Views, all sellers', impressionsBrand: 'Your views', impressionShare: 'Part of views', clicksBrand: 'Your clicks', clickShare: 'Part of clicks', cartAddShare: 'Part of carts', purchasesBrand: 'Your orders', purchaseShare: 'Part of orders',
   computationDate: 'Week', categoryNodeName: 'Category', brandName: 'Brand', awarenessIndex: 'Known', considerationIndex: 'Liked', salesIndex: 'Bought', brandCustomers: 'Buyers', addToCarts: 'Put in the cart', viewedDetailPageOnly: 'Looked, no more', highValueCustomers: 'Good customers', newToBrandCustomerRate: 'New buyers', customerConversionRate: 'Bought after a look',
@@ -121,7 +122,9 @@ export function numberSaid(v: unknown, id: string, format: ColumnFormat, currenc
   // The server says money in whole units, a share as 0 to 1.
   return format === 'money' ? money(Math.round(n * 100), currency, whole) : format === 'pct' ? percent(n * 100, Math.abs(n) < 0.1 ? 2 : 1) : format === 'ratio' ? n.toFixed(2) : count(Math.round(n))
 }
-export const linesSaid = (n: number, noun: string): string => (n === 1 ? `1 ${noun.replace(/s$/, '')}` : `${count(n)} ${noun}`)
+/** "searches" is "search", not "searche". */
+export const oneOf = (noun: string): string => noun.replace(/(ch|sh|ss|x)es$/, '$1').replace(/([^s])s$/, '$1')
+export const linesSaid = (n: number, noun: string): string => `${count(n)} ${n === 1 ? oneOf(noun) : noun}`
 
 // ── mails ───────────────────────────────────────────────────────────────────────
 
@@ -153,8 +156,79 @@ export const mineOf = (saved: readonly SavedReport[], mails: readonly Schedule[]
 export const DAYS_IN = [{ value: 'last7', label: 'The last 7 days' }, { value: 'last30', label: 'The last 30 days' }, { value: 'last90', label: 'The last 90 days' }, { value: 'prevWeek', label: 'The week before' }, { value: 'prevMonth', label: 'The month before' }, { value: 'monthToDate', label: 'This month until now' }, { value: 'saved', label: 'The same days each time' }]
 export const people = (recipients: string): string[] => recipients.split(',').map((x) => x.trim()).filter(Boolean)
 export const isMail = (s: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
+/** What Nexus noted when a mail went out before all days were there: "IT is 4 days behind the end of this window; DE is …". Markets that miss the same days stand together. */
+export function staleSaid(note: string): string {
+  const by = new Map<number, string[]>()
+  for (const part of note.split('; ')) { const m = /^(\S+) is (\d+) days behind the end of this window$/.exec(part); if (!m) return note; const n = Number(m[2]); by.set(n, [...(by.get(n) ?? []), adsMarketName(m[1]!)]) }
+  return [...by].map(([n, names]) => `${listOf(names)}: the last ${plural(n, 'day')} ${n === 1 ? 'was' : 'were'} missing`).join('. ')
+}
+const PARTS: Readonly<Record<string, string>> = { markets: 'Markets', 'ad products': 'Kinds of ad', grouping: 'One line for each', columns: 'Columns' }
+/** What a version of a saved report changed. The server notes it with its own names: "columns: added cost; removed acos; sort default → cost desc". */
+export function versionSaid(note: string | null, version: number): string {
+  if (!note || note === 'Created') return version === 1 ? 'First version' : '–'
+  if (note === 'Saved with no changes') return 'Nothing changed'
+  const back = /^Restored from v(\d+)$/.exec(note); if (back) return `Back to version ${back[1]}`
+  let part = '', m: RegExpExecArray | null
+  const name = (x: string) => (part === 'markets' ? adsMarketName(x) : part === 'ad products' ? KIND[x] : COLUMN[x]) ?? x, said: string[] = []
+  for (const t of note.split('; ')) {
+    if ((m = /^renamed "(?:.*)" → "(.*)"$/.exec(t))) said.push(`New name: “${m[1]}”`)
+    else if ((m = /^window .+ became (.+)→(.+)$/.exec(t))) said.push(m[1] === 'any' || m[2] === 'any' ? 'Always the last days' : `Days: ${dayWords(m[1]!)} to ${dayWords(m[2]!)}`)
+    else if ((m = /^(?:(markets|ad products|grouping|columns): )?(added|removed) (.+)$/.exec(t))) { const first = !!m[1]; if (m[1]) part = m[1]; const list = listOf(m[3]!.split(', ').map(name)); said.push(`${first ? `${PARTS[part]}: ` : ''}${m[2] === 'added' ? 'with' : 'without'} ${list}`) }
+    else if ((m = /^search "(.*)"$/.exec(t))) said.push(`Search: “${m[1]}”`)
+    else if (t === 'search cleared') said.push('No search')
+    else if ((m = /^sort .+ → (\S+)(?: (?:asc|desc))?$/.exec(t))) said.push(m[1] === 'default' ? 'Sorted as at first' : `Sorted by ${COLUMN[m[1]!] ?? m[1]}`)
+    else return note
+  }
+  return said.join(', ')
+}
+/** The report with the numbers of a file that was read in, on the days of that file: without them it opens on the last 30, where such a file has nothing. */
+export const fileReport = (f: { windowStart: string | null; windowEnd: string | null } | null | undefined): string => `/marketing/ads/reporting/console-import?chs=amazon${f?.windowStart && f.windowEnd ? `&from=${f.windowStart.slice(0, 10)}&to=${f.windowEnd.slice(0, 10)}` : ''}`
+/** Why a file was not read. */
+export function fileSaid(said: string): string {
+  const m = /^Not an Amazon unified-report export — missing (.+)$/.exec(said)
+  return m ? `It is not the report “Unified” of the ads console. These columns are missing: ${m[1]}.` : said
+}
 export type MailState = 'Sent' | 'Not sent' | 'Mails are off' | null
 export const mailState = (status: string | null | undefined): MailState => (!status ? null : status === 'SENT' ? 'Sent' : status === 'DRY_RUN' ? 'Mails are off' : 'Not sent')
 
 /** The mail of a saved report. Null: it has none. Undefined: nobody knows yet, so no window may offer to make one. Pure. */
 export const planOf = <M extends { savedReportId: string }>(savedId: string | null, mails: readonly M[] | null, waits: boolean): M | null | undefined => (waits ? undefined : savedId === null ? null : mails === null ? undefined : mails.find((m) => m.savedReportId === savedId) ?? null)
+/**
+ * The days that a change ("12% less than before") does not count, or null. A day of a market counts only when it and its day before both have
+ * numbers: late or missing ones, as zero, would be a drop or a rise that never was. `w` is null when no day has both: then no change is said.
+ */
+export function leftOutSaid(w: { todayLeftOut: boolean; lateDays?: number; leftOut?: ReadonlyArray<{ market: string; days: number }>; weekly?: boolean } | null | undefined): string | null {
+  if (w === null) return 'No change is said: Nexus has no days with numbers on both sides.'
+  const late = w?.lateDays ?? 0, today = w?.todayLeftOut ? 'Today is not in the change: its numbers are not complete.' : null
+  if (w?.leftOut?.length) {
+    const by = new Map<number, string[]>()
+    for (const x of w.leftOut) by.set(x.days, [...(by.get(x.days) ?? []), adsMarketName(x.market)])
+    const why = `because one of its two sides has no numbers: ${listOf([...by].map(([n, names]) => `${plural(n, w.weekly ? 'week' : 'day')} of ${listOf(names)}`))}.`
+    return today ? `${today} Also not in it, ${why}` : `Not in the change, ${why}`
+  }
+  if (late === 0) return today
+  if (!today) return late === 1 ? 'The last day has no numbers yet, so it is not in the change.' : `The last ${late} days have no numbers yet, so they are not in the change.`
+  return `Today and ${late === 1 ? 'yesterday' : `the ${late} days before it`} have no numbers yet, so they are not in the change.`
+}
+const SUM: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^"(.+)" is not a metric on this report$/, 'There is no number “$1” here. Take one from “Put in”'], [/^Unexpected character "(.+)"$/, '“$1” cannot stand in a sum'],
+  [/^Missing a closing bracket$/, 'A bracket “)” is missing'], [/^Unexpected closing bracket$/, 'There is one bracket “)” too much'], [/^A formula must reference at least one metric.*$/, 'Put in one number of the report at least'], [/^The formula is too long.*$/, 'The sum is too long'],
+]
+/** What is wrong with a sum that a person writes: the server says it in words of a program, with a place that nobody counts. */
+export function sumSaid(error: string | null | undefined): string {
+  const said = (error ?? '').replace(/ \(at position \d+\)$/, '')
+  for (const [is, words] of SUM) if (is.test(said)) return said.replace(is, words)
+  return 'The sum is not complete'
+}
+/** "1 Mar to 31 Mar". */
+export const daysSaid = (d: { from: string; to: string }): string => (d.from === d.to ? dayWords(d.from) : `${dayWords(d.from)} to ${dayWords(d.to)}`)
+/** Files that were read in: a line with one sum for more days than the ones that are chosen. */
+export const notWholeSaid = (n: { lines: number; from: string; to: string }): string => n.lines === 1
+  ? `1 line of your files has one sum for ${daysSaid(n)}. That is more than the days you chose, so it is not in the numbers.`
+  : `${count(n.lines)} lines of your files have one sum each for days from ${dayWords(n.from)} to ${dayWords(n.to)}. That is more than the days you chose, so they are not in the numbers.`
+/** Lines of two files that can be the same, and nobody can know: one file lacks a column that the other one has. `d`: the days, in the report. */
+export const unsureSaid = (n: number, d?: { from: string; to: string }): string =>
+  `${plural(n, 'line')}${d ? ` of ${daysSaid(d)}` : ' of this file'} can be the same as ${n === 1 ? 'one' : 'lines'} of another file. One of the two files does not name the ad, the product, the keyword or the place, so nobody can know. ${d ? 'All of them are in the numbers' : 'All of them will count'}. Files with the same columns can be told apart.`
+/** Before the yes: the file names no ad and no product, and neither did the older one. */
+export const namelessSaid = (n: number): string =>
+  `${plural(n, 'line')} ${n === 1 ? 'has' : 'have'} other numbers than before, for the same days. This file names no ad and no product. If it is about another product than the older file, throw it away and take the file with the column “Ad ID”.`

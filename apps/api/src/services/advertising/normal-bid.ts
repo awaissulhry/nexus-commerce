@@ -50,10 +50,11 @@ export function isHeldLow(b: Pick<BidWithMemory, 'bidCents' | 'suppressedFromBid
 
 /**
  * The bid after a price moved by `factor`. A price moves once: a bid a stop holds low is scaled from the bid it comes back to,
- * and in an hour with its own bids the baseline moves too, or the change was gone with the hour.
+ * and in an hour with its own bids the baseline moves too, or the change was gone with the hour. A bid under 5¢ is switched off
+ * by its price: it stays, or a cheaper product would switch it on at 5¢.
  */
 export function bidAfterPrice(b: BidWithMemory, factor: number): { bidCents: number; remember?: { baseBidFromCents: number } } {
-  const scaled = (cents: number) => Math.max(5, Math.round(cents * factor))
+  const scaled = (cents: number) => (cents < 5 ? cents : Math.max(5, Math.round(cents * factor)))
   const low = isHeldLow({ bidCents: b.bidCents, suppressedFromBidCents: b.suppressedFromBidCents ?? null, baseBidFromCents: b.baseBidFromCents ?? null })
   return { bidCents: scaled(low ? normalBidCents(b) : b.bidCents), ...(b.baseBidFromCents != null ? { remember: { baseBidFromCents: scaled(b.baseBidFromCents) } } : {}) }
 }
