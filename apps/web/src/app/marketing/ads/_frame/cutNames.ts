@@ -18,6 +18,16 @@ export function bubbleAt(name: { left: number; width: number; top: number; botto
   return { left, top: below ? name.bottom + 8 : Math.max(8, name.top - 8 - bubble.height), arrow: Math.max(10, Math.min(middle - left, bubble.width - 10)), below }
 }
 
+/**
+ * Another bubble that is there says these words already. The root of the app tells every cut text by itself now
+ * (`_shared/cut-words`), so on the same focus two bubbles lay over each other; it says all that a control cuts in itself,
+ * and only this file knows the line around it.
+ */
+export const saidIn = (bubbles: readonly string[], words: readonly string[]): boolean => {
+  const plain = (t: string) => t.replace(/\s+/g, ' ').trim()
+  return words.length > 0 && bubbles.some((b) => words.every((w) => plain(b).includes(plain(w))))
+}
+
 const boxOf = (el: HTMLElement): CutBox => {
   const s = getComputedStyle(el)
   return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, overflow: s.overflowX, textOverflow: s.textOverflow, lineClamp: s.webkitLineClamp || 'none' }

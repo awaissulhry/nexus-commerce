@@ -25,6 +25,7 @@ import { withContext } from './cardContext'
 import { fitWidth } from './fitWidth'
 import { growHeads } from './growHeads'
 import { growNumbers } from './growNumbers'
+import { rowHeightWithTop } from './pinnedRow'
 import { Swap } from './Swap'
 import { menuNow, verbsNow } from './verbsNow'
 import './parts.css'
@@ -323,7 +324,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
           : (
             <NexusGrid<T>
               density="cozy" rows={p.kind ?? 'text'} domLayout="autoHeight" rowData={shown as T[]} columnDefs={cols} context={context} {...grid}
-              pinnedTopRowData={top as T[] | undefined} initialState={p.saved?.initialState} pinnedBottomRowData={sums} pagination={p.pager !== false} paginationPageSize={per} suppressPaginationPanel paginationPageSizeSelector={false} suppressCellFocus={false} rowSelection={p.bulk || p.picks ? selection : undefined}
+              pinnedTopRowData={top as T[] | undefined} {...(top?.length ? { getRowHeight: rowHeightWithTop(p.kind ?? 'text') } : {})} initialState={p.saved?.initialState} pinnedBottomRowData={sums} pagination={p.pager !== false} paginationPageSize={per} suppressPaginationPanel paginationPageSizeSelector={false} suppressCellFocus={false} rowSelection={p.bulk || p.picks ? selection : undefined}
             />
           )}
       </GridCard>

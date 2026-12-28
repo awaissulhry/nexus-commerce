@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { Info, Plus } from 'lucide-react'
 import type { AdsOnePortfolio } from '@nexus/shared/ads-one'
 import { Banner, EmptyState, Field, Listbox, Modal, ProgressBar, SummaryTable } from '@/design-system/components'
-import { Button, Checkbox, Input, NumberStepper, Tag, Toggle } from '@/design-system/primitives'
+import { Button, Checkbox, Input, Tag, Toggle } from '@/design-system/primitives'
+import { PercentStepper } from '../../_parts/PercentStepper'
 import { AdsLink } from '../../_frame'
 import { count, dayWords, money, percent, readNumber, whenCap } from '../_manager/format'
 import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
@@ -59,7 +60,7 @@ export function PageOne({ head, cockpit, cockpitError, held, onCockpit }: { head
             const keep = () => { if (wrong || cents(text) === t.maxCpcCents) return; term(t, { maxCpcCents: cents(text) }) }
             return { id: t.id, cells: [
               <span key="w" className="am-two"><b>{t.term}</b><em>{t.marketImpressions == null ? 'not measured this week' : `${count(t.marketImpressions)} views a week`}</em></span>, partOf(t.share) == null ? <span key="s" className="am-muted">Not measured</span> : <span key="s" className="am-share"><span><ProgressBar value={Math.min(100, partOf(t.share)!)} aria-label={`Seen ${seenWords(t.share)}`} /></span><span className="am-num">{seenWords(t.share)}</span></span>,
-              t.targetSharePct === undefined ? <span key="n" className="am-muted" title={NEEDS_MONEY}>–</span> : <NumberStepper key="n" size="sm" value={t.targetSharePct ?? 0} min={0} max={100} step={5} suffix="%" disabled={!!shut || busy === t.id} onChange={(v) => term(t, { targetSharePct: v > 0 ? v : null })} aria-label={`How much of page one you want for ${t.term}`} />,
+              t.targetSharePct === undefined ? <span key="n" className="am-muted" title={NEEDS_MONEY}>–</span> : <PercentStepper key="n" size="sm" value={t.targetSharePct ?? 0} min={0} max={100} step={5} suffix="%" disabled={!!shut || busy === t.id} onChange={(v) => term(t, { targetSharePct: v > 0 ? v : null })} aria-label={`How much of page one you want for ${t.term}`} />,
               <span key="b" className="am-w128"><Input size="sm" prefix={sign} inputMode="decimal" value={text} placeholder={hidden ? '–' : 'None'} disabled={!!shut} aria-invalid={wrong || undefined} onChange={(e) => setBids((x) => ({ ...x, [t.id]: e.target.value }))} onBlur={keep} onKeyDown={(e) => { if (e.key === 'Enter') keep() }} aria-label={`Highest bid for ${t.term}`} /></span>,
               <Listbox key="l" size="sm" width={140} ariaLabel={`Main product for ${t.term}`} value={t.leadAsin ?? ''} disabled={!!held || busy === t.id} onChange={(v) => term(t, { leadAsin: v || null })} options={[{ value: '', label: 'None' }, ...[...new Map([...(t.leadAsin ? [[t.leadAsin, names.get(t.leadAsin) ?? t.leadAsin] as const] : []), ...names])].map(([value, label]) => ({ value, label }))]} />,
               <Tag key="x" tone={step.tone}>{step.words}</Tag>, <Checkbox key="a" checked={t.isControl} disabled={!!held || busy === t.id} onChange={() => term(t, { isControl: !t.isControl })} aria-label={`Leave ${t.term} alone, to compare`} />, <Toggle key="o" checked={t.status === 'ACTIVE'} disabled={!!held || busy === t.id} onChange={(v) => term(t, { status: v ? 'ACTIVE' : 'PAUSED' })} aria-label={`Guard ${t.term}`} />,
@@ -140,7 +141,7 @@ function TermWindow({ id, rows, start, set, onClose, onDone }: { id: string; row
       <div className="am-col am-gap">{error && <Banner tone="danger" title="Not all of it worked">{error}</Banner>}
         <SummaryTable label="Searches" density="roomy" stackOnPhone columns={['Pick', 'Search', 'Seen by all', 'Seen now', 'You want', 'Highest bid']} widths={['56px', '30%', '12%', '12%', '20%', '20%']} align={[undefined, undefined, 'right', 'right', undefined, undefined]} rows={list.map((r) => ({ id: r.term, cells: [
           <Checkbox key="c" checked={on.has(r.term)} onChange={() => setOn((s) => { const n = new Set(s); if (!n.delete(r.term)) n.add(r.term); return n })} aria-label={`Pick ${r.term}`} />, <b key="b">{r.term}</b>, count(r.marketImpressions), seenWords(r.share),
-          <NumberStepper key="n" size="sm" value={want[r.term] ?? 30} min={5} max={100} step={5} suffix="%" onChange={(v) => setWant((x) => ({ ...x, [r.term]: v }))} aria-label={`How much you want for ${r.term}`} />, <span key="m" className="am-w128"><Input size="sm" prefix="€" inputMode="decimal" placeholder="None" value={bid[r.term] ?? ''} onChange={(e) => setBid((x) => ({ ...x, [r.term]: e.target.value }))} aria-label={`Highest bid for ${r.term}`} /></span>,
+          <PercentStepper key="n" size="sm" value={want[r.term] ?? 30} min={5} max={100} step={5} suffix="%" onChange={(v) => setWant((x) => ({ ...x, [r.term]: v }))} aria-label={`How much you want for ${r.term}`} />, <span key="m" className="am-w128"><Input size="sm" prefix="€" inputMode="decimal" placeholder="None" value={bid[r.term] ?? ''} onChange={(e) => setBid((x) => ({ ...x, [r.term]: e.target.value }))} aria-label={`Highest bid for ${r.term}`} /></span>,
         ] }))} /></div>
     </Modal>
   )
