@@ -49,7 +49,7 @@ export function Alerts() {
         <Card title="Quiet, and other mails"><div>
           <SetRow icon={<Mail size={16} />} tone="neutral" title="Reports by mail" sub="Each report has its own people and days"><Button size="sm" asChild><AdsLink href="/marketing/ads/reporting?tab=reports">Open reports</AdsLink></Button></SetRow>
           <SetRow icon={<Bell size={16} />} tone="neutral" title="Alerts you put away" sub={now.data ? (quiet ? `${plural(quiet, 'alert')} on quiet now` : 'None now') : now.error ? 'Not read' : 'Reading…'}><Button size="sm" asChild><AdsLink href={`${HEALTH}?view=quiet`}>Look</AdsLink></Button></SetRow>
-          <SetRow icon={<Bell size={16} />} tone="neutral" title="How the bell and mails of Commerce reach you" sub="Orders, stock and all of Nexus"><Button size="sm" asChild><AdsLink href="/settings/notifications">In Commerce</AdsLink></Button></SetRow>
+          <SetRow icon={<Bell size={16} />} tone="neutral" title="How the bell and mails of Commerce reach you" sub="Orders, stock and all of Nexus"><Button size="sm" asChild><AdsLink href="/settings/profile">In Commerce</AdsLink></Button></SetRow>
           <SetRow icon={<Moon size={16} />} tone="neutral" title="Quiet at night" sub="No mail between two hours that you choose"><Tag>Planned</Tag></SetRow>
           <SetRow icon={<Smartphone size={16} />} tone="neutral" title="On your phone" sub="A message on your phone without a mail"><Tag>Planned</Tag></SetRow></div></Card>
       </div>

@@ -110,7 +110,7 @@ export interface PageView {
   readNote: { tone: 'warning'; title: string; text: string } | null
 }
 
-const SETTINGS_HREF = '/settings/channels/meta'
+const SETTINGS_HREF = '/channels?type=meta&part=connection'
 const DAY_MS = 86_400_000
 
 function accountName(c: MetaConnection): string {

@@ -102,8 +102,8 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'people', label: 'Who may do what', href: `${SETTINGS}?tab=people`, icon: Users },
     ] },
     { id: 'commerce', label: 'In Commerce, new tab', rows: [
-      { id: 'google-settings', label: 'Google account', href: '/settings/channels/google', icon: Plug, commerce: true },
-      { id: 'meta-settings', label: 'Meta account', href: '/settings/channels/meta', icon: Plug, commerce: true },
+      { id: 'google-settings', label: 'Google account', href: '/channels?type=google&part=connection', icon: Plug, commerce: true },
+      { id: 'meta-settings', label: 'Meta account', href: '/channels?type=meta&part=connection', icon: Plug, commerce: true },
     ] },
   ] },
 ]

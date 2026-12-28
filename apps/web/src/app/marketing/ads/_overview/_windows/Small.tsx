@@ -56,8 +56,8 @@ export function StartGuide() {
   const step = (n: number, title: string, sub: string, right: ReactNode) => <Card key={n} step={n} title={title} sub={sub} right={right} />
   return <>
     <Banner tone="info" title="No ads are read yet" icon={<Rocket size={18} aria-hidden />}>Four steps, about 10 minutes. After the first step Nexus reads the last 60 days, and this page fills up by itself.</Banner>
-    {step(1, 'Connect Amazon or eBay', 'You sign in at the shop. Nexus only reads until you say more.', <Button variant="primary" asChild><AdsLink href="/settings/channels">Connect</AdsLink></Button>)}
-    {step(2, 'Say what your products cost', 'Without the costs we cannot show profit.', <Button asChild><AdsLink href="/products/costs">Enter costs</AdsLink></Button>)}
+    {step(1, 'Connect Amazon or eBay', 'You sign in at the shop. Nexus only reads until you say more.', <Button variant="primary" asChild><AdsLink href="/channels">Connect</AdsLink></Button>)}
+    {step(2, 'Say what your products cost', 'Without the costs we cannot show profit.', <Button asChild><AdsLink href="/pricing?need=NO_COST">Enter costs</AdsLink></Button>)}
     {step(3, 'Set your limits', 'The highest bid, the most money a month, the words that are never blocked.', <Button asChild><AdsLink href="/marketing/ads/settings?tab=limits">Set limits</AdsLink></Button>)}
     {step(4, 'Let Nexus ask you', 'It starts at “Ask me”: every change waits for your yes. Later you can say “Auto”.', <Button asChild><AdsLink href="/marketing/ads/suggestions">See how it asks</AdsLink></Button>)}
   </>
