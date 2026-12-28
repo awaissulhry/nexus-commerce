@@ -5,7 +5,7 @@
  * stands under the brushes of the plan page and in the window "All levels". It changes nothing by itself: every change goes
  * up as a `LevelEdit`, and the caller lays it on the plan, on one campaign or on the level's standard.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Button, Checkbox, Input, Select, Tag, Tooltip } from '@/design-system/primitives'
 import { PercentStepper } from '../../../_parts/PercentStepper'
@@ -14,6 +14,7 @@ import { readAmount } from '../../../_shared/budgetInput'
 import { CHANGE_NEEDS_MONEY, NEEDS_MONEY } from '../../../_shared/whole'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { bidIn, editHeld, LIMITS, LOWEST_CENTS, ownWords, PLACES, priceWords, ticked, without, type Base, type Level, type LevelEdit, type LevelRow, type Own, type PriceKit, type Reach } from '../_model/levels'
+import { amountTyped } from '../_model/amountTyped'
 import { weekWords, type Week } from '../_model/week'
 import { colour } from './bits'
 
@@ -21,17 +22,15 @@ import { colour } from './bits'
 export function MoneyInput({ cents, onCents, symbol, label, min = LOWEST_CENTS, empty, held }: { cents: number | null; onCents: (v: number | null) => void; symbol: string; label: string; min?: number; empty?: string; held?: string | null }) {
   const shown = cents == null ? '' : (cents / 100).toFixed(2)
   const [text, setText] = useState(shown), [wrong, setWrong] = useState(false)
-  useEffect(() => { setText((t) => ((readAmount(t) ?? -1) * 100 === cents ? t : shown)); setWrong(false) }, [shown, cents])
-  const read = (raw: string): number | null | undefined => {
-    if (!raw.trim()) return empty === undefined ? undefined : null
-    const v = readAmount(raw)
-    return v == null || Math.round(v * 100) < min ? undefined : Math.round(v * 100)
-  }
+  // What stood there when the person came. While the text is no amount the page holds this one: with "12.50" taken away letter by letter, a bid of €1.00 was saved from an empty box.
+  const came = useRef(cents), half = useRef(false)
+  useEffect(() => { if (half.current) return; setText((t) => ((readAmount(t) ?? -1) * 100 === cents ? t : shown)); setWrong(false) }, [shown, cents])
   return (
     <span className="ads-val" style={roomFor(text)}>
       <Input size="sm" prefix={symbol || undefined} inputMode="decimal" aria-label={label} value={text} placeholder={empty} aria-invalid={wrong || undefined} title={wrong ? `At least ${symbol}${(min / 100).toFixed(2)}` : undefined} disabled={!!held}
-        onChange={(e) => { setText(e.target.value); const v = read(e.target.value); setWrong(v === undefined); if (v !== undefined) onCents(v) }}
-        onBlur={() => { if (wrong) { setText(shown); setWrong(false) } }} />
+        onFocus={() => { came.current = cents }}
+        onChange={(e) => { const now = amountTyped(e.target.value, { min, mayBeEmpty: empty !== undefined, came: came.current }); half.current = now.wrong; setText(e.target.value); setWrong(now.wrong); if (now.cents !== cents) onCents(now.cents) }}
+        onBlur={() => { half.current = false; if (wrong) { setText(shown); setWrong(false) } }} />
     </span>
   )
 }

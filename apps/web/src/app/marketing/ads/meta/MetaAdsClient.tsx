@@ -31,6 +31,7 @@ import { currencySymbol } from '../_shell/adsMarkets'
 import { LookLevels, LookLine } from '../campaigns/_manager/look/LookLine'
 import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
 import { LookGrid } from '../campaigns/_manager/look/LookGrid'
+import { Figure, TileRoom } from '../campaigns/_manager/parts'
 import { MetaCampaignModal } from './MetaCampaignModal'
 import {
   STATUS_FILTER_OPTIONS, accountLine, bidStrategyLabel, budgetText, chartEmptyText, chartHasMoney, chartPoints, comparedWindow, coverageNote, creativeText,
@@ -167,13 +168,13 @@ export function MetaAdsClient({ days: range }: { days: { start: Date; end: Date 
           )}
           {coverageNote(shown) && <Banner tone="warning">{coverageNote(shown)}</Banner>}
 
-          <MetricStrip metrics={metricTiles(shown).map((t): Metric => ({
+          <TileRoom><MetricStrip metrics={metricTiles(shown).map((t): Metric => ({
             label: t.key === 'roas' && currency ? `Back for ${currencySymbol(currency)}1` : TILE_WORDS[t.key]?.label ?? t.label,
-            value: t.key === 'roas' && currency && /^\d/.test(t.value) ? `${currencySymbol(currency)}${t.value}` : t.value,
+            value: <Figure>{t.key === 'roas' && currency && /^\d/.test(t.value) ? `${currencySymbol(currency)}${t.value}` : t.value}</Figure>,
             title: 'Press to see the days', active: graph, onClick: () => setGraph((g) => !g),
             hint: t.hint === 'Hidden for your role' ? t.hint : TILE_WORDS[t.key]?.hint ?? t.hint,
             delta: t.delta ? { value: t.delta.text, positive: t.delta.good } : undefined,
-          }))} />
+          }))} /></TileRoom>
           {graph && (
             <Card header="Spend and sales, day by day" description={`A day Nexus has not read is a gap in the lines, not a zero.${compared ? ` The changes above compare with ${formatWindow(compared.from, compared.to)}, which Nexus read in full.` : ''}`}>
               {chartHasMoney(shown.days) && currency ? (
