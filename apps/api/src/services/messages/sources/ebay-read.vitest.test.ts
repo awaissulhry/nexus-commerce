@@ -23,7 +23,7 @@ vi.mock('../../../utils/logger.js', () => { const log = (...args: unknown[]) => 
 /** The made-up eBay: conversations by account; every call is kept. */
 interface FakeMessage { messageId: string; messageBody: string; createdDate: string; senderUsername: string; recipientUsername: string; readStatus?: boolean; subject?: string; messageMedia?: object[] }
 interface FakeConversation { conversationId: string; conversationType: string; conversationTitle?: string; referenceType?: string; referenceId?: string; messages: FakeMessage[] }
-const ebay = vi.hoisted(() => ({ calls: [] as { connectionId: string; method: string; kind?: string; operation?: string; path: string; query: URLSearchParams }[], accounts: new Map<string, FakeConversation[]>(), answer: null as null | ((path: string) => Response | null) }))
+const ebay = vi.hoisted(() => ({ calls: [] as { connectionId: string; method: string; kind?: string; operation?: string; path: string; query: URLSearchParams }[], accounts: new Map<string, FakeConversation[]>(), answer: null as null | ((path: string) => Response | null), /** As live answers: the list names no newest message for these kinds. */ silent: [] as string[], /** The filter by time finds nothing. */ deafFilter: false }))
 vi.mock('../../gateway/ebay.js', async (original) => ({
   ...(await original<object>()),
   ebayGatewayFetch: vi.fn(async (input: { connectionId: string; url: string; method?: string; kind?: string; operation?: string }) => {
@@ -38,8 +38,8 @@ vi.mock('../../gateway/ebay.js', async (original) => ({
     if (path === '/conversation') {
       const since = url.searchParams.get('start_time')
       if (since && url.searchParams.get('conversation_type') !== 'FROM_MEMBERS') return new Response('{}', { status: 400 })
-      const rows = mine.filter((c) => !since || newest(c)[0].createdDate > since).sort((a, b) => newest(b)[0].createdDate.localeCompare(newest(a)[0].createdDate))
-      return Response.json({ total: rows.length, conversations: page(rows).map(({ messages: _messages, ...c }) => ({ ...c, latestMessage: newest(rows.find((r) => r.conversationId === c.conversationId)!)[0] })) })
+      const rows = mine.filter((c) => !since || (!ebay.deafFilter && newest(c)[0].createdDate > since)).sort((a, b) => newest(b)[0].createdDate.localeCompare(newest(a)[0].createdDate))
+      return Response.json({ total: rows.length, conversations: page(rows).map(({ messages, ...c }) => ({ ...c, createdDate: [...messages].sort((x, y) => x.createdDate.localeCompare(y.createdDate))[0].createdDate, ...(ebay.silent.includes(c.conversationType) ? {} : { latestMessage: newest(rows.find((r) => r.conversationId === c.conversationId)!)[0] }) })) })
     }
     const one = mine.find((c) => `/conversation/${c.conversationId}` === path)
     return one ? Response.json({ total: one.messages.length, conversationType: one.conversationType, messages: page(newest(one)) }) : new Response('{}', { status: 404 })
@@ -77,7 +77,7 @@ beforeAll(async () => {
   await inside(async () => { await db().channelConnection.create({ data: connection('ebay-main', { isPrimary: true }) as never }) })
 }, 180_000)
 beforeEach(async () => {
-  ebay.calls.length = 0; ebay.accounts.clear(); ebay.answer = null; hints.length = 0; logs.length = 0
+  ebay.calls.length = 0; ebay.accounts.clear(); ebay.answer = null; ebay.silent = []; ebay.deafFilter = false; hints.length = 0; logs.length = 0
   vi.stubEnv('NEXUS_ENABLE_EBAY_MESSAGES_READ', '1')
   await inside(async () => { await db().buyerThread.deleteMany(); await db().messageSource.deleteMany(); await db().order.deleteMany(); await db().channelConnection.deleteMany({ where: { id: { not: 'ebay-main' } } }) })
 })
@@ -105,7 +105,7 @@ describe('the 5-minute read', () => {
     const first = new Date(start)
     await inside(() => syncAllEbay(first))
     await inside(() => syncAllEbay(new Date(start + 5 * MIN)))
-    const since = ebay.calls.filter((c) => c.query.get('conversation_type') === 'FROM_MEMBERS').map((c) => c.query.get('start_time'))
+    const since = ebay.calls.filter((c) => c.query.get('conversation_type') === 'FROM_MEMBERS' && c.query.has('start_time')).map((c) => c.query.get('start_time'))
     expect(since).toEqual([new Date(start - 30 * 24 * 60 * MIN - 10 * MIN).toISOString(), new Date(start - 10 * MIN).toISOString()])
   })
 
@@ -190,6 +190,52 @@ describe('the 5-minute read', () => {
     expect(await inside(() => syncAllEbay())).toMatchObject({ read: 1, more: 0, chats: 11 })
     expect(await inside(() => db().buyerThread.count())).toBe(161)
   }, 120_000)
+})
+
+describe('as eBay really answers (live, 28 December 2026)', () => {
+  const notice = (id: string, minutesAgo: number): FakeConversation => ({ conversationId: id, conversationType: 'FROM_EBAY', conversationTitle: `Notice ${id}`, messages: [{ messageId: `${id}-1`, messageBody: `Letter ${id}`, createdDate: at(minutesAgo), senderUsername: 'eBay', recipientUsername: 'test_shop' }] })
+  const DAY = 24 * 60
+
+  it('🔴 a list of notices without their newest message: old ones stay out, and no notice is read twice', async () => {
+    ebay.silent = ['FROM_EBAY']
+    ebay.accounts.set('ebay-main', [...Array.from({ length: 6 }, (_, i) => notice(`new-${i}`, 60 * (i + 1))), ...Array.from({ length: 190 }, (_, i) => notice(`old-${i}`, (40 + i) * DAY))])
+    expect(await inside(() => syncAllEbay())).toMatchObject({ read: 1, more: 0, chats: 6, messages: 6, listed: { notices: 6 } })
+    expect((await inside(() => db().messageSource.findFirst()))!.cursorAt).not.toBeNull()
+    ebay.calls.length = 0
+    expect(await inside(() => syncAllEbay())).toMatchObject({ read: 1, chats: 0, messages: 0 })
+    expect(reads()).toBe(0)
+    expect(await inside(() => db().buyerThread.count())).toBe(6)
+  }, 60_000)
+
+  it('🔴 the start of the read moves on, also when 150 notices came in before that repair', async () => {
+    ebay.silent = ['FROM_EBAY']
+    ebay.accounts.set('ebay-main', Array.from({ length: 160 }, (_, i) => notice(`many-notices-${i}`, 60 + i)))
+    expect(await inside(() => syncAllEbay())).toMatchObject({ more: 1, chats: 150 })
+    expect(await inside(() => syncAllEbay())).toMatchObject({ read: 1, more: 0, chats: 10, messages: 10 })
+    expect((await inside(() => db().messageSource.findFirst()))!.cursorAt).not.toBeNull()
+  }, 120_000)
+
+  it('🔴 a buyer whom the filter by time does not find is found by the newest conversations', async () => {
+    ebay.deafFilter = true
+    ebay.accounts.set('ebay-main', [talk('unseen', [['buyer', 30, 'Is it waterproof?']]), talk('long-ago', [['buyer', 200 * DAY, 'Old question']], {}, 'other_rider')])
+    expect(await inside(() => syncAllEbay())).toMatchObject({ read: 1, chats: 1, messages: 1, listed: { people: 0, newest: 1 } })
+    expect(await chat('unseen')).toMatchObject({ kind: 'BUYER', state: 'TO_ANSWER' })
+    expect(await chat('long-ago')).toBeNull()
+    ebay.accounts.get('ebay-main')![0].messages.push({ messageId: 'unseen-2', messageBody: 'Hello?', createdDate: at(1), senderUsername: 'test_rider', recipientUsername: 'test_shop' })
+    expect(await inside(() => syncAllEbay())).toMatchObject({ chats: 1, messages: 1 })
+  })
+
+  it('buyers without a newest message in the list: what the filter names is read, and nothing again and again', async () => {
+    ebay.silent = ['FROM_MEMBERS']
+    ebay.accounts.set('ebay-main', [talk('quiet', [['buyer', 300 * DAY, 'First'], ['buyer', 20, 'Second']], { unreadCount: 1 } as never)])
+    expect(await inside(() => syncAllEbay())).toMatchObject({ chats: 1, messages: 2 })
+    // 20 minutes ago lies before the start of the next read; the unread mark alone reads nothing again.
+    ebay.calls.length = 0
+    expect(await inside(() => syncAllEbay())).toMatchObject({ chats: 0, messages: 0 })
+    expect(reads()).toBe(0)
+    ebay.accounts.get('ebay-main')![0].messages.push({ messageId: 'quiet-3', messageBody: 'Third', createdDate: at(1), senderUsername: 'test_rider', recipientUsername: 'test_shop' })
+    expect(await inside(() => syncAllEbay())).toMatchObject({ chats: 1, messages: 1 })
+  })
 })
 
 describe('when something is wrong', () => {
