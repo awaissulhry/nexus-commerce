@@ -10,7 +10,7 @@ import { marketLanguages } from './market-languages.js'
 import { coordinatesFor, VARIATION_THEME_KEY } from './sheet-columns.service.js'
 // VT.1b — the provenance mapper and the cell type live with the resolver; this file only reads them.
 import { variationSourceFor, type VariationThemeCell } from './variation-rules.service.js'
-import { readinessLanguages, readinessCoordinateKey, readinessFromSheet, readinessMissingEntries, requirementSources, type ReadinessCoordinate } from './readiness-model.js'
+import { READINESS_RULES_VERSION, readinessLanguages, readinessCoordinateKey, readinessFromSheet, readinessMissingEntries, requirementSources, type ReadinessCoordinate } from './readiness-model.js'
 import { runResumableSweep, type SweepReport } from './resumable-sweep.js'
 import { logger } from '../../utils/logger.js'
 import { safeJobId } from '../../lib/job-id.js'
@@ -261,6 +261,38 @@ async function enqueuePendingReadiness(rootIds: string[]): Promise<void> {
       families: rootIds.length, error: error instanceof Error ? error.message : String(error),
     })
   }
+}
+
+/**
+ * A rule version that marks old rows stale (2026-12-24): every row that today's rules did not write is marked pending, so
+ * the drain writes it again (oldest first, bounded) and its readers say "Checking…" meanwhile. Run each minute before the
+ * drain: a release needs no hand run, and a row an older process still writes during the release is caught a minute later.
+ * One statement; when every row is current it changes nothing. Returns the families that are pending after it marked some.
+ */
+export async function markStaleReadinessRules(): Promise<number> {
+  const marked = await prisma.$executeRaw`
+    UPDATE "ReadinessIndex" SET "pendingSince" = now()
+    WHERE id IN (
+      SELECT r.id FROM "ReadinessIndex" r JOIN "Product" p ON p.id = r."productId"
+      WHERE p."deletedAt" IS NULL AND r."pendingSince" IS NULL AND r."rulesVersion" IS DISTINCT FROM ${READINESS_RULES_VERSION}
+      ORDER BY r.id FOR NO KEY UPDATE OF r)`
+  return marked > 0 ? countPendingReadinessFamilies() : 0
+}
+
+/**
+ * The family a person opens, while its rows are of older rules: rebuilt now, after this answer, as a sheet save's family is
+ * (one run per family at a time; a failure leaves it to the drain). Never awaited by the read.
+ */
+export function rebuildStaleFamily(rootId: string): void {
+  rebuildAfterResponse(rootId, () => reconcileFamilyReadiness(rootId))
+}
+
+/**
+ * Rebuild these families soon, for a change no save made (rules downloaded, a category chosen): their rows are marked
+ * already. The queue worker takes them at once; the readiness-pending drain takes what it did not reach within a minute.
+ */
+export async function requestPendingRebuild(rootIds: string[]): Promise<void> {
+  if (rootIds.length) await enqueuePendingReadiness(rootIds)
 }
 
 interface PendingFamily { rootId: string; since: Date; scopes: number; shared: boolean; channel: string | null; market: string | null; accountId: string | null }
@@ -522,15 +554,15 @@ export async function reconcileFamilyReadiness(productId: string, scope?: Readin
         if (coordinate.channel && !coordinate.accountId) throw new Error('No active account for this destination.')
         sheet = await getStudioSheet({ productId: rootId, scope: coordinate.channel ? 'channel' : 'master', channel: coordinate.channel ?? undefined,
           market: coordinate.market ?? markets.find(m => m.code !== 'GLOBAL')?.code ?? 'IT', locale: language,
-          accountId: coordinate.accountId ?? undefined, includeMapping: !!coordinate.channel })
+          accountId: coordinate.accountId ?? undefined, includeMapping: !!coordinate.channel, forReadiness: true })
       } catch (error) {
         // Business/schema availability is a readable state. Never swallow database failures.
-        if (error instanceof TypeError || error instanceof ReferenceError || (error as { code?: string }).code?.startsWith('P')) throw error
+        if (error instanceof TypeError || error instanceof ReferenceError || (error as { code?: string }).code?.startsWith('P') || (error as Error)?.name?.startsWith('PrismaClient')) throw error
         unavailable = error instanceof Error ? error.message : 'Requirements could not be checked.'
       }
       if (!sheet) {
         for (const product of products) rows.push({ productId: product.id, ...coordinate, coordinateKey: readinessCoordinateKey(coordinate), language, label,
-          pct: null, state: 'absent', requiredFilled: 0, requiredTotal: 0, missing: [], note: unavailable, mappingRules: null,
+          pct: null, state: 'absent', requiredFilled: 0, requiredTotal: 0, missing: [], note: unavailable, mappingRules: null, rulesVersion: READINESS_RULES_VERSION,
           // Progress columns — nothing was measured, so the optional side is NOT RECORDED (null), never "0 of 0".
           optionalFilled: null, optionalTotal: null, optionalMissing: Prisma.DbNull,
           // R-LX-17 — the sort key does not depend on the sheet, so an unavailable destination still sorts.
@@ -563,6 +595,7 @@ export async function reconcileFamilyReadiness(productId: string, scope?: Readin
         )
         rows.push({ productId: row.id, ...c, coordinateKey: readinessCoordinateKey(c), language, label: row.aliasId ? `${label} · ${sheet.aliases.find(a => a.id === row.aliasId)?.label ?? 'Listing customization'}` : label,
           pct: summary.pct, state: summary.state, requiredFilled: summary.required.filled, requiredTotal: summary.required.total,
+          rulesVersion: READINESS_RULES_VERSION, standing: row.standing ?? null,
           missing: missing as unknown as Prisma.InputJsonValue, note: summary.note, mappingRules: summary.mappingRules, variationSource,
           // Progress columns (colour rule A) — the row's optional side, from the same `completeness` as the required counts.
           ...optionalColumns(row.completeness),

@@ -13,7 +13,7 @@ describe('the sale price a person types', () => {
   })
   it('keeps the price from before when the text is no clear price, never a keystroke on the way', () => {
     expect(typing('1.050').at(-1)).toBe(120)
-    expect(salePriceEntry('1.050', 120).problem).toContain('two ways')
+    expect(salePriceEntry('1.200', 120).problem).toBe('1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
     for (const text of ['12a', '-5', '1,2,3']) expect(salePriceEntry(text, 120)).toMatchObject({ value: 120, problem: expect.stringContaining('not a price') })
   })
   it('ends the sale only when the field is empty', () => {

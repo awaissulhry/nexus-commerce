@@ -65,6 +65,12 @@ describe('coerceEbayImportRows', () => {
     ])
   })
 
+  it('🔴 a price of "1.200" is asked, never 1.20', () => {
+    const { rows, issues } = coerceEbayImportRows([{ it_price: '1.200' }, { it_price: '1.200,00' }], COLS)
+    expect(rows.map((r) => r.it_price)).toEqual(['1.200', 1200])
+    expect(issues).toEqual([{ rowIndex: 0, columnId: 'it_price', level: 'error', message: '1.200 can be 1200 or 1,2. Type 1200 or 1,2.', raw: '1.200' }])
+  })
+
   it('strict enums canonicalize by option AND label — policy NAMES map to ids', () => {
     const { rows, issues } = coerceEbayImportRows(
       [

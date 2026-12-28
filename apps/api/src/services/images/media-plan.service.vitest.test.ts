@@ -115,7 +115,8 @@ describe('media plan edits', () => {
     const named = await scoped(() => mediaLayoutFor({ productId: ids.root, channel: 'EBAY', marketplace: 'IT', accountId: ids.ebay,
       axisName: 'Colore', valueNames: { 'color:black': 'Nero lucido', 'color:yellow': 'Giallo fluo' }, includedIds: [ids.nm] }))
     expect((named!.layout as any).sets.map((s: any) => [s.value, s.productIds])).toEqual([['Nero lucido', [ids.nm]]])
-    await expect(scoped(() => mediaLayoutFor({ productId: ids.root, channel: 'EBAY', marketplace: 'DE', accountId: ids.ebay }))).rejects.toMatchObject({ statusCode: 409 })
+    // A market without a listing yet gets the plan too (media-plan-new-place.vitest.test.ts); an account that is not ours never.
+    await expect(scoped(() => mediaLayoutFor({ productId: ids.root, channel: 'EBAY', marketplace: 'DE', accountId: 'not-ours' }))).rejects.toMatchObject({ statusCode: 409 })
   })
   it('a variant its listing excludes is not part of that destination', async () => {
     const child = await scoped(() => prisma.channelListing.findFirstOrThrow({ where: { productId: ids.gm, channel: 'EBAY', aliasKey: '' }, select: { id: true } }))

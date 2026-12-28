@@ -16,5 +16,5 @@ export function useVariantRowMenu(productId: string, onChanged: () => void) {
   const press = useActionPress<StudioRow>(() => { family.reload(); onChanged() })
   const actions = familyActions({ family: family.family, ops: familyOps, can: has, authStatus: status, pickProduct: picker.pick })
   const menu = actionMenuItems<StudioRow>({ actions, onSelect: (action, rows) => void press.press(action, rows), isRecord: row => !!row?.id })
-  return { menu, actions, elements: <>{picker.element}{press.confirmElement}{press.problem && <p role="alert">{press.problem}</p>}</> }
+  return { menu, actions, problem: press.problem, clearProblem: press.clearProblem, elements: <>{picker.element}{press.confirmElement}</> }
 }

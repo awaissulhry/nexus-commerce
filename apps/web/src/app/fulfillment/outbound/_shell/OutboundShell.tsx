@@ -30,14 +30,16 @@ export function useOutboundPipelineReading(): OutboundPipelineBody | null {
 }
 
 export function OutboundShell({ children }: { children?: ReactNode }) {
-  const { status } = useAuth()
-  const pipeline = useOutboundPipeline(status === 'authed')
+  const { status, has } = useAuth()
+  // Finance and a viewer open these pages without the right to the counts: no strip of dashes and no "Try again" for them.
+  const mayCount = status === 'authed' && has('outbound.manage')
+  const pipeline = useOutboundPipeline(mayCount)
   return (
     <PipelineContext.Provider value={pipeline.pipeline}>
       <AreaShell
         area={OUTBOUND_AREA}
         counts={pipeline.counts}
-        strip={path => (showsStrip(path) ? <OutboundStrip address={path} state={pipeline} /> : undefined)}
+        strip={path => (showsStrip(path) && (mayCount || status !== 'authed') ? <OutboundStrip address={path} state={pipeline} /> : undefined)}
         host={<OrderModalHost />}
       >
         {children}

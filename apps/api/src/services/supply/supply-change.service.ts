@@ -6,14 +6,16 @@
  * Triggers (each a one-line `recheckSupply(ids, cause)` AFTER its commit; it never throws and never waits):
  *   movement          stock-movement.service.ts afterStockMovementCommit (every movement funnels through it)
  *   receive           inbound.service.ts receiveItems, after the lines booked
+ *                     and every change of an inbound shipment (inbound-events.service.ts publishInboundEvent, the one place
+ *                     all of them pass): made, sent, moved, cancelled, put in the bin or back. Before, the next step of
+ *                     its SKUs stayed as it was until the night (recheckSupplyOfShipment)
  *   fba_plan          fba-inbound/send.service.ts publishPlanChanged (see the note there: it is called inside the plan's
  *                     transaction, but the recheck runs ≥ RECHECK_DEBOUNCE_MS later, outside any transaction)
  *   amazon_inventory  amazon-inventory.service.ts, the end of a sweep's writes
  *   recompute         jobs/replenishment-recompute.job.ts, the nightly recompute: every SKU, awaited (recheckSupplyNow)
  *
- * Batching and debounce: FB-3's read computes Replenishment's suggestions for the WHOLE business, then filters to the
- * ids. One read per id would be N whole-business reads, so ids are collected per business (workspace) and read in ONE
- * call at most once per RECHECK_DEBOUNCE_MS (5 s) per process: the first id of a quiet business starts a 5 s timer;
+ * Batching and debounce: FB-3's read has a fixed cost beside the SKUs it is asked for (rules, events, the Amazon read), so
+ * ids are collected per business (workspace) and read in ONE call at most once per RECHECK_DEBOUNCE_MS (5 s) per process: the first id of a quiet business starts a 5 s timer;
  * every id that arrives meanwhile joins the batch. Batches of one business run one after another, never two at once.
  * A cause other than `movement` wins over `movement` for the same SKU in one batch (a receive or an Amazon sweep also
  * writes movements; the event names the more specific cause). Lost on a process exit: the nightly recompute is the
@@ -96,6 +98,8 @@ type Db = typeof prisma
 export interface SupplyChangeDeps {
   /** FB-3's statuses for these ids (null = every judged SKU of the business). */
   readStatuses: (productIds: readonly string[] | null, now: Date) => Promise<SupplyStatus[]>
+  /** The products on the lines of these inbound shipments, by link or by SKU (the arrivals are counted by SKU, atp.service.ts). */
+  productsOfShipments: (shipmentIds: readonly string[]) => Promise<string[]>
   /** Runs `work` in one short transaction of its own. */
   transaction: <T>(work: (db: Db) => Promise<T>) => Promise<T>
   /** Serialises the compare-and-publish of one business across processes (inside `transaction`). */
@@ -116,6 +120,12 @@ const DEFAULT_DEPS: SupplyChangeDeps = {
     const { statuses, fbaFailed } = await readSupplyStatuses({ productIds, now })
     // The whole Amazon read failed: for every SKU the missing Amazon lane is "not read", never "no Amazon".
     return fbaFailed ? statuses.map((s) => ({ ...s, where: { ...s.where, fbaNotRead: s.where.fbaNotRead ?? 'Amazon FBA numbers could not be read' } })) : statuses
+  },
+  productsOfShipments: async (shipmentIds) => {
+    if (shipmentIds.length === 0) return []
+    const lines = await prisma.inboundShipmentItem.findMany({ where: { inboundShipmentId: { in: [...shipmentIds] } }, select: { productId: true, sku: true } })
+    const found = await prisma.product.findMany({ where: { OR: [{ id: { in: lines.flatMap((l) => l.productId ?? []) } }, { sku: { in: lines.map((l) => l.sku) } }] }, select: { id: true } })
+    return found.map((p) => p.id)
   },
   transaction: (work) => prisma.$transaction((tx) => work(tx as unknown as Db)),
   lock: async (db, workspaceId) => {
@@ -288,6 +298,8 @@ export async function recheckSupplyNow(ids: readonly string[] | ReadonlyMap<stri
 
 interface Batch {
   ids: Map<string, SupplyChangeCause>
+  /** Inbound shipments that changed: their SKUs are looked up when the batch runs. */
+  shipments: Set<string>
   timer: ReturnType<typeof setTimeout> | null
   /** The batches of this business run one after another. */
   chain: Promise<void>
@@ -296,13 +308,18 @@ const batches = new Map<string, Batch>()
 
 function runBatch(workspaceId: string, batch: Batch): Promise<void> {
   if (batch.timer) { clearTimeout(batch.timer); batch.timer = null }
-  const ids = batch.ids
+  const { ids, shipments } = batch
   batch.ids = new Map()
-  if (ids.size === 0) return batch.chain
+  batch.shipments = new Set()
+  if (ids.size === 0 && shipments.size === 0) return batch.chain
   const system = { workspaceId, actorUserId: null, membershipId: null, roleKeys: [] as string[] }
   // The timer inherits the caller's async context: run as the business itself, never inside the caller's transaction.
   batch.chain = batch.chain
-    .then(() => withWorkspace(system, () => outsideDatabaseTransaction(() => recheckSupplyNow(ids))))
+    .then(() => withWorkspace(system, () => outsideDatabaseTransaction(async () => {
+      const arriving = await deps.productsOfShipments([...shipments]).catch((err: unknown) => { logger.warn('supply.status_changed: the lines of a shipment could not be read', { err: err instanceof Error ? err.message : String(err) }); return [] })
+      for (const id of arriving) if (!ids.has(id) || ids.get(id) === 'movement') ids.set(id, 'receive')
+      return recheckSupplyNow(ids)
+    })))
     .then(() => undefined, () => undefined)
   return batch.chain
 }
@@ -312,17 +329,25 @@ function runBatch(workspaceId: string, batch: Batch): Promise<void> {
  * and compared within RECHECK_DEBOUNCE_MS. Never throws (a hook must never break its caller).
  */
 export function recheckSupply(productIds: Iterable<string | null | undefined>, cause: SupplyChangeCause): void {
+  queue([...productIds].filter((id): id is string => typeof id === 'string' && id.length > 0), [], cause)
+}
+/** The same for every SKU of an inbound shipment that changed. */
+export function recheckSupplyOfShipment(shipmentId: string): void {
+  queue([], [shipmentId], 'receive')
+}
+
+function queue(ids: readonly string[], shipmentIds: readonly string[], cause: SupplyChangeCause): void {
   try {
     if (disabled()) return
-    const ids = [...productIds].filter((id): id is string => typeof id === 'string' && id.length > 0)
-    if (ids.length === 0) return
+    if (ids.length === 0 && shipmentIds.length === 0) return
     const workspaceId = workspaceIdForQuery()
     let batch = batches.get(workspaceId)
-    if (!batch) { batch = { ids: new Map(), timer: null, chain: Promise.resolve() }; batches.set(workspaceId, batch) }
+    if (!batch) { batch = { ids: new Map(), shipments: new Set(), timer: null, chain: Promise.resolve() }; batches.set(workspaceId, batch) }
     for (const id of ids) {
       const had = batch.ids.get(id)
       if (!had || had === 'movement') batch.ids.set(id, cause)
     }
+    for (const id of shipmentIds) batch.shipments.add(id)
     if (!batch.timer) {
       const b = batch
       b.timer = setTimeout(() => { b.timer = null; void runBatch(workspaceId, b) }, RECHECK_DEBOUNCE_MS)

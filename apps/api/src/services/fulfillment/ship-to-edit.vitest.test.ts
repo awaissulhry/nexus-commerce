@@ -127,6 +127,35 @@ describe('edit ship-to address', () => {
     expect(shipToOf(row)).toMatchObject({ city: 'Newtown', edited: true })
   })
 
+  // The window writes the whole address. `seen`: the address it was opened with (the page: _shipto/ShipToModal.tsx).
+  const OPENED = { name: 'Test Person', company: '', addressLine1: 'Via Canale 1', addressLine2: '', city: 'Testville', stateOrProvince: '', postalCode: '00100', countryCode: 'IT', phone: '' }
+  it('🔴 a window from before: a colleague corrected the street since, and the parcel still goes there', async () => {
+    const orderId = await order()
+    expect((await edit(orderId, { ...OPENED, addressLine1: 'Via Canale 100', seen: OPENED })).status).toBe(200)
+    const old = await edit(orderId, { ...OPENED, phone: '+39 000 111 2222', seen: OPENED })
+    expect(old).toMatchObject({ status: 409, body: { code: 'ADDRESS_CHANGED', error: expect.stringContaining('Somebody changed this address') } })
+    expect((await readOrder(orderId)).shippingAddressOverride).toMatchObject({ addressLine1: 'Via Canale 100' })
+  })
+  it('🔴 a window from before: the buyer gave the shop another address since, and an old one does not hide it', async () => {
+    const orderId = await order()
+    await inside(() => database.client.order.update({ where: { id: orderId }, data: { shippingAddress: { ...EBAY_ADDRESS, addressLine1: 'Via del Compratore 7' } } as never }))
+    expect((await edit(orderId, { ...OPENED, phone: '+39 000 111 2222', seen: OPENED })).body).toMatchObject({ code: 'ADDRESS_CHANGED' })
+    expect((await readOrder(orderId)).shippingAddressOverride).toBeNull()
+  })
+  it('🔴 a save that changes nothing keeps no copy: a later correction of the buyer still reaches the label', async () => {
+    const orderId = await order()
+    for (const body of [{ ...OPENED, seen: OPENED }, { ...OPENED, city: ' Testville ', countryCode: 'it' }]) expect(await edit(orderId, body)).toMatchObject({ status: 200, body: { shipTo: { line1: 'Via Canale 1', edited: false } } })
+    expect((await readOrder(orderId)).shippingAddressOverride).toBeNull()
+    expect(await inside(() => database.client.auditLog.count({ where: { entityId: orderId } } as never))).toBe(0)
+  })
+  it('the same press once more after no answer is no fight with oneself', async () => {
+    const orderId = await order()
+    const body = { ...OPENED, addressLine1: 'Via Canale 100', countryCode: 'it', seen: OPENED }
+    expect((await edit(orderId, body)).status).toBe(200)
+    expect((await edit(orderId, body)).status).toBe(200)
+    expect((await readOrder(orderId)).shippingAddressOverride).toEqual({ name: 'Test Person', addressLine1: 'Via Canale 100', city: 'Testville', postalCode: '00100', countryCode: 'IT' })
+  })
+
   it('Amazon orders are refused with the plain sentence; nothing is written', async () => {
     const orderId = await order('AMAZON', { City: 'Testville', PostalCode: '00100', CountryCode: 'IT' })
     const answer = await edit(orderId, NEW_ADDRESS)

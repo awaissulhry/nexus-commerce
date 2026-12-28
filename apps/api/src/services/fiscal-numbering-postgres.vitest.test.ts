@@ -90,12 +90,14 @@ const counter = (table: 'FiscalInvoiceCounter' | 'CreditNoteCounter', year: numb
 const counters = (table: 'FiscalInvoiceCounter' | 'CreditNoteCounter', year: number) =>
   state.db.pool.query(`SELECT "workspaceId", "issuer", "current" FROM "${table}" WHERE "fiscalYear" = $1 ORDER BY "workspaceId"`, [year]).then((r: any) => r.rows)
 
+/** Only a paid order whose buyer is known takes a number (invoice-refusal.ts). */
+const PAID = { status: 'PROCESSING', paidAt: new Date(), purchaseDate: new Date(), shippingAddress: { fullName: 'Test Buyer', addressLine1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: 'IT' } }
 /** O2 — an order with a refund, in one business. */
 async function orderWithRefund(workspaceId: string, key: string): Promise<{ order: string; refund: string }> {
   return inBusiness(workspaceId, async () => {
     const order = await prisma.order.create({ data: {
       channel: 'EBAY', channelOrderId: `TEST-FISCAL-${key}`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '10.00',
-      customerName: 'Test Buyer', customerEmail: `buyer-${key.toLowerCase()}@example.test`, shippingAddress: { city: 'Testville' }, purchaseDate: new Date(),
+      customerName: 'Test Buyer', customerEmail: `buyer-${key.toLowerCase()}@example.test`, ...PAID,
     } as never })
     const ret = await prisma.return.create({ data: { orderId: order.id, channel: 'EBAY', rmaNumber: `TEST-RMA-${key}` } })
     return { order: order.id, refund: (await prisma.refund.create({ data: { returnId: ret.id, amountCents: 1000, channel: 'EBAY' } })).id }
@@ -109,7 +111,7 @@ describe.skipIf(!concurrentDatabaseUrl())(`fiscal numbering — invoice and cred
       for (let i = 0; i < RACERS + 2; i++) {
         const order = await prisma.order.create({ data: {
           channel: 'EBAY', channelOrderId: `TEST-FISCAL-ORDER-${i}`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '10.00',
-          customerName: 'Test Buyer', customerEmail: `buyer-${i}@example.test`, shippingAddress: { city: 'Testville' }, purchaseDate: new Date(),
+          customerName: 'Test Buyer', customerEmail: `buyer-${i}@example.test`, ...PAID,
         } as never })
         orders.push(order.id)
         const ret = await prisma.return.create({ data: { orderId: order.id, channel: 'EBAY', rmaNumber: `TEST-RMA-${i}` } })
@@ -160,6 +162,18 @@ describe.skipIf(!concurrentDatabaseUrl())(`fiscal numbering — invoice and cred
     expect(new Set(results.map(r => r.creditNoteNumber)).size).toBe(RACERS)
     expect(await counter('CreditNoteCounter', 2032)).toEqual([{ current: RACERS, workspaceId: LEGACY_WORKSPACE_ID }])
   }, 90_000)
+
+  it('midnight in Rome: papers of the last moment of 2026 and of the first of 2027, all at once, each year from 1 without a gap', async () => {
+    const [last, first] = [new Date('2026-12-31T22:59:59.999Z'), new Date('2026-12-31T23:00:00Z')]
+    const made = []
+    for (let i = 0; i < RACERS; i++) made.push(await orderWithRefund(LEGACY_WORKSPACE_ID, `MIDNIGHT-${i}`))
+    const at = (i: number) => (i % 2 ? first : last)
+    const oneYearEach = ['1/2026', '1/2027', '2/2026', '2/2027', '3/2026', '3/2027', '4/2026', '4/2027']
+    const invoices = await forcedRace('FiscalInvoiceCounter', made.map((m, i) => () => scoped(() => assignInvoiceNumber(m.order, { at: at(i) }))))
+    expect(invoices.map(r => `${r.sequenceNumber}/${r.fiscalYear}`).sort()).toEqual(oneYearEach)
+    const notes = await forcedRace('CreditNoteCounter', made.map((m, i) => () => scoped(() => assignCreditNoteNumber(m.refund, { at: at(i) }))))
+    expect(notes.map(r => `${r.sequenceNumber}/${r.fiscalYear}`).sort()).toEqual(oneYearEach)
+  }, 120_000)
 
   describe('O2 — two businesses number the same year', () => {
     const half = RACERS / 2

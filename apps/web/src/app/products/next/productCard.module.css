@@ -1,0 +1,25 @@
+/* A product on a phone (ProductCard.tsx). */
+.card {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  height: 100%;
+  /* At the right the list's own scrollbar strip (16px) lies over the card where bars float: nothing of the card stands under it. */
+  padding: var(--nds-space-8) var(--nds-space-20) 0 0;
+  border-bottom: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+  white-space: normal;
+  /* A finger scrolls the list up and down; sideways there is nothing. */
+  touch-action: pan-y;
+}
+.card[data-child] { border-left: 3px solid var(--nds-border-strong); background: var(--nds-surface-sunken); }
+.card[data-ticked] { background: var(--nds-primary-soft); }
+/* The box's own square is 44px: a tap beside the small box ticks it too. */
+.tick { display: inline-flex; flex: 0 0 44px; align-items: center; justify-content: center; height: 56px; cursor: pointer; }
+.head { display: flex; align-items: center; min-width: 0; }
+.head > :nth-child(2) { flex: 1 1 auto; min-width: 0; }
+/* A long name ended right at the edge of the menu button. */
+.head > :last-child { flex: none; margin-inline-start: var(--nds-space-6); }
+.facts { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); min-width: 0; height: 56px; padding-inline-start: 14px; }
+.price { flex: none; font-variant-numeric: tabular-nums; }
+.fold { align-self: flex-start; margin-block-start: -4px; }

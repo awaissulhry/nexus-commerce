@@ -41,7 +41,7 @@ type Out = { ok: boolean; error?: string; preview?: any; data?: any; change?: To
 const dryRun = async (tool: string, args: Record<string, unknown>) => (await callTool(everything, tool, args)).raw as Out
 /** The run a person's approval starts: the stored preview goes with it. */
 const run = async (tool: string, args: Record<string, unknown>, approvedPreview: unknown) =>
-  (await executeTool(everything, tool, args, { approvedPreview })).raw as Out
+  (await executeTool(everything, tool, args, { approvedPreview, approvedByPerson: true, decidedVia: 'nexus' })).raw as Out
 /** Asks, approves what it showed, runs. */
 async function approveAndRun(tool: string, args: Record<string, unknown>) {
   const asked = await dryRun(tool, args)
@@ -155,6 +155,18 @@ describe('update-customer', () => {
     expect((await undo('update-customer', done.change!) as Out).ok).toBe(true)
     const back = await inside(() => database.client.customer.findUniqueOrThrow({ where: { id: ids.customer }, select: { tags: true, manualReviewState: true, notes: { select: { body: true } } } }))
     expect(back).toEqual({ tags: ['loyal'], manualReviewState: null, notes: [] })
+  })
+
+  it('🔴 no rule and no switch ever blocks a buyer, or lets one go: only a person who read this request in Nexus', async () => {
+    const tool = getTool('update-customer')!
+    expect(tool.trustCeilingFor!({ customerId: 'x', manualReview: 'REJECTED' })).toMatchObject({ level: 'ask' })
+    expect(tool.trustCeilingFor!({ customerId: 'x', note: 'hello' })).toBeNull()
+    const args = { customerId: ids.customer, manualReview: 'REJECTED' }
+    const asked = await dryRun('update-customer', args)
+    for (const how of [{ decidedVia: 'auto' as const }, { approvedByPerson: true, decidedVia: 'claude' as const }, {}]) {
+      expect((await executeTool(everything, 'update-customer', args, { approvedPreview: asked.preview, ...how })).raw).toMatchObject({ ok: false, error: expect.stringContaining('never by a rule') })
+    }
+    expect((await inside(() => database.client.customer.findUniqueOrThrow({ where: { id: ids.customer } }))).manualReviewState).toBeNull()
   })
 
   it('limits: tags inside run without a person; the manual review, a note deletion or too many tags ask one', async () => {

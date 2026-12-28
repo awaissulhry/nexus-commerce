@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/Button'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/utils'
 import { useTranslations } from '@/lib/i18n/use-translations'
-import { STEPS } from '../lib/steps'
+import { SHOWN_STEPS, STEPS, stepNumber } from '../lib/steps'
+import wizard from '../wizard.module.css'
 
 type Translator = ReturnType<typeof useTranslations>['t']
 
@@ -142,6 +143,7 @@ export default function WizardNav({
         'px-3 md:px-6 py-2 md:py-3 border-t flex items-center justify-between flex-shrink-0 gap-2',
         'border-default bg-white',
         'dark:border-slate-800 dark:bg-slate-950',
+        wizard.foot,
       )}
     >
       {/* Bug #4 — aria-live region for validity / save state changes.
@@ -229,8 +231,8 @@ export default function WizardNav({
           {saveState === 'idle' && (
             <span className="tabular-nums hidden md:inline">
               {t('listWizard.nav.stepXofN', {
-                n: currentStep,
-                total: STEPS.length,
+                n: stepNumber(currentStep),
+                total: SHOWN_STEPS,
               })}
               {typeof timeOnStepSeconds === 'number' &&
                 timeOnStepSeconds >= 30 && (

@@ -103,6 +103,6 @@ describe('refusals keep the server words', () => {
     const pool = refusalWords('release', 'pool_hold', "This hold keeps your stock for another business's order; it is settled by that order.")
     expect(pool.title).toBe("This hold keeps your stock for another business's order; it is settled by that order.")
     expect(pool.line).toBe('Ask them, or wait for it to end. Nothing was released.')
-    expect(refusalWords('writeOff', 'NOT_NON_SELLABLE', 'Only damaged or quarantined units can be written off.')).toEqual({ title: 'Only damaged or quarantined units can be written off.', line: 'Nothing was written off. (NOT_NON_SELLABLE)' })
+    expect(refusalWords('writeOff', 'NOT_NON_SELLABLE', 'Only damaged or quarantined units can be written off.')).toEqual({ title: 'Only damaged or quarantined units can be written off.', line: 'Nothing was written off.' })
   })
 })

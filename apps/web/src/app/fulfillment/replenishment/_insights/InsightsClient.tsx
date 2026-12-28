@@ -29,6 +29,7 @@ import { Button, Checkbox, Input, Pill, Select, Skeleton, Tag } from '@/design-s
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
@@ -55,7 +56,7 @@ const SUBTITLE = 'ABC classes, order sizes (EOQ) and demand signals'
 const ABC_HELD = 'You can look, not change: a recompute needs the "Adjust inventory" permission.'
 const SUGGEST_HELD = 'Recomputing suggestions now needs the Admin role ("Manage sync"); they pick the new classes up at 04:30.'
 const USE_QTY_HELD = 'Coming later: this size is for one SKU in one place, and Rules › Reorder settings keeps one reorder quantity per SKU. Until then, type the quantity there.'
-const SIGNALS_HELD = 'Coming later: the demand spike / sales drop / supplier late detector events have no read yet.'
+const SIGNALS_HELD = 'Coming later: Nexus tells you when sales jump or fall, or when a supplier is late.'
 const SLOW_HELD = 'You can look, not change: this needs the "Run replenishment" permission.'
 const XYZ_HELD = 'Coming later: ABC × XYZ (how steady each SKU sells) needs its own measure.'
 
@@ -195,8 +196,8 @@ function InsightsPage() {
       ),
     },
     { key: 'yearly', label: 'Yearly units', numeric: true, render: r => r.yearlyUnits.toLocaleString('en-GB') },
-    { key: 'orderCost', label: 'Order cost', numeric: true, render: r => unitEuros(r.orderCostCents) },
-    { key: 'unitCost', label: 'Unit cost', numeric: true, render: r => unitEuros(r.unitCostCents) },
+    { key: 'orderCost', label: 'Order cost', numeric: true, render: r => withLock(unitEuros(r.orderCostCents)) },
+    { key: 'unitCost', label: 'Unit cost', numeric: true, render: r => withLock(unitEuros(r.unitCostCents)) },
     { key: 'eoq', label: 'EOQ', numeric: true, render: r => <strong>{r.eoq ?? '—'}</strong> },
     { key: 'now', label: 'Reorder qty now', numeric: true, render: r => r.reorderNow ?? '—' },
     { key: 'note', label: 'Note', render: r => <Pill tone={EOQ_NOTE_WORDS[r.note].tone}>{EOQ_NOTE_WORDS[r.note].word}</Pill> },
@@ -301,7 +302,7 @@ function InsightsPage() {
                 )}
             </div>
           </Card>
-          <Card padded header="Kept on Stock" description="These panels moved to Stock (Owner ruling); here only the link">
+          <Card padded header="Kept on Stock" description="You find these in Stock">
             <div className={s.links}>
               {KEPT_ON_STOCK.map(l => <Button key={l.href} size="sm" touch={narrow} asChild><Link href={l.href}>→ {l.label}</Link></Button>)}
             </div>

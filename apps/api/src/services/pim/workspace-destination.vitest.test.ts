@@ -141,11 +141,21 @@ describe('the same destination reaches observations', () => {
     const result = await getWorkspacePerformance({ ...input, days: 30 })
     expect(result.sales).toEqual([{ currency: 'EUR', units: 2, revenue: 40, orders: 1 }])
     const sql = fixture.db.$queryRaw.mock.calls[0][0]
-    expect(sql.values.slice(0, 4)).toEqual(['p', 'b', 'EBAY', 'IT'])
+    // The page's product AND its variants: sales are recorded on the variants. eBay names no market on an order, so its
+    // sales are the account's, and the note says so.
+    expect(sql.values.slice(0, 4)).toEqual(['p', 'child', 'b', 'EBAY'])
+    expect(sql.values).not.toContain('IT')
+    expect(result.salesNote).toContain('whole eBay account')
     expect(sql.strings.join('')).not.toContain('sku')
   })
+  it("shows the family's activity: a change of a variant is there, with its SKU; another family's is not", async () => {
+    fixture.data.productEvent = ['p', 'child', 'foreign'].map(id => ({ id: `event-${id}`, aggregateType: 'Product', aggregateId: id, metadata: { layer: 'master' } }))
+    expect((await getWorkspaceActivity({ ...input, scope: 'master' })).events.map(row => [row.id, row.sku])).toEqual([['event-p', 'P'], ['event-child', 'C']])
+    // A variant's own page shows the variant alone.
+    expect((await getWorkspaceActivity({ ...input, productId: 'child', scope: 'master' })).events.map(row => row.id)).toEqual(['event-child'])
+  })
   it('uses account/listing filters for queue counts as well as returned rows', async () => {
-    const row = (id: string, channelListingId: string, accountId?: string) => ({ payload: { accountId }, id, productId: 'p', channelListingId, targetChannel: 'EBAY', targetRegion: 'IT', createdAt: new Date(), updatedAt: new Date(), isDead: true, syncStatus: 'FAILED', retryCount: 3, maxRetries: 3 })
+    const row = (id: string, channelListingId: string, accountId?: string) => ({ payload: { accountId }, channelConnectionId: null, id, productId: 'p', channelListingId, targetChannel: 'EBAY', targetRegion: 'IT', createdAt: new Date(), updatedAt: new Date(), isDead: true, syncStatus: 'FAILED', retryCount: 3, maxRetries: 3 })
     fixture.data.outboundSyncQueue = [row('a-result', 'a-primary', 'a'), row('b-result', 'b-alt', 'b'), row('b-primary-result', 'b-primary', 'b'), row('old-owner-result', 'b-alt', 'a'), row('unknown-owner-result', 'b-alt')]
     const result = await getProductSyncQueue({ ...input, listingId: 'b-alt' })
     expect(result.counts.all).toBe(1)

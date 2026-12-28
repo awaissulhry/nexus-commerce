@@ -103,7 +103,11 @@ export interface SendingState {
     /** eBay requests still waiting from before Nexus stopped e-mailing eBay buyers: the run closes them unasked. */
     ebay?: number
   }
-  /** Why "Run now" is held (paused, a run going on), or null. */
+  /** Which way is switched off on this server: nothing goes out there. Left out by an older server = not known. */
+  switchedOff?: { amazon: boolean; email: boolean }
+  /** Buyers of the last 30 days nobody asked because sending was switched off on their day. Left out by an older server. */
+  missedWhileOff?: number
+  /** Why "Run now" is held (paused, a run going on, sending switched off), or null. */
   runHeld: string | null
 }
 

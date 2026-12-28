@@ -1,5 +1,5 @@
 import { formulaFillSourceIndex } from '@/design-system/grid/editors/formulaTransfer'
-import { informationDraftCellError } from './informationEditing'
+import { informationDraftCellError, readShopifyMoney } from './informationEditing'
 import type { ChannelSheetRow, SheetColumn } from '../sheet/channel/types'
 import type { mediaGridTransfer } from '../media/mediaGridTransfer'
 import { encodeInformationTransfer, decodeInformationTransfer, transferableField } from './informationTransfer'
@@ -18,9 +18,10 @@ export function shopifyGridTransfer(base: ReturnType<typeof mediaGridTransfer<Ch
       if (!field) { if (text.startsWith('NEXUS_SHOPIFY_VALUE_V1:')) { announce('This Shopify value requires a compatible Shopify field.'); return current }; return base.processCellFromClipboard(p) }
       const result = decodeInformationTransfer(text, field, accountId)
       const cell = p.node?.data?.values[p.column.getColId()]
-      const error = result.error ?? informationDraftCellError(field, result.value, shopifyRawValue(current), !!cell?.contentAcknowledgement && !cell.shopifyWrite)
+      const money = readShopifyMoney(field, result.value), value = 'problem' in money ? null : money.value
+      const error = result.error ?? ('problem' in money ? money.problem : informationDraftCellError(field, value, shopifyRawValue(current), !!cell?.contentAcknowledgement && !cell.shopifyWrite))
       if (error) { announce(`${field.label}: ${error}`); return current }
-      return result.value
+      return value
     },
     cellSelection: { handle: { ...base.cellSelection.handle, setFillValue: (p: Parameters<typeof base.cellSelection.handle.setFillValue>[0]) => {
       const count = p.initialValues.length, vertical = p.direction === 'up' || p.direction === 'down', displayed = p.api.getAllDisplayedColumns()

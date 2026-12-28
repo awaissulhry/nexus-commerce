@@ -63,7 +63,6 @@ describe.skipIf(!serverUrl)(`08 S10 — one receive per arrival through the rout
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 16 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
     id.warehouse = randomUUID()
     id.location = randomUUID()
     id.product = randomUUID()

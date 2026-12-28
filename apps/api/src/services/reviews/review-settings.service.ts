@@ -19,7 +19,7 @@
 import { EBAY_REPLY_LIMIT } from '@nexus/shared/review-reply-rules'
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, workspaceIdForQuery } from '../../lib/workspace-context.js'
-import { resolveBusinessIdentity } from '../business-identity.service.js'
+import { answerInboxHeld, resolveBusinessIdentity } from '../business-identity.service.js'
 import { defaultFrom } from '../email/transport.js'
 import { REVIEW_TEMPLATES } from './review-templates.js'
 import { RATING_DROP_RULE, type RatingDropRule } from './rating-drop-math.js'
@@ -385,6 +385,8 @@ export interface SenderView {
   shopReviewPage: string | null
   /** Why Shopify buyers' review e-mails have no button, in words; null when they have one. */
   shopReviewHeld: string | null
+  /** Why a buyer's complaint is not mailed to this business (it always stands in Messages), in words; null when it is. */
+  answerMailHeld: string | null
 }
 
 /** "Name <address>" → its parts. */
@@ -398,10 +400,10 @@ export function splitFrom(from: string): { name: string | null; address: string 
 /** The sender every review e-mail of this business carries (business-identity.service.ts), read-only. */
 export async function senderIdentity(): Promise<SenderView> {
   const editHref = '/settings/company'
-  const [found, shop] = await Promise.all([resolveBusinessIdentity(), readShopReviewPage().catch(() => null)])
+  const [found, shop, answerMailHeld] = await Promise.all([resolveBusinessIdentity(), readShopReviewPage().catch(() => null), answerInboxHeld()])
   const shopFacts = shop
-    ? { shopReviewPage: shop.url, shopReviewHeld: shopReviewHeld(shop) }
-    : { shopReviewPage: null, shopReviewHeld: 'Nexus could not check this business’s shop just now.' }
+    ? { answerMailHeld, shopReviewPage: shop.url, shopReviewHeld: shopReviewHeld(shop) }
+    : { answerMailHeld, shopReviewPage: null, shopReviewHeld: 'Nexus could not check this business’s shop just now.' }
   if (found.ok === false) return { name: null, address: null, replyTo: null, editHref, problem: found.reason, ...shopFacts }
   const from = splitFrom(found.identity.emailFrom ?? defaultFrom())
   return { name: from.name ?? found.identity.brandName, address: from.address, replyTo: found.identity.supportEmail || null, editHref, problem: null, ...shopFacts }

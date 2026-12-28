@@ -13,7 +13,7 @@
  * runs in). Tested in review-links.vitest.test.ts.
  */
 import prisma from '../../db.js'
-import { isOwnConnection } from '../connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 
 /** The page path a Shopify store's review app lists its reviews on. */
 const SHOP_REVIEW_PATH = '/pages/reviews'
@@ -55,10 +55,7 @@ export function shopReviewHeld(shop: ShopReviewPage): string | null {
  */
 export async function readShopReviewPage(): Promise<ShopReviewPage> {
   const [stores, settings] = await Promise.all([
-    prisma.channelConnection.findMany({
-      where: { channelType: 'SHOPIFY', isActive: true },
-      select: { region: true, isPrimary: true, workspaceId: true },
-    }),
+    listActiveConnections('SHOPIFY'),
     prisma.brandSettings.findFirst({ orderBy: { createdAt: 'asc' }, select: { websiteUrl: true } }),
   ])
   const own = stores.filter(isOwnConnection).filter((s) => shopOrigin(s.region))

@@ -2,6 +2,10 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { AmazonPublishAdapter, amazonParentVariationAttributes } from './amazon-publish.adapter.js'
 import { loadAmazonThemeFacts } from '../pim/variation-theme-facts.js'
 import { amazonSpApiClient } from '../../clients/amazon-sp-api.client.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
+
 vi.mock('../../lib/amazon-sp-client.js', () => ({ getAmazonSellerId: async () => 'fixture-seller' }))
 vi.mock('../../clients/amazon-sp-api.client.js', () => ({ amazonSpApiClient: { putListingsItem: vi.fn(() => { throw new Error('Provider boundary must not be reached') }), getListingsItem: vi.fn() } }))
 vi.mock('../pim/variation-theme-facts.js', () => ({ loadAmazonThemeFacts: vi.fn() }))

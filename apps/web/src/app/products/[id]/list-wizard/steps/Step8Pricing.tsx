@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
+import { TypedNumberInput, typedNumberAsks } from '@/app/products/_shared/TypedNumberInput'
 import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -19,6 +20,9 @@ import { useTranslations } from '@/lib/i18n/use-translations'
 import ChannelGroupsManager, {
   type ChannelGroup,
 } from '../components/ChannelGroupsManager'
+import type { BeforeLeave } from '../lib/leftovers'
+import wizard from '../wizard.module.css'
+import { wizardToTop } from '../lib/scroll'
 
 interface ChannelContext {
   platform: string
@@ -75,6 +79,7 @@ export default function Step8Pricing({
   channels,
   reportValidity,
   setJumpToBlocker,
+  setBeforeLeave,
 }: StepProps) {
   const { t } = useTranslations()
   const { toast } = useToast()
@@ -199,13 +204,7 @@ export default function Step8Pricing({
     if (loading) return
     if (baseSaveTimer.current) window.clearTimeout(baseSaveTimer.current)
     baseSaveTimer.current = window.setTimeout(() => {
-      void updateWizardState({
-        pricing: {
-          basePrice: parseNum(base.basePrice),
-          minPrice: parseNum(base.minPrice),
-          maxPrice: parseNum(base.maxPrice),
-        },
-      })
+      void updateWizardState({ pricing: basePricing(base) })
     }, SAVE_DEBOUNCE_MS)
     return () => {
       if (baseSaveTimer.current) window.clearTimeout(baseSaveTimer.current)
@@ -220,19 +219,7 @@ export default function Step8Pricing({
     if (overrideSaveTimer.current)
       window.clearTimeout(overrideSaveTimer.current)
     overrideSaveTimer.current = window.setTimeout(() => {
-      const channelStatesPatch: Record<string, Record<string, unknown>> = {}
-      for (const [chKey, slice] of Object.entries(overrides)) {
-        const pricing: ChannelPricingSlice = {}
-        if (slice.marketplacePrice !== '')
-          pricing.marketplacePrice = parseNum(slice.marketplacePrice)
-        if (slice.minPrice !== '') pricing.minPrice = parseNum(slice.minPrice)
-        if (slice.maxPrice !== '') pricing.maxPrice = parseNum(slice.maxPrice)
-        if (slice.referralPercent !== '')
-          pricing.referralPercent = parseNum(slice.referralPercent)
-        if (slice.fulfillmentFee !== '')
-          pricing.fulfillmentFee = parseNum(slice.fulfillmentFee)
-        channelStatesPatch[chKey] = { pricing }
-      }
+      const channelStatesPatch = channelPricing(overrides)
       if (Object.keys(channelStatesPatch).length > 0) {
         void fetch(
           `${getBackendUrl()}/api/listing-wizard/${wizardId}`,
@@ -250,6 +237,14 @@ export default function Step8Pricing({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overrides, loading])
+
+  // The wizard's bar takes along what is not saved yet (lib/leftovers.ts).
+  const leftovers = useRef<BeforeLeave>(() => null)
+  leftovers.current = () => (loading ? null : { state: { pricing: basePricing(base) }, channelStates: channelPricing(overrides) })
+  useEffect(() => {
+    setBeforeLeave((forward) => leftovers.current(forward))
+    return () => setBeforeLeave(null)
+  }, [setBeforeLeave])
 
   const setOverride = useCallback(
     (chKey: string, key: keyof ChannelPricingSlice, value: string) => {
@@ -373,7 +368,7 @@ export default function Step8Pricing({
         })
         return
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      wizardToTop()
     })
     return () => setJumpToBlocker(null)
   }, [setJumpToBlocker])
@@ -544,7 +539,7 @@ export default function Step8Pricing({
 
   return (
     <div className="max-w-3xl mx-auto py-4 md:py-10 px-3 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-3">
+      <div className={wizard.head}>
         <div className="min-w-0">
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Pricing</h2>
           <p className="text-md text-slate-600 dark:text-slate-400 mt-1">
@@ -576,7 +571,7 @@ export default function Step8Pricing({
           per-channel rows with Apply CTAs + "Apply all" header. */}
       {(aiPricingRecs.length > 0 || aiPricingError || aiPricingBusy) && (
         <div className="mb-5 border border-purple-200 dark:border-purple-900 bg-purple-50/50 dark:bg-purple-950/20 rounded-lg overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-purple-100 dark:border-purple-900 flex items-center justify-between gap-2 bg-purple-50 dark:bg-purple-950/40">
+          <div className={cn('px-4 py-2.5 border-b border-purple-100 dark:border-purple-900 flex items-center justify-between gap-2 bg-purple-50 dark:bg-purple-950/40', wizard.wrap)}>
             <div className="text-md font-semibold text-purple-900 dark:text-purple-100 inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
               {t('listWizard.aiSuggestPricing.title')}
@@ -857,7 +852,7 @@ export default function Step8Pricing({
                           <div className="font-mono text-sm text-slate-700 dark:text-slate-300 font-medium">
                             {c.channelKey}
                           </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                          <div className={cn('text-xs text-slate-500 dark:text-slate-400', wizard.whole)}>
                             {c.currency}{' '}
                             {r.inheritsBase && (
                               <span className="ml-1 text-tertiary dark:text-slate-500 italic">
@@ -901,6 +896,7 @@ export default function Step8Pricing({
                         </td>
                         <td className="px-2 py-2">
                           <CompactInput
+                            width={70}
                             value={ovr.referralPercent}
                             placeholder={String(c.defaultFees.referralPercent)}
                             onChange={(v) =>
@@ -910,6 +906,7 @@ export default function Step8Pricing({
                         </td>
                         <td className="px-2 py-2">
                           <CompactInput
+                            width={70}
                             value={ovr.fulfillmentFee}
                             placeholder={String(c.defaultFees.fulfillmentFee)}
                             onChange={(v) =>
@@ -1026,14 +1023,7 @@ function BaseField({
       <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-0.5">
         {label}
       </label>
-      <input
-        type="number"
-        step="0.01"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full h-8 px-2 text-md border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-      />
+      <TypedNumberInput money aria-label={label} value={value} placeholder={placeholder} onChange={onChange} />
     </div>
   )
 }
@@ -1042,20 +1032,15 @@ function CompactInput({
   value,
   onChange,
   placeholder,
+  width = 96,
 }: {
   value: string
   onChange: (v: string) => void
   placeholder?: string
+  width?: number
 }) {
   return (
-    <input
-      type="number"
-      step="0.01"
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      className="w-20 h-7 px-1.5 text-base border border-default dark:border-slate-700 rounded text-right tabular-nums focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 placeholder:text-slate-300"
-    />
+    <TypedNumberInput money width={width} style={{ textAlign: 'right' }} value={value} placeholder={placeholder} onChange={onChange} />
   )
 }
 
@@ -1063,6 +1048,18 @@ function isEmptyOverride(
   ovr: Record<keyof ChannelPricingSlice, string>,
 ): boolean {
   return Object.values(ovr).every((v) => v === '' || v === undefined)
+}
+
+/** The prices as they are saved: the base ones, and what each channel has of its own. */
+function basePricing(base: { basePrice: string; minPrice: string; maxPrice: string }): BasePricingSlice {
+  return { basePrice: parseNum(base.basePrice), minPrice: parseNum(base.minPrice), maxPrice: parseNum(base.maxPrice) }
+}
+function channelPricing(overrides: Record<string, Record<keyof ChannelPricingSlice, string>>): Record<string, Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(overrides).map(([chKey, slice]) => {
+    const pricing: ChannelPricingSlice = {}
+    for (const key of ['marketplacePrice', 'minPrice', 'maxPrice', 'referralPercent', 'fulfillmentFee'] as const) if (slice[key] !== '') pricing[key] = parseNum(slice[key])
+    return [chKey, { pricing }]
+  }))
 }
 
 function parseNum(s: string | undefined): number | undefined {
@@ -1102,30 +1099,22 @@ function GroupBulkActions({
         {channelGroups.map((g) => (
           <div
             key={g.id}
-            className="flex items-center gap-2 text-base"
+            className={cn('flex items-center gap-2 text-base', wizard.wrap)}
           >
-            <span className="font-medium text-slate-700 dark:text-slate-300 flex-shrink-0 w-32 truncate">
+            <span className="font-medium text-slate-700 dark:text-slate-300 flex-shrink-0 w-32 truncate" title={g.name}>
               {g.name}
             </span>
-            <span className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate flex-1 min-w-0">
+            <span className={cn('text-xs font-mono text-slate-500 dark:text-slate-400', wizard.groupPlaces)}>
               {g.channelKeys.join(', ')}
             </span>
-            <input
-              type="number"
-              step="0.01"
-              value={drafts[g.id] ?? ''}
-              onChange={(e) =>
-                setDrafts((prev) => ({ ...prev, [g.id]: e.target.value }))
-              }
-              placeholder="price"
-              className="w-24 h-7 px-1.5 text-base border border-default dark:border-slate-700 rounded text-right tabular-nums focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 placeholder:text-slate-300"
-            />
+            <TypedNumberInput money width={112} style={{ textAlign: 'right' }} aria-label={`Price of ${g.name}`} value={drafts[g.id] ?? ''}
+              onChange={(price) => setDrafts((prev) => ({ ...prev, [g.id]: price }))} placeholder="price" />
             <Button
               variant="primary"
               size="sm"
               onClick={() => {
                 const raw = drafts[g.id]
-                if (!raw) return
+                if (!raw || typedNumberAsks()) return
                 const n = Number(raw)
                 if (!Number.isFinite(n)) return
                 onApply(g.id, n)

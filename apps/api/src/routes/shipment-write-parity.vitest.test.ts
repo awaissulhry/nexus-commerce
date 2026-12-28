@@ -100,18 +100,18 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
   })))
   const ids: Record<string, string> = {}
   let signedIn: string | null = 'test-user-picker'
+  const order = async (key: string, data: Record<string, unknown> = {}) => (await database.client.order.create({
+    data: {
+      id: `test-order-${key}`, channel: 'EBAY', channelOrderId: `TEST-${key}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR',
+      totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: ADDRESS, purchaseDate: new Date('2026-04-01T10:00:00Z'),
+      items: { create: [{ id: `test-item-${key}`, sku: `TEST-SKU-${key}`, quantity: 1, price: '20.00' }] }, ...data,
+    } as never,
+  })).id
 
   beforeAll(async () => {
     database = await formulaDatabase()
     await inside(async () => {
       ids.warehouse = (await database.client.warehouse.create({ data: { id: 'test-wh', code: 'TEST-WH', name: 'Test warehouse', isDefault: true, addressLine1: 'Via Magazzino 1', city: 'Testville', postalCode: '00100', country: 'IT' } as never })).id
-      const order = async (key: string, data: Record<string, unknown> = {}) => (await database.client.order.create({
-        data: {
-          id: `test-order-${key}`, channel: 'EBAY', channelOrderId: `TEST-${key}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR',
-          totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: ADDRESS, purchaseDate: new Date('2026-04-01T10:00:00Z'),
-          items: { create: [{ id: `test-item-${key}`, sku: `TEST-SKU-${key}`, quantity: 1, price: '20.00' }] }, ...data,
-        } as never,
-      })).id
       for (const key of ['single', 'bulk1', 'bulk2', 'manual', 'sendcloud', 'hold', 'service']) ids[key] = await order(key)
       ids.amazon = await order('amazon', { channel: 'AMAZON', fulfillmentMethod: 'FBM' })
       ids.returned = await order('returned', { status: 'DELIVERED' })
@@ -241,7 +241,7 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
   // a shipped parcel (G14).
   it('T1: print-label twice buys one label; picked on SHIPPED is refused', async () => {
     const make = (status: string) =>
-      inside(() => database.client.shipment.create({ data: { orderId: ids.service, warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status, weightGrams: 900 } as never }))
+      inside(async () => database.client.shipment.create({ data: { orderId: await order(`t1-${status}`), warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status, weightGrams: 900 } as never }))
     const twice = await make('PACKED')
     carrier.parcels.length = 0
     const first = await post(`/fulfillment/shipments/${twice.id}/print-label`)
@@ -267,7 +267,7 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
   // Outbound T3 (S3) — who picked and packed is the signed-in user, never a body value; no user, no write.
   it('T3: picked and pack record the signed-in user; the body value is ignored; anonymous is refused', async () => {
     const make = (status: string) =>
-      inside(() => database.client.shipment.create({ data: { orderId: ids.service, warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status } as never }))
+      inside(async () => database.client.shipment.create({ data: { orderId: await order(`t3-${status}`), warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status } as never }))
     const row = (id: string) => inside(() => database.client.shipment.findUnique({ where: { id }, select: { status: true, pickedBy: true, packedBy: true, pickedAt: true, packedAt: true } }))
     const draft = await make('DRAFT')
     signedIn = null
@@ -298,7 +298,7 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
     const manual = await inside(() => database.client.shipment.findFirst({ where: { orderId: ids.manual }, select: { costCents: true, costSource: true } }))
     expect(manual).toEqual({ costCents: null, costSource: null })
 
-    const sendcloud = await inside(() => database.client.shipment.create({ data: { orderId: ids.service, warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status: 'PACKED', weightGrams: 900 } as never }))
+    const sendcloud = await inside(async () => database.client.shipment.create({ data: { orderId: await order('t3-cost'), warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status: 'PACKED', weightGrams: 900 } as never }))
     const printed = await post(`/fulfillment/shipments/${sendcloud.id}/print-label`)
     expect(printed.status).toBe(200)
     expect(printed.body).toMatchObject({ status: 'LABEL_PRINTED', costCents: 490, currencyCode: 'EUR', costSource: 'SENDCLOUD_ESTIMATE' })

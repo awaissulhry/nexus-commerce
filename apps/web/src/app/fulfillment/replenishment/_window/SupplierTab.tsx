@@ -12,11 +12,14 @@ import { ExternalLink, Plus, Trash2 } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Banner, SummaryTable } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
+import { Hidden } from '../../../_shared/hidden/Hidden'
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { ReadError } from '../../_ui/ReadError'
 import { answerWords } from '../../_lib/readErrorWords'
 import { foreignWords, leadWords, noEuroWhy, perDay, shareFraction, unitEuros, type WindowRow } from './skuWindowModel'
 import { sendJson, type WindowRead } from './useWindowRead'
 import type { ComparisonBody, DetailBody, DetailSubstitution } from './windowTypes'
+import { SUPPLIERS_PAGE } from '../_suppliers/suppliersParams'
 import styles from './skuWindow.module.css'
 
 export interface SupplierTabProps {
@@ -30,7 +33,7 @@ export interface SupplierTabProps {
 }
 
 const R = '/api/fulfillment/replenishment'
-const CLEAR_LATER = 'Coming later: clearing the preferred supplier needs a backend change (S14)'
+const CLEAR_LATER = 'Coming later: no preferred supplier at all. Today: press “Make preferred” on another one.'
 
 export function SupplierTab({ row, detail, narrow, productId, comparison, onChanged }: SupplierTabProps) {
   const [busy, setBusy] = useState<string | null>(null)
@@ -71,16 +74,16 @@ export function SupplierTab({ row, detail, narrow, productId, comparison, onChan
                     {sub && <span className="nds-summary-sub">{sub}</span>}
                   </>,
                   <>
-                    {euro == null
+                    {isHidden(c.unitCostCentsEur) ? <Hidden /> : euro == null
                       ? <span className={styles.strong} title={noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode)}>—</span>
                       : <span className={styles.strong}>{unitEuros(euro)}</span>}
                     {foreign && <span className="nds-summary-sub">{foreign}</span>}
-                    {euro == null && <span className="nds-summary-sub">{noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode).replace('No € cost: ', '')}</span>}
+                    {euro == null && !isHidden(c.unitCostCentsEur) && <span className="nds-summary-sub">{noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode).replace('No € cost: ', '')}</span>}
                   </>,
                   leadWords(c),
                   c.moq,
                   c.casePack ?? '—',
-                  <span key="t" title="Not in the supplier read yet">—</span>,
+                  <span key="t" title="Not shown here yet">—</span>,
                   c.isCurrentlyPreferred
                     ? <Button size="sm" touch={narrow} heldReason={CLEAR_LATER}>Clear</Button>
                     : <Button size="sm" touch={narrow} heldReason={busy ? 'Working…' : null} onClick={() => void makePreferred(c.supplierId)}>Make preferred</Button>,
@@ -88,7 +91,7 @@ export function SupplierTab({ row, detail, narrow, productId, comparison, onChan
               })} />
           )}
         <div className={styles.row}>
-          <Button size="sm" variant="link" asChild><Link href="/fulfillment/suppliers"><ExternalLink size={14} aria-hidden /> Opens Suppliers in Nexus</Link></Button>
+          <Button size="sm" variant="link" asChild><Link href={`${SUPPLIERS_PAGE}?view=all`}><ExternalLink size={14} aria-hidden /> Open Suppliers</Link></Button>
           <span className={styles.small}>Making it preferred changes the next suggestion and every new PO.</span>
         </div>
       </section>

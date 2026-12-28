@@ -6,8 +6,8 @@
  * Desktop: the DS DetailModal (centred; a full-screen sheet below the phone breakpoint; Esc gives the focus back to the
  * Open button or code that opened it):
  *   Header   "Batch PL-0912" · "IT-MAIN · Pick to pile · 4 shipments · 6 units" (· "1 on hold") · status tag   Print ·
- *            ▲ n of N ▼ · ✕ (J / K walk the open batches). Print prints the batch's own sheet (BatchPrintSheet, in a
- *            portal on body; `body[data-print-batch]` hides everything else on paper): its facts, then the walk in bin
+ *            ▲ n of N ▼ · ✕ (J / K walk the open batches). Print prints the batch's own sheet (Paper.tsx: on body,
+ *            everything else hidden on paper): its facts, then the walk in bin
  *            order with a tick box per line (Pile) or a card per shipment (Per order), as the tab shows.
  *   Tabs     Pile (rows) · Per order (shipments). The tab chosen is saved as the batch's mode (PATCH {version, mode}).
  *   Body     the answers (changed since you opened it · not sure · refused · O-14e partly picked · done + Open Pack) ·
@@ -27,7 +27,6 @@
  * the batch open with the O-14e warning; all moved → a toast and the batch closes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { CheckCircle2, Play, Printer } from 'lucide-react'
 import { Banner, Card, Field, useToast } from '@/design-system/components'
 import { GridCard, NexusGrid, gridSelection, type GridApi, type NexusGridProps } from '@/design-system/grid'
@@ -39,21 +38,23 @@ import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import { whenWords } from '../../_lib/whenWords'
+import { AskWords } from '../_ui/AskLine'
 import { CountConfirm } from '../_ui/CountConfirm'
 import { OrderTags } from '../_ui/OrderTags'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, usePickerRead, type BatchPatch } from './batchApi'
 import {
-  BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
+  BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchAsks, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
   batchPrintSheet, heldBanner, pileApartWords, holdNote, isPickable, markBatchLabel, markHeldWords, notesBody, notesLostWords, notesView, orderCardWords, pickedResult, pickerView,
   pileLines, pileTickWords, printHeld, settleNotesDraft, staleWords, viewOfMode, writeOutcome,
-  type BatchDetailAnswer, type BatchShipment, type BatchView, type NotesDraft, type PickedAnswerBody, type PickedResult, type PrintLine, type PrintSheet, type WriteOutcome,
+  type BatchDetailAnswer, type BatchShipment, type BatchView, type NotesDraft, type PickedAnswerBody, type PickedResult, type WriteOutcome,
 } from './batchDetailModel'
 import { batchTotal, type PickBatchListAnswer, type PickBatchRow } from './batchModel'
 import { PickerField } from './NewBatchModal'
 import { PICK_DEFAULT_COLDEF, pileColumns } from './pickColumns'
 import { PickFloor } from './PickFloor'
-import { itemWords, lineStamp, liveTicks, readErrorWords, scanTick, type PickLine, type PickShipment } from './pickModel'
+import { usePaper } from './Paper'
+import { lineStamp, liveTicks, readErrorWords, scanTick, type PickLine, type PickShipment } from './pickModel'
 import s from './batch.module.css'
 import ps from './pick.module.css'
 import { asSentence } from '../../_lib/sentence'
@@ -158,22 +159,11 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   // What the person typed in Notes: kept across re-reads (and a not-sure save) until the batch holds it.
   const [notesDraft, setNotesDraft] = useState<NotesDraft | null>(null)
   useEffect(() => {
-    setView(null); setStale(null); setNotice(null); setResult(null); setAsking(false); setAskNotice(null); setScanNote(null); setStamps(new Map())
+    setView(null); setStale(null); setNotice(null); setResult(null); setAsking(false); setAskPicked(false); setAskNotice(null); setScanNote(null); setStamps(new Map())
     setNotesDraft(null)
   }, [batchId])
   const savedNotes = answer?.batch.notes ?? null
   useEffect(() => { setNotesDraft((d) => settleNotesDraft(d, savedNotes)) }, [savedNotes])
-  // Print: the sheet is put on body, then the browser prints; `data-print-batch` lives only while it prints.
-  const [printing, setPrinting] = useState(false)
-  useEffect(() => {
-    if (!printing) return
-    const body = document.body
-    const done = () => { body.removeAttribute('data-print-batch'); setPrinting(false) }
-    body.setAttribute('data-print-batch', '')
-    window.addEventListener('afterprint', done, { once: true })
-    window.print()
-    return () => { window.removeEventListener('afterprint', done); body.removeAttribute('data-print-batch') }
-  }, [printing])
 
   const lines = useMemo(() => pileLines(answer), [answer])
   const apartWords = useMemo(() => pileApartWords(answer), [answer])
@@ -194,7 +184,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const pickers = useMemo(() => pickerView(pickerRead.read, me, [{ id: assigneeId, name: assigneeName }]), [pickerRead.read, me, assigneeId, assigneeName])
   const notes = answer ? notesView({ saved: savedNotes, draft: notesDraft, busy }) : null
   const notesLost = answer ? notesLostWords(notesDraft, savedNotes, !!head?.live) : null
-  const sheet = printing && answer ? batchPrintSheet(answer, shown, whenWords(Date.now())) : null
+  const paper = usePaper(() => (answer && !printHeld(answer) ? batchPrintSheet(answer, shown, whenWords(Date.now())) : null))
 
   // ── Writes ──
   const reread = useCallback(() => { setReadAgain((n) => n + 1); onChanged() }, [onChanged])
@@ -279,10 +269,15 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
     patch('Starting…', { status: 'PICKING' }, () => toast(`${code} is being picked`, 'success'))
   }
 
-  const markPicked = () => {
+  // An order that a person must look at first: the press asks once, with each reason. Nothing waits: it goes on at once, as before.
+  const [askPicked, setAskPicked] = useState(false)
+  const pickedAsks = answer ? batchAsks(answer.orders) : { rows: [], rest: 0 }
+  const markPicked = (along?: readonly string[]) => {
     if (!answer) return
+    if (!along && pickedAsks.rows.length) { setAskPicked(true); return }
+    setAskPicked(false)
     const { batch, orders } = answer
-    void inView<PickedAnswerBody>('Marking picked…', () => markBatchPicked<PickedAnswerBody>(commandKeyFor(batchIntent('picked', batch.id, batch.version)), batch.id, batch.version),
+    void inView<PickedAnswerBody>('Marking picked…', () => markBatchPicked<PickedAnswerBody>(commandKeyFor(batchIntent('picked', batch.id, batch.version)), batch.id, batch.version, along ?? []),
       { unsure: 'Not sure if the batch was marked picked', refused: 'The batch was not marked picked', request: 'Mark picked request' },
       (body) => {
         const res = pickedResult(batch.code, body.picked ?? 0, body.skipped ?? [], orders)
@@ -376,6 +371,19 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
     />
   )
   const askCancel = () => { setAskNotice(null); setAsking(true) }
+  const pickedQuestion = answer && head && (
+    <CountConfirm
+      open={askPicked}
+      verb="Mark"
+      count={head.movable}
+      noun="shipment"
+      title={`${markBatchLabel(head.movable)}?`}
+      asides={[pickedAsks.rest ? 'What you leave out goes back to To pick.' : 'Nothing else is left to pick in this batch: left out, it stays open.']}
+      waits={{ rows: pickedAsks.rows, onLeaveOut: () => { if (pickedAsks.rest) markPicked([]); else setAskPicked(false) } }}
+      onConfirm={() => markPicked(pickedAsks.rows.map((row) => row.id))}
+      onCancel={() => setAskPicked(false)}
+    />
+  )
 
   // ── Phone (O13BatchPhone) ──
   if (narrow) {
@@ -405,12 +413,13 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
           notices={notices}
           actions={head.live ? [
             { id: 'cancel', label: 'Cancel', onPress: askCancel, heldReason: writeHeld ?? null },
-            { id: 'mark', label: 'Mark batch picked', icon: <CheckCircle2 aria-hidden />, onPress: markPicked, heldReason: markHeld ?? null },
+            { id: 'mark', label: 'Mark batch picked', icon: <CheckCircle2 aria-hidden />, onPress: () => markPicked(), heldReason: markHeld ?? null },
           ] : [
             { id: 'close', label: 'Close', onPress: onClose },
           ]}
         />
         {confirm}
+        {pickedQuestion}
       </>
     )
   }
@@ -423,7 +432,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       {/* Audit V: no held words here — the banner and the header's "1 on hold" Pill say it (board O13). */}
       <span className={s.grow} />
       {head.open && <Button onClick={startPicking} heldReason={writeHeld}><Play size={13} aria-hidden /> Start picking</Button>}
-      <Button variant="primary" onClick={markPicked} heldReason={markHeld}><CheckCircle2 size={13} aria-hidden /> {markBatchLabel(head.movable)}</Button>
+      <Button variant="primary" onClick={() => markPicked()} heldReason={markHeld}><CheckCircle2 size={13} aria-hidden /> {markBatchLabel(head.movable)}</Button>
     </>
   ) : <Button onClick={onClose}>Close</Button>)
 
@@ -432,6 +441,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       <DetailModal
         open
         onClose={onClose}
+        fixedHeight
         title={head?.title ?? 'Batch'}
         subtitle={head ? (
           // Visual pass (board O13): warehouse and mode as Pills, the size, "1 on hold" as a warning Pill.
@@ -443,7 +453,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
           </span>
         ) : undefined}
         meta={head ? <Pill tone={head.status.tone} dot>{head.status.label}</Pill> : undefined}
-        actions={<Button size="sm" heldReason={printHeld(answer)} onClick={() => setPrinting(true)}><Printer size={13} aria-hidden /> Print</Button>}
+        actions={<Button size="sm" heldReason={printHeld(answer)} onClick={paper.print}><Printer size={13} aria-hidden /> Print</Button>}
         nav={{ ids: openIds, current: batchId, onGo, noun: 'batch', total: batchTotal(openList?.counts ?? null, 'open') }}
         tabs={[
           { id: 'pile', label: 'Pile', count: answer ? lines.length : null },
@@ -513,52 +523,9 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         )}
       </DetailModal>
       {confirm}
-      {sheet && createPortal(<BatchPrintSheet sheet={sheet} />, document.body)}
+      {pickedQuestion}
+      {paper.element}
     </>
-  )
-}
-
-/**
- * The paper sheet of one batch. On body only while Print runs; `body[data-print-batch]` (batch.module.css) hides
- * everything else on paper, and the sheet never shows on screen.
- */
-function BatchPrintSheet({ sheet }: { sheet: PrintSheet }) {
-  const lines = (list: readonly PrintLine[]) => (
-    <ol className={s.printLines}>
-      <li className={s.printHead}><span>Done</span><span>Bin</span><span>SKU</span><span>Product</span><span>Qty</span></li>
-      {list.map((l, i) => (
-        <li key={`${l.bin}|${l.sku}|${i}`} className={s.printLine}>
-          <span className={s.tickBox} aria-hidden />
-          <span className={s.mono}>{l.bin}</span>
-          <span className={s.mono}>{l.sku}</span>
-          <span>{l.product}</span>
-          <span className={s.printQty}>×{l.qty}</span>
-        </li>
-      ))}
-    </ol>
-  )
-  return (
-    <div className={s.printSheet}>
-      <h1 className={s.printTitle}>{sheet.title}</h1>
-      <dl className={s.printFacts}>
-        {sheet.facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
-      </dl>
-      {sheet.held.length > 0 && (
-        <div className={s.printHeld}>
-          <strong>On hold — do not pick:</strong>
-          {sheet.held.map((h) => <div key={h}>{h}</div>)}
-        </div>
-      )}
-      {sheet.pile && lines(sheet.pile)}
-      {sheet.apart && <p>{sheet.apart}</p>}
-      {sheet.orders?.map((o) => (
-        <section key={o.ref} className={s.printOrder}>
-          <h2 className={s.printOrderHead}>{o.ref} <span className={s.printSub}>{o.sub}</span></h2>
-          {o.hold && <p className={s.printHoldLine}>{o.hold}</p>}
-          {lines(o.lines)}
-        </section>
-      ))}
-    </div>
   )
 }
 
@@ -626,6 +593,7 @@ function OrderCard({ order, held, link, remove }: { order: BatchShipment; held: 
           {link ? <Link href={link} className="nds-cell-title-link" title="Open the order">{order.orderRef}</Link> : <span className="nds-cell-strong">{order.orderRef}</span>}
           <span className={s.muted}>{orderCardWords(order)}</span>
           {held && <span className={s.holdNote}>{sentence(holdNote(order))} Mark picked skips it until the hold is released.</span>}
+          {order.askFirst && isPickable(order) && !held && <AskWords why={order.askFirst} />}
         </span>
       )}
       headerAction={(
@@ -640,12 +608,11 @@ function OrderCard({ order, held, link, remove }: { order: BatchShipment; held: 
     >
       <ul className={s.orderLines} aria-label={`Lines of ${order.orderRef}`}>
         {order.items.map((it) => {
-          const words = itemWords({ title: it.productName, variant: it.variant ?? null })
           const bin = it.location?.binCode ?? null
           return (
             <li key={it.shipmentItemId} className={s.orderLine}>
               <span className={s.grow}>
-                <SmallPhotoCell image={it.thumbnailUrl} sku={it.sku} words={words} />
+                <SmallPhotoCell image={it.thumbnailUrl} sku={it.sku} title={it.productName} variant={it.variant ?? null} />
               </span>
               <Tag tone={bin ? 'neutral' : 'warning'} className={s.mono}>{bin ?? 'No bin'}</Tag>
               <span className={`nds-cell-strong ${s.qty}`}>×{it.quantity}</span>

@@ -144,12 +144,26 @@
   color: var(--nds-primary);
 }
 
+/* Two lines, then "…": the root layout tells the rest (CutWords). */
 .rowLabel {
   flex: 1;
   min-inline-size: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+/* Which one it is: a channel, a market, a state. Never cut. */
+.rowNote {
+  flex: none;
+  max-inline-size: 45%;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  text-align: end;
+}
+.row > kbd {
+  flex: none;
 }
 
 /* ── Footer ─────────────────────────────────────────────────────── */
@@ -219,6 +233,14 @@
   gap: 12px;
   font-size: var(--nds-font-size-md);
   color: var(--nds-text);
+}
+
+/* The words wrap; the key beside them never does. */
+.helpItem > span {
+  min-inline-size: 0;
+}
+.helpItem > kbd {
+  flex: none;
 }
 
 .helpNote {

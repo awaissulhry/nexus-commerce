@@ -250,7 +250,9 @@ export function matrixStepReplay(
         const live = deps.liveOf(v.rowId, place.key)
         const step = matrixReplay(place.kind, v.value, live, { rowId: v.rowId, coordinateKey: place.key })
         if (step.kind === 'write') {
-          out.push(deps.stamp ? deps.stamp(step.cell, live) : step.cell)
+          // An Undo is never stopped by the question of a price: the old one goes back as it was.
+          const cell = direction === 'undo' && (step.cell.cell === 'price' || step.cell.cell === 'salePrice') ? { ...step.cell, yes: true as const } : step.cell
+          out.push(deps.stamp ? deps.stamp(cell, live) : cell)
           sentFrom.set(`${v.rowId}|${place.key}|${step.cell.cell}`, v)
         } else if (step.kind === 'refuse') {
           refused.push(step.reason)

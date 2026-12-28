@@ -11,6 +11,7 @@
  *   matchPicked      a scan against the rows: order no., shipment id, batch code, SKU
  *   lookupWords      a scan nothing picked matched, against GET /shipments/search (a tracking no.)
  */
+import type { OrderPayment } from '@nexus/shared/orders'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import { channelWords } from '../_lib/outboundWords'
 import type { OrderLineItem } from '../_lib/orderLineModel'
@@ -33,7 +34,7 @@ export const PACK_SUBTITLE = 'Scan anything on the parcel: it opens, you pack, t
 export const SCAN_LABEL_DESKTOP = 'Scan the order no., batch, tracking or a SKU'
 export const SCAN_HINT_DESKTOP = 'Order no., batch and SKU match the picked parcels below; tracking is looked up in Shipments.'
 /** Visual pass (P1 §3.3, board O15aPackHome): the hint moved into an InfoTip; the field says what it takes. */
-export const SCAN_PLACEHOLDER = 'Order no., batch, SKU or tracking'
+export const SCAN_PLACEHOLDER = 'Order, batch or SKU'
 export const NEXT_TO_PACK_WORDS = 'Next to pack, oldest first'
 export const SCAN_LABEL_PHONE = 'Scan the order no., batch or a SKU'
 export const SCAN_HINT_PHONE = 'Matches the picked parcels below; tracking is looked up in Shipments'
@@ -47,7 +48,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // ── Rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A pick-list shipment as the Picked read answers it (the pick row, plus the hold the API adds). */
-type PickedShipment = PickListAnswer['warehouses'][number]['shipments'][number] & { held?: boolean; heldReason?: string | null }
+type PickedShipment = PickListAnswer['warehouses'][number]['shipments'][number] & { held?: boolean; heldReason?: string | null; waits?: { until: string | null; reason: string } }
 
 export interface PackRow {
   id: string
@@ -59,6 +60,7 @@ export interface PackRow {
   fulfilment: FulfilmentInput | null
   prime: boolean
   business: boolean
+  payment?: OrderPayment
   lines: OrderLineItem[]
   units: number
   batch: string | null
@@ -66,6 +68,10 @@ export interface PackRow {
   createdAt: string
   /** When it was marked picked (its wait starts here); null from an older API. */
   pickedAt: string | null
+  /** No label until then: the buyer was asked, or somebody holds the order. */
+  waits?: { until: string | null; reason: string }
+  /** Why a person must look at the order before its label is bought (`_lib/askFirst.ts`). */
+  askFirst?: string
 }
 
 /** A picked parcel on hold: on the Problem shelf, never on the list; a scan of it says so. */
@@ -87,12 +93,15 @@ export function splitPicked(answer: PickListAnswer | null): { rows: PackRow[]; h
         fulfilment: (s.fulfilment ?? null) as FulfilmentInput | null,
         prime: !!s.isPrime,
         business: !!s.isBusinessOrder,
+        ...(s.payment ? { payment: s.payment } : {}),
         lines: s.items.map((it) => ({ sku: it.sku, title: it.productName, variant: it.variant ?? null, qty: it.quantity, image: it.thumbnailUrl ?? null })),
         units: s.totalUnits,
         batch: s.pickBatch?.code ?? null,
         warehouse: w.warehouseId ? w.code : null,
         createdAt: s.createdAt,
         pickedAt: s.pickedAt ?? null,
+        ...(s.waits ? { waits: s.waits } : {}),
+        ...(s.askFirst ? { askFirst: s.askFirst } : {}),
       }
       if (s.held) held.push({ ...row, reason: s.heldReason?.trim() || null })
       else rows.push(row)
@@ -134,11 +143,6 @@ export function unitWord(n: number): string {
   return n === 1 ? 'unit' : 'units'
 }
 
-/** An Items cell's words under the SKU (board O15a): "Title · Variant" — the units have their own column. */
-export function itemLineWords(line: Pick<OrderLineItem, 'title' | 'variant'>): string {
-  return [line.title?.trim(), line.variant?.trim()].filter(Boolean).join(' · ')
-}
-
 /**
  * The phone's header: "Pack · IT-MAIN" when every picked parcel (held ones too) ships from one warehouse, else "Pack".
  * The code comes from the Picked read's warehouses, as the Pick list's "To pick · IT-MAIN" comes from its read; with
@@ -159,8 +163,12 @@ export interface BulkRateOk {
   serviceCode: string
   source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING' | string
   matched: 'SERVICE' | 'CHEAPEST'
+  /** The channel says that the order is not paid: asked once before the label is bought. */
+  notPaid?: true
+  /** Why a person must look at the order first: asked once before the label is bought. */
+  askFirst?: string
 }
-export type BulkRate = BulkRateOk | { id: string; error: string }
+export type BulkRate = BulkRateOk | { id: string; error: string; askFirst?: string }
 
 export type RateRead =
   | { state: 'reading' }

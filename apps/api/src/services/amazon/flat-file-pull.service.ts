@@ -22,6 +22,7 @@
  *   Jobs are kept in memory for 2 hours, then pruned.
  */
 
+import { amazonSheetTexts, marksOf, SHEET_MARKS } from './flat-file-sheet-texts.js'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { productEventService } from '../product-event.service.js'
@@ -362,10 +363,13 @@ async function runJob(job: PullJob): Promise<void> {
     const flatFileService = new AmazonFlatFileService(prisma, schemaService)
     const freshRows = await flatFileService.getExistingRows(mp, pt, undefined, 'listed', { skipSnapshotOverlay: true })
     const rowBySku = new Map(freshRows.map((r) => [String((r as Record<string, unknown>).item_sku ?? ''), r]))
+    // Amazon's text of today is newer than what the product sheet held until now; a later one in the sheet wins again.
+    const sheetTexts = await amazonSheetTexts(pulledOk.map((p) => p.id), mp)
     for (const { id, sku } of pulledOk) {
       const row = rowBySku.get(sku)
       if (!row) continue
-      const snap = Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('_')))
+      const texts = sheetTexts.get(id)
+      const snap = Object.fromEntries([...Object.entries(row).filter(([k]) => !k.startsWith('_')), ...(texts ? [[SHEET_MARKS, marksOf(texts)] as [string, unknown]] : [])])
       await prisma.channelListing.updateMany({
         where: { productId: id, channel: 'AMAZON', marketplace: mp },
         data: { flatFileSnapshot: snap } as never,

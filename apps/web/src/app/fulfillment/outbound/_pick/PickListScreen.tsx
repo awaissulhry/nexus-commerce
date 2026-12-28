@@ -10,6 +10,7 @@
  *   Card (GridCard)  the count and the search, or the ticked rows' count, "Mark n shipments picked" and Clear;
  *                    "Batches by order shape" and "Mark all N picked" on the right; a row per warehouse · bin · SKU in walk order, its chevron opens
  *                    the shipments behind it; the pager with the ONE key hint
+ *   Mark (all) picked  orders among them that a person must look at first are named in one question, with their reason (pickAsks)
  *   Batches tab      the batch list with its status chips, Batches by order shape and New batch (BatchesTab,
  *                    ShapeBatchesModal, NewBatchModal)
  *   One batch        `?batch=<id>` opens it over the page (BatchDetail: a DetailModal; J / K walk the open batches)
@@ -24,7 +25,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, Inbox, ListChecks, PackagePlus, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, EmptyState, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast } from '@/design-system/components'
 import { EndState } from '@/design-system/components/EndState'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter, NexusGrid,
@@ -37,15 +38,17 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { aloneKeys, useScanGuard } from '../_lib/useScanGuard'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
 import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
 import { rowsInSight } from '@/app/_shared/page-selection/rowsInSight'
+import { usePageRouter } from '../../_area/pageRouter'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { keyHintWords } from '../../_lib/keyHintWords'
-import { whenInSentence } from '../../_lib/whenWords'
+import { whenWords } from '../../_lib/whenWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
+import { CountConfirm } from '../_ui/CountConfirm'
 import { ScanBox } from '../_ui/ScanBox'
 import { batchListPath } from './batchApi'
 import { BatchDetail } from './BatchDetail'
@@ -58,11 +61,13 @@ import { pickScan } from './pickScan'
 import { BatchesTab } from './BatchesTab'
 import { PickFloor } from './PickFloor'
 import { CHEVRON_COL, PICK_DEFAULT_COLDEF, ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
+import { usePaper } from './Paper'
+import { pickPaper } from './pickPaper'
 import {
   MARK_ALL_TITLE, PICK_BATCH_COUNT_QUERY, PICK_GESTURE_HINTS, PICK_LIMIT, PICK_POLL_MS, PICK_TABS, allShipments, isTruncated,
-  markAllHeldReason, markAllWord, markHeldReason, markResultWords, markWord, parsePickParams, phoneTitle, pickApiQuery, pickLines,
+  markAllAsk, markAllHeldReason, markAllWord, markHeldReason, markResultWords, markWord, parsePickParams, phoneTitle, pickApiQuery, pickLines,
   pickTabDef, pickTabs, readErrorWords, scanTick, searchLines, serializePickParams, shipmentsToMark, showsWarehouse, tickedWords,
-  lineStamp, liveTicks, ticksToKeep, totalsWords, visibleWarehouses, warehouseChoices,
+  lineStamp, liveTicks, pickAsks, shipmentWord, ticksToKeep, visibleWarehouses, waitingWords, warehouseChoices,
   type PickBatchCountsAnswer, type PickLine, type PickListAnswer, type PickParams, type PickShipment, type PickTab,
 } from './pickModel'
 import s from './pick.module.css'
@@ -112,7 +117,7 @@ export default function PickListScreen() {
 }
 
 function PickList() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const { status: authStatus, has, user } = useAuth()
@@ -255,20 +260,6 @@ function PickList() {
     readPager(e.api)
   }, [readPager])
   const onPaginationChanged = useCallback<NonNullable<NexusGridProps<PickLine>['onPaginationChanged']>>((e) => readPager(e.api), [readPager])
-  // Paper gets every row of the page: the docked grid draws only the rows in view, so it lays out for print (AG's
-  // `domLayout: 'print'`) before the browser prints — the Print button, and ⌘P through `beforeprint` — and back after.
-  useEffect(() => {
-    const before = () => liveApi()?.setGridOption('domLayout', 'print')
-    const after = () => liveApi()?.setGridOption('domLayout', 'normal')
-    window.addEventListener('beforeprint', before)
-    window.addEventListener('afterprint', after)
-    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after) }
-  }, [liveApi])
-  const printList = useCallback(() => {
-    liveApi()?.setGridOption('domLayout', 'print')
-    window.setTimeout(() => window.print(), 0)
-  }, [liveApi])
-
   // A tick is kept by the row's key AND what the row held when it was ticked (lineStamp): a read every minute, on focus
   // or after another screen's change can add a shipment to a row with the same key, and that tick must not mark it.
   const [tickStamps, setTickStamps] = useState<ReadonlyMap<string, string>>(new Map())
@@ -326,11 +317,15 @@ function PickList() {
   const [scanNote, setScanNote] = useState<{ tone: 'success' | 'danger'; words: string } | null>(null)
   // A mark that something refused: a Banner with one line per shipment (as the batch's O14e), until the next mark or ×.
   const [markRefused, setMarkRefused] = useState<{ tone: 'warning' | 'danger'; title: string; lines: string[] } | null>(null)
+  /** The parcels of the last mark: "Undo" takes the mark away while they are not packed. */
+  const [marked, setMarked] = useState<{ ids: string[]; words: string } | null>(null)
   const send = useCallback(async (shipments: readonly PickShipment[], waiting: number, all: boolean) => {
     if (shipments.length === 0 || busyRef.current) return
     busyRef.current = true
     setBusy(true)
+    setMarked(null)
     let done = 0
+    const picked: string[] = []
     const failures: { orderRef: string; reason: string; shipmentId: string }[] = []
     try {
       // One call per shipment, one after the other: the API moves each through the state table on its own.
@@ -339,7 +334,7 @@ function PickList() {
           const res = await fetch(`${getBackendUrl()}/api/fulfillment/pick-list/${shipment.shipmentId}/picked`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
           })
-          if (res.ok) done += 1
+          if (res.ok) { done += 1; picked.push(shipment.shipmentId) }
           else failures.push({ orderRef: shipment.orderRef, shipmentId: shipment.shipmentId, reason: await readRefusal(res, 'mark it picked') })
         } catch (e) {
           failures.push({ orderRef: shipment.orderRef, shipmentId: shipment.shipmentId, reason: e instanceof Error ? e.message : 'no answer' })
@@ -347,7 +342,8 @@ function PickList() {
       }
       const words = markResultWords(done, failures, waiting, all)
       if (words.banner) setMarkRefused({ tone: words.tone === 'danger' ? 'danger' : 'warning', title: words.words, lines: words.banner.lines })
-      else { setMarkRefused(null); toast(words.words, words.tone) }
+      else { setMarkRefused(null); if (picked.length === 0) toast(words.words, words.tone) }
+      if (picked.length > 0) setMarked({ ids: picked, words: words.banner ? `${picked.length} marked picked` : words.words })
       if (done > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: done } })
       // The rows of a refused shipment stay ticked (to try again); every other tick clears.
       const refused = new Set(failures.map((f) => f.shipmentId))
@@ -364,8 +360,56 @@ function PickList() {
       setBusy(false)
     }
   }, [toast, liveApi, load])
-  const markTicked = useCallback(() => { void send(plan.complete, plan.partial.length, false) }, [send, plan])
-  const markAll = useCallback(() => { void send(everyShipment, 0, true) }, [send, everyShipment])
+  // Orders among them that a person must look at first: one question names each with its reason (the same one that counts the rows not ticked).
+  const [askMark, setAskMark] = useState<{ list: readonly PickShipment[]; left: number; all: boolean } | null>(null)
+  const markTicked = useCallback(() => {
+    const press = { list: plan.complete, left: plan.partial.length, all: false }
+    if (pickAsks(press.list).rows.length > 0) setAskMark(press)
+    else void send(press.list, press.left, press.all)
+  }, [send, plan])
+  const confirm = useActionConfirm()
+  const notTicked = allRows.length - (narrow ? floorTicked : ticked).size
+  const markAll = useCallback(async () => {
+    if (pickAsks(everyShipment).rows.length > 0) { setAskMark({ list: everyShipment, left: 0, all: true }); return }
+    if (notTicked > 0 && !(await confirm.ask(markAllAsk(everyShipment.length, notTicked)))) return
+    void send(everyShipment, 0, true)
+  }, [send, everyShipment, notTicked, confirm])
+  const askMarkRows = pickAsks(askMark?.list ?? [])
+  const answerMark = (list: readonly PickShipment[]) => { const press = askMark; setAskMark(null); if (press) void send(list, press.left, press.all) }
+  const markQuestion = (
+    <CountConfirm
+      open={!!askMark}
+      verb="Mark"
+      count={askMark?.list.length ?? 0}
+      noun="shipment"
+      title={`Mark ${askMark?.all ? 'all ' : ''}${shipmentWord(askMark?.list.length ?? 0)} picked?`}
+      asides={askMark?.all && notTicked > 0 ? markAllAsk(askMark.list.length, notTicked).consequences : undefined}
+      waits={{ rows: askMarkRows.rows, onLeaveOut: () => answerMark(askMarkRows.rest) }}
+      onConfirm={() => answerMark(askMark?.list ?? [])}
+      onCancel={() => setAskMark(null)}
+    />
+  )
+  /** Takes the last mark back, a parcel at a time; one that is packed meanwhile stays picked, and that is said. */
+  const undoMark = useCallback(async () => {
+    if (!marked || busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    const stay: string[] = []
+    try {
+      for (const id of marked.ids) {
+        const ok = await fetch(`${getBackendUrl()}/api/fulfillment/pick-list/${encodeURIComponent(id)}/not-picked`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((res) => res.ok, () => false)
+        if (!ok) stay.push(id)
+      }
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+    setMarked(null)
+    const back = marked.ids.length - stay.length
+    toast(stay.length ? `${back} taken back. ${stay.length} ${stay.length === 1 ? 'is' : 'are'} packed already and ${stay.length === 1 ? 'stays' : 'stay'} picked.` : 'Taken back: they are to pick again.', stay.length ? 'warning' : 'success')
+    if (back > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: back } })
+    void load()
+  }, [marked, toast, load])
   const held = markHeldReason(plan, { canPick, busy })
   const allHeld = markAllHeldReason(everyShipment.length, { canPick, busy })
 
@@ -404,6 +448,7 @@ function PickList() {
   const alone = useScanGuard({ enabled: !narrow })
   const hints = useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !narrow, fromPage: true })
   const keyHints = useMemo(() => [...keyHintWords(hints, PICK_TABS.map((t) => t.key)), ...(onToPick ? PICK_GESTURE_HINTS : [])], [hints, onToPick])
+  usePageKeys(narrow ? null : keyHints)
 
   // ── Words ──
   const tabs = useMemo(() => pickTabs({ toPick: reads.toPick.data, picked: reads.picked.data, batches: reads.batches.data }).map((t) => ({
@@ -435,10 +480,22 @@ function PickList() {
   }), [])
 
   const truncated = isTruncated(answer)
+  const waiting = onToPick ? waitingWords(answer) : null
+  // An open batch prints its own sheet (BatchDetail.tsx).
+  const paper = usePaper(() => (narrow || onBatches || batchId || allRows.length === 0 ? null : pickPaper({
+    tab: def.label, rows, all: allRows.length, search: searchDraft, printedAt: whenWords(Date.now()),
+    left: [truncated ? `This is not all: only the oldest ${PICK_LIMIT} shipments are on it` : null, waiting],
+  })))
   const notices = (
     <>
       {/* R-V1: data shown → one warning banner "Could not refresh the pick list" · Try again. */}
       {answer && <ReadError thing="the pick list" error={current.error} shown onRetry={() => void load()} reading={reading} />}
+      {marked && (
+        <Banner tone="success" title={marked.words} onDismiss={() => setMarked(null)}
+          action={<Button size="sm" touch={narrow} onClick={() => void undoMark()} heldReason={busy ? 'Working…' : null}>Undo</Button>}>
+          Pack says now that they are ready.
+        </Banner>
+      )}
       {markRefused && (
         <Banner
           tone={markRefused.tone}
@@ -447,6 +504,11 @@ function PickList() {
           action={<Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipQueue')}>Open the ship queue</Link></Button>}
         >
           {markRefused.lines.map((l) => <div key={l}>{l}</div>)}
+        </Banner>
+      )}
+      {waiting && (
+        <Banner tone="info" title={waiting} action={<Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipments', { tab: 'label_to_buy' })}>Show them</Link></Button>}>
+          The buyer was asked something, or somebody holds the order. They come back by themselves.
         </Banner>
       )}
       {truncated && (
@@ -493,8 +555,12 @@ function PickList() {
   ) : null
   const batchCrumb = batchId && batchCode ? batchCode : undefined
   const shapes = (
-    <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} pageWarehouse={state.warehouse} canCreate={canPick}
-      frozen={shapeFrozen} onFrozen={setShapeFrozen} onCreated={shapesMade} onReread={load} />
+    <>
+      <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} pageWarehouse={state.warehouse} canCreate={canPick}
+        frozen={shapeFrozen} onFrozen={setShapeFrozen} onCreated={shapesMade} onReread={load} />
+      {confirm.element}
+      {markQuestion}
+    </>
   )
 
   if (narrow && batchView) {
@@ -513,9 +579,9 @@ function PickList() {
       setScanNote({ tone: hit.kind === 'ticked' ? 'success' : 'danger', words: hit.words })
     }
     return (
-      <OutboundFrame kind="sheet" title="Pick lists">
+      <OutboundFrame kind="sheet" title="Pick lists" actions={<Button size="sm" touch asChild><Link href={packHomeHref()}>Pack</Link></Button>}>
         <div className={s.phone}>
-          {(current.error && answer) || truncated || markRefused ? <div className={s.phoneNotices}>{notices}</div> : null}
+          {(current.error && answer) || truncated || waiting || markRefused || marked ? <div className={s.phoneNotices}>{notices}</div> : null}
           {failed ? <div className={s.phoneNotices}>{errorCard}</div> : !answer ? <div className={s.phoneNotices}>{loadingCard}</div> : allRows.length === 0 ? (
             <div className={s.phoneNotices}>
               {/* Same data, same answer as the desktop (audit V): picked today earns the all-clear and its way to Pack. */}
@@ -531,13 +597,15 @@ function PickList() {
               note={scanNote}
               onScan={onScan}
               onToggle={(key) => toggleFloor(key)}
+              // Pack stands beside the title: with two rows of buttons at the bottom the next bin was below them.
               actions={[
-                { id: 'pack', label: 'Pack', onPress: () => router.push(packHomeHref()) },
-                { id: 'all', label: markAllWord(everyShipment.length), icon: <ListChecks aria-hidden />, onPress: markAll, heldReason: allHeld ?? null },
+                { id: 'all', label: markAllWord(everyShipment.length), icon: <ListChecks aria-hidden />, onPress: () => void markAll(), heldReason: allHeld ?? null },
               ]}
             />
           )}
         </div>
+        {confirm.element}
+        {markQuestion}
       </OutboundFrame>
     )
   }
@@ -552,7 +620,7 @@ function PickList() {
     </GridSelectionActions>
   ) : null
   const markAllButton = onToPick && ticked.size === 0 && everyShipment.length > 0 ? (
-    <Button size="sm" variant="primary" onClick={markAll} heldReason={allHeld} title={allHeld ? undefined : MARK_ALL_TITLE}>
+    <Button size="sm" variant="primary" onClick={() => void markAll()} heldReason={allHeld} title={allHeld ? undefined : MARK_ALL_TITLE}>
       <ListChecks size={13} aria-hidden /> {markAllWord(everyShipment.length)}
     </Button>
   ) : null
@@ -666,7 +734,7 @@ function PickList() {
       actions={(
         <>
           <ScanBox scope={scanScope} />
-          <Button size="sm" onClick={printList} heldReason={onBatches || allRows.length === 0 ? 'Nothing to print' : undefined}>
+          <Button size="sm" onClick={paper.print} heldReason={onBatches || allRows.length === 0 ? 'Nothing to print' : undefined}>
             <Printer size={13} aria-hidden /> Print
           </Button>
           <Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}>
@@ -699,12 +767,12 @@ function PickList() {
               />
             </div>
           )}
-          <p className={s.printOnly}>{def.label} · {totalsWords(rows, warehouses)} · printed {whenInSentence(Date.now())}</p>
         </div>
         {card}
       </div>
       {batchView}
       {shapes}
+      {paper.element}
     </OutboundFrame>
   )
 }

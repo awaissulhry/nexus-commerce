@@ -207,6 +207,39 @@ describe('release', () => {
   })
 })
 
+describe('goods nobody decided about yet keep the shipment open', () => {
+  const problem = (shipmentId: string, itemId: string, status: string) => inside(() => database.client.inboundDiscrepancy.create({ data: { inboundShipmentId: shipmentId, inboundShipmentItemId: itemId, reasonCode: 'DAMAGED', status, description: 'Test' } as never }))
+  const statusOf = (id: string) => inside(async () => (await database.client.inboundShipment.findUniqueOrThrow({ where: { id } })).status)
+
+  it('a solved problem does not finish a shipment with held units; when they are decided it does', async () => {
+    const s = await shipment()
+    await receive(s.id, s.itemId, 8, { qcStatus: 'HOLD' })
+    await receive(s.id, s.itemId, 10)
+    const p = await problem(s.id, s.itemId, 'REPORTED')
+    const { updateDiscrepancyStatus } = await import('../inbound.service.js')
+    await inside(() => updateDiscrepancyStatus({ discrepancyId: p.id, status: 'RESOLVED' }))
+    expect(await statusOf(s.id)).toBe('RECEIVED')
+    expect((await release(s.id, s.itemId, { quantity: 5 })).status).toBe(200)
+    expect(await statusOf(s.id)).toBe('RECEIVED')
+    expect((await release(s.id, s.itemId)).status).toBe(200)
+    expect(await stock(s.productId)).toBe(10)
+    expect(await statusOf(s.id)).toBe('RECONCILED')
+  })
+
+  it('a shipment that was finished too early still lets a person decide about its held units, and takes no new ones', async () => {
+    const s = await shipment({ quantityReceived: 10, quantityPassed: 2, quantityHeld: 5, quantityFailed: 3, qcStatus: 'HOLD' })
+    await inside(() => database.client.inboundShipment.update({ where: { id: s.id }, data: { status: 'RECONCILED' } }))
+    const more = await receive(s.id, s.itemId, 11)
+    expect([more.status, more.body.code]).toEqual([409, 'FINISHED'])
+    const released = await release(s.id, s.itemId, { quantity: 5 })
+    expect(released.status, JSON.stringify(released.body)).toBe(200)
+    const scrapped = await scrap(s.id, s.itemId)
+    expect(scrapped.status, JSON.stringify(scrapped.body)).toBe(200)
+    expect(await counts(s.itemId)).toEqual({ passed: 7, held: 0, failed: 0, scrapped: 3, qc: 'PASS' })
+    expect(await stock(s.productId)).toBe(5)
+  })
+})
+
 describe('scrap', () => {
   it('the old body { reason } scraps every held and failed unit, moves no stock and reports it to the supplier', async () => {
     const s = await shipment()
@@ -247,7 +280,7 @@ describe('scrap', () => {
     const move = await inside(() => database.client.stockMovement.findFirstOrThrow({ where: { id: r.body.taken[0].stockMovementId } }))
     expect(move).toMatchObject({ change: -1, reason: 'WRITE_OFF' })
     // Two units sold meanwhile: only one is still on the shelf.
-    await inside(() => database.client.stockLevel.updateMany({ where: { productId: s.productId, locationId: ids.location }, data: { quantity: 1 } }))
+    await inside(() => database.client.stockLevel.updateMany({ where: { productId: s.productId, locationId: ids.location }, data: { quantity: 1, available: 1 } }))
     const gone = await scrap(s.id, s.itemId, { from: 'PASSED', quantity: 3 })
     expect(gone.status).toBe(409)
     expect(gone.body).toMatchObject({ code: 'STOCK_GONE', current: 1 })
@@ -285,10 +318,10 @@ describe('the migration fill (20261209i_inbound_qc_quantities, part 4)', () => {
       const db = database.client
       if (o.noProduct) await db.inboundShipmentItem.update({ where: { id: s.itemId }, data: { productId: null } })
       for (const r of o.receipts) {
-        const m = r.moved ? await db.stockMovement.create({ data: { productId: s.productId, change: r.q, balanceAfter: 0, reason: 'SUPPLIER_DELIVERY', referenceType: 'InboundShipment', referenceId: s.id } }) : null
+        const m = r.moved ? await db.stockMovement.create({ data: { productId: s.productId, locationId: ids.location, change: r.q, balanceAfter: 0, reason: 'SUPPLIER_DELIVERY', referenceType: 'InboundShipment', referenceId: s.id } }) : null
         await db.inboundReceipt.create({ data: { inboundShipmentItemId: s.itemId, quantity: r.q, qcStatus: r.qc, stockMovementId: m?.id ?? null } })
       }
-      if (o.released) await db.stockMovement.create({ data: { productId: s.productId, change: o.released, balanceAfter: 0, reason: 'INBOUND_RECEIVED', referenceType: 'InboundShipment', referenceId: s.id, notes: `QC release: ${o.released} units from HOLD hold` } })
+      if (o.released) await db.stockMovement.create({ data: { productId: s.productId, locationId: ids.location, change: o.released, balanceAfter: 0, reason: 'INBOUND_RECEIVED', referenceType: 'InboundShipment', referenceId: s.id, notes: `QC release: ${o.released} units from HOLD hold` } })
     })
     return s
   }

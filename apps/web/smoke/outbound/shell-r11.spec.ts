@@ -32,36 +32,6 @@ async function readOnly(page: Page): Promise<string[]> {
   return writes
 }
 
-/** The page controls the Ask AI button overlaps, measured on the part of each control that is really on screen. */
-function controlsUnderAskAi(page: Page) {
-  return page.evaluate(() => {
-    const fab = document.querySelector('[data-nds-fab]')?.getBoundingClientRect()
-    if (!fab) return ['(no Ask AI button)']
-    const main = document.getElementById('main-content')!.getBoundingClientRect()
-    const hits: string[] = []
-    for (const el of document.querySelectorAll('#main-content button, #main-content a[href], #main-content input, #main-content select, #main-content [role="tab"]')) {
-      const r = el.getBoundingClientRect()
-      if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue
-      // The visible part: clipped by the page's scroll area and the window.
-      const top = Math.max(r.top, main.top, 0), bottom = Math.min(r.bottom, main.bottom, window.innerHeight)
-      const left = Math.max(r.left, main.left, 0), right = Math.min(r.right, main.right, window.innerWidth)
-      if (bottom <= top || right <= left) continue
-      if (right > fab.left && left < fab.right && bottom > fab.top && top < fab.bottom) hits.push((el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 40))
-    }
-    return hits
-  })
-}
-
-async function scrollMain(page: Page, where: 'top' | 'middle' | 'end') {
-  await page.evaluate((w) => {
-    for (const el of [document.getElementById('main-content'), ...document.querySelectorAll('#main-content .ag-body-viewport')] as HTMLElement[]) {
-      if (!el) continue
-      el.scrollTop = w === 'top' ? 0 : w === 'end' ? el.scrollHeight : (el.scrollHeight - el.clientHeight) / 2
-    }
-  }, where)
-  await page.waitForTimeout(250)
-}
-
 /**
  * A primary button of the page: the page's own when the data draws one, else a DS probe button placed in the page's
  * content (it reads the same cascade: the tokens the shell hands the page). Returns its locator.
@@ -78,22 +48,6 @@ async function pagePrimary(page: Page) {
     document.querySelector('#main-content h1')!.after(b)
   })
   return page.locator('#r11-probe')
-}
-
-/** The To pick read: the real answer, or — when the seed has nothing to pick — one stub parcel, so the floor bar draws. */
-async function somethingToPick(page: Page) {
-  await page.route(/\/api\/fulfillment\/pick-list\?status=DRAFT/, async (route) => {
-    const res = await route.fetch()
-    const body = await res.json() as { warehouses: { shipments: unknown[] }[] }
-    if (body.warehouses?.some((w) => w.shipments.length > 0)) return route.fulfill({ response: res, json: body })
-    const shipment = {
-      shipmentId: 'r11-stub', status: 'READY_TO_PICK', orderId: null, orderRef: '402-0000000-0000001', orderChannel: 'AMAZON',
-      customerName: 'Stub Buyer', marketplace: 'IT', pickBatch: null, createdAt: new Date().toISOString(), carrierCode: 'SENDCLOUD',
-      itemCount: 1, totalUnits: 1,
-      items: [{ shipmentItemId: 'r11-i1', productId: null, sku: 'R11-STUB-SKU', productName: 'Stub item', quantity: 1, location: { locationCode: 'IT-MAIN', binCode: 'A-01-1', onHand: 3, available: 3 } }],
-    }
-    await route.fulfill({ response: res, json: { warehouses: [{ warehouseId: null, code: 'IT-MAIN', name: 'IT-MAIN', shipmentCount: 1, shipments: [shipment] }], totals: { warehouses: 1, shipments: 1, items: 1, units: 1 } } })
-  })
 }
 
 const CONTRAST = `
@@ -150,40 +104,23 @@ test.describe('R11 shell @outbound', () => {
   })
 
   for (const path of [outbound('/pick-list'), outbound(''), `${WORKSPACE_PATH}/orders`]) {
-    test(`1440: Ask AI covers no page control on ${path.replace(WORKSPACE_PATH, '') || '/'} (top, middle, end of the scroll)`, async ({ page }) => {
+    test(`1440: Ask AI opens from the top bar on ${path.replace(WORKSPACE_PATH, '') || '/'}, takes the typing, and Esc gives the focus back`, async ({ page }) => {
       const writes = await readOnly(page)
       await page.setViewportSize(DESKTOP)
       await page.goto(path)
-      await expect(page.locator('[data-nds-fab]')).toBeVisible()
       await expect(page.locator('h1').first()).toBeVisible()
-      await page.waitForTimeout(800)
-      for (const where of ['top', 'middle', 'end'] as const) {
-        await scrollMain(page, where)
-        expect(await controlsUnderAskAi(page), where).toEqual([])
-      }
-      // The button sits in the strip under the page, not over it.
-      const gap = await page.evaluate(() => document.querySelector('[data-nds-fab]')!.getBoundingClientRect().top - document.getElementById('main-content')!.getBoundingClientRect().bottom)
-      expect(gap).toBeGreaterThanOrEqual(0)
+      await expect(page.locator('[data-nds-fab]')).toHaveCount(0)
+      const ask = page.getByRole('banner').getByRole('button', { name: 'Ask AI' })
+      await ask.click()
+      const panel = page.getByRole('dialog', { name: /copilot/ })
+      await expect(panel).toBeVisible()
+      await expect(panel.getByRole('textbox')).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(panel).toHaveCount(0)
+      await expect(ask).toBeFocused()
       expect(writes).toEqual([])
     })
   }
-
-  test('390: Ask AI sits under the pick list\'s floor action bar, never on "Mark all … picked"', async ({ page }) => {
-    const writes = await readOnly(page)
-    await somethingToPick(page)
-    await page.setViewportSize(PHONE)
-    await page.goto(outbound('/pick-list'))
-    await expect(page.locator('[data-nds-fab]')).toBeVisible()
-    const bar = page.locator('.nds-floor-frame-actions').first()
-    await expect(bar).toBeVisible()
-    for (const where of ['top', 'end'] as const) {
-      await scrollMain(page, where)
-      expect(await controlsUnderAskAi(page), where).toEqual([])
-      const [b, f] = await Promise.all([bar.boundingBox(), page.locator('[data-nds-fab]').boundingBox()])
-      expect(b!.y + b!.height, 'the bar ends above the button').toBeLessThanOrEqual(f!.y + 0.5)
-    }
-    expect(writes).toEqual([])
-  })
 
   test('Tab across the rail: one stop per rail control, each a real control with a visible ring', async ({ page }) => {
     const writes = await readOnly(page)

@@ -1,12 +1,12 @@
 /**
  * eBay Financial Events daily sync cron.
- * Pulls yesterday's eBay Sell Finances transactions, matches to orders,
+ * Pulls the eBay Sell Finances transactions of the last three days, matches to orders,
  * writes FinancialTransaction rows. Runs at 03:30 UTC daily.
  * Gated behind NEXUS_ENABLE_EBAY_FINANCIAL_CRON=1.
  */
 
 import cron from '../lib/cron/clustered.js'
-import { syncEbayYesterdayFinancials } from '../services/ebay-financial-events.service.js'
+import { syncLastDaysEbayFinancials } from '../services/ebay-financial-events.service.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
@@ -15,7 +15,7 @@ let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 async function runEbayFinancialSync(): Promise<void> {
   try {
     await recordCronRun('ebay-financial-sync', async () => {
-      const s = await syncEbayYesterdayFinancials()
+      const s = await syncLastDaysEbayFinancials()
       return `fetched=${s.txFetched} created=${s.txCreated} skipped=${s.txSkipped} matched=${s.ordersMatched} ms=${s.durationMs}`
     })
   } catch (err) {

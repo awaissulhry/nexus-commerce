@@ -41,7 +41,7 @@ type Cell = ICellRendererParams<RuleItem>
 
 const NameCell = memo(function NameCell({ data }: Cell) {
   if (!data) return null
-  return <IdentityCell noImage title={data.name} titleAttr={data.name} sub={data.notes ? <span title={data.notes}>{data.notes}</span> : undefined} />
+  return <IdentityCell noImage title={data.name} titleAttr={data.name} sub={data.notes ? <span className="nds-cell-value-text" title={data.notes}>{data.notes}</span> : undefined} />
 })
 
 const FirstTryCell = memo(function FirstTryCell({ data }: Cell) {

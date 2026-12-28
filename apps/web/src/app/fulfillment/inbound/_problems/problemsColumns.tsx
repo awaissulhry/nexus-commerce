@@ -52,7 +52,7 @@ export const ProductCell = memo(function ProductCell({ data }: ICellRendererPara
       image={p.photo}
       title={<span className={s.cut} title={p.title}>{p.title}</span>}
       sku={p.sku}
-      sub={p.variant ? <span className={s.cut}> · {p.variant}</span> : undefined}
+      sub={p.variant ? <span className={s.cut} title={p.variant}> · {p.variant}</span> : undefined}
     />
   )
 })
@@ -60,11 +60,12 @@ export const ProductCell = memo(function ProductCell({ data }: ICellRendererPara
 function ShipmentCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
+  const from = [data.poNumber && data.poNumber !== data.shipmentName.replace(/^Expected from /, '') ? data.poNumber : null, data.supplier].filter(Boolean).join(' · ') || 'No supplier'
   return (
     <IdentityCell
       noImage
       title={<Link href={v.shipmentHref(data.item.shipment.id)} className="nds-cell-title-link" title="Open the shipment" scroll={false} onClick={ownClick}>{data.shipmentName}</Link>}
-      sub={<span className={s.cut}>{[data.poNumber && data.poNumber !== data.shipmentName.replace(/^Expected from /, '') ? data.poNumber : null, data.supplier].filter(Boolean).join(' · ') || 'No supplier'}</span>}
+      sub={<span className={s.cut} title={from}>{from}</span>}
     />
   )
 }
@@ -120,7 +121,7 @@ export function problemColumns(verbs: RefObject<ProblemVerbs>, notes: boolean): 
     { colId: 'reason', headerName: 'Reason', valueGetter: (p) => p.data?.reason ?? '', cellRenderer: ReasonCell, minWidth: 170, width: 172 },
     { colId: 'happened', headerName: 'What happened', valueGetter: (p) => p.data?.happened ?? '', cellRenderer: HappenedCell, minWidth: 200, width: 240, flex: 1 },
     { colId: 'shipment', headerName: 'Shipment · supplier', valueGetter: (p) => p.data?.shipmentName ?? '', cellRenderer: live(ShipmentCell, verbs, 'ProblemShipmentCell'), minWidth: 200, width: 220 },
-    { colId: 'stake', headerName: 'At stake', valueGetter: (p) => p.data?.euroCents ?? null, cellRenderer: StakeCell, minWidth: 100, width: 110, type: 'rightAligned' },
+    { colId: 'stake', headerName: 'At stake', valueGetter: (p) => (Number.isNaN(p.data?.euroCents) ? null : p.data?.euroCents ?? null), cellRenderer: StakeCell, minWidth: 100, width: 110, type: 'rightAligned' },
     { colId: 'status', headerName: 'Status · reported', valueGetter: (p) => p.data?.pill.word ?? '', cellRenderer: StatusCell, minWidth: 220, width: 230 },
     ...(notes ? [{ colId: 'note', headerName: 'Resolution note', valueGetter: (p: { data?: ProblemRow }) => p.data?.note ?? '', cellRenderer: NoteCell, minWidth: 180, width: 220, flex: 1 } as ColDef<ProblemRow>] : []),
   ]

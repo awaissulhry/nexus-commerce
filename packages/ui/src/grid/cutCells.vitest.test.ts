@@ -189,10 +189,15 @@ describe('grid.css — the fade, the lift and the "…"', () => {
     const root = ruleOf(css, ':where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > :where(:not(.nds-cell-actions)) {')
     expect(root).toContain('min-width: 0;')
     expect(root).toContain('max-width: 100%;')
-    const words = ruleOf(css, ":where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > * > :where([data-nds-plain]):not(button, input, select, textarea, [role='button']) {")
+    const words = ruleOf(css, ":where(.nds-ag-nexus .ag-cell-value:not([data-nds-tip])) > * > :where([data-nds-plain]):not(button, input, select, textarea, [role='button'], img, svg) {")
     expect(words).toContain('overflow: hidden;')
     expect(words).toContain('text-overflow: ellipsis;')
     expect(words).not.toContain('white-space')
+  })
+  it('a change in one cell never restyles the others: `:has()` stands on the box that changes, never on the cell in front of it (2026-12-25)', () => {
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(rules).not.toMatch(/\.ag-cell(?:-value)?(?::not\()?:has\(\.nds-tooltip\)\)*\s*(?:>|\.ag-)/)
+    expect(':where(.nds-ag-nexus .ag-cell-value:not(:has(.nds-tooltip))) > *').toMatch(/\.ag-cell(?:-value)?(?::not\()?:has\(\.nds-tooltip\)\)*\s*(?:>|\.ag-)/)
   })
   it('VS2: a chip of plain words ends in "…" inside its capsule, as the chip’s own truncate draws it', () => {
     const chip = ruleOf(css, '.nds-ag-nexus .ag-cell :is(.nds-pill, .nds-tag):where([data-nds-plain]) {')

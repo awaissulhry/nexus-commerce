@@ -9,7 +9,7 @@
  *   lanes      one lane per carrier with parcels or a pickup today, 08:00–20:00: its windows, a now marker, its words.
  *   cards      one card per carrier with parcels: the parcels as icons (10, then "+n"), Mark n shipped, Close and print.
  *   step 1     the Label printed parcels (one read, the newest 200): All printed · Printed today; "Mark all n shipped"
- *              asks once ("Mark n parcels shipped?", per carrier) and sends ≤ 200 ids (bulk-mark-shipped, keyed). A label
+ *              asks once ("Mark n parcels shipped?", per carrier; an order that a person must look at first is named there, shipAsks) and sends ≤ 200 ids (bulk-mark-shipped, keyed). A label
  *              whose void has no known outcome never ships from here (the API refuses it): it is left out and said.
  *   step 2     today's pickups of every carrier Nexus holds (GET carriers/:code/pickups), and always Amazon Buy Shipping's
  *              (used through Amazon, it may have no carrier row; the API answers none): a one-time pickup for today, a
@@ -19,9 +19,11 @@
  *              Only a one-time pickup is cancelled here; a recurring one is changed in Settings › Carriers.
  *   step 3     the handover list: parcels per carrier from the same read; printing it is Coming later (no manifest read).
  */
+import { italianHolidayOn } from '@nexus/shared/fba-working-day'
 import { comingLater } from '../../../_lib/heldWords'
 import { SHIP_MAX, VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
+import { splitAsks } from '../../_lib/askFirst'
 import { daysWords, today as todayYmd, type PickupWarehouse } from '../../carriers/_carriers/pickupForm'
 import { pickupRows, type Pickup, type PickupRow } from '../../carriers/_carriers/pickupsMetricsModel'
 
@@ -30,6 +32,8 @@ import { pickupRows, type Pickup, type PickupRow } from '../../carriers/_carrier
 /** The newest Label printed parcels, one read: the API's page cap, which is also bulk-mark-shipped's cap. */
 export const PRINTED_PAGE_SIZE = SHIP_MAX
 export const PRINTED_QUERY = `tab=label_printed&pageSize=${PRINTED_PAGE_SIZE}`
+/** A label of Friday, looked at on Monday: Shipments lists it under Exceptions (no pickup after 48 h). It is still here, so it counts here (06-19). */
+export const OLD_PRINTED_QUERY = `tab=exceptions&reason=NO_PICKUP_48H&pageSize=${PRINTED_PAGE_SIZE}`
 export const POLL_MS = 60_000
 
 // ── Day words ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -126,6 +130,9 @@ export function shipAsides(plan: ShipPlan): string[] {
   ]
 }
 
+/** Parcels in the question whose orders a person must look at first ("The buyer pressed Cancel on eBay"), and the ones that go without them. */
+export const shipAsks = (rows: readonly ShipRow[]) => splitAsks(rows, (r) => ({ id: r.id, ref: r.order?.channelOrderId || 'No order' }))
+
 // ── Step 2: pickups today ───────────────────────────────────────────────────────────────────────────────────────────
 
 /** Amazon Buy Shipping: used through Amazon, its pickups are recorded in Nexus only (R-V12). */
@@ -138,10 +145,13 @@ export function pickupCarriers(items: readonly { code: string }[] | null | undef
   return [...known.filter((c) => codes.includes(c)), ...codes.filter((c) => !known.includes(c)).sort()]
 }
 
-/** A pickup that comes today: a one-time pickup for today (stored as midnight UTC of its day), a weekly one on today's day. */
-export function isTodayPickup(p: Pick<Pickup, 'isRecurring' | 'daysOfWeek' | 'scheduledFor' | 'status'>, now: Date): boolean {
+/** A pickup that comes today: a one-time pickup for today (stored as midnight UTC of its day), a weekly one on today's day. No weekly one on a
+ *  national holiday: the daily job books none then (one that it booked all the same still stands here). */
+export function isTodayPickup(p: Pick<Pickup, 'isRecurring' | 'daysOfWeek' | 'scheduledFor' | 'status'> & Partial<Pick<Pickup, 'lastDispatchAt'>>, now: Date): boolean {
   if (p.status !== 'ACTIVE' && p.status !== 'CANCELLATION_REQUESTED') return false
   if (p.isRecurring) {
+    const today = todayYmd(now.getTime())
+    if (italianHolidayOn(today) && !(p.lastDispatchAt && todayYmd(Date.parse(p.lastDispatchAt)) === today)) return false
     // The API's bitmap: Mon = 1 … Sun = 64 (pickupForm DAYS); getDay() counts from Sunday.
     return ((p.daysOfWeek ?? 0) & (1 << ((now.getDay() + 6) % 7))) !== 0
   }
@@ -255,6 +265,8 @@ export const BOOK_ONLY_SENDCLOUD = 'Sendcloud is not connected: a pickup is book
 export interface TodayAnswer {
   day: string
   done: { shipped: number }
+  /** "Close the day" was pressed today, here or on another computer. */
+  closed?: { at: string; by: string | null } | null
   due: { total: number; shipped: number; labelled: number; inProgress: number; noParcel: number; overdueOpen: number }
 }
 
@@ -306,6 +318,8 @@ export interface TodayBarView {
   toGo: number
   due: number
   lateBefore: number
+  /** Orders that left today and were due on another day: the late ones a person sent count too. */
+  otherDays: number
 }
 
 /** The today bar (the queue's, kit V-03): orders due today in four parts, the open late ones from before. */
@@ -323,6 +337,7 @@ export function todayBar(t: TodayAnswer): TodayBarView {
     toGo: d.inProgress + d.noParcel,
     due: d.total,
     lateBefore: d.overdueOpen,
+    otherDays: Math.max(0, t.done.shipped - d.shipped),
   }
 }
 
@@ -455,7 +470,7 @@ export const closedTitle = (shippedToday: number | null) => (shippedToday == nul
 
 // ── Step 3: handover list ───────────────────────────────────────────────────────────────────────────────────────────
 
-export const HANDOVER_HELD = comingLater('a manifest per carrier needs a new endpoint')
+export const HANDOVER_HELD = comingLater('one handover list for each carrier')
 
 // ── Words ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 

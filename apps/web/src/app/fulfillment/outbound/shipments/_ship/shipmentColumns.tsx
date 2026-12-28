@@ -10,7 +10,7 @@
  * sorts (the Sort filter): no column sorts on the client.
  *
  * Action: Label to buy — "Buy label · €price" (the rate read for the row; held with the reason while it is not known)
- * or "Enter tracking" for a manual carrier ("Tracking saved" after). Label printed, In transit, Delivered — the
+ * or "Enter tracking" for a manual carrier ("Mark shipped" and "Change" once it has its number). Label printed, In transit, Delivered — the
  * LaterTabActions (Mark shipped, Reprint; Mark delivered (Coming later); Open). Exceptions and Trash — the
  * ExcTrashActions (the problem's button and the ⋯ menu; Restore).
  */
@@ -22,15 +22,19 @@ import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { MoreLines } from '../../_ui/OrderLine'
-import { lineRest, orderLineWords } from '../../_lib/orderLineModel'
+import { orderLineWords } from '../../_lib/orderLineModel'
+import { AskLine } from '../../_ui/AskLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { OWN_COURIER } from '../../_order/parcelsModel'
 import { outboundHref } from '../../_lib/outboundRoutes'
+import { hasTypedTracking } from './phoneModel'
+import { PRINTED_HELD } from './printedModel'
 import { ExcTrashActions } from './ExcTrashActions'
 import { DUE_BAR_WORDS } from '../../../_lib/ageWords'
 import { LaterTabActions } from './LaterTabActions'
-import { GiveWay, Keep, SubLine } from './SubLine'
-import { READING_RATE, exceptionWords, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
+import { GiveWay, Keep, SkuPart, SubLine } from './SubLine'
+import { READING_RATE, exceptionWords, shipRowView, tabColumns, waitHeld, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
 import { costView, problemView, stageSteps, uploadPillTone } from './stageModel'
 import s from './shipments.module.css'
 
@@ -50,10 +54,16 @@ export interface ShipGridContext {
   orderLink: (orderId: string) => string
   buy: (row: ShipRow) => void
   track: (row: ShipRow) => void
+  /** "I use my own courier": no label, the number is typed. */
+  ownCourier: (row: ShipRow) => void
   /** Label printed: the row's steps (usePrintedSteps). */
   ship: (row: ShipRow) => void
   reprint: (row: ShipRow) => void
   voidOne: (row: ShipRow) => void
+  /** A cancelled order: a person saw at the carrier that its label is void. */
+  labelSettled: (row: ShipRow) => void
+  /** The buyer has a new address at the shop: a person says that the label is right all the same. */
+  labelRight: (row: ShipRow) => void
   openOrder: (orderId: string) => void
   /** Exceptions and Trash: the row's steps (useExcTrashSteps). */
   retry: (row: ShipRow) => void
@@ -81,16 +91,18 @@ const OrderCell = memo(function OrderCell({ data, context }: Cell) {
     <div className={s.orderCell}>
       <div className={s.orderTitle}>
         {title}
-        <span className={s.tags}><OrderTags channel={v.channel} market={v.market} fulfilment={v.fulfilment} prime={v.prime} business={v.business} hideChannel /></span>
+        <span className={s.tags}><OrderTags channel={v.channel} market={v.market} fulfilment={v.fulfilment} prime={v.prime} business={v.business} payment={v.payment} hideChannel /></span>
       </div>
-      <div className="nds-cell-sub" title={v.chanBuyer}>{v.chanBuyer}</div>
+      <div className="nds-cell-sub">
+        {data.askFirst ? <AskLine why={data.askFirst} after={<span title={v.chanBuyer}>{v.chanBuyer}</span>} /> : <span className="nds-cell-value-text" title={v.chanBuyer}>{v.chanBuyer}</span>}
+      </div>
     </div>
   )
 })
 
 /**
- * The order's first line (OrderLine's list form: title over "SKU · variant · × qty · +n more"), with the SKU and the
- * "+n more" trigger whole and the variant words giving way (SubLine).
+ * The order's first line, in the order of the ship queue: the title with "+n more", over "SKU · × qty · variant". What stands last
+ * gives way: at 1280 the old order ("… · × qty · +n more" at the end) cut how many. The SKU says colour and size too.
  */
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
   if (!data) return null
@@ -98,15 +110,15 @@ const ItemsCell = memo(function ItemsCell({ data }: Cell) {
   const first = lines[0]
   if (!first) return <IdentityCell noImage title="—" />
   const w = orderLineWords(lines)
-  const rest = lineRest(first)
+  const kind = first.variant?.trim()
   return (
     <IdentityCell
       image={w.image}
-      title={<span className="nds-cell-value-text" title={w.firstTitle}>{w.firstTitle}</span>}
+      title={<><span className="nds-cell-value-text" title={w.firstTitle}>{w.firstTitle}</span>{w.more > 0 && <Keep><MoreLines lines={lines} more={w.more} /></Keep>}</>}
       sub={<SubLine>
-        <Keep mono title={first.sku}>{first.sku}</Keep>
-        <GiveWay title={rest}>{rest}</GiveWay>
-        {w.more > 0 && <Keep>· <MoreLines lines={lines} more={w.more} /></Keep>}
+        <SkuPart beside="qty">{first.sku}</SkuPart>
+        <Keep>× {first.qty}</Keep>
+        {kind && <GiveWay title={kind}>· {kind}</GiveWay>}
       </SubLine>}
     />
   )
@@ -137,7 +149,7 @@ function ProblemCell({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
       ) : p.text === 'Upload failed' ? (
         <Link href={outboundHref('tracking', { tab: 'failed', upload: p.uploadId ?? undefined })} className={`nds-cell-title-link ${s.problemLink}`} title={p.title}>Tracking detail</Link>
       ) : words.sub ? (
-        <span className="nds-cell-sub" title={words.sub}>{words.sub}</span>
+        <span className="nds-cell-sub"><span className="nds-cell-value-text" title={words.sub}>{words.sub}</span></span>
       ) : null}
     </div>
   )
@@ -161,8 +173,8 @@ const CarrierCell = memo(function CarrierCell({ data, context }: Cell) {
   if (!data || !ctx) return null
   const v = view(data, ctx)
   const wh = data.warehouse?.code
-  // The tracking number is drawn whole (people copy it); the service name gives way. No service → no empty span (and no
-  // stray gap) before the number. The warehouse is a small Pill beside the carrier (P1 §3.5).
+  // The tracking number stands first and whole (people copy it; only one longer than the column ends in "…"); the service name after
+  // it gives way. No service → no empty span and no stray dot. The warehouse is a small Pill beside the carrier (P1 §3.5).
   return (
     <IdentityCell
       noImage
@@ -170,7 +182,7 @@ const CarrierCell = memo(function CarrierCell({ data, context }: Cell) {
         <span className="nds-cell-value-text" title={v.carrier}>{v.carrier}</span>
         {wh && <Pill tone="neutral" title={`Ships from warehouse ${wh}`}>{wh}</Pill>}
       </span>}
-      sub={<SubLine>{v.service && <GiveWay title={v.service}>{v.service}</GiveWay>}{v.sep && <Keep>·</Keep>}{v.tracking && <Keep mono title={v.tracking}>{v.tracking}</Keep>}</SubLine>}
+      sub={<SubLine>{v.tracking && <SkuPart beside={v.service ? 'words' : undefined}>{v.tracking}</SkuPart>}{v.service && <GiveWay title={v.service}>{v.sep ? '· ' : ''}{v.service}</GiveWay>}</SubLine>}
     />
   )
 })
@@ -220,14 +232,22 @@ const UploadCell = memo(function UploadCell({ data, context }: Cell) {
   return <Pill tone={uploadPillTone(v.upText)} dot aria-label={`Tracking to ${channel}: ${v.upText}`}>{v.upText}</Pill>
 })
 
-/** Label to buy: Buy label · €price, or Enter tracking (manual carrier). */
+/** Label to buy: Buy label · €price; a manual carrier Enter tracking, then Mark shipped (and Change for a wrong number). */
 function ActionCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   if (ctx.tab === 'exceptions' || ctx.tab === 'trash') return <ExcTrashActions row={data} ctx={ctx} />
   if (ctx.tab !== 'label_to_buy') return <LaterTabActions row={data} ctx={ctx} />
   if (data.carrierCode === 'MANUAL') {
-    if (ctx.tracked.has(data.id)) return <span className={s.actions}><Tag tone="success">Tracking saved</Tag></span>
+    if (hasTypedTracking(data, ctx.tracked.has(data.id))) {
+      const held = ctx.heldReason ?? ctx.blocked[data.id] ?? waitHeld(data) ?? (ctx.running ? PRINTED_HELD.running : null)
+      return (
+        <span className={s.actions}>
+          <Button size="sm" variant="primary" onClick={() => ctx.ship(data)} heldReason={held}>Mark shipped</Button>
+          <Button size="sm" onClick={() => ctx.track(data)} heldReason={ctx.heldReason} aria-label="Change the tracking number">Change</Button>
+        </span>
+      )
+    }
     return (
       <span className={s.actions}>
         <Button size="sm" variant="primary" onClick={() => ctx.track(data)} heldReason={ctx.heldReason}>
@@ -240,12 +260,14 @@ function ActionCell({ data, context }: Cell) {
   const amount = rate?.state === 'read' ? { value: rate.rate.priceEur, currency: 'EUR' } : null
   const held = ctx.heldReason
     ?? ctx.blocked[data.id]
+    ?? waitHeld(data)
     ?? (rate?.state === 'none' ? rate.reason : rate?.state === 'read' ? null : READING_RATE)
   return (
     <span className={s.actions}>
       <Button size="sm" variant="primary" onClick={() => ctx.buy(data)} heldReason={held}>
         <TagIcon size={13} aria-hidden /> {moneyButtonLabel({ verb: 'Buy', noun: 'label', amount })}
       </Button>
+      <Button size="sm" onClick={() => ctx.ownCourier(data)} heldReason={ctx.heldReason ?? ctx.blocked[data.id] ?? null} aria-label={OWN_COURIER} title={OWN_COURIER}><Truck size={13} aria-hidden /></Button>
     </span>
   )
 }
@@ -258,12 +280,12 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   const c = tabColumns(tab)
   const w = SHIP_WIDTHS[tab]
   return [
-    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: w.order, flex: 1.3 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: w.items, flex: 1.3 },
+    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, ...share(w.order) },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, ...share(w.items) },
     { colId: 'status', headerName: c.statusHead, valueGetter: (p) => `${p.data?.status ?? ''}|${p.data?.exceptionReason ?? ''}`, cellRenderer: StatusCell, minWidth: 86, width: w.status, hide: !c.showStatus },
     // The value carries the status and the step's start, so the cell redraws when the parcel moves on.
     { colId: 'stage', headerName: 'Where it is', valueGetter: (p) => `${p.data?.status ?? ''}|${p.data?.lastTrackingAt ?? ''}|${p.data?.shippedAt ?? ''}`, cellRenderer: StageCell, minWidth: 140, width: w.stage, hide: !c.showStage },
-    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: w.carrier, flex: 1.2 },
+    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, ...share(w.carrier) },
     { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.deletedAt ?? p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 100, width: w.date, hide: !c.showDate },
     { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 88, width: w.money, type: 'rightAligned', hide: !c.showMoney },
     { colId: 'upload', headerName: 'To channel', valueGetter: (p) => p.data?.trackingUpload?.status ?? '', cellRenderer: UploadCell, minWidth: 80, width: w.upload, hide: !c.showTrack },
@@ -273,19 +295,22 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
 
 /**
  * The widths per tab (boards O18–O21 at 1440): every column the tab shows fits the 1372 px sheet without a sideways
- * scroll or a column under the pinned Action. Order, Items and Carrier are minimums (they share what is left); the rest
- * are fixed. Action holds its buttons whole (Label printed: Mark shipped + Reprint; Exceptions: Retry tracking + ⋯; In
+ * scroll or a column under the pinned Action. Order, Items and Carrier share what is left in the proportion of their numbers,
+ * and give way together on a screen of 1280 (as minimums they pushed the rest under the pinned Action there); the rest are fixed. Action holds its buttons whole (Label printed: Mark shipped + Reprint; Exceptions: Retry tracking + ⋯; In
  * transit: Mark delivered). Audit V: the Order column holds "number FBM Prime Business" whole on every tab (≥ 300 px);
  * the sum stays under 1372 − the 40 px tick column, so nothing sits under the pinned Action.
  */
 const SHIP_WIDTHS: Record<ShipTab, { order: number; items: number; status: number; stage: number; carrier: number; date: number; money: number; upload: number; action: number }> = {
-  label_to_buy: { order: 331, items: 280, status: 0, stage: 200, carrier: 230, date: 0, money: 0, upload: 0, action: 190 },
+  label_to_buy: { order: 331, items: 280, status: 0, stage: 176, carrier: 230, date: 0, money: 0, upload: 0, action: 222 },
   label_printed: { order: 340, items: 250, status: 0, stage: 180, carrier: 220, date: 0, money: 110, upload: 0, action: 190 },
   in_transit: { order: 300, items: 230, status: 0, stage: 170, carrier: 220, date: 0, money: 100, upload: 110, action: 160 },
   delivered: { order: 300, items: 240, status: 0, stage: 170, carrier: 220, date: 0, money: 100, upload: 110, action: 130 },
-  exceptions: { order: 300, items: 220, status: 140, stage: 140, carrier: 190, date: 0, money: 100, upload: 0, action: 190 },
+  exceptions: { order: 300, items: 220, status: 168, stage: 140, carrier: 190, date: 0, money: 100, upload: 0, action: 190 },
   trash: { order: 330, items: 290, status: 128, stage: 0, carrier: 250, date: 156, money: 0, upload: 0, action: 130 },
 }
+
+/** A column that shares the room: its board width as its part, and a fifth less at the least. */
+function share(width: number) { return { minWidth: Math.round(width * 0.8), flex: width / 100 } }
 
 /** The cells, for the markup test. */
 export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, StageCell, CarrierCell, CarrierServiceCell, DateCell, MoneyCell, UploadCell, ActionCell }

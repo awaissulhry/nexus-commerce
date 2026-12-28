@@ -246,7 +246,7 @@ export async function readSellerFeedbackState(now: Date = new Date()): Promise<S
       take: 200,
       select: { marketplace: true, status: true, rowCount: true, errorMessage: true, requestedAt: true, completedAt: true },
     }),
-    prisma.channelConnection.findMany({ where: { channelType: 'AMAZON' }, select: { isActive: true, authStatus: true, isPrimary: true } }),
+    prisma.channelConnection.findMany({ where: { workspaceId: workspaceIdForQuery(), channelType: 'AMAZON' }, select: { isActive: true, authStatus: true, isPrimary: true } }),
   ])
   const states = marketFetchStates(markets.map((m) => m.code), runs, now)
   const fetching = states.some((s) => s.state === 'fetching')

@@ -5,9 +5,16 @@
 // The transaction guarantee itself is a property of the CALLER passing `tx`,
 // which the live integration run exercises.
 
-import { describe, it, expect, vi } from 'vitest'
-import { buildEnvelope, publishEvent, publishEvents } from './publish.js'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { buildEnvelope as envelopeBare, publishEvent as publishBare, publishEvents as publishAllBare } from './publish.js'
 import { withCorrelation } from './correlation.js'
+import { withWorkspace } from '../workspace-context.js'
+import { TEST_BUSINESS } from '../../test-support/business.js'
+
+// Every publisher stands in a business: the request, the cron or the job that made the change. The last block calls them bare.
+const buildEnvelope: typeof envelopeBare = (...args) => withWorkspace(TEST_BUSINESS, () => envelopeBare(...args))
+const publishEvent: typeof publishBare = (...args) => withWorkspace(TEST_BUSINESS, () => publishBare(...args))
+const publishEvents: typeof publishAllBare = (...args) => withWorkspace(TEST_BUSINESS, () => publishAllBare(...args))
 
 function fakeDb() {
   const created: Array<Record<string, unknown>> = []
@@ -84,6 +91,7 @@ describe('publishEvent', () => {
     expect(row.type).toBe('product.updated')
     expect(row.subject).toBe('p1')
     expect(row.accountId).toBe('acct-1')
+    expect(row.workspaceId).toBe(TEST_BUSINESS.workspaceId)
     expect(row.payload).toEqual({ productId: 'p1' })
     expect(row.occurredAt).toBeInstanceOf(Date)
   })
@@ -120,5 +128,19 @@ describe('publishEvent', () => {
     const db = fakeDb()
     expect(await publishEvents(db.client, [])).toEqual([])
     expect(db.client.eventOutbox.createMany).not.toHaveBeenCalled()
+  })
+})
+
+describe('the business of an event (profiles on)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('names the business of the publisher, and refuses an event that has none', async () => {
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+    const db = fakeDb()
+    await withWorkspace({ ...TEST_BUSINESS, workspaceId: 'business-b' }, () => publishBare(db.client, 'product.updated', { productId: 'p1' }))
+    expect(db.created.map((r) => r.workspaceId)).toEqual(['business-b'])
+
+    await expect(publishBare(db.client, 'product.updated', { productId: 'p2' })).rejects.toMatchObject({ code: 'workspace_required' })
+    expect(db.created).toHaveLength(1)
   })
 })

@@ -12,7 +12,7 @@ const s = vi.hoisted(() => {
     owner: null as string | null, own: null as Record<string, unknown> | null, skuOwner: null as string | null }
 })
 vi.mock('../db.js', () => ({ default: {
-  product: { findUnique: async () => ({ id: 'p', sku: 'SKU', name: 'Fixture', basePrice: 20, productType: 'COAT', translations: [] }), findFirst: async () => ({ brand: 'Fixture' }) },
+  product: { findUnique: async () => ({ id: 'p', sku: 'SKU', name: 'Fixture', basePrice: 20, productType: 'COAT', translations: [] }), findFirst: async () => ({ brand: 'Fixture' }), findMany: async () => [] },
   channelListing: {
     findMany: async (args?: { where?: { product?: { sku?: { in?: string[] } } } }) =>
       s.skuOwner && args?.where?.product?.sku?.in?.includes('SKU') ? [{ channelConnectionId: s.skuOwner, product: { sku: 'SKU' } }] : [],
@@ -23,7 +23,7 @@ vi.mock('../db.js', () => ({ default: {
   // P0.7 — the wrong-account guard reads listing ownership; no recorded owner = the pre-P0.7 behaviour this file models.
   sharedListingMembership: { findMany: async () => [] },
   // P1.5 — eBay listing writes take their language from the Marketplace row (the seeded IT row).
-  marketplace: { findFirst: async ({ where }: { where: { code: string } }) => where.code === 'IT' ? { marketplaceId: 'EBAY_IT', languages: ['it'], language: 'it', currency: 'EUR' } : null },
+  marketplace: { findMany: async () => [{ channel: 'EBAY', code: 'IT', currency: 'EUR' }], findFirst: async ({ where }: { where: { code: string } }) => where.code === 'IT' ? { marketplaceId: 'EBAY_IT', languages: ['it'], language: 'it', currency: 'EUR' } : null },
   stockLevel: { findMany: async () => [] }, fbaInventoryDetail: { findMany: async () => [] },
   ebayPushJob: { findFirst: async () => null, create: async () => ({ id: 'job' }), update: s.job },
 } }))

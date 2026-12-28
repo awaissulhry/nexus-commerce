@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Tooltip } from '@/components/ui/Tooltip'
+import wizard from '../wizard.module.css'
 
 export interface ChannelGroup {
   id: string
@@ -100,7 +101,7 @@ export default function ChannelGroupsManager({
       <button
         type="button"
         onClick={() => setExpanded((s) => !s)}
-        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-base text-slate-700 hover:bg-slate-50"
+        className={cn('w-full flex items-center justify-between gap-2 px-3 py-2 text-base text-slate-700 hover:bg-slate-50', wizard.wrap)}
       >
         <span className="inline-flex items-center gap-1.5">
           {expanded ? (

@@ -81,7 +81,7 @@ beforeAll(async () => {
     await db.userProfile.create({ data: { id: 'test-u-picker', email: 'picker@example.test', displayName: 'Pia Picker' } as never })
     await db.userProfile.create({ data: { id: 'test-u-packer', email: 'packer@example.test', displayName: ' ' } as never })
     await db.shipment.create({ data: { id: 'test-ship-1', orderId: 't-main', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'PACKED', pickedBy: 'test-u-picker', packedBy: 'test-u-packer' } as never })
-    await db.shipment.create({ data: { id: 'test-ship-2', orderId: 't-main', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'DRAFT', pickedBy: 'test-u-gone' } as never })
+    await db.shipment.create({ data: { id: 'test-ship-2', orderId: 't-main', splitFromShipmentId: 'test-ship-1', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'DRAFT', pickedBy: 'test-u-gone' } as never })
   })
 }, 180_000)
 
@@ -187,6 +187,12 @@ describe('GET /api/fulfillment/outbound/orders/:id', () => {
     const byId = Object.fromEntries(body.shipments.map((s: any) => [s.id, s]))
     expect(byId['test-ship-1']).toMatchObject({ pickedByName: 'Pia Picker', packedByName: null, activity: [] })
     expect(byId['test-ship-2']).toMatchObject({ pickedByName: null, packedByName: null })
+  })
+
+  it('🔴 a parcel in the trash is not a parcel of the order: no "Buy label" for it', async () => {
+    await inside(() => database.client.shipment.create({ data: { id: 'test-ship-gone', orderId: 't-main', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'DRAFT', deletedAt: new Date() } as never }))
+    const body = (await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/t-main' })).json()
+    expect(body.shipments.map((s: { id: string }) => s.id)).toEqual(['test-ship-1', 'test-ship-2'])
   })
 
   it('activity[] and orderActivity[] rows carry userName (display name, never an e-mail; Nexus or an unknown id → null)', async () => {
@@ -350,7 +356,7 @@ describe('Outbound v2 B7 — the order page\'s PATCH / DELETE / Trash writes, ke
     const vat = (rate: number, key?: string) => app.inject({ method: 'PATCH', url: '/api/orders/t-b7/items/item-t-b7-0/vat', payload: { rate }, headers: key ? { 'idempotency-key': key } : {} })
     const first = await vat(10, 'test-vat-key-1')
     expect(first.statusCode, first.body).toBe(200)
-    expect(first.json()).toEqual({ id: 'item-t-b7-0', itVatRatePct: 10 })
+    expect(first.json()).toEqual({ id: 'item-t-b7-0', itVatRatePct: 10, itVatNature: null })
     await inside(() => database.client.orderItem.update({ where: { id: 'item-t-b7-0' }, data: { itVatRatePct: 22 } }))
     const resend = await vat(10, 'test-vat-key-1')
     expect(resend.json()).toEqual(first.json())

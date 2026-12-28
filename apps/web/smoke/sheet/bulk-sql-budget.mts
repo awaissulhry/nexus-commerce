@@ -20,11 +20,11 @@ export async function checkBulkSql(app: FastifyInstance, family: Family, headers
   const save = async (rows: ApiRow[], values: unknown[], phase: string) => {
     const operationId = randomUUID()
     const units = rows.map((row, index) => {
-      const cell = row.values.subtitle
-      assert(cell, 'the speed row needs a subtitle')
+      const cell = row.values.imageUrls
+      assert(cell, 'the speed row needs its photos')
       assert.equal(typeof row.listing?.version, 'number', 'the listing version must come from the real read')
       return { key: `primary:${row.id}#${index}`, expectedVersion: row.listing!.version, marketplaceContexts: context,
-        changes: [{ id: row.id, field: cell.writeField ?? 'subtitle', target: 'channel', value: values[index], intent: 'set',
+        changes: [{ id: row.id, field: cell.writeField ?? 'imageUrls', target: 'channel', value: values[index], intent: 'set',
           ...(cell.contentAddress ? { contentAddress: cell.contentAddress } : {}) }] }
     })
     const before = count()
@@ -51,13 +51,15 @@ export async function checkBulkSql(app: FastifyInstance, family: Family, headers
   for (const size of [21, 105]) {
     const rows = (await read()).rows.filter(row => !row.isParent).slice(0, size)
     assert.equal(rows.length, size, 'seed at least 105 variations for the SQL budget')
-    const originals = new Map(rows.map(row => [row.id, row.values.subtitle.value]))
-    const value = `bulk-sql-${randomUUID()}`
+    const originals = new Map(rows.map(row => [row.id, row.values.imageUrls.value]))
+    // Photos: the listing setting eBay takes per variation. A subtitle on a variation is never sent nor shown
+    // (EBAY_ITEM_LEVEL_FIELDS: the main row's is), so it could not be read back.
+    const value = [`https://example.com/bulk-sql-${randomUUID()}.jpg`]
     let measured: Awaited<ReturnType<typeof save>>
     try {
       measured = await save(rows, rows.map(() => value), 'set')
       const saved = await read()
-      for (const row of rows) assert.equal(saved.rows.find(now => now.id === row.id)?.values.subtitle.value, value, 'each bulk value must persist')
+      for (const row of rows) assert.deepEqual(saved.rows.find(now => now.id === row.id)?.values.imageUrls.value, value, 'each bulk value must persist')
     } finally {
       // Always restore before judging the budget, using current versions even if the measured request failed.
       const current = await read()
@@ -68,7 +70,7 @@ export async function checkBulkSql(app: FastifyInstance, family: Family, headers
       })
       await save(fresh, fresh.map(row => originals.get(row.id)), 'restore')
       const restored = await read()
-      for (const [id, original] of originals) assert.deepEqual(restored.rows.find(row => row.id === id)?.values.subtitle.value, original, 'bulk fixture restored exactly')
+      for (const [id, original] of originals) assert.deepEqual(restored.rows.find(row => row.id === id)?.values.imageUrls.value, original, 'bulk fixture restored exactly')
     }
     if (measured.sql > size * 15) failures.push(`${size} rows: ${measured.sql} SQL (${(measured.sql / size).toFixed(2)}/row) > 15/row`)
   }

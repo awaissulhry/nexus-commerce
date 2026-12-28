@@ -27,12 +27,14 @@ import type { UsePolledListResult } from '@/lib/sync/use-polled-list'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
+import { withLock } from '../../../_shared/hidden/Hidden'
+import { HIDDEN_HINT, HIDDEN_WORD, isHidden, shownOr } from '../../../_shared/hidden/hiddenMoney'
 import { PLAN_API, type PlanContext } from './PlanClient'
 import { PlanFooter } from './PlanFooter'
 import { ScenarioModal } from './ScenarioModal'
-import { answerError, conflictOf, euros, plural, readFailedWords, signedEuros, signedUnits } from './planWords'
+import { answerError, conflictOf, plural, readFailedWords, signedUnits } from './planWords'
 import {
-  KINDS, KIND_WORDS, VIEW_WORDS, changedRows, createBody, filterScenarios, kindWords, lastRun, lastRunWords, noteWords, patchBody,
+  KINDS, KIND_WORDS, VIEW_WORDS, changedRows, costSum, costWords, createBody, filterScenarios, kindWords, lastRun, lastRunWords, noteWords, patchBody,
   pickScenario, resultCsv, resultSummary, resultWords, runOutWords, runPickWords, runningWords, scenarioDates, scenarioLine, scenariosCsv,
   type RunDetail, type RunSummary, type Scenario, type ScenarioForm, type ScenarioView, type Supplier,
 } from './whatIfModel'
@@ -41,9 +43,9 @@ import s from './plan.module.css'
 const PAGE_SIZE = 25
 const RESULT_ROWS = 12
 const COMING_LATER = {
-  cash: 'Coming later: a scenario\'s effect on cash flow (Owner item H).',
-  week: 'Coming later: the planner returns totals per SKU, with no weekly timeline.',
-  year: 'Coming later: a month-by-month buy plan (Owner item I). Cash flow covers the next 26 weeks today.',
+  cash: 'Coming later: a scenario\'s effect on cash flow.',
+  week: 'Coming later: week by week. Today you see totals per SKU.',
+  year: 'Coming later: a month-by-month buy plan. Cash flow covers the next 26 weeks today.',
   admin: 'Coming later: asking an admin from Nexus.',
 }
 
@@ -79,7 +81,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
   // ── The selected scenario's runs and the picked run's output ──
   const runs = usePolledList<{ runs: RunSummary[] }>({ url: selected ? `${PLAN_API}/scenarios/${encodeURIComponent(selected.id)}/runs?limit=3` : null, intervalMs: 0 })
   const [runId, setRunId] = useState<string | null>(null)
-  const runList = useMemo(() => runs.data?.runs ?? [], [runs.data])
+  const runList = useMemo(() => (runs.data?.runs ?? []).filter(r => !r.scenarioId || r.scenarioId === selected?.id), [runs.data, selected?.id])
   useEffect(() => { setRunId(null) }, [selected?.id])
   const pickedRun = runList.find(r => r.id === runId) ?? runList[0] ?? null
   const detail = usePolledList<{ run: RunDetail }>({
@@ -295,7 +297,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
           runsFailed={!!runs.error}
           picked={pickedRun}
           onPick={setRunId}
-          detail={detail.data?.run ?? null}
+          detail={detail.data?.run?.id === pickedRun?.id ? detail.data?.run ?? null : null}
           detailError={detail.error}
           detailReading={detail.loading}
           onRetry={() => { runs.refetch(); detail.refetch() }}
@@ -409,7 +411,7 @@ function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detail
           metrics={[
             { label: 'SKUs affected', value: String(summary!.affected), hint: 'with a stored suggestion' },
             { label: 'Units vs real', value: signedUnits(summary!.unitsDelta), hint: `${summary!.baseUnits.toLocaleString('en-GB')} → ${summary!.scenarioUnits.toLocaleString('en-GB')}` },
-            { label: 'Cost vs real', value: signedEuros(summary!.costDeltaCents), hint: `${euros(summary!.baseCostCents)} → ${euros(summary!.scenarioCostCents)}` },
+            { label: 'Cost vs real', ...(isHidden(summary!.costDeltaCents) ? { value: withLock(HIDDEN_WORD), hint: HIDDEN_HINT } : costSum(summary!)) },
             {
               label: 'Run out in this scenario', value: String(summary!.runOut.length), hint: runOutWords(summary!.runOut),
               ...(summary!.runOut.length ? { accent: 'var(--nds-danger)' } : {}),
@@ -431,13 +433,13 @@ function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detail
                 r.baselineQty.toLocaleString('en-GB'),
                 <strong key="q">{r.scenarioQty.toLocaleString('en-GB')}</strong>,
                 signedUnits(r.deltaQty),
-                euros(r.baselineCostCents),
-                euros(r.scenarioCostCents),
+                withLock(shownOr(r.baselineCostCents, costWords)),
+                withLock(shownOr(r.scenarioCostCents, costWords)),
                 r.note && /stockout/i.test(r.note) ? <span key="n" className={s.bad}>{noteWords(r)}</span> : noteWords(r),
               ],
             }))}
           />
-        ) : <p className={s.muted}>This scenario changes no suggestion.</p>}
+        ) : <p className={s.muted}>{summary!.affected && isHidden(summary!.costDeltaCents) ? 'This scenario changes only costs, and you may not see them.' : 'This scenario changes no suggestion.'}</p>}
         <div className={s.row}>
           <span className={s.muted}>Showing {shownRows.length} of {plural(rows.length, 'changed SKU', 'changed SKUs')}</span>
           {rows.length > RESULT_ROWS && <Button size="sm" variant="link" onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : 'Show all'}</Button>}

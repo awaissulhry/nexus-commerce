@@ -661,9 +661,9 @@ export async function ebayRoutes(app: FastifyInstance) {
   });
 
   // POST /api/ebay/financials/sync — pull eBay Sell Finances transactions
-  // Body: { start?, end?, daysBack? }. Defaults to yesterday.
+  // Body: { start?, end?, daysBack? }. Defaults to the last three days.
   app.post<{ Body?: { start?: string; end?: string; daysBack?: number } }>('/ebay/financials/sync', async (request, reply) => {
-    const { syncEbayFinancialEvents, syncEbayYesterdayFinancials } = await import('../services/ebay-financial-events.service.js')
+    const { syncEbayFinancialEvents, syncLastDaysEbayFinancials } = await import('../services/ebay-financial-events.service.js')
     try {
       const body = request.body ?? {}
       let summary
@@ -673,7 +673,7 @@ export async function ebayRoutes(app: FastifyInstance) {
         const end = new Date()
         summary = await syncEbayFinancialEvents(new Date(end.getTime() - body.daysBack * 86400000), end)
       } else {
-        summary = await syncEbayYesterdayFinancials()
+        summary = await syncLastDaysEbayFinancials()
       }
       return reply.send({ success: true, ...summary })
     } catch (err) {

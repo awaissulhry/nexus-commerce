@@ -218,7 +218,7 @@ export function JobsSection({ answer, error, reading, narrow, now, runHeld, writ
             pageSize={pageSize}
             total={shown.length}
             noun={shown.length === 1 ? 'job' : 'jobs'}
-            note={narrow ? 'times in Rome' : 'times UTC, Rome in grey · "Scheduled" is read live from the scheduler; switching a job is done there'}
+            note={narrow ? 'times in Rome' : 'times of the server (UTC), Italian time in grey · a job is switched on or off on the server'}
             onPage={setOffset}
             onPageSize={n => { setPageSize(n); setOffset(0) }}
           />

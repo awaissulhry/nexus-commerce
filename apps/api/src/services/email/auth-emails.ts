@@ -26,7 +26,7 @@ export function passwordResetLink(rawToken: string): string {
 }
 
 const wrap = (title: string, body: string) => `
-  <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a">
+  <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;overflow-wrap:anywhere;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a">
     <h1 style="font-size:18px;margin:0 0 16px">${title}</h1>
     ${body}
     <p style="font-size:12px;color:#888;margin-top:24px">Nexus Commerce · If you didn't expect this email you can ignore it.</p>

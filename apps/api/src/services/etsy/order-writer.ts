@@ -44,6 +44,7 @@ import {
 import { fallbackSaleLocationInTx, saleLocationInTx } from '../stock/sale-location.service.js'
 import { InsufficientStockError } from '../stock-movement.service.js'
 import { PooledProductError } from '../stock-pool/pool-guard.js'
+import { noteAddressMoved } from '../orders/address-moved.js'
 import { raiseChannelAlertInTx } from '../cx/channel-alerts.service.js'
 import { noticeCancelledAfterShipment, settleCancelledOrderHoldsInTx } from '../order-cancellation/index.js'
 import { matchInboundSku, type InboundSkuMatch } from '../listings/channel-sku-inbound.js'
@@ -197,9 +198,9 @@ export async function writeEtsyReceipt(input: EtsyReceiptWrite): Promise<EtsyWri
       }],
     })
     // NO KEY UPDATE, like the stock lock: rows that reference the order (lines, holds) take KEY SHARE.
-    const [order] = await tx.$queryRaw<Array<{ id: string; workspaceId: string; status: OrderStatus; channelConnectionId: string | null; stored: string | null; paidAt: Date | null; shippedAt: Date | null; cancelledAt: Date | null; deliveredAt: Date | null; customerEmail: string; shipByDate: Date | null; shipBySource: string | null }>>`
+    const [order] = await tx.$queryRaw<Array<{ id: string; workspaceId: string; status: OrderStatus; channelConnectionId: string | null; stored: string | null; paidAt: Date | null; shippedAt: Date | null; cancelledAt: Date | null; deliveredAt: Date | null; customerEmail: string; shipByDate: Date | null; shipBySource: string | null; shippingAddress: unknown }>>`
       SELECT id, "workspaceId", status::text AS status, "channelConnectionId", "etsyMetadata"->'receipt'->>'updatedTimestamp' AS stored,
-             "paidAt", "shippedAt", "cancelledAt", "deliveredAt", "customerEmail", "shipByDate", "shipBySource"
+             "paidAt", "shippedAt", "cancelledAt", "deliveredAt", "customerEmail", "shipByDate", "shipBySource", "shippingAddress"
       FROM "Order" WHERE channel = 'ETSY' AND "channelOrderId" = ${receipt.receiptId} FOR NO KEY UPDATE`
     if (!order) throw new Error(`Etsy receipt ${receipt.receiptId}: the order row could not be read back after its insert.`)
     const created = inserted.count === 1
@@ -222,6 +223,11 @@ export async function writeEtsyReceipt(input: EtsyReceiptWrite): Promise<EtsyWri
     const shippedTimes = receipt.lines.map((line) => line.shippedAt).filter((t): t is number => t !== null)
     // T13 — Etsy's expected ship date (CHANNEL); a read without one never clears a stored date.
     const shipBy = mergeShipBy(order, etsyShipBy(receipt.lines.map((line) => line.expectedShipDate)))
+    const shippingAddress = {
+      name: receipt.shippingAddress.name, street: receipt.shippingAddress.firstLine, street2: receipt.shippingAddress.secondLine,
+      city: receipt.shippingAddress.city, state: receipt.shippingAddress.state, postalCode: receipt.shippingAddress.zip,
+      country: receipt.shippingAddress.countryIso, formatted: receipt.shippingAddress.formatted,
+    }
     await tx.order.update({
       where: { id: order.id },
       data: {
@@ -231,11 +237,7 @@ export async function writeEtsyReceipt(input: EtsyReceiptWrite): Promise<EtsyWri
         customerName: receipt.buyer.name ?? 'Etsy buyer',
         // Etsy withholds buyer_email unless access is granted: an empty email never replaces a real one.
         ...(receipt.buyer.email ? { customerEmail: receipt.buyer.email } : {}),
-        shippingAddress: {
-          name: receipt.shippingAddress.name, street: receipt.shippingAddress.firstLine, street2: receipt.shippingAddress.secondLine,
-          city: receipt.shippingAddress.city, state: receipt.shippingAddress.state, postalCode: receipt.shippingAddress.zip,
-          country: receipt.shippingAddress.countryIso, formatted: receipt.shippingAddress.formatted,
-        },
+        shippingAddress,
         purchaseDate: at(receipt.createdAt),
         shipByDate: shipBy.shipByDate,
         shipBySource: shipBy.shipBySource,
@@ -249,6 +251,8 @@ export async function writeEtsyReceipt(input: EtsyReceiptWrite): Promise<EtsyWri
         etsyMetadata: etsyMetadata(receipt, input.source) as never,
       },
     })
+    // The buyer changed the address after the label was printed: the parcel and the owners hear it (orders/address-moved.ts).
+    if (!created) await noteAddressMoved(tx, { id: order.id, channel: 'ETSY', channelOrderId: receipt.receiptId, workspaceId: order.workspaceId }, order.shippingAddress, shippingAddress)
 
     // 6. A linked purchase line keeps its product identity, even if the catalog renames/reuses its SKU.
     const storedItems = await tx.orderItem.findMany({ where: { orderId: order.id }, select: { externalLineItemId: true, productId: true, quantity: true } })
@@ -396,9 +400,10 @@ export async function writeEtsyReceipt(input: EtsyReceiptWrite): Promise<EtsyWri
 
   if (result.after) await afterOrderHoldsCommit(result.after)
   const outcome = result.outcome
-  // The shared cancellation cascade (parcels, events), as every channel runs it. Its stock half finds
+  // The shared cancellation cascade (parcels, events), as every channel runs it, also for an order that Etsy paid back in full:
+  // its parcel stood in the lists with a paid label (06-15). Its stock half finds
   // nothing left to do here: the holds were given back above, and shipped units stay taken (R4).
-  if (outcome.kind === 'written' && outcome.status === 'CANCELLED' && outcome.previousStatus !== 'CANCELLED') {
+  if (outcome.kind === 'written' && ENDED.has(outcome.status) && !(outcome.previousStatus && ENDED.has(outcome.previousStatus))) {
     void (async () => {
       try {
         const { handleOrderCancelled } = await import('../order-cancellation/index.js')

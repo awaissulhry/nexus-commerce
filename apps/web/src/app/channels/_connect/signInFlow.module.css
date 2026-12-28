@@ -1,0 +1,2 @@
+.connect { max-block-size: 68dvh; overflow-y: auto; }
+.error { position: fixed; inset-block-end: var(--nds-space-24); inset-inline: var(--nds-space-24); z-index: 5; max-inline-size: 560px; margin-inline: auto; }

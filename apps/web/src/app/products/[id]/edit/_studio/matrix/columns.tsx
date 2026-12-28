@@ -485,6 +485,9 @@ export interface BuildMatrixColumnsOptions {
   onOpenBusiness?: (rowId: string, key: CoordinateKey, anchor: HTMLElement | null) => void
   /** Send to FBA (Step 4): this family's open plans, read at PAINT time (the FBA qty tooltip names them). */
   fbaPlansOf?: () => readonly MatrixFbaPlan[]
+  /** A phone: the Product column is not pinned (`sheet/useNarrowSheet.ts`). Said here too: AG applies `pinned` again with
+   *  every new set of columns, and the table then slid 380 px to and fro under the window that had just opened. */
+  narrow?: boolean
 }
 
 const rowId = (r: StudioRow) => r.id
@@ -498,7 +501,7 @@ export function buildMatrixColumns(opts: BuildMatrixColumnsOptions): (ColDef<Stu
     headerName: 'Product',
     /* Still a FIXED slot at any one grid width (min = max = width): only the grid's own width changes it. */
     width: identityWidth, minWidth: identityWidth, maxWidth: identityWidth, resizable: false,
-    pinned: 'left', lockPinned: true, lockPosition: 'left',
+    pinned: opts.narrow ? null : 'left', lockPinned: true, lockPosition: 'left',
     suppressMovable: true, suppressHeaderMenuButton: true, sortable: false,
     cellClass: 'nds-ag-cell',
     cellRenderer: MatrixIdentity,

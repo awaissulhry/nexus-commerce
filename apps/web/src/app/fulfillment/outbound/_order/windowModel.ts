@@ -1,38 +1,21 @@
 /**
- * Outbound v2 visual pass §9 (ov2v/w3-order-window) — the order window's Layout B, pure (boards O07–O10, Owner yes
- * 2026-12-14). Node tests import it; OrderModal.tsx and the tabs only draw what it returns.
- *
- *   heroOf(o, ctx)        the ONE next step on top of every tab: tone, icon, one sentence, why, and the ONE action. Built
- *                         from the API's `blockers[]` + `nextAction` (@nexus/shared/outbound-order-window), worded here in
- *                         the boards' words and R-V2's units. One web rule on top (board O10 frame 5): a parcel that left
- *                         with NO tracking message for the channel (upload MISSING) is ours to fix first: "Send tracking
- *                         to eBay" beats "Check with carrier" and "Mark delivered".
- *   dueOf(o, now)         the ship-by clock under the hero (DueCell variant="bar" words), or "Shipped … · on time"
- *   tabFlags(o)           a ⚠ flag only on a tab that holds a blocker (Parcels on hold / void, Customs HS code missing,
- *                         Activity upload failed or never sent)
- *   headerOf(o)           "buyer · channel · total" once, and the tags (fulfilment, Prime, Business, order tags)
- *   whereSteps(o, now)    Where it is: Ordered · Created · Packed · Label · Shipped · Delivered with times, "in this step",
- *                         late and "Your turn"
- *   timeBar(o, now)       ordered … now … ship-by … deliver-by on one scale (StageBar meter)
- *   lineStock(o)          have / need per line (CountMeter cells) before a parcel holds it; the parcel after
- *   moneyFacts(o)         Items · Shipping · Labels · Tax · Invoice · Returns
- *
- * Honest: a fact the read does not carry is said as unknown, never guessed (no warehouse before a shipment: "in stock").
+ * The next shipping step of an order (`heroOf`: hold, parcel, label, tracking, hand over, on the way, delivered), the words of its
+ * uploads to the channel and the marks on a tab. Pure; the order window (`orders/_window/useShipping.tsx`) draws it.
  */
 import type { NextAction, OrderBlocker, OrderSteps, UploadView, WindowShortLine, WindowTab } from '@nexus/shared/outbound-order-window'
-import { durationWords, hoursBetween, lateWords, leftWords } from '../../_lib/ageWords'
+import { durationWords, hoursBetween, lateWords } from '../../_lib/ageWords'
 import { moneyWords } from '../../_lib/money'
 import { channelWords, fulfilmentWord, STATE_NAMES, type FulfilmentInput } from '../_lib/outboundWords'
 import { crossLinkHref } from '../../_area/links'
 import { outboundHref } from '../_lib/outboundRoutes'
-import { clockWords, dayWords, NO_TIME, whenInSentence, whenWords } from '../../_lib/whenWords'
+import { whenInSentence } from '../../_lib/whenWords'
 import { gone, liveParcels, needsLabel, needsTracking, shippable, type OutboundOrder, type Tone } from './orderModalModel'
-import { STATUS, SOURCE_WORD, type ParcelShipment } from './parcelsModel'
+import { SOURCE_WORD, type ParcelShipment } from './parcelsModel'
 
 /** The order read with the window's facts (all optional: an older API answers without them). */
 export interface WindowOrder extends OutboundOrder {
   shipments: readonly (ParcelShipment & { trackingUrl?: string | null; voidUnconfirmed?: boolean; firstScanAt?: string | null; lastScanAt?: string | null })[]
-  items: ReadonlyArray<{ id?: string; sku: string; quantity: number; price?: number; productId?: string | null }>
+  items: ReadonlyArray<{ id?: string; sku: string; quantity: number; price?: number; lineTotal?: number; productId?: string | null }>
   purchaseDate?: string | null
   latestDeliveryDate?: string | null
   shipBySource?: string | null
@@ -46,6 +29,12 @@ export interface WindowOrder extends OutboundOrder {
   steps?: OrderSteps
   hold?: { shipmentId: string; reason: string | null; heldAt: string | null } | null
   snooze?: { until: string; byName: string | null } | null
+  /** The parcel stands still: the buyer was asked, or somebody holds it. Ends by itself at `until`. */
+  wait?: { until: string; reason: string; byName: string | null } | null
+  /** A cancel is open at the channel; NOT_SURE = a person says what the channel shows. */
+  cancel?: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
+  /** A person blocked this buyer: "This buyer is blocked by M. Prova, on Thu 24 Dec". */
+  block?: { reason: string } | null
   uploads?: UploadView[]
   customsReady?: boolean | null
   blockers?: OrderBlocker[]
@@ -61,6 +50,9 @@ export type HeroAction =
   | { kind: 'create_anyway' }
   | { kind: 'ship_what_we_have' }
   | { kind: 'release' }
+  | { kind: 'end_wait' }
+  | { kind: 'ship_anyway' }
+  | { kind: 'settle_cancel' }
   | { kind: 'wake' }
   | { kind: 'buy'; shipmentId: string; n: number; of: number }
   | { kind: 'tracking'; shipmentId: string }
@@ -86,8 +78,6 @@ export interface HeroContext {
   /** The channel's display name ("eBay", "Amazon"). */
   channel: string
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN)
 
 /** "Late 21 h" / "Due today" / "Due tomorrow" / '' — the hero's urgency words (R-V2 units). */
@@ -139,6 +129,25 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
     return { tone: 'neutral', icon: 'ok', title: 'Cancelled', desc: 'The order is cancelled: nothing to ship.', action: null, label: null }
   }
 
+  if (first?.kind === 'cancel_open') {
+    return o.cancel?.state === 'NOT_SURE'
+      ? { tone: 'danger', icon: 'alert', title: `Not sure if ${channel} cancelled it`, desc: `${channel} gave no clear answer, and Nexus never asks twice. Look at the order on ${channel}, then say what you saw. Do not ship it before.`, action: { kind: 'settle_cancel' }, label: 'Say what you saw' }
+      : { tone: 'warning', icon: 'pause', title: `${channel} works on the cancel`, desc: 'Do not ship it. Nexus reads the answer by itself: the order is cancelled then, or it says why not.', action: null, label: null }
+  }
+
+  if (first?.kind === 'buyer_blocked') {
+    return { tone: 'warning', icon: 'pause', title: first.words.replace(/[.!?]+$/, ''), desc: `No new label until you decide: ship it anyway, or cancel the order.${urgent ? ` ${urgent}.` : ''}`, action: { kind: 'ship_anyway' }, label: 'Ship anyway' }
+  }
+
+  if (first?.kind === 'waits') {
+    const until = o.wait?.until ? whenInSentence(o.wait.until, { now }) : null
+    return {
+      tone: 'warning', icon: 'pause', title: `The parcel waits${until ? ` until ${until}` : ''}`,
+      desc: `${(o.wait?.reason ?? first.words).replace(/[.!?]+$/, '')}. Nobody can print its label before that. Then it ships as ordered${urgent ? ` (${lower(urgent)})` : ''}.`,
+      action: { kind: 'end_wait' }, label: 'Release',
+    }
+  }
+
   if (first?.kind === 'void_unconfirmed') {
     const id = first.shipmentId ?? ''
     return { tone: 'warning', icon: 'alert', title: `Not sure the label of parcel ${n(id)} was voided`,
@@ -179,8 +188,8 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
   }
 
   if (first?.kind === 'address') {
-    return { tone: 'danger', icon: 'alert', title: 'The ship-to address has no country', desc: 'No label and no customs form without it. Edit the address; nothing is sent to the channel.',
-      action: { kind: 'edit_address' }, label: 'Edit address' }
+    return { tone: 'danger', icon: 'alert', title: 'The ship-to address has no country', desc: 'No label and no customs form without it. Change the address; nothing is sent to the channel.',
+      action: { kind: 'edit_address' }, label: 'Change address' }
   }
 
   if (first?.kind === 'customs') {
@@ -263,7 +272,7 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
   const ship = live.filter((p) => shippable(p) && !needsTracking(p))
   if (ship.length) {
     return { tone: flowTone(o, now), icon: 'go', title: `Ready to hand over${urgent ? ` · ${lower(urgent)}` : ''}`,
-      desc: `${ship.length > 1 ? `All ${ship.length} labels are printed.` : 'The label is printed.'} Mark shipped when the carrier collects; the tracking goes to ${channel}.`,
+      desc: `${ship.some((p) => p.carrierCode === 'MANUAL') ? (ship.length > 1 ? `All ${ship.length} parcels are ready.` : 'The parcel has its tracking number.') : ship.length > 1 ? `All ${ship.length} labels are printed.` : 'The label is printed.'} Mark shipped when the carrier collects; the tracking goes to ${channel}.`,
       action: { kind: 'ship', ids: ship.map((p) => p.id) }, label: ship.length > 1 ? `Mark ${ship.length} parcels shipped` : 'Mark shipped' }
   }
   if (live.every(gone) && !o.deliveredAt && live.some((p) => p.status !== 'DELIVERED')) {
@@ -275,52 +284,6 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
   }
   if (live.every(gone)) return { tone: 'success', icon: 'ok', title: 'Delivered', desc: 'Nothing left to do.', action: null, label: null }
   return { tone: 'neutral', icon: 'go', title: 'In progress', desc: 'The parcels move on in Pick and Pack.', action: null, label: null }
-}
-
-/** The DueCell bar's words for this order's ship-by ("Late 21 h · ship by Tue 8 Dec 18:00"), R-V2 units. */
-export interface DueLine {
-  /** `bar`: a DueCell bar on the ship-by instant; `done`: every parcel left (words only). */
-  kind: 'bar' | 'done'
-  due: string
-  words: string
-  /** DueCell labels for `bar` (the words beyond the clock carry the ship-by). */
-  labels: {
-    lateHours: (h: number) => string
-    lateDays: (d: number) => string
-    todayLeft: (h: number) => string
-    tomorrowIn: (h: number) => string
-    today: string
-    dueIn: (d: number) => string
-    validUntil: (date: string) => string
-    overdue: (d: number) => string
-  }
-  title: string
-}
-
-export function dueOf(o: WindowOrder, now: number): DueLine | null {
-  if (!o.shipByDate || !Number.isFinite(ms(o.shipByDate))) return null
-  const at = whenWords(o.shipByDate, { now })
-  const live = liveParcels(o) as ParcelShipment[]
-  const source = o.shipBySource === 'CHANNEL' ? 'Set by the channel' : o.shipBySource === 'HANDLING_TIME' ? 'From your handling time' : o.shipBySource === 'BUSINESS_DAY_RULE' ? 'From your shipping-day rule' : 'Ship-by date'
-  const tail = ` · ship by ${at}`
-  const clock = ` · ship by ${clockWords(o.shipByDate)}`
-  const labels: DueLine['labels'] = {
-    lateHours: (h) => `${lateWords(Math.max(1, h))}${tail}`,
-    lateDays: (d) => `${lateWords(d * 24)}${tail}`,
-    todayLeft: (h) => `Today, ${h < 1 ? '< 1 h left' : leftWords(h)}${clock}`,
-    tomorrowIn: (h) => `Tomorrow, ${durationWords(h)}${tail}`,
-    today: `Today${clock}`,
-    dueIn: () => `Ship by ${at}`,
-    validUntil: () => `Ship by ${at}`,
-    overdue: () => `Late${tail}`,
-  }
-  if (live.length && live.every(gone)) {
-    const shipped = live.map((p) => ms(p.shippedAt ?? null)).filter(Number.isFinite).sort((a, b) => b - a)[0]
-    if (!Number.isFinite(shipped)) return { kind: 'done', due: o.shipByDate, words: 'Shipped', labels, title: source }
-    const late = (shipped - ms(o.shipByDate)) / 3_600_000
-    return { kind: 'done', due: o.shipByDate, words: `Shipped ${whenWords(shipped, { now })} · ${late > 0 ? lateWords(late) : 'on time'}`, labels, title: `${source}: ${at}` }
-  }
-  return { kind: 'bar', due: o.shipByDate, words: '', labels, title: `${source}: ${at}` }
 }
 
 export interface TabFlag { tone: Tone; word: string }
@@ -355,156 +318,6 @@ export function headerOf(o: WindowOrder): { subtitle: string; tags: Array<{ tone
   return { subtitle: [o.customerName || 'No buyer name', channelWords(o.channel, o.marketplace), moneyWords(Number(o.totalPrice), o.currencyCode)].join(' · '), tags }
 }
 
-export interface WhereStep {
-  id: string
-  label: string
-  state: 'done' | 'partly' | 'current' | 'todo'
-  date: string | null
-  note: string | null
-  since: string | null
-  late: string | null
-  yourTurn: boolean
-}
-
-/** Where it is (board O07 `SL`): six steps with their times; the first step not done is the current one. */
-export function whereSteps(o: WindowOrder, now: number, hero: Pick<Hero, 'action'> | null = null): WhereStep[] {
-  const live = liveParcels(o) as WindowOrder['shipments'][number][]
-  const count = live.length
-  const s = o.steps
-  const nPacked = live.filter((p) => !['DRAFT', 'READY_TO_PICK', 'PICKED', 'ON_HOLD'].includes(p.status)).length
-  const nLabel = live.filter((p) => !needsLabel(p) && !needsTracking(p) && p.status !== 'ON_HOLD').length
-  const nShipped = live.filter(gone).length
-  const delivered = !!o.deliveredAt || (count > 0 && live.every((p) => p.status === 'DELIVERED'))
-  const when = (iso: string | null | undefined) => { const w = whenWords(iso ?? null, { now }); return w === NO_TIME ? null : w }
-  const rows: Array<[string, string, boolean, boolean, string | null | undefined]> = [
-    ['ordered', 'Ordered', true, false, s?.orderedAt ?? o.purchaseDate],
-    ['created', 'Created', count > 0, false, s?.shipmentCreatedAt],
-    ['packed', 'Packed', count > 0 && nPacked === count, nPacked > 0 && nPacked < count, s?.packedAt],
-    ['label', 'Label', count > 0 && nLabel === count, nLabel > 0 && nLabel < count, s?.labelPrintedAt],
-    ['shipped', 'Shipped', count > 0 && nShipped === count, nShipped > 0 && nShipped < count, s?.shippedAt],
-    ['delivered', 'Delivered', delivered, false, s?.deliveredAt ?? o.deliveredAt],
-  ]
-  const cur = rows.findIndex((r) => !r[2])
-  const prevAt = cur > 0 ? (rows[cur - 1][4] ?? s?.orderedAt ?? o.purchaseDate) : null
-  const shipBy = ms(o.shipByDate)
-  const held = live.some((p) => p.status === 'ON_HOLD')
-  const noScan = (o.blockers ?? []).find((b) => b.kind === 'no_scan')
-  return rows.map(([id, label, done, partly, at], i) => {
-    const isCur = i === cur
-    const counted = id === 'packed' ? nPacked : id === 'label' ? nLabel : nShipped
-    let note: string | null
-    if (done && (cur < 0 || i < cur)) note = null
-    // The tracker writes "Now" / "To come" itself: a note only says more ("1 of 2", "On hold", the deliver-by).
-    else if (isCur) note = partly ? `${counted} of ${count}` : held && i <= 4 ? STATE_NAMES.onHold : null
-    else if (partly) note = `${counted} of ${count}`
-    else note = id === 'delivered' ? (o.latestDeliveryDate ? `By ${dayWords(o.latestDeliveryDate, { now })}` : 'No date sent') : null
-    const sinceH = isCur && prevAt ? hoursBetween(prevAt, now) : null
-    const since = sinceH == null ? null : id === 'delivered' ? `${durationWords(sinceH)} since shipped` : `${durationWords(sinceH)} in this step`
-    let late: string | null = null
-    if (isCur && i <= 4 && Number.isFinite(shipBy) && shipBy < now) late = `${lateWords((now - shipBy) / 3_600_000)} past ship-by`
-    if (isCur && id === 'delivered' && noScan?.since) late = `No carrier scan in ${durationWords(hoursBetween(noScan.since, now))}`
-    const state: WhereStep['state'] = done && (cur < 0 || i < cur) ? 'done' : isCur ? 'current' : partly ? 'partly' : 'todo'
-    return { id, label, state, date: state === 'done' || (state === 'current' && partly) ? when(at) : null, note, since, late,
-      yourTurn: isCur && i <= 4 && !!hero?.action && hero.action.kind !== 'link' }
-  })
-}
-
-/** The time bar (board O07 `tb`): ordered → ship-by (→ late) on one scale to deliver-by, with Now and Ship-by marks. */
-export interface TimeBar {
-  max: number
-  segments: Array<{ id: string; label: string; value: number; tone: 'neutral' | 'bad' }>
-  markers: Array<{ at: number; label: string; tone?: 'bad' }>
-  words: string
-  aria: string
-}
-
-export function timeBar(o: WindowOrder, now: number, channel: string): TimeBar | null {
-  const ordered = ms(o.steps?.orderedAt ?? o.purchaseDate ?? null)
-  const shipBy = ms(o.shipByDate)
-  if (!Number.isFinite(ordered) || !Number.isFinite(shipBy)) return null
-  const deliver = ms(o.latestDeliveryDate ?? null)
-  const live = liveParcels(o) as ParcelShipment[]
-  const left = live.length > 0 && live.every(gone)
-  const shippedAt = ms(o.steps?.shippedAt ?? null)
-  const H = 3_600_000
-  const end = Math.max(Number.isFinite(deliver) ? deliver : shipBy, now + 2 * H)
-  const span = (end - ordered) / H
-  const until = left && Number.isFinite(shippedAt) ? shippedAt : now
-  const before = (Math.min(until, shipBy) - ordered) / H
-  const late = Math.max(0, (until - shipBy) / H)
-  const lateNow = !left && now > shipBy
-  const shipWords = whenWords(shipBy, { now })
-  const near = Math.abs((now - shipBy) / H) / span < 0.25
-  const markers: TimeBar['markers'] = near
-    ? [{ at: (now - ordered) / H, label: lateNow ? `Now · ${durationWords((now - shipBy) / H)} past ship-by` : `Now · ship by in ${durationWords((shipBy - now) / H)}`, ...(lateNow ? { tone: 'bad' as const } : {}) }]
-    : [{ at: (shipBy - ordered) / H, label: `Ship by ${shipWords}`, ...(lateNow ? { tone: 'bad' as const } : {}) }, { at: (now - ordered) / H, label: 'Now' }]
-  const words = [`Ordered ${whenWords(ordered, { now })}`, Number.isFinite(shippedAt) ? `shipped ${whenInSentence(shippedAt, { now })}` : null,
-    Number.isFinite(deliver) ? `deliver by ${dayWords(deliver, { now })}` : `no deliver-by date from ${channel}`].filter(Boolean).join(' · ')
-  return {
-    max: span,
-    segments: [
-      { id: 'before', label: 'Before ship-by', value: Math.max(0, before), tone: 'neutral' },
-      ...(late > 0 ? [{ id: 'late', label: 'Past ship-by', value: late, tone: 'bad' as const }] : []),
-    ],
-    markers,
-    words,
-    aria: `Time: ordered ${whenWords(ordered, { now })}, ship by ${shipWords}${lateNow ? ` (${lateWords((now - shipBy) / H)})` : ''}, ${Number.isFinite(deliver) ? `deliver by ${dayWords(deliver, { now })}` : 'no deliver-by date'}`,
-  }
-}
-
-/** Have / need per order line while it waits for a parcel to hold it; the parcel's state after (board O07 items). */
-export interface LineStock {
-  sku: string
-  meter: { have: number; need: number; short: number; words: string; text: string } | null
-  parcel: string | null
-}
-
-export function lineStock(o: WindowOrder): LineStock[] {
-  const live = liveParcels(o) as ParcelShipment[]
-  const short = new Map((o.shortLines ?? []).map((l) => [l.sku, l]))
-  const parcelOf = (sku: string) => live.find((p) => !p.items?.length || p.items.some((it) => it.sku === sku)) ?? null
-  return o.items.map((it) => {
-    const p = parcelOf(it.sku)
-    const waiting = !p || ['DRAFT', 'READY_TO_PICK', 'PICKED', 'ON_HOLD'].includes(p.status)
-    const k = live.length > 1 && p ? ` ${live.indexOf(p) + 1} of ${live.length}` : ''
-    const parcel = p && !waiting ? `Parcel${k} · ${STATUS[p.status]?.[1] ?? p.status}` : null
-    // Stock is only known for an order on the Ship queue (no parcel, or one on hold): else no meter, never a guess.
-    if (!waiting || o.stockState == null) return { sku: it.sku, meter: null, parcel }
-    const s = short.get(it.sku)
-    const need = it.quantity
-    const have = s ? Math.min(need, Math.max(0, s.have)) : need
-    const miss = need - have
-    const where = p?.warehouse?.code ? `in ${p.warehouse.code}` : 'in stock'
-    return { sku: it.sku, parcel, meter: { have, need, short: miss, words: miss > 0 ? where : p ? (p.status === 'PICKED' ? 'picked' : 'held for this order') : `held ${where}`,
-      text: `${have} of ${need} ${miss > 0 ? `${where}, ${miss} short` : `held ${where}`}` } }
-  })
-}
-
-/** The Money card (board O07): Items · Shipping · Labels · Tax · Invoice · Returns. */
-export function moneyFacts(o: WindowOrder, rates?: { toBuy: number | null }): Array<{ k: string; v: string; hint: string | null }> {
-  const cur = o.currencyCode
-  const units = o.items.reduce((s, it) => s + it.quantity, 0)
-  const items = o.items.reduce((s, it) => s + Number(it.price ?? 0) * it.quantity, 0)
-  const shipping = Math.round((Number(o.totalPrice) - items) * 100) / 100
-  const live = liveParcels(o) as ParcelShipment[]
-  const bought = live.filter((p) => !needsLabel(p) && p.costCents != null && p.costCents > 0).reduce((s, p) => s + (p.costCents ?? 0) / 100, 0)
-  const toBuy = rates?.toBuy ?? 0
-  const labelV = bought || toBuy ? moneyWords(bought + toBuy, 'EUR') : '—'
-  const labelHint = bought && toBuy ? `${moneyWords(bought, 'EUR')} bought + ${moneyWords(toBuy, 'EUR')} to buy` : toBuy ? 'To buy' : bought ? 'Bought' : live.length ? 'No label cost stored' : 'No parcel yet'
-  const ch = channelWords(o.channel, null)
-  const inv = o.fiscalInvoice
-  const returns = o.returns ?? []
-  const vat = o.items.some((it) => (it as { itVatRatePct?: unknown }).itVatRatePct != null && (it as { itVatRatePct?: unknown }).itVatRatePct !== '')
-  return [
-    { k: 'Items', v: moneyWords(items, cur), hint: `${plural(o.items.length, 'line')} · ${plural(units, 'unit')}` },
-    { k: 'Shipping', v: shipping > 0 ? moneyWords(shipping, cur) : 'Free', hint: `As ${ch} sent it` },
-    { k: 'Labels', v: labelV, hint: labelHint },
-    { k: 'Tax', v: vat ? 'IT VAT on each line' : 'Not stored per line', hint: vat ? 'Stored per line' : `Coming later for ${ch}` },
-    { k: 'Invoice', v: inv ? `Issued ${inv.invoiceNumber}` : 'Not issued yet', hint: inv ? `On ${dayWords(inv.issuedAt)}` : o.isBusinessOrder ? 'Business invoice asked' : 'No business invoice asked' },
-    { k: 'Returns', v: returns.length ? `${plural(returns.length, 'return')} · latest ${returns[0].status.toLowerCase().replace(/_/g, ' ')}` : 'None', hint: null },
-  ]
-}
-
 /**
  * The block line of one parcel card (board O08 `.om-block`): what holds it, or what comes next, as a tag and words.
  * On hold (the reason) · Not sure the void went through · Customs first · No carrier scan · Tracking not sent · Next step.
@@ -527,6 +340,8 @@ export function parcelBlock(o: WindowOrder, shipmentId: string, hero: Pick<Hero,
   if (scan) return { tone: 'warning', tag: STATE_NAMES.noCarrierScan, words: `For ${durationWords(scan.since ? hoursBetween(scan.since, now) : null)}. Ask the carrier where it is.` }
   const a = hero?.action
   const mine = a && ((a.kind === 'buy' || a.kind === 'tracking') && a.shipmentId === shipmentId || (a.kind === 'ship' && a.ids.includes(shipmentId)))
+  // The field for the number stands in this card, right under the line (ParcelsTab, TrackingForm); the other steps are the button at the top.
+  if (mine && a?.kind === 'tracking') return { tone: 'info', tag: 'Next step', words: 'Type the tracking number below and save it.' }
   if (mine && hero?.label) return { tone: 'info', tag: 'Next step', words: `${hero.label}: the button at the top.` }
   return null
 }

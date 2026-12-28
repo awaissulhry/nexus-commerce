@@ -18,6 +18,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * Previously CONFIRMED rows are never overwritten (preserves operator decisions).
  */
 
+import type { Prisma } from '@prisma/client'
 import { ebaySend } from './gateway/ebay.js'
 import prisma from '../db.js'
 import {
@@ -27,7 +28,7 @@ import {
 } from './marketplaces/amazon.service.js'
 import { ebayAuthService } from './ebay-auth.service.js'
 import { logger } from '../utils/logger.js'
-import { tryResolveConnection } from './connection-resolver.service.js'
+import { listActiveConnections, primaryConnectionIds, tryResolveConnection } from './connection-resolver.service.js'
 import { whereCoordinate, type ListingCoordinate } from '../lib/listing-coordinate.js'
 import { recordLiveListings, sendHeldPricesAfterGoLive, type RecordedLiveListing } from './pim/live-listing.service.js'
 import { isOnMediaPlan } from './images/media-plan-switch.js'
@@ -465,22 +466,67 @@ export async function runAmazonReconciliation(
 }
 
 /**
+ * The listing each row is about, for a confirm that does not name one (2026-12-24: the page never did, and every
+ * Confirm failed with LISTING_COORDINATE_MISSING_LEVEL). A row does not record its account; the run that wrote it read
+ * the channel's PRIMARY account (`runEbayReconciliation`, `AmazonService`), so that account is the answer — unless the
+ * product already has a listing here with the very id the channel reported: then it is that listing, on its account and
+ * its alias. A row that cannot be confirmed (no product, no channel id) has no entry; `confirmReconRow` says why.
+ */
+export async function reconCoordinates(ids: readonly string[]): Promise<Record<string, ListingCoordinate>> {
+  const rows = (await prisma.listingReconciliation.findMany({
+    where: { id: { in: [...ids] } },
+    select: { id: true, channel: true, marketplace: true, matchedProductId: true, externalListingId: true, parentAsin: true },
+  })).filter((row) => row.matchedProductId && row.externalListingId)
+  if (rows.length === 0) return {}
+  const channels = [...new Set(rows.map((row) => row.channel))]
+  const [primary, active, listings] = await Promise.all([
+    primaryConnectionIds(channels),
+    Promise.all(channels.map((channel) => listActiveConnections(channel))),
+    prisma.channelListing.findMany({
+      where: { productId: { in: [...new Set(rows.map((row) => row.matchedProductId!))] }, channel: { in: channels }, channelConnectionId: { not: null }, externalListingId: { not: null } },
+      select: { productId: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true, externalListingId: true },
+    }),
+  ])
+  const usable = new Set(active.flat().map((account) => account.id))
+  return Object.fromEntries(rows.map((row) => {
+    const known = listings.filter((listing) => listing.productId === row.matchedProductId && listing.channel === row.channel && listing.marketplace === row.marketplace
+      && usable.has(listing.channelConnectionId!) && [row.externalListingId, row.parentAsin].includes(listing.externalListingId))
+    const main = primary.get(row.channel) ?? null
+    const listing = known.find((candidate) => candidate.channelConnectionId === main) ?? known[0]
+    return [row.id, {
+      productId: row.matchedProductId!, channel: row.channel, marketplace: row.marketplace,
+      channelConnectionId: listing?.channelConnectionId ?? main, aliasKey: listing?.aliasKey ?? '',
+    }]
+  }))
+}
+
+/** The rows "Confirm all high-confidence" confirms: waiting, matched by the SKU itself, with the channel's id. */
+export function highConfidenceWhere(channel: string, marketplace?: string | null, minConfidence = 0.95): Prisma.ListingReconciliationWhereInput {
+  return {
+    channel, reconciliationStatus: 'PENDING', matchConfidence: { gte: minConfidence }, matchedProductId: { not: null }, externalListingId: { not: null },
+    ...(marketplace && marketplace !== 'ALL' ? { marketplace } : {}),
+  }
+}
+
+/**
  * Confirm a reconciliation row: write externalListingId + ASIN to the
  * matching ChannelListing (upsert if not found), then mark row CONFIRMED.
+ * Without a coordinate, the listing is the one `reconCoordinates` finds.
  */
-export async function confirmReconRow(id: string, reviewedBy: string, coordinate: ListingCoordinate): Promise<void> {
-  const where = whereCoordinate(coordinate)
+export async function confirmReconRow(id: string, reviewedBy: string, named?: ListingCoordinate): Promise<void> {
   const row = await prisma.listingReconciliation.findUniqueOrThrow({ where: { id } })
 
   if (!row.matchedProductId) {
-    throw new Error('Cannot confirm an unmatched row — link to a product first')
+    throw new Error('RECON_UNMATCHED: this row has no product. Link it to one first.')
   }
   if (!row.externalListingId) {
-    throw new Error('Row has no externalListingId — channel data may be incomplete')
+    throw new Error('RECON_NO_CHANNEL_ID: the channel gave no listing id for this row. Run the reconciliation again.')
   }
+  const coordinate = named ?? (await reconCoordinates([id]))[id]
+  const where = whereCoordinate(coordinate)
 
   if (coordinate.productId !== row.matchedProductId || coordinate.channel !== row.channel || coordinate.marketplace !== row.marketplace) {
-    throw new Error('RECON_COORDINATE_MISMATCH')
+    throw new Error('RECON_COORDINATE_MISMATCH: this row is about another listing. Load the page again.')
   }
 
   // ── Determine whether this is a variation child or standalone ──────────
@@ -504,7 +550,7 @@ export async function confirmReconRow(id: string, reviewedBy: string, coordinate
 
   const reconConn = coordinate.channelConnectionId
   // The legacy variation model cannot express aliases or nullable unique inputs.
-  if (isVariationChild && (coordinate.aliasKey !== '' || reconConn === null)) throw new Error('RECON_VARIATION_COORDINATE_UNSUPPORTED')
+  if (isVariationChild && (coordinate.aliasKey !== '' || reconConn === null)) throw new Error('RECON_VARIATION_COORDINATE_UNSUPPORTED: a size cannot be confirmed on a second listing of its product.')
 
   let wentLive: RecordedLiveListing[] = []
   await prisma.$transaction(async (tx) => {
@@ -512,22 +558,22 @@ export async function confirmReconRow(id: string, reviewedBy: string, coordinate
     // PR.1 recreate guard lands with the identity schema. Until then never
     // turn a deliberately ended coordinate ACTIVE through reconciliation.
     if (existing?.listingStatus === 'ENDED' || ['ENDED', 'DISCONTINUED', 'RELEASED'].includes((existing as any)?.presenceIntent)) {
-      throw new Error('RECON_RECREATE_REQUIRED: ended coordinates require an explicit recreate action')
+      throw new Error('RECON_RECREATE_REQUIRED: this listing was ended in Nexus. List it again from the product studio.')
     }
     // Step 7 — the one live-listing rule: an account is required (the channel reported this listing on one),
-    // the row is published and ACTIVE, and a still-draft loses its pause. The existing row keeps the ASINs it
-    // was confirmed with before (the parent ASIN when there is one); a new row takes the listing ASIN. A
-    // DIFFERENT stored ASIN is never replaced by a confirm: it is refused so the operator sees it.
-    if (reconConn === null) throw new Error('RECON_ACCOUNT_REQUIRED: choose the account this listing is live on')
+    // the row is published and ACTIVE, and a still-draft loses its pause. An existing row and a new one take the
+    // same ids: the listing ASIN and its parent. A DIFFERENT stored ASIN is never replaced by a confirm: it is
+    // refused so the operator sees it. (Until 2026-12-24 an existing row was offered the parent ASIN as its own
+    // id: a size that already held its right ASIN was refused, and a draft without a parent went live with no id.)
+    if (reconConn === null) throw new Error('RECON_ACCOUNT_REQUIRED: this channel has no connected account. Connect it first.')
     const [recorded] = wentLive = await recordLiveListings(tx, {
       channel: coordinate.channel, market: coordinate.marketplace, accountId: reconConn, aliasKey: coordinate.aliasKey,
       rows: [{
         productId: coordinate.productId,
         listingStatus: 'ACTIVE',
-        ...(existing
-          ? (row.parentAsin ? { externalListingId: row.parentAsin, externalParentId: row.parentAsin } : {})
-          : { externalListingId: listingAsin, externalParentId: row.parentAsin ?? null,
-              createFields: { title: row.title ?? undefined, price: row.channelPrice ?? undefined, masterQuantity: row.channelQuantity ?? undefined } }),
+        externalListingId: listingAsin,
+        ...(row.parentAsin ? { externalParentId: row.parentAsin } : {}),
+        ...(existing ? {} : { createFields: { title: row.title ?? undefined, price: row.channelPrice ?? undefined, masterQuantity: row.channelQuantity ?? undefined } }),
         // The status and intent this confirm was decided on must still hold when the row is written.
         ...(existing ? { guard: { listingStatus: existing.listingStatus, ...('presenceIntent' in existing ? { presenceIntent: (existing as any).presenceIntent } : {}) } } : {}),
       }],
@@ -646,7 +692,7 @@ export async function listReconRows(opts: ReconListOptions = {}) {
   if (status) where.reconciliationStatus = status
   if (runId) where.runId = runId
 
-  const [rows, total] = await Promise.all([
+  const [rows, total, highConfidence] = await Promise.all([
     prisma.listingReconciliation.findMany({
       where,
       orderBy: [{ matchConfidence: 'desc' }, { createdAt: 'asc' }],
@@ -654,6 +700,8 @@ export async function listReconRows(opts: ReconListOptions = {}) {
       take: pageSize,
     }),
     prisma.listingReconciliation.count({ where }),
+    // What "Confirm all high-confidence" confirms: every page, not only the one on the screen.
+    channel ? prisma.listingReconciliation.count({ where: highConfidenceWhere(channel, marketplace) }) : 0,
   ])
 
   // Attach product + variation names for UI display
@@ -686,6 +734,7 @@ export async function listReconRows(opts: ReconListOptions = {}) {
       isVariationChild: !!(r.parentAsin && r.matchedVariationId),
     })),
     total,
+    highConfidence,
     page,
     pageSize,
     totalPages: Math.ceil(total / pageSize),
@@ -908,27 +957,33 @@ export interface BulkActionResult {
 export async function bulkConfirmReconRows(
   ids: string[],
   reviewedBy: string,
-  coordinates: Record<string, ListingCoordinate>,
+  named?: Record<string, ListingCoordinate>,
 ): Promise<BulkActionResult> {
   let succeeded = 0
   let failed = 0
   const errors: Array<{ id: string; error: string }> = []
 
-  // Process in batches of 10 to avoid overwhelming the DB
+  const coordinates = { ...(await reconCoordinates(ids)), ...named }
+
+  // Ten products at a time; the rows of ONE product one after the other: its sizes share one listing, and two
+  // confirms of it at once would refuse each other.
+  const lanes = [...ids.reduce((map, id) => {
+    const key = coordinates[id]?.productId ?? id
+    return map.set(key, [...(map.get(key) ?? []), id])
+  }, new Map<string, string[]>()).values()]
   const BATCH = 10
-  for (let i = 0; i < ids.length; i += BATCH) {
-    const batch = ids.slice(i, i + BATCH)
-    await Promise.all(
-      batch.map(async id => {
+  for (let i = 0; i < lanes.length; i += BATCH) {
+    await Promise.all(lanes.slice(i, i + BATCH).map(async (lane) => {
+      for (const id of lane) {
         try {
-          await confirmReconRow(id, reviewedBy, coordinates?.[id])
+          await confirmReconRow(id, reviewedBy, coordinates[id])
           succeeded++
         } catch (err) {
           failed++
           errors.push({ id, error: err instanceof Error ? err.message : String(err) })
         }
-      })
-    )
+      }
+    }))
   }
 
   return { succeeded, failed, errors }

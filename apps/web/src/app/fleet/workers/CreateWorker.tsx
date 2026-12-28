@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bot, Check, X } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 interface Template {
   key: string
@@ -235,7 +236,7 @@ export function CreateWorker({ onCreated, onClose }: {
         <footer className="sbw-drawerfoot">
           <button className="acr-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="acr-btn go" onClick={() => void submit()} disabled={!canSubmit || busy}>
-            {busy ? 'Creating…' : 'Create it, switched off'}
+            <SteadyWords now={busy ? 'Creating…' : 'Create it, switched off'} all={['Create it, switched off', 'Creating…']} />
           </button>
         </footer>
       </div>

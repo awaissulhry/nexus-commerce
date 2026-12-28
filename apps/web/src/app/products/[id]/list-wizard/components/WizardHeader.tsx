@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import type { ChannelTuple } from '../ListWizardClient'
 import AiCompleteWizardButton from './AiCompleteWizardModal'
+import wizard from '../wizard.module.css'
 
 interface Props {
   productId: string
@@ -46,9 +47,10 @@ export default function WizardHeader({
         // product name + 1-2 chip cluster + AI button + close fit
         // on a 375px viewport without wrapping.
         'px-3 md:px-6 py-2 md:py-3 border-b border-default bg-white flex items-center justify-between gap-2 md:gap-4 flex-shrink-0 dark:border-slate-800 dark:bg-slate-950',
+        wizard.bar,
       )}
     >
-      <div className="flex items-center gap-2 md:gap-3 min-w-0">
+      <div className={cn('flex items-center gap-2 md:gap-3 min-w-0', wizard.barName)}>
         <Link
           href={productHref ?? `/products/${productId}/edit`}
           onClick={productHref ? (event) => { event.preventDefault(); onClose() } : undefined}
@@ -65,7 +67,7 @@ export default function WizardHeader({
               M.3 — name sized text-sm on mobile for compactness;
               SKU hidden on mobile entirely so the chip cluster has
               more horizontal room. */}
-          <div className="text-sm md:text-md font-semibold text-slate-900 truncate dark:text-slate-100">
+          <div className={cn('text-sm md:text-md font-semibold text-slate-900 dark:text-slate-100', wizard.name)} title={productName}>
             {productName}
           </div>
           <div className="hidden md:block font-mono text-sm text-slate-500 truncate dark:text-slate-400">
@@ -73,7 +75,7 @@ export default function WizardHeader({
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
+      <div className={cn('flex items-center gap-2 md:gap-3', wizard.barTools)}>
         <ChannelsSummary channels={channels} />
         {/* AI-4.8 — bulk orchestrator trigger. Disabled until at
             least one channel is picked (matches the orchestrator's

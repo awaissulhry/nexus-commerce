@@ -5,6 +5,7 @@
  */
 import { commandConflict, keepsKey } from '@/lib/command-key'
 import { daysWords, type PickupWarehouse } from './pickupForm'
+import { HIDDEN_WHY, HIDDEN_WORD, isHidden } from '../../../../_shared/hidden/hiddenMoney'
 import { centsWords } from '../../../_lib/money'
 import { dayWords, whenWords } from '../../../_lib/whenWords'
 import { statusTone } from '../../../_ui/statusTone'
@@ -77,7 +78,7 @@ export function pickupRows(pickups: readonly Pickup[], warehouses: readonly Pick
       ? p.lastDispatchErr
       : p.status === 'CANCELLATION_REQUESTED' ? 'Sendcloud Support is cancelling it with the carrier'
         : p.isRecurring
-          ? (sent ? `Booked by the daily job ${sent}` : 'The daily job books it at 04:00 on each chosen day')
+          ? (sent ? `Booked by the daily job ${sent}` : 'The daily job books it early on each chosen day, not on a national holiday')
           : sent ? `Sent to Sendcloud ${sent}` : '—'
     return {
       id: p.id,
@@ -194,7 +195,7 @@ export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: st
   return [
     { label: 'Shipments', value: m.shipmentCount.toLocaleString('en-GB') },
     // R12: no stored cost is '—' with 'No cost stored', never €0.00 (the API leaves a cost of 0 or none out of the average).
-    m.avgCostCents != null
+    isHidden(m.avgCostCents as number | null | undefined) ? { label: 'Average cost', value: HIDDEN_WORD, title: HIDDEN_WHY } : m.avgCostCents != null
       ? { label: 'Average cost', value: centsWords(m.avgCostCents) }
       : { label: 'Average cost', value: '—', title: 'No cost stored' },
     { label: 'Late', value: timed ? m.lateCount.toLocaleString('en-GB') : '—' },

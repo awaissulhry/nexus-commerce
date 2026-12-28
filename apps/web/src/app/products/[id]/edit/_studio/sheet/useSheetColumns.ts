@@ -32,6 +32,7 @@ import { moveAttributeColumn, resolveAttributeGroups } from '@/design-system/pat
 import { loadUserSheetLayout, loadWorkingLayout, parseWorkingLayout, saveUserSheetLayout, type StoredSheetLayout } from '@/design-system/grid/views/savedViewTransport'
 import { createInitialSavedViewRead } from './initialSavedViewRead'
 import { isUserColumnPin, readSheetWorkingLayout } from './sheetWorkingLayoutRead'
+import { untouchedWidths } from './headerWidth'
 import { viewChipColumns, type ViewChip } from '../contracts'
 import type { SheetColumn } from './master/types'
 import { alwaysColumnsFor, GAPS_VIEW_ID, orderColumnKeys, REQUIRED_VIEW_ID, sheetViews, structuralColumnKeys, type ViewContext } from './views'
@@ -261,7 +262,7 @@ export function useSheetColumns<TRow, TPage>(a: UseSheetColumnsArgs<TRow, TPage>
        Identity everywhere else (the Owner folded Variation theme, Product relationships, Identity and Identifiers into
        one identity group). Progress leads Offer Identity on every sheet. */
     return [
-      { key: identityColumn, label: 'Identity (SKU, readiness)', locked: true },
+      { key: identityColumn, label: 'Product (SKU, photo)', locked: true },
       ...fieldColumns.filter((c) => c.managedBy === 'progress').map(spec),
       ...fieldColumns.filter((c) => c.managedBy !== 'progress').map((c) => (structural.includes(c.key) ? { ...spec(c), alwaysShown: true } : spec(c))),
     ]
@@ -515,6 +516,9 @@ export function useSheetColumns<TRow, TPage>(a: UseSheetColumnsArgs<TRow, TPage>
     const present = new Set(api.getColumnState().map((c) => c.colId))
     const widths = Object.entries(display.columnWidths ?? {}).flatMap(([key, width]) => toGrid([key]).filter((colId) => present.has(colId)).map((colId) => ({ colId, width })))
     if (widths.length) api.applyColumnState({ state: widths, applyOrder: false })
+    // A width nobody chose gives way to the one the column's name needs (`headerWidth.ts`).
+    const untouched = untouchedWidths(api.getColumnState().map((c) => ({ colId: c.colId, width: c.width })), columns)
+    if (untouched.length) api.applyColumnState({ state: untouched, applyOrder: false })
     if (display.sort) {
       // A sort names a FIELD; with languages split it sorts by the field's first language column.
       const sorted = display.sort.flatMap((s) => {
@@ -523,7 +527,7 @@ export function useSheetColumns<TRow, TPage>(a: UseSheetColumnsArgs<TRow, TPage>
       })
       api.applyColumnState({ state: sorted.map((s, sortIndex) => ({ ...s, sortIndex })), defaultState: { sort: null }, applyOrder: false })
     }
-  }, [apiRef, setDensity, toGrid])
+  }, [apiRef, setDensity, toGrid, columns])
   /** What a named save stores besides the columns — read from the grid as it is on screen now, per FIELD. */
   const captureDisplay = useCallback((): ViewDisplay => {
     const api = apiRef.current

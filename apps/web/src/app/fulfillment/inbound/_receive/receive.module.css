@@ -65,7 +65,7 @@
   align-items: center;
 }
 
-.scanBox:has(> :nth-child(2)) > :not(:first-child) {
+.scanBox > :not(:first-child) {
   width: auto;
   flex: none;
 }
@@ -94,9 +94,18 @@
 }
 
 .scanNote {
+  /* Room for two lines, always: a long answer to a scan must not push the lines and the number pad down. */
+  min-height: 2.8em;
   margin: 0;
+  line-height: 1.4;
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
+}
+
+@media (max-width: 600px) {
+  .scanNote {
+    min-height: 4.2em;
+  }
 }
 
 .scanNote[data-tone='bad'] {
@@ -217,6 +226,15 @@
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-2);
+}
+
+/* The supplier has a line of its own: a long one never pushes the end of the PO number away. */
+.tileFrom {
+  overflow: hidden;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tileSub {
@@ -385,6 +403,8 @@
 }
 
 .saveBar {
+  /* Room for three lines beside the buttons: a refusal stands there and moves no button. */
+  min-height: 88px;
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-12);
@@ -393,6 +413,11 @@
   background: var(--nds-surface-sunken);
   border-bottom-left-radius: var(--nds-radius-lg);
   border-bottom-right-radius: var(--nds-radius-lg);
+  /* Save stays in reach while the page is longer than the screen. */
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  border-top: 1px solid var(--nds-border);
 }
 
 .saveLine {
@@ -401,6 +426,27 @@
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-2);
+}
+
+.refusal {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  align-items: center;
+  min-width: 0;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-normal);
+  line-height: 1.35;
+  color: var(--nds-danger-text);
+  overflow-wrap: anywhere;
+}
+
+.refusal[data-tone='warn'] {
+  color: var(--nds-warning-text);
+}
+
+.refusal > :first-child {
+  flex: 1 1 180px;
 }
 
 .hidden {
@@ -643,11 +689,23 @@
   bottom: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-8);
   margin-inline: calc(-1 * var(--nds-space-12));
   padding: var(--nds-space-8) var(--nds-space-12) calc(var(--nds-space-8) + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--nds-border);
   background: var(--nds-surface);
+}
+
+/* The answer to a press, above the buttons of the bar: the bar grows up, the buttons stay under the thumb. */
+.phoneNote {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.phoneNote > .refusal {
+  display: flex;
 }
 
 .phoneGrow {

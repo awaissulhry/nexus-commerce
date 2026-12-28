@@ -12,17 +12,18 @@
  * (feedback_keep_placeholder_controls); a blank panel is indistinguishable from a page that broke.
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import dynamic from 'next/dynamic'
 import type { ComponentType } from 'react'
 
 import { Banner, ProgressBar } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 
-import { useStudioScope, useStudioProduct } from './contracts'
-import { studioAccountAccess } from './accountScope'
+import { useStudioDiscovery, useStudioScope, useStudioProduct } from './contracts'
+import { useScopeGate } from './ScopeGate'
 import { STUDIO_TAB_LABELS } from './navigation'
 import { STUDIO_TAB_LOADERS } from './studioTabs'
-import { MASTER_SCOPE, STUDIO_TABS, type StudioTabId } from './types'
+import { STUDIO_TABS, type StudioTabId } from './types'
 import styles from './studio.module.css'
 
 /*
@@ -41,21 +42,22 @@ const TABS = Object.fromEntries(STUDIO_TABS.map((id) => [id, dynamic(STUDIO_TAB_
 
 export function StudioTabHost() {
   const product = useStudioProduct()
-  const { scope, tab, market, locale, listingId, destination, scopeError, accountId, accounts, setAccount } = useStudioScope()
-  const { primary, selected } = studioAccountAccess(accounts, accountId)
-  if (scopeError) return <Banner tone="neutral" title="Choose an available scope">{scopeError}</Banner>
-  if (scope !== MASTER_SCOPE && destination.status === 'loading') return <ProgressBar indeterminate ariaLabel="Checking the selected destination" />
-  if (scope !== MASTER_SCOPE && destination.status === 'error') return <Banner tone="danger" title="This destination is unavailable"
-    action={destination.retry ? <Button size="sm" variant="secondary" onClick={destination.retry}>Try again</Button> : undefined}>{destination.message}</Banner>
-  if (scope !== MASTER_SCOPE && !selected) return <Banner tone="neutral" title={accountId ? 'This account is unavailable' : 'Choose an account'}
-    action={primary ? <Button onClick={() => setAccount(primary.id)}>Use {primary.label}</Button> : undefined}>
-    Select a connected account in the scope controls to continue. Product values will load for that account.
-  </Banner>
-  if (scope !== MASTER_SCOPE && destination.status !== 'ready') return <Banner tone="neutral">Choose an available market to load this destination.</Banner>
+  const { scope, tab, market, locale, listingId, scopeError, scopeProblem, accountId } = useStudioScope()
+  const discovery = useStudioDiscovery()
+  const gate = useScopeGate()
+  // The address names a place that does not exist here: what is wrong, and the one step that shows something.
+  if (scopeError) return <Banner tone="neutral" title={scopeProblem?.title}
+    action={scopeProblem?.fix && scopeProblem.solve ? <Button size="sm" variant="primary" onClick={scopeProblem.solve}>{scopeProblem.fix.label}</Button>
+      : discovery?.failed && discovery.retry ? <Button size="sm" variant="secondary" disabled={discovery.retrying} onClick={() => void discovery.retry?.()}><SteadyWords now={discovery.retrying ? 'Trying again…' : 'Try again'} all={['Trying again…', 'Try again']} /></Button> : undefined}>
+    {scopeProblem?.message ?? scopeError}</Banner>
+  // The Images page keeps its photos, its Undo and what is ticked when the place changes: it stays open and shows the gate in
+  // its board. Every other tab starts again for each place.
+  const stays = tab === 'images'
+  if (gate && !stays) return gate
   const Surface = TABS[tab] ?? TABS.sheet
   return (
-    <section aria-label={STUDIO_TAB_LABELS[tab]} className={styles.tabPanel}>
-      <Surface key={JSON.stringify([product.id, tab, scope, market, locale, accountId, listingId])} />
+    <section aria-label={STUDIO_TAB_LABELS[tab]} className={`${styles.tabPanel} nds-grid-sheets-grow`}>
+      <Surface key={JSON.stringify(stays ? [product.id, tab] : [product.id, tab, scope, market, locale, accountId, listingId])} />
     </section>
   )
 }

@@ -105,6 +105,11 @@ export function columnFilterValue(key: ReadinessColumnFilterKey, value: unknown)
   const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value.trim() : ''
   return COLUMN_FILTER_PATTERN[key].test(text) ? text : ''
 }
+/** What a person typed in a range box, as the server takes it: pieces are whole ("12,5" and more is 13 and more), money has cents. */
+export function rangeValue(key: Exclude<ReadinessColumnFilterKey, 'channelId'>, value: number | null): string {
+  if (value === null) return ''
+  return columnFilterValue(key, key === 'qtyMin' ? Math.ceil(value) : key === 'qtyMax' ? Math.floor(value) : Math.round(value * 100) / 100)
+}
 /** The column filters in use. */
 export const columnFilterCount = (query: Pick<ReadinessPageQuery, ReadinessColumnFilterKey>): number =>
   (query.priceMin || query.priceMax ? 1 : 0) + (query.qtyMin || query.qtyMax ? 1 : 0) + (query.channelId ? 1 : 0)

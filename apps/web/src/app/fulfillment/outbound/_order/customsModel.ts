@@ -62,7 +62,7 @@ export const PRINT_HELD_EU = 'No customs form needed inside the EU'
 export type CustomsItem = OrderLineItem & { productId?: string | null }
 
 export interface CustomsBanner {
-  tone: 'info' | 'danger'
+  tone: 'info' | 'warning' | 'danger'
   title: string
   desc: string
   /** The product of the first line without an HS code (the banner's "Opens Product in Nexus"). */
@@ -109,6 +109,9 @@ export function customsView(pre: CustomsPreflight, ctx: { items: readonly Custom
   const missingSkus = [...new Set(missingHs.map((i) => i.sku))]
   const firstMissing = missingSkus.length ? pre.lines.find((l) => l.sku === missingSkus[0]) : undefined
   const blocked = intl && missingSkus.length > 0
+  // Weight and English words: the label asks for them too; the form can be printed, with a line to write on.
+  const others = intl ? pre.issues.filter((i) => i.severity === 'error' && i.code !== 'HS_CODE_MISSING') : []
+  const firstOther = others.length ? pre.lines.find((l) => l.sku === others[0].sku) : undefined
 
   const banner: CustomsBanner | null = pre.isIntraEU
     ? { tone: 'info', title: 'No customs form needed', desc: `${route}: inside the EU. The lines below are shown for reference.` }
@@ -119,7 +122,12 @@ export function customsView(pre: CustomsPreflight, ctx: { items: readonly Custom
         desc: `${missingSkus.join(', ')}: the carrier refuses a parcel outside the EU without it. Set it on the product, then print the form.`,
         productHref: firstMissing?.productId ? productHref(firstMissing.productId) : null,
       }
-      : null
+      : others.length ? {
+        tone: 'warning',
+        title: 'Customs asks for more before a label can be bought',
+        desc: `${others.map((i) => i.message).join('. ')}.`,
+        productHref: firstOther?.productId ? productHref(firstOther.productId) : null,
+      } : null
 
   const parcel = ctx.of && ctx.of > 1 ? `Parcel ${ctx.n} of ${ctx.of} · ` : ''
   const sub = `${parcel}${route}${intl ? ', outside the EU' : ''} · values in ${cur}, the order's currency`

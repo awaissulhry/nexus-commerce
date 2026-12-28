@@ -68,7 +68,8 @@ const render = () => {
 }
 // Render after queued fetch/json/state work. No debounce is awaited: writes explicitly flush their real queue.
 const settle = async () => {
-  for (let i = 0; i < 12; i++) { await Promise.resolve(); render() }
+  // Enough turns for a held read to land on every Node version (12 were too few on Node 22).
+  for (let i = 0; i < 40; i++) { await Promise.resolve(); render() }
   return current
 }
 

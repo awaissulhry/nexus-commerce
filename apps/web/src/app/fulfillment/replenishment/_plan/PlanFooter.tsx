@@ -8,6 +8,7 @@
 import { useNarrow } from '@/design-system/components'
 import { GridSheetFooter } from '@/design-system/grid'
 import { rangeWords } from '../../_ui/AreaGridFooter'
+import styles from './plan.module.css'
 
 const PAGE_SIZES = [25, 50, 100, 200] as const
 
@@ -25,9 +26,9 @@ export interface PlanFooterProps {
 
 export function PlanFooter({ offset, pageSize, total, noun, note, onPage, onPageSize }: PlanFooterProps) {
   const narrow = useNarrow()
-  return (
+  const foot = (
     <GridSheetFooter
-      count={`${rangeWords(offset, pageSize, total)} ${noun} · ${note}`}
+      count={narrow ? `${rangeWords(offset, pageSize, total)} ${noun}` : `${rangeWords(offset, pageSize, total)} ${noun} · ${note}`}
       touch={narrow}
       pager={{
         page: Math.floor(offset / pageSize) + 1,
@@ -39,4 +40,6 @@ export function PlanFooter({ offset, pageSize, total, noun, note, onPage, onPage
       }}
     />
   )
+  // The line of the footer never breaks: on a phone the words stand over it, all of them.
+  return narrow ? <><p className={styles.footNote}>{note.charAt(0).toUpperCase() + note.slice(1)}</p>{foot}</> : foot
 }

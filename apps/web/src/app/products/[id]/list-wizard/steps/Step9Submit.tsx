@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, sendCommand, useCommandKey } from '@/lib/command-key'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { cn } from '@/lib/utils'
 import type { StepProps } from '../ListWizardClient'
@@ -25,6 +25,7 @@ import { postWizardEvent } from '../lib/telemetry'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Button } from '@/components/ui/Button'
 import { SaveListingPreset } from '@/app/channels/listing-presets/SaveListingPreset'
+import wizard from '../wizard.module.css'
 
 type SubmissionStatus =
   | 'PENDING'
@@ -84,6 +85,7 @@ const POLL_BACKOFF_MS = [
   120000, 120000, 120000, // 604-964s: 2-min slots to 16-min cap
 ] as const
 const POLL_TIMEOUT_MS = 15 * 60 * 1000 // 15 minutes
+const RETRY_NO_ANSWER = 'Nexus could not be reached, so it is not known if the listing went out. Press Retry again: it is not sent two times.'
 
 export default function Step9Submit(props: StepProps) {
   if (props.wizardState.productPresetScope) return <PresetBanner tone="info" title="Saved listing draft">The preset defaults are saved for the reviewed product, account and listing. Publishing from these product drafts is not available yet.</PresetBanner>
@@ -390,6 +392,14 @@ function UnboundSubmit({
     submitKey,
   ])
 
+  // Something is still on its way (this press, or the one of another window): look again until it stands.
+  const follow = useCallback((lines?: SubmissionEntry[]) => {
+    if (lines && !lines.some((s) => s.status === 'PENDING' || s.status === 'SUBMITTING' || s.status === 'SUBMITTED')) return
+    stopPolling()
+    pollStartedAt.current = Date.now()
+    scheduleNextPoll(poll)
+  }, [poll, scheduleNextPoll, stopPolling])
+
   const onRetry = useCallback(
     async (channelKey: string) => {
       setRetrying((prev) => {
@@ -397,8 +407,14 @@ function UnboundSubmit({
         next.add(channelKey)
         return next
       })
+      setError(null)
       try {
-        const res = await fetch(
+        // One key per channel until its answer is known: a press after a lost
+        // answer reads the first answer, it does not publish again.
+        const { response: res, body: json, conflict } = await sendCommand<
+          SubmitResponse & { error?: string }
+        >(
+          commandKeyFor(`wizard-retry:${wizardId}:${channelKey}`),
           `${getBackendUrl()}/api/listing-wizard/${wizardId}/retry`,
           {
             method: 'POST',
@@ -406,9 +422,9 @@ function UnboundSubmit({
             body: JSON.stringify({ channelKeys: [channelKey] }),
           },
         )
-        const json = (await res.json()) as SubmitResponse & { error?: string }
-        if (!res.ok) {
-          setError(json?.error ?? `HTTP ${res.status}`)
+        if (!res.ok || !json) {
+          setError(conflict ? commandConflictMessage(conflict, 'retry') : json?.error ?? RETRY_NO_ANSWER)
+          if (res.status === 409) follow()
           // C.0 — telemetry: per-channel retry rejected. channelKey
           // identifies the platform:marketplace pair the user was
           // re-attempting, kept within the 80-char allowlist cap.
@@ -422,8 +438,9 @@ function UnboundSubmit({
         }
         setSubmissions(json.submissions)
         setOverallStatus(json.wizard?.status ?? null)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
+        follow(json.submissions)
+      } catch {
+        setError(RETRY_NO_ANSWER)
         postWizardEvent(wizardId, {
           type: 'error_shown',
           step: 9,
@@ -438,7 +455,7 @@ function UnboundSubmit({
         })
       }
     },
-    [wizardId],
+    [wizardId, follow],
   )
 
   const onRetryAllFailed = useCallback(async () => {
@@ -452,8 +469,12 @@ function UnboundSubmit({
       for (const k of failedKeys) next.add(k)
       return next
     })
+    setError(null)
     try {
-      const res = await fetch(
+      const { response: res, body: json, conflict } = await sendCommand<
+        SubmitResponse & { error?: string }
+      >(
+        commandKeyFor(`wizard-retry:${wizardId}:${failedKeys.join()}`),
         `${getBackendUrl()}/api/listing-wizard/${wizardId}/retry`,
         {
           method: 'POST',
@@ -461,19 +482,20 @@ function UnboundSubmit({
           body: JSON.stringify({ channelKeys: failedKeys }),
         },
       )
-      const json = (await res.json()) as SubmitResponse & { error?: string }
-      if (!res.ok) {
-        setError(json?.error ?? `HTTP ${res.status}`)
+      if (!res.ok || !json) {
+        setError(conflict ? commandConflictMessage(conflict, 'retry') : json?.error ?? RETRY_NO_ANSWER)
+        if (res.status === 409) follow()
         return
       }
       setSubmissions(json.submissions)
       setOverallStatus(json.wizard?.status ?? null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      follow(json.submissions)
+    } catch {
+      setError(RETRY_NO_ANSWER)
     } finally {
       setRetrying(new Set())
     }
-  }, [submissions, wizardId])
+  }, [submissions, wizardId, follow])
 
   const goToProduct = useCallback(() => {
     router.push(`/products/${product.id}/edit`)
@@ -585,7 +607,7 @@ function UnboundSubmit({
           updating. The poll loop is hard-capped at 15 minutes so a
           stuck channel doesn't run polling forever. */}
       {timedOut && (
-        <div className="mb-4 border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-4 py-3 flex items-center justify-between">
+        <div className={cn('mb-4 border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-4 py-3 flex items-center justify-between', wizard.wrap, wizard.apart)}>
           <div className="text-base text-amber-900">
             <div className="font-semibold">
               Still waiting after 15 minutes.
@@ -609,6 +631,8 @@ function UnboundSubmit({
       <div
         className={cn(
           'mb-4 border rounded-lg px-4 py-3 flex items-center justify-between',
+          wizard.wrap,
+          wizard.apart,
           overallStatus === 'LIVE'
             ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40'
             : overallStatus === 'FAILED'
@@ -661,7 +685,7 @@ function UnboundSubmit({
       </div>
 
       {/* Footer */}
-      <div className="mt-6 flex items-center justify-between gap-3">
+      <div className={cn('mt-6 flex items-center justify-between gap-3', wizard.wrap)}>
         <span className="text-base text-slate-500 dark:text-slate-400">
           {inFlight ? (
             <span className="inline-flex items-center gap-1.5">
@@ -757,7 +781,7 @@ function HistoryStrip({
           return (
             <li
               key={e.id}
-              className="px-4 py-2 flex items-center gap-3 text-sm"
+              className={cn('px-4 py-2 flex items-center text-sm', wizard.facts)}
             >
               {ok ? (
                 <CheckCircle2
@@ -827,14 +851,14 @@ function SubmissionRow({
 
   return (
     <div className={cn('border rounded-lg px-4 py-3', tone)}>
-      <div className="flex items-center justify-between gap-3">
+      <div className={cn('flex items-center justify-between gap-3', wizard.wrap)}>
         <div className="flex items-center gap-2.5 min-w-0">
           <StatusIcon status={entry.status} retrying={retrying} />
           <div className="min-w-0">
             <div className="font-mono text-md text-slate-900 dark:text-slate-100 font-medium truncate">
               {entry.channelKey}
             </div>
-            <div className="text-sm text-slate-500 dark:text-slate-400 truncate">
+            <div className={cn('text-sm text-slate-500 dark:text-slate-400', wizard.words)}>
               {humanStatus(entry.status, retrying)}
               {entry.submissionId && (
                 <span className="ml-1 font-mono text-tertiary dark:text-slate-500">
@@ -953,9 +977,9 @@ function SubmissionWarnings({
 
   return (
     <div className="mt-2 border border-amber-200 dark:border-amber-900 bg-amber-50/60 rounded-md px-3 py-2">
-      <div className="flex items-center gap-2 mb-1">
+      <div className={cn('flex items-center gap-2 mb-1', wizard.wrap)}>
         <AlertCircle className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-        <span className="text-sm font-medium text-amber-900">
+        <span className={cn('text-sm font-medium text-amber-900', wizard.whole)}>
           {(grouped.WARNING ?? 0) > 0 && (
             <>
               {grouped.WARNING} warning{grouped.WARNING === 1 ? '' : 's'}
@@ -1238,17 +1262,15 @@ function ScheduleForLaterButton({ wizardId }: { wizardId: string }) {
             </button>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            The cron picks PENDING rows once a minute and fires the
-            same publish flow as Submit. Cancel a pending schedule
-            below before it fires.
+            Nexus looks once a minute and sends it then, just like Submit.
+            You can cancel it below before it goes out.
           </p>
           {cronEnabled === false && (
             <div className="text-sm text-amber-700 dark:text-amber-300 inline-flex items-start gap-1 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded px-2 py-1">
               <AlertCircle className="w-3 h-3 mt-0.5 flex-shrink-0" />
               <span>
-                Heads up — scheduled-publish cron is disabled on this
-                deploy. Rows will queue but won&apos;t fire until an
-                operator sets <code>NEXUS_ENABLE_SCHEDULED_WIZARD_PUBLISH=1</code>.
+                Planned sending is switched off on the server. The plan is
+                kept, but nothing goes out until it is switched on.
               </span>
             </div>
           )}

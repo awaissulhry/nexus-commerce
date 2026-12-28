@@ -15,10 +15,11 @@
  */
 
 import prisma from '../../db.js'
-import {
-  type InsightsFilters,
-  resolveWindowRange,
-} from './index.js'
+import { type InsightsFilters, resolveWindowRange } from './index.js'
+import { readAds } from '../numbers/ads.js'
+import { readBook, tally } from '../numbers/numbers.js'
+import { addDays, dayOf, daysOf, rangeOfDays, type Range } from '../numbers/period.js'
+import { readingContext } from '../numbers/sales.js'
 
 export type AnomalySeverity = 'info' | 'attention' | 'critical'
 export type AnomalyKind =
@@ -47,20 +48,13 @@ export interface AnomalyReport {
   window: { from: string; to: string }
   referenceWindow: { from: string; to: string }
   items: AnomalyPoint[]
+  /** false: there are too few days before the period to say what is normal. */
+  enoughDays: boolean
   summary: {
     critical: number
     attention: number
     info: number
   }
-}
-
-function dayKey(d: Date): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Rome',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d)
 }
 
 function stats(values: number[]): { mean: number; std: number } {
@@ -70,6 +64,9 @@ function stats(values: number[]): { mean: number; std: number } {
     values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length
   return { mean, std: Math.sqrt(variance) }
 }
+
+/** Fewer days before the period say nothing: then the report says that, and not that everything is normal. */
+const MIN_DAYS = 14
 
 function severityFor(z: number): AnomalySeverity {
   const abs = Math.abs(z)
@@ -83,78 +80,29 @@ interface Series {
   channels?: Map<string, Map<string, number>>
 }
 
-async function loadSeries(
-  from: Date,
-  to: Date,
-  filters: InsightsFilters,
-): Promise<{
-  revenue: Series
-  orders: Series
-  returns: Series
-  adSpend: Series
-}> {
-  const whereChannel =
-    filters.channels.length > 0
-      ? { in: filters.channels as Array<'AMAZON' | 'EBAY' | 'SHOPIFY'> }
-      : undefined
-  const whereMarket =
-    filters.markets.length > 0 ? { in: filters.markets } : undefined
-
-  const [orderRows, returnRows, adRows] = await Promise.all([
-    prisma.order.findMany({
-      where: {
-        // Anomaly detection must run on the buyer purchase timeline,
-        // not the DB ingest timeline (which collapses backfilled
-        // history into a single day = fake 80,000% spike on today).
-        purchaseDate: { gte: from, lt: to },
-        deletedAt: null,
-        ...(whereChannel ? { channel: whereChannel as never } : {}),
-        ...(whereMarket ? { marketplace: whereMarket } : {}),
-      },
-      select: { purchaseDate: true, createdAt: true, totalPrice: true, channel: true },
-      take: 100_000,
-    }),
-    prisma.return.findMany({
-      where: { createdAt: { gte: from, lt: to } },
-      select: { createdAt: true },
-      take: 50_000,
-    }),
-    prisma.amazonAdsDailyPerformance.findMany({
-      where: {
-        date: { gte: from, lt: to },
-        ...(filters.markets.length > 0
-          ? { marketplace: { in: filters.markets } }
-          : {}),
-      },
-      select: { date: true, costMicros: true },
-      take: 200_000,
-    }),
+async function loadSeries(range: Range, filters: InsightsFilters): Promise<{ revenue: Series; orders: Series; returns: Series; adSpend: Series }> {
+  const ctx = await readingContext()
+  const [book, ads, returnRows] = await Promise.all([
+    readBook(range, filters, { ctx, costs: false }),
+    readAds({ firstDay: range.firstDay, lastDay: range.lastDay, lastDayShare: 1 }, ctx, filters),
+    prisma.return.findMany({ where: { createdAt: { gte: range.from, lt: range.to }, status: { not: 'REJECTED' } }, select: { createdAt: true } }),
   ])
-
+  const add = (map: Map<string, number>, day: string, n: number) => map.set(day, (map.get(day) ?? 0) + n)
   const revenue: Series = { byDay: new Map(), channels: new Map() }
-  const orders: Series = { byDay: new Map(), channels: new Map() }
-  for (const o of orderRows) {
-    const dk = dayKey(o.purchaseDate ?? o.createdAt)
-    revenue.byDay.set(dk, (revenue.byDay.get(dk) ?? 0) + Number(o.totalPrice ?? 0))
-    orders.byDay.set(dk, (orders.byDay.get(dk) ?? 0) + 1)
-    const channelMap = revenue.channels!.get(o.channel) ?? new Map()
-    channelMap.set(dk, (channelMap.get(dk) ?? 0) + Number(o.totalPrice ?? 0))
-    revenue.channels!.set(o.channel, channelMap)
+  const orders: Series = { byDay: new Map() }
+  for (const [day, t] of tally(book, (f) => (f.kind === 'SALE' ? f.day : null))) { revenue.byDay.set(day, t.sales / 100); orders.byDay.set(day, t.orders) }
+  for (const [key, t] of tally(book, (f) => (f.kind === 'SALE' ? `${f.channel}|${f.day}` : null))) {
+    const [channel, day] = key.split('|')
+    const own = revenue.channels!.get(channel) ?? new Map<string, number>()
+    revenue.channels!.set(channel, own)
+    add(own, day, t.sales / 100)
   }
-  const returnsSeries: Series = { byDay: new Map() }
-  for (const r of returnRows) {
-    const dk = dayKey(r.createdAt)
-    returnsSeries.byDay.set(dk, (returnsSeries.byDay.get(dk) ?? 0) + 1)
-  }
+  const returns: Series = { byDay: new Map() }
+  for (const r of returnRows) add(returns.byDay, dayOf(r.createdAt, ctx.place.timeZone), 1)
   const adSpend: Series = { byDay: new Map() }
-  for (const r of adRows) {
-    const dk = dayKey(r.date)
-    adSpend.byDay.set(
-      dk,
-      (adSpend.byDay.get(dk) ?? 0) + Number(r.costMicros) / 1_000_000,
-    )
-  }
-  return { revenue, orders, returns: returnsSeries, adSpend }
+  // Only days Amazon has sent: a guessed day is no news.
+  for (const l of ads.lines) if (l.how === 'REAL') add(adSpend.byDay, l.day, l.eur / 100)
+  return { revenue, orders, returns, adSpend }
 }
 
 function detectFromSeries(
@@ -169,7 +117,7 @@ function detectFromSeries(
   const referenceValues = referenceDays
     .map((d) => series.byDay.get(d) ?? 0)
     .filter((_, i, arr) => i < arr.length - windowDays.length)
-  if (referenceValues.length < 14) return []
+  if (referenceValues.length < MIN_DAYS) return []
   const { mean, std } = stats(referenceValues)
   if (std === 0) return []
   const items: AnomalyPoint[] = []
@@ -199,20 +147,15 @@ export async function computeAnomalies(
   filters: InsightsFilters,
 ): Promise<AnomalyReport> {
   const current = resolveWindowRange(filters)
-  const referenceFrom = new Date(current.to.getTime() - 90 * 24 * 3600_000)
-  const reference = { from: referenceFrom, to: current.to }
-
-  const referenceData = await loadSeries(reference.from, reference.to, filters)
-
-  const dayMs = 24 * 3600_000
-  const windowDays: string[] = []
-  for (let t = current.from.getTime(); t < current.to.getTime(); t += dayMs) {
-    windowDays.push(dayKey(new Date(t)))
-  }
-  const referenceDays: string[] = []
-  for (let t = reference.from.getTime(); t < reference.to.getTime(); t += dayMs) {
-    referenceDays.push(dayKey(new Date(t)))
-  }
+  const zone = filters.timeZone ?? 'Europe/Rome'
+  // Whole days only: today is not over, and half a day always looks like a drop.
+  const today = dayOf(new Date(), zone)
+  const lastDay = [dayOf(new Date(current.to.getTime() - 1), zone), addDays(today, -1)].sort()[0]
+  const firstDay = dayOf(current.from, zone)
+  const reference = rangeOfDays(addDays(lastDay, -89), lastDay, zone)
+  const referenceData = await loadSeries(reference, filters)
+  const windowDays = firstDay <= lastDay ? daysOf(firstDay, lastDay) : []
+  const referenceDays = daysOf(reference.firstDay, reference.lastDay)
 
   const fmtEur = (v: number) =>
     new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v)
@@ -291,6 +234,7 @@ export async function computeAnomalies(
       to: reference.to.toISOString(),
     },
     items,
+    enoughDays: referenceDays.length - windowDays.length >= MIN_DAYS,
     summary: {
       critical: items.filter((i) => i.severity === 'critical').length,
       attention: items.filter((i) => i.severity === 'attention').length,

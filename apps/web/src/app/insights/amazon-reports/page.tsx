@@ -1,16 +1,9 @@
 import { Suspense } from 'react'
-import AmazonReportsClient from './_components/AmazonReportsClient'
+import { AreaPage } from '../../fulfillment/_area/AreaShell'
+import { AmazonReports } from './AmazonReports'
 
-export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Amazon reports · Insights · Nexus' }
 
-export default function InsightsAmazonReportsPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="p-6 text-slate-500">Loading Amazon reports…</div>
-      }
-    >
-      <AmazonReportsClient />
-    </Suspense>
-  )
+export default function AmazonReportsPage() {
+  return <AreaPage kind="sheet" title="Amazon reports"><Suspense><AmazonReports /></Suspense></AreaPage>
 }

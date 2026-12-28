@@ -309,6 +309,7 @@ export interface Notice {
 export const NOTICES = {
   created: (skus: number): Notice => ({ tone: 'success', title: `Draft started with ${plural(skus, 'SKU')}`, description: 'Nothing goes to Amazon before “Get Amazon’s price”.' }),
   deleted: (): Notice => ({ tone: 'success', title: 'Draft deleted', description: 'Nothing was at Amazon and no stock was held.' }),
+  draftNotSaved: (): Notice => ({ tone: 'danger', title: 'The last change of the draft was not saved', description: 'Open the draft again and look at its numbers.' }),
   asked: (units: number, from: string | null): Notice => ({ tone: 'success', title: 'Amazon is asked for its price', description: `${plural(units, 'unit')} ${units === 1 ? 'is' : 'are'} held${from ? ` at ${from}` : ''}. The bell tells you when the price is there.` }),
   cancelled: (plan: FbaPlanView): Notice => ({ tone: 'success', title: 'Plan cancelled at Amazon', description: `${planName(plan)} moved to Done. Its stock holds were released.` }),
   /** `answer.plan` = the plan after the press: what left is what this press marked, not what an earlier one did. */

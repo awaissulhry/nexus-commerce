@@ -2,10 +2,11 @@
  * R4.2 — eBay returns poller cron.
  *
  * Default schedule: every 5 minutes. Each tick walks active OAuth-
- * managed eBay connections, polls the Post Order Return /search
- * endpoint for OPEN returns, and ingests them into Nexus Return
- * rows. Idempotency is handled by the ingest service via channel-
- * ReturnId — re-polling the same return is a no-op.
+ * managed eBay connections, reads their returns of the last 90 days
+ * and writes or updates the Nexus Return rows (ingest.service.ts).
+ * Then it looks at eBay for refunds without a clear answer
+ * (checkUnknownRefunds): it confirms the ones eBay shows, and sends
+ * nothing.
  *
  * Default-OFF in development. Flip NEXUS_ENABLE_EBAY_RETURNS_POLL=1
  * to enable; the wiring lives in apps/api/src/index.ts.
@@ -20,6 +21,7 @@
 import cron from '../lib/cron/clustered.js'
 import { logger } from '../utils/logger.js'
 import { pollEbayReturns } from '../services/ebay-returns/ingest.service.js'
+import { checkUnknownRefunds } from '../services/refunds/retry.service.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -28,11 +30,12 @@ async function runPollSweep(): Promise<void> {
   const startedAt = Date.now()
   await recordCronRun('ebay-returns-poll', async () => {
     const result = await pollEbayReturns()
+    const checked = await checkUnknownRefunds()
     logger.info('ebay-returns-poll cron: tick complete', {
       durationMs: Date.now() - startedAt,
       ...result,
     })
-    return `connections=${result.connectionsScanned} created=${result.created} duplicate=${result.duplicate} failed=${result.failed} noLines=${result.noLines}`
+    return `connections=${result.connectionsScanned} read=${result.read} created=${result.created} updated=${result.updated} unchanged=${result.duplicate} failed=${result.failed} noLines=${result.noLines} unknownRefunds=${checked.looked} foundPaid=${checked.confirmed}`
   }).catch((err) => {
     logger.error('ebay-returns-poll cron: failure', {
       durationMs: Date.now() - startedAt,

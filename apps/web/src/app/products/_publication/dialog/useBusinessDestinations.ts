@@ -8,7 +8,7 @@
  * through each of its channel's accounts, and it counts as connected when one of them is healthy. The dialog then lists
  * one option per market × account.
  */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { joinMarketplaceConnections } from '@/app/products/[id]/edit/_studio/studio-data'
 import { flattenGrouped } from '@/app/products/[id]/edit/_studio/scopes'
 import { publicationDestinations, type PublicationDestinationOption, type PublicationMarket } from './model'
@@ -19,6 +19,8 @@ export interface BusinessDestinations {
   loading: boolean
   /** The markets or the connected accounts could not be read; the list is then not trustworthy. */
   failed: boolean
+  /** Read them again (the window's "Try again"). */
+  retry: () => void
 }
 
 /**
@@ -31,7 +33,9 @@ export function joinMarketsAndConnections(grouped: unknown, connections: unknown
 }
 
 export function useBusinessDestinations(enabled: boolean): BusinessDestinations {
-  const [state, setState] = useState<BusinessDestinations>({ destinations: [], loading: enabled, failed: false })
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  const [state, setState] = useState<Omit<BusinessDestinations, 'retry'>>({ destinations: [], loading: enabled, failed: false })
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
@@ -44,6 +48,6 @@ export function useBusinessDestinations(enabled: boolean): BusinessDestinations 
       setState({ destinations: publicationDestinations(joinMarketsAndConnections(grouped, connections)), loading: false, failed: false })
     }).catch(() => { if (!controller.signal.aborted) setState({ destinations: [], loading: false, failed: true }) })
     return () => controller.abort()
-  }, [enabled])
-  return state
+  }, [enabled, attempt])
+  return { ...state, retry }
 }

@@ -8,7 +8,10 @@
 //    reached by forgetting to think about it.
 //  - Financial fields. financialFilterHook runs as a global preSerialization
 //    hook and was VERIFIED to fire on mercurius replies, stripping restricted
-//    fields for unauthorised callers and passing them to authorised ones.
+//    fields for unauthorised callers and passing them to authorised ones. It
+//    strips by the name in the ANSWER, and here the caller picks that name (an
+//    alias): so a restricted field also asks for its right before it is read
+//    (`seesCosts`, 25 December 2026).
 //  - Depth. An unbounded graph is a self-inflicted DoS: a query can nest
 //    through the schema and multiply work with a few hundred bytes of input.
 //
@@ -22,6 +25,8 @@ import mercurius from 'mercurius'
 import { schema } from './schema.js'
 import { resolvers } from './resolvers/index.js'
 import { createLoaders } from './loaders.js'
+import { FIELDS } from '@nexus/shared/permissions'
+import { seesPart } from '../lib/auth/sees-money.js'
 import { logger } from '../utils/logger.js'
 
 /** Nesting cap. The schema's deepest legitimate path is ~4 levels. */
@@ -42,7 +47,7 @@ export function registerProductGraph(app: FastifyInstance): void {
     path: '/graphql',
     // Loaders are built per request — a shared loader would cache one
     // caller's rows and serve them to the next.
-    context: () => ({ loaders: createLoaders() }),
+    context: (request) => ({ loaders: createLoaders(), seesCosts: seesPart(request, FIELDS.financialsCostsView) }),
     queryDepth: MAX_QUERY_DEPTH,
     // The IDE ships an introspection UI. Fine locally, not something to expose
     // on a production surface by default.

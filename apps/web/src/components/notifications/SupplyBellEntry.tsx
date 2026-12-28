@@ -55,8 +55,7 @@ export function SupplyBellEntry({ entry, now, snooze, touch, onOpen, onMarkRead,
       {(entry.next || entry.page) && (
         <span className={styles.next}>
           <ArrowRight size={12} aria-hidden />
-          {entry.next && <b>{entry.next}</b>}
-          {entry.page && <span className={styles.page}>· {SUPPLY_PAGE_WORDS[entry.page]}</span>}
+          <span>{entry.next && <b>{entry.next} </b>}{entry.page && <span className={styles.page}>{entry.next ? '· ' : ''}{SUPPLY_PAGE_WORDS[entry.page]}</span>}</span>
         </span>
       )}
       {snooze && <span className={styles.snoozed}>{snoozeWords(snooze, now)}</span>}

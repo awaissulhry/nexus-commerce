@@ -118,7 +118,7 @@ function deriveHealth(r: ChannelConnection): { health: Health; healthReason: str
     case "disconnected":
       return { health: "error", healthReason: "Disconnected" };
     case "degraded":
-      return { health: "warn", healthReason: r.lastError ?? ` consecutive failures` };
+      return { health: "warn", healthReason: r.lastError ?? (r.consecutiveFailures > 0 ? `${r.consecutiveFailures} calls in a row failed` : "The last calls failed") };
     default:
       break;
   }

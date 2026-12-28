@@ -46,6 +46,10 @@ export interface LiveVar {
    *  <Variation> node is a full definition, not a patch. Echo the LIVE values
    *  back unchanged so a rename never moves a price or a stock level. */
   startPrice: string
+  /** The pieces that are AVAILABLE: GetItem's Quantity counts the sold ones too, a Revise sets the available number
+   *  (24 December 2026: before, the lifetime total went back, so 3 left and 40 sold would have become 43 on sale).
+   *  Empty when eBay did not say how many were sold: then no stock is sent, and as eBay reads a size without a
+   *  number as 0, the whole call stays here (`convertListingAxesToItalian`). */
   quantity: string
 }
 export interface LiveAxis { name: string; values: string[] }
@@ -58,7 +62,8 @@ export function parseVariationsForRename(raw: string): { vars: LiveVar[]; axisSe
     const sku = /<SKU>([^<]*)<\/SKU>/.exec(b)?.[1] ?? ''
     const ean = /<EAN>([^<]*)<\/EAN>/.exec(b)?.[1] ?? 'Does not apply'
     const startPrice = parseStartPrice(b)?.text ?? '' // eBay's text, echoed back unchanged
-    const quantity = /<Quantity>([^<]*)<\/Quantity>/.exec(b)?.[1] ?? ''
+    const total = /<Quantity>(\d+)<\/Quantity>/.exec(b)?.[1], sold = /<QuantitySold>(\d+)<\/QuantitySold>/.exec(b)?.[1]
+    const quantity = total == null || sold == null ? '' : String(Math.max(0, Number(total) - Number(sold)))
     const sb = /<VariationSpecifics>([\s\S]*?)<\/VariationSpecifics>/.exec(b)?.[1] ?? ''
     const specs: Array<[string, string]> = []
     for (const nv of sb.matchAll(/<NameValueList>[\s\S]*?<Name>([^<]*)<\/Name>[\s\S]*?<Value>([^<]*)<\/Value>[\s\S]*?<\/NameValueList>/g)) specs.push([nv[1], nv[2]])
@@ -103,13 +108,14 @@ export interface ConvertAxesResult {
   message?: string
 }
 
-const GET_XML = (itemId: string) => `<?xml version="1.0" encoding="utf-8"?>
+export const GET_XML = (itemId: string) => `<?xml version="1.0" encoding="utf-8"?>
 <GetItemRequest xmlns="urn:ebay:apis:eBLBaseComponents">
   <ItemID>${esc(itemId)}</ItemID>
   <OutputSelector>Item.Variations.Variation.SKU</OutputSelector>
   <OutputSelector>Item.Variations.Variation.VariationSpecifics</OutputSelector>
   <OutputSelector>Item.Variations.Variation.StartPrice</OutputSelector>
   <OutputSelector>Item.Variations.Variation.Quantity</OutputSelector>
+  <OutputSelector>Item.Variations.Variation.SellingStatus.QuantitySold</OutputSelector>
   <OutputSelector>Item.Variations.Variation.VariationProductListingDetails</OutputSelector>
   <OutputSelector>Item.Variations.VariationSpecificsSet</OutputSelector>
 </GetItemRequest>`
@@ -132,6 +138,8 @@ export async function convertListingAxesToItalian(
   const before = axisSet.map((a) => a.name)
   if (renames.length === 0) return { itemId, outcome: 'already-italian', renames, before }
   if (!vars.every((v) => v.sku !== '')) return { itemId, outcome: 'no-sku', renames, before, message: 'Some variations have no SKU — cannot match safely.' }
+  const unknown = vars.filter((v) => v.quantity === '').map((v) => v.sku)
+  if (unknown.length) return { itemId, outcome: 'failed', renames, before, message: `eBay did not say how many pieces are left of ${unknown.slice(0, 5).join(', ')}${unknown.length > 5 ? ` and ${unknown.length - 5} more` : ''}. No stock was sent, and no name was changed.` }
 
   try {
     await callTradingApi('ReviseFixedPriceItem', buildAxisRenameReviseXml(itemId, vars, axisSet), { oauthToken: ctx.oauthToken, siteId, connectionId: ctx.connectionId })

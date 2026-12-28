@@ -19,7 +19,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BellRing, Mail, Package, Search, SkipForward, SlidersHorizontal } from 'lucide-react'
-import { AsOf, Banner, EmptyState, Menu, MetricStrip, ToastProvider, useActionConfirm, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import type { GridCardListProps } from '@/design-system/grid/card-list'
+import { Updated } from '@/app/marketing/reviews/_shell/Updated'
+import { Banner, EmptyState, Menu, MetricStrip, ToastProvider, useActionConfirm, useToast, useNarrow, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
   GridCard,
   GridLoadingOverlay,
@@ -38,7 +42,7 @@ import {
   type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, PageHeader, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, Pill, TokenChip } from '@/design-system/primitives'
+import { Button, Input, Pill, Skeleton, TokenChip } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -237,9 +241,13 @@ function Queue() {
     setSelectedIds(e.api.getSelectedRows().map((r) => r.id))
   }, [])
   const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
-  const clearSelection = useCallback(() => apiRef.current?.deselectAll(), [])
+  const clearSelection = useCallback(() => { setSelectedIds([]); apiRef.current?.deselectAll() }, [])
 
   const openRequest = useCallback((id: string) => setQuery((q) => ({ ...q, request: id })), [setQuery])
+  const cardFields = useMemo<GridCardListProps<QueueRow>['fields']>(() => ({
+    order: { role: 'title', draw: (r) => <Button variant="link" inline wrap onClick={() => openRequest(r.id)}>{r.orderLabel}</Button> },
+    status: { role: 'aside' },
+  }), [openRequest])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<QueueRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, [role="dialog"], .ag-selection-checkbox, input')) return
@@ -373,6 +381,7 @@ function Queue() {
     if (ok) await runBulk(action, plan.apply, days)
   }, [selected, now, confirm, runBulk])
 
+  const narrow = useNarrow()
   const bulkActions = (() => {
     if (selected.length === 0) return null
     const skipPlan = queueBulkPlan(selected, 'skip', now)
@@ -390,7 +399,7 @@ function Queue() {
     })
     const snoozeAll = snoozeItems.every((i) => i.disabled)
     return (
-      <GridSelectionActions>
+      <>
         {!canManage || snoozeAll ? (
           <Button size="sm" heldReason={!canManage ? MANAGE_REQUESTS : bulkHeldReason(queueBulkPlan(selected, 'snooze', now, 1), 'snooze')}>
             <BellRing size={13} aria-hidden /> <SelectionLabel>Snooze</SelectionLabel>
@@ -404,8 +413,7 @@ function Queue() {
         <Button size="sm" variant="primary" onClick={() => void askBulk('send-now')} heldReason={!canManage ? MANAGE_REQUESTS : bulkHeldReason(sendPlan, 'send-now')}>
           <Mail size={13} aria-hidden /> <SelectionLabel>{bulkLabel('Send now', sendPlan)}</SelectionLabel>
         </Button>
-        <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
-      </GridSelectionActions>
+      </>
     )
   })()
 
@@ -428,7 +436,7 @@ function Queue() {
 
   const subtitle = (
     <>
-      Asking buyers for a review after delivery · one request per order · checked {current ? <AsOf at={new Date(current.at).toISOString()} kind="event" /> : '…'}
+      Asking buyers for a review after delivery · one request per order<Updated word="checked" at={current ? new Date(current.at).toISOString() : null} />
     </>
   )
   const actions = (
@@ -472,14 +480,14 @@ function Queue() {
         </Banner>
       )}
 
-      {metrics ? <MetricStrip metrics={metrics} minTileWidth={120} className={s.tiles} /> : !failed && <div className={s.tileSkeleton} aria-hidden />}
+      {metrics ? <MetricStrip metrics={metrics} minTileWidth={120} className={s.tiles} /> : !failed && <div className={s.tileSkeleton} aria-hidden>{[0, 1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} height={108} radius={12} />)}</div>}
 
       <FilterBar dimensions={dimensions} onClear={clearAll} activeCount={query ? activeFilterCount(query) : 0} />
 
       {chips.length > 0 && (
         <div className={s.chips} role="group" aria-label="Filters on">
           {chips.map((c) => (
-            <TokenChip key={c.key} onRemove={() => removeChip(c.key)} removeLabel={c.removeLabel}>{c.words}</TokenChip>
+            <TokenChip key={c.key} onRemove={() => removeChip(c.key)} removeLabel={c.removeLabel}><span title={c.words}>{c.words}</span></TokenChip>
           ))}
         </div>
       )}
@@ -494,11 +502,16 @@ function Queue() {
                 <Button size="sm" onClick={customise.openCustomise}>
                   <SlidersHorizontal size={13} aria-hidden /> Customise
                 </Button>
-                <Pill tone={current?.error ? 'danger' : 'success'} dot size="md">{liveWords}</Pill>
+                <Pill tone={current?.error ? 'danger' : 'success'} dot size="md"><SteadyWords now={liveWords} all={['Updating…', 'Up to date', 'Not updating']} /></Pill>
               </>
             )}
           >
-            {bulkActions ?? (
+            {bulkActions && !narrow ? (
+              <GridSelectionActions>
+                {bulkActions}
+                <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
+              </GridSelectionActions>
+            ) : (
               <GridSearchSlot>
                 <Input
                   size="sm"
@@ -525,6 +538,7 @@ function Queue() {
             action={<Button size="sm" onClick={() => void loadList()}>Try again</Button>}
           />
         ) : (
+          <CardsOnPhone<QueueRow> label="Requests" rows={answer ? rows : null} rowId={(r) => r.id} columns={columnDefs} empty={noRowsParams} fields={cardFields} ticked={{ ids: selectedIds, onChange: setSelectedIds, actions: bulkActions }}>
           <NexusGrid<QueueRow>
             domLayout="autoHeight"
             rows="media"
@@ -546,13 +560,16 @@ function Queue() {
             onRowClicked={onRowClicked}
             onCellKeyDown={onCellKeyDown}
           />
+          </CardsOnPhone>
         )}
       </GridCard>
 
       <p className={s.footnote}>
         {AMAZON_EMAIL_WORDS} Its text is fixed — Nexus only picks the day, and a “too early” answer is tried again each day. Shopify
         buyers get our own email (<Button variant="link" inline onClick={() => setPreviewOpen(true)}>Preview email</Button>), also once
-        per order. eBay buyers get no email from Nexus: eBay asks them for feedback itself.
+        per order. eBay buyers get no email from Nexus: eBay asks them for feedback itself. Every buyer is asked in the same way, also
+        after a problem: while their chat about a problem, a return or the size is open the request waits, and it goes when the chat is
+        done. Only a return, a refund or a cancelled order stops it, and 60 days after the delivery it is too late for our email too.
       </p>
 
       {query && <ResultsCard period={query.results} onPeriod={onResults} />}

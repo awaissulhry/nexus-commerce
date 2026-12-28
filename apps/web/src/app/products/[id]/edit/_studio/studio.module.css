@@ -85,6 +85,33 @@
 .saveState.error {
   color: var(--nds-danger-text);
 }
+/* A phone: "Changes not saved" was too wide beside "Publish photos", the button went to a line of its own and the page jumped
+   down. The words take two lines beside the button, which are not higher than it. In the line of the phone they have more room. */
+@media (max-width: 760px) {
+  .saveState {
+    max-width: 25vw;
+    line-height: 1.3;
+    text-align: right;
+    white-space: normal;
+  }
+  .phoneName .saveState {
+    max-width: 100%;
+    text-align: left;
+    white-space: nowrap;
+  }
+}
+/* On a computer the words change at each save ("Autosave on", "Saving…", "Saved 03:48") and the SKU and the states beside them
+   slid by 25 to 100 px. The place has one width now; longer words take two lines in it. */
+@media (min-width: 761px) {
+  .saveState {
+    inline-size: 96px;
+    justify-content: flex-end;
+    line-height: 1.2;
+    text-align: right;
+    white-space: normal;
+  }
+  .saveState > svg { flex: none; }
+}
 /* The saving ring is the DS `Spinner` (step 4, D6); this file only places it. */
 
 /* ── tab placeholders ────────────────────────────────────────────── */
@@ -148,6 +175,11 @@
   overflow-x: hidden;
   overflow-y: auto;
 }
+/* A phone: the head and the bar of a sheet took 690 of 844 px, and two rows were left. The sheet is higher than the room now, so
+   its bar scrolls away and the rows fill the screen. (`nds-grid-sheets-grow` on the panel lets it grow with a notice.) */
+@media (max-width: 760px) {
+  .tabPanel { --nds-grid-sheet-min: 640px; }
+}
 
 /* The way up to the family, in the identity line. A link, not a pill: it navigates. */
 .familyLink {
@@ -178,4 +210,70 @@
 .listingPicker {
   min-width: 0;
   max-width: 32ch;
+}
+
+/* ── a phone: the head scrolls away with the page ────────────────── */
+/* A tab whose surface carries `data-scrolls-with-head` gives its scrolling to the frame: the head is the first thing that
+   scrolls, and the tab has the whole screen. A tab without the word keeps its own scroll area (the sheets: their grid measures its
+   place once). The surface itself must not scroll then: `overflow: visible` at the same width. */
+.phoneHead {
+  display: none;
+}
+@media (max-width: 760px) {
+  .shell:has([data-scrolls-with-head]) {
+    display: block;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scroll-padding-top: 56px;
+  }
+  .shell:has([data-scrolls-with-head]) :is(.body, .tabBody, .tabPanel) {
+    overflow: visible;
+  }
+  /* It lies over the page and takes no room: nothing moves when it comes. */
+  .phoneHead {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: block;
+    height: 0;
+  }
+  .phoneLine {
+    display: flex;
+    align-items: center;
+    gap: var(--nds-space-8);
+    height: 56px;
+    box-sizing: border-box;
+    padding: 0 var(--nds-space-12) 0 var(--nds-space-4);
+    border-bottom: 1px solid var(--nds-border-subtle);
+    background: var(--nds-surface);
+  }
+  .phoneLine > * {
+    flex: none;
+  }
+  .phoneLine > .phoneName {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-start;
+    padding-inline: var(--nds-space-8);
+    text-align: left;
+  }
+  .phoneName > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    line-height: 1.3;
+  }
+  .phoneName b {
+    overflow: hidden;
+    font-size: var(--nds-font-size-base);
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .phoneName > span > span {
+    display: flex;
+    min-width: 0;
+    font-size: var(--nds-font-size-xs-plus);
+    font-weight: 400;
+  }
 }

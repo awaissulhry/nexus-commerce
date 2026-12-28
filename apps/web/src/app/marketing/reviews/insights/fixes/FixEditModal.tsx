@@ -11,6 +11,7 @@
  * sent, and show in the change plan.
  */
 import { useId, useState } from 'react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Banner, Field, Listbox, Modal, useToast } from '@/design-system/components'
 import { Button, Input, NumberStepper, Textarea } from '@/design-system/primitives'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
@@ -54,7 +55,7 @@ export function FixEditModal({ fix, canManage, onClose }: { fix: FixItem; canMan
       footer={(
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" heldReason={held} onClick={() => void save()}>{saving ? 'Saving…' : 'Save proposal'}</Button>
+          <Button variant="primary" heldReason={held} onClick={() => void save()}><SteadyWords now={saving ? 'Saving…' : 'Save proposal'} all={['Save proposal', 'Saving…']} /></Button>
         </>
       )}
     >

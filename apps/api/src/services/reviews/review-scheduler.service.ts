@@ -41,7 +41,7 @@ import { randomBytes } from 'node:crypto'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { resolveSendTiming, type TimingDefaultRow, type SendWindowRow } from './review-timing.service.js'
-import { EBAY_ASKS_CODE, EBAY_ASKS_WORDS, RULE_EXCLUSION_PREFIX } from './review-queue-words.js'
+import { ASKED_CHANNELS, EBAY_ASKS_CODE, EBAY_ASKS_WORDS, ownMailTooLate, RULE_EXCLUSION_PREFIX, stopBeforeSend } from './review-queue-words.js'
 import { HOLDOUT_CODE, HOLDOUT_REASON, assignArm } from './review-timing-test-math.js'
 import { runningTimingTests, testForOrder, type RunningTest } from './review-timing-test.service.js'
 
@@ -447,6 +447,7 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
       marketplace: true,
       deliveredAt: true,
       shippedAt: true,
+      createdAt: true,
       purchaseDate: true,
       customerEmail: true,
       totalPrice: true,
@@ -502,7 +503,8 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
         totalPrice: order.totalPrice as any,
         fulfillmentMethod: order.fulfillmentMethod,
         hasActiveReturn: order.returns.some(r => (ACTIVE_RETURN_STATUSES as readonly string[]).includes(r.status)),
-        hasRefund: order.financialTransactions.length > 0,
+        // Wherever it was made: a money record of the channel, or a return that is paid back (a refund on Shopify).
+        hasRefund: order.financialTransactions.length > 0 || order.returns.some((r) => r.status === 'REFUNDED'),
         productType,
         isCancelled: order.status === 'CANCELLED' || order.cancelledAt != null,
         askedBuyerRecently: buyerIn(askedBefore, buyer) || buyerIn(askedNow, buyer),
@@ -554,6 +556,8 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
           continue
         }
       }
+      // Read long after it was bought (a market that was off, a new account): the day to ask was over before Nexus knew the order.
+      if (order.createdAt > scheduledFor) { result.skipped += 1; continue }
 
       // PR J — the holdout of a test: recorded as not asked on purpose, with the day its group in place would have
       // asked (the window its reviews are looked for in). No request, no "How was it?" e-mail.
@@ -602,6 +606,9 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
 
 // ── Rule matcher (dry run / run of one rule) ──────────────────────────────
 
+/** Whether a rule can ask anybody: its channel is one that Nexus asks buyers on. */
+export const ruleAsksAnybody = (rule: { scope: string }): boolean => ASKED_CHANNELS.includes(rule.scope.startsWith('AMAZON') ? 'AMAZON' : rule.scope)
+
 /**
  * The delivered orders one rule would ask for now: inside its day window, covered by its "Who", not skipped by its
  * "Skip when", and with no request on that channel yet. Moved here from routes/orders-reviews.routes.ts (PR C) so the
@@ -609,18 +616,10 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
  * It does not ask whether a more specific rule would decide the order instead.
  */
 export async function findOrdersMatchingRule(rule: any) {
-  // An eBay rule asks nobody: Nexus e-mails no eBay buyer (Owner, 2026-10-27; review-queue-words.ts EBAY_RULE_WORDS).
-  if (rule.scope === 'EBAY') return []
-  let channelClause: any = {}
-  switch (rule.scope) {
-    case 'AMAZON_GLOBAL': channelClause = { channel: 'AMAZON' }; break
-    case 'AMAZON_PER_MARKETPLACE': channelClause = { channel: 'AMAZON', marketplace: rule.marketplace }; break
-    case 'EBAY': channelClause = { channel: 'EBAY' }; break
-    case 'SHOPIFY': channelClause = { channel: 'SHOPIFY' }; break
-    case 'WOOCOMMERCE': channelClause = { channel: 'WOOCOMMERCE' }; break
-    case 'ETSY': channelClause = { channel: 'ETSY' }; break
-    case 'MANUAL': channelClause = { channel: 'MANUAL' }; break
-  }
+  // The channels the scheduler asks, and no other: an eBay buyer gets no e-mail from Nexus (Owner, 2026-10-27), and an order made by
+  // hand is asked by nobody. The parcel of a swap is such an order: its buyer was asked for the first one.
+  if (!ruleAsksAnybody(rule)) return []
+  const channelClause = rule.scope === 'AMAZON_PER_MARKETPLACE' ? { channel: 'AMAZON', marketplace: rule.marketplace } : { channel: rule.scope === 'AMAZON_GLOBAL' ? 'AMAZON' : rule.scope }
 
   const minDate = new Date(Date.now() - rule.maxDaysSinceDelivery * 24 * 60 * 60 * 1000)
   const maxDate = new Date(Date.now() - rule.minDaysSinceDelivery * 24 * 60 * 60 * 1000)
@@ -666,7 +665,7 @@ export async function findOrdersMatchingRule(rule: any) {
       shippedAt: true, purchaseDate: true,
       // E7 — what the deciding rule reads ("Queue these" asks the way the scheduler does).
       fulfillmentMethod: true, status: true, cancelledAt: true,
-      returns: { select: { status: true } },
+      returns: { select: { status: true, refundStatus: true } },
       financialTransactions: { where: { transactionType: 'Refund' }, select: { id: true } },
       items: { take: 1, select: { product: { select: { productType: true } } } },
     },
@@ -686,6 +685,45 @@ export async function findOrdersMatchingRule(rule: any) {
   return kept
 }
 
+/** What a rule's run does with one order. `ask` is the only step that brings the buyer a mail. */
+export interface RuleRunStep { order: any; step: 'ask' | 'held_out' | 'elsewhere' | 'skipped'; rule: any; armId: string | null; scheduledFor: Date | null }
+
+/**
+ * A rule's run, order by order, without writing anything: the Test run counts it and "Queue these N" does it, so N is the number of
+ * buyers who are asked. Left out, beside what the rule itself skips: orders a more specific rule decides, the holdout of a timing test,
+ * and what the sender would take out again before the mail (a return, a refund, a cancel, no e-mail address, too long ago).
+ */
+export async function planOfRule(rule: any): Promise<RuleRunStep[]> {
+  const [matches, activeRules, timingDefaults, sendWindows] = await Promise.all([
+    findOrdersMatchingRule(rule),
+    prisma.reviewRule.findMany({ where: { isActive: true } }),
+    prisma.reviewTimingDefault.findMany({ where: { isActive: true } }),
+    prisma.reviewSendWindow.findMany({ where: { isActive: true } }),
+  ])
+  const candidates = [...activeRules.filter((r: any) => r.id !== rule.id), { ...rule, isActive: true }]
+  const { tests, rulesById } = matches.length ? await runningTestsWithRules(candidates) : { tests: [] as RunningTest[], rulesById: new Map<string, any>() }
+  const now = new Date()
+  return (matches as any[]).map((order): RuleRunStep => {
+    const out = (step: RuleRunStep['step']): RuleRunStep => ({ order, step, rule, armId: null, scheduledFor: null })
+    const decided = decideRuleForOrder(candidates, matchableOrderOf(order))
+    if (!decided.rule || decided.rule.id !== rule.id) return out('elsewhere')
+    if (decided.skip || stopBeforeSend(order)) return out('skipped')
+    if (order.channel !== 'AMAZON' && (!emailKey(order.customerEmail) || ownMailTooLate(order.deliveredAt, rule.sendDelayDays, now))) return out('skipped')
+    const productType = order.items?.[0]?.product?.productType ?? null
+    const group = tests.length
+      ? groupForOrder(tests, { id: order.id, channel: order.channel, channelOrderId: order.channelOrderId, marketplace: order.marketplace, productType }, rule, rulesById)
+      : null
+    const { scheduledFor } = resolveSendTiming(
+      { channel: order.channel, marketplace: order.marketplace, deliveredAt: order.deliveredAt, shippedAt: order.shippedAt, purchaseDate: order.purchaseDate, productType },
+      group ? group.rule : rule,
+      timingDefaults,
+      sendWindows,
+    )
+    if (!scheduledFor) return out('skipped')
+    return { order, step: group?.arm.holdout ? 'held_out' : 'ask', rule: group ? group.rule : rule, armId: group?.arm.id ?? null, scheduledFor }
+  })
+}
+
 /**
  * A rule's "Queue these N" (POST /review-rules/:id/run, audit E7): its Test run's orders, queued the way the scheduler
  * queues them — on the day the rule's timing picks (the Test run's "First try"; a day already past is due now), with
@@ -698,42 +736,24 @@ export async function findOrdersMatchingRule(rule: any) {
 export async function queueOrdersForRule(ruleId: string): Promise<{ enqueued: number; skipped: number; decidedElsewhere: number; heldOut: number; totalMatches: number } | null> {
   const rule = await prisma.reviewRule.findUnique({ where: { id: ruleId } })
   if (!rule) return null
-  const [matches, activeRules, timingDefaults, sendWindows] = await Promise.all([
-    findOrdersMatchingRule(rule),
-    prisma.reviewRule.findMany({ where: { isActive: true } }),
-    prisma.reviewTimingDefault.findMany({ where: { isActive: true } }),
-    prisma.reviewSendWindow.findMany({ where: { isActive: true } }),
-  ])
-  const candidates = [...activeRules.filter((r: any) => r.id !== rule.id), { ...rule, isActive: true }]
-  const { tests, rulesById } = matches.length ? await runningTestsWithRules(candidates) : { tests: [] as RunningTest[], rulesById: new Map<string, any>() }
-  let enqueued = 0, skipped = 0, decidedElsewhere = 0, heldOut = 0
-  for (const order of matches as any[]) {
+  const plan = await planOfRule(rule)
+  let enqueued = 0, heldOut = 0
+  let skipped = plan.filter((s) => s.step === 'skipped').length
+  const decidedElsewhere = plan.filter((s) => s.step === 'elsewhere').length
+  for (const { order, step, rule: asking, armId, scheduledFor } of plan) {
+    if (step !== 'ask' && step !== 'held_out') continue
     const existing = await prisma.reviewRequest.findUnique({
       where: { orderId_channel: workspaceKey({ orderId: order.id, channel: order.channel }) },
       select: { id: true },
     })
     if (existing) { skipped++; continue }
-    const decided = decideRuleForOrder(candidates, matchableOrderOf(order))
-    if (!decided.rule || decided.rule.id !== rule.id) { decidedElsewhere++; continue }
-    if (decided.skip) { skipped++; continue }
-    const productType = order.items?.[0]?.product?.productType ?? null
-    const group = tests.length
-      ? groupForOrder(tests, { id: order.id, channel: order.channel, channelOrderId: order.channelOrderId, marketplace: order.marketplace, productType }, rule, rulesById)
-      : null
-    const resolved = resolveSendTiming(
-      { channel: order.channel, marketplace: order.marketplace, deliveredAt: order.deliveredAt, shippedAt: order.shippedAt, purchaseDate: order.purchaseDate, productType },
-      group ? group.rule : rule,
-      timingDefaults,
-      sendWindows,
-    )
-    if (!resolved.scheduledFor) { skipped++; continue }
-    if (group?.arm.holdout) {
-      await prisma.reviewRequest.create({ data: holdoutRequestData(order, group.arm.id, resolved.scheduledFor, rule.id) })
+    if (step === 'held_out') {
+      await prisma.reviewRequest.create({ data: holdoutRequestData(order, armId!, scheduledFor, rule.id) })
       heldOut++
       continue
     }
-    await createScheduledRequest(order, group ? group.rule : rule, resolved.scheduledFor, group?.arm.id ?? null)
+    await createScheduledRequest(order, asking, scheduledFor!, armId)
     enqueued++
   }
-  return { enqueued, skipped, decidedElsewhere, heldOut, totalMatches: matches.length }
+  return { enqueued, skipped, decidedElsewhere, heldOut, totalMatches: plan.length }
 }

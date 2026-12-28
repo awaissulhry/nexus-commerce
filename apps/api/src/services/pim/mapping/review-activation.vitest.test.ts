@@ -11,6 +11,10 @@ vi.mock('./resolve-batch.service.js', () => ({ resolveBatch: vi.fn() }))
 import { activateMappingImpact } from './impact.service.js'
 import { emptyMapping } from '../schema-mapping.service.js'
 import { mappingToken } from './revision-token.js'
+import { TEST_BUSINESS, testsInBusiness } from '../../../test-support/business.js'
+
+testsInBusiness()
+
 let job: any
 beforeEach(() => {
   vi.resetAllMocks()
@@ -35,7 +39,7 @@ describe('review activation commits through mapping CAS and a serializable input
     expect(await activateMappingImpact('review', 'operator')).toEqual({ applied: true })
     expect(db.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable', timeout: 60_000 })
     expect(token).toHaveBeenCalledWith('EBAY', 'IT', db, expect.any(Function))
-    expect(db.categoryChannelMapping.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { categoryId_channel_marketplace: { categoryId: 'shared-category', channel: 'EBAY', marketplace: 'IT' } } }))
+    expect(db.categoryChannelMapping.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { categoryId_channel_marketplace: { categoryId: 'shared-category', channel: 'EBAY', marketplace: 'IT', workspaceId: TEST_BUSINESS.workspaceId } } }))
     expect(db.mappingRevision.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ reason: expect.stringContaining('review') }) }))
   })
   it('rejects changed inputs before claiming the review or writing anything', async () => {

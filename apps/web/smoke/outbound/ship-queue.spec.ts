@@ -28,8 +28,13 @@ const SHOTS = join(homedir(), 'nexus-archive', 'outbound-v2', 'queue-order-line'
 const RATE = { source: 'SENDCLOUD', carrier: 'GLS', serviceName: 'GLS Business Parcel 0-2 kg', serviceCode: '101', priceEur: 6.2 }
 
 const grid = (page: Page) => page.getByRole('grid').first()
-const rowOf = (page: Page, ref: string) => grid(page).getByRole('row').filter({ hasText: ref })
-const dataRows = (page: Page) => grid(page).getByRole('row').filter({ has: page.getByRole('gridcell') })
+// The Action column is pinned: the grid draws it in a row of its own, so a button is found by the row's index.
+const dataRows = (page: Page) => grid(page).locator('.ag-row:has([col-id="order"])')
+const rowOf = (page: Page, ref: string) => dataRows(page).filter({ hasText: ref })
+const actionOf = async (page: Page, ref: string) => {
+  const index = await rowOf(page, ref).first().getAttribute('row-index')
+  return grid(page).locator(`.ag-row[row-index="${index}"] [col-id="action"]`)
+}
 
 async function openTab(page: Page, tab: 'ready' | 'waiting' | 'held' | 'snoozed', extra = '') {
   await page.goto(outbound(`?tab=${tab}${extra}`))
@@ -146,7 +151,7 @@ test.describe('Ship queue · order line @outbound', () => {
       await expect(cell).toContainText('Sendcloud')
       await expect(cell).not.toContainText('Reading…')
     }
-    await expect(rowOf(page, '305-6618230-1170045').getByRole('button', { name: 'Release' })).toBeVisible()
+    await expect((await actionOf(page, '305-6618230-1170045')).getByRole('button', { name: 'Release' })).toBeVisible()
   })
 
   test('O06: no active carrier — the eBay row needs a carrier, the Amazon row still reads its rate, the banner says so', async ({ page }) => {
@@ -165,7 +170,7 @@ test.describe('Ship queue · order line @outbound', () => {
     await openTab(page, 'waiting')
     const row = rowOf(page, '402-7710023-9910442')
     await expect(row.locator('[col-id="stock"]')).toContainText(/\d+ of \d+\s*· /)
-    await row.getByRole('button', { name: /Create a shipment for the whole order although 2 units are short/ }).click()
+    await (await actionOf(page, '402-7710023-9910442')).getByRole('button', { name: /Create a shipment for the whole order although 2 units are short/ }).click()
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
     await expect(ask).toContainText('Create a shipment while stock is short?')
     await ask.getByRole('button', { name: 'Cancel' }).click()
@@ -196,7 +201,7 @@ test.describe('Ship queue · order line @outbound', () => {
       return route.fallback()
     })
     const created = page.waitForResponse((r) => /\/shipments\/bulk-create$/.test(r.url()) && r.request().method() === 'POST')
-    await rowOf(page, ref).getByRole('button', { name: 'Create shipment' }).click()
+    await (await actionOf(page, ref)).getByRole('button', { name: 'Create shipment' }).click()
     expect((await created).ok()).toBe(true)
     const banner = page.locator('.nds-banner, [role="status"], [role="alert"]').filter({ hasText: `Shipment created for ${ref}` }).first()
     await expect(banner).toBeVisible()
@@ -449,7 +454,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(grid(page).getByRole('columnheader', { name: 'Carrier · rate' })).toHaveCount(0)
     const row = rowOf(page, '402-7710023-9910442')
     await expect(row.locator('[col-id="stock"]')).toContainText(/0 of 2\s*· MOSS-BOOT-BRN-43/)
-    await row.getByRole('button', { name: 'Ship what we have' }).click()
+    await (await actionOf(page, '402-7710023-9910442')).getByRole('button', { name: 'Ship what we have' }).click()
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
     await expect(ask).toContainText('Ship what we have for 402-7710023-9910442?')
     await ask.getByRole('button', { name: 'Ship what we have' }).click()

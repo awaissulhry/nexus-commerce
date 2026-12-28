@@ -101,13 +101,13 @@ const LotTraceCell = memo(function LotTraceCell({ data, context }: Cell<LotRow>)
 })
 
 export const LOT_COLUMNS: ColDef<LotRow>[] = [
-  { colId: 'lot', headerName: 'Lot', cellRenderer: LotCell, width: 190 },
+  { colId: 'lot', headerName: 'Lot', cellRenderer: LotCell, width: 176 },
   { colId: 'product', headerName: 'Product', cellRenderer: LotProductCell, minWidth: 240, flex: 1, lockVisible: true },
-  { colId: 'units', headerName: 'Units', cellRenderer: LotUnitsCell, width: 200 },
-  { colId: 'received', headerName: 'Received', cellRenderer: LotReceivedCell, width: 110 },
-  { colId: 'expires', headerName: 'Expires', cellRenderer: LotExpiresCell, width: 220 },
-  { colId: 'status', headerName: 'Status', cellRenderer: LotStatusCell, width: 170 },
-  { colId: 'trace', headerName: '', cellRenderer: LotTraceCell, width: 110, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'units', headerName: 'Units', cellRenderer: LotUnitsCell, width: 176 },
+  { colId: 'received', headerName: 'Received', cellRenderer: LotReceivedCell, width: 96 },
+  { colId: 'expires', headerName: 'Expires', cellRenderer: LotExpiresCell, width: 200 },
+  { colId: 'status', headerName: 'Status', cellRenderer: LotStatusCell, width: 164 },
+  { colId: 'trace', headerName: '', cellRenderer: LotTraceCell, width: 110, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 // ── Recalls ──
@@ -134,10 +134,10 @@ export const RECALL_COLUMNS: ColDef<RecallRow>[] = [
   { colId: 'ref', headerName: 'Recall', cellRenderer: RecallRefCell, width: 110 },
   { colId: 'product', headerName: 'Product', cellRenderer: RecallProductCell, minWidth: 240, flex: 1, lockVisible: true },
   { colId: 'lot', headerName: 'Lot', valueGetter: (p) => p.data?.lotNumber, width: 120, cellClass: s.mono },
-  { colId: 'reason', headerName: 'Reason', valueGetter: (p) => (p.data ? `“${p.data.reason}”` : ''), width: 230 },
+  { colId: 'reason', headerName: 'Reason', valueGetter: (p) => (p.data ? `“${p.data.reason}”` : ''), width: 210 },
   { colId: 'opened', headerName: 'Opened', cellRenderer: RecallOpenedCell, minWidth: 260, flex: 1 },
   { colId: 'status', headerName: 'Status', cellRenderer: RecallStatusCell, width: 110 },
-  { colId: 'close', headerName: '', cellRenderer: RecallCloseCell, width: 100, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'close', headerName: '', cellRenderer: RecallCloseCell, width: 100, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 // ── Serials ──
@@ -159,7 +159,7 @@ export const SERIAL_COLUMNS: ColDef<SerialRow>[] = [
   { colId: 'lot', headerName: 'Lot', valueGetter: (p) => p.data?.lotNumber ?? '—', width: 120, cellClass: s.mono },
   { colId: 'state', headerName: 'Status', cellRenderer: SerialStateCell, width: 130 },
   { colId: 'where', headerName: 'Where / order', valueGetter: (p) => p.data?.where, minWidth: 180, flex: 1 },
-  { colId: 'trace', headerName: '', cellRenderer: SerialTraceCell, width: 110, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'trace', headerName: '', cellRenderer: SerialTraceCell, width: 110, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 export const LOTS_DEFAULT_COLDEF = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

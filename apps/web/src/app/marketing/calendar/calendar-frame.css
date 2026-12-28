@@ -1,0 +1,16 @@
+/*
+ * Calendar — the frame. On a desktop the page fills the room under the bars and never scrolls as a whole: the board takes what is
+ * left, the day at the right scrolls alone. On a phone the page scrolls as one.
+ */
+.nds-area-frame:has([data-calendar-fill]) .nds-detailhdr-title { flex: none; }
+@media (min-width: 761px) {
+  #main-content:has([data-calendar-fill]) { display: flex; flex-direction: column; overflow: hidden; }
+  #main-content > [data-page-room]:has([data-calendar-fill]) { flex: 1 1 0; min-height: 0; }
+  .nds-area-frame:has([data-calendar-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .nds-area-frame:has([data-calendar-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0; }
+}
+@media (max-width: 760px) {
+  /* The title and "Add" in one row: this page has no tabs. */
+  .nds-area-frame:has([data-calendar-area]) .nds-detailhdr.dense .nds-detailhdr-title { flex: 1 1 0; min-width: 0; }
+  .nds-area-frame:has([data-calendar-area]) .nds-detailhdr.dense .nds-detailhdr-right { flex: none; width: auto; }
+}

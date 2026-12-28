@@ -36,7 +36,7 @@ export interface StudioFamilyResponse {
   parent?: {
     id: string
     image?: string | null
-    projections?: Record<string, { externalId?: string | null; listings?: number; state?: string; included?: boolean; published?: boolean }>
+    projections?: Record<string, { externalId?: string | null; listings?: number; state?: string; included?: boolean; published?: boolean; unread?: boolean; reason?: string }>
   }
   children?: Array<{
     id: string
@@ -44,7 +44,7 @@ export interface StudioFamilyResponse {
     imageInherited?: boolean
     axisValuesSuspect?: Array<{ axisKey: string; reason: string }>
     axisValues?: Record<string, string | null>
-    projections?: Record<string, { included?: boolean; state?: string; externalId?: string | null; published?: boolean }>
+    projections?: Record<string, { included?: boolean; state?: string; externalId?: string | null; published?: boolean; unread?: boolean; reason?: string }>
   }>
 }
 
@@ -157,7 +157,7 @@ export function fromStudio(body: StudioFamilyResponse): FamilyProjections {
   return { source: 'studio', version: body.version, suspect, channels, byProduct, listingsPerChannel, axes, axisValues, images }
 }
 
-function rowOf(p: { included?: boolean; state?: string; externalId?: string | null; published?: boolean }) {
+function rowOf(p: { included?: boolean; state?: string; externalId?: string | null; published?: boolean; unread?: boolean; reason?: string }) {
   return {
     included: p.included !== false,
     /* VP.2 states `listed` where the sheet's row vocabulary would say `live`; both mean published.
@@ -167,6 +167,8 @@ function rowOf(p: { included?: boolean; state?: string; externalId?: string | nu
     state: asState(p.state),
     projectionState: isProjectionState(p.state?.replace(/_/g, '-')) ? p.state!.replace(/_/g, '-') as ProjectionState : undefined,
     externalId: p.externalId ?? null,
+    ...(p.reason?.trim() ? { reason: p.reason.trim() } : {}),
+    ...(p.unread ? { unreadReason: p.reason?.trim() || 'This channel could not be read.' } : {}),
   }
 }
 

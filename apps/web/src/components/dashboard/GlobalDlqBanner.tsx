@@ -30,12 +30,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, X, ExternalLink, Bell } from 'lucide-react'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import {
   fireBrowserNotification,
   requestBrowserNotificationPermission as requestPerm,
 } from '@/lib/notifications/browser-notifications'
+import { keptTab } from '@/lib/workspaces/kept'
 
 interface PushHealthSlim {
   summary: { dlqDepth: number | null }
@@ -65,6 +67,7 @@ function consoleUrlForArn(arn: string | null, region: string | null): string | n
 }
 
 export function GlobalDlqBanner() {
+  const { status, has } = useAuth(), mayRead = status !== 'loading' && (status !== 'authed' || has('admin.view'))
   const [depth, setDepth] = useState<number | null>(null)
   const [region, setRegion] = useState<string | null>(null)
   const [queueArn, setQueueArn] = useState<string | null>(null)
@@ -73,8 +76,10 @@ export function GlobalDlqBanner() {
   const lastDepthRef = useRef<number>(0)
 
   // Poll backstop — every 60s. Also runs immediately on mount so
-  // banner state is reasonable before the first SSE event.
+  // banner state is reasonable before the first SSE event. Only for a
+  // person who may read it: every page of anybody else got a 403 a minute.
   useEffect(() => {
+    if (!mayRead) return
     let cancelled = false
     const load = async () => {
       try {
@@ -91,7 +96,7 @@ export function GlobalDlqBanner() {
         // Auto-clear session dismissal once depth drops to zero so the
         // next breach gets a fresh banner.
         if (d === 0 && typeof window !== 'undefined') {
-          sessionStorage.removeItem(SESSION_DISMISS_KEY)
+          keptTab.drop(SESSION_DISMISS_KEY)
         }
         lastDepthRef.current = d
       } catch {
@@ -104,7 +109,7 @@ export function GlobalDlqBanner() {
       cancelled = true
       clearInterval(id)
     }
-  }, [])
+  }, [mayRead])
 
   // SSE fast path — listen for sync.dlq.threshold from the cron.
   useEffect(() => {
@@ -125,7 +130,7 @@ export function GlobalDlqBanner() {
         setQueueArn(data.queueArn)
         // Fresh breach (depth grew) clears any prior session dismissal.
         if (data.depth > lastDepthRef.current) {
-          sessionStorage.removeItem(SESSION_DISMISS_KEY)
+          keptTab.drop(SESSION_DISMISS_KEY)
           setDismissed(false)
           fireBrowserNotificationOnce(data)
         }
@@ -144,13 +149,13 @@ export function GlobalDlqBanner() {
   // only if the dismissed depth matches the current depth.
   useEffect(() => {
     if (typeof window === 'undefined' || depth === null) return
-    const dismissedDepth = sessionStorage.getItem(SESSION_DISMISS_KEY)
+    const dismissedDepth = keptTab.get(SESSION_DISMISS_KEY)
     setDismissed(dismissedDepth !== null && Number(dismissedDepth) >= depth)
   }, [depth])
 
   const handleDismiss = () => {
     if (depth !== null) {
-      sessionStorage.setItem(SESSION_DISMISS_KEY, String(depth))
+      keptTab.set(SESSION_DISMISS_KEY, String(depth))
     }
     setDismissed(true)
   }

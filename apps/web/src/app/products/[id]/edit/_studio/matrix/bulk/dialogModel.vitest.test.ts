@@ -45,6 +45,7 @@ describe('parseInput — money (a price: more than 0)', () => {
   })
   it('never carries float noise into the request', () => {
     expect(money('0,29').input?.amount).toBe(0.29)
+    expect(['1.234,56', '1,234.56', '12.345.678,9', '1.234', '1.234.56'].map((t) => money(t).input?.amount)).toEqual([1234.56, 1234.56, 12345678.9, undefined, undefined])
   })
 })
 

@@ -25,10 +25,26 @@ describe('selectionBarFit', () => {
       removeAttribute: (k: string) => attrs.delete(k),
       get scrollWidth() { return widths[attrs.get('data-fit') ?? ''] },
       clientWidth: 780,
+      querySelectorAll: () => [],
     }
     fitSelectionBar(el as unknown as HTMLElement)
     expect(attrs.get('data-fit')).toBe('no-note')
     expect(attrs.has('data-measure')).toBe(false)
+  })
+  it('a button folded to its icon tells its words; a name of its own and the reason of a held button stay', () => {
+    const button = (own: Record<string, string> = {}) => {
+      const attrs = new Map(Object.entries(own))
+      return { attrs, getAttribute: (k: string) => attrs.get(k) ?? null, hasAttribute: (k: string) => attrs.has(k), setAttribute: (k: string, v: string) => void attrs.set(k, v), removeAttribute: (k: string) => void attrs.delete(k) }
+    }
+    const [plain, own, held] = [button(), button({ 'aria-label': 'Delete 3 orders' }), button({ 'aria-disabled': 'true' })]
+    const bar = (wide: boolean) => ({
+      parentElement: null, setAttribute: () => {}, removeAttribute: () => {}, scrollWidth: wide ? 100 : 900, clientWidth: 500,
+      querySelectorAll: () => [plain, own, held].map((b) => ({ textContent: 'Tag', closest: () => b })),
+    }) as unknown as HTMLElement
+    fitSelectionBar(bar(false))
+    expect([plain, own, held].map((b) => [b.attrs.get('aria-label'), b.attrs.get('title')])).toEqual([['Tag', 'Tag'], ['Delete 3 orders', 'Tag'], ['Tag', undefined]])
+    fitSelectionBar(bar(true))
+    expect([plain, own, held].map((b) => [b.attrs.get('aria-label'), b.attrs.get('title')])).toEqual([[undefined, undefined], ['Delete 3 orders', undefined], [undefined, undefined]])
   })
   it('the stylesheet hides by the measured form, never by a fixed card width', () => {
     for (const path of ['../theme/grid.css']) {

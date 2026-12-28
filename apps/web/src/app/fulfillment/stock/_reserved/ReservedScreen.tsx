@@ -38,7 +38,7 @@ import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -62,6 +62,7 @@ import {
   type ApiReservation, type KindId, type ReservationsAnswer, type ReservedParams, type ReservedRow, type ReservedTab,
 } from './reservedModel'
 import s from './reserved.module.css'
+import { orderAddress } from '../../../orders/_window/orderTabs'
 
 const PATH = stockHref('reserved')
 const SUBTITLE = 'Units kept back from sale: for orders, by hand, for promotions, damaged'
@@ -70,8 +71,8 @@ const ROW_ID: NonNullable<NexusGridProps<ReservedRow>['getRowId']> = (p) => p.da
 // The tick rule sits in the selection itself: the grid does not read its own `isRowSelectable` beside one.
 const SELECTION = gridSelection<ReservedRow>({ selectAll: 'filtered', isRowSelectable: (n) => !!n.data?.canRelease }) as NexusGridProps<ReservedRow>['rowSelection']
 const READ_WORDS = 'The reservations read did not answer. Check the connection, then try again.'
-const SETTLED_HELD = comingLater('the read cannot filter consumed or released reservations by kind, location or product yet; use Active or Expired')
-const SOURCE_LATER = comingLater('the read cannot filter by source yet, and does not carry who made a reservation')
+const SETTLED_HELD = comingLater('you cannot filter used or freed reservations by kind, location or product yet. Use Active or Expired')
+const SOURCE_LATER = comingLater('you cannot filter by source yet, or see who made a reservation')
 const CSV: Array<{ header: string; value: (r: ReservedRow) => string | number }> = [
   { header: 'Kind', value: (r) => r.kindWord }, { header: 'Source', value: (r) => r.source }, { header: 'For', value: (r) => r.forWords },
   { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'Where', value: (r) => r.where },
@@ -95,7 +96,7 @@ const CARD_COLUMNS: ColDef<ReservedRow>[] = [
 ]
 
 export function ReservedScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
@@ -239,7 +240,7 @@ export function ReservedScreen() {
   const placed = useCallback((a: WriteAnswer, words: string) => {
     setPending(null)
     if (a.ok) { setRefusal(null); toast(words, 'success') }
-    else setRefusal({ title: a.error ?? 'Not reserved', line: a.code ? `Nothing was reserved. (${a.code})` : 'Nothing was reserved.' })
+    else setRefusal({ title: a.error ?? 'Not reserved', line: 'Nothing was reserved.' })
     refreshAll()
   }, [toast, refreshAll])
 
@@ -258,7 +259,7 @@ export function ReservedScreen() {
   const ctxRef = useRef<ReservedGridContext>(null as unknown as ReservedGridContext)
   ctxRef.current = {
     now, productHref, held: writeHeld,
-    orderHref: (id) => `/orders/${encodeURIComponent(id)}`,
+    orderHref: (id) => orderAddress(id),
     transferHref: (number) => stockLink('transfers', { transfer: number }) ?? '/fulfillment/stock/transfers',
     onRelease: (row) => setPending({ kind: 'release', rows: [row] }),
     onWriteOff: (row) => setPending({ kind: 'writeOff', row }),
@@ -481,7 +482,7 @@ export function ReservedScreen() {
         : <ConfirmDialog
             title={pending.rows.length === 1 ? `Release ${unitsWords(pending.rows[0].units)}?` : `Release ${pending.rows.length} reservations?`}
             subtitle={pending.rows.length === 1
-              ? `${pending.rows[0].sku} at ${pending.rows[0].where}: they go back to Available at once, and the channels are told.`
+              ? `${pending.rows[0].sku} at ${pending.rows[0].where}${pending.rows[0].kind === 'order' ? `, kept for ${pending.rows[0].forWords}` : ''}: ${pending.rows[0].units === 1 ? 'it goes' : 'they go'} back to Available at once, and the channels are told.`
               : `${unitsWords(pending.rows.reduce((t, r) => t + r.units, 0))} go back to Available at once, and the channels are told.`}
             confirm="Release" cancel="Keep reserved" busyWords="Releasing…"
             onConfirm={() => runRelease(pending.rows)} onClose={() => setPending(null)} />

@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils'
 import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
+import wizard from '../wizard.module.css'
+import { wizardToTop } from '../lib/scroll'
 
 interface ApiImage {
   id: string
@@ -201,7 +203,7 @@ export default function Step7Images({
         row.scrollIntoView({ behavior: 'smooth', block: 'center' })
         return
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      wizardToTop()
     })
     return () => setJumpToBlocker(null)
   }, [setJumpToBlocker])
@@ -251,7 +253,7 @@ export default function Step7Images({
 
   return (
     <div className="max-w-3xl mx-auto py-4 md:py-10 px-3 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-3">
+      <div className={wizard.head}>
         <div>
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Images</h2>
           <p className="text-md text-slate-600 dark:text-slate-400 mt-1">
@@ -350,7 +352,7 @@ export default function Step7Images({
             <>
               {/* Quick-reorder list */}
               <div className="border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
-                <div className="px-3 py-2 border-b border-default dark:border-slate-700 flex items-center justify-between text-base text-slate-600 dark:text-slate-400">
+                <div className={cn('px-3 py-2 border-b border-default dark:border-slate-700 flex items-center justify-between text-base text-slate-600 dark:text-slate-400', wizard.tools)}>
                   <span>
                     <span className="font-medium">{orderedUrls.length}</span>{' '}
                     / {MAX_IMAGES} images included in master order
@@ -373,17 +375,18 @@ export default function Step7Images({
                       className={cn(
                         'flex items-center gap-3 px-3 py-2 border-b border-subtle dark:border-slate-800 last:border-b-0',
                         idx === 0 && 'bg-blue-50/40',
+                        wizard.photoRow,
                       )}
                     >
                       <span className="text-sm font-mono text-tertiary dark:text-slate-500 w-5 tabular-nums">
                         {idx + 1}
                       </span>
                       <Thumb url={url} alt={img?.alt ?? ''} />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-base text-slate-700 dark:text-slate-300 truncate">
+                      <div className={wizard.photoWords}>
+                        <div className={cn('text-base text-slate-700 dark:text-slate-300', wizard.photoName)} title={img?.alt ?? undefined}>
                           {img?.alt ?? '(no alt text)'}
                         </div>
-                        <div className="text-sm text-tertiary dark:text-slate-500 truncate">
+                        <div className="text-sm text-tertiary dark:text-slate-500 truncate" title={url}>
                           {url}
                         </div>
                       </div>
@@ -521,7 +524,7 @@ function ChannelValidationRow({
       : 'text-emerald-600 dark:text-emerald-400'
   return (
     <div className={cn('border rounded px-2 py-1.5 text-sm', tone)}>
-      <div className="flex items-center gap-2">
+      <div className={cn('flex items-center gap-2', wizard.facts)}>
         <Icon className={cn('w-3.5 h-3.5 flex-shrink-0', iconTone)} />
         <span className="font-mono text-slate-700 dark:text-slate-300 font-medium">
           {channelKey}
@@ -586,9 +589,11 @@ function ContinueStatus({
     return (
       <span className="text-base text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5">
         <AlertCircle className="w-3.5 h-3.5" />
-        Blocked on {blockingChannels.length} channel
-        {blockingChannels.length === 1 ? '' : 's'}:{' '}
-        <span className="font-mono">{blockingChannels.join(', ')}</span>
+        <span>
+          Blocked on {blockingChannels.length} channel
+          {blockingChannels.length === 1 ? '' : 's'}:{' '}
+          <span className="font-mono">{blockingChannels.join(', ')}</span>
+        </span>
       </span>
     )
   }

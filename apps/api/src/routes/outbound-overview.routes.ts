@@ -5,11 +5,13 @@
  *
  *   GET /fulfillment/outbound/pipeline   OutboundPipeline (counts per strip node + late, tabs, reasons, tracking)
  *   GET /fulfillment/outbound/today      OutboundToday (the Rome day: done, due, per hour, labels)
+ *   POST /fulfillment/outbound/today/close   the day is closed: one line in the history, by whom and when
  *
- * Both answer `Cache-Control: private, max-age=15`; the web refreshes them on the Outbound SSE.
+ * The two reads answer `Cache-Control: private, max-age=15`; the web refreshes them on the Outbound SSE.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify'
-import { outboundPipeline, outboundToday } from '../services/fulfillment/outbound-overview.service.js'
+import { requestUserId } from '../lib/auth/request-permission.js'
+import { closeOutboundDay, outboundPipeline, outboundToday } from '../services/fulfillment/outbound-overview.service.js'
 
 const CACHE = 'private, max-age=15'
 
@@ -36,6 +38,15 @@ export default async function outboundOverviewRoutes(fastify: FastifyInstance) {
       return answer
     } catch (error) {
       return fail(fastify, reply, 'today', error)
+    }
+  })
+
+  fastify.post('/fulfillment/outbound/today/close', async (request, reply) => {
+    const userId = requestUserId(request)
+    try {
+      return { closed: await closeOutboundDay(userId) }
+    } catch (error) {
+      return fail(fastify, reply, 'today/close', error)
     }
   })
 }

@@ -9,6 +9,7 @@
  *   Order           the order number (a link that opens the order, as the row does) over OrderTags (channel + market,
  *                   FBM / Own warehouse, Prime, Business)
  *   Items           OrderLine, queue form (photo · first title "+n more" · "SKU × qty · variant")
+ *   Ship by         the time (a bar when it is today or late); under it why a person must look at the order first (AskLine)
  *   Stock           Ready / Short n / Not linked; on Waiting for stock a "Holds" link to Stock › Holds (new tab)
  *   Carrier · rate  no shipment yet → "Create shipment first" (its tip by keyboard too); On hold → the held shipment's
  *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
@@ -25,13 +26,15 @@ import { Button, Pill, Tag, Tooltip } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../_lib/money'
 import { crossLinkHref } from '../../_area/links'
+import { standsLine } from '../../_lib/standsStill'
 import { whenInSentence, whenWords } from '../../_lib/whenWords'
+import { AskLine } from '../_ui/AskLine'
 import { OrderLine } from '../_ui/OrderLine'
 import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
 import { PART_SHIP_LABEL } from './PartShipButton'
 import {
-  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, STOCK_LINES_SHOWN, createWords, holdKindOf,
+  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, REST_HERE, STOCK_LINES_SHOWN, createWords, holdKindOf, restIsHere,
   holdsLinkShown, itemsWords, queueLines, rateCellOf, shipByHasBar, shipByPlainWords, shipToCountryOfRow, stockWords,
   type BulkRate, type QueueOrder,
 } from './queueModel'
@@ -79,6 +82,7 @@ function OrderCell({ data, verbs }: Cell) {
           fulfilment={data.fulfilment ?? null}
           prime={!!data.isPrime}
           business={!!data.isBusinessOrder}
+          payment={data.payment}
         />
       )}
     />
@@ -87,7 +91,10 @@ function OrderCell({ data, verbs }: Cell) {
 
 const CustomerCell = memo(function CustomerCell({ data }: ICellRendererParams<QueueOrder>) {
   if (!data) return null
-  return <IdentityCell noImage title={data.customerName || 'No name'} sub={data.customerEmail ? <span className={s.cut} title={data.customerEmail}>{data.customerEmail}</span> : undefined} />
+  const why = askShown(data)
+  const mail = data.customerEmail ? <span className={`${s.cut}${why ? ` ${s.mailBeforeWhy}` : ''}`} title={data.customerEmail}>{data.customerEmail}</span> : undefined
+  // On a tablet the column "Ship by", with why a person must look first, stands behind the pinned button: there the reason takes the place of the e-mail.
+  return <IdentityCell noImage title={data.customerName || 'No name'} sub={why ? <>{mail}<span className={s.whyOnTablet}><AskLine why={why} /></span></> : mail} />
 })
 
 const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<QueueOrder>) {
@@ -110,7 +117,7 @@ function StockCell({ data, verbs }: Cell) {
           )}
         </span>
       )}
-      sub={snoozed ? <SubLine text={snoozed} /> : extraShortLine(data)}
+      sub={data.hold ? <SubLine text={data.hold.reason ?? 'No reason given'} /> : snoozed ? <SubLine text={snoozed} /> : extraShortLine(data)}
     />
   )
 }
@@ -129,11 +136,13 @@ export function StockMark({ row }: { row: QueueOrder }) {
       ) : (
         <ShortLine line={first} title={stockWords(row).detail} />
       )}
-      {row.hold && (
+      {row.hold && (restIsHere(row) ? (
+        <Tooltip label={REST_HERE.line}><Pill tone="success" dot tabIndex={0} aria-label={REST_HERE.line}>{REST_HERE.word}</Pill></Tooltip>
+      ) : (
         <Tooltip label={row.hold.reason ?? 'Held, no reason given'}>
           <Pill tone="warning" dot tabIndex={0} aria-label={`On hold: ${row.hold.reason ?? 'no reason given'}`}>{holdKindOf(row.hold.reason)}</Pill>
         </Tooltip>
-      )}
+      ))}
     </>
   )
 }
@@ -169,7 +178,8 @@ function SubLine({ text }: { text: string }) {
 
 const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueOrder>) {
   if (!data) return null
-  return <IdentityCell noImage title={<ShipByMark row={data} />} />
+  const why = askShown(data)
+  return <IdentityCell noImage title={<ShipByMark row={data} />} sub={why ? <AskLine why={why} /> : undefined} />
 })
 
 /**
@@ -210,9 +220,9 @@ function ActionCell({ data, verbs }: Cell) {
   const createHeld = held ?? v.createHeld ?? undefined
   return (
     <span>
-      <Button size="sm" variant="primary" onClick={() => v.create(data.id)} heldReason={createHeld} aria-label={words.label} title={createHeld ? undefined : words.label}>{words.word}</Button>
+      {act.create ? <Button size="sm" variant="primary" onClick={() => v.create(data.id)} heldReason={createHeld} aria-label={words.label} title={createHeld ? undefined : words.label}>{words.word}</Button> : null}
       {act.partShip ? <> <Button size="sm" onClick={() => v.partShip(data.id)} heldReason={held}>{PART_SHIP_LABEL}</Button></> : null}
-      {act.wake ? <> <Button size="sm" onClick={() => v.wake(data.id)} heldReason={held}>Wake</Button></> : null}
+      {act.wake ? <> <Button size="sm" onClick={() => v.wake(data.id)} heldReason={held}>{data.wait ? 'Release' : 'Wake'}</Button></> : null}
     </span>
   )
 }
@@ -222,18 +232,31 @@ export function rowHeld(v: Pick<RowVerbs, 'heldReason' | 'busy'>, id: string): s
   return v.heldReason ?? (v.busy.has(id) ? 'Working…' : undefined)
 }
 
+/** These have no end time and no way out in the list: a cancel, or a change of the size, that is open at the channel. */
+const NO_END = new Set(['CANCEL', 'CHANGE'])
+/**
+ * Why a person must look at this order first, for the second line under the ship-by time (free on every row, so nothing moves) and for the card.
+ * A cancel or a change that is open says so in the Stock line already.
+ */
+export const askShown = (row: Pick<QueueOrder, 'askFirst' | 'wait'>): string | null => (row.wait && NO_END.has(row.wait.kind) ? null : row.askFirst ?? null)
 /**
  * The row's own buttons, for the Action column and the phone card alike: On hold → Release alone; else Create shipment,
- * "Ship what we have" for a short order (every tab but On hold) and Wake for a snoozed one.
+ * "Ship what we have" for a short order (every tab but On hold) and Wake for a snoozed one; a parcel that waits → Release
+ * alone.
  */
-export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState'>, tab: ShipQueueTab): { create: boolean; partShip: boolean; wake: boolean; release: boolean } {
+export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'wait'>, tab: ShipQueueTab): { create: boolean; partShip: boolean; wake: boolean; release: boolean } {
   if (row.hold !== undefined) return { create: false, partShip: false, wake: false, release: true }
+  // The server makes no shipment while the parcel waits: the one button is the way out.
+  // A cancel that is open at the channel has no way out here: only its answer ends it (the order window says so).
+  if (row.wait) return { create: false, partShip: false, wake: !NO_END.has(row.wait.kind), release: false }
   return { create: true, partShip: partShipShown(row, tab), wake: !!row.snoozedUntil, release: false }
 }
 
 /** The Stock line under the tag (column and card): "Held: <reason>", "Snoozed until …", else the stock words' detail. */
-export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits'>): string {
+export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits' | 'wait'>): string {
+  if (restIsHere(row)) return REST_HERE.line
   if (row.hold) return `Held: ${row.hold.reason ?? 'no reason given'}`
+  if (row.wait) return standsLine({ until: NO_END.has(row.wait.kind) ? null : row.snoozedUntil, reason: row.wait.reason })
   if (row.snoozedUntil) return `Snoozed until ${whenInSentence(row.snoozedUntil)}`
   return stockWords(row).detail
 }
@@ -297,16 +320,19 @@ export function rateWidthToSet(tab: ShipQueueTab, current: number): number | nul
  * hold Pill, 120 px; Snoozed adds "Snoozed until Sat 12 Dec 00:37" under the mark, 184 px. A width a person or a saved view
  * set is kept.
  */
-export const STOCK_WIDTH = { ready: 64, waiting: 260, held: 120, snoozed: 184 } as const
+export const STOCK_WIDTH = { ready: 64, waiting: 260, held: 200, snoozed: 184, unpaid: 64 } as const
 /** Defaults an earlier page set (Waiting 220 cut the SKU to "MOSS-BO…"): still a default. */
-const OLD_STOCK_DEFAULTS = [220]
+const OLD_STOCK_DEFAULTS = [120, 220]
 export function stockWidthToSet(tab: ShipQueueTab, current: number): number | null {
   const isDefault = [...Object.values(STOCK_WIDTH), ...OLD_STOCK_DEFAULTS].some((w) => Math.abs(w - current) < 1)
   const next = STOCK_WIDTH[tab]
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
 
-/** Ship by: 176 ("Today, 3h left" + the DueCell bar); its minimum too, so an older saved 124 opens at 176. */
+/**
+ * Ship by: 176 ("Today, 3h left" + the DueCell bar); its minimum too, so an older saved 124 opens at 176. Where there is room it takes a part
+ * of it, up to 240: "The buyer wants size 43, not 42" under the time needs 190, and at 1440 it ended in "…" beside empty places.
+ */
 export const SHIP_BY_WIDTH = 176
 
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
@@ -318,7 +344,7 @@ export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>
 function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // Widths at 1440 (board O02, visual pass 2026-12-14): the grid has 1372 px, the tick 43. Fixed where a word must stay
   // whole — Order 196 ("Amazon DE · FBM · Business"), Ship by 176 ("Today, 3h left" + the 48 px DueCell bar), Value 96
-  // ("€1,347.00"). Stock follows the tab (STOCK_WIDTH: 64 a check, 220 Waiting, 120 On hold, 184 Snoozed), the rate too
+  // ("€1,347.00"). Stock follows the tab (STOCK_WIDTH: 64 a check, 260 Waiting, 200 On hold with its reason, 184 Snoozed), the rate too
   // (RATE_WIDTH: 100 a dimmed "—", 195 On hold), Action as well (actionWidthFor). Items and Buyer share what is left (flex
   // 1 : 0.6), ~293 / 176 on Ready. Their minimums 240 / 150 keep a product name, its SKU and an e-mail whole (fix batch V,
   // board O03): on Waiting for stock, where Stock and Action are wide, the grid scrolls sideways rather than cut them.
@@ -327,26 +353,27 @@ function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
       colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
       sortable: false, lockPosition: 'left',
     },
-    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 150, flex: 0.6, sortable: false },
+    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 108, flex: 0.6, sortable: false },
     {
       colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 64,
       sortable: false, suppressHeaderMenuButton: true,
     },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 240, flex: 1, sortable: false },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 200, flex: 1, sortable: false },
     {
       colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
       minWidth: STOCK_WIDTH.ready, width: STOCK_WIDTH.ready, sortable: false,
     },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),
-      // 96: the widest value the board draws ("€1,347.00") stays whole.
-      minWidth: 96, width: 96, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
+      // 108: "€12,347.00" and "CHF 1,347.00" stay whole.
+      minWidth: 108, width: 108, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: SHIP_BY_WIDTH, width: SHIP_BY_WIDTH, sortable: false },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: SHIP_BY_WIDTH, maxWidth: 240, flex: 0.75, sortable: false },
     { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: RATE_WIDTH.one, width: RATE_WIDTH.one, sortable: false },
     {
       colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.held, width: ACTION_WIDTH.one,
-      sortable: false, resizable: false, suppressHeaderMenuButton: true,
+      // Always in sight, as in Shipments: on a small screen (and on Waiting for stock) the row's button slid out at the right.
+      pinned: 'right', sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]
 }

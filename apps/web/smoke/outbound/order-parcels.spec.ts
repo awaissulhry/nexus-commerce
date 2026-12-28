@@ -13,7 +13,7 @@
  *     the words say the status the answer gives ("Packed again").
  *   Manual carrier (ov2_order_22, eBay): Split parcel… moves one line to a new parcel (real, keyed); the hero says customs first; "Enter tracking"
  *     focuses the number; typed then clicked Save tracking (real); Mark shipped (real) → "Parcel marked shipped".
- *   Shipped parcel (ov2_order_23): "Marked shipped", the upload tag, Mark one parcel delivered "Coming later".
+ *   Shipped parcel (ov2_order_23): "Marked shipped", the upload tag.
  *   No parcel (ov2_order_12): "No parcel yet" → Create shipment (real) → the parcel card.
  *   Looks: 1440 and 390, light and dark (~/nexus-archive/outbound-v2/order-parcels/).
  */
@@ -327,12 +327,11 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     await expect(dialog(page).getByText('Parcel marked shipped', { exact: true })).toBeVisible()
   })
 
-  test('shipped parcel: Marked shipped, the upload tag, per-parcel delivered is Coming later', async ({ page }) => {
+  test('shipped parcel: Marked shipped, the upload tag', async ({ page }) => {
     await openParcels(page, 'ov2_order_23')
     await expect(dialog(page)).toContainText('Marked shipped')
     await expect(dialog(page).getByRole('list', { name: 'Tracking of parcel 1' })).toBeVisible()
     await expect(dialog(page)).toContainText(/Upload pending|Uploaded|Upload failed/)
-    await expect(dialog(page)).toContainText('Mark one parcel delivered: today Mark delivered sets the whole order.')
   })
 
   test('no parcel: Create shipment makes one', async ({ page }) => {

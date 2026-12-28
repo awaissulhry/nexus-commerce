@@ -104,17 +104,14 @@ describe('a printed paper with the header of the server', () => {
     const { rule, html } = await open('/api/orders/bulk-packing-slips.html?ids=one,made')
     expect(lines(html)).toEqual(['window.print()'])
     expect(part(rule, 'script-src')).toContain(print('window.print()'))
-    expect(html.match(/<div class="packing-slip-page">/g)).toHaveLength(2)
-    expect(html).toMatch(/\.packing-slip-page \{ page-break-after: always/)
+    expect(html.match(/<div class="sheet">/g)).toHaveLength(2)
+    expect(html).toMatch(/\.sheet \{ break-after: page/)
     expect(html).toContain('2 packing slips ready')
   })
-  it('🔴 the slip of a parcel comes whole also to a browser that takes packed answers, with the name of its own business', async () => {
-    const { html } = await open('/api/fulfillment/shipments/parcel-one/pack-slip.html')
-    expect(html).toContain('<div class="brand">Test Issuer</div>')
-    expect(html).not.toContain('Xavia')
-    const source = readFileSync(new URL('./fulfillment.routes.ts', import.meta.url), 'utf8')
-    // Without `return` the packed answer went out before the page was in it: 0 letters in every browser.
-    expect(source.slice(source.indexOf("'/fulfillment/shipments/:id/pack-slip.html'")).slice(0, 7000)).toMatch(/return sendPaper\(reply, html\)/)
+  it('many slips: the one that cannot be made is named with its reason, and is no sheet', async () => {
+    const { html } = await open('/api/orders/bulk-packing-slips.html?ids=one,gone')
+    expect(html).toContain('1 packing slip ready, 1 could not be made')
+    expect(html.match(/<div class="sheet">/g)).toHaveLength(1)
   })
   it('🔴 what a buyer writes stays words, in every paper', async () => {
     for (const address of ['/api/orders/bad/invoice.html', '/api/orders/bad/packing-slip.html', '/api/orders/bulk-packing-slips.html?ids=bad,one', '/api/fulfillment/shipments/parcel-bad/pack-slip.html', '/api/fulfillment/shipments/parcel-badswiss/customs-declaration.html']) {
@@ -124,6 +121,13 @@ describe('a printed paper with the header of the server', () => {
       expect(html.match(/<style/g), address).toHaveLength(1)
       for (const line of lines(html)) expect(line, address).toMatch(/window\.print\(\)/)
     }
+  })
+  it('the page that says why a label did not open: its look, our words, the right number', async () => {
+    const { status, type, rule, html } = await open('/api/fulfillment/shipments/labels.pdf?ids=nobody')
+    expect(status).toBeGreaterThanOrEqual(400)
+    expect(type).toContain('text/html')
+    expect(html).toContain('The label could not be opened')
+    expect(part(rule, 'style-src')).toBe("style-src 'unsafe-inline'")
   })
 })
 

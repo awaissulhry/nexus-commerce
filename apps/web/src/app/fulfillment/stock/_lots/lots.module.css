@@ -14,6 +14,9 @@
 
 /* ── Cells ── */
 .twoLine { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+/* In a card of the phone a long product name breaks: it ran out of the card and out of the window. */
+.phoneList .twoLine { display: flex; }
+.phoneList .twoLine > :first-child { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
 .sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); font-weight: 400; }
 .muted { color: var(--nds-text-2); }
 .mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }

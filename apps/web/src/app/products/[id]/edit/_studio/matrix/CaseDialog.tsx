@@ -21,6 +21,7 @@
  * size that has sealed cases in stock answers 409: the pop-up says how many open, and Save becomes "Save · open N cases"
  * (the second click confirms). The rules are `casePack.ts`.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 
@@ -179,6 +180,8 @@ export function CaseDialog(p: CaseDialogProps) {
           <div key={row.key} className={styles.sizeRow}>
             <span className={styles.units}>{numberInput(row, 'unitsPerCase', { ariaLabel: `${CASE_DIALOG_COPY.units}, size ${i + 1}`, first: i === 0 })}</span>
             <span className={styles.sides}>
+              {/* On a phone the sides stand under the units: their word stands with them, not over the units. */}
+              <span className={styles.sidesWord} aria-hidden>{CASE_DIALOG_COPY.size}</span>
               {SIDES.map(([f, word], k) => (
                 <span key={f} className={styles.side}>
                   {k > 0 && <span className={styles.times} aria-hidden>×</span>}
@@ -215,7 +218,7 @@ export function CaseDialog(p: CaseDialogProps) {
       <span className="grow" />
       <Button size="sm" variant="secondary" onClick={close}>Cancel</Button>
       <Button size="sm" variant="primary" onClick={() => { void save() }} aria-disabled={held !== null || undefined}>
-        {busy ? 'Saving…' : saveLabel(confirm ? confirm.cases : null, !!confirm)}
+        <SteadyWords now={busy ? 'Saving…' : saveLabel(confirm ? confirm.cases : null, !!confirm)} all={['Saving…', saveLabel(confirm ? confirm.cases : null, !!confirm)]} />
       </Button>
     </>
   )

@@ -62,6 +62,10 @@
 .inactiveNote { display: block; margin-top: 2px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); white-space: normal; }
 .liveDiff { color: var(--nds-warning-text); font-weight: 600; margin-left: 3px; }
 
+/* The name takes the width of its column, never the other way round: the box of its hint did not let it give way, and the column cut it. */
+.nameCell { contain: inline-size; min-width: 0; }
+.nameCell :global(.nds-tooltip) { min-width: 0; max-width: 100%; }
+
 /* ── Tabs that open their current page ── */
 .linkCard { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); max-width: 720px; }
 .linkCard h2 { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
@@ -83,11 +87,12 @@
 
 /* ── Phone (S13P) ── */
 .phoneStack { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
-.phoneMeta { display: flex; justify-content: space-between; align-items: center; gap: var(--nds-space-8); width: 100%; }
+.phoneMeta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--nds-space-8); width: 100%; }
 .phoneTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .phoneCards { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 .phoneCard { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
-.phoneTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+/* The strip lays its own tiles: two beside each other. (As a grid of two round it, the strip got half of the width and the numbers stood outside.) */
+.phoneTiles > * { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 @media (max-width: 1100px) {
   .rulesGrid { grid-template-columns: minmax(0, 1fr); }
@@ -134,6 +139,9 @@
 
 /* ── ST-14 Product sync page (S17) ── */
 .productStrip { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+/* A long product name breaks: on the phone it ran out of the window. */
+.productStrip .inlineEdit > * { min-width: 0; max-width: 100%; }
+.productStrip .productName { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
 .productTop { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--nds-space-12); align-items: start; }
 .matrixScroll { overflow-x: auto; min-width: 0; }
 .matrixCell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }

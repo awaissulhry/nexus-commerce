@@ -35,6 +35,22 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
       return { tone: 'info', title: 'This order already has a shipment', desc: 'A teammate or another tab created it a moment ago; no second shipment was made.', reload: true }
     case 'ORDER_CLOSED':
       return { tone: 'warning', title: 'This order is cancelled: it gets no new shipment', desc: 'Close this window; the list drops it on the next refresh.' }
+    // The buyer was asked, or somebody holds it: the server's sentence says why and until when.
+    case 'ORDER_WAITS':
+      return { tone: 'warning', title: 'The parcel waits', desc: body?.error || 'Release it first, or let the wait end by itself.', reload: true }
+    // A cancel asks the channel first; the server's sentence says what the channel did.
+    case 'EBAY_REFUSED': case 'AMAZON_REFUSED': case 'SHOPIFY_REFUSED': case 'ORDER_TOO_FAR': case 'LABEL_BUYING':
+      return { tone: 'warning', title: 'The order is not cancelled', desc: body?.error || `${channel} did not take the cancel. Nothing was cancelled.` }
+    case 'EBAY_NOT_SURE': case 'AMAZON_NOT_SURE': case 'SHOPIFY_NOT_SURE':
+      return { tone: 'danger', title: `Not sure whether ${channel} cancelled it`, desc: body?.error || `Look at the order on ${channel} before you do anything else.`, reload: true }
+    // A cancel is open at the channel: the parcel stands still until it is answered.
+    case 'CANCEL_OPEN':
+      return { tone: 'warning', title: 'Do not ship this parcel', desc: body?.error || 'A cancel of this order is asked at the channel.', reload: true }
+    // Shopify is asked for another size: which one the order says is not clear yet.
+    case 'CHANGE_OPEN':
+      return { tone: 'warning', title: 'The size is not clear yet', desc: body?.error || 'Shopify is being asked for another size in this order.', reload: true }
+    case 'BUYER_BLOCKED':
+      return { tone: 'warning', title: 'You do not ship to this buyer', desc: body?.error || 'A person blocked this buyer. Cancel the order, or press “Ship anyway” in the order.', reload: true }
     case 'LABEL_STATE_UNKNOWN':
       return { tone: 'danger', title: `${carrier} did not answer`, desc: 'The label may have been bought: check with the carrier before buying again.' }
     case 'VOID_IN_SELLER_CENTRAL':
@@ -45,6 +61,8 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
       return { tone: 'danger', title: `${carrier} refused${body?.reason ? `: ${body.reason}` : ''}`, desc: 'Nothing was changed in Nexus.' }
     case 'TRACKING_ALREADY_SENT':
       return { tone: 'info', title: `${channel} already has this parcel's tracking`, desc: `Change it on ${channel}. Nexus does not send a second tracking number.` }
+    case 'TRACKING_CHANGED':
+      return { tone: 'warning', title: 'Another number stands on this parcel now', desc: body?.error || 'Somebody typed it after you opened this window. Nothing was saved.', reload: true }
     // ov2/order-parcels (lead FIX, contract ov2/api-label-buy-guard): the label purchase guards.
     case 'RATE_GONE':
       return { tone: 'warning', title: 'This rate is not offered any more', desc: 'Nothing was bought. Pick a rate again from the fresh list.' }

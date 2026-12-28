@@ -11,7 +11,7 @@
  *   REFUND       → 'Refund'
  *   NON_SALE_CHARGE / CREDIT / DEBIT → skipped (no order linkage needed)
  *
- * Idempotency: skips on (orderId, transactionType, ebayTransactionId).
+ * Idempotency: skips on (orderId, transactionType, ebayTransactionId), under a lock of the order.
  * Rate limit: eBay Sell Finances API allows 15 requests/second.
  *
  * Auth: user-level OAuth via EbayAuthService.getValidToken(connectionId).
@@ -51,18 +51,20 @@ interface FinancialSummary {
   durationMs: number
 }
 
+const PAGE = 200
+
 async function fetchEbayTransactions(
   accessToken: string,
   filterStr: string,
 ): Promise<EbayTransaction[]> {
   const all: EbayTransaction[] = []
-  let cursor: string | undefined
 
-  do {
+  // The next page is asked by the number of rows to leave out. (It was `next`, which is a whole address and no number.)
+  for (;;) {
     const url = new URL(`${EBAY_FINANCES_BASE}/sell/finances/v1/transaction`)
     url.searchParams.set('filter', filterStr)
-    url.searchParams.set('limit', '200')
-    if (cursor) url.searchParams.set('offset', cursor)
+    url.searchParams.set('limit', String(PAGE))
+    if (all.length) url.searchParams.set('offset', String(all.length))
 
     // CX.1 — through the eBay connector client: the Finances API requires an
     // RFC 9421 request signature for EU/UK sellers (research R2 §H); the daily
@@ -82,9 +84,8 @@ async function fetchEbayTransactions(
     const data: any = JSON.parse(raw)
     const txs: EbayTransaction[] = data.transactions ?? []
     all.push(...txs)
-    cursor = data.next ? String(data.next) : undefined
-    if (!cursor || txs.length === 0) break
-  } while (cursor)
+    if (!data.next || txs.length === 0) break
+  }
 
   return all
 }
@@ -116,44 +117,47 @@ async function processTransaction(
 
   const txType = tx.transactionType === 'SALE' ? 'Order' : 'Refund'
 
-  // Idempotency check
-  const existing = await prisma.financialTransaction.findFirst({
-    where: { orderId: order.id, transactionType: txType, ebayTransactionId: tx.transactionId },
-    select: { id: true },
-  })
-  if (existing) return { created: false, skipped: true }
-
   const amount = parseAmount(tx.amount.value)
   const totalFee = parseAmount(tx.totalFeeAmount?.value)
   const signedAmount = tx.transactionType === 'REFUND' ? -Math.abs(amount) : amount
   const currency = tx.amount.currency
 
-  await prisma.financialTransaction.create({
-    data: {
-      ebayTransactionId: tx.transactionId,
-      orderId: order.id,
-      transactionType: txType,
-      transactionDate: new Date(tx.transactionDate),
-      amount: signedAmount,
-      currencyCode: currency,
-      amazonFee: 0,
-      fbaFee: 0,
-      paymentServicesFee: 0,
-      ebayFee: totalFee,
-      paypalFee: 0,
-      otherFees: 0,
-      grossRevenue: signedAmount,
-      netRevenue: signedAmount - totalFee,
-      status: tx.transactionStatus === 'PAYOUT' ? 'Completed' : 'Pending',
-      amazonMetadata: {
-        ebayTransactionType: tx.transactionType,
-        ebayTransactionStatus: tx.transactionStatus,
-        ebayOrderId,
+  // One order at a time: two reads at once cannot both find nothing and store the same transaction twice.
+  const created = await prisma.$transaction(async (db) => {
+    await db.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`
+    const existing = await db.financialTransaction.findFirst({
+      where: { orderId: order.id, transactionType: txType, ebayTransactionId: tx.transactionId },
+      select: { id: true },
+    })
+    if (existing) return false
+    await db.financialTransaction.create({
+      data: {
+        ebayTransactionId: tx.transactionId,
+        orderId: order.id,
+        transactionType: txType,
+        transactionDate: new Date(tx.transactionDate),
+        amount: signedAmount,
+        currencyCode: currency,
+        amazonFee: 0,
+        fbaFee: 0,
+        paymentServicesFee: 0,
+        ebayFee: totalFee,
+        paypalFee: 0,
+        otherFees: 0,
+        grossRevenue: signedAmount,
+        netRevenue: signedAmount - totalFee,
+        status: tx.transactionStatus === 'PAYOUT' ? 'Completed' : 'Pending',
+        amazonMetadata: {
+          ebayTransactionType: tx.transactionType,
+          ebayTransactionStatus: tx.transactionStatus,
+          ebayOrderId,
+        },
       },
-    },
+    })
+    return true
   })
 
-  return { created: true, skipped: false }
+  return { created, skipped: !created }
 }
 
 export async function syncEbayFinancialEvents(
@@ -200,9 +204,12 @@ export async function syncEbayFinancialEvents(
   }
 }
 
-export async function syncEbayYesterdayFinancials(): Promise<FinancialSummary> {
+/**
+ * The daily cron: the last days, each whole, until midnight. Three and not one: a night without a run, or a transaction that eBay
+ * posts a day late, was lost for good. A day that is read again adds nothing.
+ */
+export async function syncLastDaysEbayFinancials(days = 3): Promise<FinancialSummary> {
   const now = new Date()
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const start = new Date(end.getTime() - 24 * 60 * 60 * 1000)
-  return syncEbayFinancialEvents(start, end)
+  return syncEbayFinancialEvents(new Date(end.getTime() - days * 24 * 60 * 60 * 1000), end)
 }

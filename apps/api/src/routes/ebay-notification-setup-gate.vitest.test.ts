@@ -286,7 +286,7 @@ describe('GET /api/admin/ebay-notification-status', () => {
     const res = await call('GET', '/api/admin/ebay-notification-status')
     expect(res.statusCode).toBe(200)
     const delivery = Object.fromEntries(res.body.wanted.map((w: any) => [w.topicId, w.delivery]))
-    expect(delivery).toEqual({ MARKETPLACE_ACCOUNT_DELETION: 'portal', AUTHORIZATION_REVOCATION: 'application', ORDER_CONFIRMATION: 'user' })
+    expect(delivery).toEqual({ MARKETPLACE_ACCOUNT_DELETION: 'portal', AUTHORIZATION_REVOCATION: 'application', ORDER_CONFIRMATION: 'user', NEW_MESSAGE: 'user' })
     expect(m.transport).not.toHaveBeenCalled()
   })
 })

@@ -130,7 +130,7 @@ export function GridSheetNote(props: GridSheetNoteProps) {
       <button type="button" className={cls} onClick={onShow} title={title} aria-live="assertive">
         <span className="nds-grid-sheet-note-glyph">{GLYPH.refusal}</span>
         <span className="nds-grid-sheet-note-count">
-          {count.toLocaleString('en-GB')} {count === 1 ? noun : `${noun}s`} blocked
+          {count.toLocaleString('en-GB')} {count === 1 ? noun : `${noun}s`} not saved
         </span>
         {lead != null && (
           <>

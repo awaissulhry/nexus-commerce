@@ -118,6 +118,22 @@ describe('SK-1a — one press, one stock write', () => {
     expect((await levelOf(p, loc.main))?.quantity).toBe(7)
   })
 
+  it('🔴 a move from one bin to another sent twice with one key (the page heard no answer): the pieces move once', async () => {
+    const p = await aProduct(10)
+    const bins = await inside(async () => {
+      const [from, to] = await Promise.all(['A', 'B'].map((n) => db().stockBin.create({ data: { locationId: loc.main, code: `SK1-${n}-${randomUUID().slice(0, 6)}` } as never })))
+      const level = await db().stockLevel.findFirstOrThrow({ where: { productId: p, locationId: loc.main } })
+      await db().stockBinQuantity.create({ data: { binId: from.id, stockLevelId: level.id, quantity: 8 } as never })
+      return { from: from.id, to: to.id }
+    })
+    const body = { productId: p, fromBinId: bins.from, toBinId: bins.to, quantity: 3 }
+    const first = await call('POST', '/api/stock/bins/move', body, 'sk1-bin')
+    expect(first.status, JSON.stringify(first.body)).toBe(200)
+    expect(await call('POST', '/api/stock/bins/move', body, 'sk1-bin')).toEqual(first)
+    const held = async (binId: string) => (await inside(() => db().stockBinQuantity.findFirst({ where: { binId }, select: { quantity: true } })))?.quantity
+    expect([await held(bins.from), await held(bins.to)]).toEqual([5, 3])
+  })
+
   it('a move, a bulk move, a reserve, a release and an Adjust sent twice with one key: each runs once', async () => {
     const p = await aProduct(10)
     const move = { productId: p, fromLocationId: loc.main, toLocationId: loc.second, quantity: 2 }

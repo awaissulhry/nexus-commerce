@@ -81,11 +81,11 @@ export function usePopoverPosition(
       let top = a.bottom + offset
       const under = vh - m - top, over = a.top - offset - m
       const stay = most.height > 0 && !!popRef.current?.querySelector<HTMLInputElement>('.nds-combo-search input')?.value
-      // flip up only if there is genuinely more room there — otherwise stay put and let it scroll
+      // flip up when it fits there, or when it fits on neither side and there is more room above — else stay put and let it scroll
       // (a list, `hold`: while a person types it stays on its side)
-      if (!stay) above = top + ph > vh - m && a.top - ph - offset > m
+      if (!stay) above = top + ph > vh - m && (over > ph || over > under)
       room = above ? over : under
-      if (above) top = Math.max(m, a.top - ph - offset)
+      if (above) top = a.top - offset - Math.min(ph, over)
 
       // 🔴 HORIZONTAL PLACEMENT IS ANCHOR-PINNED, NOT WIDTH-DERIVED. A right-aligned panel used to
       // be placed as `left = a.right - pw`, which is only correct while `pw` equals the width the
@@ -98,9 +98,13 @@ export function usePopoverPosition(
       // panel ends up measuring, that edge is where it was asked to be. `pw` now only DECIDES the
       // branch, where being a few px out changes which alignment is chosen, never how well it
       // lands.
+      // A right-aligned panel that is wider than the room left of its anchor's right edge stood half outside the window (25 December
+      // 2026, the business switch on a phone): then it takes the anchor's left edge, and when that does not fit either, the window's.
       const horizontal: CSSProperties =
         align === 'end'
-          ? { right: Math.max(m, vw - a.right) }
+          ? a.right - pw >= m
+            ? { right: Math.max(m, vw - a.right) }
+            : { left: a.left + pw <= vw - m ? Math.max(m, a.left) : m }
           : a.left + pw <= vw - m
             ? { left: Math.max(m, a.left) }
             : a.right - pw >= m

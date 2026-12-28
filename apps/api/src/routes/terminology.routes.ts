@@ -23,6 +23,8 @@ const TERM_SNAPSHOT_FIELDS = [
   'preferred',
   'avoid',
   'context',
+  'kind',
+  'english',
 ] as const
 
 function termSnapshot(
@@ -41,6 +43,9 @@ interface CreateBody {
   preferred?: string
   avoid?: string[]
   context?: string | null
+  /** USE: say `preferred`, not `avoid`. AVOID: never say `avoid`; `preferred` is the word in its place, or ''. */
+  kind?: string
+  english?: string | null
 }
 
 interface PatchBody {
@@ -50,7 +55,13 @@ interface PatchBody {
   preferred?: string
   avoid?: string[]
   context?: string | null
+  /** USE: say `preferred`, not `avoid`. AVOID: never say `avoid`; `preferred` is the word in its place, or ''. */
+  kind?: string
+  english?: string | null
 }
+
+const words = (list: unknown): string[] => (Array.isArray(list) ? list.map((s) => String(s).trim()).filter((s) => s.length > 0) : [])
+const kindOf = (kind: unknown): 'USE' | 'AVOID' => (kind === 'AVOID' ? 'AVOID' : 'USE')
 
 const terminologyRoutes: FastifyPluginAsync = async (fastify) => {
   // List — optional brand / marketplace filters. `brand=*` (or omit)
@@ -70,17 +81,13 @@ const terminologyRoutes: FastifyPluginAsync = async (fastify) => {
     const body = request.body ?? {}
     const marketplace = body.marketplace?.toUpperCase()
     const language = body.language?.toLowerCase()
-    const preferred = body.preferred?.trim()
-    if (!marketplace || !language || !preferred) {
-      return reply.code(400).send({
-        error: 'marketplace, language, preferred are required',
-      })
+    const preferred = body.preferred?.trim() ?? ''
+    const kind = kindOf(body.kind)
+    const avoid = words(body.avoid)
+    // A word that is never said needs no other word in its place.
+    if (!marketplace || !language || (kind === 'AVOID' ? avoid.length === 0 : !preferred)) {
+      return reply.code(400).send({ error: 'Give the word, the market and the language.' })
     }
-    const avoid = Array.isArray(body.avoid)
-      ? body.avoid
-          .map((s) => String(s).trim())
-          .filter((s) => s.length > 0)
-      : []
     const created = await prisma.terminologyPreference.create({
       data: {
         brand: body.brand ?? null,
@@ -89,6 +96,8 @@ const terminologyRoutes: FastifyPluginAsync = async (fastify) => {
         preferred,
         avoid,
         context: body.context?.trim() || null,
+        kind,
+        english: body.english?.trim() || null,
       },
     })
     await writeSettingsAudit({
@@ -115,19 +124,20 @@ const terminologyRoutes: FastifyPluginAsync = async (fastify) => {
       }
       if (body.preferred !== undefined) data.preferred = body.preferred.trim()
       if (body.avoid !== undefined) {
-        data.avoid = Array.isArray(body.avoid)
-          ? body.avoid
-              .map((s) => String(s).trim())
-              .filter((s) => s.length > 0)
-          : []
+        data.avoid = words(body.avoid)
       }
       if (body.context !== undefined) {
         data.context = body.context?.trim() || null
       }
+      if (body.kind !== undefined) data.kind = kindOf(body.kind)
+      if (body.english !== undefined) data.english = body.english?.trim() || null
       try {
         const before = await prisma.terminologyPreference.findUnique({
           where: { id: request.params.id },
         })
+        // What is left after the change must still hold a word.
+        const next = { ...before, ...data }
+        if (before && (next.kind === 'AVOID' ? !next.avoid?.length : !next.preferred)) return reply.code(400).send({ error: 'Give the word first.' })
         const updated = await prisma.terminologyPreference.update({
           where: { id: request.params.id },
           data,

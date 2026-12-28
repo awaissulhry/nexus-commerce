@@ -1,0 +1,14 @@
+/* One colour for each kind of date, the same on the board, the chips, the list and the panel. */
+.kinds [data-kind='sale'] { --k: var(--nds-viz-cat-5); }
+.kinds [data-kind='price'] { --k: var(--nds-viz-cat-6); }
+.kinds [data-kind='order'] { --k: var(--nds-viz-cat-2); }
+.kinds [data-kind='arrive'] { --k: var(--nds-viz-cat-3); }
+.kinds [data-kind='amazon'] { --k: var(--nds-cyan-700); }
+.kinds [data-kind='carrier'] { --k: var(--nds-viz-neutral); }
+.kinds [data-kind='event'] { --k: var(--nds-viz-cat-4); }
+.kinds [data-kind='ads'] { --k: var(--nds-viz-cat-1); }
+.kinds [data-kind='content'] { --k: var(--nds-viz-good); }
+.kinds [data-kind='tax'] { --k: var(--nds-viz-bad); }
+.kinds [data-kind='reminder'] { --k: var(--nds-viz-warn); }
+.kinds [data-kind='note'] { --k: var(--nds-text-3); }
+.kinds [data-kind][data-tone='late'] { --k: var(--nds-viz-bad); }

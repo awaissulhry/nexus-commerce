@@ -1,0 +1,11 @@
+.steps { display: flex; flex-direction: column; gap: var(--nds-space-8); padding-block-start: var(--nds-space-10); border-block-start: 1px solid var(--nds-border-subtle); }
+.steps header { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.steps h3 { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
+.steps ol { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 130px 140px auto; align-items: center; gap: var(--nds-space-8); }
+.mark { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
+.verbs { display: inline-flex; gap: var(--nds-space-2); }
+@media (max-width: 760px) {
+  .steps li { grid-template-columns: 44px minmax(0, 1fr); padding-block-end: var(--nds-space-8); border-block-end: 1px solid var(--nds-border-subtle); }
+  .steps li > :nth-child(n + 3) { grid-column: 2; }
+}

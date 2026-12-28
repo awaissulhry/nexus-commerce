@@ -18,11 +18,10 @@
  * text (section 09 §1 #16). The `brief` report returns the facts the brief is written from, and calls no model.
  */
 
-import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import { CHANNEL_LABELS } from '@nexus/shared/channel-label'
-import { parseInsightsFilters, resolveWindowRange, type InsightsFilters } from '../../insights/index.js'
+import { insightsFilters, resolveWindowRange, type InsightsFilters } from '../../insights/index.js'
 import { computeInsightsSummary } from '../../insights/insights-summary.service.js'
 import { computeInsightsBreakdown } from '../../insights/insights-breakdown.service.js'
 import { computeTopSKUs, type TopSKURow } from '../../insights/insights-top-skus.service.js'
@@ -168,11 +167,11 @@ interface Window {
 }
 
 /** The filters every report reads, or why the window cannot be read. */
-function windowOf(args: Record<string, unknown>): Window | { error: string } {
+async function windowOf(args: Record<string, unknown>): Promise<Window | { error: string }> {
   const from = args.from as string | undefined
   const to = args.to as string | undefined
   const window = from || to ? 'custom' : ((args.window as string | undefined) ?? '30d')
-  const filters = parseInsightsFilters({
+  const filters = await insightsFilters({
     query: {
       window,
       ...(from ? { from } : {}),
@@ -181,10 +180,10 @@ function windowOf(args: Record<string, unknown>): Window | { error: string } {
       channels: (args.channel as string | undefined) ?? '',
       markets: (args.market as string | undefined) ?? '',
     },
-  } as unknown as FastifyRequest)
+  })
   const range = resolveWindowRange(filters)
   const span = range.to.getTime() - range.from.getTime()
-  if (!(span > 0)) return { error: 'The window ends before it starts: give from earlier than to.' }
+  if (!(span > 0)) return { error: 'The window ends before it starts: from must not be after to.' }
   // The end of a custom window is exclusive midnight; one day of slack for the daylight-saving hour.
   if (span > (MAX_WINDOW_DAYS + 1) * DAY) return { error: `A report reads at most ${MAX_WINDOW_DAYS} days: narrow from and to.` }
   return { filters, days: Math.max(1, Math.min(MAX_WINDOW_DAYS, Math.round(span / DAY))) }
@@ -288,14 +287,15 @@ const insightsReport: AgentTool = {
     + 'is written from), forecast, what-changed, top-skus, breakdown (by channel and market), amazon-economics (real '
     + 'Amazon fee rates), snapshot (the dashboard\'s Global Snapshot: today, 7d, 30d or 90d). Money is shown only to '
     + 'a person who may see it; profit, fiscal and amazon-economics need permission to see all money. Lists are cut '
-    + 'to limit (default 10). Read only.',
+    + 'to limit (default 10). Revenue is sales WITHOUT VAT, in euro, without cancelled orders; profit is after refunds, fees, '
+    + 'shipping, ads and product cost, and a size without a cost is in no profit (notCounted). Read only.',
   input: z.object({
     report: z.enum(REPORTS).describe('which report'),
     window: z.enum(WINDOWS).optional()
       .describe('the period: today, 7d, 30d (default), 90d, mtd, qtd or ytd (month, quarter, year to date)'),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
-      .describe('a window of your own instead: first day, YYYY-MM-DD (Europe/Rome); at most 365 days with to'),
-    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('with from: the day after the last day, YYYY-MM-DD'),
+      .describe('a window of your own instead: first day, YYYY-MM-DD (the time zone of the business); at most 365 days with to'),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('with from: the last day, YYYY-MM-DD; it is in the window'),
     compare: z.enum(COMPARES).optional()
       .describe('compare with: prev (the period before, default), wow, mom, yoy (same period a week, month, year earlier) or none'),
     channel: z.preprocess(upper, z.enum(CHANNELS)).optional().describe('only this channel'),
@@ -314,7 +314,7 @@ const insightsReport: AgentTool = {
       return { ok: false, error: 'The snapshot reads today, 7d, 30d or 90d: set window to one of them.' }
     }
     if (report === 'snapshot' && (args.from || args.to)) return { ok: false, error: 'The snapshot reads today, 7d, 30d or 90d, not from and to.' }
-    const window = windowOf(args)
+    const window = await windowOf(args)
     if ('error' in window) return { ok: false, error: window.error }
     const limit = (args.limit as number | undefined) ?? 10
     const result = await build(report, window, args, limit)

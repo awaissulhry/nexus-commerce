@@ -12,6 +12,7 @@ import {
   type AnalyticsAnswer,
 } from './analyticsModel'
 import { centsWords } from '../../../_lib/money'
+import { isNoRight } from '../../../_lib/readErrorWords'
 
 /** The board's 30-day sample (O29Analytics), in the server's shape. */
 function answer(over: Partial<AnalyticsAnswer> = {}): AnalyticsAnswer {
@@ -300,7 +301,7 @@ describe('held controls and failures', () => {
   })
 
   it('a refused read names the permission; any other keeps the server\'s words', () => {
-    expect(readFailedWords(403, 'Forbidden')).toBe('You need the Manage outbound permission to see outbound analytics.')
+    expect(isNoRight(readFailedWords(403, 'Forbidden'))).toBe(true)
     expect(readFailedWords(500, 'db down')).toBe('db down')
     expect(readFailedWords(502, null)).toBe('Nexus answered 502.')
   })

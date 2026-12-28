@@ -9,7 +9,7 @@
  *
  * Pure — no React — so the chip text and the screen-reader sentence are tests.
  */
-import type { ReadinessChip, ReadinessDestination, ReadinessNextStep, ReadinessStateCounts } from '@nexus/shared/listing-readiness'
+import { NOT_LISTED_LABEL, type ReadinessChip, type ReadinessDestination, type ReadinessNextStep, type ReadinessScopeState, type ReadinessStateCounts } from '@nexus/shared/listing-readiness'
 import { readinessMeta, SCOPE_READINESS_STATES } from '@/design-system/grid/renderers/readiness'
 import { liveSentence } from './liveMarks'
 
@@ -17,6 +17,13 @@ export const plural = (n: number, one: string, many = `${one}s`): string => `${n
 
 export const listingTotal = (counts: ReadinessStateCounts): number =>
   counts.blocked + counts.warn + counts.notComputed + counts.absent + counts.ready
+
+/**
+ * A state in words, there. The design system's word, but on a channel "Not set up" is "Not listed" (2026-12-24): nothing is
+ * listed on that market, which is a fact and not a fault. The Shared product keeps "Not set up".
+ */
+export const stateWord = (state: ReadinessScopeState, channel: string | null | undefined): string =>
+  state === 'absent' && channel && channel !== 'SHARED' ? NOT_LISTED_LABEL : readinessMeta(state, 'scope').label
 
 const CHANNEL_WORDS: Record<string, string> = { SHARED: 'Shared', AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
 export function channelLabel(channel: string | null | undefined): string {
@@ -40,6 +47,22 @@ export function destinationFromKey(key: string): ReadinessDestination {
   return { key, channel: ch, marketplace: mk, accountId: accountId ?? null, aliasKey: aliasId ?? '', label }
 }
 
+/**
+ * The Store filter's choices: the channel first, then the store's own name ("eBay · Rivano Outlet"). The list used to show
+ * "<name> · Primary account · <six letters>": a business with one name on four channels read the same line four times. Two
+ * stores that would still read the same keep their marketplace, then the last letters of their id.
+ */
+export function storeOptions(accounts: ReadonlyArray<{ id: string; channelType: string; marketplace?: string | null; accountLabel?: string | null; displayName: string }>): Array<{ value: string; label: string }> {
+  const nameOf = (a: (typeof accounts)[number]) => a.accountLabel?.trim() || a.displayName.replace(/( · Primary account)?( · [^·]{1,6})$/, '').trim()
+  const plain = accounts.map((a) => { const channel = channelLabel(a.channelType), name = nameOf(a); return name && name.toLowerCase() !== a.channelType.toLowerCase() ? `${channel} · ${name}` : channel })
+  const twice = (labels: string[]) => new Set(labels.filter((label, i) => labels.indexOf(label) !== i))
+  const same = twice(plain)
+  const placed = accounts.map((a, i) => (same.has(plain[i]) && a.marketplace ? `${plain[i]} · ${a.marketplace}` : plain[i]))
+  const still = twice(placed)
+  return accounts.map((a, i) => ({ value: a.id, label: still.has(placed[i]) ? `${placed[i]} · …${a.id.slice(-6)}` : placed[i] }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+}
+
 /** Look a destination up by key; fall back to the key's own words. */
 export function destinationLookup(destinations: readonly ReadinessDestination[]): (key: string) => ReadinessDestination {
   const byKey = new Map(destinations.map((d) => [d.key, d]))
@@ -53,6 +76,16 @@ export function orderedChips(chips: readonly ReadinessChip[], destinations: read
     .map((chip, i) => ({ chip, i, r: rank.get(chip.destinationKey) ?? Number.MAX_SAFE_INTEGER }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.chip)
+}
+
+/**
+ * A compact row's chips: the places where nothing is listed and nothing is reported are taken together ("5 not listed"). A
+ * single one stays a chip of its own: one chip for one chip saves nothing.
+ */
+export function foldNotListed(chips: readonly ReadinessChip[]): { chips: readonly ReadinessChip[]; folded: ReadinessChip[] } {
+  const quiet = (chip: ReadinessChip) => chip.state === 'absent' && chip.issueCount === 0 && !chip.pending
+  const folded = chips.filter(quiet)
+  return folded.length > 1 ? { chips: chips.filter((chip) => !quiet(chip)), folded } : { chips, folded: [] }
 }
 
 /** The chip's words: "Amazon DE", with its problem count when it is not ready ("Amazon DE · 3"). */
@@ -116,9 +149,8 @@ export function destinationLines(destinations: readonly ReadinessDestination[]):
  * `channel` is the destination's channel (`AMAZON`); without it the live part is left out.
  */
 export function chipAriaLabel(chip: ReadinessChip, label: string, channel?: string): string {
-  const meta = readinessMeta(chip.state, 'scope')
   const products = listingTotal(chip.counts)
-  const parts = [meta.label]
+  const parts = [stateWord(chip.state, channel)]
   if (chip.issueCount > 0) parts.push(plural(chip.issueCount, 'problem'))
   parts.push(plural(products, 'product'))
   const readiness = `${label}: ${parts.join(', ')}`
@@ -127,15 +159,34 @@ export function chipAriaLabel(chip: ReadinessChip, label: string, channel?: stri
   return `${sentence}${sentence.endsWith('.') ? '' : '.'} Checking again now; this is the last result.`
 }
 
-const RANK = new Map(SCOPE_READINESS_STATES.map((s, i) => [s, i]))
+/** The design system's order, with the places where nothing is listed last: that is no verdict, so it never comes before one (`FOLD_ORDER`, API). */
+const RANK = new Map([...SCOPE_READINESS_STATES.filter((s) => s !== 'absent'), 'absent' as const].map((s, i) => [s, i]))
 
-/** The chip that needs attention first, in the design system's severity order (Blocked → Warnings → Not computed → Not set up → Ready). */
+/** The chip that needs attention first: Blocked → Warnings → Not computed → Ready → Not listed. */
 export function worstChip(chips: readonly ReadinessChip[]): ReadinessChip | null {
   let worst: ReadinessChip | null = null
   for (const chip of chips) {
     if (!worst || (RANK.get(chip.state) ?? 99) < (RANK.get(worst.state) ?? 99)) worst = chip
   }
   return worst
+}
+
+/** The line of a phone card for the markets, on the smallest phone, in pixels; one letter, and what is around the words of a chip. */
+const CARD_LINE = 238, LETTER = 6.7, AROUND = 38, MORE = 66
+/**
+ * The markets on a phone card: one line. The ones that need attention first, each with its whole name ("Amazon DE · 10"), as many as
+ * have room; the others stand together on "+4 more", which names them and opens the listing. (They slid under the edge of the card,
+ * and nothing told that there were more.)
+ */
+export function cardChips(chips: readonly ReadinessChip[], labelOf: (key: string) => string): { shown: PlacedChip[]; more: PlacedChip[] } {
+  const placed = chips.map((chip) => ({ chip, label: labelOf(chip.destinationKey), text: chipText(chip, labelOf(chip.destinationKey)) }))
+    .map((c, i) => ({ c, i, rank: RANK.get(c.chip.state) ?? 99 })).sort((a, b) => a.rank - b.rank || a.i - b.i).map((x) => x.c)
+  const widthOf = (c: PlacedChip) => c.text.length * LETTER + AROUND
+  let n = 0, used = 0
+  while (n < placed.length && used + widthOf(placed[n]) + (n + 1 < placed.length ? MORE : 0) <= CARD_LINE) used += widthOf(placed[n++])
+  // The first one always stands there; a name that is too long for the card ends with "…" (its sentence says all of it).
+  n = Math.max(n, placed.length ? 1 : 0)
+  return { shown: placed.slice(0, n), more: placed.slice(n) }
 }
 
 /** The Next step's last line: "Amazon DE · 20 products" (the products on that destination the problem touches). */

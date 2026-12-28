@@ -20,6 +20,7 @@ import { Copy } from 'lucide-react'
 import type { HistoryProduct, HistoryRun, HistoryRunDetail } from '@nexus/shared/publication-history'
 import type { StudioPublishChange, StudioRetrySelection } from '@nexus/shared/studio-publication'
 import { DELETE_OLD_SKU_AGAIN } from '@nexus/shared/publish-actions'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Button, FilterChip, Textarea } from '@/design-system/primitives'
 import {
   Banner, ChangeReview, Disclosure, Drawer, DrawerOverlayCard, EmptyState, Field, JobProgress, KeyValue, ProgressBar, Timeline, useToast,
@@ -198,10 +199,10 @@ export function PublishRunDrawer({ runId, mode, onClose, onRunChanged, onOpenPar
 
   const footer = run && visibility ? (
     <div className={styles.footer}>
-      {visibility.checkNow && <Button size="md" onClick={onCheckNow} disabled={busy !== null}>{busy === 'check' ? 'Checking…' : 'Check now'}</Button>}
+      {visibility.checkNow && <Button size="md" onClick={onCheckNow} disabled={busy !== null}><SteadyWords now={busy === 'check' ? 'Checking…' : 'Check now'} all={['Checking…', 'Check now']} /></Button>}
       {visibility.markChecked && <Button size="md" onClick={() => { setConfirming(true); setActionError(null) }} disabled={busy !== null}>Mark as checked…</Button>}
-      {visibility.publishAgain && <Button size="md" variant="primary" onClick={onPublishAgain} disabled={busy !== null}>{busy === 'again' ? 'Preparing…' : 'Publish failed products again…'}</Button>}
-      {visibility.deleteOldAgain && <Button size="md" variant="danger" onClick={onDeleteOldAgain} disabled={busy !== null}>{busy === 'old-sku' ? 'Deleting…' : DELETE_OLD_SKU_AGAIN}</Button>}
+      {visibility.publishAgain && <Button size="md" variant="primary" onClick={onPublishAgain} disabled={busy !== null}><SteadyWords now={busy === 'again' ? 'Preparing…' : 'Publish failed products again…'} all={['Preparing…', 'Publish failed products again…']} /></Button>}
+      {visibility.deleteOldAgain && <Button size="md" variant="danger" onClick={onDeleteOldAgain} disabled={busy !== null}><SteadyWords now={busy === 'old-sku' ? 'Deleting…' : DELETE_OLD_SKU_AGAIN} all={['Deleting…', DELETE_OLD_SKU_AGAIN]} /></Button>}
       {visibility.download && <Button size="md" onClick={onDownload}>Download results</Button>}
       {visibility.copyFailed && <Button size="md" onClick={() => void onCopyFailed()}>Copy failed SKUs</Button>}
     </div>
@@ -222,7 +223,7 @@ export function PublishRunDrawer({ runId, mode, onClose, onRunChanged, onOpenPar
       {actionError && <Banner tone="danger" title="Not marked">{actionError}</Banner>}
       <div className={styles.footer}>
         <Button size="md" onClick={cancelConfirm} disabled={busy === 'mark'}>Cancel</Button>
-        <Button size="md" variant="primary" onClick={onMarkChecked} disabled={busy === 'mark'}>{busy === 'mark' ? 'Marking…' : 'Mark as checked'}</Button>
+        <Button size="md" variant="primary" onClick={onMarkChecked} disabled={busy === 'mark'}><SteadyWords now={busy === 'mark' ? 'Marking…' : 'Mark as checked'} all={['Marking…', 'Mark as checked']} /></Button>
       </div>
     </DrawerOverlayCard>
   ) : undefined
@@ -333,11 +334,11 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
   // channel's message moves into the details.
   const allColumns: Array<Column<HistoryProduct>> = [
     {
-      key: 'sku', label: 'Product', width: 144,
+      key: 'sku', label: 'Product', width: 140,
       render: p => <span className={styles.skuCell}><span className={styles.sku} title={p.sku}>{p.sku}</span>{p.variationLabel && <span className={styles.muted}>{p.variationLabel}</span>}</span>,
     },
     {
-      key: 'result', label: 'Result', width: 134,
+      key: 'result', label: 'Result', width: 130,
       // In a Publish of several parts each product says which part it belongs to ("Pause offer").
       render: p => (
         <span className={styles.skuCell}>
@@ -351,7 +352,7 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
       render: p => <span className={styles.message}>{p.message ?? <span className={styles.muted}>No message</span>}{p.fieldLabel && <span className={styles.muted}>Field: {p.fieldLabel}</span>}</span>,
     },
     {
-      key: 'details', label: <span className="nds-vh">Details</span>, width: 76,
+      key: 'details', label: <span className="nds-vh">Details</span>, width: 96,
       render: p => {
         const open = expanded.has(productKey(p))
         return (
@@ -364,7 +365,7 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
   ]
   // On a phone three columns fit the full-width panel (measured at 390 px: 352 px for the grid).
   const columns = narrow
-    ? allColumns.filter(column => column.key !== 'message').map(column => (column.key === 'sku' ? { ...column, width: 136 } : column))
+    ? allColumns.filter(column => column.key !== 'message').map(column => (column.key === 'sku' ? { ...column, width: 136 } : column.key === 'details' ? { ...column, width: 86 } : column))
     : allColumns
 
   // The parts of one Publish (build shape v2): each its own run, in send order, with its result and a way in.
@@ -379,9 +380,9 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
         </span>
       ),
     },
-    { key: 'result', label: 'Result', width: 134, render: part => <PublishStatusPill meta={runStatusMeta(part)} /> },
+    { key: 'result', label: 'Result', width: 130, render: part => <PublishStatusPill meta={runStatusMeta(part)} /> },
     ...(onOpenPart ? [{
-      key: 'open', label: <span className="nds-vh">Open</span>, width: 76,
+      key: 'open', label: <span className="nds-vh">Open</span>, width: 96,
       render: (part: HistoryRun) => (
         <Button size="sm" variant="link" aria-label={`Open ${runChangeLabel(part)} on ${runDestination(part)}`} onClick={() => onOpenPart(part.id)}>Open</Button>
       ),
@@ -407,8 +408,7 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
       {actionError && <Banner tone="danger" title="That did not work">{actionError}</Banner>}
       {publishAgainUnavailable && (
         <p className={styles.muted}>
-          Opening the review with these products ticked arrives in the next step. Until then, choose Publish on this destination and
-          tick the failed products&apos; fields yourself.
+          To send the failed ones again: open the product in the studio, press Publish on {runDestination(run)} and tick them.
         </p>
       )}
       {run.state === 'in_progress' && run.productCount > 0 && (
@@ -435,7 +435,7 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
                 {undo.kind === 'none'
                   ? <span className={styles.muted}>{undo.label}</span>
                   : onUndo
-                    ? <Button size="sm" onClick={() => onUndo(undo)} disabled={undoBusy}>{undoBusy ? 'Preparing…' : undo.label}</Button>
+                    ? <Button size="sm" onClick={() => onUndo(undo)} disabled={undoBusy}><SteadyWords now={undoBusy ? 'Preparing…' : undo.label} all={['Preparing…', undo.label]} /></Button>
                     : <span className={styles.muted}>Undo from the product&apos;s Activity tab.</span>}
               </li>
             ))}

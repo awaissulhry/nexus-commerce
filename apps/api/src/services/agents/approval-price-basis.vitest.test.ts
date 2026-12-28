@@ -224,7 +224,8 @@ describe('a sale and a price guard each other', { timeout: 60_000 }, () => {
     const { approvalId } = await askApprove('set-listing-price', salePrice(j, 8))
     await someonePins(j.amazon, 7)
     const out = await commit(approvalId)
-    expect(out, JSON.stringify(out)).toMatchObject({ ok: false, error: expect.stringMatching(/the facts moved since you approved it — a price, sale or pricing it stands on changed/) })
+    // A sale that is not under the new price is no discount any more: the 30-day rule says so before the basis is compared.
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: false, error: expect.stringMatching(/not lower than the last 30 days: €7\.00\. Nothing was queued/) })
     expect([n((await listing(j.amazon)).price), n((await listing(j.amazon)).salePrice)]).toEqual([7, null])
   })
 

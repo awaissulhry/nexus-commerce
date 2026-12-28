@@ -8,7 +8,7 @@
  *   1. Server-side log signal that downstream paging / Slack hooks
  *      can scrape.
  *   2. Stable counters for SLA reporting (last24h / last7d).
- *   3. A spot for future SavedViewAlert integration.
+ *   3. A bell for each held part parcel whose missing stock is here now (06-21).
  *
  * Distinct from H.5's late-shipment-flag.job (which scans INBOUND
  * shipments). This is the OUTBOUND-side mirror.
@@ -62,6 +62,15 @@ export async function runOutboundLateRiskSweep(): Promise<LateRiskStats> {
     logger.warn('outbound-late-risk: shipments past ship-by deadline', stats)
   } else if (today > 0) {
     logger.info('outbound-late-risk: pending shipments due today', stats)
+  }
+
+  // The second parcel of "Ship what we have": its stock came (services/fulfillment/rest-arrived.ts). Never in the way of the counts.
+  try {
+    const { tellRestArrived } = await import('../services/fulfillment/rest-arrived.js')
+    const here = await tellRestArrived(now)
+    if (here > 0) logger.info('outbound-late-risk: parcels whose missing stock is here', { here })
+  } catch (error) {
+    logger.warn('outbound-late-risk: the waiting parcels could not be looked at', { error: error instanceof Error ? error.message : String(error) })
   }
 
   return stats

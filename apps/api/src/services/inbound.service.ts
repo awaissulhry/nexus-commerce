@@ -41,9 +41,11 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../db.js'
 import type { InboundStatus, Prisma } from '@prisma/client'
 import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, type StockMovementTxResult } from './stock-movement.service.js'
+import type { TakesBack } from './stock/stock-follow.js'
 import { publishInboundEvent } from './inbound-events.service.js'
 import { publishPoEvent } from './po-events.service.js'
 import { logger } from '../utils/logger.js'
+import { ensureDeliveryRate, lineLayerCostInTx, poLineCost, type LayerCost } from './supply/goods-cost.js'
 import { recordStatusChanges } from './supply/inbound-status-history.js'
 import { receiveIntoLotInTx } from './lot.service.js'
 import { assignReceivedToBinInTx } from './bin.service.js'
@@ -164,17 +166,19 @@ function receiveReason(type: string): any {
 
 /** Statuses after which a shipment takes no more stock (receive, QC release). */
 const NOT_RECEIVABLE_STATUSES = ['CANCELLED', 'CLOSED', 'RECONCILED']
+/** A decision about units that came already (release, scrap) is still open on a reconciled shipment: they lie on hold, and nothing else gets them out. */
+const NOT_DECIDABLE_STATUSES = ['CANCELLED', 'CLOSED']
 
-/** Why this shipment may not move stock now, or null when it may. One rule for receive and QC release. */
+/** Why this shipment may not move stock now, or null when it may. One rule for receive (`units: 'new'`) and QC release and scrap (`'held'`). */
 function notReceivableReason(s: {
   status: string
   deletedAt: Date | null
   type: string
   workOrder?: { status: string } | null
   purchaseOrder?: { status: string; deletedAt: Date | null } | null
-}): InboundNotReceivableError | null {
+}, units: 'new' | 'held' = 'new'): InboundNotReceivableError | null {
   if (s.deletedAt) return new InboundNotReceivableError('IN_BIN', 'This shipment is in the bin. Restore it first.')
-  if (NOT_RECEIVABLE_STATUSES.includes(s.status)) {
+  if ((units === 'held' ? NOT_DECIDABLE_STATUSES : NOT_RECEIVABLE_STATUSES).includes(s.status)) {
     return new InboundNotReceivableError('FINISHED', `This shipment is ${s.status.toLowerCase()} and takes no more stock.`)
   }
   // Owner 2026-10-08: FBA sends live in Outbound › FBA shipments; an old FBA row here is read-only.
@@ -300,6 +304,56 @@ async function bookLotAndBinInTx(tx: Prisma.TransactionClient, args: {
   return { lotNumber, binCode }
 }
 
+/**
+ * A step that follows from pieces already in stock. The server can be busy at that moment ("Unable to start a transaction in the
+ * given time"): then the pieces were booked, the person read an error, and the shipment stayed on Expected while its order said
+ * Received. So it is tried once more after a moment, and then left to the log: the next save on the shipment puts it right.
+ */
+export async function afterBooking(what: string, shipmentId: string, step: () => Promise<unknown>): Promise<void> {
+  try {
+    await step()
+  } catch (first) {
+    logger.warn(`[inbound] ${what} failed after the booking, tried again`, { shipmentId, err: first })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await step().catch((err) => logger.error(`[inbound] ${what} is behind the booked pieces`, { shipmentId, err }))
+  }
+}
+
+/**
+ * Which receipts of a line go back when its total gets smaller: the one the Undo names (key `undo:<receipt id>`), else the newest
+ * first. What a receipt still has is what its cost layer still counts as received, so one that went back already gives nothing.
+ * Their movements, lots and bins are what the stock writer makes smaller (stock/stock-follow.ts).
+ */
+async function receiptsTakenBackInTx(tx: Prisma.TransactionClient, itemId: string, units: number, idempotencyKey: string | undefined): Promise<TakesBack> {
+  const named = /^undo:(.+)$/.exec(idempotencyKey ?? '')?.[1]
+  const receipts = await tx.inboundReceipt.findMany({
+    where: { inboundShipmentItemId: itemId, quantity: { gt: 0 }, stockMovementId: { not: null } },
+    select: { id: true, quantity: true, stockMovementId: true, receivedAt: true, lotNumber: true, binCode: true },
+  })
+  // Units that went on hold first came into stock by their release.
+  const releases = await tx.inboundQcAction.findMany({
+    where: { inboundShipmentItemId: itemId, action: 'RELEASE', stockMovementId: { not: null } }, select: { quantity: true, stockMovementId: true, createdAt: true },
+  })
+  const booked = [
+    ...receipts.map((r) => ({ movementId: r.stockMovementId!, quantity: r.quantity, at: r.receivedAt, lotNumber: r.lotNumber, binCode: r.binCode, first: r.id === named })),
+    ...releases.map((r) => ({ movementId: r.stockMovementId!, quantity: r.quantity, at: r.createdAt, lotNumber: null, binCode: null, first: false })),
+  ].sort((a, b) => Number(b.first) - Number(a.first) || b.at.getTime() - a.at.getTime())
+  const layers = await tx.stockCostLayer.findMany({ where: { stockMovementId: { in: booked.map((b) => b.movementId) } }, select: { stockMovementId: true, unitsReceived: true } })
+  const has = new Map(layers.map((l) => [l.stockMovementId!, l.unitsReceived] as const))
+  const out = { movementIds: [] as string[], lots: [] as Array<{ lotNumber: string; units: number }>, bins: [] as Array<{ binCode: string; units: number }> }
+  let left = units
+  for (const b of booked) {
+    if (left <= 0) break
+    const take = Math.min(left, has.get(b.movementId) ?? b.quantity)
+    if (take <= 0) continue
+    left -= take
+    out.movementIds.push(b.movementId)
+    if (b.lotNumber) out.lots.push({ lotNumber: b.lotNumber, units: take })
+    if (b.binCode) out.bins.push({ binCode: b.binCode, units: take })
+  }
+  return out
+}
+
 export async function receiveItems(args: ReceiveArgs) {
   const { shipmentId, items, actor, receivedById } = args
   const shipment = await prisma.inboundShipment.findUnique({
@@ -322,6 +376,8 @@ export async function receiveItems(args: ReceiveArgs) {
   // Units went back (an undone receipt): only then may a status go back too. An undo sent again after a lost answer moves
   // nothing, and still puts the status right.
   let correction = false
+  // The rate of the day stands on the delivery before its lines are locked (supply/goods-cost.ts says why here).
+  await ensureDeliveryRate(shipmentId)
 
   for (const upd of items) {
     const orig = shipment.items.find((it) => it.id === upd.itemId)
@@ -377,7 +433,7 @@ export async function receiveItems(args: ReceiveArgs) {
       counts.quantityReceived = target
 
       // Inbound A5 — units into stock carry the line's cost into the cost layer.
-      const cost = isStock && sign > 0 && delta > 0 ? await lineLayerCostInTx(tx, shipment, orig) : { estimated: false as const }
+      const cost: LayerCost = isStock && sign > 0 && delta > 0 ? await lineLayerCostInTx(tx, shipment, orig) : { estimated: false }
       // QC PASS or unset = stock; FAIL/HOLD = log event but no stock.
       const moved = isStock
         ? await applyStockMovementInTx(tx, {
@@ -389,7 +445,9 @@ export async function receiveItems(args: ReceiveArgs) {
             referenceId: shipment.id,
             actor: actor ?? 'inbound-receive',
             ...(cost.unitCostCents !== undefined ? { receiveLayerUnitCostCents: cost.unitCostCents } : {}),
+            ...(cost.unsure ? { receiveLayerUnsure: cost.unsure } : {}),
             ...(cost.note ? { notes: cost.note } : {}),
+            ...(sign > 0 && delta < 0 ? { takesBack: await receiptsTakenBackInTx(tx, orig.id, -delta, upd.idempotencyKey) } : {}),
           })
         : null
       if (moved && cost.note) await recordCostEstimateInTx(tx, shipment.id, orig, delta, cost.note, actor)
@@ -492,21 +550,22 @@ export async function receiveItems(args: ReceiveArgs) {
     await afterStockMovementCommit({ productId: orig.productId, reason }, settled.moved)
   }
 
+  // The pieces are booked. What follows from them (arrival, order status, shipment status) never turns the answer into an error.
   // Update shipment cursor + auto-transition status if appropriate.
-  await prisma.inboundShipment.update({
+  await afterBooking('arrival', shipmentId, () => prisma.inboundShipment.update({
     where: { id: shipmentId },
     data: {
       arrivedAt: shipment.arrivedAt ?? new Date(),
       receivedById: receivedById ?? shipment.receivedById,
       version: { increment: 1 },
     },
-  })
+  }))
 
   // PO propagation (H.0a)
-  await syncPoState(shipmentId, { correction })
+  await afterBooking('order status', shipmentId, () => syncPoState(shipmentId, { correction }))
 
   // Auto-transition (RECEIVING → PARTIALLY_RECEIVED → RECEIVED → RECONCILED)
-  await maybeAutoTransition(shipmentId, { correction })
+  await afterBooking('shipment status', shipmentId, () => maybeAutoTransition(shipmentId, { correction }))
   // FBA v3 FB-4 — supply.status_changed for the shipment's SKUs (debounced; never throws).
   recheckSupply(shipment.items.map((it) => it.productId), 'receive')
 
@@ -526,55 +585,15 @@ async function costVarianceInTx(tx: Prisma.TransactionClient, shipment: { curren
   if (line.unitCostCents == null) return null
   const po = await poLineCost(tx, line.purchaseOrderItemId)
   // Two currencies are never subtracted: no variance when the PO is not in the shipment's currency.
-  if (!po || po.currency !== (shipment.currencyCode ?? 'EUR').toUpperCase()) return null
+  // An order price nobody knows (0 without the mark "Free of charge") is no price to compare with either.
+  if (!po || po.currency !== (shipment.currencyCode ?? 'EUR').toUpperCase() || (po.cents <= 0 && !po.free)) return null
   return (line.unitCostCents - po.cents) * units
 }
 
 // ─── Inbound A5 — the line's cost becomes the cost layer's cost ─────
 
-/** The note a receipt / movement gets when its cost had to be estimated (lead 12-10: never silently). */
-export const costEstimateNote = (currency: string) => `Cost estimated: no ${currency} rate to EUR, used the product cost price`
-export const costCurrencyMixNote = (poCurrency: string, shipCurrency: string) => `Cost estimated: PO in ${poCurrency}, shipment in ${shipCurrency}, used the product cost price`
-
-/** The PO line's cost and the PO's currency (a PO has its own currencyCode, Stock review of #3198). */
-async function poLineCost(tx: Prisma.TransactionClient, poItemId: string | null): Promise<{ cents: number; currency: string } | null> {
-  if (!poItemId) return null
-  const poi = await tx.purchaseOrderItem.findUnique({ where: { id: poItemId }, select: { unitCostCents: true, purchaseOrder: { select: { currencyCode: true } } } })
-  if (poi?.unitCostCents == null) return null
-  return { cents: poi.unitCostCents, currency: (poi.purchaseOrder?.currencyCode ?? 'EUR').toUpperCase() }
-}
-
-/**
- * The EUR unit cost (cents) a receive or release of this line books into the cost layer: the line's own unitCostCents,
- * else its PO line's, in the shipment currency; EUR as is, another currency × exchangeRate ("rate to EUR").
- * No cost on the line or the PO → undefined (Stock falls back to Product.costPrice, as before). Another currency with no
- * rate → undefined AND estimated: the caller marks the receipt / movement and logs it.
- */
-export async function lineLayerCostInTx(
-  tx: Prisma.TransactionClient,
-  shipment: { id: string; currencyCode: string | null; exchangeRate: Prisma.Decimal | number | null },
-  line: { id: string; unitCostCents: number | null; purchaseOrderItemId: string | null },
-): Promise<{ unitCostCents?: number; estimated: boolean; note?: string }> {
-  const currency = (shipment.currencyCode ?? 'EUR').toUpperCase()
-  let cents = line.unitCostCents
-  if (cents == null) {
-    const po = await poLineCost(tx, line.purchaseOrderItemId)
-    if (!po) return { estimated: false }
-    // The PO cost is in the PO's currency: EUR is used as is; the shipment's currency goes on below; any other mix is
-    // never converted by guess — the product cost price, marked.
-    if (po.currency === 'EUR') return { unitCostCents: po.cents, estimated: false }
-    if (po.currency !== currency) {
-      logger.warn('[inbound] cost estimated: PO and shipment currencies differ, cost layer at Product.costPrice', { shipmentId: shipment.id, itemId: line.id, poCurrency: po.currency, currency })
-      return { estimated: true, note: costCurrencyMixNote(po.currency, currency) }
-    }
-    cents = po.cents
-  }
-  if (currency === 'EUR') return { unitCostCents: cents, estimated: false }
-  const rate = shipment.exchangeRate == null ? null : Number(shipment.exchangeRate)
-  if (rate != null && Number.isFinite(rate) && rate > 0) return { unitCostCents: Math.round(cents * rate), estimated: false }
-  logger.warn('[inbound] cost estimated: no exchange rate, cost layer at Product.costPrice', { shipmentId: shipment.id, itemId: line.id, currency })
-  return { estimated: true, note: costEstimateNote(currency) }
-}
+// The rule itself (price, rate, "not sure") stands in supply/goods-cost.ts.
+export { costCurrencyMixNote, costEstimateNote, lineLayerCostInTx } from './supply/goods-cost.js'
 
 /** One history row per estimated cost (the shipment's history shows it). */
 async function recordCostEstimateInTx(tx: Prisma.TransactionClient, shipmentId: string, line: { id: string; sku: string }, units: number, note: string, actor?: string | null) {
@@ -617,26 +636,24 @@ export async function syncPoState(shipmentId: string, opts: { correction?: boole
     })
     if (!po || po.status === 'CANCELLED') continue
     // Inbound close short: units closed short on a line (quantityCancelled) will not come, so a line is done when
-    // received + cancelled reaches ordered.
-    let totalOrdered = 0, totalReceived = 0, totalCancelled = 0
+    // received + cancelled reaches ordered. Each line by itself: ten too many of one size do not fill the gap of another.
+    let totalReceived = 0, shortfall = 0
     for (const it of po.items) {
-      totalOrdered += it.quantityOrdered
       totalReceived += it.quantityReceived ?? 0
-      totalCancelled += it.quantityCancelled ?? 0
+      shortfall += Math.max(0, it.quantityOrdered - (it.quantityReceived ?? 0) - (it.quantityCancelled ?? 0))
     }
     const goesBack = !!opts.correction && (po.status === 'RECEIVED' || po.status === 'PARTIAL')
     if (totalReceived === 0 && !goesBack) continue
     // PO.10 — auto-close tolerance. When the cumulative shortfall is
     // within the operator-configured band, treat the PO as fully
     // received. Default 0 = exact match required, matching the
-    // pre-PO.10 behavior. Negative values (over-receipts) are always
-    // treated as RECEIVED (the operator can review the variance in
-    // the PO.10 match panel before closing books).
+    // pre-PO.10 behavior. Units too many never count against it (the
+    // operator can review the variance in the PO.10 match panel before
+    // closing books).
     const tolerance = Math.max(
       0,
       Number(process.env.NEXUS_PO_AUTO_CLOSE_TOLERANCE_UNITS) || 0,
     )
-    const shortfall = totalOrdered - totalReceived - totalCancelled
     const next: 'SUBMITTED' | 'PARTIAL' | 'RECEIVED' =
       totalReceived === 0 ? 'SUBMITTED' : shortfall <= tolerance ? 'RECEIVED' : 'PARTIAL'
     if (next === po.status || (ORDER[next] <= ORDER[po.status] && !goesBack)) continue
@@ -660,7 +677,7 @@ export async function maybeAutoTransition(shipmentId: string, opts: { correction
   const ship = await prisma.inboundShipment.findUnique({
     where: { id: shipmentId },
     include: {
-      items: { select: { quantityExpected: true, quantityReceived: true } },
+      items: { select: { quantityExpected: true, ...QC_COUNT_SELECT } },
       discrepancies: { select: { status: true } },
     },
   })
@@ -673,12 +690,16 @@ export async function maybeAutoTransition(shipmentId: string, opts: { correction
     (d) => d.status === 'REPORTED' || d.status === 'ACKNOWLEDGED',
   )
 
+  const undecided = ship.items.some((it) => { const c = healQcCounts(it); return c.quantityHeld + c.quantityFailed > 0 })
+
   // Target status by rules. Discrepancies-closed RECONCILED only
   // applies when there's at least one discrepancy on file (otherwise
-  // RECONCILED is meaningless and we stop at RECEIVED).
+  // RECONCILED is meaningless and we stop at RECEIVED), and when no unit
+  // waits in the quality check: a finished shipment with held units had no
+  // way out for them.
   let next: InboundStatus | null = null
   if (allMet) {
-    next = openDiscrepancies || ship.discrepancies.length === 0 ? 'RECEIVED' : 'RECONCILED'
+    next = openDiscrepancies || undecided || ship.discrepancies.length === 0 ? 'RECEIVED' : 'RECONCILED'
   } else if (totalReceived > 0) {
     next = 'PARTIALLY_RECEIVED'
   } else if (opts.correction && ['PARTIALLY_RECEIVED', 'RECEIVED', 'RECONCILED'].includes(ship.status)) {
@@ -950,7 +971,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
   if (item.inboundShipmentId !== args.shipmentId) throw new Error('Item does not belong to this shipment')
   const shipment = item.inboundShipment
   if (shipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
-  const refusal = notReceivableReason(shipment)
+  const refusal = notReceivableReason(shipment, 'held')
   if (refusal) throw refusal
   if (action === 'RELEASE' && args.from && args.from !== 'HELD' && args.from !== 'FAILED') throw new InboundQcError('NOTHING_TO_TAKE', 'Only held or failed units can be released.')
   if (action === 'RELEASE' && !item.productId) throw new InboundQcError('NOTHING_TO_TAKE', `${item.sku} has no product, so its units cannot go into stock.`)
@@ -959,11 +980,12 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
   if (wanted !== null && (!Number.isInteger(wanted) || wanted <= 0)) throw new InboundQcError('NOTHING_TO_TAKE', 'Give a whole number of units above 0.')
   const sign = shipment.type === 'FBA' ? -1 : 1
   const actor = args.actor ?? (action === 'RELEASE' ? 'inbound-qc-release' : 'inbound-qc-scrap')
+  if (action === 'RELEASE') await ensureDeliveryRate(shipment.id)
 
   const done = await prisma.$transaction(async (tx) => {
     const [live] = await tx.$queryRaw<Array<{ status: string; deletedAt: Date | null }>>`
       SELECT status::text AS status, "deletedAt" FROM "InboundShipment" WHERE id = ${shipment.id} FOR SHARE`
-    const lateRefusal = live ? notReceivableReason({ ...shipment, status: live.status, deletedAt: live.deletedAt }) : null
+    const lateRefusal = live ? notReceivableReason({ ...shipment, status: live.status, deletedAt: live.deletedAt }, 'held') : null
     if (lateRefusal) throw lateRefusal
     await tx.$queryRaw`SELECT id FROM "InboundShipmentItem" WHERE id = ${item.id} FOR UPDATE`
     if (args.idempotencyKey) {
@@ -995,12 +1017,13 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
       let applied: { lotNumber: string | null; binCode: string | null } | null = null
       let estimated = false
       if (action === 'RELEASE') {
-        const cost = sign > 0 ? await lineLayerCostInTx(tx, shipment, item) : { estimated: false as const }
+        const cost: LayerCost = sign > 0 ? await lineLayerCostInTx(tx, shipment, item) : { estimated: false }
         moved = await applyStockMovementInTx(tx, {
           productId: item.productId!, warehouseId: shipment.warehouseId ?? undefined, change: sign * n,
           reason: receiveReason(shipment.type), referenceType: 'InboundShipment', referenceId: shipment.id, actor,
           notes: `QC release: ${n} ${BUCKET_WORD[b]} unit(s)${cost.note ? `. ${cost.note}` : ''}`,
           ...(cost.unitCostCents !== undefined ? { receiveLayerUnitCostCents: cost.unitCostCents } : {}),
+          ...(cost.unsure ? { receiveLayerUnsure: cost.unsure } : {}),
         })
         if (cost.note) {
           estimated = true
@@ -1067,7 +1090,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
 
   if (!done.repeated) {
     for (const m of done.moves) await afterStockMovementCommit({ productId: item.productId!, reason: action === 'RELEASE' ? receiveReason(shipment.type) : 'WRITE_OFF' }, m)
-    await maybeAutoTransition(shipment.id)
+    await afterBooking('shipment status', shipment.id, () => maybeAutoTransition(shipment.id))
     publishInboundEvent({ type: 'inbound.updated', shipmentId: shipment.id, reason: action === 'RELEASE' ? 'qc-release' : 'qc-scrap', ts: Date.now() })
     if (done.discrepancyId) publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: shipment.id, ts: Date.now() })
   }

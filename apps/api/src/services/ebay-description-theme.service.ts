@@ -64,6 +64,8 @@ export interface RenderListingDescriptionResult {
   /** ED v2 P5 — the rendered theme's version counter (staleness stamp input).
    *  Absent for raw-body renders and unsaved draft previews. */
   themeVersion?: number
+  /** The design shows photos, and there is none to show: whoever sends it would take the photos out of a live description. */
+  photosMissing?: true
   warnings: string[]
 }
 
@@ -86,14 +88,18 @@ export async function ensureBuiltInThemes(prisma: PrismaClient): Promise<void> {
     select: { name: true, html: true, builtIn: true },
   })
   const byName = new Map(existing.map((t) => [t.name, t]))
+  // Two first reads at once (the studio's page and its editor) both see no theme: the second insert is skipped, not an
+  // error — the unique name used to answer 500 to one of them.
+  const missing = BUILT_IN_THEMES.filter((t) => !byName.has(t.name))
+  if (missing.length) {
+    await prisma.ebayDescriptionTheme.createMany({
+      data: missing.map((t) => ({ name: t.name, notes: t.notes, html: t.html, builtIn: true })),
+      skipDuplicates: true,
+    })
+  }
   for (const t of BUILT_IN_THEMES) {
     const row = byName.get(t.name)
-    if (!row) {
-      await prisma.ebayDescriptionTheme.create({
-        data: { name: t.name, notes: t.notes, html: t.html, builtIn: true },
-      })
-      continue
-    }
+    if (!row) continue
     const isUneditedPrevious = row.builtIn && row.html !== t.html && (BUILT_IN_PREVIOUS[t.name] ?? []).includes(row.html)
     if (isUneditedPrevious) {
       await prisma.ebayDescriptionTheme.update({
@@ -434,7 +440,9 @@ export async function renderListingDescriptionSafe(
     }
     if (!theme) return rawResolved()
 
-    const rendered = renderDescriptionTheme(theme.html, await buildData())
+    const data = await buildData()
+    const rendered = renderDescriptionTheme(theme.html, data)
+    const photosMissing = /\{\{\s*gallery\w*\s*\}\}/i.test(`${theme.html}${data.body}`) && !data.sharedImages.length && !data.rowImages?.length && !data.imagesByGroup.some((group) => group.urls.length)
     const themeVersion = (theme as { version?: number }).version
     return {
       html: rendered.html,
@@ -442,6 +450,7 @@ export async function renderListingDescriptionSafe(
       themeId: theme.id,
       themeName: theme.name,
       ...(typeof themeVersion === 'number' ? { themeVersion } : {}),
+      ...(photosMissing ? { photosMissing } : {}),
       warnings: rendered.warnings,
     }
   } catch (err) {

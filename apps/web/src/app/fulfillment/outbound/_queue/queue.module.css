@@ -88,6 +88,23 @@
   white-space: nowrap;
 }
 
+/* Why a person must look at the order first stands under "Ship by". Up to 1175 px that column lies behind the pinned button, so the reason
+   stands under the customer there, in place of the e-mail (queueColumns.tsx, CustomerCell). */
+.whyOnTablet {
+  display: none;
+}
+
+@media (max-width: 1175px) {
+  .mailBeforeWhy {
+    display: none;
+  }
+
+  .whyOnTablet {
+    display: block;
+    min-width: 0;
+  }
+}
+
 /* The Stock cell (visual pass P1 §3.1): the mark (a check, or "0 of 2 · SKU" cells), a hold Pill, the Holds link. */
 .stockMark {
   display: inline-flex;

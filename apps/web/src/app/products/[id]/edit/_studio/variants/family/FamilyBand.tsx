@@ -23,6 +23,7 @@ import { Menu, usePointerReorder, type MenuItemDef } from '@/design-system/compo
 import { AxisChip, Button } from '@/design-system/primitives'
 
 import type { AxisSummary, CombinationCoverage } from './coverage'
+import styles from './family.module.css'
 
 export interface FamilyBandProps {
   axes: readonly AxisSummary[]
@@ -45,9 +46,11 @@ export interface FamilyBandProps {
    */
   disabledReason?: string
   loading?: boolean
+  /** The read that names the axes failed: the band says so, never "No axes yet". */
+  unread?: boolean
 }
 
-export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder, verbs, onGenerateItem, disabled, disabledReason, loading }: FamilyBandProps) {
+export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder, verbs, onGenerateItem, disabled, disabledReason, loading, unread }: FamilyBandProps) {
   const pointer = usePointerReorder({ disabled, horizontal: true, onMove: (from, to) => {
     const order = axes.map(axis => axis.key)
     const [key] = order.splice(from, 1); order.splice(to, 0, key)
@@ -61,7 +64,7 @@ export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder
     ...verbs.filter(item => item.id === 'attach-existing'),
   ]
   return (
-    <div className="nds-pageband">
+    <div className={`nds-pageband ${styles.band}`}>
       <span className="nds-pageband-label">Axes</span>
       <div className="nds-pageband-main" data-nds-reorder-list>
         {axes.map((axis, i) => (
@@ -95,8 +98,12 @@ export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder
         <span className="nds-pageband-note">
           {loading ? (
             'Reading this family…'
+          ) : unread ? (
+            'The axes could not be read'
           ) : coverage.state === 'no-axes' ? (
             'No axes yet — add one to describe how these variants differ'
+          ) : coverage.state === 'no-values' && coverage.incomplete.length === 0 ? (
+            'No variants yet. “Generate combinations” makes them.'
           ) : coverage.state === 'no-values' ? (
             <>
               {axes.map(a => a.label).join(' and ')} {axes.length === 1 ? 'is set up' : 'are set up'}, but{' '}

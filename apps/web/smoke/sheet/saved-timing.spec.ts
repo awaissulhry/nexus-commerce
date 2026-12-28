@@ -15,17 +15,18 @@ test('@sheet timing control · a prior Saved label cannot confirm a new commit',
   } finally { await stopSavedTiming(page) }
 })
 
-test('@sheet timing control · measures the actual Saving to Saved transition from Enter', async ({ page }) => {
+// Both forms of the strip (GridSheetStatus): with a start slot, as the product sheet has it, the words stand in a live region of their own.
+for (const [form, open, close] of [['plain', '', ''], ['with a start slot', '<div class="nds-grid-sheet-status-start"></div><div class="nds-grid-sheet-status-live">', '</div>']] as const) test(`@sheet timing control · measures the actual Saving to Saved transition from Enter (${form})`, async ({ page }) => {
   await pageWithStatus(page)
   await armSavedTiming(page)
-  await page.evaluate(() => {
+  await page.evaluate(([open, close]) => {
     document.querySelector('input')!.addEventListener('keydown', event => {
       if (event.key !== 'Enter') return
       const status = document.querySelector('.nds-grid-sheet-status')!
-      status.innerHTML = '<span class="nds-grid-sheet-status-pending">Saving…</span>'
-      setTimeout(() => { status.innerHTML = '<span class="nds-cell-muted">Saved 12:00</span>' }, 25)
+      status.innerHTML = `${open}<span class="nds-grid-sheet-status-pending">Saving…</span>${close}`
+      setTimeout(() => { status.innerHTML = `${open}<span class="nds-cell-muted">Saved 12:00</span>${close}` }, 25)
     })
-  })
+  }, [open, close] as const)
   try {
     await page.keyboard.press('Enter')
     const timing = await readSavedTiming(page)

@@ -3,6 +3,7 @@ import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanHtml, framedHtml, takenOut } from './clean-html'
 import { TinyDOMParser } from './testing/tinyDom'
+import { webAddress } from './web-address'
 
 const inBrowser = () => vi.stubGlobal('DOMParser', TinyDOMParser)
 afterEach(() => vi.unstubAllGlobals())
@@ -45,7 +46,7 @@ describe('shown text is cleaned like saved text', () => {
     expect(takenOut('<img src="a">')).toEqual({ words: '1 picture', one: true })
     expect(takenOut('<img src="a"><img src="b">')).toEqual({ words: '2 pictures', one: false })
     expect(takenOut('<p style="color:red">One</p>')?.words).toBe('styles (colours, sizes, places)')
-    expect(takenOut('<a href="sizes.html">Sizes</a>')?.words).toBe('1 link that is not a full web address')
+    expect(takenOut('<a href="/pages/sizes">Sizes</a>')?.words).toBe('1 link that is not a full web address')
     expect(takenOut('<h2>One</h2><hr><h2>Two</h2>')?.words).toBe('other marks (h2, hr)')
     expect(takenOut('<style>p{}</style><table></table><video></video>')?.words).toBe('1 table, 1 video or frame and styles (colours, sizes, places)')
   })
@@ -53,14 +54,18 @@ describe('shown text is cleaned like saved text', () => {
   it('the frame keeps the design', () => {
     expect(framedHtml('<p style="color:red">1</p>')).toContain('<body><p style="color:red">1</p></body>')
   })
+
+  it('a new tab goes to a web address only', () => {
+    expect(webAddress(' https://track.test/1 ')).toBe('https://track.test/1')
+    for (const address of [null, '', 'track.test/1', 'other:1', 'https://', 'file:///1']) expect(webAddress(address)).toBeNull()
+  })
 })
 
 describe('no page puts stored text into itself', () => {
   /** Each with the reason why it is safe. A new place: clean it with `cleanHtml`, or show it in `<iframe sandbox="" srcDoc>`. */
   const KNOWN: Record<string, string> = {
     'apps/web/src/app/products/[id]/edit/_studio/drawer/fields/HtmlField.tsx: if (el.innerHTML !== clean) el.innerHTML = clean': 'cleaned one line above',
-    'apps/web/src/app/fulfillment/purchase-orders/[id]/PurchaseOrderDetailClient.tsx: <style dangerouslySetInnerHTML={{ __html: PRINT_CSS }} />': 'a fixed text of this file',
-    'apps/web/src/app/products/[id]/datasheet/print/DatasheetQR.tsx: dangerouslySetInnerHTML={{ __html: svg }}': 'the picture that the QR package draws from an address',
+    'apps/web/src/app/_outside/OutsideFrame.tsx: return { ref, script: fromServer ? <script dangerouslySetInnerHTML={{ __html: FIRST_PAINT }} /> : null }': 'a fixed text of this file',
     'apps/web/src/app/fulfillment/inbound/_window/ShipmentWindow.tsx: w.document.write(receivingSheetHtml(data, head))': 'every value goes through esc(), windowModel.vitest.test.ts',
   }
   const WRITES = /dangerouslySetInnerHTML\s*[=:]|\.(?:inner|outer)HTML\s*\+?=(?!=)|insertAdjacentHTML|document\.write|createContextualFragment|setHTMLUnsafe|srcDoc=/

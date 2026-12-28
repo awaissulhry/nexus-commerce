@@ -17,6 +17,9 @@ import type { StepProps } from '../ListWizardClient'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useTranslations } from '@/lib/i18n/use-translations'
+import wizard from '../wizard.module.css'
+import { wizardToTop } from '../lib/scroll'
+import { stepNumber } from '../lib/steps'
 
 // C.2 (list-wizard) — per-channel compliance status returned by
 // /:id/compliance-status. Mirrors the backend shape so the response
@@ -487,7 +490,7 @@ export default function Step9Review({
         }
         return
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      wizardToTop()
     })
     return () => setJumpToBlocker(null)
   }, [setJumpToBlocker, data])
@@ -533,7 +536,7 @@ export default function Step9Review({
 
   return (
     <div className="max-w-3xl mx-auto py-4 md:py-10 px-3 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-3">
+      <div className={wizard.head}>
         <div>
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
             Review &amp; Verify
@@ -543,7 +546,7 @@ export default function Step9Review({
             full step-by-step status or the prepared channel payload.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className={wizard.tools}>
           {/* AI-6.4 — listing quality scorer trigger. Disabled until
               data has loaded (no payloads to score) or while a call
               is in flight. */}
@@ -592,7 +595,7 @@ export default function Step9Review({
 
       {(aiQuality || aiQualityError || aiQualityBusy) && (
         <div className="mb-5 border border-purple-200 dark:border-purple-900 bg-purple-50/50 dark:bg-purple-950/20 rounded-lg overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-purple-100 dark:border-purple-900 bg-purple-50 dark:bg-purple-950/40 flex items-center justify-between gap-3">
+          <div className={cn('px-4 py-2.5 border-b border-purple-100 dark:border-purple-900 bg-purple-50 dark:bg-purple-950/40 flex items-center justify-between gap-3', wizard.wrap)}>
             <div className="text-md font-semibold text-purple-900 dark:text-purple-100 inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
               {t('listWizard.aiScoreQuality.title')}
@@ -911,7 +914,7 @@ function ChannelGroupCard({
             <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
           )}
           <div className="min-w-0">
-            <div className="text-md text-slate-900 dark:text-slate-100 font-semibold truncate">
+            <div className={cn('text-md text-slate-900 dark:text-slate-100 font-semibold', wizard.words)}>
               {group.label}{' '}
               <span className="text-slate-500 dark:text-slate-400 font-normal tabular-nums">
                 ({totalCount} marketplace{totalCount === 1 ? '' : 's'})
@@ -996,7 +999,7 @@ function ChannelCard({
   const incomplete = report.items.filter((i) => i.status === 'incomplete')
   return (
     <div className={cn('border rounded-lg bg-white dark:bg-slate-900', tone)}>
-      <div className="px-4 py-3 flex items-center justify-between gap-3 border-b border-subtle dark:border-slate-800">
+      <div className={cn('px-4 py-3 flex items-center justify-between gap-3 border-b border-subtle dark:border-slate-800', wizard.wrap)}>
         <div className="flex items-center gap-2 min-w-0">
           {report.ready ? (
             <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
@@ -1090,11 +1093,11 @@ function ChannelCard({
                 type="button"
                 onClick={() => onJumpToStep(it.step)}
                 className="text-base text-amber-700 dark:text-amber-300 inline-flex items-start gap-1.5 text-left flex-1 min-w-0 hover:text-amber-900 hover:underline rounded"
-                title={`Jump to Step ${it.step} to fix this`}
+                title={`Jump to Step ${stepNumber(it.step)} to fix this`}
               >
                 <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
                 <span className="min-w-0">
-                  Step {it.step} ({it.title}){it.message ? ` — ${it.message}` : ''}
+                  Step {stepNumber(it.step)} ({it.title}){it.message ? ` — ${it.message}` : ''}
                 </span>
               </button>
               <button
@@ -1149,24 +1152,25 @@ function ChannelCard({
                   ? {
                       type: 'button',
                       onClick: () => onJumpToStep(it.step),
-                      title: `Jump to Step ${it.step}`,
+                      title: `Jump to Step ${stepNumber(it.step)}`,
                     }
                   : {})}
                 className={cn(
-                  'w-full flex items-center gap-2 text-base text-left rounded px-1 -mx-1',
+                  'w-full flex gap-2 text-base text-left rounded px-1 -mx-1',
                   clickable && 'hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer',
+                  wizard.checkRow,
                 )}
               >
                 <StatusIcon status={it.status} />
                 <span className="font-mono text-slate-500 dark:text-slate-400 w-12 text-sm">
-                  Step {it.step}
+                  Step {stepNumber(it.step)}
                 </span>
-                <span className="text-slate-700 dark:text-slate-300">{it.title}</span>
-                {it.message && (
-                  <span className="text-slate-500 dark:text-slate-400 text-sm truncate">
-                    · {it.message}
-                  </span>
-                )}
+                <span className={cn('text-slate-700 dark:text-slate-300', wizard.checkWords)}>
+                  {it.title}
+                  {it.message && (
+                    <span className="text-slate-500 dark:text-slate-400 text-sm"> · {it.message}</span>
+                  )}
+                </span>
               </Wrapper>
             )
           })}

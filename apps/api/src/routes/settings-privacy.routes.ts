@@ -28,12 +28,13 @@ import { currentProfileUser } from '../lib/auth/current-user.js'
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
 import { writeSettingsAudit } from '../utils/settings-audit.js'
+import { ORDER_KEEP_MIN_DAYS } from '../services/orders/order-retention.js'
 
 // ─── Retention defaults ──────────────────────────────────────────
 // Existing configured order floor. Orders are outside the automatic sweep;
 // fiscal/erasure policy needs its separate review before destructive processing.
 const DEFAULT_POLICIES: Record<string, number> = {
-  orders: 2555, // Existing configured minimum; not a legal-compliance assertion.
+  orders: ORDER_KEEP_MIN_DAYS, // Existing configured minimum; not a legal-compliance assertion.
   auditLog: 730, // 2y
   loginEvents: 180,
   webhookEvents: 90,
@@ -42,7 +43,7 @@ const DEFAULT_POLICIES: Record<string, number> = {
 }
 
 const RETENTION_FLOORS: Record<string, number> = {
-  orders: 2555,
+  orders: ORDER_KEEP_MIN_DAYS,
   auditLog: 30,
   loginEvents: 30,
   webhookEvents: 7,

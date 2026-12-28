@@ -1,31 +1,14 @@
 /**
- * /reconciliation — Listing Reconciliation Hub (Phase RECON)
+ * /reconciliation — what the channels hold beside what Nexus knows (docs in ReconciliationClient.tsx).
  *
- * Server component: resolves the channel/marketplace searchParams and hands
- * off to ReconciliationLoader, which fetches stats + the first page of rows
- * CLIENT-side (the API session cookie lives on the API origin, so server
- * fetches can never authenticate) and then renders ReconciliationClient.
- *
- * Operator flow:
- *   1. Click "Run reconciliation" → POST /api/reconciliation/run
- *   2. Review rows — green (high confidence), amber (low confidence), red (unmatched)
- *   3. Confirm / re-link / ignore each row
- *   4. Once all PENDING rows are reviewed, Nexus knows about every live listing
+ * Everything is read in the browser: the session cookie lives on the API's address, so a read on this server is always refused.
+ * The address keeps the view: `?channel=EBAY&marketplace=DE&state=CONFLICT&view=pull` (reconModel.ts).
  */
-
-import ReconciliationLoader from './ReconciliationLoader'
+import { Suspense } from 'react'
+import ReconciliationClient from './ReconciliationClient'
 
 export const dynamic = 'force-dynamic'
-export const revalidate = 0
 
-export default async function ReconciliationPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string>>
-}) {
-  const sp = await searchParams
-  const channel = sp.channel ?? 'AMAZON'
-  const marketplace = sp.marketplace ?? 'ALL'
-
-  return <ReconciliationLoader channel={channel} marketplace={marketplace} />
+export default function ReconciliationPage() {
+  return <Suspense><ReconciliationClient /></Suspense>
 }

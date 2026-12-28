@@ -19,7 +19,8 @@ export type ShipmentState = (typeof SHIPMENT_STATES)[number]
 export const SHIPMENT_TRANSITIONS: Readonly<Record<ShipmentState, readonly ShipmentState[]>> = {
   DRAFT: ['READY_TO_PICK', 'PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
   READY_TO_PICK: ['PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
-  PICKED: ['PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
+  // READY_TO_PICK: "Undo" of a picked mark (06-24), only while nothing is packed and no label is there.
+  PICKED: ['READY_TO_PICK', 'PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
   PACKED: ['PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
   ON_HOLD: ['ON_HOLD', 'DRAFT', 'CANCELLED'],
   // void → PACKED / DRAFT; carrier scans → SHIPPED / IN_TRANSIT / DELIVERED; carrier cancel → CANCELLED
@@ -87,6 +88,9 @@ export function printLabelRefusal(shipment: { status: string; labelUrl?: string 
   return null
 }
 
+/** An old tab or link of a parcel in the trash: its order can have another parcel by now, so a second label would be paid and a second box packed. */
+export const SHIPMENT_IN_TRASH = { error: 'This parcel is in the trash, so nothing was done. Look at the order: it can have another parcel. Or put this one back in Shipments › Trash.', code: 'SHIPMENT_IN_TRASH' } as const
+
 /**
  * The one rule for a change that may only happen before a label (carrier, service, cancel): no label, and no label being
  * bought. Goes in the `where` of the write itself, so a purchase that starts after the caller's read still refuses it.
@@ -98,6 +102,7 @@ type ShipmentClient = {
     updateMany: (args: any) => Promise<{ count: number }>
     findUnique?: (args: any) => Promise<any>
   }
+  order?: { updateMany: (args: any) => Promise<{ count: number }> }
 }
 
 // Both arms name both fields: apps/api is not strict, so `if (!r.ok) r.refusal` must type-check without narrowing.
@@ -108,6 +113,20 @@ export type MoveResult<Row> = { ok: true; row: Row; refusal?: undefined } | { ok
  * a released shipment goes back to the queue, free for a new batch. moveShipment writes it with the move.
  */
 export const LEAVES_PICK_BATCH: readonly ShipmentState[] = ['ON_HOLD', 'CANCELLED']
+
+export const LABEL_BEING_BOUGHT = 'A label is being bought for this parcel right now. Wait a minute, then try again.'
+
+/**
+ * ON_HOLD back to work. A parcel whose label was bought before it was held goes on to "Label printed": as a draft with a label
+ * nobody could print, void or ship it.
+ */
+export async function releaseHeld(shipment: { id: string; labelUrl?: string | null; sendcloudParcelId?: string | null; carrierShipmentId?: string | null }): Promise<MoveResult<any>> {
+  const { id } = shipment
+  const free = await moveShipment({ id, from: 'ON_HOLD', to: 'DRAFT', data: { heldAt: null, heldReason: null, version: { increment: 1 } } })
+  if (!free.ok || !(shipment.labelUrl || shipment.sendcloudParcelId || shipment.carrierShipmentId)) return free
+  const on = await moveShipment({ id, from: 'DRAFT', to: 'LABEL_PRINTED', data: { version: { increment: 1 } } })
+  return on.ok ? on : free
+}
 
 /**
  * Moves one shipment `from` (the status the caller read) `to`, writing `data` with it — only if the table allows it
@@ -126,14 +145,21 @@ export async function moveShipment<Row = any>(args: {
   const { id, from, to } = args
   if (!canTransition(from, to)) return { ok: false, refusal: shipmentStateRefusal(from, to) }
   const client = args.client ?? (prisma as unknown as ShipmentClient)
+  // Nobody holds a parcel in the seconds in which its label is bought: it would be a held parcel with a paid label (06-13).
+  const holds = to === 'ON_HOLD' && from !== 'ON_HOLD'
   const { count } = await client.shipment.updateMany({
-    where: { ...(args.where ?? {}), id, status: from },
+    where: { ...(args.where ?? {}), ...(holds ? { labelAttemptId: null } : {}), id, status: from },
     data: { ...(args.data ?? {}), ...(LEAVES_PICK_BATCH.includes(to as ShipmentState) ? { pickBatchId: null } : {}), status: to },
   })
   if (count !== 1) {
+    const now = holds ? await client.shipment.findUnique?.({ where: { id }, select: { status: true, labelAttemptId: true } }) : null
+    if (now?.labelAttemptId && now.status === from) return { ok: false, refusal: shipmentStateRefusal(from, to, LABEL_BEING_BOUGHT) }
     return { ok: false, refusal: shipmentStateRefusal(from, to, `The shipment changed while moving it from ${from} to ${to}; reload and try again.`) }
   }
   const row = client.shipment.findUnique ? await client.shipment.findUnique({ where: { id } }) : null
+  // An order that is itself "On hold" goes on with its released parcel: left there, it never became shipped.
+  const orderId = (row as { orderId?: string | null } | null)?.orderId
+  if (from === 'ON_HOLD' && to === 'DRAFT' && orderId) await client.order?.updateMany({ where: { id: orderId, status: 'ON_HOLD' }, data: { status: 'PROCESSING' } })
   return { ok: true, row: row as Row }
 }
 

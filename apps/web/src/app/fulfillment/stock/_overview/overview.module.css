@@ -88,8 +88,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
-  min-width: 300px;
-  max-width: 420px;
+  min-width: 0; /* the panel of the design system says how wide: 300 px here were 6 more than its room, and the window slid sideways */
   padding: var(--nds-space-4);
   font-size: var(--nds-font-size-sm);
 }
@@ -128,7 +127,7 @@
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
   gap: var(--nds-space-12);
-  align-items: start;
+  align-items: stretch; /* one height for the whole row, whichever hint is the longest */
 }
 
 .group {
@@ -136,6 +135,11 @@
   flex-direction: column;
   gap: var(--nds-space-6);
   min-width: 0;
+}
+
+.group > :global(.nds-metrics) {
+  flex: 1;
+  grid-template-rows: auto 1fr;
 }
 
 .groupHead {
@@ -166,6 +170,8 @@
   gap: var(--nds-space-16);
   align-items: start;
 }
+/* Without the supply status (no right to it) the chips have the whole row. */
+.statusRow > .look:only-child { grid-column: 1 / -1; }
 
 .look {
   display: flex;
@@ -223,7 +229,8 @@
   background: var(--nds-surface-hover);
 }
 
-.pencil svg { color: var(--nds-text-3); }
+.pencil svg { flex: none; color: var(--nds-text-3); }
+.pencil svg.savedMark { color: var(--nds-success-strong); }
 
 .countEdit {
   position: relative;
@@ -241,6 +248,14 @@
 
 .countInput {
   width: 64px;
+}
+
+/* Why Enter saved nothing: beside the field, over the next cells, never cut. */
+.countProblem {
+  color: var(--nds-danger-strong);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .seen {
@@ -444,6 +459,7 @@
 }
 
 /* ── Bulk actions (ST-3, boards S02, S02b, S02c) ─────────────────────────────────────────────────────────────────── */
+.bulkEnd { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-8); }
 .bulkBody {
   display: flex;
   flex-direction: column;
@@ -453,7 +469,8 @@
 
 .bulkFields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  /* 240 px: on a phone one field in a line, so "Found · adjustment" and "Choose where to" stand whole. */
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: var(--nds-space-12);
   align-items: start;
 }
@@ -478,6 +495,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* On a phone the words have a line of their own above the buttons, always: the buttons went to another line when the words grew. */
+@media (max-width: 719px) {
+  .bulkFootWords { flex: 1 1 100%; }
+  .bulkFootGap { display: none; }
+}
+
 .mono {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
@@ -485,9 +508,18 @@
 
 .tabular { font-variant-numeric: tabular-nums; }
 
+/* A stepper in a field is as wide as its parts: stretched, its "+" stood in the middle of an empty box. */
+.stepper { align-self: flex-start; }
+
+/* What can move, and the button that fills it in: on a phone the button goes under the words as a whole. */
+.moveFill { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8) var(--nds-space-12); }
+.moveFill > :first-child { flex: 1 1 260px; }
+.moveFill > :last-child { flex: none; }
+
 .moveQty {
   display: inline-flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
 }
 
@@ -519,7 +551,7 @@
 .phoneList :global(.nds-cardlist-bulk) {
   order: 99;
   position: sticky;
-  bottom: 0;
+  bottom: var(--area-foot, 0px);
   z-index: 3;
   flex-wrap: nowrap;
   gap: var(--nds-space-4);
@@ -530,4 +562,17 @@
 .phoneList :global(.nds-cardlist-bulk) > * {
   flex: 1 1 0;
   min-width: 0;
+}
+
+/* The bar over the ticked rows on a phone (StockBulk.tsx): every word whole at 360 px; on a smaller one "…" goes to a second line. */
+.phoneActs {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.phoneActs .phoneAct {
+  flex: 1 0 auto;
+  padding-inline: var(--nds-space-8);
 }
