@@ -27,6 +27,9 @@
   gap: var(--nds-space-8);
 }
 
+/* The "i" behind the short rule of a preset stands in its line: a picture is a block here and would take a line of its own. */
+.ruleTip { display: inline-flex; vertical-align: -2px; }
+
 /* Supply status bar (left) beside the presets, Basis chip and shared-stock line (right), as on R01. */
 .tierRow {
   display: grid;

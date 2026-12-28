@@ -443,7 +443,7 @@ function SuggestionsPage() {
   const newNotRead = state.preset === 'new-skus' && !!fresh.error && !newOnes
   // The short rule stands in the line of the bar and the whole one behind its "i", so nothing below moves when a preset is pressed.
   const waitWords = rule === null ? 'to decide' : (
-    <>{newNotRead ? 'to decide: the new SKUs could not be read' : state.preset === 'over-cover' ? PRESET_SHORT['over-cover'] : PRESET_SHORT['new-skus'](newOnes?.days ?? 30)} <InfoTip tip={rule} /></>
+    <>{newNotRead ? 'to decide: the new SKUs could not be read' : state.preset === 'over-cover' ? PRESET_SHORT['over-cover'] : PRESET_SHORT['new-skus'](newOnes?.days ?? 30)} <span className={s.ruleTip}><InfoTip tip={rule} /></span></>
   )
   const banner = eventBanner(eventList)
   const shared = answer?.sharedStock && answer.sharedStock.products > 0 ? answer.sharedStock : null
