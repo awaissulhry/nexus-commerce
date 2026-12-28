@@ -8,6 +8,7 @@ import type { ClaudeRule, ClaudeRules, ClaudeTrust } from '@/app/settings/ai/cla
 import { plainWords } from '../../../_shared/serverWords'
 import { CLAUDE_AD_TOOLS } from '../claudeKinds'
 
+export const AI_HIDDEN = 'What Claude may do is hidden from you: you need the permission to see the AI'
 export const ADS = '/marketing/ads', RULES = `${ADS}/rules-automation`, ROOM = `${RULES}/control-room`, LIMITS = `${ADS}/settings?tab=limits`
 export const WORD: Readonly<Record<AdsRoomStep, string>> = { OFF: 'Off', WATCH: 'Watch', ASK: 'Ask me', AUTO: 'Auto' }
 export const SAYS: Readonly<Record<AdsRoomStep, string>> = { OFF: 'It does nothing', WATCH: 'It writes down what it would do, and changes nothing', ASK: 'Each change waits for your yes', AUTO: 'It changes your ads by itself, inside its limits' }

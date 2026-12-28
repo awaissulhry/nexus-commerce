@@ -29,5 +29,5 @@ describe('the change log', () => {
     expect(checksOf(l).map((c) => c.changes.map((x) => x.id))).toEqual([['y', 'x'], ['z']])
   })
   it('says the code of the engine in words, without the number of the rule', () => expect([whySaid('budget_apply via rule ckv81x0000abc'), whySaid('bid_down 20% via rule ckv81x0000abc'), whySaid('Rule: spend without sales over 14 days')]).toEqual(['All its checks were true', 'All its checks were true', 'Spend without sales over 14 days']))
-  it('keeps the words of the writer without its signs', () => expect([whySaid('🔴 budget used 96%'), whySaid(null), whySaid('Undo: operator undo')]).toEqual(['Budget used 96%', '', 'Taken back: operator undo']))
+  it('keeps the words of the writer without its signs', () => expect([whySaid('🔴 budget used 96%'), whySaid(null), whySaid('Undo: operator undo'), whySaid('Rollback: Undo: operator undo from the change log')]).toEqual(['Budget used 96%', '', 'Taken back by hand', 'Taken back by hand']))
 })

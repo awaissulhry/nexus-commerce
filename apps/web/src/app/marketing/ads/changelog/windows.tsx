@@ -35,7 +35,7 @@ export function RunWindow({ r, held, onClose, onDone }: { r: AdsTodayRun; held: 
         {wait.length > 0 && !sure && <Button variant={r.back ? 'secondary' : 'primary'} heldReason={held} disabled={busy} onClick={() => void stop()}><Swap now={busy ? 'Stopping…' : `Stop ${wait.length}`} all={['Stopping…']} /></Button>}
         {!!r.back && <Button variant="primary" heldReason={held} disabled={busy} onClick={() => (sure ? void back() : setSure(true))}><Swap icon={<Undo2 size={14} aria-hidden />} now={busy && sure ? 'One moment…' : sure ? `Yes, take back ${r.back}` : `Take back all ${r.back}…`} all={['One moment…', `Take back all ${r.back}…`]} /></Button>}</>}>
       <div className="ads-col ads-gap">
-        {bad && <Banner tone="danger" title="Not all of it is done">{bad}</Banner>}
+        {bad && <NotDone title={/^\d/.test(bad) ? 'Not all of it is done' : 'It was not done'} words={bad} />}
         {sure && <TakeBack whole from="" to="" together={r.back ?? r.n} rule={auto} ask={ask} setAsk={r.ruleId && r.channel === 'amazon' ? setAsk : undefined} />}
         <StageBar label="What became of it" title={plural(r.n, 'change')} percent={false} size="sm" segments={[{ id: 'y', label: 'Arrived', value: r.arrived, tone: 'good' }, { id: 'w', label: 'On their way', value: r.onTheirWay, tone: 'cat-1' }, { id: 'h', label: 'Held back by Nexus', value: r.held, tone: 'warn' }, { id: 'n', label: 'Refused by the shop', value: r.refused, tone: 'bad' }]} />
         {r.channel === 'ebay' ? <p className="ads-sub">Each change of an eBay rule stands in the list of changes, with its own way back.</p> : read.error ? <NotRead what="The changes of this look" onRetry={() => read.again()}>{read.error}</NotRead> : !lines ? <Skeleton height={200} />

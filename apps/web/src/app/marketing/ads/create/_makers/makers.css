@@ -2,6 +2,8 @@
    after it. What a step asks about its room it asks its own box (`ads-step`, parts.css), so it is right beside the panel, under
    it and on a phone. The names begin with `mk-`; every colour and size is a token. */
 .mk-setbox { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+/* As wide as its number, not as its label. */
+.mk-setbox .nds-nstep { align-self: flex-start; }
 .mk-setbox > .say { flex: 1 1 240px; min-width: 0; align-self: center; }
 .mk-w64, .mk-w90, .mk-w120, .mk-w230 { display: inline-flex; width: 90px; max-width: 100%; }
 .mk-w64 { width: 64px; }

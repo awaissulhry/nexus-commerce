@@ -31,7 +31,8 @@ import type { WireIdea } from '../../create/_makers/words'
 import { acosOf, AIMS, byRole, changesOf, dayOf, fillBudgets, saidBudgets, fromGoal, goalBody, goalStart, goalStops, limitStops, MAIN, MOST, overMost, overSays, ownStops, sentForm, PLAIN_BID, ROLE, SPECIAL, targetFor, type Aim, type GoalForm, type IdeaBudget, type Planned as Camp, type Scaffold, type WireDetail } from './goal'
 import { saveGoal, useGoalRun, useScaffold } from './useGoal'
 import { useSeed } from './useSeed'
-import { CHANGE_NEEDS_MONEY, NEEDS_LEAVES } from '../../_shared/whole'
+import { usePermission } from '@/lib/auth/AuthProvider'
+import { CHANGE_NEEDS_MONEY, NEEDS_ADS, NEEDS_LEAVES } from '../../_shared/whole'
 import { NotDone } from '../../_parts/NotDone'
 import { OwnNumber } from '../../_parts/OwnNumber'
 import '../../create/_makers/makers.css'
@@ -49,9 +50,9 @@ export function GoalPage() { const q = useSearchParams(), id = q.get('goal'); re
 function NewGoal() {
   const router = useRouter(), m = useMaker<GoalForm>('ai-goal', goalStart, (f) => ({ title: f.group || 'New goal', market: f.market || null, step: !f.products.length ? 'What to sell' : 'Words' })), { form: f, set } = m
   const markets = useAmazonMarkets(), cur = markets.currency(f.market), place = f.market ? markets.name(f.market) : 'this market'
-  useFirstMarket(markets, f.market, m.ready, (market) => set({ market }))
+  useFirstMarket(markets, f.market, m.ready, (market) => m.fill({ market }))
   const earns = useEarns(f.market, f.products), be = earns.goal, shut = goalsClosed(earns.limits, { least: 5 }), asins = useMemo(() => [...new Set(f.products.map((p) => p.asin).filter(Boolean))].sort().join(','), [f.products]), sug = useRead<Suggest>(f.market && asins ? `ai-goals/suggest?asins=${encodeURIComponent(asins)}&marketplace=${encodeURIComponent(f.market)}` : null)
-  useEffect(() => { const b = sug.data && fillBudgets(f, saidBudgets(sug.data.budgets), cur); if (b) set({ budgets: b }) }, [sug.data, f, cur, set])
+  useEffect(() => { const b = sug.data && fillBudgets(f, saidBudgets(sug.data.budgets), cur); if (b) m.fill({ budgets: b }) }, [sug.data, f, cur, m.fill])
   // What is sent and shown: with the goals closed, no aim that was picked before.
   const g = sentForm(f, shut !== null), own = goalStops(f, cur, shut !== null), body = goalBody(g, be, cur), { plan, checks, asking } = useScaffold(own.some((s) => ['products', 'market', 'acos'].includes(s.id)) ? null : body), stops = [...own, ...refusals(own.length ? null : checks)], day = dayOf(f, cur), target = shut && !f.acos.trim() ? 0 : acosOf(g, be) ?? 0
   const others = useRead<{ items: Array<{ id: string; name: string; status: string; products: Array<{ productId?: string }> }> }>(f.market ? `ai-goals?marketplace=${encodeURIComponent(f.market)}` : null), inside = (others.data?.items ?? []).filter((g) => g.id !== f.kept?.id && g.products.some((p) => f.products.some((x) => x.id === p.productId)))
@@ -214,11 +215,11 @@ function ChangeGoal({ id }: { id: string }) {
 /** Its target, its bids and its budgets were taken out for this person: the form would begin with numbers of its own in their place. */
 const hidesMoney = (d: WireDetail) => d.goal.targetAcosPct === undefined || d.campaigns.some((c) => c.dailyBudgetCents === undefined)
 function ChangeForm({ d }: { d: WireDetail }) {
-  const router = useRouter(), markets = useAmazonMarkets(), cur = markets.currency(d.goal.marketplace ?? ''), was = useMemo(() => fromGoal(d, cur), [d, cur]), [f, setF] = useState(was), set: Set = (p) => setF((x) => ({ ...x, ...(typeof p === 'function' ? p(x) : p) })), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null), itself = d.plan?.enabled && d.plan.autonomy === 'AUTO'
+  const may = usePermission('ads.campaigns.manage'), router = useRouter(), markets = useAmazonMarkets(), cur = markets.currency(d.goal.marketplace ?? ''), was = useMemo(() => fromGoal(d, cur), [d, cur]), [f, setF] = useState(was), set: Set = (p) => setF((x) => ({ ...x, ...(typeof p === 'function' ? p(x) : p) })), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null), itself = d.plan?.enabled && d.plan.autonomy === 'AUTO'
   const earns = useEarns(f.market, f.products), acos = f.acos.trim() ? f.acos : String(targetFor(f.aim, earns.goal)), change = changesOf(was, { ...f, acos }, cur), n = Object.keys(change).length, stops = [...ownStops(f, goalsClosed(earns.limits, { least: 5 }) !== null, was.acos), ...limitStops(f, cur)], day = d.campaigns.reduce((a, c) => a + c.dailyBudgetCents, 0), target = Math.round((readNumber(acos) ?? 0) * AIMS[f.aim].up), place = markets.name(f.market)
   const save = async () => { setBusy(true); setBad(null); const why = await saveGoal(d.goal.id, change); setBusy(false); if (why) setBad(why); else router.push(`${HOME}?open=${encodeURIComponent(d.goal.id)}`) }
   return (
-    <MakerPage crumb={d.goal.name} title={d.goal.name} subtitle="Change what it aims at and how it runs. Its campaigns stay as they are, and Nexus steers them the new way." back={HOME} dirty={n > 0} busy={busy} save="Save changes" held={stops[0]?.words ?? (n ? null : 'Nothing was changed')} onSave={() => void save()} message={<><b>{f.group.trim() || 'No name'}</b> · up to {money(day, cur)} a day · {itself ? 'works by itself' : f.ask ? 'asks you before each change' : 'does nothing'}</>}
+    <MakerPage crumb={d.goal.name} title={d.goal.name} subtitle="Change what it aims at and how it runs. Its campaigns stay as they are, and Nexus steers them the new way." back={HOME} dirty={n > 0} busy={busy} save="Save changes" held={!may ? NEEDS_ADS : stops[0]?.words ?? (n ? null : 'Nothing was changed')} onSave={() => void save()} message={<><b>{f.group.trim() || 'No name'}</b> · up to {money(day, cur)} a day · {itself ? 'works by itself' : f.ask ? 'asks you before each change' : 'does nothing'}</>}
       notice={bad && <NotDone title="Not saved" words={bad} />}
       aside={<div className="ads-live"><section><h4>It can cost</h4><span><span className="big">{money(day, cur)}</span> <span className="ads-sub">a day, about {money(day * daysInMonth(), cur, true)} in {monthName()}</span></span></section>
         <section><h4>What it has</h4><ul className="mk-build">{d.campaigns.map((c) => { const role = c.role as Camp['role'], known = ROLE[role]; return <li key={c.id}>{ROLE_ICON[role] ?? <Star size={15} aria-hidden />}<b>{known?.name ?? 'Campaign'}</b><span className="m">{money(c.dailyBudgetCents, cur)}</span><em className="ads-any"><AdsLink className="ads-link" href={`${ADS_ROOT}/campaigns/${encodeURIComponent(c.id)}`}>{c.name}</AdsLink></em></li> })}</ul></section>

@@ -218,7 +218,8 @@
 @media (max-width: 760px) { .nds-modal.ads-m-top { align-self: flex-start; } }
 .nds-modal.ads-m-top > .nds-modal-f > .nds-btn.primary { min-width: 92px; }
 .ads-m-levels .ads-level .top b { -webkit-line-clamp: 6; }
-.ads-long-words .nds-modal.detail.is-fixed > .nds-modal-b { scrollbar-gutter: stable; }
+/* A window with a bar that comes and goes would move all of its lines. */
+.ads-long-words .nds-modal.detail > .nds-modal-b { scrollbar-gutter: stable; }
 .ads-m-foot b, .nds-cardlist-field .ads-wmini { max-width: 100%; }
 .ads-m-foot b { white-space: nowrap; }
 .ads-maker .ads-missing, .ads-m-saidline { line-height: 15px; }

@@ -45,7 +45,8 @@ export function moneyChanges(items: readonly ChangeRow[], currencyOf: (campaignI
 export const moveSaid = (c: Pick<MoneyChange, 'from' | 'to' | 'none'>): string => (c.none ? 'Changed' : `${c.from} → ${c.to}`)
 /** The writer's own note, without its signs and codes. */
 export function whySaid(reason: string | null): string {
-  const t = (reason ?? '').replace(/^\s*(Undo:|rule:|schedule:)\s*/i, (m) => (/undo/i.test(m) ? 'Taken back: ' : '')).replace(/\s*\((?:suggestion|rule|schedule|run|exec)[^)]*\)/gi, '').replace(/[🔴🟢🟡⚠️✅]/gu, '').trim()
+  if (/^\s*(?:rollback|undo)\b/i.test(reason ?? '')) return 'Taken back by hand'
+  const t = (reason ?? '').replace(/^\s*(rule:|schedule:)\s*/i, '').replace(/\s*\((?:suggestion|rule|schedule|run|exec)[^)]*\)/gi, '').replace(/[🔴🟢🟡⚠️✅]/gu, '').trim()
   // The engine's own note is a code and the number of the rule ("set_daily_budget via rule …"): a rule acts only when all its checks are true.
   if (/^[a-z]+(_[a-z]+)*( [\d.]+%)? via rule\b/i.test(t)) return 'All its checks were true'
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''

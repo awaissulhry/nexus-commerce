@@ -55,7 +55,7 @@ export function SendAnywayHost() {
         <div className="ads-col ads-gap">
           {ask.gone && <Underway n={ask.gone.reduce((n, g) => n + g.n, 0)} queued={[]} onStop={async () => null} onBusy={setStopping} />}
           <p>{was.says}</p>
-          {was.lines.length > 0 && <ul>{was.lines.slice(0, 12).map((l) => <li key={l}>{l}</li>)}{was.lines.length > 12 && <li>and {was.lines.length - 12} more</li>}</ul>}
+          {was.lines.length > 0 && <ul className="ads-col">{was.lines.slice(0, 12).map((l) => <li key={l}>{l}</li>)}{was.lines.length > 12 && <li>and {was.lines.length - 12} more</li>}</ul>}
           <Checkbox checked={seen} onChange={(e) => setSeen(e.target.checked)} label={`Yes, ${one ? 'exactly this value' : 'exactly these values'}, over my own limit${one ? '' : 's'}`} />
         </div>
       </Modal>
@@ -81,7 +81,7 @@ export function SendAnywayHost() {
             {ask.changes === 1 ? 'This change goes' : `${ask.changes} changes go`} past limits you set yourself. They are
             your limits, so you can send {ask.changes === 1 ? 'it' : 'them'} anyway; Amazon&apos;s own limits still apply.
           </p>
-          <ul>{ask.limits.map((l) => <li key={l.reason}>{inWords(l.reason)}</li>)}</ul>
+          <ul className="ads-col">{ask.limits.map((l) => <li key={l.reason}>{inWords(l.reason)}</li>)}</ul>
         </div>
       )}
     </Modal>

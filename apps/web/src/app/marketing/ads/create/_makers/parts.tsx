@@ -172,6 +172,7 @@ export interface LiveProps {
 }
 const KEPT: Readonly<Record<Kept, ReactNode>> = {
   none: 'Your work is kept as you go. You find it again under “New campaign”.', keeping: 'Keeping it…', kept: 'Kept. You find it again under “New campaign”.', not: <><b>This draft could not be kept.</b> Your page still has it: Nexus tries again with your next change.</>,
+  off: 'Nothing of this is kept, because you cannot build here.',
 }
 const Line = ({ tone, children }: { tone: 'ok' | 'warn' | 'bad'; children: ReactNode }) => <span className={`ads-check ${tone === 'bad' ? 'mk-bad' : tone}`}>{tone === 'ok' ? <Check size={14} aria-hidden /> : tone === 'bad' ? <CircleX size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{children}</span></span>
 /** What comes out, what it can cost, what has to be repaired, what is checked. */

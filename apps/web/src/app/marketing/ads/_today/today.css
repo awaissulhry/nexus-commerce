@@ -74,6 +74,8 @@
 .ads-t-end { align-items: flex-end; }
 .ads-t-yesbar { position: sticky; bottom: 0; z-index: var(--nds-z-sticky); }
 .ads-t-yesbar .nds-actionbar { margin: 0; }
+/* In a window the list does not look out from under the bar. */
+.nds-modal-b .ads-t-yesbar { background: var(--nds-surface); box-shadow: 0 var(--nds-space-20) 0 var(--nds-surface); }
 .h10-main .ads-t-yesbar { bottom: calc(-1 * var(--nds-fab-reserve-block, 0px)); }
 .h10-main .ads-t-yesbar .nds-actionbar { min-height: var(--nds-fab-reserve-block, 0px); padding-right: calc(var(--nds-fab-reserve-inline, 0px) + var(--nds-space-16)); }
 .ads-t-yesbar .sum { display: inline-flex; flex-wrap: wrap; gap: 0 var(--nds-space-14); }

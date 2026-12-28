@@ -17,6 +17,7 @@ import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
 import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type AskUndone, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
 import { newPress, pressIn, sendPress, STOPPED_WORDS } from '../../_parts/press'
 import { askedBack, askedBacks, type BackYes } from '../../_shared/askedBack'
+import { plainWords } from '../../_shared/serverWords'
 import { isLost, lostWords } from '../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
@@ -266,17 +267,19 @@ export async function restoreRule(id: string, mode: BidMode): Promise<Outcome> {
 export async function undoChanges(changeIds: readonly string[], step?: () => void): Promise<Map<string, Outcome>> {
   const said = await askedBacks(changeIds, (id, yes) => backOf(`/changes/${encodeURIComponent(id)}/undo`, 'undone from the Bid page', yes), { inTurn: true, step })
   return new Map([...said].map(([id, { out }]) => {
-    if (!out.ok) return [id, out]
+    if (!out.ok) return [id, plainNo(out)]
     const b = (out.body ?? {}) as { ok?: boolean; reversed?: number; reason?: string; failed?: number }
-    return [id, b.reversed ? out : { ok: false, words: b.reason ?? 'Nothing was reversed.' }]
+    return [id, b.reversed ? out : { ok: false, words: plainWords(b.reason) || 'Nothing was taken back' }]
   }))
 }
+/** Why it did not go back, without the names of fields; a lost answer keeps its own words. */
+const plainNo = (out: Extract<Outcome, { ok: false }>): Outcome => (out.lost ? out : { ...out, words: plainWords(out.words) || 'It did not go back' })
 const backOf = async (path: string, reason: string, yes: BackYes) => { const out = await send(path, 'POST', { reason, ...yes }); return { out, status: out.ok ? 200 : out.waits ? 409 : 0, body: out.ok ? out.body : out.waits } }
 
 /** POST /actions/:executionId/rollback — the whole run, inside its 24 h. */
 export async function rollbackRun(execId: string): Promise<Outcome> {
   const { out } = await askedBack((yes) => backOf(`/actions/${encodeURIComponent(execId)}/rollback`, 'operator rollback from the Bid page', yes))
-  if (!out.ok) return out.words.includes('rollback_window_expired') ? { ok: false, words: 'Older than 24 h: undo its changes one by one.' } : out
+  if (!out.ok) return out.words.includes('rollback_window_expired') ? { ok: false, words: 'Older than 24 h: undo its changes one by one.' } : plainNo(out)
   const b = (out.body ?? {}) as { reversed?: number; skipped?: number; failed?: number; changedSince?: number; reason?: string }
   // Group 3 — rows that changed since the run are not put back: the answer's reason says which.
   return { ok: true, body: `${b.reversed ?? 0} reversed${b.skipped ? ` · ${b.skipped} skipped` : ''}${b.failed ? ` · ${b.failed} failed` : ''}${b.changedSince && b.reason ? ` · ${b.reason}` : ''}` }
