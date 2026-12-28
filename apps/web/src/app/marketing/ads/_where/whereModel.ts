@@ -231,6 +231,17 @@ export function hasPlace(now: Pick<WhereNow, 'places'>, channel: string, market?
   return now.places.some((p) => p.channel.toLowerCase() === c && (market == null || p.market === market.toUpperCase()))
 }
 
+/**
+ * The same question while the list of places could not be read: what the choice itself says. Without it every shop would be "not
+ * chosen", and a page of eBay would speak of nothing but Google and Meta. Only Amazon and eBay are taken for given; whether the
+ * business has another channel nobody knows then.
+ */
+export function chosenPlace(choice: WhereChoice, channel: string, market?: string | null): boolean {
+  const c = channel.toLowerCase(), m = market?.toUpperCase() ?? null
+  if (choice.places) return choice.places.some((p) => { const [shop, at] = p.split('-'); return shop === c && (m === null || at?.toUpperCase() === m) })
+  return (choice.channels ? choice.channels.includes(c) : c === 'amazon' || c === 'ebay') && (m === null || !choice.markets || choice.markets.includes(m))
+}
+
 // ── words ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** "Italy, France and Spain". */
