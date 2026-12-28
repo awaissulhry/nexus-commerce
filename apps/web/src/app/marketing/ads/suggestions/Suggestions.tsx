@@ -34,6 +34,7 @@ import { serverWords } from '../_shared/serverWords'
 import { ChangeWindow, type WentBack } from '../_today/ChangeWindow'
 import { aloneCols } from '../_today/changeCols'
 import { titleOf, underOf } from '../_today/change'
+import { testModeOf, testWords } from '../_today/testMode'
 import { useAddress } from '../_today/useAddress'
 import { listOf, plural } from '../_today/values'
 import { AloneWindow } from './AloneWindow'
@@ -79,7 +80,7 @@ export function Suggestions() {
   const rawTab = q.get('tab') ?? 'all', tab = (ADS_TODAY_KINDS as readonly string[]).includes(rawTab) ? (rawTab as AdsTodayKind) : 'all', rawView = q.get('view') as View | null, view: View = VIEWS.some((v) => v.value === rawView) ? rawView! : 'waiting', lists = view === 'alone' ? 'waiting' : view
 
   // ── what there is, and what was said to it ──
-  const openId = q.get('open'), win = q.get('win'), bar = useRead<AdsTopBar>('/advertising/top-bar'), test = bar.data?.channels.amazon?.testMode === true, s = useQuestions({ ready, view: lists, amazon, ebay, test, paused: !!openId || !!win }), { lines: all, told, parts, broken, reads } = s
+  const openId = q.get('open'), win = q.get('win'), bar = useRead<AdsTopBar>('/advertising/top-bar'), testing = testModeOf(bar.data), inTest = testWords(testing, { amazon: amazon.on, ebay: ebay.on }), s = useQuestions({ ready, view: lists, amazon, ebay, test: testing.amazon, paused: !!openId || !!win }), { lines: all, told, parts, broken, reads } = s
   const kindsRead = useRead<AdsTodayKinds>('/advertising/today/kinds'), rulesAgain = kindsRead.again, judgeRead = useRead<AdsTodayJudge>('/advertising/today/judge')
   // The five answers come at their own time, and the most money stands first: shown one by one, the rows would jump. So the list waits for all
   // of them, but never longer than this; then it says what it still reads.
@@ -209,7 +210,7 @@ export function Suggestions() {
       actions={<><Button size="sm" title={`${reads.rule.at ? `Read ${whenCap(new Date(reads.rule.at).toISOString())}. ` : ''}Amazon rules look every 15 minutes, eBay rules once a day`} onClick={() => { lookAgain(); if (ebay.on && !held) setEbayLook(true) }}><RefreshCw size={13} aria-hidden /> Look again now</Button><Button size="sm" onClick={() => put({ win: `limits-${tab === 'all' ? 'bid' : tab}` }, true)}><SlidersHorizontal size={13} aria-hidden /> Limits</Button></>}>
       <Tabs ariaLabel="Kind" size="lg" overflow="scroll" tabs={tabs} active={tab} onChange={setTab} />
       {halted && <Banner tone="danger" title={`Everything is stopped ${sinceWords(facts.state!.haltedAt)}`} action={<Button size="sm" onClick={() => setStarting(true)}>Start again</Button>}>You can say no, or put a question on quiet. A yes is not possible and is not kept for later: press Start first.</Banner>}
-      {test && <Banner tone="warning" title="Test mode: nothing goes to Amazon">A yes is only written down, so that you can try everything.</Banner>}
+      {inTest && <Banner tone="warning" title={`Test mode: nothing goes to ${inTest}`}>A yes is only written down, so that you can try everything.</Banner>}
       {held && <Banner tone="info" title="You may look, but not answer">{held}.</Banner>}
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
       {view === 'waiting' && s.news && <Banner tone="info" title={s.news.more ? `${plural(s.news.more, 'new question')} came in` : 'The questions changed'} action={<Button size="sm" onClick={lookAgain}><RefreshCw size={13} aria-hidden /> Show them</Button>}>The list stays as it is until you say so, so that no line jumps away under your hand.</Banner>}
@@ -241,7 +242,7 @@ export function Suggestions() {
                 bulk={view === 'you' ? undefined : (list, done) => <Button size="sm" variant="primary" heldReason={held} disabled={busy} onClick={() => void wake(list).then(done)}><RotateCcw size={13} aria-hidden /> {view === 'quiet' ? 'Wake up' : 'Ask me again:'} {list.length}</Button>} />}
       {view === 'alone' ? <p className="ads-sub">A bid can go back for 24 hours, a budget or a place for 7 days. The answer “did it help” comes after a week: then set the value by hand. {log.data && log.data.total > log.data.items.length && <><b>You see {log.data.items.length} of {log.data.total.toLocaleString('en-GB')}.</b> <Button size="xs" variant="link" onClick={() => setAlonePage(alonePage * 200 >= log.data!.total ? 1 : alonePage + 1)}>Show the next ones</Button> </>}<AdsLink className="ads-link" href="/marketing/ads/changelog">All changes, with the hourly plans</AdsLink></p> : view !== 'waiting' && known && <p className="ads-sub">{FOOT[view]}</p>}
 
-      {view === 'waiting' && known && <YesBar s={s} picked={picked} of={waiting.length} held={held} heldYes={held ?? stopped ?? (badOne ? `“${nameWords(badOne)}”: ${ownOf(badOne, text[badOne.id]).bad}` : null)} test={test} onYes={(asks) => void yes(asks, true)} onNo={() => void say('no', picked, null, true)} quiet={quiet((d) => void say('quiet', picked, d, true), false)}
+      {view === 'waiting' && known && <YesBar s={s} picked={picked} of={waiting.length} held={held} heldYes={held ?? stopped ?? (badOne ? `“${nameWords(badOne)}”: ${ownOf(badOne, text[badOne.id]).bad}` : null)} test={testing} onYes={(asks) => void yes(asks, true)} onNo={() => void say('no', picked, null, true)} quiet={quiet((d) => void say('quiet', picked, d, true), false)}
         onStop={() => void stop(s.canStop.filter((w) => s.big!.ids.includes(w.id)))} onUndo={() => void undo(s.big!.ids.flatMap((id) => (told.get(id)?.ok ? s.kept.get(id) ?? [] : [])))} onGood={() => { if (notDone.length) setResult(true); else { settle(); s.again() } }} />}
 
       {one && view === 'waiting' && <AskOne a={one} ids={order.current()} onGo={(id) => put({ open: id })} onClose={() => go(null)} tab={q.get('t') ?? 'why'} onTab={(t) => put({ t: t === 'why' ? null : t })} text={text[one.id]} onText={(t) => setText((x) => ({ ...x, [one.id]: t }))} heldYes={stopped ?? (busy ? 'One moment' : null)} held={held} told={told.get(one.id)}
