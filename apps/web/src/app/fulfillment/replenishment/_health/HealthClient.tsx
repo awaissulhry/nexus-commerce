@@ -26,6 +26,7 @@ import { LiveNote } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePolledList } from '@/lib/sync/use-polled-list'
+import { stayAt } from '../../../_shared/stay-at/stayAt'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { SKU_WINDOW } from '../_lib/replParams'
@@ -172,10 +173,15 @@ function HealthPage() {
 
   const windowHref = useCallback((sku: string, tab: 'forecast' | 'supplier' = 'forecast') => areaWindowHref(SKU_WINDOW, HEALTH_PATH, sku, undefined, tab), [])
 
+  // The list of jobs above loads after the jump: it stays at the part until the list stands.
+  const leave = useRef(() => {})
+  useEffect(() => () => leave.current(), [])
   const go = useCallback((next: string) => {
     const sec = next === 'quality' ? 'quality' : 'jobs'
     setSection(sec)
-    if (!narrow && typeof document !== 'undefined') document.getElementById(SECTION_ID[sec])?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const part = !narrow && typeof document !== 'undefined' ? document.getElementById(SECTION_ID[sec]) : null
+    leave.current()
+    if (part) leave.current = stayAt(part, { smooth: true })
   }, [narrow])
 
   if (authed && !canView) {
