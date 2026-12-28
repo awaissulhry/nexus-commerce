@@ -2,7 +2,6 @@
   "//": "Files that fail with NEXUS_WORKSPACES_ENABLED=1 and how many tests each. Only ever shrinks — see scripts/profiles-on-ratchet.mjs.",
   "measuredAt": "2026-09-26",
   "files": {
-    "src/routes/amazon-ads-auth.vitest.test.ts": 3,
-    "src/services/advertising/ads-report-shares.vitest.test.ts": 8
+    "src/routes/amazon-ads-auth.vitest.test.ts": 3
   }
 }
