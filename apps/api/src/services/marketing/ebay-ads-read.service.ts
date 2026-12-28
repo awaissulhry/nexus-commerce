@@ -60,20 +60,18 @@ export function toSums(agg: { _sum: Partial<Record<keyof Sums, number | null>> }
 
 /**
  * The numbers of listings inside ONE campaign, or one ad group of it: only its own parts (ebay-ads-report-parts.ts). A listing in two
- * campaigns has a row with the sum of both, and that sum is not what one of them had. A row that names no campaign (or no ad group)
- * counts when its listing stands in one only, as in the lists of the Ad Manager.
+ * campaigns has a row with the sum of both, and that sum is not what one of them had. A row that names no campaign (eBay's own always do)
+ * counts as before: nobody can say whose it is, and a number is not hidden for that.
  */
 export async function ebayListingSums(w: { listingIds: readonly string[]; since: string; until: string; fundingModel: string; campaign: string; adGroup?: string }): Promise<Map<string, Sums>> {
   if (!w.listingIds.length) return new Map()
   const campaign = partOfSql('campaign_id'), group = partOfSql('ad_group_id'), values: unknown[] = [w.fundingModel, [...new Set(w.listingIds)], w.since, w.until, w.campaign]
-  const places = (more = '') => `(SELECT COUNT(*) FROM "EbayAd" a JOIN "EbayCampaign" c ON c.id = a."campaignId" WHERE a."listingId" = p."entityId"${more}) = 1`
   if (w.adGroup) values.push(w.adGroup)
   const rows = await prisma.$queryRawUnsafe<Array<{ id: string } & Sums>>(`
     SELECT p."entityId" AS id, ${(Object.keys(sumFields) as Array<keyof Sums>).map((c) => `SUM(${partSql(c)})::float8 AS "${c}"`).join(', ')}
       FROM "EbayAdsDailyPerformance" p${PARTS_JOIN}
      WHERE p."entityType" = 'LISTING' AND p."fundingModel" = $1 AND p."entityId" = ANY($2::text[]) AND p.date BETWEEN $3::date AND $4::date
-       AND (${campaign} = $5 OR (${campaign} IS NULL AND ${places()}))
-       ${w.adGroup ? `AND (${group} = $6 OR (${group} IS NULL AND ${places(' AND c."externalCampaignId" = $5')}))` : ''}
+       AND COALESCE(${campaign}, $5) = $5${w.adGroup ? ` AND COALESCE(${group}, $6) = $6` : ''}
      GROUP BY 1`, ...values)
   return new Map(rows.map(({ id, ...s }) => [id, s]))
 }
