@@ -33,6 +33,8 @@ export interface ManagerListProps {
   search: { words: string; value: string; onChange: (q: string) => void }
   filters: { chips: FilterDimension[]; more: FilterDimension[]; on: number; onClear: () => void }
   tools?: ReactNode
+  /** At the start of the bar, before the search: the switch between the views of a page. */
+  lead?: ReactNode
   sort: { sort: AdsManagerSort; dir: 'asc' | 'desc'; onChange: (sort: AdsManagerSort, dir: 'asc' | 'desc') => void }
   page: { number: number; pages: number; size: number; /** All lines stand here: no pages. */ hide?: boolean; onPage: (n: number) => void; onSize: (n: number) => void }
   /** Ticked lines and what can be done with them. */
@@ -152,7 +154,7 @@ export function ManagerList(p: ManagerListProps) {
     const byKey = new Map(p.rows.map((r) => [r.key, r]))
     return (
       <div className="am-phone" onClickCapture={(e) => press(e, (el) => byKey.get(el.closest<HTMLElement>('[data-row-id], [data-id]')?.dataset.rowId ?? '') ?? rowIn(el, byKey))}>
-        {p.tools && <div className="am-phone-tools">{p.tools}</div>}
+        {(p.lead || p.tools) && <div className="am-phone-tools">{p.lead}{p.tools}</div>}
         {p.phoneTotals}
         <GridCardList<Row> label={p.noun} rows={p.rows} rowId={(r) => r.key}
           columns={[...flat.filter((c) => !c.hide).map((c) => ({ ...c, cellRenderer: withKey(c) })), ...(p.cardSub ? [{ colId: '__sub', headerName: 'sub', cellRenderer: ({ data }: { data: Row }) => <span className="am-small am-sub">{p.cardSub!(data)}</span> } as Col] : [])]}
@@ -180,7 +182,7 @@ export function ManagerList(p: ManagerListProps) {
       <GridCard
         toolbar={
           <GridToolbar wrap count={pickable ? undefined : <Steady wide>{amount}</Steady>} right={pickable ? undefined : p.tools}>
-            {pickable ? <GridSelectionActions>{p.picked.bar}</GridSelectionActions> : <><span className="am-search" data-wide={p.search.words.length > 20 || undefined}><SearchBox {...p.search} /></span>{bar}</>}
+            {pickable ? <GridSelectionActions>{p.picked.bar}</GridSelectionActions> : <>{p.lead}<span className="am-search" data-wide={p.search.words.length > 20 || undefined}><SearchBox {...p.search} /></span>{bar}</>}
           </GridToolbar>
         }
         footer={p.state || p.page.hide ? undefined : <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
