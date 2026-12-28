@@ -23,7 +23,7 @@ import { listAiDecisions } from '../autopilot/decisions.js'
 import { asSaid } from '../../marketing/ebay-take-back.js'
 import { rollbackWindowMsFor } from '../rollback.service.js'
 import { conditionsTextOf, ruleWindowOf } from '../rule-conditions-text.js'
-import { askedAsk, byMoney, ebayAsk, goalAsk, ideaAsk, NO_PLACE, ruleAsk, shopOf, valueSaid, type EbayAskRow, type GoalAskRow, type GroupNames, type IdeaFacts, type RuleSays } from './asks-pure.js'
+import { askedAsk, backDays, byMoney, ebayAsk, goalAsk, ideaAsk, NO_PLACE, ruleAsk, shopOf, valueSaid, type EbayAskRow, type GoalAskRow, type GroupNames, type IdeaFacts, type RuleSays } from './asks-pure.js'
 import { peopleOf } from './people.js'
 import { placesOf } from './places.js'
 
@@ -33,8 +33,9 @@ const DAY = 86_400_000
 type Part = Pick<AdsTodayAsks, 'items' | 'total' | 'leftOut' | 'elsewhere'>
 const NOTHING: Part = { items: [], total: 0 }
 
-export async function asksOf(q: { from: AdsTodayFrom; view: AdsTodayView }, viewer: ToolPrincipal | null, now = new Date()): Promise<AdsTodayAsks> {
-  const part = await ({ rule: () => ruleAsks(q.view, now), goal: () => goalAsks(q.view, now), idea: () => ideaAsks(q.view, now), ebay: () => ebayAsks(q.view, now), asked: () => askedAsks(q.view, viewer) })[q.from]()
+export async function asksOf(q: { from: AdsTodayFrom; view: AdsTodayView; /** Also what is older than 30 days: as many as fit (`ASKS_MOST`). */ older?: boolean }, viewer: ToolPrincipal | null, now = new Date()): Promise<AdsTodayAsks> {
+  const back = backDays(q.view, q.older)
+  const part = await ({ rule: () => ruleAsks(q.view, now, back), goal: () => goalAsks(q.view, now, back), idea: () => ideaAsks(q.view, now, back), ebay: () => ebayAsks(q.view, now, back), asked: () => askedAsks(q.view, viewer) })[q.from]()
   return { at: now.toISOString(), from: q.from, view: q.view, ...part, items: q.view === 'waiting' ? part.items.sort(byMoney) : part.items }
 }
 
@@ -69,11 +70,9 @@ export async function questionsWaiting(countIdeas: () => Promise<number> = async
 // ── the rules of Amazon ─────────────────────────────────────────────────────────────────────────
 
 const RULE_STATUS: Record<AdsTodayView, string> = { waiting: 'pending', you: 'applied', no: 'dismissed', old: 'expired', quiet: 'muted' }
-/** How far back the lists of what is over go. */
-const BACK_DAYS: Record<AdsTodayView, number | null> = { waiting: null, you: 30, no: 30, old: 30, quiet: null }
 
-async function ruleAsks(view: AdsTodayView, now: Date): Promise<Part> {
-  const back = BACK_DAYS[view], where = { status: RULE_STATUS[view], ...(back ? { decidedAt: { gte: new Date(now.getTime() - back * DAY) } } : {}) }
+async function ruleAsks(view: AdsTodayView, now: Date, back: number | null): Promise<Part> {
+  const where = { status: RULE_STATUS[view], ...(back ? { decidedAt: { gte: new Date(now.getTime() - back * DAY) } } : {}) }
   const [rows, total] = await Promise.all([prisma.adsRuleSuggestion.findMany({ where, orderBy: view === 'waiting' ? { createdAt: 'desc' } : { decidedAt: 'desc' }, take: ASKS_MOST }), prisma.adsRuleSuggestion.count({ where })])
   if (!rows.length) return NOTHING
   const full = (await attachDecisionData(await attachSourceLinks(rows))).map((r) => ({ ...r, family: familyOfRow(r) }))
@@ -116,7 +115,7 @@ async function groupNames(rows: ReadonlyArray<{ proposedAction: unknown }>): Pro
 
 const GOAL_STATUS: Partial<Record<AdsTodayView, string>> = { waiting: 'proposed', you: 'applied', no: 'dismissed', old: 'expired' }
 type GoalRow = GoalAskRow & { delivery: { state: string; detail: string | null } | null; undo: { actionLogId: string; rolledBack: boolean } | null }
-async function goalAsks(view: AdsTodayView, now: Date): Promise<Part> {
+async function goalAsks(view: AdsTodayView, now: Date, back: number | null): Promise<Part> {
   if (view === 'quiet') {
     const mutes = await prisma.adsSuggestionMute.findMany({ where: { scope: 'ai' }, orderBy: { createdAt: 'desc' }, take: ASKS_MOST }), places = await placesOf({ amazon: mutes.map((m) => m.entityId) }), people = await peopleOf(mutes.map((m) => m.createdBy))
     const names = new Map((await prisma.campaign.findMany({ where: { id: { in: mutes.map((m) => m.entityId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]))
@@ -126,7 +125,7 @@ async function goalAsks(view: AdsTodayView, now: Date): Promise<Part> {
   if (!status) return NOTHING
   const { items } = (await listAiDecisions(status)) as { items: GoalRow[] }
   const auto = view === 'you' ? new Set((await prisma.autopilotPlan.findMany({ where: { autonomy: 'AUTO' }, select: { id: true } })).map((p) => p.id)) : new Set<string>()
-  const back = BACK_DAYS[view], rows = items.filter((r) => !auto.has(r.planId) && (!back || r.at.getTime() >= now.getTime() - back * DAY)), ids = [...new Set(rows.flatMap((r) => (r.campaignId ? [r.campaignId] : [])))]
+  const rows = items.filter((r) => !auto.has(r.planId) && (!back || r.at.getTime() >= now.getTime() - back * DAY)), ids = [...new Set(rows.flatMap((r) => (r.campaignId ? [r.campaignId] : [])))]
   const [places, bids] = await Promise.all([placesOf({ amazon: ids }), prisma.adTarget.groupBy({ by: ['adGroupId'], where: { isNegative: false, status: 'ENABLED', adGroup: { campaignId: { in: ids } } }, _count: { _all: true } })])
   const groups = new Map((await prisma.adGroup.findMany({ where: { id: { in: bids.map((b) => b.adGroupId) } }, select: { id: true, campaignId: true } })).map((g) => [g.id, g.campaignId])), count = new Map<string, number>()
   for (const b of bids) { const c = groups.get(b.adGroupId); if (c) count.set(c, (count.get(c) ?? 0) + b._count._all) }
@@ -143,7 +142,7 @@ async function goalAsks(view: AdsTodayView, now: Date): Promise<Part> {
 
 // ── the ideas ───────────────────────────────────────────────────────────────────────────────────
 
-async function ideaAsks(view: AdsTodayView, now: Date): Promise<Part> {
+async function ideaAsks(view: AdsTodayView, now: Date, back: number | null): Promise<Part> {
   if (view === 'waiting') {
     const feed = await buildRecommendations({ pages: true }), found = await ideaFacts(feed.recommendations), places = await placesOf({ amazon: [...found.values()].map((f) => f.campaign?.id) }), at = new Date(feed.generatedAt)
     // The yes here goes the way of a rule: what that way would refuse is not asked.
@@ -154,7 +153,7 @@ async function ideaAsks(view: AdsTodayView, now: Date): Promise<Part> {
   }
   // An idea is counted new at each read: of an old one only its name and what was said about it are left.
   const mutes = await prisma.adsSuggestionMute.findMany({ where: { scope: 'recommendations', entityType: 'RECOMMENDATION' }, orderBy: { createdAt: 'desc' }, take: ASKS_MOST })
-  const kind = (m: (typeof mutes)[number]): AdsTodayView => (isSettle(m.createdBy) ? 'you' : m.reason === IDEA_NO ? 'no' : 'quiet'), back = BACK_DAYS[view]
+  const kind = (m: (typeof mutes)[number]): AdsTodayView => (isSettle(m.createdBy) ? 'you' : m.reason === IDEA_NO ? 'no' : 'quiet')
   const rows = mutes.filter((m) => kind(m) === view && (!m.until || m.until > now) && (!back || m.createdAt.getTime() >= now.getTime() - back * DAY)), people = await peopleOf(rows.map((m) => m.createdBy?.replace(/^request:(yes:)?/, '')))
   return {
     total: rows.length, items: rows.map((m): AdsTodayAsk => {
@@ -191,10 +190,10 @@ async function ideaFacts(list: ReadonlyArray<{ id: string; category: string; app
 
 // ── the rules of eBay ───────────────────────────────────────────────────────────────────────────
 
-async function ebayAsks(view: AdsTodayView, now: Date): Promise<Part> {
-  const back = BACK_DAYS[view], since = back ? { decidedAt: { gte: new Date(now.getTime() - back * DAY) } } : {}
+async function ebayAsks(view: AdsTodayView, now: Date, back: number | null): Promise<Part> {
+  const since = back ? { decidedAt: { gte: new Date(now.getTime() - back * DAY) } } : {}
   const where = view === 'waiting' ? { status: 'PENDING' } : view === 'you' ? { status: { in: ['APPLIED', 'ROLLED_BACK'] }, NOT: { decidedBy: { startsWith: 'automation' } }, ...since }
-    : view === 'no' ? { status: 'REJECTED', OR: [{ expiresAt: null }, { expiresAt: { lte: now } }], ...since } : view === 'old' ? { status: 'EXPIRED', updatedAt: { gte: new Date(now.getTime() - 30 * DAY) } } : { status: 'REJECTED', expiresAt: { gt: now } }
+    : view === 'no' ? { status: 'REJECTED', OR: [{ expiresAt: null }, { expiresAt: { lte: now } }], ...since } : view === 'old' ? { status: 'EXPIRED', ...(back ? { updatedAt: { gte: new Date(now.getTime() - back * DAY) } } : {}) } : { status: 'REJECTED', expiresAt: { gt: now } }
   const [rows, total] = await Promise.all([prisma.ebayAdsProposal.findMany({ where, orderBy: { createdAt: 'desc' }, take: ASKS_MOST }), prisma.ebayAdsProposal.count({ where })])
   if (!rows.length) return NOTHING
   const ref = (r: { entityRef: unknown }) => (r.entityRef ?? {}) as { campaignId?: string; listingId?: string }, items = [...new Set(rows.flatMap((r) => (ref(r).listingId ? [ref(r).listingId!] : [])))]

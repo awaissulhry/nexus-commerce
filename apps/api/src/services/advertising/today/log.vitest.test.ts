@@ -6,7 +6,7 @@ vi.mock('../../../db.js', () => ({ default: {} }))
 import { digestWeek } from '../ads-weekly-digest.service.js'
 import { spanOf } from '../../../routes/advertising-today.routes.js'
 import { strongest, troubleOf } from './helpers.js'
-import { fits, goalOf, headOf, inPlaces, makerOf, romeDay, wentOf, withHelp, type LogLine, type LogQuery } from './log.js'
+import { fits, goalOf, headOf, inPlaces, makerOf, romeDay, sortedLog, wentOf, withHelp, type LogLine, type LogQuery } from './log.js'
 import { movesOf } from './weeks.js'
 
 const job = { source: 'automation', origin: { kind: 'job', id: null, name: null } } as never, rule = { source: 'automation', origin: { kind: 'rule', id: 'r1', name: 'Too dear' } } as never
@@ -49,6 +49,20 @@ describe('the choice of a person', () => {
     expect([fits(line({ by: null }), { ...all, noName: true }), fits(line({ by: null, maker: 'shop' }), { ...all, noName: true })]).toEqual([true, false])
   })
 })
+describe('the order of the list', () => {
+  const a = line({ id: 'a', at: '2026-03-10T09:00:00Z', maker: 'you', by: 'Ada', what: 'bid', name: 'red lamp', market: 'IT', went: 'arrived' }), b = line({ id: 'b', at: '2026-03-10T10:00:00Z', maker: 'rule', by: 'Too dear', what: 'budget', name: 'Lamps', market: 'DE', went: 'refused' }), c = line({ id: 'c', at: '2026-03-10T08:00:00Z', maker: 'you', by: 'Bo', what: 'bid', name: 'blue lamp', market: null, went: 'on_its_way' }), all3 = [b, a, c]
+  const ids = (sort: Parameters<typeof sortedLog>[1], dir: 'asc' | 'desc') => sortedLog(all3, sort, dir).map((l) => l.id).join('')
+  it('by time, by who did it, by what it is, by market and by what became of it, both ways', () => {
+    expect([ids('when', 'desc'), ids('when', 'asc')]).toEqual(['bac', 'cab'])
+    expect([ids('who', 'asc'), ids('who', 'desc')]).toEqual(['acb', 'bca'])
+    expect([ids('name', 'asc'), ids('name', 'desc')]).toEqual(['cab', 'bac'])
+    // What did not arrive stands first; a line without a market stands last, whatever the way.
+    expect([ids('shop', 'asc'), ids('shop', 'desc')]).toEqual(['bca', 'acb'])
+    expect([ids('market', 'asc'), ids('market', 'desc')]).toEqual(['bac', 'abc'])
+  })
+  it('what is the same keeps the newest first', () => { const old = { ...a, id: 'o', at: '2026-03-01T00:00:00Z' }; expect(sortedLog([a, old], 'who', 'asc').map((l) => l.id)).toEqual(['a', 'o']); expect(sortedLog([a, old], 'who', 'desc').map((l) => l.id)).toEqual(['a', 'o']) })
+})
+
 describe('did it help', () => {
   const judged = { entityId: 't1', lever: 'bid', changedAt: new Date('2026-03-10T09:00:20Z'), verdict: 'worse', outcome: 'worse', evidence: { window: { days: 7, entity: { before: { acos: 0.31 }, after: { acos: 0.475 } } } } }
   it('the answer of the judge stands beside the change it looked at, with the ACoS before and after', () => {

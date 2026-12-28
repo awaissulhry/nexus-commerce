@@ -31,7 +31,10 @@ export interface LogQuery {
   from: Date; to: Date; hourly: boolean; channels: readonly string[] | null; markets: readonly string[] | null; places: readonly string[] | null
   maker: readonly AdsTodayMaker[]; what: readonly string[]; went: readonly string[]; by: string | null; campaign: string | null; portfolio: string | null; product: string | null
   help: readonly AdsTodayHelp[]; q: string; canBack: boolean; noName: boolean; noReason: boolean; page: number; per: number
+  /** Nothing said: the newest first. */ sort?: LogSort; dir?: 'asc' | 'desc'
 }
+export const LOG_SORTS = ['when', 'who', 'name', 'market', 'shop'] as const
+export type LogSort = (typeof LOG_SORTS)[number]
 export interface LogLine extends AdsTodayChange { product: string | null; portfolio: string | null; /** What it changed, as the judge names it: `<entity>|bid`. */ lever?: string }
 
 // ── one line ────────────────────────────────────────────────────────────────────────────────────
@@ -169,7 +172,7 @@ export function inPlaces(l: Pick<LogLine, 'channel' | 'market'>, q: Pick<LogQuer
 }
 const low = (s: string | null | undefined) => (s ?? '').toLowerCase()
 /** Pure: does a line fit all filters but the places? */
-export function fits(l: LogLine, q: Omit<LogQuery, 'from' | 'to' | 'hourly' | 'channels' | 'markets' | 'places' | 'page' | 'per'>): boolean {
+export function fits(l: LogLine, q: Omit<LogQuery, 'from' | 'to' | 'hourly' | 'channels' | 'markets' | 'places' | 'page' | 'per' | 'sort' | 'dir'>): boolean {
   if (q.maker.length && !q.maker.includes(l.maker)) return false
   if (q.what.length && !q.what.includes(l.what)) return false
   if (q.went.length && !q.went.some((w) => (w === 'back' ? l.back.can === 'done' : w === 'bad' ? l.went === 'held' || l.went === 'refused' : l.went === w))) return false
@@ -185,12 +188,23 @@ export function fits(l: LogLine, q: Omit<LogQuery, 'from' | 'to' | 'hourly' | 'c
   const words = low(q.q).trim()
   return !words || [l.name, l.campaign?.name, l.by, l.why, l.what].some((x) => low(x).includes(words))
 }
+/** What did not arrive first, then what is on its way, then what is done. */
+const WENT_ORDER: readonly AdsTodayChange['went'][] = ['refused', 'held', 'not_known', 'on_its_way', 'stopped', 'replaced', 'changed_there', 'test', 'arrived', 'nexus', 'note']
+const wordsOf: Readonly<Record<Exclude<LogSort, 'when'>, (l: LogLine) => string | null>> = {
+  who: (l) => `${String(ADS_TODAY_MAKERS.indexOf(l.maker)).padStart(2, '0')} ${low(l.by)}`, name: (l) => `${l.what} ${low(l.name)}`, market: (l) => l.market, shop: (l) => String(WENT_ORDER.indexOf(l.went)).padStart(2, '0'),
+}
+/** The whole list in the order a person pressed, before it is cut into pages. The same word: the newest first. No word: last. Pure. */
+export function sortedLog(lines: readonly LogLine[], sort: LogSort = 'when', dir: 'asc' | 'desc' = 'desc'): readonly LogLine[] {
+  if (sort === 'when') return dir === 'desc' ? lines : [...lines].reverse()
+  const of = wordsOf[sort], way = dir === 'asc' ? 1 : -1
+  return lines.map((l, i) => ({ l, i, w: of(l) })).sort((a, b) => (a.w === b.w ? a.i - b.i : a.w === null ? 1 : b.w === null ? -1 : a.w < b.w ? -way : way)).map((x) => x.l)
+}
 export async function logOf(q: LogQuery, hidden: boolean, costs = false): Promise<AdsTodayLog> {
-  const all = await loaded(q, hidden, costs), fit = all.lines.filter((l) => inPlaces(l, q) && fits(l, q)), at = (q.page - 1) * q.per
+  const all = await loaded(q, hidden, costs), fit = sortedLog(all.lines.filter((l) => inPlaces(l, q) && fits(l, q)), q.sort, q.dir), at = (q.page - 1) * q.per
   return { items: fit.slice(at, at + q.per).map(({ product: _, portfolio: __, lever: ___, ...l }) => l), total: fit.length, from: q.from.toISOString(), to: q.to.toISOString(), older: all.cut ? all.lines.at(-1)?.at ?? null : null, unread: all.unread }
 }
 /** All lines of the choice, for the file. */
-export async function logLines(q: LogQuery, hidden: boolean, costs = false): Promise<LogLine[]> { const all = await loaded(q, hidden, costs); return all.lines.filter((l) => inPlaces(l, q) && fits(l, q)) }
+export async function logLines(q: LogQuery, hidden: boolean, costs = false): Promise<readonly LogLine[]> { const all = await loaded(q, hidden, costs); return sortedLog(all.lines.filter((l) => inPlaces(l, q) && fits(l, q)), q.sort, q.dir) }
 
 /** The tiles and the chips above the list: of the chosen time and places, without the other filters. `what`: only of these kinds (the page about budgets). */
 export async function logHead(q: Pick<LogQuery, 'from' | 'to' | 'hourly' | 'channels' | 'markets' | 'places' | 'what'>, hidden: boolean, now = new Date()): Promise<AdsTodayLogHead> {

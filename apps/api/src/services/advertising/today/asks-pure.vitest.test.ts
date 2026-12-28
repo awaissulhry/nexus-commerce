@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askedKind, byMoney, ebayAsk, goalAsk, ideaAsk, monthOf, money, NO_PLACE, percent, ruleAsk, shopOf, valueSaid, word, type RuleAskRow } from './asks-pure.js'
+import { askedKind, backDays, byMoney, ebayAsk, goalAsk, ideaAsk, monthOf, money, NO_PLACE, percent, ruleAsk, shopOf, valueSaid, word, type RuleAskRow } from './asks-pure.js'
 import { ebayKind, helpOf, kindOfActions, stepsOf } from './kinds.js'
 import { refusedWhy, wentAny } from './ideas.js'
 import { mostOf } from './places.js'
@@ -101,4 +101,11 @@ describe('lists and steps', () => {
   })
   it('a rule belongs to the first of its actions that has a kind', () => { expect(kindOfActions(['notify', 'budget_apply'])).toBe('budget'); expect(kindOfActions(['notify'])).toBe('other'); expect(ebayKind({ type: 'adjust_ad_rate' })).toBe('bid') })
   it('the product of a campaign is the one most of its ads are for', () => expect(mostOf([{ campaignId: 'c', family: 'p2', n: 3 }, { campaignId: 'c', family: 'p1', n: 5 }, { campaignId: 'c', family: null, n: 9 }]).get('c')).toBe('p1'))
+})
+
+describe('how far back the lists of what is over go', () => {
+  it('30 days, and with "Show older" no end; what waits or is on quiet never had one', () => {
+    for (const view of ['you', 'no', 'old'] as const) expect([backDays(view), backDays(view, true)]).toEqual([30, null])
+    for (const view of ['waiting', 'quiet'] as const) expect([backDays(view), backDays(view, true)]).toEqual([null, null])
+  })
 })
