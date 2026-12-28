@@ -24,6 +24,7 @@ import { plural } from '../../_today/values'
 import type { AddressChange } from '../../_today/useAddress'
 import { count } from '../../campaigns/_manager/format'
 import { useRead } from '../../campaigns/_manager/read'
+import { inPlaces } from '../goals/goalWords'
 import { Alone } from './Alone'
 import { AddProduct, Leave } from './AddProduct'
 import { saveBrainSteps } from './brainApi'
@@ -65,12 +66,12 @@ export function Brain({ q, put, where, markets }: { q: URLSearchParams; put: (ch
         { label: 'The Brain works alone on', value: plural(products, 'product'), accent: products ? 'var(--nds-warning)' : 'var(--nds-success)', hint: alone.length ? [...new Set(alone.map((r) => PART[r.part].name))].join(', ') : 'it only looks, or asks you' },
         { label: 'Questions for you', value: count(waits), accent: waits ? 'var(--nds-warning)' : 'var(--nds-success)', hint: waits ? 'on Suggestions' : 'nothing waits', ...(waits ? { onClick: () => router.push('/marketing/ads/suggestions') } : {}) },
         { label: 'Changes of the Brain, 7 days', value: h ? count(h.makers.brain ?? 0) : head.error ? 'Not read' : '…', accent: 'var(--nds-primary)', hint: h ? (lost ? `${count(lost)} did not arrive` : h.makers.brain ? 'all arrived' : 'nothing changed') : undefined, onClick: () => router.push('/marketing/ads/changelog?maker=brain') },
-        { label: 'Products with the Brain', value: count(rows.length), accent: 'var(--nds-viz-cat-1)', hint: a.sharedLive ? `and ${plural(a.sharedLive, 'campaign')} of several products` : `in ${where.words}` },
+        { label: 'Products with the Brain', value: count(rows.length), accent: 'var(--nds-viz-cat-1)', hint: a.sharedLive ? `and ${plural(a.sharedLive, 'campaign')} of several products` : inPlaces(where.words) },
       ]} />
       <ListCard<Line> noun="products with the Brain" one="product with the Brain" rows={lines} total={rows.length} cols={cols} kind="media" pager={false} remember="ads-brain" searchWords="Search a product" searchIn={(r) => `${r.name} ${r.sku} ${marketName(r.market)}`} q={text} onQ={setText} order={order} onOpen={(r) => put({ open: r.id }, true)} rowMenu={menu} rowMenuName={(r) => `More for ${placeOf(r)}`} cardSub={(r) => `${marketName(r.market)}, ${plural(r.campaigns, 'campaign')}`}
         handlers={{ onMode: (r: AdsBrainProduct, next: string, part: string) => setDraft((d) => { const id = `${r.id}:${part}`, { [id]: _, ...rest } = d; return r.parts[part as AdsBrainPart].step === next ? rest : { ...rest, [id]: next as AdsBrainStep } }) }}
         actions={<Button size="sm" variant="primary" heldReason={held} onClick={() => setAdd(true)}><Plus size={14} aria-hidden /> Add a product…</Button>}
-        nothing={rows.length ? <EmptyState title="No product fits" description="Take the words away to see the others." /> : <EmptyState title={`The Brain has no product in ${where.words}`} description="Add a product. It starts with Watch: it writes down what it would do and changes nothing." action={<Button variant="primary" heldReason={held} onClick={() => setAdd(true)}>Add a product…</Button>} />}
+        nothing={rows.length ? <EmptyState title="No product fits" description="Take the words away to see the others." /> : <EmptyState title={`The Brain has no product ${inPlaces(where.words)}`} description="Add a product. It starts with Watch: it writes down what it would do and changes nothing." action={<Button variant="primary" heldReason={held} onClick={() => setAdd(true)}>Add a product…</Button>} />}
         foot={<p className="ads-small ads-sub ads-listfoot">Watch = the Brain writes down what it would do and changes nothing. Your own lock or bid always wins. The Brain never deletes a campaign, and the bidding type stays “down only”.</p>} />
       <Learned rows={rows} />
       {changed.length > 0 && <EditModeBar message={<><b>{plural(changed.length, 'part')}</b> with a new step, not saved</>} count={changed.length} applyLabel="Look and save…" onApply={() => setLook(true)} onDiscard={() => setDraft({})} />}

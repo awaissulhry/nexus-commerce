@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsGoalLine, AdsGoalPlan } from '@nexus/shared/ads-goals'
 import { fromOld } from './address'
-import { autoWhy, chosen, daysOf, doingOf, heldStep, modeRequest, modesWords, NO_RANGE, sumOf, waitsTile, workingOf, worksAt } from './goalWords'
+import { autoWhy, chosen, daysOf, doingOf, heldStep, inPlaces, modeRequest, modesWords, NO_RANGE, sumOf, waitsTile, workingOf, worksAt } from './goalWords'
 
 const goal = (over: Partial<AdsGoalLine> = {}): AdsGoalLine => ({
   id: 'g1', planId: 'p1', name: 'Lamp Italy', aim: 'SALES', market: 'IT', currency: 'EUR', state: 'runs', product: { name: 'Lamp', imageUrl: null }, products: 1, mode: 'ASK', campaigns: [], planned: 0,
@@ -49,6 +49,7 @@ it('🔴 the picture of the days never adds two currencies, and ends with the ne
 })
 describe('the line of all goals together', () => {
   const line = (id: string, over: Partial<AdsGoalLine> = {}) => ({ ...goal({ id, numbers: { spendCents: 500, salesCents: 2000, acosPct: 25, orders: 2, clicks: 9, views: 90 }, earnedCents: 300, ...over }), picked: null, waits: 1 as number | null })
+  it('names a place inside of a sentence', () => { expect(inPlaces('All channels, all markets')).toBe('in all channels, all markets'); expect(inPlaces('Amazon Italy')).toBe('in Amazon Italy') })
   it('questions that could not be read are never "nothing waits"', () => {
     expect(waitsTile(0, true, false)).toEqual({ value: '…', hint: 'looking for questions', tone: 'neutral' }); expect(waitsTile(0, false, true)).toEqual({ value: 'Not read', hint: 'something may wait here', tone: 'neutral' })
     expect(waitsTile(3, false, true)).toEqual({ value: 'Over 3', hint: 'some could not be read', tone: 'warning' }); expect(waitsTile(0, false, false).hint).toBe('nothing waits here'); expect(waitsTile(4, false, false)).toEqual({ value: '4', hint: 'look, and say yes or no', tone: 'warning' })

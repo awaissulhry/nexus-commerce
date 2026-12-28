@@ -99,6 +99,8 @@ export function daysOf(a: Pick<AdsGoalsAnswer, 'days' | 'window' | 'through'>, c
 }
 
 /** All lines as one, of one currency. A number that this person may not see in a line is not in the sum either: absent, never 0. */
+/** Where the page looks, inside of a sentence: "in all markets", "in Amazon Italy". */
+export const inPlaces = (words: string): string => `in ${/^All\b/.test(words) ? `a${words.slice(1)}` : words}`
 /** The tile "Waiting for you": what is not known yet, or could not be read, is said, never "nothing". */
 export const waitsTile = (n: number, reading: boolean, broken: boolean): { value: string; hint: string; tone: 'warning' | 'success' | 'neutral' } =>
   broken ? (n ? { value: `Over ${count(n)}`, hint: 'some could not be read', tone: 'warning' } : { value: 'Not read', hint: 'something may wait here', tone: 'neutral' })
