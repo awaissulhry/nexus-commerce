@@ -92,8 +92,11 @@ export async function load(from: Date, to: Date, hourly: boolean, hidden: boolea
     or('the limits', limitLines(from, to, hidden), []), or('the switches', switchLines(from, to), []),
   ])
   if (amazon.deliveryUnread) unread.push(ADS_TODAY_FATE)
-  return { ...wholeFrom([...amazon.lines, ...ebay, ...there, ...limits, ...switches], amazon.readFrom), hourly: plans[0]?.n ?? 0, unread }
+  return { ...wholeFrom(onlyChanges([...amazon.lines, ...ebay, ...there, ...limits, ...switches]), amazon.readFrom), hourly: plans[0]?.n ?? 0, unread }
 }
+/** A look that Nexus wrote down (is a new campaign there at the shop, is the ad on page one) changed nothing: it stands in the history of its campaign, not here, and is not counted. Pure. */
+const LOOKS = new Set<string>(['checked', 'page_one_saw'])
+export const onlyChanges = <L extends Pick<LogLine, 'what'>>(lines: readonly L[]): L[] => lines.filter((l) => !LOOKS.has(l.what))
 /**
  * All sources, the newest first. Where Amazon has more lines than are read, the lines of the others end there too: a list that goes on with
  * eBay alone, and tiles that count it, would look like days on which nothing changed at Amazon. Pure.

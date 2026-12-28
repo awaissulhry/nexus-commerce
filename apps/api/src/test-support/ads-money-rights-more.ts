@@ -15,6 +15,9 @@ export async function fillMorePages(c: any): Promise<void> {
   await c.adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 9_127, enabled: true } })
   await c.adSpendCeiling.create({ data: { grain: 'PORTFOLIO', scopeId: 'PF-1', label: 'Test portfolio', dailyCapCents: 31_019, enabled: true } })
 
+  // What a limit stopped: the bid and the limit stand in a sentence.
+  await c.adWriteRefusal.create({ data: { deniedAt: 'entity_bounds', reason: 'bid 7129¢ exceeds the 7121¢ ceiling (Campaign.maxBidCents on words)', entityType: 'AD_TARGET', entityId: 't-words', campaignId: 'words', marketplace: 'IT', payloadValueCents: 7_129, createdAt: ago(1) } })
+
   // A size without a cost, beside one that has it.
   await c.product.create({ data: { id: 'lamp-m', sku: 'LAMP-M', name: 'Test lamp M', parentId: 'lamp', basePrice: '513.71', status: 'ACTIVE' } })
 

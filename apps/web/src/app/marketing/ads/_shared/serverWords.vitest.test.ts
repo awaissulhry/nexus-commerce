@@ -12,6 +12,9 @@ describe('a limit of the person', () => {
   it('says the two numbers in money, without the field and the id', () => {
     expect(serverWords('bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on fxc00036)', eur)).toBe('€9.35 is over your highest bid, €1.90')
     expect(serverWords('bid 2¢ is below the 10¢ floor (Campaign.minBidCents on cmabcdefghij0123456789xyz)', { currency: 'GBP' })).toBe('£0.02 is under your lowest bid, £0.10')
+    // Without the amounts, for somebody who may not see money: still words of a person, and no number.
+    const bare = ['bid … exceeds the … ceiling (Campaign.maxBidCents on fxc00036)', 'bid … is below the … floor (Italy)', 'budget … exceeds Campaign.maxBudgetCents=…', 'payload value … exceeds cap …'].map((r) => serverWords(r, eur))
+    expect(bare).toEqual(['The bid is over your highest bid', 'The bid is under your lowest bid', 'The budget is over your highest budget', 'It is over the most you allow in one change'])
     expect(serverWords('bid 200¢ exceeds the 120¢ ceiling (ads strategy: Helmets (IT), category, v3)', eur)).toBe('€2.00 is over your highest bid, €1.20 (from your ads strategy)')
     expect(serverWords('budget €30.00 exceeds Campaign.maxBudgetCents=€25.00 on fxc1', eur)).toBe('€30.00 is over your highest budget, €25.00')
     expect(serverWords("this would move today's budget on fxc1 from €20.00 to €10.00 — a 50% drop, past the 30%/day limit on total movement. Every writer shares this budget", eur)).toBe('From €20.00 to €10.00 is 50% less in one day. Your limit is 30% a day')

@@ -1308,6 +1308,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       // 'ALL' and an empty value both mean the ratio view; a bad code is not silently a market.
       marketplace: market && market !== 'ALL' && /^[A-Z]{2,12}$/.test(market) ? market : null,
       node: q.node ?? null,
+      brand: q.brand ?? null,
       weeks: q.weeks ? Number(q.weeks) : undefined,
     })
   })

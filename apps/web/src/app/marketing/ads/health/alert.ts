@@ -152,6 +152,9 @@ export const healthWords = (n: number): string => (n >= 80 ? 'Good' : n >= 50 ? 
 // ── stock ───────────────────────────────────────────────────────────────────────────────────────
 
 export const HOLD: Readonly<Record<AdsTodayHold['trouble'], { word: string; tone: 'danger' | 'warning' | 'info' | 'positive' }>> = { sold_out: { word: 'Sold out', tone: 'danger' }, back: { word: 'Back in stock', tone: 'positive' }, ends_soon: { word: 'Ends soon', tone: 'warning' }, buy_box: { word: 'Buy box lost', tone: 'warning' }, sizes_gone: { word: 'Sizes gone', tone: 'warning' }, old_stock: { word: 'Old stock', tone: 'info' } }
+const HOLD_SHORT: Readonly<Record<AdsTodayHold['trouble'], string>> = { sold_out: 'sold out', back: 'may have the bids back', ends_soon: 'ending soon', buy_box: 'without the buy box', sizes_gone: 'with sizes gone', old_stock: 'with old stock' }
+/** What is wrong with the products of the card, each kind that there is with its number. Pure. */
+export const holdsWords = (holds: ReadonlyArray<Pick<AdsTodayHold, 'trouble'>>): string => listOf((Object.keys(HOLD_SHORT) as Array<AdsTodayHold['trouble']>).flatMap((k) => { const n = holds.filter((h) => h.trouble === k).length; return n ? [`${n} ${HOLD_SHORT[k]}`] : [] }))
 export const stockWords = (h: AdsTodayHold): string => (h.units == null ? 'Not known' : h.trouble === 'old_stock' && h.oldUnits ? `${count(h.oldUnits)} old of ${count(h.units)}` : h.daysLeft != null && h.units > 0 ? `${count(h.units)}, about ${plural(h.daysLeft, 'day')}` : count(h.units))
 export const nextWords = (h: AdsTodayHold): string => (h.next ? `${dayWords(h.next.day)}${h.next.units ? `, ${count(h.next.units)}` : ''}` : 'None known')
 

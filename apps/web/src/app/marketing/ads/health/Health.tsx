@@ -34,7 +34,7 @@ import { useAddress } from '../_today/useAddress'
 import { listOf, plural, sumWords } from '../_today/values'
 import { AlertRow } from './AlertRow'
 import { useAlerts } from './useAlerts'
-import { healthOf, healthWords, ofShops, pullWords, HOLD, inAll, nextWords, stockWords, TROUBLE } from './alert'
+import { healthOf, healthWords, holdsWords, ofShops, pullWords, HOLD, inAll, nextWords, stockWords, TROUBLE } from './alert'
 import { AlertSettings, AlertWindow, HoldWindow, RepairAll, ScoreWindow } from './windows'
 import { NotDone } from '../_parts/NotDone'
 
@@ -74,7 +74,7 @@ export function Health() {
       <Tiles minTileWidth={200} metrics={[
         { label: 'Need a repair', value: read.data ? unmarked.length : read.error ? '–' : '…', accent: 'var(--nds-danger)', hint: read.data ? (unmarked.length ? `${unmarked.filter((a) => a.serious).length} serious, ${unmarked.filter((a) => !a.serious).length} to look at` : read.data.unread.length ? 'Not all of it was read' : 'Nothing is wrong') : read.error ? 'Could not be read' : 'Reading…', onClick: () => to('alerts') },
         { label: 'Money they cost', value: read.data ? (cost.length ? `About ${sumWords(cost)}` : '–') : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: read.data && !cost.length && !seesMoney ? NEEDS_MONEY : read.data && !cost.length ? 'Nothing that can be counted' : 'If nobody does anything. Lost sales are not in it', onClick: () => to('alerts') },
-        { label: 'Stock and buy box', value: health ? (health.holds ? (health.holds.length ? plural(health.holds.length, 'product') : 'Fine') : '–') : healthRead.error ? '–' : '…', accent: 'var(--nds-primary)', hint: health?.holds ? (health.holds.length ? `${plural(health.holds.filter((h) => h.trouble === 'sold_out').length, 'product')} sold out, ${health.holds.filter((h) => h.trouble === 'back').length} may have the bids back` : 'Every product with ads can be sold') : health || healthRead.error ? 'Could not be read' : 'Reading…', onClick: () => to('stock') },
+        { label: 'Stock and buy box', value: health ? (health.holds ? (health.holds.length ? plural(health.holds.length, 'product') : 'Fine') : '–') : healthRead.error ? '–' : '…', accent: 'var(--nds-primary)', hint: health?.holds ? (health.holds.length ? holdsWords(health.holds) : 'Every product with ads can be sold') : health || healthRead.error ? 'Could not be read' : 'Reading…', onClick: () => to('stock') },
         { label: 'Helpers of Nexus', value: helpers ? `${fine} of ${helpers.length} fine` : health || healthRead.error ? '–' : '…', accent: 'var(--nds-success)', hint: helpers ? troubleWords(helpers.find((h) => h.trouble) ?? { trouble: null }) ?? 'All of them work' : health || healthRead.error ? 'Could not be read' : 'Reading…', onClick: () => to('helpers') },
         { label: 'Health', value: score && (health || healthRead.error) ? `${score.now} of 100` : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: score && (health || healthRead.error) ? (score.unread.length ? 'Too good: not all was read. What is in it?' : score.now === 100 ? 'Good' : `${healthWords(score.now)}: ${pullWords(score.pulls)}`) : read.error ? 'No reading: the alerts are missing' : 'Reading…', onClick: () => { if (score) put({ win: 'score' }, true) } },
       ]} />

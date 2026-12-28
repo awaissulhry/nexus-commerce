@@ -10,6 +10,8 @@ describe('why a change was made', () => {
   })
   it('the engines', () => {
     expect(whyWords('stop over spend: IT product cap reached (Parent (IT), v2) → ad group Test mixed to 6¢')).toBe('The money limit is reached: bids very low')
+    // The words of an address of the API: only the new value, which stands beside it.
+    expect(['control plane: target bid → €0.61', 'control plane: ad-group bid → €0.46', 'control plane: restore prior bids', 'control plane: stop over spend (bid floor, no pause)'].map((r) => whyWords(r))).toEqual(['By hand', 'By hand', 'The old bids were given back by hand', 'By hand: bids very low, to stop the spend'])
     expect(whyWords('stop over spend: DE has no monthly cap in force any more')).toBe('The money limit is over: the old bid is back')
     expect(whyWords('budget pacing: IT 2026-12 → €14.20/day')).toBe('Spread over the month: €14.20 a day')
     expect(whyWords('Retail-readiness guard: products unsellable → bids floored at 9¢ (no-pause)')).toBe('The product cannot be sold now: bids very low')

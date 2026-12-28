@@ -31,6 +31,9 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/^Your earlier \w+ is still running|^The same request is still running/, 'It is on its way already. Wait a little, then look at the list'],
   [/^This \w+ was not applied: an earlier attempt|^This Idempotency-Key was already used/, 'Not sent: another one was on its way. Look at the list, then try again'],
   // ── the person's own limits ──
+  // For somebody who may not see money the server leaves the amounts out: "bid … exceeds the … ceiling".
+  [/bid … exceeds the … ceiling/, 'The bid is over your highest bid'], [/bid … is below the … floor/, 'The bid is under your lowest bid'], [/budget … exceeds Campaign\.maxBudgetCents/, 'The budget is over your highest budget'], [/budget … is below Campaign\.minBudgetCents/, 'The budget is under your lowest budget'],
+  [/raising this budget by … would take/, 'Budgets may not go up by more today'], [/move today's budget on .*…/, 'The budget would move by more than your limit for one day'], [/payload value … exceeds cap/, 'It is over the most you allow in one change'], [/portfolio cap … exceeds/, 'It is over the highest cap you allow'],
   [/bid (\d+)¢ exceeds the (\d+)¢ ceiling(?: \((.*)\))?/, (m, o) => `${cents(m[1]!, o)} is over your highest bid, ${cents(m[2]!, o)}${from(m[3])}`],
   [/bid (\d+)¢ is below the (\d+)¢ floor(?: \((.*)\))?/, (m, o) => `${cents(m[1]!, o)} is under your lowest bid, ${cents(m[2]!, o)}${from(m[3])}`],
   [/budget €([\d.,]+) exceeds Campaign\.maxBudgetCents=€([\d.,]+)/, (m, o) => `${euros(m[1]!, o)} is over your highest budget, ${euros(m[2]!, o)}`],

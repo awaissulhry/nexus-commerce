@@ -184,7 +184,7 @@ export async function moneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<str
     if (byUnit && who === 'no money') seen.add(`${who}: ${path} is money: ${String(v)}`)
     if (names(k, path) && typeof v !== 'boolean') seen.add(`${who}: ${path} = ${String(v).slice(0, 40)}`)
     if (typeof v === 'number' && hidden.includes(Math.abs(Math.round(v)))) seen.add(`${who}: ${path} is an amount: ${v}`)
-    if (typeof v === 'string' && ((who === 'no money' && /[€£$]\s?\d|\d\s?(€|£|EUR|GBP)\b/.test(v)) || hidden.some((h) => new RegExp(`(?<![\\d.,])(${h}|${amountWords(h).map((w) => w.replace(/[.]/g, '\\.')).join('|')})(?![\\d]|[.,]\\d)`).test(v)))) seen.add(`${who}: ${path} says: ${v.slice(0, 80)}`)
+    if (typeof v === 'string' && ((who === 'no money' && /[€£$]\s?\d|\d\s?(?:[€£¢]|(?:EUR|GBP|cents?)\b)/.test(v)) || hidden.some((h) => new RegExp(`(?<![\\d.,])(${h}|${amountWords(h).map((w) => w.replace(/[.]/g, '\\.')).join('|')})(?![\\d]|[.,]\\d)`).test(v)))) seen.add(`${who}: ${path} says: ${v.slice(0, 80)}`)
   })
   if (a.says !== 'closed' && n.json) look('no money', n, (k, path) => isMoney(k) || ofMargin(k, path), secret)
   // In a file every number with decimals is money, and so is a line that is named after it, even with only its change in it.

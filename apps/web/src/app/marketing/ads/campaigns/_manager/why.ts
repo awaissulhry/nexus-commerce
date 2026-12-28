@@ -10,6 +10,8 @@ const WHY: ReadonlyArray<readonly [RegExp, string | Say]> = [
   // ── by hand ──
   [/^(?:rollback|undo)\b|\brollback of\b|^rolled back|taken back/i, 'Taken back by hand'],
   [/^stopped before it was sent/i, 'Stopped before it was sent'], [/^not sent: Nexus was restarted/i, 'Nexus was restarted while you sent it: nothing went'],
+  // An address of the API writes only the new value: that stands beside it already.
+  [/^control plane: stop over spend/i, 'By hand: bids very low, to stop the spend'], [/^control plane: restore prior/i, 'The old bids were given back by hand'], [/^control plane:/i, 'By hand'],
   [/^Ad Manager$/i, 'By hand, in the Ad Manager'], [/^Page of the (campaign|ad group|portfolio)$/i, (m) => `By hand, on the page of the ${m[1]!.toLowerCase()}`],
   [/sent past .* by /, 'By hand, past your own limit'], [/^(?:operator|manual) (?:edit|change|update)/i, 'By hand'],
   [/a person gave back the bids|give back.*by (?:a person|hand)/i, 'The old bids were given back by hand'],
