@@ -92,9 +92,10 @@ describe('outbound navigation — the panel', () => {
     expect(byLabel.Analytics).toEqual([undefined, undefined])
   })
 
-  it('shows the neutral "Later" tag on Removals only (O-01, lead RULING 03:54)', () => {
+  it('no row says "Later": every page of the panel does what it shows (Removals was the last one)', () => {
     const items = build(`${W}${O}`).flatMap(g => g.items)
-    expect(items.filter(i => i.badge === 'Later').map(i => [i.label, i.badgeTone])).toEqual([['Removals', undefined]])
+    expect(items.map(i => i.label)).toContain('Removals')
+    expect(items.filter(i => i.badge === 'Later').map(i => i.label)).toEqual([])
   })
 
   it('needs the Fulfillment page permission for every row', () => {
