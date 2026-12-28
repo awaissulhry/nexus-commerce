@@ -45,6 +45,7 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
+import { answerWithoutLimit, seesLimit } from '../lib/auth/limit-words.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import {
   BID_BRAIN_MONEY, BID_BRAIN_VIEW_INPUT, BID_BRAIN_VIEWS, BRAIN_VIEW_INPUT, BRAIN_VIEW_MONEY, readBidBrainView, readBrainView, readRefusalStatus, type ViewAnswer,
@@ -86,10 +87,11 @@ const decideStatus = (out: { code?: string; httpStatus?: number }) => out.httpSt
 
 const NO_PERMISSIONS: ResolvedPermissions = { isOwner: false, permissions: new Set() }
 
-/** A view's money keys, stripped under the same switch as the response filter (field-filter.ts). */
+/** A view's money keys, stripped under the same switch as the response filter (field-filter.ts); and what a sale leaves, out of the sentences (limit-words.ts). */
 function withoutHiddenMoney(request: FastifyRequest, payload: unknown, money: Readonly<Record<string, string>>): unknown {
   if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return payload
-  return financialPayloadCopy(payload, request.__rbacResolved ?? NO_PERMISSIONS, money)
+  const who = request.__rbacResolved ?? NO_PERMISSIONS, left = financialPayloadCopy(payload, who, money)
+  return seesLimit(who) ? left : answerWithoutLimit(left)
 }
 
 /** The first problem of a query the view does not take, in words. */

@@ -176,6 +176,23 @@ describe('A14 — set-ebay-ad-rates', () => {
   })
 })
 
+describe('A14 — what a sale leaves for ads is for who may see margins', () => {
+  it('🔴 the preview, the refusal and the log keep their sentences without the number for a person who may not see it', async () => {
+    const spend: UserPrincipal = { ...claude, permissions: { isOwner: false, permissions: new Set([...claude.permissions.permissions].filter((p) => p !== FIELDS.financialsMarginsView && p !== FIELDS.financialsView)) } }
+    const seen = async (who: UserPrincipal, tool: string, args: Record<string, unknown>) => JSON.stringify((await inside(() => callTool(who, tool, args))).visible)
+    await sql(`UPDATE "EbayListingEconomics" SET "breakEvenAdRatePct" = 3.37 WHERE "itemId" = $1 RETURNING id`, [ITEM(1)])
+    try {
+      const rates = { ebayCampaignId: 'e-cps', rates: [{ ebayItemId: ITEM(1), ratePct: 4 }, { ebayItemId: ITEM(2), ratePct: 60 }] }, adds = { ebayCampaignId: 'e-cps', ads: [{ ebayItemId: ITEM(3) }, { ebayItemId: ITEM(4), ratePct: 15 }] }
+      const all = await seen(claude, 'set-ebay-ad-rates', rates); expect(all).toMatch(/still over break-even 3\.37%, but lower/); expect(all).toMatch(/"aboveBreakEven":\[\{[^}]*"breakEvenPct":10/)
+      const less = await seen(spend, 'set-ebay-ad-rates', rates); expect(less).toMatch(/still over break-even, but lower/); expect(less).toMatch(/"aboveBreakEven":\[\{/); expect(less).not.toMatch(/3\.37|breakEvenPct/)
+      expect(await seen(claude, 'promote-ebay-listings', adds)).toMatch(/"breakEvenPct":10/); expect(await seen(spend, 'promote-ebay-listings', adds)).not.toMatch(/breakEvenPct/)
+      await inside(() => ebayWrites.setAdRates({ actorUserId: 'u-asker' } as never, 'e-cps', [{ listingId: ITEM(1), ratePct: 50 }]))
+      const log = { channel: 'ebay', campaignId: 'e-cps', days: 7 }
+      expect(await seen(claude, 'ad-changes', log)).toMatch(/exceeds break-even 3\.37%/); const said = await seen(spend, 'ad-changes', log); expect(said).toMatch(/rate 50% exceeds break-even \(pass/); expect(said).not.toMatch(/3\.37/)
+    } finally { await sql(`UPDATE "EbayListingEconomics" SET "breakEvenAdRatePct" = 10 WHERE "itemId" = $1 RETURNING id`, [ITEM(1)]) }
+  })
+})
+
 describe('A14 — promote-ebay-listings', () => {
   it('adds at a rate per listing, leaves out what it must and says why; approved, no override; undo lowers to 2% (an ad is never removed)', async () => {
     const args = { ebayCampaignId: 'e-cps', ads: [{ ebayItemId: ITEM(3) }, { ebayItemId: ITEM(4), ratePct: 15 }, { ebayItemId: ITEM(1) }, { ebayItemId: ITEM(5) }, { ebayItemId: '119999999999' }] }

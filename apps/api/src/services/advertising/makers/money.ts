@@ -11,6 +11,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
 import { financialPayloadCopy, type MoneyKeys } from '../../../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../../../lib/auth/rbac.js'
+import { answerWithoutLimit, seesLimit } from '../../../lib/auth/limit-words.js'
 import { seesMoney } from '../../../lib/auth/sees-money.js'
 
 const keys = (right: string, names: readonly string[]) => Object.fromEntries(names.map((k) => [k, right]))
@@ -41,7 +42,7 @@ export const makersMoney = (more: readonly string[] = []) => {
   const extra = { ...MAKERS_MONEY, ...keys(FIELDS.financialsAdspendView, more) }
   return async (request: FastifyRequest, _reply: FastifyReply, payload: unknown): Promise<unknown> => {
     if (seesMoney(request)) return payload
-    const rights = request.__rbacResolved ?? NOBODY, out = financialPayloadCopy(payload, rights, extra)
+    const rights = request.__rbacResolved ?? NOBODY, left = financialPayloadCopy(payload, rights, extra), out = seesLimit(rights) ? left : answerWithoutLimit(left)
     return rights.permissions.has(FIELDS.financialsAdspendView) ? out : plain(out, false)
   }
 }

@@ -35,6 +35,8 @@ import { amountLabel } from './ads-tool-guards.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 
 const LIST_MAX = 250
+/** What a sale leaves for ads, beside a rate: for who may see margins. The sentences lose it by themselves (call-tool.ts `visibleTo`). */
+const LIMIT_MONEY = { breakEvenPct: FIELDS.financialsMarginsView } as const
 /** eBay's lowest ad rate (General campaigns) and the lowest keyword bid this layer sets (Priority). */
 const EBAY_MIN_RATE_PCT = 2
 const EBAY_FLOOR_BID_CENTS = 2
@@ -203,6 +205,7 @@ const setEbayAdRates: AgentTool = {
     why: whyArg,
   }),
   requires: [F.adsBidsEdit, FIELDS.financialsAdspendView],
+  restrictedFields: LIMIT_MONEY,
   category: 'advertising',
   riskTier: 'high',
   readOnly: false,
@@ -331,6 +334,7 @@ const promoteEbayListings: AgentTool = {
     why: whyArg,
   }),
   requires: [F.adsCampaignsManage, FIELDS.financialsAdspendView],
+  restrictedFields: LIMIT_MONEY,
   category: 'advertising',
   riskTier: 'high',
   readOnly: false,

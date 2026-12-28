@@ -94,7 +94,9 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/has no Amazon ids?|nowhere to push it|missing externalCampaignId/, 'Amazon does not know this campaign yet. Try again after the next reading'],
   [/returned no id/, 'Amazon took the request but gave no number for it. Nothing was made. You can send it again'],
   [/invalid keyword \(/, 'eBay takes at most 100 letters and 10 words'],
-  [/^rate ([\d.]+)% exceeds break-even ([\d.]+)%|exceeds break-even ([\d.]+)%/, (m) => `${m[1] ? `${m[1]}% is over what a sale earns, ${m[2]}%` : `It is over what a sale earns, ${m[3]}%`}. Say why you want it`],
+  // For a person who may not see what a sale earns, the server leaves the number out.
+  [/(?:^rate ([\d.]+)% )?exceeds break-even(?: ([\d.]+)%)?/, (m) => `${m[1] ? `${m[1]}%` : 'It'} is over what a sale earns${m[2] ? `, ${m[2]}%` : ''}. Say why you want it`],
+  [/^rate ([\d.]+)% is still over break-even(?: ([\d.]+)%)?, but lower than the ([\d.]+)% it has now/, (m) => `${m[1]}% is still over what a sale earns${m[2] ? `, ${m[2]}%` : ''}, but lower than the ${m[3]}% of now`],
   [/rate floor cannot exceed rate cap|min \d+¢ > max|is above max\w+Cents|lowest .* above .* highest/, 'The lowest must be under the highest'],
   [/Amazon's own floor is €1/, 'Amazon’s lowest budget is €1.00'],
   [/^budget requires amount/, 'Type how much first'],

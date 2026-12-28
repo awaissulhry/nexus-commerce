@@ -28,7 +28,14 @@ describe('a refusal', () => {
     expect(serverWords("A bid of €0.01 is below Amazon's minimum of €0.02 in IT, so nothing was sent to Amazon.", eur)).toBe('€0.01 is under Amazon’s lowest bid, €0.02')
     expect(serverWords('Changed since: now bid 45¢ (the screen showed bid 40¢). Nothing was written, so the newer value stands.', eur)).toBe('Somebody changed it meanwhile. It is €0.45 now, and that stays')
     expect(serverWords('rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns, 38%. Say why you want it')
+    expect(serverWords('dynamic cap: rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('It is over what a sale earns, 38%. Say why you want it')
     expect(serverWords('not_found')).toBe('It is not in Nexus any more. Read the page again')
+  })
+  it('🔴 the same for a person who may not see what a sale earns: the server leaves the number out, and the words stay', () => {
+    expect(serverWords('rate 62% exceeds break-even (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns. Say why you want it')
+    expect(serverWords('rate (hidden) exceeds break-even (pass an explicit override with a reason to force)')).toBe('It is over what a sale earns. Say why you want it')
+    expect(plainWords('rate 20% is still over break-even 15.5%, but lower than the 30% it has now')).toBe('20% is still over what a sale earns, 15.5%, but lower than the 30% of now')
+    expect(plainWords('rate 20% is still over break-even, but lower than the 30% it has now')).toBe('20% is still over what a sale earns, but lower than the 30% of now')
   })
   it('an unknown one stands after who said no, never with code', () => {
     expect(serverWords('target group is busy (entityId=cmabcdefghij0123456789xyz)')).toBe('Nexus said no. Target group is busy')

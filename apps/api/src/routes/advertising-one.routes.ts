@@ -17,6 +17,7 @@ import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHookWith, type MoneyKeys } from '../lib/auth/field-filter.js'
+import { answerWithoutLimit } from '../lib/auth/limit-words.js'
 import { blockedOf } from '../services/advertising/one/blocked.js'
 import { oneAbout, oneCampaign, oneGroup, onePortfolio, portfolioProducts } from '../services/advertising/one/head.js'
 import { historyOf } from '../services/advertising/one/history.js'
@@ -41,6 +42,8 @@ const HISTORY = PICK.extend({ from: DAY.optional(), to: DAY.optional(), before: 
 
 const advertisingOneRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preSerialization', financialFilterHookWith(ADS_ONE_MONEY))
+  // A refused rate says in the log what a sale leaves for ads.
+  app.addHook('preSerialization', async (request, _reply, body) => (rightsOf(request).margins ? body : answerWithoutLimit(body)))
   const found = <T>(reply: FastifyReply, what: string) => (body: T | null) => { if (body) return body; void reply.code(404); return { error: `This ${what} is not in Nexus. It can be archived at the shop, or belong to another business.` } }
   const heads = { campaign: oneCampaign, group: oneGroup, portfolio: onePortfolio } as const
   for (const of of ['campaign', 'group', 'portfolio'] as const) {

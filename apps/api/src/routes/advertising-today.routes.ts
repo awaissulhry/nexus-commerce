@@ -40,6 +40,7 @@ import { weekOf, weeksOf } from '../services/advertising/today/weeks.js'
 import { romeMidnight } from '../services/advertising/top-bar/top-bar.service.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { pressHooks } from '../services/advertising/person-window.js'
+import { answerWithoutLimit } from '../lib/auth/limit-words.js'
 import { DAY, answer, rightsOf } from './advertising-manager.routes.js'
 
 const QUESTIONS = z.object({ from: z.enum(ADS_TODAY_FROM), view: z.enum(ADS_TODAY_VIEWS).default('waiting') })
@@ -88,7 +89,7 @@ const COLUMNS = ['when', 'shop', 'market', 'who', 'name', 'what', 'about', 'camp
 
 const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   pressHooks(app)
-  app.addHook('preSerialization', async (request, _reply, body) => (rightsOf(request).adSpend ? body : emptied(body)))
+  app.addHook('preSerialization', async (request, _reply, body) => { const may = rightsOf(request), said = may.margins ? body : answerWithoutLimit(body); return may.adSpend ? said : emptied(said) })
   app.get('/advertising/today/questions', (request, reply) => answer(reply, QUESTIONS, request.query, async (q) => { const a = await asksOf(q, q.from === 'asked' ? await inboxViewer(request) : null); const may = rightsOf(request), b = may.margins ? a : withoutMargins(a); return may.adSpend ? b : withoutMoney(b) }))
   app.get('/advertising/today/kinds', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return kindsNow() })
   app.get('/advertising/today/judge', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return judgeNow() })
@@ -102,7 +103,7 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/today/log.csv', async (request, reply) => {
     const q = LOG.safeParse(request.query)
     if (!q.success) return reply.code(400).send({ error: 'the query is not one this file takes' })
-    const lines = await logLines(q.data, !rightsOf(request).adSpend), day = (d: Date) => d.toISOString().slice(0, 10)
+    const may = rightsOf(request), all = await logLines(q.data, !may.adSpend), lines = may.margins ? all : answerWithoutLimit(all), day = (d: Date) => d.toISOString().slice(0, 10)
     const body = csvDocument(COLUMNS, lines.map((l) => [l.at, l.channel, l.market ?? '', l.maker, l.by ?? '', l.what, l.name, l.campaign?.name ?? '', valueOut(l.unit, l.before), valueOut(l.unit, l.after), l.unit, l.currency ?? '', l.count, l.went, l.why ?? '', l.error ?? '']))
     return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="ads-changes_${day(q.data.from)}_${day(q.data.to)}.csv"`).header('Cache-Control', 'no-store').send(`\uFEFF${body}`)
   })

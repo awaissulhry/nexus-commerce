@@ -51,6 +51,7 @@ import { logger } from '../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../services/ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT, marketplaceShort } from '../services/ads-core/ebay-marketplace.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
+import { answerWithoutLimit, withoutLimit } from '../lib/auth/limit-words.js'
 import { adMoneyOnly } from '../lib/auth/sees-money.js'
 
 const SHORT_BY_MKT = EBAY_MARKETPLACE_SHORT // D3 — one shared map
@@ -70,13 +71,16 @@ export const EBAY_ADS_MONEY: MoneyKeys = {
       'bidFloorCents', 'bidCapCents', 'fromBidCents', 'toBidCents', 'suggestedCents', 'avgCostPerClickCents', 'feesCents'].map((k) => [k, FIELDS.financialsAdspendView]),
   ),
   trailingSales30dCents: FIELDS.financialsRevenueView, salesAtRiskCentsPerWeek: FIELDS.financialsRevenueView,
-  costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView, breakEvenTax: FIELDS.financialsMarginsView, earnsPctTax: FIELDS.financialsMarginsView,
+  costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView, breakEven: FIELDS.financialsMarginsView, breakEvenTax: FIELDS.financialsMarginsView, earnsPctTax: FIELDS.financialsMarginsView,
 }
 
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   const withoutKeys = financialFilterHookWith(EBAY_ADS_MONEY)
-  // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …").
-  app.addHook('preSerialization', async (req, reply, body) => { const left = await withoutKeys(req, reply, body); return rightsOf(req).adSpend ? left : wordsWithoutAmounts(left) })
+  // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …"), and the guard of a rate what a sale leaves.
+  app.addHook('preSerialization', async (req, reply, body) => {
+    const may = rightsOf(req), left = await withoutKeys(req, reply, body), said = may.margins ? left : answerWithoutLimit(left)
+    return may.adSpend ? said : wordsWithoutAmounts(said)
+  })
   /** A file of changes is bids and budgets: closed without the right to see the money of the ads. */
   const FILE = { preHandler: adMoneyOnly }
   /** Money is taken out for a person who may not see it (makers/money.ts). */
@@ -548,7 +552,8 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     const { updateEbayAdsRule } = await import('../services/marketing/ebay-ads-rule-crud.service.js')
     // Who does not see all the money sends the rule back without it, and its name with "…" for an amount: both stay as they are stored.
     const stored = hiddenKeys(req, EBAY_ADS_MONEY) ? await prisma.ebayAdsRule.findUnique({ where: { id: req.params.id } }) : null
-    const body = keepHidden(req, stored, req.body, { extra: EBAY_ADS_MONEY, ...(rightsOf(req).adSpend ? {} : { words: withoutAmounts }) })
+    const may = rightsOf(req), read = (text: string) => { const said = may.margins ? text : withoutLimit(text); return may.adSpend ? said : withoutAmounts(said) }
+    const body = keepHidden(req, stored, req.body, { extra: EBAY_ADS_MONEY, words: read })
     return answer(reply, await updateEbayAdsRule(req.params.id, body, ruleActor(req)))
   })
   // ER5 — immutable config history (full snapshots; sentences render client-side)
