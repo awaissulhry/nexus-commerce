@@ -156,7 +156,7 @@ describe('Needs you', () => {
     expect(v.meter).toMatchObject({ value: 31_240, limit: 25_000, limitLabel: 'Limit €250', words: '€312.40 · limit €250 a send', over: '€62.40 over' })
     expect(v.chips).toEqual([{ code: 'EUR_PER_SEND', label: '€ per send', state: 'fail' }])
     expect(v.heldWords).toBe('7 of 8 checks held')
-    // Amazon's option end is not stored yet: Coming later with the server's reason.
+    // Amazon's option end is not known: the server's reason.
     expect(v.expiry).toEqual({ at: null, later: 'Amazon option expiry is stored from FB-17' })
   })
 
@@ -168,9 +168,9 @@ describe('Needs you', () => {
     expect(cardView(eurCard({ planId: 'plan-9', voidableUntil: '2026-12-15T07:31:00Z' }), OWNER, LATER_NEEDS).fixes[0].action).toEqual({ kind: 'book', planId: 'plan-9' })
     // A € over a limit is the Owner's: the role sees Book held with why.
     expect(cardView(eurCard({ planId: 'plan-9' }), ROLE, LATER_NEEDS).fixes[0].action).toEqual({ kind: 'held', reason: 'Only the Owner picks this (a € limit).' })
-    // A fix not built yet (pallets, FB-18) stays held with what it waits for.
-    const pallet = eurCard({ exception: { ...eurCard().exception, fixes: [{ id: 'BOOK_PALLET', kind: 'LATER', words: 'Book 1 pallet', effect: 'x', who: 'ROLE', picked: false, insideLimits: null, comesWith: 'FB-18' }] } })
-    expect(cardView(pallet, OWNER, LATER_NEEDS).fixes[0].action).toEqual({ kind: 'held', reason: 'Coming later (FB-18): "Book 1 pallet" is not built yet. Nothing is booked from here.' })
+    // Pallets are off for the market: held with the server's sentence.
+    const pallet = eurCard({ exception: { ...eurCard().exception, fixes: [{ id: 'BOOK_PALLET', kind: 'LATER', words: 'Book 1 pallet', effect: 'x', who: 'ROLE', picked: false, insideLimits: null, comesWith: 'Pallets are off for this market: the Owner has not confirmed them' }] } })
+    expect(cardView(pallet, OWNER, LATER_NEEDS).fixes[0].action).toEqual({ kind: 'held', reason: 'Pallets are off for this market: the Owner has not confirmed them. Nothing is booked from here.' })
     const role = cardView(eurCard(), ROLE, LATER_NEEDS).fixes
     expect(role.find((f) => f.id === 'RAISE_LIMIT')?.action).toEqual({ kind: 'held', reason: 'Only the Owner picks this (a € limit).' })
     expect(role.find((f) => f.id === 'SET_UNITS')?.action.kind).toBe('decide')
@@ -345,14 +345,14 @@ describe('the SKUs low at Amazon, also with automatic sending Off (easy send C1)
 })
 
 describe('last night, cover, capacity, next run', () => {
-  it('the tiles: booked, spent and void wait for FB-17 with the server\'s reasons; the month and Watched only are real', () => {
+  it('the tiles: booked, spent and void say when the server does not know them, with its reason; the month and Watched only are real', () => {
     const n = lastNightView(answer())!
     expect(n.summary).toBe('2 sends stopped for you · 42 SKUs looked at')
     expect(n.link).toEqual({ href: '/fulfillment/outbound/fba?view=runs&day=2026-12-14', label: 'Night of 14 Dec in the run log' })
     expect(n.tiles.map((t) => [t.label, t.value, t.hint])).toEqual([
-      ['Sends booked', '—', 'Coming later'],
-      ['Spent since 02:00', '—', 'Coming later · month €420 of €1,500'],
-      ['Void windows open', '—', 'Coming later'],
+      ['Sends booked', '—', 'not known'],
+      ['Spent since 02:00', '—', 'month €420 of €1,500'],
+      ['Void windows open', '—', 'not known'],
       ['Watched only', '1', 'ES · MOSS rule would send 22 u'],
     ])
     expect(n.tiles[0].later).toBe('Auto books sends from FB-17; until then every card waits for a person')
@@ -391,10 +391,14 @@ describe('last night, cover, capacity, next run', () => {
     expect(it).toMatchObject({ median: 'median 38 d', atRisk: '2 out or critical', lands: 'lands: 204 u MXP5 17 Dec', waits: 'waits for you: €71.20 send' })
   })
 
-  it('capacity: the typed limit is real; at Amazon and left wait (Coming later)', () => {
+  it('capacity: the typed limit is real; what is left is not known, with the reason of the server', () => {
     const [it] = capacityViews(answer())
+    const t = answer()
+    t.capacity.comingLater = {}
+    t.capacity.markets[0]!.types[0]!.unknown = 'No size for GALE-1: its m³ cannot be counted'
+    expect(capacityViews(t)[0]!.rows[0]).toMatchObject({ later: 'No size for GALE-1: its m³ cannot be counted' })
     expect(it.month).toBe('December')
-    expect(it.rows[0]).toMatchObject({ label: 'Standard-size', limitLabel: 'Limit 25 m³', words: 'limit 25 m³ · at Amazon and left: Coming later', later: 'Nexus has no source for the m³ at Amazon yet' })
+    expect(it.rows[0]).toMatchObject({ label: 'Standard-size', limitLabel: 'Limit 25 m³', words: 'limit 25 m³ · what is left is not known', later: 'Nexus has no source for the m³ at Amazon yet' })
     expect(it.note).toBe('Limits typed from Seller Central on 1 Dec (Amazon has no API for them). A send that does not fit stops for you.')
   })
 

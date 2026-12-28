@@ -212,9 +212,9 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
   }),
 
   /**
-   * Notification stub. Wired to the in-app Notification table in
-   * a follow-up. For now: emit a structured log line so operators
-   * can grep the cron output.
+   * "Notify operators". Here it only says that the rule wants it (`delivered`: false in a dry run) and writes a log line; the
+   * evaluator of the domain sends it. Replenishment: services/replenishment/rule-notice.service.ts (the bell, and by mail to
+   * those who want it).
    */
   notify: async (action, context, meta) => {
     const message =
@@ -727,6 +727,13 @@ export async function evaluateRule(args: EvaluateRuleArgs): Promise<EvaluateRule
     }
   }
 
+  // Replenishment › Rules: one level for ALL its rules, a ceiling (services/replenishment/automation-state.service.ts). Read at
+  // each evaluation, so lowering it holds at once, also in the middle of a tick. A preview still evaluates.
+  const ceiling = rule.domain === 'replenishment' && !args.noPersist ? await (await import('./replenishment/automation-state.service.js')).readCeiling() : 'AUTO'
+  if (ceiling === 'OFF') {
+    return { ruleId: rule.id, matched: false, status: 'FAILED', actionResults: [], durationMs: Date.now() - startedAt, errorMessage: 'All replenishment rules are Off' }
+  }
+
   // EA1/EA2 — advertising builder rules store a UI-friendly shape (nested condition groups +
   // slug action types). Translate to the engine-native shape in-memory so the conditions-tree
   // + ACTION_HANDLERS below run it unchanged. Domain-gated: replenishment rules are untouched.
@@ -1008,6 +1015,7 @@ export async function evaluateRule(args: EvaluateRuleArgs): Promise<EvaluateRule
   // that one, and an account-level setting should not override a per-rule instruction
   // that is already quieter than it.
   let level: typeof declared = args.forceDryRun && declared === 'AUTO' ? 'PROPOSE' : declared
+  if (ceiling === 'PROPOSE' && level === 'AUTO') level = 'PROPOSE'
 
   // 1f (review 2.7) — the graduation ceiling binds at RUN time too. It bound only when a level was SET
   // (`adsRuleLevelRefusal`), so a rule that reached AUTO another way — `PATCH {enabled, dryRun:false}`, a row

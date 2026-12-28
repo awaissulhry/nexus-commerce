@@ -25,6 +25,11 @@ export function passwordResetLink(rawToken: string): string {
   return `${webBase()}/reset-password?token=${encodeURIComponent(rawToken)}`
 }
 
+/** The page asks for one press: opening the link alone changes nothing. */
+export function emailChangeLink(rawToken: string): string {
+  return `${webBase()}/confirm-email?token=${encodeURIComponent(rawToken)}`
+}
+
 const wrap = (title: string, body: string) => `
   <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;overflow-wrap:anywhere;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a">
     <h1 style="font-size:18px;margin:0 0 16px">${title}</h1>
@@ -72,5 +77,36 @@ export async function sendPasswordResetEmail(opts: {
     subject: 'Reset your Nexus Commerce password',
     html,
     tag: 'auth-password-reset',
+  })
+}
+
+const escaped = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+
+/** To the NEW address. */
+export async function sendEmailChangeLink(opts: { to: string; link: string; expiresAt: Date }): Promise<SendResult> {
+  return sendEmail({
+    to: opts.to, subject: 'Your new e-mail for Nexus Commerce', tag: 'auth-email-change',
+    html: wrap('Is this your new e-mail?', `<p>Somebody wants to sign in to Nexus Commerce with this address from now on. If it was you, open the page and press the button there.</p>
+     ${button(opts.link, 'Yes, this is my e-mail')}
+     <p style="font-size:12px;color:#666">The link works once, until ${opts.expiresAt.toUTCString()}. If it was not you, do nothing: nothing changes.</p>`),
+  })
+}
+
+/** To the OLD address, before anything can change. */
+export async function sendEmailChangeNotice(opts: { to: string; newEmail: string }): Promise<SendResult> {
+  return sendEmail({
+    to: opts.to, subject: 'Somebody wants to change your e-mail in Nexus Commerce', tag: 'auth-email-change-notice',
+    html: wrap('Is it you who changes the e-mail?', `<p>Somebody who knows your password asked to sign in with <strong>${escaped(opts.newEmail)}</strong> from now on. Nothing is changed yet.</p>
+     <p>If it was you, open the link that went to the new address.</p>
+     <p><strong>If it was not you:</strong> change your password now, and sign out everywhere (Settings, My account).</p>`),
+  })
+}
+
+/** To the OLD address, when it is done. */
+export async function sendEmailChangedNotice(opts: { to: string; newEmail: string }): Promise<SendResult> {
+  return sendEmail({
+    to: opts.to, subject: 'Your e-mail in Nexus Commerce is changed', tag: 'auth-email-changed',
+    html: wrap('Your e-mail is changed', `<p>From now on you sign in with <strong>${escaped(opts.newEmail)}</strong>. This address does not open Nexus any more.</p>
+     <p><strong>If it was not you:</strong> tell an owner of your business at once. They can switch the login off.</p>`),
   })
 }

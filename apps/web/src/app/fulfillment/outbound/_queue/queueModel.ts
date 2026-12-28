@@ -69,10 +69,12 @@ export interface QueueOrder {
   payment?: OrderPayment
   /** Why a person must look at this order first (`_lib/askFirst.ts`). */
   askFirst?: string
+  /** The first line whose product has no weight: no price can be asked for before the shipment is made. */
+  noWeightSku?: string
   /** On hold tab only: the held shipment. */
   hold?: {
     shipmentId: string; heldAt: string | null; reason: string | null
-    /** The held shipment's warehouse code (optional: the API does not send it yet). */
+    /** The held shipment's warehouse code; null = none. */
     warehouseCode?: string | null
   } | null
 }
@@ -397,8 +399,9 @@ export function holdsLinkShown(row: Pick<QueueOrder, 'shortLines'>, tab: ShipQue
 }
 
 export const HOLDS_LINK_TITLE = 'Opens Stock › Holds: which orders hold these units'
-export const CREATE_FIRST = 'Create shipment first'
-export const CREATE_FIRST_TIP = 'Coming later: a rate before the shipment exists needs a queue-level rate read.'
+/** The button of an order without a shipment: it asks the carriers once, for this order only. */
+export const PRICE = 'Price'
+export const PRICE_TIP = 'Ask the carriers what a label for this order would cost. Nothing is bought.'
 export const NEEDS_CARRIER = 'Needs a carrier'
 export const NO_SENDCLOUD = 'Sendcloud is not connected'
 
@@ -440,27 +443,49 @@ export function rateNames(r: { source: string; carrier: string; serviceName: str
   return { service, carrier: SOURCE_WORDS[r.source] ?? carrier }
 }
 
+/** What a label for this order would cost, asked by a press (GET /fulfillment/outbound/orders/:id/rate). */
+export interface OrderPrice { priceEur: number; currencyCode: string; carrier: string; serviceName: string; source: string; weightGrams: number; warehouseCode: string | null; rule: string | null }
+export type PriceRead = { state: 'reading' } | { state: 'read'; price: OrderPrice } | { state: 'none'; why: string }
+
 /** The Carrier · rate cell of one row. */
 export type RateCell =
-  | { kind: 'create-first' }
+  /** No shipment yet: the button "Price", or why it is held. */
+  | { kind: 'ask'; held: string | null }
+  | { kind: 'price'; amount: { value: number; currency: string }; service: string; tip: string }
   | { kind: 'needs-carrier' }
   | { kind: 'reading' }
-  | { kind: 'no-rate'; why: string }
+  /** `again`: a person asked for it, and may ask once more. */
+  | { kind: 'no-rate'; why: string; again?: true }
   | { kind: 'rate'; amount: { value: number; currency: string }; service: string; carrier: string; warehouse: string | null }
 
 /**
- * What the Carrier · rate cell shows. No shipment (every tab but On hold) → "Create shipment first". On hold: no carrier
+ * What the Carrier · rate cell shows. No shipment (every tab but On hold) → the button "Price", held while a product has no weight (Nexus
+ * never asks for a guessed one), then what the carriers answered. On hold: no carrier
  * can buy it → "Needs a carrier"; else the bulk-rates answer for its shipment (none yet → reading).
  */
-export function rateCellOf(row: QueueOrder, carrierConnected: boolean | null, rates: ReadonlyMap<string, BulkRate> | null): RateCell {
+export function rateCellOf(row: QueueOrder, carrierConnected: boolean | null, rates: ReadonlyMap<string, BulkRate> | null, prices: ReadonlyMap<string, PriceRead> = new Map()): RateCell {
   const shipmentId = row.hold?.shipmentId
-  if (!shipmentId) return { kind: 'create-first' }
   if (needsCarrier(row, carrierConnected)) return { kind: 'needs-carrier' }
+  if (!shipmentId) return priceCellOf(row, prices.get(row.id))
   const r = rates?.get(shipmentId)
   if (!r) return { kind: 'reading' }
   if ('error' in r) return { kind: 'no-rate', why: r.error || 'No carrier offers a rate for this parcel.' }
   const names = rateNames(r)
   return { kind: 'rate', amount: { value: r.priceEur, currency: 'EUR' }, service: names.service, carrier: names.carrier, warehouse: row.hold?.warehouseCode?.trim() || null }
+}
+
+function priceCellOf(row: Pick<QueueOrder, 'noWeightSku'>, read: PriceRead | undefined): RateCell {
+  if (read?.state === 'reading') return { kind: 'reading' }
+  if (read?.state === 'none') return { kind: 'no-rate', why: read.why, again: true }
+  if (!read) return { kind: 'ask', held: row.noWeightSku ? `${row.noWeightSku} has no weight in Nexus. Give the product its weight, or create the shipment and weigh the parcel.` : null }
+  const { price } = read, names = rateNames(price)
+  return {
+    kind: 'price', amount: { value: price.priceEur, currency: price.currencyCode }, service: names.service,
+    tip: [
+      [names.service, names.carrier, price.warehouseCode].filter(Boolean).join(' · '), price.rule ? `By the rule “${price.rule}”` : 'The cheapest one',
+      `For ${(price.weightGrams / 1000).toLocaleString('en-GB', { maximumFractionDigits: 2 })} kg: the weight of the products. The box is not counted, so the label can cost more`,
+    ].join('. ') + '.',
+  }
 }
 
 /** A failed bulk-rates call: every id it asked for gets the same "no rate" words. */

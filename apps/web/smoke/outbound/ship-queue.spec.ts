@@ -535,13 +535,10 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(dataRows(page).first()).toBeVisible()
   })
 
-  test('O02c: the Views menu offers Save as view… and holds "Show my views as tabs" with the board\'s reason', async ({ page }) => {
+  test('O02c: the Views menu offers Save as view…', async ({ page }) => {
     await openTab(page, 'ready')
     await page.getByRole('button', { name: /^Views/ }).click()
     await expect(page.getByRole('menuitem', { name: /Save as view…/ })).toBeVisible()
-    const tabs = page.getByRole('menuitem', { name: /Show my views as tabs/ })
-    await expect(tabs).toHaveAttribute('aria-disabled', 'true')
-    await expect(tabs).toContainText('Coming later: views as tabs, each with its own filters and columns, need new backend (size S).')
     await page.keyboard.press('Escape')
   })
 })

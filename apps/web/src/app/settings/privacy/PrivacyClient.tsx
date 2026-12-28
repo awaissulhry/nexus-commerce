@@ -3,7 +3,7 @@
 /**
  * Settings › Data and privacy: a copy of the data, how long Nexus keeps things, the requests of buyers, the agreements, and what hangs on
  * your own sign-in. New build of 25 December 2026. Every action of the page before is here; what switches nothing is locked and told, and
- * the page says what a copy does NOT hold. A mail about an eBay deletion request leads here: "Requests of buyers" says what happens.
+ * the page says what a copy does NOT hold. An alert about an eBay deletion request leads here: "Requests of buyers" (BuyerRequests.tsx).
  */
 import { useCallback, useMemo, useState } from 'react'
 import { Download, FileDown } from 'lucide-react'
@@ -17,6 +17,7 @@ import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { partStyles as p } from '../_parts/Lines'
 import { useSettingsForm } from '../_shell/SettingsSaveBar'
 import { NotInUse, SetCard, SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
+import { BuyerRequests } from './BuyerRequests'
 import { changedKeys, consentWords, daysProblem, DOCUMENTS, DOES_NOTHING, draftOf, exportState, hangsWords, IN_THE_COPY, LIMITS, NO_EFFECT, NOT_IN_THE_COPY, VERSION, WORKS, type AccountPreview, type Consents, type Draft, type ExportRow, type Retention } from './privacyModel'
 import c from './privacy.module.css'
 
@@ -85,22 +86,6 @@ function Keep() {
       ))}
       {r && DOES_NOTHING.map(({ key, label, words }) => <div key={key} className={c.nothing}><NotInUse label={label} value={`${(r.policies[key] ?? r.defaults[key]).toLocaleString('en-GB')} days`} /><small className={p.sub}>{words}</small></div>)}
       <p className={s.note}>How long a chat keeps the name of a buyer is set in <Link href="/messages/settings">Messages › Settings</Link>.</p>
-    </SetCard>
-  )
-}
-
-/** Only words, no button: deciding on and carrying out such a request deletes data for good, and that is not built. */
-function BuyerRequests() {
-  return (
-    <SetCard id="requests" title="Requests of buyers">
-        <p className={s.note}>A buyer may ask what you hold about them, or ask you to delete it. Nexus has no button for this yet. This is what happens today:</p>
-        <SummaryTable label="What happens with a request today" stackOnPhone align={['left', 'left']} widths={['34%', undefined]} columns={['Who asks', 'What Nexus does']} rows={[
-          { id: 'shopify', cells: ['A Shopify buyer, to be deleted', 'Takes away their yes to advertising, and cleans their chats. Orders, returns, invoices and reviews stay.'] },
-          { id: 'shopify-copy', cells: ['A Shopify buyer, for a copy', 'Writes down that they asked. You answer them.'] },
-          { id: 'ebay', cells: ['An eBay buyer, to be deleted', 'Looks for their order and tells you with an alert. It deletes nothing.'] },
-          { id: 'direct', cells: ['A buyer who writes to you', 'Nothing by itself. You answer them.'] },
-        ]} />
-        <p className={s.note}>Invoices must stay for the tax office, so “delete” never means everything. Ask your adviser what you must do, and until when.</p>
     </SetCard>
   )
 }

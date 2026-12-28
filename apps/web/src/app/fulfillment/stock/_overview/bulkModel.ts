@@ -157,6 +157,17 @@ export function reasonGroups(way: PieceWay): Array<{ label: string; reasons: Cou
 /** The number tells the way after the reason was chosen (`chosenFor`): a reason that does not fit it goes, and a person chooses again. */
 export const keptReason = (id: string, chosenFor: PieceWay, now: PieceWay): string => (id && now && now !== chosenFor && !FITS[now].includes(id) ? '' : id)
 
+/** "Set the count" on many rows goes both ways: a row that goes up is no damage, and nothing was found where one goes down. Null: the reason fits
+ *  every row that is sent. */
+export function reasonMisfit(lines: readonly Pick<AdjustLine, 'target' | 'after' | 'send'>[], reasonId: string): string | null {
+  const reason = ADJUST_REASONS.find((r) => r.id === reasonId)
+  if (!reason) return null
+  const wrong = (way: 'in' | 'out') => (FITS[way].includes(reasonId) ? 0 : lines.filter((l) => l.send && (way === 'in' ? l.after > l.target.onHand : l.after < l.target.onHand)).length)
+  const up = wrong('in'), down = wrong('out')
+  if (up) return `${plural(up, 'row goes', 'rows go')} up: “${reason.label}” does not fit.`
+  return down ? `${plural(down, 'row goes', 'rows go')} down: “${reason.label}” does not fit.` : null
+}
+
 /** The count of ONE row (its cell, and "Set the count" in the product window): more than was there comes in, less goes out. Nothing typed, or the
  *  same number: a count, all ten reasons are there, Recount first. */
 export const countWay = (seen: number, typed: number | null): Exclude<PieceWay, null> => (typed === null || typed === seen ? 'count' : typed > seen ? 'in' : 'out')
@@ -599,16 +610,17 @@ export function reserveLines(targets: readonly BulkTarget[], units: number | nul
   })
 }
 
-export interface ReserveBody { productId: string; locationId: string; quantity: number; reason: ReserveReason; orderId?: string; ttlMs?: number }
+export interface ReserveBody { productId: string; locationId: string; quantity: number; reason: ReserveReason; orderId?: string; ttlMs?: number; note?: string }
 
 /** One row's reserve. `until` empty = until released; a past time is refused before sending (null). */
-export function reserveBody(t: BulkTarget, units: number, reason: ReserveReason, orderId: string, untilMs: number | null, nowMs: number): ReserveBody | null {
+export function reserveBody(t: BulkTarget, units: number, reason: ReserveReason, orderId: string, untilMs: number | null, nowMs: number, note = ''): ReserveBody | null {
   if (untilMs != null && untilMs <= nowMs) return null
-  const order = orderId.trim()
+  const order = orderId.trim(), words = note.trim()
   return {
     productId: t.productId, locationId: t.locationId, quantity: units, reason,
     ...(order ? { orderId: order } : {}),
     ...(untilMs != null ? { ttlMs: untilMs - nowMs } : {}),
+    ...(words ? { note: words } : {}),
   }
 }
 

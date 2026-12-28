@@ -19,7 +19,7 @@ import { HIDDEN_HINT, HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hidd
 import { centsWords } from '../../_lib/money'
 import { dayWords, whenWords } from '../../_lib/whenWords'
 import { actorWords } from '../_window/windowModel'
-import { isOpen, moneyPair, reasonWords, statusPill, toEuroCents, type ProblemMove } from '../_window/problemsModel'
+import { isOpen, moneyPair, reasonWords, statusPill, stepViews, toEuroCents, type ProblemMove, type ProblemStep, type StepView } from '../_window/problemsModel'
 
 const WHEN = { timeZone: 'Europe/Rome' } as const
 
@@ -139,6 +139,9 @@ export interface ProblemItem {
   purchaseOrder: { id: string; poNumber?: string | null } | null
   supplier: { id: string; name: string } | null
   line: { id: string; sku: string; product?: { title?: string | null; variant?: string | null; thumbnailUrl?: string | null } | null } | null
+  /** A claim about several lines (Quality check); a problem of one line has `line` and none here. */
+  lines?: Array<{ itemId: string; sku: string; quantity: number; costImpactCents?: number | null; product?: { title?: string | null; variant?: string | null; thumbnailUrl?: string | null } | null }>
+  steps?: ProblemStep[]
 }
 
 export interface ProblemsAnswer {
@@ -206,6 +209,8 @@ export interface ProblemRow {
   happened: string
   change: string | null
   product: { title: string; sku: string; variant: string | null; photo: string | null } | null
+  /** Every SKU it is about (a claim can name several lines). */
+  skus: string[]
   shipmentName: string
   poNumber: string | null
   supplier: string | null
@@ -216,6 +221,10 @@ export interface ProblemRow {
   since: string
   reported: string
   note: string | null
+  /** "Opened again: the credit note was for another order"; null: it never was closed. */
+  again: string | null
+  /** Every step with its note, the newest first. */
+  steps: StepView[]
 }
 
 export const shipmentNameOf = (p: Pick<ProblemItem, 'shipment' | 'purchaseOrder'>) =>
@@ -247,7 +256,14 @@ export function problemRow(p: ProblemItem, rates: Rates, now: number = Date.now(
   const photos = p.photoUrls?.length ?? 0
   const age = p.ageDays ?? Math.max(0, Math.floor((now - Date.parse(p.reportedAt)) / 86_400_000))
   const sinceAt = p.status === 'ACKNOWLEDGED' ? p.acknowledgedAt : p.status === 'REPORTED' ? null : p.resolvedAt ?? p.acknowledgedAt
-  const product = p.line ? {
+  const many = p.line ? [] : p.lines ?? []
+  const last = p.steps?.[0]
+  const product = many.length ? {
+    title: `${many.length} ${many.length === 1 ? 'product' : 'products'}`,
+    sku: many.slice(0, 2).map((l) => l.sku).join(', ') + (many.length > 2 ? ` and ${many.length - 2} more` : ''),
+    variant: null,
+    photo: many.find((l) => l.product?.thumbnailUrl)?.product?.thumbnailUrl ?? null,
+  } : p.line ? {
     title: p.line.product?.title?.trim() || p.line.sku,
     sku: p.line.sku,
     variant: p.line.product?.variant?.trim() || null,
@@ -263,6 +279,7 @@ export function problemRow(p: ProblemItem, rates: Rates, now: number = Date.now(
     happened: (desc || 'No note') + (photos ? ` · ${photos} photo${photos === 1 ? '' : 's'}` : ''),
     change: changeWords(p),
     product,
+    skus: many.length ? many.map((l) => l.sku) : p.line ? [p.line.sku] : [],
     shipmentName: shipmentNameOf(p),
     poNumber: p.purchaseOrder?.poNumber ?? null,
     supplier: p.supplier?.name ?? null,
@@ -272,6 +289,8 @@ export function problemRow(p: ProblemItem, rates: Rates, now: number = Date.now(
     since: p.status === 'REPORTED' ? `${age} d open` : sinceAt ? `since ${dayWords(sinceAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, '')}` : '',
     reported: `${whenWords(p.reportedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, '')} · ${actorWords(p.reportedBy, meId, p.reportedByName)}`,
     note: p.resolutionNotes?.trim() || null,
+    again: p.status === 'REPORTED' && last?.to === 'REPORTED' && last.at !== null ? `Opened again${last.note ? `: ${last.note}` : ''}` : null,
+    steps: stepViews(p, now, meId),
   }
 }
 
@@ -368,13 +387,13 @@ export const supplierBars = (rows: readonly ProblemRow[]) => barsBy(rows, (r) =>
 
 export type PageMove = ProblemMove | 'REPORTED'
 
-export const PAGE_MOVE_WORDS: Record<PageMove, { verb: string; done: string; note: 'required' | 'optional' | 'none' | 'later' }> = {
+export const PAGE_MOVE_WORDS: Record<PageMove, { verb: string; done: string; note: 'required' | 'optional' | 'none' }> = {
   ACKNOWLEDGED: { verb: 'Acknowledge', done: 'acknowledged', note: 'none' },
   RESOLVED: { verb: 'Resolve', done: 'resolved', note: 'optional' },
   WAIVED: { verb: 'Waive', done: 'waived', note: 'required' },
   DISPUTED: { verb: 'Mark disputed', done: 'marked disputed', note: 'required' },
-  // The server keeps a note only on Resolved, Disputed and Waived: a reopen note is not stored yet (NEED, backend S).
-  REPORTED: { verb: 'Reopen', done: 'reopened', note: 'later' },
+  // The reason stands in the history of the problem; the note it was closed with stays on it.
+  REPORTED: { verb: 'Reopen', done: 'reopened', note: 'optional' },
 }
 
 /** Which statuses a move starts from (I34: New → all four; Acknowledged → Resolve, Waive, Dispute; Disputed → Resolve, Waive; closed → Reopen). */
@@ -421,12 +440,13 @@ export function rowMove(status: string): { to: PageMove; label: string; asks: bo
 /** POST …/discrepancies/bulk-status: every row with the status the screen showed. */
 export function bulkBody(rows: ReadonlyArray<Pick<ProblemRow, 'id' | 'status'>>, to: PageMove, note: string) {
   const n = note.trim()
-  return { status: to, ...(n && to !== 'REPORTED' ? { resolutionNotes: n } : {}), rows: rows.map((r) => ({ id: r.id, fromStatus: r.status })) }
+  return { status: to, ...(n ? { resolutionNotes: n } : {}), rows: rows.map((r) => ({ id: r.id, fromStatus: r.status })) }
 }
 
 /** The PATCH of a reopen (the window's statusBody covers the other moves): back to New, from the status shown. */
-export function reopenBody(fromStatus: string) {
-  return { status: 'REPORTED' as const, fromStatus }
+export function reopenBody(fromStatus: string, note = '') {
+  const n = note.trim()
+  return { status: 'REPORTED' as const, fromStatus, ...(n ? { resolutionNotes: n } : {}) }
 }
 
 /** "2 problems resolved." and, when some were skipped, who moved them meanwhile, by name. */
@@ -440,10 +460,10 @@ const DID: Record<string, string> = { REPORTED: 'reopened', ACKNOWLEDGED: 'ackno
 export function bulkWords(answer: unknown, to: PageMove, names: ReadonlyMap<string, string>): { done: string; skipped: string | null } {
   const a = answer as { changed?: unknown; skipped?: unknown } | null
   const changed = Array.isArray(a?.changed) ? a!.changed.length : 0
-  const skipped = Array.isArray(a?.skipped) ? (a!.skipped as Array<{ id: string; current: string | null }>) : []
+  const skipped = Array.isArray(a?.skipped) ? (a!.skipped as Array<{ id: string; current: string | null; why?: string }>) : []
   const done = `${changed} ${changed === 1 ? 'problem' : 'problems'} ${PAGE_MOVE_WORDS[to].done}.`
   if (skipped.length === 0) return { done, skipped: null }
-  const each = skipped.map((x) => `${names.get(x.id) ?? 'A problem'} was skipped: ${x.current ? `someone ${DID[x.current] ?? 'moved'} it meanwhile` : 'it is gone'}.`).join(' ')
+  const each = skipped.map((x) => `${names.get(x.id) ?? 'A problem'} was skipped: ${x.why ? x.why.replace(/\.$/, '') : x.current ? `someone ${DID[x.current] ?? 'moved'} it meanwhile` : 'it is gone'}.`).join(' ')
   const verb = PAGE_MOVE_WORDS[to].verb
   const total = changed + skipped.length
   const rest = total - changed
@@ -498,7 +518,7 @@ export const CSV_COLUMNS = [
   { key: 'reason', header: 'Reason', value: (r: ProblemRow) => r.reason },
   { key: 'happened', header: 'What happened', value: (r: ProblemRow) => r.happened },
   { key: 'change', header: 'Expected → actual', value: (r: ProblemRow) => r.change ?? '' },
-  { key: 'sku', header: 'SKU', value: (r: ProblemRow) => r.product?.sku ?? '' },
+  { key: 'sku', header: 'SKU', value: (r: ProblemRow) => r.skus.join(' ') },
   { key: 'shipment', header: 'Shipment', value: (r: ProblemRow) => r.shipmentName },
   { key: 'po', header: 'PO', value: (r: ProblemRow) => r.poNumber ?? '' },
   { key: 'supplier', header: 'Supplier', value: (r: ProblemRow) => r.supplier ?? '' },

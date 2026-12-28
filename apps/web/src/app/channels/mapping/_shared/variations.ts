@@ -14,7 +14,7 @@
  */
 
 import type {
-  CollisionResolverKind, ListingSplitMode, VariationRuleAxis, VariationRuleView,
+  CollisionResolverKind, ListingSplitMode, VariationRuleAxis, VariationRulePreview, VariationRuleView,
   VariationRuleWrite, VariationThemeOption, VariationValueMapCount,
 } from './contracts'
 
@@ -195,6 +195,23 @@ export function variationMappingListHref(view: VariationRuleView): string {
  * checked against that module's list by this file's test, so a rename there fails here.
  */
 export const VARIATION_MAPPING_LIST_VALUES = ['derived', 'rule', 'overridden'] as const
+
+/** Why "Write a rule for …" cannot be pressed. The rule holds what is automatic now; a person looks at what it changes before it counts. */
+export function ruleHeld(view: VariationRuleView, busy: boolean): string | null {
+  if (view.writeBlockedReason) return view.writeBlockedReason
+  if (busy) return 'One moment…'
+  if (view.channel === 'AMAZON' && !view.categoryId) return 'Choose a category at the left first: on Amazon each category has its own themes'
+  return includedAxes(view).length === 0 ? 'No product here has colours, sizes or another choice' : null
+}
+
+/** What the preview needs of a rule: the one on the page when it differs from what counts now, else nothing. */
+export const previewRule = (view: VariationRuleView, dirty: boolean) => (dirty ? { rule: buildVariationWrite(view, true).rule } : {})
+export function previewCounts({ variants, clash, empty }: VariationRulePreview['listings'][number]['counts']): string {
+  const words = [`${variants} ${variants === 1 ? 'variant' : 'variants'}`]
+  if (clash > 0) words.push(`${clash} cannot be told apart`)
+  if (empty > 0) words.push(`${empty} without a value`)
+  return words.join(', ')
+}
 
 /** Only the axes this coordinate actually delivers, in delivery order — what the chips show. */
 export function includedAxes(view: VariationRuleView): VariationRuleAxis[] {

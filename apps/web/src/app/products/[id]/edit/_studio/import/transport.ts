@@ -61,7 +61,7 @@ export class ImportContractError extends Error {
 /** The endpoint has not shipped. A different sentence from "the request failed" — PES.4's split. */
 export class ImportNotShipped extends Error {
   constructor(status: number) {
-    super(`The import endpoint is not deployed yet (HTTP ${status}).`)
+    super(`Nexus could not take the file now (HTTP ${status}). Reload the page and try again.`)
     this.name = 'ImportNotShipped'
   }
 }

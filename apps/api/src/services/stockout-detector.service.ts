@@ -425,5 +425,8 @@ export async function listStockoutEvents(args: {
     take: limit,
     include: { location: { select: { code: true, name: true } } },
   })
-  return { items: rows, count: rows.length }
+  // Insights › Stockouts by brand: the event holds the product's id only.
+  const { brandsOf } = await import('./stock/variant-words.js')
+  const brands = await brandsOf(rows.map((r) => r.productId))
+  return { items: rows.map((r) => ({ ...r, brand: brands.get(r.productId) ?? null })), count: rows.length }
 }

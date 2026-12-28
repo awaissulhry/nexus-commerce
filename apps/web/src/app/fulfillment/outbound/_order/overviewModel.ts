@@ -2,7 +2,8 @@
  * The lines of an order with their money, and what its stock says. Pure; the order window's tab "Money and papers" reads them
  * through `orders/_window/detail/orderDetail.ts`.
  *
- *   itemsCard(o)    "2 lines · 2 units", each line (photo, title, SKU, variant, line total, "1 × €189.00", VAT), the sums
+ *   itemsCard(o)    "2 lines · 2 units", each line (photo, title, SKU, variant, line total, "1 × €189.00"), the sums
+ *   lineTaxes(o)    the tax that the channel sent for each line, or that there is none
  *   stockFacts(o)   Stock (from the parcels: picked / not picked yet), Invoice, Returns
  */
 import { lineTotalOf } from '@nexus/shared/order-lines'
@@ -44,14 +45,11 @@ export function flagTags(o: OverviewOrder): Array<{ tone: Tone; word: string }> 
   return t
 }
 
-const vatWords = (rate: number | string | null | undefined) => (rate == null || rate === '' ? 'Tax not stored' : `IT VAT ${Number(rate)} %`)
-
 export function itemsCard(o: OverviewOrder) {
   const units = o.items.reduce((s, it) => s + it.quantity, 0)
   const itemsTotal = o.items.reduce((s, it) => s + lineTotalOf(it), 0)
   const shipping = Math.round((Number(o.totalPrice) - itemsTotal) * 100) / 100
   const tags = [{ tone: 'neutral' as Tone, word: channelWords(o.channel, o.marketplace) }, ...flagTags(o)]
-  const anyVat = o.items.some((it) => it.itVatRatePct != null && it.itVatRatePct !== '')
   return {
     sub: `${plural(o.items.length, 'line')} · ${plural(units, 'unit')}`,
     lines: o.items.map((it) => ({
@@ -64,14 +62,33 @@ export function itemsCard(o: OverviewOrder) {
       tags,
       lineTotal: moneyWords(lineTotalOf(it), o.currencyCode),
       qtyPrice: `${it.quantity} × ${moneyWords(Number(it.price), o.currencyCode)}`,
-      vat: vatWords(it.itVatRatePct),
     })),
     itemsTotal: moneyWords(itemsTotal, o.currencyCode),
     total: moneyWords(Number(o.totalPrice), o.currencyCode),
     totalHint: shipping > 0 ? `Items + shipping ${moneyWords(shipping, o.currencyCode)}, as the channel sent it` : 'Free shipping; as the channel sent it',
-    taxWord: anyVat ? 'IT VAT on each line' : 'Not stored per line',
-    taxHint: anyVat ? 'Stored for Italian VAT only' : `Coming later: tax per line for ${chName(o)}`,
   }
+}
+
+/** A line with what its channel wrote on it (`GET /api/orders/:id` sends the stored fields whole). */
+interface TaxedLine {
+  id: string; sku: string; title?: string | null; product?: { name?: string | null } | null
+  amazonMetadata?: { ItemTax?: { Amount?: unknown; CurrencyCode?: unknown } | null } | null
+  ebayMetadata?: { taxAmount?: unknown } | null
+}
+/**
+ * The tax of each line as the channel sent it. Amazon and eBay send an amount with the line; of a Shopify or Etsy order Nexus keeps none.
+ * An amount of 0 is no tax (inside the EU the price holds the VAT, and the channel names none). Null = an order that no channel sent.
+ */
+export function lineTaxes(o: { channel: string; currencyCode: string | null; items: readonly TaxedLine[] }): { lines: Array<{ key: string; title: string; sku: string; tax: string }>; words: string | null } | null {
+  if (!(o.channel in CH)) return null
+  const name = chName(o), keeps = o.channel === 'AMAZON' || o.channel === 'EBAY'
+  const lines = !keeps ? [] : o.items.flatMap((it) => {
+    const tax = o.channel === 'AMAZON' ? it.amazonMetadata?.ItemTax : { Amount: it.ebayMetadata?.taxAmount, CurrencyCode: o.currencyCode }
+    const amount = Number(tax?.Amount)
+    return tax?.Amount != null && Number.isFinite(amount) && amount > 0
+      ? [{ key: it.id, title: it.title || it.product?.name || it.sku, sku: it.sku, tax: moneyWords(amount, typeof tax.CurrencyCode === 'string' && tax.CurrencyCode ? tax.CurrencyCode : o.currencyCode) }] : []
+  })
+  return { lines, words: lines.length ? null : keeps ? `${name} sent no tax with the lines of this order.` : `Nexus keeps no tax for each line of ${name === 'Etsy' ? 'an' : 'a'} ${name} order. It stands on ${name}.` }
 }
 
 export function stockFacts(o: OverviewOrder) {

@@ -2165,6 +2165,12 @@
           "relationFromFields": []
         },
         {
+          "name": "emailChangeTokens",
+          "kind": "object",
+          "type": "EmailChangeToken",
+          "relationFromFields": []
+        },
+        {
           "name": "invitationsSent",
           "kind": "object",
           "type": "Invitation",
@@ -2323,6 +2329,20 @@
     },
     {
       "name": "PasswordResetToken",
+      "fields": [
+        {
+          "name": "user",
+          "kind": "object",
+          "type": "UserProfile",
+          "relationFromFields": [
+            "userId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "EmailChangeToken",
       "fields": [
         {
           "name": "user",
@@ -4777,6 +4797,12 @@
           "kind": "object",
           "type": "DevelopmentProjectSupplier",
           "relationFromFields": []
+        },
+        {
+          "name": "inboundShipments",
+          "kind": "object",
+          "type": "InboundShipment",
+          "relationFromFields": []
         }
       ]
     },
@@ -5031,6 +5057,15 @@
           ]
         },
         {
+          "name": "supplier",
+          "kind": "object",
+          "type": "Supplier",
+          "relationFromFields": [
+            "supplierId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
           "name": "items",
           "kind": "object",
           "type": "InboundShipmentItem",
@@ -5096,6 +5131,35 @@
             "inboundShipmentItemId"
           ],
           "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "claimLines",
+          "kind": "object",
+          "type": "InboundClaimLine",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "InboundClaimLine",
+      "fields": [
+        {
+          "name": "discrepancy",
+          "kind": "object",
+          "type": "InboundDiscrepancy",
+          "relationFromFields": [
+            "discrepancyId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "inboundShipmentItem",
+          "kind": "object",
+          "type": "InboundShipmentItem",
+          "relationFromFields": [
+            "inboundShipmentItemId"
+          ],
+          "relationOnDelete": "Cascade"
         }
       ]
     },
@@ -5136,6 +5200,12 @@
           "name": "discrepancies",
           "kind": "object",
           "type": "InboundDiscrepancy",
+          "relationFromFields": []
+        },
+        {
+          "name": "claimLines",
+          "kind": "object",
+          "type": "InboundClaimLine",
           "relationFromFields": []
         }
       ]
@@ -5362,6 +5432,14 @@
     },
     {
       "name": "ReplenishmentRule",
+      "fields": []
+    },
+    {
+      "name": "ReplenishmentAutomationState",
+      "fields": []
+    },
+    {
+      "name": "ForecastMethodPin",
       "fields": []
     },
     {
@@ -5761,6 +5839,14 @@
           "relationOnDelete": "SetNull"
         }
       ]
+    },
+    {
+      "name": "FbaLedgerMonth",
+      "fields": []
+    },
+    {
+      "name": "FbaAgedStock",
+      "fields": []
     },
     {
       "name": "Tag",
@@ -6782,6 +6868,10 @@
           "relationOnDelete": "Cascade"
         }
       ]
+    },
+    {
+      "name": "BuyingBudget",
+      "fields": []
     },
     {
       "name": "ListingReconciliation",

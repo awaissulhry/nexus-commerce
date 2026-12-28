@@ -20,7 +20,7 @@
  * Transfer stock to move units between bins.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Boxes, Pencil, Plus, RefreshCw, Search } from 'lucide-react'
+import { Boxes, Pencil, Plus, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { Banner, EmptyState, Tabs, useNarrow, useToast } from '@/design-system/components'
@@ -50,6 +50,7 @@ import { LiveNote } from '../_overview/OverviewHeader'
 import { newRun } from '../_overview/bulkApi'
 import { LOCATIONS_URL, SHOPIFY_URL, WAREHOUSES_URL, discoverShopify, patchBin, readBins, readUnbinned, switchOffBin, switchShopify } from './locationsApi'
 import { BIN_COLUMNS, LOCATIONS_DEFAULT_COLDEF, LOCATION_COLUMNS, SHOPIFY_COLUMNS, columnSpecs, type LocationsGridContext } from './locationsColumns'
+import { BinLabelsDialog } from './BinLabels'
 import { BinDialog, LocationDialog, MoveUnitsDialog, ShopifyOffDialog } from './LocationsDialogs'
 import {
   ACTIVE_CHOICES, ACTIVE_WORDS, LIST_TYPES, LOCATIONS_VIEWS, TYPE_WORDS, VIEW_WORDS, binCover, binRows, binWarehouses, clearedLocations,
@@ -139,6 +140,7 @@ type Pending =
   | { kind: 'shopifyOff'; row: ShopifyRow }
   | { kind: 'bin'; row: BinRow | null }
   | { kind: 'move'; row: BinRow }
+  | { kind: 'labels'; rows: readonly BinRow[] }
 
 export function LocationsScreen() {
   const router = usePageRouter()
@@ -243,6 +245,7 @@ export function LocationsScreen() {
     onBinEdit: (row) => setPending({ kind: 'bin', row }),
     onBinSwitch: (row, on) => void runBinSwitch(row, on),
     onBinMove: (row) => setPending({ kind: 'move', row }),
+    onBinLabel: (row) => setPending({ kind: 'labels', rows: [row] }),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const apiRef = useRef<GridApi<unknown> | null>(null)
@@ -384,6 +387,8 @@ export function LocationsScreen() {
   )
 
   // ── Bins card ──
+  // Every active bin the search shows, on all its pages.
+  const labelled = (binList ?? []).filter((b) => b.isActive)
   const cover = binHome && homeBins ? binCover(binHome.onHand, homeBins) : null
   const otherBins = binHomes.filter((r) => r.id !== binHome?.id).map((r) => `${bins.data?.get(r.id)?.filter((b) => b.isActive).length ?? 0} at ${r.code}`)
   const binsCard = (
@@ -403,6 +408,7 @@ export function LocationsScreen() {
             </Select>
             <span className={s.grow}>{searchInput(phone)}</span>
             <span className={s.spacer} />
+            <Button size="sm" touch={phone} heldReason={!binList ? 'Reading the bins…' : labelled.length ? null : 'No active bin is shown.'} onClick={() => setPending({ kind: 'labels', rows: labelled })}><Printer size={14} aria-hidden /> Print labels…</Button>
             <Button size="sm" touch={phone} variant="primary" heldReason={held ?? (binHome ? null : 'Pick a warehouse.')} onClick={() => setPending({ kind: 'bin', row: null })}><Plus size={14} aria-hidden /> New bin</Button>
           </div>
           {bins.error && !homeBins
@@ -420,6 +426,7 @@ export function LocationsScreen() {
                         units: { role: 'field', label: 'Units', draw: (r) => `${r.units.toLocaleString('en-GB')} · ${r.skus} SKUs` },
                         acts: { role: 'footer', draw: (r) => <span className={s.cardButtons}>
                           <Button touch heldReason={held} onClick={() => setPending({ kind: 'bin', row: r })}><Pencil size={15} aria-hidden /> Edit</Button>
+                          <Button touch aria-label={`Print the label of bin ${r.code}`} onClick={() => setPending({ kind: 'labels', rows: [r] })}><Printer size={15} aria-hidden /> Label…</Button>
                           {r.isActive
                             ? <Button touch heldReason={moveHeldWords ?? (r.units > 0 ? null : 'This bin is empty.')} onClick={() => setPending({ kind: 'move', row: r })}>Move units…</Button>
                             : <Button touch heldReason={held} onClick={() => void runBinSwitch(r, true)}>Switch on</Button>}
@@ -465,7 +472,9 @@ export function LocationsScreen() {
           ? <BinDialog row={pending.row} location={binLocation} onClose={() => setPending(null)} onDone={done} />
           : pending.kind === 'move' && binLocation && homeBins
             ? <MoveUnitsDialog from={pending.row} bins={homeBins} location={binLocation} onClose={() => setPending(null)} onDone={done} />
-            : null
+            : pending.kind === 'labels' && binLocation
+              ? <BinLabelsDialog title={pending.rows.length === 1 ? 'Print a bin label' : 'Print bin labels'} bins={pending.rows.map((b) => ({ id: b.id, code: b.code, zone: b.zone, name: b.name, warehouse: binLocation.code }))} onClose={() => setPending(null)} />
+              : null
   )
 
   // ── Header ──

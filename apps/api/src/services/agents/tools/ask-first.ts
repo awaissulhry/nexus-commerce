@@ -9,7 +9,9 @@
  *   aboutOrders   the change stops the parcel or does not touch it (a hold, a note): the reason is said, and nothing waits because of it.
  */
 import { z } from 'zod'
-import { asksOf } from '../../fulfillment/ask-first.js'
+import prisma from '../../../db.js'
+import { askField, asksOf } from '../../fulfillment/ask-first.js'
+import { hasPrintedLabel, standsStill, WAIT_SELECT } from '../../fulfillment/order-wait.js'
 import { askedWords, type AskedOrder } from '../person-locks.js'
 
 /** The field that takes along what the preview left out: ids of the same list as the request's own. */
@@ -57,4 +59,19 @@ export async function readAsks(orders: ReadonlyArray<Order | null | undefined>, 
 export function strayTakeAlong(takeAlong: readonly string[] | undefined, list: readonly string[], name: string): string | null {
   const stray = (takeAlong ?? []).filter((id) => !list.includes(id))
   return stray.length ? `takeAlong names only ids of ${name}: ${stray.slice(0, 5).join(', ')}.` : null
+}
+
+const OPEN = ['PENDING', 'PROCESSING', 'ON_HOLD', 'PARTIALLY_SHIPPED']
+/**
+ * For the read of ONE order, before anything is asked: what stops its parcel now (`waits`; until null = no end time, a person or the channel
+ * ends it), and why a person must look first (`askFirst`). Empty = nothing does, or the order is over.
+ */
+export async function waitsOfOrder(orderId: string | null | undefined): Promise<{ waits?: { kind: string; until: string | null; reason: string }; askFirst?: string }> {
+  const order = orderId ? await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { status: true, ...WAIT_SELECT, shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true, labelUrl: true, sendcloudParcelId: true, labelPrintedAt: true } } },
+  }) : null
+  if (!order || !OPEN.includes(order.status)) return {}
+  const still = standsStill(order, new Date(), { printed: order.shipments.length > 0 && order.shipments.every(hasPrintedLabel) })
+  return { ...(still ? { waits: { kind: still.kind, until: still.until?.toISOString() ?? null, reason: still.reason } } : {}), ...askField(await asksOf([orderId]), orderId) }
 }

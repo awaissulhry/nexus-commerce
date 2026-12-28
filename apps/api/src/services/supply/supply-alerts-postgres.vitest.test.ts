@@ -65,6 +65,8 @@ describe.skipIf(!serverUrl)(`supply alerts on real PostgreSQL (needs ${CONCURREN
     const other = await inBusiness(OTHER_WS, () => svc.readSupplyAlertSettings())
     expect(other.source).toBe('DEFAULTS')
     expect(other.settings.digestAt).toBe('07:30')
+    // The people to pick from are the team of this business only.
+    expect((await inBusiness(OTHER_WS, async () => svc.withPeople(await svc.readSupplyAlertSettings()))).people.every((p) => typeof p.name === 'string' && p.name.length > 0)).toBe(true)
     const audit = await q(`SELECT action FROM "AuditLog" WHERE "entityType" = 'SupplyAlertSetting'`)
     expect(audit.length).toBeGreaterThanOrEqual(2)
   })

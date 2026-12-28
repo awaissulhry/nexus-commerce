@@ -3,7 +3,7 @@
  *
  *   fileRows      every file of the shipment, newest first: kind · name (a link) · the link shortened · who + when;
  *                 photos taken in Receive (each line's photoUrls) show here too, "from Receive". A paper that says what we
- *                 pay (an invoice) comes without its address for a person who may not see that: its row says why
+ *                 pay (an invoice, a customs paper of somebody else) comes without its address for a person who may not see that: its row says why
  *   addFileBody   POST /fulfillment/inbound/:id/attachments { kind, url, filename } — "Added by" is the signed-in person
  *                 (the server takes it from the session, never from the body)
  *   uploadPath    POST …/attachments/upload?kind= (one file, multipart): kept where the papers of an order are kept
@@ -48,8 +48,13 @@ export const removePath = (shipmentId: string, fileId: string) => `/fulfillment/
 
 const PHOTO_STAYS = 'This photo was taken at Receive. It stays with its line.'
 const CLOSED_STAYS = 'This file can show what we pay. You may not see that, so you cannot remove it.'
-/** Under the drop zone: how big a file may be, and as what it will stand in the list. */
-export const dropHint = (kind: string) => `Any file up to 20 MB. It is added as: ${kindWords(kind)}.`
+/** The kinds that say what we pay (services/supply/inbound-files.ts deliveryPaperShowsWhatWePay). */
+const CLOSED_KINDS = new Set(['INVOICE', 'CUSTOMS'])
+/** Who opens a paper of this kind, said before it is added. A customs paper stays open for the person who adds it. */
+export const whoOpensPaper = (kind: string, seesWhatWePay: boolean): string =>
+  (!CLOSED_KINDS.has(kind) ? 'Everybody here can open it.' : `Only people who see what we pay can open it${seesWhatWePay ? '' : kind === 'CUSTOMS' ? ', and you' : ', so not you'}.`)
+/** Under the drop zone: how big a file may be, as what it will stand in the list, and who can open it. */
+export const dropHint = (kind: string, seesWhatWePay = true) => `Any file up to 20 MB. It is added as: ${kindWords(kind)}. ${whoOpensPaper(kind, seesWhatWePay)}`
 
 export interface FileRow {
   id: string

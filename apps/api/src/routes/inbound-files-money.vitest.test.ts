@@ -4,7 +4,9 @@
  * 🔴 WHAT THIS GUARDS.
  *   - An invoice of the supplier on a delivery opened for everybody who may see deliveries, also for a person who may not see what we pay.
  *     The name and the kind stay on the list, the address does not leave the server.
- *   - The same rule as the papers of an order (services/buying/order-files.ts): a packing list, a photo, a customs paper open for everybody.
+ *   - The same rule as the papers of an order (services/buying/order-files.ts): a packing list, a photo open for everybody. A customs paper says
+ *     the value of the goods, so it is closed too (28 December 2026); who added it themself keeps it open.
+ *   - The name of a closed paper says no amount: then only its kind stands there, in the list and in the history.
  *   - Nobody without that right opens such a file by giving it another kind: a file of a delivery has no address that changes it.
  *
  * Real SQL in-process (PGlite), the real routes, the default role Fulfillment. Every name is invented.
@@ -68,13 +70,24 @@ describe('🔴 a paper of a delivery that says what we pay', () => {
   it('a person with the role Fulfillment sees that it is there, and gets no address of it', async () => {
     const list = await files(PACKER)
     expect(list).toHaveLength(11)
-    expect(closed(list)).toEqual(['CONTRACT', 'EMAIL', 'INVOICE', 'PROFORMA', 'QUOTE', 'invoice'])
+    expect(closed(list)).toEqual(['CONTRACT', 'CUSTOMS', 'EMAIL', 'INVOICE', 'PROFORMA', 'QUOTE', 'invoice'])
     expect(list.every((f) => f.filename === `${f.kind}.pdf`)).toBe(true)
     expect(list.find((f) => f.kind === 'PACKING')!.url).toBe('https://files.test/PACKING.pdf')
   })
   it('a person who may see what we pay opens every one', async () => {
     expect(closed(await files(new Set([...PACKER, FIELDS.financialsSuppliersView])))).toEqual([])
     expect(closed(await files(expandPermissions([...PACKER, FIELDS.financialsView])))).toEqual([])
+  })
+  it('🔴 a customs paper of somebody else is closed, the own one stays open; a name that says an amount does not go out', async () => {
+    const add = (kind: string, filename: string, uploadedBy: string) => withWorkspace(BUSINESS, () => db().inboundShipmentAttachment.create({ data: { inboundShipmentId: 'fm-s1', kind, url: `https://files.test/x/${kind}`, filename, uploadedBy } as never }))
+    const rows = await Promise.all([add('CUSTOMS', 'T1 value 4.200,00 EUR.pdf', 'u-other'), add('CUSTOMS', 'T1 0412.pdf', 'u-other'), add('CUSTOMS', 'mine 12,50.pdf', 'u-test'), add('INVOICE', 'Invoice €900.pdf', 'u-other'), add('PACKING', 'boxes 12.50.pdf', 'u-other')])
+    await withWorkspace(BUSINESS, () => db().auditLog.create({ data: { entityType: 'InboundShipment', entityId: 'fm-s1', action: 'file-removed', before: { kind: 'CUSTOMS', filename: 'T1 value 4.200,00 EUR.pdf' }, metadata: {} } as never }))
+    const seen = async (who: Set<string>) => { const list = await files(who); return rows.map((r: { id: string }) => { const f = list.find((x) => x.id === r.id)!; return [f.filename, f.url !== null] }) }
+    expect(await seen(PACKER)).toEqual([[null, false], ['T1 0412.pdf', false], ['mine 12,50.pdf', true], [null, false], ['boxes 12.50.pdf', true]])
+    const answer = await app.inject({ method: 'GET', url: '/api/fulfillment/inbound/fm-s1' })
+    expect(answer.body).not.toMatch(/4\.200|€900/)
+    expect(await seen(new Set([...PACKER, FIELDS.financialsSuppliersView]))).toEqual([['T1 value 4.200,00 EUR.pdf', true], ['T1 0412.pdf', true], ['mine 12,50.pdf', true], ['Invoice €900.pdf', true], ['boxes 12.50.pdf', true]])
+    await withWorkspace(BUSINESS, () => db().inboundShipmentAttachment.deleteMany({ where: { id: { in: rows.map((r: { id: string }) => r.id) } } }))
   })
   it('nobody opens it by giving it another kind: the file of a delivery has no address that changes it', async () => {
     const [invoice] = (await files(PACKER)).filter((f) => f.kind === 'INVOICE')

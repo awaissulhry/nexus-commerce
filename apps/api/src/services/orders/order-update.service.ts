@@ -65,9 +65,9 @@ export async function deleteOrderNote(orderId: string, noteId: string): Promise<
  * RV.2.4 — the operator's manual delivery: deliveredAt with source MANUAL (the Amazon sync's higher-authority guard
  * never overwrites it) and status DELIVERED. Null when the order does not exist.
  */
-export async function markOrderDelivered(orderId: string, deliveredAt: Date) {
+export async function markOrderDelivered(orderId: string, deliveredAt: Date, db: Pick<typeof prisma, 'order'> = prisma) {
   try {
-    return await prisma.order.update({
+    return await db.order.update({
       where: { id: orderId },
       data: { deliveredAt, deliveredAtSource: 'MANUAL', status: 'DELIVERED' },
       select: { id: true, channelOrderId: true, deliveredAt: true, deliveredAtSource: true, status: true },

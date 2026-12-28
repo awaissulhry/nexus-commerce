@@ -143,20 +143,16 @@ export function familiesBySize(items: readonly ApiProduct[]): string[] {
   return ids.length <= OPEN_AFTER_SEARCH ? ids : []
 }
 
-/** Matrix and Cards: the page and its size (§6.2 #8: the old page stopped at 100), the supply filter's ids and the search. */
+/** Matrix and Cards: the page and its size (§6.2 #8: the old page stopped at 100), the supply filter's ids, the search, ABC and fulfilment. */
 export function byProductQuery(state: OverviewParams, ids?: string | null): string {
   const q = new URLSearchParams()
   q.set('page', String(state.page))
   q.set('pageSize', String(Math.min(200, state.pageSize)))
   if (ids != null) q.set('ids', ids)
   if (state.q) q.set('search', state.q)
+  if (state.abc.length) q.set('abcClass', state.abc.join(','))
+  if (state.fulfilment.length) q.set('fulfillmentMethod', state.fulfilment.join(','))
   return q.toString()
-}
-
-/** Matrix and Cards cannot filter ABC or fulfilment yet (the by-product read has no such filter): said, never hidden. */
-export function matrixIgnores(state: OverviewParams): string | null {
-  const off = [state.abc.length ? 'ABC' : '', state.fulfilment.length ? 'Fulfilment' : ''].filter(Boolean)
-  return off.length ? `${off.join(' and ')} filter${off.length > 1 ? 's' : ''} apply in Table only for now.` : null
 }
 
 // ── Rows ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -187,7 +183,7 @@ export interface OverviewRow {
   shared: number | null
   /** Units on open transfers (first row of a product only, never added). */
   inTransit: number | null
-  /** The reorder point (RULING O4: kept here, "moves later"); a family: none. */
+  /** The shelf's own reorder point, else the product's low-stock number; a family: none. */
   reorderAt: number | null
   /** The own-warehouse stock level this row is (bulk Set reorder point writes it); null for a family or no shelf. */
   levelId: string | null

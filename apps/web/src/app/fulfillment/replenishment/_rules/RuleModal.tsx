@@ -4,7 +4,7 @@
  * Rules › Automation — "New rule" / "Edit rule · <name>" (board R14): name, trigger, the conditions picked from lists,
  * then (action, supplier, notify), most runs a day, most € a run, dry run. The JSON stays readable under "Show as JSON".
  *
- * Footer: Delete rule… (left, edit only) · Test on today's data (Coming later) · Cancel · Save rule.
+ * Footer: Delete rule… (left, edit only) · Test on today's data (after the save, under the list) · Cancel · Save rule.
  */
 import { useState, type ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
@@ -128,7 +128,7 @@ export function RuleModal({ rule, heldReason, busy, error, conflict, onClose, on
                 <Input id="rule-max-eur" inputMode="numeric" value={form.maxEuros} onChange={e => set('maxEuros', e.target.value)} suffix="€" />
               </Field>
             </div>
-            <Field label="Dry run" hint="On: the rule records what it would do, and does nothing.">
+            <Field label="Dry run" hint="On: the rule writes down what it would do, and does nothing. Off: it acts only when its own level is Auto too; Nexus allows that after 14 days and 10 runs, and Claude turns it up.">
               <Toggle checked={form.dryRun} aria-label="Dry run" onChange={v => set('dryRun', v)} />
             </Field>
             <p className={s.muted}>Conditions and actions are picked from lists (no JSON). The JSON stays readable under &quot;Show as JSON&quot; for support.</p>

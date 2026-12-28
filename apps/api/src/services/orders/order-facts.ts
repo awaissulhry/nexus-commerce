@@ -19,7 +19,7 @@ import { resolveAtp } from '../atp.service.js'
 import { blockedBy } from '../customers/buyer-decision.js'
 import { TAX_SELECT, taxMissing } from '../customers/tax-data.js'
 import { isAmazonFulfilledOrder, MCF_DONE_STATUSES, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { blockOf, cancelOf, changeOf, hasPrintedLabel, hiddenUntil, noTimeToHold, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
+import { blockOf, cancelOf, changeOf, hasPrintedLabel, hiddenUntil, noTimeToHold, openHoldOf, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
 import { planPartShipment, WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { isBusinessOrder } from '../fulfillment/row-display.js'
 import { loadShipReadiness, type ShipReadiness } from '../fulfillment/ship-readiness.js'
@@ -87,7 +87,15 @@ export function shortBuyer(name: string | null | undefined): string | null {
   const words = shownName(name)?.split(/\s+/) ?? []
   return words.length > 1 ? `${words[0]} ${words.at(-1)![0].toUpperCase()}.` : words[0] ?? null
 }
-const asksAtAmazon = (item: { amazonMetadata: unknown }) => /^true$/i.test(String((item.amazonMetadata as { BuyerRequestedCancel?: { IsBuyerRequestedCancel?: unknown } } | null)?.BuyerRequestedCancel?.IsBuyerRequestedCancel ?? ''))
+/**
+ * The buyer's cancel wish at Amazon stands on the line, as `getOrderItems` sent it (`BuyerRequestedCancel`). Every reading of the order writes
+ * the line again, so a wish that is gone at Amazon is gone here. Amazon gives the order a new `LastUpdateDate` for a wish, so the next poll reads it.
+ */
+const amazonWish = (item: { amazonMetadata: unknown }) => {
+  const asked = (item.amazonMetadata as { BuyerRequestedCancel?: { IsBuyerRequestedCancel?: unknown; BuyerCancelReason?: unknown } } | null)?.BuyerRequestedCancel
+  return asked && /^true$/i.test(String(asked.IsBuyerRequestedCancel ?? '')) ? { reason: typeof asked.BuyerCancelReason === 'string' ? asked.BuyerCancelReason.trim().slice(0, 120) || null : null } : null
+}
+const asksAtAmazon = (item: { amazonMetadata: unknown }) => !!amazonWish(item)
 const buyerCancels = (order: FactOrderRow) => order.items.some(asksAtAmazon) || (order.ebayMetadata as { buyerCancels?: unknown } | null)?.buyerCancels === true
 export const amazonShipsOrder = (order: Pick<FactOrderRow, 'channel' | 'fulfillmentMethod' | 'mcfShipments'>) => isAmazonFulfilledOrder({ channel: order.channel, fulfillmentMethod: order.fulfillmentMethod }, order.mcfShipments.length)
 export const hasLeftOrder = (order: Pick<FactOrderRow, 'status' | 'shipments'>) => LEFT_ORDER.includes(order.status) || (order.shipments.length > 0 && order.shipments.every((s) => LEFT_PARCEL.includes(s.status)))
@@ -187,7 +195,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
         block: block && { words: block.reason }, oldMark: !block && !!buyer && buyer.manualReviewState === 'REJECTED' && !blocks.has(buyer.id),
         putAsideUntil: wait ? null : hidden,
         hold: parcel && { reason: parcel.heldReason, kind: parcel.heldReason === WAITING_FOR_STOCK ? 'STOCK' : holdsUnrecordedLabel(parcel.heldReason) ? 'LABEL' : 'PERSON' },
-        holdHeld: noTimeToHold(order, now),
+        openHold: openHoldOf(order), holdHeld: noTimeToHold(order, now),
         voidOpen, hasLabel: labelled, byHand: left ? null : byHandOf(order.shipments), addressMoved: order.shipments.some(isAddressMoved),
         stock: ready && { short, part: !!plan && plan.now.length > 0 && plan.rest.length > 0, mcf: order.channel !== 'AMAZON' && short.length > 0 && !order.shipments.length && order.items.every((i) => (atAmazon(i.productId) ?? 0) >= i.quantity) },
         sizes: { ordered: [...new Set(lines.map((l) => l.size))], two: [...families.values()].some((sizes) => sizes.size > 1) },
@@ -197,7 +205,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
           clock: thread.answerBy && awake.length > 0 ? (({ answerBy, tone, words }) => ({ by: answerBy, tone, words }))(clockWords({ answerBy: thread.answerBy, kind: (thread.clockKind ?? 'GOAL') as ClockKind }, now, settings?.redBeforeHours)) : null,
         },
         ...(options.chats === false && !left ? { wish: wishWords(order, now) } : {}),
-        buyerCancels: !left && buyerCancels(order),
+        buyerCancels: !left && buyerCancels(order), cancelReason: options.chats === false ? null : order.items.map(amazonWish).find((wish) => wish?.reason)?.reason ?? null,
         risk,
         // The parcel of a swap has no invoice (invoice-refusal.ts), so nobody is asked for the tax code of its company.
         taxMissing: !order.replacesReturnId && place.country === 'IT' && (country ?? marketOf(order.marketplace)) === 'IT' && !order.fiscalInvoice && taxMissing(tax, company).length > 0,

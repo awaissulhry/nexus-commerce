@@ -9,7 +9,7 @@ const THINGS: Partial<Record<HistoryKind, readonly string[]>> = {
   listings: ['ChannelListing', 'ProductListingAlias', 'ListingWizard', 'LISTING', 'AmazonCockpit', 'CatalogLink', 'PublishAction', 'ChannelListingClaim'],
   prices: ['PriceChange', 'RepricingRule', 'PriceSale', 'RepricerRun', 'RetailEvent', 'PricingRule'],
   stock: ['Lot', 'StockPoolGrant', 'ReplenishmentRule', 'FbaAutomationProposal', 'ProductPackage', 'ProductCaseSize'],
-  orders: ['Order', 'OrderNotTaken', 'Shipment', 'Return', 'Refund', 'InboundShipment', 'PurchaseOrder', 'Customer', 'BuyerThread', 'BuyerMessage', 'ChannelCancel', 'Supplier', 'FbaInboundClaim', 'PickupSchedule', 'Review', 'ReturnPolicy'],
+  orders: ['Order', 'OrderNotTaken', 'Shipment', 'Return', 'Refund', 'InboundShipment', 'InboundDiscrepancy', 'PurchaseOrder', 'Customer', 'BuyerThread', 'BuyerMessage', 'ChannelCancel', 'Supplier', 'FbaInboundClaim', 'PickupSchedule', 'Review', 'ReturnPolicy'],
   settings: ['Settings', 'BrandSettings', 'User', 'Role', 'Invitation', 'Workspace', 'WorkspaceMembership', 'MessageSettings', 'MessageRule', 'MessageTemplate', 'MessageSource', 'AutomationSwitch', 'AutomationRule', 'NotificationWebhook', 'CustomAttribute', 'Carrier', 'ScheduledExport', 'AgentTool', 'AssortmentShare'],
   channels: ['ChannelConnection', 'ChannelApp', 'Channel', 'ChannelMappingSet', 'FieldValueMap', 'SizeScaleMap'],
 }
@@ -81,6 +81,9 @@ export function changesOf(row: { entityType?: string; action: string; before: un
   if (WHOLE[`${row.entityType ?? ''}·${row.action}`]) return { changes: [], hidden: 0 }
   // An order that waits reads as one line: since when it waits, or that it goes on.
   if (row.action === 'order.wait' || row.action === 'order.wait.end') {
+    // A hold with no end (order-wait.ts UNTIL_RELEASED) has no time to show: why it was held, and that somebody let it go.
+    if (after.kind === 'UNTIL_RELEASED') return { changes: [{ label: 'Held until it is released', from: null, to: valueWords(after.reason), currency: null }], hidden: 0 }
+    if (before.kind === 'UNTIL_RELEASED') return { changes: [{ label: 'On hold', from: valueWords(before.reason), to: 'released', currency: null }], hidden: 0 }
     const until = valueWords(before.until), next = valueWords(after.until)
     return { changes: [{ label: 'Waits until', from: until, to: row.action === 'order.wait' ? next ?? valueWords(after.reason) : 'goes on', currency: null }], hidden: 0 }
   }

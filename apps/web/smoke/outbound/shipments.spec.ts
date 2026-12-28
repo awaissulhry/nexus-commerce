@@ -538,13 +538,16 @@ test.describe('Shipments @outbound', () => {
       expect(sent).toHaveLength(1)
     })
 
-    test('In transit: Mark delivered is held, Coming later', async ({ page }) => {
+    test('In transit: Mark delivered asks first; Cancel changes nothing', async ({ page }) => {
       await open(page, '?tab=in_transit')
       await expect(rows(page).first(), 'In transit is empty: the base seed has some').toBeVisible()
       const ref = (await rows(page).first().locator('.nds-cell-title-link').textContent())?.trim() ?? ''
       const deliver = (await actionOf(page, ref)).getByRole('button', { name: 'Mark delivered' })
-      await expect(deliver).toHaveAttribute('aria-disabled', 'true')
-      await expect(deliver).toHaveAttribute('aria-description', 'Coming later: a parcel-level delivered route. Today the carrier scan moves it; the order page can mark the order delivered.')
+      await deliver.click()
+      const ask = page.getByRole('dialog', { name: 'Did the buyer get this parcel?' })
+      await expect(ask.getByText(/You cannot take it back\./)).toBeVisible()
+      await ask.getByRole('button', { name: 'Cancel' }).click()
+      await expect(deliver).toBeVisible()
     })
   })
 

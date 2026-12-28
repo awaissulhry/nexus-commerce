@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   NEW_RULE_FORM,
+  TRIGGERS,
   approvalBanner,
   changedFields,
   conditionsOf,
   draftOf,
   editorSubtitle,
+  fieldsOf,
   formFromRule,
   leaveQuestion,
   newStep,
@@ -120,5 +122,23 @@ describe('the subtitle', () => {
   it('a link asks before it drops unsaved changes', () => {
     expect(leaveQuestion(1)).toEqual({ level: 'confirm', title: 'Leave without saving?', consequences: ['Your 1 unsaved change will be lost'], confirmLabel: 'Leave without saving' })
     expect(leaveQuestion(3).consequences).toEqual(['Your 3 unsaved changes will be lost'])
+  })
+})
+
+describe('many bulk jobs fail', () => {
+  const stored = { id: 'r', name: 'Stop the plans', description: null, trigger: 'bulk_job_failed_burst', conditions: [], actions: [{ type: 'pause_schedules_matching', confirmAll: true }], enabled: true, dryRun: false, maxExecutionsPerDay: 10 } as unknown as Parameters<typeof formFromRule>[0]
+  it('🔴 a rule from before opens switched off, with no start chosen, and keeps its old name until a person chooses', () => {
+    const form = formFromRule(stored, [])
+    expect([form.trigger, form.enabled]).toEqual(['bulk_job_failed_burst', false])
+    expect(TRIGGERS.map((t) => t.id)).toEqual(['bulk_job_completed', 'bulk_jobs_failing', 'schedule_fired', 'bulk_cron_tick'])
+    expect(changedFields(form, { ...form, trigger: 'bulk_jobs_failing' }, [])).toEqual(['trigger'])
+  })
+  it('the start says the number that the server counts to', async () => {
+    const { readFileSync } = await import('node:fs')
+    const server = readFileSync(new URL('../../../../../../api/src/services/automation/bulk-ops-triggers.ts', import.meta.url), 'utf8')
+    expect(server).toMatch(/FAILING_JOBS = 5\n/)
+    expect(TRIGGERS.find((t) => t.id === 'bulk_jobs_failing')!.desc).toMatch(/5 or more/)
+    // The names of the conditions are the ones of the context.
+    for (const field of fieldsOf('bulk_jobs_failing')) expect(server).toMatch(new RegExp(`jobs: \\{[^]*?\\b${field.id.split('.')[1]}\\b`))
   })
 })

@@ -163,7 +163,7 @@ describe.skipIf(!concurrentDatabaseUrl())('no answer tells our costs to a person
     expect(silent, 'gave no answer in time, so nobody looked at it').toEqual([])
     // The eye works: these name the numbers to the owner. One that is missing here means that the seed, not the filter, went blind.
     expect(says).toEqual(expect.arrayContaining([
-      '/api/products/:id', '/api/products/:id/activity', '/api/stock/cost-layers/:productId', '/api/stock/analytics/turnover', '/api/stock/kpis', '/api/fulfillment/purchase-orders/:id', '/api/fulfillment/purchase-orders/:id/match',
+      '/api/products/:id', '/api/products/:id/activity', '/api/stock/cost-layers/:productId', '/api/stock/analytics/turnover', '/api/stock/kpis', '/api/stock/as-of', '/api/stock/write-offs', '/api/fulfillment/purchase-orders/:id', '/api/fulfillment/purchase-orders/:id/match',
       '/api/fulfillment/inbound/:id', '/api/fulfillment/suppliers/:id', '/api/orders/:id/export.json', '/api/returns/desk/claims', '/api/pricing/auto',
     ].filter((address) => !only || only.test(address))))
     expect([...new Set(leaks)].sort()).toEqual([])
@@ -239,6 +239,7 @@ function urlOf(address: string): string {
   }).replace(/\*$/, 'x')
   const more: Record<string, string> = {
     '/api/pricing/prices/why': 'listingId=cg-listing', '/api/products/selling-now': 'ids=cg-product', '/api/insights/tabs/export': 'tab=overview', '/api/returns/desk/find': 'code=COST-GUARD-M', '/api/returns/desk/claims': 'state=send', '/api/returns/desk/bulk': 'act=pay&ids=cg-return',
+    '/api/stock/as-of': `date=${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())}&value=1`, '/api/stock/write-offs': `from=${new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)}`,
     '/api/stock/year-end-valuation': `year=${new Date().getUTCFullYear()}`, '/api/pricing/explain': 'sku=COST-GUARD-M&channel=AMAZON&marketplace=IT',
   }
   return more[address] ? `${path}?${more[address]}` : path
@@ -265,6 +266,7 @@ async function seed(): Promise<void> {
     await put('stockLevel', { productId: 'cg-product', locationId: 'cg-place', quantity: 9, available: 9, reserved: 0 })
     await put('stockCostLayer', { productId: 'cg-product', locationId: 'cg-place', unitCost: LAYER, unitsReceived: 9, unitsRemaining: 9, receivedAt: ago(200) })
     await put('stockMovement', { productId: 'cg-product', locationId: 'cg-place', change: -1, balanceAfter: 9, reason: 'ORDER_PLACED', cogsCents: cents(COST) })
+    await put('stockMovement', { productId: 'cg-product', locationId: 'cg-place', change: -1, balanceAfter: 9, reason: 'WRITE_OFF', notes: '[DAMAGE]', cogsCents: cents(COST) })
     await put('supplier', { id: 'cg-supplier', name: 'Test supplier', minOrderCents: cents(4447.13), defaultCurrency: 'EUR', leadTimeDays: 20 })
     await put('supplierProduct', { supplierId: 'cg-supplier', productId: 'cg-product', costCents: cents(COST), currencyCode: 'EUR', isPrimary: true, lastLandedCostCents: cents(LAYER) })
     await put('replenishmentRule', { productId: 'cg-product', preferredSupplierId: 'cg-supplier' })

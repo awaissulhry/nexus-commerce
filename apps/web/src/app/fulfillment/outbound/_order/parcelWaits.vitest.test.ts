@@ -45,6 +45,17 @@ describe('the order window', () => {
     expect(hero.title).toMatch(/^The parcel waits until /)
     expect(hero.desc).toContain('We asked the buyer if the size is right. Nobody can print its label before that.')
   })
+  it('🔴 a late order that somebody holds until Release: who and why, no time, and no promise that it ships by itself', () => {
+    const held = orderWindow(input({ shipSnoozedUntil: null, wait: { until: null, reason: 'Wait for stock' } }))
+    expect(held).toMatchObject({ wait: { until: null, reason: 'Wait for stock', byName: 'Prova' }, snooze: null, nextAction: { kind: 'end_wait', label: 'Release' } })
+    const hero = heroOf(order({ wait: held.wait, blockers: held.blockers }), { now: NOW.getTime(), channel: 'Shopify' })
+    expect(hero).toMatchObject({ title: 'Prova holds this order', action: { kind: 'end_wait' }, label: 'Release', icon: 'pause' })
+    expect(hero.desc).toMatch(/^Wait for stock\. No parcel and no label until somebody releases it/)
+    expect(hero.desc).not.toContain('ships as ordered')
+    // The row of the ship queue: the reason, and its Release.
+    const queued = { stockState: 'READY' as const, snoozedUntil: null, shortLines: [], shortUnits: 0, wait: { kind: 'UNTIL_RELEASED', reason: 'Wait for stock' } }
+    expect([stockDetailOf(queued), rowActionsOf(queued, 'snoozed')]).toEqual(['Stands still: Wait for stock', { create: false, partShip: false, wake: true, release: false }])
+  })
   it('"Let the parcel wait…": the longest end is 2 hours before ship-by; a shorter one only when it fits', () => {
     expect(waitChoices(at(26), NOW).map((c) => c.id)).toEqual(['latest', '4h', 'tomorrow'])
     expect(waitChoices(at(26), NOW)[0].until).toBe(at(24))

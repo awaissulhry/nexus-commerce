@@ -104,7 +104,7 @@ describe('the run (F55)', () => {
   })
   it('a pallet plan shows two rows, coming later', () => {
     const v = view({ shipments: [{ shipmentId: 'FBA1', boxIds: ['FBA1U000001'], shippingMode: 'FREIGHT_LTL' }] })
-    expect(labelRunRows(v, plan(), null, NOW).slice(-2).map((r) => [r.title, r.state?.words])).toEqual([['Pallet labels', 'Coming later'], ['Bill of lading', 'Coming later']])
+    expect(labelRunRows(v, plan(), null, NOW).slice(-2).map((r) => [r.title, r.state?.words])).toEqual([['Pallet labels', 'Pallets off'], ['Bill of lading', 'Pallets off']])
   })
   it('Print all waits while reading and when nothing prints', () => {
     expect(printHeld(null)).toBe('Reading the labels…')

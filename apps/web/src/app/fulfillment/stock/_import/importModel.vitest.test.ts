@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   COST_UNREAD, aliasEntries, applyRows, autoMapHeaders, buildRowsFromParsed, canRevert, changedSincePreview, columnFor, errorsCsv, errorsFirst,
-  failureWords, filterPreview, followWords, headerOrigin, importLocations, jobRef, jobSettings, jobState, kindCounts,
+  failureWords, filterPreview, NO_BRAND, previewBrands, previewCsv, followWords, headerOrigin, importLocations, jobRef, jobSettings, jobState, kindCounts,
   loadSavedMapping, mappingStore, needsLook, openUnresolved, parseMoneyCell, parseQuantityCell, progressWords, qtyFromText,
   retryRows, rowKind, rowTag, rowsForPreview, saveMapping, savedMappingNames, setColumn, speedWords, tierCounts, wizardSession,
   type ImportJob, type PreviewRow, type ResolvedRow,
@@ -166,6 +166,11 @@ describe('preview', () => {
     expect(errorsFirst(rows, 'WAREHOUSE').map((r) => r._idx)).toEqual([1, 0, 2])
     expect(filterPreview(rows, 'WAREHOUSE', 'zz', null).map((r) => r._idx)).toEqual([1])
     expect(filterPreview(rows, 'WAREHOUSE', '', 'skipped').map((r) => r._idx)).toEqual([2])
+    // 🔴 Brand was held back: "the brand is not shown here yet".
+    const branded = rows.map((r, i) => ({ ...r, brand: ['Zeta', 'Aireon', null][i] ?? null }))
+    expect(filterPreview(branded, 'WAREHOUSE', '', null, ['Zeta', NO_BRAND]).map((r) => r._idx)).toEqual(branded.filter((r) => r.brand !== 'Aireon').map((r) => r._idx))
+    expect(previewBrands(branded).map((b) => b.value)).toEqual(['Aireon', 'Zeta', NO_BRAND])
+    expect(previewCsv(branded.slice(0, 1), 'WAREHOUSE').split(/\r?\n/)[0]).toContain('product,brand,quantity')
   })
   it('a cleared Qty is empty, never 0', () => {
     expect(qtyFromText('')).toEqual({ empty: true })

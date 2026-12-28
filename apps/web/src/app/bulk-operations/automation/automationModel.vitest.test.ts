@@ -101,9 +101,27 @@ describe('the delete question', () => {
   })
 })
 
-describe('a trigger the API never fires', () => {
-  it('is held, said plainly; the others are not', () => {
-    expect(triggerHeld('bulk_job_failed_burst')).toBe('This trigger is not connected yet: a rule with it never runs.')
-    for (const t of ['bulk_job_completed', 'schedule_fired', 'bulk_cron_tick']) expect(triggerHeld(t)).toBeNull()
+describe('a rule whose dry run is off', () => {
+  it('🔴 is not called live while its level is not Auto: the engine only writes down then', async () => {
+    const { NOT_LIVE, onlyWrites } = await import('./automationModel')
+    expect(['OBSERVE', 'PROPOSE', 'AUTO', undefined].map((autonomyLevel) => onlyWrites({ dryRun: false, autonomyLevel }))).toEqual([true, true, false, false])
+    expect(onlyWrites({ dryRun: true, autonomyLevel: 'PROPOSE' })).toBe(false)
+    const { readFileSync } = await import('node:fs')
+    // The one that decides, and the gate that the sentence names.
+    const api = (path: string) => readFileSync(new URL(`../../../../../api/src/services/${path}`, import.meta.url), 'utf8')
+    expect(api('automation-rule.service.ts')).toMatch(/const dryRun = !levelActs\(level\)/)
+    expect(NOT_LIVE).toMatch(/after 14 days and 10 runs/)
+  })
+})
+
+describe('a rule from before Nexus could count failed jobs', () => {
+  it('🔴 cannot be switched on in the list, alone or among others, and says why; the start itself works now', () => {
+    expect(triggerHeld('bulk_job_failed_burst')).toBe('It never ran: Nexus could not count failed jobs then. Open it, choose this start again and switch it on.')
+    for (const t of ['bulk_job_completed', 'bulk_jobs_failing', 'schedule_fired', 'bulk_cron_tick']) expect(triggerHeld(t)).toBeNull()
+    expect(triggerWords('bulk_jobs_failing')).toBe('Many bulk jobs fail')
+    const old = { id: 'old', enabled: false, trigger: 'bulk_job_failed_burst', changes: { prices: false, stock: false } } as RuleRow, other = { ...old, id: 'new', trigger: 'bulk_jobs_failing' }
+    expect(turnOnHeld(old, true)).toMatch(/^It never ran/)
+    expect(ruleBulk([old, other], true).on).toMatchObject({ ids: ['new'], label: 'Turn on 1 of 2' })
+    expect(ruleBulk([old], true).on).toMatchObject({ ids: [], heldReason: expect.stringMatching(/^It never ran/) })
   })
 })

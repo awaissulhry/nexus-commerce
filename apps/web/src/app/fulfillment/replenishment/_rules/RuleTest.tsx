@@ -11,7 +11,7 @@ import { Banner, Card, Listbox, SummaryTable } from '@/design-system/components'
 import { Button, Pill } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { answerError } from '../_plan/planWords'
-import { testRows, testVerdict, triggerWords, type AutoRule, type RuleTestAnswer } from './automationModel'
+import { testRows, testVerdict, triggerWords, type AutoRule, type Ceiling, type RuleTestAnswer } from './automationModel'
 import { RULES_API } from './rulesShared'
 import s from './rules.module.css'
 
@@ -20,9 +20,11 @@ export interface RuleTestProps {
   /** The SKUs to pick from; null = not read. */
   skus: ReadonlyArray<{ productId: string; sku: string; name: string; needsReorder: boolean }> | null
   narrow: boolean
+  /** The level of all rules: what the rule may do at most. */
+  ceiling: Ceiling
 }
 
-export function RuleTest({ rule, skus, narrow }: RuleTestProps) {
+export function RuleTest({ rule, skus, narrow, ceiling }: RuleTestProps) {
   const [productId, setProductId] = useState('')
   const [run, setRun] = useState<{ busy: boolean; answer: RuleTestAnswer | null; error: string | null }>({ busy: false, answer: null, error: null })
   // Another rule, another SKU or a changed rule: the old answer is not its answer.
@@ -46,7 +48,7 @@ export function RuleTest({ rule, skus, narrow }: RuleTestProps) {
     }
   }
 
-  const verdict = run.answer && testVerdict(run.answer, rule)
+  const verdict = run.answer && testVerdict(run.answer, rule, ceiling)
   const rows = run.answer ? testRows(run.answer) : []
   return (
     <Card header={`Test · ${rule.name}`} description="On one SKU, with the numbers of now. A look only: no run is saved, no counter moves.">

@@ -7,8 +7,10 @@
  *   GET  /fulfillment/outbound/tracking-uploads/missing         shipments that left with tracking and no upload row
  *   POST /fulfillment/outbound/tracking-uploads/retry           { ids ≤ 200 } → { requeued, skipped:[{id, reason}] }
  *   POST /fulfillment/outbound/tracking-uploads/send-missing    { shipmentIds ≤ 200 } → { queued, results:[…] }
+ *   GET  /fulfillment/outbound/tracking-uploads/:id/answer      what is told to the channel and what it answered (stored facts)
+ *   POST /fulfillment/outbound/tracking-uploads/:id/carrier     { carrier, carrierOther?, seen } -> another carrier name, queued again
  *
- * The two POSTs only queue: the paced tracking-pushback job sends (hard rule 4). Both need a signed-in user (403
+ * The POSTs only queue: the paced tracking-pushback job sends (hard rule 4). They need a signed-in user (403
  * without one; the audit names them) and honour an Idempotency-Key (lib/command-idempotency.ts).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
@@ -20,6 +22,7 @@ import {
   retryTrackingUploads,
   sendMissingTrackingUploads,
 } from '../services/fulfillment/tracking-upload-read.service.js'
+import { readTrackingAnswer, sendAnotherCarrier } from '../services/fulfillment/tracking-upload-answer.service.js'
 
 function fail(fastify: FastifyInstance, reply: FastifyReply, label: string, error: any) {
   const status = typeof error?.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500
@@ -59,6 +62,23 @@ export default async function trackingUploadsRoutes(fastify: FastifyInstance) {
       return await sendMissingTrackingUploads(idsFrom(request.body, 'shipmentIds'), actor)
     } catch (error) {
       return fail(fastify, reply, 'send-missing', error)
+    }
+  })
+
+  fastify.get<{ Params: { id: string } }>('/fulfillment/outbound/tracking-uploads/:id/answer', async (request, reply) => {
+    try {
+      return await readTrackingAnswer(request.params.id) ?? reply.code(404).send({ error: 'This upload no longer exists.', code: 'NOT_FOUND' })
+    } catch (error) {
+      return fail(fastify, reply, 'answer', error)
+    }
+  })
+
+  fastify.post<{ Params: { id: string } }>('/fulfillment/outbound/tracking-uploads/:id/carrier', async (request, reply) => {
+    try {
+      const answer = await sendAnotherCarrier(request.params.id, (request.body ?? {}) as Record<string, unknown>, requestUserId(request))
+      return reply.code(answer.status).send(answer.body)
+    } catch (error) {
+      return fail(fastify, reply, 'carrier', error)
     }
   })
 }
