@@ -15,8 +15,8 @@
  *
  * Forecast quality (the same page, second section) reads the old routes as they answer:
  *   biasRows / biasWords    GET …/forecast-bias?limit=20&minSamples=5 — the sign and the direction as the server gives
- *   accuracyRows            GET …/forecast-accuracy/aggregate?windowDays=30&groupBy=regime — MAPE per model regime
- *   modelRows               GET …/forecast-models/active — the champion and its challengers with their SKU share
+ *   accuracyRows            GET …/forecast-accuracy/aggregate?windowDays=30&groupBy=regime — MAPE per method
+ *   methodsFrom / pinText   GET …/forecast-methods — the method of each kind of SKU, its pin; testRows: one method against the one of now
  *   seasonalityRows         GET /fulfillment/forecast/seasonality-preview — the month shape per product type
  */
 
@@ -508,13 +508,16 @@ export function percent(n: number | null | undefined): string {
 export interface AccuracyStats { sampleCount: number; mape: number | null; mae: number | null; bandCalibration: number | null }
 export interface AccuracyAnswer { windowDays: number; overall: AccuracyStats; groups: Array<{ key: string } & AccuracyStats> }
 
-/** The model regimes in words (the forecaster's own names). */
+/** The forecast methods in words. HOLT_WINTERS never ran (it needs more than a year of days): until 28 December 2026 Croston, SBA
+ *  and every seasonal forecast were counted under its name. */
 const REGIME_WORDS: Record<string, string> = {
-  HOLT_WINTERS: 'Holt-Winters',
-  TRAILING_MEAN_FALLBACK: 'Trailing mean (fallback)',
-  CROSTON: 'Croston (lumpy)',
-  COLD_START: 'New (brand average)',
-  SEASONAL_NAIVE: 'Seasonal naive',
+  HOLT_LINEAR: 'Level and trend (Holt)',
+  CROSTON: 'Croston',
+  SBA: 'Croston, corrected (SBA)',
+  TRAILING_MEAN: 'Average of the days',
+  TRAILING_MEAN_FALLBACK: 'Average of the days',
+  COLD_START: 'New, only a few days',
+  HOLT_WINTERS: 'Not told apart (before 28 Dec)',
 }
 
 export function regimeWords(key: string): string {
@@ -541,34 +544,78 @@ export function accuracyOverallWords(answer: AccuracyAnswer | null): string {
   return `Overall ${percent(o.mape)} over ${answer.windowDays} days${band}.`
 }
 
-export interface ModelsAnswer {
-  champion: { modelId: string; skuCount: number } | null
-  challengers: Array<{ modelId: string; skuCount: number }>
-  control?: number
-  totalActiveSkus?: number
-  defaultModelId?: string
+// ── The method of each kind of SKU (forecast-methods.service.ts) ─────────────────────────────────────────────────────
+
+export type SkuKind = 'STEADY' | 'NOW_AND_THEN' | 'UNEVEN'
+export type PinMethod = 'HOLT_LINEAR' | 'CROSTON' | 'SBA' | 'TRAILING_MEAN'
+export interface KindRow {
+  kind: SkuKind
+  skus: number
+  method: PinMethod
+  /** What Nexus takes without a pin. */
+  automatic: PinMethod
+  pin: { by: string | null; at: string } | null
+  errorPercent: number | null
+  samples: number
+}
+export interface MethodsAnswer { kinds: KindRow[]; forecastAt: string | null }
+
+/** null = not this answer (a broken read is never an empty table). */
+export const methodsFrom = (body: unknown): MethodsAnswer | null => {
+  const b = body as Partial<MethodsAnswer> | null
+  return b && Array.isArray(b.kinds) && b.kinds.length ? (b as MethodsAnswer) : null
 }
 
-export interface ModelRow { modelId: string; role: 'champion' | 'challenger'; skus: number; share: string }
+export const KIND_WORDS: Record<SkuKind, { name: string; means: string }> = {
+  STEADY: { name: 'Sells on most days', means: 'less than 1.3 days from one sale to the next' },
+  NOW_AND_THEN: { name: 'Sells now and then', means: 'longer gaps, about as many pieces each time' },
+  UNEVEN: { name: 'Sells now and then, unevenly', means: 'longer gaps, sometimes one piece, sometimes many' },
+}
+export const KINDS = Object.keys(KIND_WORDS) as SkuKind[]
+/** The closed list: the methods Nexus has. */
+export const METHODS: readonly PinMethod[] = ['HOLT_LINEAR', 'CROSTON', 'SBA', 'TRAILING_MEAN']
+export const methodWords = (m: PinMethod): string => REGIME_WORDS[m]!
 
-/** The champion first, then each challenger with its share of the active SKUs ("Prophet-lite · 20 %"). */
-export function modelRows(answer: ModelsAnswer | null): ModelRow[] {
-  if (!answer) return []
-  const total = answer.totalActiveSkus ?? 0
-  const share = (n: number) => (total > 0 ? `${Math.round((n / total) * 100)} %` : '—')
-  const rows: ModelRow[] = []
-  const champ = answer.champion ?? (answer.defaultModelId ? { modelId: answer.defaultModelId, skuCount: 0 } : null)
-  if (champ) rows.push({ modelId: champ.modelId, role: 'champion', skus: champ.skuCount, share: share(champ.skuCount) })
-  for (const c of answer.challengers ?? []) rows.push({ modelId: c.modelId, role: 'challenger', skus: c.skuCount, share: share(c.skuCount) })
-  return rows
+/** "Nexus picks it" / "pinned by Anna, 28 Dec". */
+export function pinnedWords(k: Pick<KindRow, 'pin'>): string {
+  if (!k.pin) return 'Nexus picks it'
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: ROME, day: 'numeric', month: 'short' }).format(new Date(k.pin.at))
+  return `pinned ${k.pin.by ? `by ${k.pin.by}, ` : 'on '}${day}`
 }
 
-/** "HOLT_WINTERS_V1" → "Holt-Winters v1". */
-export function modelWords(id: string): string {
-  const m = /^(.*?)_V(\d+)$/.exec(id)
-  const base = m ? m[1] : id
-  const name = REGIME_WORDS[base] ?? base.toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
-  return m ? `${name} v${m[2]}` : name
+/** What a pin changes, asked before it. `to` null = Nexus picks again. */
+export function pinText(k: KindRow, to: PinMethod | null): { title: string; text: string; button: string } {
+  const next = to ?? k.automatic
+  const who = `${k.skus.toLocaleString('en-GB')} ${k.skus === 1 ? 'SKU' : 'SKUs'}`
+  const text = next === k.method
+    ? `The method stays ${methodWords(next)}. ${to ? 'With the pin it also stays when Nexus would pick another one.' : 'Only the pin goes.'}`
+    : `At the next forecast run ${who} of this kind ${k.skus === 1 ? 'is' : 'are'} forecast with ${methodWords(next)}, not with ${methodWords(k.method)}. What Nexus suggests to order changes after it.`
+  return to
+    ? { title: `Pin ${methodWords(to)}?`, text, button: 'Pin it' }
+    : { title: 'Let Nexus pick again?', text, button: 'Take the pin away' }
+}
+
+export interface MethodTest {
+  kind: SkuKind; method: PinMethod; now: PinMethod; from: string | null; to: string | null; series: number; more: boolean; sold: number
+  errorNow: number | null; errorTested: number | null; biasNow: number | null; biasTested: number | null; better: number; worse: number
+}
+const plainDay = (d: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${d}T12:00:00Z`))
+
+/** The answer of a test: a verdict in one line, the numbers side by side, and what was compared. */
+export function testView(t: MethodTest): { tone: 'success' | 'neutral' | 'warning'; verdict: string; rows: Array<{ id: string; label: string; now: string; tested: string }>; note: string } {
+  const span = t.from && t.to ? `${plainDay(t.from)} to ${plainDay(t.to)}` : 'the last 30 days'
+  if (!t.series || t.errorNow == null || t.errorTested == null) return { tone: 'neutral', verdict: 'Nothing to compare', rows: [], note: `No SKU of this kind sold from ${span}.` }
+  const gain = t.errorNow - t.errorTested
+  const size = `${percent(Math.abs(gain))} of the pieces`
+  return {
+    tone: gain >= 1 ? 'success' : gain <= -1 ? 'warning' : 'neutral',
+    verdict: gain >= 1 ? `${methodWords(t.method)} was closer: ${size}` : gain <= -1 ? `${methodWords(t.method)} was further off: ${size}` : 'No real difference',
+    rows: [
+      { id: 'error', label: 'Off by, of what sold', now: percent(t.errorNow), tested: percent(t.errorTested) },
+      { id: 'bias', label: 'Too high (+) or too low (−)', now: signedPercent(t.biasNow), tested: signedPercent(t.biasTested) },
+    ],
+    note: `${t.series.toLocaleString('en-GB')} SKUs × markets of this kind${t.more ? ', the ones that sell most' : ''}: ${t.sold.toLocaleString('en-GB')} pieces from ${span}. Closer for ${t.better.toLocaleString('en-GB')}, further off for ${t.worse.toLocaleString('en-GB')}. Compared without season and events. Nothing was saved.`,
+  }
 }
 
 export interface SeasonalityAnswer {

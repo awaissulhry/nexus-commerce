@@ -10,6 +10,8 @@
  * the canvas fails here rather than on screen.
  */
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -20,7 +22,7 @@ import { VARIATION_MAPPING_VALUES, isVariationMappingValue } from '../../../prod
 import {
   RESOLVER_COPY, RESOLVER_ORDER, SPLIT_COPY, VARIATIONS_COPY, applyAxisOrder, applyTheme,
   axisOrderIsThemeDriven, blastRadiusSentence, buildVariationWrite, derivationSentence, droppedText,
-  headerCounts, includedAxes, isDirty, resolverAvailability, ruleLineText, themeHintText,
+  headerCounts, includedAxes, isDirty, previewCounts, previewRule, resolverAvailability, ruleHeld, ruleLineText, themeHintText,
   themeOptionLabel, valueMapText, variationMappingListHref, writeRuleLabel,
   VARIATION_MAPPING_LIST_VALUES,
 } from './variations'
@@ -261,5 +263,28 @@ describe('every fixture state is complete enough to render', () => {
     expect(view.valueMaps.length).toBe(view.axes.length)
     // The source vocabulary is the resolver's, minus the cell-only `override`.
     expect(['rule', 'derived', 'none']).toContain(view.source)
+  })
+})
+
+describe('a rule for a category, and "Look first"', () => {
+  const none = { ...CANVAS_AMAZON_DE_OUTERWEAR, source: 'derived' as const, writeBlockedReason: null }
+  it('🔴 can be written wherever something would be sent, and says why where not', () => {
+    expect(ruleHeld(none, false)).toBeNull()
+    expect(ruleHeld(none, true)).toBe('One moment…')
+    expect(ruleHeld({ ...none, categoryId: null }, false)).toMatch(/^Choose a category at the left first/)
+    expect(ruleHeld({ ...none, axes: none.axes.map((a) => ({ ...a, included: false })) }, false)).toBe('No product here has colours, sizes or another choice')
+    expect(ruleHeld({ ...none, writeBlockedReason: 'The category is not loaded.' }, false)).toBe('The category is not loaded.')
+  })
+  it('🔴 the preview gets the rule only when the page differs from what counts now', () => {
+    expect(previewRule(none, false)).toEqual({})
+    expect(previewRule(none, true)).toEqual({ rule: buildVariationWrite(none, true).rule })
+    expect(previewCounts({ variants: 1, clash: 0, empty: 0 })).toBe('1 variant')
+    expect(previewCounts({ variants: 12, clash: 4, empty: 1 })).toBe('12 variants, 4 cannot be told apart, 1 without a value')
+  })
+  it('🔴 neither of them stands there locked for good', () => {
+    const page = readFileSync(join(__dirname, 'VariationsGroup.tsx'), 'utf8')
+    expect(page).not.toMatch(/here yet|from here yet/)
+    // The group reads again after a rule is switched on: its next save must know the new rule.
+    expect(page).toMatch(/fixtureKey, round\]/)
   })
 })

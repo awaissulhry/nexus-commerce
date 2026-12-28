@@ -4,7 +4,7 @@
  * Outbound › Shipping rules › Test the rules with an order (`?test=1`; board O30cRuleTest), a centred modal.
  *
  *   Order (the ship queue, due first) · Run the test
- *   Result   "“Rule” wins" with its actions (label extras tagged "Saved, not applied yet"), or "No rule matches"
+ *   Result   "“Rule” wins" with its actions (label extras that are not switched on tagged "Saved, not in use"), or "No rule matches"
  *            Every rule, top to bottom (Wins · Would match, but a rule above won · No match)
  *            What the test used (the order's facts as the applier reads them, weight and hazmat included)
  *   Foot     Done
@@ -22,12 +22,12 @@ import {
   LABEL_EXTRAS_ONLY, TEST_NOT_RAN, TEST_ORDERS_SHOWN, orderOptionWords, ordersHint, ordersProblem, testProblem, testResult,
   type TestOrder, type TestResult,
 } from './ruleForm'
-import { LATER_TAG } from './rulesModel'
+import { LATER_TAG, type RuleTag } from './rulesModel'
 import s from './rules.module.css'
 
 type Orders = { items: TestOrder[]; total: number } | { error: string } | null
 
-export function RuleTest({ onClose }: { onClose: () => void }) {
+export function RuleTest({ tags, onClose }: { tags: readonly RuleTag[]; onClose: () => void }) {
   const [orders, setOrders] = useState<Orders>(null)
   const [orderId, setOrderId] = useState('')
   const [result, setResult] = useState<TestResult | null>(null)
@@ -75,14 +75,14 @@ export function RuleTest({ onClose }: { onClose: () => void }) {
     try {
       const a = await simulateRules(orderId, controller.signal)
       if (mine !== seq.current) return
-      if (a.ok && a.body) setResult(testResult(a.body))
+      if (a.ok && a.body) setResult(testResult(a.body, tags))
       else setProblem(testProblem(a.status, a.body))
     } catch {
       // Aborted: the order changed, a newer run started or the window closed.
     } finally {
       if (mine === seq.current) { setRunning(false); inflight.current = null }
     }
-  }, [orderId, drop])
+  }, [orderId, drop, tags])
 
   const list = orders && 'items' in orders ? orders.items : null
   const runHeld = running ? 'Testing…' : !list ? 'The orders are not read yet.' : list.length === 0 ? 'There is no order to test with.' : null

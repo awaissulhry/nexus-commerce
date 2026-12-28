@@ -1,7 +1,7 @@
 /** Settings › Team and access — the reads and presses, for both ways Nexus can run. Each press answers null, or why it did not work. */
 import { browserWorkspaceId, WORKSPACES_ENABLED } from '@/lib/workspaces/paths'
 import { get, seg, send } from '../../channels/_lib/api'
-import { teamOfBusiness, teamOfOne, type BusinessRoster, type OneTeam, type Person, type Role, type Shop, type ShopAccess, type Team } from './teamModel'
+import { roleChanges, teamOfBusiness, teamOfOne, type BusinessRoster, type OneTeam, type Person, type Role, type Shop, type ShopAccess, type Team } from './teamModel'
 
 export const BUSINESSES = WORKSPACES_ENABLED
 const base = () => `/workspaces/${seg(browserWorkspaceId() ?? '')}`
@@ -45,9 +45,11 @@ export async function saveShops(p: Person, restricted: boolean, ids: readonly st
 export const signOutEverywhere = async (p: Person): Said => (await send('POST', `/team/users/${seg(p.id)}/force-signout`, {})).error
 export const resetTwoStep = async (p: Person): Said => (await send('POST', `/team/users/${seg(p.id)}/reset-mfa`, {})).error
 
-export async function saveRole(role: Role | null, body: { name: string; description: string; permissions: string[] }): Said {
+/** `old`: somebody changed the role since the window was opened. Nothing is saved, what they did stays, and the window must read again. */
+export async function saveRole(role: Role | null, body: { name: string; description: string; permissions: string[] }): Promise<{ words: string; old: boolean } | null> {
   const root = BUSINESSES ? `${base()}/roles` : '/team/roles'
-  return (await (role ? send('PATCH', `${root}/${seg(role.id)}`, BUSINESSES ? { ...body, version: role.version } : body) : send('POST', root, body))).error
+  const a = await (role ? send('PATCH', `${root}/${seg(role.id)}`, BUSINESSES ? { ...body, version: role.version } : roleChanges(role, body)) : send('POST', root, body))
+  return a.error === null ? null : { words: a.error, old: role !== null && a.status === 409 }
 }
 /** With businesses the server knows no "delete a role" yet. */
 export const deleteRole = async (role: Role): Said => (await send('DELETE', `/team/roles/${seg(role.id)}`)).error

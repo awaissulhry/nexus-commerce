@@ -468,7 +468,8 @@ export async function listImports() {
 }
 
 /** The error file: one row per problem, naming the field and the offending value. */
-export async function errorCsv(importId: string): Promise<{ filename: string; body: Buffer }> {
+/** `money`: may this person see it? A cell that is no number can still be an amount, so without the right the file says only where it stands. */
+export async function errorCsv(importId: string, money: boolean): Promise<{ filename: string; body: Buffer }> {
   const rec = await prisma.adsConsoleImport.findUnique({ where: { id: importId } })
   if (!rec) throw new Error('Import not found')
   const errs = (rec.errors as unknown as ImportError[] | null) ?? []
@@ -477,7 +478,7 @@ export async function errorCsv(importId: string): Promise<{ filename: string; bo
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   const lines = ['Line,Field,Offending value,Problem']
-  for (const e of errs) lines.push([e.line, e.field, e.value, e.message].map(esc).join(','))
+  for (const e of errs) lines.push([e.line, e.field, money ? e.value : e.value ? 'Hidden' : '', e.message].map(esc).join(','))
   return {
     filename: `import-errors-${rec.fileName.replace(/\.[^.]+$/, '')}.csv`,
     body: Buffer.from('﻿' + lines.join('\r\n') + '\r\n', 'utf8'),

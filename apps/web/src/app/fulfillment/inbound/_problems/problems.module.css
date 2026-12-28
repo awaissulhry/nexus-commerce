@@ -89,6 +89,8 @@
   white-space: nowrap;
 }
 
+/* A claim names several SKUs: they take the lines they need. */
+.skus { display: block; color: var(--nds-text-2); white-space: normal; overflow-wrap: anywhere; }
 .sku {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-xs);

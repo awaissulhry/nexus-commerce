@@ -53,8 +53,14 @@
   border-radius: var(--nds-radius-xl);
   background: var(--nds-surface);
 }
-.held {
-  cursor: not-allowed;
+/* The room of the chart with its key, its axis and the line of words, also while it is read. */
+.chart {
+  min-height: 216px;
+}
+@media (max-width: 760px) {
+  .chart {
+    min-height: 192px;
+  }
 }
 .foot {
   display: flex;

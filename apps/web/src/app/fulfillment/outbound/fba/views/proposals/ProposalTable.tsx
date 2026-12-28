@@ -4,7 +4,7 @@
  * FBA home › Proposals — the table (look/TABLE-RULES.md F7, F8). One row per proposal: tick · chevron · From → To · worst
  * band · units · Skip and Approve last. Open, its SKU lines stand under it in the same columns with their own photo; a
  * line's name opens its Why right under it. Below 720 px the same rows are cards.
- * Ticks are for Skip only (the one action that takes them): a whole proposal, some of its SKUs, or both.
+ * Ticks are for Skip only (the one action that takes them, with or without a snooze): a whole proposal, some of its SKUs, or both.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, Check, ChevronDown, Undo2, X } from 'lucide-react'
@@ -23,9 +23,10 @@ import { PanelDraw, usePanelRows } from '../panelRows'
 import { AmazonMeter, BandPill, CardBand, CoverCell, LineBand, OtherReason, OursCell, RunwayCell, SkipMenu, Subline, skipItems } from './ProposalCard'
 import { canTick, cardRows, lineId, skipTargets, skipWords, underCard, type ProposalRow, type SkipTarget } from './proposalRows'
 import {
-  COPY, STATUS_TONE, STATUS_WORDS, approvedWords, cardSubline, cardTitle, changedLines, editedTotal, isWaiting, observedSubline, tableLines,
+  COPY, STATUS_TONE, STATUS_WORDS, activeLines, approvedWords, cardSubline, cardTitle, changedLines, editedTotal, isWaiting, observedSubline, tableLines,
   waitsWords, type ApproveOutcome, type Edits, type LineEdit, type OpenDraft, type Proposal, type ProposalLine,
 } from './proposalsModel'
+import { snoozedCardWords, snoozeLines } from './snoozeModel'
 import s from './proposals.module.css'
 
 const n = (v: number) => Math.round(v).toLocaleString('en-GB')
@@ -38,6 +39,8 @@ export interface ProposalTableProps {
   currentId: string | null
   phone: boolean
   timeZone: string
+  /** The clock a snooze ends on (the business's). */
+  snoozeZone: string
   heldReason: string | null
   /** A write runs. */
   busy: boolean
@@ -47,8 +50,11 @@ export interface ProposalTableProps {
   onSkipOpen: (id: string | null) => void
   outcomes: Readonly<Record<string, ApproveOutcome | null>>
   draftOf: (card: Proposal) => OpenDraft | null
-  onApprove: (card: Proposal) => void
+  /** `newDraft`: into a new draft beside the open one. */
+  onApprove: (card: Proposal, newDraft?: boolean) => void
   onSkip: (targets: SkipTarget[], reason: string) => void
+  /** "Skip and snooze … 7 days": the view asks why in a window. */
+  onSnooze: (targets: SkipTarget[]) => void
   onUndo: (card: Proposal) => void
   onEdit: (card: Proposal) => void
   onCancelEdit: () => void
@@ -80,11 +86,18 @@ const valueOf = (c: Shared, card: Proposal, line: ProposalLine): number => edits
 
 /* ── the words of a card row ── */
 
+/** The end of a snooze comes first: it is what a cut line must still say. */
+function skippedWords(card: Proposal, snoozeZone: string): string {
+  const reason = card.skipReason ? `Reason: ${card.skipReason}.` : ''
+  const snoozed = snoozedCardWords(card, snoozeZone)
+  return (snoozed ? [snoozed, reason] : [reason, 'Tomorrow\'s run proposes again unless a rule changes.']).filter(Boolean).join(' ')
+}
+
 function words(c: Shared, card: Proposal): { title: string; sub: ReactNode } {
-  if (card.status === 'SKIPPED') return { title: `Skipped · ${cardTitle(card)}`, sub: `${card.skipReason ? `Reason: ${card.skipReason}. ` : ''}Tomorrow's run proposes again unless a rule changes.` }
+  if (card.status === 'SKIPPED') return { title: `Skipped · ${cardTitle(card)}`, sub: skippedWords(card, c.snoozeZone) }
   if (card.status === 'APPROVED') {
     const draft = c.draftOf(card)
-    const w = approvedWords(card, c.outcomes[card.id] ?? null, draft && draft.id === card.planId ? draft : null, c.timeZone, card.decidedBy ?? 'you')
+    const w = approvedWords(card, c.outcomes[card.id] ?? null, draft && draft.id === card.planId ? draft : null, c.timeZone, card.decidedByName)
     return { title: w.title, sub: w.line }
   }
   return { title: cardTitle(card), sub: card.status === 'OBSERVED' ? observedSubline(card) : c.phone ? <Subline proposal={card} text={cardSubline(card, c.timeZone, true)} /> : cardSubline(card, c.timeZone) }
@@ -102,7 +115,7 @@ function WhyButton({ c, row }: { c: Shared; row: Extract<ProposalRow, { kind: 'l
   const on = c.why.has(row.id)
   return (
     <Button
-      variant="link" inline className="nds-cell-title-link" aria-expanded={on}
+      variant="link" inline className={`nds-cell-title-link ${s.lineName}`} aria-expanded={on}
       aria-label={`${on ? 'Hide' : 'Show'} why ${n(valueOf(c, row.card, row.line))} units · ${row.line.sku}`}
       title={row.line.name ?? row.line.sku}
       onClickCapture={keepFromGrid}
@@ -166,12 +179,18 @@ const Ours = lineCell(
   (c, card, line) => <span onClickCapture={keepFromGrid}>{oursOf(c, card, line)}</span>,
   (c, card) => (card.status === 'PENDING' || card.status === 'OBSERVED' ? <span className={s.oursN}>{n(totalOf(c, card))}</span> : null),
 )
-const Amazon = lineCell((c, card, line) => <AmazonMeter line={line} value={valueOf(c, card, line)} />)
+const Amazon = lineCell((c, card, line) => <AmazonMeter line={line} value={valueOf(c, card, line)} inRow />)
 
 function oursOf(c: Shared, card: Proposal, line: ProposalLine) {
   return <OursCell line={line} value={valueOf(c, card, line)} onUnits={editsOf(c, card) ? (units) => c.onSetEdit(line.productId, { units }) : null} />
 }
 const totalOf = (c: Shared, card: Proposal): number => { const e = editsOf(c, card); return e ? editedTotal(card, e) : card.units }
+
+/** Why Approve waits: a write runs, the person may not, or a changed number has no reason yet. Both ways to approve keep to it. */
+function approveHeld(c: Shared, card: Proposal): string | null {
+  const edits = editsOf(c, card)
+  return c.heldReason ?? (c.busy ? 'Working…' : null) ?? (edits && changedLines(card, edits).some((x) => !x.reason) ? COPY.reasonNeeded : null)
+}
 
 /** A card's buttons: Skip and Approve; decided here: Undo and its draft. */
 function CardButtons({ c, card }: { c: Shared; card: Proposal }) {
@@ -185,20 +204,18 @@ function CardButtons({ c, card }: { c: Shared; card: Proposal }) {
       </>
     )
   }
-  const edits = editsOf(c, card)
-  const reasonMissing = !!edits && changedLines(card, edits).some((x) => !x.reason)
   const total = totalOf(c, card)
   return (
     <>
       <SkipMenu
         label={<><ChevronDown size={14} aria-hidden /> {COPY.skip}</>}
         ariaLabel={`Skip ${cardTitle(card)}`}
-        items={skipItems((r) => c.onSkip([{ card, productIds: null }], r), () => c.ask({ id: card.id }), true)}
+        items={skipItems((r) => c.onSkip([{ card, productIds: null }], r), () => c.ask({ id: card.id }), { skus: activeLines(card).length, ask: () => c.onSnooze([{ card, productIds: null }]) })}
         open={c.skipOpen === card.id}
         onOpenChange={(o) => c.onSkipOpen(o ? card.id : null)}
         phone={c.phone}
       />
-      <Button variant="primary" size="sm" touch={c.phone} onClick={() => c.onApprove(card)} heldReason={working ?? (reasonMissing ? COPY.reasonNeeded : null)}>
+      <Button variant="primary" size="sm" touch={c.phone} onClick={() => c.onApprove(card)} heldReason={approveHeld(c, card)}>
         <Check size={14} aria-hidden /> {c.phone ? COPY.approvePhone(total) : COPY.approveShort(total)}
       </Button>
     </>
@@ -207,12 +224,13 @@ function CardButtons({ c, card }: { c: Shared; card: Proposal }) {
 
 function LineSkip({ c, row }: { c: Shared; row: Extract<ProposalRow, { kind: 'line' }> }) {
   if (!pending(row.card)) return null
+  const target = { card: row.card, productIds: [row.line.productId] }
   return (
     <SkipMenu
       label={<X size={14} aria-hidden />}
       icon
       ariaLabel={COPY.skipLine(row.line.sku)}
-      items={skipItems((r) => c.onSkip([{ card: row.card, productIds: [row.line.productId] }], r), () => c.ask({ id: row.id }), false)}
+      items={skipItems((r) => c.onSkip([target], r), () => c.ask({ id: row.id }), { skus: 1, ask: () => c.onSnooze([target]) })}
       phone={c.phone}
     />
   )
@@ -221,7 +239,7 @@ function LineSkip({ c, row }: { c: Shared; row: Extract<ProposalRow, { kind: 'li
 function ActionCell(p: ICellRendererParams<ProposalRow>) {
   const at = useRow(p)
   if (!at || at.row.kind === 'panel') return null
-  return <span className={s.rowActions} onClickCapture={keepFromGrid}>{at.row.kind === 'card' ? <CardButtons c={at.c} card={at.row.card} /> : <LineSkip c={at.c} row={at.row} />}</span>
+  return <span className={s.rowActions} data-card-actions={at.row.kind === 'card' ? at.row.card.id : undefined} onClickCapture={keepFromGrid}>{at.row.kind === 'card' ? <CardButtons c={at.c} card={at.row.card} /> : <LineSkip c={at.c} row={at.row} />}</span>
 }
 
 const COLUMNS: ColDef<ProposalRow>[] = [
@@ -286,7 +304,7 @@ export function ProposalTable(props: ProposalTableProps) {
   const bulk = targets.length > 0 && (
     working
       ? <Button size="sm" touch={phone} heldReason={working}><ChevronDown size={14} aria-hidden /> {COPY.skip}</Button>
-      : <SkipMenu label={<><ChevronDown size={14} aria-hidden /> {COPY.skip} {skipWords(targets)}</>} items={skipItems(skipTicked, () => setOther({ ticks: true }), false)} phone={phone} />
+      : <SkipMenu label={<><ChevronDown size={14} aria-hidden /> {COPY.skip} {skipWords(targets)}</>} items={skipItems(skipTicked, () => setOther({ ticks: true }), { skus: snoozeLines(targets).length, ask: () => props.onSnooze(targets) })} phone={phone} />
   )
   const askTicks = asksTicks && targets.length > 0 && (
     <div className={s.askTicks}><OtherReason question={`Why skip ${skipWords(targets)}?`} heldReason={working} onSkip={skipTicked} onCancel={() => setOther(null)} /></div>
@@ -305,6 +323,7 @@ export function ProposalTable(props: ProposalTableProps) {
         <CardBand
           proposal={card} draft={props.draftOf(card)} phone={phone} heldReason={props.heldReason} editing={!!mine}
           onEdit={() => props.onEdit(card)} onCancelEdit={props.onCancelEdit} onOpenDraft={props.onOpenDraft}
+          onNewDraft={() => props.onApprove(card, true)} newDraftHeld={approveHeld(c, card)}
           other={otherId === card.id ? otherAsk({ card, productIds: null }, 'Why skip?') : null}
         />
       )
@@ -344,7 +363,7 @@ export function ProposalTable(props: ProposalTableProps) {
           </span>
         )),
       },
-      foot: { role: 'footer', hideWhileSelecting: true, draw: (r) => <span className={s.rowActions}>{r.kind === 'card' ? <CardButtons c={c} card={r.card} /> : r.kind === 'line' ? <LineSkip c={c} row={r} /> : null}</span> },
+      foot: { role: 'footer', hideWhileSelecting: true, draw: (r) => <span className={s.rowActions} data-card-actions={r.kind === 'card' ? r.card.id : undefined}>{r.kind === 'card' ? <CardButtons c={c} card={r.card} /> : r.kind === 'line' ? <LineSkip c={c} row={r} /> : null}</span> },
     }
     return (
       <Ctx.Provider value={c}>

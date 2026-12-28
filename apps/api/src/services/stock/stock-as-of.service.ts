@@ -18,12 +18,16 @@
  * figure is still given (best estimate), but we cannot know whether the unexplained units arrived before or after D.
  * The check covers the products on the returned page.
  *
+ * VALUE. With `value=1`, and only for a person who may see costs (the route says so), each product carries the cost of one piece on that
+ * day and how sure it is (past-costs.service.ts). The page multiplies: Amazon FBA pieces are never valued here.
+ *
  * Scope (plan §2): own WAREHOUSE locations (active or not: stock may have been there on D). Amazon FBA only with
  * `includeFba`, returned apart under `fba` and never added to `onHand`. Reads only; the workspace-scoped client.
  * Legacy movements written before T.5 carry `warehouseId` instead of `locationId`; they are mapped through
  * StockLocation.warehouseId so old history counts too.
  */
 import prisma from '../../db.js'
+import { costsOnDay } from './past-costs.service.js'
 import { PRODUCT_PHOTO, photoUrl } from './product-photo.js'
 import { OPERATOR_TIMEZONE, zonedMidnight } from '../dashboard/zoned-time.js'
 
@@ -72,6 +76,8 @@ export type StockAsOfItem = {
   fba?: { onHand: number; locations: LocationLine[] }
   /** false when a level of this product has a ledger gap (see `gaps`). */
   exact: boolean
+  /** Only with `value=1` and the right to see costs: one piece on that day; null = no cost is known. TODAY = nobody noted that day's cost. */
+  cost?: { unitCostCents: number; how: 'DAY' | 'TODAY' } | null
 }
 
 export type StockAsOfResult = {
@@ -84,8 +90,8 @@ export type StockAsOfResult = {
   nextCursor: string | null
 }
 
-/** GET /api/stock/as-of — query: date (required), locationId, productId, includeFba, cursor, limit (default 100, max 500). */
-export async function readStockAsOf(query: Record<string, unknown>): Promise<StockAsOfResult> {
+/** GET /api/stock/as-of — query: date (required), locationId, productId, includeFba, value, cursor, limit (default 100, max 500). `costs`: the person may see them. */
+export async function readStockAsOf(query: Record<string, unknown>, opts: { costs: boolean } = { costs: false }): Promise<StockAsOfResult> {
   const date = query.date
   const { end: asOf } = dayBounds(date, 'date')
   if (asOf.getTime() - 24 * 3600_000 > Date.now()) throw new StockQueryError('date is in the future')
@@ -153,6 +159,7 @@ export async function readStockAsOf(query: Record<string, unknown>): Promise<Sto
   for (const r of legacyAfter) { const l = r.warehouseId ? locByWarehouse.get(r.warehouseId) : undefined; if (l) entry(r.productId, r.variationId, l.id).after += r.sum }
   for (const r of legacyAll) { const l = r.warehouseId ? locByWarehouse.get(r.warehouseId) : undefined; if (l) entry(r.productId, r.variationId, l.id).all += r.sum }
 
+  const costs = opts.costs && flag(query.value) ? await costsOnDay(productIds, asOf) : null
   const productById = new Map(products.map((p) => [p.id, p]))
   const byProduct = new Map<string, { own: Map<string, number>; fba: Map<string, number>; gaps: GapLine[] }>()
   for (const id of productIds) byProduct.set(id, { own: new Map(), fba: new Map(), gaps: [] })
@@ -180,6 +187,7 @@ export async function readStockAsOf(query: Record<string, unknown>): Promise<Sto
     const p = productById.get(id)
     const own = lines(b.own)
     const item: StockAsOfItem = { productId: id, sku: p?.sku ?? null, name: p?.name ?? null, thumbnailUrl: photoUrl(p), onHand: total(own), locations: own, exact: b.gaps.length === 0 }
+    if (costs) { const c = costs.get(id); item.cost = c ? { unitCostCents: c.cents, how: c.how } : null }
     if (includeFba) { const f = lines(b.fba); item.fba = { onHand: total(f), locations: f } }
     items.push(item)
     if (b.gaps.length) gapProducts.push({ productId: id, sku: p?.sku ?? null, levels: b.gaps })

@@ -9,14 +9,16 @@
  *   table       one row per proposal, worst band first, its SKU lines under it (views/proposals/ProposalTable.tsx);
  *               Watch-only ones held; a proposal decided here keeps its row with its draft (Undo · Open the draft)
  *   foot        Decided this week
+ *   snoozed     the SKUs no run suggests for now ("Skip and snooze … 7 days"), with "Wake up now" (views/proposals/SnoozedSkus.tsx);
+ *               the run line says how many and how many of them Amazon has none of, and goes there
  * Keys (no field or dialog focused): J / K card, A approve, E edit quantities, X skip. Re-read on `ctx.automationTick`.
- * Approve only makes or adds to a DRAFT; "Get Amazon's price" and the booking stay a person's click in the plan window.
+ * Approve adds to the newest open DRAFT of its From → To, or makes one ("Approve into a new draft instead": always a new one); "Get Amazon's price" and the booking stay a person's click in the plan window.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Clock, Info, Inbox, Play, X } from 'lucide-react'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, EmptyState } from '@/design-system/components'
+import { Banner, EmptyState, ToastProvider, useToast } from '@/design-system/components'
 import { Button, InfoTip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 
@@ -25,10 +27,13 @@ import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/comman
 
 import type { SkipTarget } from './proposals/proposalRows'
 import { ProposalTable } from './proposals/ProposalTable'
+import { SnoozedSkus } from './proposals/SnoozedSkus'
+import { SnoozeWindow } from './proposals/SnoozeWindow'
+import { SNOOZES_ROUTE, keepPlaces, readSnoozes, snoozeCounts, wakeRoute, wakeSlot, type SnoozeRow } from './proposals/snoozeModel'
 import {
-  COPY, PROPOSAL_ROUTES, approvedWords, bandSegments, bandSummary, cardTitle, changedLines, decidedThisWeek, draftFor, editBody, errorWords, inboxOrder, keyAction,
+  COPY, PROPOSAL_ROUTES, activeLines, approvedWords, bandSegments, bandSummary, cardTitle, changedLines, decidedThisWeek, draftFor, editBody, errorWords, inboxOrder, keyAction,
   levelNotice, openCard, proposalSlot, readApprove, readAutomation, readOpenDrafts, readProposal, readProposalList, readRuns, runLine, stepCard,
-  type ApproveOutcome, type AutomationRead, type Edits, type OpenDraft, type Proposal, type ProposalStatus, type RunRow,
+  type ApproveOutcome, type AutomationRead, type Edits, type OpenDraft, type Proposal, type ProposalStatus, type ProposalVerb, type RunRow,
 } from './proposals/proposalsModel'
 import s from './proposals/proposals.module.css'
 import type { FbaViewContext } from './viewContext'
@@ -52,7 +57,12 @@ interface Reads {
 }
 
 export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
+  return <ToastProvider><Proposals ctx={ctx} /></ToastProvider>
+}
+
+function Proposals({ ctx }: { ctx: FbaViewContext }) {
   const { phone, timeZone, heldReason } = ctx
+  const { toast } = useToast()
   const [reads, setReads] = useState<Reads | null>(null)
   /** The proposals read failed: the server's words (null = the last read was good). */
   const [failed, setFailed] = useState<string | null>(null)
@@ -66,14 +76,22 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [folded, setFolded] = useState(false)
   const [testing, setTesting] = useState(false)
+  /** The snoozed SKUs; `failed` = the last read of them did not work (the list says so, never "none"). */
+  const [snoozes, setSnoozes] = useState<{ rows: SnoozeRow[]; timeZone: string; now: number; failed: boolean }>({ rows: [], timeZone, now: 0, failed: false })
+  const woken = useRef(new Set<string>())
+  const [waking, setWaking] = useState<string | null>(null)
+  /** The window "Skip and snooze": what it is about, and what went wrong at the last press. */
+  const [asking, setAsking] = useState<{ targets: SkipTarget[]; problem: string | null } | null>(null)
+  const snoozedList = useRef<HTMLDivElement>(null)
   const decidedRef = useRef(decided)
   decidedRef.current = decided
 
   const asked = new URLSearchParams(ctx.query).get('proposal')
 
-  const load = useCallback(async () => {
+  /** Reads everything again; answers the cards as they are now. */
+  const load = useCallback(async (): Promise<Record<string, Proposal>> => {
     let refusal: string | null = null
-    const [lists, drafts, runs, auto] = await Promise.all([
+    const [lists, drafts, runs, auto, sleeping] = await Promise.all([
       Promise.all(STATUSES.map((st) => get(PROPOSAL_ROUTES.list(st)).then((r) => {
         const list = readProposalList(r.status, r.body)
         if (!list && refusal === null) refusal = r.status === 0 ? 'No answer from the server.' : errorWords(r.body, `Nexus answered ${r.status}.`)
@@ -82,15 +100,19 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
       get(PROPOSAL_ROUTES.drafts).then((r) => readOpenDrafts(r.status, r.body)),
       get(PROPOSAL_ROUTES.runs).then((r) => readRuns(r.status, r.body)),
       get(PROPOSAL_ROUTES.automation).then((r) => readAutomation(r.status, r.body)),
+      get(SNOOZES_ROUTE).then((r) => readSnoozes(r.status, r.body)),
     ])
-    if (!lists[0]) { setFailed(refusal ?? 'The proposals could not be read.'); return }
+    setSnoozes((was) => (sleeping ? { rows: keepPlaces(was.rows, sleeping.rows, woken.current), timeZone: sleeping.timeZone, now: Date.now(), failed: false } : { ...was, failed: true }))
+    if (!lists[0]) { setFailed(refusal ?? 'The proposals could not be read.'); return {} }
     setFailed(null)
     const byStatus = Object.fromEntries(STATUSES.map((st, i) => [st, lists[i]?.proposals ?? []])) as Record<ProposalStatus, Proposal[]>
     setReads({ lists: byStatus, drafts, runs, auto })
     // The cards drawn in full need their snapshot (inputs, result, steps): one read each.
     const ids = [...byStatus.PENDING, ...byStatus.OBSERVED].map((p) => p.id).concat(Object.keys(decidedRef.current))
     const read = await Promise.all([...new Set(ids)].map((id) => get(PROPOSAL_ROUTES.one(id)).then((r) => (r.status === 200 ? readProposal(r.body) : null))))
-    setDetails(Object.fromEntries(read.filter((p): p is Proposal => !!p).map((p) => [p.id, p])))
+    const fresh: Record<string, Proposal> = Object.fromEntries(read.filter((p): p is Proposal => !!p).map((p) => [p.id, p]))
+    setDetails(fresh)
+    return fresh
   }, [])
 
   useEffect(() => { void load() }, [load, ctx.automationTick])
@@ -128,29 +150,31 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   }, [openId, setOpen])
 
   /* ── writes ── */
-  const fail = (id: string, words: string) => setErrors((e) => ({ ...e, [id]: words }))
+  const fail = (id: string, words: string) => { setErrors((e) => ({ ...e, [id]: words })); toast(words, 'danger') }
   const clearError = (id: string) => setErrors((e) => { const next = { ...e }; delete next[id]; return next })
 
-  const keyed = useCallback(async (verb: 'approve' | 'skip' | 'undo', id: string, body: unknown): Promise<{ ok: boolean; body: unknown }> => {
-    const url = verb === 'approve'
+  const keyed = useCallback(async (verb: ProposalVerb, id: string, body: unknown, say: (id: string, words: string) => void = fail): Promise<{ ok: boolean; body: unknown }> => {
+    const what = verb === 'approve' || verb === 'approve-new' ? 'approve' : verb === 'undo' ? 'undo' : 'skip'
+    const url = what === 'approve'
       ? `${getBackendUrl()}/api/fba/inbound/automation/proposals/${encodeURIComponent(id)}/approve`
-      : verb === 'skip'
+      : what === 'skip'
         ? `${getBackendUrl()}/api/fba/inbound/automation/proposals/${encodeURIComponent(id)}/skip`
         : `${getBackendUrl()}/api/fba/inbound/automation/proposals/${encodeURIComponent(id)}/undo`
     try {
       const { response, body: answer, conflict } = await sendCommand(commandKeyFor(proposalSlot(verb, id)), url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}),
       })
-      if (conflict) { fail(id, commandConflictMessage(conflict, verb === 'approve' ? 'approve' : verb === 'skip' ? 'skip' : 'undo')); return { ok: false, body: answer } }
-      if (!response.ok) { fail(id, errorWords(answer, `The ${verb} was refused (${response.status}).`)); return { ok: false, body: answer } }
+      if (conflict) { say(id, commandConflictMessage(conflict, what)); return { ok: false, body: answer } }
+      if (!response.ok) { say(id, errorWords(answer, `The ${what} was refused (${response.status}).`)); return { ok: false, body: answer } }
       return { ok: true, body: answer }
     } catch {
-      fail(id, 'No answer from the server: the outcome is unknown. Read the card again before you press again — a retry cannot run it twice.')
+      say(id, 'No answer from the server: the outcome is unknown. Read the card again before you press again — a retry cannot run it twice.')
       return { ok: false, body: null }
     }
   }, [])
 
-  const approve = useCallback(async (p: Proposal) => {
+  /** `newDraft`: into a new draft beside the open one. */
+  const approve = useCallback(async (p: Proposal, newDraft = false) => {
     if (heldReason || busy) return
     if (p.status !== 'PENDING') return
     setBusy(p.id)
@@ -168,7 +192,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           if (!res.ok) { fail(p.id, errorWords(await res.json().catch(() => null), `Your edits were refused (${res.status}).`)); return }
         }
       }
-      const answer = await keyed('approve', p.id, {})
+      const answer = newDraft ? await keyed('approve-new', p.id, { newDraft: true }) : await keyed('approve', p.id, {})
       if (!answer.ok) {
         if (mine) fail(p.id, `${errorWords(answer.body, 'Approve was refused.')} Your edited quantities are saved on the card.`)
         return
@@ -178,12 +202,14 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
       setDecided((d) => ({ ...d, [p.id]: outcome }))
       const fresh = readProposal((answer.body as { proposal?: unknown } | null)?.proposal)
       if (fresh) setDetails((d) => ({ ...d, [p.id]: fresh }))
+      const said = approvedWords(fresh ?? p, outcome, null, timeZone, null).banner
+      toast(`${said.title}. ${said.text}`, said.tone)
       ctx.reloadHeader()
       await load()
     } finally {
       setBusy(null)
     }
-  }, [heldReason, busy, edits, keyed, ctx, load])
+  }, [heldReason, busy, edits, keyed, ctx, load, toast, timeZone])
 
   /** One Skip call per card, one after the other: each keeps its own key, and one refusal does not stop the rest. */
   const skip = useCallback(async (targets: SkipTarget[], reason: string) => {
@@ -206,6 +232,50 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
     }
   }, [heldReason, busy, keyed, ctx, load])
 
+  /** "Skip and snooze": the same skip, and no run suggests these SKUs for seven days. The window stays when one was refused. */
+  const snooze = useCallback(async (targets: SkipTarget[], reason: string) => {
+    if (heldReason || busy || targets.length === 0) return
+    setBusy(targets[0].card.id)
+    const refused: { target: SkipTarget; words: string }[] = []
+    try {
+      for (const target of targets) {
+        const { card, productIds } = target
+        clearError(card.id)
+        const answer = await keyed('snooze', card.id, { reason, snooze: true, ...(productIds ? { productIds } : { shown: activeLines(card).map((l) => l.productId) }) }, (_id, words) => { refused.push({ target, words }) })
+        const fresh = answer.ok ? readProposal(answer.body) : null
+        if (!fresh) continue
+        setDetails((d) => ({ ...d, [card.id]: fresh }))
+        if (fresh.status === 'SKIPPED') setDecided((d) => ({ ...d, [card.id]: null }))
+      }
+      if (!refused.length) setAsking(null)
+      ctx.reloadHeader()
+      const now = await load()
+      // The window goes on with the cards as they are now: a SKU that came since stands in its list before the next press.
+      if (refused.length) setAsking({ targets: refused.map(({ target }) => ({ ...target, card: now[target.card.id] ?? target.card })), problem: refused[0].words })
+    } finally {
+      setBusy(null)
+    }
+  }, [heldReason, busy, keyed, ctx, load])
+
+  const wake = useCallback(async (row: SnoozeRow) => {
+    if (heldReason || waking || row.awake) return
+    setWaking(row.id)
+    const wrong = (title: string, description?: string) => ctx.onNotice({ tone: 'danger', title, description })
+    try {
+      const { response, body, conflict } = await sendCommand(commandKeyFor(wakeSlot(row.id)), `${getBackendUrl()}${wakeRoute(row.id)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ until: row.until }),
+      })
+      if (conflict) wrong(`${row.sku} was not woken up`, commandConflictMessage(conflict, 'wake up'))
+      else if (!response.ok) wrong(`${row.sku} was not woken up`, errorWords(body, `The server answered ${response.status}.`))
+      else woken.current.add(row.id)
+    } catch {
+      wrong('No answer from the server', `It is not known if ${row.sku} is awake. Press again: nothing happens twice.`)
+    } finally {
+      await load()
+      setWaking(null)
+    }
+  }, [heldReason, waking, ctx, load])
+
   const undo = useCallback(async (p: Proposal) => {
     if (heldReason || busy) return
     setBusy(p.id)
@@ -216,11 +286,13 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
       const fresh = readProposal(answer.body)
       setDecided((d) => { const next = { ...d }; delete next[p.id]; return next })
       if (fresh) setDetails((d) => ({ ...d, [p.id]: fresh }))
+      const awake = Number((answer.body as { awake?: unknown } | null)?.awake) || 0
       const kept = Array.isArray((answer.body as { keptInDraft?: unknown } | null)?.keptInDraft) ? ((answer.body as { keptInDraft: unknown[] }).keptInDraft.length) : 0
       ctx.onNotice({
         tone: fresh?.status === 'EXPIRED' ? 'warning' : 'success',
         title: fresh?.status === 'EXPIRED' ? 'Undone; the card expired (a newer run took its place)' : 'Undone: the card is open again',
-        description: kept ? `${kept} line${kept === 1 ? '' : 's'} stayed in the draft: a person changed ${kept === 1 ? 'it' : 'them'} since.` : undefined,
+        description: kept ? `${kept} line${kept === 1 ? '' : 's'} stayed in the draft: a person changed ${kept === 1 ? 'it' : 'them'} since.`
+          : awake ? `${awake === 1 ? 'Its snoozed SKU is' : `Its ${awake} snoozed SKUs are`} awake again.` : undefined,
       })
       ctx.reloadHeader()
       await load()
@@ -308,6 +380,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   const week = decidedThisWeek(reads.lists, new Date())
 
   const justDecided = cards.filter((p) => p.id in decided)
+  const asleep = snoozeCounts(snoozes.rows)
   const draftOf = (p: Proposal) => (p.status === 'APPROVED' ? reads.drafts?.find((d) => d.id === p.planId) ?? null : draftFor(p, reads.drafts))
 
   return (
@@ -317,6 +390,12 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           {run ? <><b>Run {run.when}</b> <span className={s.muted}>{(phone ? run.parts.filter((_, i) => i !== 0) : run.parts).join(' · ')}</span></> : <span className={s.muted}>{COPY.noRun}</span>}
           {' '}
           <Button variant="link" inline onClick={() => ctx.setParams({ view: 'runs', proposal: null })}>{phone ? COPY.whyPhone : COPY.why}</Button>
+          {asleep.asleep > 0 && (
+            <span className={s.muted}>
+              {' · '}<Button variant="link" inline onClick={() => snoozedList.current?.scrollIntoView({ block: 'start' })}>Snoozed now: {asleep.asleep}</Button>
+              {asleep.out && <> · <span className={s.below}>{asleep.out}</span></>}
+            </span>
+          )}
         </p>
         {!phone && (
           <Button variant="secondary" onClick={() => void test()} heldReason={testing ? COPY.testing : null}>
@@ -348,17 +427,6 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
         </Banner>
       )}
 
-      {cards.filter((p) => errors[p.id]).map((p) => <Banner key={p.id} tone="danger" title={cardTitle(p)}>{errors[p.id]}</Banner>)}
-      {justDecided.filter((p) => p.status === 'APPROVED').map((p) => {
-        const draft = draftOf(p)
-        const w = approvedWords(p, decided[p.id] ?? null, draft, timeZone, p.decidedBy ?? 'you').banner
-        return (
-          <Banner key={p.id} tone={w.tone} title={w.title} action={p.planId ? <Button variant="secondary" touch={phone} onClick={() => ctx.openPlan(p.planId!)}>{COPY.open}</Button> : undefined}>
-            {w.text}
-          </Banner>
-        )
-      })}
-
       {cards.length === 0 ? (
         <EmptyState
           icon={<Inbox size={20} aria-hidden />}
@@ -374,6 +442,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           currentId={openId}
           phone={phone}
           timeZone={timeZone}
+          snoozeZone={snoozes.timeZone}
           heldReason={heldReason}
           busy={busy !== null}
           edits={edits}
@@ -381,8 +450,9 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           onSkipOpen={setSkipOpen}
           outcomes={decided}
           draftOf={draftOf}
-          onApprove={(p) => void approve(p)}
+          onApprove={(p, newDraft) => void approve(p, newDraft)}
           onSkip={(targets, reason) => void skip(targets, reason)}
+          onSnooze={(targets) => { setSkipOpen(null); setAsking({ targets, problem: null }) }}
           onUndo={(p) => void undo(p)}
           onEdit={startEdit}
           onCancelEdit={() => setEdits(null)}
@@ -390,6 +460,17 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           onOpenDraft={ctx.openPlan}
         />
       )}
+
+      {/* Under the list: a bar above it pushed the rows away under the hand. The row itself and the toast say how a press ended. */}
+      {cards.filter((p) => errors[p.id]).map((p) => <Banner key={p.id} tone="danger" title={cardTitle(p)}>{errors[p.id]}</Banner>)}
+      {justDecided.filter((p) => p.status === 'APPROVED').map((p) => {
+        const w = approvedWords(p, decided[p.id] ?? null, draftOf(p), timeZone, p.decidedByName).banner
+        return w.tone === 'warning' && (
+          <Banner key={p.id} tone={w.tone} title={w.title} action={p.planId ? <Button variant="secondary" touch={phone} onClick={() => ctx.openPlan(p.planId!)}>{COPY.open}</Button> : undefined}>
+            {w.text}
+          </Banner>
+        )
+      })}
 
       <p className={s.decided}>
         <span>Decided this week:</span>
@@ -405,6 +486,28 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
         {phone && <Info size={14} aria-hidden />} {phone ? COPY.footnotePhone : COPY.footnote}
         {!phone && <InfoTip tip={COPY.keys.map((k) => `${k.keyLabel}: ${k.label}`).join(' · ')} />}
       </p>
+
+      {/* Last on the page: a new row here moves nothing that a person looks at. */}
+      {(snoozes.rows.length > 0 || snoozes.failed) && (
+        <div ref={snoozedList}>
+          <ReadError thing="the snoozed SKUs" error={snoozes.failed ? 'Nexus did not answer.' : null} shown={snoozes.rows.length > 0} onRetry={() => void load()} />
+          {snoozes.rows.length > 0 && (
+            <SnoozedSkus rows={snoozes.rows} timeZone={snoozes.timeZone} now={snoozes.now} phone={phone} heldReason={heldReason} busyId={waking} onWake={(row) => void wake(row)} />
+          )}
+        </div>
+      )}
+
+      {asking && (
+        <SnoozeWindow
+          targets={asking.targets}
+          phone={phone}
+          busy={busy !== null}
+          problem={asking.problem}
+          returnFocusTo={() => document.querySelector<HTMLElement>(`[data-card-actions="${asking.targets[0]?.card.id}"] button`)}
+          onClose={() => setAsking(null)}
+          onSnooze={(reason) => void snooze(asking.targets, reason)}
+        />
+      )}
     </div>
   )
 }

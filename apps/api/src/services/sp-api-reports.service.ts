@@ -36,6 +36,8 @@ export interface FetchReportArgs {
    *  The Marketplace lookup table maps codes → IDs; pass the resolved value
    *  here, not the country code. */
   marketplaceId: string
+  /** One report for several markets of the account (Amazon: "data for all of the specified marketplaces"). Absent = `marketplaceId` alone. */
+  marketplaceIds?: string[]
   /** Inclusive start of the data window (UTC). */
   dataStartTime: Date
   /** Inclusive end of the data window (UTC). */
@@ -238,7 +240,7 @@ async function doFetchSpApiReport<T = unknown>(
     endpoint: 'reports',
     body: {
       reportType: args.reportType,
-      marketplaceIds: [args.marketplaceId],
+      marketplaceIds: args.marketplaceIds?.length ? args.marketplaceIds : [args.marketplaceId],
       dataStartTime: args.dataStartTime.toISOString(),
       dataEndTime: args.dataEndTime.toISOString(),
       ...(args.reportOptions ? { reportOptions: args.reportOptions } : {}),

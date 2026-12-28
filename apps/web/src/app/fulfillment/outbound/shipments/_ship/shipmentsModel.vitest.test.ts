@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  batchLabelsQuery, chosenAtStart, withoutChoose,
   BUYING, DEFAULT_PARAMS, MANUAL_NO_LABEL, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, blockedRows, boughtNotice, freedBy, moneyMoved, retryPlan, settleUnrecorded, stepHeldReason, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyPlan,
   chunks, clearedParams, conflictWords, countLabel, refusedIds, csvColumns, exceptionWords, filtersOn, footWords,
   holdResultWords, idsToRate, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
@@ -35,7 +36,7 @@ function row(over: Partial<ShipRow> = {}): ShipRow {
 describe('the address', () => {
   it('reads every filter and leaves defaults out when written back', () => {
     const q = parseShipParams('?tab=exceptions&carrier=SENDCLOUD&warehouse=w1&channel=AMAZON,EBAY&from=2026-12-01&to=2026-12-09&sort=oldest&q=rossi&order=o9')
-    expect(q).toEqual({ tab: 'exceptions', carrier: 'SENDCLOUD', warehouse: 'w1', channel: ['AMAZON', 'EBAY'], stage: [], reason: [], from: '2026-12-01', to: '2026-12-09', shippedFrom: '', shippedTo: '', sort: 'oldest', q: 'rossi' })
+    expect(q).toEqual({ tab: 'exceptions', carrier: 'SENDCLOUD', warehouse: 'w1', batch: '', channel: ['AMAZON', 'EBAY'], stage: [], reason: [], from: '2026-12-01', to: '2026-12-09', shippedFrom: '', shippedTo: '', sort: 'oldest', q: 'rossi' })
     expect(serializeShipParams(DEFAULT_PARAMS)).toBe('')
     expect(serializeShipParams(q, '?order=o9')).toBe('?order=o9&tab=exceptions&carrier=SENDCLOUD&warehouse=w1&channel=AMAZON%2CEBAY&from=2026-12-01&to=2026-12-09&sort=oldest&q=rossi')
   })
@@ -442,5 +443,19 @@ describe('buyLeftOutWords (audit r2: "Buy 1 label" with 2 ticked)', () => {
     expect(buyLeftOutWords({ items: [1], manual: 0, unknown: 2, busy: 1 })).toBe('Leaves out 2 with no price read yet, 1 being bought')
     expect(buyLeftOutWords({ items: [1, 2], manual: 0, unknown: 0 })).toBeNull()
     expect(buyLeftOutWords({ items: [], manual: 2, unknown: 0 })).toBeNull()
+  })
+})
+
+describe('"Buy labels" of a picked batch', () => {
+  it('brings the parcels of the batch: a filter of the server that stands in the address', () => {
+    const q = parseShipParams(batchLabelsQuery('PL-0912'))
+    expect(q).toMatchObject({ tab: 'label_to_buy', batch: 'PL-0912' })
+    expect(shipApiQuery(q)).toContain('batch=PL-0912')
+    expect(filtersOn(q)).toBe(1)
+    expect(serializeShipParams(clearedParams(q))).toBe('')
+  })
+  it('each with its tick, but an order that a person must look at first; the word for it goes once it is done', () => {
+    expect(chosenAtStart([row(), row({ id: 's2', askFirst: 'The buyer wants size 43, not 42' })])).toEqual(['s1'])
+    expect(withoutChoose('batch=PL-0912&choose=1')).toBe('?batch=PL-0912')
   })
 })

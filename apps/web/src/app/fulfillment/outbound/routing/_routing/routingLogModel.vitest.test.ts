@@ -118,13 +118,13 @@ describe('tiles, filter, counts', () => {
     decision({ id: 'd', method: 'hold', ruleId: null }),
   ], [ITALY], [MAIN])
 
-  it('the flow (boards O32 / O32b): each step\'s count in the rows read; Held stock "not logged yet" while none', () => {
+  it('the flow (boards O32 / O32b): each step\'s count in the rows read; none is 0, for Held stock too (it is written down like the others)', () => {
     expect(flowNodes(rows, 2).map((n) => [n.label, n.value, n.sub ?? ''])).toEqual([
       ['Held stock', 1, ''], ['Rule', 1, '2 rules on'], ['Score', 2, '+10 country · +1 default'],
       ['Shared stock', 0, ''], ['Fallback', 0, ''], ['No warehouse', 0, 'nothing could ship it'],
     ])
     const noHold = flowNodes(rows.filter((r) => r.method !== 'hold'), 1)
-    expect(noHold[0]).toMatchObject({ value: null, sub: 'not logged yet' })
+    expect(noHold[0]).toEqual({ id: 'hold', label: 'Held stock', value: 0, sub: undefined })
     expect(noHold[1]!.sub).toBe('1 rule on')
     // Before the read, or nothing logged: "—" everywhere.
     expect(flowNodes(null, null).map((n) => n.value)).toEqual([null, null, null, null, null, null])

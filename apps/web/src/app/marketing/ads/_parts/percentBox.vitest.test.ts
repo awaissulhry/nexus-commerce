@@ -103,7 +103,7 @@ describe('typed letter by letter', () => {
       if (text) expect(await y.type(text), text).toEqual(letters(text)); else { await y.type('3'); await y.write(''); expect(y.box().value).toBe('') }
       // held with the reason, and the page has the number of before: no part of the new one
       expect([text, y.now.held, y.now.page]).toEqual([text, why, p.start])
-      expect([y.box().getAttribute('aria-invalid'), y.box().getAttribute('aria-description')]).toEqual(['true', why])
+      expect([y.box().getAttribute('aria-invalid'), y.box().getAttribute('aria-description'), y.box().parentElement!.className.includes('ads-badnum')]).toEqual(['true', why, true])
       await y.leave(); expect([y.box().value, y.now.held, y.now.page], `${text}: left`).toEqual([text, why, p.start])
       // corrected, everything is free again
       await y.write(p.good[0]); expect([y.box().value, y.now.held, y.now.page]).toEqual([p.good[0], null, p.good[1]])

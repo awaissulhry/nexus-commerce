@@ -3,12 +3,13 @@
 /** How the campaigns are cut: a picture where one box is one campaign, or a structure of the person's own. */
 import { Fragment, useState } from 'react'
 import { ArrowDown, Bot, Check, Package, Plus, X } from 'lucide-react'
-import { Banner, Field, Listbox, Modal, Thumbnail } from '@/design-system/components'
+import { Banner, Field, Listbox, Thumbnail } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Tag, Textarea, Toggle, TokenChip, ToolbarButton } from '@/design-system/primitives'
 import type { MakerForm } from '../_makers/useMaker'
 import { Card } from '../_makers/parts'
 import { typedWords } from '../_makers/plans'
 import { cuts, MATCHES, PARTS, themeWords, THEMES, type PartKind, type Structure as How, type WizardForm, type WordGroup } from './wizard'
+import { TypedModal } from '../../_parts/TypedKept'
 
 export function Structure({ f, set }: { f: WizardForm; set: MakerForm<WizardForm>['set'] }) {
   const made = cuts(f), first = f.products[0]
@@ -54,5 +55,5 @@ function Own({ f, set }: { f: WizardForm; set: MakerForm<WizardForm>['set'] }) {
 }
 function GroupWords({ g, onClose, onSave }: { g: WordGroup; onClose: () => void; onSave: (w: string[]) => void }) {
   const [text, setText] = useState(g.words.join('\n')), words = typedWords(text)
-  return <Modal open onClose={onClose} size="md" title={`Words of “${g.name}”`} subtitle="They go into every campaign of this group." footer={<><span className="ads-sub">{words.length} {words.length === 1 ? 'word' : 'words'}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => onSave(words)}>Keep these words</Button></>}><Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder="One word or search on each line" aria-label="Words of the group" data-autofocus /></Modal>
+  return <TypedModal open onClose={onClose} size="md" title={`Words of “${g.name}”`} subtitle="They go into every campaign of this group." footer={<><span className="ads-sub">{words.length} {words.length === 1 ? 'word' : 'words'}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => onSave(words)}>Keep these words</Button></>}><Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder="One word or search on each line" aria-label="Words of the group" data-autofocus /></TypedModal>
 }

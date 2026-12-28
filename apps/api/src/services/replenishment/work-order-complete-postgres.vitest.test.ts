@@ -108,6 +108,21 @@ describe.skipIf(!concurrentDatabaseUrl())(`a work order is completed once (needs
     expect(await state(wo)).toMatchObject({ status: 'COMPLETED', moves: [], stock: 0 })
   }, 60_000)
 
+  it('🔴 the pieces go into the warehouse that was picked; Amazon FBA, a closed one and one that does not exist are refused', async () => {
+    const at = await inside(async () => {
+      const make = (code: string, type: string, isActive = true) => db().stockLocation.create({ data: { code, name: code, type, isActive } })
+      return { second: await make('TEST-2', 'WAREHOUSE'), closed: await make('TEST-OLD', 'WAREHOUSE', false), fba: await make('TEST-FBA', 'AMAZON_FBA') }
+    })
+    const wo = await order('PLANNED')
+    for (const locationId of [at.fba.id, at.closed.id, 'no-such-place', '']) {
+      const answer = await complete(wo.id, { locationId })
+      expect([locationId, answer.statusCode, answer.json().code]).toEqual([locationId, 400, 'BAD_PLACE'])
+    }
+    expect(await state(wo)).toMatchObject({ status: 'PLANNED', moves: [], stock: 0 })
+    expect((await complete(wo.id, { locationId: at.second.id, actualQuantity: 6 })).statusCode).toBe(200)
+    expect(await inside(() => db().stockLevel.findMany({ where: { productId: wo.productId }, select: { locationId: true, quantity: true } }))).toEqual([{ locationId: at.second.id, quantity: 6 }])
+  }, 60_000)
+
   it('🔴 the push to the channel goes out once, for a row that is saved', async () => {
     const { addJobSafely } = await import('../../lib/queue.js')
     const seen: unknown[] = []

@@ -338,7 +338,7 @@ async function applyBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: B
     for (const { g, cents, held: by } of moves) {
       const reason = by ? `rank base-bid (absolute) — held to ${limitWords(by.side, by.limit)}` : 'rank base-bid (absolute)'
       try {
-        const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: cents }, actor: ctx.actor as AdsActor, reason, applyImmediately: true, remember: { baseBidFromCents: g.baseBidFromCents ?? g.defaultBidCents } })
+        const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: cents }, actor: ctx.actor as AdsActor, reason, applyImmediately: true, remember: { baseBidFromCents: g.baseBidFromCents ?? g.defaultBidCents }, expected: { defaultBidCents: g.defaultBidCents, baseBidFromCents: g.baseBidFromCents } })
         if (r.ok) {
           n++
           if (by) ctx.holds?.holds.push({ kind: 'base', side: by.side, source: strategyWords(by.limit.source), wantedCents: spec.bidValueCents, writtenCents: cents })

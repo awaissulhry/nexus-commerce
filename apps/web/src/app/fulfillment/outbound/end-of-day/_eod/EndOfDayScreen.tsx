@@ -212,7 +212,7 @@ export default function EndOfDayScreen() {
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
   ctxRef.current = {
     tab: 'label_printed', now, rates: {}, blocked: {}, tracked: new Set(), heldReason: null, running, orderLink,
-    buy: noop, track: noop, ship: noop, reprint: noop, voidOne: noop, ownCourier: noop, labelSettled: noop, labelRight: noop, openOrder: noop, retry: noop, release: noop, contact: noop, openTracking: noop, restore: noop,
+    buy: noop, track: noop, ship: noop, reprint: noop, voidOne: noop, ownCourier: noop, labelSettled: noop, labelRight: noop, openOrder: noop, retry: noop, release: noop, contact: noop, openTracking: noop, restore: noop, deliver: noop,
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const apiRef = useRef<GridApi<ShipRow> | null>(null)

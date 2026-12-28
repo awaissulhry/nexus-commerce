@@ -17,14 +17,14 @@
  *            and from the window. The version is the proposal's updatedAt as read: changed meanwhile → 409 with the
  *            server's sentence ("Decided by someone else: …"). Only fixes done inside Nexus run here (skip the card,
  *            leave lines out, set units, raise a limit, set prep owner = us through the case keeper, accept once); an OPEN fix is a page (400);
- *            a LATER fix is not built yet and names its PR (409 COMES_LATER, nothing changed); QUOTE / BOOK fixes ask
+ *            a LATER fix is not possible now and says why (409 COMES_LATER, nothing changed); QUOTE / BOOK fixes ask
  *            Amazon or book (FB-17, `decideWithAmazon`). Who may pick a fix is the
  *            fix's: OWNER (403 for anyone else), ROLE (the route's `inbound.manage`), NEVER (403). One audit row each.
  * Nothing here calls Amazon, books, confirms or sends anything, or writes an FBA quantity.
  */
 import { Prisma } from '@prisma/client'
 import {
-  FBA_EXCEPTION_CODES, FBA_EXCEPTION_NOT_PLANNED, fbaExceptionsOf, isFbaExceptionCode, primaryException,
+  FBA_EXCEPTION_CODES, fbaExceptionsOf, isFbaExceptionCode, primaryException,
   type FbaException, type FbaExceptionCode, type FbaExceptionFix,
 } from '@nexus/shared/fba-exceptions'
 import { fbaChecksOf, type FbaLimitCheck, type FbaLimitOverride } from '@nexus/shared/fba-limits'
@@ -245,7 +245,7 @@ export async function decideException(proposalId: string, body: Record<string, u
     const gate = await palletGate(pre.market)
     throw new FbaAutoError(gate.ok ? 'CHANGED' : 'COMES_LATER', gate.ok ? 'Pallets are on for this market now: read the card again.' : `${gate.words}. Nothing was changed.`)
   }
-  if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" is not built yet. ${fix.comesWith ?? FBA_EXCEPTION_NOT_PLANNED}. Nothing was changed.`)
+  if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" is not possible now.${fix.comesWith ? ` ${fix.comesWith}.` : ''} Nothing was changed.`)
   if (pre.updatedAt.toISOString() !== version) throw new FbaAutoError('CONFLICT', changedWords(pre))
   if (fix.kind === 'QUOTE' || fix.kind === 'BOOK') return decideWithAmazon(pre, exception.title, { id: fix.id, kind: fix.kind, words: fix.words }, code, body, who, reason)
   if (pre.status !== 'PENDING') throw new FbaAutoError('WRONG_STATE', `The proposal is ${pre.status}: only a PENDING one is decided.`)

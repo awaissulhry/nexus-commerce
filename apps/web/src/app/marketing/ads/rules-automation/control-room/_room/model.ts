@@ -5,6 +5,7 @@
 import type { AdsRoom, AdsRoomClosed, AdsRoomDial, AdsRoomHeld, AdsRoomHelper, AdsRoomJob, AdsRoomKind, AdsRoomNow, AdsRoomStep, AdsRoomTrouble } from '@nexus/shared/ads-room'
 import { ADS_ROOM_JOBS, ADS_ROOM_STEPS, nowOf, roomRank } from '@nexus/shared/ads-room'
 import type { ClaudeRule, ClaudeRules, ClaudeTrust } from '@/app/settings/ai/claude/claudeWords'
+import { monthSpent } from '../../../_shared/ebayMonth'
 import { plainWords } from '../../../_shared/serverWords'
 import { CLAUDE_AD_TOOLS } from '../claudeKinds'
 
@@ -172,7 +173,7 @@ export function headOf(r: Pick<AdsRoom, 'amazon' | 'ebay'> | null, n: { alone: n
   const said = low.map((c) => `${SHOP[c]} ${(c === 'amazon' ? a : e).step === 'OFF' ? 'is Off' : 'asks you first'}`).join(', ')
   return { tone: 'held', title: `Nexus is on. ${said}`, says: a.step === 'ASK' ? 'Rules ask you. Plans and the month budget cannot ask, so they only watch. Low bids still come back.' : counts }
 }
-export const stopWords = (d: AdsRoomDial, since: string | null): string => `${d.bySelf ? 'Nexus stopped it by itself' : d.by ? `By ${d.by}` : 'Stopped'}${since ? `, ${since}` : ''}${d.why && !/^Stopped with Stop all$|^operator halt$/i.test(d.why) ? `: ${d.why.replace(/\.$/, '')}` : ''}.`
+export const stopWords = (d: AdsRoomDial, since: string | null): string => `${d.bySelf ? 'Nexus stopped it by itself' : d.by ? `By ${d.by}` : 'Stopped'}${since ? `, ${since}` : ''}${d.why && !/^Stopped with Stop all$|^operator halt$/i.test(d.why) ? `: ${monthSpent(d.why) ?? d.why.replace(/\.$/, '')}` : ''}.`
 
 /** What a new place of a switch means, before it is saved. */
 export const DIAL_MEANS: Readonly<Record<Shop, Partial<Record<AdsRoomStep, ReadonlyArray<readonly [string, string]>>>>> = {

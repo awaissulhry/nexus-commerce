@@ -7,6 +7,7 @@ import { roomRank } from '@nexus/shared/ads-room'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { noteChange } from '../../../campaigns/_manager/read'
+import { stillStopped } from '../../../_shared/ebayMonth'
 import { lostWords } from '../../../_shared/lostWords'
 import { serverWords } from '../../../_shared/serverWords'
 import { fetchStoredRule, restoreMode, saveEbayMode, saveMode, type Outcome } from '../../_rules/ruleApi'
@@ -62,10 +63,11 @@ export function shelfWays(h: Switched & Pick<AdsRoomHelper, 'job'>): { save: () 
   }
 }
 
-async function send(path: string, body: unknown): Promise<string | null> {
+/** `reads`: what a good answer itself says against it. */
+async function send(path: string, body: unknown, reads: (answer: { halted?: boolean; haltReason?: string | null } | null) => string | null = () => null): Promise<string | null> {
   try {
-    const r = await fetch(`${getBackendUrl()}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), b = (await r.json().catch(() => null)) as { error?: string } | null
-    return r.ok ? null : serverWords(b?.error, { status: r.status })
+    const r = await fetch(`${getBackendUrl()}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), b = (await r.json().catch(() => null)) as { error?: string; halted?: boolean; haltReason?: string | null } | null
+    return r.ok ? reads(b) : serverWords(b?.error, { status: r.status })
   } catch { return NO_ANSWER } finally { noteChange() }
 }
 export const saveDial = (shop: Shop, to: 'OFF' | 'ASK' | 'AUTO'): Promise<string | null> => (shop === 'amazon' ? send('advertising/automation/autonomy', { level: DIAL_WORD[to] }) : send('ebay-ads/automation/state', { globalMode: DIAL_WORD[to] }))
@@ -82,7 +84,7 @@ export async function putDial(shop: Shop, to: 'OFF' | 'ASK' | 'AUTO', sure: bool
 }
 export const haltShop = (shop: Shop, halted: boolean): Promise<string | null> => {
   const reason = `${SHOP[shop]} stopped in the Control room`
-  return shop === 'ebay' ? send('ebay-ads/automation/state', { halted, ...(halted ? { haltReason: reason } : {}) }) : halted ? send('advertising/automation/halt', { reason }) : send('advertising/automation/resume', {})
+  return shop === 'ebay' ? send('ebay-ads/automation/state', { halted, ...(halted ? { haltReason: reason } : {}) }, halted ? undefined : stillStopped) : halted ? send('advertising/automation/halt', { reason }) : send('advertising/automation/resume', {})
 }
 /** The same work as its next look, once, now. It is started, not done: the answer comes in "Last runs". */
 export const runNow = (job: string): Promise<string | null> => send(`sync-logs/cron/${encodeURIComponent(job)}/trigger`, {})

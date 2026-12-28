@@ -154,7 +154,8 @@ async function inboundEvents(p: StoryProduct, from: Date, to: Date): Promise<Sup
   const [receipts, qc, gaps] = await Promise.all([
     prisma.inboundReceipt.findMany({ where: { inboundShipmentItemId: { in: itemIds }, receivedAt: { gte: from, lte: to } }, orderBy: { receivedAt: 'desc' }, take: STORY_SOURCE_CAP }),
     prisma.inboundQcAction.findMany({ where: { inboundShipmentItemId: { in: itemIds }, createdAt: { gte: from, lte: to } }, orderBy: { createdAt: 'desc' }, take: STORY_SOURCE_CAP }),
-    prisma.inboundDiscrepancy.findMany({ where: { inboundShipmentItemId: { in: itemIds }, reportedAt: { gte: from, lte: to } }, orderBy: { reportedAt: 'desc' }, take: STORY_SOURCE_CAP }),
+    // A claim about several lines stands on none of them: its pieces say which ones.
+    prisma.inboundDiscrepancy.findMany({ where: { OR: [{ inboundShipmentItemId: { in: itemIds } }, { inboundShipmentItemId: null, claimLines: { some: { inboundShipmentItemId: { in: itemIds } } } }], reportedAt: { gte: from, lte: to } }, orderBy: { reportedAt: 'desc' }, take: STORY_SOURCE_CAP, include: { claimLines: { where: { inboundShipmentItemId: { in: itemIds } }, select: { inboundShipmentItemId: true, quantity: true } } } }),
   ])
   const out: SupplyStoryEvent[] = []
   for (const i of items) {
@@ -174,10 +175,11 @@ async function inboundEvents(p: StoryProduct, from: Date, to: Date): Promise<Sup
       sentence: `${ref(i)} QC: ${words(a.action)} ${a.quantity} from ${words(a.fromBucket)}${a.reason ? ` (${a.reason})` : ''}`, numbers: { units: a.quantity }, href: href(i) })
   }
   for (const g of gaps) {
-    const i = itemById.get(g.inboundShipmentItemId!)!
+    const claim = g.inboundShipmentItemId ? null : g.claimLines[0]
+    const i = itemById.get(g.inboundShipmentItemId ?? claim!.inboundShipmentItemId)!
     out.push({ id: `inbound:gap:${g.id}`, at: at(g.reportedAt), kind: 'inbound.discrepancy', page: 'inbound', who: g.reportedBy ?? null,
-      sentence: `${ref(i)} problem: ${words(g.reasonCode)}${g.quantityImpact ? ` · ${Math.abs(g.quantityImpact)} ${g.quantityImpact > 0 ? 'short' : 'over'}` : ''}`,
-      numbers: g.quantityImpact ? { units: g.quantityImpact } : {}, href: href(i) })
+      sentence: `${ref(i)} problem: ${words(g.reasonCode)}${claim ? ` · ${claim.quantity} ${claim.quantity === 1 ? 'unit' : 'units'} claimed` : g.quantityImpact ? ` · ${Math.abs(g.quantityImpact)} ${g.quantityImpact > 0 ? 'short' : 'over'}` : ''}`,
+      numbers: claim ? { units: claim.quantity } : g.quantityImpact ? { units: g.quantityImpact } : {}, href: href(i) })
   }
   return out
 }

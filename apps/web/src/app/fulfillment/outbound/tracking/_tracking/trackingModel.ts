@@ -9,7 +9,6 @@
  *   GET  /api/fulfillment/outbound/tracking-uploads/missing  shipments that left with tracking and have no upload row
  * Writes: POST …/retry { ids } → { requeued, skipped } · POST …/send-missing { shipmentIds } → { queued, results }.
  */
-import { comingLater } from '../../../_lib/heldWords'
 import { whenInSentence, whenWords } from '../../../_lib/whenWords'
 import { tonedWords } from '../../../_ui/statusTone'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
@@ -399,6 +398,13 @@ export const OFF_NO_TRY = 'Off · nothing sent here'
 /** True when the API reads the channel's switch as off on this server (`mode` "off …"). */
 export function channelOff(mode: Record<string, string> | null | undefined, channel: string): boolean {
   return !!mode?.[channel]?.startsWith('off')
+}
+
+/** Why nothing leaves for this channel now, for a window that sends; null = its switch is on, or nobody said. */
+export function notLiveWords(mode: Record<string, string> | null | undefined, channel: string): string | null {
+  const name = channelWords(channel, null)
+  if (channelOff(mode, channel)) return `Sending to ${name} is switched off on this server: the upload waits, and nothing leaves until it is on.`
+  return mode?.[channel]?.startsWith('dry run') ? `Sending to ${name} is a dry run on this server: nothing reaches ${name}.` : null
 }
 
 /**
@@ -799,17 +805,14 @@ export function cardLastLine(row: TrackingRowView): string {
 
 export type DetailTab = 'overview' | 'items' | 'payload'
 
-export interface DetailTabDef { id: DetailTab; label: string; later: boolean }
+export interface DetailTabDef { id: DetailTab; label: string }
 
-/** Overview · Items · Request and answer (Coming later: no read serves what was sent and answered). */
+/** Overview · Items · Request and answer (a read of its own, trackingAnswer.ts). */
 export const DETAIL_TABS: readonly DetailTabDef[] = [
-  { id: 'overview', label: 'Overview', later: false },
-  { id: 'items', label: 'Items', later: false },
-  { id: 'payload', label: 'Request and answer', later: true },
+  { id: 'overview', label: 'Overview' },
+  { id: 'items', label: 'Items' },
+  { id: 'payload', label: 'Request and answer' },
 ]
-
-/** "Send another carrier name" is held: the reason, as drawn. */
-export const FIX_CARRIER_HELD = comingLater('a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel')
 
 export interface DetailLine {
   /** "GALE Touring Jacket · Black · M". */
@@ -833,7 +836,7 @@ export interface UploadDetailView {
   fulfilment: FulfilmentLabel | null
   etsy: boolean
   canRetry: boolean
-  /** Failed or stopped: the held "Send another carrier name" shows. */
+  /** Failed or stopped: "Send another carrier name" shows. */
   canFix: boolean
   /** "eBay". */
   channelName: string
@@ -859,8 +862,6 @@ export interface UploadDetailView {
   /** Items tab. */
   chmk: string
   lines: DetailLine[]
-  /** Request and answer tab (Coming later). */
-  payloadNote: string
 }
 
 /** "live" / "dry run" / "off" for one channel, from the answer's `mode`. */
@@ -915,7 +916,6 @@ export function uploadDetailView(r: UploadRow, mode: Record<string, string> | nu
       qty: `× ${it.quantity}`,
       image: it.thumbnailUrl,
     })),
-    payloadNote: `Nexus keeps what it sent and what ${name} answered for each try. You cannot see it here yet.`,
   }
 }
 

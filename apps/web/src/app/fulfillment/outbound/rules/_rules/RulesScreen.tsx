@@ -7,7 +7,7 @@
  *   Notice      what the last write did (or why it failed), dismissable
  *   Waterfall   visual pass (board O30): every rule in the order it is checked, its matches as a bar, then the default
  *               carrier "not counted"; the heading says "7 rules, 6 on"; an InfoTip says first match wins
- *   Card        Search rules · Show paused (n) · grow · Re-run on open shipments (Coming later)
+ *   Card        Search rules · Show paused (n) · grow · Re-run on open shipments (RerunModal)
  *   Grid        Order · Rule · When the order has · Then · Matched · On · Action (Edit + the row menu: Move up · Move
  *               down · Duplicate (starts paused) · Test with an order · Delete…). Top to bottom: the first match wins.
  *   Footer      the DS sheet footer: the `?` keys
@@ -17,6 +17,7 @@
  * priority changed). Duplicate posts a paused copy right under the original. Delete asks first.
  * The editor (RuleEditor, board O30bRuleEditor) and the test (RuleTest, board O30cRuleTest) open from the address —
  * `?rule=<id|new>`, `?test=1` — and both need inventory.adjust (the test is a POST).
+ * The re-run (`?rerun=1`) changes shipments, so it needs outbound.manage.
  * Reads need inventory.view (a 403 says so, no Try again); writes need inventory.adjust (held with the reason).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -39,20 +40,22 @@ import { ReadError } from '../../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { RuleEditor } from './RuleEditor'
 import { addressRefusal, missingRuleNotice } from './ruleForm'
+import { RerunModal } from './RerunModal'
 import { RuleTest } from './RuleTest'
 import { createRule, deleteRule, patchRule, readRules } from './rulesApi'
 import { Chips, Matched, RULE_COLUMNS, RULE_DEFAULT_COLDEF, rowMenuItems, type RulesGridContext } from './rulesColumns'
 import {
-  LATER_TAG, WATERFALL_TIP, LATER_TITLE, ORDER_UNSURE, RERUN_HELD, RULES_KEY_HINTS, RULES_WRITE_HELD, RULE_GONE_WORDS, copiedNotice, copyBody, copyPlaceFailedNotice,
+  LATER_TAG, WATERFALL_TIP, LATER_TITLE, ORDER_UNSURE, RERUN_NO_ROLE, RULES_KEY_HINTS, RULES_WRITE_HELD, RULE_GONE_WORDS, copiedNotice, copyBody, copyPlaceFailedNotice,
   deleteQuestion, deletedNotice, errorWords, failedNotice, movedNotice, moved, notMovedNotice, orderFailedNotice, parseRulesParams,
-  orderWords, pausedCount, priorityPatches, ruleRows, toggledNotice, waterfallRows, waterfallSub, withCopy, withRulesParams, type Notice, type RuleRow, type ShippingRule,
+  orderWords, pausedCount, priorityPatches, ruleRows, toggledNotice, waterfallRows, waterfallSub, withCopy, withRulesParams, type Notice, type RuleRow, type RuleTag, type ShippingRule,
 } from './rulesModel'
 import s from './rules.module.css'
 
 const RULES_HREF = outboundHref('shippingRules')
 const ROW_ID: NonNullable<NexusGridProps<RuleRow>['getRowId']> = (p) => p.data.rule.id
 
-interface Read { rules: ShippingRule[] | null; error: string | null; forbidden: boolean }
+const NO_TAGS: readonly RuleTag[] = []
+interface Read { rules: ShippingRule[] | null; tags?: RuleTag[]; error: string | null; forbidden: boolean }
 type Fresh = { ok: true; rules: ShippingRule[] } | { ok: false; error: string }
 
 /** The rules as Nexus has them now: every renumber is built on this, never on the list on screen (another person may
@@ -78,6 +81,7 @@ export default function RulesScreen() {
   const params = useMemo(() => parseRulesParams(query), [query])
   const { status: authStatus, has } = useAuth()
   const canEdit = authStatus !== 'authed' || has('inventory.adjust')
+  const rerunHeld = authStatus !== 'authed' || has('outbound.manage') ? null : RERUN_NO_ROLE
   const narrow = useNarrow()
   const phone = useCardList()
 
@@ -94,11 +98,11 @@ export default function RulesScreen() {
       const a = await readRules(controller.signal)
       if (controller.signal.aborted) return false
       if (a.ok && a.body) {
-        setRead({ rules: a.body.items ?? [], error: null, forbidden: false })
+        setRead({ rules: a.body.items ?? [], tags: a.body.tags ?? [], error: null, forbidden: false })
         setUnsure(false)
         return true
       }
-      setRead((r) => ({ rules: r.rules, error: errorWords(a.status, a.body, 'read'), forbidden: a.status === 403 }))
+      setRead((r) => ({ ...r, error: errorWords(a.status, a.body, 'read'), forbidden: a.status === 403 }))
       return false
     } catch {
       return false // Aborted: a newer read is on its way.
@@ -107,17 +111,18 @@ export default function RulesScreen() {
   useEffect(() => { void load(); return () => abort.current?.abort() }, [load])
 
   const rules = pending ?? read.rules
+  const tags = read.tags ?? NO_TAGS
   const [showPaused, setShowPaused] = useState(false)
   const [q, setQ] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [delId, setDelId] = useState<string | null>(null)
-  const rows = useMemo(() => (rules ? ruleRows(rules, { showPaused, q, now: new Date() }) : []), [rules, showPaused, q])
+  const rows = useMemo(() => (rules ? ruleRows(rules, { showPaused, q, now: new Date(), tags }) : []), [rules, showPaused, q, tags])
   const writeHeld = canEdit ? null : RULES_WRITE_HELD
   const held = writeHeld ?? (busy ? 'Saving…' : null)
 
   // ── The address: the editor and the test ──
-  const go = useCallback((next: { rule?: string | null; test?: boolean }) => {
+  const go = useCallback((next: { rule?: string | null; test?: boolean; rerun?: boolean }) => {
     router.replace(`${RULES_HREF}${withRulesParams(query, next)}`, { scroll: false })
   }, [router, query])
   // The editor has no read-only state: without Adjust inventory it is held, like New rule.
@@ -351,7 +356,7 @@ export default function RulesScreen() {
   const pausedChip = rules && rules.length > 0
     ? <FilterChip pressed={showPaused} count={paused} onClick={() => setShowPaused((v) => !v)}>Show paused</FilterChip>
     : null
-  const rerun = <Button size="sm" heldReason={RERUN_HELD}>Re-run on open shipments <Tag tone="neutral">Coming later</Tag></Button>
+  const rerun = <Button size="sm" onClick={() => go({ rerun: true })} heldReason={rerunHeld ?? held}>Re-run on open shipments</Button>
 
   return (
     <OutboundFrame
@@ -443,12 +448,14 @@ export default function RulesScreen() {
           key={params.rule}
           rule={editing}
           rules={rules}
+          tags={tags}
           onClose={() => go({ rule: null })}
           onSaved={(n) => { setNotice(n); go({ rule: null }); void load() }}
           onReload={() => void load()}
         />
       )}
-      {params.test && !writeHeld && <RuleTest onClose={() => go({ test: false })} />}
+      {params.rerun && !rerunHeld && <RerunModal onClose={() => go({ rerun: false })} onDone={(n) => { setNotice(n); go({ rerun: false }); void load() }} />}
+      {params.test && !writeHeld && <RuleTest tags={tags} onClose={() => go({ test: false })} />}
     </OutboundFrame>
   )
 }

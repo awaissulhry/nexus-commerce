@@ -21,9 +21,19 @@ export const hasLeft = (order: OrderView): boolean => !!order.shippedAt || ['SHI
 
 /** The amber line: why the parcel waits and when that ends; null = it does not wait. */
 export function waitLine(order: OrderView, now: Date): string | null {
-  if (order.wait) return order.wait.stopsParcel ? `${(order.wait.reason ?? 'The parcel waits').replace(/[.\s]+$/, '')}. Ends by itself ${momentWords(order.wait.until, now)}.` : `Hidden from the Ship queue until ${momentWords(order.wait.until, now)}. A label can still be bought.`
+  const { wait } = order
+  if (wait) {
+    const why = (wait.reason ?? 'The parcel waits').replace(/[.\s]+$/, '')
+    // A late order without a parcel: a person holds it, and only Release ends that.
+    if (wait.until === null) return `${why}. It has no end: release it when it can go.`
+    return wait.stopsParcel ? `${why}. Ends by itself ${momentWords(wait.until, now)}.` : `Hidden from the Ship queue until ${momentWords(wait.until, now)}. A label can still be bought.`
+  }
   return order.notes.find((note) => note.words.startsWith('On hold'))?.words ?? null
 }
+
+/** Said when a late Amazon order is held: the clock there goes on. Empty for every other order. */
+export const lateAtAmazon = (order: OrderView, now: Date): string =>
+  order.channel === 'AMAZON' && !!order.shipBy && Date.parse(order.shipBy.at) < now.getTime() ? ' It is late: a hold makes your late shipment rate at Amazon worse.' : ''
 
 const TWO_HOURS = 2 * 3_600_000
 /** When a hidden order comes back: 2 hours before ship-by; null = too late, or no ship-by to count from. */

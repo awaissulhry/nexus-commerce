@@ -15,6 +15,7 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
+import { FIELDS } from '@nexus/shared/permissions'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import type { GateContext, GateDecision } from '../services/advertising/ads-write-gate.js'
 
@@ -77,6 +78,8 @@ vi.mock('../services/advertising/ads-api-client.js', () => {
 })
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+/** The person of these requests: may see what the ads cost, so a refusal is said with its amounts. */
+const READER = { isOwner: false, permissions: new Set<string>([FIELDS.financialsAdspendView]) }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const ENGINE = 'automation:rule-test' as const
 let app: FastifyInstance
@@ -130,7 +133,7 @@ beforeAll(async () => {
   database = await formulaDatabase()
   const { default: advertisingRoutes } = await import('./advertising.routes.js')
   app = Fastify()
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  app.addHook('preHandler', (request, _reply, done) => { request.__rbacResolved = READER; withWorkspace(business, done) })
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.ready()
   for (const id of ['add-c', 'neg-c', 'undo-c', 'cp-c', 'cp2-c', 'cp3-c', 'pre-c']) await seedCampaign(id)

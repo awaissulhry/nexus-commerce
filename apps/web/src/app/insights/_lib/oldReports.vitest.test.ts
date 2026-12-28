@@ -30,5 +30,6 @@ describe('the forecast', () => {
   })
   it('codes in words, an unknown one readable', () => {
     expect([signalWords('holiday'), signalWords('newThing_x'), wayWords('COLD_START'), wayWords('NEW_WAY')]).toEqual(['holidays', 'new thing x', 'New product, few sales', 'new way'])
+    expect([wayWords('CROSTON'), wayWords('SBA')]).toEqual(['Sells now and then', 'Sells now and then, in uneven sizes'])
   })
 })

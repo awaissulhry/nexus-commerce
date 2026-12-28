@@ -57,6 +57,13 @@ export function roleHeld(role: Role | null, form: { name: string; description: s
   if (!form.permissions.length) return 'Tick one right or more.'
   return role && form.name.trim() === role.name.trim() && form.description.trim() === (role.description ?? '').trim() && sameList(form.permissions, role.permissions) ? 'Nothing is changed yet.' : null
 }
+/** What this person changed in a role: only that goes to the server. `seen` = the rights the window showed: when others stand now, the server refuses. */
+export function roleChanges(role: Role, form: { name: string; description: string; permissions: readonly string[] }): { name?: string; description?: string; permissions?: string[]; seen?: string[] } {
+  return {
+    ...(form.name.trim() !== role.name.trim() ? { name: form.name.trim() } : {}), ...(form.description.trim() !== (role.description ?? '').trim() ? { description: form.description.trim() } : {}),
+    ...(sameList(form.permissions, role.permissions) ? {} : { permissions: [...form.permissions], seen: role.permissions }),
+  }
+}
 export const rightsWords = (role: Role): string => (role.owner ? 'Every right' : `${role.permissions.length} ${role.permissions.length === 1 ? 'right' : 'rights'}`)
 export const roleDeleteHeld = (role: Role): string | null => (role.people ? `${role.people} ${role.people === 1 ? 'person has' : 'people have'} it. Give them another role first.` : null)
 const AREA: Record<string, string> = { segments: 'buyer groups', customers: 'buyers', inventory: 'stock', po: 'purchase orders', fnsku: 'FNSKU labels', fulfillment: 'sending', pim: 'catalog set-up', ai: 'AI', aplus: 'A+ content', apikeys: 'API keys', users: 'people', assets: 'photos and files' }

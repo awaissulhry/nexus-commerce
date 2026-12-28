@@ -7,8 +7,7 @@
  *   Warehouse   the one the page shows (else the only one; with several on All the person chooses), a select when there
  *               is a choice; one that leaves the read is said (warehouseGoneWords) and Create is held — never another one
  *   Groups      "One line each: labels first" (Pick to pile) · "Several lines: pick by order" (Pick by order), each with
- *               its tick, count, units, why, and its shipments. The first group holds "Buy + print labels for the batch"
- *               (Coming later, as drawn) and the link to Shipments, where bulk Buy labels exists.
+ *               its tick, count, units, why, and its shipments. Labels are bought from the batch once it is picked.
  *   Footer      "Shipments already in an open batch are left out." · Cancel · Create n batches (held with its reason)
  *
  * The groups are the free To pick shipments of the warehouse, frozen when the dialog opens (batchDetailModel.keepShapes):
@@ -21,15 +20,13 @@
  * group leaves the dialog; a group that was not made says why in the dialog.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Printer, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Checkbox, Select } from '@/design-system/primitives'
 import { commandKeyFor } from '@/lib/command-key'
-import Link from '@/lib/workspaces/Link'
-import { outboundHref } from '../_lib/outboundRoutes'
 import { createPickBatch } from './batchApi'
 import {
-  BUY_LABELS_LATER, SHAPES_REREAD_WORDS, SHAPE_DEFS, freezeShape, frozenStartWarehouse, keepShapes, openWithFrozen, settleFrozen, shapeAsks, shapeCountWords, shapeGroups,
+  SHAPES_REREAD_WORDS, SHAPE_DEFS, freezeShape, frozenStartWarehouse, keepShapes, openWithFrozen, settleFrozen, shapeAsks, shapeCountWords, shapeGroups,
   shapeKeyFor, shapeStartWarehouse, shapesUndecided, thawShape, shapeSubtitle, shapeView,
   type FrozenShapes, type ShapeGroups, type ShapeId,
 } from './batchDetailModel'
@@ -243,14 +240,6 @@ export function ShapeBatchesModal({ open, onClose, toPick, pageWarehouse, canCre
                   {list.map((x) => <li key={x.shipmentId} title={`${x.orderRef} · ${x.words}`}><span className={s.mono}>{x.orderRef}</span> · {x.words}</li>)}
                 </ul>
                 {list.length > SHAPE_LIST_LINES && <span className={s.muted}>{`${list.length - SHAPE_LIST_LINES} more below · scroll the list`}</span>}
-                {def.id === 'single' && (
-                  <>
-                    <Button size="sm" heldReason={BUY_LABELS_LATER} className={s.start}><Printer size={13} aria-hidden /> Buy + print labels for the batch</Button>
-                    <Button asChild size="sm" variant="link" className={s.start}>
-                      <Link href={outboundHref('shipments')}>After picking: bulk Buy labels in Shipments</Link>
-                    </Button>
-                  </>
-                )}
               </section>
             )
           })}

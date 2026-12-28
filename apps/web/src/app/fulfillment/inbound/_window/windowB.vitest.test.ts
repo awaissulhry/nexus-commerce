@@ -3,7 +3,7 @@ import {
   addProblemBody, emptyDraft, moneyPair, problemActions, problemsOf, problemsSummary, qtyWords, sideWords, statusBody,
   storedAsWords, suggestedCost, type WindowProblem,
 } from './problemsModel'
-import { centsOf, costingWords, costsBody, costsDirty, costsDraftOf, landedFormat, landedSteps, rateWords, splitOf } from './costsModel'
+import { centsOf, costingWords, costsBody, costsDirty, costsDraftOf, extrasWords, landedFormat, landedSteps, rateWords, splitOf } from './costsModel'
 import { addFileBody, dropHint, EMPTY_FILE, emptyFile, fileRows, removePath, shortUrl, uploadPath, type WindowFile } from './filesModel'
 import { historyFilter, historyRows } from './historyModel'
 import { isOldFba, oldFbaLines, oldFbaMilestones, oldFbaSubtitle } from './oldFbaModel'
@@ -178,6 +178,8 @@ describe('Costs (I15)', () => {
     expect(rateWords({ currency: 'USD', rate: '' }, [], NOW)).toBe('No rate yet: euros cannot be shown. 1 USD = ? EUR')
     expect(rateWords({ currency: 'USD', rate: 'x' }, [], NOW)).toBe('A rate above 0, like 0.9210.')
     expect(costingWords(costsDraftOf(s), s)).toContain('€42.50 (= $46.15 × 0.9210)')
+    // The costs on top do come into the stock value, through the order: "not yet" was not true any more.
+    expect([extrasWords({ purchaseOrderId: 'po1' }), extrasWords({ purchaseOrderId: null })]).toEqual([expect.stringContaining('"Use the new cost" on the Costs tab of the purchase order'), expect.stringContaining('stay outside the stock value')])
   })
 })
 
@@ -213,7 +215,11 @@ describe('Files (I16)', () => {
   })
   it('a file from the computer goes with the kind that is chosen, and the drop zone says so', () => {
     expect(uploadPath('s1', 'PACKING')).toBe('/fulfillment/inbound/s1/attachments/upload?kind=PACKING')
-    expect(dropHint('PACKING')).toBe('Any file up to 20 MB. It is added as: Packing list.')
+    expect(dropHint('PACKING')).toBe('Any file up to 20 MB. It is added as: Packing list. Everybody here can open it.')
+    // Invoices and customs papers say what we pay; who adds a customs paper keeps it open, an invoice not.
+    expect(dropHint('CUSTOMS', true)).toContain('Only people who see what we pay can open it.')
+    expect(dropHint('CUSTOMS', false)).toContain('Only people who see what we pay can open it, and you.')
+    expect(dropHint('INVOICE', false)).toContain('Only people who see what we pay can open it, so not you.')
   })
   it('the form of a person who may not see what we pay starts with a packing list: an invoice would close itself for them', () => {
     expect([emptyFile(true).kind, emptyFile(false).kind]).toEqual(['INVOICE', 'PACKING'])

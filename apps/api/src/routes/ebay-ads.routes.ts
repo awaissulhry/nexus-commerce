@@ -52,6 +52,7 @@ import { EBAY_MANAGED_STATUSES } from '../services/ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT, marketplaceShort } from '../services/ads-core/ebay-marketplace.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
 import { answerWithoutLimit, withoutLimit } from '../lib/auth/limit-words.js'
+import { olderMoney } from '../services/advertising/older-money.js'
 import { adMoneyOnly } from '../lib/auth/sees-money.js'
 
 const SHORT_BY_MKT = EBAY_MARKETPLACE_SHORT // D3 — one shared map
@@ -89,6 +90,7 @@ async function listingTitles(items: ReadonlyArray<string | null>): Promise<Map<s
 
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   const withoutKeys = financialFilterHookWith(EBAY_ADS_MONEY)
+  olderMoney(app) // what only one address calls money
   // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …"), and the guard of a rate what a sale leaves.
   app.addHook('preSerialization', async (req, reply, body) => {
     const may = rightsOf(req), left = await withoutKeys(req, reply, body), said = may.margins ? left : answerWithoutLimit(left)

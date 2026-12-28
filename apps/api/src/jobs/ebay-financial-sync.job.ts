@@ -16,7 +16,7 @@ async function runEbayFinancialSync(): Promise<void> {
   try {
     await recordCronRun('ebay-financial-sync', async () => {
       const s = await syncLastDaysEbayFinancials()
-      return `fetched=${s.txFetched} created=${s.txCreated} skipped=${s.txSkipped} matched=${s.ordersMatched} ms=${s.durationMs}`
+      return `fetched=${s.txFetched} created=${s.txCreated} skipped=${s.txSkipped} matched=${s.ordersMatched} accounts=${s.accounts} lists_failed=${s.failedLists} from=${s.windowStart.slice(0, 10)} ms=${s.durationMs}`
     })
   } catch (err) {
     logger.error('ebay-financial-sync cron: failure', {

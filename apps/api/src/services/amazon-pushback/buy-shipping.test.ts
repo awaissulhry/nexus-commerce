@@ -91,6 +91,14 @@ test('createShipment in dryRun returns a Purchased mock with base64 label', asyn
   assert(decoded.startsWith('%PDF'), 'base64 decodes to PDF prefix')
 })
 
+test('fromAmazonService: Amazon\'s protection as it says it, and nothing when it says nothing', () => {
+  const of = (Benefits: unknown) => __test.fromAmazonService({ ShippingServiceName: 'S', CarrierName: 'C', ShippingServiceId: 'i', ShippingServiceOfferId: 'o', Rate: { CurrencyCode: 'EUR', Amount: 5 }, Benefits }).protection
+  assert(of(undefined) === undefined)
+  assert(of({ IncludedBenefits: [] }) === undefined)
+  assert(JSON.stringify(of({ IncludedBenefits: ['CLAIMS_PROTECTED'] })) === '{"protected":true,"lateRisk":false}')
+  assert(JSON.stringify(of({ IncludedBenefits: [], ExcludedBenefits: [{ Benefit: 'CLAIMS_PROTECTED', ReasonCodes: ['LATE_DELIVERY_RISK'] }] })) === '{"protected":false,"lateRisk":true}')
+})
+
 test('cancelBuyShippingShipment in dryRun returns ok=true', async () => {
   const out = await cancelBuyShippingShipment('MOCK-SHIP-1', 'TEST-ORDER-1')
   assert(out.ok === true)

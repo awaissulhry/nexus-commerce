@@ -14,6 +14,7 @@
  *   labelCard        the Label card's words from the bulk-rates read of this one parcel
  *   customsCard      the Customs card's words from GET …/customs-preflight (international parcels only)
  */
+import type { LabelExtras } from '../_order/parcelsModel'
 import type { OrderPayment } from '@nexus/shared/orders'
 import { amountError, typedAmount } from '@/lib/typed-money'
 import { needsPermission } from '../../_lib/heldWords'
@@ -46,6 +47,8 @@ export interface PackShipment {
   carrierCode?: string
   pickBatchId?: string | null
   heldReason?: string | null
+  /** What the shipping rule that made the parcel asks for: here its box and its words count (`packNote`). */
+  labelExtras?: LabelExtras | null
   /** It lies in the trash since then: nothing is packed or bought for it. */
   deletedAt?: string | null
   weightGrams: number | null
@@ -259,10 +262,11 @@ export const withBox = (form: PackForm, box: Pick<SavedBox, 'lengthCm' | 'widthC
 
 /**
  * What POST /fulfillment/shipments/:id/pack gets. No `packedBy`: the API reads the signed-in person (Outbound T3).
- * `version` is the parcel the ticks were made on: the API refuses with PARCEL_CHANGED when it is newer.
+ * `version` is the parcel the ticks were made on: the API refuses with PARCEL_CHANGED when it is newer. `log`: the Scan log, newest first.
  */
-export function packBody(form: PackForm, items: readonly PackItem[], version?: number) {
+export function packBody(form: PackForm, items: readonly PackItem[], version?: number, log: readonly string[] = []) {
   return {
+    ...(log.length ? { scans: [...log].reverse() } : {}),
     ...(version !== undefined ? { version } : {}),
     weightGrams: measure(form.weight) !== undefined ? Math.round(measure(form.weight)!) : undefined,
     lengthCm: measure(form.length),

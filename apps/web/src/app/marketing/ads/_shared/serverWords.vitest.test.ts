@@ -8,6 +8,20 @@ const eur = { currency: 'EUR' }
 /** What a person must never read: a field, a snake_case code, an id, a cent sign, a bracket with code. */
 const RAW = /¢|\b(?!eBay|iPhone|vCPM)[a-z]+[A-Z]\w*|\b[A-Za-z]+_[A-Za-z_]+|\bc[a-z0-9]{20,}\b|\bfx[a-z]+\d+|[{}<>=]|undefined|\bnull\b|T00:00/
 
+describe('why a rule may not run alone yet', () => {
+  it('no word of the engine is left in it', () => {
+    const said = [
+      '2 executions failed in the last 56 days. A rule that cannot complete its own runs is not a candidate for running them unattended.', '5 weeks of applied proposals, but you corrected the magnitude on 3 of them. Editing before applying is …',
+      '4 clean weeks, but the last one was 70 days ago. Evidence older than 30 days describes an account that has since moved.', '1,204 matches across 4 weeks, no failures — and not one queued proposal. You have never seen …',
+      '4 weeks of clean runs, and 3 proposals waiting on you. It works; you have not yet said whether you agree. Working the priced queue is what turns this into evidence.', '4 weeks of clean runs and nothing waiting. It has proposed 1 time in total — too little decided history to graduate on.',
+      'Has not run inside the window. There is nothing to judge it on yet.', '1 of the 4 weeks needed, 2 proposals applied unchanged. 1 is waiting on you — deciding them is what builds the rest.',
+    ].map((x) => plainWords(x))
+    expect(said).toEqual(['2 looks of it failed in 56 days. It must work without a failure first', 'You said yes in 5 weeks, but 3 times with your own number. Alone it would send its number', 'Your last yes to it is more than 30 days old. Answer its next question first',
+      'It never asked you anything, so nobody knows what it would do. Set it to “Ask me” first', 'It worked 4 weeks without a failure. Now answer its 3 questions: that shows if you agree with it', 'It worked 4 weeks without a failure, but asked you only once. That is too little to know if you agree with it',
+      'It did not look yet in these weeks, so there is nothing to judge', 'You said yes to it in 1 of 4 weeks that it needs'])
+  })
+})
+
 describe('a limit of the person', () => {
   it('says the two numbers in money, without the field and the id', () => {
     expect(serverWords('bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on fxc00036)', eur)).toBe('€9.35 is over your highest bid, €1.90')
@@ -42,6 +56,18 @@ describe('a refusal', () => {
     expect(serverWords('rate (hidden) exceeds break-even (pass an explicit override with a reason to force)')).toBe('It is over what a sale earns. Say why you want it')
     expect(plainWords('rate 20% is still over break-even 15.5%, but lower than the 30% it has now')).toBe('20% is still over what a sale earns, 15.5%, but lower than the 30% of now')
     expect(plainWords('rate 20% is still over break-even, but lower than the 30% it has now')).toBe('20% is still over what a sale earns, but lower than the 30% of now')
+  })
+  it('the stop of eBay says why, and where it starts again', () => {
+    const said = (why: string | null) => serverWords(`eBay ads automation state is HALTED${why === null ? '' : ` (${why})`} — writes blocked`), room = 'Start it again in the Control room first'
+    // The money of the month, with its market: it does not start in the Control room.
+    expect(said('spend ceiling breached for EBAY_DE')).toBe('eBay ads automation stopped itself: the money of the month for eBay Germany is used up. Raise its limit in the eBay rules, then start it there')
+    expect(said('spend ceiling breached for EBAY_IT (€1,012.40 ≥ €1,000.00)')).toBe('eBay ads automation stopped itself: the money of the month for eBay Italy is used up. Raise its limit in the eBay rules, then start it there')
+    expect(said('Stopped with Stop all')).toBe(`eBay ads automation was stopped with “Stop all”. ${room}`)
+    expect(said('eBay stopped in the Control room')).toBe(`eBay ads automation was stopped in the Control room. Start it again there first`)
+    // A reason nobody gave words yet is shown as it is; one that is only code, or none, is told and not left out.
+    expect(said('Prices are wrong today (see the list)')).toBe('eBay ads automation is stopped. The reason: “Prices are wrong today (see the list)”. Look at that first, then start it again in the Control room')
+    expect(said('halt_code=17')).toBe('eBay ads automation is stopped, for a reason that Nexus has no plain words for. Look at it in the Control room first')
+    for (const none of ['no reason recorded', 'operator halt', null]) expect(said(none)).toBe(`eBay ads automation is stopped, and nobody wrote down why. ${room}`)
   })
   it('an unknown one stands after who said no, never with code', () => {
     expect(serverWords('target group is busy (entityId=cmabcdefghij0123456789xyz)')).toBe('Nexus said no. Target group is busy')
@@ -78,8 +104,20 @@ it.runIf(there).each(SOURCES)('%s: nothing of it is shown raw', (file) => {
 })
 
 it('says what kept the yes to a question from going', () => {
-  expect(serverWords('Refused by "protect converting search terms": "blue lamp" converted 3 orders (€78.39) in IT, DE in the last 30 days. Negating it would block a term that is earning.', eur)).toBe('“blue lamp” sold 3 times in the last 30 days (€78.39), so it is not blocked')
+  expect(serverWords('Refused by "protect converting search terms": "blue lamp" converted 3 orders (€78.39) in IT, DE in the last 30 days. Negating it would block a term that is earning.', eur)).toBe('“blue lamp” sold 3 times in the last 30 days (€78.39), counted over all your campaigns, so it is not blocked')
+  expect(serverWords('This change can no longer be applied: Blue lamps (a test) is Off, and a rule that is Off changes nothing. Switch it back on; if the change still holds, it will propose it again.', eur)).toBe('Its rule “Blue lamps (a test)” is off, and a rule that is off changes nothing. Switch the rule on. It asks again if it still fits')
+  expect(serverWords('This change can no longer be applied: Blue lamps is archived. Restore it on the Bid page; if the change still holds, it will propose it again.', eur)).toMatch(/^Its rule “Blue lamps” is archived/)
+  expect(serverWords('This change can no longer be applied: the rule that proposed it (Blue lamps) was deleted. Dismiss it.', eur)).toBe('Its rule “Blue lamps” is not there any more. Say No')
   expect(serverWords("Skipped, nothing was written: its campaign's bids are suppressed: the next restore would overwrite the change", eur)).toMatch(/^Its campaign is on very low bids now/)
   expect(serverWords('Skipped, nothing was written: its target sits at the floor bid (suppressed)', eur)).toMatch(/^It is on a very low bid now/)
   expect(serverWords('Skipped, nothing was written: the hourly bid plans hold this campaign', eur)).toMatch(/^An hourly plan sets this/)
+})
+
+it('what a start says beside “Checked for you” is in the words of a person', () => {
+  const say = (s: string) => plainWords(s, eur)
+  expect(say('Your bid policy "Italy" keeps bids between €0.25 and €0.70; this launch has 18 bids outside it (€0.75 to €0.75). They are created as you set them; after launch, bid changes on these campaigns must stay inside the policy.')).toBe('Your bid limit “Italy” is €0.25 to €0.70, and 18 bids are outside of it (€0.75). They start as they stand here. After that a change must stay inside of the limit')
+  expect(say('Your bid policy "Lamps" keeps bids at €0.80 or less; this launch has 1 bid outside it (€0.90 to €0.90). They are created as you set them; after launch, bid changes on these campaigns must stay inside the policy.')).toMatch(/^Your bid limit “Lamps” is €0\.80 or less, and 1 bid is outside of it \(€0\.90\)/)
+  expect(say('This launch adds €1,300.00 a day of budget; with €40.00 of budget increases already authorised today that is more than your spend ceiling "Italy" of €100.00 a day. It is your ceiling, so the launch is not stopped.')).toBe('This adds €1,300.00 a day, after €40.00 more of today. Your limit “Italy” is €100.00 more a day. It does not stop this start')
+  expect(say('"Blue lamps": a daily budget of €600.00 is above Nexus\'s limit of €500.00 for one change, so this campaign would be saved in Nexus only, not created on Amazon.')).toBe('“Blue lamps”: €600.00 a day is more than Nexus sends in one change, €500.00. This campaign would stand in Nexus only')
+  expect(say('Nexus would not send this launch to Amazon now (ads writes are off). The campaigns would be saved in Nexus only.')).toMatch(/^Nothing would go to Amazon now, the campaigns would stand in Nexus only\. Why: /)
 })

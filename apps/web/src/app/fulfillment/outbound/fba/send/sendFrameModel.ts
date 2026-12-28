@@ -15,11 +15,12 @@
  * Nothing here adds money up: the Costs rows read the server's `plan.costs` and the booked quotes.
  */
 import { FBA_NOT_AT_AMAZON, fbaPackingFeePrice, fbaPackingFeeWords, fbaUnknownConfirm } from '@nexus/shared/fba-booking'
+import type { FbaPlanSettled, FbaSettledKind } from '@nexus/shared/fba-settlement'
 import { fbaAutoStopped, type FbaAmazonProblem, type FbaPackingFeeOffer, type FbaPlanStep, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 
-import { moneyWords } from '../../../_lib/money'
+import { centsWords, moneyWords } from '../../../_lib/money'
 import { leftWords, shortDay } from '../fbaBoardModel'
 import { isAmazonCancelled, statusPill } from '../fbaShipments'
 
@@ -430,17 +431,15 @@ export function refreshWords(readAt: number, opts: { timeZone?: string } = {}): 
 const ownerWord = (owner: string | null, us: string, amazon: string): string =>
   owner === 'SELLER' ? us : owner === 'AMAZON' ? amazon : '—'
 
-export const SEND_SKU_COLUMNS = ['SKU', 'Units', 'Prep category', 'Who preps', 'Barcode', 'Dangerous goods', 'Cases'] as const
+export const SEND_SKU_COLUMNS = ['SKU', 'Units', 'Who preps', 'Barcode', 'Dangerous goods', 'Cases'] as const
 export interface SendSkuRow {
   id: string
   sku: string
   imageUrl: string | null
   units: string
-  /** null = not in the plan read yet (NEED F: prep category, dangerous goods, new on FBA). */
-  prepCategory: string | null
   whoPreps: string
   barcode: string
-  dangerous: string | null
+  dangerous: string
   cases: string
 }
 
@@ -457,25 +456,22 @@ export function sendSkuRows(plan: Pick<FbaPlanView, 'lines'>): SendSkuRow[] {
     sku: l.sku,
     imageUrl: l.imageUrl ?? null,
     units: l.quantity.toLocaleString('en-GB'),
-    prepCategory: null,
     whoPreps: ownerWord(l.prepOwner, 'We prep', 'Amazon preps'),
-    // The maker's barcode (EAN) is not in the plan read yet (NEED F): every labelled line reads "FNSKU label".
-    barcode: l.labelOwner ? 'FNSKU label' : '—',
-    dangerous: null,
+    barcode: [l.barcodeKind === 'MAKER_EAN' ? 'Maker’s barcode' : l.barcodeKind === 'FNSKU_LABEL' || l.labelOwner ? 'FNSKU label' : '—', l.newOnFba ? 'new at Amazon' : null].filter(Boolean).join(' · '),
+    // "Yes" when the product carries a UN number or a hazard class; "—" when Nexus does not know.
+    dangerous: l.dangerousGoods == null ? '—' : l.dangerousGoods ? 'Yes' : 'No',
     cases: casesWords(l),
   }))
 }
 
 export const SEND_SKU_NOTE = 'Prep is set once per SKU per store at Amazon. "Amazon preps" costs €0.38–1.31 a unit and stops for a person.'
 
-export const SEND_BOX_COLUMNS = ['Box', 'Contents', 'FC', 'Plan kg', 'Weighed', 'Size cm', 'Tracking'] as const
+export const SEND_BOX_COLUMNS = ['Box', 'Contents', 'FC', 'Weighed', 'Size cm', 'Tracking'] as const
 export interface SendBoxRow {
   id: string
   n: number
   contents: string
   fc: string
-  /** null = the plan's kg is not in the plan read yet (NEED F). */
-  planKg: string | null
   weighed: string
   size: string
   tracking: string
@@ -499,7 +495,6 @@ export function sendBoxRows(plan: Pick<FbaPlanView, 'shipments'>): SendBoxRow[] 
         n,
         contents: b.items.map((i) => `${i.msku} × ${i.quantity}`).join(', ') || '—',
         fc: s.destinationFc || '—',
-        planKg: null,
         weighed: kgWords(b.weightKg),
         size,
         tracking: t ? shortTracking(t) : '—',
@@ -511,14 +506,30 @@ export function sendBoxRows(plan: Pick<FbaPlanView, 'shipments'>): SendBoxRow[] 
 export const SEND_COST_COLUMNS = ['Cost', 'At placement', 'Booked', 'Settled (Amazon)'] as const
 export interface SendCostRow { id: string; label: string; placement: string; booked: string; settled: string; total?: boolean }
 
-/** Coming later (RULINGS L6): settlement is read by FB-20. */
-export const SETTLED_LATER = 'Coming later'
+/** What Amazon's settlement charged for one kind, and how much more than expected when Amazon changed the price. */
+function settledWords(settled: FbaPlanSettled | undefined, kind: FbaSettledKind): string {
+  const k = settled?.kinds.find((x) => x.kind === kind)
+  if (!k || k.settledCents === null) return '—'
+  const amount = centsWords(k.settledCents, k.currency ?? 'EUR')
+  return k.reRatedUp && k.diffCents !== null ? `${amount} · ${centsWords(k.diffCents, k.currency ?? 'EUR')} more` : amount
+}
+
+/** The line under the costs: why Amazon's column is empty, or until when it was settled. null = nothing to say (a draft). */
+export function settledNote(plan: Pick<FbaPlanView, 'settled' | 'status'>, timeZone?: string): string | null {
+  if (plan.status === 'DRAFT') return null
+  const x = plan.settled
+  if (!x) return 'What Amazon settled was not read with this send.'
+  if (x.settledAt === null) return x.comingLater[0]?.words ?? null
+  const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone }).format(Date.parse(x.settledAt))
+  return [`Settled by Amazon up to ${day}.`, ...x.comingLater.map((c) => c.words)].join(' ')
+}
 
 /**
  * The Costs section (F58): at placement = the server's `plan.costs` (the pick, "est." while not booked); booked = the
- * quotes of the confirmed transports; settled = Amazon's settlement (FB-20, coming later).
+ * quotes of the confirmed transports; settled = the lines of Amazon's settlement reports that name this send
+ * (`plan.settled`, @nexus/shared/fba-settlement), "—" until Amazon settled it.
  */
-export function sendCostRows(plan: Pick<FbaPlanView, 'costs' | 'shipments'>): SendCostRow[] {
+export function sendCostRows(plan: Pick<FbaPlanView, 'costs' | 'shipments' | 'settled'>): SendCostRow[] {
   const c = plan.costs
   const cur = c?.currency ?? 'EUR'
   const money = (v: number | null | undefined) => (v == null ? '—' : moneyWords(v, cur))
@@ -528,16 +539,18 @@ export function sendCostRows(plan: Pick<FbaPlanView, 'costs' | 'shipments'>): Se
   const carrier = plan.shipments.map((s) => s.transport?.carrierName).find(Boolean)
   const partnered = plan.shipments.some((s) => s.transport?.shippingSolution === 'AMAZON_PARTNERED_CARRIER')
   const est = c?.basis === 'CHOICE' && c.carrier != null ? `${moneyWords(c.carrier, cur)} est.` : money(c?.carrier)
-  const later = { placement: '—', booked: '—', settled: SETTLED_LATER }
+  const none = { placement: '—', booked: '—' }
+  const settled = (kind: FbaSettledKind) => settledWords(plan.settled, kind)
   const rows: SendCostRow[] = [
-    { id: 'placement', label: 'Placement', placement: money(placement), booked: booked != null ? money(placement) : '—', settled: SETTLED_LATER },
-    { id: 'carrier', label: carrier ? `Carrier · ${carrier}${partnered ? ' partnered' : ''}` : 'Carrier', placement: est, booked: money(booked), settled: SETTLED_LATER },
+    { id: 'placement', label: 'Placement', placement: money(placement), booked: booked != null ? money(placement) : '—', settled: settled('placement') },
+    { id: 'carrier', label: carrier ? `Carrier · ${carrier}${partnered ? ' partnered' : ''}` : 'Carrier', placement: est, booked: money(booked), settled: settled('transport') },
     // Not in the plan read yet (NEED F): Amazon's prep, box content and item label fees per plan.
-    { id: 'prep', label: 'Prep by Amazon', ...later },
-    { id: 'boxContent', label: 'Box content (API)', ...later },
-    { id: 'itemLabels', label: 'Item labels by Amazon', ...later },
+    { id: 'prep', label: 'Prep by Amazon', ...none, settled: settled('prep') },
+    { id: 'boxContent', label: 'Box content (API)', ...none, settled: '—' },
+    { id: 'itemLabels', label: 'Item labels by Amazon', ...none, settled: settled('labels') },
+    ...(settled('other') === '—' ? [] : [{ id: 'other', label: 'Other charges by Amazon', ...none, settled: settled('other') }]),
   ]
   // The total is the server's (it also counts Amazon's packing fee, which has no row on the board: QUESTION F).
-  rows.push({ id: 'total', label: 'Total', placement: money(c?.total), booked: booked != null ? money((placement ?? 0) + (c?.packing ?? 0) + booked) : '—', settled: SETTLED_LATER, total: true })
+  rows.push({ id: 'total', label: 'Total', placement: money(c?.total), booked: booked != null ? money((placement ?? 0) + (c?.packing ?? 0) + booked) : '—', settled: plan.settled?.totalCents == null ? '—' : centsWords(plan.settled.totalCents, plan.settled.currency ?? cur), total: true })
   return rows
 }

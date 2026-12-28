@@ -72,7 +72,8 @@
 .ads-b-shutname { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .ads-b-way { display: flex; flex-direction: column; gap: var(--nds-space-4); margin-top: var(--nds-space-8); }
 .ads-b-way em { font-style: normal; font-size: var(--nds-font-size-xs-plus); }
-.ads-b-where { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-14); }
+/* Three beside each other, fewer where a box has no room for its words. */
+.ads-b-where { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 184px), calc((100% - 2 * var(--nds-space-14)) / 3)), 1fr)); gap: var(--nds-space-14); }
 .ads-b-now { margin-top: var(--nds-space-12); }
 .ads-b-refs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); }
 .ads-b-runs { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }

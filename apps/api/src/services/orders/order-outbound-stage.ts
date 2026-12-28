@@ -26,7 +26,7 @@ import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-
 import { LEFT_STATUSES, MISSING_DEFAULT_DAYS, RETRYABLE_STATUSES } from '../fulfillment/tracking-upload-read.service.js'
 import { TRACKING_UPLOAD_CHANNELS } from '../fulfillment/tracking-upload.service.js'
 import { exceptionReasonOf } from '../fulfillment/shipment-read.service.js'
-import { isHidden } from '../fulfillment/order-wait.js'
+import { heldByPerson, isHidden } from '../fulfillment/order-wait.js'
 
 export type OutboundStage =
   | 'amazon' | 'mcf' | 'trackingFailed' | 'labelToBuy' | 'trackingMissing' | 'exceptions' | 'labelPrinted' | 'inTransit'
@@ -105,8 +105,8 @@ const exceptionRow = (s: StageShipment) => ({
  * say ("Ready to ship", "Waiting for stock", "On hold", "Snoozed"), so the Orders list never says "Processing" for an order
  * that waits on the queue.
  *
- *   held      a live parcel ON_HOLD (the On hold tab)
- *   snoozed   hidden until a later time, its parcel waits, or a cancel is open at the channel (the Snoozed tab)
+ *   held      a live parcel ON_HOLD, or a person holds the order itself (the On hold tab)
+ *   snoozed   hidden until a later time, its parcel waits for the buyer, or a cancel is open at the channel (the Snoozed tab)
  *   ready     the queue's stock read finds every line covered (the Ready tab)
  *   waiting   the queue's stock read finds a line short (Waiting for stock)
  *   unpaid    the channel says that it is not paid yet (Not paid yet)
@@ -124,7 +124,8 @@ export function queueStateOf(
 ): QueueState | null {
   if (stage !== 'shipQueue') return null
   if (o.shipments.some((s) => s.status === 'ON_HOLD')) return 'held'
-  if (isHidden({ shipByDate: date(o.shipByDate), shipSnoozedUntil: date(o.shipSnoozedUntil), shipSnoozeKind: o.shipSnoozeKind, cancelOpen: o.cancelOpen, changeOpen: o.changeOpen }, now)) return 'snoozed'
+  const wait = { shipByDate: date(o.shipByDate), shipSnoozedUntil: date(o.shipSnoozedUntil), shipSnoozeKind: o.shipSnoozeKind, cancelOpen: o.cancelOpen, changeOpen: o.changeOpen }
+  if (isHidden(wait, now)) return heldByPerson(wait, now) ? 'held' : 'snoozed'
   if (!readiness) return null
   if (readiness.readyIds.has(o.id)) return 'ready'
   if (readiness.shortIds.has(o.id)) return 'waiting'

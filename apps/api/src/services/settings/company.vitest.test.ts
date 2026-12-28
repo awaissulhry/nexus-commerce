@@ -142,13 +142,17 @@ describe('my alerts', () => {
       await prisma.userProfile.create({ data: { id, email: `${id}@test.example`, displayName: id } as never })
       await prisma.workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: id, status: 'active', roles: { create: { roleId: role.id } } } as never })
     }
-    expect(await readMyAlerts('al1', true)).toEqual({ signInEnded: { mail: true, forMe: true } })
+    const may = { connect: true, replenish: false }
+    // The mail of a rule is born off, and saving one switch leaves the other one.
+    expect(await readMyAlerts('al1', may)).toEqual({ signInEnded: { mail: true, forMe: true }, ruleNotice: { mail: false, forMe: false }, mailsLeave: false })
+    await saveMyAlerts('al1', { ruleNoticeMail: true })
+    expect(await readMyAlerts('al1', may)).toMatchObject({ signInEnded: { mail: true }, ruleNotice: { mail: true } })
     await saveMyAlerts('al1', { signInEndedMail: false })
     await prisma.channelConnection.create({ data: { id: 'alc', channelType: 'EBAY', accountLabel: 'Shop', externalAccountId: 'alc', isActive: true, isPrimary: true, authStatus: 'needs_reauth' } })
     expect(await syncSignInNotice('alc')).toBe('raised')
     expect(state.mails).toEqual(['al2@test.example'])
     expect(await prisma.notification.count({ where: { entityId: 'alc' } })).toBeGreaterThan(0)
     await saveMyAlerts('al1', { signInEndedMail: true })
-    expect((await readMyAlerts('al1', true)).signInEnded.mail).toBe(true)
+    expect(await readMyAlerts('al1', may)).toMatchObject({ signInEnded: { mail: true }, ruleNotice: { mail: true } })
   }))
 })

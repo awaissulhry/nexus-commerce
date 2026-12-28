@@ -7,7 +7,7 @@
  */
 import { memo, type RefObject } from 'react'
 import {
-  ArrowDown, ArrowUp, Copy, Euro, FileText, FlaskConical, Globe, GripVertical, List, MoreHorizontal, Package, PauseCircle, Pencil,
+  Bookmark,  ArrowDown, ArrowUp, Copy, Euro, FileText, FlaskConical, Globe, GripVertical, List, MoreHorizontal, Package, PauseCircle, Pencil,
   PenLine, Shield, ShoppingBag, Store, Tag as TagIcon, Trash2, TriangleAlert, Truck, Weight, Zap, type LucideIcon,
 } from 'lucide-react'
 import { Menu, useNarrow, type MenuItemDef } from '@/design-system/components'
@@ -33,7 +33,7 @@ type Cell = ICellRendererParams<RuleRow, unknown, { ref: RefObject<RulesGridCont
 
 /** Each chip's glyph (board O30's icon pills). */
 const CHIP_ICON: Record<ChipIcon, LucideIcon> = {
-  money: Euro, globe: Globe, store: Store, prime: Zap, sku: TagIcon, lines: List, weight: Weight, hazmat: TriangleAlert, every: ShoppingBag,
+  money: Euro, globe: Globe, store: Store, prime: Zap, sku: TagIcon, lines: List, weight: Weight, hazmat: TriangleAlert, tag: Bookmark, every: ShoppingBag,
   carrier: Truck, service: Package, hold: PauseCircle, signature: PenLine, insure: Shield, box: Package, label: FileText,
 }
 

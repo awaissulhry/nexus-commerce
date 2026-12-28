@@ -7,9 +7,9 @@ export interface LiveOrphan {
   campaignId: string; name: string; marketplace: string | null
   /** Why it stands here, in words, as the API says it. */
   reasons: string[]
-  floor: { by: string | null; byWords: string; since: string; floorCents: number | null } | null
+  floor: { by: string | null; byWords: string; since: string; floorCents?: number | null } | null
   adGroups: number; targets: number
-  bids: Array<{ kind: 'ad-group' | 'target'; id: string; label: string; adGroup: string; currentCents: number; backCents: number }>
+  bids: Array<{ kind: 'ad-group' | 'target'; id: string; label: string; adGroup: string; /** Absent: this person may not see the money of the ads. */ currentCents?: number; backCents?: number }>
 }
 export interface LiveOrphanList {
   campaigns: number; bids: number

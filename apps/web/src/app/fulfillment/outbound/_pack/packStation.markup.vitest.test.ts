@@ -35,8 +35,8 @@ describe('lines', () => {
 })
 
 describe('Scan log', () => {
-  it('says it lives on this screen only; empty → Nothing scanned yet', () => {
-    expect(text(html(createElement(ScanLog, { log: [] })))).toBe('Scan log On this screen only: Nexus does not store it yet Nothing scanned yet.')
+  it('says where it is kept; empty → Nothing scanned yet', () => {
+    expect(text(html(createElement(ScanLog, { log: [] })))).toBe('Scan log Kept in the history of the order when you pack Nothing scanned yet.')
   })
 
   it('shows the newest six', () => {

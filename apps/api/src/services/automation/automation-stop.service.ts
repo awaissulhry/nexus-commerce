@@ -157,6 +157,9 @@ export async function applyStop(direction: 'stop' | 'resume', area: StopArea, do
     const messages = await import('../messages/automation/rule-store.js')
     if (direction === 'stop') await messages.pauseAll(actorUserId ?? by)
     else await messages.resumeAll(actorUserId ?? by)
+  } else if (direction === 'stop' && domain === 'replenishment') {
+    // As the page's emergency stop: it keeps which rules it switched off, so Rules › "Start again…" lists them.
+    await (await import('../replenishment/automation-state.service.js')).stopRules(actorUserId, plan.ruleIds!)
   } else {
     await prisma.automationRule.updateMany({ where: { id: { in: plan.ruleIds! }, domain }, data: { enabled: direction === 'resume' } })
   }

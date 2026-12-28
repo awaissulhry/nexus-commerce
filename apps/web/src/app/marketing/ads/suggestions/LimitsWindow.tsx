@@ -27,6 +27,7 @@ import { KIND_LABEL } from './ask'
 import { KIND_PAGE, ruleOf } from './links'
 import { saveStep } from './step'
 import { limitsOf, stepsWords } from './Steps'
+import { plainWords } from '../_shared/serverWords'
 import { NotDone } from '../_parts/NotDone'
 
 const SETTINGS = '/marketing/ads/settings?tab=limits'
@@ -98,8 +99,8 @@ export function LimitsWindow({ kind, onKind, kinds, error, onRetry, asks, held, 
             return { id: r.id, cells: [
               <span key="b" className="ads-two-line"><b>{href ? <AdsLink className="ads-link" href={href}>{r.name}</AdsLink> : r.name}</b><em>{r.channel === 'ebay' ? 'eBay' : r.from === 'goal' ? 'AI goal' : 'Amazon'}{r.alone7d ? ` · ${r.alone7d} done alone, 7 days` : ''}</em></span>,
               r.yes + r.no ? `${r.yes} yes, ${r.no} no` : <span key="y" className="ads-muted">Nothing yet</span>,
-              r.from === 'goal' ? <StepIs key="p" step={r.step} /> : <StepPick key="p" value={r.step} busy={busy === r.id} onChange={(s) => void step(r, s)} name={r.name} width={150} held={{ ...(r.closed ? { AUTO: r.closed } : {}), ...(r.channel === 'ebay' ? { WATCH: 'eBay rules have no Watch: pick Ask me' } : {}), ...(held ? { OFF: held, WATCH: held, ASK: held, AUTO: held } : {}) }} />,
-              r.from === 'goal' ? <span key="o" className="ads-sub">Set it in the goal</span> : r.step === 'AUTO' ? <Tag key="o" tone="positive">Runs alone</Tag> : <span key="o" className="ads-sub">{r.closed ?? (r.step === 'OFF' ? 'Off' : 'May run alone')}</span>,
+              r.from === 'goal' ? <StepIs key="p" step={r.step} /> : <StepPick key="p" value={r.step} busy={busy === r.id} onChange={(s) => void step(r, s)} name={r.name} width={150} held={{ ...(r.closed ? { AUTO: plainWords(r.closed) } : {}), ...(r.channel === 'ebay' ? { WATCH: 'eBay rules have no Watch: pick Ask me' } : {}), ...(held ? { OFF: held, WATCH: held, ASK: held, AUTO: held } : {}) }} />,
+              r.from === 'goal' ? <span key="o" className="ads-sub">Set it in the goal</span> : r.step === 'AUTO' ? <Tag key="o" tone="positive">Runs alone</Tag> : <span key="o" className="ads-sub">{r.closed ? plainWords(r.closed) : (r.step === 'OFF' ? 'Off' : 'May run alone')}</span>,
             ] }
           })} />}
         {page && <div><Button size="sm" variant="link" asChild><AdsLink href={page.href}>Open the page {page.name} <ExternalLink size={12} aria-hidden /></AdsLink></Button></div>}

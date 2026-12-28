@@ -22,6 +22,7 @@ import { workspaceContext, workspaceKey } from '@nexus/database/workspace-contex
  */
 
 import prisma from '../db.js'
+import { namesOf } from './channel-desk/people.js'
 import { saveYearEndNotes, yearEndSummary, yearEndSummaryNow, type AmazonGoods, type LayerCheck, type YearEndSummary } from './year-end-check.js'
 
 export interface YearEndValuation {
@@ -60,8 +61,13 @@ export interface YearEndValuation {
    *  ECB rate update"). */
   notes?: string | null
   /** When this year was saved last, and the sum it kept; null = never. A sum saved in January holds the stock of January. */
-  saved?: { at: string; valueEurCents: number } | null
+  saved?: SavedYear | null
 }
+/** `by`: the person's name, or SAVED_BY_NEXUS for the last night of the year; null = nobody kept it (saved before 28 December 2026). */
+export interface SavedYear { at: string; valueEurCents: number; by: string | null }
+/** What stands in `savedBy` when no person pressed. */
+export const SAVED_BY_NEXUS = 'system'
+const savedByOf = async (by: string | null): Promise<string | null> => (!by || by === SAVED_BY_NEXUS ? by : (await namesOf([by])).get(by) ?? 'A team member')
 
 export interface ComputeOpts {
   /** Label only — informational. Calculation uses asOf. */
@@ -195,7 +201,8 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
  */
 export async function snapshotYearEndValuation(
   year: number,
-  opts: { asOf?: Date; notes?: string | null } = {},
+  /** `by`: the person who pressed; left out = Nexus by itself. */
+  opts: { asOf?: Date; notes?: string | null; by?: string | null } = {},
 ): Promise<YearEndValuation> {
   const asOf = opts.asOf ?? new Date(Date.UTC(year, 11, 31, 23, 59, 59))
   const computed = await computeYearEndValuation({ year, asOf })
@@ -211,6 +218,7 @@ export async function snapshotYearEndValuation(
     byCurrency: computed.byCurrency as any,
     vatTreatment: computed.vatTreatment as any,
     notes: opts.notes ?? null,
+    savedBy: opts.by === undefined ? SAVED_BY_NEXUS : opts.by,
   }
   await prisma.$transaction(async (tx) => {
     // The layers of a past moment cannot be read again: a second save, for example in January, would lose the right numbers for
@@ -241,9 +249,9 @@ export async function yearEndBeside(valuation: YearEndValuation): Promise<YearEn
 }
 
 /** When a year was saved last, and its sum: the page says it beside the numbers of now. */
-export async function yearEndSaved(year: number): Promise<{ at: string; valueEurCents: number } | null> {
-  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year }) }, select: { snapshotAt: true, totalValueEurCents: true } })
-  return row ? { at: row.snapshotAt.toISOString(), valueEurCents: row.totalValueEurCents } : null
+export async function yearEndSaved(year: number): Promise<SavedYear | null> {
+  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year }) }, select: { snapshotAt: true, totalValueEurCents: true, savedBy: true } })
+  return row ? { at: row.snapshotAt.toISOString(), valueEurCents: row.totalValueEurCents, by: await savedByOf(row.savedBy) } : null
 }
 
 /**
@@ -259,7 +267,7 @@ export async function readYearEndSnapshot(year: number): Promise<YearEndValuatio
     asOf: row.asOf.toISOString(),
     scope: { all: true },
     total: { units: row.totalUnits, valueEurCents: row.totalValueEurCents },
-    saved: { at: row.snapshotAt.toISOString(), valueEurCents: row.totalValueEurCents },
+    saved: { at: row.snapshotAt.toISOString(), valueEurCents: row.totalValueEurCents, by: await savedByOf(row.savedBy) },
     onTopEurCents: (row.layerCheck as unknown as LayerCheck | null)?.onTopEurCents ?? null,
     byLocation: row.byLocation as YearEndValuation['byLocation'],
     byMethod: row.byMethod as YearEndValuation['byMethod'],

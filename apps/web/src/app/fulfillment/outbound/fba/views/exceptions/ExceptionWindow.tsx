@@ -9,7 +9,7 @@
  *   tabs     Overview · Lines n · Placement and carrier · Boxes n · Limits
  *   Overview left: Why it stopped (the meter, every limit as a chip, the note) and Pick a fix (one radio card per fix:
  *            what it does and costs; an Owner fix is held with why for anyone else; a fix nobody may pick is not offered)
- *            right: Amazon's options (the server's "coming later" words until FB-17 lists them) and the lines
+ *            right: Amazon's options (or why the server does not know them) and the lines
  *   footer   the live note · Skip today · Open the plan · the picked fix (primary)
  *
  * Read: GET /api/fba/inbound/automation/exceptions/:id, again on every fba.automation_changed (the area's live event) and

@@ -55,6 +55,8 @@ const inBusiness = <T>(workspaceId: string, work: () => Promise<T>) =>
 // Monday 14 Dec 2026; Rome = UTC+1.
 let clock = new Date('2026-12-14T08:00:00.000Z')
 const emails: Array<{ to: string | string[]; subject: string; html: string; text?: string; from?: string }> = []
+/** The subject without the name of the business in front of it. */
+const afterName = (e: { subject: string }) => e.subject.split(' · ').slice(1).join(' · ')
 const posts: Array<{ headers: Record<string, string | string[] | undefined>; body: string }> = []
 let answer = 200
 
@@ -380,6 +382,72 @@ describe.skipIf(!serverUrl)(`supply alerts really sent on real PostgreSQL (needs
     expect(await inBusiness(WS, () => sender.sendSupplyDigest())).toEqual({ result: 'nothing-at-risk' })
     expect(await inBusiness(WS, () => sender.sendSupplyDigest())).toEqual({ result: 'already-sent' })
     expect(emails).toHaveLength(2)
+  })
+
+  it('🔴 told again: born off; each day while Out, one message per person with all SKUs; a snooze, a change told today and another level stay out', async () => {
+    const run = async () => inBusiness(WS, async () => sender.sendSupplyRepeats(await settings.readSupplyAlertSettings()))
+    const pick = (repeat: string) => inBusiness(WS, () => settings.saveSupplyAlertSettings({ repeat }, null))
+    statuses = [status(ids.p1, 'GALE-JKT-BLK-M', 'OUT', 'inbound'), status(ids.p3, 'GALE-GLV-RED-XL', 'OUT'), status(ids.other, 'AIREON-VEST-L', 'LOW'), status(ids.dead, 'DEAD-SKU-1', 'OUT')]
+    clock = new Date('2026-12-15T06:30:00.000Z') // Tue 07:30 Rome
+    expect((await inBusiness(WS, () => settings.readSupplyAlertSettings())).settings.repeat).toBe('ONCE')
+    expect(await run()).toEqual({ result: 'not-due' })
+    await expect(pick('HOURLY')).rejects.toMatchObject({ status: 400 })
+
+    await pick('DAILY_OUT')
+    clock = new Date('2026-12-15T06:29:00.000Z')
+    expect(await run()).toEqual({ result: 'not-due' })
+    clock = new Date('2026-12-15T06:31:00.000Z')
+    // The Buyer wants no news of one of them for three days: also while it is Out.
+    await inBusiness(WS, () => settings.snoozeSku(ids.buyer, ids.p3, { for: '3d' }, clock))
+    expect(await run()).toMatchObject({ result: 'sent', skus: 2, inApp: 2, emails: 2, webhook: 'SENT', failed: 0 })
+    expect((await bell(ids.owner)).map((n) => [n.title, n.body])).toEqual([['2 SKUs are still Out', 'GALE-GLV-RED-XL name · GALE-JKT-BLK-M name']])
+    expect((await bell(ids.buyer)).map((n) => n.title)).toEqual(['1 SKU is still Out'])
+    expect(emails.map(afterName).sort()).toEqual(['1 SKU is still Out', '2 SKUs are still Out'])
+    expect(emails.map((e) => e.html).join()).not.toMatch(/DEAD-SKU-1|AIREON/)
+    expect(JSON.parse(posts[0]!.body)).toMatchObject({ event: 'supply.repeat', repeat: 'DAILY_OUT', total: 2, skus: [{ sku: 'GALE-GLV-RED-XL', level: 'OUT' }, { sku: 'GALE-JKT-BLK-M', level: 'OUT' }] })
+    // Once a day, also when two ticks run at the same moment the next day; and what was told as a change today is no repeat.
+    expect(await run()).toEqual({ result: 'already-sent' })
+    clock = new Date('2026-12-16T05:00:00.000Z')
+    await send(WS, payload(ids.p1, 'GALE-JKT-BLK-M', 'LOW', 'OUT'))
+    emails.length = 0
+    clock = new Date('2026-12-16T06:31:00.000Z')
+    await Promise.all([run(), run(), run()])
+    expect(emails.map(afterName)).toEqual(['1 SKU is still Out'])
+    expect(emails[0]!.html).toContain('GALE-GLV-RED-XL')
+    // The digest has its own key: both can go on one day.
+    expect((await deliveries()).filter((d) => d.dayKey === '2026-12-16' && d.kind === 'DIGEST').every((d) => d.dedupeKey === 'repeat:2026-12-16')).toBe(true)
+    // Another business chose nothing.
+    expect(await inBusiness(OTHER_WS, async () => sender.sendSupplyRepeats(await settings.readSupplyAlertSettings()))).toEqual({ result: 'not-due' })
+  })
+
+  it('🔴 told again each week: on Monday, with Out, Critical and Low, each to who hears that level', async () => {
+    await inBusiness(WS, () => settings.saveSupplyAlertSettings({ repeat: 'WEEKLY' }, null))
+    const run = async () => inBusiness(WS, async () => sender.sendSupplyRepeats(await settings.readSupplyAlertSettings()))
+    statuses = [status(ids.p1, 'GALE-JKT-BLK-M', 'OUT'), status(ids.p3, 'GALE-GLV-RED-XL', 'CRITICAL'), status(ids.other, 'AIREON-VEST-L', 'LOW')]
+    clock = new Date('2026-12-22T07:00:00.000Z') // Tuesday
+    expect(await run()).toEqual({ result: 'not-due' })
+    clock = new Date('2026-12-21T07:00:00.000Z') // Monday
+    expect(await run()).toMatchObject({ result: 'sent', skus: 3 })
+    expect([(await bell(ids.owner))[0].title, (await bell(ids.buyer))[0].title]).toEqual(['1 SKU is still Out', '3 SKUs are still Out, Critical or Low'])
+    // Low sends no mail by default: the Buyer's mail names two.
+    expect(emails.map(afterName).sort()).toEqual(['1 SKU is still Out', '2 SKUs are still Out or Critical'])
+    // Nothing stayed at its level: one skipped row ends the day.
+    await reset()
+    statuses = [status(ids.p1, 'GALE-JKT-BLK-M', 'OK', null)]
+    expect(await run()).toEqual({ result: 'nothing' })
+    expect(await run()).toEqual({ result: 'already-sent' })
+    await inBusiness(WS, () => settings.saveSupplyAlertSettings({ repeat: 'ONCE' }, null))
+  })
+
+  it('🔴 a mail that bounced: the alert it was says so, only in its own business, and only a mail that was sent', async () => {
+    clock = new Date('2026-12-15T09:00:00.000Z')
+    await send(WS, payload(ids.p1, 'GALE-JKT-BLK-M', 'LOW', 'OUT'))
+    const mail = (await deliveries()).find((d) => d.channel === 'EMAIL')!
+    expect(mail).toMatchObject({ status: 'SENT', providerMessageId: expect.any(String) })
+    expect(await inBusiness(OTHER_WS, () => settings.markMailBounced(mail.providerMessageId))).toBe(0)
+    expect(await inBusiness(WS, () => settings.markMailBounced(mail.providerMessageId))).toBe(1)
+    expect(await inBusiness(WS, () => settings.markMailBounced(mail.providerMessageId))).toBe(0)
+    expect((await deliveries()).filter((d) => d.status === 'BOUNCED').map((d) => d.id)).toEqual([mail.id])
   })
 
   it('Out while its Amazon number was not readable: its first level sends no alert, and the next digest lists it', async () => {

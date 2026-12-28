@@ -8,8 +8,8 @@
  *
  * Since #3162 the applier reads the order's weight and hazmat (order-facts.ts), so weight and hazmat chips are plain
  * conditions; the board's "not checked yet" marks and its warning banner are out of date (R1 §258) and not drawn.
- * Signature, insurance, packaging and an extra label are stored and simulated, never applied to the label: their chips
- * carry "Saved, not applied yet" (Owner decision: they change the label price).
+ * Signature, insurance, packaging and an extra label count only when a person switched them on in the rule (`useExtras`): they can cost
+ * more, and rules saved them long before anything read them. Until then their chips carry "Saved, not in use".
  */
 import { needsPermission } from '../../../_lib/heldWords'
 import { centsWords } from '../../../_lib/money'
@@ -28,7 +28,14 @@ export interface RuleConditions {
   isPrime?: boolean
   hasHazmat?: boolean
   skuMatch?: { mode: 'any' | 'all'; skus: string[] }
+  /** Tag ids: the order has at least one of them. */
+  orderTags?: string[]
 }
+
+/** A tag of the business, as the rules read sends it (every tag, by name): a rule keeps only the ids. */
+export interface RuleTag { id: string; name: string }
+export const TAG_GONE = 'a deleted tag'
+export const tagName = (tags: readonly RuleTag[], id: string): string => tags.find((t) => t.id === id)?.name ?? TAG_GONE
 
 export interface RuleActions {
   preferCarrierCode?: string
@@ -39,6 +46,8 @@ export interface RuleActions {
   packagingId?: string
   holdForReview?: boolean
   addLabel?: string
+  /** Signature, insurance, packaging and extra label are in use for the next shipments. */
+  useExtras?: boolean
 }
 
 /** One row of `GET /api/fulfillment/shipping-rules` (the Prisma row). */
@@ -56,7 +65,7 @@ export interface ShippingRule {
 
 export type ChipTone = 'neutral' | 'info' | 'warning'
 /** The chip's glyph (visual pass, board O30: icon pills instead of words joined with " · "). */
-export type ChipIcon = 'money' | 'globe' | 'store' | 'prime' | 'sku' | 'lines' | 'weight' | 'hazmat' | 'every'
+export type ChipIcon = 'money' | 'globe' | 'store' | 'prime' | 'sku' | 'lines' | 'weight' | 'hazmat' | 'tag' | 'every'
   | 'carrier' | 'service' | 'hold' | 'signature' | 'insure' | 'box' | 'label'
 /**
  * `w` = the full words (the editor, the test, a screen reader, the chip's title); `short` = what the pill prints beside
@@ -76,7 +85,7 @@ export const money = (cents: number) => centsWords(cents, 'EUR', { decimals: 'au
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 /** "When the order has": one chip per condition; none = "Every order". */
-export function condChips(c: RuleConditions | null | undefined): Chip[] {
+export function condChips(c: RuleConditions | null | undefined, tags: readonly RuleTag[] = []): Chip[] {
   const out: Chip[] = []
   const k = c ?? {}
   if (k.channel?.length) out.push({ w: k.channel.map((x) => CH_WORD[x] ?? x).join(' or '), tone: 'info', icon: 'store' })
@@ -93,14 +102,19 @@ export function condChips(c: RuleConditions | null | undefined): Chip[] {
   if (k.skuMatch?.skus?.length) {
     out.push({ w: (k.skuMatch.mode === 'all' ? 'All of ' : 'Any of ') + k.skuMatch.skus.length + ' SKUs', tone: 'neutral', title: k.skuMatch.skus.join(', '), icon: 'sku' })
   }
+  if (k.orderTags?.length) {
+    const names = k.orderTags.map((id) => tagName(tags, id)), gone = tags.length > 0 && names.every((n) => n === TAG_GONE)
+    out.push({ w: 'Tag ' + names.join(' or '), short: names.join(' or '), tone: gone ? 'warning' : 'neutral', icon: 'tag', ...(gone ? { title: 'Its tag is deleted: this rule matches no order' } : {}) })
+  }
   if (!out.length) out.push({ w: 'Every order', tone: 'neutral', icon: 'every' })
   return out
 }
 
-/** "Then": carrier, service and hold are applied at shipment create; the rest is `later` (stored, not applied). */
+/** "Then": carrier, service and hold are applied at shipment create; the rest is `later` (saved only) until the rule uses it. */
 export function actChips(a: RuleActions | null | undefined): Chip[] {
   const out: Chip[] = []
   const k = a ?? {}
+  const later = !k.useExtras
   if (k.preferCarrierCode) out.push({ w: CARRIER_WORD[k.preferCarrierCode] ?? k.preferCarrierCode, tone: 'info', later: false, icon: 'carrier' })
   if (k.preferServiceCode) {
     out.push(k.preferCarrierCode
@@ -108,15 +122,15 @@ export function actChips(a: RuleActions | null | undefined): Chip[] {
       : { w: k.preferServiceCode + ' · ignored without a carrier', tone: 'warning', later: false, icon: 'service' })
   }
   if (k.holdForReview) out.push({ w: 'Hold for review', tone: 'warning', later: false, icon: 'hold' })
-  if (k.requireSignature) out.push({ w: 'Signature', tone: 'neutral', later: true, icon: 'signature' })
-  if (k.requireInsurance) out.push({ w: 'Insure ' + (num(k.insuranceCents) && k.insuranceCents ? money(k.insuranceCents) : ''), tone: 'neutral', later: true, icon: 'insure' })
-  if (k.packagingId) out.push({ w: k.packagingId, tone: 'neutral', later: true, icon: 'box' })
-  if (k.addLabel) out.push({ w: 'Label “' + k.addLabel + '”', tone: 'neutral', later: true, icon: 'label' })
+  if (k.requireSignature) out.push({ w: 'Signature', tone: 'neutral', later, icon: 'signature' })
+  if (k.requireInsurance) out.push({ w: 'Insure ' + (num(k.insuranceCents) && k.insuranceCents ? money(k.insuranceCents) : ''), tone: 'neutral', later, icon: 'insure' })
+  if (k.packagingId) out.push({ w: k.packagingId, tone: 'neutral', later, icon: 'box' })
+  if (k.addLabel) out.push({ w: 'Label “' + k.addLabel + '”', tone: 'neutral', later, icon: 'label' })
   return out
 }
 
-export const LATER_TAG = 'Saved, not applied yet'
-export const LATER_TITLE = 'Stored and shown in the test; the label does not get it yet'
+export const LATER_TAG = 'Saved, not in use'
+export const LATER_TITLE = 'Open the rule and tick “Use these for the next shipments” to use them'
 
 
 /** The Matched column: "14 times" · "last Today 07:02", or "Never" · "no match yet". */
@@ -153,7 +167,7 @@ export interface RuleRow {
 }
 
 /** The rows shown: the active rules (and the paused ones when asked), whose name holds the search. */
-export function ruleRows(rules: readonly ShippingRule[], opts: { showPaused: boolean; q: string; now: Date }): RuleRow[] {
+export function ruleRows(rules: readonly ShippingRule[], opts: { showPaused: boolean; q: string; now: Date; tags?: readonly RuleTag[] }): RuleRow[] {
   const q = opts.q.trim().toLowerCase()
   return rules.flatMap((rule, i) => {
     if (!opts.showPaused && !rule.isActive) return []
@@ -162,7 +176,7 @@ export function ruleRows(rules: readonly ShippingRule[], opts: { showPaused: boo
     const m = matchedWords(rule, opts.now)
     return [{
       rule, n: i + 1, first: i === 0, last: i === rules.length - 1,
-      conds: condChips(rule.conditions), acts, hasLater: acts.some((a) => a.later), fired: m.fired, lastWords: m.last,
+      conds: condChips(rule.conditions, opts.tags), acts, hasLater: acts.some((a) => a.later), fired: m.fired, lastWords: m.last,
       heat: heatOf(rule, opts.now),
     }]
   })
@@ -279,9 +293,10 @@ export const deleteQuestion = (rule: Pick<ShippingRule, 'name' | 'triggerCount'>
   body: 'Shipments it already shaped keep their carrier and service. To stop it for a while, switch it off instead.',
 })
 
-export const RERUN_HELD = 'Coming later: rules run once, when a shipment is created. Re-running them on open shipments needs a new route.'
+/** The re-run changes shipments, so it asks for the right to do that, not only for the right to change rules. */
+export const RERUN_NO_ROLE = needsPermission('Manage outbound', 'change open shipments')
 export const RULES_WRITE_HELD = needsPermission('Adjust inventory', 'change the shipping rules')
-export const FOOT_WORDS = 'First match wins. Rules run once, when a shipment is created.'
+export const FOOT_WORDS = 'First match wins. Rules run when a shipment is created; “Re-run on open shipments” asks them again.'
 /** The waterfall's InfoTip: what the footer said, and why the default has no count. */
 export const WATERFALL_TIP = `${FOOT_WORDS} The default carrier takes every shipment no rule matched; those are not logged, so they have no count.`
 
@@ -336,19 +351,19 @@ export const RULES_KEY_HINTS = [
   { keyLabel: 'Space', label: 'Switch on or off' },
 ] as const
 
-// ── The address: `?rule=<id|new>` opens the editor, `?test=1` the test ─────────────────────────────────────────────
+// ── The address: `?rule=<id|new>` opens the editor, `?test=1` the test, `?rerun=1` the re-run ─────────────────────────────────────────────
 
-export function parseRulesParams(query: string): { rule: string | null; test: boolean } {
+export function parseRulesParams(query: string): { rule: string | null; test: boolean; rerun: boolean } {
   const p = new URLSearchParams(query)
   const rule = p.get('rule')?.trim() || null
-  return { rule, test: p.get('test') === '1' }
+  return { rule, test: p.get('test') === '1', rerun: p.get('rerun') === '1' }
 }
 
-/** The query with `?rule=` and `?test=` set as asked (null drops them); other params stay. '' or '?…'. */
-export function withRulesParams(query: string, next: { rule?: string | null; test?: boolean }): string {
+/** The query with `?rule=`, `?test=` and `?rerun=` set as asked (null drops them); other params stay. '' or '?…'. */
+export function withRulesParams(query: string, next: { rule?: string | null; test?: boolean; rerun?: boolean }): string {
   const p = new URLSearchParams(query)
   if ('rule' in next) { if (next.rule) p.set('rule', next.rule); else p.delete('rule') }
-  if ('test' in next) { if (next.test) p.set('test', '1'); else p.delete('test') }
+  for (const k of ['test', 'rerun'] as const) if (k in next) { if (next[k]) p.set(k, '1'); else p.delete(k) }
   const s = p.toString()
   return s ? `?${s}` : ''
 }

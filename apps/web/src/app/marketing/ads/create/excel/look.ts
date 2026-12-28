@@ -62,6 +62,7 @@ const jumpWords = (r: number) => (r >= 2 ? `${r >= 10 ? Math.round(r) : Number(r
 
 function whySkipped(r: WireRow): string {
   if (r.entity === 'Bidding adjustment') return 'Places by a file are planned. Change them in the Ad Manager'
+  if (r.entity === 'Portfolio') return 'Portfolios by a file are planned. Change them in the Ad Manager'
   if (r.entity === 'Campaign' && r.operation === 'Create') return 'A file cannot make a campaign. Use “New campaign”'
   if (r.status === 'UNRESOLVED') return r.operation === 'Create' ? 'Its campaign or ad group is not in Nexus. Send the file with that first' : 'Not found in Nexus: it is gone, or the number in the file was changed'
   return r.note ?? 'Nexus cannot send this kind of line'
@@ -155,6 +156,8 @@ const FILE_SAYS: ReadonlyArray<[RegExp, string]> = [
 ]
 /** Why a file was not taken, in words for the person who saved it. What nobody knew before stays as the server says it. */
 export const fileSays = (words: string): string => FILE_SAYS.find(([re]) => re.test(words))?.[1] ?? words
+/** The same words when the box says no by itself: of another kind, or too big. */
+export const DROP_SAYS = { unsupported: () => `This is not an .xlsx file. ${SAVE_NEW}.`, tooLarge: () => `${fileSays('over 50 MB')}.` }
 export const tooMuch = (list: readonly Breach[]): string[] => list.map((b) => TOO[b.metric]?.(count(b.value), count(b.limit)) ?? b.message)
 
 /** What Nexus noticed while it read the file. Its own sheets are in every file, and the mistakes stand in the yellow box. */
@@ -206,7 +209,7 @@ export function backOf(j: Pick<WireJob, 'status' | 'successRows' | 'completedAt'
   if (!j.successRows) return { why: 'Nothing was sent' }
   if (j.status === 'ROLLED_BACK') return { why: 'It is taken back' }
   const w = j.way
-  if (w && w.waits) return { why: 'It still waits: stop it' }
+  if (w && w.waits) return { why: 'It is still on its way. You can take it back when it is at Amazon' }
   if (w && !w.arrived && !w.made && !w.refused) return { why: w.back ? 'It is taken back' : 'It was stopped: nothing went' }
   const until = j.completedAt ? Date.parse(j.completedAt) + BACK_HOURS * 3_600_000 : NaN
   return Number.isNaN(until) || until <= now ? { why: `Only for ${BACK_HOURS} hours` } : { until }

@@ -34,6 +34,7 @@ import { orderListScope } from '../../orders/order-scope.js'
 import { maskBuyer } from '../../orders/buyer-mask.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../../fulfillment/amazon-fulfilled-order.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
+import { waitsOfOrder } from './ask-first.js'
 import { REAL_RETURN } from '../../returns/rest-of-refund.js'
 
 /** Every order status Nexus holds (schema OrderStatus). */
@@ -209,14 +210,16 @@ const orderDetailTool: AgentTool = {
     'Read one order of this business: status, dates and promises, lines, shipments and tracking, returns, the invoice, '
     + 'the timeline, and its money (revenue, fees and net need the financials permissions). The buyer is masked: first '
     + 'name, city, country and a masked e-mail. Amazon-fulfilled orders (FBA, Multi-Channel Fulfilment) show their MCF '
-    + 'requests, read only. An order in the bin or of another business is not found.',
+    + 'requests, read only. waits: what stops its parcel now (somebody holds it, the buyer was asked, a cancel is open; until null = no end '
+    + 'time). askFirst: why a person must look before the parcel goes. An order in the bin or of another business is not found.',
   async handler(args) {
     const id = String(args.orderId ?? '')
     if (!id) return { ok: false, error: 'orderId is required' }
     const order = await orderDetail(id)
     // 07 O1 — an order in the bin reads as not found.
     if (!order || order.deletedAt) return { ok: false, error: 'Order not found' }
-    const [timeline, financials, mcf, noteCount] = await Promise.all([
+    const [waiting, timeline, financials, mcf, noteCount] = await Promise.all([
+      waitsOfOrder(id),
       orderTimeline(id),
       orderFinancials(id),
       prisma.mCFShipment.findMany({
@@ -240,6 +243,7 @@ const orderDetailTool: AgentTool = {
         marketplace: order.marketplace,
         channelOrderId: order.channelOrderId,
         status: order.status,
+        ...waiting,
         fiscalKind: order.fiscalKind,
         isPrime: order.isPrime,
         isBusinessOrder: !!(order.amazonMetadata as { IsBusinessOrder?: unknown } | null)?.IsBusinessOrder,

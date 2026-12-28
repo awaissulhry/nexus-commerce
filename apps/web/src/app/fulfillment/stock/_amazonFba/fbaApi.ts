@@ -1,6 +1,6 @@
 /**
- * ISR v2 ST-10 — Stock › Amazon FBA: its reads. READ ONLY: this file holds GET routes only, and the page sends no write
- * (no POST, PATCH, PUT or DELETE) — an Amazon FBA quantity is never changed from Nexus (Owner O8).
+ * ISR v2 ST-10 — Stock › Amazon FBA: its reads. An Amazon FBA quantity is never changed from Nexus (Owner O8): this file holds
+ * GET routes only. The page's one press, "Ask Amazon now" (`AskAmazon.tsx`), asks for a fresh READ.
  *
  *   FBA_READS.*                    the `/api/…` reads the page polls (useAreaLive adds the backend URL)
  *   readFbaProducts(fbaIds)        per FBA location, every page of GET /api/stock/by-product?locationId= (200 a page, up
@@ -12,7 +12,9 @@ import type { ApiProduct, ByProductAnswer } from './fbaModel'
 export const FBA_READS = {
   locations: '/api/stock/locations',
   shipments: '/api/fulfillment/fba/shipments',
-  panEu: '/api/stock/fba-pan-eu',
+  centres: '/api/stock/fba-centres',
+  compare: '/api/stock/fba-compare',
+  readNow: '/api/stock/fba-read',
   syncStatus: '/api/stock/sync-status',
 } as const
 

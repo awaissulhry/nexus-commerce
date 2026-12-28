@@ -436,7 +436,8 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
       const note = entity === 'Bidding adjustment'
         ? 'Placement bid adjustments cannot be applied from a bulksheet yet: they have no queued write path, so applying one would go live immediately and could not be rolled back with the rest of this upload. Change it in the campaign instead.'
         : `${entity} rows are validated and previewed, but applying them is not wired up yet`
-      rows.push({ ...base, label: v['Campaign ID'] ?? '', note })
+      const own = entity === 'Portfolio' ? portfolios.find((x) => x.externalPortfolioId === v['Portfolio ID']) : null
+      rows.push({ ...base, label: own?.name ?? v['Campaign ID'] ?? v['Portfolio ID'] ?? '', note })
       continue
     }
 

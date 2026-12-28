@@ -29,7 +29,7 @@ import { validateExpr, exprDependencies, EXPR_FUNCTIONS } from '../services/pim/
 import { getMappingSources } from '../services/pim/mapping/mapping-sources.service.js'
 import { resolveChannelConnectionId } from '../services/connection-resolver.service.js'
 // VT.1b — the Variations rule route (VX §11.1). The read model and the ONE blast-radius simulation.
-import { draftVariationRule, getVariationRuleView, simulateVariationRule } from '../services/pim/variation-rule-view.service.js'
+import { draftVariationRule, getVariationRuleView, previewVariationRule, simulateVariationRule } from '../services/pim/variation-rule-view.service.js'
 import type { StoredVariationRule } from '../services/pim/variation-rule-store.js'
 import channelMappingSetRoutes from './channel-mapping-sets.routes.js'
 
@@ -327,6 +327,20 @@ const channelMappingRoutes: FastifyPluginAsync = async (fastify) => {
   }
   fastify.put<{ Params: { channel: string; code: string } }>('/pim/channel-mapping/:channel/:code/variations', putVariations)
   fastify.put<{ Params: { channel: string; code: string; categoryId: string } }>('/pim/channel-mapping/:channel/:code/variations/:categoryId', putVariations)
+
+  // "Look first": one family with the rule as it stands on the page, saved or not. Reads only.
+  fastify.post<{ Params: { channel: string; code: string }; Body: { categoryId?: unknown; productId?: unknown; rule?: unknown } }>('/pim/channel-mapping/:channel/:code/variations-preview', async (request, reply) => {
+    const { categoryId, productId, rule } = request.body ?? {}
+    if (typeof productId !== 'string' || !productId) return reply.code(400).send({ error: 'invalid', details: ['Choose a product first'] })
+    const category = typeof categoryId === 'string' && categoryId.trim() ? categoryId.trim() : null
+    try {
+      const { channel, code } = request.params, { mapping } = await getMappingForMarketplaceWithWarnings(channel.toUpperCase(), code)
+      const errors = rule ? draftVariationRule(mapping, category, rule as StoredVariationRule, null).errors : []
+      if (errors.length) return reply.code(400).send({ error: 'invalid', details: errors })
+      const seen = await previewVariationRule({ channel, market: code, categoryId: category, productId, ...(rule === undefined ? {} : { rule: rule as StoredVariationRule | null }) })
+      return seen ? reply.send(seen) : reply.code(404).send({ error: 'not_found', message: 'This product has no listing with variants here.' })
+    } catch (err) { return fail(reply, err) }
+  })
 
   const reviewRequired = async (_request: unknown, reply: any) => reply.code(409).send({ error: 'REVIEW_REQUIRED', message: 'Preview the business-rule change through the mapping impact endpoint, then activate the reviewed result.' })
   fastify.put('/pim/channel-mapping/:channel/:code/expressions/:name', reviewRequired)

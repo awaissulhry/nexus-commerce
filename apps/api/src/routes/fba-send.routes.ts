@@ -37,6 +37,7 @@ import {
   addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markPlanShipped, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, stopAutoPlan, updateDraft, type FbaActor,
 } from '../services/fba-inbound/contract.js'
+import { copyIntoDraft } from '../services/fba-inbound/copy-draft.service.js'
 import { draftFromNeed } from '../services/fba-inbound/draft-from-need.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
 
@@ -117,6 +118,9 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
   app.post('/fba/inbound/drafts/from-need', async (request, reply) => {
     return answer(reply, () => draftFromNeed((request.body ?? {}) as FbaDraftFromNeedRequest, actorOf(request)))
   })
+
+  // A send that ended, as a new draft: nothing goes to Amazon, and what may go is checked again.
+  app.post('/fba/inbound/plans/:id/copy', async (request, reply) => answer(reply, () => copyIntoDraft((request.params as { id: string }).id, actorOf(request))))
 
   app.get('/fba/inbound/plans', async (request, reply) => {
     const q = (request.query ?? {}) as Record<string, unknown>

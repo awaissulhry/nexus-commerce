@@ -32,6 +32,7 @@ import { validateAddress, type ValidationIssue } from '../address-validation/ind
 import { amazonFulfilledRefusal } from '../fulfillment/amazon-fulfilled-order.js'
 import { lockOrderAndParcels } from '../fulfillment/order-lock.js'
 import { UNLABELLED_STATUSES } from '../fulfillment/shipment-state.js'
+import { extrasOfRule } from '../fulfillment/label-extras.js'
 import { hasShipToOverride, shipToAddressInput, shipToOf, type ShipTo, type ShipToOverride } from './ship-to.js'
 
 export const SHIP_TO_AUDIT_ACTIONS = ['ship-to-edit', 'ship-to-revert'] as const
@@ -198,19 +199,8 @@ export async function rerunRulesAndRouting(orderId: string): Promise<void> {
     if (shipments.length === 0) return
 
     const { applyShippingRules } = await import('../shipping-rules/applier.js')
-    const { loadRuleWeightAndHazmat } = await import('../shipping-rules/order-facts.js')
-    const facts = await loadRuleWeightAndHazmat(prisma, order.items)
-    const applied = await applyShippingRules({
-      channel: order.channel,
-      marketplace: order.marketplace,
-      destinationCountry: shipToOf(order).countryCode,
-      weightGrams: facts.weightGrams,
-      orderTotalCents: Math.round(Number(order.totalPrice) * 100),
-      itemCount: order.items.length,
-      isPrime: order.isPrime ?? null,
-      hasHazmat: facts.hasHazmat,
-      skus: order.items.map((it) => it.sku),
-    })
+    const { loadRuleContext } = await import('../shipping-rules/order-facts.js')
+    const applied = await applyShippingRules(await loadRuleContext(prisma, order))
 
     const { recordRoutingDecision } = await import('../order-routing.service.js')
     const { resolveShipmentWarehouse } = await import('../fulfillment/shipment.service.js')
@@ -221,6 +211,7 @@ export async function rerunRulesAndRouting(orderId: string): Promise<void> {
       const data: Record<string, unknown> = {
         serviceCode: applied?.actions.preferServiceCode ?? null,
         serviceName: null,
+        labelExtras: extrasOfRule(applied) ?? Prisma.DbNull,
         version: { increment: 1 },
       }
       if (applied?.actions.preferCarrierCode) data.carrierCode = applied.actions.preferCarrierCode

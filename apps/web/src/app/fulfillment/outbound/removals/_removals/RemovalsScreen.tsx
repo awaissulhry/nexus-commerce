@@ -1,186 +1,227 @@
 'use client'
 
 /**
- * Outbound › Removals (`/fulfillment/outbound/removals`, plan U11; board O28Removals). Coming later.
+ * Outbound › Removals (`/fulfillment/outbound/removals`). READ ONLY: which removal orders Amazon has, how far each one is, their
+ * parcels, and what our own warehouse received of them. Nexus never asks Amazon to take pieces out of FBA, so the page has no
+ * button for it: one line says where a removal is made.
  *
- *   Header   Removals [Coming later] · How it will work · New removal (primary, held)
- *   Banner   "Coming later: removals are not read yet", the rest in its InfoTip (visual pass)
- *   Tabs     Open · Done (keys 1–2)
- *   Card     "Preview of the list" · "Sample row, not live data" · the board's one MOSS sample row (Open) or the empty
- *            state (Done) · pager: the ONE key hint · "Coming later: this list reads nothing yet"
- *   Modal    "New removal: how it will work": three steps, Back / Next step; the last step's Send to Amazon is held.
+ *   Header   Removals · Refresh (reads Nexus again) · Seller Central (opens there)
+ *   Above    how the list stands in one sentence (off, never read, read last night) · Amazon's fault, when the last try had one
+ *            · the notice of the last press · the tabs Open and Done with their counts
+ *   Card     search · What · "Coming back, not in Inbound" · Export CSV (the page's rows); a row opens its window
+ *   Window   the pieces per SKU, the parcels, "Expect it in Inbound" for a parcel that comes back (a draft there, no stock)
+ *   Phone    the DS card list
  *
- * Reads nothing and writes nothing (no fetch at all): the FBA removal tables have no service or route yet. Every control
- * that would write is held with its reason (aria-disabled + aria-description), never plain disabled.
+ * Filters and pages are the server's and stand in the address.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Eye, Inbox, Plus } from 'lucide-react'
-import { Banner, EmptyState, Modal, Tabs, Timeline, useNarrow } from '@/design-system/components'
-import { GridCard, GridSheetFooter, NexusGrid, useGridShortcuts, type ColDef, type GridShortcut, type NexusGridProps } from '@/design-system/grid'
-import { GridCardList, useCardList } from '@/design-system/grid/card-list'
-import { GridToolbar } from '@/design-system/patterns'
-import { Button, InfoTip, Tag } from '@/design-system/primitives'
-import { usePageKeys } from '@/lib/page-keys'
-import { OutboundFrame } from '../../_shell/OutboundShell'
-import { REMOVAL_COLUMNS, REMOVAL_DEFAULT_COLDEF, RouteCell, WhereCell } from './removalsColumns'
+import { useSearchParams } from 'next/navigation'
+import { ExternalLink, Info, PackageMinus, RefreshCw, Search } from 'lucide-react'
+import { Banner, EmptyState, Tabs, useNarrow } from '@/design-system/components'
 import {
-  EMPTY_WORDS, FOOT_WORDS, LAST_STEP, LATER_BANNER, LATER_TAG, NEW_REMOVAL_HELD, REMOVALS_KEY_HINTS, REMOVALS_SUBTITLE, REMOVALS_TABS,
-  REMOVALS_TITLE, SAMPLE_TAG, SEND_HELD, STEPS_SUBTITLE, STEPS_TITLE, TOOLBAR_COUNT, clampStep, removalRows, removalSteps,
-  type RemovalRow, type RemovalsView,
+  GridCard, GridLoadingOverlay, GridSearchSlot, NexusGrid, csvFileName, downloadCsv, toCsv, useGridShortcuts, type ColDef, type GridShortcut, type NexusGridProps,
+} from '@/design-system/grid'
+import { GridCardList, useCardList } from '@/design-system/grid/card-list'
+import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
+import type { DetailNav } from '@/design-system/patterns'
+import { Button, Input, Tag } from '@/design-system/primitives'
+import { getBackendUrl } from '@/lib/backend-url'
+import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
+import Link from '@/lib/workspaces/Link'
+import { SteadyWords } from '../../../../_shared/steady-words/SteadyWords'
+import { useAreaLive } from '../../../_area/live/useAreaLive'
+import { usePageRouter } from '../../../_area/pageRouter'
+import { AreaGridFooter } from '../../../_ui/AreaGridFooter'
+import { ReadError } from '../../../_ui/ReadError'
+import { outboundHref } from '../../_lib/outboundRoutes'
+import { OutboundFrame } from '../../_shell/OutboundShell'
+import { OrderLine } from '../../_ui/OrderLine'
+import { REMOVAL_DEFAULT_COLDEF, removalColumns, type RemovalVerbs } from './removalsColumns'
+import {
+  MADE_THERE, REMOVALS_KEY_HINTS, REMOVALS_SUBTITLE, REMOVALS_TABS, REMOVALS_TITLE, SELLER_CENTRAL, TYPE_WORDS, askedWords, emptyWords, filtersOn, lineItems, listUrl,
+  otherKindsWords, parcelCell, parseRemovals, problemWords, readExpect, readWords, receivedWords, removalsCsv, removalsSearch, statusTone,
+  type Removal, type RemovalParcel, type RemovalsAnswer, type RemovalsParams, type RemovalsView,
 } from './removalsModel'
+import { RemovalWindow, type RemovalWindowProps } from './RemovalWindow'
 import s from './removals.module.css'
 
-const ROW_ID: NonNullable<NexusGridProps<RemovalRow>['getRowId']> = (p) => p.data.id
-const TIMELINE_WORDS = { notYet: '' }
-
-/** The phone card (no phone board; as FBA shipments and MCF do on a phone): the removal, its status, then the lines. */
-const CARD_COLUMNS: ColDef<RemovalRow>[] = [
-  { colId: 'id', headerName: 'Removal', valueGetter: (p) => p.data?.id ?? '' },
-  { colId: 'where', headerName: 'Where it is' },
-  { colId: 'type', headerName: 'Type' },
-  { colId: 'items', headerName: 'Items' },
-  { colId: 'route', headerName: 'From → to' },
-  { colId: 'created', headerName: 'Created' },
+const PATH = outboundHref('removals')
+const ROW_ID: NonNullable<NexusGridProps<Removal>['getRowId']> = (p) => p.data.id
+const CARD_COLUMNS: ColDef<Removal>[] = [
+  { colId: 'removal', headerName: 'Removal', valueGetter: (p) => p.data?.orderId ?? '' }, { colId: 'state', headerName: 'State' }, { colId: 'pieces', headerName: 'Pieces' },
+  { colId: 'numbers', headerName: 'Numbers' }, { colId: 'parcels', headerName: 'Parcels' },
 ]
 const CARD_FIELDS = {
-  id: { role: 'title' as const, draw: (r: RemovalRow) => <span className="nds-cell-sku">{r.id}</span> },
-  where: { role: 'subtitle' as const, draw: (r: RemovalRow) => <WhereCell data={r} /> },
-  type: { role: 'subtitle' as const, draw: (r: RemovalRow) => <>{r.typeText} · <RouteCell data={r} /></> },
-  items: { role: 'subtitle' as const, draw: (r: RemovalRow) => <>{r.title} · {r.variant} · × {r.qty} <span className={`nds-cell-sku ${s.whole}`}>{r.sku}</span></> },
-  route: { role: 'hidden' as const },
-  created: { role: 'subtitle' as const, draw: (r: RemovalRow) => <span className={s.muted}>{r.source} · {r.created}</span> },
+  state: { role: 'subtitle' as const, draw: (r: Removal) => <><Tag tone={statusTone(r.status)}>{r.statusWords}</Tag> {TYPE_WORDS[r.type]} · {askedWords(r)}{r.account ? ` · ${r.account}` : ''}</> },
+  pieces: { role: 'subtitle' as const, draw: (r: Removal) => <OrderLine lines={lineItems(r)} size="card" /> },
+  numbers: { role: 'subtitle' as const, draw: (r: Removal) => <>Asked {r.total.asked} · shipped {r.total.shipped} · disposed {r.total.disposed} · cancelled {r.total.cancelled}</> },
+  parcels: { role: 'subtitle' as const, draw: (r: Removal) => { const p = parcelCell(r); return r.type === 'DISPOSE' ? null : !r.parcels.length ? <>No parcel yet</> : <>{p.words}{p.sub ? <> · <span className={p.todo ? s.todo : undefined}>{p.sub}</span></> : null} · {receivedWords(r)} received</> } },
 }
 
-/** The heading: the page name and its "Coming later" tag. */
-export function RemovalsTitle() {
-  return <>{REMOVALS_TITLE} <Tag tone="neutral" className={s.laterTag}>{LATER_TAG}</Tag></>
-}
-
-/** The header's actions: How it will work opens the steps; New removal is held. */
-export function RemovalsActions({ onSteps, phone }: { onSteps: () => void; phone?: boolean }) {
+/** The lines above the card: how the list stands, where a removal is made, and what Amazon did not give. */
+export function RemovalsLead({ answer }: { answer: Pick<RemovalsAnswer, 'read' | 'connected'> | null }) {
+  const problem = answer ? problemWords(answer.read) : null
+  const other = answer ? otherKindsWords(answer.read.otherKinds) : null
   return (
     <>
-      <Button size="sm" onClick={onSteps}><Eye size={13} aria-hidden /> How it will work</Button>
-      <Button size="sm" variant="primary" touch={phone} heldReason={NEW_REMOVAL_HELD} aria-label={phone ? 'New removal' : undefined}><Plus size={13} aria-hidden />{phone ? null : ' New removal'}</Button>
+      <p className={s.lead} role="status">
+        <Info size={14} aria-hidden className={s.leadIcon} />
+        <span><b>{answer ? readWords(answer) : 'Reading how the list stands…'}</b> {other ? `${other} ` : ''}{MADE_THERE}</span>
+      </p>
+      {problem && <Banner tone="warning" title={problem.title}><span className={s.wrap}>{problem.text}</span></Banner>}
     </>
   )
-}
-
-/** The steps modal's footer: Close · Back (after the first step) · Next step, or the held Send to Amazon at the end. */
-export function StepsFooter({ step, onClose, onBack, onNext }: { step: number; onClose: () => void; onBack: () => void; onNext: () => void }) {
-  return (
-    <>
-      <Button onClick={onClose}>Close</Button>
-      {step > 0 && <Button onClick={onBack} data-removals-back="">Back</Button>}
-      {step < LAST_STEP
-        ? <Button variant="primary" onClick={onNext} data-removals-next="">Next step</Button>
-        : <Button variant="primary" heldReason={SEND_HELD} data-removals-send="">Send to Amazon</Button>}
-    </>
-  )
-}
-
-export function StepsBody({ step }: { step: number }) {
-  return <Timeline label="How a removal will work" steps={removalSteps(step)} labels={TIMELINE_WORDS} />
 }
 
 export default function RemovalsScreen() {
+  const router = usePageRouter()
+  const search = useSearchParams()
   const narrow = useNarrow()
   const phone = useCardList()
-  const [view, setView] = useState<RemovalsView>('open')
-  const [stepsOpen, setStepsOpen] = useState(false)
-  const [step, setStep] = useState(0)
-  const rows = useMemo(() => removalRows(view), [view])
 
-  const openSteps = useCallback(() => { setStep(0); setStepsOpen(true) }, [])
-  const go = useCallback((by: number) => setStep((n) => clampStep(n + by)), [])
-  // A step change removes the button that was pressed (Next step at the end, Back at the start): the focus goes to the
-  // button now in its place, so it never falls out of the dialog.
-  const pressed = useRef(false)
+  // ── The address is the state ──
+  const query = search?.toString() ?? ''
+  const state = useMemo(() => parseRemovals(query), [query])
+  const queryRef = useRef(query)
+  queryRef.current = query
+  const setState = useCallback((change: Partial<RemovalsParams>) => {
+    const now = parseRemovals(queryRef.current)
+    const next = removalsSearch({ ...now, ...change }, queryRef.current)
+    if (next === removalsSearch(now, queryRef.current)) return
+    router.replace(`${PATH}${next}`, { scroll: false })
+  }, [router])
+  const on = filtersOn(state)
+  const [draft, setDraft] = useState(state.q)
+  useEffect(() => { setDraft(state.q) }, [state.q])
   useEffect(() => {
-    if (!pressed.current) return
-    pressed.current = false
-    const active = document.activeElement
-    if (active && active !== document.body && active.isConnected) return
-    const target = step === LAST_STEP ? '[data-removals-send]' : '[data-removals-next]'
-    document.querySelector<HTMLElement>(`[role="dialog"] ${target}`)?.focus()
-  }, [step])
-  const press = useCallback((by: number) => { pressed.current = true; go(by) }, [go])
+    if (draft.trim() === state.q) return
+    const timer = window.setTimeout(() => setState({ q: draft.trim(), page: 1 }), 300)
+    return () => window.clearTimeout(timer)
+  }, [draft, state.q, setState])
+  const clear = useCallback(() => { setDraft(''); setState({ q: '', type: null, arrive: false, page: 1 }) }, [setState])
 
-  // ── Keys (ONE info glyph left of the pager lists them) ──
+  // ── The read ──
+  const list = useAreaLive<RemovalsAnswer>({ url: listUrl(state), stream: 'none', intervalMs: 120_000 })
+  // Another tab or filter: the counts and the sentence above stay as they were until the new answer is there.
+  const kept = useRef<RemovalsAnswer | null>(null)
+  if (list.data) kept.current = list.data
+  const answer = list.data
+  const head = answer ?? kept.current
+  const rows = useMemo(() => answer?.rows ?? [], [answer])
+
+  // ── The window ──
+  const open = state.removal ? rows.find((r) => r.id === state.removal) ?? null : null
   const hostRef = useRef<HTMLDivElement>(null)
-  const shortcuts: GridShortcut[] = REMOVALS_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setView(t.id) }))
-  useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && !stepsOpen, fromPage: true })
-  usePageKeys(narrow ? null : REMOVALS_KEY_HINTS)
+  const lastOpen = useRef<string | null>(null)
+  if (state.removal) lastOpen.current = state.removal
+  const hrefOf = useCallback((r: Removal) => `${PATH}${removalsSearch({ ...parseRemovals(queryRef.current), removal: r.id }, queryRef.current)}`, [])
+  const go = useCallback((id: string | null) => { setNotice(null); setState({ removal: id }) }, [setState])
+  const nav = useMemo<DetailNav | undefined>(() => (open ? { ids: rows.map((r) => r.id), current: open.id, onGo: go, noun: 'removal', offset: ((answer?.page ?? 1) - 1) * state.pageSize, total: answer?.total ?? null } : undefined), [open, rows, go, answer, state.pageSize])
+  const returnFocusTo = useCallback(() => {
+    const order = rows.find((r) => r.id === lastOpen.current)?.orderId
+    return [...(hostRef.current?.querySelectorAll<HTMLElement>('a') ?? [])].find((a) => a.textContent === order) ?? null
+  }, [rows])
 
-  const tabs = useMemo(() => REMOVALS_TABS.map((t) => ({ id: t.id, label: t.label })), [])
+  // ── "Expect it in Inbound": one draft for one parcel ──
+  const [busy, setBusy] = useState<string | null>(null)
+  const [notice, setNotice] = useState<RemovalWindowProps['notice']>(null)
+  const refresh = list.refresh
+  const expect = useCallback(async (parcel: RemovalParcel) => {
+    setBusy(parcel.id); setNotice(null)
+    try {
+      const { response, body, conflict } = await sendCommand(commandKeyFor(`removal-expect:${parcel.id}`), `${getBackendUrl()}/api/fulfillment/fba/removals/parcels/${encodeURIComponent(parcel.id)}/expect`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+      const made = response.ok && !conflict ? readExpect(body) : null
+      setNotice(made ? { bad: false, words: made.made ? 'Inbound expects this parcel now, as a draft.' : 'Inbound expected this parcel already.' }
+        : { bad: true, words: `Nothing was made. ${conflict ? commandConflictMessage(conflict, 'press') : (body as { error?: string } | null)?.error ?? `Nexus answered ${response.status}.`}` })
+    } catch {
+      setNotice({ bad: true, words: 'No clear answer from Nexus. Press again: it cannot be made twice.' })
+    } finally {
+      setBusy(null)
+      refresh()
+    }
+  }, [refresh])
+
+  // ── Keys ──
+  const searchRef = useRef<HTMLInputElement>(null)
+  const shortcuts: GridShortcut[] = [
+    { key: '/', label: 'Search', run: (e) => { e.preventDefault(); searchRef.current?.focus() } },
+    ...REMOVALS_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setState({ view: t.id, page: 1 }) })),
+  ]
+  useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && !state.removal, fromPage: true })
+
+  // ── Parts ──
+  const verbs = useRef<RemovalVerbs>({ hrefOf })
+  verbs.current = { hrefOf }
+  const columns = useMemo(() => removalColumns(verbs), [])
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<Removal>['onRowClicked']>>((e) => {
+    const target = (e.event?.target ?? null) as HTMLElement | null
+    if (target?.closest?.('a, button, input')) return
+    if (e.data) go(e.data.id)
+  }, [go])
+  const dimensions: FilterDimension[] = [
+    { key: 'type', label: 'What', kind: 'select', options: [{ value: '', label: 'Everything' }, { value: 'RETURN', label: TYPE_WORDS.RETURN }, { value: 'DISPOSE', label: TYPE_WORDS.DISPOSE }], value: state.type ?? '', onChange: (v) => setState({ type: v === 'RETURN' || v === 'DISPOSE' ? v : null, page: 1 }) },
+    { key: 'arrive', label: 'Coming back, not in Inbound', kind: 'toggle', value: state.arrive, onChange: (v) => setState({ arrive: v, page: 1 }) },
+  ]
+  const input = (
+    <Input ref={searchRef} type="search" size="sm" touch={phone} fieldClassName={phone ? s.phoneSearch : undefined} aria-label="Search a removal, SKU, product or parcel number" placeholder="Removal, SKU or parcel number"
+      leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
+  )
+  const filterBar = <FilterBar layout="chips" dimensions={dimensions} onClear={clear} activeCount={on} />
+  // A filter pressed: the old number stays until the new one is there, and one or many take the same room.
+  const count = head ? <><b>{head.total.toLocaleString('en-GB')}</b> <SteadyWords now={head.total === 1 ? 'removal' : 'removals'} all={['removal', 'removals']} /></> : 'Removals'
+  const empty = answer && rows.length === 0 ? emptyWords(answer, state) : null
+  const emptyCard = empty && <EmptyState icon={<PackageMinus size={20} aria-hidden />} title={empty.title} description={empty.text} action={on ? <Button size="sm" onClick={clear}>Clear filters</Button> : undefined} />
+  const failed = list.readFailed ? <ReadError thing="the removals" error={list.error ?? 'Nexus did not answer.'} shown={false} onRetry={refresh} reading={list.loading} /> : null
+  const footer = (
+    <AreaGridFooter offset={((answer?.page ?? state.page) - 1) * state.pageSize} pageSize={state.pageSize} total={answer ? answer.total : null}
+      onPage={(offset) => setState({ page: Math.floor(offset / state.pageSize) + 1 })} onPageSize={(pageSize) => setState({ pageSize, page: 1 })} hints={narrow || state.removal ? null : REMOVALS_KEY_HINTS} />
+  )
+  const exportCsv = () => downloadCsv(csvFileName('removals', { filtered: on > 0 }), toCsv(rows, removalsCsv(rows)))
 
   return (
     <OutboundFrame
       kind="sheet"
-      title={<RemovalsTitle />}
-      subtitle={REMOVALS_SUBTITLE}
-      actions={<RemovalsActions onSteps={openSteps} phone={phone} />}
+      title={REMOVALS_TITLE}
+      subtitle={phone ? undefined : REMOVALS_SUBTITLE}
+      actions={(
+        <>
+          {!phone && <Button size="sm" onClick={refresh} heldReason={list.loading ? 'Reading…' : undefined}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
+          <Button size="sm" touch={phone} asChild><a href={SELLER_CENTRAL} target="_blank" rel="noreferrer noopener"><ExternalLink size={13} aria-hidden /> Seller Central</a></Button>
+        </>
+      )}
     >
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
-          {/* Visual pass (board O28): one line; the rest in its InfoTip. */}
-          <Banner tone="info" title={<span className={s.bannerTitle}>{LATER_BANNER.title}<InfoTip tip={LATER_BANNER.description} /></span>} />
-          <Tabs ariaLabel="Removals" tabs={tabs} active={view} onChange={(id) => setView(id as RemovalsView)} overflow="scroll" />
+          <RemovalsLead answer={head} />
+          {answer && <ReadError thing="the removals" error={list.error} shown at={list.updatedAt} onRetry={refresh} reading={list.loading} />}
+          <Tabs ariaLabel="Removals" tabs={REMOVALS_TABS.map((t) => ({ id: t.id, label: t.label, count: head?.counts[t.id] ?? null }))} active={state.view} onChange={(id) => setState({ view: id as RemovalsView, page: 1 })} overflow="scroll" />
         </div>
         <div className={phone ? s.card : s.sheet}>
           {phone ? (
             <>
-            <GridCardList<RemovalRow>
-              label="Removals"
-              rows={rows}
-              rowId={(r) => r.id}
-              columns={CARD_COLUMNS}
-              fields={CARD_FIELDS}
-              count={<>{TOOLBAR_COUNT} · <Tag tone="neutral">{SAMPLE_TAG}</Tag></>}
-              state={rows.length === 0 ? <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} /> : null}
-              touch
-            />
-            <p className={s.foot}>{FOOT_WORDS}</p>
+              <GridCardList<Removal> label="Removals" rows={failed ? [] : answer ? rows : null} rowId={(r) => r.id} columns={CARD_COLUMNS} fields={CARD_FIELDS} hrefOf={hrefOf} linkAs={Link}
+                count={count} search={input} tools={filterBar} state={failed ?? emptyCard} touch />
+              {answer && footer}
             </>
           ) : (
             <GridCard
               dock
-              toolbar={<GridToolbar count={TOOLBAR_COUNT} right={<span id="removals-sample-note"><Tag tone="neutral">{SAMPLE_TAG}</Tag></span>} />}
-              // The DS's one sheet footer (round 2, L2): the words and the `?`.
-              footer={<GridSheetFooter count={FOOT_WORDS} hints={narrow ? null : REMOVALS_KEY_HINTS} touch={narrow} />}
-            >
-              {rows.length === 0 ? (
-                <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} />
-              ) : (
-                // The one row is the board's example: screen readers hear "Sample row, not live data" with the grid.
-                <div className="nds-grid-card-fill" aria-describedby="removals-sample-note">
-                <NexusGrid<RemovalRow>
-                  key={view}
-                  fill
-                  rows="media"
-                  density="compact"
-                  rowData={rows}
-                  getRowId={ROW_ID}
-                  columnDefs={REMOVAL_COLUMNS}
-                  defaultColDef={REMOVAL_DEFAULT_COLDEF}
-                />
-                </div>
+              toolbar={(
+                <GridToolbar count={count} right={<Button size="sm" onClick={exportCsv} heldReason={rows.length ? null : 'No rows to export'}>Export CSV</Button>}>
+                  <GridSearchSlot>{input}</GridSearchSlot>
+                  {filterBar}
+                </GridToolbar>
               )}
+              footer={footer}
+            >
+              {failed ?? (!answer ? <GridLoadingOverlay rows={6} /> : emptyCard ?? (
+                <NexusGrid<Removal> fill rows="two-line" density="compact" rowData={rows} getRowId={ROW_ID} columnDefs={columns} defaultColDef={REMOVAL_DEFAULT_COLDEF} suppressCellFocus={false} onRowClicked={onRowClicked} />
+              ))}
             </GridCard>
           )}
         </div>
       </div>
-
-      <Modal
-        open={stepsOpen}
-        onClose={() => setStepsOpen(false)}
-        size="md"
-        title={STEPS_TITLE}
-        subtitle={STEPS_SUBTITLE}
-        footer={<StepsFooter step={step} onClose={() => setStepsOpen(false)} onBack={() => press(-1)} onNext={() => press(1)} />}
-      >
-        <StepsBody step={step} />
-      </Modal>
+      <RemovalWindow removal={open} open={!!state.removal} loading={!answer && !list.readFailed} nav={nav} onClose={() => go(null)} busy={busy} onExpect={(p) => void expect(p)} notice={notice} returnFocusTo={returnFocusTo} />
     </OutboundFrame>
   )
 }

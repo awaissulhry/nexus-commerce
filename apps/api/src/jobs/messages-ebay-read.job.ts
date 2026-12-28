@@ -20,7 +20,7 @@ export async function runMessagesEbayRead(): Promise<void> {
       if (!ebayReadOn()) return 'switched off: nothing was read'
       const run = await syncAllEbay()
       if (run.skipped) return 'the run before is still busy'
-      const line = `accounts=${run.accounts} read=${run.read} more=${run.more} connect_again=${run.connectAgain} off=${run.off} failed=${run.failed} chats=${run.chats} messages=${run.messages}`
+      const line = `accounts=${run.accounts} read=${run.read} more=${run.more} connect_again=${run.connectAgain} off=${run.off} failed=${run.failed} chats=${run.chats} messages=${run.messages} listed: buyers=${run.listed.people} buyers_newest=${run.listed.newest} notices=${run.listed.notices}`
       if (run.failed) throw new Error(`eBay messages could not be read completely: ${line}`)
       return line
     })

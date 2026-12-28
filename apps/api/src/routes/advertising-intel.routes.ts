@@ -41,6 +41,7 @@ import {
 } from '../services/advertising/placement-grid.service.js'
 import { buildManualAdjustments, type ManagedPlacement } from '../services/advertising/ads-placement-manual.js'
 import { getShareOfVoice, SOV_WEEKS } from '../services/advertising/share-of-voice.service.js'
+import { olderMoney } from '../services/advertising/older-money.js'
 import { readAdsCronStatus } from '../services/runtime-status/process-views.service.js'
 
 /** What the target of a product says of its margin. The target too: it is a known part of the break-even (65, 80 or 95 %), so who sees it can count the other one back. */
@@ -50,6 +51,7 @@ const personOf = (request: unknown): string | null => (request as { authUser?: {
 
 const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   pressHooks(fastify) // person-window.ts: one press, one time, one id
+  olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
   /**
    * RT.0 — invalidate the ads read cache after any successful write from THIS plugin.
    *
@@ -1724,7 +1726,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const svc = await import('../services/advertising/ads-console-import.service.js')
     try {
-      const out = await svc.errorCsv(id)
+      const out = await svc.errorCsv(id, rightsOf(request).adSpend)
       reply.header('Content-Type', 'text/csv; charset=utf-8')
         .header('Content-Disposition', `attachment; filename="${out.filename}"`)
       return reply.send(out.body)
@@ -1911,7 +1913,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.put('/advertising/spend-ceilings', async (request, reply) => {
     const { setSpendCeiling } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await setSpendCeiling(request.body as SpendCeilingInput, guardrailActor(request)))
+    return answer(reply, await setSpendCeiling(request.body as SpendCeilingInput, guardrailActor(request), rightsOf(request).adSpend))
   })
 
   fastify.delete('/advertising/spend-ceilings', async (request, reply) => {
@@ -1933,7 +1935,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.put('/advertising/bid-policies', async (request, reply) => {
     const { setBidPolicy } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await setBidPolicy(request.body as BidPolicyInput, guardrailActor(request)))
+    return answer(reply, await setBidPolicy(request.body as BidPolicyInput, guardrailActor(request), rightsOf(request).adSpend))
   })
 
   fastify.delete('/advertising/bid-policies', async (request, reply) => {
@@ -2174,7 +2176,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
       recordStarts: '2026-08-15',
       windowDays: days,
       byKind: byKind.map((g) => ({ deniedAt: g.deniedAt, count: g._count._all })),
-      recent: recent.map((r) => ({ ...r, ...(sees ? {} : { payloadValueCents: undefined }), reason: said(r.reason) })),
+      recent: recent.map((r) => ({ ...r, reason: said(r.reason) })),
       // 🔴 A refusal is never a failure. Nothing in here may be folded into a failure rate.
       automation: {
         recordStarts: '2026-08-16',

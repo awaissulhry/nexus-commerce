@@ -35,6 +35,11 @@ vi.mock('../../lib/queue.js', () => {
   }
 })
 
+// The drawer asks the list of all jobs whether an engine can be run by hand. The real one reads 102 files, every job of Nexus: nothing hangs there, but the test
+// tool translates each of them first, a minute and a half on a busy machine, and the test was over before. On the server the list is read at the start
+// (sync-logs.routes.ts). The writers of the Brain have no job of their own, so an empty list says the same; ads-control-room-detail.vitest.test.ts asks about jobs.
+vi.mock('../../jobs/cron-registry.js', () => ({ CRON_REGISTRY: {} }))
+
 import { getEngineLevers, type EngineLever } from './ads-control-room.service.js'
 import { getEngineDetail } from './ads-control-room-detail.service.js'
 import { BRAIN_WRITERS } from './brain/engine-levers.js'
