@@ -26,7 +26,7 @@ import { BesideShop, OnlyByAds } from './BesideShop'
 import { REPORT_CATALOGUE } from './catalogue'
 import { Graph } from './Graph'
 import { downloadReport, runReport, type ColumnMeta, type ReportParams, type ReportResult } from './report-api'
-import { ANY_CHANNEL, columnSaid, linesSaid, notMade, numberSaid, reportSaid, valueSaid, planOf } from './reportWords'
+import { ANY_CHANNEL, columnSaid, leftOutSaid, linesSaid, notMade, numberSaid, reportSaid, valueSaid, planOf } from './reportWords'
 import { DeleteWindow, MailWindow, NumbersWindow, RenameWindow, SaveWindow, ShareWindow, VersionsWindow } from './reportWindows'
 import { archiveSaved, listSaved, paramsToQuery, queryDiffers, queryToParams, updateSaved, type SavedQuery, type SavedReport } from './saved-api'
 import { fetchSummary, type KpiMetric, type SummaryResult } from './summary-api'
@@ -138,7 +138,7 @@ function Numbers({ summary: s, error, again, noun, onCurrency }: { summary: Summ
         {!on.length ? <EmptyState title="No picture" description={`${needs}: all numbers of this report are money.`} /> : !rows.length ? <EmptyState title="No picture" description={s.timeSeries ? 'No line in these days.' : 'A line of this report covers its own days, so there is no day by day. The sums above are exact.'} />
           : on.length <= 2 ? <Graph key={on.join()} data={rows} xKey="day" height={230} left={axis(on[0]!, 'left')} right={axis(on[1] ?? on[0]!, on[1] && !same ? 'right' : 'left')} />
             : <div className="ads-i-small">{on.map((id) => <div key={id}><span className="ads-row"><b className="ads-grow">{label(id)}</b><span>{M.get(id)!.current == null ? 'None' : say(id, true)(M.get(id)!.current!)}</span></span><Sparkline fluid shape="line" height={70} values={s.series.map((r) => (typeof r[id] === 'number' ? (r[id] as number) : null))} label={label(id)} format={say(id)} /><span className="ads-row ads-small ads-sub"><span className="ads-grow">{rows[0]!.day}</span><span>{rows.at(-1)!.day}</span></span></div>)}</div>}
-        {s.comparedWindow?.todayLeftOut && <p className="ads-small ads-sub">Today is not in the change: its numbers are not complete.</p>}
+        {leftOutSaid(s.comparedWindow) && <p className="ads-small ads-sub">{leftOutSaid(s.comparedWindow)}</p>}
       </Card>
     </>
   )

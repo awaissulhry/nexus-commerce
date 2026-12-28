@@ -188,3 +188,10 @@ export const mailState = (status: string | null | undefined): MailState => (!sta
 
 /** The mail of a saved report. Null: it has none. Undefined: nobody knows yet, so no window may offer to make one. Pure. */
 export const planOf = <M extends { savedReportId: string }>(savedId: string | null, mails: readonly M[] | null, waits: boolean): M | null | undefined => (waits ? undefined : savedId === null ? null : mails === null ? undefined : mails.find((m) => m.savedReportId === savedId) ?? null)
+/** The days that a change ("12% less than before") does not count, or null. The numbers of the last days come late: as zero they would be a drop. */
+export function leftOutSaid(w: { todayLeftOut: boolean; lateDays?: number } | null | undefined): string | null {
+  const late = w?.lateDays ?? 0
+  if (late === 0) return w?.todayLeftOut ? 'Today is not in the change: its numbers are not complete.' : null
+  if (!w!.todayLeftOut) return late === 1 ? 'The last day has no numbers yet, so it is not in the change.' : `The last ${late} days have no numbers yet, so they are not in the change.`
+  return `Today and ${late === 1 ? 'yesterday' : `the ${late} days before it`} have no numbers yet, so they are not in the change.`
+}

@@ -3,7 +3,7 @@
  * compared on its days through yesterday, against the same number of days just before them.
  */
 import { describe, expect, it } from 'vitest'
-import { comparedWindow, comparisonWindow } from './ads-report-summary.service.js'
+import { comparedWindow, comparisonWindow, withoutLateDays } from './ads-report-summary.service.js'
 
 const LAST = '2026-10-04' // yesterday
 
@@ -28,5 +28,11 @@ describe('comparedWindow + comparisonWindow (complete days only)', () => {
   it('today alone, or no comparison asked: nothing to compare', () => {
     expect(comparedWindow('previous', '2026-10-05', '2026-10-05', LAST)).toBeNull()
     expect(comparedWindow('none', '2026-09-05', '2026-10-04', LAST)).toBeNull()
+  })
+
+  it('🔴 days at the end that have no number yet stay out of both sides, so late numbers are no drop', () => {
+    const c = comparedWindow('previous', '2026-09-05', '2026-10-04', LAST)!, before = comparisonWindow('previous', c.from, c.to)!
+    expect(withoutLateDays(c, before, '2026-09-30')).toEqual({ compared: { ...c, to: '2026-09-30', lateDays: 4 }, before: { from: '2026-08-06', to: '2026-08-31' } })
+    for (const none of ['2026-10-04', '2026-10-09', null]) expect(withoutLateDays(c, before, none)).toEqual({ compared: c, before }) // all of it is there, or nothing is at all
   })
 })

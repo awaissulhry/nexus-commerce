@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReportingCoverage } from './coverage'
 import type { SavedReport } from './saved-api'
 import type { Schedule } from './schedules-api'
-import { ofEbay, columnSaid, dateSaid, fileSaid, staleSaid, versionSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
+import { ofEbay, columnSaid, dateSaid, fileSaid, leftOutSaid, staleSaid, versionSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid, planOf } from './reportWords'
 
 const day = (rows: number, lag: number, over = {}) => ({ rows, firstDay: '2026-09-01', lastDay: '2026-12-24', days: 115, spanDays: 115, lagDays: lag, byMarket: rows ? [{ marketplace: 'IT', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag }, { marketplace: 'DE', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag + 6 }] : [], ...over })
 const coverage = (reports: Record<string, unknown>, enabled = 5): ReportingCoverage => ({ asOf: '', reports, campaigns: [{ adProduct: 'SPONSORED_PRODUCTS', enabled, paused: 2, other: 0 }], ebayEconomicsStatus: [{ status: 'MISSING_COGS', rows: 12 }], pipeline: { reportJobs: [{ status: 'DONE', jobs: 7, rowsIngested: 1 }], reportTypes: [], exportJobFailures: 0, dataKioskJobs: 0 }, warnings: [] }) as unknown as ReportingCoverage
@@ -65,3 +65,9 @@ describe('the mail of a saved report', () => {
 })
 it('with only eBay chosen: the reports of any channel and its own, never one that Amazon makes', () => expect(ofEbay(reportRows(null)).map((r) => r.id)).toEqual(expect.arrayContaining(['campaign', 'advertised-product', 'ebay-economics'])))
 it('… and nothing else', () => expect(ofEbay(reportRows(null))).toHaveLength(3))
+it('🔴 the days that a change does not count are named', () => {
+  const said = (todayLeftOut: boolean, lateDays?: number) => leftOutSaid({ todayLeftOut, lateDays })
+  expect([leftOutSaid(null), said(false), said(true)]).toEqual([null, null, 'Today is not in the change: its numbers are not complete.'])
+  expect([said(false, 1), said(false, 4)]).toEqual(['The last day has no numbers yet, so it is not in the change.', 'The last 4 days have no numbers yet, so they are not in the change.'])
+  expect([said(true, 1), said(true, 4)]).toEqual(['Today and yesterday have no numbers yet, so they are not in the change.', 'Today and the 4 days before it have no numbers yet, so they are not in the change.'])
+})

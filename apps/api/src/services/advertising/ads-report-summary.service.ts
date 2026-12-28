@@ -34,6 +34,8 @@ export interface KpiMetric {
   hidden?: boolean
 }
 
+/** The current side of a change. `lateDays`: so many days at its end have no number yet and are not in it. */
+export interface ComparedWindow { from: string; to: string; todayLeftOut: boolean; lateDays?: number }
 export interface SummaryResult {
   reportId: string
   /** All numbers here are of the markets that pay in this currency; the others are in `currencies`. */
@@ -46,7 +48,7 @@ export interface SummaryResult {
    * AM-16 — the CURRENT side of the change: `window`, or its complete days when it runs into today (today has no
    * daily report yet and is never on one side only). null when there is no comparison.
    */
-  comparedWindow: { from: string; to: string; todayLeftOut: boolean } | null
+  comparedWindow: ComparedWindow | null
   metrics: KpiMetric[]
   /** Empty when the report has no meaningful timeline. */
   series: Array<Record<string, number | string | null>>
@@ -114,6 +116,19 @@ export function comparisonWindow(
   return { from: iso(prevFrom), to: iso(prevTo) }
 }
 
+/**
+ * The numbers of the last days come late: Amazon sends a day in the night after it, and a market can be some days behind. Counted as
+ * zero they make a drop that is not there. So the days at the end without any number (`lastRead`) stay out of both sides, as in
+ * Business (places/sums.ts), and the answer says how many. Null, or nothing is late: as it was. Pure.
+ */
+export function withoutLateDays(
+  compared: ComparedWindow, before: { from: string; to: string }, lastRead: string | null,
+): { compared: ComparedWindow; before: { from: string; to: string } } {
+  const lateDays = lastRead ? Math.round((parse(compared.to).getTime() - parse(lastRead).getTime()) / MS_DAY) : 0
+  if (lateDays <= 0 || lastRead! < compared.from) return { compared, before }
+  return { compared: { ...compared, to: lastRead!, lateDays }, before: { from: before.from, to: iso(new Date(parse(before.to).getTime() - lateDays * MS_DAY)) } }
+}
+
 /** Postgres date_trunc unit for a bucket. */
 const TRUNC: Record<Bucket, string> = { day: 'day', week: 'week', month: 'month' }
 
@@ -158,11 +173,17 @@ export async function reportSummary(
 
   // AM-16 — both sides of the change hold complete days. When the window runs into today, the change is taken on
   // its days through yesterday (one more query); the tile still shows the whole window.
-  const compared = comparedWindow(compare, q.from ?? null, q.to ?? null, lastCompleteDay())
-  const cmpWin = compared ? comparisonWindow(compare, compared.from, compared.to) : null
+  const days = comparedWindow(compare, q.from ?? null, q.to ?? null, lastCompleteDay()), daysBefore = days ? comparisonWindow(compare, days.from, days.to) : null
+  // Asked of all lines of these markets: a campaign that stopped has no late days, its drop is real.
+  const lastRead = async (from: string, to: string): Promise<string | null> => {
+    const { whereSql, params } = buildFiltersFor(spec, { reportId: q.reportId, marketplaces: q.marketplaces, from, to } as ReportQuery)
+    const [row] = await prisma.$queryRawUnsafe<Array<{ last: string | null }>>(`SELECT TO_CHAR(MAX(${spec.dateCol}), 'YYYY-MM-DD') AS last FROM ${spec.from} ${whereSql}`, ...params)
+    return row?.last ?? null
+  }
+  const { compared, before: cmpWin } = days && daysBefore ? withoutLateDays(days, daysBefore, spec.timeSeries === false ? null : await lastRead(days.from, days.to)) : { compared: days, before: daysBefore }
   const [cur, curCompared, prev] = await Promise.all([
     totalsFor(q.from ?? null, q.to ?? null),
-    compared?.todayLeftOut ? totalsFor(compared.from, compared.to) : Promise.resolve(null),
+    compared?.todayLeftOut || compared?.lateDays ? totalsFor(compared.from, compared.to) : Promise.resolve(null),
     cmpWin ? totalsFor(cmpWin.from, cmpWin.to) : Promise.resolve({} as Record<string, unknown>),
   ])
 
