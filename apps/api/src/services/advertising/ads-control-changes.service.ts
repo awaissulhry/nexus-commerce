@@ -41,6 +41,13 @@ const LEVEL_WORD: Record<string, string> = {
 export const levelWord = (v: unknown): string | null => (typeof v === 'string' ? LEVEL_WORD[v.toUpperCase()] ?? v : null)
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 
+/** A press on the tax switch of a shop, from what to what. Pressed again for a market that got ready later: from which markets to which. Pure. */
+export function taxOutWords(before: Record<string, unknown>, after: Record<string, unknown>): { from: string | null; to: string | null } {
+  const more = before.on === true && after.on === true, named = (v: unknown) => (more && Array.isArray(v) && v.length ? `: ${v.map((m) => adsMarketName(String(m))).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '')
+  const word = (v: Record<string, unknown>) => (v.on === true ? `Without the tax${named(v.markets)}` : v.on === false ? 'With the tax in it' : null)
+  return { from: word(before), to: word(after) }
+}
+
 /** One ads action log row (operator_autonomy) in plain words. Pure. */
 export function actionLogChange(row: {
   id: string; createdAt: Date; userId: string | null; actionType: string; entityType: string | null; entityId: string | null
@@ -68,10 +75,7 @@ export function actionLogChange(row: {
     return { ...base, kind: 'automation-level', what: `Automation: ${name}`, from: levelWord(before.level), to: levelWord(after.level) }
   }
   if (row.actionType === 'set_tax_out') {
-    // Pressed again for a market that got ready later: from which markets to which.
-    const more = before.on === true && after.on === true, named = (v: unknown) => (more && Array.isArray(v) && v.length ? `: ${v.map((m) => adsMarketName(String(m))).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '')
-    const word = (v: { on?: unknown; markets?: unknown }) => (v.on === true ? `Without the tax${named(v.markets)}` : v.on === false ? 'With the tax in it' : null)
-    return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')}`, from: word(before), to: word(after) }
+    return { ...base, kind: 'tax-out', what: `What a sale leaves for ads: ${channelLabel(row.entityId ?? '')}`, ...taxOutWords(before, after) }
   }
   if (row.actionType === 'tax_rate_moved') {
     const rate = (v: unknown) => (typeof v === 'number' ? `${v}% tax` : null)
