@@ -176,5 +176,7 @@ export const limitText = (l: LimitWords, n: number | null): string => (n == null
 
 /** The helpers of the chosen shops. One of them is of eBay, all others work on Amazon: with only one shop chosen the others say nothing about it. */
 const helpersFor = <T extends { id: string }>(list: readonly T[], shops: { amazon: boolean; ebay: boolean }): T[] => (shops.amazon === shops.ebay ? [...list] : list.filter((h) => (h.id === 'ebay') === shops.ebay))
+/** What was repaired or put on quiet, at the chosen shops: each trouble is found at one of them only. */
+export const markedAt = <T extends { trouble: AdsTodayTrouble }>(list: readonly T[], shops: { amazon: boolean; ebay: boolean }): T[] => (shops.amazon === shops.ebay ? [...list] : list.filter((x) => (x.trouble.startsWith('ebay_') || x.trouble === 'changed_there') === shops.ebay))
 /** What is said of the helpers, and what their trouble takes from the health, is of the chosen shops. */
 export const ofShops = (h: AdsTodayHealth | null, shops: { amazon: boolean; ebay: boolean }): AdsTodayHealth | null => (h?.helpers ? { ...h, helpers: helpersFor(h.helpers, shops) } : h)

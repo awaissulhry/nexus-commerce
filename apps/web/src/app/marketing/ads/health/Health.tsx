@@ -33,7 +33,7 @@ import { useAddress } from '../_today/useAddress'
 import { listOf, plural, sumWords } from '../_today/values'
 import { AlertRow } from './AlertRow'
 import { useAlerts } from './useAlerts'
-import { healthOf, healthWords, ofShops, HOLD, inAll, nextWords, stockWords, TROUBLE } from './alert'
+import { healthOf, healthWords, markedAt, ofShops, HOLD, inAll, nextWords, stockWords, TROUBLE } from './alert'
 import { AlertSettings, AlertWindow, HoldWindow, RepairAll, ScoreWindow } from './windows'
 import { NotDone } from '../_parts/NotDone'
 
@@ -52,14 +52,14 @@ export function Health() {
   const seesMoney = usePermission('financials.adspend.view'), mayCampaigns = usePermission('ads.campaigns.manage'), mayRules = usePermission('ads.automation.manage'), held = mayCampaigns ? null : 'Needs the permission to change campaigns', heldRules = mayRules ? null : 'Needs the permission to change ads automation'
   const days = (['7', '14', '30'].includes(q.get('days') ?? '') ? q.get('days')! : '7') as '7' | '14' | '30', view: View = q.get('view') === 'quiet' || q.get('view') === 'fixed' ? (q.get('view') as View) : 'open', win = q.get('win'), openId = q.get('open')
   const { read, mark, no, setNo, all, listed, open, here } = useAlerts(where, days), healthRead = useRead<AdsTodayHealth>('/advertising/today/health'), limitsRead = useRead<{ limits: AdsTodayLimit[] }>(win === 'settings' ? '/advertising/today/limits' : null), bar = useRead<AdsTopBar>('/advertising/top-bar'), testing = testModeOf(bar.data), test = (a: { channel: string }) => isInTest(testing, a.channel), inTest = testWords(testing, { amazon: where.has('AMAZON'), ebay: where.has('EBAY') })
-  const health = ofShops(healthRead.data, { amazon: where.has('AMAZON'), ebay: where.has('EBAY') }), [starting, setStarting] = useState(false), halted = facts.state?.halted === true
+  const shops = { amazon: where.has('AMAZON'), ebay: where.has('EBAY') }, health = ofShops(healthRead.data, shops), [starting, setStarting] = useState(false), halted = facts.state?.halted === true
 
   // ── the list ──
   const [kind, setKind] = useState<string[]>(q.get('kind') ? q.get('kind')!.split(',') : []), [sev, setSev] = useState<string[]>([]), [many, setMany] = useState(SHOWN)
   const fit = useCallback((a: AdsTodayAlert) => (!kind.length || kind.includes(a.trouble)) && (!sev.length || sev.includes(a.serious ? 'serious' : 'look')), [kind, sev]), rows = listed.filter(fit), left = open.filter(fit), repairs = left.filter(inAll), unmarked = left.filter((a) => !a.mark)
   const one = openId ? all.find((a) => a.id === openId) ?? null : null, goneId = !!openId && !one && !!read.data, score = healthOf(read.data ? { ...read.data, alerts: all } : null, health), hold = win?.startsWith('hold-') ? health?.holds?.find((h) => h.product.id === win.slice(5)) ?? null : null
   const holdAlert = hold ? read.data?.alerts.find((a) => a.product?.id === hold.product.id && a.trouble === (hold.trouble === 'back' ? 'still_low' : 'sold_out')) ?? null : null
-  const quiet = read.data?.quiet ?? [], fixed = read.data?.fixed ?? [], cost = left.filter((a) => a.moneyCents).map((a) => ({ cents: a.moneyCents!, currency: a.currency })), kinds = [...new Set(listed.map((a) => a.trouble))]
+  const quiet = markedAt(read.data?.quiet ?? [], shops), fixed = markedAt(read.data?.fixed ?? [], shops), cost = left.filter((a) => a.moneyCents).map((a) => ({ cents: a.moneyCents!, currency: a.currency })), kinds = [...new Set(listed.map((a) => a.trouble))]
   const wide = where.choice.channels === null && where.choice.markets === null && where.choice.places === null, to = (id: string) => document.getElementById(id)?.scrollIntoView({ block: 'start' }), helpers = health?.helpers ?? null, fine = helpers?.filter((h) => !h.trouble).length ?? 0, noRules = !!health?.rules && health.rules.steps.AUTO === 0
   const lineOf = (x: AdsTodayMarked, tone: 'success' | undefined, icon: ReactNode, says: string, verb: string) => <li key={x.id}><span className="ads-t-tone" data-tone={tone}>{icon}</span><span className="nm"><b>{x.title || TROUBLE[x.trouble]}</b><em>{says}</em></span><span className="vl"><b>{x.moneyCents ? sumWords([{ cents: x.moneyCents, currency: x.currency }]) : ''}</b></span><Button size="sm" heldReason={held} onClick={() => void wake(x)}>{verb}</Button></li>
   const wake = async (x: AdsTodayMarked) => { try { const { status, body } = await post({ method: 'POST', path: '/api/advertising/today/marks', body: { state: 'open', items: [{ key: x.key }] } }); if (status < 300) read.again(); else setNo(serverWords((body as { error?: string }).error, { status })) } catch { setNo('No answer from Nexus') } }

@@ -206,7 +206,7 @@ export function Suggestions() {
         action={<span className="ads-row">{!wide && <Button onClick={where.clear}>Show all places</Button>}<Button onClick={() => setView('alone')}>See what Nexus did by itself</Button><Button asChild><AdsLink href={RULES}>Make a rule</AdsLink></Button></span>} />
   // How far Nexus goes, with the rules of the chosen shops alone.
   const kindLines = kindsFor(kindsRead.data?.kinds ?? null, { amazon: amazon.on, ebay: ebay.on })
-  const facts_ = <StepCells kinds={kindLines} error={!!kindsRead.error} only={kinds} onKind={setTab} head={!phone} onLimits={() => put({ win: 'limits-bid' }, true)} />
+  const facts_ = <StepCells kinds={kindLines} error={!!kindsRead.error} only={kinds} onKind={setTab} bidLabel={onlyEbay ? 'Rates and bids' : undefined} head={!phone} onLimits={() => put({ win: 'limits-bid' }, true)} />
 
   return (
     <AdsPage where title="Suggestions" subtitle="Nexus asks, you say yes or no. The most money stands first."
