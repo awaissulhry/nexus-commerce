@@ -24,7 +24,7 @@ import { sideBySide } from '../_parts/words'
 import { campaignPage } from '../_shared/campaignPage'
 import { dayWords } from '../campaigns/_manager/format'
 import { useRead, type Read } from '../rules-automation/dayparting/_data/api'
-import { shopsCounted, SOLD } from './_model/numbers'
+import { DAY_ORDERS, shopsCounted, SOLD } from './_model/numbers'
 import { asked, shopsOf, type PartProps } from './parts'
 
 export type TableView = 'product' | 'portfolio' | 'campaign' | 'channel' | 'market' | 'day'
@@ -51,7 +51,6 @@ const EACH: ColDef<Row>[] = [num('cvr', 'Orders of 100 clicks', 160, (r) => (r.c
 const STATE: Record<string, [string, 'positive' | 'neutral' | 'warning']> = { on: ['On', 'positive'], sleeping: ['Very low bids', 'warning'], paused: ['Paused', 'neutral'], ended: ['Ended', 'neutral'], archived: ['Archived', 'neutral'], draft: ['Draft', 'neutral'] }
 const stateCol: ColDef<Row> = { ...text('status', 'State', 120, (r) => STATE[r.status ?? '']?.[0]), cellClass: 'nds-ag-cell', cellRenderer: ({ data: r }: P) => { const s = STATE[r?.status ?? '']; return s ? <Tag tone={s[1]}>{s[0]}</Tag> : null } }
 const one = (n: AdsManagerNumbers, currency: string | null): Pick<Row, 'cost' | 'sales' | 'acos' | 'orders' | 'clicks' | 'views'> => ({ cost: currency ? [{ currency, cents: n.spendCents }] : [], sales: currency ? [{ currency, cents: n.salesCents }] : [], acos: n.acos, orders: n.orders, clicks: n.clicks, views: n.views })
-const SORTS = [{ value: 'date.desc', label: 'Newest day first' }, { value: 'profit.asc', label: 'Least profit first' }, { value: 'profit.desc', label: 'Most profit first' }, { value: 'ads.desc', label: 'Most ads cost first' }, { value: 'sales.desc', label: 'Most sales first' }]
 const MISSING = { product_cost: 'product cost', fee: 'fees of Amazon', shipping: 'shipping' } as const
 
 export function TableCard({ where, days, summary, go, put, view: asView, month, onProduct }: PartProps & { view: TableView | null; month: Read<AdsMonthAnswer>; onProduct: (id: string, ids: string[]) => void }) {
@@ -108,7 +107,7 @@ export function TableCard({ where, days, summary, go, put, view: asView, month, 
   return <>
     {view === 'day' && d && d.sums.length > 0 && <div className="ads-o-days-sum" role="group" aria-label="All lines together">{d.sums.map((x) => <DaySum key={x.currency} x={x} more={d.sums.length > 1} />)}</div>}
     <ListCard<Row> key={view} noun={noun} remember={`overview-${view}`} views={views.map((v) => ({ ...v }))} view={view} onView={(v) => put({ by: v === (shop ? 'product' : 'campaign') ? null : v })} rows={rows} total={total} cols={shown} kind="two-line" pager={false} searchWords={search} searchIn={(r) => `${r.name} ${typeof r.sub === 'string' ? r.sub : ''}`} {...(list || view === 'day' ? { q: words1, onQ: setWords } : {})} filters={filters} onClear={clear} totals={all && rows && rows.length > 1 ? () => all : undefined}
-      actions={view === 'day' ? <Listbox size="sm" width={190} ariaLabel="Order" value={sort} onChange={setSort} options={SORTS} /> : undefined} hrefOf={(r) => r.href ?? null} shut={(r) => !r.productId && !r.href} onOpen={(r) => { if (r.total) return; if (r.productId) onProduct(r.productId, [...new Set(ids)]); else if (r.href) router.push(r.href) }}
+      actions={view === 'day' ? <Listbox size="sm" width={190} ariaLabel="Order" value={sort} onChange={setSort} options={[...DAY_ORDERS]} /> : undefined} hrefOf={(r) => r.href ?? null} shut={(r) => !r.productId && !r.href} onOpen={(r) => { if (r.total) return; if (r.productId) onProduct(r.productId, [...new Set(ids)]); else if (r.href) router.push(r.href) }}
       nothing={<EmptyState title={typed || Object.values(only).some((v) => v.length) ? 'Nothing fits' : view === 'portfolio' ? 'No portfolio here' : 'Nothing here in these days'} description={typed || Object.values(only).some((v) => v.length) ? 'Take a word or a filter away.' : view === 'portfolio' ? 'Portfolios are a thing of Amazon.' : 'Pick more days or more places above.'} action={typed || Object.values(only).some((v) => v.length) ? <Button size="sm" onClick={clear}>Take all away</Button> : undefined} />} />
     {view === 'day' && d && d.page.lines > 25 && <div className="ads-row"><span className="ads-sub">Lines on a page</span><Listbox size="sm" width={84} ariaLabel="Lines on a page" value={String(per)} onChange={(v) => setPer(Number(v))} options={[25, 50, 100, 200].map((v) => ({ value: String(v), label: String(v) }))} /><span className="ads-grow" /><Pagination page={page} pageCount={d.page.pages} onPage={setPage} /></div>}
     <p className="ads-o-note"><span>{note}</span></p>
