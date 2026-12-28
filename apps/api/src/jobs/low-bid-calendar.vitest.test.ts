@@ -281,6 +281,37 @@ describe('a budget stop that ends', () => {
   })
 })
 
+describe('bids that a person switched off by their price (2 to 4 cents)', () => {
+  const off = async () => { // the first two bids of c1
+    await inside(async () => { await db().adGroup.update({ where: { id: 'c1-g' }, data: { defaultBidCents: 3 } }); await db().adTarget.update({ where: { id: 'c1-k1' }, data: { bidCents: 2 } }) })
+    for (const [id, bid] of [['c1-g', 3], ['c1-k1', 2]] as const) { world.amazon.set(`X-${id}`, bid); wish.set(id, bid) }
+  }
+  it('a price that moves does not switch them on, neither at once nor after a low hour', async () => {
+    const { ACTION_HANDLERS } = (await import('../services/automation-rule.service.js')) as unknown as { ACTION_HANDLERS: Record<string, (...a: unknown[]) => Promise<unknown>> }
+    await import('../services/advertising/automation-action-handlers.js')
+    const price = (oldPriceEur: number, newPriceEur: number) => inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c1', oldPriceEur, newPriceEur }, {}, { ruleId: 'c0123456789abcdefghijklmn', dryRun: false }))
+    await account('2026-12-28T10:00:00Z'); await off()
+    await price(100, 60); at(now + 6 * MINUTE); await drain() // a rule's change waits some minutes
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 36, 'c1-k3': 85 })
+    await plan('Low', ['c1'], [low(11, 12)]); await quarter()
+    await price(60, 120); at(now + 6 * MINUTE); await drain()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 2, 'c1-k1': 2, 'c1-k2': 2, 'c1-k3': 2 })
+    at('2026-12-28T11:00:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 72, 'c1-k3': 170 })
+  })
+
+  it('an hour of the classic multiplier does not switch them on', async () => {
+    const { runDaypartingOnce } = await import('./ad-dayparting.job.js')
+    await account('2026-12-28T10:00:00Z'); await off()
+    await inside(() => db().adSchedule.create({ data: { campaignId: 'c1', name: 'classic', enabled: true, timezone: 'Europe/Rome', windows: [{ startHour: 0, endHour: 12, bidMultiplierPct: -50 }, { startHour: 12, endHour: 24 }] as never } as never }))
+    await inside(() => runDaypartingOnce()); await drain()
+    expect(standsAtAmazon()).toEqual({ 'c1-g': 3, 'c1-k1': 2, 'c1-k2': 30, 'c1-k3': 71 })
+    at('2026-12-28T11:00:00Z'); await inside(() => runDaypartingOnce()); await drain()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hour')
+  })
+})
+
 describe('at most two low times a day', () => {
   it('three low windows: the third start of the day that begins at midnight UTC does not work (the page says these hours: week.ts lostLowHours)', async () => {
     await account('2026-12-29T00:00:00Z')

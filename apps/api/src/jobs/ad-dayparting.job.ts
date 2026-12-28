@@ -126,7 +126,8 @@ export function readSnapshot(stored: unknown): MultiplierSnapshot {
   return { base, mult, set, ...(later.length ? { later } : {}) }
 }
 
-const scaled = (base: number, mult: number) => Math.max(5, Math.round(base * (1 + mult / 100)))
+/** Under 5¢ a bid is switched off by its price: no hour switches it on. */
+const scaled = (base: number, mult: number) => (base < 5 ? base : Math.max(5, Math.round(base * (1 + mult / 100))))
 
 /**
  * 2d — the snapshot's targets the window still owns: those whose bid now (for a floored campaign, the bid its floor
