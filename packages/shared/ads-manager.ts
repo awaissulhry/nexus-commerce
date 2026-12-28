@@ -313,6 +313,8 @@ export interface AdsManagerAdLine extends LineBelowCampaign {
   priceCents: number | null
   /** The ads may cost this part of a sale before the sale loses money; null when the product cost is not known. */
   losesOverPct?: number | null
+  /** eBay: the product has its cost, but Nexus has no exchange rate for the money of this listing. To add a cost would not help. */
+  noRate?: true
   made: AdsManagerMade | null
 }
 
