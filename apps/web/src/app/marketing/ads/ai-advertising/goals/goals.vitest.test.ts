@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsGoalLine, AdsGoalPlan } from '@nexus/shared/ads-goals'
 import { fromOld } from './address'
+import { modeColumn } from '@/design-system/grid'
+import { noStepFor } from './noStep'
 import { autoWhy, chosen, daysOf, doingOf, FOUR, fourKept, heldStep, inPlaces, modeRequest, modesWords, NO_RANGE, sumOf, waitsTile, workingOf, worksAt } from './goalWords'
 
 const goal = (over: Partial<AdsGoalLine> = {}): AdsGoalLine => ({
@@ -64,4 +66,12 @@ describe('the line of all goals together', () => {
 
 it('the picture opens with all four numbers, and with two when this browser kept one or two', () => {
   expect([JSON.stringify(FOUR), '["spend","sales","acos"]', '["spend","acos"]', '["orders"]', '["a","b","c"]', '{', null].map(fourKept)).toEqual([true, true, false, false, true, true, true])
+})
+
+describe('the step of the line of all goals', () => {
+  it('is empty there, and is the shared cell for a goal: never a renderer of our own, the cards of a phone cannot draw it', () => {
+    const col = { ...modeColumn<{ id: string }>('mode', { header: 'Step', steps: [], value: () => 'ASK' }), cellRendererSelector: noStepFor<{ id: string }>((r) => r.id !== 'all') }
+    expect(typeof col.cellRenderer).not.toBe('function')
+    const pick = (id: string) => col.cellRendererSelector({ data: { id } } as Parameters<typeof col.cellRendererSelector>[0]); expect(pick('g1')).toBeUndefined(); expect((pick('all')!.component as () => null)()).toBeNull()
+  })
 })
