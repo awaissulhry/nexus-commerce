@@ -7,12 +7,13 @@
  *   Form       Date · Location (all own warehouses, or one) · "Show Amazon FBA apart (read only)" (`?fba=1`)
  *   Gap check  the products whose number the ledger cannot explain are marked "worked back"; "Show the N" (`?gaps=1`)
  *   Sheet      Product (chevron = one line per own warehouse) · On hand <day> · Now · Since · Check; every page of the read is read, so the count, the search
- *              and the pages are exact. Export CSV: these products. "Value in €" of a past day is Coming later.
+ *              and the pages are exact. Value: pieces × the cost of one piece on that day, for a person who may see costs; the line under
+ *              the sheet says for how many pieces it is today's cost, and how many have none. Export CSV: these products, with it.
  *
  * "Now" is the same read for today (end of today = today's number), joined by product.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Euro, Lock, Search } from 'lucide-react'
+import { ArrowLeft, Lock, Search } from 'lucide-react'
 import { Banner, DateField, Field, useNarrow } from '@/design-system/components'
 import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, downloadCsv, numericColumn, toCsv, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
@@ -20,11 +21,12 @@ import { GridToolbar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Select, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ReadError } from '../../_ui/ReadError'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import { useChildRows, type ChildRowsControl } from '../../_ui/table/useChildRows'
+import { PastValueCell } from '../_lib/PastValueCell'
+import { pastValue, pastValueNote, pastValueWords } from '../_lib/pastValue'
 import { StockFrame } from '../_shell/StockShell'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { usePublishProductList } from '../_window/productList'
@@ -43,7 +45,6 @@ const PLACES_WORDS = (r: AsOfRow) => `${r.places.length} ${r.places.length === 1
 const NAME_OF = (r: AsOfRow) => r.title
 
 const SUBTITLE = 'What we had on a past date, worked from the ledger'
-const VALUE_LATER = comingLater('the € value of a past day')
 /** The most products read (10 pages of 500). */
 const READ_CAP = 5000
 
@@ -89,6 +90,10 @@ function CheckCell({ data }: Cell) {
   return <span className={s.workedBack} title="The ledger cannot explain this product's number: it is worked back from today and may be off."><Tag tone="warning">worked back</Tag></span>
 }
 
+function ValueCell({ data }: Cell) {
+  return data ? <PastValueCell units={data.then} cost={data.cost} /> : null
+}
+
 function FbaCell({ data }: Cell) {
   if (!data || data.fbaThen == null) return <span className={s.muted}>—</span>
   return <span className={s.lockLabel} title="Amazon’s number, read only; never added to own stock"><Lock size={11} aria-hidden />{data.fbaThen}</span>
@@ -125,6 +130,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
     if (state.fba) base.set('includeFba', '1')
     const dayParams = new URLSearchParams(base)
     dayParams.set('date', day)
+    dayParams.set('value', '1')
     const todayParams = new URLSearchParams(base)
     todayParams.set('date', today)
     setReading(true)
@@ -141,6 +147,9 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
   const shown = useMemo(() => all.filter((r) => (!state.gaps || !r.exact) && asOfMatches(r, draft)), [all, state.gaps, draft])
   const gaps = all.filter((r) => !r.exact).length
   const units = all.reduce((t, r) => t + r.then, 0)
+  // The server gives costs only to a person who may see them.
+  const valued = all.some((r) => r.cost !== undefined)
+  const worth = useMemo(() => pastValue(all.map((r) => ({ units: r.then, cost: r.cost }))), [all])
   const asked = (state.page - 1) * state.pageSize
   const offset = asked < shown.length ? asked : 0
   const pageRows = useMemo(() => shown.slice(offset, offset + state.pageSize), [shown, offset, state.pageSize])
@@ -153,8 +162,9 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
     { colId: 'now', headerName: 'Now', valueGetter: (p) => p.data?.now ?? null, width: 96, ...numericColumn },
     { colId: 'since', headerName: 'Since', cellRenderer: SinceCell, width: 96, ...numericColumn },
     ...(state.fba ? [{ colId: 'fba', headerName: `Amazon FBA ${dayLabel}`, cellRenderer: FbaCell, width: 150, ...numericColumn } as ColDef<AsOfRow>] : []),
+    ...(valued ? [{ colId: 'value', headerName: `Value ${dayLabel}`, headerTooltip: 'Pieces on that day × the cost of one piece on that day, without VAT', cellRenderer: ValueCell, width: 140, ...numericColumn } as ColDef<AsOfRow>] : []),
     { colId: 'check', headerName: 'Check', cellRenderer: CheckCell, width: 140 },
-  ], [dayLabel, state.fba])
+  ], [dayLabel, state.fba, valued])
   // One warehouse picked: its number is the row already.
   const tree = useChildRows<AsOfRow>({ rows: pageRows, rowId: ROW_ID, hasChildren: state.location ? NEVER : HAS_PLACES, childrenOf: PLACES_OF, linesWords: PLACES_WORDS, nameOf: NAME_OF })
   const context = useMemo(() => ({ href: productHref, tree: tree.control }), [productHref, tree.control])
@@ -188,7 +198,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
       {`Their number on ${dayLabel} is worked back from today and may be off. They are marked "worked back".`}
     </Banner>
   )
-  const countWords = then ? <><b>{all.length.toLocaleString('en-GB')}</b> SKUs on {dayLabel} · {units.toLocaleString('en-GB')} units own stock{then.cut ? ` (first ${READ_CAP.toLocaleString('en-GB')} products)` : ''}</> : undefined
+  const countWords = then ? <><b>{all.length.toLocaleString('en-GB')}</b> SKUs on {dayLabel} · {units.toLocaleString('en-GB')} units own stock{valued && <> · <b>{pastValueWords(worth)}</b></>}{then.cut ? ` (first ${READ_CAP.toLocaleString('en-GB')} products)` : ''}</> : undefined
   const footer = (
     <AreaGridFooter
       offset={offset}
@@ -199,6 +209,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
       hints={phone ? null : [{ keyLabel: '↑ ↓', label: 'Move' }, { keyLabel: 'Enter', label: 'Open the product' }]}
     />
   )
+  const valueNote = then && valued && <p className={s.later}>{pastValueNote(worth, dayLabel)}</p>
   const searchBox = (
     <GridSearchSlot>
       <Input type="search" size="sm" touch={phone} aria-label="Search SKU or name" placeholder="Search SKU or name" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => { setDraft(e.target.value); setState((q) => ({ ...q, page: 1 })) }} />
@@ -213,7 +224,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
   else if (shown.length === 0) body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   else body = <NexusGrid<AsOfRow> fill density="compact" rows="two-line" {...tree.gridProps} columnDefs={columns} defaultColDef={ASOF_DEFAULT_COLDEF} context={context} suppressCellFocus={false} />
 
-  const exportDay = () => downloadCsv(`stock-at-the-end-of-${day}${state.location || draft || state.gaps ? '-filtered' : ''}${then?.cut ? '-first-5000-products' : ''}.csv`, toCsv(shown, asOfFile(day, state.fba)))
+  const exportDay = () => downloadCsv(`stock-at-the-end-of-${day}${state.location || draft || state.gaps ? '-filtered' : ''}${then?.cut ? '-first-5000-products' : ''}.csv`, toCsv(shown, asOfFile(day, state.fba, valued)))
   const exportHeld = reading ? 'Reading the stock of this day…' : error ? 'The stock of this day could not be read' : shown.length ? null : 'No rows to export'
   return (
     <StockFrame kind="sheet" title="Movements" subtitle={phone ? undefined : SUBTITLE} actions={live} crumb={`As of ${dayLabel}`}>
@@ -242,6 +253,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
                       <span>{r.sku}</span>
                       <span>{dayLabel}: <b>{r.then}</b></span>
                       <span>Now: <b>{r.now ?? '—'}</b></span>
+                      {r.cost !== undefined && <span>Value: <PastValueCell inline units={r.then} cost={r.cost} /></span>}
                       {!r.exact && <Tag tone="warning">worked back</Tag>}
                     </span>
                   ),
@@ -255,6 +267,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
             />
           )}
           {phone && then && footer}
+          {phone && valueNote}
         </div>
         {!phone && (
           <div className={s.sheet}>
@@ -263,10 +276,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
               toolbar={(
                 <GridToolbar
                   count={countWords}
-                  right={<>
-                    <Button size="sm" heldReason={VALUE_LATER}><Euro size={13} aria-hidden /> Value in €</Button>
-                    <Button size="sm" heldReason={exportHeld} onClick={exportDay}>Export CSV</Button>
-                  </>}
+                  right={<Button size="sm" heldReason={exportHeld} onClick={exportDay}>Export CSV</Button>}
                 >
                   {searchBox}
                 </GridToolbar>
@@ -275,7 +285,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
             >
               {body}
             </GridCard>
-            <p className={s.later}><Tag tone="neutral">Coming later</Tag><span>The € value of a past day.</span></p>
+            {valueNote}
           </div>
         )}
       </div>

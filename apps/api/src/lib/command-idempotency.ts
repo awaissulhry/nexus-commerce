@@ -44,6 +44,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/deleted/for-good': 'delete-for-good',
   // Insights: a note on a day of the chart, once for one press.
   '/api/insights/tabs/notes': 'insights-note',
+  // Data and privacy: what a buyer asked to delete is deleted once for one look (the key is made from what the person saw).
+  '/api/settings/privacy/buyer/forget': 'buyer-forget',
   // One mail to the accountant for one press.
   '/api/insights/tabs/tax/export/send': 'insights-tax-mail',
   // The Calendar: one press, one note.
@@ -131,6 +133,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/drafts': 'fba-draft-add',
   // Easy Send — one "Send 36 units" press, one answer (a second press adds nothing by itself: the need is in the draft).
   '/api/fba/inbound/drafts/from-need': 'fba-draft-from-need',
+  // One "Copy into a new draft" per press; one arrival in Inbound per press for a parcel Amazon sent back.
+  '/api/fba/inbound/plans/:id/copy': 'fba-plan-copy',
+  '/api/fulfillment/fba/removals/parcels/:id/expect': 'fba-removal-expect',
   '/api/fba/inbound/plans/:id/send': 'fba-plan-send',
   '/api/fba/inbound/plans/:id/choice': 'fba-plan-choice',
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
@@ -147,6 +152,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/automation/proposals/:id/approve': 'fba-auto-approve',
   '/api/fba/inbound/automation/proposals/:id/skip': 'fba-auto-skip',
   '/api/fba/inbound/automation/proposals/:id/undo': 'fba-auto-undo',
+  // One "Wake up now" of a snoozed SKU per press.
+  '/api/fba/inbound/automation/snoozes/:id/wake': 'fba-auto-wake',
   // ISR v2 F (FB-13) — a person's fix on an exception card (or its window).
   '/api/fba/inbound/automation/exceptions/:id/decide': 'fba-auto-exception-decide',
   // FBA v3 FB-14 — one proof upload per press: a resend after a lost answer replays it, never keeps the file twice.
@@ -183,6 +190,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   // The Undo of "Release" for ticked orders: a second press gets the first one's answer.
   '/api/fulfillment/outbound/orders/release/undo': 'order-release-undo',
+  // "Send another carrier name": one press, one name on the parcel and one retry.
+  '/api/fulfillment/outbound/tracking-uploads/:id/carrier': 'tracking-carrier',
+  // The shipping rules again on the open shipments: a resend after a lost answer reads what the first press did.
+  '/api/fulfillment/shipments/rules-rerun': 'shipping-rules-rerun',
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
   '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
   // Outbound v2 Carriers (O31) — one "Refresh carrier numbers" per press: a resend after a lost answer replays it, never
@@ -362,6 +373,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/transfer-orders/:id/ready': 'stock-transfer-ready',
   '/api/stock/transfer-orders/:id/ship': 'stock-transfer-ship',
   '/api/stock/transfer-orders/:id/receive': 'stock-transfer-receive',
+  '/api/stock/transfer-orders/:id/undo-receipt': 'stock-transfer-undo-receipt',
   '/api/stock/transfer-orders/:id/close': 'stock-transfer-close',
   '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
   // ISR v2 SK-1a — one stock write per press on the Stock pages: a count, a batch of counts (and its Undo, sent with its

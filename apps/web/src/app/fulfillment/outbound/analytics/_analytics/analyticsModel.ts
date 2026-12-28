@@ -459,8 +459,8 @@ export function costBars(a: AnalyticsAnswer, phone = false): CostBar[] {
 /** The cards' info tips (the old footnotes). */
 export const TIPS = {
   timeToShip: 'Time to ship = from the order being placed to the parcel marked shipped, for the shipments whose order has a purchase date.',
-  carriers: 'Costs are in EUR (the server converts each label). Per shipment = total cost ÷ the shipments that carry a cost. Late = shipped after the ship-by; a shipment with no ship-by is neither late nor on time.',
-  cost: 'Estimated = the Sendcloud method price, not a carrier bill. A carrier bill import would replace it with what was billed (coming later).',
+  carriers: 'Costs are in EUR (the server converts each label; one in a money that Nexus keeps no rate for is left out). Per shipment = total cost ÷ the shipments that carry a cost. Late = shipped after the ship-by; a shipment with no ship-by is neither late nor on time.',
+  cost: 'Estimated = the Sendcloud method price, not a carrier bill. Nexus reads no carrier bills.',
 } as const
 
 // ── The cost check (insight) ─────────────────────────────────────────────────────────────────────────────────────────

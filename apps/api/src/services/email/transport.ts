@@ -67,6 +67,8 @@ export interface SendResult {
 function isReal(): boolean {
   return process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
 }
+/** May a mail leave this server? A page that promises a mail asks here first. */
+export const mailsLeave = (): boolean => isReal()
 
 /** Whether a value can go in an HTTP header as is: printable ASCII only (fetch refuses anything above 255). */
 function isHeaderSafe(value: string): boolean {

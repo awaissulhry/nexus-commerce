@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
+  buyLabelsWords, labelsToBuy,
+  BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
   cancelWords, cancelledWords, doneWords, isLiveBatch, keepShapes, markBatchLabel, orderCardWords, parseBatchParam,
   batchAsks, pickedResult, pileApartWords, pileLines, pileTickWords, shapeAsks, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
   viewOfMode, withBatch, writeOutcome,
@@ -237,7 +238,6 @@ describe('Batches by order shape (O13b)', () => {
     expect(shapeView({ single: [], multi: g.multi }, { single: true, multi: false }, { canCreate: true, busy: false }).createHeld).toBe('Tick at least one group')
     expect(shapeView(g, { single: true, multi: true }, { canCreate: false, busy: false }).createHeld).toBe('You need the Adjust inventory permission to create a pick batch.')
     expect(shapeView(g, { single: true, multi: true }, { canCreate: true, busy: true }).createHeld).toBe('Creating…')
-    expect(BUY_LABELS_LATER).toMatch(/^Coming later: /)
   })
 })
 
@@ -535,5 +535,17 @@ describe('Print: the batch\'s own sheet', () => {
     expect(sheet.held).toEqual(['402-1 · 1 unit — Hold note: address check'])
     expect(sheet.orders!.map((o) => [o.ref, o.hold, o.lines.length])).toEqual([['402-1', 'On hold — Hold note: address check', 1], ['#4471', null, 2]])
     expect(sheet.orders![1]!.sub).toBe('Shopify · Giulia Ferri · 3 units')
+  })
+})
+
+describe('buy the labels of a picked batch', () => {
+  it('counts its picked and packed parcels, not one on hold, one with a label, or one of our own courier; none while the batch is open', () => {
+    const orders = [
+      ship('a', '1', [['A', 1, null]], { status: 'PICKED' }), ship('b', '2', [['A', 1, null]], { status: 'PACKED' }), ship('c', '3', [['A', 1, null]], { status: 'LABEL_PRINTED' }),
+      ship('d', '4', [['A', 1, null]], { status: 'PICKED', carrierCode: 'MANUAL' }), { ...ship('e', '5', [['A', 1, null]], { status: 'PICKED' }), held: true },
+    ]
+    expect(labelsToBuy({ batch: { ...batch, status: 'PICKED' }, orders })).toBe(2)
+    expect(labelsToBuy({ batch, orders })).toBe(0)
+    expect(buyLabelsWords(2)).toBe('Buy 2 labels…')
   })
 })

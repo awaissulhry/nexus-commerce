@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
 import { SKU_WINDOW, parseSkuTab } from '../_lib/replParams'
 import {
-  accuracyTiles, askOf, biasPct, bracketTab, casesWords, chosenSupplier, coverRows, draftHeldReason, draftOutcome, euros, eventLine, findRowBySku, forecastDays,
+  accuracyTiles, askOf, biasPct, bracketTab, casesWords, chosenSupplier, coverRows, dismissedWords, draftHeldReason, draftOutcome, euros, eventLine, findRowBySku, forecastDays,
   foreignWords, heroOf, historyRows, legacyDrawerSku, listPosition, marketsWords, noEuroWhy, noForecastWords, onTheWayRows, outsideListWords, runwayDayWords, suggestedOf, whyBridge, parseQuantity, runwayBands, shareFraction, stepQuantity,
   supplyLevelOf, supplyPlaces, unitCentsFor, unitEuros, whyInputOf, whyRunningTotal, whySteps, windowRowFrom, windowStep, type WindowRow,
 } from './skuWindowModel'
@@ -408,5 +408,15 @@ describe('History and Overview tables', () => {
     expect(shareFraction('12,5')).toBe(0.125)
     expect(shareFraction('0')).toBeNull()
     expect(shareFraction('120')).toBeNull()
+  })
+})
+
+describe('History: why a suggestion was dismissed', () => {
+  it('🔴 the reason, who and when; without a reason it says so and never invents one', () => {
+    expect(dismissedWords({ dismissedAt: '2026-12-14T10:00:00Z', dismissedReason: ' Too expensive now ', dismissedBy: 'Anna' }, UTC)).toBe('Too expensive now · Anna, 14 Dec')
+    expect(dismissedWords({ dismissedAt: '2026-12-14T10:00:00Z', dismissedReason: null, dismissedBy: null }, UTC)).toBe('no reason was given · 14 Dec')
+    expect(dismissedWords({ dismissedAt: null, dismissedReason: '', dismissedBy: null }, UTC)).toBe('no reason was given')
+    const [row] = historyRows([{ id: 'a', generatedAt: '2026-12-14T03:30:00Z', urgency: 'HIGH', reorderQuantity: 20, status: 'DISMISSED', dismissedAt: '2026-12-14T10:00:00Z', dismissedReason: 'Season is over', dismissedBy: 'Anna' }] as never, UTC)
+    expect(row.detail).toBe('Season is over · Anna, 14 Dec')
   })
 })

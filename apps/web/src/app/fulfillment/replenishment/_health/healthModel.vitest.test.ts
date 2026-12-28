@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   accuracyOverallWords, accuracyRows, backfillRange, backtestWords, biasRows, countWords, cronWords, didWords, dryRunWords, everyWords, failedSkusOf, failedSkusWords,
   filterJobs, filterWords, firstRunWords, gateWords, healthFrom, healthLateCount, jobAction, jobState, lastRunWords,
-  lostSalesWords, modelRows, modelWords, needsLook, noRunYet, pipelineWords, rebuildBody, scheduledWords, seasonalityRows,
-  signedPercent, whenWords, type BiasAnswer, type HealthJob,
+  lostSalesWords, methodsFrom, needsLook, noRunYet, pinText, pinnedWords, pipelineWords, rebuildBody, scheduledWords, seasonalityRows,
+  signedPercent, testView, whenWords, type BiasAnswer, type HealthJob, type KindRow, type MethodTest,
 } from './healthModel'
 
 // 14 Dec 2026 10:42 Rome (winter, UTC+1).
@@ -183,20 +183,30 @@ describe('forecast quality, as the server gives it', () => {
   })
   it('accuracy per regime; a group with no MAPE is "Not measured yet"', () => {
     const rows = accuracyRows({ windowDays: 30, overall: { sampleCount: 10, mape: 24, mae: 1, bandCalibration: 81 }, groups: [
-      { key: 'HOLT_WINTERS', sampleCount: 8, mape: 14, mae: 1, bandCalibration: 80 },
+      { key: 'CROSTON', sampleCount: 8, mape: 14, mae: 1, bandCalibration: 80 },
       { key: 'COLD_START', sampleCount: 2, mape: null, mae: 1, bandCalibration: 50 },
     ] })
-    expect(rows.map(r => [r.label, r.value, r.valueText])).toEqual([['Holt-Winters', 14, undefined], ['New (brand average)', null, 'Not measured yet']])
+    expect(rows.map(r => [r.label, r.value, r.valueText])).toEqual([['Croston', 14, undefined], ['New, only a few days', null, 'Not measured yet']])
     expect(accuracyOverallWords({ windowDays: 30, overall: { sampleCount: 10, mape: 24, mae: 1, bandCalibration: 81 }, groups: [] })).toBe('Overall 24 % over 30 days · 81 % inside the forecast band.')
     expect(accuracyOverallWords({ windowDays: 30, overall: { sampleCount: 0, mape: null, mae: null, bandCalibration: null }, groups: [] })).toMatch(/^Not measured yet/)
   })
-  it('models: the champion, then challengers with their share', () => {
-    expect(modelRows({ champion: { modelId: 'HOLT_WINTERS_V1', skuCount: 800 }, challengers: [{ modelId: 'PROPHET_LITE_V1', skuCount: 200 }], totalActiveSkus: 1000 }))
-      .toEqual([
-        { modelId: 'HOLT_WINTERS_V1', role: 'champion', skus: 800, share: '80 %' },
-        { modelId: 'PROPHET_LITE_V1', role: 'challenger', skus: 200, share: '20 %' },
-      ])
-    expect(modelWords('HOLT_WINTERS_V1')).toBe('Holt-Winters v1')
+  it('🔴 the method of a kind: who chose it, and what a pin changes, asked before it', () => {
+    const k: KindRow = { kind: 'NOW_AND_THEN', skus: 412, method: 'CROSTON', automatic: 'CROSTON', pin: null, errorPercent: 40, samples: 900 }
+    expect([pinnedWords(k), pinnedWords({ pin: { by: 'Anna', at: '2026-12-28T09:00:00Z' } }), pinnedWords({ pin: { by: null, at: '2026-12-28T09:00:00Z' } })]).toEqual(['Nexus picks it', 'pinned by Anna, 28 Dec', 'pinned on 28 Dec'])
+    expect(pinText(k, 'SBA')).toEqual({ title: 'Pin Croston, corrected (SBA)?', button: 'Pin it', text: 'At the next forecast run 412 SKUs of this kind are forecast with Croston, corrected (SBA), not with Croston. What Nexus suggests to order changes after it.' })
+    expect(pinText(k, 'CROSTON').text).toBe('The method stays Croston. With the pin it also stays when Nexus would pick another one.')
+    expect(pinText({ ...k, method: 'SBA', pin: { by: null, at: '2026-12-28T09:00:00Z' }, skus: 1 }, null)).toMatchObject({ title: 'Let Nexus pick again?', text: 'At the next forecast run 1 SKU of this kind is forecast with Croston, not with Croston, corrected (SBA). What Nexus suggests to order changes after it.' })
+    expect([methodsFrom(null), methodsFrom({ kinds: [] }), methodsFrom({ error: 'x' })]).toEqual([null, null, null])
+  })
+  it('🔴 a test says who was closer, by how much, and on what; nothing sold is no verdict', () => {
+    const t: MethodTest = { kind: 'UNEVEN', method: 'CROSTON', now: 'SBA', from: '2026-11-28', to: '2026-12-27', series: 120, more: false, sold: 5400, errorNow: 41.2, errorTested: 36.1, biasNow: -12, biasTested: 4, better: 70, worse: 40 }
+    const v = testView(t)
+    expect([v.tone, v.verdict]).toEqual(['success', 'Croston was closer: 5 % of the pieces'])
+    expect(v.rows.map(r => [r.now, r.tested])).toEqual([['41 %', '36 %'], ['−12 %', '+4 %']])
+    expect(v.note).toBe('120 SKUs × markets of this kind: 5,400 pieces from 28 Nov to 27 Dec. Closer for 70, further off for 40. Compared without season and events. Nothing was saved.')
+    expect(testView({ ...t, errorTested: 60 })).toMatchObject({ tone: 'warning', verdict: 'Croston was further off: 19 % of the pieces' })
+    expect(testView({ ...t, errorTested: 41.5 }).verdict).toBe('No real difference')
+    expect(testView({ ...t, series: 0, errorNow: null, errorTested: null })).toMatchObject({ verdict: 'Nothing to compare', rows: [] })
   })
   it('seasonality bars "×1.6"; backtest bias as a ratio from 1', () => {
     const rows = seasonalityRows({ months: ['Jan', 'Feb'], indices: [{ productType: 'JACKET', applied: true, totalUnits: 10, monthsWithData: 12, monthly: [0.7, 1.6] }] }, 'JACKET')

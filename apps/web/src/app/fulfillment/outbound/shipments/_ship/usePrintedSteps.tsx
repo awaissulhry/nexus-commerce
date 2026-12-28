@@ -7,6 +7,7 @@
  *
  *   Mark shipped   row: at once (board), the notice names where the tracking goes · ticked: "Mark n parcels shipped?"
  *                  (≤ 200, one bulk-mark-shipped call)
+ *   Mark delivered row, on In transit: the screen asks first (deliverAsk), then one call; a second one changes nothing
  *   Reprint        the stored labels as one PDF (labels.pdf: buys nothing). The tab is opened inside the press, before the
  *                  answer, so the browser lets it through; a blocked tab is said, never hidden.
  *   Void           "Void n labels?" (≤ 50), then one KEYED void per label, one after the other (voidLabel): a resend
@@ -22,10 +23,10 @@ import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { channelWords } from '../../_lib/outboundWords'
 import { emptyTab, labelHref } from '../../_lib/openPaper'
 import { CountConfirm } from '../../_ui/CountConfirm'
-import { bulkMarkShipped, markShipped, reprintLabel, voidLabel } from './shipmentsApi'
+import { bulkMarkShipped, markDelivered, markShipped, reprintLabel, voidLabel } from './shipmentsApi'
 import {
-  SHIP_UNSURE, VOID_MOVED, bulkShipOutcomes, reprintUrl, reprintWords, shipAnswer, shipLine, shipTrackingLine, stepResultWords,
-  voidAnswer, voidKeyName, voidLine, voidOutcome, type StepBanner, type StepKind, type StepOutcome, type VoidMark,
+  DELIVER_UNSURE, SHIP_UNSURE, VOID_MOVED, bulkShipOutcomes, deliverAnswer, reprintUrl, reprintWords, shipAnswer, shipLine, shipTrackingLine, stepResultWords,
+  voidAnswer, voidKeyName, voidLine, voidOutcome, type StepAnswer, type StepBanner, type StepKind, type StepOutcome, type VoidMark,
 } from './printedModel'
 import type { ShipRow } from './shipmentsModel'
 
@@ -61,22 +62,20 @@ export function usePrintedSteps(input: PrintedStepsInput) {
   heldRef.current = input.held
   const free = (row: ShipRow) => !heldRef.current && !blockedRef.current[row.id] && !running.current
 
-  // ── Mark shipped ──
-  const shipOne = useCallback(async (row: ShipRow) => {
+  // ── One row's step: Mark shipped, Mark delivered ──
+  const oneStep = useCallback(async (row: ShipRow, unsure: string, send: () => Promise<StepAnswer>) => {
     if (!free(row)) return
-    // One step at a time on the page: a row's Mark shipped takes the same lock as the bulk runs and the label buy.
+    // One step at a time on the page: a row's step takes the same lock as the bulk runs and the label buy.
     running.current = true
     setRunningNow(true)
     toggle([row.id], true)
     setNotice(null)
     setConflict(null)
-    let a: ReturnType<typeof shipAnswer> | null = null
+    let a: StepAnswer | null = null
     try {
-      const r = await markShipped(row.id)
-      const where = row.order ? channelWords(row.order.channel, row.order.marketplace) : 'the channel'
-      a = shipAnswer(r.status, r.body, ref(row), where, row)
+      a = await send()
     } finally {
-      if (!a || a.kind === 'unsure') markWaiting([{ id: row.id, reason: SHIP_UNSURE }])
+      if (!a || a.kind === 'unsure') markWaiting([{ id: row.id, reason: unsure }])
       toggle([row.id], false)
       running.current = false
       setRunningNow(false)
@@ -85,6 +84,14 @@ export function usePrintedSteps(input: PrintedStepsInput) {
     else setConflict({ ...a.banner, orderId: row.orderId })
     void load()
   }, [load])
+  const shipOne = useCallback((row: ShipRow) => oneStep(row, SHIP_UNSURE, async () => {
+    const r = await markShipped(row.id)
+    return shipAnswer(r.status, r.body, ref(row), row.order ? channelWords(row.order.channel, row.order.marketplace) : 'the channel', row)
+  }), [oneStep])
+  const deliverOne = useCallback((row: ShipRow) => oneStep(row, DELIVER_UNSURE, async () => {
+    const r = await markDelivered(row.id)
+    return deliverAnswer(r.status, r.body, ref(row))
+  }), [oneStep])
 
   const [shipAsk, setShipAsk] = useState<ShipRow[] | null>(null)
   const [result, setResult] = useState<{ kind: StepKind; outcomes: StepOutcome[] } | null>(null)
@@ -221,6 +228,7 @@ export function usePrintedSteps(input: PrintedStepsInput) {
   return {
     working,
     shipOne,
+    deliverOne,
     askShip: (rows: ShipRow[]) => setShipAsk(rows),
     askVoid: (rows: ShipRow[]) => setVoidAsk(rows),
     reprint,

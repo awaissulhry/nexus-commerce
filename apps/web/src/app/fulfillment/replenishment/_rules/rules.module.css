@@ -240,6 +240,78 @@
   }
 }
 
+/* A list of rules in a window (Start again, a raise of the level): one line each, its level at the end. */
+.pickList {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pickList > li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+  min-height: 36px;
+  padding: var(--nds-space-4) var(--nds-space-2);
+  border-bottom: 1px solid var(--nds-border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.pickList > li:last-child {
+  border-bottom: 0;
+}
+
+/* What the press does, or why it was refused: it keeps its height, so the buttons under it stay where they are. */
+.says {
+  display: grid;
+  min-height: 5lh;
+}
+
+/* What a rule that is not saved would do today. One height from the start: the answer comes into it, and Close stays under the finger. */
+.draftBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  block-size: min(400px, 58vh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.draftBox:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+
+.wrongList {
+  margin: 0;
+  padding-inline-start: var(--nds-space-16);
+}
+
+/* My own switch for the mail of a rule: the words, the switch at the end. */
+.mine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-16);
+}
+
+@media (max-width: 760px) {
+  .pickList > li {
+    min-height: 44px;
+  }
+
+  .says {
+    min-height: 8lh;
+  }
+}
+
 /* The rule as JSON: a long value goes on in the next line, it does not run out of the window. */
 .json {
   margin: 0;

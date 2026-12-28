@@ -52,6 +52,8 @@ import fbaProofRoutes from "./routes/fba-proof.routes.js";
 import fbaPackingRoutes from "./routes/fba-packing.routes.js";
 import fbaLabelsRoutes from "./routes/fba-labels.routes.js";
 import fbaClaimsRoutes from "./routes/fba-claims.routes.js";
+import fbaRemovalsRoutes from "./routes/fba-removals.routes.js";
+import fbaStockRoutes from "./routes/fba-stock.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
 import ordersDeskRoutes from "./routes/orders-desk.routes.js";
@@ -87,6 +89,7 @@ import fulfillmentRoutes from "./routes/fulfillment.routes.js";
 // Buying — the Purchase orders and Suppliers pages under Replenishment.
 import buyingRoutes from "./routes/buying.routes.js";
 import inboundFilesRoutes from "./routes/inbound-files.routes.js";
+import outboundParcelsRoutes from "./routes/outbound-parcels.routes.js";
 import replenishmentRulesRoutes from "./routes/replenishment-rules.routes.js";
 // ISR v2 RP-4 — the Replenishment events editor (custom events) and the what-if scenario edit (typed params).
 import replenishmentEventsRoutes from "./routes/replenishment-events.routes.js";
@@ -105,6 +108,7 @@ import stockTransfersRoutes from "./routes/stock-transfers.routes.js";
 import stockNavRoutes from "./routes/stock-nav.routes.js";
 import replenishmentHealthRoutes from "./routes/replenishment-health.routes.js";
 import replenishmentFlowRoutes from "./routes/replenishment-flow.routes.js";
+import replenishmentPlanRoutes from "./routes/replenishment-plan.routes.js";
 import replenishmentRestoreRoutes from "./routes/replenishment-restore.routes.js";
 import pickBatchesRoutes from "./routes/pick-batches.routes.js";
 import supplierAutoPoRoutes from "./routes/supplier-auto-po.routes.js";
@@ -717,6 +721,8 @@ app.register(fbaCasePacksRoutes, { prefix: '/api' }); // FBA v3 FB-9 — case-pa
 app.register(fbaProofRoutes, { prefix: '/api' }); // FBA v3 FB-14 — the proof store: /api/fba/inbound/plans/:planId/proof, /api/fba/inbound/proof/:id
 app.register(fbaLabelsRoutes, { prefix: '/api' }); // FBA v3 FB-16 — the label run: /api/fba/inbound/plans/:planId/labels, …/labels/pdf
 app.register(fbaClaimsRoutes, { prefix: '/api' }); // FBA v3 FB-19 — receiving reconcile + claim draft: /api/fba/inbound/shipments/:id/reconcile|claim, /api/fba/inbound/claims/:id(/file|/resolve)
+app.register(fbaRemovalsRoutes, { prefix: '/api' }); // Outbound › Removals, read only: /api/fulfillment/fba/removals, …/parcels/:id/expect
+app.register(fbaStockRoutes, { prefix: '/api' }); // Stock › Amazon FBA: /api/stock/fba-read (ask Amazon now), /api/stock/fba-compare (FBA vs Nexus)
 app.register(fbaPackingRoutes, { prefix: '/api' }); // FBA v3 FB-15 — the packing station: /api/fba/inbound/plans/:planId/boxes…, …/packing/send, …/packing/preview
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
@@ -744,6 +750,7 @@ app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
 app.register(buyingRoutes, { prefix: '/api' }); // /api/fulfillment/purchase-orders/board, /:id/window … and /api/fulfillment/suppliers/board
 app.register(inboundFilesRoutes, { prefix: '/api' }); // /api/fulfillment/inbound/:id/attachments/upload and /:fileId
+app.register(outboundParcelsRoutes, { prefix: '/api' }); // /api/fulfillment/shipments/{rules-rerun,:id/mark-delivered}, /outbound/orders/:id/rate
 app.register(replenishmentRulesRoutes, { prefix: '/api' }); // ISR v2 RP-2 — /api/fulfillment/replenishment/rules (reorder settings)
 app.register(replenishmentEventsRoutes, { prefix: '/api' });
 app.register(replenishmentScenariosRoutes, { prefix: '/api' });
@@ -763,6 +770,7 @@ app.register(stockNavRoutes, { prefix: '/api' }); // ISR v2 SK-2b — GET /api/s
 app.register(stockTransfersRoutes, { prefix: '/api' }); // Stock W2-3 — /api/stock/transfer-orders (draft → ready → in transit → received / closed, cancelled)
 app.register(replenishmentHealthRoutes, { prefix: '/api' }); // ISR v2 RP-5a — GET /api/fulfillment/replenishment/health (the 11 jobs)
 app.register(replenishmentFlowRoutes, { prefix: '/api' }); // ISR v2 RE-1 — GET /api/fulfillment/replenishment/flow (the buying-flow strip + menu counts)
+app.register(replenishmentPlanRoutes, { prefix: '/api' }); // /api/fulfillment/replenishment/{year-plan,buying-budget,scenarios/:id/ask}
 app.register(replenishmentRestoreRoutes, { prefix: '/api' }); // ISR v2 R — POST …/recommendations/restore (bring a dismissed suggestion back)
 app.register(pickBatchesRoutes, { prefix: '/api' }); // Outbound B1 — /api/fulfillment/pick-batches (create, assign, picked, take out, cancel)
 app.register(supplierAutoPoRoutes, { prefix: '/api' }); // ISR v2 RP-3a — PATCH /api/fulfillment/suppliers/:id/auto-po (opt-in + ceilings; the switch stays env-only)

@@ -10,8 +10,8 @@
  *   New work order the header's button: a made SKU, a quantity, a note
  *
  * The work-order route takes no Idempotency-Key: a client guard (`woPressGate`) refuses a second press for a product
- * while the first runs, and the button holds "Planning…". Complete (POST …/:id/complete) is held "Coming later": that
- * route neither refuses a second Complete nor asks where the units go, so it could book the same units twice.
+ * while the first runs, and the button holds "Planning…". Complete… (POST …/:id/complete, `CompleteWorkOrder.tsx`) asks how
+ * many pieces are made and where they go; the server books them once.
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Hammer, Search } from 'lucide-react'
@@ -22,6 +22,7 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
 import { Button, Input, NumberStepper, Pill, Select, Tag } from '@/design-system/primitives'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
@@ -32,26 +33,29 @@ import { useTreeTicks } from '../_lib/useTreeTicks'
 import { BulkDraftModal } from '../_suggestions/BulkDraftModal'
 import type { SuggestionRow } from '../_suggestions/suggestionsModel'
 import { LEVEL_WORDS, levelOf } from '../_suggestions/supplyModel'
-import { planRequest, planWords, recentOrders, toMake, woPressGate, woRef, workOrderRows, isOpen, type MakeRow, type WorkOrder, type WorkOrderRow } from './inHouseModel'
+import { CompleteWorkOrder } from './CompleteWorkOrder'
+import { planRequest, planWords, recentOrders, toMake, woPressGate, woRef, workOrderRows, isOpen, type MakePlaces, type MakeRow, type WorkOrder, type WorkOrderRow } from './inHouseModel'
 import s from './supplier.module.css'
 
 /** A SKU's supply status, as on Suggestions. */
 const LevelPill = ({ r }: { r: SuggestionRow }) => <SupplyLevelPill level={levelOf(r)} title={r.supply?.rule} />
 
-export const COMPLETE_HELD = 'Coming later: Complete books the units into stock, but Nexus does not yet refuse a second Complete, ask where the units go, or check that nobody booked first, so it could book the same units twice.'
+export const NO_ADJUST = 'You need the right "Adjust inventory" to book pieces into stock. Ask an owner of this business.'
 
 export interface InHouseViewProps {
   rows: readonly SuggestionRow[]
   /** null = not read yet. */
   orders: readonly WorkOrder[] | null
   ordersFailed: string | null
+  /** The own warehouses the pieces can go into (the same read as `orders`); null = not read yet. */
+  places: MakePlaces | null
   windowHref: (sku: string, tab?: string) => string
   heldReason: string | null
   onChanged: () => void
 }
 
 type MakeCell = ICellRendererParams<MakeRow> & { ctx: { plan: (r: SuggestionRow) => void; busy: ReadonlySet<string>; held: string | null; windowHref: (sku: string) => string } }
-type WoCell = ICellRendererParams<WorkOrderRow> & { ctx: { windowHref: (sku: string) => string } }
+type WoCell = ICellRendererParams<WorkOrderRow> & { ctx: { windowHref: (sku: string) => string; complete: (r: WorkOrderRow) => void; held: string | null } }
 
 const GONE = 'A product no longer in Replenishment'
 const openWords = (wo: WorkOrder) => `${woRef(wo.id)} ${wo.status === 'IN_PROGRESS' ? 'in progress' : 'planned'}`
@@ -72,10 +76,10 @@ function MakeAction({ m: { row, open }, ctx, touch }: { m: MakeRow; ctx: MakeCel
   return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={ctx.held ?? (busy ? 'Planning…' : null)} onClick={() => ctx.plan(row)}><SteadyWords now={busy ? 'Planning…' : 'Plan work order'} all={['Plan work order', 'Planning…']} /></Button>
 }
 
-function WoAction({ r, touch }: { r: WorkOrderRow; touch?: boolean }) {
+function WoAction({ r, ctx, touch }: { r: WorkOrderRow; ctx: WoCell['ctx']; touch?: boolean }) {
   if (r.booked) return <span className={s.cellSub}>{r.booked}</span>
   if (!isOpen(r.wo)) return <span className={s.cellSub}>—</span>
-  return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={COMPLETE_HELD}>Complete…</Button>
+  return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={ctx.held} aria-label={`Complete ${r.ref}`} onClick={() => ctx.complete(r)}>Complete…</Button>
 }
 
 const MAKE_COLUMNS: ColDef<MakeRow>[] = [
@@ -107,7 +111,7 @@ const WO_COLUMNS: ColDef<WorkOrderRow>[] = [
   { colId: 'source', headerName: 'Source', width: 190, sortable: false, valueGetter: p => p.data?.source ?? '' },
   {
     colId: 'action', headerName: 'Action', width: 200, sortable: false,
-    cellRenderer: (p: WoCell) => (p.data ? <WoAction r={p.data} /> : null),
+    cellRenderer: (p: WoCell) => (p.data ? <WoAction r={p.data} ctx={p.ctx} /> : null),
   },
 ]
 
@@ -144,8 +148,12 @@ export function useWorkOrderPlanner(onChanged: () => void) {
   return { plan, busy }
 }
 
-export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason, onChanged }: InHouseViewProps) {
+export function InHouseView({ rows, orders, ordersFailed, places, windowHref, heldReason, onChanged }: InHouseViewProps) {
   const narrow = useNarrow()
+  const { toast } = useToast()
+  const { status, has } = useAuth()
+  const noAdjust = status === 'authed' && has('inventory.adjust') ? null : NO_ADJUST
+  const [completing, setCompleting] = useState<WorkOrderRow | null>(null)
   const { plan, busy } = useWorkOrderPlanner(onChanged)
   const [q, setQ] = useState('')
   const [levels, setLevels] = useState<SupplyLevel[]>([])
@@ -174,7 +182,7 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
 
   const makeCtx = useMemo(() => ({ plan: (r: SuggestionRow) => void plan(r), busy, held: heldReason, windowHref: (sku: string) => windowHref(sku) }), [plan, busy, heldReason, windowHref])
   const makeCols = useMemo(() => MAKE_COLUMNS.map(c => ({ ...c, ...fixedRight(c), cellRendererParams: { ctx: makeCtx } })), [makeCtx])
-  const woCtx = useMemo(() => ({ windowHref: (sku: string) => windowHref(sku) }), [windowHref])
+  const woCtx = useMemo(() => ({ windowHref: (sku: string) => windowHref(sku), complete: setCompleting, held: noAdjust }), [windowHref, noAdjust])
   const woCols = useMemo(() => WO_COLUMNS.map(c => ({ ...c, ...fixedRight(c), cellRendererParams: { ctx: woCtx } })), [woCtx])
 
   const levelDim = [{
@@ -208,6 +216,16 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
       onClose={() => setBulk(null)}
       onDone={() => { ticks.clear(); onChanged() }}
       onConflict={sentence => { setBulk(null); setConflict(sentence) }}
+    />
+  )
+
+  const completeModal = completing && (
+    <CompleteWorkOrder
+      key={completing.wo.id}
+      row={completing}
+      at={places}
+      onClose={changed => { setCompleting(null); if (changed) onChanged() }}
+      onDone={words => { setCompleting(null); toast(words, 'success'); onChanged() }}
     />
   )
 
@@ -251,6 +269,7 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
         />
         {woRows && woRows.length > woPage.size && woFooter}
         {bulkModal}
+        {completeModal}
       </div>
     )
   }
@@ -289,6 +308,7 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
         )}
       </GridCard>
       {bulkModal}
+      {completeModal}
     </GridDensityProvider>
   )
 }
@@ -330,7 +350,7 @@ const woFields = (ctx: WoCell['ctx']) => ({
   ref: { role: 'subtitle' as const, draw: (r: WorkOrderRow) => <span className={s.links}>{r.sku && <SkuTag>{r.sku}</SkuTag>}<span>{r.ref}</span></span> },
   made: { role: 'field' as const, draw: (r: WorkOrderRow) => r.made },
   source: { role: 'field' as const, draw: (r: WorkOrderRow) => `${r.source} · created ${dayWords(r.wo.createdAt)}` },
-  action: { role: 'footer' as const, draw: (r: WorkOrderRow) => (r.booked || isOpen(r.wo) ? <WoAction r={r} touch /> : null) },
+  action: { role: 'footer' as const, draw: (r: WorkOrderRow) => (r.booked || isOpen(r.wo) ? <WoAction r={r} ctx={ctx} touch /> : null) },
 })
 
 /** The header's "New work order": a made SKU, how many, a note. One press at a time (no Idempotency-Key on the route). */

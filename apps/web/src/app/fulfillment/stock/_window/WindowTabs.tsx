@@ -231,7 +231,7 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
               <KeyValue columns={2} dense items={[
                 { label: 'Lead time', value: bundle.atp ? `${n(bundle.atp.leadTimeDays)} days` : '—', hint: bundle.atp?.leadTimeSource === 'FALLBACK' ? 'default, no supplier time set' : undefined },
                 { label: 'On order', value: (bundle.atp?.openPurchaseOrders ?? []).filter((p) => p.countsAsSupply).reduce((t, p) => t + p.remainingUnits, 0) || 'none' },
-                { label: 'Reorder at', value: view.own.find((r) => r.reorderAt != null)?.reorderAt != null ? `${n(view.own.find((r) => r.reorderAt != null)!.reorderAt)} per warehouse` : '—', hint: 'moves to Replenishment › Rules later' },
+                { label: 'Reorder at', value: view.own.find((r) => r.reorderAt != null)?.reorderAt != null ? `${n(view.own.find((r) => r.reorderAt != null)!.reorderAt)} per warehouse` : '—', hint: 'marks a low shelf on the Stock pages' },
                 { label: 'ABC', value: bundle.product.abcClass ? `${bundle.product.abcClass} · read only` : '—' },
               ]} />
               {(bundle.atp?.openShipments ?? []).slice(0, 5).map((x) => (

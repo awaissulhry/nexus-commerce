@@ -1,6 +1,6 @@
 /**
  * Step 4 Send to FBA (Owner 2026-10-07) — the reads: the plans the Matrix drawer and the FBA shipments page show
- * (`readPlanList`, `readPlans`, `readPlan`), the open draft of a From + To (`openDraftOf`), the units already in plans
+ * (`readPlanList`, `readPlans`, `readPlan`), the open draft that an add fills (`openDraftOf`), the units already in plans
  * under way (the dialog's IN_OPEN_PLAN warning), and the two raw reads the retired wizard's GET routes keep
  * (`wizardPlanRows`, `wizardPlanRow`). Reads only: nothing here writes, calls Amazon or touches stock.
  *
@@ -353,14 +353,29 @@ export async function readPlanList(query: FbaPlansQuery): Promise<FbaPlanListAns
   return { plans: await planViews(prisma, page), next: rows.length > limit ? encodeCursor(page[page.length - 1]) : null, counts, statusCounts, needsYou }
 }
 
-/** The open DRAFT of this business for one From warehouse and Amazon market (its id), or null. */
-export async function openDraftOf(db: Db, sourceLocationId: string, marketplaceId: string): Promise<string | null> {
-  const row = await db.fbaInboundPlanV2.findFirst({
-    where: { status: 'DRAFT', source: { not: null }, sourceLocationId, marketplaceId },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { id: true },
+/** The newest draft first: the one that "Add to draft" and Approve fill. */
+export const NEWEST_DRAFT = [{ createdAt: 'desc' }, { id: 'desc' }] satisfies Prisma.FbaInboundPlanV2OrderByWithRelationInput[]
+
+/** The open DRAFTS of this business for one From warehouse and Amazon market, the newest first. There is one, until a person
+ *  approves a suggested send into a new draft (fba-automation/proposals.service.ts). */
+export async function openDraftsOf(db: Db, sourceLocationId: string, marketplaceId: string): Promise<Array<{ id: string; name: string | null }>> {
+  return db.fbaInboundPlanV2.findMany({
+    where: { status: 'DRAFT', source: { not: null }, sourceLocationId, marketplaceId }, orderBy: NEWEST_DRAFT, select: { id: true, name: true },
   })
-  return row?.id ?? null
+}
+
+/**
+ * The open DRAFT that every "add" fills (its id), or null: the newest one. With `productIds`, an older draft that holds all of
+ * these SKUs comes first: their numbers are changed where they stand, and no SKU stands in two drafts.
+ */
+export async function openDraftOf(db: Db, sourceLocationId: string, marketplaceId: string, productIds: readonly string[] = []): Promise<string | null> {
+  const drafts = await openDraftsOf(db, sourceLocationId, marketplaceId)
+  if (drafts.length < 2 || productIds.length === 0) return drafts[0]?.id ?? null
+  const lines = await db.fbaInboundPlanLine.findMany({
+    where: { planRowId: { in: drafts.map((d) => d.id) }, productId: { in: [...productIds] } }, select: { planRowId: true, productId: true },
+  })
+  const wanted = new Set(productIds).size
+  return (drafts.find((d) => new Set(lines.filter((l) => l.planRowId === d.id).map((l) => l.productId)).size === wanted) ?? drafts[0]).id
 }
 
 /** One Send-to-FBA plan with its lines, steps, options, choice and shipments; null when absent or an older wizard plan. */

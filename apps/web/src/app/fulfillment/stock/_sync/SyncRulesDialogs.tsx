@@ -6,27 +6,24 @@
  *   usePolicyDialog     one policy change asks once (warning tone for a hold): the board's "Hold stock sync of Amazon GB?"
  *                       with the old KILL-SWITCH words and its three points, then POST /sync-control/policies. The main
  *                       page's held banners and channel table, and the policies card, all use this one dialog.
- *                       "Why (written to History)" is drawn held: the policy write keeps no reason yet (RULINGS L6).
+ *                       "Why" goes into History beside the change, and History finds it.
  *   MarketSourcesDialog the "Sells from" list of one market (Amazon EU: one list for the group): the Matrix's own picker,
  *                       a dry run first ("Changes the default for 18 listings"), saved on your yes
  *                       (POST /sync-control/market-sources, the Matrix's route).
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Pause } from 'lucide-react'
-import { Banner, Modal } from '@/design-system/components'
+import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import type { MatrixLocation } from '@/app/products/[id]/edit/_studio/matrix/contract'
 import { SellsFromPicker } from '@/app/products/[id]/edit/_studio/matrix/SellsFromPicker'
 import { activeWarehouses, dryRunSentence, marketSavedSentence } from '@/app/products/[id]/edit/_studio/matrix/sellsFrom'
 import { postMarketSources, type MarketSourcesAnswer } from '@/app/products/[id]/edit/_studio/matrix/source'
-import { comingLater } from '../../_lib/heldWords'
 import { postSyncPolicy } from './syncApi'
 import { policyDialogWords, type PolicyAsk, type SellsFromRow } from './syncRulesModel'
 import type { SyncLocation } from './syncModel'
 import { numbersAgainWords } from '../sync-control/sync-control-shared'
 import s from './sync.module.css'
-
-export const WHY_LATER = comingLater('a reason for the change. History shows who and when')
 
 export interface UsePolicyDialogOptions {
   notify: (msg: string) => void
@@ -37,7 +34,8 @@ export interface UsePolicyDialogOptions {
 export function usePolicyDialog({ notify, onSaved }: UsePolicyDialogOptions) {
   const [ask, setAsk] = useState<PolicyAsk | null>(null)
   const [busy, setBusy] = useState(false)
-  const save = useCallback((next: PolicyAsk) => setAsk(next), [])
+  const [why, setWhy] = useState('')
+  const save = useCallback((next: PolicyAsk) => { setWhy(''); setAsk(next) }, [])
   const close = useCallback(() => { if (!busy) setAsk(null) }, [busy])
 
   const confirm = useCallback(async () => {
@@ -46,7 +44,7 @@ export function usePolicyDialog({ notify, onSaved }: UsePolicyDialogOptions) {
     setBusy(true)
     try {
       const { status, body } = await postSyncPolicy({
-        channel: ask.channel, marketplace: ask.marketplace, ...(ask.channelConnectionId ? { channelConnectionId: ask.channelConnectionId } : {}), ...ask.patch,
+        channel: ask.channel, marketplace: ask.marketplace, ...(ask.channelConnectionId ? { channelConnectionId: ask.channelConnectionId } : {}), ...ask.patch, ...(why.trim() ? { reason: why.trim() } : {}),
       })
       const data = (body ?? {}) as { error?: string; recascadeQueued?: number }
       if (status < 200 || status >= 300) throw new Error(data.error ?? `HTTP ${status}`)
@@ -58,7 +56,7 @@ export function usePolicyDialog({ notify, onSaved }: UsePolicyDialogOptions) {
       setBusy(false)
       setAsk(null)
     }
-  }, [ask, notify, onSaved])
+  }, [ask, why, notify, onSaved])
 
   const words = ask ? policyDialogWords(ask) : null
   const dialog = ask && words ? (
@@ -76,11 +74,9 @@ export function usePolicyDialog({ notify, onSaved }: UsePolicyDialogOptions) {
             {words.points.map((t, i) => <li key={t}><span className={s.pointNo} aria-hidden>{i + 1}</span>{t}</li>)}
           </ol>
         )}
-        <label className={s.fieldLabel}>
-          <span>Why (written to History)</span>
-          <Input size="sm" disabled placeholder="Optional" aria-describedby="policy-why-later" />
-          <span id="policy-why-later" className={s.muted}>{WHY_LATER}</span>
-        </label>
+        <Field label="Why" hint="Optional. It stands beside the change in History.">
+          <Input size="sm" maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Stock count this week" />
+        </Field>
       </div>
     </Modal>
   ) : null

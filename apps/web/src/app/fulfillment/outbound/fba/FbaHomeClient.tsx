@@ -34,7 +34,7 @@ import { LiveNote, type DetailNav } from '@/design-system/patterns'
 import { Button, Pill } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import Link from '@/lib/workspaces/Link'
@@ -70,7 +70,7 @@ import { ExceptionsList } from './views/exceptions/ExceptionsList'
 import { codeFilter, exceptionsListRoute, listCards, readExceptionList } from './views/exceptions/exceptionsModel'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useGet } from './views/useGet'
-import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
+import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, readCopy, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
 import { ReadError } from '../../_ui/ReadError'
 import { readFailedTitle } from '../../_lib/readErrorWords'
 import s from './fbaHome.module.css'
@@ -305,15 +305,37 @@ export default function FbaHomeClient() {
       reload()
     }
   }, [reload])
+  /** A cancelled send starts again as a draft: checked again by the server, nothing goes to Amazon; its window opens. */
+  const copy = useCallback(async (card: BoardCard) => {
+    setBusy(card.id); setNotice(null)
+    try {
+      const { response, body, conflict } = await sendCommand(commandKeyFor(`fba-copy:${card.id}`), `${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(card.id)}/copy`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+      })
+      if (writeOutcome(response.status, body) === 'unknown') { setNotice(NOTICES.unknown('“Copy into a new draft”')); return }
+      const made = response.ok && !conflict ? readCopy(body) : null
+      if (!made) { setNotice({ tone: 'danger', title: 'Nothing was copied', description: conflict ? commandConflictMessage(conflict, 'copy') : (body as { error?: string } | null)?.error ?? `Nexus answered ${response.status}.` }); return }
+      const said = NOTICES.copied(made)
+      setNotice(said)
+      // Everything went in: its window opens. Something is short or left out: the words stay on top, with the way to the draft.
+      if (made.added.length && made.planId && !said.openPlan) go({ plan: made.planId, tab: 'overview' })
+    } catch {
+      setNotice(NOTICES.unknown('“Copy into a new draft”'))
+    } finally {
+      setBusy(null)
+      reload()
+    }
+  }, [go, reload])
   const onAction = useCallback((card: BoardCard, action: CardActionId) => {
     setNotice(null)
     switch (action) {
+      case 'copy': void copy(card); return
       case 'retry': void retry(card); return
       case 'delete': go({ plan: card.id, tab: 'overview', ask: 'delete' }); return
       // Everything else is pressed in the window: the price, the labels, Shipped.
       default: go({ plan: card.id, tab: 'overview' })
     }
-  }, [go, retry])
+  }, [go, retry, copy])
 
   // ── the window ──
   const lastOpen = useRef<string | null>(null)
@@ -459,7 +481,12 @@ export default function FbaHomeClient() {
           <Tabs ariaLabel={HOME_COPY.viewsLabel} tabs={tabs} active={state.view} linkAs={Link} overflow="scroll" touch={phone} />
           {!phone && shownAges && <span className={s.ages}>{shownAges}</span>}
         </div>
-        {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
+        {notice && (
+          <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}
+            action={notice.openPlan ? <Button size="sm" touch={phone} onClick={() => go({ plan: notice.openPlan!, tab: 'overview' })}>Open the draft</Button> : undefined}>
+            {notice.description}
+          </Banner>
+        )}
         {showAll && (
           <ExceptionsList
             list={exList.data}

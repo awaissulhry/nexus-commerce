@@ -21,10 +21,10 @@ export const SETTINGS_INDEX: readonly SettingRef[] = [
   ...of('catalog', FAMILIES, 'Catalog set-up', ['families', 'Families']), ...of('catalog', '/settings/pim/attributes', 'Catalog set-up', ['attributes', 'Attributes', 'fields choices options']),
   ...of('catalog', '/settings/pim/workflows', 'Catalog set-up', ['workflows', 'Workflows', 'steps stages']), ...of('catalog', '/settings/terminology', 'Catalog set-up', ['words', 'Word list', 'terminology brand words']),
   ...of('ai', AI, 'AI', ['spend', 'Spend and limit', 'budget cost'], ['models', 'Models', 'provider'], ['prompts', 'Prompts'], ['voices', 'Voices', 'brand voice tone'], ['agents', 'Agents']), ...of('ai', '/settings/ai/claude', 'AI', ['claude', 'Claude: rules and daily limit', 'mcp pause']),
-  ...of('alerts', '/settings/alerts', 'Alerts', ['rules', 'Alert rules', 'error rate latency'], ['stock-alerts', 'Low stock: who gets what', 'supply out critical digest quiet hours'], ['not-yet', 'New order, return, sync failure by mail']),
+  ...of('alerts', '/settings/alerts', 'Alerts', ['rules', 'Alert rules', 'error rate latency'], ['stock-alerts', 'Low stock: who gets what', 'supply out critical digest quiet hours'], ['my-mails', 'By mail to me', 'new order return failed change sync failure notification']),
   ...of('developer', '/settings/api-keys', 'Developer', ['keys', 'API keys', 'token']), ...of('developer', '/settings/webhooks', 'Developer', ['hooks', 'Outgoing webhooks']),
   ...of('history', '/settings/history', 'Change history', ['changes', 'Who changed what', 'audit undo revert']), ...of('history', '/settings/history?tab=deleted', 'Change history', ['deleted', 'Deleted things', 'recycle bin restore']),
-  ...of('privacy', '/settings/privacy', 'Data and privacy', ['export', 'Export my data', 'gdpr'], ['keep', 'How long we keep data', 'retention'], ['consents', 'Consents']),
+  ...of('privacy', '/settings/privacy', 'Data and privacy', ['export', 'Export my data', 'gdpr'], ['keep', 'How long we keep data', 'retention'], ['consents', 'Consents'], ['requests', 'Requests of buyers', 'gdpr delete a buyer what we hold copy']),
 ]
 export function findSettings(text: string, most = 9): SettingRef[] {
   const words = text.trim().toLowerCase()

@@ -64,7 +64,7 @@ export function shipmentNameOf(s: Pick<WindowShipment, 'reference'> & { purchase
 export function reportOf(s: ReportShipment, now: number = Date.now(), supplierName?: string | null): ReportView {
   const name = shipmentNameOf(s)
   // IB-7: the detail names the supplier (supplierName, purchaseOrder.supplier); the list's name is the fallback.
-  const supplier = s.supplierName?.trim() || s.purchaseOrder?.supplier?.name?.trim() || supplierName?.trim() || 'No supplier on the PO'
+  const supplier = s.supplierName?.trim() || s.purchaseOrder?.supplier?.name?.trim() || supplierName?.trim() || 'No supplier'
   const po = s.purchaseOrder?.poNumber ?? null
   const expected = s.items.reduce((n, l) => n + Math.max(0, l.quantityExpected ?? 0), 0)
   const received = s.items.reduce((n, l) => n + Math.max(0, l.quantityReceived ?? 0), 0)
@@ -86,7 +86,7 @@ export function reportOf(s: ReportShipment, now: number = Date.now(), supplierNa
     return {
       id: p.id,
       reason: reasonWords(p.reasonCode),
-      sku: line?.sku ?? 'Whole shipment',
+      sku: line?.sku ?? ((p.lines ?? []).map((l) => `${l.sku} × ${l.quantity}`).join(', ') || 'Whole shipment'),
       what: (p.description ?? '').trim().replace(/\.$/, '') || 'No note',
       change: changeWords(p) ?? '—',
       amount: money?.main === 'not priced' || !money ? '—' : money.main,

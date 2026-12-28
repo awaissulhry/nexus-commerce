@@ -1,7 +1,8 @@
 /**
  * H.17 — the report of the problems of one delivery, as a PDF for the supplier: what came short, damaged, wrong or late, how many
  * pieces, how much money. A person downloads it and sends it. In Italian for an Italian supplier, else in English (the letters of the
- * PDF have no Chinese). No code of ours stands on it: every reason and state has words.
+ * PDF have no Chinese). No code of ours stands on it: every reason and state has words. A claim about several lines names each of them,
+ * and a few photos stand under their problem (supply/inbound-report-photos.ts); one that did not come is named, the paper is whole without it.
  */
 
 import PDFDocument from 'pdfkit'
@@ -25,16 +26,19 @@ const REASON_TONE: Record<string, string> = {
 }
 
 type ReportLanguage = 'en' | 'it'
+/** The pieces stand without a sign: Nexus keeps 2 missing pieces as +2, and "Too few pieces, +2" told the supplier the opposite. The reason says which way. */
 const WORDS = {
   en: {
     title: 'Delivery problems', shipment: 'Delivery', issued: 'Date of this report', supplier: 'Supplier', expected: 'Expected on', arrived: 'Arrived on', none: 'No problem is noted for this delivery.',
-    count: (n: number) => `${n} ${n === 1 ? 'problem' : 'problems'}`, pieces: (n: number) => `${n > 0 ? '+' : '-'}${Math.abs(n)} ${Math.abs(n) === 1 ? 'piece' : 'pieces'}`, code: 'Item no.', wanted: 'Ordered', got: 'Received', money: 'Amount', note: 'Note', all: 'In all', sign: 'Confirmed by the supplier', date: 'Date',
+    count: (n: number) => `${n} ${n === 1 ? 'problem' : 'problems'}`, pieces: (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'piece' : 'pieces'}`, code: 'Item no.', wanted: 'Ordered', got: 'Received', money: 'Amount', note: 'Note', all: 'In all', sign: 'Confirmed by the supplier', date: 'Date',
+    noPhoto: (n: number) => `Photo ${n} could not be read for this paper.`, morePhotos: (n: number) => `${n} more ${n === 1 ? 'photo' : 'photos'}: ask us for ${n === 1 ? 'it' : 'them'}.`,
     reasons: { SHORT_SHIP: 'Too few pieces', OVER_SHIP: 'Too many pieces', WRONG_ITEM: 'Wrong item', DAMAGED: 'Damaged', QUALITY_ISSUE: 'Quality fault', LATE_ARRIVAL: 'Arrived late', COST_VARIANCE: 'Other price than ordered', OTHER: 'Other problem' } as Record<string, string>,
     states: { REPORTED: 'open', OPEN: 'open', ACKNOWLEDGED: 'seen by the supplier', DISPUTED: 'not agreed', RESOLVED: 'solved', WAIVED: 'closed without a claim' } as Record<string, string>,
   },
   it: {
     title: 'Problemi della consegna', shipment: 'Consegna', issued: 'Data del rapporto', supplier: 'Fornitore', expected: 'Prevista il', arrived: 'Arrivata il', none: 'Nessun problema registrato per questa consegna.',
-    count: (n: number) => `${n} ${n === 1 ? 'problema' : 'problemi'}`, pieces: (n: number) => `${n > 0 ? '+' : '-'}${Math.abs(n)} ${Math.abs(n) === 1 ? 'pezzo' : 'pezzi'}`, code: 'Codice', wanted: 'Ordinati', got: 'Ricevuti', money: 'Importo', note: 'Nota', all: 'In totale', sign: 'Confermato dal fornitore', date: 'Data',
+    count: (n: number) => `${n} ${n === 1 ? 'problema' : 'problemi'}`, pieces: (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'pezzo' : 'pezzi'}`, code: 'Codice', wanted: 'Ordinati', got: 'Ricevuti', money: 'Importo', note: 'Nota', all: 'In totale', sign: 'Confermato dal fornitore', date: 'Data',
+    noPhoto: (n: number) => `La foto ${n} non è leggibile per questo documento.`, morePhotos: (n: number) => (n === 1 ? 'C’è un’altra foto: chiedetela a noi.' : `Ci sono altre ${n} foto: chiedetele a noi.`),
     reasons: { SHORT_SHIP: 'Pezzi mancanti', OVER_SHIP: 'Pezzi in più', WRONG_ITEM: 'Articolo sbagliato', DAMAGED: 'Danneggiato', QUALITY_ISSUE: 'Difetto di qualità', LATE_ARRIVAL: 'Arrivo in ritardo', COST_VARIANCE: 'Prezzo diverso dall’ordine', OTHER: 'Altro problema' } as Record<string, string>,
     states: { REPORTED: 'aperto', OPEN: 'aperto', ACKNOWLEDGED: 'visto dal fornitore', DISPUTED: 'contestato', RESOLVED: 'risolto', WAIVED: 'chiuso senza richiesta' } as Record<string, string>,
   },
@@ -69,6 +73,11 @@ export interface DiscrepancyPdfInput {
     costImpactCents: number | null
     sku: string | null
     productName: string | null
+    /** A claim about several lines: each one with its pieces. */
+    lines?: Array<{ sku: string; productName: string | null; quantity: number; costImpactCents: number | null }>
+    /** Small JPEGs; null = this one could not be read. `more` = how many there are beside these. */
+    photos?: Array<Buffer | null>
+    more?: number
   }>
   currencyCode: string
 }
@@ -146,7 +155,7 @@ export async function renderInboundDiscrepancyPdf(input: DiscrepancyPdfInput): P
     let totalQtyImpact = 0
     let totalCostImpactCents = 0
     input.discrepancies.forEach((d, i) => {
-      if (d.quantityImpact != null) totalQtyImpact += d.quantityImpact
+      if (d.quantityImpact != null) totalQtyImpact += Math.abs(d.quantityImpact)
       if (d.costImpactCents != null) totalCostImpactCents += d.costImpactCents
 
       const tone = REASON_TONE[d.reasonCode] ?? TEXT_GREY
@@ -190,6 +199,12 @@ export async function renderInboundDiscrepancyPdf(input: DiscrepancyPdfInput): P
           .font('Helvetica-Oblique')
           .text(`${w.note}: ${d.description.trim()}`, { indent: 10, lineGap: LINE_GAP })
       }
+      for (const l of d.lines ?? []) {
+        const words = [`${l.productName ? `${l.productName} · ` : ''}${w.code} ${l.sku}`, w.pieces(l.quantity), l.costImpactCents === null ? null : cash(l.costImpactCents)].filter(Boolean).join('  ·  ')
+        room(doc, doc.fontSize(10).font('Helvetica').heightOfString(words, { indent: 20 }))
+        doc.fontSize(10).fillColor(HEADER_DARK).font('Helvetica').text(words, { indent: 20 })
+      }
+      drawPhotos(doc, d.photos ?? [], d.more ?? 0, w)
       doc.moveDown(0.6)
     })
 
@@ -222,6 +237,25 @@ export async function renderInboundDiscrepancyPdf(input: DiscrepancyPdfInput): P
 
   doc.end()
   return finished
+}
+
+const PHOTO = 112, PHOTO_GAP = 10
+/** The photos of one problem side by side; what could not be read, and what is not here, in words under them. */
+function drawPhotos(doc: PDFKit.PDFDocument, photos: ReadonlyArray<Buffer | null>, more: number, w: { noPhoto: (n: number) => string; morePhotos: (n: number) => string }): void {
+  const missing: number[] = []
+  if (photos.some(Boolean)) {
+    room(doc, PHOTO + 12)
+    const top = doc.y + 6
+    let x = PAGE_MARGIN + 10
+    photos.forEach((bytes, i) => {
+      if (!bytes) { missing.push(i + 1); return }
+      try { doc.image(bytes, x, top, { fit: [PHOTO, PHOTO] }); x += PHOTO + PHOTO_GAP } catch { missing.push(i + 1) }
+    })
+    doc.x = PAGE_MARGIN
+    doc.y = top + PHOTO + 6
+  } else photos.forEach((_, i) => missing.push(i + 1))
+  const words = [...missing.map(w.noPhoto), ...(more ? [w.morePhotos(more)] : [])]
+  if (words.length) doc.fontSize(9).fillColor(TEXT_GREY).font('Helvetica').text(words.join(' '), { indent: 10 })
 }
 
 function drawMetaRow(doc: PDFKit.PDFDocument, pairs: Array<[string, string]>): void {

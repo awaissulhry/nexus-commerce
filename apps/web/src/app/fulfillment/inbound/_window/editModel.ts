@@ -2,7 +2,8 @@
  * ISR v2 IN-4 — the window's own changes to a shipment: Edit details (board I41EditDetails), Cancel (I10CancelConfirm)
  * and Move to trash / Restore (the More menu). Pure: what each may do, the words, and the requests.
  *
- *   Edit details  PATCH /fulfillment/inbound/:id               reference, ASN, ETA, carrier, tracking, own link, notes
+ *   Edit details  PATCH /fulfillment/inbound/:id               reference, ASN, ETA, carrier, tracking, own link, notes;
+ *                                                              the supplier too, when the shipment has no PO
  *                 PATCH /fulfillment/inbound/:id/items/:itemId  expected quantity per line (BELOW_RECEIVED, OVER_PO)
  *                 PATCH /fulfillment/inbound/:id/compliance     lot and expiry per line
  *                 Each takes the version the screen showed and answers the next one, so the steps chain; a 409
@@ -82,7 +83,7 @@ export function cancelWords(s: Pick<WindowShipment, 'items' | 'purchaseOrderId' 
 
 // ── Edit details (I41) ──
 
-export const DETAIL_KEYS = ['reference', 'asnNumber', 'expectedAt', 'carrierCode', 'trackingNumber', 'trackingUrl', 'notes'] as const
+export const DETAIL_KEYS = ['reference', 'asnNumber', 'expectedAt', 'carrierCode', 'trackingNumber', 'trackingUrl', 'notes', 'supplierId'] as const
 export type DetailKey = (typeof DETAIL_KEYS)[number]
 
 export interface EditDraft {
@@ -96,6 +97,12 @@ export interface EditDraft {
 
 type EditShipment = WindowShipment & Partial<Record<'asnNumber' | 'notes' | 'trackingUrl', string | null>>
 
+/** The supplier can be named here only when no order names it; null: it can. The words stand under the field. */
+export function supplierFixed(s: Pick<WindowShipment, 'type' | 'purchaseOrder' | 'purchaseOrderId'>): string | null {
+  if (s.purchaseOrderId || s.purchaseOrder) return 'From the purchase order'
+  return s.type === 'SUPPLIER' ? null : 'We make it ourselves'
+}
+
 /** The calendar day of an ISO time on this computer ('' when none), as the lists show it ("Fri 5 Dec"). */
 export function dayOf(iso: string | null | undefined): string {
   if (!iso) return ''
@@ -106,9 +113,9 @@ export function dayOf(iso: string | null | undefined): string {
 }
 
 export function editDraftOf(s: EditShipment): EditDraft {
-  const details = {
+  const details: EditDraft['details'] = {
     reference: s.reference ?? '', asnNumber: s.asnNumber ?? '', expectedAt: dayOf(s.expectedAt), carrierCode: s.carrierCode ?? '',
-    trackingNumber: s.trackingNumber ?? '', trackingUrl: s.trackingUrl ?? '', notes: s.notes ?? '',
+    trackingNumber: s.trackingNumber ?? '', trackingUrl: s.trackingUrl ?? '', notes: s.notes ?? '', supplierId: s.supplier?.id ?? '',
   }
   const qty: Record<string, string> = {}
   const lot: Record<string, string> = {}
@@ -210,7 +217,7 @@ export const LINE_CODES = new Set(['BELOW_RECEIVED', 'OVER_PO'])
 export function editSavedWords(plan: EditPlan): string {
   const parts: string[] = []
   if (plan.details) {
-    const names: Record<DetailKey, string> = { reference: 'reference', asnNumber: 'ASN number', expectedAt: 'ETA', carrierCode: 'carrier', trackingNumber: 'tracking number', trackingUrl: 'tracking link', notes: 'notes' }
+    const names: Record<DetailKey, string> = { reference: 'reference', asnNumber: 'ASN number', expectedAt: 'ETA', carrierCode: 'carrier', trackingNumber: 'tracking number', trackingUrl: 'tracking link', notes: 'notes', supplierId: 'supplier' }
     parts.push(...Object.keys(plan.details).map((k) => names[k as DetailKey]))
   }
   if (plan.qty.length) parts.push(plural(plan.qty.length, 'expected quantity', 'expected quantities'))

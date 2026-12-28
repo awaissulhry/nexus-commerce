@@ -278,19 +278,17 @@ export const FLOW_STEPS: readonly { method: string; label: string }[] = [
 export interface FlowNode { id: string; label: string; value: number | null; sub?: string }
 
 /**
- * Each step's count in the decisions read (null before the read or with nothing logged: "—"). Held stock writes no log row
- * today, so it says "not logged yet" while the log holds none. Rule says how many rules are on; Score its formula.
+ * Each step's count in the decisions read (null before the read or with nothing logged: "—"). Rule says how many rules are on; Score its formula.
  */
 export function flowNodes(rows: readonly LogRow[] | null, rulesOn: number | null): FlowNode[] {
   const known = !!rows && rows.length > 0
   return FLOW_STEPS.map(({ method, label }) => {
     const n = rows ? rows.filter((r) => r.method === method).length : 0
     const value = known ? n : null
-    const sub = method === 'hold' ? (n ? undefined : 'not logged yet')
-      : method === 'rule' ? (rulesOn == null ? undefined : `${rulesOn} ${rulesOn === 1 ? 'rule' : 'rules'} on`)
+    const sub = method === 'rule' ? (rulesOn == null ? undefined : `${rulesOn} ${rulesOn === 1 ? 'rule' : 'rules'} on`)
         : method === 'scored' ? '+10 country · +1 default'
           : method === 'none' ? 'nothing could ship it' : undefined
-    return { id: method, label, value: method === 'hold' && !n ? null : value, sub }
+    return { id: method, label, value, sub }
   })
 }
 

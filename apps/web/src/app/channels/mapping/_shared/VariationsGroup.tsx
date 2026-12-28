@@ -22,15 +22,13 @@
  *     `variations.ts` where a test can name it.
  *  4. **One component, two sources.** The live read and the fixture read produce the same
  *     `VariationRuleView` and render through the same tree; the header says which is on screen.
- *     `GET/PUT …/variations` is not served yet (measured, with a positive control — see
- *     `variations-fixtures.ts`), so the live arm shows the honest unavailable state naming the
- *     route instead of a plausible-looking rule.
+ *     The live arm reads and writes `GET/PUT …/variations[/:category]`; "Look first" is VariationPreview.tsx.
  *  5. **Save is ONE PUT, twice.** `dryRun: true` is the blast-radius simulation that must answer
  *     before the same route commits; the commit hands back the impact job the page's existing
  *     `ImpactReview` already knows how to review and activate.
  */
 
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 
 import { Button, MappingChip, Radio, Tag } from '@/design-system/primitives'
@@ -44,11 +42,12 @@ import type {
 } from './contracts'
 import * as api from './api'
 import { VARIATION_FIXTURES } from './variations-fixtures'
+import { VariationPreview } from './VariationPreview'
 import {
   RESOLVER_COPY, RESOLVER_ORDER, SPLIT_COPY, SPLIT_ORDER, VARIATIONS_COPY, applyAxisOrder,
   applyTheme, axisOrderIsThemeDriven, blastRadiusSentence, buildVariationWrite, derivationSentence,
   droppedText, headerCounts, includedAxes, isDirty, resolverAvailability, ruleLineText,
-  themeHintText, themeOptionLabel, valueMapText, variationMappingListHref, writeRuleLabel,
+  previewRule, ruleHeld, themeHintText, themeOptionLabel, valueMapText, variationMappingListHref, writeRuleLabel,
 } from './variations'
 
 interface Props {
@@ -87,6 +86,10 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
   const [busy, setBusy] = useState<'simulate' | 'commit' | null>(null)
   const [writeError, setWriteError] = useState<string | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
+  /** One more after a rule is switched on: the group then shows that rule, and its next save knows it. */
+  const [round, setRound] = useState(0)
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const [looking, setLooking] = useState(false)
 
   useEffect(() => {
     setSimulation(null); setWriteError(null); setJobId(null)
@@ -102,11 +105,15 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
     // `fixture` is derived from `fixtureKey`, which is the dependency that actually changes.
-  }, [channel, market, category, fixtureKey])
+  }, [channel, market, category, fixtureKey, round])
 
   const patch = useCallback((next: VariationRuleView) => {
     setDraft(next); setSimulation(null); setWriteError(null); setJobId(null)
   }, [])
+
+  // The count stands at the end of the group, the button that asks for it at the top: on a phone it would come out of sight.
+  const foot = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (simulation) foot.current?.scrollIntoView({ block: 'nearest' }) }, [simulation])
 
   const dirty = saved != null && draft != null && isDirty(saved, draft)
 
@@ -197,7 +204,7 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
                   <span className={styles.varHint} title={derivationSentence(view)!}>{derivationSentence(view)}</span>
                 )}
                 {view.source !== 'rule' && (
-                  <Button variant="quiet" size="sm" wrap disabled title={view.writeBlockedReason ?? 'You cannot make a rule for a category here yet. Save this group: it counts for the whole market.'}>
+                  <Button variant="quiet" size="sm" wrap heldReason={ruleHeld(view, busy != null)} title="Counts first which products it changes. It counts only after you switch it on." onClick={() => void runPut(true)}>
                     <Plus size={13} />{writeRuleLabel(view)}
                   </Button>
                 )}
@@ -337,19 +344,19 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
                   width={280}
                   ariaLabel="Preview SKU for this rule"
                   options={view.previewSkus.map((sku) => ({ value: sku.productId, label: sku.label }))}
-                  value={view.previewSkus[0]?.productId ?? ''}
+                  value={previewId ?? view.previewSkus[0]?.productId ?? ''}
                   placeholder="Pick a SKU"
                   disabled={view.previewSkus.length === 0}
-                  onChange={() => undefined}
+                  onChange={setPreviewId}
                 />
-                <Button size="sm" disabled title="You cannot look at it from here yet. Open the product, then Variations.">
+                <Button size="sm" heldReason={view.previewSkus.length === 0 ? 'No product with variants is listed here' : null} onClick={() => setLooking(true)}>
                   {VARIATIONS_COPY.previewPayload}
                 </Button>
                 <span className={styles.varHint} title={VARIATIONS_COPY.previewHint}>{VARIATIONS_COPY.previewHint}</span>
               </Row>
 
               {(dirty || simulation || writeError) && (
-                <div className={styles.varFoot}>
+                <div className={styles.varFoot} ref={foot}>
                   {writeError && <Banner tone="danger" title="This rule was not saved">{writeError}</Banner>}
                   {simulation && (
                     <Banner tone="info" title={VARIATIONS_COPY.blastRadiusTitle}>{blastRadiusSentence(simulation)}</Banner>
@@ -385,8 +392,15 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
 
       {jobId && (
         <Drawer open onClose={() => setJobId(null)} title="Review this variation rule" width={640}>
-          <VariationImpact jobId={jobId} onApplied={() => setJobId(null)} />
+          <VariationImpact jobId={jobId} onApplied={() => setRound((n) => n + 1)} />
         </Drawer>
+      )}
+      {looking && view && (
+        <VariationPreview
+          channel={channel} market={market} category={category} dirty={dirty}
+          productId={previewId ?? view.previewSkus[0]?.productId ?? ''} rule={previewRule(view, dirty || simulation != null)}
+          onClose={() => setLooking(false)}
+        />
       )}
     </section>
   )

@@ -86,6 +86,9 @@ export function withCarrierParams(query: string | URLSearchParams, state: Carrie
 export interface CarrierPreferences {
   includeInRateShop?: boolean
   autoTierEnabled?: boolean
+  /** Amazon Buy Shipping: every label asks for a signature. */
+  signatureOnLabels?: boolean
+  /** The older key of the same switch: no label ever read it. */
   requireSignature?: boolean
 }
 
@@ -284,7 +287,7 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
     : code === 'AMAZON_BUY_SHIPPING'
       ? `Whether Amazon Buy Shipping buys real labels is a server setting.${
         mode ? (mode.label === 'Live' ? ' It is live here.' : ' It is off here: no Buy Shipping label is bought.') : ''}`
-      : null
+      : code === 'SENDCLOUD' && on ? `Live or test labels is a setting of this server, the same for everybody: it cannot be switched here.${mode ? ` It is set to “${mode.label}”.` : ''}` : null
   return {
     status: statusWords(answer, code),
     mode,
@@ -297,7 +300,6 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
   }
 }
 
-export const TEST_MODE_HELD = 'Coming later: test or live labels is a server setting today, not a switch.'
 export const AMAZON_TEST_HELD = 'Amazon Buy Shipping has no test call: it uses the Amazon seller connection, which Channels checks.'
 
 export interface Notice { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; description: string; secret?: string }
@@ -387,32 +389,34 @@ export interface PreferenceRow {
   title: string
   text: string
   on: boolean
-  /** "Saved, not used yet": the value is stored, nothing reads it yet. */
-  storedOnly: boolean
 }
 
 /**
  * The rows the server reads (Show in the rate list: the rate shop; Pick a service by destination: Sendcloud's service
- * pick), then the signature, which is stored only. No "prefer cheapest / fastest": #3170 removed them (nothing read them,
+ * pick; Ask for a signature: Amazon Buy Shipping, label-extras.ts). Sendcloud sells a signature as a service of its own, so it has no such
+ * switch. A switch that somebody set before labels read it starts off, and says so. No "prefer cheapest / fastest": #3170 removed them (nothing read them,
  * Nexus always picks the cheapest service).
  */
 export function preferenceRows(code: CarrierCode, prefs: CarrierPreferences | null): PreferenceRow[] {
   if (code === 'MANUAL') return []
   const rows: PreferenceRow[] = [{
     key: 'includeInRateShop', title: 'Show in the rate list', text: 'Its prices appear when a person compares rates on a parcel.',
-    on: prefs?.includeInRateShop ?? true, storedOnly: false,
+    on: prefs?.includeInRateShop ?? true,
   }]
   if (code === 'SENDCLOUD') {
     rows.push({
       key: 'autoTierEnabled', title: 'Pick a service by destination',
       text: 'When no mapping fits, Italy and EU get a standard service and the rest of the world an express one.',
-      on: prefs?.autoTierEnabled ?? true, storedOnly: false,
+      on: prefs?.autoTierEnabled ?? true,
     })
   }
-  rows.push({
-    key: 'requireSignature', title: 'Ask for a signature', text: 'Stored with the carrier; labels do not ask for it yet.',
-    on: prefs?.requireSignature ?? false, storedOnly: true,
-  })
+  if (code === 'AMAZON_BUY_SHIPPING') {
+    rows.push({
+      key: 'signatureOnLabels', title: 'Ask for a signature',
+      text: `Every Amazon label asks for one at the door. It can cost more: the price you see before you buy includes it.${prefs?.requireSignature && prefs.signatureOnLabels === undefined ? ' It was switched on here before, but no label asked for it. Switch it on again to use it.' : ''}`,
+      on: prefs?.signatureOnLabels ?? false,
+    })
+  }
   return rows
 }
 

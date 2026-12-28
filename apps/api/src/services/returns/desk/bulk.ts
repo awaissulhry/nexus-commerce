@@ -11,7 +11,7 @@ import type { Viewer } from '../../../lib/auth/viewer.js'
 import { logger } from '../../../utils/logger.js'
 import { receiveReturn, type ReturnWho } from '../return-actions.service.js'
 import { canTell, returnActionsOn, RETURN_SWITCH } from './channel-steps.js'
-import { approve, approveHeld, decline, declineHeld, no, NOT_HERE, type Answer } from './decide.js'
+import { approve, approveHeld, decline, declineHeld, labelHeld, labelPrices, labelsAreReal, no, NOT_HERE, type Answer } from './decide.js'
 import { deskContext, readDesk, type Desk } from './facts.js'
 import { namelessWords, NO_REFUND_RIGHT, payHeld, payReturn } from './pay.js'
 import { whyNotByItself } from './rules.js'
@@ -21,7 +21,7 @@ import { swapMoves } from './swap.js'
 export const BULK_MAX = 50
 export type BulkAct = 'approve' | 'decline' | 'here' | 'pay'
 export const BULK_ACTS: readonly BulkAct[] = ['approve', 'decline', 'here', 'pay']
-export interface BulkLine { id: string; number: string; buyer: string | null; channelName: string; image: string | null; name: string; size: string | null; held: string | null; /** What a person must know of a line that can go. */ says: string | null; /** It can go, but it starts without its tick: a person says yes to this one. */ ask: boolean; amount: Money | null }
+export interface BulkLine { id: string; number: string; buyer: string | null; channelName: string; image: string | null; name: string; size: string | null; held: string | null; /** What a person must know of a line that can go. */ says: string | null; /** It can go, but it starts without its tick: a person says yes to this one. */ ask: boolean; amount: Money | null; /** Approve: a label can go with this yes, and what it usually costs. */ label: { cents: number | null; test: boolean; by: 'US' | 'BUYER' } | null }
 
 const hereHeld = (d: Desk): string | null => (d.row.ships === 'AMAZON' ? 'Amazon does this return.' : d.facts.closed ? 'This return is closed.' : ['arrived', 'graded', 'in_stock', 'written_off'].includes(d.facts.goods) && d.ret.arrivalFrom !== 'CARRIER' && d.ret.arrivalFrom !== 'CHANNEL' ? 'It is here already.' : null)
 function payLine(d: Desk): { held: string | null; says: string | null; amount: Money | null } {
@@ -42,13 +42,15 @@ export async function bulkQuestion(act: BulkAct, ids: readonly string[], viewer:
   const { desks } = await readDesk({ id: { in: ids.slice(0, 200) } })
   const right = viewer.can(act === 'pay' ? 'orders.refund' : 'returns.process') ? null : act === 'pay' ? NO_REFUND_RIGHT : 'You need the right: work on returns.'
   const byId = new Map(desks.map((d) => [d.row.id, d]))
+  const priceOf = act === 'approve' && desks.some((d) => labelHeld(d) === null) ? await labelPrices() : null
   const lines = ids.flatMap((id): BulkLine[] => {
     const d = byId.get(id)
     if (!d) return []
     const pay = act === 'pay' ? payLine(d) : null
     const say = act === 'approve' || act === 'decline' ? sayLine(act, d) : null
     const p = d.row.pieces[0]
-    return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : say ? say.held : hereHeld(d)), says: say?.says ?? pay?.says ?? null, ask: say?.ask ?? false, amount: pay ? pay.amount : d.row.paid }]
+    const label = priceOf && !right && !say?.held && labelHeld(d) === null ? { cents: priceOf(d), test: !labelsAreReal(), by: d.start.wayBack } : null
+    return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : say ? say.held : hereHeld(d)), says: say?.says ?? pay?.says ?? null, ask: say?.ask ?? false, amount: pay ? pay.amount : d.row.paid, label }]
   })
   const totals = new Map<string, number>()
   for (const l of lines) if (!l.held && l.amount) totals.set(l.amount.currency, (totals.get(l.amount.currency) ?? 0) + l.amount.cents)
@@ -69,8 +71,8 @@ export async function markHere(id: string, who: ReturnWho, log: RouteLog): Promi
 }
 
 export interface BulkResult { id: string; ok: boolean; words: string; undoUntil?: string | null; stepId?: string | null; code?: string }
-/** POST /api/returns/desk/bulk. `pay` needs `expect` for each return: the amount of its own line in the question. */
-export async function runBulk(act: BulkAct, items: ReadonlyArray<{ id: string; expect?: number }>, body: { reason?: string }, who: ReturnWho, log: RouteLog): Promise<{ results: BulkResult[]; ok: number }> {
+/** POST /api/returns/desk/bulk. `pay` needs `expect` for each return: the amount of its own line in the question. A label costs money: it goes with a yes only when the person said so (`label: true`). */
+export async function runBulk(act: BulkAct, items: ReadonlyArray<{ id: string; expect?: number }>, body: { reason?: string; label?: unknown }, who: ReturnWho, log: RouteLog): Promise<{ results: BulkResult[]; ok: number }> {
   const results: BulkResult[] = []
   for (const item of items) {
     try {
@@ -86,7 +88,7 @@ export async function runBulk(act: BulkAct, items: ReadonlyArray<{ id: string; e
         const held = desks[0] ? sayLine(act, desks[0]).held : null
         if (held) { results.push({ id: item.id, ok: false, words: held, code: 'HELD' }); continue }
       }
-      const answer = act === 'approve' ? await approve(item.id, {}, who) : act === 'decline' ? await decline(item.id, { reason: body.reason }, who) : await markHere(item.id, who, log)
+      const answer = act === 'approve' ? await approve(item.id, { label: body.label === true }, who) : act === 'decline' ? await decline(item.id, { reason: body.reason }, who) : await markHere(item.id, who, log)
       results.push(answer.ok === false ? { id: item.id, ok: false, words: answer.error, code: answer.code } : { id: item.id, ok: true, words: act === 'approve' ? 'Agreed.' : act === 'decline' ? 'Not taken back.' : 'It is here.', undoUntil: (answer.body.undoUntil as string | undefined) ?? null, stepId: (answer.body.stepId as string | undefined) ?? null })
     } catch (error) { log.error({ err: error, returnId: item.id }, '[returns bulk] one return failed'); results.push({ id: item.id, ok: false, words: 'It did not work. Look at this return alone.', code: 'FAILED' }) }
   }

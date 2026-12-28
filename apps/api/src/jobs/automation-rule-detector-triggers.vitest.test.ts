@@ -27,6 +27,8 @@ vi.mock('../db.js', () => ({
       findMany: vi.fn(async (args: { where: Record<string, any> }) =>
         args.where.productId?.in ? db.recs.filter((r: any) => args.where.productId.in.includes(r.productId)) : []),
     },
+    // No row: no level for all replenishment rules, each does what its own says.
+    replenishmentAutomationState: { findFirst: async () => null },
     automationRule: { count: vi.fn(async (args: { where: { trigger: string } }) => db.ruleCounts[args.where.trigger] ?? 0) },
   },
 }))

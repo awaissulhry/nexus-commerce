@@ -41,7 +41,7 @@ function State({ message }: { message: MessageView }) {
 
 function Photo({ file, onOpen }: { file: MessageFileView; onOpen: (() => void) | null }) {
   const [failed, setFailed] = useState(false)
-  if (!file.href || failed) return <span className={s.file} data-gone=""><ImageIcon size={14} aria-hidden />{file.name}<span className={s.fileNote}>{file.href ? 'cannot be shown here yet' : 'deleted by the channel'}</span></span>
+  if (!file.href || failed) return <span className={s.file} data-gone=""><ImageIcon size={14} aria-hidden />{file.name}<span className={s.fileNote}>{file.href ? 'cannot be shown here' : 'deleted by the channel'}</span></span>
   const src = fileUrl(file.href)
   const picture = <img className={s.photo} src={src} alt={file.name} loading="lazy" onError={() => setFailed(true)} />
   return <a className={s.photoLink} href={src} target="_blank" rel="noopener noreferrer" aria-label={`Open the photo ${file.name}`} onClick={(event) => { if (!onOpen || event.metaKey || event.ctrlKey) return; event.preventDefault(); onOpen() }}>{picture}</a>

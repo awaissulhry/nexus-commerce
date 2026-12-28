@@ -9,7 +9,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { blockOf, hasPrintedLabel, openAtChannel, waitOf, WAIT_SELECT } from '../fulfillment/order-wait.js'
+import { blockOf, hasPrintedLabel, openAtChannel, openHoldOf, waitOf, WAIT_SELECT } from '../fulfillment/order-wait.js'
 import { WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { loadShipReadiness, type ShipReadiness, type ShortLine } from '../fulfillment/ship-readiness.js'
 import { LEFT_STATUSES, shipsWithoutLabel } from '../fulfillment/ship-shipment.service.js'
@@ -46,6 +46,8 @@ const bare = (words: string) => words.trim().replace(/[.\s]+$/, '')
 const held = (reason: string | null) => `On hold: ${bare(reason ?? '') || 'no reason written'}`
 /** The wait of the order in words; null = it does not wait. */
 function waitWords(order: Row, now: Date): string | null {
+  const open = openHoldOf(order)
+  if (open) return held(open.reason)
   const wait = waitOf(order, now)
   return wait && (wait.kind === 'HOLD' ? held(wait.reason) : bare(wait.reason))
 }

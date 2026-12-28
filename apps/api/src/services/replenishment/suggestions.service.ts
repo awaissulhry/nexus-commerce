@@ -21,6 +21,7 @@ import prisma from '../../db.js'
 import { bulkPersistRecommendationsIfChanged } from '../replenishment-recommendation.service.js'
 import { logger } from '../../utils/logger.js'
 import { landedEuroCents } from './landed-cost.js'
+import { piecesNotWanted, type SwapPieces } from '../sales-aggregate.service.js'
 import { orderGap } from './order-gap.js'
 
 /** RP-1d — the page size of the product read; exported so a test can page with a small catalogue. */
@@ -214,8 +215,12 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     },
     _sum: { unitsSold: true },
   })
+  // The size that came back for another one was not wanted; the other one is counted where it went out.
+  const notWanted = await piecesNotWanted(prisma, skus, since)
+  const offOf = (sku: string, match: (p: SwapPieces) => boolean) => notWanted.reduce((n, p) => (p.sku === sku && match(p) ? n + p.pieces : n), 0)
+  const inFilter = (p: SwapPieces) => (!channelFilter || p.channel === channelFilter) && (!marketplaceFilter || p.marketplace === marketplaceFilter)
   const soldBySku = new Map<string, number>()
-  for (const r of sold) soldBySku.set(r.sku, r._sum.unitsSold ?? 0)
+  for (const r of sold) soldBySku.set(r.sku, (r._sum.unitsSold ?? 0) - offOf(r.sku, inFilter))
   // Shared stock step 7b — what this business's pool gave to its borrowers' orders is demand on its
   // own stock too (§8.1 items 1–2). Neither a channel nor a marketplace: left out under those filters.
   const poolDemand = channelFilter || marketplaceFilter ? [] : await lenderPoolDemand(prisma, { since, skus })
@@ -253,7 +258,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     arr.push({
       channel: r.channel,
       marketplace: r.marketplace,
-      unitsSold: r._sum.unitsSold ?? 0,
+      unitsSold: (r._sum.unitsSold ?? 0) - offOf(r.sku, (p) => p.channel === r.channel && p.marketplace === r.marketplace),
     })
     channelVelocityBySku.set(r.sku, arr)
   }
@@ -303,7 +308,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     const day = r.day.toISOString().slice(0, 10)
     const pooled = poolDaysBySku.get(r.sku)?.get(day) ?? 0
     poolDaysBySku.get(r.sku)?.delete(day)
-    addDay(r.sku, day, (r._sum.unitsSold ?? 0) + pooled)
+    addDay(r.sku, day, (r._sum.unitsSold ?? 0) - offOf(r.sku, (p) => p.day === day && inFilter(p)) + pooled)
   }
   for (const [sku, days] of poolDaysBySku) for (const [day, units] of days) addDay(sku, day, units)
 

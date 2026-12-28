@@ -16,7 +16,7 @@ import Link from '@/lib/workspaces/Link'
 import { withLock } from '../../../_shared/hidden/Hidden'
 import { qcRowItems, type QcVerbs } from './qcColumns'
 import {
-  atStakeOf, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
+  atStakeOf, claimedWords, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
   type DecidedItem, type QcRow,
 } from './qcModel'
 import s from './qc.module.css'
@@ -58,7 +58,7 @@ export function QcCards({ rows, verbs, count, tools, state, selected, onSelect, 
       role: 'subtitle' as const,
       draw: (r: QcRow) => <span><Link href={verbs.rowHref(r)} scroll={false} data-qc-line={r.id} className={s.cardLink}>{r.shipmentTitle}</Link>{r.supplier ? ` · ${r.supplier}` : ''}</span>,
     },
-    split: { role: 'field' as const, draw: (r: QcRow) => <span>{r.good} good · {splitWords(r, verbs.bucket).split(' of ')[0]}</span> },
+    split: { role: 'field' as const, draw: (r: QcRow) => <span>{r.good} good · {splitWords(r, verbs.bucket).split(' of ')[0]}{claimedWords(r, verbs.bucket) ? ` · ${claimedWords(r, verbs.bucket)}` : ''}</span> },
     stake: { role: 'field' as const, draw: (r: QcRow) => <b>{withLock(euro(atStakeOf(r, verbs.bucket)))}</b> },
     note: {
       role: 'field' as const,

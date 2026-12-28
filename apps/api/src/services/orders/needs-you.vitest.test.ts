@@ -78,7 +78,7 @@ beforeAll(async () => {
     await order('ADDRESS-1', 'boots-42', { shippingAddress: { address1: 'Via Prova', city: 'Torino', zip: '10100', country_code: 'IT' } })
     await order('SWISS-1', 'glove', { shippingAddress: { address1: 'Weg 1', city: 'Bern', country_code: 'CH' } })
     await order('CANCEL-1', 'boots-42', { channel: 'EBAY', ebayMetadata: { buyerCancels: true } })
-    await order('CANCEL-2', null, { channel: 'AMAZON', fulfillmentMethod: 'FBM', items: [{ sku: 'boots-42', productId: 'boots-42', quantity: 1, price: '1', amazonMetadata: { BuyerRequestedCancel: { IsBuyerRequestedCancel: 'true', BuyerCancelReason: 'x' } } }] })
+    await order('CANCEL-2', null, { channel: 'AMAZON', fulfillmentMethod: 'FBM', items: [{ sku: 'boots-42', productId: 'boots-42', quantity: 1, price: '1', amazonMetadata: { BuyerRequestedCancel: { IsBuyerRequestedCancel: 'true', BuyerCancelReason: 'Found cheaper somewhere else' } } }] })
     const unsure = await order('UNSURE-1', 'boots-42', { cancelOpen: 'NOT_SURE' })
     await db().channelCancel.create({ data: { orderId: unsure, openOrderId: unsure, channel: 'SHOPIFY', state: 'NOT_SURE', reason: 'x', askedAt: at(-2) } })
     const held = await order('HOLD-1', 'boots-42'); await snoozeOrders({ orderIds: [held], hold: true, reason: 'Boss looks at it' }, 'user-1')
@@ -197,13 +197,13 @@ describe('Needs you', () => {
     expect([of(plain, 'RISK-1'), of(blind, 'RISK-1')].map((r) => 'money' in r)).toEqual([false, false])
     expect(of(money, 'RISK-1').money).toMatchObject({ paid: 10_000, profit: null, why: expect.arrayContaining([expect.stringContaining('Nobody wrote the cost of')]) })
   })
-  it('🔴 a late order: Hold after its own buttons, with the route of every other hold, and Release after it; no parcel: grey, and why', async () => {
+  it('🔴 a late order: Hold after its own buttons, with the route of every other hold, and Release after it; also when it has no parcel yet', async () => {
     const { holdOrders, releaseOrders } = await import('../fulfillment/ship-queue-actions.service.js')
     const verbsAt = async (number: string) => (await read()).rows.find((r) => r.number === number)!.need!.verbs.map((verb) => [verb.id, verb.held ?? null])
-    expect(await verbsAt('LATE-1')).toEqual([['write', null], ['hold', 'It is late and has no parcel yet, so there is nothing to hold.']])
+    expect(await verbsAt('LATE-1')).toEqual([['write', null], ['hold', null]])
     expect(await verbsAt('SHORT-1'), 'it ships in an hour').toContainEqual(['hold', 'It must ship within 2 hours: there is no time left to wait.'])
     const id = await inside(async () => { const made = await order('LATE-2', 'boots-42', { shipByDate: at(-30) }); await thread(made); return made })
-    expect(await verbsAt('LATE-2')).toEqual([['reply', null], ['label', null]])
+    expect(await verbsAt('LATE-2')).toEqual([['reply', null], ['label', null], ['hold', null]])
     await inside(() => db().shipment.create({ data: { orderId: id, warehouseId: 'wh', status: 'DRAFT', carrierCode: 'SENDCLOUD' } }))
     expect(await verbsAt('LATE-2')).toEqual([['reply', null], ['label', null], ['hold', null]])
     expect((await inside(() => holdOrders({ orderIds: [id], reason: 'Wait for stock' }, 'user-1'))).body).toMatchObject({ held: 1, skipped: [] })
@@ -213,6 +213,38 @@ describe('Needs you', () => {
     expect((await inside(() => releaseOrders({ orderIds: [id] }, 'user-1'))).body).toMatchObject({ released: 1 })
     expect(await verbsAt('LATE-2')).toContainEqual(['hold', null])
     await inside(() => db().order.update({ where: { id }, data: { deletedAt: at(0) } }))
+  })
+  it('🔴 a late order without a parcel is held until Release: "On hold", for you, in Today and in the number of the menu, and no button for many takes it', async () => {
+    const { holdOrders, releaseOrders } = await import('../fulfillment/ship-queue-actions.service.js')
+    const { bulkAsk } = await import('./bulk-ask.js')
+    const { today } = await import('../today/today.js')
+    const id = await inside(() => order('LATE-3', 'boots-42', { shipByDate: at(-30), channel: 'AMAZON', fulfillmentMethod: 'FBM' }))
+    const row = async () => (await read()).rows.find((r) => r.number === 'LATE-3')
+    const [menu, canGo] = [await inside(() => needsYouCount(NOW)), (await read()).top.canGo!.orderIds]
+    expect([await row(), canGo.includes(id)], 'nothing stops it before').toEqual([undefined, true])
+    expect((await inside(() => holdOrders({ orderIds: [id], reason: 'Wait for the boss' }, 'user-1'))).body).toEqual({ held: 1, shipments: 0, skipped: [] })
+    try {
+      await inside(() => db().order.update({ where: { id }, data: { shipHeldAt: at(-50) } }))
+      expect((await row())!.need).toMatchObject({ kind: 'ON_HOLD', chip: 'hold', turn: 'YOU', title: 'On hold: Wait for the boss', short: 'Held for 2 days. Hurts the late shipment rate at Amazon. No end: release it, or it stays here', verbs: [{ id: 'release' }, { id: 'write' }] })
+      expect((await row())!.state).toBe('ON_HOLD')
+      expect(await inside(() => needsYouCount(NOW))).toBe(menu + 1)
+      expect((await read()).top.canGo!.orderIds, 'not in "Print labels"').not.toContain(id)
+      const line = (await inside(() => today(owner, NOW))).lines.find((one) => one.id === 'waits')!
+      expect(line.count).toBe(menu + 1)
+      const listed = async (view: string) => (await inside(() => allOrders(owner, { view, search: 'LATE-3' }, NOW))).rows.map((r) => r.number)
+      expect([await listed('hold'), await listed('to_ship')]).toEqual([['LATE-3'], []])
+      expect(await inside(() => bulkAsk('release', [id], NOW))).toMatchObject({ go: [], lines: [{ id, why: 'On hold: Wait for the boss', can: true }] })
+      expect(await inside(() => bulkAsk('shipped', [id], NOW))).toMatchObject({ go: [], lines: [{ id, why: 'On hold: Wait for the boss', can: false }] })
+      const window = (await inside(() => orderWindow(id, owner, NOW)))!
+      expect([window.actions.hold.held, window.actions.release.held]).toEqual(['The parcel waits already.', null])
+    } finally { await inside(() => releaseOrders({ orderIds: [id] }, 'user-1')) }
+    expect([await inside(() => needsYouCount(NOW)), (await read()).top.canGo!.orderIds.includes(id)]).toEqual([menu, true])
+    await inside(() => db().order.update({ where: { id }, data: { deletedAt: at(0) } }))
+  }, 60_000) // the whole page is read a dozen times
+  it('🔴 Amazon says why the buyer cancels: the row says it, but not to a person who may not read what buyers write', async () => {
+    const shortOf = async (viewer: Parameters<typeof needsYou>[0] = owner) => (await read({}, viewer)).rows.find((r) => r.number === 'CANCEL-2')!.need!.short
+    expect(await shortOf()).toBe('“Found cheaper somewhere else”. Not shipped. Does not count against us')
+    expect(await shortOf({ ...owner, can: (right: string) => right !== 'messages.view' })).toBe('Not shipped. Does not count against us')
   })
   it('one tag on many orders, and off again exactly where it was put on', async () => {
     const id = async (number: string) => (await inside<any>(() => db().order.findFirstOrThrow({ where: { channelOrderId: number } }))).id as string

@@ -147,7 +147,7 @@ export function SupplierReport({ shipmentId, supplierName, onClose }: { shipment
         </div>
         <div className={s.reportSide}>
           <p className={s.barHead}>What goes in</p>
-          <p className={s.reportText}>Every problem on this shipment, open and closed. One PDF per shipment. Photos stay on the problems in Nexus: the PDF does not carry them yet.</p>
+          <p className={s.reportText}>Every problem on this shipment, open and closed. One PDF per shipment. The PDF shows up to 4 photos of each problem.</p>
           <p className={s.barHead}>Language</p>
           <SegmentedControl ariaLabel="Language of the report" size="sm" value={language} options={LANGUAGES} onChange={setLanguage} />
           <p className={s.barHead}>Send</p>

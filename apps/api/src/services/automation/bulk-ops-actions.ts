@@ -32,8 +32,9 @@
  *   bulk_job_completed     emitted from BulkActionService.processJob
  *                          on terminal status (COMPLETED / FAILED /
  *                          PARTIALLY_COMPLETED / CANCELLED)
- *   bulk_job_failed_burst  emitted by a detector cron when failure
- *                          rate exceeds a threshold
+ *   bulk_jobs_failing      the 15-minute clock counts: 5 or more bulk
+ *                          jobs FAILED in the last hour
+ *                          (fireBulkJobsFailing); once an hour per rule
  *   schedule_fired         emitted by the schedule worker on each
  *                          successful schedule fire
  *   bulk_cron_tick         15-min recurring tick (mirrors
@@ -58,10 +59,18 @@ const approvalService = new BulkApprovalService(prisma)
 
 export const BULK_OPS_TRIGGERS = [
   'bulk_job_completed',
-  'bulk_job_failed_burst',
+  'bulk_jobs_failing',
   'schedule_fired',
   'bulk_cron_tick',
 ] as const
+
+/**
+ * The name this start had while nothing counted failed jobs (until 28 December 2026). A rule that carries it never ran, so it must not
+ * begin to by itself now that Nexus counts: nothing fires this name. A person opens the rule, chooses "Many bulk jobs fail" again and
+ * switches it on. No new rule can take it.
+ */
+export const OLD_BURST_TRIGGER = 'bulk_job_failed_burst'
+export const OLD_BURST_WORDS = 'This rule is from the time when Nexus could not count failed jobs, so it never ran. Open it, choose “Many bulk jobs fail” again, save it and switch it on.'
 
 export type BulkOpsTrigger = (typeof BULK_OPS_TRIGGERS)[number]
 

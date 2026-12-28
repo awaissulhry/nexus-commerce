@@ -34,7 +34,8 @@ import { SupplyStory } from '../../../../_area/supply/SupplyStory'
 import { useSupplyStatus } from '../../../../_area/supply/useSupplyStatus'
 import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
 import { fbaBandTone, fbaBandWords } from '../fbaBand'
-import { COPY, NEW_RULE_HREF, SUPPLY_TAB, ruleHref, type LastRunRow, type SkuWindowTab, type WindowView } from './skusModel'
+import { useGet } from '../useGet'
+import { COPY, NEW_RULE_HREF, SUPPLY_TAB, casePackRoute, caseWords, readCaseFacts, ruleHref, type LastRunRow, type SkuWindowTab, type WindowView } from './skusModel'
 import { windowTabs, type SkuWindowAction } from './skusV3'
 import s from './skus.module.css'
 
@@ -224,6 +225,7 @@ export function RunwayBlock({ view, today }: { view: WindowView; today: Date }) 
 /** The Case pack card: units a case, the case, the sealed cases at the From warehouse, the source; edited on the product. */
 export function CasePackCard({ view }: { view: WindowView }) {
   const c = view.casePack
+  const saved = useGet(casePackRoute(view.productId), readCaseFacts)
   return (
     <Card
       padded
@@ -236,7 +238,7 @@ export function CasePackCard({ view }: { view: WindowView }) {
         dense
         items={[
           { label: 'Units a case', value: c.units },
-          { label: 'Case', value: c.caseText },
+          { label: 'Case', value: caseWords(saved) },
           { label: `Sealed cases at ${c.fromCode}`, value: c.sealed },
           { label: 'Source', value: c.source },
         ]}

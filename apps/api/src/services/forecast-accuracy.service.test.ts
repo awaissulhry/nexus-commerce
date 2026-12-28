@@ -77,6 +77,9 @@ test('regimeFromGenerationTag mapping', () => {
   eq(regimeFromGenerationTag(null), 'HOLT_WINTERS')
   eq(regimeFromGenerationTag(undefined), 'HOLT_WINTERS')
   eq(regimeFromGenerationTag('UNKNOWN_TAG'), 'HOLT_WINTERS')
+  eq(regimeFromGenerationTag('CROSTON'), 'CROSTON')
+  eq(regimeFromGenerationTag('SBA+CAT_SEASONAL'), 'SBA')
+  eq(regimeFromGenerationTag('HOLT_LINEAR+CAT_SEASONAL'), 'HOLT_LINEAR')
 })
 
 // Auto-run when imported in dev. CI-grade harness lands with TECH_DEBT #42.

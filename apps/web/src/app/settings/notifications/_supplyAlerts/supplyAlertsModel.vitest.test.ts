@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  answerWords, cancelHeldReason, daysWords, eventWords, footerWords, formFromSettings, formProblems, isDirty, isSettingsView,
-  lastTestWords, maskWebhookUrl, putBody, roleOptions, saveHeldReason, secretWords, sentWords, settingsFromForm,
-  testHeldReason, timeZoneChoices, webhookListens, whoWords,
+  answerWords, bounceWords, cancelHeldReason, daysWords, eventWords, footerWords, formFromSettings, formProblems, isDirty, isSettingsView,
+  lastTestWords, mailWords, maskWebhookUrl, putBody, repeatHint, roleOptions, saveHeldReason, secretWords, sentWords, settingsFromForm, splitWho,
+  testHeldReason, timeZoneChoices, webhookListens, whoOptions, whoValue, whoWords,
   type DeliveryView, type SupplyAlertSettings,
 } from './supplyAlertsModel'
 
@@ -19,7 +19,7 @@ const DEFAULTS = (): SupplyAlertSettings => ({
   },
   soldWithinDays: 60, brands: [], quietHoursOn: true, quietFrom: '20:00', quietTo: '07:30', outIgnoresQuiet: true,
   timeZone: 'Europe/Rome', digestOn: true, digestAt: '07:30', digestDays: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
-  digestRoles: ['OWNER', 'OPS_MANAGER'], digestUserIds: [], digestEmails: [], webhookId: null,
+  digestRoles: ['OWNER', 'OPS_MANAGER'], digestUserIds: [], digestEmails: [], webhookId: null, repeat: 'ONCE',
 })
 
 const NAMES = { OWNER: 'Owner', ADMIN: 'Admin', OPS_MANAGER: 'Operations Manager', VIEWER: 'Viewer' }
@@ -206,14 +206,13 @@ describe('words', () => {
     sentAt: '2026-12-14T09:41:00.000Z', createdAt: '2026-12-14T09:41:00.000Z', ...over,
   })
 
-  it('deliveries: event, answer, and a bounce drawn as coming later', () => {
+  it('deliveries: event and answer', () => {
     expect(eventWords(d({}))).toBe('supply.status_changed · Critical → Out')
     expect(eventWords(d({ fromLevel: 'OUT', level: 'BACK_TO_OK' }))).toBe('supply.status_changed · Out → OK')
-    expect(eventWords(d({ kind: 'DIGEST' }))).toBe('supply.digest')
+    expect(eventWords(d({ kind: 'DIGEST', level: null }))).toBe('supply.digest')
     expect(answerWords(d({}))).toEqual({ text: '200 OK · 182 ms', tone: 'success' })
     expect(answerWords(d({ status: 'FAILED', answerStatus: 502, answerMs: null, error: 'Bad gateway' })).text).toBe('Failed · 502 · Bad gateway')
     expect(answerWords(d({ status: 'WAITING', skipReason: 'quiet hours' })).text).toBe('Waits (quiet hours)')
-    expect(answerWords(d({ status: 'BOUNCED' }))).toMatchObject({ held: true })
   })
 
   it('times in the business time zone: today the hour, another day the date too', () => {
@@ -238,5 +237,31 @@ describe('words', () => {
   it('time zone choices keep the stored one and drop names the server refuses', () => {
     expect(timeZoneChoices('Europe/Rome', ['UTC', 'Europe/Rome'])).toEqual(['Europe/Rome'])
     expect(timeZoneChoices('Asia/Tokyo', null)[0]).toBe('Asia/Tokyo')
+  })
+})
+
+describe('told again, single people, and mails that came back', () => {
+  it('🔴 Repeat is born "once", also for a server that does not send it yet; a pick is one changed field', () => {
+    const { repeat: _r, ...old } = DEFAULTS()
+    const f = formFromSettings(old as SupplyAlertSettings)
+    expect([f.repeat, putBody(old as SupplyAlertSettings, f)]).toEqual(['ONCE', {}])
+    f.repeat = 'DAILY_OUT'
+    expect(putBody(DEFAULTS(), f)).toEqual({ repeat: 'DAILY_OUT' })
+    expect(repeatHint('ONCE', '07:30')).toBe('A SKU that stays Out is only in the digest.')
+    expect(repeatHint('WEEKLY', '08:00')).toBe('Also each Monday at 08:00: one message with every SKU that is still Out, Critical or Low.')
+  })
+  it('🔴 Who: roles and people in one list, and back; a person who left stays visible until somebody takes them out', () => {
+    const people = [{ id: 'u1', name: 'Anna' }, { id: 'u2', name: 'Bruno' }]
+    const options = whoOptions([{ value: 'OWNER', label: 'Owner' }], people, ['u1', 'gone'])
+    expect(options.map((o) => [o.value, o.label])).toEqual([['role:OWNER', 'Owner'], ['user:u1', 'Anna'], ['user:u2', 'Bruno'], ['user:gone', 'Somebody who left the team']])
+    expect(splitWho(whoValue(['OWNER'], ['u1']))).toEqual({ roles: ['OWNER'], userIds: ['u1'] })
+    expect([whoWords(['OWNER'], ['u1'], NAMES, people), whoWords([], ['u1', 'u2'], NAMES, people), whoWords([], ['gone'], NAMES, people)]).toEqual(['Owner + Anna', '2 people', '1 person'])
+  })
+  it('🔴 a bounced mail is a mail that did not arrive, and the page says what Nexus can know', () => {
+    expect(answerWords({ status: 'BOUNCED', answerStatus: null, answerMs: null, error: null, skipReason: null })).toEqual({ text: 'Bounced: the mail came back', tone: 'danger' })
+    expect([mailWords({ kind: 'DIGEST', level: null, sku: null, fromLevel: null }), mailWords({ kind: 'DIGEST', level: 'OUT', sku: null, fromLevel: null }), mailWords({ kind: 'LEVEL_CHANGE', level: 'BACK_TO_OK', sku: 'A', fromLevel: 'OUT' })]).toEqual(['Daily digest', 'Told again', 'A · Out → OK'])
+    expect(eventWords({ kind: 'DIGEST', fromLevel: null, level: 'OUT' })).toBe('supply.repeat')
+    expect(bounceWords(true)).toContain('email.bounced')
+    expect(bounceWords(false)).toContain('cannot tell Nexus')
   })
 })

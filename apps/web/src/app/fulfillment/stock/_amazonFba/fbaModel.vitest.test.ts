@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   NO_BRAND, clearedFba, fbaBrandOptions, fbaFiltersOn, fbaMarkets, fbaRows, fbaTiles, filterFbaRows, marketOf, onTheWayByProduct, ownWarehouses,
-  panEuConnected, parseFbaParams, phoneLine, readLead, readLineWords, readState, serializeFbaParams,
+  parseFbaParams, phoneLine, readLead, readLineWords, readState, serializeFbaParams,
   type ApiLocation, type ApiProduct, type ApiShipment,
 } from './fbaModel'
 
@@ -31,9 +31,12 @@ const SHIPS: ApiShipment[] = [
 describe('amazon fba address', () => {
   it('reads view, search, market and on the way; writes back only what differs and keeps the window keys', () => {
     const s = parseFbaParams('view=aged&q=gale&market=de,it&onTheWay=1&page=2&pageSize=100&product=X')
-    expect(s).toEqual({ view: 'aged', q: 'gale', market: ['DE', 'IT'], brand: [], onTheWay: true, none: false, page: 2, pageSize: 100 })
+    expect(s).toEqual({ view: 'aged', q: 'gale', market: ['DE', 'IT'], brand: [], onTheWay: true, none: false, state: null, page: 2, pageSize: 100 })
     expect(serializeFbaParams(s, 'product=X')).toBe('product=X&view=aged&q=gale&market=DE%2CIT&onTheWay=1&page=2&pageSize=100')
     expect(serializeFbaParams(parseFbaParams('view=nope&pageSize=7'))).toBe('')
+    // The kind of difference belongs to FBA vs Nexus alone.
+    expect(serializeFbaParams(parseFbaParams('view=recon&state=missing'))).toBe('view=recon&state=missing')
+    expect(serializeFbaParams(parseFbaParams('state=missing'))).toBe('')
     expect(fbaFiltersOn(s)).toBe(3)
     expect(clearedFba(s)).toMatchObject({ view: 'aged', q: '', market: [], onTheWay: false, page: 1 })
   })
@@ -94,8 +97,8 @@ describe('markets and rows', () => {
   })
 })
 
-describe('the read line and Pan-EU', () => {
-  const status = (configured: boolean, enabled: boolean) => ({ amazonFbaCron: { configured, enabled, lastReconciliationAt: null, lastReconciliationDelta: null }, panEu: { enabledIntent: false, adapterWired: false, silentSkipRisk: false } })
+describe('the read line', () => {
+  const status = (configured: boolean, enabled: boolean) => ({ amazonFbaCron: { configured, enabled, lastReconciliationAt: null, lastReconciliationDelta: null } })
   it('says off, no account, or on; never claims a read time it does not have', () => {
     expect(readState(null)).toBe('unknown')
     expect(readState(status(false, false))).toBe('noAccount')
@@ -105,20 +108,17 @@ describe('the read line and Pan-EU', () => {
     expect(readLead('2026-12-14T10:30:00Z', now, () => '10:30')).toBe('Last change read from Amazon 12 min ago (10:30)')
     expect(readLead(null, now, () => '')).toBe('No change read from Amazon yet')
   })
-
-  it('stays not connected while the reader is a stub and nothing is filled', () => {
-    expect(panEuConnected(status(true, true), { perFc: [], aged: [], unfulfillable: [], generatedAt: '' })).toBe(false)
-    expect(panEuConnected({ ...status(true, true), panEu: { enabledIntent: true, adapterWired: true, silentSkipRisk: false } }, null)).toBe(true)
-  })
 })
 
 describe('read only', () => {
-  it('no file of the page sends a write or names a write route', () => {
+  it('the one press asks for a fresh read; no file of the page sends anything else or names a write route', () => {
     const dir = __dirname
     const files = [...readdirSync(dir).filter((f) => /\.(ts|tsx)$/.test(f) && !f.includes('.vitest.')), path.join('..', 'amazon-fba', 'page.tsx')]
     for (const f of files) {
       const code = readFileSync(path.join(dir, f), 'utf8')
-      expect(code, f).not.toMatch(/method:\s*['"](POST|PATCH|PUT|DELETE)/)
+      const writes = code.match(/fetch\([^\n]*method:\s*['"](POST|PATCH|PUT|DELETE)[^\n]*/g) ?? []
+      expect(writes, f).toEqual(f === 'AskAmazon.tsx' ? [expect.stringContaining('FBA_READS.readNow')] : [])
+      expect(code, f).not.toMatch(/Coming later|Not connected/)
       expect(code, f).not.toMatch(/sendCommand|\/stock\/sync['"`]|adjust-location|bulk-transfer/)
     }
   })

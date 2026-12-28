@@ -571,7 +571,7 @@ function useReadinessQuery(productId: string, market: string | null, nonce: numb
         if (res.status === 404) {
           setQuery({
             status: 'unavailable',
-            reason: 'Readiness is not served yet (PES.5 owns GET /api/products/:id/readiness).',
+            reason: 'Nexus did not find this product. Reload the page.',
           })
           return
         }

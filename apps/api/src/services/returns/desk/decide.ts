@@ -45,12 +45,15 @@ export function labelHeld(desk: Desk): string | null {
   if (desk.ret.returnLabelUrl) return 'There is a label already.'
   return ['requested', 'approved'].includes(desk.facts.goods) ? null : 'The parcel is on its way, or here.'
 }
-export const labelPrice = async (desk: Desk): Promise<number | null> => {
+/** What a label usually costs, for any number of returns with one read. */
+export const labelPrices = async (): Promise<(desk: Pick<Desk, 'country'>) => number | null> => {
   const { readCostBook } = await import('../../numbers/costs.js')
   const { readingContext } = await import('../../numbers/sales.js')
   const now = new Date()
-  return (await readCostBook({ from: now, to: now }, await readingContext(), [])).usualLabel(desk.country === 'GB' ? 'UK' : desk.country)
+  const book = await readCostBook({ from: now, to: now }, await readingContext(), [])
+  return (desk) => book.usualLabel(desk.country === 'GB' ? 'UK' : desk.country)
 }
+export const labelPrice = async (desk: Desk): Promise<number | null> => (await labelPrices())(desk)
 
 const wayBackWords = (desk: Desk) => (OUR_FAULT.includes(desk.reason) ? 'The goods were not right: we pay.' : `Your rule says: ${desk.start.wayBack === 'US' ? 'we pay' : 'the buyer pays'}.`)
 

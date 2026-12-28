@@ -2,7 +2,7 @@ import { hasVariationMappingOverride } from '@nexus/shared/variation-mapping'
 import { loadStoredVariationProjection } from './stored-variation-projection.js'
 import { categoryForListing, resolveCategoriesForProducts } from './mapping/category-mapping.service.js'
 import { resolveVariationProjection } from './variation-rules.service.js'
-import { variationCollisionGroups } from './variation-collisions.js'
+import { variationAxisValue, variationCollisionGroups } from './variation-collisions.js'
 /**
  * VT.1b — the read model and the blast-radius simulation behind
  * `GET|PUT /pim/channel-mapping/:channel/:code/variations[/:categoryId]` (VX §11.1, design §3.7).
@@ -311,6 +311,58 @@ export async function simulateVariationRule(input: VariationRuleViewInput & { ru
     const families = await familiesFor(input.channel.toUpperCase(), input.market.toUpperCase(), input.categoryId?.trim() || null)
     const { follow, wouldCollide, total, override } = await measureVariationFamilies(input, families, input.rule)
     return { follow, wouldCollide, total, override }
+  })
+}
+
+// ── "Look first": one family with the rule as it stands on the page ──
+
+export interface VariationRulePreview {
+  product: { id: string; sku: string; name: string | null }
+  listings: Array<{
+    listingId: string; aliasKey: string; accountId: string | null
+    /** This listing has a choice of its own (or a rule of its category): the rule on the page does not reach it. */
+    keepsOwn: boolean
+    theme: string | null
+    /** What goes to the channel, in its order. `unbound`: the channel has no field for it. */
+    axes: Array<{ label: string; channelName: string; unbound: boolean }>
+    dropped: string[]
+    variants: Array<{ sku: string; values: string[]; clashes: boolean }>
+    /** Of all variants, also when the list is cut. */
+    counts: { variants: number; clash: number; empty: number }
+  }>
+}
+const PREVIEW_VARIANTS = 200
+
+/**
+ * What a channel would get for one family under `rule` (`undefined` = as it is today), on each of its listings in this market. The same
+ * reads and the same projection as the count above, so the two never disagree. Reads only: no rule is saved and nothing is sent.
+ */
+export async function previewVariationRule(input: VariationRuleViewInput & { productId: string; rule?: StoredVariationRule | null }): Promise<VariationRulePreview | null> {
+  return inDatabaseTransaction(prisma, async () => {
+    const channel = input.channel.toUpperCase(), market = input.market.toUpperCase(), categoryId = input.categoryId?.trim() || null
+    const family = (await familiesFor(channel, market, categoryId)).find((one) => one.id === input.productId)
+    if (!family) return null
+    const { getInformationSheet } = await import('./information-sheet.js')
+    const listings: VariationRulePreview['listings'] = []
+    for (const listing of family.channelListings) {
+      const accountId = listing.channelConnectionId
+      const { input: facts } = await loadStoredVariationProjection({ productId: family.id, channel, market, listingId: listing.id, aliasKey: listing.aliasKey })
+      const sheet = await getInformationSheet({ productId: family.id, scope: 'channel', channel, market, ...(accountId ? { accountId } : {}), includeMapping: true })
+      const variants = (facts.family.variants ?? []).map((variant) => ({ ...variant, axisValues: sheet.rows.find((row) => row.id === variant.id && (row.aliasId ?? '') === listing.aliasKey)?.axisValues ?? {} }))
+      facts.family.variants = variants
+      const keepsOwn = hasOwnOverride(channel, listing) || (!categoryId && !!facts.rule?.category)
+      if (!keepsOwn && input.rule !== undefined) facts.rule = input.rule ? { label: input.rule.label ?? 'Proposed rule', category: categoryId, theme: input.rule.theme, mapping: input.rule.axes } : null
+      const cell = resolveVariationProjection(facts), axes = cell.axes.filter((axis) => axis.included), going = variants.filter((variant) => variant.included)
+      const clash = new Set(variationCollisionGroups(axes.map((axis) => axis.familyKey), variants).flatMap((group) => group.members.map((member) => member.id)))
+      const values = (variant: (typeof variants)[number]) => axes.map((axis) => variationAxisValue(variant.axisValues, axis.familyKey))
+      listings.push({
+        listingId: listing.id, aliasKey: listing.aliasKey, accountId, keepsOwn, theme: cell.theme?.code ?? null,
+        axes: axes.map((axis) => ({ label: axis.label, channelName: axis.channelName, unbound: !!axis.unbound })), dropped: cell.dropped,
+        variants: going.slice(0, PREVIEW_VARIANTS).map((variant) => ({ sku: variant.sku, values: values(variant), clashes: clash.has(variant.id) })),
+        counts: { variants: going.length, clash: clash.size, empty: going.filter((variant) => values(variant).some((value) => !value.trim())).length },
+      })
+    }
+    return { product: { id: family.id, sku: family.sku, name: family.name }, listings }
   })
 }
 

@@ -319,6 +319,9 @@ const nextConfig = {
       // NOT caught, deliberately: /marketing/ads/rules-automation/fleet/… , where
       // the components and the worker page still live. Different path, untouched.
       { source: '/marketing/ads/fleet', destination: '/fleet', permanent: true },
+      // Two pages that only said what they would be one day (28 December 2026). Not permanent: a real page may take the address back.
+      { source: '/fleet/files', destination: '/fleet', permanent: false },
+      { source: '/fleet/cost', destination: '/fleet', permanent: false },
       { source: '/marketing/ads/fleet/:path*', destination: '/fleet/:path*', permanent: true },
 
       // ── Ads fix 7d (review 8.8) — the dead "trading desk" links ────────────

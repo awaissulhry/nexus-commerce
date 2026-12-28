@@ -1,7 +1,7 @@
 /** ISR v2 ST-3 — the Overview's bulk actions: targets, payloads per row, qty ≤ free, reasons, result grouping, retry set. */
 import { describe, expect, it } from 'vitest'
 import {
-  ADJUST_REASONS, WRITE_OFF_REASONS, allFree, countReason, countWay, keptReason, pieceWay, reasonGroups, adjustBody, adjustLines, adjustOutcome, adjustSummary, adjustWords, chosenShelves, reorderHeld, typeHeld, costOf, expandTicked, fixableIds, mergeResults, moveBody,
+  ADJUST_REASONS, WRITE_OFF_REASONS, allFree, countReason, countWay, keptReason, pieceWay, reasonGroups, reasonMisfit, adjustBody, adjustLines, adjustOutcome, adjustSummary, adjustWords, chosenShelves, reorderHeld, typeHeld, costOf, expandTicked, fixableIds, mergeResults, moveBody,
   moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, pausedRows, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, plural, targetOf, tickedWords, transferOutcome,
   transferSource, undoBody, undoOutcome, undoable, type BulkTarget,
@@ -112,6 +112,14 @@ describe('Adjust (S02): the same 10 reasons, one change per row, checked writes'
     expect(keptReason('DAMAGE', 'in', 'in')).toBe('DAMAGE')
     // The number is on its way ("-"): nothing is known yet.
     expect(keptReason('DAMAGE', 'out', null)).toBe('DAMAGE')
+  })
+
+  it('🔴 "Set the count" on many rows: a reason for pieces that go out does not book rows that go up, and the other way round', () => {
+    // 5 pieces on every row: one row went from 2 up to 5 and was written down as "Damage".
+    const rows = (reason: string, before: number[], count = 5) => reasonMisfit(adjustLines(before.map((onHand, i) => ({ ...targets()[0]!, id: `r${i}`, onHand, reserved: 0, free: onHand })), 'set', count, true), reason)
+    expect(rows('DAMAGE', [9, 2])).toBe('1 row goes up: “Damage” does not fit.')
+    expect(rows('FOUND', [9, 8, 2])).toBe('2 rows go down: “Found” does not fit.')
+    expect([rows('DAMAGE', [9, 5]), rows('FOUND', [2]), rows('RECOUNT', [9, 2]), rows('OTHER', [9, 2]), rows('', [9, 2])]).toEqual([null, null, null, null, null])
   })
 
   it('🔴 the count of ONE row: a higher number takes no write-off, a lower one finds nothing; what no longer fits is Recount', () => {
@@ -348,6 +356,8 @@ describe('Reserve and Set reorder point (kept from live)', () => {
     expect(reserveBody(t, 2, 'PENDING_ORDER', ' 402-1 ', 10_000, 4_000)).toEqual({ productId: 'gale-L', locationId: 'main', quantity: 2, reason: 'PENDING_ORDER', orderId: '402-1', ttlMs: 6_000 })
     expect(reserveBody(t, 1, 'MANUAL_HOLD', '', null, 4_000)).toEqual({ productId: 'gale-L', locationId: 'main', quantity: 1, reason: 'MANUAL_HOLD' })
     expect(reserveBody(t, 1, 'MANUAL_HOLD', '', 3_000, 4_000)).toBeNull()
+    // The note was drawn and could not be typed until 28 December 2026.
+    expect(reserveBody(t, 1, 'PROMOTION', '', null, 4_000, '  For the fair ')).toEqual({ productId: 'gale-L', locationId: 'main', quantity: 1, reason: 'PROMOTION', note: 'For the fair' })
   })
 
   it('the shared pool refusal keeps its words', () => {
