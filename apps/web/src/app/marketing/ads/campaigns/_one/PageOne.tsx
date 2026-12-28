@@ -20,6 +20,7 @@ import { StepUp } from '../../rules-automation/_rules/StepUp'
 import { lostWords } from '../../_shared/lostWords'
 import { serverWords } from '../../_shared/serverWords'
 import { NEEDS_MONEY } from '../../_shared/whole'
+import { BoxesOf, useBoxes } from '../../_parts/boxes'
 
 const GUARD = { off: { word: 'Off', tone: 'neutral' as const }, observe: { word: 'Watch', tone: 'info' as const }, auto: { word: 'Auto', tone: 'positive' as const } }
 /** One write; null when it worked. */
@@ -133,7 +134,7 @@ function Log({ campaigns, currency, on }: { campaigns: string[] | null; currency
 
 /** Which searches matter: from Amazon's weekly report. What is not ticked comes into the list too, but switched off. */
 function TermWindow({ id, rows, start, set, onClose, onDone }: { id: string; rows: WeekRow[]; start: string[]; set: CoverageSet | null; onClose: () => void; onDone: () => void }) {
-  const [on, setOn] = useState<ReadonlySet<string>>(new Set(start)), [want, setWant] = useState<Record<string, number>>({}), [bid, setBid] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
+  const boxes = useBoxes(), [on, setOn] = useState<ReadonlySet<string>>(new Set(start)), [want, setWant] = useState<Record<string, number>>({}), [bid, setBid] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const bad = [...on].some((w) => bid[w]?.trim() && cents(bid[w]!) == null), list = [...rows].sort((a, b) => Number(start.includes(b.term)) - Number(start.includes(a.term)) || b.marketImpressions - a.marketImpressions)
   const go = async () => {
     setBusy(true)
@@ -148,12 +149,12 @@ function TermWindow({ id, rows, start, set, onClose, onDone }: { id: string; row
     if (why) setError(why); else onClose()
   }
   return (
-    <Modal className="am-win" open onClose={onClose} size="xl" title="Which searches matter?" subtitle={`From Amazon’s weekly search report: searches with ${count(ENOUGH_VIEWS)} views or more in this market.`} footer={<><span className="am-sub">{on.size} picked. The others come into the list too, switched off.</span><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!on.size ? 'Pick a search first' : bad ? 'One highest bid is no number' : null} onClick={() => void go()}>Guard {on.size || ''} {on.size === 1 ? 'search' : 'searches'}</Go></>}>
+    <BoxesOf boxes={boxes}><Modal className="am-win" open onClose={onClose} size="xl" title="Which searches matter?" subtitle={`From Amazon’s weekly search report: searches with ${count(ENOUGH_VIEWS)} views or more in this market.`} footer={<><span className="am-sub">{on.size} picked. The others come into the list too, switched off.</span><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!on.size ? 'Pick a search first' : boxes.why ? boxes.why : bad ? 'One highest bid is no number' : null} onClick={() => void go()}>Guard {on.size || ''} {on.size === 1 ? 'search' : 'searches'}</Go></>}>
       <div className="am-col am-gap">{error && <Banner tone="danger" title="Not all of it worked">{error}</Banner>}
         <SummaryTable label="Searches" density="roomy" stackOnPhone columns={['Pick', 'Search', 'Seen by all', 'Seen now', 'You want', 'Highest bid']} widths={['56px', '30%', '12%', '12%', '20%', '20%']} align={[undefined, undefined, 'right', 'right', undefined, undefined]} rows={list.map((r) => ({ id: r.term, cells: [
           <Checkbox key="c" checked={on.has(r.term)} onChange={() => setOn((s) => { const n = new Set(s); if (!n.delete(r.term)) n.add(r.term); return n })} aria-label={`Pick ${r.term}`} />, <b key="b">{r.term}</b>, count(r.marketImpressions), seenWords(r.share),
           <PercentStepper key="n" size="sm" value={want[r.term] ?? 30} min={5} max={100} step={5} suffix="%" onChange={(v) => setWant((x) => ({ ...x, [r.term]: v }))} aria-label={`How much you want for ${r.term}`} />, <span key="m" className="am-w128"><Input size="sm" prefix="€" inputMode="decimal" placeholder="None" value={bid[r.term] ?? ''} onChange={(e) => setBid((x) => ({ ...x, [r.term]: e.target.value }))} aria-label={`Highest bid for ${r.term}`} /></span>,
         ] }))} /></div>
-    </Modal>
+    </Modal></BoxesOf>
   )
 }

@@ -25,10 +25,12 @@ import { calendarOf, shapeOf, weightsOf } from '../_model/calendar'
 import { curveOf, dayWords, draftKey, endAt, lineOf, monthFault, monthLong, monthName, oldLimits, placeWords, savePlan, storedOf, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
 import { DaysCard, type DaysValue } from './DaysCard'
 import { dayLong, STEPS, type Said } from './MonthTab'
+import { BoxesOf, useBoxes } from '../../_parts/boxes'
 
 const text = (cents: number | null | undefined) => (cents == null ? '' : cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2))
 
 export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSaved, onTab }: { m: AdsMonthAnswer; row: AdsMonthRow; ids: readonly string[]; tab: string | null; held: string | null; onGo: (id: string) => void; onClose: () => void; onSaved: (s: Said) => void; onTab: (t: string | null) => void }) {
+  const boxes = useBoxes()
   const past = m.kind === 'past', now = m.kind === 'now', amazon = !r.standing, shut = held ?? r.noWrite, name = monthName(m.month), after = adsMonthPlus(m.month, 1), next = monthName(after, m.month), first = dayWords(after, 1)
   const tabs = [{ id: 'month', label: now ? 'This month' : past ? 'The month' : 'The plan' }, ...(amazon ? [{ id: 'days', label: 'Money for each day' }] : []), ...(past ? [] : [{ id: 'camps', label: 'Campaigns', count: r.campaigns }]), { id: 'past', label: 'Past months' }], tab = tabs.some((t) => t.id === t0) ? t0! : 'month'
   // ── what a person types; nothing is saved before "Save" ──
@@ -69,7 +71,7 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
     })() } }
     onSaved(said); if (!no.length) onClose()
   }
-  const heldSave = busy ? 'One moment…' : wrong ?? wrongNext ?? badLimit ?? (n ? null : 'Nothing is changed')
+  const heldSave = busy ? 'One moment…' : boxes.why ?? wrong ?? wrongNext ?? badLimit ?? (n ? null : 'Nothing is changed')
   const title = `${placeWords(r)}, ${past || !now ? monthLong(m.month) : name}`, sub = past ? `Closed. ${r.spendCents == null ? 'No day of it was read.' : `${euro0(r.spendCents, r.currency)}${r.plan.budgetCents ? ` of ${euro0(r.plan.budgetCents, r.currency)}` : ''} were spent.`}` : !now ? `A plan. It starts on ${dayWords(m.month, 1)}.` : line == null ? 'No day of this month is read yet.' : over != null && !was.fits ? `At the speed of today it costs ${euro0(line, r.currency)}: ${euro0(over, r.currency)} over the limit.` : over == null ? `At the speed of today it costs ${euro0(line, r.currency)}. There is no limit.` : `At the speed of today it costs ${euro0(line, r.currency)}: it fits.`
 
   const daysOf = (value: DaysValue, shutNow: boolean) => <DaysCard m={m} row={r} budgetCents={typed != null && !Number.isNaN(typed) && typed > 0 ? typed : null} value={value} onChange={setDays} held={shutNow} day={day} onDay={setDay} />
@@ -84,7 +86,7 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
   const footer = past || tab === 'past' || shut ? undefined : <><span className="ads-sub">{now ? 'Saved in Nexus. The helpers act in at most 30 minutes.' : `Saved in Nexus. It starts on ${dayWords(m.month, 1)}.`}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => void save()} heldReason={heldSave}>Save</Button></>
 
   return (
-    <DetailModal open onClose={onClose} title={title} subtitle={sub} meta={<>{now ? line != null && over != null && <Tag tone={was.fits ? 'positive' : 'danger'}>{was.fits ? 'Fits' : 'Does not fit'}</Tag> : <Tag tone={past ? 'neutral' : 'info'}>{past ? 'Closed' : 'Not started'}</Tag>}<Tag>{many(r.campaigns, 'campaign')}</Tag></>}
+    <BoxesOf boxes={boxes}><DetailModal open onClose={onClose} title={title} subtitle={sub} meta={<>{now ? line != null && over != null && <Tag tone={was.fits ? 'positive' : 'danger'}>{was.fits ? 'Fits' : 'Does not fit'}</Tag> : <Tag tone={past ? 'neutral' : 'info'}>{past ? 'Closed' : 'Not started'}</Tag>}<Tag>{many(r.campaigns, 'campaign')}</Tag></>}
       nav={{ ids: [...ids], current: r.id, onGo, noun: 'budget' }} activeTab={tab} onTabChange={(t) => onTab(t === 'month' ? null : t)} tabs={tabs} footer={footer}>
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title="Not everything is saved">{bad}</Banner>}
@@ -117,7 +119,7 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
         </div>}
         {tab === 'past' && <Past place={r.place} currency={r.currency} standing={r.standing} />}
       </div>
-    </DetailModal>
+    </DetailModal></BoxesOf>
   )
 }
 

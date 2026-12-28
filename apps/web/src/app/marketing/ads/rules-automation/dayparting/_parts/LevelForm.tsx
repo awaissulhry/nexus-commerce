@@ -5,12 +5,13 @@
  * stands under the brushes of the plan page and in the window "All levels". It changes nothing by itself: every change goes
  * up as a `LevelEdit`, and the caller lays it on the plan, on one campaign or on the level's standard.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Button, Checkbox, Input, Select, Tag, Tooltip } from '@/design-system/primitives'
+import { Bubble } from '../../../_frame/Bubble'
+import { useBoxesHere } from '../../../_parts/boxes'
 import { PercentStepper } from '../../../_parts/PercentStepper'
 import { roomFor } from '../../../_parts/fieldRoom'
-import { readAmount } from '../../../_shared/budgetInput'
 import { CHANGE_NEEDS_MONEY, NEEDS_MONEY } from '../../../_shared/whole'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { bidIn, editHeld, LIMITS, LOWEST_CENTS, ownWords, PLACES, priceWords, ticked, without, type Base, type Level, type LevelEdit, type LevelRow, type Own, type PriceKit, type Reach } from '../_model/levels'
@@ -18,19 +19,27 @@ import { amountTyped } from '../_model/amountTyped'
 import { weekWords, type Week } from '../_model/week'
 import { colour } from './bits'
 
-/** An amount a person types ("0,45"): the page hears it as cents, when it is one. Left empty: null, where that is allowed. */
+/** An amount a person types ("0,45"): the page hears it as cents, when it is one. Left empty: null, where that is allowed. What is no amount stays as it is typed, says why, and holds the save. */
 export function MoneyInput({ cents, onCents, symbol, label, min = LOWEST_CENTS, empty, held }: { cents: number | null; onCents: (v: number | null) => void; symbol: string; label: string; min?: number; empty?: string; held?: string | null }) {
-  const shown = cents == null ? '' : (cents / 100).toFixed(2)
-  const [text, setText] = useState(shown), [wrong, setWrong] = useState(false)
-  // What stood there when the person came. While the text is no amount the page holds this one: with "12.50" taken away letter by letter, a bid of €1.00 was saved from an empty box.
-  const came = useRef(cents), half = useRef(false)
-  useEffect(() => { if (half.current) return; setText((t) => ((readAmount(t) ?? -1) * 100 === cents ? t : shown)); setWrong(false) }, [shown, cents])
+  const id = useId(), tell = useBoxesHere()?.tell, box = useRef<HTMLInputElement>(null), shown = cents == null ? '' : (cents / 100).toFixed(2)
+  const [text, setText] = useState(shown), [why, setWhy] = useState<string | null>(null), [says, setSays] = useState(false)
+  const came = useRef(cents), fresh = useRef(false), base = useRef(cents)
+  useLayoutEffect(() => {
+    const outside = !fresh.current && cents !== base.current
+    fresh.current = false; base.current = cents
+    if (outside) { setText(shown); setWhy(null) }
+  })
+  useLayoutEffect(() => { tell?.(id, why); return () => tell?.(id, null) }, [tell, id, why])
+  useEffect(() => { if (!why) { setSays(false); return } const t = setTimeout(() => setSays(true), 600); return () => clearTimeout(t) }, [text, why])
+  const typed = (raw: string) => {
+    const now = amountTyped(raw, { min, mayBeEmpty: empty !== undefined, came: came.current, say: (c) => `${symbol}${(c / 100).toFixed(2)}` })
+    fresh.current = true; setText(raw); setWhy(now.why); if (now.cents !== cents) onCents(now.cents)
+  }
   return (
     <span className="ads-val" style={roomFor(text)}>
-      <Input size="sm" prefix={symbol || undefined} inputMode="decimal" aria-label={label} value={text} placeholder={empty} aria-invalid={wrong || undefined} title={wrong ? `At least ${symbol}${(min / 100).toFixed(2)}` : undefined} disabled={!!held}
-        onFocus={() => { came.current = cents }}
-        onChange={(e) => { const now = amountTyped(e.target.value, { min, mayBeEmpty: empty !== undefined, came: came.current }); half.current = now.wrong; setText(e.target.value); setWrong(now.wrong); if (now.cents !== cents) onCents(now.cents) }}
-        onBlur={() => { half.current = false; if (wrong) { setText(shown); setWrong(false) } }} />
+      <Input ref={box} size="sm" prefix={symbol || undefined} inputMode="decimal" aria-label={label} value={text} placeholder={empty} aria-invalid={why ? true : undefined} aria-description={why ?? undefined} disabled={!!held}
+        onFocus={() => { if (!why) came.current = cents }} onChange={(e) => typed(e.target.value)} onBlur={() => { if (why) setSays(true) }} />
+      {says && why && box.current && <Bubble words={[why]} at={box.current} />}
     </span>
   )
 }
