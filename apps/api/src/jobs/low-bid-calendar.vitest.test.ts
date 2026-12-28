@@ -29,6 +29,7 @@ const { runRankDefendCron } = await import('./ad-rank-defend.job.js')
 const { runLowBidWatchOnce } = await import('./ads-low-bid-watch.job.js')
 const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
 const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
+const { claimEntityWrite, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
 const { patchRankScheduleGroup } = await import('../services/advertising/rank-schedule-group.service.js')
 const { restoreCampaignBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
 
@@ -77,7 +78,7 @@ async function account(start: string, markets: string[] = ['IT']): Promise<void>
 }
 
 describe('a server that ends in the middle', () => {
-  it('between the claim of a write and the taking of its line: sent at the next minute, not a day later', async () => {
+  it('between the claim of a write and the taking of its line: sent after five minutes, not a day later', async () => {
     await account('2026-12-31T21:45:00Z')
     await plan('Night', ['c1'], [low(23, 24), low(0, 7)])
     await quarter()
@@ -88,10 +89,27 @@ describe('a server that ends in the middle', () => {
       const claimed = async () => inside(() => db().adMutation.count({ where: { state: 'IN_FLIGHT' } }))
       for (let n = 1; (await claimed()) === 0; n++) { life.endsIn = n; await drain().catch(() => undefined); life.endsIn = -1; life.over = false }
       expect(await inside(() => db().outboundSyncQueue.count({ where: { syncStatus: 'IN_PROGRESS' } }))).toBe(0)
-      at(now + MINUTE); await drain()
+      at(now + MINUTE); await drain() // the claim may still be a worker's that is sending
+      expect(standsAtAmazon()).not.toEqual(minute.startsWith('2026') ? LOW() : wanted())
+      at(now + 5 * MINUTE); await drain()
       expect({ minute, ...standsAtAmazon() }).toEqual({ minute, ...(minute.startsWith('2026') ? LOW() : wanted()) })
     }
     await nothingLeft('the morning')
+  })
+})
+
+describe('one write, two workers', () => {
+  it('a claim is not taken over while its worker may still be sending, nor when its line is taken; only when it was left behind', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(() => updateAdTargetWithSync({ adTargetId: 'c1-k1', patch: { bidCents: 44 }, actor: PERSON, manual: true, applyImmediately: true }))
+    const line = await inside(() => db().outboundSyncQueue.findFirstOrThrow({ where: { syncStatus: 'PENDING' } }))
+    const claim = () => inside(() => claimEntityWrite('AD_TARGET', 'c1-k1', line.id))
+    expect(await claim()).toBe(true)
+    expect(await claim()).toBe(false)
+    at('2026-12-28T10:04:00Z'); expect(await claim()).toBe(false)
+    at('2026-12-28T10:06:00Z'); expect(await claim()).toBe(true)
+    await inside(() => db().outboundSyncQueue.update({ where: { id: line.id }, data: { syncStatus: 'IN_PROGRESS' } }))
+    at('2026-12-28T10:12:00Z'); expect(await claim()).toBe(false)
   })
 })
 
