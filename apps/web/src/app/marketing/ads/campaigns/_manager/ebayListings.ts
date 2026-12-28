@@ -65,6 +65,12 @@ export function listingGroups(wire: WireListings, rates: ReadonlyMap<string, num
   return groups.sort((a, b) => fees(b) - fees(a) || a.name.localeCompare(b.name))
 }
 
+/** The General campaign that a listing of the group joins: the one of the best listing, else the one of a sister. null: none of them has one. */
+export function homeOf(g: ListingGroup): { id: string; name: string; marketplace: string; rate: number } | null {
+  for (const l of g.best ? [g.best, ...g.listings] : g.listings) { const r = l.runs.find((x) => x.general); if (r) return { id: r.id, name: r.name, marketplace: l.marketplace, rate: r.ratePct ?? 8 } }
+  return null
+}
+
 export type ListingFilter = 'matched' | 'unmatched' | 'no_cost' | 'in_ads' | 'no_ads' | 'hidden' | 'main' | 'other' | 'best' | 'loses'
 export const LISTING_FILTERS: Record<string, { label: string; options: ReadonlyArray<readonly [ListingFilter, string]> }> = {
   match: { label: 'Product', options: [['matched', 'Matched'], ['unmatched', 'Not matched'], ['no_cost', 'No cost yet']] },
