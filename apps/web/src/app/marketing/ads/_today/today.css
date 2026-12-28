@@ -39,6 +39,8 @@
 /* The name in the middle gets shorter, what stands at its two sides is always read. */
 .ads-t-short .nm .ads-t-fit { display: flex; white-space: pre; }
 .ads-t-short .nm .ads-t-fit > i { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+/* On a tablet the middle has no room left to give: the line breaks before it cuts a number. */
+@media (max-width: 1000px) { .ads-t-short .nm .ads-t-fit { display: block; white-space: normal; overflow-wrap: anywhere; } .ads-t-short .nm .ads-t-fit > i { overflow: visible; } }
 .ads-t-short .vl { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.35; }
 .ads-t-short .vl b { display: block; }
 .ads-t-short .vl em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
@@ -181,9 +183,7 @@
   .ads-t-end { align-items: flex-start; text-align: left; }
   .ads-t-alert .ads-t-money { white-space: normal; flex-wrap: wrap; }
   /* A line of a phone grows: no name and no number in it is cut. */
-  .ads-t-short .nm > *, .ads-t-short .nm .ads-t-fit { white-space: normal; overflow-wrap: anywhere; }
-  .ads-t-short .nm .ads-t-fit { display: block; }
-  .ads-t-short .nm .ads-t-fit > i { overflow: visible; }
+  .ads-t-short .nm > * { white-space: normal; overflow-wrap: anywhere; }
   .ads-t-short.words > li { flex-wrap: wrap; }
   .ads-t-short.words > li > .nm { flex: 1 1 60%; }
   .ads-t-short.words > li > .nds-btn { margin-left: auto; }

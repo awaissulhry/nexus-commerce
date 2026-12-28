@@ -240,6 +240,8 @@
 .ads-m-rn { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
 .ads-m-rn > .ads-two-line { min-width: 0; padding-block: var(--nds-space-5); }
 .ads-m-rn > .ads-two-line em { white-space: normal; }
+/* In a narrower list the second line breaks: three lines need the room that the padding takes. */
+@media (max-width: 1300px) { .ads-m-rn > .ads-two-line { padding-block: var(--nds-space-2); } }
 /* Where a campaign stands, in one line of its row: a long name gets shorter, the market stays whole. In a card all of it is read. */
 .ads-m-rn > .ads-two-line .ads-m-in { display: flex; white-space: pre; }
 .ads-m-in > :first-child { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
