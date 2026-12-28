@@ -18,8 +18,14 @@ export function fromTitles(titles: readonly string[], brands: readonly string[] 
   }
   return [...out].slice(0, most)
 }
+/** The server tells a search once for each ad group it sold in. For a person it is one idea, with all of its numbers. */
+export function oneEach<T extends WireIdea>(list: readonly T[]): T[] {
+  const by = new Map<string, T>()
+  for (const k of list) { const key = k.text.trim().toLowerCase(), had = by.get(key); by.set(key, had ? { ...had, orders: had.orders + k.orders, clicks: had.clicks + k.clicks, ...(had.salesCents == null && k.salesCents == null ? {} : { salesCents: (had.salesCents ?? 0) + (k.salesCents ?? 0) }), suggestedBidCents: had.suggestedBidCents ?? k.suggestedBidCents } : k) }
+  return [...by.values()].sort((a, b) => b.orders - a.orders)
+}
 export function ideasOf(own: readonly WireIdea[], ofAccount: boolean, titles: readonly string[], currency: string): Idea[] {
-  const sold = own.map((k): Idea => ({ text: k.text, bidCents: k.suggestedBidCents ?? null, from: `${k.orders > 0 ? `Sold ${k.orders} ${k.orders === 1 ? 'time' : 'times'}` : `${k.clicks} clicks, no sale`}${ofAccount ? ' in your other ads' : ''}${k.salesCents ? `, ${money(k.salesCents, currency, true)}` : ''}` }))
+  const sold = oneEach(own).map((k): Idea => ({ text: k.text, bidCents: k.suggestedBidCents ?? null, from: `${k.orders > 0 ? `Sold ${k.orders} ${k.orders === 1 ? 'time' : 'times'}` : `${k.clicks} clicks, no sale`}${ofAccount ? ' in your other ads' : ''}${k.salesCents ? `, ${money(k.salesCents, currency, true)}` : ''}` }))
   const have = new Set(sold.map((i) => i.text.toLowerCase()))
   return [...sold, ...fromTitles(titles).filter((t) => !have.has(t)).map((text): Idea => ({ text, bidCents: null, from: 'From your title' }))]
 }

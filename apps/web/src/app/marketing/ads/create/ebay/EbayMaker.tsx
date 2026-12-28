@@ -48,7 +48,7 @@ function EbayMaker({ kind }: { kind: Kind }) {
   const idea = f.market ? nameIdea(kind, f, picked.map((l) => l.productName), read.name) : ''
   useEffect(() => { if (!f.ownName && idea && f.name !== idea && m.ready && f.market) m.fill({ name: idea }) }, [idea, f.ownName, f.name, f.market, m.ready, m.fill])
   const wait = !may || (!gen && f.market === 'ES') ? [] : read.state === 'notRead' && !rule ? [{ id: 'read', step: 'listings', words: 'Your listings could not be read. Read them again in “Listings”' }] : read.state === 'reading' && !rule ? [{ id: 'read', step: 'listings', words: 'One moment: Nexus is reading your listings' }] : []
-  const stops = [...ebayStops(kind, f, picked, { today, account: accountWords(account.data), many, seen }).filter((x) => !(wait.length && x.id === 'listings')), ...wait], ready = readyOf(kind, f, picked, stops.length), day = Math.round((amount(f.day) ?? 0) * units), n = rule ? fits.data?.count ?? null : gen ? s.mine.length : picked.length, dayIdea = useDayIdea(f.market, f.got, !gen), { ideas, reading } = useSeeds(f.market, f.got, kind === 'priority')
+  const stops = [...ebayStops(kind, f, picked, { today, account: accountWords(account.data), many, seen }).filter((x) => !(wait.length && x.id === 'listings')), ...wait], ready = readyOf(kind, f, picked, stops.length), day = Math.round((amount(f.day) ?? 0) * units), n = rule ? fits.data?.count ?? null : gen ? s.mine.length : picked.length, dayIdea = useDayIdea(f.market, f.got, !gen), { ideas, reading, none } = useSeeds(f.market, f.got, kind === 'priority')
 
   const titleOf = (id: string) => read.list?.find((l) => l.itemId === id)?.title ?? null, run = useLaunch<EbayAnswer>(() => undefined), bad = run.answer ? notTaken(run.answer, titleOf) : [], made = useMemo(() => (run.answer ? ebayMade(run.answer, { name: f.name.trim(), dayCents: gen ? null : day, currency: cur }, notTaken(run.answer, () => null).length) : null), [run.answer]) // eslint-disable-line react-hooks/exhaustive-deps
   const { done } = m
@@ -87,7 +87,7 @@ function EbayMaker({ kind }: { kind: Kind }) {
             <Listings all={read.list} state={read.state} again={read.again} got={f.got} onGot={(got) => set({ got })} pay={!gen} currency={cur} />{best > 0 && <Sub>{best} {best === 1 ? 'product has' : 'products have'} a listing that sells better than the one you picked.</Sub>}
           </Card>) }]),
         ...(gen && !rule ? [{ id: 'rates', label: 'Rates', content: <Rates f={f} set={set} picked={picked} currency={cur} place={place} onCost={read.again} /> }] : []),
-        ...(kind === 'priority' ? [{ id: 'words', label: 'Words', content: <Words step={step('words')} f={f} set={set} currency={cur} place={place} ideas={ideas} reading={reading} /> }] : []),
+        ...(kind === 'priority' ? [{ id: 'words', label: 'Words', content: <Words step={step('words')} f={f} set={set} currency={cur} place={place} ideas={ideas} reading={reading} none={none} /> }] : []),
         ...(!gen ? [{ id: 'budget', label: 'Budget', content: (
           <Card step={step('budget')} done={!dayWhy(f.day, cur) && (!smart || !bidWhy(f.click, cur))} title={smart ? 'Budget and price of a click' : 'Budget'}>
             <div className="mk-setbox"><MoneyField label="Budget a day" aria="Budget a day" required currency={cur} value={f.day} onChange={(v) => set({ day: v })} error={dayWhy(f.day, cur)} />

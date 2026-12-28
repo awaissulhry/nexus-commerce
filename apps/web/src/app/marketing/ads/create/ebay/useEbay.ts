@@ -44,9 +44,9 @@ export interface DayIdea { suggestedCents: number; ebaySuggestedCents: number | 
 export const useDayIdea = (market: string, got: readonly string[], wanted: boolean) => useAsk<DayIdea>(market && wanted ? `${market}|${[...got].sort().join()}` : null, 'builder/budget-suggest', { marketplace: siteOf(market), listingIds: got }, 400)
 
 /** Words out of the titles of the picked listings: eBay gives none before a campaign is there. */
-export function useSeeds(market: string, got: readonly string[], wanted: boolean): { ideas: Idea[]; reading: boolean } {
+export function useSeeds(market: string, got: readonly string[], wanted: boolean): { ideas: Idea[]; reading: boolean; none: string } {
   const r = useAsk<{ seeds: Array<{ text: string; source: string; bidCents: number }> }>(market && wanted && got.length ? `${market}|${[...got].sort().join()}` : null, 'builder/seeds', { marketplace: siteOf(market), listingIds: got }, 400)
-  return { ideas: useMemo(() => (r.data?.seeds ?? []).map((s): Idea => ({ text: s.text, bidCents: s.bidCents, from: s.source === 'TITLE' ? 'From your title' : 'In many of your listings' })), [r.data]), reading: wanted && got.length > 0 && r.state === 'reading' }
+  return { ideas: useMemo(() => (r.data?.seeds ?? []).map((s): Idea => ({ text: s.text, bidCents: s.bidCents, from: s.source === 'TITLE' ? 'From your title' : 'In many of your listings' })), [r.data]), reading: wanted && got.length > 0 && r.state === 'reading', none: !got.length ? 'Add listings first: the ideas come from their titles.' : r.state === 'notRead' ? 'The ideas could not be read now. Write your words in “Type or paste”.' : 'Nexus found no words in these titles. Write yours in “Type or paste”.' }
 }
 /** eBay's idea for the highest price of a click. Its answer has had three shapes. */
 export async function clickIdea(market: string): Promise<string | null> {
