@@ -40,7 +40,7 @@ export function Listings({ all, state, again, got, onGot, pay, currency, height 
       <div className="ads-pick-r">
         <div className="rh"><b>{count(picked.length)} {picked.length === 1 ? 'listing' : 'listings'}</b>{picked.length > 0 && <><span className="ads-small ads-sub">{money(picked.reduce((a, l) => a + l.trailingSales30dCents, 0), currency, true)} sold in 30 days</span><Button size="xs" variant="quiet" onClick={() => { onGot([]); setSaid(null) }}><Trash2 size={12} aria-hidden /> Remove all</Button></>}</div>
         {said && <p className="ads-pick-said" role="status"><Info size={13} aria-hidden /><span>{said}</span><ToolbarButton size="sm" icon={<X size={12} />} label="Close" onClick={() => setSaid(null)} /></p>}
-        <ul className="ads-pick-list" data-lines={picked.length ? '' : undefined} style={{ height: height + 60 }} aria-label="Listings of the campaign">
+        <ul className="ads-pick-list" data-lines={picked.length ? '' : undefined} style={{ minHeight: height + 60 }} aria-label="Listings of the campaign">
           {picked.map((l) => <li key={l.itemId} className="ads-pick-row"><Thumbnail src={l.imageUrl} alt="" size="grid" /><span className="nm" title={l.title ?? l.itemId}>{l.title ?? l.itemId}<em>{small(l)}</em></span><span className="do"><ToolbarButton size="sm" icon={<X size={14} />} label={`Remove ${l.title ?? l.itemId}`} onClick={() => onGot(got.filter((x) => x !== l.itemId))} /></span></li>)}
           {!picked.length && <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="Nothing yet" description="A campaign needs at least one listing." /></li>}
         </ul>

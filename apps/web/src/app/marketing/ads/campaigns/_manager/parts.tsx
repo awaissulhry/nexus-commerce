@@ -66,6 +66,8 @@ export function KeepFocus() {
 const wide = (text: string): number => [...text].reduce((n, c) => n + (/[.,:' ]/.test(c) ? 0.34 : /[%–−-]/.test(c) ? 0.9 : 0.68), 0)
 /** A number in a tile: it takes a smaller letter before it leaves the tile. */
 export const Figure = ({ children }: { children: ReactNode }) => (typeof children === 'string' ? <span className="am-figure" style={{ '--am-w': wide(children).toFixed(1) } as CSSProperties}>{children}</span> : <>{children}</>)
+/** Around a strip of tiles whose numbers are a `Figure`: a big number gets smaller letters and stays in its tile. */
+export const TileRoom = ({ children }: { children: ReactNode }) => <div className="am-tilebox">{children}</div>
 /** A table that keeps room for its words and buttons: under `min` px its card is slid sideways, nothing in it is cut. On the phone each line is a small card. */
 export const Table = ({ min, ...rest }: ComponentProps<typeof PartsTable> & { min: number }) => <div className="am-tablebox" style={{ '--am-min': `${min}px` } as CSSProperties}><PartsTable {...rest} /></div>
 /** A name that may be longer than its place: dots at the end, the whole name on the pointer. */

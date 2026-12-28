@@ -34,7 +34,7 @@ export function closedOf(k: AdsTodayKindLine): { n: number; why: string } | null
   return { n: shut.length, why: [...by].sort((a, b) => b[1] - a[1])[0]![0] }
 }
 
-export function StepCells({ kinds, error, only, onKind, head, onLimits }: { kinds: readonly AdsTodayKindLine[] | null; error: boolean; /** Kinds that exist at the chosen shop. */ only: readonly AdsTodayKind[]; onKind: (k: AdsTodayKind) => void; head?: boolean; onLimits?: () => void }) {
+export function StepCells({ kinds, error, only, onKind, head, onLimits, bidLabel = KIND_LABEL.bid }: { kinds: readonly AdsTodayKindLine[] | null; error: boolean; /** Kinds that exist at the chosen shop. */ only: readonly AdsTodayKind[]; onKind: (k: AdsTodayKind) => void; head?: boolean; onLimits?: () => void; /** eBay has a rate for a listing, too. */ bidLabel?: string }) {
   return (
     <section className="ads-t-steps" aria-label="What may Nexus do alone">
       {head && <div className="hd"><h3>What may Nexus do alone?</h3><p>Auto works only inside your limits. Everything outside them still asks you. <Planned>One step for a whole kind: </Planned></p><Button size="sm" variant="link" onClick={onLimits}>See the limits and the step of each rule</Button></div>}
@@ -42,7 +42,7 @@ export function StepCells({ kinds, error, only, onKind, head, onLimits }: { kind
         const k = kinds?.find((x) => x.kind === id), shut = k ? closedOf(k) : null
         return (
           <div className="ads-t-step-cell" key={id}>
-            <Button variant="link" inline wrap onClick={() => onKind(id)}>{KIND_LABEL[id]}</Button>
+            <Button variant="link" inline wrap onClick={() => onKind(id)}>{id === 'bid' ? bidLabel : KIND_LABEL[id]}</Button>
             {k ? <span title={stepsWords(k)}><StepIs step={k.step} /></span> : error ? <span className="ads-t-stepis ads-muted">Not read</span> : <Skeleton width="70%" height={32} />}
             <em>{!k ? error ? 'The rules could not be read' : 'Reading…' : k.alone7d > 0 ? <><b>{k.alone7d.toLocaleString('en-GB')}</b> done alone, 7 days</> : shut ? <span title={shut.why}><Lock size={10} aria-hidden /> Auto is closed</span> : k.rules.length ? stepsWords(k) : id === 'other' ? 'These only ask' : 'No rule yet'}</em>
           </div>

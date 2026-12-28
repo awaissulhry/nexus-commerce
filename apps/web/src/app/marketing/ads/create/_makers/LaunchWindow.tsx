@@ -8,10 +8,12 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { CircleX, Moon, RefreshCw, Rocket, TrendingUp } from 'lucide-react'
 import { Banner, Disclosure, Field, JobProgress, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Input, RadioCard, Tag } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import type { AdsStartDetail, AdsStartPart, AdsStartProgress } from '@nexus/shared/ads-makers'
 import { ChannelMark } from '../../_frame'
 import { ADS_ROOT } from '../../_frame/menu'
+import { NEEDS_ADS } from '../../_shared/whole'
 import { NotRead } from '../../_parts/states'
 import { money, unitsOf } from '../../campaigns/_manager/format'
 import { DoneFoot, Leave, OnTheWay, outcomeWords, PastLimits, Results, useFlow } from '../../campaigns/_manager/windows/flow'
@@ -19,13 +21,14 @@ import { Go } from '../../campaigns/_manager/parts'
 import { goesSays } from '../../campaigns/_manager/wait'
 import { readBackAgain, readStart } from './api'
 import { backStepsOf, backWhy, goSteps, isPaused, loose, madeFrom, reachable, type How } from './after'
-import { allRight, differences, isKept, isThere, readable, type Made, type MadeState, type ReadBack } from './launch'
+import { allRight, differences, isKept, isThere, lookedAgain, readable, type Made, type MadeState, type ReadBack } from './launch'
 import { Planned } from './parts'
 import { finishOf, useLaunch } from './useLaunch'
 import '../../campaigns/_manager/manager.css'
 import './makers.css'
 
 const many = (n: number) => `${n} ${n === 1 ? 'campaign' : 'campaigns'}`
+const UNSEEN = { word: 'Not seen yet', tone: 'warning' as const }
 const WORD: Readonly<Record<MadeState, { word: string; tone: 'positive' | 'warning' | 'danger' | 'neutral' }>> = { arrived: { word: 'Arrived', tone: 'positive' }, part: { word: 'Only a part', tone: 'warning' }, refused: { word: 'Refused', tone: 'danger' }, unknown: { word: 'Not known', tone: 'neutral' }, kept: { word: 'Only in Nexus', tone: 'neutral' } }
 export const shopOf = (channel: 'amazon' | 'ebay' | 'both'): string => (channel === 'both' ? 'the shops' : channel === 'ebay' ? 'eBay' : 'Amazon')
 
@@ -75,7 +78,7 @@ const SAYS = (m: Made, live: AdsStartDetail | null, eb: boolean): { title: strin
 }
 
 export function StartWindow({ made, fresh, channel, view: first = 'receipt', onClose, onChanged, start, children }: StartWindowProps) {
-  const router = useRouter(), eb = channel === 'ebay', shop = shopOf(channel)
+  const router = useRouter(), noAds = usePermission('ads.campaigns.manage') ? null : NEEDS_ADS, eb = channel === 'ebay', shop = shopOf(channel)
   const [view, setView] = useState<View>(first), [back, setBack] = useState<ReadBack | null>(made.readBack), [looked, setLooked] = useState(made.readBack != null), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   const [detail, setDetail] = useState<AdsStartDetail | null>(start ?? null), [unread, setUnread] = useState(false)
   const load = useCallback(async () => { if (!made.startId) return; setUnread(false); try { setDetail(await readStart(made.startId)) } catch { setUnread(true) } }, [made.startId])
@@ -90,19 +93,19 @@ export function StartWindow({ made, fresh, channel, view: first = 'receipt', onC
   if (view !== 'receipt') return <AfterWindow view={view} name={made.name} detail={detail} unread={unread} onRetry={() => void load()} onBack={() => setView('receipt')} onClose={onClose} onChanged={changed} />
 
   // After "Finish it" the start says itself what is there.
-  const now = fin.phase === 'done' && detail ? madeFrom(detail) : made, lines = now.lines, ok = lines.filter((l) => l.state === 'arrived').length, there = lines.filter(isThere).length, kept = lines.filter(isKept).length, no = lines.length - there - kept, test = kept > 0 && !there && !no, off = differences(back), whole = { ...now, readBack: back }
-  const cut = detail?.state === 'stopped', finish = detail?.finish ? <Go variant="primary" room="Finishing…" busy={fin.phase === 'building'} onClick={() => { if (fin.phase === 'lost') { fin.again(); return } const f = finishOf(detail.channel, detail.id); fin.press(f.url, f.body) }}>{fin.phase === 'lost' ? 'Ask again' : fin.phase === 'building' ? 'Finishing…' : 'Finish it'}</Go> : null
+  const now = lookedAgain(fin.phase === 'done' && detail ? madeFrom(detail) : made, back), lines = now.lines, unseen = lines.filter((l) => l.unseen).length, ok = lines.filter((l) => l.state === 'arrived').length, there = lines.filter(isThere).length, kept = lines.filter(isKept).length, no = lines.length - there - kept, test = kept > 0 && !there && !no, off = differences(back), whole = now
+  const cut = detail?.state === 'stopped', finish = detail?.finish ? <Go variant="primary" room="Finishing…" heldReason={noAds} busy={fin.phase === 'building'} onClick={() => { if (fin.phase === 'lost') { fin.again(); return } const f = finishOf(detail.channel, detail.id); fin.press(f.url, f.body) }}>{fin.phase === 'lost' ? 'Ask again' : fin.phase === 'building' ? 'Finishing…' : 'Finish it'}</Go> : null
   const missing = eb && !!detail && loose(detail).length > 0, right = !missing && (allRight(whole) || (lines.length > 0 && ok === lines.length && eb)), notRead = !eb && !back, s = SAYS(made, detail, eb), live = detail ? reachable(detail.campaigns) : []
   const canRaise = detail ? goSteps(detail, detail.campaigns).length > 0 : made.startAt !== 'full' && made.ids.length > 0, paused = live.length > 0 && live.every(isPaused)
   return (
-    <Modal open onClose={onClose} size="lg" title={fresh ? (test ? 'Built in Nexus only: this is a test' : there ? s.title : 'Nothing was built') : made.name} subtitle={cut ? 'Nexus ended while it was being built.' : test ? `Nothing went to ${shop}. Nothing runs and nothing costs.` : there || !fresh ? `${there} of ${lines.length} ${lines.length === 1 ? 'campaign is' : 'campaigns are'} at ${shop}. ${s.sub}` : 'Look below why. Repair it on the page and build again.'}
+    <Modal open onClose={onClose} size="lg" title={fresh ? (test ? 'Built in Nexus only: this is a test' : there ? s.title : 'Nothing was built') : made.name} subtitle={cut ? 'Nexus ended while it was being built.' : test ? `Nothing went to ${shop}. Nothing runs and nothing costs.` : there || !fresh ? `${unseen ? `${shop} took ${there} of ${many(lines.length)} and shows ${there - unseen} of them by now` : `${there} of ${lines.length} ${lines.length === 1 ? 'campaign is' : 'campaigns are'} at ${shop}`}. ${s.sub}` : 'Look below why. Repair it on the page and build again.'}
       footer={<>
-        {made.startId && there > 0 && <Button heldReason={detail && !live.length ? 'None of its campaigns runs any more' : null} onClick={() => setView('back')}>Take back…</Button>}
+        {made.startId && there > 0 && <Button heldReason={noAds ?? (detail && !live.length ? 'None of its campaigns runs any more' : null)} onClick={() => setView('back')}>Take back…</Button>}
         {!eb && made.ids.length > 0 && <Go room="Looking…" busy={busy} onClick={() => void again()}><RefreshCw size={13} aria-hidden /> Check again</Go>}
         <span className="ads-grow" />
         {(there > 0 || test) && <Button variant={canRaise || finish ? undefined : 'primary'} onClick={() => { onClose(); router.push(`${ADS_ROOT}/campaigns?level=campaigns`) }}>See the campaigns</Button>}
         {finish}
-        {canRaise && !finish && <Button variant="primary" onClick={() => setView('raise')}>{paused ? <><Rocket size={14} aria-hidden /> Start it…</> : <><TrendingUp size={14} aria-hidden /> Raise the bids…</>}</Button>}
+        {canRaise && !finish && <Button variant="primary" heldReason={noAds} onClick={() => setView('raise')}>{paused ? <><Rocket size={14} aria-hidden /> Start it…</> : <><TrendingUp size={14} aria-hidden /> Raise the bids…</>}</Button>}
         {!there && !test && !finish && <Button variant="primary" onClick={onClose}>{fresh ? 'Back to the page' : 'Close'}</Button>}
       </>}>
       <div className="ads-col ads-gap">
@@ -110,6 +113,7 @@ export function StartWindow({ made, fresh, channel, view: first = 'receipt', onC
           : test ? <Banner tone="info" title={`Test mode: ${shop} got nothing`}>It stands in the Ad Manager, in Nexus only. Do not build it once more: it would stand there twice.</Banner>
           : !there ? <Banner tone="danger" title={`${shop} took nothing`}>Nothing runs and nothing costs. The line says why.</Banner>
           : no ? <Banner tone="warning" title={`${many(no)} did not arrive`}>The others are at {shop}. The line says why. Repair it, then build only that one again: a name that is there already is never built twice.</Banner>
+          : unseen && ok + unseen === lines.length ? <Banner tone="warning" title={`${shop} does not show ${unseen === 1 ? 'one campaign' : many(unseen)} yet`}>{shop} took {unseen === 1 ? 'it' : 'them'} and gave {unseen === 1 ? 'it a number' : 'each a number'}. To show {unseen === 1 ? 'it' : 'them'} often takes a minute: press “Check again”. Do not build {unseen === 1 ? 'it' : 'them'} once more.</Banner>
           : ok < lines.length ? <Banner tone="warning" title={`${many(lines.length - ok)} arrived, but not with everything`}>The line says what is missing or different. {finish ? '“Finish it” sends only that.' : 'Add it in the Ad Manager: the campaign is there already.'}</Banner>
           : missing ? <Banner tone="warning" title="The campaign is there, but not with everything">What is missing stands below. {finish ? '“Finish it” sends only that.' : 'Add it in the Ad Manager.'}</Banner>
           : right ? <Banner tone="success" title="Everything arrived">{eb ? 'eBay took the campaign and all its parts.' : 'Names, budgets, products and words at Amazon are the same as you asked.'}</Banner>
@@ -119,7 +123,7 @@ export function StartWindow({ made, fresh, channel, view: first = 'receipt', onC
         {fin.words && <Banner tone="warning" title="Not finished yet">{fin.words}</Banner>}
         {fin.phase === 'lost' && <Banner tone="warning" title="No answer yet">It may still run. Asking again waits for the same work: nothing is built twice.</Banner>}
         {bad && <p className="ads-check mk-bad"><CircleX size={14} aria-hidden /><span>{bad}</span></p>}
-        {lines.length > 0 && <SummaryTable label="Campaigns" density="roomy" stackOnPhone columns={['Campaign', `At ${shop}`, 'Good to know']} widths={['46%', '18%', '36%']} align={[undefined, undefined, 'left']} rows={lines.slice(0, 20).map((l) => { const w = WORD[l.state]; return { id: l.key, cells: [<span key="c" className="mk-lv"><ChannelMark channel={l.channel} size={14} /><b>{l.name}</b></span>, <Tag key="t" tone={w.tone}>{w.word}</Tag>, <span key="s" className="ads-any">{l.says || '–'}</span>] } })} />}
+        {lines.length > 0 && <SummaryTable label="Campaigns" density="roomy" stackOnPhone columns={['Campaign', `At ${shop}`, 'Good to know']} widths={['46%', '18%', '36%']} align={[undefined, undefined, 'left']} rows={lines.slice(0, 20).map((l) => { const w = l.unseen ? UNSEEN : WORD[l.state]; return { id: l.key, cells: [<span key="c" className="mk-lv"><ChannelMark channel={l.channel} size={14} /><b>{l.name}</b></span>, <Tag key="t" tone={w.tone}>{w.word}</Tag>, <span key="s" className="ads-any">{l.says || '–'}</span>] } })} />}
         {lines.length > 20 && <span className="ads-small ads-muted">and {lines.length - 20} more{ok === lines.length ? ', all arrived' : ''}</span>}
         {off.length > 0 && <Disclosure open summary={`What is different (${off.length})`}><SummaryTable label="What is different" density="roomy" stackOnPhone columns={['What', 'Name', 'Different']} widths={['18%', '34%', '48%']} align={[undefined, undefined, 'left']} rows={off.slice(0, 40).map((d) => ({ id: d.key, cells: [d.kind, <span key="w" className="ads-any">{d.what}</span>, <span key="s" className="ads-any">{d.says}</span>] }))} />{off.length > 40 && <span className="ads-small ads-muted">and {off.length - 40} more</span>}</Disclosure>}
         {detail && loose(detail).length > 0 && !fresh && <Banner tone="warning" title="Not everything went as asked"><ul className="mk-list">{loose(detail).slice(0, 12).map((p) => <li key={p}>{p}</li>)}</ul></Banner>}

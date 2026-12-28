@@ -20,7 +20,7 @@ import { whenSaid } from '../bid/_shared/plain'
 import { matchWord } from './bidLines'
 import { linesOf } from './history'
 import { noShare } from './parts'
-import { change, changeWords, int, lastDay, nextAbout, pct, signOf, weekWords, type Row } from './rank'
+import { change, changeWords, crowdWords, int, lastDay, nextAbout, pct, signOf, weekWords, type Row } from './rank'
 import { readChanges, readTerm, takeBack, type Asked } from './rankApi'
 import type { LineState, TermAnswer } from './rankTypes'
 import { NO_START, type Opens } from './RankList'
@@ -62,10 +62,10 @@ function AskLine({ r, t, held }: { r: Row; t: RankTasks; held: string | null }) 
 
 function Says({ r }: { r: Row }) {
   if (r.share === null) { const n = noShare(r); return <Banner tone="info" title="Amazon has no share number for this search this week">{n.why}.{r.seen ? ` The last one was ${pct(r.seen.share)}, on ${lastDay(r.seen.week)}.` : ''}</Banner> }
-  const grew = change(r.searches, r.before), was = r.r?.priorShare ?? null, people = grew === null ? null : grew >= 0, since = r.gapWeeks ? ` in ${r.gapWeeks} weeks` : ''
+  const grew = change(r.searches, r.before), was = r.r?.priorShare ?? null, since = r.gapWeeks ? ` in ${r.gapWeeks} weeks` : ''
   if (signOf(r)?.word === 'No bid yet') return <Banner tone="info" title={`${int(r.searches)} searches in the week, and you do not bid on it`}>Buyers see you anyway ({pct(r.share)} of all views), without ads. A bid can show you to more of them.</Banner>
-  if (r.move !== null && was !== null && r.move <= -0.2) return <Banner tone="warning" title={`You are seen less: ${pct(was)} → ${pct(r.share)} of all views${since}`}>{people === false ? 'Fewer people search it too. If it is the season, this is normal.' : 'More people search it, but others got the views.'}</Banner>
-  if (r.move !== null && was !== null && r.move >= 0.2) return <Banner tone="success" title={`You are seen more: ${pct(was)} → ${pct(r.share)} of all views${since}`}>{people === false ? 'But fewer people search it now. You hold your place in a smaller market.' : `And more people search it${grew ? ` (${changeWords(grew)})` : ''}.`}</Banner>
+  if (r.move !== null && was !== null && r.move <= -0.2) return <Banner tone="warning" title={`You are seen less: ${pct(was)} → ${pct(r.share)} of all views${since}`}>{crowdWords(false, grew)}</Banner>
+  if (r.move !== null && was !== null && r.move >= 0.2) return <Banner tone="success" title={`You are seen more: ${pct(was)} → ${pct(r.share)} of all views${since}`}>{crowdWords(true, grew)}</Banner>
   return <Banner tone="info" title={r.move === null ? `${pct(r.share)} of all views are yours` : `About the same as before: ${pct(r.share)} of all views`}>{int(r.searches)} searches in the week.</Banner>
 }
 const nice = (top: number): number => { if (top <= 0) return 1; const p = 10 ** Math.floor(Math.log10(top)), x = top / p; return (x <= 1 ? 1 : x <= 2 ? 2 : x <= 4 ? 4 : x <= 5 ? 5 : x <= 8 ? 8 : 10) * p }
@@ -152,7 +152,7 @@ function History({ r, me, held, stamp, onBack }: { r: Row; me: string | null; he
     <div className="ads-col ads-gap">
       {said && <Banner tone={said.ok ? 'success' : 'warning'} title={said.ok ? 'Taken back' : 'Not taken back'} onDismiss={() => setSaid(null)}>{said.words}</Banner>}
       <div className="ads-row"><span className="ads-sub ads-grow">Every change to the bids behind this word in 90 days, by you, a rule, a plan or Claude. Bids that you set together go back together.</span><Button size="sm" heldReason={lines.length ? null : 'Nothing to download'} onClick={save}><Download size={13} aria-hidden /> Download</Button></div>
-      {lines.length ? <Timeline label="History" steps={lines.map((l) => ({ key: l.key, at: l.at, tone: l.tone, label: l.label, detail: l.detail || undefined, ...(l.undo || l.held ? { action: <Button size="xs" heldReason={l.undo ? held ?? r.block ?? (busy ? 'One moment…' : null) : `It cannot go back: ${l.held.replace(/^./, (c) => c.toLowerCase())}`} onClick={() => void back(l.key, l.undo!)}><Undo2 size={12} aria-hidden /> <Swap now={busy === l.key ? 'Taking back…' : l.n > 1 ? `Take back all ${l.n}` : 'Take back'} all={['Taking back…']} /></Button> } : {}) }))} />
+      {lines.length ? <Timeline label="History" steps={lines.map((l) => ({ key: l.key, at: l.at, tone: l.tone, label: l.label, detail: l.detail || undefined, ...(l.undo || l.held ? { action: <Button size="xs" heldReason={l.undo ? held ?? r.block ?? (busy ? 'One moment…' : null) : `It cannot go back: ${l.held.replace(/^./, (c) => c.toLowerCase())}`} onClick={() => void back(l.key, l.undo!)}><Swap icon={<Undo2 size={12} aria-hidden />} now={busy === l.key ? 'Taking back…' : l.n > 1 ? `Take back all ${l.n}` : 'Take back'} all={['Taking back…']} /></Button> } : {}) }))} />
         : <p className="ads-sub">{d.a!.emptyReason === 'no_targets' ? 'You do not bid on this word, so no bid could change.' : 'No bid behind this word changed in 90 days.'}</p>}
     </div>
   )

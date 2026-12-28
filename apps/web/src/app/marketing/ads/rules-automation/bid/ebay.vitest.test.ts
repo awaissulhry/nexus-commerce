@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EBAY_VIEWS, ebayRuleHref, ebayTiles, READY } from './ebay'
+import { EBAY_VIEWS, ebayRuleHref, ebayTiles, READY, readyTitle } from './ebay'
 import { viewOf } from './address'
 
 const press = () => {}
@@ -18,5 +18,6 @@ describe('the page with only eBay chosen', () => {
     expect(ebayRuleHref(READY[0]!.template!)).toBe('/marketing/ads/ebay/automation/rules/new?template=Fee%20%25%20creep-down%20(CPS)')
     expect(READY.filter((r) => !r.template).map((r) => r.id)).toEqual(['best', 'new']); expect(new Set(READY.map((r) => r.id)).size).toBe(READY.length)
   })
+  it('a ready rule has the same plain name on the card and in the maker; one that nobody described keeps its own', () => { expect(readyTitle('Restock re-promote (CPS)')).toBe('Back in stock, back in the ads'); expect(readyTitle('Mine')).toBe('Mine') })
   it('each view has an address; an unknown one is the rules', () => { expect(EBAY_VIEWS.map((v) => viewOf(v.value))).toEqual(['rules', 'rates', 'keywords']); expect(viewOf('x')).toBe('rules') })
 })

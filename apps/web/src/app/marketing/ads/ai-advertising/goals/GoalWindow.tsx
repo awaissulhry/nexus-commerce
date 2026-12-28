@@ -40,7 +40,7 @@ export interface GoalWindowProps {
 export function GoalWindow({ g, a, ids, tab, onTab, onGo, onClose, t, s, asks, test, held, heldAnswers, onBudget, onStart }: GoalWindowProps) {
   const router = useRouter(), me = goalDoing(g), wait = held ?? (t.busy ? 'One moment…' : null), draft = g.state === 'draft', waits = asks.filter((x) => !s.told.get(x.id)?.ok).length, by = [g.planId, ...g.rules.map((r) => r.id)].filter((x): x is string => !!x)
   return (
-    <DetailModal open onClose={onClose} title={g.name} subtitle={`${wantName(g.aim)}: ${WANT[g.aim]?.says ?? ''}.`} nav={{ ids, current: g.id, onGo, noun: 'goal' }} activeTab={tab} onTabChange={(x) => onTab(x as GoalTab)}
+    <DetailModal open fixedHeight onClose={onClose} title={g.name} subtitle={`${wantName(g.aim)}: ${WANT[g.aim]?.says ?? ''}.`} nav={{ ids, current: g.id, onGo, noun: 'goal' }} activeTab={tab} onTabChange={(x) => onTab(x as GoalTab)}
       meta={<>{draft ? <Tag>Not started</Tag> : <Tag tone={g.mode === 'AUTO' ? 'warning' : g.mode === 'ASK' ? 'info' : 'neutral'}>{MODE[g.mode]}</Tag>}<Tag>{g.market ? marketName(g.market) : 'No market'}</Tag>{g.state === 'part' && <Tag tone="danger">{STATE.part}</Tag>}{g.startedAt && <Tag>Since {dayWords(g.startedAt)}</Tag>}</>}
       actions={draft ? <Button size="sm" variant="primary" heldReason={held} onClick={onStart}>Start…</Button> : <Button size="sm" onClick={() => router.push(`${NEW}?mode=edit&goal=${encodeURIComponent(g.id)}`)}><Pencil size={13} aria-hidden /> Change the goal</Button>}
       tabs={[{ id: 'now', label: 'Now' }, { id: 'waiting', label: 'Waiting', count: waits || undefined }, { id: 'built', label: 'What it built', count: g.campaigns.length || undefined }, { id: 'did', label: 'What it did' }, { id: 'limits', label: 'Limits' }]}>

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsTodayAlert, AdsTodayAlerts, AdsTodayChoice, AdsTodayHealth, AdsTodayRepair } from '@nexus/shared/ads-today'
 import { bundlesOf } from '../campaigns/_manager/send'
 import { jobsOf } from '../campaigns/_manager/changes'
-import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, outWords, pullWords, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
+import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, ofShops, outWords, pullWords, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
 import { stepsOf } from './repair'
 import { markOf } from './mark'
 import type { Happened, Outcome } from '../campaigns/_manager/send'
@@ -93,4 +93,9 @@ describe('when to warn me', () => {
   it('a number as a person writes it, kept in its own unit', () => { expect([limitOf(of('no_sale'), '10'), limitText(of('no_sale'), 1000), limitOf(of('too_expensive'), '1,5'), limitOf(of('sales_drop'), '50')]).toEqual([1000, '10', 1.5, 50]) })
   it('one that makes no sense is not kept', () => { for (const [t, v] of [['no_sale', ''], ['no_sale', '-3'], ['sales_drop', '100'], ['out_of_budget', '15'], ['old_stock', 'many']] as const) expect(limitOf(of(t), v), `${t} ${v}`).toBeNull() })
   it('every kind of trouble stands in the list once', () => expect(LIMITS.map((l) => l.trouble).sort()).toEqual(Object.keys(TROUBLE).sort()))
+})
+it('the helpers of the chosen shops: with only eBay its rules, with only Amazon all others, and one that was not read stays so', () => {
+  const h = { helpers: ['rules', 'brain', 'ebay', 'send'].map((id) => ({ id })) } as never, ids = (amazon: boolean, ebay: boolean) => ofShops(h, { amazon, ebay })!.helpers!.map((x) => x.id)
+  expect([ids(false, true), ids(true, false), ids(true, true), ids(false, false)]).toEqual([['ebay'], ['rules', 'brain', 'send'], ['rules', 'brain', 'ebay', 'send'], ['rules', 'brain', 'ebay', 'send']])
+  expect([ofShops(null, { amazon: false, ebay: true }), ofShops({ helpers: null } as never, { amazon: false, ebay: true })!.helpers]).toEqual([null, null])
 })

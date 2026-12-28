@@ -2,6 +2,7 @@
  * A file of Amazon before it is sent, and after: the lines in the words of the page, what stands in the yellow box, how many
  * go, and what became of them. The server decides what is sent (`bulk/import/:id/apply`); this file only says it. Pure.
  */
+import { plural } from '../../_today/values'
 import { count, money } from '../../campaigns/_manager/format'
 
 // ── what the server says ─────────────────────────────────────────────────────
@@ -145,6 +146,15 @@ const TOO: Readonly<Record<string, (v: string, l: string) => string>> = {
   changedRows: (v, l) => `${v} lines change something. More than ${l} is a lot for one file.`, archives: (v, l) => `${v} things are archived for ever. More than ${l} at once is a lot.`,
   pauses: (v, l) => `${v} things are paused. More than ${l} at once is a lot.`, largeBidChanges: (v, l) => `${v} bids move more than 50%. More than ${l} looks like a wrong comma.`,
 }
+const SAVE_NEW = 'Open it in Excel, choose “Save as”, keep it as a new .xlsx file, and upload that one'
+const NOT_OURS = 'This is not the file that Nexus made. Download it here, change that one, and upload it'
+const FILE_SAYS: ReadonlyArray<[RegExp, string]> = [
+  [/ZIP header|not_xlsx/i, `This is not a file of Excel. ${SAVE_NEW}`], [/\.xlsm\b/i, `A file with macros (.xlsm) cannot come back. ${SAVE_NEW}`],
+  [/exceeds the .*limit|over 50 MB/i, 'The file is over 50 MB. Download less at once, for example one market'], [/\brows\b.*(limit|split)/i, 'The file has too many lines: 100,000 at most. Download less at once, for example one market'],
+  [/bulksheet: no "Entity" column|No data sheet/i, NOT_OURS], [/ZIP directory|ZIP64|internal entries|streaming reader|Validation failed|cannot read this file|^Refused\b/i, `Nexus cannot read this file. ${SAVE_NEW}`],
+]
+/** Why a file was not taken, in words for the person who saved it. What nobody knew before stays as the server says it. */
+export const fileSays = (words: string): string => FILE_SAYS.find(([re]) => re.test(words))?.[1] ?? words
 export const tooMuch = (list: readonly Breach[]): string[] => list.map((b) => TOO[b.metric]?.(count(b.value), count(b.limit)) ?? b.message)
 
 /** What Nexus noticed while it read the file. Its own sheets are in every file, and the mistakes stand in the yellow box. */
@@ -202,10 +212,17 @@ export function backOf(j: Pick<WireJob, 'status' | 'successRows' | 'completedAt'
   return Number.isNaN(until) || until <= now ? { why: `Only for ${BACK_HOURS} hours` } : { until }
 }
 /** What "Take back" does with the lines that went: the old value, archived because it was new, or gone for ever. */
-export function backParts(rows: readonly SentRow[]): { back: number; made: number; ever: number } {
+export function backParts(rows: readonly SentRow[]): { back: number; made: number; ever: number; /** Was on, and the file paused it: it runs again. */ woken: number } {
   const sent = rows.filter((r) => r.status === 'SUCCESS' && r.went?.state !== 'stopped' && r.went?.state !== 'back'), made = sent.filter((r) => r.operation === 'Create').length
   const ever = sent.filter((r) => r.operation !== 'Create' && r.after?.State === 'archived').length
-  return { back: sent.length - made - ever, made, ever }
+  const woken = sent.filter((r) => r.operation !== 'Create' && r.after?.State === 'paused' && r.before?.State !== 'paused').length
+  return { back: sent.length - made - ever, made, ever, woken }
+}
+/** What a "Take back" of a file did, in words: how many went back, how many somebody changed since, how many Nexus could not put back. */
+export function backSaid(b: { reversed?: number; failed?: number; changedSince?: number; reason?: string }): string {
+  const n = b.reversed ?? 0, since = b.changedSince ?? 0, bad = b.failed ?? 0, some = (x: number, one: string, more: string) => (x ? [`${count(x)} ${x === 1 ? one : more}`] : [])
+  if (!n && !since && !bad) return b.reason ?? 'Nothing went back'
+  return [`${n ? plural(n, 'change') : 'Nothing'} went back`, ...some(since, 'stays: somebody changed it since', 'stay: somebody changed them since'), ...some(bad, 'could not go back', 'could not go back')].join('. ')
 }
 /** One word for a file of before, and its colour. */
 export function resultOf(j: WireJob): { words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral' | 'info' } {

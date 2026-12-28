@@ -38,7 +38,7 @@ export function EbayBudgets({ where, held }: { where: Where; held: string | null
       <Card title="eBay keyword campaigns" sub="Change the number. It goes to eBay when you save.">
         {!read.data ? (read.error ? <NotRead what="The eBay campaigns" onRetry={() => void read.again()} /> : <ReadingLines rows={4} label="the eBay campaigns" />)
           : !rows.length ? <EmptyState title="No keyword campaign on eBay" description="Only keyword campaigns have a budget a day." action={<Button asChild><AdsLink href="/marketing/ads/create/ebay-priority">New eBay campaign</AdsLink></Button>} />
-          : <Table label="eBay keyword campaigns" density="roomy" stackOnPhone columns={['Campaign', 'Budget a day', 'Used yesterday', 'ACoS 30 d', 'Changes left today']} align={[undefined, 'right', 'right', 'right', 'right']}
+          : <Table label="eBay keyword campaigns" density="roomy" stackOnPhone columns={['Campaign', 'Budget a day', 'Used yesterday', 'ACoS 30 d', 'Changes left today']} widths={['42%', '18%', '14%', '12%', '14%']} align={[undefined, 'right', 'right', 'right', 'right']}
               rows={rows.map((r) => { const y = used.get(r.id), now = r.dailyBudgetCents; return { id: r.id, cells: [<span key="n" className="ads-lv ads-m-wrap"><ChannelMark channel="ebay" size={15} /><span className="ads-two-line"><b><AdsLink className="ads-link" href={`/marketing/ads/ebay/campaigns/${r.id}`}>{r.name}</AdsLink></b><em>{marketName(ebayMarket(r.marketplace))}</em></span></span>, <EditNum key="b" value={r.id in v ? v[r.id]! : now ?? null} was={now ?? null} unit="€" currency={r.budgetCurrency} {...(now === undefined ? { none: '–' } : {})} held={now === undefined ? NEEDS_MONEY : held ?? (left(r) ? null : `eBay takes ${A_DAY} changes a day, and they are used up`)} bad={r.id in v ? fault(v[r.id]) : null} label={`Budget of ${r.name}`} onChange={(x) => setV({ ...v, [r.id]: x })} />, y == null || !now ? <span key="y" title={sent || !day.data ? undefined : 'eBay has not sent the numbers of yesterday yet'}>–</span> : pct((y / now) * 100), pct(r.metrics.acosPct), `${left(r)} of ${A_DAY}`] } })} />}
         <p className="ads-sub">Rules for eBay budgets: planned. Until then you change them here.</p>
       </Card>
@@ -70,7 +70,11 @@ function Month({ trend, error, again, limits, open }: { trend: { currency: strin
   const spent = cap ? whole(limits, (l) => l.mtdCents) : data[done - 1]?.actual ?? 0
   return (
     <Card title="All eBay ads this month" sub={!trend ? 'Reading' : hidden ? `${NEEDS_MONEY}.` : !money ? 'Two kinds of money: pick one market to see the sum.' : cap ? `${euro0(spent, money)} of ${euro0(cap, money)} spent. At the limit only Nexus stops, the ads go on.` : `${euro0(spent, money)} spent. ${limits.length ? `${many(open, 'market has', 'markets have')} no limit, so there is none for the sum.` : 'There is no limit for this month.'}`} right={<Button size="sm" asChild><AdsLink href="/marketing/ads/budget-manager">{limits.length ? 'Change the limits' : 'Set a limit'}</AdsLink></Button>}>
-      {error && !trend ? <NotRead what="The spend of this month" onRetry={again} /> : trend && money && !hidden ? <BurnDownChart data={data} capValue={cap} capLabel={cap ? `Limit ${euro0(cap, money)}` : undefined} format={(x) => euro0(x, money)} height={230} todayDay={today} /> : null}
+      {error && !trend ? <NotRead what="The spend of this month" onRetry={again} /> : trend && money && !hidden ? <BurnDownChart data={data} capValue={cap} capLabel={cap ? `Limit ${euro0(cap, money)}` : undefined} format={(x) => euro0(x, money)} height={230} todayDay={today} />
+        : trend && !hidden && limits.length ? <>
+          <Table label="This month, each market" density="roomy" columns={['Market', 'Spent', 'Limit']} align={[undefined, 'right', 'right']} rows={limits.map((l) => ({ id: l.marketplace, cells: [marketName(ebayMarket(l.marketplace)), euro0(l.mtdCents!, l.currency), euro0(l.capCents!, l.currency)] }))} />
+          <p className="ads-sub">At the limit only Nexus stops, the ads go on.{open > 0 && ` ${many(open, 'market has', 'markets have')} no limit: what it spends is in the list of campaigns of the Ad Manager.`}</p>
+        </> : null}
     </Card>
   )
 }

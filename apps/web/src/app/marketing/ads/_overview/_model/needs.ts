@@ -5,7 +5,7 @@
  */
 import { adsMonthPlus, type AdsMonthAnswer } from '@nexus/shared/ads-month'
 import type { AdsOverviewGaps } from '@nexus/shared/ads-overview'
-import { lineOf, dayWords, listWords, monthName, placeWords, withoutPlan, type MonthLine } from '../../budget-manager/_model/month'
+import { lineOf, dayWords, guardWords, listWords, monthName, placeWords, withoutPlan, type MonthLine } from '../../budget-manager/_model/month'
 import { euro0, many, pct } from '../../_parts/money/format'
 
 export type NeedIcon = 'money' | 'low' | 'block' | 'rate' | 'cost' | 'ad' | 'empty'
@@ -33,7 +33,7 @@ export function needsOf(p: NeedParts, near: (channel: string, market: string | n
   if (m) {
     const lines = m.rows.filter((r) => near(r.channel, r.market)).map((r) => lineOf(r, {}, m)).filter((l) => !l.row.tag), name = monthName(m.month), first = dayWords(adsMonthPlus(m.month, 1), 1)
     const begun = withoutPlan(lines, (l) => l.budget).filter((l) => l.row.last.budgetCents != null)
-    if (begun.length) out.push({ id: 'month-none', tone: 'danger', icon: 'money', title: `${name} has begun: ${listWords(begun.map((l) => placeWords(l.row)))} ${begun.length === 1 ? 'has' : 'have'} no budget`, text: 'Nothing guards them now: no limit, no helper.', money: null, under: null, yes: { label: 'Set the budget…', href: BM } })
+    if (begun.length) out.push({ id: 'month-none', tone: 'danger', icon: 'money', title: `${name} has begun: ${listWords(begun.map((l) => placeWords(l.row)))} ${begun.length === 1 ? 'has' : 'have'} no budget`, text: guardWords(begun), money: null, under: null, yes: { label: 'Set the budget…', href: BM } })
     for (const l of lines.filter((x) => x.row.stopped)) out.push({ id: `stopped-${l.id}`, tone: 'danger', icon: 'low', title: `The money of ${placeWords(l.row)} is spent`, text: `${many(l.row.stopped!.campaigns, 'campaign')} ${l.row.stopped!.campaigns === 1 ? 'has' : 'have'} very low bids until ${first}. Nothing is paused.`, money: euro0(l.cap, l.row.currency), under: 'spent', yes: { label: 'Raise the budget…', href: `${BM}?open=${encodeURIComponent(l.id)}` }, look: `${BM}?tab=campaigns&f=low` })
     for (const l of lines.filter((x) => !x.row.stopped && !x.fits && !(p.alerts && x.row.channel === 'AMAZON' && x.cap === x.budget)).sort((a, b) => (b.look.overCents ?? 0) - (a.look.overCents ?? 0))) out.push(monthNeed(l, m.month, first))
   }

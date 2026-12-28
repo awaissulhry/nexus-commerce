@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
-import { curveOf, endAt, firstFault, lineOf, monthName, oldLimits, placeWords, reviewOf, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+import { curveOf, endAt, firstFault, guardWords, lineOf, monthName, oldLimits, placeWords, reviewOf, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
@@ -64,6 +64,12 @@ describe('words', () => {
   it('markets that nothing guards next month: only those that had a budget and that Nexus may change', () => {
     const lines = [line(), line(row({ id: 'b', noWrite: 'only read' })), line(row({ id: 'c', plan: plan({ budgetCents: null }), last: { spendCents: 1, budgetCents: null } })), line(ebay)]
     expect(withoutPlan(lines, (l) => l.next).map((l) => l.id)).toEqual(['amazon-IT'])
+  })
+  it('🔴 a new month without a budget: a limit in Ads settings still guards, so nobody reads "nothing guards"', () => {
+    const none = plan({ id: null, budgetCents: null }), bare = line(row({ plan: none })), kept = line(row({ id: 'amazon-DE', name: 'Germany', plan: none, settingsLimitCents: 2_400_000 }))
+    expect(guardWords([bare])).toBe('Nothing guards this market now: no limit, no helper.')
+    expect(guardWords([kept])).toBe('It has only its limit from Ads settings (€24,000), and no helper.')
+    expect(guardWords([bare, kept])).toBe('Nothing guards Amazon Italy now: no limit, no helper. Amazon Germany has only its limit from Ads settings (€24,000), and no helper.')
   })
 })
 

@@ -7,12 +7,11 @@
  * campaign binding, live dry-run preview against the real evaluator. Writes
  * rule DEFINITIONS only — eBay state never changes from here.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { Button, Checkbox, FilterChip, Input, Pill } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
-import Link from '@/lib/workspaces/Link'
 import { Plus, X } from 'lucide-react'
 import '../../ebay.css'
 
@@ -24,9 +23,10 @@ import {
   ruleCurrency, ruleHides, kindLabel,
 } from '../_lib/rules'
 import { CHANGE_NEEDS_MONEY } from '../../../_shared/whole'
-import { useWhere } from '../../../_frame'
+import { AdsLink, AdsPage, useWhere } from '../../../_frame'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { ebayMarket } from '../../../_shared/ebayMarket'
+import { readyTitle } from '../../../rules-automation/bid/ebay'
 import { pillTone } from '../../../_shared/pillTone'
 import { Listbox } from '@/design-system/components'
 
@@ -54,7 +54,7 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
   const [hides, setHides] = useState(false)
   const [name, setName] = useState('')
   // The one market that is chosen in the bar "Where"; with more of them the rule starts with all.
-  const where = useWhere(), mine = where.places.filter((p) => p.channel === 'EBAY' && p.market), start = mine.length === 1 ? MARKETS.find((m) => ebayMarket(m) === mine[0]!.market) ?? null : null, startNow = useRef(start); startNow.current = start
+  const where = useWhere(), mine = where.places.filter((p) => p.channel === 'EBAY' && p.market), start = mine.length === 1 ? MARKETS.find((m) => ebayMarket(m) === mine[0]!.market) ?? null : null
   const [picked, setMarketplace] = useState<string | null | undefined>(undefined), marketplace = picked === undefined ? start : picked, currency = ruleCurrency(marketplace)
   const [scopeIds, setScopeIds] = useState<string[]>([])
   const [trigger, setTrigger] = useState<RuleTrigger>({ scope: 'CPS_AD', all: [{ metric: 'acos_pct', windowDays: 14, op: 'gt', threshold: 25, excludeRecentDays: 3 }] })
@@ -72,9 +72,10 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
   const [history, setHistory] = useState<RuleVersionRow[] | null>(null)
   const [currentVersion, setCurrentVersion] = useState<number | null>(null)
 
+  /** `marketplace` left out (a ready rule): it goes on following the market chosen in "Where", also when that is read a moment later. */
   const applyRule = useCallback((r: { name: string; marketplace?: string | null; scope?: { campaignIds?: string[] } | null; trigger: RuleTrigger; action: RuleActionDef; cooldownHours: number }, rename?: string) => {
     setName(rename ?? r.name)
-    setMarketplace(r.marketplace ?? null)
+    setMarketplace('marketplace' in r ? r.marketplace ?? null : undefined)
     setScopeIds(r.scope?.campaignIds ?? [])
     setTrigger(structuredClone(r.trigger))
     setAction(structuredClone(r.action))
@@ -98,7 +99,7 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
           applyRule(r, `${r.name} (copy)`); setHides(ruleHides(r, seesMoney)); setLoaded(true)
         } else if (template) {
           const t = tpl.templates.find((x) => x.name === template)
-          if (t) applyRule({ ...t, marketplace: startNow.current, scope: null })
+          if (t) applyRule({ ...t, name: readyTitle(t.name), scope: null })
         }
       } catch (e) { setError((e as Error).message); setLoaded(true) }
     })()
@@ -171,10 +172,9 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
   if (!loaded) return <div className="h10-rules-page"><div className="nds-card h10-cardstack" style={{ padding: 24 }}><p className="eb-be-hint">Reading the rule…</p></div></div>
 
   return (
+    <AdsPage title={isEdit ? 'Change an eBay rule' : 'New eBay rule'} subtitle="Say when it looks and what it does. It never goes over what a sale earns." crumb={isEdit ? name || 'Change a rule' : 'New rule'} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/ebay/automation">All eBay rules</AdsLink></Button>}>
     <div className="h10-rules-page eb-rule-editor eb-root">
       <div className="eb-editor-head">
-        <Link href="/marketing/ads/ebay/automation" className="nds-btn link">← All eBay rules</Link>
-        <h2>{isEdit ? 'Edit rule' : 'New rule'}</h2>
         {isEdit && enabled != null && <Pill tone={pillTone(enabled ? 'ok' : 'arch')}>{enabled ? 'On' : 'Off'}</Pill>}
         <span className="eb-chip">{trigger.scope === 'CPS_AD' ? 'Rates of listings' : 'Keywords'}</span>
       </div>
@@ -183,8 +183,8 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
         <div className="eb-tpl-row" aria-label="Templates">
           <span className="eb-be-hint">Start from:</span>
           {templates.map((t) => (
-            <FilterChip key={t.name} pressed={template === t.name}
-              onClick={() => applyRule({ ...t, marketplace: startNow.current, scope: null })}>{t.name}</FilterChip>
+            <FilterChip key={t.name} pressed={name === readyTitle(t.name)}
+              onClick={() => applyRule({ ...t, name: readyTitle(t.name), scope: null })}>{readyTitle(t.name)}</FilterChip>
           ))}
         </div>
       )}
@@ -265,7 +265,7 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
                 <Input size="sm" fieldClassName="eb-cond-num" type="number" min={0} max={7} value={c.excludeRecentDays ?? 0} aria-label="Newest days that do not count"
                   onChange={(e) => setCond(i, { excludeRecentDays: Math.max(0, Math.min(7, Number(e.target.value) || 0)) })} /> days
               </label>
-              <span className="eb-dd dense"><Listbox ariaLabel="Operator" width={90} value={c.op} onChange={(v) => setCond(i, { op: v as RuleOp })}
+              <span className="eb-dd dense"><Listbox ariaLabel="Operator" width={125} value={c.op} onChange={(v) => setCond(i, { op: v as RuleOp })}
                 options={(Object.keys(OP_LABELS) as RuleOp[]).map((o) => ({ value: o, label: OP_LABELS[o] }))} /></span>
               <span className="eb-dd dense"><Listbox ariaLabel="Compare against" width={150} value={c.benchmark ?? '__abs'}
                 onChange={(v) => {
@@ -401,5 +401,6 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
         A new rule is <b>Off</b>, and it asks you before each change. You switch it on in the list. For fees and sales leave the last 3 days out: eBay still moves them.
       </p>
     </div>
+    </AdsPage>
   )
 }

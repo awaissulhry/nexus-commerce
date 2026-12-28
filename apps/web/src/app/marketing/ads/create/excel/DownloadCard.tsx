@@ -16,7 +16,7 @@ const WHAT: ReadonlyArray<{ value: What; label: string }> = [{ value: 'all', lab
 const whatAsked = (v: string | null): What => WHAT.find((w) => w.value === v)?.value ?? 'all'
 const n = (k: number, one: string) => `${count(k)} ${one}${k === 1 ? '' : 's'}`
 
-export function DownloadChoices({ first, lead }: { /** Nothing is uploaded yet: this is the next thing to press. */ first: boolean; /** Amazon or eBay. */ lead: ReactNode }) {
+export function DownloadChoices({ first, lead, closed }: { /** Why this person gets no file. */ closed: string | null; /** Nothing is uploaded yet: this is the next thing to press. */ first: boolean; /** Amazon or eBay. */ lead: ReactNode }) {
   const q = useSearchParams(), business = useWorkspaceId() ?? '', from = useMemo(() => handedOver(business), [business])
   const [c, setC] = useState<Choice>(() => ({ ...START, what: whatAsked(q.get('what')) })), set = (p: Partial<Choice>) => setC((was) => ({ ...was, ...p })), d = useDownload(c, from), o = d.options.data
   const [kept, setKept] = useState<KeptChoice[]>(() => readKept()), [ask, setAsk] = useState<'keep' | 'mine' | null>(null), [lost, setLost] = useState(false)
@@ -43,7 +43,7 @@ export function DownloadChoices({ first, lead }: { /** Nothing is uploaded yet: 
       <p className="ads-check"><Moon size={14} aria-hidden /><span>Is a bid held low when you download? The file has your normal bid, for example €0.40, never the €0.02.</span></p>
       {d.bad && <Banner tone="danger" title="No file">{d.bad}</Banner>}
       {lost && <p className="ads-check warn"><Info size={14} aria-hidden /><span>This browser does not keep your choices: they are gone when you leave.</span></p>}
-      <div className="ads-row xl-end"><Button variant={first ? 'primary' : undefined} heldReason={d.held} onClick={() => void d.save()}><Download size={14} aria-hidden /> {d.busy ? 'Making the file…' : d.est?.rows ? `Download ${n(d.est.rows, 'line')}` : 'Download'}</Button>
+      <div className="ads-row xl-end"><Button variant={first ? 'primary' : undefined} heldReason={closed ?? d.held} onClick={() => void d.save()}><Download size={14} aria-hidden /> {d.busy ? 'Making the file…' : d.est?.rows ? `Download ${n(d.est.rows, 'line')}` : 'Download'}</Button>
         <Button variant="quiet" size="sm" onClick={() => setAsk('keep')}>Keep this choice…</Button>{kept.length > 0 && <Button variant="quiet" size="sm" onClick={() => setAsk('mine')}>My choices…</Button>}</div>
       {ask === 'keep' && <KeepWindow used={kept.map((k) => k.name)} idea={ideaOf(c, portfolios.find((p) => p.id === c.portfolio)?.name)} onClose={() => setAsk(null)} onKeep={(name) => { keep([...kept.filter((k) => k.name !== name), { name, choice: c }]); setAsk(null) }} />}
       {ask === 'mine' && <Modal open onClose={() => setAsk(null)} size="sm" title="My choices" subtitle="Kept on this computer." footer={<><span className="ads-grow" /><Button variant="primary" onClick={() => setAsk(null)}>Done</Button></>}>

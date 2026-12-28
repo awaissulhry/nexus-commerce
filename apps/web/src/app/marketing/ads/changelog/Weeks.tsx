@@ -5,7 +5,7 @@
  * so it is the money of every other page; what Nexus did and what is open comes from the builder of the Monday letter, for any of the
  * last 12 weeks. A week that a shop has no numbers of says "Not counted", never 0; two currencies are never added.
  */
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Check, Mail, RotateCw } from 'lucide-react'
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import type { AdsTodayAlerts, AdsTodayHelp, AdsTodayWeek } from '@nexus/shared/ads-today'
@@ -38,8 +38,6 @@ interface Week { monday: string; digest: Digest; moves: { up: Move[]; down: Move
 const LEVEL: Readonly<Record<string, string>> = { OFF: 'Off', OBSERVE: 'Watch', SUGGEST: 'Ask me', PROPOSE: 'Ask me', AUTO: 'Auto' }
 const Delta = ({ v }: { v: number | null }) => (v == null ? <span className="ads-muted">–</span> : <span className={v >= 0 ? 'ads-t-good' : 'ads-t-bad'}>{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v).toFixed(0)}%</span>)
 
-/** Clicks are counted once for all currencies of a shop: they stand in its first line. */
-const ABOVE = <span className="ads-muted" title="All currencies of this shop together: in its first line">above</span>
 export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Where; views: Array<{ value: string; label: string }>; asked: string | null; onWeek: (monday: string) => void; onView: (v: string) => void; held: string | null }) {
   const seesMoney = usePermission('financials.adspend.view'), list = useRead<{ weeks: AdsTodayWeek[] }>('/advertising/today/weeks'), weeks = list.data?.weeks ?? null, at = weeks?.find((w) => w.monday === asked) ?? weeks?.[0] ?? null
   const query = useSteadyQuery(where), days = at ? { from: at.monday, to: at.sunday } : null, markets = useSummary(query, days, 'market', !!at && where.ready), sum: AdsPlacesSummary | null = markets.data
@@ -75,7 +73,11 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
             <Button size="sm" variant={isRead(at) ? 'secondary' : 'primary'} heldReason={isRead(at) ? `Read${w?.readBy ? ` by ${w.readBy}` : ''}` : held} disabled={busy === 'read'} onClick={() => void readIt()}><Swap icon={<Check size={13} aria-hidden />} now={isRead(at) ? 'Read' : 'I have read it'} all={['I have read it']} /></Button></span>}>
             {notCounted.length > 0 && <Banner tone="info" title={`${listOf(notCounted)}: not counted`}>Nexus has no numbers of this week. This is not 0.</Banner>}
             {markets.error && !sum ? <NotRead what="The money of this week" onRetry={() => markets.again()}>{markets.error}</NotRead> : !sum || markets.waiting ? <Skeleton height={160} /> : !shops.length ? <EmptyState title="No numbers in this week" description="No ad cost money here, or Nexus did not read this week." /> : <>
-              <Table label="Numbers of the week" columns={['Shop', 'Ads cost', 'Sales from ads', 'ACoS', 'Clicks', 'Views', 'Orders', 'Sales, week before']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right', 'right']} rows={shops.flatMap((c) => (c.numbers.cost ?? []).map((m, i) => { const s = c.sales.find((x) => x.currency === m.currency); return row(`${c.key}${m.currency}`, [<span key="n" className="ads-t-kindcell"><ChannelMark channel={c.key} size={15} /><b>{c.label}{(c.numbers.cost?.length ?? 0) > 1 ? `, ${m.currency}` : ''}</b></span>, money(m.spendCents, m.currency, true), s ? money(s.salesCents, m.currency, true) : '–', s?.acos == null ? '–' : percent(s.acos, 0), i ? ABOVE : count(c.numbers.clicks), i ? ABOVE : count(c.numbers.views), i ? ABOVE : count(c.numbers.orders), <Delta key="d" v={s?.salesChangePct ?? null} />]) }))} />
+              <Table label="Numbers of the week" columns={['Shop', 'Ads cost', 'Sales from ads', 'ACoS', 'Clicks', 'Views', 'Orders', 'Sales, week before']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right', 'right']} rows={shops.filter((c) => c.numbers.cost?.length).map((c) => {
+                // The clicks of a shop are one number for all its money: one line for each shop, with its currencies side by side.
+                const each = c.numbers.cost!.map((m) => ({ m, s: c.sales.find((x) => x.currency === m.currency) }))
+                return row(c.key, [<span key="n" className="ads-t-kindcell"><ChannelMark channel={c.key} size={15} /><b>{c.label}</b></span>, each.map(({ m }) => money(m.spendCents, m.currency, true)).join(' + '), each.map(({ m, s }) => (s ? money(s.salesCents, m.currency, true) : '–')).join(' + '), each.map(({ s }) => (s?.acos == null ? '–' : percent(s.acos, 0))).join(' · '), count(c.numbers.clicks), count(c.numbers.views), count(c.numbers.orders), <span key="d">{each.map(({ m, s }, i) => <Fragment key={m.currency}>{i ? ' · ' : ''}<Delta v={s?.salesChangePct ?? null} /></Fragment>)}</span>])
+              })} />
               {sum.parts.length > 1 && <Table narrow label="By market" columns={['Market', 'Ads cost', 'Clicks', 'Orders', 'Cost, week before']} align={[undefined, 'right', 'right', 'right', 'right']} rows={sum.parts.map((p) => row(p.key, [<b key="m">{p.key && p.key !== 'none' ? marketName(p.key) : 'Without a market'}</b>, (p.numbers.cost ?? []).map((c) => money(c.spendCents, c.currency, true)).join(' + ') || '–', count(p.numbers.clicks), count(p.numbers.orders), (() => { const v = p.compare?.cost?.[0]?.spendChangePct ?? null; return v == null ? <span key="v" className="ads-muted">–</span> : <span key="v">{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v).toFixed(0)}%</span> })()]))} />}</>}
           </Card>
           {read.error && !seesMoney ? <p className="ads-sub">{NEEDS_MONEY}: what Nexus did in a week is told with its amounts. The single changes are in the list “Changes”.</p> : read.error ? <NotRead what="What Nexus did in this week" onRetry={() => read.again()}>{read.error}</NotRead> : !w || !d ? <ReadingLines rows={6} label="the week" /> : <>

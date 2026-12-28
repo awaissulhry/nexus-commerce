@@ -7,16 +7,18 @@ import { CircleCheck, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import type { AdsStart } from '@nexus/shared/ads-makers'
 import { Banner, EmptyState, Field, Listbox, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Input, Tag, ToolbarButton } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { AdsLink, ChannelMark, useWhere } from '../../_frame'
 import { NotRead, ReadingLines } from '../../_parts/states'
+import { NEEDS_ADS } from '../../_shared/whole'
 import { MARKET_NAME } from '../../_shell/adsMarkets'
 import { whenCap } from '../../campaigns/_manager/format'
 import type { Read, Starts } from '../_makers/api'
 import { StartedBefore, type View } from '../_makers/LaunchWindow'
 import { CREATE } from '../_makers/MakerShell'
 import { Planned } from '../_makers/parts'
-import { BIDS, byWords, dayWords, makerHref, makerName, stateOf } from '../_makers/starts'
+import { BIDS, byWords, dayWords, makerHref, makerName, startName, stateOf } from '../_makers/starts'
 import { Finish } from './Finish'
 import { setWords, useSets, useSources, type SavedSet } from './sets'
 import '../_makers/makers.css'
@@ -24,12 +26,12 @@ import { Swap } from '../../_parts/Swap'
 
 const SHOW = 25
 export function Before({ starts, onNew }: { starts: Read<Starts>; onNew: () => void }) {
-  const where = useWhere(), q = useSearchParams(), [open, setOpen] = useState<{ id: string; view: View } | null>(() => { const id = q.get('open'); return id ? { id, view: 'receipt' } : null }), [all, setAll] = useState(false)
+  const where = useWhere(), q = useSearchParams(), may = usePermission('ads.campaigns.manage'), no = may ? null : NEEDS_ADS, [open, setOpen] = useState<{ id: string; view: View } | null>(() => { const id = q.get('open'); return id ? { id, view: 'receipt' } : null }), [all, setAll] = useState(false)
   const list = (starts.data?.items ?? []).filter((s) => where.has(s.channel.toUpperCase(), s.market || null) || where.has(s.channel.toUpperCase())), building = list.some((s) => s.state === 'building'), { again } = starts
   // Something is being built: the list looks again until it is done.
   useEffect(() => { if (!building) return; const t = setInterval(again, 5000); return () => clearInterval(t) }, [building, again])
-  const act = (s: AdsStart) => s.mine && s.bids === 'low' ? <Button size="sm" variant="tonal" onClick={() => setOpen({ id: s.id, view: 'raise' })}>Raise the bids…</Button>
-    : s.mine && s.bids === 'paused' ? <Button size="sm" variant="tonal" onClick={() => setOpen({ id: s.id, view: 'raise' })}>Start it…</Button>
+  const act = (s: AdsStart) => s.mine && s.bids === 'low' ? <Button size="sm" variant="tonal" heldReason={no} onClick={() => setOpen({ id: s.id, view: 'raise' })}>Raise the bids…</Button>
+    : s.mine && s.bids === 'paused' ? <Button size="sm" variant="tonal" heldReason={no} onClick={() => setOpen({ id: s.id, view: 'raise' })}>Start it…</Button>
     : s.channel === 'amazon' && s.live > 0 && s.arrived > 0 && s.maker !== 'sponsored-brands' && s.maker !== 'sponsored-display' ? <Button size="sm" asChild><AdsLink href={`${CREATE}/replicate?campaigns=${s.campaignIds.slice(0, 60).join(',')}&market=${s.market}`}>Do it again</AdsLink></Button>
     : s.maker !== 'claude' && s.maker !== 'playbook' ? <Button size="sm" asChild><AdsLink href={makerHref(CREATE, s.maker, s.market ? `?market=${s.market}` : '')}>New one like it</AdsLink></Button> : null
   return (
@@ -38,18 +40,18 @@ export function Before({ starts, onNew }: { starts: Read<Starts>; onNew: () => v
         {starts.state === 'notRead' && !starts.data ? <NotRead what="What was started" onRetry={again}>Your campaigns go on as before.</NotRead> : starts.state === 'reading' && !starts.data ? <ReadingLines label="what was started" rows={4} />
           : !list.length ? <EmptyState title="Nothing was started here yet" description={starts.data?.items.length ? 'There are starts in other markets or channels: change “Where” above.' : 'Every campaign you build in Nexus from now on stands here, with what arrived.'} action={<Button size="sm" variant="primary" onClick={onNew}>New campaign</Button>} />
           : <SummaryTable label="Starts" density="roomy" stackOnPhone columns={['What', 'Made with', 'When', 'By', 'At the shop', 'Bids now', 'Budget a day', '']} widths={['17%', '13%', '10%', '11%', '12%', '10%', '9%', '18%']} align={[undefined, undefined, undefined, undefined, undefined, undefined, 'right', 'right']} rows={list.slice(0, all ? undefined : SHOW).map((s) => { const st = stateOf(s); return { id: s.id, cells: [
-            <span key="n" className="mk-lv"><ChannelMark channel={s.channel} /><b>{s.name}{s.market && ` ${s.market}`}</b></span>, makerName(s.maker), whenCap(s.at), byWords(s), <Tag key="o" tone={st.tone}>{st.words}</Tag>, <Tag key="b" tone={s.bids === 'full' ? 'info' : 'neutral'}>{BIDS[s.bids]}</Tag>, <span key="d" className="ads-keep">{dayWords(s)}</span>,
+            <span key="n" className="mk-lv"><ChannelMark channel={s.channel} /><b>{startName(s)}</b></span>, makerName(s.maker), whenCap(s.at), byWords(s), <Tag key="o" tone={st.tone}>{st.words}</Tag>, s.arrived ? <Tag key="b" tone={s.bids === 'full' ? 'info' : 'neutral'}>{BIDS[s.bids]}</Tag> : <span key="b" className="ads-muted">–</span>, <span key="d" className="ads-keep">{dayWords(s)}</span>,
             <span key="a" className="ads-row tight" style={{ justifyContent: 'flex-end' }}>{act(s)}<Button size="sm" onClick={() => setOpen({ id: s.id, view: 'receipt' })}>Look</Button></span>] } })} />}
         {list.length > SHOW && !all && <span><Button size="sm" onClick={() => setAll(true)}>Show {list.length - SHOW} more</Button></span>}
         <p className="ads-small ads-sub">“Copy what works” kept its starts before. For all other makers this list begins with this page: what was built with them earlier is in the <AdsLink className="ads-link" href="/marketing/ads/campaigns">Ad Manager</AdsLink>.</p>
       </section>
-      <SetsCard starts={starts.data?.items ?? []} />
+      <SetsCard starts={starts.data?.items ?? []} no={no} />
       {open && <StartedBefore id={open.id} view={open.view} onClose={() => setOpen(null)} onChanged={again} finish={(d) => <Finish of={d} />} />}
     </>
   )
 }
 
-function SetsCard({ starts }: { starts: readonly AdsStart[] }) {
+function SetsCard({ starts, no }: { starts: readonly AdsStart[]; /** Why this person may not change anything here. */ no: string | null }) {
   const sets = useSets(''), q = useSearchParams(), [inside, setInside] = useState<string | null>(q.get('set')), [gone, setGone] = useState<SavedSet | null>(null), [bad, setBad] = useState<string | null>(null), [busy, setBusy] = useState(false)
   const used = (id: string) => { const n = starts.filter((s) => s.setId === id).length; return n === 0 ? 'Not yet' : n === 1 ? 'Once' : `${n} times` }, look = sets.items?.find((s) => s.id === inside)
   const drop = async () => { if (!gone) return; setBusy(true); setBad(null); try { await sets.drop(gone.id); setGone(null) } catch (e) { setBad((e as Error).message) } finally { setBusy(false) } }
@@ -60,7 +62,7 @@ function SetsCard({ starts }: { starts: readonly AdsStart[] }) {
           <span key="a" className="ads-row tight" style={{ justifyContent: 'flex-end' }}><Button size="sm" asChild><AdsLink href={`${CREATE}/replicate?set=${encodeURIComponent(s.id)}&market=${s.marketplace}`}>Use it</AdsLink></Button><Button size="sm" onClick={() => setInside(s.id)}>Look inside</Button><ToolbarButton size="sm" icon={<Trash2 size={14} />} label={`Delete ${s.name}`} onClick={() => { setBad(null); setGone(s) }} /></span>] }))} />}
       {!!sets.items?.length && <Fit sets={sets.items} />}
       {look && <SetWindow set={look} onClose={() => setInside(null)} />}
-      {gone && <Modal open onClose={() => setGone(null)} size="sm" busy={busy} title={`Delete the set ${gone.name}?`} subtitle="Only the set goes. The campaigns in it, and the ones made with it, stay." footer={<><Button onClick={() => setGone(null)}>Keep it</Button><span className="ads-grow" /><Button variant="danger" heldReason={busy ? 'One moment…' : null} onClick={() => void drop()}>Delete the set</Button></>}>{bad && <Banner tone="danger" title="Not deleted">{bad}</Banner>}</Modal>}
+      {gone && <Modal open onClose={() => setGone(null)} size="sm" busy={busy} title={`Delete the set ${gone.name}?`} subtitle="Only the set goes. The campaigns in it, and the ones made with it, stay." footer={<><Button onClick={() => setGone(null)}>Keep it</Button><span className="ads-grow" /><Button variant="danger" heldReason={no ?? (busy ? 'One moment…' : null)} onClick={() => void drop()}>Delete the set</Button></>}>{bad && <Banner tone="danger" title="Not deleted">{bad}</Banner>}</Modal>}
     </section>
   )
 }
