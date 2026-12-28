@@ -100,7 +100,7 @@ import {
 // operator. Shared with apps/web so the grid chip and this payload cannot drift apart.
 import { isLegacyRule } from '@nexus/shared/ads-rule-legacy'
 import {
-  validateBulksheetStreaming, looksLikeXlsx, assertNotZipBomb, MAX_ISSUES,
+  linePlaces, validateBulksheetStreaming, looksLikeXlsx, assertNotZipBomb, MAX_ISSUES,
 } from '../services/advertising/bulksheet/import-validate.js'
 import { asciiHeader } from '../services/advertising/bulksheet/spreadsheet-adapter.js'
 import { createWriteStream } from 'node:fs'
@@ -115,6 +115,7 @@ import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { keptValues, WHOLE_PLAN } from '../services/advertising/hourly-plans/values.js'
 import { makersMoney } from '../services/advertising/makers/money.js'
+import { olderMoney } from '../services/advertising/older-money.js'
 import { adMoneyOnly, seesRight } from '../lib/auth/sees-money.js'
 
 /**
@@ -274,6 +275,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   /** Money is taken out for a person who may not see it (makers/money.ts). */
   const MONEY = { preSerialization: makersMoney() }
   pressHooks(fastify) // a press of a person that asks for the 20 seconds is one thing: one time, one id
+  olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
   // Phase 4 — invalidate the ads read cache after any successful write so an
   // operator never sees a stale number right after an edit. Scoped to this
   // plugin's routes; GETs and failures are ignored.
@@ -4616,11 +4618,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       const started = Date.now()
       void (async () => {
         try {
+          const placeOf = linePlaces()
           const result = await validateBulksheetStreaming(tmpPath, async (batch) => {
             await prisma.importJobRow.createMany({
               data: batch.map((r) => ({
                 jobId: job.id,
-                rowIndex: r.rowNumber,
+                rowIndex: placeOf(r),
                 status: r.status === 'ERROR' ? 'FAILED' : r.status === 'NO_OP' ? 'SKIPPED' : 'PENDING',
                 errorMessage: r.issues.length ? r.issues.map((i2) => i2.message).join('; ').slice(0, 900) : null,
                 parsedValues: {

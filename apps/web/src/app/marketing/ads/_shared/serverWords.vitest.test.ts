@@ -72,8 +72,20 @@ it.runIf(there).each(SOURCES)('%s: nothing of it is shown raw', (file) => {
 })
 
 it('says what kept the yes to a question from going', () => {
-  expect(serverWords('Refused by "protect converting search terms": "blue lamp" converted 3 orders (€78.39) in IT, DE in the last 30 days. Negating it would block a term that is earning.', eur)).toBe('“blue lamp” sold 3 times in the last 30 days (€78.39), so it is not blocked')
+  expect(serverWords('Refused by "protect converting search terms": "blue lamp" converted 3 orders (€78.39) in IT, DE in the last 30 days. Negating it would block a term that is earning.', eur)).toBe('“blue lamp” sold 3 times in the last 30 days (€78.39), counted over all your campaigns, so it is not blocked')
+  expect(serverWords('This change can no longer be applied: Blue lamps (a test) is Off, and a rule that is Off changes nothing. Switch it back on; if the change still holds, it will propose it again.', eur)).toBe('Its rule “Blue lamps (a test)” is off, and a rule that is off changes nothing. Switch the rule on. It asks again if it still fits')
+  expect(serverWords('This change can no longer be applied: Blue lamps is archived. Restore it on the Bid page; if the change still holds, it will propose it again.', eur)).toMatch(/^Its rule “Blue lamps” is archived/)
+  expect(serverWords('This change can no longer be applied: the rule that proposed it (Blue lamps) was deleted. Dismiss it.', eur)).toBe('Its rule “Blue lamps” is not there any more. Say No')
   expect(serverWords("Skipped, nothing was written: its campaign's bids are suppressed: the next restore would overwrite the change", eur)).toMatch(/^Its campaign is on very low bids now/)
   expect(serverWords('Skipped, nothing was written: its target sits at the floor bid (suppressed)', eur)).toMatch(/^It is on a very low bid now/)
   expect(serverWords('Skipped, nothing was written: the hourly bid plans hold this campaign', eur)).toMatch(/^An hourly plan sets this/)
+})
+
+it('what a start says beside “Checked for you” is in the words of a person', () => {
+  const say = (s: string) => plainWords(s, eur)
+  expect(say('Your bid policy "Italy" keeps bids between €0.25 and €0.70; this launch has 18 bids outside it (€0.75 to €0.75). They are created as you set them; after launch, bid changes on these campaigns must stay inside the policy.')).toBe('Your bid limit “Italy” is €0.25 to €0.70, and 18 bids are outside of it (€0.75). They start as they stand here. After that a change must stay inside of the limit')
+  expect(say('Your bid policy "Lamps" keeps bids at €0.80 or less; this launch has 1 bid outside it (€0.90 to €0.90). They are created as you set them; after launch, bid changes on these campaigns must stay inside the policy.')).toMatch(/^Your bid limit “Lamps” is €0\.80 or less, and 1 bid is outside of it \(€0\.90\)/)
+  expect(say('This launch adds €1,300.00 a day of budget; with €40.00 of budget increases already authorised today that is more than your spend ceiling "Italy" of €100.00 a day. It is your ceiling, so the launch is not stopped.')).toBe('This adds €1,300.00 a day, after €40.00 more of today. Your limit “Italy” is €100.00 more a day. It does not stop this start')
+  expect(say('"Blue lamps": a daily budget of €600.00 is above Nexus\'s limit of €500.00 for one change, so this campaign would be saved in Nexus only, not created on Amazon.')).toBe('“Blue lamps”: €600.00 a day is more than Nexus sends in one change, €500.00. This campaign would stand in Nexus only')
+  expect(say('Nexus would not send this launch to Amazon now (ads writes are off). The campaigns would be saved in Nexus only.')).toMatch(/^Nothing would go to Amazon now, the campaigns would stand in Nexus only\. Why: /)
 })

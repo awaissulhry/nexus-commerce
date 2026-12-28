@@ -15,6 +15,7 @@ import type { Product } from './plans'
 import { forgetSet, listSets, openSet, ROWS, saveSet, SORTS, useProducts, type ProductSet, type Search } from './useProducts'
 import './makers.css'
 import { Swap } from '../../_parts/Swap'
+import { TypedModal } from '../../_parts/TypedKept'
 
 const TONE = { yes: ['positive', Check], warn: ['warning', TriangleAlert], no: ['danger', CircleX], ask: ['neutral', HelpCircle] } as const
 const HOVER: Partial<Record<Word, string>> = { ask: 'Amazon gave no answer. It does not mean “yes”', no: 'Amazon does not take it now' }
@@ -131,7 +132,7 @@ function Sets({ market, value, onOpen, onSaid }: { market: string; value: readon
   return <>
     <Listbox size="xs" width={116} ariaLabel="My sets" value="" emptyIsPlaceholder placeholder="My sets" emptyLabel={none} disabled={!market} onChange={(id) => void open(id)} options={list.map((x) => ({ value: x.id, label: `${x.name} (${x.count})` }))} actions={sets === 'notRead' ? [{ id: 'again', label: 'Read them again', onSelect: () => setRound((n) => n + 1) }] : list.length ? [{ id: 'gone', label: 'Take a set away…', onSelect: () => { setBad(null); setAsk('gone') } }] : undefined} />
     <Button size="xs" heldReason={!value.length ? 'Add products first' : null} onClick={() => { setBad(null); setAsk('keep') }}>Keep as a set…</Button>
-    {ask === 'keep' && <Modal open onClose={() => setAsk(null)} size="sm" title="Keep these products as a set" subtitle={`${value.length} products. You find them again under “My sets”.`} busy={busy} footer={<><Button onClick={() => setAsk(null)}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : !name.trim() ? 'Give it a name' : null} onClick={() => void keep()}>Keep it</Button></>}><Field label="Name" error={bad ?? undefined}><Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-autofocus /></Field></Modal>}
+    {ask === 'keep' && <TypedModal open onClose={() => setAsk(null)} size="sm" title="Keep these products as a set" subtitle={`${value.length} products. You find them again under “My sets”.`} busy={busy} footer={<><Button onClick={() => setAsk(null)}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : !name.trim() ? 'Give it a name' : null} onClick={() => void keep()}>Keep it</Button></>}><Field label="Name" error={bad ?? undefined}><Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-autofocus /></Field></TypedModal>}
     {ask === 'gone' && <Modal open onClose={() => setAsk(null)} size="sm" title="Take a set away" subtitle="Only the set goes. The products and your campaigns stay." footer={<><span className="ads-grow" /><Button variant="primary" onClick={() => setAsk(null)}>Done</Button></>}><div className="ads-col">{list.map((x) => <div className="mk-draft" key={x.id}><span className="ads-two-line ads-wraps"><b>{x.name}</b><em>{x.count} products</em></span><Button size="sm" heldReason={busy ? 'One moment…' : null} onClick={() => void forget(x)}>Take away</Button></div>)}{!list.length && <p className="ads-sub">No sets for this market.</p>}{bad && <p className="ads-sub mk-over">{bad}</p>}</div></Modal>}
   </>
 }

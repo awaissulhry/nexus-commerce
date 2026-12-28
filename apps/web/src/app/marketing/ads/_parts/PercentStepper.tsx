@@ -11,6 +11,7 @@ import { NumberStepper, type NumberStepperProps } from '@/design-system/primitiv
 import { Bubble } from '../_frame/Bubble'
 import { useBoxesHere } from './boxes'
 import { places, typedNumber, type Typed } from './percentBox'
+import './parts.css'
 
 /** The reason comes when the typing rests: the 1 of "12" is no fault yet. */
 const RESTS = 600
@@ -59,7 +60,7 @@ export function PercentStepper({ decimals, unit, onNone, ...p }: PercentStepperP
   const left = (e: FocusEvent<HTMLInputElement>) => { p.onBlur?.(e); if (why) setSays(true) }
   return <>
     {/* It gets a step of 1, always: with whole steps it leaves a text with a comma alone, else it writes its own "0.45" over "0,45". */}
-    <NumberStepper key={again} ref={box} {...p} value={now} step={1} inputMode={digits ? 'decimal' : 'numeric'} onChange={told} onInput={typed} onFocus={into} onBlur={left} aria-invalid={why ? true : undefined} aria-description={why ?? p['aria-description']} />
-    {says && why && box.current && <Bubble words={[why]} at={box.current} />}
+    <NumberStepper key={again} ref={box} {...p} className={why ? `${p.className ?? ''} ads-badnum` : p.className} value={now} step={1} inputMode={digits ? 'decimal' : 'numeric'} onChange={told} onInput={typed} onFocus={into} onBlur={left} aria-invalid={why ? true : undefined} aria-description={why ?? p['aria-description']} />
+    {says && why && box.current && <Bubble under words={[why]} at={box.current} />}
   </>
 }
