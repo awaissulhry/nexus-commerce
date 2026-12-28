@@ -11,6 +11,9 @@ import { commitWizardPreset } from '../services/listing-wizard/preset-applicatio
  *   POST   /api/wizard-templates/:id/apply       — apply to a wizard
  *                                                  (PATCH wizard state)
  *   DELETE /api/wizard-templates/:id             — refuse builtIn
+ *   POST   /api/wizard-templates/:id/listing/plan, …/listing/do, /api/wizard-templates/listing/undo
+ *                                                — the studio: a preset fills the draft LISTING of a product
+ *                                                  (services/products-tabs/copy-preset.ts), no wizard draft
  *
  * builtIn rows are read-only at the API surface; create / delete /
  * mutate paths reject any attempt to touch them. The 5 seeds shipped
@@ -26,7 +29,12 @@ import { commitWizardPreset } from '../services/listing-wizard/preset-applicatio
  *   - Returns the updated wizard so the client can re-render
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply } from 'fastify'
+import { FEATURES } from '@nexus/shared/permissions'
+import { assertRequestPermission } from '../lib/auth/request-permission.js'
+import { permissionCheckerFor } from './studio-matrix.routes.js'
+import { CopyError } from '../services/products-tabs/copy-markets.js'
+import { presetDo, presetPlan, presetUndo, type PresetAsk } from '../services/products-tabs/copy-preset.js'
 import type { Prisma } from '@prisma/client'
 import { fillPresetDefaults, reusablePresetDefaults } from '../services/listing-wizard/preset-defaults.js'
 import { ProductPresetService, productPresetScopeOf } from '../services/listing-wizard/product-presets.js'
@@ -300,6 +308,22 @@ const wizardTemplateRoutes: FastifyPluginAsync = async (fastify) => {
       }
     },
   )
+
+  // ── The studio: a preset fills the draft listing ─────────────────────────────────────────────────
+  const word = (value: unknown, max = 200) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
+  const askOf = (body: unknown): PresetAsk => { const b = (body ?? {}) as Record<string, unknown>; return { productId: word(b.productId), channel: word(b.channel).toUpperCase(), market: word(b.market).toUpperCase(), accountId: word(b.accountId) } }
+  const say = (reply: FastifyReply, error: unknown) => { if (error instanceof CopyError) return reply.code(error.statusCode).send({ error: error.message }); throw error }
+  type Body = { Params: { id: string }; Body: Record<string, unknown> | null }
+  fastify.post<Body>('/wizard-templates/:id/listing/plan', async (request, reply) => { try { return await presetPlan(request.params.id, askOf(request.body)) } catch (error) { return say(reply, error) } })
+  // It writes into a listing of a product: beside the right of this door, the one of the product sheet.
+  fastify.post<Body>('/wizard-templates/:id/listing/do', async (request, reply) => {
+    await assertRequestPermission(request, FEATURES.productsEdit)
+    try { return await presetDo(request.params.id, askOf(request.body), word(request.body?.token), { id: request.authUser?.id ?? null, name: request.authUser?.displayName || request.authUser?.email || null, ip: request.ip, can: permissionCheckerFor(request) }) } catch (error) { return say(reply, error) }
+  })
+  fastify.post<{ Body: Record<string, unknown> | null }>('/wizard-templates/listing/undo', async (request, reply) => {
+    await assertRequestPermission(request, FEATURES.productsEdit)
+    try { return await presetUndo(word(request.body?.undo), { id: request.authUser?.id ?? null, name: request.authUser?.displayName || request.authUser?.email || null, ip: request.ip, can: permissionCheckerFor(request) }) } catch (error) { return say(reply, error) }
+  })
 
   fastify.delete<{ Params: { id: string }; Querystring: { expectedUpdatedAt?: string } }>(
     '/wizard-templates/:id',

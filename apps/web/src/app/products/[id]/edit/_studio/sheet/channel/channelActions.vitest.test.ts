@@ -8,8 +8,8 @@ import type { PublishActionCell } from '@nexus/shared/publish-actions'
 import { tidyServerMessage } from './rows'
 
 import {
-  ACTION_NOT_ON_CHANNEL, ACTION_ROLE_CANNOT_PUBLISH, COPY_AMAZON_EBAY, COPY_MAIN_LISTING, LISTING_NOT_RECORDED, PUBLISH_THIS_LISTING, SHOW_ALL_LISTINGS, SHOW_ONLY_LISTING,
-  actionMenuEntries, channelActions, copyToMarkets, listingBandActions, openRecordAction, type ChannelActionDeps, type ListingBandDeps,
+  ACTION_NOT_ON_CHANNEL, ACTION_ROLE_CANNOT_PUBLISH, COPY_AMAZON_EBAY, COPY_MAIN_LISTING, PRESET_AMAZON_EBAY, PRESET_MAIN_LISTING, LISTING_NOT_RECORDED, PUBLISH_THIS_LISTING, SHOW_ALL_LISTINGS, SHOW_ONLY_LISTING,
+  actionMenuEntries, channelActions, copyToMarkets, fillFromPreset, listingBandActions, openRecordAction, type ChannelActionDeps, type ListingBandDeps,
 } from './channelActions'
 import { actionsFor, ROW } from '@/design-system/grid/actions/registry'
 import type { ChannelSheetRow } from './types'
@@ -80,6 +80,17 @@ describe('Copy to other markets', () => {
     expect(await verb.run([row, { ...row, id: 'p2' } as ChannelSheetRow])).toEqual({ ok: true }); expect(asked).toEqual([['p1', 'p2']])
     expect(verb.available([{ ...row, aliasId: 'x' } as ChannelSheetRow])).toEqual({ kind: 'disabled', reason: COPY_MAIN_LISTING })
     expect(copyToMarkets({ channel: 'SHOPIFY', copyTo: () => {} }).available([row])).toEqual({ kind: 'disabled', reason: COPY_AMAZON_EBAY })
+  })
+})
+
+describe('Fill from a preset', () => {
+  const band = { id: 'p1', sku: 'RV', rowId: 'primary:p1', rowKind: 'parent', aliasId: null } as ChannelSheetRow
+  it('🔴 opens the window for the main listing; on another channel and for a second listing it is grey and says why', async () => {
+    let opened = 0
+    const verb = fillFromPreset({ channel: 'EBAY', fillPreset: () => { opened++ } })
+    expect([verb.available([band]), await verb.run([band]), opened]).toEqual([AVAILABLE, { ok: true }, 1])
+    expect(verb.available([{ ...band, aliasId: 'x' } as ChannelSheetRow])).toEqual({ kind: 'disabled', reason: PRESET_MAIN_LISTING })
+    expect(fillFromPreset({ channel: 'SHOPIFY', fillPreset: () => {} }).available([band])).toEqual({ kind: 'disabled', reason: PRESET_AMAZON_EBAY })
   })
 })
 

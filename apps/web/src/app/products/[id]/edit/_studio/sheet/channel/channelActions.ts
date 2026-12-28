@@ -48,6 +48,8 @@ export interface ChannelActionDeps {
   copyTo?: (productIds: string[]) => void
   /** The channel of this sheet. */
   channel?: string
+  /** Opens "Fill from a preset" for the main listing of this place. */
+  fillPreset?: () => void
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -70,6 +72,23 @@ export function copyToMarkets(deps: Pick<ChannelActionDeps, 'copyTo' | 'channel'
     available: (rows) => (!deps.copyTo || !['AMAZON', 'EBAY'].includes(deps.channel ?? '') ? disabled(COPY_AMAZON_EBAY) : rows.some((r) => r.aliasId) ? disabled(COPY_MAIN_LISTING) : AVAILABLE),
     run: async (rows): Promise<ActionResult> => {
       deps.copyTo?.(rows.map((r) => r.id))
+      return { ok: true }
+    },
+  }
+}
+
+export const PRESET_AMAZON_EBAY = 'Presets work for Amazon and eBay.'
+export const PRESET_MAIN_LISTING = 'A preset works for the main listing. This is a second listing of the place.'
+
+/** A verb of the whole listing (its band): the window "Fill from a preset" (`../../presets/FillFromPreset.tsx`) shows each field, now → after. */
+export function fillFromPreset(deps: Pick<ChannelActionDeps, 'fillPreset' | 'channel'>): GridAction<ChannelSheetRow> {
+  return {
+    id: 'fill-from-preset',
+    label: 'Fill from a preset…',
+    scope: ROW,
+    available: (rows) => (!deps.fillPreset || !['AMAZON', 'EBAY'].includes(deps.channel ?? '') ? disabled(PRESET_AMAZON_EBAY) : rows[0]?.aliasId ? disabled(PRESET_MAIN_LISTING) : AVAILABLE),
+    run: async (): Promise<ActionResult> => {
+      deps.fillPreset?.()
       return { ok: true }
     },
   }

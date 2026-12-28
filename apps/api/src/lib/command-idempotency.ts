@@ -63,6 +63,12 @@ const COMMAND_SCOPES: Record<string, string> = {
   // it, so the person still gets the Undo of what was saved.
   '/api/products-tabs/read-live/take': 'read-live-take',
   '/api/products-tabs/read-live/undo': 'read-live-undo',
+  // Products, "Copy to other markets" for many: one product copied once for one press, and taken back once; after a lost answer a
+  // resend still brings the Undo. The studio: a preset fills one draft listing once, and is taken back once.
+  '/api/products-tabs/copy/:id/do': 'copy-markets-do',
+  '/api/products-tabs/copy/undo': 'copy-markets-undo',
+  '/api/wizard-templates/:id/listing/do': 'preset-listing-do',
+  '/api/wizard-templates/listing/undo': 'preset-listing-undo',
   // "Buy more, pay less": one press, one offer in the list. What goes to eBay is counted on its row (services/ebay-offer-once.ts).
   '/api/ebay/volume-promotions': 'ebay-offer-create',
   '/api/pricing/planned/end': 'pricing-planned-end',
