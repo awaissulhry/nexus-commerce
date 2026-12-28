@@ -10,7 +10,7 @@ import { Banner, Listbox, ToolbarButton, useNarrow } from '@/design-system/compo
 import { Button, FilterChip, SegmentedControl, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { AdsPage, useWhere } from '../../_frame'
+import { AdsLink, AdsPage, useWhere } from '../../_frame'
 import { Card } from '../../_parts/Card'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { useAddress } from '../../_today/useAddress'
@@ -45,7 +45,7 @@ export function Calendar() {
             {list ? <Agenda c={c} dates={shown} from={start > today ? start : today} today={today} onOpen={open} /> : <Weeks c={c} dates={shown} start={start} today={today} onOpen={open} />}
           </section>
           <aside className="ads-col ads-gap">
-            <Card title="Are you ready?" sub="The next sale days, and what is missing.">
+            <Card title="Are you ready?" sub="The next sale days, and what is missing." right={<AdsLink className="ads-link ads-small" href="/marketing/calendar">Calendar of the shop</AdsLink>}>
               {c.ready.length ? <ul className="ads-c-ready">{c.ready.slice(0, 5).map((r) => { const d = c.dates.find((x) => x.id === r.id)!, ok = r.checks.filter((x) => x.ok).length, miss = r.checks.filter((x) => !x.ok).map((x) => checkWords(x, d).name); return <li key={r.id}><CountMeter label={`${d.name}, checks`} value={ok} max={r.checks.length} shape="ring" size="md" showWords={false} /><span className="t"><b>{d.name}</b><em>{inDays(d, today)}, {spanWords(d)}</em><span><b>{ok} of {r.checks.length}</b> ready{miss.length > 0 && `. Missing: ${miss.join(', ')}`}</span></span><Button size="sm" aria-label={`Look at ${d.name}`} onClick={() => put({ win: d.id }, true)}>Look</Button></li> })}</ul> : <p className="ads-sub">No sale days in the next three months. Add one with “New date”.</p>}
               <p className="ads-c-soft"><Mark kind="sale" /><span><b>Prime Day, Amazon spring sale</b> Amazon says the days a few weeks before. Then add them here.</span></p>
             </Card>

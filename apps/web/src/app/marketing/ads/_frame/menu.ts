@@ -205,10 +205,19 @@ export function secondMenu(path: string, counts: Counts, draw: { icon: (Icon: Lu
   }
 }
 
+/** Pages of before that are a part of another page now. The menu does not name them; the search (⌘K) opens each with one press. */
+const INSIDE: ReadonlyArray<Pick<AdsRow, 'id' | 'label' | 'href' | 'icon'> & { also: string }> = [
+  { id: 'excel', label: 'Excel files', href: `${ADS_ROOT}/create?tab=excel`, icon: Table2, also: 'bulk operations upload download' },
+  { id: 'map', label: 'Map of the ads', href: `${RULES}/control-room?tab=map`, icon: LayoutGrid, also: 'account map' },
+  { id: 'apply-rules', label: 'Rules and limits of campaigns', href: `${RULES}/control-room?tab=campaigns`, icon: SlidersHorizontal, also: 'apply rules' },
+  { id: 'rank-rules', label: 'Rules of rank and share', href: `${RULES}/keyword-tracker?view=rules`, icon: Radar, also: 'share of voice' },
+  { id: 'audiences', label: 'Audiences (AMC)', href: `${ADS_ROOT}/analytics?tab=audiences`, icon: Users, also: 'marketing cloud' },
+  { id: 'weeks', label: 'Weeks of the ads', href: `${ADS_ROOT}/changelog?view=weeks`, icon: History, also: 'weekly digest ebay' },
+]
 /** The pages as commands of the search (⌘K): one per address, not the planned ones. */
 export function adsCommands(): Array<{ id: string; label: string; icon: LucideIcon; href: string; keywords: string }> {
-  return PARTS.flatMap((p) => (p.groups ? rowsOf(p) : [p])).filter((r) => !r.commerce && !r.planned)
-    .map((r) => ({ id: `ads-${r.id}`, label: `Go to ${r.label} (Advertising)`, icon: r.icon, href: r.href, keywords: 'advertising ads ppc' }))
+  return [...PARTS.flatMap((p) => (p.groups ? rowsOf(p) : [p])).filter((r) => !r.commerce && !r.planned).map((r) => ({ ...r, also: '' })), ...INSIDE]
+    .map((r) => ({ id: `ads-${r.id}`, label: `Go to ${r.label} (Advertising)`, icon: r.icon, href: r.href, keywords: `advertising ads ppc ${r.also}`.trim() }))
 }
 
 /** A page of Commerce, which opens in a new tab. */

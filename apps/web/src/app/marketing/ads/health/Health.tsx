@@ -32,7 +32,7 @@ import { useAddress } from '../_today/useAddress'
 import { listOf, plural, sumWords } from '../_today/values'
 import { AlertRow } from './AlertRow'
 import { useAlerts } from './useAlerts'
-import { healthOf, healthWords, HOLD, inAll, nextWords, stockWords, TROUBLE } from './alert'
+import { healthOf, healthWords, pullWords, HOLD, inAll, nextWords, stockWords, TROUBLE } from './alert'
 import { AlertSettings, AlertWindow, HoldWindow, RepairAll, ScoreWindow } from './windows'
 import { NotDone } from '../_parts/NotDone'
 
@@ -74,7 +74,7 @@ export function Health() {
         { label: 'Money they cost', value: read.data ? (cost.length ? `About ${sumWords(cost)}` : '–') : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: read.data && !cost.length && !seesMoney ? NEEDS_MONEY : read.data && !cost.length ? 'Nothing that can be counted' : 'If nobody does anything. Lost sales are not in it', onClick: () => to('alerts') },
         { label: 'Stock and buy box', value: health ? (health.holds ? (health.holds.length ? plural(health.holds.length, 'product') : 'Fine') : '–') : healthRead.error ? '–' : '…', accent: 'var(--nds-primary)', hint: health?.holds ? (health.holds.length ? `${plural(health.holds.filter((h) => h.trouble === 'sold_out').length, 'product')} sold out, ${health.holds.filter((h) => h.trouble === 'back').length} may have the bids back` : 'Every product with ads can be sold') : health || healthRead.error ? 'Could not be read' : 'Reading…', onClick: () => to('stock') },
         { label: 'Helpers of Nexus', value: health?.helpers ? `${fine} of ${health.helpers.length} fine` : health || healthRead.error ? '–' : '…', accent: 'var(--nds-success)', hint: health?.helpers ? troubleWords(health.helpers.find((h) => h.trouble) ?? { trouble: null }) ?? 'All of them work' : health || healthRead.error ? 'Could not be read' : 'Reading…', onClick: () => to('helpers') },
-        { label: 'Health', value: score && (health || healthRead.error) ? `${score.now} of 100` : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: score && (health || healthRead.error) ? (score.unread.length ? 'Too good: not all was read. What is in it?' : score.now === 100 ? 'Good' : `${healthWords(score.now)}. What pulls it down?`) : read.error ? 'No reading: the alerts are missing' : 'Reading…', onClick: () => { if (score) put({ win: 'score' }, true) } },
+        { label: 'Health', value: score && (health || healthRead.error) ? `${score.now} of 100` : read.error ? '–' : '…', accent: 'var(--nds-warning)', hint: score && (health || healthRead.error) ? (score.unread.length ? 'Too good: not all was read. What is in it?' : score.now === 100 ? 'Good' : `${healthWords(score.now)}: ${pullWords(score.pulls)}`) : read.error ? 'No reading: the alerts are missing' : 'Reading…', onClick: () => { if (score) put({ win: 'score' }, true) } },
       ]} />
       {read.error && !read.data ? <NotRead what="The alerts" onRetry={() => read.again()}>This does not mean that all is fine. Your ads go on as before. {read.error}</NotRead> : !read.data || !ready ? <ReadingLines rows={8} label="the alerts" /> : (
         <section className="ads-t-inbox" id="alerts" aria-label="Alerts">
