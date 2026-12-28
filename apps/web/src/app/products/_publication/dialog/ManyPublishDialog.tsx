@@ -28,6 +28,8 @@
  * switch (off by default); a product not listed in a market is skipped there with the reason (unless "New listings start
  * as" is chosen); one button: Check → "Checking 1 of 3 markets…" → "Publish 120 changes to 3 markets · skip 2 with
  * problems" (the server builds every request while it checks); each market tab says how many values differ.
+ *
+ * "On a day" (28 December 2026, `../plans`): once checked, the changes can be planned instead of sent. A Status for many goes out now.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
@@ -43,7 +45,7 @@ import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
-import { publicationRequest as request } from './request'
+import { publicationRequest as request, requestFailure } from './request'
 import { publicationEventOf } from './outcome'
 import { batchCancellable, batchChildMeta, batchProgress, batchSentence, batchTone, euRefusal, MAX_BATCH_DESTINATIONS } from './destinations'
 import { planBatchSentence, planChildMeta } from './actionPlan'
@@ -62,6 +64,9 @@ import {
 } from './many'
 import { ManyRowReview, ManyStatusDetails } from './ManyRowReview'
 import { createTickSaver, ticksHeld } from './tickSaver'
+import { dayHeld, NOW, planButton, plannedTitle, PROMISE, type PlannedAnswer, type WhenChoice } from '../plans/plannedModel'
+import { WhenPicker } from '../plans/WhenPicker'
+import { usePlans } from '../plans/usePlans'
 import styles from './publication.module.css'
 
 export interface ManyPublishDialogProps {
@@ -91,7 +96,7 @@ export interface ManyPublishDialogProps {
   onClose(): void
 }
 
-type Busy = 'check' | 'submit' | 'cancel' | 'read' | null
+type Busy = 'check' | 'submit' | 'cancel' | 'read' | 'plan' | null
 const NO_KEYS: readonly string[] = []
 const READ_MS = 4_000
 const LISTING = { one: 'listing', many: 'listings' }
@@ -198,6 +203,20 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
     }
     finally { setBusy(null) }
   }
+  // On a day (../plans): each product that was checked becomes a plan of its own; the check is used up with it. Nothing is sent.
+  const plans = usePlans()
+  const [when, setWhen] = useState<WhenChoice>(NOW)
+  const [planned, setPlanned] = useState<PlannedAnswer | null>(null)
+  const planIt = async () => {
+    if (!batch || busy || saver.open() || planned) return
+    setBusy('plan'); setError(null); setEu(null)
+    try { setPlanned(await request<PlannedAnswer>('/api/publish-plans', 'POST', { day: when.day, time: when.time, zone: plans.answer?.timeZone, batchId: batch.batchId })) }
+    catch (e) {
+      const { status: code } = requestFailure(e)
+      setError(!code || code >= 500 ? 'No answer came. Look in the publish history if the products are planned, before you try again.' : message(e))
+    }
+    finally { setBusy(null) }
+  }
   const cancel = async () => {
     if (!batch || busy) return
     setBusy('cancel'); setError(null)
@@ -288,7 +307,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   const renderRow = (c: PublishPlanBatchChild) => {
     if (!expanded.has(c.publicationId)) return null
     return <div className={styles.expanded}>
-      <ManyRowReview child={c} sending={sending || !!busy} saver={saver} ticks={ticks.get(c.publicationId)} />
+      <ManyRowReview child={c} sending={sending || !!busy || !!planned} saver={saver} ticks={ticks.get(c.publicationId)} />
     </div>
   }
 
@@ -320,6 +339,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
 
   // ── footer ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const primary = (() => {
+    if (planned) return null
     if (!batch) {
       return <Button size="sm" variant="primary" disabled={!!busy || !tickedOptions.length || !!cap || !canPublish || loadingDestinations} onClick={() => void check()}>
         <SteadyWords now={busy === 'check' ? 'Starting the check…' : manyCheckButtonText(familyCount, tickedOptions.length)} all={['Starting the check…', manyCheckButtonText(familyCount, tickedOptions.length)]} /></Button>
@@ -331,21 +351,23 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
         onClick={() => void submit()}><SteadyWords now={busy === 'submit' ? 'Sending…' : manyStatusButtonText(statusPlan, status)} all={['Sending…', manyStatusButtonText(statusPlan, status)]} /></Button>
     }
     if (reviewed) {
-      return <Button size="sm" variant="primary" disabled={!!busy || !plan.listings || !canPublish || !!held} aria-describedby={held ? reasonId : undefined} onClick={() => void submit()}>
-        <SteadyWords now={busy === 'submit' ? 'Publishing…' : manyPublishButtonText(plan)} all={['Publishing…', manyPublishButtonText(plan)]} /></Button>
+      const text = manyPublishButtonText(plan), all = [text, planButton(text), 'Publishing…', 'Planning…']
+      return <Button size="sm" variant="primary" disabled={!!busy || !plan.listings || !canPublish || !!held || (when.on && !when.time)} aria-describedby={held ? reasonId : undefined} onClick={() => void (when.on ? planIt() : submit())}>
+        <SteadyWords now={busy === 'submit' ? 'Publishing…' : busy === 'plan' ? 'Planning…' : when.on ? planButton(text) : text} all={all} /></Button>
     }
     return null
   })()
 
   // While a check or a send starts, the window cannot close: the X says why instead of doing nothing.
-  const closeHeld = busy === 'check' ? 'This window can close once the check has started.' : busy === 'submit' ? 'This window can close once the publish has started.' : null
+  const closeHeld = busy === 'check' ? 'This window can close once the check has started.' : busy === 'submit' ? 'This window can close once the publish has started.' : busy === 'plan' ? 'This window can close once the plans are kept.' : null
   return <Modal open onClose={() => { if (!closeHeld) onClose() }} closeHeld={closeHeld} size="xxl" title="Publish products"
     subtitle={`${plural(familyCount, 'product', 'products')} selected${productIds.length !== familyCount ? ` (${plural(productIds.length, 'row', 'rows')}: a selected variation publishes its whole product)` : ''}`}
     footer={<>
       {held && <span id={reasonId} role="status" className={`grow ${styles.footReason}`}>{held.words}</span>}
       {held && held.again.length > 0 && <Button size="sm" onClick={() => held.again.forEach(saver.write)}>Try again</Button>}
-      <Button size="sm" disabled={busy === 'check' || busy === 'submit'} onClick={onClose}>{batch ? (batch.done ? 'Done' : 'Close') : 'Cancel'}</Button>
-      {(reviewing || reviewed) && <Button size="sm" disabled={!!busy} onClick={() => void (reviewed ? checkAgain() : cancel())}>{reviewed ? 'Check again' : 'Stop checking'}</Button>}
+      {!held && reviewed && when.on && !planned && <span className={`grow ${styles.footReason}`}>{when.time ? PROMISE : 'Choose an hour.'}</span>}
+      <Button size="sm" disabled={!!closeHeld} onClick={onClose}>{planned ? 'Done' : batch ? (batch.done ? 'Done' : 'Close') : 'Cancel'}</Button>
+      {(reviewing || reviewed) && !planned && <Button size="sm" disabled={!!busy} onClick={() => void (reviewed ? checkAgain() : cancel())}>{reviewed ? 'Check again' : 'Stop checking'}</Button>}
       {sending && batch && !batch.done && <Button size="sm" disabled={!!busy} onClick={() => void read(batch.batchId)}>Check now</Button>}
       {sending && batchCancellable(batch) && <Button size="sm" disabled={!!busy} onClick={() => void cancel()}>Cancel listings not sent yet</Button>}
       {primary}
@@ -408,13 +430,19 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
       {reviewing && progress && <JobProgress label="Checking products" value={progress.done} max={progress.total}
         detail={`${progress.done.toLocaleString('en')} of ${plural(progress.total, 'review', 'reviews')}`} startedAt={startedAt ?? undefined} />}
 
-      {reviewed && batch && !status && <>
+      {planned && <Banner tone={planned.left.length ? 'warning' : 'success'} title={plannedTitle(planned)} action={<Button asChild size="sm"><Link href="/listings/publish-status">See the plans</Link></Button>}>
+        <p>{PROMISE} Each product is checked on its own: one that changed does not stop the others.</p>
+        {planned.left.length > 0 && <><p>Not planned:</p><ul className={styles.issues}>{planned.left.map(one => <li key={one.sku}>{one.sku}: {one.reason}</li>)}</ul></>}
+      </Banner>}
+      {reviewed && batch && !status && !planned && <>
+        <WhenPicker clock={plans.answer} choice={when} onChange={setWhen} held={dayHeld({ state: plans.state, on: !!plans.answer?.on })} disabled={!!busy || !canPublish} />
         <p className={styles.summary}>{[manyPlanSummary(plan), manyCreatesSummary(batch.children, now)].filter(Boolean).join(' · ')}</p>
         {estimate && plan.listings > 0 && <p className={styles.muted}>Sending takes {estimate}. You can close this window once it has started.</p>}
         {!plan.listings && <Banner tone="neutral" title="Nothing to publish">No row has a change ready to send. Open a row to see why.</Banner>}
       </>}
       {reviewed && batch && status && <>
         <p className={styles.summary}>{manyStatusSummary(statusPlan, status)}</p>
+        <p className={styles.muted}>A status for many products goes out now. To plan one for a day, open the product.</p>
         {estimate && statusPlan.listings > 0 && <p className={styles.muted}>Sending takes {estimate}. You can close this window once it has started.</p>}
         {!statusPlan.listings && <Banner tone="neutral" title="Nothing to change">No listing here needs this change. Open a row to see why.</Banner>}
       </>}

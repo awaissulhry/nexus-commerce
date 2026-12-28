@@ -59,11 +59,11 @@ export function outcomeSummary(row: TransferOutcome, options: Pick<TransferOptio
 }
 
 /**
- * The `market` an upload sends. An Amazon template (chosen, or an `.xlsm`, which is never a Nexus
+ * The `market` an upload sends. An Amazon template (chosen, or an `.xlsm` or a tab file, which is never a Nexus
  * workbook) sends the Owner's explicit choice or EMPTY = "use the file's own marketplace" — a fixed
  * default (IT) refused every DE/FR/ES file before it was read.
  */
-export const readsFileMarket = (format: string, filename: string | undefined) => format === 'amazon' || format === 'catalog' && /\.xlsm$/i.test(filename ?? '')
+export const readsFileMarket = (format: string, filename: string | undefined) => format === 'amazon' || format === 'catalog' && /\.(?:xlsm|txt|tsv|tab)$/i.test(filename ?? '')
 export function uploadMarket(format: string, filename: string | undefined, referenceMarket: string, channelMarket: string) {
   return readsFileMarket(format, filename) ? channelMarket : referenceMarket
 }

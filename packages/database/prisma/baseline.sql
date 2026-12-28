@@ -4684,6 +4684,46 @@ CREATE TABLE "ScheduledWizardPublish" (
 );
 
 -- CreateTable
+CREATE TABLE "PlannedPublish" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "familyId" TEXT NOT NULL,
+    "familySku" TEXT NOT NULL,
+    "familyName" TEXT,
+    "groupId" TEXT,
+    "request" JSONB NOT NULL,
+    "seen" JSONB NOT NULL,
+    "places" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "summary" TEXT NOT NULL,
+    "goesAt" TIMESTAMP(3) NOT NULL,
+    "day" TEXT NOT NULL,
+    "time" TEXT NOT NULL,
+    "timeZone" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'WAITING',
+    "version" INTEGER NOT NULL DEFAULT 0,
+    "personId" TEXT NOT NULL,
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "checkToken" TEXT,
+    "checkUntil" TIMESTAMP(3),
+    "tries" INTEGER NOT NULL DEFAULT 0,
+    "nextTryAt" TIMESTAMP(3),
+    "askedAt" TIMESTAMP(3),
+    "askKind" TEXT,
+    "askWhy" JSONB,
+    "sentAt" TIMESTAMP(3),
+    "batchId" TEXT,
+    "result" TEXT,
+    "resultWords" TEXT,
+    "resultAt" TIMESTAMP(3),
+    "endedAt" TIMESTAMP(3),
+    "endedById" TEXT,
+
+    CONSTRAINT "PlannedPublish_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "WizardStepEvent" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -15870,6 +15910,15 @@ CREATE INDEX "ScheduledWizardPublish_wizardId_idx" ON "ScheduledWizardPublish"("
 
 -- CreateIndex
 CREATE INDEX "ScheduledWizardPublish_workspaceId_idx" ON "ScheduledWizardPublish"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "PlannedPublish_workspaceId_idx" ON "PlannedPublish"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "PlannedPublish_workspaceId_status_goesAt_idx" ON "PlannedPublish"("workspaceId", "status", "goesAt");
+
+-- CreateIndex
+CREATE INDEX "PlannedPublish_workspaceId_familyId_idx" ON "PlannedPublish"("workspaceId", "familyId");
 
 -- CreateIndex
 CREATE INDEX "WizardStepEvent_wizardId_createdAt_idx" ON "WizardStepEvent"("wizardId", "createdAt");

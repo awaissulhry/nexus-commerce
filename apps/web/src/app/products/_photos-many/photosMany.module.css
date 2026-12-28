@@ -1,0 +1,55 @@
+/* Send only the photos of many products: the choice on top, then a product and its places. */
+.body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-14); min-inline-size: 0; color: var(--nds-text); font-size: var(--nds-font-size-base); }
+.foot { flex: 1; min-inline-size: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); text-align: start; }
+.foot b { color: var(--nds-text); }
+.quiet { margin: 0; color: var(--nds-text-2); }
+/* One room for what Nexus does now: the rows below do not move when it ends. */
+.look { display: grid; align-content: center; min-block-size: 78px; }
+.look:empty { display: none; }
+.job { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-16); }
+.wait { display: grid; gap: var(--nds-space-10); }
+.more { display: flex; justify-content: center; }
+.refused { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+
+.groups { display: flex; flex-wrap: wrap; gap: var(--nds-space-8) var(--nds-space-20); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.groups legend { margin-block-end: var(--nds-space-6); padding: 0; font-weight: var(--nds-font-weight-semibold); }
+.groups small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; }
+
+.rows, .rows ul { margin: 0; padding: 0; list-style: none; }
+.rows > li { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--nds-space-16); padding-block: var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); }
+.head { display: flex; gap: var(--nds-space-10); min-inline-size: 0; }
+.head > div { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: start; min-inline-size: 0; line-height: 1.4; }
+.head b { max-inline-size: 100%; overflow: hidden; font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.head a { color: var(--nds-text-link); font-size: var(--nds-font-size-sm); }
+.sku { color: var(--nds-text-2); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.why { margin: 0; color: var(--nds-text-2); }
+
+.rows ul > li { display: grid; grid-template-columns: 18px minmax(0, 170px) 190px minmax(0, 1fr); align-items: start; gap: var(--nds-space-10); padding-block: var(--nds-space-6); }
+.rows ul > li + li { border-block-start: 1px solid var(--nds-border-subtle); }
+.rows ul > li.sent { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); }
+.tick { display: flex; min-block-size: 24px; align-items: center; }
+.name { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-4); min-inline-size: 0; min-block-size: 24px; }
+.name b { font-weight: var(--nds-font-weight-medium); overflow-wrap: anywhere; }
+.name small { flex: 1 0 100%; overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+.numbers { display: flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.numbers > svg { flex: none; }
+.mini { flex: none; box-sizing: border-box; inline-size: 24px; block-size: 24px; overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); background: var(--nds-surface); }
+.mini[data-empty] { border-style: dashed; background: none; }
+.mini img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.state { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--nds-space-2); min-inline-size: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.45; }
+.state > span { overflow-wrap: anywhere; }
+.bad { color: var(--nds-danger-text); }
+
+@media (max-width: 760px) {
+  .foot { flex: 1 1 100%; order: -1; }
+  .job { grid-template-columns: minmax(0, 1fr); }
+  .look:not([data-sent]) { min-block-size: 132px; }
+  .groups { display: grid; gap: 0; }
+  .groups label { min-block-size: 44px; align-items: center; }
+  .rows > li { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-6); }
+  .rows ul > li { grid-template-columns: 44px minmax(0, 1fr); gap: var(--nds-space-4); }
+  .rows ul > li.sent { grid-template-columns: minmax(0, 1fr); }
+  .tick { grid-row: 1 / span 3; min-block-size: 44px; }
+  .tick label { min-inline-size: 44px; min-block-size: 44px; align-items: center; }
+  .rows ul > li:not(.sent) > :not(.tick) { grid-column: 2; }
+}

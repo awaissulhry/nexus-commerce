@@ -477,6 +477,9 @@ describe('the API’s command receipts', () => {
       '/api/pricing/sales/:id/put-back',
       '/api/pricing/sales/:id/undo-end',
       '/api/pricing/sales/leftovers/end',
+      // Products — "Take over" and Undo of "Read from the shop" (products/_live-many/useReadLive.ts, one key for each listing and press).
+      '/api/products-tabs/read-live/take',
+      '/api/products-tabs/read-live/undo',
       // Products — "Send by mail" of the print sheets (products/_print/PrintSheets.tsx `post`).
       '/api/products-tabs/sheets/mail',
       // Add rows (R3) — the SKU typed into an empty "Listing (alias)" row creates a listing alias.
