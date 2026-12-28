@@ -172,7 +172,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     pick: (key, values) => { const filters = { ...view.filters }; if (values.length) filters[key] = values; else delete filters[key]; set({ filters }) },
     range: (key, r) => { const ranges = { ...view.ranges }; if (r) ranges[key] = r; else delete ranges[key]; set({ ranges }) },
     type: (key, words) => setTyped((t) => ({ ...t, [key]: words })),
-  }, scope), [level, view, choices.data, typed, set, scope?.in, scope?.groups]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, scope, onlyEbay), [level, view, choices.data, typed, set, scope?.in, scope?.groups, onlyEbay]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── one line's product: its campaigns, read when it is opened ──
   const expand = useCallback((p: AdsManagerProductLine) => {

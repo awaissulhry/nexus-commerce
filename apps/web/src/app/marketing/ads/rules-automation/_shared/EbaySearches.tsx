@@ -35,7 +35,7 @@ export function EbaySearches({ job }: { job: SearchJob }) {
       <Banner tone="info" title={<>{words.title} <Tag>A rule for it is planned</Tag></>}>{words.says} {words.more && <AdsLink className="ads-link" href={words.more.href}>{words.more.label}</AdsLink>}</Banner>
       {list}
       {notes}
-      <p className="am-help"><Info size={14} aria-hidden /><span>eBay gives searches as one block of 30 days, not by day, and only for campaigns that pay for a click. What is typed for a general campaign it does not say.</span></p>
+      <p className="am-help"><Info size={14} aria-hidden /><span>eBay gives searches only for campaigns that pay for a click. What is typed for a general campaign it does not say.</span></p>
       {overlays}
     </>
   )
