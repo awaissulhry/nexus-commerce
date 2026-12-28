@@ -50,3 +50,15 @@ export function rowHas(row: ReturnRow, typed: string): boolean {
 export const photosOf = (row: Pick<ReturnRow, 'pieces'>): string[] => row.pieces.flatMap((p) => p.photos)
 /** The sign of the money of an order, for a field. */
 export const moneySign = (currency: string): string => ({ EUR: '€', GBP: '£', USD: '$' })[currency] ?? currency
+
+/** A label that can go with a yes: its usual price (null = nobody knows it), and who pays the way back. */
+export interface LabelSay { cents: number | null; test: boolean; by: 'US' | 'BUYER' }
+/** What the labels of the picked ones cost, in words. A price that nobody knows is said, never counted as nothing. */
+export function labelWords(labels: readonly LabelSay[]): { tick: string; note: string } {
+  const n = labels.length
+  if (!n) return { tick: 'Send a label with it', note: 'None of the picked ones can get a label from here' }
+  if (labels[0].test) return { tick: `Make ${plural(n, 'test label')}`, note: 'The carrier is switched off here: no parcel can go with it' }
+  const known = labels.filter((one) => one.cents !== null), buyers = labels.filter((one) => one.by === 'BUYER').length
+  const price = known.length ? `about ${cash({ cents: known.reduce((sum, one) => sum + one.cents!, 0), currency: 'EUR' })}${known.length < n ? ` and ${plural(n - known.length, 'label')} without a known price` : ''}` : 'the price is not known yet'
+  return { tick: `Send ${plural(n, 'label')} with it: ${price}`, note: !buyers ? 'We pay the way back' : buyers === n ? 'It comes off the money of each buyer' : `We pay ${n - buyers}, ${buyers} come off the money of the buyer` }
+}

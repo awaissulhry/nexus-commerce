@@ -98,6 +98,22 @@ describe.skipIf(!concurrentDatabaseUrl())(`Returns, at the same moment (needs ${
     expect(done.filter((d) => d === 'done')).toHaveLength(1)
   })
 
+  it('🔴 a yes to several buys no label that nobody asked for; the question says each label', async () => {
+    const { bulkQuestion, runBulk } = await import('./bulk.js')
+    const [one, two] = [await aReturn('REQUESTED'), await aReturn('REQUESTED')]
+    const before = process.env.NEXUS_ENABLE_RETURN_LABELS
+    process.env.NEXUS_ENABLE_RETURN_LABELS = 'true'
+    try {
+      const asks = await inside(() => bulkQuestion('approve', [one.id, two.id], viewer as never))
+      expect(asks.lines.map((l) => l.label?.by)).toEqual(['BUYER', 'BUYER'])
+      expect((await inside(() => bulkQuestion('decline', [one.id], viewer as never))).lines[0].label).toBeNull()
+      expect((await inside(() => runBulk('approve', [{ id: one.id }], {}, who, quiet as never))).ok).toBe(1)
+      expect((await inside(() => runBulk('approve', [{ id: two.id }], { label: true }, who, quiet as never))).ok).toBe(1)
+      const label = async (id: string) => (await q<{ label: boolean }>(`SELECT (after ->> 'label')::boolean AS label FROM "AuditLog" WHERE "entityId" = $1 AND action = 'approve'`, [id]))[0]?.label
+      expect([await label(one.id), await label(two.id)]).toEqual([false, true])
+    } finally { if (before === undefined) delete process.env.NEXUS_ENABLE_RETURN_LABELS; else process.env.NEXUS_ENABLE_RETURN_LABELS = before }
+  })
+
   it('🔴 money and a swap at once: never both', async () => {
     const { makeSwap } = await import('./swap.js')
     const { issueRefund } = await import('../../refunds/issue-refund.service.js')
