@@ -30,10 +30,10 @@ export function colourOf(p: { variantAttributes?: unknown; categoryAttributes?: 
 }
 
 export interface Sold { id: string; market: string; units: number; gross: number; cost: number; costed: number; fee: number; ship: number; back: number }
-/** What the orders of 90 days say about one piece, by market. The cost is of the pieces whose cost is known. */
+/** What the orders of 90 days say about one piece at Amazon, by market. The cost is of the pieces whose cost is known. An order of Amazon names its country; one of another shop has a word there ("EBAY-GLOBAL"), and eBay counts from its listing. */
 export const soldBy = (ids: string[]) => read<Sold>(`SELECT "productId" AS id, marketplace AS market, SUM("unitsSold")::float8 AS units, SUM("grossRevenueCents")::float8 AS gross, SUM("cogsCents")::float8 AS cost, SUM(CASE WHEN "cogsCents" > 0 THEN "unitsSold" ELSE 0 END)::float8 AS costed,
     SUM("referralFeesCents")::float8 AS fee, SUM("fbaFulfillmentFeesCents")::float8 AS ship, SUM("returnsRefundsCents")::float8 AS back
-  FROM "ProductProfitDaily" WHERE "productId" = ANY($1::text[]) AND date >= CURRENT_DATE - 90 AND "unitsSold" > 0 GROUP BY 1, 2`, [ids])
+  FROM "ProductProfitDaily" WHERE "productId" = ANY($1::text[]) AND date >= CURRENT_DATE - 90 AND "unitsSold" > 0 AND marketplace ~ '^[A-Z]{2}$' GROUP BY 1, 2`, [ids])
 const yearBy = (ids: string[]) => read<{ id: string; units: number }>(`SELECT "productId" AS id, SUM("unitsSold")::float8 AS units FROM "ProductProfitDaily" WHERE "productId" = ANY($1::text[]) AND date >= CURRENT_DATE - 365 GROUP BY 1`, [ids])
 const backBy = (ids: string[]) => read<{ id: string; units: number }>(`SELECT i."productId" AS id, SUM(i.quantity)::float8 AS units FROM "ReturnItem" i JOIN "Return" r ON r.id = i."returnId" WHERE i."productId" = ANY($1::text[]) AND r."createdAt" >= CURRENT_DATE - 365 GROUP BY 1`, [ids])
 const atAmazon = (ids: string[]) => read<{ id: string; units: number }>(`SELECT s."productId" AS id, SUM(s.quantity)::float8 AS units FROM "StockLevel" s JOIN "StockLocation" l ON l.id = s."locationId" WHERE l.type = 'AMAZON_FBA' AND s."productId" = ANY($1::text[]) GROUP BY 1`, [ids])

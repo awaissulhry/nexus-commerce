@@ -80,7 +80,8 @@ const RULE = 'automation:rule-ab5w' as const
 const inside = <T>(work: () => Promise<T>) =>
   withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const last = () => handed[handed.length - 1]!
-const queueRow = (id: string) => database.client.outboundSyncQueue.findUnique({ where: { id }, select: { syncStatus: true, errorCode: true, errorMessage: true } })
+// With business profiles on, every read belongs to a business too.
+const queueRow = (id: string) => inside(async () => await database.client.outboundSyncQueue.findUnique({ where: { id }, select: { syncStatus: true, errorCode: true, errorMessage: true } }))
 
 beforeAll(async () => {
   vi.stubEnv('NEXUS_BID_BRAIN_MODE', 'live')
@@ -163,7 +164,7 @@ describe('AB-5 — the pre-ask hands the gate what the worker hands it', () => {
     expect(last()).toMatchObject({ portfolioId: 'bl-pf', dimension: 'portfolio', fields: ['budgetAmount'], payloadValueCents: 25_000 })
     expect(last().campaignId).toBeUndefined()
     // Refused at the pre-ask: Nexus's copy is unchanged.
-    expect(Number((await database.client.amazonAdsPortfolio.findUnique({ where: { id: 'bl-pf' } }))?.budgetAmount)).not.toBe(250)
+    expect(Number((await inside(async () => await database.client.amazonAdsPortfolio.findUnique({ where: { id: 'bl-pf' } })))?.budgetAmount)).not.toBe(250)
   })
 })
 
@@ -177,8 +178,8 @@ describe('review of #523 — a failed read of the brain is never a SKIPPED write
     await expect(inside(() => drainAdsSyncOnce(10))).rejects.toThrow('db blip')
     // Not refused, not settled, not put back: left in flight for the reclaim, as any failed read in the gate always was.
     expect(await queueRow(id)).toMatchObject({ syncStatus: 'IN_PROGRESS', errorCode: null })
-    expect(Number((await database.client.campaign.findUnique({ where: { id: 'bl-c' } }))?.dailyBudget)).toBe(25)
-    expect(await database.client.adWriteRefusal.count({ where: { queueId: id } })).toBe(0)
+    expect(Number((await inside(async () => await database.client.campaign.findUnique({ where: { id: 'bl-c' } })))?.dailyBudget)).toBe(25)
+    expect(await inside(async () => await database.client.adWriteRefusal.count({ where: { queueId: id } }))).toBe(0)
     expect(last()).toMatchObject({ campaignId: 'bl-c', fields: ['dailyBudget'], actor: RULE })
 
     // The reclaim puts it back in line; once the read works the gate passes the same write (nothing is enrolled).

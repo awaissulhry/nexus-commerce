@@ -4,7 +4,6 @@
   "files": {
     "src/lib/testing/database-target.vitest.test.ts": 1,
     "src/routes/amazon-ads-auth.vitest.test.ts": 3,
-    "src/services/advertising/ads-report-shares.vitest.test.ts": 8,
     "src/services/pim/variation-ebay-precedence.vitest.test.ts": 1,
     "src/services/pim/variation-mapping-filter.vitest.test.ts": 2,
     "src/services/pim/variation-quality.vitest.test.ts": "suite",
