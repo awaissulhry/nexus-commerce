@@ -186,7 +186,6 @@ async function upsertRow(args: {
     hasReferralFee: args.coverage.hasReferralFee,
     hasFbaFee: args.coverage.hasFbaFee,
     hasAdSpend: args.coverage.hasAdSpend,
-    ...(args.coverage.costInMarketMoney ? { costInMarketMoney: true } : {}),
   })
 
   await prisma.productProfitDaily.upsert({
@@ -310,7 +309,7 @@ export async function runTrueProfitRollupOnce(
             // joins.
             hasFbaFee: false,
             hasAdSpend: false,
-            costInMarketMoney: sale.currency !== money.master,
+            ...(sale.currency === money.master ? {} : { costInMarketMoney: true }),
           },
         })
         summary.rowsUpserted += 1
