@@ -199,6 +199,8 @@ export interface RuleKind { kind: string; name: string; never: string; channels:
 export interface RuleRow {
   id: string; kind: string | null; name: string; words: string; never: string; on: boolean; params: RuleParams; markets: string[]; types: string[]; productIds: string[]
   whereNames: string[]; forWhat: string; prices: number; sizes: number; waits: number; state: string; lastLook: string | null
+  /** The mark of the rule as it was read: it goes back with a change, so that an old window does not write over a newer change. */
+  seen?: string
   /** The rule works with the cost and this person may not see money: they switch it, another person changes it. */
   costHidden?: true
 }

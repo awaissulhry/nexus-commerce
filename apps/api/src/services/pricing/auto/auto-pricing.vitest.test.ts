@@ -219,6 +219,25 @@ describe('the rules', () => {
     await changeRule(id, { productIds: ['ap-only', 'ap-gone'] }, null); expect(await kept()).toEqual(['ap-only', 'ap-gone'])
     expect(draftRule({ kind: 'win_buy_box', allProducts: true, productIds: [] }).productIds).toEqual([])
   }))
+  it('🔴 a window that is older than the last change of the rule does not write over it', () => scoped(async () => {
+    const { id } = await makeRule({ kind: 'slow_stock', params: { days: 90, percent: 2, everyDays: 7 }, name: 'Slow' }, null)
+    const row = async () => (await autoPage(true)).rules.find((r) => r.id === id)!
+    const { seen } = await row()
+    // The place in the list and the switch are not in the window: they do not make it old.
+    await makeRule({ kind: 'win_buy_box' }, null); await orderRules([...(await autoPage(true)).rules.map((r) => r.id)].reverse(), null); await changeRule(id, { on: false }, null)
+    expect((await row()).seen).toBe(seen)
+    const first = await changeRule(id, { params: { days: 90, percent: 5, everyDays: 7 } }, null, new Date(), seen)
+    expect(first.seen).toBe((await row()).seen)
+    // The second window was opened before that.
+    await expect(changeRule(id, { params: { days: 30, percent: 2, everyDays: 7 } }, null, new Date(), seen)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('after you opened it') })
+    expect((await row()).params).toMatchObject({ days: 90, percent: 5 })
+    // Its Undo counts for what it wrote, and a page from before that says nothing saves as it did.
+    await changeRule(id, { params: { days: 90, percent: 2, everyDays: 7 } }, null, new Date(), first.seen); expect((await row()).seen).toBe(seen)
+    await changeRule(id, { params: { days: 60, percent: 2, everyDays: 7 } }, null); expect((await row()).params).toMatchObject({ days: 60 })
+    // The mark is worked out from the numbers: who may not see them gets none.
+    const cost = await makeRule({ kind: 'cost_plus', params: { percent: 100 } }, null)
+    expect((await autoPage(false)).rules.find((r) => r.id === cost.id)).not.toHaveProperty('seen')
+  }))
   it('🔴 a rule that works with the cost: without the right to see money no number of it, not in the rule, not in the reason', () => scoped(async () => {
     await product('ap-cost', { costPrice: 71.37 }); await listing('ap-cost')
     await makeRule({ kind: 'cost_plus', params: { percent: 80 } }, null)

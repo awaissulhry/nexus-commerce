@@ -40,6 +40,12 @@ export default function TeamPage() {
     if (!answer.team.held) setShops(await readShops())
   }, [])
   useEffect(() => { void load() }, [load])
+  /** The team and the shops read again behind an open window of a person: it goes on with what stands now. */
+  const again = useCallback(async () => {
+    const [now, reach] = await Promise.all([readTeam(), readShops()])
+    if (now.team) { const people = now.team.people; setTeam(now.team); setPerson((old) => old && (people.find((one) => one.id === old.id) ?? old)) }
+    if (reach) setShops(reach)
+  }, [])
   const say = (words: string) => { setPerson(null); setRole(null); setInviting(false); void load(); done(words) }
   const held = team?.held ?? (BUSINESSES || mayManage ? null : 'You do not have the right to change the team. Ask an owner.')
 
@@ -86,7 +92,7 @@ export default function TeamPage() {
           {BUSINESSES && seesApps && <ConnectedApps scope="business" headingLevel={3} />}
         </>}
       </div>
-      {team && <PersonWindow person={person} team={team} held={held} shops={shops} onClose={() => setPerson(null)} onSaved={say} onAsk={(next) => { setPerson(null); setAsk(next) }} />}
+      {team && <PersonWindow person={person} team={team} held={held} shops={shops} onClose={() => setPerson(null)} onAgain={again} onSaved={say} onAsk={(next) => { setPerson(null); setAsk(next) }} />}
       {team && <InviteWindow open={inviting} roles={team.roles} onClose={() => setInviting(false)} onDone={(email, link, words) => { setInviting(false); void load(); if (link) setOnce({ title: `The invitation for ${email}`, words, secret: link }); else done(`The invitation for ${email} is made.`) }} />}
       {team && <RoleWindow open={role} roles={team.roles} held={held} onClose={() => setRole(null)} onSaved={say} />}
       <AskWindow ask={ask} onClose={() => setAsk(null)} />
@@ -99,14 +105,17 @@ const RoleTicks = ({ roles, picked, disabled, onChange }: { roles: readonly Role
   <div className={c.ticks} role="group" aria-label="Roles">{roles.map((one) => <Checkbox key={one.id} disabled={disabled} checked={picked.includes(one.id)} onChange={() => onChange(picked.includes(one.id) ? picked.filter((id) => id !== one.id) : [...picked, one.id])} label={<><b>{one.name}</b> <span className={p.sub}>{roleWords(one) || rightsWords(one)}</span></>} />)}</div>
 )
 
-function PersonWindow({ person, team, held, shops, onClose, onSaved, onAsk }: { person: Person | null; team: Team; held: string | null; shops: { shops: Shop[]; access: ShopAccess[] } | null; onClose: () => void; onSaved: (words: string) => void; onAsk: (ask: Ask) => void }) {
-  const [ids, setIds] = useState<string[]>([]), [asked, setAsked] = useState<{ some: boolean; reach: readonly string[] } | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
+function PersonWindow({ person, team, held, shops, onClose, onAgain, onSaved, onAsk }: { person: Person | null; team: Team; held: string | null; shops: { shops: Shop[]; access: ShopAccess[] } | null; onClose: () => void; onAgain: () => Promise<void>; onSaved: (words: string) => void; onAsk: (ask: Ask) => void }) {
+  const [ids, setIds] = useState<string[]>([]), [asked, setAsked] = useState<{ some: boolean; reach: readonly string[]; seen: ShopAccess | undefined } | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null)
   const access = person ? shops?.access.find((one) => one.membershipId === person.id) : undefined
-  useEffect(() => { if (person) { setIds(person.roles.map((one) => one.id)); setAsked(null); setProblem(null) } }, [person])
+  // Only another person starts the window afresh: read again for the same one (`onAgain`), the ticks and the words of the refusal stay.
+  useEffect(() => { if (person) { setIds(person.roles.map((one) => one.id)); setAsked(null); setProblem(null) } }, [person?.id])
   if (!person) return null
   const roles = team.roles.filter((one) => ids.includes(one.id)), owner = roles.some((one) => one.owner), sorted = (list: readonly string[]) => [...list].sort().join()
   // What the person may reach today, until somebody presses here: the shops can be read after the window is open.
   const { some, reach, changed } = reachOf(access, asked)
+  // The first press says what stood here: the list behind the window can be read again after it.
+  const ask = (next: { some: boolean; reach: readonly string[] }) => setAsked((was) => ({ ...next, seen: was ? was.seen : access }))
   const rolesNew = sorted(ids) !== sorted(person.roles.map((one) => one.id)), shopsNew = shops !== null && !owner && changed
   const why = busy ? 'Saving…' : held ?? accessHeld(team, person, { on: person.on, roleIds: ids }) ?? (rolesNew || shopsNew ? null : 'Nothing is changed yet.')
   const outHeld = held ?? accessHeld(team, person, { on: !person.on, roleIds: person.roles.map((one) => one.id) })
@@ -114,7 +123,15 @@ function PersonWindow({ person, team, held, shops, onClose, onSaved, onAsk }: { 
     if (why) return
     setBusy(true); setProblem(null)
     let no = rolesNew ? await saveAccess(person, { on: person.on, roles }) : null
-    if (!no && shopsNew) { no = await saveShops(person, some, reach); if (no && rolesNew) no = `The roles are saved, the shops are not. ${no}` }
+    if (!no && shopsNew) {
+      const refused = await saveShops(person, some, reach, asked?.seen)
+      if (refused) {
+        no = rolesNew ? `The roles are saved, the shops are not. ${refused.words}` : refused.words
+        // The roles have a new version now, or somebody else changed the shops: the window shows what stands.
+        if (rolesNew || refused.old) await onAgain()
+        if (refused.old) setAsked(null)
+      }
+    }
     setBusy(false)
     if (no) setProblem(no); else onSaved(`${person.name}: saved. It counts from their next click.`)
   }
@@ -132,8 +149,8 @@ function PersonWindow({ person, team, held, shops, onClose, onSaved, onAsk }: { 
         <RoleTicks roles={team.roles} picked={ids} disabled={held !== null || busy} onChange={setIds} />
         {BUSINESSES && <><h3 className={c.head}>Shops</h3>
           {owner ? <p className={p.note}>An owner reaches every shop.</p> : !shops ? <p className={p.note}>{held ? 'Only an owner sees this.' : 'The shops could not be read, so they stay as they are.'}</p> : <>
-            <SegmentedControl ariaLabel="Which shops" options={[{ value: 'all', label: 'All shops' }, { value: 'some', label: 'Only these' }]} value={some ? 'some' : 'all'} onChange={(value) => setAsked({ some: value === 'some', reach })} />
-            {some && <div className={c.ticks} role="group" aria-label="Shops">{shops.shops.map((one) => <Checkbox key={one.id} checked={reach.includes(one.id)} label={shopWords(one)} onChange={() => setAsked({ some, reach: reach.includes(one.id) ? reach.filter((id) => id !== one.id) : [...reach, one.id] })} />)}{reach.length === 0 && <p className={`${p.note} ${p.warn}`}>Nothing is ticked: this person reaches no shop.</p>}</div>}
+            <SegmentedControl ariaLabel="Which shops" options={[{ value: 'all', label: 'All shops' }, { value: 'some', label: 'Only these' }]} value={some ? 'some' : 'all'} onChange={(value) => ask({ some: value === 'some', reach })} />
+            {some && <div className={c.ticks} role="group" aria-label="Shops">{shops.shops.map((one) => <Checkbox key={one.id} checked={reach.includes(one.id)} label={shopWords(one)} onChange={() => ask({ some, reach: reach.includes(one.id) ? reach.filter((id) => id !== one.id) : [...reach, one.id] })} />)}{reach.length === 0 && <p className={`${p.note} ${p.warn}`}>Nothing is ticked: this person reaches no shop.</p>}</div>}
           </>}</>}
         {!BUSINESSES && <div className={s.row}>
           <Button size="sm" heldReason={held} onClick={() => onAsk({ title: `Sign ${person.name} out everywhere?`, verb: 'Sign out', calm: true, words: 'On every device. They can sign in again at once.', run: async () => { const no = await signOutEverywhere(person); if (!no) onSaved(`${person.name} is signed out everywhere.`); return no } })}><LogOut size={13} aria-hidden /> Sign out everywhere…</Button>

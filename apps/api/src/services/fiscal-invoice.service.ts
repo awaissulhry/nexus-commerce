@@ -4,7 +4,7 @@
  * Italian law requires:
  *   - Sequential within fiscal year (Jan 1–Dec 31)
  *   - Gap-free — auditors flag missing numbers
- *   - Resets every January 1
+ *   - Resets every January 1, at midnight of the business (fiscal-paper.ts fiscalYearOf)
  *   - Per-issuer: one series per business (O2) — Xavia keeps 'XAVIA',
  *     every other business its own issuer (business-identity.service)
  *
@@ -25,7 +25,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
-import { keptSums, noteWords, PaperRefused, sumsForNumber, type PaperSums } from './fiscal-paper.js'
+import { fiscalYearOf, keptSums, noteWords, PaperRefused, sumsForNumber, type PaperSums } from './fiscal-paper.js'
 import { invoiceVatOf } from './fiscal-place.js'
 import { INVOICE_ORDER_SELECT, whyNoInvoice } from './invoice-refusal.js'
 import { businessPlace } from './numbers/period.js'
@@ -43,12 +43,6 @@ export interface FiscalInvoiceAssignment {
   /** True when the assignment was made on this call; false when an
    *  existing FiscalInvoice was returned. */
   newlyAssigned: boolean
-}
-
-function fiscalYearOf(d: Date): number {
-  // Italian fiscal year = calendar year. Some companies use a
-  // shifted fiscal year (esercizio non solare) but we don't.
-  return d.getFullYear()
 }
 
 function formatInvoiceNumber(seq: number, year: number): string {
@@ -70,9 +64,10 @@ export async function assignInvoiceNumber(
   // O2 — the business's own series: Xavia keeps 'XAVIA', every other business its own (business-identity.service).
   const issuer = currentInvoiceIssuer()
   const issuedAt = opts.at ?? new Date()
-  const fiscalYear = fiscalYearOf(issuedAt)
   // Read before the transaction: inside it a second connection would be asked for.
-  const { country: home } = await businessPlace()
+  const { country: home, timeZone } = await businessPlace()
+  // The calendar year at the place of the business, never the server's: at 00:20 in Rome on 1 January the server still says December.
+  const fiscalYear = fiscalYearOf(issuedAt, timeZone)
 
   return prisma.$transaction(async (tx) => {
     // Idempotency: if an invoice already exists for this order,

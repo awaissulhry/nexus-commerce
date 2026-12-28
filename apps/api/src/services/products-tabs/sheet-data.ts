@@ -6,7 +6,7 @@ import prisma from '../../db.js'
 import { DEFAULT_VAT } from '../fiscal-paper.js'
 import { readVatRates, vatPercentOn } from '../numbers/vat.js'
 import { contentRows, type ContentRow } from './texts-read.js'
-import { newest, isTestPaper, protectorsOf, type Certificate } from './papers-need.js'
+import { daysTo, newest, isTestPaper, protectorsOf, type Certificate } from './papers-need.js'
 import { coloursOf, readUnits, type Unit } from './units.js'
 
 export const SHEET_LANGS = ['it', 'en', 'de', 'fr', 'es'] as const
@@ -109,7 +109,7 @@ export async function sheetProducts(ids: readonly string[], withCost: boolean): 
   return units.map((u, i): SheetProduct => {
     const row = rows.products.get(roots[i]), p = facts.get(roots[i]), own = Object.fromEntries(SHEET_LANGS.map((lang) => [lang, wordsIn(row, lang)])) as Record<SheetLang, Words>, mine = new Set([u.id, ...u.sizes.map((s) => s.id)])
     // A paper that ended is no promise to print.
-    const valid = papers.filter((c) => mine.has(c.productId) && (!c.expiresAt || c.expiresAt > now)) as Certificate[], test = newest(valid.filter(isTestPaper)), level = test?.level ?? p?.garmentClass ?? null, rule = test?.standard?.replace(/:\d{4}$/, '') ?? (p?.garmentClass ? 'EN 17092' : null)
+    const valid = papers.filter((c) => mine.has(c.productId) && (!c.expiresAt || daysTo(c.expiresAt, now) >= 0)) as Certificate[], test = newest(valid.filter(isTestPaper)), level = test?.level ?? p?.garmentClass ?? null, rule = test?.standard?.replace(/:\d{4}$/, '') ?? (p?.garmentClass ? 'EN 17092' : null)
     const pads = p ? protectorsOf(p) : [], levels = [...new Set(pads.map((x) => String(x.level ?? '').replace(/^level\s*/i, '')).filter(Boolean))].sort()
     const boxes: SheetProduct['boxes'] = []
     if (level && rule) boxes.push({ head: inAll((lang) => (/^level/i.test(level) ? level.replace(/^level/i, LEVEL[lang]) : `${CLASS[lang]} ${level}`)), sub: inAll(() => rule) })

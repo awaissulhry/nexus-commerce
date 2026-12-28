@@ -52,11 +52,12 @@ export function UploadWindow({ read, lines, board, store, items, open, onClose, 
     }
   }
   const mine = items.filter(i => !i.batch), whole = useMemo(() => wholeSizes(read, place, items), [read, place, items])
-  const held = !items.length ? 'Choose photos first.' : !mine.length ? 'These photos go to their slots by themselves, as soon as they are in.' : noPlace ? `Choose a place for ${noPlace} photo${noPlace === 1 ? '' : 's'} first.` : whole.items.length && !whole.answer ? 'Say first if the photos of one size are added or replace.' : same ? `Say what to do with ${same} photo${same === 1 ? '' : 's'} first.` : stopped.length === items.length ? 'Nothing came in yet. Try again.' : null
+  const allStopped = items.length > 0 && stopped.length === items.length
+  const held = !items.length ? 'Choose photos first.' : allStopped ? 'Nothing came in yet. Try again.' : !mine.length ? 'These photos go to their slots by themselves, as soon as they are in.' : noPlace ? `Choose a place for ${noPlace} photo${noPlace === 1 ? '' : 's'} first.` : whole.items.length && !whole.answer ? 'Say first if the photos of one size are added or replace.' : same ? `Say what to do with ${same} photo${same === 1 ? '' : 's'} first.` : null
   const goes = mine.filter(i => i.status.kind !== 'failed').length
 
   return <Modal open={open} onClose={onClose} size="xxl" title="Upload photos" subtitle={`${read.name ?? read.sku} · Nexus reads the file name and picks the slot`} footer={<>
-    <span className={w.footText}>{noPlace > 0 && <b data-tone="warning">Choose a place for {noPlace} photo{noPlace === 1 ? '' : 's'}. </b>}{items.length ? 'You can close this window. The upload goes on by itself.' : 'Nothing goes to a channel before you publish.'}</span>
+    <span className={w.footText}>{!allStopped && noPlace > 0 && <b data-tone="warning">Choose a place for {noPlace} photo{noPlace === 1 ? '' : 's'}. </b>}{allStopped ? 'No photo came in. The reason stands beside each one.' : items.length ? 'You can close this window. The upload goes on by itself.' : 'Nothing goes to a channel before you publish.'}</span>
     <Button touch={phone} variant="secondary" onClick={onClose}>Close</Button>
     <Button touch={phone} variant="primary" heldReason={held} onClick={onPut}><Check size={15} aria-hidden />{goes ? `Put ${goes} photo${goes === 1 ? ' in its place' : 's in their places'}` : 'Put them in their places'}</Button>
   </>}>

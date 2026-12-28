@@ -68,7 +68,7 @@ export function EnterTrackingModal({ row, onClose, onSaved, customsHref }: Enter
     if (!row || held) return
     setBusy(true)
     setError(null)
-    const r = await saveTracking(row.id, { trackingNumber: typed, carrier, ...(carrier === OTHER ? { carrierOther: other.trim() } : {}) })
+    const r = await saveTracking(row.id, { trackingNumber: typed, carrier, ...(carrier === OTHER ? { carrierOther: other.trim() } : {}), seen: row.trackingNumber?.trim() || null })
     setBusy(false)
     if (r.ok) { rememberCarrier(carrier); onSaved(row, typed); return }
     const b = refusalBanner(r.status ?? 0, r.body, { channel: channel ? channelWords(channel, row.order?.marketplace) : undefined })

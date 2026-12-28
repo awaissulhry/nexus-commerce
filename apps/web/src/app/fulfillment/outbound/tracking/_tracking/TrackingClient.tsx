@@ -558,7 +558,7 @@ export default function TrackingClient() {
       )}
     </GridSelectionActions>
   ) : null
-  const empty = emptyWords(state.tab)
+  const empty = emptyWords(state.tab, counts)
   // A tab with no rows (or a read that failed) draws no grid: the focus stays on the page, where the keys still work.
   useEffect(() => { if (answered ? rows.length === 0 : failed) focusAfterTab.current = null }, [answered, failed, rows.length])
   const searchWords = phone ? SEARCH_WORDS.phone : SEARCH_WORDS.desk

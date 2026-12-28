@@ -18,6 +18,8 @@ describe('refusals (O10c)', () => {
     expect(refusalBanner(502, { code: 'CARRIER_REFUSED', carrier: 'SENDCLOUD', reason: 'the parcel is already with the carrier' }).title)
       .toBe('Sendcloud refused: the parcel is already with the carrier')
     expect(refusalBanner(409, { code: 'TRACKING_ALREADY_SENT' }, { channel: 'eBay' }).title).toBe("eBay already has this parcel's tracking")
+    // The server says which number stands there now.
+    expect(refusalBanner(409, { code: 'TRACKING_CHANGED', error: 'Somebody typed the number AB12 after you opened this window.' })).toMatchObject({ title: 'Another number stands on this parcel now', desc: expect.stringContaining('AB12'), reload: true })
     for (const code of ['SHIPMENT_EXISTS', 'LABEL_STATE_UNKNOWN', 'VOID_IN_SELLER_CENTRAL', 'VOID_STATE_UNKNOWN', 'ADDRESS_INVALID']) {
       expect(JSON.stringify(refusalBanner(409, { code }))).not.toContain(code)
     }

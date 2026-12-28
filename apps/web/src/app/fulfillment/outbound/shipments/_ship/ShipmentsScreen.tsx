@@ -41,7 +41,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Ban, Download, Pause, Printer, RefreshCw, RotateCcw, Search, Sunset, Tag as TagIcon, Trash2, Truck, Undo2 } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, Field, Tabs, useActionConfirm, useNarrow } from '@/design-system/components'
+import { Banner, Field, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter,
@@ -117,9 +117,15 @@ const SELECTION = gridSelection<ShipRow>({ selectAll: 'all' }) as NexusGridProps
 /** A list read: `tab` and `complete` (no filter or search, every row of the tab on the page) say what it can prove. */
 interface Read { data: ShipListAnswer | null; error: string | null; at: number; seq: number; tab: ShipTab; complete: boolean }
 type Notice = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc: string } | null
+/** "Tracking saved for 1234. It goes to eBay when the parcel is marked shipped." */
+const noticeLine = ({ title, desc }: NonNullable<Notice>) => (desc ? `${title}. ${desc}` : title)
 type Conflict = (ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string; action?: undefined }) & { orderId?: string | null }
 
 export default function ShipmentsScreen() {
+  return <ToastProvider><Shipments /></ToastProvider>
+}
+
+function Shipments() {
   const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
@@ -279,9 +285,17 @@ export default function ShipmentsScreen() {
   }, [])
 
   // ── Notices and the 409 banner ──
-  const [notice, setNotice] = useState<Notice>(null)
+  // Good news stands at the foot of the page for some seconds: a banner above the list pushed every row down, and the next press ("Save
+  // tracking", then "Mark shipped") met the parcel below. Only what needs a person stays above the list.
+  const { toast } = useToast()
+  const [notice, showNotice] = useState<Notice>(null)
+  const setNotice = useCallback((next: Notice) => {
+    const good = next !== null && (next.tone === 'success' || next.tone === 'info')
+    if (good) toast(noticeLine(next), next.tone, { duration: 8000 })
+    showNotice(good ? null : next)
+  }, [toast])
   const [conflict, setConflict] = useState<Conflict | null>(null)
-  useEffect(() => { setNotice(null); setConflict(null) }, [state.tab])
+  useEffect(() => { setNotice(null); setConflict(null) }, [setNotice, state.tab])
 
   // ── Buying ──
   // busy: being bought now. waiting: the last buy is not settled (no known outcome, or bought but not recorded) until a

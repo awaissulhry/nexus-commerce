@@ -23,6 +23,9 @@ vi.mock('./product-category-context.js', () => ({ productCategoryContext: async 
 }) }))
 
 import { getStudioSheet } from './studio-sheet.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 beforeEach(() => {
   mocks.listings.mockResolvedValue([{ id: 'listing', productId: 'p', aliasId: null, channel: 'AMAZON', marketplace: 'IT', translations: [], overrideData: { material: null },

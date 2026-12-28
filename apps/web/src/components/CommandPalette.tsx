@@ -27,6 +27,7 @@ import {
   Snowflake,
   Globe,
   Cable,
+  User,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -34,7 +35,7 @@ import { isAppleKeyboard } from '@/lib/apple-keyboard'
 import { Kbd } from '@/design-system/primitives/Kbd'
 import { Modal } from '@/design-system/components'
 import { PageShortcuts } from './PageShortcuts'
-import { paletteFound, type PaletteGroup } from './paletteSearch'
+import { lookFurther, paletteFound, type PaletteGroup } from './paletteSearch'
 import styles from './CommandPalette.module.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
@@ -49,7 +50,7 @@ import { calendarCommands } from '@/app/marketing/calendar/_lib/calendarRoutes'
 import { contentCommands } from '@/app/marketing/content/_lib/contentRoutes'
 import { pricingCommands } from '@/app/pricing/_lib/pricingRoutes'
 import { channelsCommands } from '@/app/channels/_lib/channelsRoutes'
-import { settingsCommands } from '@/app/settings/_lib/settingsRoutes'
+import { PERSONAL, settingsCommands } from '@/app/settings/_lib/settingsRoutes'
 import { adsCommands } from '@/app/marketing/ads/_frame/menu'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
 import { CHANNEL_LABEL, channelWords } from '@/app/fulfillment/outbound/_lib/outboundWords'
@@ -81,6 +82,8 @@ export interface Command {
    *  the current pathname matches. Use a string for exact match or
    *  a RegExp for prefix-style matching. */
   contextPath?: string | RegExp
+  /** The right that has a better line for the same thing: who holds it does not see this one. */
+  unless?: string
 }
 
 /**
@@ -89,7 +92,7 @@ export interface Command {
  */
 export function commandAllowed(cmd: Command, has: (permission: string) => boolean): boolean {
   const page = cmd.href ? navPagePermission(cmd.href.split(/[?#]/)[0]) : null
-  return (!cmd.permission || has(cmd.permission)) && (page === null || has(page))
+  return (!cmd.permission || has(cmd.permission)) && (page === null || has(page)) && !(cmd.unless && has(cmd.unless))
 }
 
 /** A listing that is on sale says nothing more; the others say what they are. */
@@ -149,7 +152,7 @@ const OLD_NAMES: Readonly<Record<string, string>> = {
   '/listings?view=missing': 'gap analysis gaps missing listings coverage',
   '/bulk-operations': 'bulk operations mass edit',
   '/insights/profit': 'profit & cost',
-  '/insights/tax': 'invoices reports exports',
+  '/insights/tax': 'invoices reports exports accountant takings corrispettivi iva fatture commercialista',
   '/marketing/content': 'images pictures media',
   '/marketing/ads/dashboard': 'ads console',
 }
@@ -262,6 +265,8 @@ const LINES: Command[] = [
 
   // System
   ...settingsCommands().map((c): Command => ({ ...c, group: 'System', ...(c.href === '/settings/history' ? { chord: 'g a' } : {}) })),
+  // Everybody has a password and a two-step sign-in, also who may not open Settings: the same page, without a business around it.
+  { id: 'settings-my-own', label: 'My account: name, password, two-step sign-in', icon: User, href: PERSONAL, group: 'System', unless: 'pages.settings', keywords: 'settings profile photo 2fa recovery codes sessions sign out logout alerts notifications security' },
   // BV.3 / AET.3 — admin AI surface gained brand voices + acceptance
   // counters this engagement; surface it directly so the operator
   // doesn't have to dig through the sidebar.
@@ -725,7 +730,7 @@ export default function CommandPalette() {
         // filtered to the tracking number (O.63 wires the param).
         const href = s.orderId
           ? orderHref('/fulfillment/outbound/shipments', s.orderId, s.id)
-          : `/fulfillment/outbound/shipments?search=${encodeURIComponent(
+          : `/fulfillment/outbound/shipments?q=${encodeURIComponent(
               s.trackingNumber ?? '',
             )}`
         return {
@@ -760,7 +765,7 @@ export default function CommandPalette() {
 
   const { groups, flat } = useMemo(() => {
     const allowed = (list: Command[]) => (authStatus === 'anon' ? list : list.filter((c) => commandAllowed(c, has)))
-    return paletteFound(allowed([...activePageCommands, ...COMMANDS]), allowed([...remotePendingCommands, ...remoteShipmentCommands, ...remoteProductCommands, ...remoteListingCommands]), query)
+    return paletteFound(allowed([...activePageCommands, ...COMMANDS]), allowed([...remotePendingCommands, ...remoteShipmentCommands, ...remoteProductCommands, ...remoteListingCommands, ...lookFurther(query).map((look): Command => ({ ...look, icon: Search }))]), query)
   }, [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteProductCommands, remoteListingCommands, authStatus, has, query])
 
   const optionId = (cmd: Command) => `${listId}-opt-${cmd.id.replace(/[^\w-]/g, '_')}`
@@ -825,11 +830,12 @@ export default function CommandPalette() {
           role={flat.length > 0 ? 'listbox' : undefined}
           aria-label={flat.length > 0 ? 'Commands' : undefined}
         >
-          {flat.length === 0 ? (
+          {flat.every((cmd) => cmd.group === 'In the lists') && (
             <div className={styles.empty}>
-              {remoteLoading ? 'Searching…' : 'Nothing found'}
+              {remoteLoading ? 'Searching…' : flat.length ? 'Nothing found here. Look in a whole list:' : 'Nothing found'}
             </div>
-          ) : (
+          )}
+          {flat.length > 0 && (
             groups.map(({ group, lines }) => (
               <div key={group} className={styles.group} role="group" aria-labelledby={`${listId}-g-${group.replace(/\W/g, '_')}`}>
                 <div id={`${listId}-g-${group.replace(/\W/g, '_')}`} className={styles.groupLabel}>{group}</div>

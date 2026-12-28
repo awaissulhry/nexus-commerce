@@ -7,7 +7,7 @@ import {
   payments, runningBalances, weekLine, weekRows, weeksWords, type CashProjection,
 } from './cashFlowModel'
 import {
-  changedRows, createBody, emptyForm, filterScenarios, formErrors, formOf, lastRunWords, noteWords, patchBody, pickScenario, resultSummary,
+  changedRows, costSum, costWords, createBody, emptyForm, filterScenarios, formErrors, formOf, lastRunWords, noteWords, patchBody, pickScenario, resultCsv, resultSummary,
   resultWords, scenarioDates, scenarioLine, type RunOutput, type Scenario,
 } from './whatIfModel'
 import {
@@ -212,6 +212,21 @@ describe('what-if', () => {
     expect(s.runOut.map(r => r.sku)).toEqual(['GALE-JKT-BLK-M'])
     expect(changedRows(out).map(r => r.sku)).toEqual(['GALE-JKT-BLK-M'])
     expect(noteWords(out.recommendations[1])).toBe('Runs out: 12 d of cover, new lead time 45 d')
+  })
+  it('🔴 a cost that is not known is "Not known", never €0, and each sum says how many SKUs are missing in it', () => {
+    const rec = (sku: string, base: number | null, scen: number | null, delta: number | null, deltaQty = 5) => ({ id: sku, sku, baselineQty: 10, scenarioQty: 10 + deltaQty, deltaQty, baselineCostCents: base, scenarioCostCents: scen, deltaCostCents: delta })
+    const out = (recommendations: RunOutput['recommendations'], total: number): RunOutput => ({ summary: { recsAffected: recommendations.length, totalUnitsDelta: 5, totalCostDeltaCents: total, stockoutCount: 0 }, recommendations, warnings: [] })
+    const mixed = out([rec('A', 10_000, 15_000, 5_000), rec('B', null, null, null)], 5_000), blind = out([rec('B', null, null, null)], 0)
+    expect(costWords(null)).toBe('Not known')
+    expect(costSum(resultSummary(mixed))).toEqual({ value: '+€50', hint: '€100 → €150, without 1 SKU whose cost is not known' })
+    expect(costSum(resultSummary(blind))).toEqual({ value: 'Not known', hint: 'the cost of 1 SKU is not known' })
+    expect(resultCsv(mixed.recommendations).split('\n')[2]).toContain('Not known,Not known')
+    // A run of before wrote 0 for it: pieces that cost nothing are pieces of an unknown cost.
+    expect(costSum(resultSummary(out([rec('A', 10_000, 15_000, 5_000), rec('B', 0, 0, 0)], 5_000))).hint).toContain('without 1 SKU')
+    const run = { id: 'r1', status: 'SUCCESS', recsAffected: 6, totalUnitsDelta: 96, startedAt: '2026-12-14T07:40:00Z' }
+    expect(resultWords({ ...run, totalCostDeltaCents: 331_200, costNotKnown: 2 })).toBe('6 SKUs · +96 u · +€3,312, 2 without a cost')
+    expect(resultWords({ ...run, totalCostDeltaCents: 0, costNotKnown: 6 })).toBe('6 SKUs · +96 u · cost not known')
+    expect(resultWords({ ...run, totalCostDeltaCents: undefined, costNotKnown: 6 })).toBe('6 SKUs · +96 u · cost hidden')
   })
   it('form: typed params, errors, PATCH with expectedUpdatedAt and cleared keys as null', () => {
     const f = formOf(scen())

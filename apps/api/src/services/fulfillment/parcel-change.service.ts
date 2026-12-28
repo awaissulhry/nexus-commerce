@@ -10,7 +10,7 @@
  */
 import prisma from '../../db.js'
 import { createOrderShipmentInTx } from './shipment.service.js'
-import { BEFORE_LABEL_WHERE, LABEL_BEING_BOUGHT, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from './shipment-state.js'
+import { BEFORE_LABEL_WHERE, LABEL_BEING_BOUGHT, moveShipment, SHIPMENT_IN_TRASH, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from './shipment-state.js'
 
 export type ParcelAnswer = { status: number; body: any }
 
@@ -34,6 +34,7 @@ export async function packShipment(
 ): Promise<ParcelAnswer> {
   const shipment = await prisma.shipment.findUnique({ where: { id } })
   if (!shipment) return { status: 404, body: { error: 'Shipment not found' } }
+  if (shipment.deletedAt) return { status: 409, body: SHIPMENT_IN_TRASH }
   const seen = typeof body.version === 'number' ? body.version : null
   if (seen !== null && seen !== shipment.version) return parcelChanged
 

@@ -38,12 +38,13 @@ import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import { whenWords } from '../../_lib/whenWords'
+import { AskWords } from '../_ui/AskLine'
 import { CountConfirm } from '../_ui/CountConfirm'
 import { OrderTags } from '../_ui/OrderTags'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, usePickerRead, type BatchPatch } from './batchApi'
 import {
-  BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
+  BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchAsks, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
   batchPrintSheet, heldBanner, pileApartWords, holdNote, isPickable, markBatchLabel, markHeldWords, notesBody, notesLostWords, notesView, orderCardWords, pickedResult, pickerView,
   pileLines, pileTickWords, printHeld, settleNotesDraft, staleWords, viewOfMode, writeOutcome,
   type BatchDetailAnswer, type BatchShipment, type BatchView, type NotesDraft, type PickedAnswerBody, type PickedResult, type WriteOutcome,
@@ -158,7 +159,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   // What the person typed in Notes: kept across re-reads (and a not-sure save) until the batch holds it.
   const [notesDraft, setNotesDraft] = useState<NotesDraft | null>(null)
   useEffect(() => {
-    setView(null); setStale(null); setNotice(null); setResult(null); setAsking(false); setAskNotice(null); setScanNote(null); setStamps(new Map())
+    setView(null); setStale(null); setNotice(null); setResult(null); setAsking(false); setAskPicked(false); setAskNotice(null); setScanNote(null); setStamps(new Map())
     setNotesDraft(null)
   }, [batchId])
   const savedNotes = answer?.batch.notes ?? null
@@ -268,10 +269,15 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
     patch('Starting…', { status: 'PICKING' }, () => toast(`${code} is being picked`, 'success'))
   }
 
-  const markPicked = () => {
+  // An order that a person must look at first: the press asks once, with each reason. Nothing waits: it goes on at once, as before.
+  const [askPicked, setAskPicked] = useState(false)
+  const pickedAsks = answer ? batchAsks(answer.orders) : { rows: [], rest: 0 }
+  const markPicked = (along?: readonly string[]) => {
     if (!answer) return
+    if (!along && pickedAsks.rows.length) { setAskPicked(true); return }
+    setAskPicked(false)
     const { batch, orders } = answer
-    void inView<PickedAnswerBody>('Marking picked…', () => markBatchPicked<PickedAnswerBody>(commandKeyFor(batchIntent('picked', batch.id, batch.version)), batch.id, batch.version),
+    void inView<PickedAnswerBody>('Marking picked…', () => markBatchPicked<PickedAnswerBody>(commandKeyFor(batchIntent('picked', batch.id, batch.version)), batch.id, batch.version, along ?? []),
       { unsure: 'Not sure if the batch was marked picked', refused: 'The batch was not marked picked', request: 'Mark picked request' },
       (body) => {
         const res = pickedResult(batch.code, body.picked ?? 0, body.skipped ?? [], orders)
@@ -365,6 +371,19 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
     />
   )
   const askCancel = () => { setAskNotice(null); setAsking(true) }
+  const pickedQuestion = answer && head && (
+    <CountConfirm
+      open={askPicked}
+      verb="Mark"
+      count={head.movable}
+      noun="shipment"
+      title={`${markBatchLabel(head.movable)}?`}
+      asides={[pickedAsks.rest ? 'What you leave out goes back to To pick.' : 'Nothing else is left to pick in this batch: left out, it stays open.']}
+      waits={{ rows: pickedAsks.rows, onLeaveOut: () => { if (pickedAsks.rest) markPicked([]); else setAskPicked(false) } }}
+      onConfirm={() => markPicked(pickedAsks.rows.map((row) => row.id))}
+      onCancel={() => setAskPicked(false)}
+    />
+  )
 
   // ── Phone (O13BatchPhone) ──
   if (narrow) {
@@ -394,12 +413,13 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
           notices={notices}
           actions={head.live ? [
             { id: 'cancel', label: 'Cancel', onPress: askCancel, heldReason: writeHeld ?? null },
-            { id: 'mark', label: 'Mark batch picked', icon: <CheckCircle2 aria-hidden />, onPress: markPicked, heldReason: markHeld ?? null },
+            { id: 'mark', label: 'Mark batch picked', icon: <CheckCircle2 aria-hidden />, onPress: () => markPicked(), heldReason: markHeld ?? null },
           ] : [
             { id: 'close', label: 'Close', onPress: onClose },
           ]}
         />
         {confirm}
+        {pickedQuestion}
       </>
     )
   }
@@ -412,7 +432,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       {/* Audit V: no held words here — the banner and the header's "1 on hold" Pill say it (board O13). */}
       <span className={s.grow} />
       {head.open && <Button onClick={startPicking} heldReason={writeHeld}><Play size={13} aria-hidden /> Start picking</Button>}
-      <Button variant="primary" onClick={markPicked} heldReason={markHeld}><CheckCircle2 size={13} aria-hidden /> {markBatchLabel(head.movable)}</Button>
+      <Button variant="primary" onClick={() => markPicked()} heldReason={markHeld}><CheckCircle2 size={13} aria-hidden /> {markBatchLabel(head.movable)}</Button>
     </>
   ) : <Button onClick={onClose}>Close</Button>)
 
@@ -503,6 +523,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         )}
       </DetailModal>
       {confirm}
+      {pickedQuestion}
       {paper.element}
     </>
   )
@@ -572,6 +593,7 @@ function OrderCard({ order, held, link, remove }: { order: BatchShipment; held: 
           {link ? <Link href={link} className="nds-cell-title-link" title="Open the order">{order.orderRef}</Link> : <span className="nds-cell-strong">{order.orderRef}</span>}
           <span className={s.muted}>{orderCardWords(order)}</span>
           {held && <span className={s.holdNote}>{sentence(holdNote(order))} Mark picked skips it until the hold is released.</span>}
+          {order.askFirst && isPickable(order) && !held && <AskWords why={order.askFirst} />}
         </span>
       )}
       headerAction={(

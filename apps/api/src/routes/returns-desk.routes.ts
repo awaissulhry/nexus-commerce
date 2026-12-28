@@ -25,6 +25,7 @@
  */
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { viewerOf } from '../lib/auth/viewer.js'
+import { forExcel } from '../lib/csv.js'
 import type { RouteAnswer } from '../lib/route-answer.js'
 import { logger } from '../utils/logger.js'
 import type { ReturnWho } from '../services/returns/return-actions.service.js'
@@ -71,7 +72,7 @@ async function writing(reply: FastifyReply, what: string, work: () => Promise<An
 /** The press has a name of its own, or it does nothing. */
 const keyOf = (request: FastifyRequest): string | null => { const header = request.headers['idempotency-key']; const key = (Array.isArray(header) ? header[0] : header)?.trim(); return key ? key.slice(0, 200) : null }
 async function keyed(request: FastifyRequest, reply: FastifyReply) { if (!keyOf(request)) await reply.code(400).send({ error: 'This press has no key, so nothing was done. Load the page again.', code: 'KEY_REQUIRED' }) }
-const file = (reply: FastifyReply, name: string, body: string) => reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${name}"`).send(body)
+const file = (reply: FastifyReply, name: string, body: string) => reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${name}"`).send(forExcel(body))
 
 const returnsDeskRoutes: FastifyPluginAsync = async (app) => {
   const log = { warn: app.log.warn.bind(app.log), error: app.log.error.bind(app.log) }

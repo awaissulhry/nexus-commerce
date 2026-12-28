@@ -73,6 +73,12 @@ describe('the window of one order', () => {
     expect(steps[3].late).toBe('10 days late')
     expect(stepsOf(win({ state: 'received', group: 'received', invoice: { state: 'matches' } }), NOW).every((s) => s.state === 'done')).toBe(true)
   })
+  it('a cancelled order is not a draft again: no step is now', () => {
+    const steps = stepsOf(win({ state: 'cancelled', group: 'cancelled', next: 'order_again', received: 0, sentAt: '2026-11-18T10:00:00Z', answer: { word: 'none' } }), NOW)
+    expect(steps.map((s) => s.state)).toEqual(['done', 'done', 'skipped', 'skipped', 'skipped', 'skipped'])
+    expect(steps.some((s) => s.current)).toBe(false)
+    expect(stepsOf(win({ state: 'cancelled', group: 'cancelled', received: 0, sentAt: null, answer: { word: 'none' } }), NOW).map((s) => s.state)[1]).toBe('skipped')
+  })
   it('a change to a sent order: every line, and only the fields of the head that changed', () => {
     const w = win({ group: 'with-supplier' }); const before = draftOf(w)
     const now = { ...before, date: '2027-02-10', rows: [{ ...before.rows[0], cells: before.rows[0].cells.map((c) => ({ ...c, quantity: 5 })) }] }

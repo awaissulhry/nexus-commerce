@@ -932,7 +932,8 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       {liveNote}
       <SoundSwitch on={sound} onChange={toggleSound} />
       <Button size="sm" onClick={() => setFillAsk(true)} heldReason={fillHeld}><ListChecks size={14} aria-hidden /> Fill all expected</Button>
-      <Button size="sm" onClick={() => setCloseOpen(true)} heldReason={held ?? (!ship ? 'Reading…' : null)}>Close short…</Button>
+      {/* With a count on the screen it said "Nothing was received. Cancel it instead.", about pieces a person had just counted. */}
+      <Button size="sm" onClick={() => setCloseOpen(true)} heldReason={held ?? (!ship ? 'Reading…' : cartonUnits(carton).units > 0 || (open && open.count > 0) ? 'Save what you counted first' : null)}>Close short…</Button>
       <Button size="sm" variant="primary" onClick={() => setDoneOpen(true)} heldReason={!ship ? 'Reading…' : null}><Check size={14} aria-hidden /> Done</Button>
     </>
   )

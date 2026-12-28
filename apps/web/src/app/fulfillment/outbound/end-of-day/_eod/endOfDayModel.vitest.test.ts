@@ -99,6 +99,9 @@ describe('end of day — step 2, pickups today', () => {
     expect(isTodayPickup(pickup('d', { isRecurring: true, daysOfWeek: 1 | 2 | 8 }), NOW)).toBe(false)
     expect(isTodayPickup(pickup('e', { scheduledFor: '2026-12-09T00:00:00.000Z', status: 'CANCELLED' }), NOW)).toBe(false)
     expect(isTodayPickup(pickup('f', { scheduledFor: '2026-12-09T00:00:00.000Z', status: 'CANCELLATION_REQUESTED' }), NOW)).toBe(true)
+    // 6 January 2027, a Wednesday: no weekly pickup is booked. One that was booked all the same, and one for this day only, still come.
+    const holiday = new Date(2027, 0, 6, 15, 0), weekly = { isRecurring: true, daysOfWeek: 31 }
+    expect([pickup('g', weekly), pickup('h', { ...weekly, lastDispatchAt: new Date(2027, 0, 6, 5, 0).toISOString() }), pickup('i', { scheduledFor: '2027-01-06T00:00:00.000Z' })].map((p) => isTodayPickup(p, holiday))).toEqual([false, true, true])
   })
   it('Sendcloud rows in the carrier window words; other carriers are recorded in Nexus only; only one-time ones cancel here', () => {
     const sc = todayPickups('SENDCLOUD', [
@@ -112,7 +115,7 @@ describe('end of day — step 2, pickups today', () => {
       ['Sendcloud · today 16:00–18:00', 'Booked', true],
       ['Sendcloud · today 16:00–18:00', 'Not booked', true],
     ])
-    expect(sc[0].detail).toBe('Recurring · IT-MAIN · the daily job books it at 04:00 on each chosen day')
+    expect(sc[0].detail).toBe('Recurring · IT-MAIN · the daily job books it early on each chosen day, not on a national holiday')
     expect(sc[2].error).toBe('BRT refused the window.')
     expect(sc[2].detail).toBe('One-time · IT-MAIN')
 
@@ -159,7 +162,9 @@ describe('end of day — visual pass (board O34): close the day, today bar, lane
   it('today bar: four parts in the board words, to go = in progress + not started, late from before apart', () => {
     const t = todayBar({ day: '2026-12-09', done: { shipped: 2 }, due: { total: 8, shipped: 2, labelled: 2, inProgress: 0, noParcel: 4, overdueOpen: 2 } })
     expect(t.segments.map((g) => [g.label, g.value])).toEqual([['Shipped', 2], ['Labelled', 2], ['In progress', 0], ['Not started', 4]])
-    expect([t.shipped, t.labelled, t.toGo, t.due, t.lateBefore]).toEqual([2, 2, 4, 8, 2])
+    expect([t.shipped, t.labelled, t.toGo, t.due, t.lateBefore, t.otherDays]).toEqual([2, 2, 4, 8, 2, 0])
+    // A day with nothing due, and one late order sent: "0 shipped" alone said that nobody had worked.
+    expect(todayBar({ day: '2026-12-27', done: { shipped: 1 }, due: { total: 0, shipped: 0, labelled: 0, inProgress: 0, noParcel: 0, overdueOpen: 3 } }).otherDays).toBe(1)
   })
   it('lanes: carriers with parcels first, then ones with only a pickup; the window as a part after a gap of track', () => {
     const sc = todayPickups('SENDCLOUD', [pickup('r', { isRecurring: true, daysOfWeek: 31, windowStart: '15:00', windowEnd: '17:00' })], WAREHOUSES, NOW)
@@ -172,7 +177,7 @@ describe('end of day — visual pass (board O34): close the day, today bar, lane
     ])
     // 08:00 → 15:00 is 420 minutes of track, then the two-hour window.
     expect(l[0].parts).toEqual([{ id: 'gap-r', label: '', value: 420, gap: true }, { id: 'r', label: 'pickup 15:00–17:00', value: 120, tone: 'seq-1' }])
-    expect(l[0].words).toBe('15:00–17:00 · Recurring Mon–Fri · the daily job books it at 04:00 on each chosen day')
+    expect(l[0].words).toBe('15:00–17:00 · Recurring Mon–Fri · the daily job books it early on each chosen day, not on a national holiday')
     expect(l[1].parts).toEqual([])
     expect(l[1].words).toBe('No pickup booked: book one or take the parcels to the carrier')
     expect(l[2].words).toBe('17:00–18:00 · One-time · recorded in Nexus only')

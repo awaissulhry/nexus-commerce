@@ -18,6 +18,9 @@ import { createAlias, archiveAlias, updateAlias } from './listing-alias.service.
 import { productReadCacheService } from '../product-read-cache.service.js'
 import { applyTransferTarget } from './catalog-transfer.service.js'
 import { relationshipTransaction, reparentProduct } from './product-relationship.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 const app = Fastify()
 const row = (id: string) => prisma.product.findUniqueOrThrow({ where: { id } })

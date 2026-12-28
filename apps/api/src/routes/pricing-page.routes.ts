@@ -177,7 +177,9 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
     const ask = ruleOf(request.body)
     // Its switch and its name stay for everybody who may set prices.
     if (ask.kind !== undefined || ask.params !== undefined) mayUse(request, ask.kind, await kindOfRule(request.params.id))
-    return changeRule(request.params.id, ask, who(request))
+    const { seen } = (request.body ?? {}) as { seen?: unknown }, changed = await changeRule(request.params.id, ask, who(request), new Date(), typeof seen === 'string' ? seen : undefined)
+    // The mark is worked out from the numbers of the rule: only for a person who may read them.
+    return seesMoney(request) || !isCostRule(await kindOfRule(changed.id)) ? changed : { id: changed.id }
   }))
   app.post<{ Params: { id: string } }>('/pricing/auto/rules/:id/remove', (request, reply) => answer(request, reply, () => removeRule(request.params.id, who(request))))
   app.post<{ Params: { id: string } }>('/pricing/auto/rules/:id/put-back', (request, reply) => answer(request, reply, () => putRuleBack(request.params.id, who(request))))

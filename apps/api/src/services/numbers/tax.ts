@@ -158,7 +158,7 @@ export function taxFixes(book: Pick<Book, 'lines' | 'range'>, ctx: Pick<Reading,
       const usual = vatPercentOn(ctx.rates, country!, area || null, book.range.lastDay).usualPercent
       const name = area ? areaName(country!, area) : countryName(country)
       out.push({ ...base, country, area: area || null, usualPercent: usual, title: `${name}: no VAT rate`, detail: area ? `${orders(n)}, ${money(paid)}. This place lies outside the VAT of its country.` : `${orders(n)}, ${money(paid)}. The usual rate there is ${usual} %.` })
-    } else if (kind === 'NO_COUNTRY') out.push({ ...base, title: `${orders(n)} without a country`, detail: `${money(paid)}. ${ids.length ? 'The channel did not say where the buyer is.' : 'The day sums of the channel do not say where the buyer is.'}` })
+    } else if (kind === 'NO_COUNTRY') out.push({ ...base, title: `${orders(n)} without a country`, detail: `${money(paid)} with VAT. ${ids.length ? 'The channel did not say where the buyer is.' : 'The day sums of the channel do not say where the buyer is.'}` })
     else if (kind === 'COMPANY_NUMBER') out.push({ ...base, title: `${orders(n)} to EU companies without VAT`, detail: `${money(paid)}. Nexus cannot check a VAT number yet: check it before you leave the VAT out.` })
     else if (kind === 'NO_PRICE') out.push({ ...base, title: `${orders(n)} without a price`, detail: 'Amazon has not sent the price yet. They are in no sum.' })
     else if (kind === 'NO_FX') out.push({ ...base, title: `${orders(n)} in ${country} without an exchange rate`, detail: `${(lines.reduce((s, l) => s + (l.paidCents ?? 0), 0) / 100).toFixed(2)} ${country}. They are in no sum.` })
@@ -202,27 +202,31 @@ export type InvoiceBuyer = 'COMPANY' | 'PRIVATE' | 'NOT_MARKED'
  * said what was in them. A sale to a private buyer can stand in the takings of its day too: `takings` says so, and it counts once.
  */
 export async function taxPapers({ firstDay, lastDay }: Pick<Range, 'firstDay' | 'lastDay'>) {
-  const within = { gte: new Date(`${firstDay}T00:00:00Z`), lt: new Date(`${addDays(lastDay, 1)}T00:00:00Z`) }
+  const { country: home, timeZone } = await businessPlace()
+  // One day more on each side, then by the day on the paper: only `printedDay` says which day that is.
+  const within = { gte: new Date(`${addDays(firstDay, -1)}T00:00:00Z`), lt: new Date(`${addDays(lastDay, 2)}T00:00:00Z`) }
+  const ofDays = <T extends { issuedAt: Date; fiscalYear: number }>(papers: T[]) => papers.map((paper) => ({ ...paper, day: printedDay(paper, timeZone) })).filter((paper) => paper.day >= firstDay && paper.day <= lastDay)
   const order = { select: { ...PAPER_ORDER_SELECT, customerName: true, shippingAddress: true, partitaIva: true, fiscalKind: true } } as const
-  const [invoices, notes] = await Promise.all([
-    prisma.fiscalInvoice.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, invoiceNumber: true, issuedAt: true, sdiStatus: true, orderId: true, sums: true, words: true, order } }),
-    prisma.creditNote.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, creditNoteNumber: true, issuedAt: true, sdiStatus: true, amountCents: true, currencyCode: true, causale: true, sums: true, refund: { select: { reason: true, return: { select: { reason: true, orderId: true, order } } } } } }),
+  const [allInvoices, allNotes] = await Promise.all([
+    prisma.fiscalInvoice.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, invoiceNumber: true, fiscalYear: true, issuedAt: true, sdiStatus: true, orderId: true, sums: true, words: true, order } }),
+    prisma.creditNote.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, creditNoteNumber: true, fiscalYear: true, issuedAt: true, sdiStatus: true, amountCents: true, currencyCode: true, causale: true, sums: true, refund: { select: { reason: true, return: { select: { reason: true, orderId: true, order } } } } } }),
   ])
-  const takings = await takingsWith(invoices.map((i) => i.orderId), (await businessPlace()).country)
+  const [invoices, notes] = [ofDays(allInvoices), ofDays(allNotes)]
+  const takings = await takingsWith(invoices.map((i) => i.orderId), home)
   const cents = (euros: number) => Math.round(euros * 100)
   return {
     invoices: invoices.map((i) => {
       const [drawn, buyer, sent] = [drawnInvoice(i, i.order), keptWords(i.words)?.buyer, shipToOf({ shippingAddress: i.order.shippingAddress })]
       const country = buyer?.country ?? sent.countryCode
       return {
-        id: i.id, number: i.invoiceNumber, day: printedDay(i.issuedAt), orderId: i.orderId, buyer: (isCompanyBuyer(i.order) ? 'COMPANY' : i.order.fiscalKind === 'B2C' ? 'PRIVATE' : 'NOT_MARKED') as InvoiceBuyer, takings: takings.get(i.orderId) ?? null, name: buyer?.name ?? sent.company ?? i.order.customerName, country: country === 'GB' ? 'UK' : country, vatId: i.order.partitaIva,
+        id: i.id, number: i.invoiceNumber, day: i.day, orderId: i.orderId, buyer: (isCompanyBuyer(i.order) ? 'COMPANY' : i.order.fiscalKind === 'B2C' ? 'PRIVATE' : 'NOT_MARKED') as InvoiceBuyer, takings: takings.get(i.orderId) ?? null, name: buyer?.name ?? sent.company ?? i.order.customerName, country: country === 'GB' ? 'UK' : country, vatId: i.order.partitaIva,
         // A number without kept sums always says euro.
         net: cents(drawn.net), vat: cents(drawn.vat), currency: keptSums(i.sums)?.currency ?? 'EUR', state: stateOf(i.sdiStatus),
       }
     }),
     creditNotes: notes.map((n) => {
       const ret = n.refund.return
-      return { id: n.id, number: n.creditNoteNumber, day: printedDay(n.issuedAt), orderId: ret.orderId, orderNo: ret.order?.channelOrderId ?? null, why: ret.reason ?? n.refund.reason ?? n.causale, net: ret.order ? cents(drawnCreditNote(n, ret.order).net) : n.amountCents, currency: n.currencyCode, state: stateOf(n.sdiStatus) }
+      return { id: n.id, number: n.creditNoteNumber, day: n.day, orderId: ret.orderId, orderNo: ret.order?.channelOrderId ?? null, why: ret.reason ?? n.refund.reason ?? n.causale, net: ret.order ? cents(drawnCreditNote(n, ret.order).net) : n.amountCents, currency: n.currencyCode, state: stateOf(n.sdiStatus) }
     }),
   }
 }

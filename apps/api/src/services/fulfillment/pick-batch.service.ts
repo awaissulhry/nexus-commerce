@@ -8,7 +8,8 @@
  *             refuses the whole create (409 NOT_ELIGIBLE { refused: [{ shipmentId, reason, why }] }); nothing is written.
  *   update    picker (user id → name snapshot), mode PILE / ORDER, notes, and OPEN → PICKING (started).
  *   picked    its DRAFT / READY_TO_PICK shipments → PICKED through the state table (T1), pickedAt now, pickedBy = the
- *             signed-in user (T3); the rest are skipped and listed. The batch → PICKED. NO stock change: stock leaves
+ *             signed-in user (T3); the rest are skipped and listed, also an order that a person must look at first
+ *             (ask-first.ts) unless the press names it. The batch → PICKED. NO stock change: stock leaves
  *             at Mark shipped, reservations are untouched.
  *   remove    takes shipments out (they go back to the queue). When nothing pickable is left the batch closes: PICKED
  *             if any shipment in it was picked, CANCELLED if it is empty.
@@ -44,13 +45,14 @@ import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { canTransition } from './shipment-state.js'
 import { loadPickShipments, pickRows } from './pick-lines.js'
 import { stopsParcel, WAIT_SELECT } from './order-wait.js'
+import { asksOf } from './ask-first.js'
 
 /** A batch change refused before anything was written; `status` is the HTTP answer. */
 export class PickBatchRefusal extends Error {
   constructor(
     readonly code:
       | 'NOT_FOUND' | 'BAD_INPUT' | 'NO_SHIPMENTS' | 'TOO_MANY_SHIPMENTS' | 'UNKNOWN_WAREHOUSE' | 'UNKNOWN_PICKER'
-      | 'NOT_ELIGIBLE' | 'WRONG_STATUS' | 'STALE_VERSION' | 'NOT_IN_BATCH',
+      | 'NOT_ELIGIBLE' | 'ASK_FIRST' | 'WRONG_STATUS' | 'STALE_VERSION' | 'NOT_IN_BATCH',
     readonly status: number,
     message: string,
     readonly details?: Record<string, unknown>,
@@ -387,9 +389,16 @@ export async function updatePickBatch(id: string, input: { version?: unknown; as
  * Mark the batch picked: each DRAFT / READY_TO_PICK shipment in it → PICKED (the state table decides, the write is
  * conditional on the status read under the row lock), pickedAt now, pickedBy the signed-in user, version + 1. Held,
  * binned or moved-on shipments are skipped and listed. The batch → PICKED. No stock is moved and no reservation changes.
+ *
+ * An order that a person must look at first ("The buyer wants size 43, not 42") is left out with its reason, unless `along` names its
+ * shipment: a person saw the reason and takes it along. When only such orders are left to pick, nothing is written and the batch stays open.
  */
-export async function markPickBatchPicked(id: string, input: { version?: unknown; actorUserId: string }) {
+export async function markPickBatchPicked(id: string, input: { version?: unknown; actorUserId: string; along?: unknown }) {
   const version = wholeVersion(input.version)
+  const along = new Set(Array.isArray(input.along) ? input.along.filter((one): one is string => typeof one === 'string') : [])
+  const inside = await prisma.shipment.findMany({ where: { pickBatchId: id, deletedAt: null, status: { in: [...PICKABLE_SHIPMENT_STATUSES] } }, select: { id: true, orderId: true, order: { select: { channelOrderId: true } } } })
+  const asks = await asksOf(inside.filter((s) => !along.has(s.id)).map((s) => s.orderId))
+  const waits = new Map(inside.flatMap((s) => { const why = !along.has(s.id) && s.orderId ? asks.get(s.orderId) : undefined; return why ? [[s.id, { why, number: s.order?.channelOrderId ?? s.id }] as const] : [] }))
   const result = await prisma.$transaction(async (tx) => {
     const now = new Date()
     const batch = await claim(tx, id, { version, from: OPEN_PICK_BATCH_STATUSES, data: { status: 'PICKED', pickedAt: now }, what: 'marked picked' })
@@ -397,7 +406,7 @@ export async function markPickBatchPicked(id: string, input: { version?: unknown
     const ids = members.map((m) => m.id)
     await lockShipments(tx, ids)
     const rows = await tx.shipment.findMany({ where: { id: { in: ids }, pickBatchId: id }, select: { id: true, status: true, heldAt: true, deletedAt: true } })
-    const skipped: Array<{ shipmentId: string; status: string; reason: string }> = []
+    const skipped: Array<{ shipmentId: string; status: string; reason: string; /** ASK_FIRST: why a person must look first. */ why?: string }> = []
     const byFrom = new Map<string, string[]>()
     for (const r of rows) {
       const skip = pickBatchSkipReason(r)
@@ -405,7 +414,13 @@ export async function markPickBatchPicked(id: string, input: { version?: unknown
         skipped.push({ shipmentId: r.id, status: r.status, reason: skip ?? 'STATUS' })
         continue
       }
+      const wait = waits.get(r.id)
+      if (wait) { skipped.push({ shipmentId: r.id, status: r.status, reason: 'ASK_FIRST', why: wait.why }); continue }
       byFrom.set(r.status, [...(byFrom.get(r.status) ?? []), r.id])
+    }
+    const looks = skipped.flatMap((s) => (s.reason === 'ASK_FIRST' ? [waits.get(s.shipmentId)!] : []))
+    if (byFrom.size === 0 && looks.length) {
+      throw new PickBatchRefusal('ASK_FIRST', 409, `Look at ${looks.length === 1 ? 'this order' : 'these orders'} first: ${looks.slice(0, 5).map((one) => `${one.number} (${one.why})`).join(', ')}${looks.length > 5 ? ` and ${looks.length - 5} more` : ''}. Nothing was marked.`)
     }
     const picked: string[] = []
     for (const [from, group] of byFrom) {
@@ -417,6 +432,8 @@ export async function markPickBatchPicked(id: string, input: { version?: unknown
       if (moved.count !== group.length) throw new Error(`pick batch picked: moved ${moved.count} of ${group.length} locked shipments`)
       picked.push(...group)
     }
+    // What is left out for a person goes back to the queue, as with "Remove from batch": the batch is closed now.
+    if (looks.length) await tx.shipment.updateMany({ where: { id: { in: skipped.filter((s) => s.reason === 'ASK_FIRST').map((s) => s.shipmentId) }, pickBatchId: id }, data: { pickBatchId: null } })
     await announce(tx, batch, rows.map((r) => r.id))
     return { picked, skipped }
   })

@@ -49,6 +49,9 @@ vi.mock('./product-category-context.js', () => ({ productCategoryContext: async 
 vi.mock('./mapping/index.js', () => ({ resolveChannelValues: async () => ({ byProduct: {}, categoryByProduct: {}, missingProductIds: [], meta: {} }) }))
 
 import { getStudioSheet } from './studio-sheet.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 const PRODUCT = 'p_solo'
 const COORD = { channel: 'AMAZON', marketplace: 'DE', label: 'Amazon · DE', inMarket: true, languages: ['de'] }

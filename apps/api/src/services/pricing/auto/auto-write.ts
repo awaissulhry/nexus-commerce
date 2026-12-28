@@ -11,9 +11,9 @@ import { cents } from '../prices/price-now.js'
 import { savePrices, type PriceAnswer, type Yes } from '../prices/price-change.js'
 import { forgetPrices } from '../prices/prices-read.js'
 import { goneNow } from './suggestions.js'
-import { isKind, KINDS, paramsOf, type RuleKind, type RuleParams } from './rules.js'
+import { isKind, KINDS, paramsOf, ruleMark, type RuleKind, type RuleParams } from './rules.js'
 
-export class AutoAskError extends Error { constructor(message: string, readonly status: 400 | 403 | 404 = 400) { super(message) } }
+export class AutoAskError extends Error { constructor(message: string, readonly status: 400 | 403 | 404 | 409 = 400) { super(message) } }
 
 // ── suggestions ──
 export interface UseAnswer extends PriceAnswer { /** Suggestions that were answered before, or whose reason is gone. */ gone: number }
@@ -123,18 +123,28 @@ export async function makeRule(ask: RuleAsk, by: string | null): Promise<{ id: s
 /** What a stored rule does; null when it is gone. */
 export const kindOfRule = async (id: string): Promise<string | null> => (await prisma.repricingRule.findUnique({ where: { id }, select: { strategy: true } }))?.strategy ?? null
 
-export async function changeRule(id: string, ask: RuleAsk, by: string | null, now = new Date()): Promise<{ id: string }> {
+const RULE_CHANGED = 'Somebody changed this rule after you opened it. Nothing was saved. Close this window, open it again and look.'
+/** `seen`: the mark of the rule (`seen` of the list) that the window was opened with. The answer brings the new one, for the Undo. */
+export async function changeRule(id: string, ask: RuleAsk, by: string | null, now = new Date(), seen?: string): Promise<{ id: string; seen: string }> {
   const before = await prisma.repricingRule.findUnique({ where: { id } })
   if (!before || before.removedAt) throw new AutoAskError('This rule is not there any more.', 404)
   const old = before.productId !== null
   if (old && (ask.kind || ask.params || ask.markets || ask.types || ask.productIds || ask.allProducts)) throw new AutoAskError('This is a rule of before, for one product. Make a new rule instead, then take this one away.')
   const data = old ? { ...(ask.name !== undefined ? { name: ask.name.trim().slice(0, 100) || null } : {}), ...(ask.on !== undefined ? { enabled: !!ask.on } : {}) } : ruleData(ask, before)
-  const after = await prisma.repricingRule.update({ where: { id }, data })
+  if (seen !== undefined && seen !== ruleMark(before)) throw new AutoAskError(RULE_CHANGED, 409)
+  const after = await prisma.$transaction(async (tx) => {
+    if (seen !== undefined) {
+      // Two windows at the same moment: the second one waits here, and then sees what the first one wrote.
+      await tx.$queryRaw`SELECT id FROM "RepricingRule" WHERE id = ${id} FOR UPDATE`
+      if (ruleMark(await tx.repricingRule.findUniqueOrThrow({ where: { id } })) !== seen) throw new AutoAskError(RULE_CHANGED, 409)
+    }
+    return tx.repricingRule.update({ where: { id }, data })
+  })
   // Another rule, or a rule that is off: what it asked before does not count.
   const waiting = await prisma.repricingDecision.findMany({ where: { ruleId: id, state: 'WAITS' }, select: { id: true } })
   if (!after.enabled || JSON.stringify(facts(before)) !== JSON.stringify({ ...facts(after), name: before.name })) { await goneNow(waiting.map((d) => d.id), now); forgetPrices() }
   await audit(by, 'update_rule', id, facts(before), facts(after))
-  return { id }
+  return { id, seen: ruleMark(after) }
 }
 
 /** Taken away; `putBack` is its Undo. Its history stays. */

@@ -38,5 +38,7 @@ export const rightOf = (path: string | null): string | null => (path ? settingsN
 const FIRST = ['/fulfillment/outbound', '/orders', '/products', '/messages', '/listings', '/pricing', '/insights', '/marketing/reviews', '/marketing/content']
 export function firstPage(permissions: readonly string[]): string {
   const has = new Set(permissions)
-  return FIRST.find((page) => { const right = navPagePermission(page); return right !== null && (has.has('*') || has.has(right)) }) ?? '/'
+  const holds = (right: string | null) => right !== null && (has.has('*') || has.has(right))
+  // The ship queue asks for more than its place in the menu: a Viewer was sent from one closed page to the next.
+  return FIRST.find((page) => holds(navPagePermission(page)) && (page !== '/fulfillment/outbound' || holds('outbound.manage'))) ?? '/'
 }

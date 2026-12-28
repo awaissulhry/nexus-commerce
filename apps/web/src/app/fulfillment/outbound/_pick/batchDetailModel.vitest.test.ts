@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
   cancelWords, cancelledWords, doneWords, isLiveBatch, keepShapes, markBatchLabel, orderCardWords, parseBatchParam,
-  pickedResult, pileApartWords, pileLines, pileTickWords, shapeAsks, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
+  batchAsks, pickedResult, pileApartWords, pileLines, pileTickWords, shapeAsks, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
   viewOfMode, withBatch, writeOutcome,
   type BatchDetailAnswer,
 } from './batchDetailModel'
@@ -149,6 +149,13 @@ describe('Mark batch picked: the answer (O-14e)', () => {
     expect(skipWords({ status: 'PICKED', reason: 'STATUS' })).toBe('already picked: only a shipment not picked yet is marked.')
     expect(skipWords({ status: 'PACKED', reason: 'STATUS' })).toBe('already packed: only a shipment not picked yet is marked.')
     expect(skipWords({ status: 'READY_TO_PICK', reason: 'BINNED' })).toBe('in Trash: restore it first.')
+    expect(skipWords({ status: 'DRAFT', reason: 'ASK_FIRST', why: 'The buyer wants size 43, not 42' })).toBe('it waits for you first: The buyer wants size 43, not 42. It is back on To pick.')
+  })
+
+  it('asks first about an order that a person must look at, never about one that it does not move', () => {
+    const why = 'The buyer wants size 43, not 42', at = (i: number, over: object) => ({ ...answer.orders[0], shipmentId: `a${i}`, orderRef: `#${i}`, status: 'DRAFT', held: false, askFirst: undefined, ...over })
+    expect(batchAsks([at(1, {}), at(2, { askFirst: why }), at(3, { askFirst: why, held: true }), at(4, { askFirst: why, status: 'PICKED' })])).toEqual({ rows: [{ id: 'a2', ref: '#2', why }], rest: 1 })
+    expect(batchAsks([at(1, {})])).toEqual({ rows: [], rest: 1 })
   })
 })
 

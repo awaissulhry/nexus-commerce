@@ -1,6 +1,7 @@
 import { WorkspaceCache } from '../lib/workspace-cache.js'
 import { createOutboundRow, createOutboundRows } from './outbound-rows.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
+import { visitActiveWorkspaces } from '../lib/workspace-sweep.js'
 import { sellingPaused } from '@nexus/shared/push-lock'
 /**
  * Stock Import Service — IM.1
@@ -1619,33 +1620,36 @@ export async function applyControlColumns(
  * IM.3.2 — close any StockImportJob stuck in APPLYING (server restarted or
  * crashed mid-apply). Committed chunks are already durable; the row is
  * finalized as PARTIAL with an honest summary. Called at API boot and lazily
- * from the progress endpoint when it polls a stale APPLYING row.
+ * from the progress endpoint when it polls a stale APPLYING row. The boot has no
+ * business, so it goes to each active one; the endpoint stays in its own.
  */
 export async function recoverStuckImportJobs(staleMs = 5 * 60_000): Promise<number> {
   const cutoff = new Date(Date.now() - staleMs)
-  const stuck = await prisma.stockImportJob.findMany({
-    where: {
-      status: 'APPLYING',
-      OR: [
-        { progressAt: { lt: cutoff } },
-        { progressAt: null, createdAt: { lt: cutoff } },
-      ],
-    },
-    select: { id: true },
-  })
   let healed = 0
-  for (const job of stuck) {
-    const res = await prisma.stockImportJob.updateMany({
-      where: { id: job.id, status: 'APPLYING' },
-      data: {
-        status: 'PARTIAL',
-        errorSummary:
-          'Interrupted — the server restarted mid-apply. Counts reflect rows recorded before the interruption.',
-        appliedAt: new Date(),
+  await visitActiveWorkspaces(async () => {
+    const stuck = await prisma.stockImportJob.findMany({
+      where: {
+        status: 'APPLYING',
+        OR: [
+          { progressAt: { lt: cutoff } },
+          { progressAt: null, createdAt: { lt: cutoff } },
+        ],
       },
+      select: { id: true },
     })
-    healed += res.count
-  }
+    for (const job of stuck) {
+      const res = await prisma.stockImportJob.updateMany({
+        where: { id: job.id, status: 'APPLYING' },
+        data: {
+          status: 'PARTIAL',
+          errorSummary:
+            'Interrupted — the server restarted mid-apply. Counts reflect rows recorded before the interruption.',
+          appliedAt: new Date(),
+        },
+      })
+      healed += res.count
+    }
+  })
   if (healed > 0) logger.warn('stock-import: healed stuck APPLYING jobs', { healed })
   return healed
 }

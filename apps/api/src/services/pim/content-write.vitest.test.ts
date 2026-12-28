@@ -13,6 +13,10 @@ import { contentListing } from './content-read.js'
 import { resolveWriteRouting } from './studio-sheet.service.js'
 import { applyContentBulk } from './content-bulk-write.js'
 import { applyProductBulkEdits } from '../products/bulk-edit.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
+
 const column = { key: 'name', label: 'Product title', writeField: 'name', storage: 'column', shape: 'scalar', kind: 'text', editable: true, maxLength: 40 } as any
 const coord = { channel: 'AMAZON', market: 'DE', accountId: 'lx-amazon' }
 const shared = { tier: 'language', language: 'de' } as const

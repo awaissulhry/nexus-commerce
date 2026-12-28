@@ -7,6 +7,7 @@
  */
 import type { PrismaClient } from '@prisma/client'
 import { storedFxRate } from '../fx-rate.service.js'
+import { businessPlace, dayOf, startOf } from '../numbers/period.js'
 
 /** Before the end: these count as open. */
 const OPEN = ['DRAFT', 'REVIEW', 'APPROVED', 'SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL'] as const
@@ -26,9 +27,9 @@ interface Bucket { count: number; valueCents: number }
 
 const currencyOf = (po: SpendOrder) => po.currencyCode || 'EUR'
 
-/** Pure. `rates`: how many units of a currency one euro buys; null or absent = no rate is stored. */
-export function poSpend(orders: readonly SpendOrder[], rates: ReadonlyMap<string, number | null>, now: Date) {
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+/** Pure. `rates`: how many units of a currency one euro buys; null or absent = no rate is stored. The month is the one where the business is. */
+export function poSpend(orders: readonly SpendOrder[], rates: ReadonlyMap<string, number | null>, now: Date, timeZone: string) {
+  const monthStart = startOf(`${dayOf(now, timeZone).slice(0, 8)}01`, timeZone)
   const aging: Record<'upTo7' | 'upTo14' | 'upTo30' | 'over30', Bucket> = {
     upTo7: { count: 0, valueCents: 0 }, upTo14: { count: 0, valueCents: 0 }, upTo30: { count: 0, valueCents: 0 }, over30: { count: 0, valueCents: 0 },
   }
@@ -84,5 +85,5 @@ export async function readPoSpend(prisma: PrismaClient, now: Date = new Date()) 
   })
   const rates = new Map<string, number | null>()
   for (const code of new Set(orders.map(currencyOf))) rates.set(code, await storedFxRate(prisma, 'EUR', code, now))
-  return poSpend(orders, rates, now)
+  return poSpend(orders, rates, now, (await businessPlace()).timeZone)
 }

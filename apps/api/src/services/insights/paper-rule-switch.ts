@@ -17,7 +17,7 @@ import { paperRule, type PaperRule } from '../paper-rule.js'
 /** A press that cannot be done as the person read it: the words say why. */
 export class PaperRuleRefused extends Error {}
 
-/** The first day of takings that is not touched yet: tomorrow by the clock of the file (UTC) and by the clock of the business. */
+/** The first day of takings that is not touched yet: tomorrow by the clock of the file (UTC until 2026) and by the clock of the business. */
 export const nextTakingsDay = (now: Date, timeZone: string): string => addDays([now.toISOString().slice(0, 10), dayOf(now, timeZone)].sort().at(-1)!, 1)
 
 // ── the look before the press ───────────────────────────────────────────────────────────────────────────────────

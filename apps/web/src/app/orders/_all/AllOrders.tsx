@@ -54,7 +54,9 @@ function verbOf(row: AllOrdersRow, has: (right: string) => boolean): { id: strin
   const need = row.need?.verbs[0]
   if (need) return need
   const held = (...rights: string[]) => (rights.some(has) ? undefined : NO_RIGHT)
-  if (row.ships === 'US' && row.state === 'TO_SHIP') { const verb = shipVerb(row.byHand); return { ...verb, held: verb.id === 'open_parcels' ? undefined : held('outbound.manage') } }
+  // The order waits for somebody else (a packer reads "The buyer wants size M, not S"): one press must not make its parcel. The window still can.
+  const waits = row.need && `${row.need.title}. ${row.need.short}. To ship it all the same, open the order.`
+  if (row.ships === 'US' && row.state === 'TO_SHIP') { const verb = shipVerb(row.byHand); return { ...verb, held: verb.id === 'open_parcels' ? undefined : held('outbound.manage') ?? waits ?? undefined } }
   if (row.ships === 'US' && row.state === 'LABEL_READY') return { id: 'open_parcels', label: 'Open the label' }
   if (row.state === 'RETURNED') return { id: 'refund', label: 'Refund', held: held('orders.refund') }
   if (row.state === 'DELIVERED') return { id: 'review', label: 'Ask for review', held: held('reviews.manage', 'orders.edit') }

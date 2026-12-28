@@ -25,7 +25,6 @@ import { evaluateRule, TONE_CLASSES, type ConditionalRule } from '@/app/bulk-ope
 import { type FindCell } from '@/app/bulk-operations/lib/find-replace'
 import { FFFilterPanel, FF_FILTER_DEFAULT, type FFFilterState } from '@/app/products/amazon-flat-file/FFFilterPanel'
 import { FFSavedViews, type FFViewState } from '@/app/products/amazon-flat-file/FFSavedViews'
-import { AIBulkModal } from '@/app/products/amazon-flat-file/AIBulkModal'
 import { FFReplicateModal } from '@/app/products/amazon-flat-file/FFReplicateModal'
 import type {
   FlatFileGridProps, BaseRow, FlatFileColumn, FlatFileColumnGroup,
@@ -1103,7 +1102,6 @@ export default function FlatFileGrid({
   const [showValidation,  setShowValidation]  = useState(false)
   const [searchQuery,     setSearchQuery]     = useState('')
   const [saveFlash,       setSaveFlash]       = useState(false)
-  const [aiModalOpen,     setAiModalOpen]     = useState(false)
   const [aiPanelOpen,     setAiPanelOpen]     = useState(false)
   const [replicateOpen,   setReplicateOpen]   = useState(false)
   const [matchKeys,       setMatchKeys]       = useState<Set<string>>(new Set())
@@ -2546,9 +2544,6 @@ export default function FlatFileGrid({
           conditionalOpen={showConditional}
           onConditionalClick={() => setShowConditional((o) => !o)}
 
-          aiBulkSelectedCount={selectedRows.size}
-          onAiBulkClick={() => setAiModalOpen(true)}
-
           aiAssistantOpen={aiPanelOpen}
           onAiAssistantClick={renderAiPanel ? () => setAiPanelOpen((o) => !o) : undefined}
 
@@ -2658,11 +2653,6 @@ export default function FlatFileGrid({
           rowCount={rows.length} selectedRowCount={selectedRows.size}
           onReplicate={async (targets, groupIds, selectedOnly) => onReplicate(targets, groupIds, selectedOnly, replicateCtx)} />
       )}
-
-      {/* AI modal */}
-      <AIBulkModal open={aiModalOpen} onClose={() => setAiModalOpen(false)}
-        selectedProductIds={[...selectedRows].flatMap((rowId) => { const row = rows.find((r) => r._rowId === rowId); return row?._productId ? [row._productId as string] : [] })}
-        marketplace={marketplace} />
 
       {/* P4 — custom groups: create popover + manage modal */}
       {groupCreate && (

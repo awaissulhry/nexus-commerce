@@ -14,6 +14,7 @@
 
 import type { FastifyPluginAsync } from 'fastify'
 import { moneyOnly, seesMoney } from '../lib/auth/sees-money.js'
+import { forExcel } from '../lib/csv.js'
 import { insightsFilters } from '../services/insights/index.js'
 import { computeInsightsSummary } from '../services/insights/insights-summary.service.js'
 import { computeInsightsBreakdown } from '../services/insights/insights-breakdown.service.js'
@@ -123,7 +124,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-sales-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return salesReportToCsv(report)
+          return forExcel(salesReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -152,7 +153,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-profit-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return profitReportToCsv(report)
+          return forExcel(profitReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -180,7 +181,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-advertising-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return advertisingReportToCsv(report)
+          return forExcel(advertisingReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -208,7 +209,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-products-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return productReportToCsv(report)
+          return forExcel(productReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -236,7 +237,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-customers-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return customerReportToCsv(report)
+          return forExcel(customerReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -266,7 +267,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-inventory-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return inventoryReportToCsv(report)
+          return forExcel(inventoryReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -295,7 +296,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-fiscal-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return fiscalReportToCsv(report)
+          return forExcel(fiscalReportToCsv(report))
         }
         reply.header(
           'Cache-Control',
@@ -339,7 +340,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
             `attachment; filename="insights-forecast-${new Date().toISOString().slice(0, 10)}.csv"`,
           )
           reply.header('Cache-Control', 'private, no-store')
-          return forecastReportToCsv(report)
+          return forExcel(forecastReportToCsv(report))
         }
         reply.header(
           'Cache-Control',

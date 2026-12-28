@@ -7,6 +7,7 @@ import { DayBars } from '@/design-system/charts/day-bars'
 import { Card } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { useMayOpen } from '@/lib/auth/use-may-open'
+import { useProfileScope } from '@/app/_shared/ProfileScope'
 import { Hidden } from '../_shared/hidden/Hidden'
 import Link from '@/lib/workspaces/Link'
 import type { Read } from '../insights/_lib/useAnswer'
@@ -83,6 +84,11 @@ export function Strip({ read }: { read: Reading<TodaySales> }) {
 
 export function Channels({ read, narrow }: { read: Reading<{ rows: TodayChannel[] }>; narrow: boolean }) {
   const rows = read.data?.rows
+  // A person who may only look opens the page with the same press; the button does not promise that they can mend it.
+  const { has } = useProfileScope()
+  const mends = has('listings.edit')
+  const signsIn = has('settings.integrations.manage')
+  const words = (row: TodayChannel) => (row.state === 'PROBLEM' ? row.words.replace(/^(\d+ problems?) to solve$/, mends ? 'Fix $1' : '$1') : row.state === 'SIGN_IN' && !signsIn ? 'Signed out' : row.button!.label)
   const twice = (row: TodayChannel) => (rows?.filter((one) => one.channel === row.channel).length ?? 0) > 1
   return (
     <Card>
@@ -94,7 +100,7 @@ export function Channels({ read, narrow }: { read: Reading<{ rows: TodayChannel[
               <span className={s.rowTitle} title={row.account ?? undefined}>{row.name}</span>
               <span className={`${s.rowTitle} ${s.num}`} title={twice(row) ? row.account ?? undefined : undefined}>{row.today ? `${euros(row.today.sales)}\u00a0· ${plural(row.today.orders, 'order').replace(' ', '\u00a0')}` : row.account ?? 'Sales not read'}</span>
               <span className={s.muted}>{row.state === 'OK' ? row.words : ''}</span>
-              {row.button ? <Button asChild size={narrow ? 'md' : 'xs'} touch={narrow} variant={row.state === 'SIGN_IN' ? 'danger-outline' : 'secondary'}><Link href={row.button.href}>{row.state === 'PROBLEM' ? row.words.replace(/^(\d+ problems?) to solve$/, 'Fix $1') : row.button.label}</Link></Button> : <Tag tone={row.tone}>Works</Tag>}
+              {row.button ? <Button asChild size={narrow ? 'md' : 'xs'} touch={narrow} variant={row.state === 'SIGN_IN' ? 'danger-outline' : 'secondary'}><Link href={row.button.href}>{words(row)}</Link></Button> : <Tag tone={row.tone}>Works</Tag>}
             </li>
           ))}
         </ul>

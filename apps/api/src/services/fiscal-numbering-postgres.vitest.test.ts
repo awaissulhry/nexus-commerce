@@ -163,6 +163,18 @@ describe.skipIf(!concurrentDatabaseUrl())(`fiscal numbering — invoice and cred
     expect(await counter('CreditNoteCounter', 2032)).toEqual([{ current: RACERS, workspaceId: LEGACY_WORKSPACE_ID }])
   }, 90_000)
 
+  it('midnight in Rome: papers of the last moment of 2026 and of the first of 2027, all at once, each year from 1 without a gap', async () => {
+    const [last, first] = [new Date('2026-12-31T22:59:59.999Z'), new Date('2026-12-31T23:00:00Z')]
+    const made = []
+    for (let i = 0; i < RACERS; i++) made.push(await orderWithRefund(LEGACY_WORKSPACE_ID, `MIDNIGHT-${i}`))
+    const at = (i: number) => (i % 2 ? first : last)
+    const oneYearEach = ['1/2026', '1/2027', '2/2026', '2/2027', '3/2026', '3/2027', '4/2026', '4/2027']
+    const invoices = await forcedRace('FiscalInvoiceCounter', made.map((m, i) => () => scoped(() => assignInvoiceNumber(m.order, { at: at(i) }))))
+    expect(invoices.map(r => `${r.sequenceNumber}/${r.fiscalYear}`).sort()).toEqual(oneYearEach)
+    const notes = await forcedRace('CreditNoteCounter', made.map((m, i) => () => scoped(() => assignCreditNoteNumber(m.refund, { at: at(i) }))))
+    expect(notes.map(r => `${r.sequenceNumber}/${r.fiscalYear}`).sort()).toEqual(oneYearEach)
+  }, 120_000)
+
   describe('O2 — two businesses number the same year', () => {
     const half = RACERS / 2
     const oneTo = (n: number, from = 1) => Array.from({ length: n }, (_, i) => from + i)

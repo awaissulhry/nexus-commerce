@@ -4,6 +4,7 @@ import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
 import { assertRequestPermission, sessionActor } from '../lib/auth/request-permission.js'
 import { databaseAnswer, FAILED_WORDS } from '../lib/busy-answer.js'
+import { businessPlace, dayOf } from '../services/numbers/period.js'
 import { matchLayers, MATCH_MAX, readLayerCheck, undoMatches, type MatchAsk } from '../services/stock/layer-check.service.js'
 import { applyStockMovement, ProtectedLocationError } from '../services/stock-movement.service.js'
 import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.service.js'
@@ -1625,7 +1626,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/stock/year-end-valuation', seesCosts, async (request, reply) => {
     try {
       const q = request.query as any
-      const currentYear = new Date().getUTCFullYear()
+      const currentYear = Number(dayOf(new Date(), (await businessPlace()).timeZone).slice(0, 4))
       const year = Math.floor(safeNum(q.year, currentYear) ?? currentYear)
       const locationFilter = typeof q.locationId === 'string' && q.locationId.length > 0
         ? q.locationId
@@ -1666,7 +1667,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   }>('/stock/year-end-valuation/snapshot', seesCosts, async (request, reply) => {
     try {
       const body = request.body ?? {}
-      const currentYear = new Date().getUTCFullYear()
+      const currentYear = Number(dayOf(new Date(), (await businessPlace()).timeZone).slice(0, 4))
       const year = Math.floor(safeNum(body.year, currentYear) ?? currentYear)
       if (!Number.isFinite(year) || year < 2000 || year > currentYear + 1) {
         return reply.code(400).send({ error: `year must be in [2000, ${currentYear + 1}]` })

@@ -61,17 +61,17 @@ export function ConnectAccountDialog({ channel, options, accountLabel, busy, err
       {setup.checking && <p role="status">Checking {channel.displayName} connection setup…</p>}
       {setup.error && <Banner tone="warning" title={`${channel.displayName} connection needs setup`} action={<Button onClick={setup.retry}>Check again</Button>}>{setup.error}</Banner>}
       {error && <Banner tone="danger" title="Sign-in could not be opened">{error}</Banner>}
-      {WORKSPACES_ENABLED && profilesError && <Banner tone="danger" title="Profiles could not be loaded" action={<Button onClick={() => { void refresh() }}>Try again</Button>}>{profilesError}</Banner>}
+      {WORKSPACES_ENABLED && profilesError && <Banner tone="danger" title="The businesses could not be loaded" action={<Button onClick={() => { void refresh() }}>Try again</Button>}>{profilesError}</Banner>}
       {WORKSPACES_ENABLED && !loaded && <p role="status">Loading businesses…</p>}
       {WORKSPACES_ENABLED && <Field label="Connect to business" hint={reconnecting
-          ? 'Reconnecting renews access for the profile that owns this account.'
-          : 'A profile can contain several accounts from the same channel.'}>
-          <Button onClick={() => setChoosingProfile(true)} disabled={busy || reconnecting || !loaded || !!profilesError} aria-haspopup="dialog" aria-label={`Connect to business: ${selected?.name ?? 'Choose a profile'}`}>
+          ? 'The account stays in this business. Nexus only gets its access back.'
+          : 'A business can have several accounts of the same channel.'}>
+          <Button onClick={() => setChoosingProfile(true)} disabled={busy || reconnecting || !loaded || !!profilesError} aria-haspopup="dialog" aria-label={`Connect to business: ${selected?.name ?? 'Choose a business'}`}>
             {selected?.name ?? 'Choose a business'}
           </Button>
         </Field>}
-      {WORKSPACES_ENABLED && loaded && !profilesError && !selected && !reconnecting && <Banner tone="info">Choose a profile where you can connect accounts, or create a new profile.</Banner>}
-      {WORKSPACES_ENABLED && loaded && !profilesError && reconnecting && !selected && <Banner tone="warning">This profile is no longer available for reconnecting. Refresh your profiles or ask its owner for access.</Banner>}
+      {WORKSPACES_ENABLED && loaded && !profilesError && !selected && !reconnecting && <Banner tone="info">Choose a business where you may connect accounts, or make a new one.</Banner>}
+      {WORKSPACES_ENABLED && loaded && !profilesError && reconnecting && !selected && <Banner tone="warning">You cannot open this business any more. Load the page again, or ask its owner.</Banner>}
       {shopify && <Field
         label="Shopify store domain"
         required

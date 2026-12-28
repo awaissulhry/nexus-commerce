@@ -284,11 +284,15 @@ function Station({ shipmentId }: { shipmentId: string }) {
   // ── Writes ──
   const [busy, setBusy] = useState<Busy>(null)
   const [result, setResult] = useState<Result | null>(null)
+  // Packed in this sitting: the toast says it. "Packed before" is for a parcel that somebody packed earlier, and its banner would push the page down.
+  const [packedNow, setPackedNow] = useState(false)
   const status = shipment?.status ?? ''
   const unrecorded = shipment && readUnrecorded()[shipment.id] ? NOT_RECORDED : null
   const holdInput = { status, heldReason: shipment?.heldReason, items, counts, weight: form.weight, sizes: [form.length, form.width, form.height], busy: busy !== null, canManage }
-  const packHeld = shipment ? packOnlyHeld(holdInput) : 'Reading…'
-  const printHeld = shipment ? printHeldReason({ ...holdInput, wait: shipment.wait, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…'
+  // An old tab or a link from before: the parcel went to the trash, and the order can have another one by now.
+  const inTrash = shipment?.deletedAt ? 'This parcel is in the trash. The order can have another one: look at the order first.' : null
+  const packHeld = inTrash ?? (shipment ? packOnlyHeld(holdInput) : 'Reading…')
+  const printHeld = inTrash ?? (shipment ? printHeldReason({ ...holdInput, wait: shipment.wait, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…')
 
   const pack = useCallback(async (): Promise<boolean> => {
     // The goods as they are now, not as they were when the station was opened: the ticks were made on what stood here.
@@ -312,6 +316,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     setResult(null)
     try {
       if (!(await pack())) return
+      setPackedNow(true)
       toast(packedToast(ref), 'success')
       emitInvalidation({ type: 'shipment.updated', id: shipmentId })
       await load(false)
@@ -599,7 +604,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     )
   }
 
-  const blocked = statusBlock(status, shipment.heldReason)
+  const blocked = inTrash ?? statusBlock(status, shipment.heldReason)
   const notPicked = notPickedNotice(status)
   const set = (key: keyof PackForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const compareHref = shipment.orderId ? orderHref(`${PACK_HOME}/${encodeURIComponent(shipmentId)}?section=parcels`, shipment.orderId, shipmentId) : null
@@ -674,7 +679,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           {notPicked.words}
         </Banner>
       )}
-      {!blocked && !end && status === 'PACKED' && !result && (
+      {!blocked && !end && status === 'PACKED' && !result && !packedNow && (
         <Banner tone="info" title="Packed before">Packing again stores the new weight and size.</Banner>
       )}
       {changed && !end && (

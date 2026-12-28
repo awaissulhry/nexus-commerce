@@ -46,11 +46,12 @@ import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../db.js'
 import { getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { logger } from '../utils/logger.js'
+import { businessPlace, dayOf } from './numbers/period.js'
 import { keptWords, paperWords, streetOf } from './orders/paper-buyer.js'
 import { pieceNames } from './orders/piece-names.js'
 import { printedBuyer } from './orders/printed-buyer.js'
 import { shipToOf } from './orders/ship-to.js'
-import { bolloOf, DEFAULT_VAT, drawnInvoice, drawPaper, drawUnkeptPaper, paperOf, reasonsOf, stampOf } from './fiscal-paper.js'
+import { bolloOf, DEFAULT_VAT, drawnInvoice, drawPaper, drawUnkeptPaper, paperOf, printedDay, reasonsOf, stampOf } from './fiscal-paper.js'
 import { invoiceVat } from './fiscal-place.js'
 import { paperCss } from './paper-css.js'
 import { foreignVat } from './customers/tax-data.js'
@@ -78,17 +79,8 @@ function moneyIn(currency: string): (n: number) => string {
   return (n) => format.format(n)
 }
 
-function fmtItDate(d: Date | string | null): string {
-  if (!d) return ''
-  const date = d instanceof Date ? d : new Date(d)
-  return date.toLocaleDateString('it-IT', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    // The same day as in the XML (fiscal-paper.ts printedDay), on every machine.
-    timeZone: 'UTC',
-  })
-}
+/** A day (YYYY-MM-DD) as an Italian paper says it: 31/12/2026. Which day it is, `printedDay` says (fiscal-paper.ts), as for the XML. */
+const italianDay = (day: string): string => day.split('-').reverse().join('/')
 
 /** The look of the invoice and of the packing slips; what keeps them whole on A4 is paper-css.ts, which stands behind it. */
 export const PAPER_LOOK = `
@@ -137,7 +129,8 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   const vatKnown = !why || !!inv
   const invoiceNumber = inv?.invoiceNumber ?? ''
   const invoiceLabel = inv ? `Fattura n. ${inv.invoiceNumber}` : draft ? 'BOZZA' : 'PRO FORMA'
-  const issuedAtItalian = fmtItDate(inv?.issuedAt ?? new Date())
+  const { timeZone } = await businessPlace()
+  const issuedAtItalian = italianDay(inv ? printedDay(inv, timeZone) : dayOf(new Date(), timeZone))
 
   // The amounts: kept with the number; a number without kept sums is drawn by the rule of its moment; a pro forma from the
   // order of now, by the way the business counts now (paper-rule.ts).
@@ -295,6 +288,7 @@ export async function packingSlipHtml(orderId: string, parcelId?: string): Promi
   const inside = parcelId ? await prisma.shipmentItem.findMany({ where: { shipmentId: parcelId }, orderBy: { id: 'asc' }, select: { sku: true, quantity: true, productId: true, orderItemId: true } }) : null
   const lines = inside ? inside.map((it) => ({ ...it, orderedSku: order.items.find((line) => line.id === it.orderItemId)?.orderedSku ?? null })) : order.items
   const pieces = await pieceNames(prisma, lines.map((it) => it.productId), 'it')
+  const today = italianDay(dayOf(new Date(), (await businessPlace()).timeZone))
 
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>Distinta di spedizione — ${escapeHtml(order.channelOrderId)}</title>
@@ -338,7 +332,7 @@ export async function packingSlipHtml(orderId: string, parcelId?: string): Promi
 
 <p style="margin-top: 24px; font-size: 10px; color: #6b7280;">
   Ordine · Order ${escapeHtml(channelLabel(order.channel))} ${escapeHtml(order.channelOrderId)} ·
-  Data · Date ${escapeHtml(fmtItDate(new Date()))}
+  Data · Date ${escapeHtml(today)}
 </p>
 
 </body></html>`

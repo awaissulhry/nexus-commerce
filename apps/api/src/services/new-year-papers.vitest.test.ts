@@ -17,12 +17,14 @@ import { inside, paperShop, TEST_ISSUER, words } from '../test-support/paper-sho
 import { assignCreditNoteNumber } from './credit-note.service.js'
 import { fileMark, generateCreditNoteXml, generateFatturaPaXml } from './fattura-pa.service.js'
 import { assignInvoiceNumber } from './fiscal-invoice.service.js'
+import { invoiceHtml } from './fiscal-pdf.service.js'
 import { asked } from './insights/tabs.js'
 import { taxPack } from './insights/tax-pack.js'
+import { taxPapers } from './numbers/tax.js'
 
 const { order, refund } = paperShop(() => database.client as any)
-/** The year of a number, and the day on the paper, change at midnight UTC: 01:00 in Rome. So the hour after midnight in Rome still belongs to 2026. */
-const OLD = new Date('2026-12-31T23:30:00Z'), NEW = new Date('2027-01-01T00:00:00Z')
+/** One minute before midnight in Rome, and twenty minutes after it: then the server (UTC) still says 31 December 2026. */
+const OLD = new Date('2026-12-31T22:59:00Z'), NEW = new Date('2026-12-31T23:20:00Z')
 const sold = async (at: Date) => { const o = await order('EBAY', '122.00', [{ quantity: 1, price: '122.00' }]); return { id: o.id, number: (await inside(() => assignInvoiceNumber(o.id, { at }))).invoiceNumber } }
 const paidBack = async (orderId: string, at: Date) => { const r = await refund(orderId, 12_200); return { id: r.id, number: (await inside(() => assignCreditNoteNumber(r.id, { at }))).creditNoteNumber } }
 
@@ -45,6 +47,22 @@ describe('the papers of two years', () => {
     expect([words(xml, 'Data')[0], words(xml, 'Numero')[0]]).toEqual(['2027-01-01', '00001/2027'])
   })
 
+  it('the same day stands on the page to print', async () => {
+    const day = async (id: string) => (await inside(() => invoiceHtml(id))).match(/Documento generato il ([\d/]+)/)![1]
+    expect([await day(first.id), await day(second.id)]).toEqual(['31/12/2026', '01/01/2027'])
+  })
+
+  it('a paper that an older version numbered in that hour keeps its number and its day', async () => {
+    const o = await order('EBAY', '122.00', [{ quantity: 1, price: '122.00' }])
+    await inside(() => (database.client as any).fiscalInvoice.create({ data: { orderId: o.id, issuer: 'TEST-OLD', fiscalYear: 2026, sequenceNumber: 77, invoiceNumber: '00077/2026', issuedAt: NEW } }))
+    const { xml } = await inside(() => generateFatturaPaXml(o.id))
+    expect([words(xml, 'Data')[0], words(xml, 'Numero')[0]]).toEqual(['2026-12-31', '00077/2026'])
+    const of = async (first: string, last: string) => (await inside(() => taxPapers({ firstDay: first, lastDay: last }))).invoices.map((i) => `${i.number} ${i.day}`).sort()
+    expect(await of('2027-01-01', '2027-03-31')).toEqual(['00001/2027 2027-01-01'])
+    expect((await of('2026-10-01', '2026-12-31')).filter((n) => n.startsWith('00077'))).toEqual(['00077/2026 2026-12-31'])
+    await inside(() => (database.client as any).fiscalInvoice.deleteMany({ where: { orderId: o.id } }))
+  })
+
   it('a credit note of January names its invoice of December by its own number and day', async () => {
     const { xml } = await inside(() => generateCreditNoteXml(noteNew.id))
     expect([words(xml, 'Numero')[0], words(xml, 'IdDocumento'), words(xml, 'Data')]).toEqual(['00001/2027', ['00002/2026'], ['2027-01-01', '2026-12-31']])
@@ -61,6 +79,18 @@ describe('the papers of two years', () => {
     const pack = await inside(async () => taxPack(await asked({ period: 'custom', first: '2026-12-01', last: '2027-01-31' }, new Date('2027-02-10T10:00:00Z'))))
     const names = Object.keys((await JSZip.loadAsync(pack.content)).files)
     expect([names.filter((n) => /^invoices\/.*\.xml$/.test(n)).length, names.filter((n) => /^credit-notes\/.*\.xml$/.test(n)).length]).toEqual([3, 2])
+  })
+})
+
+describe('the first numbers of the new year', () => {
+  it('count on by the day they are made, whatever the day of the order, and two at once get two numbers', async () => {
+    // The orders of this shop are of 10 December.
+    const at = (iso: string) => sold(new Date(iso))
+    expect((await at('2027-01-02T10:00:00Z')).number).toBe('00002/2027')
+    expect((await Promise.all([at('2027-01-02T10:00:00Z'), at('2027-01-02T10:00:00Z')])).map((x) => x.number).sort()).toEqual(['00003/2027', '00004/2027'])
+    // No hole and no number twice, on both sides of midnight.
+    const rows = await inside(() => (database.client as any).fiscalInvoice.findMany({ select: { fiscalYear: true, sequenceNumber: true }, orderBy: [{ fiscalYear: 'asc' }, { sequenceNumber: 'asc' }] })) as Array<{ fiscalYear: number; sequenceNumber: number }>
+    expect(rows.map((r) => `${r.sequenceNumber}/${r.fiscalYear}`)).toEqual(['1/2026', '2/2026', '1/2027', '2/2027', '3/2027', '4/2027'])
   })
 })
 

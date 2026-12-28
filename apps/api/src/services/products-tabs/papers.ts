@@ -207,7 +207,7 @@ export async function tellPapers(now = new Date()): Promise<{ papers: number; pe
   if (!due.length) return { papers: 0, people: 0 }
   const everybody = await team(), people = everybody.filter((p) => (chosen.size ? chosen.has(p.id) : p.owner)), papers = [...new Map(due.map((c) => [c.paperKey ?? c.id, c])).values()]
   if (!people.length) return { papers: papers.length, people: 0 }
-  const line = (c: (typeof due)[number]) => { const left = daysTo(c.expiresAt!, now); return `${KIND_NAME[c.certType] ?? c.certType} of ${c.product.name?.trim() || c.product.sku} ${left <= 0 ? 'ended' : 'ends'} on ${fullDay(c.expiresAt!)}` }
+  const line = (c: (typeof due)[number]) => { const left = daysTo(c.expiresAt!, now); return `${KIND_NAME[c.certType] ?? c.certType} of ${c.product.name?.trim() || c.product.sku} ${left < 0 ? 'ended' : 'ends'} on ${fullDay(c.expiresAt!)}` }
   // Marked first: a mail service that hangs never makes the bell ring twice.
   const { count } = await prisma.productCertificate.updateMany({ where: { id: { in: due.map((c) => c.id) }, toldAt: null }, data: { toldAt: now } })
   if (!count) return { papers: 0, people: 0 }

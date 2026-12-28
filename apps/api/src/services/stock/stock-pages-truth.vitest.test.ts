@@ -342,6 +342,19 @@ describe('9 — who may see what the stock cost', () => {
   })
 })
 
+describe('9b — the year-end value in the first hour of the new year', () => {
+  afterAll(() => { vi.useRealTimers() })
+  it('at 00:20 in Rome on 1 January the year 2026 is over: the page gets what was saved at midnight, not the stock of now', async () => {
+    const { snapshotYearEndValuation } = await import('../year-end-snapshot.service.js')
+    await inside(() => snapshotYearEndValuation(2026, { notes: 'test' }))
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:20:00Z') })
+    try {
+      expect((await call('GET', '/stock/year-end-valuation?year=2026')).body).toMatchObject({ source: 'snapshot', notes: 'test' })
+      expect((await call('GET', '/stock/year-end-valuation')).body).toMatchObject({ year: 2027, source: 'live' })
+    } finally { vi.useRealTimers() }
+  })
+})
+
 describe('10 — the search of Overview', () => {
   beforeAll(() => inside(async () => {
     const family = await db().product.create({ data: { sku: 'TRUTH-FAM-BOOT', name: 'Boot of the search test', basePrice: 10, isParent: true } as never })

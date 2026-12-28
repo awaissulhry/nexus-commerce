@@ -40,6 +40,7 @@ import { getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { getCreditNoteForRefund } from './credit-note.service.js'
 import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
+import { businessPlace } from './numbers/period.js'
 import { bolloOf, drawnCreditNote, drawnInvoice, PaperRefused, pieceDecimals, printedDay, reasonWithoutVat, stampOf, type Drawn } from './fiscal-paper.js'
 import { keptWords, latin, listWords, partsMissing, streetOf, vatIdOf, type PaperBuyer, type PaperWords } from './orders/paper-buyer.js'
 import { printedBuyer, type PrintedOrder } from './orders/printed-buyer.js'
@@ -220,7 +221,7 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   const grandTotal = words ? total : total + bolloAmount
   const tax = words ? buyerTax(order, words.buyer) : buyerTaxAsPrinted(order)
 
-  const issuedAt = inv.issuedAt
+  const day = printedDay(inv, (await businessPlace()).timeZone)
 
   // FatturaPA v1.2.2 (FPR12 = privati [B2B]).
   // Element ordering matters; do NOT reorder.
@@ -276,7 +277,7 @@ ${order.codiceFiscale ? `        <CodiceFiscale>${escapeXml(order.codiceFiscale)
       <DatiGeneraliDocumento>
         <TipoDocumento>TD01</TipoDocumento>
         <Divisa>EUR</Divisa>
-        <Data>${escapeXml(printedDay(issuedAt))}</Data>
+        <Data>${escapeXml(day)}</Data>
         <Numero>${escapeXml(inv.invoiceNumber)}</Numero>
 ${bolloApplies ? `        <DatiBollo>
           <BolloVirtuale>SI</BolloVirtuale>
@@ -457,7 +458,7 @@ export async function generateCreditNoteXml(
   const paper = drawnCreditNote(cn, order)
   const { lines, rates, total: grandTotal } = xmlAmounts(paper, !!cn.sums)
 
-  const issuedAt = cn.issuedAt
+  const { timeZone } = await businessPlace()
   // For credit notes the <Numero> field carries the materialised
   // number WITHOUT the "NC-" UI prefix (which we add purely for
   // operator clarity). SDI expects the bare year-scoped sequence.
@@ -517,13 +518,13 @@ ${order.codiceFiscale ? `        <CodiceFiscale>${escapeXml(order.codiceFiscale)
       <DatiGeneraliDocumento>
         <TipoDocumento>TD04</TipoDocumento>
         <Divisa>EUR</Divisa>
-        <Data>${escapeXml(printedDay(issuedAt))}</Data>
+        <Data>${escapeXml(printedDay(cn, timeZone))}</Data>
         <Numero>${escapeXml(sdiNumero)}</Numero>
         <ImportoTotaleDocumento>${fmtDecimal(grandTotal)}</ImportoTotaleDocumento>
 ${cn.causale ? `        <Causale>${escapeXml(words ? inFile(cn.causale, 200) : cn.causale)}</Causale>\n` : ''}      </DatiGeneraliDocumento>
       <DatiFattureCollegate>
         <IdDocumento>${escapeXml(originalInvoice.invoiceNumber)}</IdDocumento>
-        <Data>${escapeXml(printedDay(originalInvoice.issuedAt))}</Data>
+        <Data>${escapeXml(printedDay(originalInvoice, timeZone))}</Data>
       </DatiFattureCollegate>
     </DatiGenerali>
     <DatiBeniServizi>

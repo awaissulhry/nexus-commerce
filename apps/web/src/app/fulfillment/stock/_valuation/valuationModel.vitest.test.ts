@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_VALUATION_PARAMS, NO_BRAND, amazonOthers, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse,
+  DEFAULT_VALUATION_PARAMS, NO_BRAND, YEAR_END_FILE, amazonOthers, asOfFile, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse,
   channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams, savedLate, savedWords,
-  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, worthWords, yearEnd, yearEndState, type ApiStockLevel,
+  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, worthWords, yearEnd, yearEndLines, yearEndState, type ApiStockLevel,
   type TurnoverProduct,
 } from './valuationModel'
 
@@ -90,6 +90,9 @@ describe('as of, layers, year-end', () => {
       [{ productId: 'p1', sku: 'S1', name: 'One', onHand: 4, exact: true, locations: [{ locationId: 'l1', code: 'IT-MAIN', name: '', type: 'WAREHOUSE', onHand: 4 }] }],
     )
     expect(rows.map((r) => [r.code, r.then, r.now, r.exact])).toEqual([['IT-MAIN', 3, 4, false], ['IT-RICCIONE', 2, 0, false]])
+    expect(asOfFile('2026-12-31').map((c) => [c.header, c.value(rows[0])])).toEqual([
+      ['SKU', 'S1'], ['Product', 'One'], ['Place', 'IT-MAIN'], ['Kind', 'Own warehouse'], ['On hand at the end of 2026-12-31', 3], ['On hand today', 4], ['The movements add up', 'no'],
+    ])
     expect(gapLines([{ productId: 'p1', sku: 'S1', levels: [{ code: 'IT-MAIN', quantity: 4, ledgerSum: 3, unexplained: 1 }] }])).toEqual(['S1 at IT-MAIN: the movements add up to 3, the shelf says 4.'])
   })
   it('layers newest first with value left; every layer counts', () => {
@@ -121,6 +124,24 @@ describe('as of, layers, year-end', () => {
     expect(yearEndState({ ...live!, year: 2024 }, 2024, 2026)).toBe('missing')
     expect(yearEnd(null)).toBeNull()
   })
+  it('the year-end card as a file: every line and every word of the page, money with a point and two digits', () => {
+    const v = yearEnd({
+      year: 2026, source: 'snapshot', asOf: '2026-12-31T22:59:59.000Z', snapshotAt: '2026-12-31T23:00:01.000Z', total: { units: 121, valueEurCents: 968575 }, onTopEurCents: 1250,
+      byLocation: [{ locationCode: 'IT-MAIN', locationName: 'Main', units: 121, valueEurCents: 968575 }], byMethod: { method: 'WAC' }, byCurrency: { EUR: 968575 }, vatTreatment: { excluded: true },
+      amazonFba: { units: 7, valueEurCents: 70000, withoutCost: { units: 2 }, otherConditions: [{ condition: 'INBOUND', units: 3 }] }, notes: 'A note',
+    })!
+    const lines = (state: 'snapshot' | 'live', x = v) => yearEndLines(x, state).map((l) => YEAR_END_FILE.map((c) => c.value(l)))
+    expect(lines('snapshot').slice(0, 7)).toEqual([
+      ['In the value', 'IT-MAIN · Main', 121, '9685.75', ''], ['Total', '', 121, '9685.75', ''],
+      ['Not in the value', 'Transport, customs, insurance, broker', '', '12.50', ''],
+      ['Not in the value', 'Goods at Amazon', 7, '700.00', '2 units without a cost. Amazon also says: 3 on their way to Amazon'],
+      ['Costing method', '', '', '', 'Weighted average (WAC)'], ['VAT', '', '', '', 'Excluded (cost net of VAT)'], ['Currency', '', '', '', 'EUR'],
+    ])
+    const words = (what: string, ...a: Parameters<typeof lines>) => lines(...a).find((l) => l[0] === what)![4]
+    expect([words('Saved', 'live', { ...v, source: 'live', saved: null }), words('Layers and shelves', 'snapshot'), words('Note', 'snapshot')]).toEqual(['Live now · not saved yet', 'Nobody compared the cost layers with the shelves.', 'A note'])
+    // A year saved in January says so in the file too.
+    expect(words('Saved', 'snapshot', { ...v, saved: { at: '2027-01-02T09:00:00.000Z', valueCents: 968575 } })).toContain('It holds the stock of 2 Jan 2027, not of 31 December 2026.')
+  })
   it('says when a year was really saved; one saved in January holds the stock of January', () => {
     const base = { total: { units: 121, valueEurCents: 9685756 }, asOf: '2026-12-31T23:59:59.000Z' }
     const live = yearEnd({ ...base, year: 2026, source: 'live' })!
@@ -130,9 +151,9 @@ describe('as of, layers, year-end', () => {
     expect(savedLate(again)).toBeNull()
     const inTime = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T17:02:00.000Z', valueEurCents: 9685756 } })!
     expect([savedWords(inTime, 'snapshot'), savedLate(inTime)]).toEqual(['31 Dec 2026 (end of the year) · saved 31 Dec 2026 18:02', null])
-    // Rome, one minute after midnight: the year is over.
-    const late = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T23:01:00.000Z', valueEurCents: 9555556 } })!
-    expect(savedLate(late)).toBe('1 Jan 2027')
+    // Nexus saves it itself in the first minute after midnight in Rome: that is the stock of the 31st. Twenty minutes or a day later is not.
+    const at = (moment: string) => savedLate(yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: moment, valueEurCents: 9555556 } })!)
+    expect(['2026-12-31T23:00:02.000Z', '2026-12-31T23:20:02.000Z', '2027-01-01T00:00:02.000Z', '2027-01-01T23:00:02.000Z'].map(at)).toEqual([null, '1 Jan 2027', '1 Jan 2027', '2 Jan 2027'])
     expect(savedLate(yearEnd({ ...base, year: 2024, source: 'snapshot' })!)).toBeNull() // an older server does not say it
   })
   it('names what is not inside the value, and that the layers do not fit the shelves; a missing sum is not €0', () => {

@@ -118,7 +118,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
     },
     async channels() {
       const groups = (await (await import('../channel-desk/faults.js')).readFaults({ now })).filter((g) => g.state === 'open')
-      return { count: groups.length, tone: 'warning', words: `${many(groups.reduce((n, g) => n + g.members.length, 0), 'change')} did not arrive at a channel`, examples: groups.slice(0, 2).map((g) => ({ words: channelLabel(g.channel), detail: g.words?.text.slice(0, 140) ?? null, tone: 'warning', href: '/channels', at: null })), button: { label: 'Fix', href: '/channels' } }
+      return { count: groups.length, tone: 'warning', words: `${many(groups.reduce((n, g) => n + g.members.length, 0), 'change')} did not arrive at a channel`, examples: groups.slice(0, 2).map((g) => ({ words: channelLabel(g.channel), detail: g.words?.text.slice(0, 140) ?? null, tone: 'warning', href: '/channels', at: null })), button: { label: viewer.can(FEATURES.listingsEdit) ? 'Fix' : 'Open Channels', href: '/channels' } }
     },
     async returns() {
       // One line for goods and money: a refund can be late by law while its goods still wait for a look. The number is the one
@@ -152,10 +152,12 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
       const count = await (await import('../agent-fleet/approval-queue.service.js')).approvalsNeedYouCount()
       return { count, tone: 'warning', words: 'They wait for your yes or no', button: { label: 'Decide', href: '/fleet/approvals' } }
     },
-    async reviews() { return { count: await reviewsNeedReplyCount(), tone: 'neutral', words: 'Buyers read your answer', button: { label: 'Answer', href: '/marketing/reviews/inbox' } } },
+    async reviews() { return { count: await reviewsNeedReplyCount(), tone: 'neutral', words: 'Buyers read your answer', button: { label: viewer.can(FEATURES.reviewsManage) ? 'Answer' : 'Open the reviews', href: '/marketing/reviews/inbox' } } },
     async tracking() {
       const counts = await trackingUploadCounts({}, now)
-      return { count: counts.failed + counts.dead + counts.missing, tone: 'danger', words: 'The channel does not know that the parcel left', button: { label: 'Send again', href: '/fulfillment/outbound/tracking' } }
+      // The page opens on what failed. When nothing failed, that list is empty and said that all is well: then the parcels nobody sent come first.
+      const failed = counts.failed + counts.dead
+      return { count: failed + counts.missing, tone: 'danger', words: 'The channel does not know that the parcel left', button: { label: failed ? 'Send again' : 'Send them', href: `/fulfillment/outbound/tracking${failed ? '' : '?tab=missing'}` } }
     },
   }
 

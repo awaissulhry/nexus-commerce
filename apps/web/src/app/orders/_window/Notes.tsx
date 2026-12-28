@@ -16,7 +16,7 @@ import s from './orderWindow.module.css'
 export interface NoteStore { add: (words: string) => Promise<string | null>; change: (noteId: string, what: 'pin' | 'unpin' | 'delete') => Promise<string | null>; changed: () => void }
 export const orderNotes = (orderId: string): NoteStore => ({ add: (words) => addNote(orderId, words), change: (noteId, what) => changeNote(orderId, noteId, what), changed: () => changedOrder(orderId) })
 
-export function Notes({ store, notes, acts }: { store: NoteStore; notes: readonly WindowNote[]; acts: Pick<OrderActs, 'offer' | 'fail'> }) {
+export function Notes({ store, notes, acts, held = null }: { store: NoteStore; notes: readonly WindowNote[]; acts: Pick<OrderActs, 'offer' | 'fail'>; /** Why this person cannot change a note; they still read them. */ held?: string | null }) {
   const narrow = useNarrow()
   const [text, setText] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
@@ -24,7 +24,7 @@ export function Notes({ store, notes, acts }: { store: NoteStore; notes: readonl
   const field = useRef<HTMLInputElement>(null)
   const now = new Date()
   const add = async (words = text.trim()) => {
-    if (!words || saving) return
+    if (!words || saving || held) return
     setSaving(words); setText('')
     const problem = await store.add(words)
     if (problem) { setText(words); acts.fail(`The note was not saved. ${problem}`) }
@@ -51,15 +51,15 @@ export function Notes({ store, notes, acts }: { store: NoteStore; notes: readonl
           {shown.map((note) => (
             <li key={note.id}>
               <span className={s.noteWords}><b>{note.by ?? 'Nexus'}, {momentWords(note.at, now)}</b>{note.pinned && ' · pinned'} · {note.text}</span>
-              <Button size="sm" variant="quiet" className="icon" touch={narrow} aria-label={note.pinned ? 'Unpin the note' : 'Pin the note on top'} title={note.pinned ? 'Unpin' : 'Pin on top'} onClick={() => void pin(note)}>{note.pinned ? <PinOff size={13} aria-hidden /> : <Pin size={13} aria-hidden />}</Button>
-              <Button size="sm" variant="quiet" className="icon" touch={narrow} aria-label="Take the note away" title="Take it away" onClick={() => void remove(note)}><Trash2 size={13} aria-hidden /></Button>
+              <Button size="sm" variant="quiet" className="icon" touch={narrow} aria-label={note.pinned ? 'Unpin the note' : 'Pin the note on top'} title={note.pinned ? 'Unpin' : 'Pin on top'} heldReason={held} onClick={() => void pin(note)}>{note.pinned ? <PinOff size={13} aria-hidden /> : <Pin size={13} aria-hidden />}</Button>
+              <Button size="sm" variant="quiet" className="icon" touch={narrow} aria-label="Take the note away" title="Take it away" heldReason={held} onClick={() => void remove(note)}><Trash2 size={13} aria-hidden /></Button>
             </li>
           ))}
         </ul>
       )}
       <div className={`${s.noteRow} ${shown.length || saving ? '' : s.gap}`}>
-        <Input ref={field} size={narrow ? 'md' : 'sm'} value={text} maxLength={2_000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void add() }} placeholder={narrow ? 'Write a note' : 'Write a note. The buyer never sees it'} aria-label="Write a note" />
-        <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={text.trim() ? null : 'Write the note first.'} onClick={() => void add()}>Add</Button>
+        <Input ref={field} size={narrow ? 'md' : 'sm'} value={text} maxLength={2_000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void add() }} placeholder={narrow ? 'Write a note' : 'Write a note. The buyer never sees it'} aria-label="Write a note" disabled={!!held} />
+        <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={held ?? (text.trim() ? null : 'Write the note first.')} onClick={() => void add()}>Add</Button>
       </div>
     </Card>
   )

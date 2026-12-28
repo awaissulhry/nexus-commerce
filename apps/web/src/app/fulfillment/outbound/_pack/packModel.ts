@@ -46,6 +46,8 @@ export interface PackShipment {
   carrierCode?: string
   pickBatchId?: string | null
   heldReason?: string | null
+  /** It lies in the trash since then: nothing is packed or bought for it. */
+  deletedAt?: string | null
   weightGrams: number | null
   /** Prisma Decimals come over the wire as strings. */
   lengthCm: number | string | null

@@ -15,6 +15,7 @@ vi.mock('../db.js', async () => {
 })
 vi.mock('../lib/cron/clustered.js', () => ({ default: { validate: () => true, schedule: (time: string) => { times.push(time); return { stop: () => { times.splice(times.indexOf(time), 1) } } } } }))
 import { runWorkspaceTick } from '../lib/cron/workspace-lease.js'
+import { forgetPlace } from '../services/numbers/period.js'
 import { catchUpYearEnd, startYearEndSnapshotCron, stopYearEndSnapshotCron } from './year-end-snapshot.job.js'
 
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
@@ -74,6 +75,32 @@ describe('the year-end stock list, when the server was off at the end of the yea
     expect(await rows()).toEqual([{ year: 2025, notes: 'cron-fired, late', totalUnits: 7 }])
   })
 
+  it('is saved at midnight where the business is, never a year too early, and once', async () => {
+    const savedAt = (at: string) => inside(() => db().yearEndSnapshot.updateMany({ where: { year: 2026 }, data: { snapshotAt: new Date(at) } }))
+    await inside(() => db().yearEndSnapshot.deleteMany())
+    // The hours before: 2026 is not over, and nobody may save today's stock under 2025.
+    for (const at of ['2026-12-31T10:00:00Z', '2026-12-31T22:00:00Z', '2026-12-31T22:58:00Z']) expect([at, await look(at)]).toEqual([at, false])
+    expect(await rows()).toEqual([])
+    // 23:00 on the server is midnight in Rome; a clock may ring a blink too early.
+    expect(await look('2026-12-31T22:59:59.990Z')).toBe(true)
+    expect(await rows()).toEqual([{ year: 2026, notes: 'cron-fired', totalUnits: 7 }])
+    await savedAt('2026-12-31T22:59:59.995Z')
+    for (const at of ['2027-01-01T00:00:00Z', '2027-01-01T00:20:00Z', '2027-01-03T23:20:00Z']) expect([at, await look(at)]).toEqual([at, false])
+    // The server was off until noon; and from the fifth day on nobody saves the old year by itself.
+    await inside(() => db().yearEndSnapshot.deleteMany())
+    expect(await look('2027-01-05T10:00:00Z')).toBe(false)
+    expect(await look('2027-01-01T11:20:00Z')).toBe(true)
+    expect(await rows()).toEqual([{ year: 2026, notes: 'cron-fired, late', totalUnits: 7 }])
+    // A business in London: its year ends an hour later.
+    await inside(async () => { await db().yearEndSnapshot.deleteMany(); await db().accountSettings.create({ data: { timezone: 'Europe/London', country: 'GB', timezoneSince: new Date('2026-01-01T00:00:00Z') } }) })
+    forgetPlace()
+    try { expect([await look('2026-12-31T23:00:00Z'), await look('2027-01-01T00:00:00Z')]).toEqual([false, true]) } finally {
+      await inside(async () => { await db().accountSettings.deleteMany(); await db().yearEndSnapshot.deleteMany() })
+      forgetPlace()
+    }
+    expect(await look('2026-01-02T05:20:00Z')).toBe(true) // 2025 again, for the tests below
+  })
+
   it('a business that began after the year has no list of it, and the switch turns this off too', async () => {
     await began('2025-01-01T00:00:00Z')
     expect(await look('2025-01-02T05:20:00Z')).toBe(false)
@@ -84,9 +111,9 @@ describe('the year-end stock list, when the server was off at the end of the yea
     expect((await rows()).map((r: { year: number }) => r.year)).toEqual([2025]) // no 2024
   })
 
-  it('it looks every hour on the first three days, and stops with the job', () => {
+  it('it looks every hour on the last evening and on the first three days, and stops with the job', () => {
     startYearEndSnapshotCron()
-    expect(times).toEqual(['0 0 1 1 *', '20 * 1-3 1 *'])
+    expect(times).toEqual(['0 10-23 31 12 *', '0,20 * 1-3 1 *'])
     stopYearEndSnapshotCron()
     expect(times).toEqual([])
   })

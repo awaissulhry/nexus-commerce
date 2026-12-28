@@ -95,8 +95,8 @@
   .fresh { min-width: 0; }
   .fresh > span:first-child { min-width: 0; line-height: 1.25; white-space: normal; }
 }
-/* A heading with two links beside it: on a small phone the links stand under it, or the second one left the card. */
-@media (max-width: 380px) {
+/* A heading with two links beside it: on a phone the links stand under it. At 390 px "Sales, without VAT" stood in three lines beside them. */
+@media (max-width: 480px) {
   .head { flex-wrap: wrap; row-gap: 0; }
   .head > h2:nth-last-child(3) { flex: 1 0 100%; }
 }

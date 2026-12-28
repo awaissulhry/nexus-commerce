@@ -102,6 +102,8 @@ export function FamilyBand({ axes, coverage, onManageAxes, onGenerate, onReorder
             'The axes could not be read'
           ) : coverage.state === 'no-axes' ? (
             'No axes yet — add one to describe how these variants differ'
+          ) : coverage.state === 'no-values' && coverage.incomplete.length === 0 ? (
+            'No variants yet. “Generate combinations” makes them.'
           ) : coverage.state === 'no-values' ? (
             <>
               {axes.map(a => a.label).join(' and ')} {axes.length === 1 ? 'is set up' : 'are set up'}, but{' '}

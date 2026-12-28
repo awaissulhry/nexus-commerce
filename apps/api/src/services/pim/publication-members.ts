@@ -95,7 +95,7 @@ export function familyMemberIssues(input: { isFamily: boolean; familyId: string;
   if (!selected.has(input.familyId)) out.push('The parent listing is excluded. Include it before publishing this family.')
   if (input.isFamily && selected.size < 2) out.push(notListedCount
     ? 'Every variation of this family is Not listed here, so there is nothing to create. Set a variation Active or Inactive.'
-    : 'This family has no included variants to publish.')
+    : 'No variant is ticked for this place. Tick them on Variants, then check again.')
   return out
 }
 

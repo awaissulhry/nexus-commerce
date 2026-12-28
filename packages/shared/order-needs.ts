@@ -104,6 +104,8 @@ export interface NeedFacts {
   stock: { short: ShortFact[]; /** Something of it can leave now. */ part: boolean; /** Amazon has all of it and may send it for us. */ mcf: boolean } | null
   sizes: { ordered: string[]; /** Two sizes of one product. */ two: boolean }
   chat: { failed: boolean; toAnswer: boolean; topic: string | null; wants: { size: string | null; here: number | null } | null; clock: { by: Date; tone: Tone; words: string } | null; /** Nexus can answer here (Etsy: only copy). */ copyOnly: boolean } | null
+  /** "The buyer wants size 43, not 42", for a person who may not read the chats: never a word of the buyer, only that the parcel must wait. */
+  wish?: string | null
   buyerCancels: boolean
   risk: { why: string[] } | null
   taxMissing: boolean
@@ -176,6 +178,8 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
         verbs: [...(wants.size ? [{ id: 'change_size' as const, label: 'Change size', about: wants.size }] : []), f.chat!.copyOnly ? { id: 'copy_reply', label: 'Copy the reply' } : { id: 'reply', label: 'Reply' }, ...(ordered ? [{ id: 'keep_size' as const, label: `Keep ${ordered}`, about: ordered }] : [])],
       })
     }
+    // Without it their row said "Print label", and one press made a parcel of the wrong size.
+    if (!wants && f.wish && !f.change) add('WANTS_SIZE', { tone: 'warning', title: f.wish, short: 'Do not ship it yet: a person who answers the buyers decides first', verbs: [] })
     if (!f.block && f.oldMark) {
       add('OLD_MARK', { tone: 'warning', title: 'This buyer was marked Rejected in the past', short: 'Nobody noted by whom. The parcel can ship meanwhile', verbs: [{ id: 'block_buyer', label: 'Block this buyer' }, { id: 'clear_mark', label: 'Take the mark away' }] })
     } else if (!f.block && f.risk) {
@@ -234,7 +238,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
     if (f.wait) {
       const until = momentWords(f.wait.until, now, timeZone)
       const turn = lastDay(f.wait.until) ? 'YOU' as const : 'OTHERS' as const
-      const answered = !!f.chat?.toAnswer // then the buyer's own words stand above
+      const answered = !!f.chat?.toAnswer || !!f.wish // then the buyer's own words stand above
       if (f.wait.kind === 'HOLD') add('HELD_UNTIL', { tone: 'neutral', turn, by: f.wait.until, title: `On hold: ${bare(f.wait.reason)}`, short: `Until ${until}. Then it can ship`, verbs: [{ id: 'release', label: 'Release' }, write] })
       else if (!answered) {
         const size = f.wait.kind === 'SIZE_CHECK'

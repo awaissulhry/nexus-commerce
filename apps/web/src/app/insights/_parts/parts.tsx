@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react'
 import { Thumbnail } from '@/design-system/components'
 import Link from '@/lib/workspaces/Link'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import { changeTone } from '../_lib/model'
 import { euros, NO_RATE, noRateWhy, NOT_KNOWN, shortTitle, signed } from '../_lib/words'
 import f from './insights.module.css'
@@ -40,12 +41,12 @@ export const productHref = (productId: string | null): string | null => (product
 
 /** photo · name · small line. */
 export function ProductLine({ photo, name, sub, href }: { photo: string | null; name: string; sub?: ReactNode; href?: string | null }) {
-  const short = shortTitle(name)
+  const short = shortTitle(name), mayOpen = useMayOpen()
   return (
     <span className={f.product}>
       <Thumbnail src={photo} alt="" />
       <span className={f.productWords}>
-        {href ? <Link className={f.productName} href={href} title={name}>{short}</Link> : <span className={f.productName} title={name}>{short}</span>}
+        {href && mayOpen(href) ? <Link className={f.productName} href={href} title={name}>{short}</Link> : <span className={f.productName} title={name}>{short}</span>}
         {sub && <span className={`${f.small} ${f.oneLine}`}>{sub}</span>}
       </span>
     </span>

@@ -18,6 +18,10 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* Select mode keeps the height the bar had (GridCardList): its one line stands at the top, so a second tap where "Select" was hits nothing. */
+.nds-cardlist-bar.is-selecting {
+  align-content: flex-start;
+}
 /* Under 11rem a person sees eight letters of an order number, and "Search" itself is cut: then it takes a line of its own. */
 .nds-cardlist-search {
   flex: 1 1 11rem;

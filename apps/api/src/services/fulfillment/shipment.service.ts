@@ -25,7 +25,7 @@ import {
   trackingUrlFor,
 } from '@nexus/shared/tracking-carriers'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
-import { BEFORE_LABEL_WHERE, UNLABELLED_STATUSES, moveShipment, releaseHeld, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
+import { BEFORE_LABEL_WHERE, SHIPMENT_IN_TRASH, UNLABELLED_STATUSES, moveShipment, releaseHeld, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
 import { personNow } from '../../lib/auth/person-now.js'
 import { LEFT_STATUSES, shipShipment, type ShipSource } from './ship-shipment.service.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
@@ -270,6 +270,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
       },
     })
     if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
+    if (shipment.deletedAt) return reply.code(409).send(SHIPMENT_IN_TRASH)
     // Outbound T1 (N5) — never a second label: refused before any carrier call.
     const labelRefused = printLabelRefusal(shipment)
     if (labelRefused) return reply.code(409).send(labelRefused)
@@ -1491,7 +1492,7 @@ export async function markShipmentShipped(id: string, _log: RouteLog, source: Sh
  */
 export async function setManualTrackingNumber(
   id: string,
-  body: { trackingNumber?: string; trackingUrl?: string; carrierName?: string; carrier?: string; carrierOther?: string },
+  body: { trackingNumber?: string; trackingUrl?: string; carrierName?: string; carrier?: string; carrierOther?: string; /** The number that the window showed; null = none. Left out: a page from before. */ seen?: string | null },
 ): Promise<RouteAnswer> {
   const trackingNumber = typeof body.trackingNumber === 'string' ? body.trackingNumber.trim() : ''
   if (!trackingNumber) return new RouteAnswer(400, { error: 'trackingNumber required' })
@@ -1519,12 +1520,23 @@ export async function setManualTrackingNumber(
     return new RouteAnswer(409, { error: 'The number of this parcel is on its way to the channel already. Look at it under Tracking to channels.', code: 'TRACKING_ALREADY_QUEUED' })
   }
 
-  const templateUrl = !typedUrl && !shipment.trackingUrl && carrier.stored ? trackingUrlFor(carrier.stored, trackingNumber) : null
+  // A window that is older than the number that stands here: who typed this one did not see it.
+  const says = body.seen === undefined ? undefined : body.seen?.trim() || null
+  const moved = (now: string | null) => new RouteAnswer(409, { error: `Somebody typed the number ${now ?? '(none)'} after you opened this window. Nothing was saved. Look which one is right.`, code: 'TRACKING_CHANGED' })
+  if (says !== undefined && says !== (shipment.trackingNumber || null) && shipment.trackingNumber !== trackingNumber) return moved(shipment.trackingNumber)
+
+  // The link that Nexus made for the number or the carrier of before leads the buyer to the wrong parcel: it is made again.
+  const by = carrier.stored ?? shipment.trackingCarrier
+  const stale = !!shipment.trackingUrl && !!shipment.trackingNumber && shipment.trackingUrl.includes(encodeURIComponent(shipment.trackingNumber)) && (shipment.trackingNumber !== trackingNumber || by !== shipment.trackingCarrier)
+  const link = typedUrl ?? (shipment.trackingUrl && !stale ? shipment.trackingUrl : by ? trackingUrlFor(by, trackingNumber) : null)
+  if (says !== undefined && !(await prisma.shipment.updateMany({ where: { id, trackingNumber: shipment.trackingNumber }, data: { trackingNumber } })).count) {
+    return moved((await prisma.shipment.findUnique({ where: { id }, select: { trackingNumber: true } }))?.trackingNumber ?? null)
+  }
   const updated = await prisma.shipment.update({
     where: { id },
     data: {
       trackingNumber,
-      ...(typedUrl ? { trackingUrl: typedUrl } : templateUrl ? { trackingUrl: templateUrl } : {}),
+      ...(link !== shipment.trackingUrl ? { trackingUrl: link } : {}),
       ...(carrier.serviceName ? { serviceName: carrier.serviceName } : {}),
       ...(carrier.stored ? { trackingCarrier: carrier.stored } : {}),
       version: { increment: 1 },

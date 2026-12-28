@@ -447,7 +447,7 @@ export default function EndOfDayScreen() {
                 noun="orders"
                 status={todayStatus}
                 summary={today ? (
-                  <><b>{today.shipped}</b> shipped · <b>{today.labelled}</b> labelled · <b>{today.toGo}</b> to go of {today.due} due{today.lateBefore > 0 && <> · <span className={s.lateWords}>{today.lateBefore} late from before</span></>}</>
+                  <><b>{today.shipped}</b> shipped · <b>{today.labelled}</b> labelled · <b>{today.toGo}</b> to go of {today.due} due{today.otherDays > 0 && <> · <b>{today.otherDays}</b> more shipped, due on other days</>}{today.lateBefore > 0 && <> · <span className={s.lateWords}>{today.lateBefore} late from before</span></>}</>
                 ) : todayStatus === 'failed' ? <>Not read · {page?.today.error}</> : undefined}
                 segments={today?.segments ?? []}
                 labels={{ empty: 'Nothing due today' }}

@@ -4,7 +4,7 @@
 import { Link2 } from 'lucide-react'
 import { Banner, Card, KeyValue, SummaryTable, Timeline } from '@/design-system/components'
 import { Pill } from '@/design-system/primitives'
-import { amount, clock, relativeDay, shortDay, signed } from '../_buying/buyingWords'
+import { amount, clock, relativeDay, shortDay, signed, SOURCE_WORDS } from '../_buying/buyingWords'
 import type { OrderWindow } from '../_buying/types'
 import { changeAnswer, changeWords, historyWords } from './poWindowModel'
 import s from '../_buying/buying.module.css'
@@ -34,7 +34,7 @@ export function HistoryTab({ w }: { w: OrderWindow }) {
   const approved = w.history.find((h) => h.key === 'approved')
   const steps = [
     ...(w.due.lateDays > 0 ? [{ key: 'late', label: `Should have come on ${shortDay(w.due.date)}`, tone: 'danger' as const, when: `${w.due.lateDays} days late` }] : w.group === 'on-the-way' && w.due.date ? [{ key: 'due', label: `Should come on ${shortDay(w.due.date)}`, tone: 'neutral' as const, when: 'on time so far' }] : []),
-    ...[...w.history].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((h, i) => { const x = historyWords(w, h); return { key: `${h.key}-${i}`, label: x.label, tone: x.tone, when: when(h.at), detail: h.detail ?? undefined } }),
+    ...[...w.history].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((h, i) => { const x = historyWords(w, h); return { key: `${h.key}-${i}`, label: x.label, tone: x.tone, when: when(h.at), detail: (h.key === 'made' && h.detail ? SOURCE_WORDS[h.detail] : h.detail) ?? undefined } }),
   ]
   return (
     <div className={s.half}>

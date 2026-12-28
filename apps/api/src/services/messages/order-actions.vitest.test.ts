@@ -31,6 +31,7 @@ describe('Hold and Release', () => {
     ['a paid label is not written down', { shipments: [parcel('ON_HOLD', { heldReason: 'Label bought at the carrier but not recorded: x' })] }, 'The parcel waits already.', 'A paid label is not written down. Settle it in Shipping first.'],
     ['no ship-by time', { shipByDate: null }, 'This order has no ship-by time, so Nexus does not know when the wait must end.', NOT_WAITING],
     ['it must ship in 2 hours', { shipByDate: inHours(2) }, 'It must ship within 2 hours: there is no time left to wait.', NOT_WAITING],
+    ['it is late already', { shipByDate: inHours(-50) }, 'It is late already, so no wait can be set. To stop it, hold its parcel in Outbound › Shipments.', NOT_WAITING],
     ['it has left', { status: 'SHIPPED' }, 'The parcel has left.', 'The parcel has left.'],
     ['Amazon ships it', { channel: 'AMAZON', fulfillmentMethod: 'FBA' }, 'Amazon ships this order: nobody can hold it.', NOT_WAITING],
   ])('%s', (_name, over, hold, release) => expect(says(over)).toEqual([hold, release]))

@@ -9,7 +9,9 @@ interface Need { product: Gear; type: string | null; certificates: readonly Cert
 
 /** Nexus tells a person this many days before a paper ends, when the business chose nothing else. */
 export const WARN_DAYS = 60
-export const daysTo = (at: Date, now: Date) => Math.ceil((at.getTime() - now.getTime()) / 86_400_000)
+const dayIn = (d: Date) => Date.parse(`${d.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' })}T00:00:00Z`)
+/** Days from today to the last day of a paper, on the calendar in Italy. 0 = today is the last day, and the paper is still good; under 0 it ended. */
+export const daysTo = (at: Date, now: Date) => Math.round((dayIn(at) - dayIn(now)) / 86_400_000)
 /** Protectors have a paper of their own (EN 1621): it is not the paper of the garment. */
 export const isTestPaper = (c: Pick<Certificate, 'certType'>) => c.certType !== 'EN_1621' && /^(CE$|CE_|EN_|PPE|TYPE_EXAM)/i.test(c.certType)
 export const counts = (c: Pick<Certificate, 'replacedAt' | 'deletedAt'>) => !c.replacedAt && !c.deletedAt
@@ -41,8 +43,8 @@ export function papersFor(n: Need): { cell: PaperCell; lead: { words: string; mo
     : { cell: { t: 'none asked', tone: 'off' }, lead: null, open: 0, paper: null }
   if (!best.expiresAt) return { cell: { t: 'CE', tone: 'ok', sub: 'no end' }, lead: null, open: 0, paper: best }
   const left = daysTo(best.expiresAt, n.now)
-  if (left <= 0) return { cell: { t: 'CE ended', tone: 'bad', sub: `on ${day(best.expiresAt)}` }, lead: { words: `The CE test paper ended on ${longDay(best.expiresAt)}`, more: 'New pieces need the new paper, and Amazon can ask for it in every country of the EU and in the UK.', tone: 'danger' }, open: 1, paper: best }
-  if (left <= warn) return { cell: { t: `CE, ${daysWords(left)}`, tone: 'warn', sub: `ends ${day(best.expiresAt)}` }, lead: { words: `The CE test paper ends in ${daysWords(left)}`, more: `After ${longDay(best.expiresAt)}, new pieces need the new paper, and Amazon can ask for it. Put it in before that.`, tone: 'warning' }, open: 1, paper: best }
+  if (left < 0) return { cell: { t: 'CE ended', tone: 'bad', sub: `on ${day(best.expiresAt)}` }, lead: { words: `The CE test paper ended on ${longDay(best.expiresAt)}`, more: 'New pieces need the new paper, and Amazon can ask for it in every country of the EU and in the UK.', tone: 'danger' }, open: 1, paper: best }
+  if (left <= warn) return { cell: { t: left ? `CE, ${daysWords(left)}` : 'CE, last day', tone: 'warn', sub: `ends ${day(best.expiresAt)}` }, lead: { words: left ? `The CE test paper ends in ${daysWords(left)}` : 'The CE test paper ends today', more: `After ${longDay(best.expiresAt)}, new pieces need the new paper, and Amazon can ask for it. Put it in before that.`, tone: 'warning' }, open: 1, paper: best }
   return { cell: { t: 'CE', tone: 'ok', sub: `until ${at(best.expiresAt, { month: 'short', year: 'numeric' })}` }, lead: null, open: 0, paper: best }
 }
 
@@ -64,7 +66,7 @@ export interface RowsInput extends Need {
 const state = (c: Certificate, now: Date, warn: number): Pick<PaperRow, 'word' | 'tone' | 'until'> => {
   if (!c.expiresAt) return { word: 'Good', tone: 'success', until: null }
   const left = daysTo(c.expiresAt, now)
-  return left <= 0 ? { word: 'Ended', tone: 'danger', until: fullDay(c.expiresAt) } : left <= warn ? { word: `Ends in ${daysWords(left)}`, tone: 'warning', until: fullDay(c.expiresAt) } : { word: 'Good', tone: 'success', until: fullDay(c.expiresAt) }
+  return left < 0 ? { word: 'Ended', tone: 'danger', until: fullDay(c.expiresAt) } : left <= warn ? { word: left ? `Ends in ${daysWords(left)}` : 'Ends today', tone: 'warning', until: fullDay(c.expiresAt) } : { word: 'Good', tone: 'success', until: fullDay(c.expiresAt) }
 }
 const words = (c: Certificate) => [c.standard, c.level ? (/^level/i.test(c.level) ? c.level : `class ${c.level}`) : null].filter(Boolean).join(', ')
 

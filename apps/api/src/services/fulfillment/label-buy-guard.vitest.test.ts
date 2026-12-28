@@ -198,6 +198,18 @@ describe('Buy label buys the picked rate at the price seen, or nothing', () => {
     expect(answer.body).toMatchObject({ id, status: 'LABEL_PRINTED', serviceName: 'Test Express', costCents: 1250, currencyCode: 'EUR', trackingNumber: expect.stringMatching(/^TEST-SC-/) })
   })
 
+  it('🔴 a parcel in the trash: no label is bought for it, and it is not packed; back from the trash it can go', async () => {
+    // Its page stays open in a tab, or in the history of the browser, and the order has another parcel by then: that would be a second paid label.
+    const id = await shipment('SENDCLOUD', { deletedAt: new Date() })
+    const bought = await buy(id, sendcloudPick())
+    expect([bought.status, bought.body.code], JSON.stringify(bought.body)).toEqual([409, 'SHIPMENT_IN_TRASH'])
+    expect(carrier.parcels, 'nothing was asked at the carrier').toHaveLength(0)
+    const packed = await post(`/fulfillment/shipments/${id}/pack`, { weightGrams: 500 })
+    expect([packed.status, packed.body.code]).toEqual([409, 'SHIPMENT_IN_TRASH'])
+    expect((await read(id)).weightGrams).toBe(900)
+    await inside(() => database.client.shipment.update({ where: { id }, data: { deletedAt: null } }))
+    expect((await buy(id, sendcloudPick())).status).toBe(200)
+  })
   it('Sendcloud: the picked method wins over the service map (map → 3001, pick → 3002: the create call gets 3002)', async () => {
     const id = await shipment('SENDCLOUD')
     carrier.serviceMap = 3001

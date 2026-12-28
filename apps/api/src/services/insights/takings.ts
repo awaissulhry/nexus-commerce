@@ -16,6 +16,7 @@
 import prisma from '../../db.js'
 import { MissingBusinessIdentityError, requireCompanyIdentity } from '../business-identity.service.js'
 import { EBAY_SALES, goodsTakingsOf, oldTakingsOf, splitTakings, takingsDay, takingsOf, takingsPaidBack, takingsPlaceOf, TAKINGS_ORDERS, TAKINGS_SELECT, wasInside, type Takings, type TakingsOrder, type TakingsOutside } from '../corrispettivi.service.js'
+import { paperDay } from '../fiscal-paper.js'
 import { centsOf } from '../orders/line-money.js'
 import { dayOf, daysOf, type Period } from '../numbers/period.js'
 import { readRefunds } from '../numbers/refunds.js'
@@ -53,7 +54,7 @@ async function fileHeld(): Promise<string | null> {
 }
 
 export async function takingsByDay(period: Pick<Period, 'firstDay' | 'lastDay' | 'from' | 'to' | 'timeZone'>): Promise<TakingsAnswer> {
-  const [first, last] = [takingsDay(period.firstDay).start, takingsDay(period.lastDay).end]
+  const [first, last] = [takingsDay(period.firstDay, period.timeZone).start, takingsDay(period.lastDay, period.timeZone).end]
   const sold = (gte: Date, lte: Date) => [{ OR: [{ purchaseDate: { gte, lte } }, { purchaseDate: null, createdAt: { gte, lte } }] }]
   const ctx = await readingContext()
   const [inFile, ebay, refunds, rule, held, fileBack] = await Promise.all([
@@ -71,7 +72,7 @@ export async function takingsByDay(period: Pick<Period, 'firstDay' | 'lastDay' |
   const back = refunds.lines.filter((r) => r.country === null || home(r.country))
   const companies = new Set((back.length ? await prisma.order.findMany({ where: { id: { in: [...new Set(back.flatMap((r) => r.orderId ?? []))] }, fiscalKind: 'B2B' }, select: { id: true } }) : []).map((o) => o.id))
 
-  const files = group(inFile, (o) => (o.purchaseDate ?? o.createdAt).toISOString().slice(0, 10))
+  const files = group(inFile, (o) => paperDay(o.purchaseDate ?? o.createdAt, period.timeZone))
   const ebayDays = group(atHome, ({ order }) => dayOf(order.purchaseDate ?? order.createdAt, period.timeZone))
   const backDays = group(back.filter((r) => !r.orderId || !companies.has(r.orderId)), (r) => r.day)
   const days = daysOf(period.firstDay, period.lastDay).flatMap((day): TakingsDay[] => {

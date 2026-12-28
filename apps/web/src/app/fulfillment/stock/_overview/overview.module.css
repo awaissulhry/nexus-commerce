@@ -563,3 +563,16 @@
   flex: 1 1 0;
   min-width: 0;
 }
+
+/* The bar over the ticked rows on a phone (StockBulk.tsx): every word whole at 360 px; on a smaller one "…" goes to a second line. */
+.phoneActs {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.phoneActs .phoneAct {
+  flex: 1 0 auto;
+  padding-inline: var(--nds-space-8);
+}

@@ -78,7 +78,7 @@ export function pickupRows(pickups: readonly Pickup[], warehouses: readonly Pick
       ? p.lastDispatchErr
       : p.status === 'CANCELLATION_REQUESTED' ? 'Sendcloud Support is cancelling it with the carrier'
         : p.isRecurring
-          ? (sent ? `Booked by the daily job ${sent}` : 'The daily job books it at 04:00 on each chosen day')
+          ? (sent ? `Booked by the daily job ${sent}` : 'The daily job books it early on each chosen day, not on a national holiday')
           : sent ? `Sent to Sendcloud ${sent}` : '—'
     return {
       id: p.id,

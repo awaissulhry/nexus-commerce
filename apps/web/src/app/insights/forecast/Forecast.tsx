@@ -49,7 +49,7 @@ export function Forecast() {
         <MetricStrip size="sm" metrics={[
           { label: 'Pieces, next 30 days', value: formatNum(r.totals.forecast30), hint: `${formatNum(r.totals.skuCount)} sizes` }, { label: 'Next 60 days', value: formatNum(r.totals.forecast60) }, { label: 'Next 90 days', value: formatNum(r.totals.forecast90) },
           { label: 'Sales, next 30 days', value: formatCurrency(r.totals.projectedRevenue30, 'EUR') }, { label: 'Sizes that run out', value: formatNum(r.totals.stockoutRiskCount), hint: 'in less than 21 days', accent: r.totals.stockoutRiskCount ? 'var(--nds-danger)' : undefined },
-          { label: 'Forecast was wrong by', value: formatPct(a.mape), hint: `${formatPct(a.withinBandPct)} inside the expected range` },
+          { label: 'Forecast was wrong by', value: formatPct(a.mape), hint: a.rowCount ? `${formatPct(a.withinBandPct)} inside the expected range` : 'nothing to compare yet' },
         ]} />
         <Box title="Pieces for each day, next 90 days" sub="8 of 10 times the truth of a day is between its lowest and its highest number">
           {days.length ? <DayBars label="Pieces expected for each day" days={days} start={dayOf(days[0].id)} end={dayOf(days[days.length - 1].id)} height={150} /> : notYet}
@@ -60,7 +60,7 @@ export function Forecast() {
           <Box title="How good was it?" sub="The last 30 days: the forecast beside what really sold">
             <SummaryTable label="How good was the forecast" columns={['What', 'Number']} rows={[
               { id: 'n', cells: ['Days and sizes compared', formatNum(a.rowCount)] }, { id: 'w', cells: ['Wrong by, on average', <b key="w">{formatPct(a.mape)}</b>] },
-              { id: 'p', cells: ['Pieces beside it, on average', a.meanAbsError.toLocaleString('en-GB')] }, { id: 'r', cells: ['Inside the expected range', formatPct(a.withinBandPct)] },
+              { id: 'p', cells: ['Pieces beside it, on average', a.rowCount ? a.meanAbsError.toLocaleString('en-GB') : none] }, { id: 'r', cells: ['Inside the expected range', a.rowCount ? formatPct(a.withinBandPct) : none] },
             ]} />
           </Box>
           <Box title="How good is each way to calculate?" sub="New products, the average of the last weeks, and the season">

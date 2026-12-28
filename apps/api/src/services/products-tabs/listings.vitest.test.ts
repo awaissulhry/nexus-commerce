@@ -187,6 +187,9 @@ describe('law papers', () => {
     expect([tone([]), tone(paper(null)), tone(paper('2027-03-01')), tone(paper('2027-02-22')), tone(paper('2026-12-01'))]).toEqual(['bad', 'ok', 'ok', 'warn', 'bad'])
     expect(tone([...paper('2026-12-01'), ...paper('2029-12-01')])).toBe('ok')
     expect(papersFor({ product, type: null, certificates: paper('2027-01-16'), now })).toMatchObject({ cell: { t: 'CE, 23 days' }, lead: { words: 'The CE test paper ends in 23 days' }, open: 1 })
+    // "Until 31 December" is good on all of 31 December in Italy, and ended when the new year begins there.
+    const on = (moment: string) => papersFor({ product, type: null, certificates: paper('2026-12-31'), now: new Date(moment) }).cell.t
+    expect(['2026-12-30T12:00:00Z', '2026-12-31T08:00:00Z', '2026-12-31T22:59:00Z', '2026-12-31T23:00:00Z', '2027-01-01T12:00:00Z'].map(on)).toEqual(['CE, 1 day', 'CE, last day', 'CE, last day', 'CE ended', 'CE ended'])
   })
   it('never guesses from a name: only what the product says about itself', () => {
     expect([isProtective({ product, type: null }), isProtective({ product: { ppeCategory: null, garmentClass: null, impactProtectors: [] }, type: 'PANTS' }), isProtective({ product: { ppeCategory: null, garmentClass: 'AA', impactProtectors: null }, type: null })]).toEqual([true, false, true])

@@ -12,7 +12,7 @@ import { compareSizes } from '../../reviews/review-fit.js'
 import { priceTable, type PriceColumn, type PriceTable } from '../prices/prices-read.js'
 import { isWide, lookAround, matchedOf, namedBy, oldRuleOf, scopeOf, spotsOf, wishesOf, type RuleLike, type Seen, type Spot } from './auto-run.js'
 import { copyOldRules } from './old-rules.js'
-import { isKind, KINDS, oldWords, type RuleKind, type RuleParams } from './rules.js'
+import { isKind, KINDS, oldWords, ruleMark, type RuleKind, type RuleParams } from './rules.js'
 
 export interface WaitingRow {
   /** All suggestions of this line: "Use this price" sends them back. */
@@ -33,6 +33,8 @@ export interface RuleRow {
   /** "4 suggestions wait" · "Nothing to do today" · "Off since 14 Nov" · "Not looked yet" */
   state: string
   lastLook: string | null
+  /** The mark of what the window shows (`ruleMark`): it goes back with the change. Not with `costHidden`: the share could be worked out from it. */
+  seen?: string
   /** The rule works with the cost, and this person may not see money: its numbers are kept back, and only another person changes it. */
   costHidden?: true
 }
@@ -163,7 +165,7 @@ export function ruleRow(r: RepricingRule, scope: readonly Spot[], waits: number,
     forWhat: r.productId ? first ?? 'A product that is gone' : named.size ? (named.size <= 2 ? [...named.values()].join(', ') : `${named.size} products`) : ids.size ? 'Products that are gone' : r.productTypes.length ? r.productTypes.join(', ') : 'All products',
     prices: scope.length, sizes: new Set(scope.map((s) => s.size.productId)).size, waits,
     state: !r.enabled ? `Off since ${dayWords(r.updatedAt)}` : waits ? `${many(waits, 'suggestion waits', 'suggestions wait')}` : !r.lastEvaluatedAt || !last ? 'Not looked yet' : 'Nothing to do now',
-    lastLook: r.lastEvaluatedAt?.toISOString() ?? null, ...(costHidden ? { costHidden: true as const } : {}),
+    lastLook: r.lastEvaluatedAt?.toISOString() ?? null, ...(costHidden ? { costHidden: true as const } : { seen: ruleMark(r) }),
   }
 }
 

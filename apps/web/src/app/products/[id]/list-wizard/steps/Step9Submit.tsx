@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, sendCommand, useCommandKey } from '@/lib/command-key'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { cn } from '@/lib/utils'
 import type { StepProps } from '../ListWizardClient'
@@ -85,6 +85,7 @@ const POLL_BACKOFF_MS = [
   120000, 120000, 120000, // 604-964s: 2-min slots to 16-min cap
 ] as const
 const POLL_TIMEOUT_MS = 15 * 60 * 1000 // 15 minutes
+const RETRY_NO_ANSWER = 'Nexus could not be reached, so it is not known if the listing went out. Press Retry again: it is not sent two times.'
 
 export default function Step9Submit(props: StepProps) {
   if (props.wizardState.productPresetScope) return <PresetBanner tone="info" title="Saved listing draft">The preset defaults are saved for the reviewed product, account and listing. Publishing from these product drafts is not available yet.</PresetBanner>
@@ -391,6 +392,14 @@ function UnboundSubmit({
     submitKey,
   ])
 
+  // Something is still on its way (this press, or the one of another window): look again until it stands.
+  const follow = useCallback((lines?: SubmissionEntry[]) => {
+    if (lines && !lines.some((s) => s.status === 'PENDING' || s.status === 'SUBMITTING' || s.status === 'SUBMITTED')) return
+    stopPolling()
+    pollStartedAt.current = Date.now()
+    scheduleNextPoll(poll)
+  }, [poll, scheduleNextPoll, stopPolling])
+
   const onRetry = useCallback(
     async (channelKey: string) => {
       setRetrying((prev) => {
@@ -398,8 +407,14 @@ function UnboundSubmit({
         next.add(channelKey)
         return next
       })
+      setError(null)
       try {
-        const res = await fetch(
+        // One key per channel until its answer is known: a press after a lost
+        // answer reads the first answer, it does not publish again.
+        const { response: res, body: json, conflict } = await sendCommand<
+          SubmitResponse & { error?: string }
+        >(
+          commandKeyFor(`wizard-retry:${wizardId}:${channelKey}`),
           `${getBackendUrl()}/api/listing-wizard/${wizardId}/retry`,
           {
             method: 'POST',
@@ -407,9 +422,9 @@ function UnboundSubmit({
             body: JSON.stringify({ channelKeys: [channelKey] }),
           },
         )
-        const json = (await res.json()) as SubmitResponse & { error?: string }
-        if (!res.ok) {
-          setError(json?.error ?? `HTTP ${res.status}`)
+        if (!res.ok || !json) {
+          setError(conflict ? commandConflictMessage(conflict, 'retry') : json?.error ?? RETRY_NO_ANSWER)
+          if (res.status === 409) follow()
           // C.0 — telemetry: per-channel retry rejected. channelKey
           // identifies the platform:marketplace pair the user was
           // re-attempting, kept within the 80-char allowlist cap.
@@ -423,8 +438,9 @@ function UnboundSubmit({
         }
         setSubmissions(json.submissions)
         setOverallStatus(json.wizard?.status ?? null)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
+        follow(json.submissions)
+      } catch {
+        setError(RETRY_NO_ANSWER)
         postWizardEvent(wizardId, {
           type: 'error_shown',
           step: 9,
@@ -439,7 +455,7 @@ function UnboundSubmit({
         })
       }
     },
-    [wizardId],
+    [wizardId, follow],
   )
 
   const onRetryAllFailed = useCallback(async () => {
@@ -453,8 +469,12 @@ function UnboundSubmit({
       for (const k of failedKeys) next.add(k)
       return next
     })
+    setError(null)
     try {
-      const res = await fetch(
+      const { response: res, body: json, conflict } = await sendCommand<
+        SubmitResponse & { error?: string }
+      >(
+        commandKeyFor(`wizard-retry:${wizardId}:${failedKeys.join()}`),
         `${getBackendUrl()}/api/listing-wizard/${wizardId}/retry`,
         {
           method: 'POST',
@@ -462,19 +482,20 @@ function UnboundSubmit({
           body: JSON.stringify({ channelKeys: failedKeys }),
         },
       )
-      const json = (await res.json()) as SubmitResponse & { error?: string }
-      if (!res.ok) {
-        setError(json?.error ?? `HTTP ${res.status}`)
+      if (!res.ok || !json) {
+        setError(conflict ? commandConflictMessage(conflict, 'retry') : json?.error ?? RETRY_NO_ANSWER)
+        if (res.status === 409) follow()
         return
       }
       setSubmissions(json.submissions)
       setOverallStatus(json.wizard?.status ?? null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      follow(json.submissions)
+    } catch {
+      setError(RETRY_NO_ANSWER)
     } finally {
       setRetrying(new Set())
     }
-  }, [submissions, wizardId])
+  }, [submissions, wizardId, follow])
 
   const goToProduct = useCallback(() => {
     router.push(`/products/${product.id}/edit`)

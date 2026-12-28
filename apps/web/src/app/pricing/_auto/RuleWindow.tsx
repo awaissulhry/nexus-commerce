@@ -25,6 +25,7 @@ const limit = (f: RuleField, n: number) => (f.unit === 'money' ? money(n, 'EUR')
 export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: RuleRow | null; data: AutoAnswer; touch: boolean; onClose: () => void; onSaved: () => void }) {
   const offer = useOffer()
   const old = !!rule && rule.kind === null
+  const [opened] = useState(rule?.seen)
   const [kind, setKind] = useState(rule?.kind ?? data.kinds[0].kind)
   const info = data.kinds.find((k) => k.kind === kind)
   const [name, setName] = useState(rule?.name && rule.name !== rule.words ? rule.name : '')
@@ -79,15 +80,17 @@ export function RuleWindow({ rule, data, touch, onClose, onSaved }: { rule: Rule
 
   const save = async () => {
     setBusy(true)
-    const answer = old ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(rule!.id)}`), { name })
-      : rule ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(rule.id)}`), { ...body, name: name.trim() }) : await send<{ id: string }>('POST', at('/auto/rules'), { ...body, name: name.trim(), on: true }, command.current)
+    // The list behind the window may be read again meanwhile: what counts is the rule that the fields were filled with.
+    const answer = old ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(rule!.id)}`), { name, seen: opened })
+      : rule ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(rule.id)}`), { ...body, name: name.trim(), seen: opened }) : await send<{ id: string }>('POST', at('/auto/rules'), { ...body, name: name.trim(), on: true }, command.current)
     setBusy(false)
-    if (answer.data === null) { setError(answer.error); return }
+    // 409: somebody changed it meanwhile. The list is read again, so that the next window opens with what stands.
+    if (answer.data === null) { setError(answer.error); if (answer.status === 409 && rule) onSaved(); return }
     const id = rule?.id ?? (answer.data as { id: string }).id
     // Its Undo: a new rule goes away again, a changed one gets back what it was.
     const was = rule && (old ? { name: rule.name } : { kind: rule.kind, params: rule.params, markets: rule.markets, types: rule.types, productIds: rule.productIds, allProducts: !rule.productIds.length, name: rule.name })
     offer(rule ? 'The rule is changed.' : `The rule is on. It looks at the prices in ${data.everyMinutes} minutes.`, async () => {
-      const back = was ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(id)}`), was) : await send('POST', at(`/auto/rules/${encodeURIComponent(id)}/remove`), {})
+      const back = was ? await send('PATCH', at(`/auto/rules/${encodeURIComponent(id)}`), { ...was, seen: (answer.data as { seen?: string }).seen }) : await send('POST', at(`/auto/rules/${encodeURIComponent(id)}/remove`), {})
       onSaved()
       return back.error
     })

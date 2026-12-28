@@ -15,6 +15,7 @@ import prisma from '../../db.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
 import { notPaidIds } from './unpaid.js'
 import { generateCorrispettiviDaily } from '../corrispettivi.service.js'
+import { addDays, businessPlace, dayOf } from '../numbers/period.js'
 import { listDueReturns } from '../return-policies/deadline-tracker.service.js'
 import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
@@ -177,6 +178,9 @@ async function corrispettiviReport(date: string) {
   return { ...summary, note: 'Preview only: Nexus sends the corrispettivi from the Fiscal page, never from here.' }
 }
 
+/** The day before today, where the business is. */
+const yesterday = async (): Promise<string> => addDays(dayOf(new Date(), (await businessPlace()).timeZone), -1)
+
 /** One report. `days` is clamped to 1…365; `date` (YYYY-MM-DD) is for corrispettivi only. */
 export async function orderReport(kind: ReportKind, options: { days?: number; date?: string } = {}) {
   const days = Math.min(365, Math.max(1, Math.trunc(options.days ?? 30)))
@@ -187,6 +191,6 @@ export async function orderReport(kind: ReportKind, options: { days?: number; da
     case 'returns': return returnsReport(days)
     case 'refund-deadlines': return refundDeadlinesReport()
     case 'review-requests': return reviewRequestsReport(days)
-    case 'corrispettivi': return corrispettiviReport(options.date ?? new Date(Date.now() - DAY).toISOString().slice(0, 10))
+    case 'corrispettivi': return corrispettiviReport(options.date ?? await yesterday())
   }
 }

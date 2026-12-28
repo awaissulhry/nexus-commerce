@@ -37,7 +37,11 @@ export async function saveAccess(p: Person, next: { on: boolean; roles: readonly
   for (const key of has) if (!wants.has(key)) { const { error } = await send('DELETE', `${path}/roles/${seg(key)}`); if (error) return error }
   return next.on === p.on ? null : (await send('POST', `${path}/${next.on ? 'reactivate' : 'deactivate'}`, {})).error
 }
-export const saveShops = async (p: Person, restricted: boolean, ids: readonly string[]): Said => (await send('PUT', `${base()}/members/${seg(p.id)}/account-access`, { restricted, connectionIds: restricted ? ids : [] })).error
+/** `seen`: the shops as the window showed them. Something else stands now: nothing is saved, and `old` says that the window must read again. */
+export async function saveShops(p: Person, restricted: boolean, ids: readonly string[], seen: ShopAccess | undefined): Promise<{ words: string; old: boolean } | null> {
+  const a = await send('PUT', `${base()}/members/${seg(p.id)}/account-access`, { restricted, connectionIds: restricted ? ids : [], ...(seen ? { seen: { restricted: seen.restricted, connectionIds: seen.connectionIds } } : {}) })
+  return a.error === null ? null : { words: a.error, old: a.status === 409 }
+}
 export const signOutEverywhere = async (p: Person): Said => (await send('POST', `/team/users/${seg(p.id)}/force-signout`, {})).error
 export const resetTwoStep = async (p: Person): Said => (await send('POST', `/team/users/${seg(p.id)}/reset-mfa`, {})).error
 

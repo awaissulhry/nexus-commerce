@@ -41,7 +41,7 @@
  * ADS AUTONOMY W1-3: a request whose preview (or a plan step's) carries `stepUp` — a raise of the ads strategy — is
  * approved only by a person with settings.security.manage who types their fresh authenticator code (decisionVia
  * `nexus-step-up`); nothing spends the code that the approve would refuse anyway. A bulk approve leaves such a request
- * out and says why. The tool's own `execute` checks the decision again (agents/step-up-approval.ts).
+ * out and says why, and also one that names an order to look at first (person-locks.ts `askedOrders`). The tool's own `execute` checks the decision again (agents/step-up-approval.ts).
  */
 import { STOP_WINDOW_MS } from '@nexus/shared/ads-stop-window'
 import { FEATURES as F } from '@nexus/shared/permissions'
@@ -72,6 +72,7 @@ import { createWorkspaceService } from '../workspace.service.js'
 import { autoCommitRefusal, autoFreshRefusal, autoPlanCommitRefusal, freshCode, mayRaise, noApprovalCommitRefusal, noteAutoFailure, type RaiseWords } from '../agents/claude-trust.service.js'
 import { drainPlans, enqueuePlan } from '../agents/change-plan.service.js'
 import { approvalStepUp, stepUpOf, type StepUp } from '../agents/step-up-approval.js'
+import { askedOrders, askedWords } from '../agents/person-locks.js'
 import { maskSecretArgs } from '../agents/secret-args.js'
 import { approvedOnVersion, NO_APPROVAL_VIA, PLAN_TOOL } from '../agents/tool-types.js'
 import type { QueueBulkResult } from '@nexus/shared/approval-queue'
@@ -2067,7 +2068,9 @@ function bulkPreviewOf(
   const mayApprove = notYours ? rows.filter((r) => !notYours(r.toolName)) : rows
   // W1-3 — a raise is approved on its own, with the approver's authenticator code: never in a bulk approve.
   const coded = decision === 'approve' ? mayApprove.filter((r) => stepUpOf(r.preview)) : []
-  const acting = coded.length ? mayApprove.filter((r) => !coded.includes(r)) : mayApprove
+  // A request that names an order to look at first is approved on its own too, by a person who read the reason.
+  const looks = decision === 'approve' ? mayApprove.filter((r) => !coded.includes(r) && askedOrders(r.preview).length) : []
+  const acting = coded.length || looks.length ? mayApprove.filter((r) => !coded.includes(r) && !looks.includes(r)) : mayApprove
 
   const notActionable = all.length - rows.length
   const byTool: Record<string, number> = {}
@@ -2089,11 +2092,13 @@ function bulkPreviewOf(
       : ''
   const notYoursWhy = theirs.length ? notYours!(theirs[0].toolName) : null
   const codedWhy = coded.length ? needsCodeWhy(stepUpOf(coded[0].preview)!, coded.length) : null
+  const looksWhy = looks.length ? lookFirstWhy(looks.flatMap((r) => askedOrders(r.preview)), looks.length) : null
+  const onTheirOwn = ([[coded.length, codedWhy], [looks.length, looksWhy]] as const).flatMap(([n, why]) => (n ? [` ${n} ${n === 1 ? 'is' : 'are'} left out: ${why}`] : [])).join('')
   const leftOut =
     (theirs.length > 0
       ? ` ${theirs.length} you may not approve ${theirs.length === 1 ? 'is' : 'are'} left out: ${notYoursWhy}`
       : '')
-    + (coded.length > 0 ? ` ${coded.length} ${coded.length === 1 ? 'is' : 'are'} left out: ${codedWhy}` : '')
+    + onTheirOwn
   /*
    * S8.1 — reversibility, said EITHER WAY.
    *
@@ -2130,8 +2135,8 @@ function bulkPreviewOf(
             ? blockedReason
             : acting.length === 0
               ? theirs.length
-                ? `You may not approve ${rows.length === 1 ? 'this one' : `any of these ${rows.length}`}: ${notYoursWhy}${coded.length ? ` ${coded.length} ${coded.length === 1 ? 'is' : 'are'} left out: ${codedWhy}` : ''}`
-                : `${rows.length === 1 ? 'This one is' : `None of these ${rows.length} is`} approved in a bulk approve: ${codedWhy}`
+                ? `You may not approve ${rows.length === 1 ? 'this one' : `any of these ${rows.length}`}: ${notYoursWhy}${onTheirOwn}`
+                : `${rows.length === 1 ? 'This one is not' : `None of these ${rows.length} is`} approved together with others: ${[codedWhy, looksWhy].filter(Boolean).join(' ')}`
               : // The kinds clause takes its own full stop only when nothing
                 // follows it. The shipped version always added one and then began
                 // the tail with an em-dash, producing "…set target bid. — 2 of
@@ -2154,6 +2159,12 @@ function needsCodeWhy(stepUp: StepUp, count = 1): string {
   return count === 1
     ? `it ${stepUp.what}${raises}, so it is approved on its own, with your authenticator code.`
     : `each ${stepUp.what}, so each is approved on its own, with your authenticator code.`
+}
+
+/** Why a request that names an order to look at first stays out of a bulk approve. */
+function lookFirstWhy(orders: ReturnType<typeof askedOrders>, count = 1): string {
+  const one = orders.length === 1 ? 'an order that a person must look at first' : 'orders that a person must look at first'
+  return count === 1 ? `it names ${one} (${askedWords(orders, 3)}), so it is approved on its own.` : `each names ${one} (${askedWords(orders, 3)}), so each is approved on its own.`
 }
 
 /** The plain reason a selected row was not decided. */
@@ -2232,6 +2243,11 @@ export async function bulkDecide(input: {
     if (stepUp) {
       const why = needsCodeWhy(stepUp)
       skipped.push({ id, why: `Not approved: ${why}` })
+      continue
+    }
+    const look = input.decision === 'approve' ? askedOrders(row.preview) : []
+    if (look.length) {
+      skipped.push({ id, why: `Not approved: ${lookFirstWhy(look)}` })
       continue
     }
     // Exactly the path of a single decision: an approve is claimed with the approver's permissions and parked for the

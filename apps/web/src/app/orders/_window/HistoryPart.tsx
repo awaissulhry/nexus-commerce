@@ -7,6 +7,7 @@ import type { OrderWindowData, WindowEvent } from '@nexus/shared/orders'
 import { Banner, Card, Disclosure, EmptyState, KeyValue, Timeline, useNarrow } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { fileUrl } from '@/lib/file-url'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { commandKeyFor } from '@/lib/command-key'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
@@ -19,11 +20,14 @@ import { useDetail } from './useDetail'
 import type { OrderActs } from './useOrderActs'
 import { ORDER_CHANGED } from './useOrder'
 import type { Shipping } from './useShipping'
+import { NO_RIGHT } from './windowWords'
 import s from './orderWindow.module.css'
 
 export function HistoryPart({ order, acts, shipping }: { order: OrderWindowData; acts: OrderActs; shipping: Shipping }) {
   const { row } = order
   const narrow = useNarrow()
+  const { has } = useAuth()
+  const edits = has('orders.edit') ? null : NO_RIGHT
   const detail = useDetail(row.id)
   const [read, setRead] = useState<{ events: WindowEvent[] | null; error: string | null }>({ events: null, error: null })
   const [busy, setBusy] = useState(false)
@@ -94,8 +98,8 @@ export function HistoryPart({ order, acts, shipping }: { order: OrderWindowData;
             <Button size={size} touch={narrow} asChild><Link href={`/channels/activity?kind=call&hours=720&orderId=${encodeURIComponent(row.id)}`}><Radio size={13} aria-hidden />Calls to {row.channelName}</Link></Button>
             <Button size={size} touch={narrow} asChild><a href={fileUrl(`/api/orders/${encodeURIComponent(row.id)}/export.json`)} target="_blank" rel="noopener noreferrer"><Download size={13} aria-hidden />All data as a file</a></Button>
             {inTrash
-              ? <Button size={size} touch={narrow} heldReason={working ?? (acts.busy ? 'One moment…' : null)} onClick={() => acts.run('put_back', row)}><Undo2 size={13} aria-hidden />Put back</Button>
-              : <Button size={size} touch={narrow} heldReason={working ?? (acts.busy ? 'One moment…' : null)} onClick={() => acts.run('trash', row)}><Trash2 size={13} aria-hidden />Move to trash</Button>}
+              ? <Button size={size} touch={narrow} heldReason={edits ?? working ?? (acts.busy ? 'One moment…' : null)} onClick={() => acts.run('put_back', row)}><Undo2 size={13} aria-hidden />Put back</Button>
+              : <Button size={size} touch={narrow} heldReason={edits ?? working ?? (acts.busy ? 'One moment…' : null)} onClick={() => acts.run('trash', row)}><Trash2 size={13} aria-hidden />Move to trash</Button>}
           </div>
         </Card>
       </div>

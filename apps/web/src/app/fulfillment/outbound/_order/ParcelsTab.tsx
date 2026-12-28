@@ -668,7 +668,7 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
     setError(null)
     const word = isOther ? other.trim() : options?.find((c) => c.key === carrier)?.label ?? carrier
     void run(async () => {
-      const r = await send('PATCH', `${ship(p.id)}/tracking`, { trackingNumber: num, carrier, ...(isOther ? { carrierOther: other.trim() } : {}) })
+      const r = await send('PATCH', `${ship(p.id)}/tracking`, { trackingNumber: num, carrier, ...(isOther ? { carrierOther: other.trim() } : {}), seen: p.trackingNumber?.trim() || null })
       if (r.ok) { rememberCarrier(carrier); setNumber(''); setOther(''); return trackingSaved(r.body, `${word} ${num}`, channel, left) }
       if (unknownOutcome(r.status, r.body)) return { tone: 'warning', title: 'Not sure if the tracking was saved', desc: 'Reload the order to see the parcel.', reload: true }
       return refusalBanner(r.status ?? 0, r.body, { channel })

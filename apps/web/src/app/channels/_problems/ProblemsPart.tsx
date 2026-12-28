@@ -59,7 +59,7 @@ function Group({ g, channel, accountId, held, onRun, onState }: { g: ProblemView
           {g.says && <p className={s.words} title={g.says.text}>{g.says.who} says: “{g.says.text}”</p>}
         </div>
         {g.act === 'open' && g.changes > 0
-          ? <Button asChild variant="primary"><Link href={query(channelsHref('activity'), { account: accountId, problem: g.key, about: g.title })}><ArrowRight size={14} aria-hidden /> Open {g.changes}</Link></Button>
+          ? <Button asChild variant="primary"><Link href={query(channelsHref('activity'), { account: accountId, problem: g.key, about: g.title })}><ArrowRight size={14} aria-hidden /> Open {g.changes} {g.changes === 1 ? 'change' : 'changes'}</Link></Button>
           : <Button variant="primary" onClick={g.act === 'open' ? () => setAll(true) : onRun} heldReason={held.run ?? (g.act === 'open' && (all || left === 0) ? 'All of them stand here' : null)}>
             {g.act === 'again' ? <Send size={14} aria-hidden /> : <ArrowRight size={14} aria-hidden />} {g.act === 'fix' ? `Fix ${g.total}` : g.act === 'again' ? `Send ${g.sendIds.length} again` : `Open ${g.total}`}
           </Button>}

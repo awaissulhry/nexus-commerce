@@ -410,6 +410,8 @@ describe('the API’s command receipts', () => {
       // insights/_tax/SendWindow.tsx: one key per open window).
       '/api/insights/tabs/notes',
       '/api/insights/tabs/tax/export/send',
+      // The listing wizard: Submit, and Retry of one channel or of all failed ones (list-wizard/steps/Step9Submit.tsx).
+      '/api/listing-wizard/:id/retry',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',

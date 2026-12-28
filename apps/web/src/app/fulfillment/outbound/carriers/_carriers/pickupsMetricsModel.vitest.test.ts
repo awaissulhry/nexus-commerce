@@ -23,7 +23,7 @@ describe('the pickups', () => {
     const [r] = pickupRows([{ ...base, id: 'p1', isRecurring: true, daysOfWeek: 31, windowStart: '16:00', windowEnd: '18:00' }], WH, NOW)
     expect(r).toMatchObject({
       when: 'Every Mon–Fri', time: '16:00–18:00', warehouse: 'IT-MAIN', status: { label: 'Active', tone: 'success' },
-      ref: 'Booked each morning', refMono: false, last: 'The daily job books it at 04:00 on each chosen day', open: true, recurring: true,
+      ref: 'Booked each morning', refMono: false, last: 'The daily job books it early on each chosen day, not on a national holiday', open: true, recurring: true,
     })
     const [today] = pickupRows([{ ...base, isRecurring: true, daysOfWeek: 31, externalRef: 'SC-PU-1', lastDispatchAt: new Date(2026, 11, 11, 4, 0).toISOString() }], WH, NOW)
     expect(today).toMatchObject({ ref: 'SC-PU-1', refMono: true, last: 'Booked by the daily job Today 04:00' })

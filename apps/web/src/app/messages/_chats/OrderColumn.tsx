@@ -40,6 +40,10 @@ export function OrderColumn({ detail, known, now, canSend, refresh, offer, chatH
   const [asking, setAsking] = useState<'cancel' | null>(null)
   const [address, setAddress] = useState<{ orderId: string; shipTo: ShipTo | null } | null>(null)
   const [whole, setWhole] = useState<{ id: string; tab: OrderTab } | null>(null)
+  // The browser's Back leads to the chat before: a window about the order of the other buyer (also "Cancel order") must not stay open over it.
+  const chat = detail?.thread.id ?? null
+  const [windowsOf, setWindowsOf] = useState(chat)
+  if (chat && chat !== windowsOf) { setWindowsOf(chat); setAsking(null); setAddress(null); setWhole(null) }
   if (!detail) return <div className={s.greyOrder} aria-hidden>{known && <><Skeleton width={180} height={16} /><Skeleton height={48} radius={8} /><Skeleton height={28} /><Skeleton height={150} radius={8} /><Skeleton width="70%" height={12} /></>}</div>
 
   const { panel, thread } = detail

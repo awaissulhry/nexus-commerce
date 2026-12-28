@@ -376,11 +376,12 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     { id: 'reorder', label: 'Set reorder point · moves later', disabled: !!heldAll, description: heldAll ?? undefined, onSelect: open('reorder') },
     { id: 'pause', label: 'Pause selling…', disabled: !!pauseHeld, description: pauseHeld ?? undefined, onSelect: open('pause') },
   ]
-  const actions = (
+  const act = phone ? s.phoneAct : undefined
+  const buttons = (
     <>
-      <Button size={phone ? undefined : 'sm'} touch={phone} variant={phone ? 'primary' : 'secondary'} heldReason={heldAll} onClick={open('adjust')}>Adjust</Button>
-      <Button size={phone ? undefined : 'sm'} touch={phone} heldReason={heldAll ?? (warehouses.length < 2 ? 'Only one own warehouse: there is nowhere to move to.' : null)} onClick={open('move')}>Move</Button>
-      <Button size={phone ? undefined : 'sm'} touch={phone} heldReason={heldAll} onClick={open('reserve')}>Reserve</Button>
+      <Button className={act} size={phone ? undefined : 'sm'} touch={phone} variant={phone ? 'primary' : 'secondary'} heldReason={heldAll} onClick={open('adjust')}>Adjust</Button>
+      <Button className={act} size={phone ? undefined : 'sm'} touch={phone} heldReason={heldAll ?? (warehouses.length < 2 ? 'Only one own warehouse: there is nowhere to move to.' : null)} onClick={open('move')}>Move</Button>
+      <Button className={act} size={phone ? undefined : 'sm'} touch={phone} heldReason={heldAll} onClick={open('reserve')}>Reserve</Button>
       <Menu
         touch={phone}
         label={phone ? <MoreHorizontal size={16} aria-hidden /> : 'More'}
@@ -390,6 +391,8 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       />
     </>
   )
+  // On a small phone (360) three equal parts cut "Reserve": there each button takes the room of its own word.
+  const actions = phone ? <span className={s.phoneActs}>{buttons}</span> : buttons
   const tickedRows = useMemo(() => {
     const ids = new Set(targets.map((t) => t.id))
     const shown = ticked.filter((r) => ids.has(r.id))

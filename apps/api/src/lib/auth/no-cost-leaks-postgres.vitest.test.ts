@@ -50,7 +50,14 @@ const OPEN: ReadonlyArray<{ address: RegExp; place: RegExp; why: string }> = [
 ]
 
 /** Not asked: they never end (streams), or they answer another program with its own key. */
-const NOT_ASKED = /\/(events|stream)$|\/stream\/|^\/(mcp|\.well-known)|^\/(api\/)?(webhooks|oauth|auth|internal)\b|\/callback/
+const NOT_ASKED = /\/(events|stream)$|\/execution-events$|\/stream\/|^\/(mcp|\.well-known)|^\/(api\/)?(webhooks|oauth|auth|internal)\b|\/callback/
+
+/**
+ * They read the queue in Redis, and this test has none, so they never answer here (27 December 2026; every other address does, in seconds). What they
+ * hold: how many jobs wait, a job with its name, state and refusal, the result of one bulk publish. An address that is silent and not in here was
+ * not looked at: read what it can answer before you add it.
+ */
+const NEEDS_REDIS = ['/api/monitoring/jobs', '/api/monitoring/queue-stats', '/api/monitoring/queue/stats/detailed', '/listings/bulk-publish-to-ebay/:jobId']
 
 /** Every planted number in an answer, with its place. Days and ids are no numbers. */
 function numbersIn(body: string): Array<{ place: string; text: string; what: string }> {
@@ -152,6 +159,8 @@ describe.skipIf(!concurrentDatabaseUrl())('no answer tells our costs to a person
     // eslint-disable-next-line no-console
     console.log(`[no cost leaks] ${addresses.length} addresses asked · ${says.length} name a planted number to the owner · ${[...other.values()].filter((a) => a && a.status < 300).length} answered the other person · ${[...packer.values()].filter((a) => a && a.status < 300).length} of those with a number answered the role Fulfillment · ${[...other.values()].filter((a) => !a).length} gave no answer in time`)
     for (const leak of new Set(leaks)) console.log(`[no cost leaks] ${leak}`)
+    const silent = [...new Set([...other, ...owner, ...packer].filter(([, answer]) => !answer).map(([address]) => address))].filter((address) => !NEEDS_REDIS.includes(address))
+    expect(silent, 'gave no answer in time, so nobody looked at it').toEqual([])
     // The eye works: these name the numbers to the owner. One that is missing here means that the seed, not the filter, went blind.
     expect(says).toEqual(expect.arrayContaining([
       '/api/products/:id', '/api/products/:id/activity', '/api/stock/cost-layers/:productId', '/api/stock/analytics/turnover', '/api/stock/kpis', '/api/fulfillment/purchase-orders/:id', '/api/fulfillment/purchase-orders/:id/match',

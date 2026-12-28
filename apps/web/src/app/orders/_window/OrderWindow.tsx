@@ -37,7 +37,7 @@ import { prefetchOrder, useOrder } from './useOrder'
 import { useOrderActs, type ActId } from './useOrderActs'
 import { usePhonePage } from './usePhonePage'
 import { useShipping, type Shipping } from './useShipping'
-import { ACTION_WORDS, needWords, shownActions, wantedSize } from './windowWords'
+import { ACTION_WORDS, needWords, NO_RIGHT, shownActions, wantedSize } from './windowWords'
 import s from './orderWindow.module.css'
 
 export interface OrderWindowProps {
@@ -106,7 +106,8 @@ export function OrderWindow(props: OrderWindowProps) {
   const need = order?.needs[0] ?? null
   const working = acts.busy ? 'One moment…' : null
 
-  const heldOf = (action: WindowActionId): string | null => (action === 'invoice' || action === 'write' ? null : order?.actions[action].held ?? working)
+  const edits = has('orders.edit') ? null : NO_RIGHT
+  const heldOf = (action: WindowActionId): string | null => (action === 'invoice' ? null : action === 'write' ? (has('messages.view') ? null : NO_RIGHT) : order?.actions[action].held ?? working)
 
   const press = (action: WindowActionId) => {
     if (!row || !order) return
@@ -124,7 +125,7 @@ export function OrderWindow(props: OrderWindowProps) {
       {row.payment && row.state !== 'NOT_PAID' && <Tag tone={row.payment === 'NOT_PAID' ? 'warning' : 'neutral'}>{ORDER_PAYMENT_WORDS[row.payment]}</Tag>}
       {row.shipBy && <span className={s.due}>Ship by <DueWords row={row} now={now} /></span>}
       {row.tags.map((tag) => <Tag key={tag.id} tone="info">{tag.name}</Tag>)}
-      <Button size="xs" variant="quiet" touch={narrow} aria-label="Tag this order" title="Tag this order" onClick={() => acts.run('tag', row)}><TagIcon size={12} aria-hidden />{row.tags.length ? '' : 'Tag'}</Button>
+      <Button size="xs" variant="quiet" touch={narrow} aria-label="Tag this order" title="Tag this order" heldReason={edits} onClick={() => acts.run('tag', row)}><TagIcon size={12} aria-hidden />{row.tags.length ? '' : 'Tag'}</Button>
     </>
   )
   const copyNumber = async () => { if (row && await copyWords(row.number)) acts.offer('Order number copied.') }
@@ -146,7 +147,7 @@ export function OrderWindow(props: OrderWindowProps) {
       <div ref={top} className={s.lead}>
         {/* On every tab, so that no button and no tab moves under the pointer. */}
         {order.inTrash ? (
-          <NextStepHero tone="warning" icon="alert" title="This order is in the trash" description="No list and no ship queue shows it." action={<Button variant="primary" touch={narrow} heldReason={has('orders.edit') ? working : 'You do not have the right for this. Ask the owner.'} onClick={() => acts.run('put_back', order.row)}>Put back</Button>} />
+          <NextStepHero tone="warning" icon="alert" title="This order is in the trash" description="No list and no ship queue shows it." action={<Button variant="primary" touch={narrow} heldReason={edits ?? working} onClick={() => acts.run('put_back', order.row)}>Put back</Button>} />
         ) : need ? (
           <NextStepHero tone={need.tone === 'success' ? 'neutral' : need.tone} title={need.title} description={needWords(order.needs)}
             action={need.verbs.length ? <span className={s.heroBtns}>{need.verbs.map((verb, i) => <Button key={verb.id} variant={i === 0 ? 'primary' : 'secondary'} touch={narrow} heldReason={verb.held ?? working} onClick={() => acts.press(verb, order.row)}>{verb.label}</Button>)}</span> : undefined} />
@@ -156,7 +157,7 @@ export function OrderWindow(props: OrderWindowProps) {
             // A phone: one press for the buyer, the others in one menu with the reason under each grey one. Eight buttons took half the screen.
             ? (
               <>
-                <Button size={size} touch onClick={() => press('write')}><MessageSquare size={14} aria-hidden />{ACTION_WORDS.write}</Button>
+                <Button size={size} touch heldReason={heldOf('write')} onClick={() => press('write')}><MessageSquare size={14} aria-hidden />{ACTION_WORDS.write}</Button>
                 <Menu
                   touch className={s.more} label={<><MoreHorizontal size={14} aria-hidden /> More</>} triggerProps={{ 'aria-label': 'More to do with this order' }}
                   items={shownActions(order.actions).filter((action) => action !== 'write').map((action) => {

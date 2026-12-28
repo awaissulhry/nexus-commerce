@@ -28,7 +28,7 @@ import { logger } from '../utils/logger.js'
 import { refreshCustomerCache } from '../services/customer-cache.service.js'
 import { recomputeCustomerRisk } from '../services/order-risk.service.js'
 import { seesMoney } from '../lib/auth/sees-money.js'
-import { csvDocument, textCell } from '../lib/csv.js'
+import { csvDocument, forExcel, textCell } from '../lib/csv.js'
 import { saveTaxData } from '../services/customers/tax-data.js'
 import { MANUAL_REVIEW_STATES, addCustomerNote, deleteCustomerNote, setCustomerTags, setManualReviewState, updateCustomerNote } from '../services/customers/customer-update.service.js'
 
@@ -407,7 +407,7 @@ export async function customersRoutes(app: FastifyInstance) {
         c.createdAt,
       ])
 
-      const body = csvDocument(headers, rows)
+      const body = forExcel(csvDocument(headers, rows))
       const filename = `customers-${new Date().toISOString().slice(0, 10)}.csv`
       reply.header('Content-Type', 'text/csv; charset=utf-8')
       reply.header('Content-Disposition', `attachment; filename="${filename}"`)

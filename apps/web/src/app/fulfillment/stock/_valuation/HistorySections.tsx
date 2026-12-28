@@ -4,21 +4,21 @@
  * ISR v2 ST-11 — the Valuation History page (board S10bValuationHistory; states S10s):
  *
  *   As of a date  units on hand at the end of a past day (Europe/Rome), product × warehouse, beside today's; the gap
- *                 check ("this page adds up", or the rows the movements cannot explain, marked "worked back"). The €
- *                 value on that day, its export and the whole-business check are Coming later (BE-st-5).
+ *                 check ("it all adds up", or the rows the movements cannot explain, marked "worked back"). Export CSV: these
+ *                 rows. The € value on that day is Coming later.
  *   Cost layers   one product's layers, newest first, ALL of them (the old drawer stopped at 10): units in, left (bar),
  *                 unit cost, value left; WAC · units left · value; Recompute WAC (Adjust stock; one press, one key).
  *   Nexus says /  products whose cost layers hold another number of pieces than their shelves; a person puts them right
  *   the layers say  (LayerCheck.tsx).
  *   Year-end      the rimanenze finali of a year: a saved snapshot, this year's live numbers ("not saved yet"), or "No
  *                 snapshot for <year>" — today's layers are never shown under a past year's name. Save a snapshot now
- *                 (with a note for the accountant; it says it uses today's layers). Export: Coming later (BE-st-5).
+ *                 (with a note for the accountant; it says it uses today's layers). Export CSV: the same lines and words.
  * On a phone every section is read only (S10P "Read only on a phone").
  */
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
 import { Calculator, Euro, RefreshCw, Save, Search } from 'lucide-react'
 import { Banner, DateField, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
-import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, type KeyHint } from '@/design-system/grid'
+import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, downloadCsv, toCsv, type KeyHint } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Select, Tag, Textarea } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -35,14 +35,13 @@ import { readAsOf, readCostLayers, recomputeWac, saveSnapshot, yearEndUrl, type 
 import { DEFAULT_COLDEF, LAYER_COLUMNS, ROW_ID, asOfColumns, type ValuationGridContext } from './valuationColumns'
 import { LayerCheckSection } from './LayerCheck'
 import {
-  amazonOthers, asOfLocationRows, asOfMatches, checkWords, dayWords, defaultAsOf, gapLines, layerRows, layerTotals,
-  methodWords, savedLate, savedWords, unitsWords, yearChoices, yearEnd, yearEndState, type ApiStockLevel,
+  YEAR_END_FILE, amazonOthers, asOfFile, asOfLocationRows, asOfMatches, checkWords, dayWords, defaultAsOf, gapLines, layerRows, layerTotals,
+  methodWords, savedLate, savedWords, unitsWords, yearChoices, yearEnd, yearEndLines, yearEndState, type ApiStockLevel,
   type AsOfLocRow, type CostLayersAnswer, type LayerRow, type ValuationParams,
 } from './valuationModel'
 import s from './valuation.module.css'
 
-const BACKEND_LATER = comingLater('the € value and the file for a past day')
-const EXPORT_LATER = comingLater('the year-end file')
+const VALUE_LATER = comingLater('the € value of a past day')
 const YE_COLUMNS = ['Warehouse', 'Units', 'Value at cost']
 const YE_ALIGN = [undefined, 'right', 'right'] as const
 const NOT_INSIDE_COLUMNS = ['Not inside this value', 'Units', 'Value at cost']
@@ -92,7 +91,9 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
   const locationId = state.awh ? locIds.get(state.awh) ?? (levels ? '__none__' : null) : null
   const ready = !state.awh || !!levels
 
-  const [read, setRead] = useState<{ then: AsOfRead; now: AsOfRead } | null>(null)
+  const [last, setRead] = useState<{ day: string; then: AsOfRead; now: AsOfRead } | null>(null)
+  // The rows of another day never stand under this day, on the page or in the file.
+  const read = last?.day === day ? last : null
   const [error, setError] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [tick, setTick] = useState(0)
@@ -102,7 +103,7 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
     const opts = { locationId, fba: state.fba }
     setReading(true)
     Promise.all([readAsOf(day, opts, ctl.signal), readAsOf(today, opts, ctl.signal)])
-      .then(([then, now]) => { setRead({ then, now }); setError(null) })
+      .then(([then, now]) => { setRead({ day, then, now }); setError(null) })
       .catch((e: unknown) => { if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : 'The as-of read did not answer.') })
       .finally(() => { if (!ctl.signal.aborted) setReading(false) })
     return () => ctl.abort()
@@ -123,16 +124,20 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
     return () => window.clearTimeout(t)
   }, [draft, state.aq, setState])
 
+  const exportDay = () => {
+    if (shown?.length) downloadCsv(`stock-at-the-end-of-${day}${state.awh || state.aq ? '-filtered' : ''}${read?.then.cut ? '-first-5000-products' : ''}.csv`, toCsv(shown, asOfFile(day)))
+  }
+
   const gaps = read ? gapLines(read.then.gaps) : []
   const ownRows = rows?.filter((r) => !r.fba).length ?? 0
   const gapBanner = read && (read.then.gapCount > 0
     ? (
       <Banner tone="warning" title={`The movements do not add up for ${read.then.gapCount} ${read.then.gapCount === 1 ? 'product' : 'products'}`}
         action={<Button size="sm" touch={phone} asChild><Link href={`${stockHref('movements')}?asOf=${day}`}>Open the movements</Link></Button>}>
-        {gaps.slice(0, 3).join(' ')}{gaps.length > 3 ? ` And ${gaps.length - 3} more.` : ''} Those rows are marked “worked back”; the page total is not trusted.
+        {gaps.slice(0, 3).join(' ')}{gaps.length > 3 ? ` And ${gaps.length - 3} more.` : ''} Those rows are marked “worked back”; their number may be off.
       </Banner>
     )
-    : <Banner tone="info" title="Gap check: this page adds up">The movements of the {ownRows.toLocaleString('en-GB')} rows shown add up to today’s stock. The same check for the whole business is coming later.</Banner>)
+    : <Banner tone="info" title="Gap check: it all adds up">The movements of all {ownRows.toLocaleString('en-GB')} rows add up to today’s stock.</Banner>)
 
   const form = (
     <div className={s.asOfForm}>
@@ -173,8 +178,8 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
         toolbar={(
           <GridToolbar count={read ? <><b>{(shown?.length ?? 0).toLocaleString('en-GB')}</b> product × warehouse rows on {dayLabel}{read.then.cut ? ' (first 5,000 products)' : ''}</> : undefined}
             right={phone ? undefined : <>
-              <Button size="sm" heldReason={BACKEND_LATER}><Euro size={13} aria-hidden /> € value · Coming later</Button>
-              <Button size="sm" heldReason={BACKEND_LATER}>Export CSV</Button>
+              <Button size="sm" heldReason={VALUE_LATER}><Euro size={13} aria-hidden /> € value · Coming later</Button>
+              <Button size="sm" heldReason={reading ? 'Reading the stock of this day…' : error ? 'The stock of this day could not be read' : shown?.length ? null : 'No rows to export'} onClick={exportDay}>Export CSV</Button>
             </>}>
             {form}
           </GridToolbar>
@@ -376,7 +381,7 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
           {!phone && (
             <div className={s.cardActions}>
               {saveButton}
-              <Button size="sm" heldReason={EXPORT_LATER}>Export · Coming later</Button>
+              <Button size="sm" onClick={() => downloadCsv(`year-end-value-${year}${st === 'live' ? '-not-saved-yet' : ''}.csv`, toCsv(yearEndLines(shownYear, st), YEAR_END_FILE))}>Export CSV</Button>
             </div>
           )}
         </div>

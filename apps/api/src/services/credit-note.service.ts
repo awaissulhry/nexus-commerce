@@ -23,8 +23,9 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
+import { businessPlace } from './numbers/period.js'
 import { orderedSkuOf } from './orders/change-size/changes.js'
-import { creditSums, keptSums, PAPER_ORDER_SELECT, paperOf, type PaperSums } from './fiscal-paper.js'
+import { creditSums, fiscalYearOf, keptSums, PAPER_ORDER_SELECT, paperOf, type PaperSums } from './fiscal-paper.js'
 import { keptWords, PAPER_BUYER_SELECT, paperWords } from './orders/paper-buyer.js'
 import { paperRule } from './paper-rule.js'
 import { PIECE_SELECT, piecesOfMoney } from './returns/rest-of-refund.js'
@@ -44,10 +45,6 @@ export interface CreditNoteAssignment {
   /** True when the assignment was made on this call; false when an
    *  existing CreditNote was returned. */
   newlyAssigned: boolean
-}
-
-function fiscalYearOf(d: Date): number {
-  return d.getFullYear()
 }
 
 function formatCreditNoteNumber(seq: number, year: number): string {
@@ -72,7 +69,8 @@ export async function assignCreditNoteNumber(
   // O2 — the business's own series: Xavia keeps 'XAVIA', every other business its own (business-identity.service).
   const issuer = currentInvoiceIssuer()
   const issuedAt = opts.at ?? new Date()
-  const fiscalYear = fiscalYearOf(issuedAt)
+  // The year at the place of the business, as for an invoice; read before the transaction.
+  const fiscalYear = fiscalYearOf(issuedAt, (await businessPlace()).timeZone)
 
   return prisma.$transaction(async (tx) => {
     const existing = await tx.creditNote.findUnique({
