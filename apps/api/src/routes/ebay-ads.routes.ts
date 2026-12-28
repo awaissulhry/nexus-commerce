@@ -72,6 +72,12 @@ export const EBAY_ADS_MONEY: MoneyKeys = {
   costPriceCents: FIELDS.financialsCostsView, breakEvenAdRatePct: FIELDS.financialsMarginsView, breakEvenPct: FIELDS.financialsMarginsView,
 }
 
+/** The names of these listings, by their number at eBay. */
+async function listingTitles(items: ReadonlyArray<string | null>): Promise<Map<string, string | null>> {
+  const named = [...new Set(items.flatMap((i) => i ?? []))]
+  return new Map((named.length ? await prisma.ebayListingIndex.findMany({ where: { itemId: { in: named } }, select: { itemId: true, title: true } }) : []).map((x) => [x.itemId, x.title]))
+}
+
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   const withoutKeys = financialFilterHookWith(EBAY_ADS_MONEY)
   // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …").
@@ -583,8 +589,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     // `stamp`: what each question is about, sent back with a yes (ebayStamp).
     const { ebayStamp } = await import('../services/advertising/yes-shown.js'), { asSaid } = await import('../services/marketing/ebay-take-back.js')
     // A question about a listing carries its name: a person reads that, not the number.
-    const itemOf = (p: { entityRef: unknown }) => (p.entityRef as { listingId?: string } | null)?.listingId ?? null, items = [...new Set(proposals.flatMap((p) => itemOf(p) ?? []))]
-    const titles = new Map((items.length ? await prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } }) : []).map((x) => [x.itemId, x.title]))
+    const itemOf = (p: { entityRef: unknown }) => (p.entityRef as { listingId?: string } | null)?.listingId ?? null, titles = await listingTitles(proposals.map(itemOf))
     // One with a yes says what stood there at the yes: that is what "Take back" sends.
     const stamped = proposals.map((p) => ({ ...asSaid(p), stamp: ebayStamp(p), title: titles.get(itemOf(p) ?? '') ?? null }))
     return { proposals: rightsOf(req).adSpend ? stamped : stamped.map(questionWithoutMoney) }
@@ -914,7 +919,8 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   // ── E7 #25 — reconciliation (Nexus intent vs eBay live state) ──────────
   app.get('/ebay-ads/reconciliation', async () => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    return { drifts: await auto.detectDrift(), freshness: await freshness() }
+    const drifts = await auto.detectDrift(), titles = await listingTitles(drifts.map((d) => d.listingId))
+    return { drifts: drifts.map((d) => ({ ...d, title: titles.get(d.listingId ?? '') ?? null })), freshness: await freshness() }
   })
   app.post<{ Body: { campaignId: string; kind: string; listingId?: string | null; action: 'reapply' | 'accept' } }>('/ebay-ads/reconciliation/repair', async (req) => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')

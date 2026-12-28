@@ -15,7 +15,7 @@ import { pillTone } from '../../../_shared/pillTone'
 
 interface DriftRow {
   campaignId: string; externalCampaignId: string; campaignName: string; marketplace: string
-  kind: 'ad_rate' | 'budget' | 'ad_removed'; listingId: string | null
+  kind: 'ad_rate' | 'budget' | 'ad_removed'; listingId: string | null; title?: string | null
   nexusValue: number; ebayValue: number | null; setAt: string; sourceAction: string
 }
 
@@ -39,7 +39,7 @@ export function DriftTab({ busy, act, bump }: { busy: boolean; act: (fn: () => P
         <div key={`${d.campaignId}-${d.kind}-${d.listingId ?? 'campaign'}`} className="eb-row">
           <Pill tone={pillTone(d.kind === 'ad_removed' ? 'warn' : 'arch')}>{KIND[d.kind]}</Pill>
           <span className="nm6">{d.campaignName}</span>
-          <span className="dim">{d.listingId ?? ''}</span>
+          <span className="dim">{d.title ?? d.listingId ?? ''}</span>
           <span>
             Nexus set <b>{d.kind === 'budget' ? money(d.nexusValue, ruleCurrency(d.marketplace)) : `${d.nexusValue}%`}</b> ({new Date(d.setAt).toLocaleDateString('en-GB')}) · eBay now <b>{d.ebayValue == null ? 'gone' : d.kind === 'budget' ? money(d.ebayValue, ruleCurrency(d.marketplace)) : `${d.ebayValue}%`}</b>
           </span>

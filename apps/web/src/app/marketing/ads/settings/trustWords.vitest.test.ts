@@ -17,7 +17,8 @@ describe('a line', () => {
   })
   it('eBay: a rate in percent, an ad that is gone, a budget in cents', () => {
     const d = { campaignId: 'e', campaignName: 'Lamps', marketplace: 'EBAY_GB', kind: 'ad_rate' as const, listingId: '9', nexusValue: 5, ebayValue: 7.5, setAt: '2026-01-01' }
-    expect([ebayRowOf(d), ebayRowOf({ ...d, kind: 'ad_removed', ebayValue: null }), ebayRowOf({ ...d, kind: 'budget', listingId: null, nexusValue: 500, ebayValue: 700 })].map((r) => [r.market, r.field, r.nexus, r.shop])).toEqual([['UK', 'Ad rate', '5.0%', '7.5%'], ['UK', 'Ad', '5.0%', 'Not there'], ['UK', 'Budget a day', '€5.00', '€7.00']])
+    expect([ebayRowOf(d), ebayRowOf({ ...d, kind: 'ad_removed', ebayValue: null }), ebayRowOf({ ...d, kind: 'budget', listingId: null, nexusValue: 500, ebayValue: 700 })].map((r) => [r.market, r.field, r.nexus, r.shop])).toEqual([['UK', 'Ad rate', '5.0%', '7.5%'], ['UK', 'Ad', '5.0%', 'Not there'], ['UK', 'Budget a day', '£5.00', '£7.00']])
+    expect(ebayRowOf({ ...d, marketplace: 'EBAY_DE', kind: 'budget', listingId: null, nexusValue: 500, ebayValue: 700 }).nexus).toBe('€5.00'); expect([ebayRowOf({ ...d, title: 'Lamp with a warm light' }).kind, ebayRowOf(d).kind]).toEqual(['Lamp with a warm light', 'Listing 9'])
   })
 })
 describe('the line on top', () => {
