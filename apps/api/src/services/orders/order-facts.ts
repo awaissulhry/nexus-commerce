@@ -19,7 +19,7 @@ import { resolveAtp } from '../atp.service.js'
 import { blockedBy } from '../customers/buyer-decision.js'
 import { TAX_SELECT, taxMissing } from '../customers/tax-data.js'
 import { isAmazonFulfilledOrder, MCF_DONE_STATUSES, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { blockOf, cancelOf, changeOf, hasPrintedLabel, hiddenUntil, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
+import { blockOf, cancelOf, changeOf, hasPrintedLabel, hiddenUntil, noTimeToHold, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
 import { planPartShipment, WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { isBusinessOrder } from '../fulfillment/row-display.js'
 import { loadShipReadiness, type ShipReadiness } from '../fulfillment/ship-readiness.js'
@@ -187,6 +187,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
         block: block && { words: block.reason }, oldMark: !block && !!buyer && buyer.manualReviewState === 'REJECTED' && !blocks.has(buyer.id),
         putAsideUntil: wait ? null : hidden,
         hold: parcel && { reason: parcel.heldReason, kind: parcel.heldReason === WAITING_FOR_STOCK ? 'STOCK' : holdsUnrecordedLabel(parcel.heldReason) ? 'LABEL' : 'PERSON' },
+        holdHeld: noTimeToHold(order, now),
         voidOpen, hasLabel: labelled, byHand: left ? null : byHandOf(order.shipments), addressMoved: order.shipments.some(isAddressMoved),
         stock: ready && { short, part: !!plan && plan.now.length > 0 && plan.rest.length > 0, mcf: order.channel !== 'AMAZON' && short.length > 0 && !order.shipments.length && order.items.every((i) => (atAmazon(i.productId) ?? 0) >= i.quantity) },
         sizes: { ordered: [...new Set(lines.map((l) => l.size))], two: [...families.values()].some((sizes) => sizes.size > 1) },

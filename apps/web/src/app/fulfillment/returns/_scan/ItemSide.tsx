@@ -3,7 +3,7 @@
 /** Left: what must be in the parcel, big enough to see from the table. Three buttons for a parcel that is not right. */
 import { useState } from 'react'
 import { CheckCircle2, ImageOff } from 'lucide-react'
-import type { OddId, ReturnRow } from '@nexus/shared/returns'
+import type { OddId, ReturnRow, StationView } from '@nexus/shared/returns'
 import { Button, Tag } from '@/design-system/primitives'
 import { ChannelMark } from '../../../messages/_parts/ChannelMark'
 import { pieceName, plural, quoted, saysOf } from '../_lib/words'
@@ -12,7 +12,7 @@ import type { Unit } from './stationModel'
 import s from './scan.module.css'
 
 const WRONG: readonly OddId[] = ['NOT_OURS', 'OTHER_SIZE', 'OTHER_PRODUCT', 'NOTHING']
-export function ItemSide({ row, unit, seen, odd, touch, held, notes, onOdd, onOpen }: { row: ReturnRow; unit: Unit; seen: boolean; odd: OddId | null; touch: boolean; held: string | null; notes: readonly string[]; onOdd: (odd: OddId | null) => void; onOpen: () => void }) {
+export function ItemSide({ row, unit, seen, odd, touch, held, notes, swap, onOdd, onOpen }: { row: ReturnRow; unit: Unit; seen: boolean; odd: OddId | null; touch: boolean; held: string | null; notes: readonly string[]; /** Another size goes to this buyer, or was asked for. */ swap: StationView['swap']; onOdd: (odd: OddId | null) => void; onOpen: () => void }) {
   const piece = row.pieces.find((p) => p.id === unit.itemId) ?? row.pieces[0]
   // An address that gives no picture is the same as no photo: the browser's broken sign says nothing.
   const [gone, setGone] = useState<string | null>(null)
@@ -36,6 +36,7 @@ export function ItemSide({ row, unit, seen, odd, touch, held, notes, onOdd, onOp
           <span className={s.mono}>{[piece.sku, piece.ean].filter(Boolean).join(' · ')}</span>
         </div>
         <div className={s.line}><ChannelMark channel={row.channel} market={row.market} /><span>{row.buyer ?? 'Not known'}</span><span className={s.hideOnPhone}>·</span><span className={s.hideOnPhone}><Button variant="link" inline onClick={onOpen}>{row.number}</Button></span>{row.clock && <><span className={s.hideOnPhone}>·</span><DueWords row={row} /></>}</div>
+        {swap && <div className={s.said} data-swap=""><b>{swap.title}</b><span>{swap.words} <Button variant="link" inline onClick={onOpen}>Open the return</Button></span></div>}
         <div className={s.said}><span><b>{row.reason.words}.</b>{en && ` ${en}`}</span>{own && <span className={s.sub}>{quoted(own)}</span>}</div>
         {notes.length > 0 && <div className={s.said} data-team=""><b>Note of the team</b>{notes.map((note, i) => <span key={i}>{note}</span>)}</div>}
         <div className={`${s.odd} ${s.push}`} role="group" aria-label="It is not right">

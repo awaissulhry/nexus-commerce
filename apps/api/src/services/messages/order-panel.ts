@@ -6,7 +6,7 @@ import type { Prisma } from '@prisma/client'
 import { channelName, type ActionState, type EarlierView, type OrderPanelView, type OrderView, type Tone } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { blockOf, BLOCKED_WAY_OUT, cancelOf, changeOf, hiddenUntil, openAtChannel, SHIP_BY_MARGIN_HOURS, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
+import { blockOf, BLOCKED_WAY_OUT, cancelOf, changeOf, hiddenUntil, noTimeToHold, openAtChannel, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
 import { WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { holdsUnrecordedLabel } from '../fulfillment/shipment.service.js'
 import { readNumberForBuyer } from '../orders/number-for-buyer.js'
@@ -63,16 +63,13 @@ export function actionsOf(order: PanelOrder, now: Date): OrderView['actions'] {
   // Only "Ship anyway" in the order ends a block: a "Release" beside a chat must not ship to a blocked buyer by habit.
   const block = blockOf(order)
   const blocked = block && held(`${block.reason}. ${BLOCKED_WAY_OUT}`)
-  const noTime = !order.shipByDate ? held('This order has no ship-by time, so Nexus does not know when the wait must end.')
-    // "Within 2 hours" stood on an order that was three days late, and nobody read there how to stop its parcel.
-    : order.shipByDate < now ? held('It is late already, so no wait can be set. To stop it, hold its parcel in Outbound › Shipments.')
-    : order.shipByDate.getTime() - now.getTime() <= SHIP_BY_MARGIN_HOURS * HOUR ? held('It must ship within 2 hours: there is no time left to wait.') : null
+  const noTime = noTimeToHold(order, now)
   const closed = order.status === 'CANCELLED' ? held('This order is cancelled.') : left ? held('The parcel has left.') : null
   const label = live.some((s) => s.labelPrintedAt || s.labelUrl)
   // An FBA return goes to Amazon's warehouse and Amazon pays the buyer: a return made here could never be checked or paid.
   const later = order.channel === 'AMAZON' && amazon ? held('Amazon ships this order, takes it back and pays its buyer itself.') : left ? free : held('When the parcel has left.')
   return {
-    hold: closed ?? asked ?? blocked ?? (amazon ? held('Amazon ships this order: nobody can hold it.') : waits ? held('The parcel waits already.') : noTime ?? free),
+    hold: closed ?? asked ?? blocked ?? (amazon ? held('Amazon ships this order: nobody can hold it.') : waits ? held('The parcel waits already.') : noTime ? held(noTime) : free),
     release: closed ?? asked ?? blocked ?? (canRelease ? free : badLabel ? held('A paid label is not written down. Settle it in Shipping first.') : forStock ? held('The parcel waits for stock.') : held('The parcel does not wait.')),
     cancel: closed ?? asked ?? (amazon ? held('Amazon ships this order. Only the buyer can cancel it.') : order.channel === 'ETSY' ? held('Etsy lets nobody cancel from outside. Do it on Etsy.') : free),
     address: closed ?? asked ?? (order.channel === 'AMAZON' ? held('Amazon keeps the address of the order. A missing house number can go on the label.') : order.channel === 'ETSY' ? held('Etsy lets nobody change the address from outside. Do it on Etsy.') : amazon ? held('Amazon ships this order.') : label ? held('A label is bought already. Void it first.') : free),

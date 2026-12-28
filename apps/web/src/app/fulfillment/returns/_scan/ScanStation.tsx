@@ -226,7 +226,7 @@ export function ScanStation() {
             : unknown ? <UnknownParcel row={table.view.row} touch={narrow} onOpen={(returnId) => { kept.current.delete(returnId); setTable(null); put(returnId) }} onWindow={(returnId) => openReturn(returnId)} onClose={() => put(null)} /> : (
               <div className={s.three} data-busy={busy || undefined}>
                 <section className={s.col} data-part="item" aria-label="The right item" ref={item}>
-                  <ItemSide notes={table.view.teamNotes ?? []} row={table.view.row} unit={unit!} seen={table.seen} odd={given.odd} touch={narrow} held={table.view.held} onOdd={pickOdd} onOpen={() => openReturn(table.view.row.id)} />
+                  <ItemSide notes={table.view.teamNotes ?? []} swap={table.view.swap ?? null} row={table.view.row} unit={unit!} seen={table.seen} odd={given.odd} touch={narrow} held={table.view.held} onOdd={pickOdd} onOpen={() => openReturn(table.view.row.id)} />
                 </section>
                 <section className={s.col} data-part="grade" aria-label="How is it?">
                   <GradeSide

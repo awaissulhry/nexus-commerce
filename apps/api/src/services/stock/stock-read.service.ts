@@ -43,8 +43,10 @@ function safeNum(v: unknown, fallback?: number): number | undefined {
 }
 
 /**
- * Query of GET /api/stock: locationType, locationCode, status, search, page, pageSize; `parents=1` = only the units left
- * on parent rows, which no other stock list shows (the Overview's "Units on a parent").
+ * Query of GET /api/stock: locationType, locationCode, status, search, page, pageSize. Which products: by default the ones
+ * that are no parent. `every=1` = every one (Valuation › Value now: a piece on a parent is a piece). `parents=1` and
+ * `deleted=1` = only the units left on a parent, or on a deleted product, for the Overview's two lists of them (a deleted
+ * parent stands in the second one only). With one of the three a row says `product.deleted`.
  */
 export async function listStockRows(q: Record<string, any>) {
   const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
@@ -56,7 +58,12 @@ export async function listStockRows(q: Record<string, any>) {
   // as children under the wrong synthetic parent, creating a merged
   // 3-level mess. isParent: false guarantees the stock table exactly
   // mirrors the variant-level product structure shown in /products.
-  const where: any = q.parents === '1' ? { product: { isParent: true }, quantity: { not: 0 } } : { product: { isParent: false } }
+  const every = q.every === '1'
+  const where: any = every ? {}
+    : q.parents === '1' ? { product: { isParent: true, deletedAt: null }, quantity: { not: 0 } }
+      : q.deleted === '1' ? { product: { deletedAt: { not: null } }, quantity: { not: 0 } }
+        : { product: { isParent: false } }
+  const saysDeleted = every || q.parents === '1' || q.deleted === '1'
 
   // locationType — 'AMAZON_FBA' | 'WAREHOUSE' | ... — filters by
   // location.type. Powers the FBA / Own warehouse tab strip.
@@ -107,6 +114,7 @@ export async function listStockRows(q: Record<string, any>) {
             lowStockThreshold: true, costPrice: true, basePrice: true,
             abcClass: true,
             isParent: true,
+            deletedAt: true,
             parentId: true,
             ...VARIANT_WORDS_SELECT,
             parent: {
@@ -126,14 +134,15 @@ export async function listStockRows(q: Record<string, any>) {
           select: { id: true, sku: true, variationAttributes: true },
         },
       },
-      orderBy: [{ quantity: 'asc' }, { lastUpdatedAt: 'desc' }],
+      // `every` is read page by page and added up: with the id at the end no row can stand on two pages, or on none.
+      orderBy: [{ quantity: 'asc' }, { lastUpdatedAt: 'desc' }, ...(every ? [{ id: 'asc' as const }] : [])],
       skip,
       take: pageSize,
     }),
   ])
 
   return {
-    items: rows.map(({ product, ...r }) => ({
+    items: rows.map(({ product: { deletedAt, ...product }, ...r }) => ({
       id: r.id,
       quantity: r.quantity,
       reserved: r.reserved,
@@ -149,6 +158,7 @@ export async function listStockRows(q: Record<string, any>) {
       location: r.location,
       product: {
         ...withoutStores(product),
+        ...(saysDeleted ? { deleted: !!deletedAt } : {}),
         costPrice: product.costPrice == null ? null : Number(product.costPrice),
         basePrice: product.basePrice == null ? null : Number(product.basePrice),
         thumbnailUrl: product.images?.[0]?.url ?? null,

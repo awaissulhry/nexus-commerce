@@ -25,6 +25,28 @@ describe('why an order waits', () => {
     expect(first({ stock: { short: [line({ size: null, name: 'Gilet Air' })], part: false, mcf: false } }).title).toBe('Gilet Air is not here')
     expect(first({ stock: { short: [line({ reason: 'UNLINKED', sku: 'UNKNOWN-1' })], part: false, mcf: false } })).toMatchObject({ kind: 'NO_PRODUCT', verbs: [{ id: 'link_product', about: 'UNKNOWN-1' }] })
   })
+  it('🔴 who waits for goods can hold the order, also a late one: the main button stays the first, and Release takes its place after', () => {
+    const verbs = (over: Partial<NeedFacts>, part = false) => first({ stock: { short: [line()], part, mcf: false }, holdHeld: null, ...over }).verbs
+    const ids = (over: Partial<NeedFacts>, part = false) => verbs(over, part).map((verb) => verb.id)
+    expect(ids({ shipBy: at(-30) }, true)).toEqual(['ship_part', 'write', 'hold'])
+    expect([ids({ shipBy: at(-30) }), ids({}), ids({ shipBy: null })]).toEqual([['write', 'hold'], ['write', 'hold'], ['write', 'hold']])
+    expect(verbs({ shipBy: at(-30), holdHeld: 'No parcel yet.' })[1]).toEqual({ id: 'hold', label: 'Hold', held: 'No parcel yet.' })
+    expect(VERB_RIGHT.hold).toBe('outbound.manage')
+    // On hold already: the way back. What waits for stock, or stands still for another reason, gets neither.
+    expect(ids({ hold: { reason: 'Wait for stock', kind: 'PERSON' } })).toEqual(['write', 'release'])
+    expect(ids({ wait: { kind: 'HOLD', until: at(40), reason: 'x', since: null } })).toEqual(['write', 'release'])
+    for (const over of [{ hold: { reason: null, kind: 'STOCK' } }, { wait: { kind: 'SIZE_CHECK', until: at(40), reason: 'x', since: null } }] as Array<Partial<NeedFacts>>) expect(ids(over)).toEqual(['write'])
+    const short = (over: Partial<NeedFacts>) => needsOf(f({ stock: { short: [line()], part: false, mcf: false }, holdHeld: null, ...over }), NOW).find((need) => need.kind === 'NO_STOCK')!.verbs.map((verb) => verb.id)
+    expect(short({ block: { words: 'Blocked' } })).toEqual(['write'])
+  })
+  it('🔴 a late order can be held whatever it waits for, after its own buttons; not when nothing can be held, and an order in time as before', () => {
+    const ids = (over: Partial<NeedFacts>) => first({ shipBy: at(-30), holdHeld: null, chat: chat({ topic: 'DELIVERY' }), ...over }).verbs.map((verb) => verb.id)
+    expect(ids({})).toEqual(['reply', 'label', 'hold'])
+    for (const over of [{ holdHeld: 'No parcel yet.' }, { holdHeld: undefined }, { shipBy: at(50) }, { shipBy: null }, { hold: { reason: 'x', kind: 'PERSON' } }] as Array<Partial<NeedFacts>>) expect(ids(over)).not.toContain('hold')
+    expect(first({ shipBy: at(-30), holdHeld: null, cancel: { state: 'NOT_SURE', since: null } }).verbs.map((verb) => verb.id)).not.toContain('hold')
+    // Nobody but the person who answers the buyers decides here: no button is added where none stood.
+    expect(first({ shipBy: at(-30), holdHeld: null, wish: 'The buyer wants size 43, not 42' }).verbs).toEqual([])
+  })
   it('🔴 a parcel with a carrier we pay ourselves has no label to buy: the button of the row says what the window of the order says', () => {
     expect([shipVerb(undefined), shipVerb(null)].map((verb) => verb.label)).toEqual(['Print label', 'Print label'])
     expect(shipVerb('TRACKING')).toEqual({ id: 'enter_tracking', label: 'Enter tracking' })

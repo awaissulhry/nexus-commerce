@@ -77,6 +77,17 @@ function payMode(desk: Desk, viewer: Viewer): PayMode {
   return say('NOW', 'It cannot be taken back.', held ?? (viewer.can('orders.refund') ? null : NO_REFUND_RIGHT), desk.rule.payAfterCheck === 'SELF')
 }
 
+/** The buyer waits for another size, or asked for one and nobody made the swap yet. The person at the table reads it first. PURE. */
+export function swapSays({ facts }: { facts: Pick<Desk['facts'], 'swap' | 'wants' | 'money'> }): StationView['swap'] {
+  const { swap, wants } = facts
+  if (swap) {
+    const title = swap.gone ? `Size ${swap.toSize} is sent to this buyer already` : `This buyer waits for size ${swap.toSize}`
+    if (swap.asks) return { title, words: waitsWords(swap.toSize, swap.asks) }
+    return { title, words: swap.gone ? 'This is a swap: no money goes back.' : swap.state === 'KEPT' ? `This is a swap: one ${swap.toSize} is kept and leaves after the check. No money goes back.` : 'This is a swap: the new size is in Outbound. No money goes back.' }
+  }
+  return wants && (facts.money === 'open' || facts.money === 'failed') ? { title: `This buyer wants size ${wants}`, words: 'No swap is made yet. Look at the return before money goes back.' } : null
+}
+
 function goodsHappens(desk: Desk, place: PlaceId, stock: Map<string, number>, listed: string[]): Happens {
   const piece = desk.row.pieces[0]
   const here = piece.productId ? stock.get(piece.productId) ?? 0 : 0
@@ -121,7 +132,7 @@ export async function stationView(id: string, viewer: Viewer): Promise<StationVi
   const amazon = row.channel === 'AMAZON'
   const moneyComes = pay.mode === 'NOW'
   return {
-    row, teamNotes: notes.map((n) => n.body), waits: row.pieces.filter((p) => !p.grade && !p.odd).reduce((n, p) => n + p.quantity, 0), held: viewer.can('returns.process') ? checkHeld(desk) : 'You need the right: work on returns.', stock: here,
+    row, teamNotes: notes.map((n) => n.body), swap: swapSays(desk), waits: row.pieces.filter((p) => !p.grade && !p.odd).reduce((n, p) => n + p.quantity, 0), held: viewer.can('returns.process') ? checkHeld(desk) : 'You need the right: work on returns.', stock: here,
     grades: GRADES.map(({ id: grade }) => { const i = grades.findIndex((g) => g.grade === grade); return effect(grades[i], i) }), pay,
     odd: {
       happens: [

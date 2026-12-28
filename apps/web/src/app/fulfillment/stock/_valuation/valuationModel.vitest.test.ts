@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { LEVELS_URL, readMoreLevels } from './valuationApi'
 import {
   DEFAULT_VALUATION_PARAMS, NO_BRAND, YEAR_END_FILE, amazonOthers, asOfFile, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse,
-  channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams, savedLate, savedWords,
+  channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, markedWords, parseValuationParams, savedLate, savedWords,
   serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, worthWords, yearEnd, yearEndLines, yearEndState, type ApiStockLevel,
   type TurnoverProduct,
 } from './valuationModel'
@@ -53,9 +54,29 @@ describe('value now', () => {
     expect(valueRows(levels, 'IT-RICCIONE')).toEqual([expect.objectContaining({ sku: 'A', onHand: 2, value: 536 })])
   })
   it('totals count no-cost units apart, and FBA is never added', () => {
-    expect(valueTotals(valueRows(levels))).toEqual({ units: 21, value: 3011.6, products: 3, noCost: 1, noCostUnits: 4 })
+    expect(valueTotals(valueRows(levels))).toEqual({ units: 21, value: 3011.6, products: 3, noCost: 1, noCostUnits: 4, onParents: 0, onDeleted: 0 })
     expect(valueTotals(valueRows([level('Z', 'IT-MAIN', 5, 0)])), 'a cost of 0 is no cost').toMatchObject({ value: 0, noCost: 1, noCostUnits: 5 })
     expect(byWarehouse(levels).map((w) => [w.code, w.units, w.value, w.noCost])).toEqual([['IT-MAIN', 19, 2475.6, 4], ['IT-RICCIONE', 2, 536, 0]])
+  })
+})
+
+describe('every piece in an own warehouse is in the value', () => {
+  const on = (sku: string, quantity: number, cost: number, over: { isParent?: boolean; deleted?: boolean } = {}): ApiStockLevel => { const l = level(sku, 'IT-MAIN', quantity, cost); return { ...l, product: { ...l.product, ...over } } }
+  const levels = [on('JACKET', 7, 40, { isParent: true }), on('JACKET-M', 5, 41.5), on('GONE', 3, 10.05, { deleted: true }), on('GONE-FAMILY', 1, 2, { isParent: true, deleted: true })]
+  it('🔴 a piece on a parent and on a deleted product counts, its row says what it is, and the tile names them', () => {
+    const rows = valueRows(levels)
+    expect(rows.map((r) => [r.sku, r.onHand, r.mark])).toEqual([['JACKET', 7, 'Parent'], ['JACKET-M', 5, null], ['GONE', 3, 'Deleted'], ['GONE-FAMILY', 1, 'Deleted']])
+    const totals = valueTotals(rows)
+    expect(totals).toMatchObject({ units: 16, value: 7 * 40 + 5 * 41.5 + 3 * 10.05 + 2, onParents: 7, onDeleted: 4 })
+    expect(markedWords(totals)).toBe(' · 7 units on a parent · 4 units on a deleted product')
+    expect(markedWords({ onParents: 0, onDeleted: 0 })).toBe('')
+  })
+  it('🔴 every page of the read asks for them; Overview reads its own numbers from the same shelves', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => { asked.push(new URL(url, 'http://x').search); return { ok: true, status: 200, json: async () => ({ items: [] }) } })
+    try { await readMoreLevels(3) } finally { vi.unstubAllGlobals() }
+    for (const query of [new URL(LEVELS_URL, 'http://x').search, ...asked]) expect(query).toMatch(/^\?every=1&locationType=WAREHOUSE&pageSize=200/)
+    expect(asked.map((query) => new URLSearchParams(query).get('page'))).toEqual(['2', '3'])
   })
 })
 

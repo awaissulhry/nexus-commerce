@@ -9,18 +9,25 @@ import { inTransitTotals } from './stock-transfer.service.js'
  * Amazon FBA is returned apart (`fbaOnHand`, `fbaAvailable`) and never added in; before, reserved and available
  * summed every StockLevel, FBA and the Shopify mirrors included, while units counted the warehouse alone. Units and
  * value are summed from those shelves too, not from the stored `Product.totalStock`: one stale total made On hand differ
- * from Reserved + Available, Valuation and Locations. On hand, reserved, available and value add up the same shelves:
- * those of products that are sold. Units left on a parent row are in none of them (they made Available pass On hand):
- * `unitsOnParents` says how many there are, and GET /api/stock?parents=1 lists them.
+ * from Reserved + Available, Valuation and Locations.
+ *
+ * On hand, reserved, available and value add up the same shelves: EVERY piece in an own warehouse, also one that stands on
+ * a parent or on a deleted product (it is there, and the year-end counts it). So On hand and value are those of Valuation ›
+ * Value now. The Overview's table has no row for such pieces, so they are named apart and listed: `unitsOnParents`
+ * (GET /api/stock?parents=1) and `unitsOnDeleted` (?deleted=1); a parent that is deleted counts as deleted. A parent's row
+ * shows the sum of its sizes; that sum is no shelf and is never read here. The states (out, critical, low, in stock) and
+ * `totalSkus` stay those of the products that are sold.
  */
 export async function readStockKpis() {
-  const [buyables, shelves] = await Promise.all([
+  const own = { location: { type: 'WAREHOUSE' } } as const
+  const [products, shelves] = await Promise.all([
     prisma.product.findMany({
-      where: { isParent: false, deletedAt: null },
-      select: { id: true, totalStock: true, lowStockThreshold: true, costPrice: true },
+      where: { OR: [{ isParent: false, deletedAt: null }, { stockLevels: { some: own } }] },
+      select: { id: true, totalStock: true, lowStockThreshold: true, costPrice: true, isParent: true, deletedAt: true },
     }),
-    prisma.stockLevel.groupBy({ by: ['productId'], where: { location: { type: 'WAREHOUSE' } }, _sum: { quantity: true, reserved: true, available: true } }),
+    prisma.stockLevel.groupBy({ by: ['productId'], where: own, _sum: { quantity: true, reserved: true, available: true } }),
   ])
+  const buyables = products.filter((p) => !p.isParent && !p.deletedAt)
   const onShelf = new Map(shelves.map((l) => [l.productId, l._sum]))
 
   // Shared stock: units and value are this business's own; the state of a product that sells from a
@@ -31,8 +38,10 @@ export async function readStockKpis() {
   let totalReserved = 0
   let totalAvailable = 0
   let skusWithoutCost = 0
+  let unitsOnParents = 0
+  let unitsOnDeleted = 0
   const states = { OUT_OF_STOCK: 0, CRITICAL: 0, LOW: 0, IN_STOCK: 0 }
-  for (const p of buyables) {
+  for (const p of products) {
     const shelf = onShelf.get(p.id)
     const units = shelf?.quantity ?? 0
     totalStockUnits += units
@@ -41,7 +50,9 @@ export async function readStockKpis() {
     const costCents = Math.round(Number(p.costPrice ?? 0) * 100)
     totalStockValueCents += units * costCents
     if (units > 0 && costCents <= 0) skusWithoutCost++
-    states[stockStateOf(unitsForState(p.id, p.totalStock, pools), p.lowStockThreshold)]++
+    if (p.deletedAt) unitsOnDeleted += units
+    else if (p.isParent) unitsOnParents += units
+    else states[stockStateOf(unitsForState(p.id, p.totalStock, pools), p.lowStockThreshold)]++
   }
 
   const shopifyActive = { type: 'SHOPIFY_LOCATION', isActive: true } as const
@@ -53,13 +64,12 @@ export async function readStockKpis() {
     prisma.stockLocation.count({ where: shopifyActive }),
   ])
 
-  const sold = new Set(buyables.map((p) => p.id))
-  const unitsOnParents = shelves.reduce((sum, l) => (sold.has(l.productId) ? sum : sum + (l._sum.quantity ?? 0)), 0)
-
   return {
     totalStockUnits,
-    /** Own units left on a parent row, in none of the numbers here: somebody must move them to a size. */
+    /** Of these, the units that stand on a parent: somebody must move them to a size. */
     unitsOnParents,
+    /** Of these, the units that stand on a deleted product. */
+    unitsOnDeleted,
     totalStockValue: Math.round(totalStockValueCents) / 100,
     /** Products with units on the shelf and no cost price (none, or 0): the value above misses them. */
     skusWithoutCost,

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/design-system/grid', () => ({ IdentityCell: ({ title, sub }: { title: unknown; sub?: unknown }) => createElement('div', null, title as never, sub as never) }))
+import { holdAfter } from '../_lib/words'
 import { StateCell, WaitWords } from './cells'
 
 const need = { kind: 'WANTS_SIZE', chip: 'size', turn: 'YOU', tone: 'warning', title: 'The buyer wants size M, not S', short: 'Do not ship it yet', verbs: [], by: null }
@@ -21,5 +22,15 @@ describe('the state of an order', () => {
     expect(words(renderToStaticMarkup(createElement(StateCell, { row: row({}) })))).toBe('To ship')
     expect(words(renderToStaticMarkup(createElement(StateCell, { row: row({ state: 'SHIPPED', stateWords: 'Shipped', need }) })))).toBe('Shipped')
     expect(words(renderToStaticMarkup(createElement(StateCell, { row: row({ need, prime: true }) })))).toBe('To ship Another size Prime')
+  })
+})
+
+describe('the buttons of a row in Needs you', () => {
+  const after = (...ids: string[]) => holdAfter(row({ need: { ...need, verbs: ids.map((id) => ({ id, label: id })) } })).map((verb) => verb.id)
+  it('🔴 Hold (or Release) as the third one is never lost: two stand in the row, it comes after them', () => {
+    expect(after('ship_part', 'write', 'hold')).toEqual(['hold'])
+    expect(after('mcf', 'write', 'release')).toEqual(['release'])
+    expect(after('write', 'hold')).toEqual([]) // it stands in the row already
+    expect(after('change_size', 'reply', 'keep_size')).toEqual([]) // other third ones stand in the order, as before
   })
 })

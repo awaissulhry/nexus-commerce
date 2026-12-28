@@ -121,6 +121,38 @@ describe('Shopify: a sum without a product', () => {
   })
 })
 
+describe('the station says it before the goods are booked', () => {
+  const says = async (id: string) => (await get<StationView>(`/${id}/station`)).swap
+  it('🔴 a swap stands: which size the buyer waits for, and that no money goes back; the goods are booked as before', async () => {
+    const { id } = await swapped('SHOPIFY')
+    expect(await says(id)).toEqual({ title: 'This buyer waits for size L', words: 'This is a swap: one L is kept and leaves after the check. No money goes back.' })
+    expect((await post(`/${id}/here`, {}, null)).status).toBe(200)
+    const itemId = (await shop.row(id)).items[0].id
+    expect((await post(`/${id}/check`, { pieces: [{ itemId, grade: 'NEW' }] })).status).toBe(200)
+    expect(await parcels(id)).toBe(1)
+    expect(await says(id)).toEqual({ title: 'This buyer waits for size L', words: 'This is a swap: the new size is in Outbound. No money goes back.' })
+  })
+  it('money went back on the order: the size waits for a word, and the station says that instead', async () => {
+    const { id, order } = await swapped('SHOPIFY')
+    await shopifySum(order, '7.10')
+    expect((await post(`/${id}/here`, {}, null)).status).toBe(200)
+    expect(await says(id)).toEqual({ title: 'This buyer waits for size L', words: 'Size L waits: €7.10 went back on this order. Say in the return if it still goes out.' })
+  })
+  it('a stopped swap and a plain return say nothing', async () => {
+    const { id } = await swapped('SHOPIFY')
+    expect((await post(`/${id}/swap/stop`, {}, null)).status).toBe(200)
+    expect(await says(id)).toBeNull()
+    expect(await says((await jacketReturn('EBAY')).id)).toBeNull()
+  })
+  it('the buyer asked for a size and nobody made the swap: said while the money is open, not after', async () => {
+    const { swapSays } = await import('../services/returns/desk/check.js')
+    const facts = (over: object) => ({ facts: { swap: null, wants: 'L', money: 'open', ...over } }) as never
+    expect(swapSays(facts({}))).toEqual({ title: 'This buyer wants size L', words: 'No swap is made yet. Look at the return before money goes back.' })
+    expect(swapSays(facts({ money: 'paid' }))).toBeNull()
+    expect(swapSays(facts({ swap: { state: 'SENT', toSize: 'L', fromSize: 'M', leaves: 'NOW', gone: true } }))).toMatchObject({ title: 'Size L is sent to this buyer already' })
+  })
+})
+
 describe('eBay: a refund on the order, not on the return', () => {
   it('🔴 the money list of eBay asks; the yes counts for this sum only, and the rule of the swap stays', async () => {
     const { id, order } = await swapped('EBAY')

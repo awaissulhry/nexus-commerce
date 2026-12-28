@@ -96,3 +96,6 @@ export function rowHas(row: OrderRow, typed: string): boolean {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 /** A sum of the euro list with a real minus in front: what goes away. */
 export const minusEuros = (cents: number) => euros(-Math.abs(cents))
+
+/** The third button of an order that waits for goods: put it on hold, or let it go again. Two buttons stand in the row; this one behind its ⋯, on the phone beside them. */
+export const holdAfter = (row: Pick<OrderRow, 'need'>) => (row.need?.verbs ?? []).slice(2).filter((verb) => verb.id === 'hold' || verb.id === 'release')

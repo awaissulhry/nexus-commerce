@@ -28,6 +28,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
+import { canTransition } from './shipment-state.js'
 
 export const WAIT_KINDS = ['SIZE_CHECK', 'ADDRESS_CHECK', 'HOLD'] as const
 export type WaitKind = (typeof WAIT_KINDS)[number]
@@ -35,6 +36,19 @@ export const ASKED_KINDS: readonly WaitKind[] = ['SIZE_CHECK', 'ADDRESS_CHECK']
 /** The wait is over this long before the ship-by time, whatever a rule or a person says. */
 export const SHIP_BY_MARGIN_HOURS = 2
 const MARGIN_MS = SHIP_BY_MARGIN_HOURS * 3_600_000
+
+/**
+ * Why no hold can be set for want of time; null = it can. A parcel that stands here is held without an end (`holdOrders`), so it
+ * asks for no time, also when the order is late. Without a parcel only a wait is left, and that ends before the ship-by time.
+ */
+export function noTimeToHold(order: { shipByDate: Date | null; shipments: ReadonlyArray<{ status: string }> }, now: Date): string | null {
+  const live = order.shipments.filter((s) => s.status !== 'CANCELLED')
+  if (live.some((s) => s.status !== 'ON_HOLD' && canTransition(s.status, 'ON_HOLD'))) return null
+  if (!order.shipByDate) return 'This order has no ship-by time, so Nexus does not know when the wait must end.'
+  // "Within 2 hours" stood on an order that was three days late.
+  if (order.shipByDate < now) return live.length ? 'It is late, and its parcel can no longer be held.' : 'It is late and has no parcel yet, so there is nothing to hold.'
+  return order.shipByDate.getTime() - now.getTime() <= MARGIN_MS ? 'It must ship within 2 hours: there is no time left to wait.' : null
+}
 
 const WAIT_WORDS: Record<WaitKind, string> = {
   SIZE_CHECK: 'We asked the buyer if the size is right',

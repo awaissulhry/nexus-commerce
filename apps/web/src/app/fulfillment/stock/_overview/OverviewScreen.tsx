@@ -61,7 +61,7 @@ import { stockHref } from '../_lib/stockRoutes'
 import { UNDO_MS, countKeyName, countPayload, savedWords, staleWords, undoKeyName, undoPayload, undoStaleWords, type CountAnswer } from './countModel'
 import { readFamily, sendCount } from './overviewApi'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, columnsThatFit, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
-import { PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
+import { DELETED_UNITS, PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
 import {
   familiesBySize,
   SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
@@ -143,6 +143,7 @@ export function OverviewScreen() {
   const filtersOn = overviewFiltersOn(state) + supplyFiltersOn(parseSupplyFilter(query))
   const filtered = filtersOn > 0
   const navigate = useCallback((next: string) => router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false }), [router])
+  const look = search?.get('look')
   const closeLook = useCallback(() => {
     const p = new URLSearchParams(queryRef.current)
     p.delete('look')
@@ -185,6 +186,7 @@ export function OverviewScreen() {
     recallsOpen: recalls.data?.total ?? null,
     pushFailures: sync.data?.outboundQueue.failed ?? null,
     unitsOnParents: kpis.data?.unitsOnParents ?? null,
+    unitsOnDeleted: kpis.data?.unitsOnDeleted ?? null,
     stockoutRisk: insights.data?.stockoutRisk?.length ?? null,
     allocationGaps: insights.data?.allocationGaps?.length ?? null,
     countsOpen: cycles.data?.counts ? cycles.data.counts.filter((c) => c.status === 'DRAFT' || c.status === 'IN_PROGRESS').length : null,
@@ -701,7 +703,7 @@ export function OverviewScreen() {
           )}
         </div>
         {bulk.dialogs}
-        {canView && search?.get('look') === PARENT_UNITS && <ParentUnits phone={phone} held={countHeld} onClose={closeLook} onWritten={refreshAll} />}
+        {canView && (look === PARENT_UNITS || look === DELETED_UNITS) && <ParentUnits key={look} on={look === PARENT_UNITS ? 'parent' : 'deleted'} phone={phone} held={countHeld} onClose={closeLook} onWritten={refreshAll} />}
         {!phone && (
           <div className={s.sheet}>
             <GridCard dock toolbar={toolbar} footer={footer}>

@@ -76,8 +76,9 @@ export interface StockKpis {
   totalStockUnits: number
   /** Not there for a person who may not see costs. */
   totalStockValue?: number
-  /** Own units left on a parent row: in no tile and no table (`?look=parent-units` lists them). */
+  /** Of the own units: those on a parent, and those on a deleted product. No table has a row for them (`?look=` lists them). */
   unitsOnParents?: number
+  unitsOnDeleted?: number
   /** Products with units on the shelf and no cost price (none, or 0). */
   skusWithoutCost?: number
   totalReserved: number
@@ -359,11 +360,13 @@ export function tilesOf(k: StockKpis | null, warehouses: readonly string[] = [])
   const v = (x: number | undefined, f: (x: number) => string = n) => (k && x != null ? f(x) : NOT_READ)
   const whWords = warehouses.length ? `${warehouses.length} warehouse${warehouses.length === 1 ? '' : 's'} · ${warehouses.join(', ')}` : 'own warehouses'
   const transfers = k?.inTransitTransfers ?? 0
+  // Pieces on a parent or on a deleted product are here, but no channel sells them.
+  const noChannel = (k?.unitsOnParents ?? 0) + (k?.unitsOnDeleted ?? 0) > 0
   return {
     own: [
       { id: 'onHand', label: 'On hand', value: v(k?.totalStockUnits), hint: whWords },
       { id: 'reserved', label: 'Reserved', value: v(k?.totalReserved), hint: 'kept for orders and reservations' },
-      { id: 'available', label: 'Available', value: v(k?.totalAvailable), hint: 'what the channels may sell' },
+      { id: 'available', label: 'Available', value: v(k?.totalAvailable), hint: noChannel ? 'on hand less reserved' : 'what the channels may sell' },
       { id: 'inTransit', label: 'In transit', value: v(k?.inTransitUnits), hint: `${n(transfers)} transfer${transfers === 1 ? '' : 's'} between our warehouses` },
       { id: 'value', label: 'Value at cost', value: k && isHidden(k.totalStockValue) ? HIDDEN_WORD : v(k?.totalStockValue, euros), hint: k && isHidden(k.totalStockValue) ? HIDDEN_HINT : `own stock${k?.skusWithoutCost ? ` · ${n(k.skusWithoutCost)} without a cost` : ' only'}` },
     ],
@@ -384,6 +387,7 @@ export interface LookInputs {
   recallsOpen?: number | null
   pushFailures?: number | null
   unitsOnParents?: number | null
+  unitsOnDeleted?: number | null
   stockoutRisk?: number | null
   allocationGaps?: number | null
   fbaChanges24h?: number | null
@@ -396,6 +400,7 @@ export function lookChips(i: LookInputs, hrefs: Readonly<Record<keyof LookInputs
     ['recallsOpen', 'Recalled lot', 'danger'],
     ['pushFailures', 'Push failures', 'danger'],
     ['unitsOnParents', 'Units on a parent', 'warning'],
+    ['unitsOnDeleted', 'Units on a deleted product', 'warning'],
     ['stockoutRisk', 'Stockout risk', 'warning'],
     ['allocationGaps', 'Allocation gaps', 'warning'],
     ['countsOpen', 'Counts open', 'neutral'],
