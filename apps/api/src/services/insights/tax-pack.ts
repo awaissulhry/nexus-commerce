@@ -15,7 +15,7 @@ import { logger } from '../../utils/logger.js'
 import { envEnabled } from '../../utils/env-flag.js'
 import { auditLogService } from '../audit-log.service.js'
 import { resolveBusinessIdentity } from '../business-identity.service.js'
-import { sendEmail } from '../email/transport.js'
+import { mailRefusedWords, sendEmail } from '../email/transport.js'
 import { generateCreditNoteXml, generateFatturaPaXml } from '../fattura-pa.service.js'
 import { invoiceHtml } from '../fiscal-pdf.service.js'
 import { PeriodError } from '../numbers/period.js'
@@ -110,7 +110,7 @@ export async function sendTaxPack(ask: Asked, input: { to?: unknown; message?: u
   })
   const state = result.dryRun ? 'OFF' : result.ok ? 'SENT' : 'FAILED'
   if (state === 'FAILED') logger.warn('[insights] the mail to the accountant failed', { error: result.error })
-  await auditLogService.write({ userId: who, entityType: 'InsightsTaxPack', entityId: `${ask.period.firstDay}_${ask.period.lastDay}`, action: state === 'SENT' ? 'send' : 'send-failed', metadata: { files: pack.files.length, missing: pack.missing.length } })
-  return answer(state, state === 'SENT' ? null : state === 'OFF' ? OFF_WORDS : result.noAnswer ? 'The mail service gave no answer. The mail may have arrived: ask before you send it again.' : 'The mail service did not take the mail. Check the address, then send it again.')
+  await auditLogService.write({ userId: who, entityType: 'InsightsTaxPack', entityId: `${ask.period.firstDay}_${ask.period.lastDay}`, action: state === 'SENT' ? 'send' : 'send-failed', metadata: { files: pack.files.length, missing: pack.missing.length, mail: result.messageId ?? null } })
+  return answer(state, state === 'SENT' ? null : state === 'OFF' ? OFF_WORDS : mailRefusedWords(result, emailFrom))
 }
 export const mailState = () => ({ on: accountantMailOn(), why: accountantMailOn() ? null : OFF_WORDS })

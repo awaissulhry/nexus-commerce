@@ -14,6 +14,8 @@ const ruleUpdate = vi.fn(async () => ({}))
 const ruleFindUnique = vi.fn(async (): Promise<Record<string, unknown>> => ({}))
 /** The business's protected terms (WHITELIST), counted at run time as at set time (R2). */
 const protections = vi.fn(async () => 0)
+/** The one level for all replenishment rules. No row: each does what its own says. */
+const supplyLevel = vi.fn(async (): Promise<{ ceiling: string } | null> => null)
 
 vi.mock('../../db.js', () => ({
   default: {
@@ -21,6 +23,7 @@ vi.mock('../../db.js', () => ({
     automationRule: { get update() { return ruleUpdate }, get findUnique() { return ruleFindUnique } },
     advertisingActionLog: { count: vi.fn(async () => 0) },
     adKeywordProtection: { get count() { return protections } },
+    replenishmentAutomationState: { get findFirst() { return supplyLevel } },
   },
 }))
 const genSuggestions = vi.fn(async () => 1)
@@ -54,6 +57,7 @@ beforeEach(() => {
   seen.length = 0
   translate.mockReturnValue(null)
   protections.mockResolvedValue(0)
+  supplyLevel.mockResolvedValue(null)
 })
 
 describe('R2 + release safety — a harvest rule acts alone on Auto only after a person picked Auto on the harvest path', () => {
@@ -177,5 +181,11 @@ describe('run-time AUTO ceiling', () => {
     ruleFindUnique.mockResolvedValueOnce(AUTO([{ type: 'auto_approve_recommendation' }], { domain: 'replenishment' }))
     expect((await evaluateRule({ ruleId: 'rule-1', context: {} })).status).toBe('SUCCESS')
     expect(seen).toEqual([{ type: 'auto_approve_recommendation', dryRun: false }])
+  })
+  it('and the other way round: the level for all replenishment rules does not hold an ads rule, and is not even read for it', async () => {
+    supplyLevel.mockResolvedValue({ ceiling: 'OFF' })
+    ruleFindUnique.mockResolvedValueOnce(AUTO([{ type: 'bid_apply' }]))
+    expect((await evaluateRule({ ruleId: 'rule-1', context })).status).toBe('SUCCESS')
+    expect(seen).toEqual([{ type: 'bid_apply', dryRun: false }]); expect(supplyLevel).not.toHaveBeenCalled()
   })
 })

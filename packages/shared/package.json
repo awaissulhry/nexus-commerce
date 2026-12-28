@@ -214,6 +214,10 @@
       "types": "./dist/ads-goal-part.d.ts",
       "default": "./dist/ads-goal-part.js"
     },
+    "./ads-ebay-stop": {
+      "types": "./dist/ads-ebay-stop.d.ts",
+      "default": "./dist/ads-ebay-stop.js"
+    },
     "./ads-left": {
       "types": "./dist/ads-left.d.ts",
       "default": "./dist/ads-left.js"

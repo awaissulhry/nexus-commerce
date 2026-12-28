@@ -11,7 +11,7 @@
  *   · the message's own extra headers (raw mail header lines, ASCII by law) are RFC 2047 encoded, and decode back whole.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { sendEmail, mailHeaderValue, __test } from './transport.js'
+import { mailRefusedWords, sendEmail, mailHeaderValue, __test } from './transport.js'
 
 const saved = { enable: process.env.NEXUS_ENABLE_OUTBOUND_EMAILS, key: process.env.RESEND_API_KEY, fetch: globalThis.fetch }
 let calls: Array<{ headers: Headers; body: Record<string, unknown> }> = []
@@ -144,5 +144,23 @@ describe('answers to buyers (Messages)', () => {
     const refused = await sendEmail({ to: 'm@example.test', subject: 'x', text: 'x' })
     expect(refused).toMatchObject({ ok: false, error: 'invalid from' })
     expect(refused.noAnswer).toBeUndefined()
+  })
+})
+
+describe('why a mail did not go, in words for the person who pressed', () => {
+  const no = (error: string, more: object = {}) => ({ ok: false, provider: 'resend' as const, dryRun: false, error, ...more })
+  it('🔴 a sender the service does not know: it names the domain, not the address that was typed', () => {
+    const words = mailRefusedWords(no('The shop.example domain is not verified. Please, add and verify your domain'), '"Shop" <hello@shop.example>')
+    expect(words).toBe('The mail service does not send for “shop.example” yet. This domain must be set up at the mail service first. No mail went out.')
+  })
+  it('without a sender of its own it names the one of the server', () => {
+    process.env.NEXUS_EMAIL_FROM = 'House <ship@house.example>'
+    expect(mailRefusedWords(no('You can only send testing emails. To send to others, please verify a domain'))).toContain('“house.example”')
+    delete process.env.NEXUS_EMAIL_FROM
+  })
+  it('🔴 a key it does not take, no answer, and anything else: three different words, never those of the service', () => {
+    expect(mailRefusedWords(no('API key is invalid'))).toContain('did not take our key')
+    expect(mailRefusedWords(no('fetch failed', { noAnswer: true }))).toContain('may have arrived')
+    expect(mailRefusedWords(no('Invalid `to` field'))).toBe('The mail service did not take the mail. Look at the address, then try again.')
   })
 })

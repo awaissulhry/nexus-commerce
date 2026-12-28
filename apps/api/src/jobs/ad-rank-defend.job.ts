@@ -38,7 +38,7 @@ import { detectSelfCompetition, type CampaignTargeting, type SelfCompetitionConf
 import { clampPct, deltaBidCents } from '../services/advertising/ads-placement-math.js'
 import { resolveMaxBaseBidByCampaign } from '../services/advertising/ads-placement-manual.js'
 import { DRY_RUN, allowChange, engineGuardNote, nothingHeld, openEngineGuard, type CampaignPermit, type EngineGuard, type EngineGuardReport, type HeldBack } from '../services/advertising/ads-engine-guard.js'
-import { addRelease, emptyRelease, floorOwnerWords, isRankOwnedFloor, releaseCampaigns, sweepOrphanReleases, type ReleaseReport } from '../services/advertising/rank-release.service.js'
+import { addRelease, emptyRelease, floorOwnerWords, isRankOwnedFloor, releaseCampaigns, releasePlanCampaigns, sweepOrphanReleases, type ReleaseReport } from '../services/advertising/rank-release.service.js'
 import { isOutOfBudget, outOfBudgetWords } from '../services/advertising/delivery-reasons.js'
 import { engineActorWhere, type EngineKey } from '../services/advertising/ads-engine-actors.js'
 import { MAX_MIN_BID_ENTRIES_PER_DAY, noWrites, type RankWriteCounts } from '../services/advertising/rank-write-projection.js'
@@ -746,6 +746,15 @@ async function loadFamilyTargeting(famCampIds: string[], campById: Map<string, {
 // them too.
 const PLAN_ALLOW_APPLY = true
 
+/** Of a plan that was switched off by itself: did the campaigns it had held get their normal bids back? Null: nobody asked. */
+function bidsBackWords(back: ReleaseReport | null): string {
+  const wait = back ? back.deferred + back.failed : 0
+  if (!back || (!wait && !back.restored)) return ''
+  if (!wait) return 'The campaigns it had held get their normal bids back. '
+  const many = wait > 1
+  return `${wait} campaign${many ? 's' : ''} it had held did not get ${many ? 'their' : 'the'} normal bids back: ${back.deferredWhy ?? 'not every bid was taken'}. ${many ? 'They wait' : 'It waits'} on the page Hourly bids, in "Bids still held low": give the bids back there${back.deferredWhy ? ' when the ads run again' : ''}. `
+}
+
 export async function runRankDefendOnce(opts: { dryRun?: boolean; onlyPlanId?: string; force?: boolean } = {}): Promise<RankDefendSummary> {
   // 1e — a LIVE run (the tick, Run now, a plan's Apply now) honours this business's switch and the scheduler's arm
   // flags, and holds the engine lock so it never runs beside another (ads-engine-lock.ts). A dry run previews freely.
@@ -796,12 +805,17 @@ async function rankDefendTick(opts: { dryRun?: boolean; onlyPlanId?: string; for
       if (plan.maxCampaigns != null && camps.length > plan.maxCampaigns) {
         logger.warn('[rank-defend] plan exceeds maxCampaigns — refusing', { planId: plan.id, resolved: camps.length, max: plan.maxCampaigns })
         if (!dryRun) {
-          try { await prisma.productRankPlan.update({ where: { id: plan.id }, data: { enabled: false, pausedAt: new Date(), lastSummary: { at: new Date().toISOString(), autoPaused: true, reason: `family resolved to ${camps.length} campaigns > maxCampaigns ${plan.maxCampaigns}` } as never } }) } catch { /* best-effort */ }
+          let off = false
+          try { await prisma.productRankPlan.update({ where: { id: plan.id }, data: { enabled: false, pausedAt: new Date(), lastSummary: { at: new Date().toISOString(), autoPaused: true, reason: `family resolved to ${camps.length} campaigns > maxCampaigns ${plan.maxCampaigns}` } as never } }); off = true } catch { /* best-effort */ }
+          // As when a person switches it off: nobody would give back what it had set. Only on the campaigns it held in its last run: what
+          // something else left on the ones that are too many is for a person (rank-release.service.ts, live campaigns).
+          const had = ((plan.lastSummary as { decisions?: Array<{ campaignId?: string }> } | null)?.decisions ?? []).flatMap((d) => d.campaignId ?? [])
+          const back = off ? await releasePlanCampaigns(plan, `the product rank plan was switched off: it reached ${camps.length} campaigns, more than its limit of ${plan.maxCampaigns}`, had) : null
           // D2 — surface the blast-radius auto-pause instead of only logging: a plan that silently
           // disarms itself (e.g. an ASIN match fanned out to a fleet) must reach the operator.
           try {
             const { notifyAutomation } = await import('../services/advertising/ads-automation-notify.service.js')
-            await notifyAutomation({ type: 'rank_plan_mistarget', severity: 'danger', title: 'Rank plan auto-paused — blast-radius guard', body: `A rank plan resolved to ${camps.length} campaigns (cap ${plan.maxCampaigns}) for ${plan.marketplace} and was switched off before it could fan out. It stays off. The Rank-defend engine is switched in the Control Room.`, href: '/marketing/ads/rules-automation/control-room', meta: { planId: plan.id, productId: plan.productId, marketplace: plan.marketplace, resolved: camps.length, max: plan.maxCampaigns } })
+            await notifyAutomation({ type: 'rank_plan_mistarget', severity: 'danger', title: 'Rank plan auto-paused — blast-radius guard', body: `A rank plan resolved to ${camps.length} campaigns (cap ${plan.maxCampaigns}) for ${plan.marketplace} and was switched off before it could fan out. It stays off. ${bidsBackWords(back)}The Rank-defend engine is switched in the Control Room.`, href: '/marketing/ads/rules-automation/control-room', meta: { planId: plan.id, productId: plan.productId, marketplace: plan.marketplace, resolved: camps.length, max: plan.maxCampaigns } })
           } catch { /* notify is best-effort */ }
         }
         continue

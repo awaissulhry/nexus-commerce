@@ -59,6 +59,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/pricing/planned': 'pricing-planned',
   // Products, print sheets: "Send by mail" to a shop.
   '/api/products-tabs/sheets/mail': 'print-sheets-mail',
+  // Products, "Read from the shop": one listing taken over once for one press, and taken back once. A resend after a lost answer replays
+  // it, so the person still gets the Undo of what was saved.
+  '/api/products-tabs/read-live/take': 'read-live-take',
+  '/api/products-tabs/read-live/undo': 'read-live-undo',
   // "Buy more, pay less": one press, one offer in the list. What goes to eBay is counted on its row (services/ebay-offer-once.ts).
   '/api/ebay/volume-promotions': 'ebay-offer-create',
   '/api/pricing/planned/end': 'pricing-planned-end',

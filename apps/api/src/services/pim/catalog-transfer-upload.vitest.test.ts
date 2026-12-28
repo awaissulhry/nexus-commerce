@@ -53,6 +53,26 @@ describe('the catalog page reads every workbook on the parse worker, by what it 
     expect(parsed.warnings ?? []).toEqual([])
   })
 
+  it('reads the tab file of Amazon (.txt, .tsv) on the parse worker like the workbook, on both doors, with the file\'s own market', async () => {
+    const sheet = amazonTemplateSheets().at(-1)!, text = Buffer.from(Array.from({ length: Math.max(...Object.keys(sheet.rows).map(Number)) }, (_, i) => (sheet.rows[i + 1] ?? []).join('\t')).join('\r\n'))
+    for (const [name, format] of [['products.txt', 'amazon'], ['products.tsv', 'catalog'], ['PRODUCTS.TXT', 'amazon']]) {
+      const parsed = await readCatalogTransferUpload(text, name, { format, market: '', mode: 'update' })
+      expect(parsed.market).toBe('IT')
+      expect(parsed.warnings ?? []).toEqual(format === 'amazon' ? [] : [expect.stringMatching(/products\.tsv is an Amazon template \(IT, it_IT\); it was read as one/)])
+    }
+    expect(await readEditorTransfer(text, 'products.txt', 'product-1', null)).toMatchObject({ kinds: ['amazon'] })
+    expect(calls.sessions).toBe(4)
+    expect(calls.amazon.map(c => c.parsed.rows.length)).toEqual([1, 1, 1, 1].map(() => calls.amazon[0].parsed.rows.length)); expect(calls.amazon[0].parsed.rows.length).toBeGreaterThan(0)
+  })
+
+  it('a tab file that names no market is asked for it; the Nexus attribute file with tabs is still read as such', async () => {
+    const old = Buffer.from('TemplateType=fptcustom\tVersion=2019\nSKU\tTYPE\nitem_sku\tfeed_product_type\nA-1\tcoat')
+    await expect(readCatalogTransferUpload(old, 'old.txt', { format: 'amazon', market: '', mode: 'update' })).rejects.toThrow('old.txt does not say for which Amazon marketplace it is.')
+    expect((await readCatalogTransferUpload(old, 'old.txt', { format: 'amazon', market: 'DE', mode: 'update' })).market).toBe('DE')
+    const own = await readCatalogTransferUpload(Buffer.from('entity\tsku\tfield\taction\tvalue\nProducts\tA-1\tname\tSET\tJacket'), 'nexus.tsv', { format: 'catalog', market: 'IT', mode: 'update' })
+    expect(own.rows).toMatchObject([{ sku: 'A-1', field: 'name', value: 'Jacket' }])
+  })
+
   it('reads our eBay workbook on the catalog page (it was refused as "Unknown worksheet")', async () => {
     const book = new ExcelJS.Workbook(), sheet = book.addWorksheet('ebay_it')
     sheet.addRow(EBAY_HEADERS); sheet.addRow(['AIREON', '', 'parent', '', '123456789012', '', '', 'Giacca', '1000', '177104', 'Colore,Taglia', '99', '5'])

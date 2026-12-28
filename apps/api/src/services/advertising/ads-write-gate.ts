@@ -1403,12 +1403,18 @@ export function loggedDayOpeningCents(todayOldestFirst: readonly BudgetLogStep[]
 /**
  * The day began with a change that was taken back since: then it opened at the budget from before that change. Without this the day seemed to open at the
  * raised budget (`history` leaves out what was taken back), and the way back itself was too far for one day: "Take back" said yes and Amazon kept the
- * raised one. Null: today's first change stands, or it is a budget schedule's (that day is read by loggedDayOpeningCents, as before).
+ * raised one. A budget schedule's too, but what a schedule gave back is still no beginning of a day (dayOpeningCents). Null: today's first change stands.
  */
 async function takenBackOpeningCents(history: Prisma.AdvertisingActionLogWhereInput, midnightUtc: Date): Promise<number | null> {
-  const { rolledBackAt: _standsOnly, ...all } = history
-  const first = await prisma.advertisingActionLog.findFirst({ where: { ...all, createdAt: { gte: midnightUtc } }, orderBy: { createdAt: 'asc' }, select: { userId: true, payloadBefore: true, payloadAfter: true, rolledBackAt: true } })
-  return first?.rolledBackAt && !budgetScheduleIdOf(first.userId) ? budgetLogStepOf(first).beforeCents : null
+  const { rolledBackAt: _standsOnly, ...all } = history, select = { userId: true, payloadBefore: true, payloadAfter: true, rolledBackAt: true } as const, today = { ...all, createdAt: { gte: midnightUtc } }
+  const first = await prisma.advertisingActionLog.findFirst({ where: today, orderBy: { createdAt: 'asc' }, select })
+  if (!first?.rolledBackAt) return null
+  if (!budgetScheduleIdOf(first.userId)) return budgetLogStepOf(first).beforeCents
+  const [rows, before] = await Promise.all([
+    prisma.advertisingActionLog.findMany({ where: today, orderBy: { createdAt: 'asc' }, select }),
+    prisma.advertisingActionLog.findMany({ where: { ...history, createdAt: { lt: midnightUtc } }, orderBy: { createdAt: 'desc' }, take: GIVE_BACK_LOOKBACK, select }),
+  ])
+  return dayOpeningCents(rows.map(budgetLogStepOf), before.map(budgetLogStepOf))
 }
 
 export async function budgetDayMoveDenial(args: {

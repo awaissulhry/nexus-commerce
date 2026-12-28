@@ -46,6 +46,7 @@ import { lanesWaited } from './bid-brain/stop-recipe.js'
 import { STILL_THERE, closeGiveBack, refusedBids, type RefusedBid } from './low-bid-memory.js'
 import { lastBidsAtAmazon } from './refused-wish.js'
 import { isHeldLow } from './normal-bid.js'
+import { planWantsLow } from './plan-wants-low.js'
 import { floorOwnerWords, isRankOwnedFloor, rankHeldNow, releaseWaitWhy } from './rank-release.service.js'
 import { ruleLetGo } from './rule-low-hours.js'
 
@@ -336,6 +337,7 @@ export async function runLowBidWatch(opts: { now?: Date; mode?: LowBidWatchMode 
         return
       }
       if (gone) {
+        if (guard && (await planWantsLow([c.id])).has(c.id)) return // low now by its hourly plan: given back at the first look after that hour
         const back = { actor: LOW_BID_WATCH_ACTOR, reason: `low-bid watch: ${gone} → bids given back`, allowSbSd: true, neverAbove: true, askFirst: true }
         await run.step({
           campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'given-back', kind: 'restore', why: gone, actor: LOW_BID_WATCH_ACTOR,

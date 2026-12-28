@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Clock, FileDown, NotebookPen, Undo2 } from 'lucide-react'
+import type { AdsTopBar } from '@nexus/shared/ads-top-bar'
 import { ADS_TODAY_FATE, ADS_TODAY_MAKERS, type AdsTodayChange, type AdsTodayLog, type AdsTodayLogHead, type AdsTodayMaker, type AdsTodayRun, type AdsTodayStep } from '@nexus/shared/ads-today'
 import { Banner, EmptyState } from '@/design-system/components'
 import { Tiles } from '../_parts/money/Tiles'
@@ -31,11 +32,13 @@ import { logCols, Who } from '../_today/changeCols'
 import { ChangeWindow, type WentBack } from '../_today/ChangeWindow'
 import { stepWord } from '../_today/Step'
 import { useAddress, type AddressChange } from '../_today/useAddress'
+import { testModeOf, testWords } from '../_today/testMode'
 import { useLastPart } from '../_today/useLastPart'
 import { plural } from '../_today/values'
 import { useStep } from '../rules-automation/_rules/StepUp'
 import { notDone } from '../_shared/lostWords'
-import { choiceOf, CLEAR, doesMore, fromOld, isNarrowed, LOG_SORTS, queryOf, RESULT, runBackWords, stepOf, WENT_CHOICE, WHAT, withBefore, type Control } from './log'
+import { useNews } from '../_shared/useNews'
+import { choiceOf, CLEAR, doesMore, firstTile, fromOld, isNarrowed, LOG_SORTS, queryOf, RESULT, runBackWords, stepOf, WENT_CHOICE, WHAT, withBefore, type Control } from './log'
 import { Weeks } from './Weeks'
 import { NoteWindow, runName, RunWindow } from './windows'
 import '../_today/today.css'
@@ -59,6 +62,7 @@ const controlCols = (back: Hand<Control>): ColDef<Control>[] => [
 
 export function ChangeLog() {
   const [q, put] = useAddress(fromOld), where = useWhere(), facts = useFrameFacts(), query = useSteadyQuery(where), held = usePermission('ads.campaigns.manage') ? null : 'Needs the permission to change campaigns', heldRules = usePermission('ads.automation.manage') ? null : 'Needs the permission to change ads automation'
+  const bar = useRead<AdsTopBar>('/advertising/top-bar'), inTest = testWords(testModeOf(bar.data), { amazon: where.has('AMAZON'), ebay: where.has('EBAY') })
   const keepPart = useLastPart('changelog', 'view', LATER, put)
   const c = useMemo(() => choiceOf(q), [q]), rawView = q.get('view') ?? 'changes', view = VIEWS.some((v) => v.value === rawView) ? rawView : 'changes', win = q.get('win'), openId = q.get('open'), ready = where.ready && where.list.state !== 'reading', changes = view === 'changes'
   // The words follow the keys at once; the server is asked when the hand rests.
@@ -67,7 +71,7 @@ export function ChangeLog() {
   useEffect(() => { if (text === asked.current) return; const t = window.setTimeout(() => { asked.current = text; put({ q: text, page: null }) }, 350); return () => window.clearTimeout(t) }, [text, put])
   const listQuery = queryOf(c, query), head = useRead<AdsTodayLogHead>(ready && view !== 'weeks' ? `/advertising/today/log-head?${queryOf(c, query, true)}` : null), log = useRead<AdsTodayLog>(ready && changes ? `/advertising/today/log?${listQuery}` : null)
   const runs = useRead<{ runs: AdsTodayRun[] }>(view === 'runs' || win?.startsWith('run-') ? `/advertising/today/runs?from=${c.from}&to=${c.to}` : null), span = Math.min(90, Math.max(1, Math.ceil((Date.now() - Date.parse(`${c.from}T00:00:00`)) / DAY))), controls = useRead<{ rows: Control[] }>(view === 'controls' ? `/advertising/control-room/control-changes?days=${span}&limit=200` : null)
-  const [wanted, setWanted] = useState(false), choices = useChoices(query, wanted || !!(c.product || c.campaign || c.portfolio)), [busy, setBusy] = useState<string | null>(null), [starting, setStarting] = useState(false), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; more?: string } | null>(null)
+  const [wanted, setWanted] = useState(false), choices = useChoices(query, wanted || !!(c.product || c.campaign || c.portfolio)), [busy, setBusy] = useState<string | null>(null), [starting, setStarting] = useState(false), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; more?: string; /** The list where it was pressed can stand far below. */ show?: true } | null>(null), news = useNews([said?.show ? said.title : null], { block: 'nearest', again: said })
   const h = head.data, inDays = h?.older ? `since ${whenCap(h.older)}` : 'in these days', cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1), gone = notReadOf(log.data?.unread.length ? log.data.unread : h?.unread ?? []), fateless = !!h?.unread.includes(ADS_TODAY_FATE), narrowed = isNarrowed(c), again = useCallback(() => { log.again(); head.again(); runs.again() }, [log.again, head.again, runs.again]) // eslint-disable-line react-hooks/exhaustive-deps
   const choose = useCallback((change: AddressChange) => put({ page: null, ...change }), [put]), flip = (went: string) => choose({ went: c.went.length === 1 && c.went[0] === went ? null : went, view: null }), only = (w: string) => c.went.length === 1 && c.went[0] === w
   const one = openId ? log.data?.items.find((l) => l.id === openId) ?? null : null, run = win?.startsWith('run-') ? runs.data?.runs.find((r) => r.id === win.slice(4)) ?? null : null
@@ -78,7 +82,7 @@ export function ChangeLog() {
   setBack.current = (x) => { const to = stepOf(x.from); if (heldRules) { setSaid({ tone: 'danger', title: 'Not changed', more: heldRules }); return } if (!to || !x.ruleId || step.busy) return; setSaid(null); wantedStep.current = to; void step.pick({ id: x.ruleId, name: x.what.replace(/^Rule: /, '') }, to) }
   // The server sorts all pages: a sort of one page would tell something else.
   const cols = useMemo(() => serverSort(logCols((l) => openChange.current(l)), LOG_SORTS, { colId: c.sort, dir: c.dir }), [c.sort, c.dir]), rcols = useMemo(() => runCols(openRun), []), ccols = useMemo(() => controlCols(setBack), [])
-  const done = (w: WentBack | null, words: string) => { put({ open: null, win: null }); again(); setSaid(w ? { tone: 'success', title: w.n === 1 ? '1 change went back' : `${w.n} changes of this look went back`, more: `They stand in this list as new changes, made by hand. ${w.asks ? `“${w.rule}” is on Ask me now.${w.note ? ` ${w.note}` : ''}` : w.note ?? (w.rule ? `“${w.rule}” may do the same again at its next look.` : '')}` } : { tone: 'success', title: words }) }
+  const done = (w: WentBack | null, words: string) => { put({ open: null, win: null }); again(); setSaid(w ? { tone: 'success', show: true, title: w.n === 1 ? '1 change went back' : `${w.n} changes of this look went back`, more: `${w.n === 1 ? 'It stands in this list as a new change' : 'They stand in this list as new changes'}, made by hand. ${w.asks ? `“${w.rule}” is on Ask me now.${w.note ? ` ${w.note}` : ''}` : w.note ?? (w.rule ? `“${w.rule}” may do the same again at its next look.` : '')}` } : { tone: 'success', show: true, title: words }) }
   const stopAllNow = async () => {
     setBusy('stop')
     try { const r = await fetch(`${getBackendUrl()}/api/advertising/today/log?${queryOf({ ...c, went: ['on_its_way'], page: 1, per: 200 }, query)}`, { cache: 'no-store' }), b = (await r.json()) as AdsTodayLog, ids = (b.items ?? []).flatMap((l) => (l.back.can === 'stop' ? [l.back.id] : [])); if (!ids.length) setSaid({ tone: 'danger', title: 'Nothing was stopped', more: 'They left already, or they are being sent now.' }); else { const { stopped, words } = await stopIt(ids); setSaid({ tone: words ? 'danger' : 'success', title: `${plural(stopped, 'change')} stopped before ${stopped === 1 ? 'it was' : 'they were'} sent`, ...(words ? { more: `The others were too late: ${words}` } : {}) }) } } catch { setSaid({ tone: 'danger', title: 'No answer from Nexus', more: 'Look at the list again before you press once more.' }) }
@@ -94,19 +98,21 @@ export function ChangeLog() {
   const more: FilterDimension[] = [pick('campaign', 'Campaign', choices.data?.campaigns), pick('portfolio', 'Portfolio', choices.data?.portfolios), { key: 'rule', label: 'Rule or plan', kind: 'multiselect', value: c.by ? [c.by] : [], onChange: (v) => choose({ by: v.at(-1) ?? null }), options: (h?.by ?? []).map((b) => ({ value: b.id ?? b.name, label: b.name, count: b.n })), searchable: true }, toggle('back', 'Can be taken back'), toggle('noname', 'Only without a name'), toggle('noreason', 'Only without a reason')]
   const total = log.data?.total ?? 0, bad = h ? h.notArrived.held + h.notArrived.refused : 0, none = <EmptyState icon={<Clock size={28} aria-hidden />} title={narrowed || !c.hourly ? 'No change fits this choice' : 'Nothing changed in these days'} description={narrowed ? 'Other changes are there: take a filter away, or choose more days.' : h?.hourly && !c.hourly ? `${count(h.hourly)} hourly bids are not shown.` : 'Choose more days, or look at all places.'} action={<span className="ads-row">{narrowed && <Button onClick={() => { setText(''); asked.current = ''; put(CLEAR) }}>Show all changes</Button>}{!narrowed && !!h?.hourly && !c.hourly && <Button onClick={() => choose({ hourly: '1' })}>Show the hourly bids</Button>}</span>} />
   const [result, setResult] = useState<string[]>([]), runRows = useMemo(() => runs.data?.runs.filter((r) => (!c.maker.length || c.maker.includes(r.maker)) && (!result.length || RESULT.some((x) => result.includes(x.id) && x.fits(r))) && where.has(r.channel)) ?? null, [runs.data, c.maker, result, where]), rowsOfControls = useMemo(() => (controls.data ? withBefore(controls.data.rows).filter((r) => r.at.slice(0, 10) <= c.to) : null), [controls.data, c.to])
+  const first = firstTile(h ?? { today: 0, byDay: [] }, c.to, ymd(new Date()))
   const setView = (v: string) => { const part = v === 'changes' ? null : v; keepPart(part); put({ view: part, open: null, win: null, page: null }) }, trend = h && h.byDay.length > 1 ? { values: h.byDay.map((d) => d.n), label: 'Changes each day' } : undefined
   const file_ = <Button size="sm" disabled={busy === 'file' || !total} onClick={() => void file()}><Swap icon={<FileDown size={13} aria-hidden />} now={busy === 'file' ? 'Making it…' : `All ${count(total)} as a file`} all={['Making it…']} /></Button>
 
   return (
     <AdsPage where title="Change log" subtitle="Everything that changed your ads: who, why, and a way back." actions={<>{view !== 'weeks' && <Dates value={{ start: new Date(`${c.from}T00:00:00`), end: new Date(`${c.to}T00:00:00`) }} onChange={(d) => choose({ from: ymd(d.start), to: ymd(d.end) })} />}<Button size="sm" onClick={() => put({ win: 'note' }, true)}><NotebookPen size={13} aria-hidden /> Add a note</Button></>}>
       {facts.state?.halted && <Banner tone="danger" title={`Everything is stopped ${sinceWords(facts.state.haltedAt)}`} action={<Button size="sm" onClick={() => setStarting(true)}>Start again</Button>}>Nexus changes nothing alone now. You can still take a change back.</Banner>}
-      {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner>}
+      {inTest && <Banner tone="warning" title={`Test mode: nothing goes to ${inTest}`}>What you take back or stop here changes in Nexus only.</Banner>}
+      {said && <div ref={news} tabIndex={-1} className="ads-news"><Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)}>{said.more}</Banner></div>}
       {view === 'weeks' ? <Weeks where={where} views={VIEWS} asked={q.get('week')} onWeek={(week) => put({ week })} onView={setView} held={held} /> : <>
         <Tiles minTileWidth={200} metrics={[
-          { label: 'Changes today', value: h ? count(h.today) : head.error ? '–' : '…', accent: 'var(--nds-primary)', hint: h ? (h.newest ? `Newest ${whenWords(h.newest).replace(/^today /, '')}` : 'Nothing in these days') : head.error ? 'Could not be read' : 'Reading…', trend, onClick: () => put({ ...CLEAR, view: null }) },
+          { label: first.label, value: h ? count(first.n) : head.error ? '–' : '…', accent: 'var(--nds-primary)', hint: h ? (h.newest ? `Newest ${whenWords(h.newest).replace(/^today /, '')}` : 'Nothing in these days') : head.error ? 'Could not be read' : 'Reading…', trend, onClick: () => put({ ...CLEAR, view: null }) },
           { label: 'By hand', value: h ? count(h.byYou) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-4)', hint: h?.people ? `By ${plural(h.people, 'person', 'people')}, ${inDays}` : cap(inDays), onClick: () => choose({ maker: c.maker.includes('you') ? null : 'you', view: null }), active: c.maker.includes('you') },
           { label: 'On their way', value: fateless ? '–' : h ? count(h.onTheirWay) : head.error ? '–' : '…', accent: 'var(--nds-viz-cat-1)', hint: fateless ? 'Could not be read' : h?.onTheirWay ? 'What has not left can be stopped' : 'Nothing is on its way', onClick: () => flip('on_its_way'), active: only('on_its_way') },
-          { label: 'Did not arrive', value: fateless ? '–' : h ? count(bad) : head.error ? '–' : '…', accent: 'var(--nds-danger)', hint: fateless ? 'Could not be read' : h ? `${h.notArrived.held} held back by Nexus, ${h.notArrived.refused} refused by the shop` : '', onClick: () => flip('bad'), active: only('bad') },
+          { label: 'Did not arrive', value: fateless ? '–' : h ? count(bad) : head.error ? '–' : '…', accent: 'var(--nds-danger)', hint: fateless ? 'Could not be read' : h ? `${count(h.notArrived.held)} held back by Nexus, ${count(h.notArrived.refused)} refused by the shop` : '', onClick: () => flip('bad'), active: only('bad') },
           { label: 'With a reason', value: h ? (h.withReason.all ? percent((h.withReason.n / h.withReason.all) * 100, 0) : '–') : head.error ? '–' : '…', accent: 'var(--nds-success)', hint: h?.withReason.all ? `${count(h.withReason.all - h.withReason.n)} of ${count(h.withReason.all)} have none` : 'Every change should say why', onClick: () => choose({ noreason: c.noreason ? null : '1', view: null }), active: c.noreason },
           { label: 'Taken back', value: h ? count(h.takenBack) : head.error ? '–' : '…', accent: 'var(--nds-warning)', hint: cap(inDays), onClick: () => flip('back'), active: only('back') },
         ]} />

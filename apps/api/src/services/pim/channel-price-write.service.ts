@@ -141,7 +141,10 @@ export type PriceWriteUnguardedReason =
  * A listing with a PENDING `PRICE_UPDATE`, or a change held while it is paused or a draft (round 5), is refused: an
  * operator's unsent price change is never silently overtaken.
  */
-export type PriceWriteRecordOnlyReason = 'channel-file-import'
+export type PriceWriteRecordOnlyReason =
+  | 'channel-file-import'
+  /** Products › "Read from the shop": the price that a live read found there, ticked by a person (`products-tabs/read-live-price.ts`). */
+  | 'channel-read'
 
 interface PriceWriteFields {
   listingId: string

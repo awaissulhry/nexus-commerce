@@ -6,6 +6,7 @@
  * PGlite with the production schema and the real routes. The bounds are the real ones of the write gate; the gate itself is a recorder, because it
  * lets nothing through without a live account. Every id, name and number is made up.
  */
+import { installAdsSavesForReader } from '../services/advertising/saves-for-reader.js'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
@@ -66,6 +67,7 @@ beforeAll(async () => {
   const { default: advertisingRoutes } = await import('./advertising.routes.js'), { default: keywordActionsRoutes } = await import('./keyword-actions.routes.js')
   app = Fastify()
   app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'kim' }, __rbacResolved: { isOwner: who.owner, permissions: new Set() } }); withWorkspace(business, done) })
+  installAdsSavesForReader(app)
   await app.register(advertisingRoutes, { prefix: '/api' }); await app.register(keywordActionsRoutes, { prefix: '/api' }); await app.register((await import('./advertising-press.routes.js')).default, { prefix: '/api' }); await app.ready()
   await inside(async () => {
     for (const id of ['one', 'set', 'money', 'cap', 'file', 'run', 'track', 'rule']) {
@@ -109,12 +111,15 @@ describe('"Take back" to a value that is past a limit of the person now', () => 
     const first = await send('POST', `/advertising/changes/${ids[0]}/undo`); expect(first).toMatchObject({ status: 409, body: { reversed: 0, needsConfirmation: { changes: 2, currency: 'EUR', limits: [{ limit: 'spend_ceiling', reason: 'raising this budget by €16.00 would take Test portfolio past its €10.00/day ceiling — €0.00 of increases already authorised today' }] } } })
     expect([await budget('pair-1'), await budget('pair-2')]).toEqual([12, 12]); await cap(1600); expect(await send('POST', `/advertising/changes/${ids[0]}/undo`)).toMatchObject({ status: 200, body: { reversed: 2 } }); expect([await budget('pair-1'), await budget('pair-2')]).toEqual([20, 20]); await inside(() => db().adSpendCeiling.deleteMany({}))
   })
-  it('🔴 the same campaign twice in one press counts once under the ceiling, with the way back to its first budget', async () => {
-    const cap = (dailyCapCents: number) => inside(() => db().adSpendCeiling.create({ data: { grain: 'PORTFOLIO', scopeId: 'pf-test', label: 'Test portfolio', dailyCapCents } }))
-    // One line has the budget and the state, so the two lines go back one by one: 12 → 15 → 20 is €8. €16 of today are used by the test before.
-    const ids: string[] = []; for (const body of [{ dailyBudget: 15, status: 'PAUSED' }, { dailyBudget: 12 }]) ids.push((await send('PATCH', '/advertising/campaigns/pair-1', { ...body, applyImmediately: true })).body.actionLogId)
-    await inside(() => db().advertisingActionLog.updateMany({ where: { id: { in: ids } }, data: { executionId: 'twice-press' } })); await cap(2500)
-    expect(await send('POST', `/advertising/changes/${ids[1]}/undo`)).toMatchObject({ status: 200, body: { reversed: 2 } }); expect(await budget('pair-1')).toBe(20); await inside(() => db().adSpendCeiling.deleteMany({}))
+  it('🔴 the same campaign twice in one press: its moves up count together under the ceiling, and none of them twice', async () => {
+    const cap = (dailyCapCents: number) => inside(async () => { await db().adSpendCeiling.deleteMany({}); await db().adSpendCeiling.create({ data: { grain: 'PORTFOLIO', scopeId: 'pf-test', label: 'Test portfolio', dailyCapCents } }) })
+    // One line has the budget and the state, so the two lines go back one by one: 12 → 15 → 20 is €8.
+    const press = async (executionId: string) => { const ids: string[] = []; for (const body of [{ dailyBudget: 15, status: 'PAUSED' }, { dailyBudget: 12 }]) ids.push((await send('PATCH', '/advertising/campaigns/pair-1', { ...body, applyImmediately: true })).body.actionLogId); await inside(() => db().advertisingActionLog.updateMany({ where: { id: { in: ids } }, data: { executionId } })); return () => send('POST', `/advertising/changes/${ids[1]}/undo`) }
+    // €16 of today are used by the test before: €24 fit under €25.
+    const first = await press('twice-1'); await cap(2500); expect(await first()).toMatchObject({ status: 200, body: { reversed: 2 } }); expect(await budget('pair-1')).toBe(20)
+    // €19 are used now (a line with a state is not counted there). Under €24 the first move fits and the second does not: one question, and nothing goes back by half.
+    const second = await press('twice-2'); await cap(2400); expect(await second()).toMatchObject({ status: 409, body: { reversed: 0, needsConfirmation: { changes: 1, limits: [{ limit: 'spend_ceiling' }] } } }); expect(await budget('pair-1')).toBe(12)
+    await inside(() => db().adSpendCeiling.deleteMany({})); expect(await second()).toMatchObject({ status: 200, body: { reversed: 2 } })
   })
   it('inside the limits nothing is asked', async () => { const [id] = await lowered('one', { b: 50 }); expect(await send('POST', `/advertising/changes/${id}/undo`)).toMatchObject({ status: 200, body: { reversed: 1 } }) })
   it('🔴 a change that no longer stands is refused as before: a yes puts nothing over a newer value', async () => {

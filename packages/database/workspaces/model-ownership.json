@@ -185,6 +185,7 @@
     "ListingWizard",
     "ScheduledImagePublish",
     "ScheduledWizardPublish",
+    "PlannedPublish",
     "WizardStepEvent",
     "WizardTemplate",
     "AuditLog",

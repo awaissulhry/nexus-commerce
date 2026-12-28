@@ -212,7 +212,7 @@ const catalogTransferRoutes: FastifyPluginAsync = async fastify => {
   })
   fastify.post('/catalog-transfer/source/inspect', async (request, reply) => {
     const part = await request.file({ limits: { files: 1, fileSize: TRANSFER_MAX_FILE_BYTES } })
-    if (!part) throw new Error('Choose a CSV, XLSX or JSON source file')
+    if (!part) throw new Error('Choose a CSV, tab file (.txt, .tsv), XLSX or JSON source file')
     return reply.code(201).send(await inspectCatalogSource(await part.toBuffer(), part.filename, actor(request)))
   })
   fastify.post('/catalog-transfer/source/fetch', async (request, reply) => {
@@ -242,7 +242,7 @@ const catalogTransferRoutes: FastifyPluginAsync = async fastify => {
       if (part.type === 'file') { filename = part.filename; buffer = await part.toBuffer() }
       else fields[part.fieldname] = String(part.value ?? '')
     }
-    if (!buffer) throw new Error('Choose a CSV, XLSX or XLSM file')
+    if (!buffer) throw new Error('Choose a CSV, a tab file (.txt, .tsv), an XLSX or an XLSM file')
     if (!['create', 'update', 'upsert'].includes(fields.mode)) throw new Error('Choose Create, Update or Create or update')
     if (fields.blankPolicy && !['ignore', 'clear'].includes(fields.blankPolicy)) throw new Error('Blank cells must be ignored or cleared')
     // CFI-1 — every workbook is read on the parse worker, by what it IS; `format` is only the operator's hint.

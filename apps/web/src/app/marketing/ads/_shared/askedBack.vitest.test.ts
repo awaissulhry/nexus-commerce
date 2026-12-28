@@ -23,6 +23,11 @@ describe('the question', () => {
     expect(wasBefore([...l(over(142, 70)), ...l(over(150, 70))], 2, 'EUR')).toEqual({ says: '2 values of before go past limits you set yourself:', lines: ['€1.42 is over your highest bid, €0.70', '€1.50 is over your highest bid, €0.70'] })
     expect(wasBefore(l(over(142, 70)), 3, null)).toEqual({ says: '3 values of before go past limits you set yourself:', lines: ['1.42 is over your highest bid, 0.70'] })
   })
+  it('🔴 who may not see money reads which limit it is, says yes, and it goes', async () => {
+    const blind: BackAnswer = { status: 409, body: { reversed: 0, reason: 'This goes past your bid or budget limit. It is your own limit, so you can send it anyway.', needsConfirmation: { limits: [{ limit: 'entity_bounds', reason: 'It is past your bid or budget limit' }], changes: 1, currency: 'EUR' } } }
+    expect(wasBefore([{ limit: 'entity_bounds', reason: 'It is past your bid or budget limit' }], 1, 'EUR')).toEqual({ says: 'The value of before goes past a limit you set yourself:', lines: ['It is past your bid or budget limit'] })
+    const { sent, seen, out } = await press(['a'], { a: blind }, true); expect(seen).toMatchObject([{ changes: 1, limits: [{ reason: 'It is past your bid or budget limit' }] }]); expect(sent).toEqual([['a', {}], ['a', { confirmOwnLimits: true }]]); expect(out.get('a')!.status).toBe(200)
+  })
   it('🔴 many in one press: one question, what went already is named, and only what waited is sent again with the yes', async () => {
     for (const inTurn of [false, true]) {
       const { out, sent, seen, steps } = await press(['a', 'b', 'c'], { a: over(142, 70), c: over(150, 70, 2) }, true, inTurn)

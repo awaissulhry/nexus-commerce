@@ -28,7 +28,10 @@ const notSent = (error: unknown) => error instanceof GatewayRefusal || error ins
 async function listingRefusal(id: string, channel: string): Promise<string | null> {
   // The whole row: the lock reads columns that a later migration brings (`presenceIntent`, `endedAt`) as soon as they exist.
   const listing = await prisma.channelListing.findFirst({ where: { id } })
-  if (!listing) return 'This listing is not in Nexus any more. Reload the page.'
+  return listing ? listingStop(listing, channel) : 'This listing is not in Nexus any more. Reload the page.'
+}
+/** The same for a row that is read already: the plan for many products says it before the press. */
+export function listingStop(listing: Parameters<typeof assertPushAllowed>[0] & Parameters<typeof isStillDraftListing>[0], channel: string): string | null {
   if (isStillDraftListing(listing)) return `This is still a draft: it is not on ${channel} yet. Its photos go with its first publish.`
   // Drafts are out already, so the strict lock is the publish lock here.
   return assertPushAllowed(listing)?.sentence ?? null

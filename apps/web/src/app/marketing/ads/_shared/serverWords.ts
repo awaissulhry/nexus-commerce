@@ -7,8 +7,8 @@
  *
  * Pure (`serverWords.vitest.test.ts`). Nothing of it may show a field name, an id or a code in brackets.
  */
+import { ebayMarketStoppedWords, ebayStoppedWords, START_IN_ROOM } from '@nexus/shared/ads-ebay-stop'
 import { formatMoney } from '../_shell/adsMarkets'
-import { monthSpent, RAISE_FIRST } from './ebayMonth'
 
 export interface Told { /** The money of the line. None: a number without a sign. */ currency?: string | null; /** The shop this went to. */ shop?: 'Amazon' | 'eBay' }
 type Say = (m: RegExpExecArray, o: Told) => string
@@ -22,20 +22,15 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** Dates as a person writes them: "15 Jan 2027". */
 export const datesIn = (text: string): string => text.replace(/\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?/g, (all, y: string, m: string, d: string) => (MONTHS[Number(m) - 1] ? `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}` : all))
 
+/** ", and that stays": the newer value, when the answer holds it ("normal bid €0.50"); several of them in a list. */
+const standsNow = (now: string | undefined): string => {
+  if (!now || now.includes('…') || now === 'something else') return ', and that stays'
+  const one = /^([a-z][a-z ]*) (\S+(?:\s[\d.,]+)?)$/.exec(now)
+  return one ? `. The ${one[1] === 'daily budget' ? 'budget a day' : one[1]} is ${datesIn(one[2]!)} now, and that stays` : `. What stands there now stays: ${datesIn(now)}`
+}
+
 /** The browser found no way to Nexus. */
 export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
-/** The Control room can always start again. The button at the top of the page follows Amazon only, and a phone has no room for it. */
-const IN_THE_ROOM = 'Start it again in the Control room first'
-/** The stop of eBay with its reason. Stopped by the money of the month it does not start there (`_frame/stopAll.ts`). */
-function ebayStopped(why: string, o: Told): string {
-  const spent = monthSpent(why)
-  if (spent) return `eBay ads automation stopped itself: ${spent}. ${RAISE_FIRST}`
-  if (/^Stopped with Stop all$/i.test(why)) return `eBay ads automation was stopped with “Stop all”. ${IN_THE_ROOM}`
-  if (/^eBay stopped in the Control room$/i.test(why)) return `eBay ads automation was stopped in the Control room. Start it again there first`
-  if (!why || /^(?:no reason recorded|operator halt)$/i.test(why)) return `eBay ads automation is stopped, and nobody wrote down why. ${IN_THE_ROOM}`
-  const said = clean(why, o)
-  return said ? `eBay ads automation is stopped. The reason: “${said}”. Look at that first, then start it again in the Control room` : 'eBay ads automation is stopped, for a reason that Nexus has no plain words for. Look at it in the Control room first'
-}
 const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   // ── a question of a rule about something that is gone ──
   [/^No (?:local )?(?:ad ?group|ad ?target|campaign|keyword|product ad)\S*(?: \w+){0,3} (?:in context|for \w+=)|\bin context\b/i, 'What it asks about is not in Nexus any more. Say No, and the rule looks again'],
@@ -101,8 +96,11 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/is a (Sponsored (?:Brands|Display))[^.]*campaign\. Nexus changes/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
   // ── what holds Nexus ──
   // Why eBay was stopped is never left out: a person must know it before they start it again.
-  [/^ebay ads automation state is halted(?: \((.*)\))?(?: [—-] |$)/i, (m, o) => ebayStopped(m[1] ?? '', o)],
-  [/ads automation is stopped|automation_halted/, `All ads automation is stopped. ${IN_THE_ROOM}`],
+  // The server says it in these words already; the line below is for the notes of older writes.
+  [/^(?:eBay ads automation (?:is |was )?stopped\b|All ads of eBay .+ are stopped by the switch)/, (m) => m.input!],
+  [/^ebay ads automation state is halted(?: \((.*)\))?(?: [—-] |$)/i, (m, o) => ebayStoppedWords(m[1], (t) => clean(t, o))],
+  [/^kill switch is ON for EBAY\/(\w+)/, (m) => ebayMarketStoppedWords(m[1]!)],
+  [/ads automation is stopped|automation_halted/, `All ads automation is stopped. ${START_IN_ROOM}`],
   [/connection mode=|needs production|connection_mode_not_production/, 'This market runs in test mode: nothing goes to Amazon'],
   [/writes are not enabled for this Amazon Ads profile/, 'Nexus may not write to this market yet. You open it in Ads settings'],
   [/live-write allowlist|liveBidWritesEnabled|live bid writes are disabled/, '“Nexus may write” is off for this campaign'],
@@ -116,7 +114,7 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/a stop holds campaign/, 'A stop holds this campaign now. Change its bidding type when the stop is over'],
   [/refusing (?:an )?unattributable write/, 'Nexus does not find the campaign of this change. Read the page again'],
   // ── it moved meanwhile, it is gone, it is the same ──
-  [/Changed since: now (?:[a-z][a-z ]*? )?(\S+?) \(the screen showed/, (m, o) => `Somebody changed it meanwhile. It is ${/^\d+¢$/.test(m[1]!) ? cents(m[1]!.slice(0, -1), o) : datesIn(m[1]!)} now, and that stays`],
+  [/Changed since: now (?:[a-z][a-z ]*? )?(\S+?) \(the screen showed/, (m, o) => (m[1] === '…' ? 'Somebody changed it meanwhile, and that stays' : `Somebody changed it meanwhile. It is ${/^\d+¢$/.test(m[1]!) ? cents(m[1]!.slice(0, -1), o) : datesIn(m[1]!)} now, and that stays`)],
   [/^(?:the )?(?:stop that held this bid low ended|stop was lifted meanwhile|not sent: the stop was lifted)/i, 'The stop that held this bid low has just ended. Nothing was changed: set it once more'],
   [/a stop only lowers a bid/, 'A stop only lowers a bid, and this one is low already'],
   [/^(?:no_changes)$/, 'It is like this already'],
@@ -149,6 +147,10 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/match the listing to a product first/, 'Match the listing to a product first'],
   [/Priority is not available on eBay Spain/, 'eBay has no Priority ads in Spain'],
   // ── taking back ──
+  // "Undo would overwrite …": who, and what stands there now. A normal bid stays named so: the bid of an hour can be another one.
+  [/Changed since(?:: now (.+?))?(?:, set by (.+?))?\. Undo would overwrite/, (m) => `${(m[2] ?? 'somebody').replace(/^[a-z]/, (x) => x.toUpperCase())} changed it meanwhile${standsNow(m[1])}`],
+  [/^Not put back: this change is older than Nexus' note.*?the normal bid would stay (.+?)\. Set the bid/, (m) => `Nexus does not know the normal bid from before this change. Only the bid of this hour would go back, and your normal bid would stay ${m[1] === '…' ? 'as it is' : m[1]}. Set the bid you want by hand: then both change`],
+  [/^Not put back: a stop is on, and the Brain runs the bids/, 'A stop is on, and the Brain runs the bids of this campaign: it gives them back itself. Set the bid you want: the Brain keeps that one'],
   [/Already undone|undone already/, 'It is taken back already'],
   [/^internal server error$/i, 'Nexus did not answer. Look at it again before you send it once more'],
   [/older than the (.+?) undo window|rollback_window_expired/i, (m) => (m[1] ? `It is too late: this can go back for ${m[1].replace(/^(\d+)-(hour|day)$/, '$1 $2s')}` : 'It is too late to take it back')],
@@ -219,6 +221,8 @@ export function serverWords(said: unknown, o: Told & { status?: number } = {}): 
   // A whole sentence was written for a person; a note of the log was not.
   return /^[A-Z“"].*[.!?]$/.test(text) && !hasCode(text) ? rest : `${who} said no. ${rest}`
 }
+/** The reason behind "Not taken back": a sentence of the server that begins with "Not put back" says it only once. */
+export const notBackSaid = (words: string): string => `Not taken back: ${words.replace(/^Not put back: /, '')}`
 /** The answer to something new: added, kept in Nexus only (and why), or refused (and why). */
 export const addedWords = (r: { added: boolean; savedOnly?: boolean; reason?: string | null }, o: Told = {}): string => (r.added ? '–' : r.savedOnly ? plainWords(r.reason, o) || `${shopOf(o)} does not have it yet` : serverWords(r.reason, o))
 /** Why the shop shows an ad or not: Amazon gives a list of codes. */

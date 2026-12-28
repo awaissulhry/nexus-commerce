@@ -47,6 +47,7 @@ import { amazonSendOf, batchEuQuantityConflicts, createdQuantity, euConflictMess
 import { BATCH_HEARTBEAT_MS, BATCH_KIND, BATCH_REVIEW_TTL_MS, LIFECYCLE_KIND, MAX_BATCH_FAMILIES, MAX_BATCH_REVIEWS, batchStageOf, cancelWaitingChildren,
   lifecycleStepOf, manyOptionsOf, readFamilyPresence, reviewPairKey, reviewPairs, runPublicationBatch, statusPairKey } from './publication-batch.processor.js'
 import { AMAZON_FEED_MESSAGE_CAP } from './studio-publication-amazon-batch.js'
+import type { PlannedMark } from '../publish-plan/when.js'
 
 /** One family has at most a few dozen destinations (markets × accounts × listings). */
 export const MAX_BATCH_DESTINATIONS = 25
@@ -54,12 +55,22 @@ const SPARSE = new Set(['AMAZON', 'EBAY', 'ETSY'])
 /** Reviews a batch closed without sending them; they never become sendable again. */
 const CLOSED_UNSENT = new Set(['NOT_SENT', 'CANCELLED', 'BLOCKED'])
 
-interface BatchReviewInput { reviewId: string; selectionToken?: string; confirmOverwrite?: boolean; locationId?: string }
+/** What a publish on a day adds to the batch it makes (services/publish-plan/run.service.ts). A press of "Publish" gives nothing. */
+export interface BatchExtras {
+  /** Runs last in the batch's own transaction: when it throws, there is no batch and nothing is sent. */
+  inTransaction?: (tx: Prisma.TransactionClient, batchId: string) => Promise<void>
+  /** Kept in the header: the sender asks `plannedHold` before each listing. */
+  planned?: PlannedMark
+  /** Reviews of several families (`{ reviews }`): how many at once, when more than one window may hold. */
+  most?: number
+}
 
-function parseRequest(body: unknown): BatchReviewInput[] {
+export interface BatchReviewInput { reviewId: string; selectionToken?: string; confirmOverwrite?: boolean; locationId?: string }
+
+function parseRequest(body: unknown, most = MAX_BATCH_DESTINATIONS): BatchReviewInput[] {
   const reviews = object(body).reviews
   if (!Array.isArray(reviews) || !reviews.length) throw new WorkspaceScopeError('Choose at least one destination to publish.', 400)
-  if (reviews.length > MAX_BATCH_DESTINATIONS) throw new WorkspaceScopeError(`Publish to at most ${MAX_BATCH_DESTINATIONS} destinations at once.`, 400)
+  if (reviews.length > most) throw new WorkspaceScopeError(`Publish to at most ${most} destinations at once.`, 400)
   const parsed = reviews.map(raw => {
     const entry = object(raw)
     if (typeof entry.reviewId !== 'string' || !entry.reviewId || entry.reviewId.length > 200) throw new WorkspaceScopeError('Every destination needs its review.', 400)
@@ -210,7 +221,7 @@ async function createFamiliesBatch(body: unknown, userId: string | null): Promis
   return { batchId }
 }
 
-interface CheckedReview {
+export interface CheckedReview {
   review: BatchReviewInput
   row: { id: string; status: string; changeCount: number | null; productId: string | null; aliasKey: string | null; changes: Prisma.JsonValue }
   data: Record<string, any>
@@ -221,10 +232,11 @@ interface CheckedReview {
  * Every content review a batch will send, checked inside the batch's transaction: the caller's own, still a sendable
  * review (not sent, not closed, not in another batch, not expired), its ticks current; no two reviews of one listing; no
  * earlier publication there still waiting for a result; Amazon's one EU quantity kept. `extra` adds the caller's own
- * check of each review (a refusal sentence, or null).
+ * check of each review (a refusal sentence, or null). `own`: the reviewed batch whose reviews these are (a publish on a day
+ * takes them out of it).
  */
-async function checkReviews(tx: Prisma.TransactionClient, reviews: BatchReviewInput[], userId: string | null, now: Date,
-  extra: (row: CheckedReview['row'], data: Record<string, any>, label: string) => string | null = () => null): Promise<CheckedReview[]> {
+export async function checkReviews(tx: Prisma.TransactionClient, reviews: BatchReviewInput[], userId: string | null, now: Date,
+  extra: (row: CheckedReview['row'], data: Record<string, any>, label: string) => string | null = () => null, own: string | null = null): Promise<CheckedReview[]> {
   const rows = await tx.bulkOperation.findMany({ where: { id: { in: reviews.map(r => r.reviewId) }, userId },
     select: { id: true, status: true, kind: true, expiresAt: true, batchId: true, changeCount: true, productId: true, aliasKey: true, changes: true } })
   const byId = new Map(rows.map(row => [row.id, row]))
@@ -236,7 +248,7 @@ async function checkReviews(tx: Prisma.TransactionClient, reviews: BatchReviewIn
     const label = destinationLabel(data.scope, row.aliasKey ? labels.get(row.aliasKey) : null)
     if (CLOSED_UNSENT.has(row.status)) throw new WorkspaceScopeError(`${label}: this review was not sent and is closed. Review the current values again.`, 409)
     if (row.status !== 'PREVIEW') throw new WorkspaceScopeError(`${label}: this review was already sent. Check its result.`, 409)
-    if (row.batchId) throw new WorkspaceScopeError(`${label}: this review already belongs to another batch.`, 409)
+    if (row.batchId && row.batchId !== own) throw new WorkspaceScopeError(`${label}: this review already belongs to another batch.`, 409)
     if (!row.expiresAt || row.expiresAt.getTime() <= now.getTime()) throw new WorkspaceScopeError(`${label}: this review expired. Review the current values again.`, 409)
     if (SPARSE.has(String(data.scope?.channel))) {
       if (data.changeVersion !== 1 || !data.changePlan) throw new WorkspaceScopeError(`${label}: refresh this review to choose the fields to publish.`, 409)
@@ -281,17 +293,17 @@ async function stampReviews(tx: Prisma.TransactionClient, children: CheckedRevie
  * Step 6 — a body with `productIds` and `destinations` (the products list) queues a review of many families instead.
  * Build shape v2, P6 — a body with `plan` (`PublishPlanSubmit`) is one mixed Publish (`createPlanBatch`).
  */
-export async function createPublicationBatch(body: unknown, userId: string | null): Promise<{ batchId: string }> {
+export async function createPublicationBatch(body: unknown, userId: string | null, extras: BatchExtras = {}): Promise<{ batchId: string }> {
   const input = object(body)
   if (input.plan !== undefined) {
     if (input.reviews !== undefined || input.productIds !== undefined) throw new WorkspaceScopeError('Send either a plan, reviews, or products with destinations.', 400)
-    return createPlanBatch(input.plan, userId)
+    return createPlanBatch(input.plan, userId, extras)
   }
   if (input.productIds !== undefined || input.destinations !== undefined) {
     if (input.reviews !== undefined) throw new WorkspaceScopeError('Send either reviews or products with destinations, not both.', 400)
     return createFamiliesBatch(body, userId)
   }
-  const reviews = parseRequest(body)
+  const reviews = parseRequest(body, extras.most)
   const batchId = randomUUID()
   const now = new Date()
   await prisma.$transaction(async tx => {
@@ -300,8 +312,9 @@ export async function createPublicationBatch(body: unknown, userId: string | nul
     await tx.bulkOperation.create({ data: { id: batchId, userId, status: 'QUEUED', kind: BATCH_KIND, productCount: children.length,
       changeCount: children.reduce((sum, child) => sum + (child.row.changeCount ?? 0), 0),
       productId: families.size === 1 ? [...families][0] : null, checkCount: 0, nextCheckAt: new Date(now.getTime() + BATCH_HEARTBEAT_MS),
-      changes: json({ kind: BATCH_KIND, children: children.map(child => child.row.id), cancelRequestedAt: null }) } })
+      changes: json({ kind: BATCH_KIND, children: children.map(child => child.row.id), cancelRequestedAt: null, ...(extras.planned ? { planned: extras.planned } : {}) }) } })
     await stampReviews(tx, children, batchId, userId, now)
+    await extras.inTransaction?.(tx, batchId)
   })
   await dispatchPublicationBatch(batchId)
   return { batchId }
@@ -315,8 +328,8 @@ export async function createPublicationBatch(body: unknown, userId: string | nul
  * values it carries (cleared after it succeeds) and its place in the send order. The values the listing outgrew are
  * cleared once the batch exists; then the batch is queued.
  */
-async function createPlanBatch(planBody: unknown, userId: string | null): Promise<{ batchId: string }> {
-  const { preparePlanSubmit, heldTickRefusal, clearOutgrown } = await import('./publish-plan.js')
+async function createPlanBatch(planBody: unknown, userId: string | null, extras: BatchExtras = {}): Promise<{ batchId: string }> {
+  const { preparePlanSubmit, contentRefusal, clearOutgrown } = await import('./publish-plan.js')
   const prepared = await preparePlanSubmit(planBody)
   const contents = prepared.destinations.flatMap((entry, at) => entry.content ? [{ at, entry, review: entry.content as BatchReviewInput }] : [])
   if (!contents.length && !prepared.groups.length) throw new WorkspaceScopeError('Nothing is ticked to send. Tick a change or a waiting value.', 400)
@@ -336,21 +349,12 @@ async function createPlanBatch(planBody: unknown, userId: string | null): Promis
   const now = new Date()
   try {
     await prisma.$transaction(async tx => {
-      const byReview = new Map(contents.map(c => [c.review.reviewId, c.entry]))
-      const children = await checkReviews(tx, contents.map(c => c.review), userId, now, (row, data, label) => {
-        const entry = byReview.get(row.id)!
-        const scope = object(data.scope)
-        if (row.productId !== prepared.familyId || scope.channel !== entry.scope.channel || scope.marketplace !== entry.scope.marketplace || scope.accountId !== entry.scope.accountId)
-          return `${label}: this review is for another product or destination. Review again.`
-        // Aliases (Owner 2026-10-05): the review must be of the same listing there — the main listing, or that alias.
-        if ((row.aliasKey ?? '') !== entry.destination.aliasKey)
-          return `${entry.label}: this review is for ${row.aliasKey ? 'another listing (an alias)' : 'the main listing'} on this market, not the listing chosen. Review again.`
-        return heldTickRefusal(entry, data)
-      })
+      const children = await checkReviews(tx, contents.map(c => c.review), userId, now, contentRefusal(prepared))
       await tx.bulkOperation.create({ data: { id: batchId, userId, status: 'QUEUED', kind: BATCH_KIND, productCount: order.length,
         changeCount: children.reduce((sum, child) => sum + (child.row.changeCount ?? 0), 0) + prepared.groups.reduce((sum, group) => sum + group.values.length, 0),
         productId: prepared.familyId, checkCount: 0, nextCheckAt: new Date(now.getTime() + BATCH_HEARTBEAT_MS),
-        changes: json({ kind: BATCH_KIND, stage: 'send', children: order, cancelRequestedAt: null, plan: { familyId: prepared.familyId, outgrown: prepared.outgrown.length } }) } })
+        changes: json({ kind: BATCH_KIND, stage: 'send', children: order, cancelRequestedAt: null, plan: { familyId: prepared.familyId, outgrown: prepared.outgrown.length },
+          ...(extras.planned ? { planned: extras.planned } : {}) }) } })
       await stampReviews(tx, children, batchId, userId, now)
       for (const { group, previewId } of lifecycle) {
         const row = await tx.bulkOperation.findFirst({ where: { id: previewId, kind: LIFECYCLE_KIND, userId, status: 'PREVIEW', batchId: null }, select: { changes: true } })
@@ -360,6 +364,7 @@ async function createPlanBatch(planBody: unknown, userId: string | null): Promis
           data: { batchId, expiresAt: new Date(now.getTime() + BATCH_REVIEW_TTL_MS), changes: json({ ...object(row.changes), batch }) } })
         if (stamped.count !== 1) throw new WorkspaceScopeError('A waiting value changed while the batch was being made. Review again.', 409)
       }
+      await extras.inTransaction?.(tx, batchId)
     })
   } catch (error) {
     // Nothing was queued: the previews made for this batch are removed (never sent; nobody else knows their ids).
