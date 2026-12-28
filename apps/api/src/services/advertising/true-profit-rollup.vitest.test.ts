@@ -4,18 +4,31 @@
  *   market   the cost of a product is kept in euro and comes off in the money of the sale, at the rate of that day
  *   euro     a market in euro stays as it always was, to the cent
  *   no rate  the cost is not known: no profit and no limit for ads, never 1:1
+ *   at once  a job that read a row before the repair and writes after it brings no old amount back, and the cost is changed once
  *   before   rows from before the repair are put right once, with what came later in them (fees, ads cost)
  * All products, prices and rates are made up.
  */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
-vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
+/** What happens right after a job has read the amounts of a row, once. */
+const between = vi.hoisted(() => ({ run: null as (() => Promise<unknown>) | null }))
+vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => {
+  const model = Reflect.get(database.client, p) as Record<string, (a: { select?: { cogsCents?: boolean } }) => Promise<unknown>>
+  if (p !== 'productProfitDaily' || !between.run) return model
+  const read = (how: 'findMany' | 'findUnique') => async (a: { select?: { cogsCents?: boolean } }) => { const row = await model[how]!(a), run = between.run; if (run && a.select?.cogsCents) { between.run = null; await run() } return row }
+  return new Proxy(model, { get: (m, k) => (k === 'findMany' || k === 'findUnique' ? read(k) : Reflect.get(m, k)) })
+} }) }))
 // Every shop takes 15 %.
-vi.mock('../amazon-real-fees.service.js', () => ({ getCachedReferralResolver: async () => ({ resolve: () => ({ pct: 0.15 }) }) }))
+vi.mock('../amazon-real-fees.service.js', () => ({ getCachedReferralResolver: async () => ({ resolve: () => ({ pct: 0.15 }) }), getRealFbaPerUnitResolver: async () => null }))
+vi.mock('../sp-api-reports.service.js', () => ({ fetchSpApiReport: async () => ({ payload: 'sku\tasin\tcurrency\testimated-fee-total\nLAMP\tB0TEST\tGBP\t3.00\n' }) }))
 import { computeProductTargetAcos } from './ads-target-acos.service.js'
-import { runTrueProfitRollupOnce } from './true-profit-rollup.service.js'
+import { openCostMoney } from '../ads-core/cost-money.js'
+import { runFbaFeesIngest } from './fba-fees-ingest.service.js'
+import { fillAdSpend, putCostsInMarketMoney, runTrueProfitRollupOnce } from './true-profit-rollup.service.js'
 
 const db = () => database.client as any
 const dayAt = (ago: number) => new Date(`${new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10)}T00:00:00Z`)
@@ -92,5 +105,39 @@ describe('the rows from before', () => {
     expect(await roll()).toMatchObject({ costsPutRight: 3 })
     expect([(await row('SE')).cogsCents, (await row('PL')).cogsCents]).toEqual([44_500, 21_500])
     expect(await row('CZ')).toMatchObject({ cogsCents: 0, trueProfitCents: null, coverage: { hasCostPrice: false } }); expect((await row('PL')).coverage).toMatchObject({ costEstimated: true, hasCostPrice: false })
+  })
+})
+
+describe('two jobs at once on a row from before', () => {
+  /** £100, a cost of €40 that still stands as £40, a fee of £15. */
+  const old = (marketplace = 'UK') => db().productProfitDaily.create({ data: { productId: 'lamp', marketplace, date: dayAt(1), unitsSold: 1, grossRevenueCents: 10_000, cogsCents: 4_000, referralFeesCents: 1_500, trueProfitCents: 4_500, coverage: { hasCostPrice: true } } })
+  const repair = async () => putCostsInMarketMoney(await openCostMoney())
+  it('🔴 the fees had read it before the repair and write after it: the new cost and its mark stay, and the next night changes nothing', async () => {
+    await old(); between.run = repair
+    expect(await runFbaFeesIngest({ marketplaceId: 'A1F83G8C2ARO7P' })).toMatchObject({ skusFound: 1, profitRowsUpdated: 1, errors: [] }); expect(between.run).toBeNull()
+    const right = { cogsCents: 3_400, fbaFulfillmentFeesCents: 300, trueProfitCents: 4_800, coverage: { hasCostPrice: true, hasFbaFee: true, costInMarketMoney: true } }
+    expect(await row('UK')).toMatchObject(right); expect(await repair()).toBe(0); expect(await row('UK')).toMatchObject(right)
+  })
+  it('🔴 the same for the ads cost', async () => {
+    await old(); await db().campaign.create({ data: { id: 'c', name: 'c', type: 'SP', status: 'ENABLED', dailyBudget: '5.00', startDate: dayAt(60), marketplace: 'UK', externalCampaignId: 'X', adGroups: { create: { id: 'g', name: 'g', defaultBidCents: 30, productAds: { create: { productId: 'lamp', asin: 'B0TEST' } } } } } })
+    await db().amazonAdsDailyPerformance.create({ data: { profileId: 'P', marketplace: 'UK', adProduct: 'SPONSORED_PRODUCTS', entityType: 'CAMPAIGN', entityId: 'X', localEntityId: 'c', date: dayAt(1), currencyCode: 'GBP', costMicros: 7_000_000n } })
+    try {
+      between.run = repair; expect(await fillAdSpend(dayAt(1))).toEqual({ productsUpdated: 1, errors: [] }); expect(between.run).toBeNull()
+      const right = { cogsCents: 3_400, advertisingSpendCents: 700, trueProfitCents: 4_400, coverage: { hasAdSpend: true, costInMarketMoney: true } }
+      expect(await row('UK')).toMatchObject(right); expect(await repair()).toBe(0); expect(await row('UK')).toMatchObject(right)
+    } finally { await db().amazonAdsDailyPerformance.deleteMany({}); await db().campaign.deleteMany({}) }
+  })
+  it('🔴 the ads cost comes while the repair counts: what is left holds both', async () => {
+    await old(); between.run = () => db().productProfitDaily.updateMany({ data: { advertisingSpendCents: 700, trueProfitCents: 3_800, coverage: { hasCostPrice: true, hasAdSpend: true } } })
+    expect(await repair()).toBe(1); expect(await row('UK')).toMatchObject({ cogsCents: 3_400, advertisingSpendCents: 700, trueProfitCents: 4_400, coverage: { hasAdSpend: true, costInMarketMoney: true } })
+  })
+  it('nobody writes such a row past this way', () => {
+    const src = join(import.meta.dirname, '../..'), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    expect(files.filter((f) => /productProfitDaily\s*\.update(Many)?\(/.test(readFileSync(join(src, f), 'utf8')))).toEqual(['services/advertising/profit-row.ts'])
+  })
+  it('a market of eBay with its money in the name is put right; the bucket of all its orders stays as it is', async () => {
+    await db().marketplace.create({ data: { channel: 'EBAY', code: 'UK', name: 'eBay UK', region: 'EU', currency: 'GBP', language: 'en' } })
+    await old('EBAY_GB'); await old('EBAY-GLOBAL'); expect(await repair()).toBe(1)
+    expect([(await row('EBAY_GB')).cogsCents, (await row('EBAY-GLOBAL')).cogsCents]).toEqual([3_400, 4_000])
   })
 })

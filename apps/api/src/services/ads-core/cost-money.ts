@@ -21,7 +21,7 @@ export interface CostMoney {
   rate: (currency: string | null, day: string) => number | null
   /** The money of a sale. `said`: what the order or the listing says. EUR is also what stands there when nobody said it, so then the market wins. */
   moneyOf: (channel: string, market: string, said?: string | null) => string | null
-  /** The money of a market whose channel is not known; null when its channels disagree. */
+  /** The money of a market whose channel is not known, or stands before it (`EBAY_GB`); null when its channels disagree or nobody knows it. */
   moneyAt: (market: string) => string | null
 }
 
@@ -31,7 +31,7 @@ export async function openCostMoney(): Promise<CostMoney> {
     master,
     rate: (currency, day) => (!currency ? null : currency === master ? 1 : rateOn(perEuro, master, currency, day)),
     moneyOf: (channel, market, said) => { const own = code(said); return own && own !== 'EUR' ? own : orNull(() => marketCurrency(channel, market, markets)) ?? own },
-    moneyAt: (market) => orNull(() => marketCurrencyAcrossChannels(market, markets)),
+    moneyAt: (market) => { const own = /^([A-Z]+)_([A-Z]{2})$/.exec(market); return orNull(() => (own ? marketCurrency(own[1]!, own[2]!, markets) : marketCurrencyAcrossChannels(market, markets))) },
   }
 }
 

@@ -27,6 +27,7 @@ import { getCachedReferralResolver } from '../amazon-real-fees.service.js'
 import { logger } from '../../utils/logger.js'
 import { inSaleMoney, openCostMoney, type CostMoney } from '../ads-core/cost-money.js'
 import { costIsEstimated, coverageWithCost, estimateCogsCents, marginOrUnknown, profitOrUnknown } from './profit-coverage.js'
+import { countInto } from './profit-row.js'
 
 interface RollupSummary {
   datesProcessed: string[]
@@ -347,7 +348,12 @@ const MOST_ROWS = 20_000
 /**
  * The rows of before in markets with other money than the costs: their cost stands in euro. It is changed with the rate of the day of
  * the sale, and what was left is counted again from the row itself, so the fees and the ads cost that came later stay. A row is done
- * once (`coverage.costInMarketMoney`). In a money without any rate the cost is not known: 0, and no profit.
+ * once (`coverage.costInMarketMoney`). In a money without any rate the cost is not known: 0, and no profit; it does not come back when
+ * a rate comes later.
+ *
+ * Left as they are: rows of a market whose money nobody can say from its name, above all `EBAY-GLOBAL`, which every order of eBay carries,
+ * whatever its money. Neither the limits of eBay (ads-core/ebay-margin.ts) nor the bids of a market read them; a page that adds all
+ * markets together does, and there their cost stays in euro until those days are out of its window. New rows of eBay are right.
  */
 export async function putCostsInMarketMoney(money: CostMoney): Promise<number> {
   const markets = (await prisma.productProfitDaily.groupBy({ by: ['marketplace'] })).map((m) => ({ market: m.marketplace, currency: money.moneyAt(m.marketplace) })).filter((m) => m.currency !== null && m.currency !== money.master)
@@ -355,23 +361,17 @@ export async function putCostsInMarketMoney(money: CostMoney): Promise<number> {
   for (const { market, currency } of markets) {
     while (done < MOST_ROWS) {
       const open = await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM "ProductProfitDaily" WHERE marketplace = ${market} AND "cogsCents" > 0 AND COALESCE(coverage->>'costInMarketMoney', '') <> 'true' ORDER BY date DESC, id LIMIT 500`
-      const rows = await prisma.productProfitDaily.findMany({
-        where: { id: { in: open.map((r) => r.id) } },
-        select: { id: true, date: true, unitsSold: true, grossRevenueCents: true, cogsCents: true, referralFeesCents: true, fbaFulfillmentFeesCents: true, fbaStorageFeesCents: true, advertisingSpendCents: true, returnsRefundsCents: true, otherFeesCents: true, coverage: true },
-      })
-      for (const r of rows) {
+      for (const { id } of open) await countInto({ id }, (r) => {
+        // Another run was first.
+        if ((r.coverage as Record<string, unknown> | null)?.costInMarketMoney === true) return null
         const rate = money.rate(currency, dateStr(r.date)), units = Math.max(1, r.unitsSold)
         const cogsCents = (costIsEstimated(r.coverage) ? (estimateCogsCents(Math.round(r.grossRevenueCents / units), rate) ?? 0) * units : inSaleMoney(r.cogsCents, rate)) ?? 0
         const row = { ...r, cogsCents }
         const left = r.grossRevenueCents - cogsCents - r.referralFeesCents - r.fbaFulfillmentFeesCents - r.fbaStorageFeesCents - r.advertisingSpendCents - r.returnsRefundsCents - r.otherFeesCents
         const trueProfitCents = profitOrUnknown(row, left)
-        // The old amount in the condition: a run beside this one that was first is not done twice.
-        await prisma.productProfitDaily.updateMany({
-          where: { id: r.id, cogsCents: r.cogsCents },
-          data: { cogsCents, trueProfitCents, trueProfitMarginPct: marginOrUnknown(trueProfitCents, r.grossRevenueCents), coverage: coverageWithCost(r.coverage, row, { costInMarketMoney: true }) },
-        })
-      }
-      done += rows.length
+        return { cogsCents, trueProfitCents, trueProfitMarginPct: marginOrUnknown(trueProfitCents, r.grossRevenueCents), coverage: coverageWithCost(r.coverage, row, { costInMarketMoney: true }) }
+      })
+      done += open.length
       if (open.length < 500) break
     }
   }
@@ -496,48 +496,35 @@ export async function fillAdSpend(
   for (const [key, advertisingSpendCents] of spendMap) {
     const [productId, marketplace] = key.split('::')
     try {
-      const row = await prisma.productProfitDaily.findUnique({
-        where: { productId_marketplace_date: workspaceKey({ productId, marketplace, date: start }) },
-        select: {
-          grossRevenueCents: true,
-          cogsCents: true,
-          referralFeesCents: true,
-          fbaFulfillmentFeesCents: true,
-          returnsRefundsCents: true,
-          coverage: true,
-        },
+      const written = await countInto({ productId_marketplace_date: workspaceKey({ productId, marketplace, date: start }) }, (row) => {
+        /**
+         * ACR.0.5 — without a cost price there is no such thing as true profit.
+         *
+         * Subtracting a cogsCents of 0 produces revenue-minus-fees and calls it profit, which
+         * is not conservative — it is the most flattering possible answer, and it was being
+         * shown as "True profit" on every campaign in the console.
+         *
+         * The first cut of this read `coverage.hasCostPrice`, which was wrong twice over: the
+         * flag was written `true` for the 122 products whose stored cost was literally 0 (714
+         * rows), and the column it wrote null into was `Int NOT NULL`, so Prisma would have
+         * rejected every patch at 03:00. `costIsKnown` judges the row's own numbers instead.
+         */
+        const trueProfitCents = profitOrUnknown(
+          row,
+          row.grossRevenueCents
+            - row.cogsCents
+            - row.referralFeesCents
+            - row.fbaFulfillmentFeesCents
+            - advertisingSpendCents
+            - row.returnsRefundsCents,
+        )
+        return {
+          advertisingSpendCents, trueProfitCents, trueProfitMarginPct: marginOrUnknown(trueProfitCents, row.grossRevenueCents),
+          coverage: coverageWithCost(row.coverage, row, { hasAdSpend: true }),
+        }
       })
-      if (!row) continue // rollup hasn't written this product yet — skip
-
-      /**
-       * ACR.0.5 — without a cost price there is no such thing as true profit.
-       *
-       * Subtracting a cogsCents of 0 produces revenue-minus-fees and calls it profit, which
-       * is not conservative — it is the most flattering possible answer, and it was being
-       * shown as "True profit" on every campaign in the console.
-       *
-       * The first cut of this read `coverage.hasCostPrice`, which was wrong twice over: the
-       * flag was written `true` for the 122 products whose stored cost was literally 0 (714
-       * rows), and the column it wrote null into was `Int NOT NULL`, so Prisma would have
-       * rejected every patch at 03:00. `costIsKnown` judges the row's own numbers instead.
-       */
-      const trueProfit = profitOrUnknown(
-        row,
-        row.grossRevenueCents
-          - row.cogsCents
-          - row.referralFeesCents
-          - row.fbaFulfillmentFeesCents
-          - advertisingSpendCents
-          - row.returnsRefundsCents,
-      )
-      const marginPct = marginOrUnknown(trueProfit, row.grossRevenueCents)
-      const coverage = coverageWithCost(row.coverage, row, { hasAdSpend: true })
-
-      await prisma.productProfitDaily.update({
-        where: { productId_marketplace_date: workspaceKey({ productId, marketplace, date: start }) },
-        data: { advertisingSpendCents, trueProfitCents: trueProfit, trueProfitMarginPct: marginPct, coverage },
-      })
-      productsUpdated++
+      // False: the rollup hasn't written this product yet — skip.
+      if (written) productsUpdated++
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       errors.push(`${key}: ${msg}`)
