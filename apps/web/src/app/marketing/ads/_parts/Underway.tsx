@@ -19,6 +19,12 @@ export function underwaySays(n: number, queued: readonly Pick<Queued, 'stopAt'>[
   return `${others} ${n === 1 ? 'is' : 'are'} on ${n === 1 ? 'its' : 'their'} way already. ${can.length ? stopSays(can.length, secondsLeft(Math.max(...can.map((q) => q.stopAt)), now), n) : queued.length ? `The time to stop ${n === 1 ? 'it' : 'them'} is over: take ${n === 1 ? 'it' : 'them'} back after this.` : ''}`.trim()
 }
 
+/** A stop that got only some of them: a press that left first cannot be stopped, another one still could. Pure. */
+export function partSays(stopped: number, left: number): string {
+  const say = (k: number) => (k === 1 ? '1 other change' : `${k} other changes`)
+  return `${say(stopped)} ${stopped === 1 ? 'was' : 'were'} stopped. Nothing of ${stopped === 1 ? 'it' : 'them'} was sent. ${left} had left already: take ${left === 1 ? 'it' : 'them'} back after this.`
+}
+
 /** Why the question has no other answer for this moment. */
 export const STOPPING = 'One moment: the other changes are being stopped'
 /**

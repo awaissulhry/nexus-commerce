@@ -3,7 +3,8 @@ import { call } from '../rules-automation/dayparting/_data/api'
 import { saveMode } from '../rules-automation/_rules/ruleApi'
 import { saveSchedule } from '../rules-automation/budget/_model/save'
 import { saveRule } from '../rules-automation/_maker/save'
-import { isLost, lostSaid, lostWords, notDone, refusedLine, saysLost } from './lostWords'
+import { isLost, lostSaid, lostWords, notDone, nothingTitle, refusedLine, saysLost } from './lostWords'
+import { serverWords } from './serverWords'
 
 afterEach(() => vi.unstubAllGlobals())
 const SAID = { tone: 'warning', title: 'No answer: it may be saved', text: 'Look in the list first, then press again.' }
@@ -16,6 +17,10 @@ describe('one form of words for a lost answer', () => {
     expect(notDone('Not created', 'You have a schedule with this name')).toEqual({ tone: 'danger', title: 'Not created', text: 'You have a schedule with this name' })
     expect(notDone('Not saved', `Night: ${lostWords()} · Day: Not this one`)).toEqual({ tone: 'warning', title: SAID.title, text: 'Night: Look in the list first, then press again. · Day: Not this one' })
     expect([refusedLine('Night', 'is still there.', 'Not this one'), refusedLine('Night', 'is still there.', lostWords('deleted'))]).toEqual(['“Night” is still there. Not this one', `“Night”: ${lostWords('deleted')}`]); expect([0, 500, 502, 409, 200].map((status) => isLost({ status }))).toEqual([true, true, true, false, false])
+  })
+  it('the older sentences of a lost answer have the same title, and through the words of the server it is not lost', () => {
+    expect(notDone('Not saved', 'No answer from Nexus. Look at the limits again before you save once more')).toEqual({ ...SAID, text: 'Look at the limits again before you save once more' }); expect(notDone('Not saved', 'No answer from Nexus')).toEqual(SAID)
+    expect(notDone('Not saved', serverWords(null, { status: 502 }))).toMatchObject({ title: SAID.title }); expect(notDone('Not saved', serverWords(lostWords(), { status: 0 }))).toMatchObject({ tone: 'warning', title: SAID.title, text: expect.stringMatching(/^Look in the list first, then press again/) })
   })
   it('🔴 a yes without a clear answer is not one of the refused: it may be on its way', () => {
     expect([lostWords(), 'No answer for this one', 'Refused: Not enough budget', 'Changed since you looked. Nothing was sent'].map(saysLost)).toEqual([true, true, false, false])
@@ -36,5 +41,8 @@ describe('one form of words for a lost answer', () => {
   it('campaigns that left their old schedule already are named', async () => {
     const s = await saveSchedule(async (_m, path) => (path === 'budget-schedules' ? { ok: false, status: 0, body: null, error: 'x' } : { ok: true, status: 200, body: {}, error: '' }) as never, { id: null, body: {} as never, moves: [{ id: 'o', name: 'Old', n: 1, keep: [], all: [] }] as never })
     expect(notDone('Not created', s.words!)).toEqual({ ...SAID, text: `${SAID.text} The campaigns left “Old” already.` })
+  })
+  it('🔴 a lost answer never stands under "Nothing was changed"', () => {
+    expect([nothingTitle(['“Night”: It changed since']), nothingTitle([`“Night”: ${lostWords()}`]), nothingTitle([])]).toEqual(['Nothing was changed', 'Nobody knows yet if it is done', 'Nothing was changed'])
   })
 })

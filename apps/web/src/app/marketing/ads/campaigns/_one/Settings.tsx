@@ -8,19 +8,22 @@ import { adsMarketName } from '@nexus/shared/ads-places'
 import type { AdsOneAbout, AdsOneCampaign, AdsOneGroup } from '@nexus/shared/ads-one'
 import { Banner, DateField, Listbox, SummaryTable, Thumbnail, ToolbarButton } from '@/design-system/components'
 import { EditModeBar } from '@/design-system/patterns'
-import { Button, Checkbox, Input, NumberStepper, SegmentedControl, Tag, Toggle } from '@/design-system/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Tag, Toggle } from '@/design-system/primitives'
+import { PercentStepper } from '../../_parts/PercentStepper'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { GOAL_WORDS, TYPE_WORDS, heldWhy, isBrand, isEbay, shopHeldWhy, typeWords, type BidGoal, type BiddingType, type Lane, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber } from '../_manager/format'
 import { isGoingBack } from '../_manager/levels'
-import { Card, GoesTo, NotRead, Planned, useCopy } from '../_manager/parts'
+import { Card, GoesTo, NotRead, useCopy } from '../_manager/parts'
 import { useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { NumberOrNone } from '../_manager/windows/ChangeWindow'
 import { WhoTag, rateSpan } from './FactBar'
 import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 import { CODE, openShop, euro, groupSteps, stepsOf, wayNow, wrongIn, type Form, type Pair } from './settings'
+import { Planned } from '../../_parts/Planned'
+import { BoxesOf, useBoxes } from '../../_parts/boxes'
 
 type Setter = AdsManagerCampaignLine['setBy']
 const YOU: Setter = { kind: 'person', name: null, id: null, also: [] }
@@ -71,7 +74,7 @@ export interface SettingsProps { head: AdsOneCampaign; about: AdsOneAbout | null
 export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfolio, onProducts, onCopy }: SettingsProps) {
   const copy = useCopy()
   const l = head.line, s = l.settings!, e = head.ebay, router = useRouter(), ebay = isEbay(l), shop = ebay ? 'eBay' : 'Amazon', cur = l.currency, sign = currencySymbol(cur)
-  const [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), drop = () => { setForm({}); setRound((n) => n + 1) }, put = (x: Form) => setForm((f) => ({ ...f, ...x }))
+  const boxes = useBoxes(), [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), drop = () => { setForm({}); setRound((n) => n + 1) }, put = (x: Form) => setForm((f) => ({ ...f, ...x }))
   // After a save the page has the new values: the form starts again from them.
   const now = JSON.stringify([l.name, l.portfolio, s]); useAfterFirst(drop, now)
   const loses = about?.losesOver?.min ?? null, bad = wrongIn(form, l), steps = stepsOf(l, form, e, loses), brand = isBrand(l), planned = l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain'
@@ -82,7 +85,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
   const was = wayNow(l, e), way = form.way?.by ?? was.by, monthly = Math.round((readNumber(form.budget ?? '') ?? (s.budgetCents ?? 0) / 100) * 30.4 * 100), gone = l.status === 'archived' || l.status === 'ended'
   const number = (label: string, value: string | null, none: string, on: (v: string | null) => void, o: { prefix?: string; suffix?: string } = {}) => <NumberOrNone label={label} value={value} none={none} onChange={on} {...o} />
   return (
-    <Held.Provider value={{ shop: shopHeldWhy(l) ?? (gone ? 'It is over: nothing of it can change any more' : null), nexus: heldWhy(l) }}><div className="am-col am-gap" key={round}>
+    <Held.Provider value={{ shop: shopHeldWhy(l) ?? (gone ? 'It is over: nothing of it can change any more' : null), nexus: heldWhy(l) }}><BoxesOf boxes={boxes}><div className="am-col am-gap" key={round}>
       <Card title="The campaign" sub={off ? 'Made at eBay. Only the money can change here.' : ebay ? 'Name and days.' : 'Name, days and folder.'}><div>
         {!off && <Line name="Name" to={shop}><span className="am-w420"><Input size="sm" defaultValue={l.name} aria-label="Name" maxLength={128} onChange={(x) => put({ name: x.target.value })} /></span><Bad why={bad.name} /></Line>}
         {!ebay && <Folder line={l} value={form.portfolio === undefined ? l.portfolio : form.portfolio} onPick={(portfolio) => put({ portfolio })} onNew={onNewPortfolio} />}
@@ -92,8 +95,8 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
 
       {general ? <Card title="Rate" sub="You pay a part of the price, only when the ad brings a sale."><div>
         <Line name="How" who={YOU} to="eBay">{!see ? <NotForYou /> : <SegmentedControl size="sm" wrap ariaLabel="Rate" value={way} onChange={(v) => { const by = v as 'fixed' | 'shop'; if (by === was.by) { setForm(({ way: _way, ...f }) => f); return } put({ way: { by, pct: by === 'shop' ? String(Math.max(2, Math.floor(loses ?? 12))) : String(s.ratePct ?? 8) } }) }} options={[{ value: 'fixed', label: 'My own rates' }, { value: 'shop', label: 'eBay’s rate, up to a limit' }]} />}</Line>
-        {!see ? null : way === 'shop' ? <Line name="Never over" sub="eBay moves the rate each day" who={YOU} to="eBay"><NumberStepper size="sm" value={readNumber(form.way?.pct ?? '') ?? (was.by === 'shop' ? was.cap : 12)} min={2} max={100} step={0.5} suffix="%" onChange={(v) => put({ way: { by: 'shop', pct: String(v) } })} aria-label="Never over" /><Bad why={bad.way} />{loses != null ? <span className="am-sub">A sale earns {percent(loses, 0)} before ads: over that you pay for each sale.</span> : noCost}</Line>
-          : was.by === 'shop' || rule ? <Line name="One rate for all listings" sub={rule ? 'By a rule: one rate for all' : 'Each listing starts with it'} who={l.setBy} to="eBay"><NumberStepper size="sm" value={readNumber(form.way?.pct ?? '') ?? s.ratePct ?? 8} min={2} max={100} step={0.5} suffix="%" onChange={(v) => put({ way: { by: 'fixed', pct: String(v) } })} aria-label="Rate for all" /><Bad why={bad.way} />{rule && <span className="am-warnword"><AlertTriangle size={13} aria-hidden /> Nexus does not guard each listing here</span>}{loses == null && noCost}</Line>
+        {!see ? null : way === 'shop' ? <Line name="Never over" sub="eBay moves the rate each day" who={YOU} to="eBay"><PercentStepper size="sm" value={readNumber(form.way?.pct ?? '') ?? (was.by === 'shop' ? was.cap : 12)} min={2} max={100} step={0.5} suffix="%" onChange={(v) => put({ way: { by: 'shop', pct: String(v) } })} aria-label="Never over" /><Bad why={bad.way} />{loses != null ? <span className="am-sub">A sale earns {percent(loses, 0)} before ads: over that you pay for each sale.</span> : noCost}</Line>
+          : was.by === 'shop' || rule ? <Line name="One rate for all listings" sub={rule ? 'By a rule: one rate for all' : 'Each listing starts with it'} who={l.setBy} to="eBay"><PercentStepper size="sm" value={readNumber(form.way?.pct ?? '') ?? s.ratePct ?? 8} min={2} max={100} step={0.5} suffix="%" onChange={(v) => put({ way: { by: 'fixed', pct: String(v) } })} aria-label="Rate for all" /><Bad why={bad.way} />{rule && <span className="am-warnword"><AlertTriangle size={13} aria-hidden /> Nexus does not guard each listing here</span>}{loses == null && noCost}</Line>
             : <Line name="Rate of each listing" sub="Each listing has its own" who={l.setBy} to="eBay"><b className="am-num">{rateSpan(e?.rates)}</b><span className="am-sub">{count(s.products)} listings</span><Button size="sm" onClick={onRates}>Change the rates…</Button></Line>}
         <Line name="Which listings" sub="Cannot change after the start" top>{rule ? <Picks head={head} onCopy={onCopy} /> : <><Tag>By hand</Tag><span className="am-sub">{count(s.products)} listings picked. To let eBay pick by a rule, make a new campaign.</span></>}</Line>
       </div></Card> : <Card title="Money" sub={off ? 'eBay shows your listings on Google and others. You only set the money.' : 'What it may spend, and what a click may cost.'}><div>
@@ -112,15 +115,15 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
         <Line name="Bidding type" sub={type === 'LEGACY_FOR_SALES' ? 'Your choice: down only' : undefined} who={YOU} to="Amazon" top>{type || !s.biddingType ? <SegmentedControl size="sm" wrap ariaLabel="Bidding type" value={type ?? ''} onChange={(v) => { if (v === code) setForm(({ type: _type, ...f }) => f); else put({ type: v as BiddingType }) }} options={(Object.entries(TYPE_WORDS) as Array<[BiddingType, string]>).map(([value, label]) => ({ value, label }))} /> : <Tag>{typeWords(s.biddingType)}</Tag>}{type === 'LEGACY_FOR_SALES' ? <span className="am-sub">Amazon lowers a bid when a sale is not likely.</span> : type && <span className="am-warnword"><AlertTriangle size={13} aria-hidden /> {type === 'AUTO_FOR_SALES' ? 'A click can cost up to double your bid' : 'Amazon always takes your full bid'}</span>}</Line>
         <Line name="Places" sub="Pay more where it sells" who={l.setBy} to="Amazon" top><div className="am-col">
           {planned && !brand && <Banner tone="warning" title={`${l.setBy!.kind === 'brain' ? 'The Brain' : 'The hourly plan'} writes these numbers again every hour`} action={<Button size="sm" onClick={() => router.push('/marketing/ads/rules-automation/dayparting')}>Open the plan</Button>}>A number by hand is gone in the next hour.</Banner>}
-          <div className="am-places">{LANES.map(([k, words]) => { const v = form.places?.[k] ?? s.places?.[k] ?? 0; return <div key={k} className="pl"><b>{words}</b><NumberStepper size="sm" value={v} min={0} max={900} step={5} suffix="%" onChange={(x) => put({ places: { ...form.places, [k]: x } })} aria-label={words} />{s.maxBidCents != null && <span className="am-sub">a click costs up to <b className="am-num">{money(Math.round(s.maxBidCents * (1 + v / 100)), cur)}</b></span>}</div> })}{[['Video ads', 'More for video ads'], ['Business buyers', 'More on Amazon Business'], ['Groups of buyers', 'More for one of 3 audiences']].map(([a, what]) => <div key={a} className="pl" data-on={false}><Checkbox checked={false} disabled onChange={() => {}} label={a} /><span className="am-sub">{what} · <Planned /> Amazon does not get this from Nexus yet</span></div>)}</div>
+          <div className="am-places">{LANES.map(([k, words]) => { const v = form.places?.[k] ?? s.places?.[k] ?? 0; return <div key={k} className="pl"><b>{words}</b><PercentStepper size="sm" value={v} min={0} max={900} step={5} suffix="%" onChange={(x) => put({ places: { ...form.places, [k]: x } })} aria-label={words} />{s.maxBidCents != null && <span className="am-sub">a click costs up to <b className="am-num">{money(Math.round(s.maxBidCents * (1 + v / 100)), cur)}</b></span>}</div> })}{[['Video ads', 'More for video ads'], ['Business buyers', 'More on Amazon Business'], ['Groups of buyers', 'More for one of 3 audiences']].map(([a, what]) => <div key={a} className="pl" data-on={false}><Checkbox checked={false} disabled onChange={() => {}} label={a} /><span className="am-sub">{what} · <Planned /> Amazon does not get this from Nexus yet</span></div>)}</div>
         </div></Line>
         <Line name="Sites" sub="Where buyers see it" to="Nexus"><Tag>Amazon and other sites</Tag><span className="am-sub"><Planned /> Only Amazon Business: Amazon does not get this from Nexus yet</span></Line>
       </div></Card>}
 
       {off ? <p className="am-help"><Info size={14} aria-hidden /><span>eBay picks the listings, the places and the price of a click. Its numbers are in the tiles above.</span></p> : <Products line={l} total={s.products} onAll={onProducts} />}
       <section className="am-card"><div><Line name={ebay ? 'End for ever' : 'Archive'} sub="It never comes back" to={shop}><Button size="sm" variant="danger-outline" disabled={gone} onClick={onArchive}>{ebay ? 'End the campaign…' : 'Archive the campaign…'}</Button><span className="am-sub">{gone ? 'It is over already.' : ebay ? (off ? 'You can make a new one only in Seller Hub.' : 'The history stays, and its listings are free for another campaign.') : 'For a short stop use the switch at the top: “Sleep” wakes up in a minute.'}</span></Line></div></section>
-      <Bar steps={steps} bad={Object.values(bad)[0] ?? null} shop={shop} onSave={() => onSave(steps)} onDrop={drop} />
-    </div></Held.Provider>
+      <Bar steps={steps} bad={boxes.why ?? Object.values(bad)[0] ?? null} shop={shop} onSave={() => onSave(steps)} onDrop={drop} />
+    </div></BoxesOf></Held.Provider>
   )
 }
 

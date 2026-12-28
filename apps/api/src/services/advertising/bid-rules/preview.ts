@@ -7,6 +7,7 @@
  *     scope as the evaluator reads it — its picked campaigns, or with none picked its whole market, as
  *     `builderScopeCampaignIds` and bid_apply's empty picker do — the adapter's translation, the first matching block, and
  *     that block's OWN handler in a dry run: bid_apply, or pause_target / enable_target for Pause / Unpause);
+ *   · a rule about our share or about searches (the page Rank & share), the same way over its own keywords;
  *   · a saved engine rule (bid_down, bid_up, lower_bid_to_floor, raise_bids_for_rank_defense, bid_to_target_acos, …) as
  *     stored: its Simulate (simulateOneRule — every context its trigger builds, through evaluateRule with noPersist, so
  *     the bid brain's input and the lever skips are the engine's own). Its unsaved edits cannot be previewed: refused.
@@ -27,7 +28,7 @@
  */
 import prisma from '../../../db.js'
 import { campaignsReachedBy, type ReachRule } from '../ads-rule-reach.service.js'
-import { actionOutcome, ARCHIVED_ADS_DOMAIN, HOLDS, isBidRule, ruleSentence, type ActionOutcome, type Hold, type PreviewMove } from './pure.js'
+import { actionOutcome, ARCHIVED_ADS_DOMAIN, changesBids, HOLDS, isBidRule, ruleSentence, type ActionOutcome, type Hold, type PreviewMove } from './pure.js'
 import { BRAIN_ROW_ID, campaignGate, gateFacts, RefBook, type CampaignGate, type Ref } from './read.js'
 
 export interface PreviewBody {
@@ -111,7 +112,7 @@ export async function previewBidRuleBody(body: PreviewBody): Promise<PreviewAnsw
       where: { id: body.ruleId },
       select: { id: true, domain: true, trigger: true, actions: true, conditions: true, scopeMarketplace: true, scopePortfolioId: true, scopeCampaignId: true, scopeProductId: true },
     })
-    if (!found || (found.domain !== 'advertising' && found.domain !== ARCHIVED_ADS_DOMAIN) || !isBidRule(found.actions)) return { error: `No bid rule ${body.ruleId} in this business.`, status: 404 }
+    if (!found || (found.domain !== 'advertising' && found.domain !== ARCHIVED_ADS_DOMAIN) || !changesBids(found.actions)) return { error: `No bid rule ${body.ruleId} in this business.`, status: 404 }
     rule = found
   }
   const draft = {
@@ -121,24 +122,25 @@ export async function previewBidRuleBody(body: PreviewBody): Promise<PreviewAnsw
     scopePortfolioId: body.scopePortfolioId !== undefined ? body.scopePortfolioId : rule?.scopePortfolioId ?? null,
   }
   if (!Array.isArray(draft.actions) || !draft.actions.length) return { error: 'Send the rule body (actions, conditions) or a saved ruleId.', status: 400 }
-  if (!isBidRule(draft.actions)) return { error: 'Not a bid rule: its actions set no bid and pause or unpause no keyword.', status: 400 }
-  const slug = String((draft.actions[0] as { type?: unknown } | undefined)?.type ?? '')
+  if (!changesBids(draft.actions)) return { error: 'Not a bid rule: its actions set no bid and pause or unpause no keyword.', status: 400 }
+  const slug = String((draft.actions[0] as { type?: unknown } | undefined)?.type ?? ''), rank = !isBidRule(draft.actions)
 
   const outcomes: ActionOutcome[] = []
   let capped = false
   let windowDays: number | null = null
   let note: string | null = null
 
-  if (slug === 'bid') {
+  if (slug === 'bid' || rank) {
     interface BidCtx { marketplace: string | null; campaign: { id: string; name: string }; adTarget: { id: string } }
     const { runDraftPreview } = await import('../ads-rule-preview.service.js')
     const { buildTargetPerformanceContexts } = await import('../../../jobs/advertising-rule-evaluator.job.js')
     const run = await runDraftPreview<BidCtx>(draft, {
-      slug: 'bid',
+      slug,
       handler: 'bid_apply',
       handlerOf: (action) => String(action.type ?? 'bid_apply'),
-      defaultWindowDays: 14,
-      buildContexts: (days) => buildTargetPerformanceContexts(days) as unknown as Promise<unknown[]>,
+      defaultWindowDays: rank ? 30 : 14,
+      // A rule about our share or about searches reads the newest full week beside 30 settled days: it has no days to choose.
+      buildContexts: rank ? async () => (await import('../rule-maker/try.js')).rankContexts(slug as 'sov' | 'keyword-tracker') : (days) => buildTargetPerformanceContexts(days) as unknown as Promise<unknown[]>,
       entityId: (ctx) => ({ key: 'adTargetId', value: ctx.adTarget.id }),
       // The evaluator's scope: a Bid rule with no campaign picked is not bound to a list (builderScopeCampaignIds → null)
       // and bid_apply reads an empty picker as every campaign — it runs on its whole market.
@@ -147,7 +149,7 @@ export async function previewBidRuleBody(body: PreviewBody): Promise<PreviewAnsw
     if (!run.ok) {
       return { error: run.untranslatable?.length ? `The rule reads metrics the engine cannot: ${run.untranslatable.join(', ')}.` : `The rule could not be previewed (${run.error ?? 'unknown'}).`, status: 400 }
     }
-    windowDays = run.census.windowDays
+    windowDays = rank ? null : run.census.windowDays
     if (!Array.isArray(draft.conditions) || draft.conditions.length === 0) note = 'No criteria'
     for (const { action, res } of run.settled) outcomes.push(actionOutcome({ type: String(action.type ?? ''), ...(res ?? { ok: false, error: 'the handler threw' }) }))
   } else {

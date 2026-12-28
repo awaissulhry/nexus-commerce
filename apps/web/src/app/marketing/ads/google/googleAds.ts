@@ -262,8 +262,8 @@ export interface PageView {
   canReadNow: boolean
 }
 
-const SETTINGS_HREF = '/settings/channels/google'
-const CONNECT_HREF = '/settings/channels?tab=connect'
+const SETTINGS_HREF = '/channels?type=google&part=connection'
+const CONNECT_HREF = '/channels?connect=1'
 
 function accountName(account: GoogleAccount): string {
   return account.ads?.name?.trim() || 'the chosen Google Ads account'

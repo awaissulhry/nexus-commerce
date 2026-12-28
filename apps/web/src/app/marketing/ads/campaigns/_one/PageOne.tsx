@@ -1,11 +1,13 @@
 'use client'
 
 /** "Page one" of a portfolio: which searches matter, how much of page one you want, two limits, and what the guard does and did. */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Info, Plus } from 'lucide-react'
 import type { AdsOnePortfolio } from '@nexus/shared/ads-one'
 import { Banner, EmptyState, Field, Listbox, Modal, ProgressBar, SummaryTable } from '@/design-system/components'
-import { Button, Checkbox, Input, NumberStepper, Tag, Toggle } from '@/design-system/primitives'
+import { Button, Checkbox, Input, Tag, Toggle } from '@/design-system/primitives'
+import { PercentStepper } from '../../_parts/PercentStepper'
+import { savedLater } from '../../_parts/savedLater'
 import { AdsLink } from '../../_frame'
 import { count, dayWords, money, percent, readNumber, whenCap } from '../_manager/format'
 import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
@@ -18,6 +20,7 @@ import { StepUp } from '../../rules-automation/_rules/StepUp'
 import { lostWords } from '../../_shared/lostWords'
 import { serverWords } from '../../_shared/serverWords'
 import { NEEDS_MONEY } from '../../_shared/whole'
+import { BoxesOf, useBoxes } from '../../_parts/boxes'
 
 const GUARD = { off: { word: 'Off', tone: 'neutral' as const }, observe: { word: 'Watch', tone: 'info' as const }, auto: { word: 'Auto', tone: 'positive' as const } }
 /** One write; null when it worked. */
@@ -29,13 +32,23 @@ const told = (why: string | null): Said => (why === lostWords() ? { words: why, 
 const plural = (n: number) => `${n} ${n === 1 ? 'search' : 'searches'}`
 const cents = (text: string): number | null => { const n = readNumber(text); return n == null || n <= 0 ? null : Math.round(n * 100) }
 
+/** How much of page one you want for one search. It saves itself when the typing rests; not saved, the number of the server stands there again. */
+function Want({ of, now, shut, save }: { of: string; now: number; shut: boolean; save: (v: number) => Promise<string | null> }) {
+  const [typed, setTyped] = useState<number | null>(null), latest = useRef({ now, save }); latest.current = { now, save }
+  const [later] = useState(() => savedLater((v: number) => { if (v === latest.current.now) setTyped(null); else void latest.current.save(v).then((why) => { if (why) setTyped(null) }) }))
+  useEffect(() => { setTyped(null) }, [now])
+  // Another tab or another page: what was typed is saved first.
+  useEffect(() => () => later.now(), [later])
+  return <PercentStepper size="sm" value={typed ?? now} min={0} max={100} step={5} suffix="%" disabled={shut} onChange={(v) => { setTyped(v); later.tell(v) }} onBlur={later.now} onKeyDown={(e) => { if (e.key === 'Enter') later.now() }} aria-label={`How much of page one you want for ${of}`} />
+}
+
 export function PageOne({ head, cockpit, cockpitError, held, onCockpit }: { head: AdsOnePortfolio; cockpit: Cockpit | null; cockpitError: string | null; held: string | null; onCockpit: () => void }) {
   const id = head.line.id, cur = head.line.currency, sign = '€', read = useRead<CoverageSet>(`/advertising/portfolios/${encodeURIComponent(id)}/coverage-set`), none = !!read.missing, set = read.data
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [limits, setLimits] = useState<{ cap?: string; acos?: string }>({}), [bids, setBids] = useState<Record<string, string>>({}), [now, setNow] = useState<Preview | null>(null), [pick, setPick] = useState<string[] | null>(null)
-  const act = async (key: string, run: () => Promise<string | null>) => { setBusy(key); const why = await run(); setBusy(null); setError(why); read.again() }
+  const act = async (key: string, run: () => Promise<string | null>) => { setBusy(key); const why = await run(); setBusy(null); setError(why); read.again(); return why }
   // Switched on it raises and lowers bids by itself: that is looked at and ticked first. Off goes at once.
   const guardTo = (v: boolean) => write('PATCH', `/coverage-sets/${encodeURIComponent(set!.id)}`, { enabled: v }), [ask, setAsk] = useState(false)
-  const term = (t: Term, patch: Record<string, unknown>) => void act(t.id, () => write('PATCH', `/coverage-terms/${encodeURIComponent(t.id)}`, patch))
+  const term = (t: Term, patch: Record<string, unknown>) => act(t.id, () => write('PATCH', `/coverage-terms/${encodeURIComponent(t.id)}`, patch))
   const look = async () => { if (now) { setNow(null); return } setBusy('look'); try { const { status, body } = await post({ method: 'POST', path: `/api/advertising/coverage-sets/${encodeURIComponent(set!.id)}/preview`, body: {} }); if (status < 300) { setNow(body as unknown as Preview); setError(null) } else setError(serverWords(body.error, { currency: 'EUR', status })) } catch { setError('No answer from Nexus. Try again.') } finally { setBusy(null) } }
   if (read.error && !none && !set) return <NotRead what="Page one" why={read.error} again={() => read.again()} />
   if (!set && !none) return <Reading rows={6} label="page one" />
@@ -56,10 +69,10 @@ export function PageOne({ head, cockpit, cockpitError, held, onCockpit }: { head
             <span className="am-grow" /><Go size="sm" busy={busy === 'look'} active={!!now} onClick={() => void look()}>What would it do now?</Go>{add}</div>
           {terms.length ? <Table min={1100} label="Searches" density="roomy" stackOnPhone columns={['Search', 'Seen now', 'You want', 'Highest bid', 'Main product', 'Next step', 'Leave alone', 'On']} widths={[undefined, '164px', '146px', '140px', '172px', '136px', '100px', '66px']} rows={terms.map((t) => {
             const step = nextStep(t, on), text = bids[t.id] ?? (t.maxCpcCents == null ? '' : (t.maxCpcCents / 100).toFixed(2)), wrong = text.trim() !== '' && cents(text) == null
-            const keep = () => { if (wrong || cents(text) === t.maxCpcCents) return; term(t, { maxCpcCents: cents(text) }) }
+            const keep = () => { if (wrong || cents(text) === t.maxCpcCents) return; void term(t, { maxCpcCents: cents(text) }) }
             return { id: t.id, cells: [
               <span key="w" className="am-two"><b>{t.term}</b><em>{t.marketImpressions == null ? 'not measured this week' : `${count(t.marketImpressions)} views a week`}</em></span>, partOf(t.share) == null ? <span key="s" className="am-muted">Not measured</span> : <span key="s" className="am-share"><span><ProgressBar value={Math.min(100, partOf(t.share)!)} aria-label={`Seen ${seenWords(t.share)}`} /></span><span className="am-num">{seenWords(t.share)}</span></span>,
-              t.targetSharePct === undefined ? <span key="n" className="am-muted" title={NEEDS_MONEY}>–</span> : <NumberStepper key="n" size="sm" value={t.targetSharePct ?? 0} min={0} max={100} step={5} suffix="%" disabled={!!shut || busy === t.id} onChange={(v) => term(t, { targetSharePct: v > 0 ? v : null })} aria-label={`How much of page one you want for ${t.term}`} />,
+              t.targetSharePct === undefined ? <span key="n" className="am-muted" title={NEEDS_MONEY}>–</span> : <Want key="n" of={t.term} now={t.targetSharePct ?? 0} shut={!!shut || busy === t.id} save={(v) => term(t, { targetSharePct: v > 0 ? v : null })} />,
               <span key="b" className="am-w128"><Input size="sm" prefix={sign} inputMode="decimal" value={text} placeholder={hidden ? '–' : 'None'} disabled={!!shut} aria-invalid={wrong || undefined} onChange={(e) => setBids((x) => ({ ...x, [t.id]: e.target.value }))} onBlur={keep} onKeyDown={(e) => { if (e.key === 'Enter') keep() }} aria-label={`Highest bid for ${t.term}`} /></span>,
               <Listbox key="l" size="sm" width={140} ariaLabel={`Main product for ${t.term}`} value={t.leadAsin ?? ''} disabled={!!held || busy === t.id} onChange={(v) => term(t, { leadAsin: v || null })} options={[{ value: '', label: 'None' }, ...[...new Map([...(t.leadAsin ? [[t.leadAsin, names.get(t.leadAsin) ?? t.leadAsin] as const] : []), ...names])].map(([value, label]) => ({ value, label }))]} />,
               <Tag key="x" tone={step.tone}>{step.words}</Tag>, <Checkbox key="a" checked={t.isControl} disabled={!!held || busy === t.id} onChange={() => term(t, { isControl: !t.isControl })} aria-label={`Leave ${t.term} alone, to compare`} />, <Toggle key="o" checked={t.status === 'ACTIVE'} disabled={!!held || busy === t.id} onChange={(v) => term(t, { status: v ? 'ACTIVE' : 'PAUSED' })} aria-label={`Guard ${t.term}`} />,
@@ -121,7 +134,7 @@ function Log({ campaigns, currency, on }: { campaigns: string[] | null; currency
 
 /** Which searches matter: from Amazon's weekly report. What is not ticked comes into the list too, but switched off. */
 function TermWindow({ id, rows, start, set, onClose, onDone }: { id: string; rows: WeekRow[]; start: string[]; set: CoverageSet | null; onClose: () => void; onDone: () => void }) {
-  const [on, setOn] = useState<ReadonlySet<string>>(new Set(start)), [want, setWant] = useState<Record<string, number>>({}), [bid, setBid] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
+  const boxes = useBoxes(), [on, setOn] = useState<ReadonlySet<string>>(new Set(start)), [want, setWant] = useState<Record<string, number>>({}), [bid, setBid] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const bad = [...on].some((w) => bid[w]?.trim() && cents(bid[w]!) == null), list = [...rows].sort((a, b) => Number(start.includes(b.term)) - Number(start.includes(a.term)) || b.marketImpressions - a.marketImpressions)
   const go = async () => {
     setBusy(true)
@@ -136,12 +149,12 @@ function TermWindow({ id, rows, start, set, onClose, onDone }: { id: string; row
     if (why) setError(why); else onClose()
   }
   return (
-    <Modal className="am-win" open onClose={onClose} size="xl" title="Which searches matter?" subtitle={`From Amazon’s weekly search report: searches with ${count(ENOUGH_VIEWS)} views or more in this market.`} footer={<><span className="am-sub">{on.size} picked. The others come into the list too, switched off.</span><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!on.size ? 'Pick a search first' : bad ? 'One highest bid is no number' : null} onClick={() => void go()}>Guard {on.size || ''} {on.size === 1 ? 'search' : 'searches'}</Go></>}>
+    <BoxesOf boxes={boxes}><Modal className="am-win" open onClose={onClose} size="xl" title="Which searches matter?" subtitle={`From Amazon’s weekly search report: searches with ${count(ENOUGH_VIEWS)} views or more in this market.`} footer={<><span className="am-sub">{on.size} picked. The others come into the list too, switched off.</span><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!on.size ? 'Pick a search first' : boxes.why ? boxes.why : bad ? 'One highest bid is no number' : null} onClick={() => void go()}>Guard {on.size || ''} {on.size === 1 ? 'search' : 'searches'}</Go></>}>
       <div className="am-col am-gap">{error && <Banner tone="danger" title="Not all of it worked">{error}</Banner>}
         <SummaryTable label="Searches" density="roomy" stackOnPhone columns={['Pick', 'Search', 'Seen by all', 'Seen now', 'You want', 'Highest bid']} widths={['56px', '30%', '12%', '12%', '20%', '20%']} align={[undefined, undefined, 'right', 'right', undefined, undefined]} rows={list.map((r) => ({ id: r.term, cells: [
           <Checkbox key="c" checked={on.has(r.term)} onChange={() => setOn((s) => { const n = new Set(s); if (!n.delete(r.term)) n.add(r.term); return n })} aria-label={`Pick ${r.term}`} />, <b key="b">{r.term}</b>, count(r.marketImpressions), seenWords(r.share),
-          <NumberStepper key="n" size="sm" value={want[r.term] ?? 30} min={5} max={100} step={5} suffix="%" onChange={(v) => setWant((x) => ({ ...x, [r.term]: v }))} aria-label={`How much you want for ${r.term}`} />, <span key="m" className="am-w128"><Input size="sm" prefix="€" inputMode="decimal" placeholder="None" value={bid[r.term] ?? ''} onChange={(e) => setBid((x) => ({ ...x, [r.term]: e.target.value }))} aria-label={`Highest bid for ${r.term}`} /></span>,
+          <PercentStepper key="n" size="sm" value={want[r.term] ?? 30} min={5} max={100} step={5} suffix="%" onChange={(v) => setWant((x) => ({ ...x, [r.term]: v }))} aria-label={`How much you want for ${r.term}`} />, <span key="m" className="am-w128"><Input size="sm" prefix="€" inputMode="decimal" placeholder="None" value={bid[r.term] ?? ''} onChange={(e) => setBid((x) => ({ ...x, [r.term]: e.target.value }))} aria-label={`Highest bid for ${r.term}`} /></span>,
         ] }))} /></div>
-    </Modal>
+    </Modal></BoxesOf>
   )
 }

@@ -20,7 +20,7 @@ import { emitAdsChange } from '../../_shared/adsBus'
 import { currencySymbol, money, moneyText, relWords } from '../_shared/format'
 import { plainText } from '../_shared/plain'
 import { currenciesOf, MIXED_LIMIT, MIXED_MONEY, tableOrder, type AdjustLine } from './adjustModel'
-import { BID_REASON, readCampaignLock, readOneBid, readWhy, saveGoalSetting, sendBids, sendEbayBids, setBidLock, setKeywordModes, undoChange } from './bidsApi'
+import { BID_REASON, readCampaignLock, readOneBid, readWhy, saveGoalSetting, sendBids, sendEbayBids, setBidLock, setKeywordModes, undoChanges } from './bidsApi'
 import { normalBid, isLowNow, type BidGridRow } from './bidsModel'
 import { brainSaid, changePlan, goesSaid, nextHow, sentLine, sentSaid, startDraft, type ChangeDraft, type ChangeHow } from './changeModel'
 import { isEbayRow } from './ebayKeywords'
@@ -32,7 +32,7 @@ import { afterBack, linesStand } from '../../_rules/stands'
 import type { Said } from '../../_rules/useRuleTasks'
 
 export type Task =
-  | { kind: 'change'; rows: BidGridRow[]; how?: ChangeHow }
+  | { kind: 'change'; rows: BidGridRow[]; how?: ChangeHow; /** A bid that a link brought, in cents. */ to?: number }
   | { kind: 'back'; row: BidGridRow; line: HistoryLine }
   | { kind: 'lock'; row: BidGridRow; lock: boolean }
   | { kind: 'may'; items: Array<{ row: BidGridRow; next: 'AUTO' | 'MANUAL' }>; fromList: boolean }
@@ -52,7 +52,7 @@ export function useBidTasks({ market, canGoal, ideaOf, after, onSaid, clearMay }
   const ask = useCallback((t: Task) => { onSaid(null); setTask(t) }, [onSaid]), close = useCallback(() => setTask(null), [])
   const changed = useCallback(async () => { emitAdsChange('ads.bid.changed'); await after() }, [after])
   const node: ReactNode = !task ? null : task.kind === 'change'
-    ? <ChangeBids key={task.rows.map((r) => r.targetId).join()} rows={task.rows} how={task.how} ideaOf={ideaOf} onChanged={changed} onClose={close} />
+    ? <ChangeBids key={task.rows.map((r) => r.targetId).join()} rows={task.rows} how={task.how} to={task.to} ideaOf={ideaOf} onChanged={changed} onClose={close} />
     : <Look key={task.kind} task={task} market={market} canGoal={canGoal} onChanged={changed} onClose={close} onSaid={onSaid} clearMay={clearMay} />
   return { ask, node, busy: task !== null }
 }
@@ -67,8 +67,8 @@ const isDown = (h: ChangeHow) => h === 'lowerBy' || h === 'lowerPct', isMoney = 
 /** A bid that went, and what it takes to stop it or to put the old one back. */
 interface Went { id: string; log: string | null; queue?: Queued; kept?: boolean; brain?: boolean; ebay?: AdjustLine }
 
-function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGridRow[]; how?: ChangeHow; ideaOf: (r: BidGridRow) => SuggestedCell; onChanged: () => Promise<void>; onClose: () => void }) {
-  const [rows, setRows] = useState(r0), [d, setD] = useState<ChangeDraft>(() => startDraft(r0, how)), [state, setState] = useState<ReviewState>(r0.length === 1 && !isEbayRow(r0[0]!) ? { phase: 'reading' } : { phase: 'ready' })
+function ChangeBids({ rows: r0, how, to, ideaOf, onChanged, onClose }: { rows: BidGridRow[]; how?: ChangeHow; to?: number; ideaOf: (r: BidGridRow) => SuggestedCell; onChanged: () => Promise<void>; onClose: () => void }) {
+  const [rows, setRows] = useState(r0), [d, setD] = useState<ChangeDraft>(() => startDraft(r0, how, to)), [state, setState] = useState<ReviewState>(r0.length === 1 && !isEbayRow(r0[0]!) ? { phase: 'reading' } : { phase: 'ready' })
   const [went, setWent] = useState<Went[]>([]), [known, setKnown] = useState<number | undefined>(undefined), [undoing, setUndoing] = useState(false), [undone, setUndone] = useState<'stopped' | 'back' | null>(null)
   const plan = useMemo(() => changePlan(rows, d, ideaOf), [rows, d, ideaOf]), one = rows.length === 1 ? rows[0]! : null
   // One keyword: its bid is read again first; somebody may have changed it a moment ago.
@@ -109,14 +109,15 @@ function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGr
     if (undoing) return
     setUndoing(true)
     const said: Results = {}, over: string[] = [], late: string[] = [], stops = how === 'stopped' ? await stopAll(went.flatMap((w) => w.queue ?? [])) : null
+    const goes = (w: Went) => !(how === 'stopped' && w.queue) && !!w.log && (how === 'back' || w.kept), backs = await undoChanges(went.flatMap((w) => (goes(w) ? [w.log!] : [])))
     for (const w of went) {
       if (how === 'stopped' && w.queue) {
         const x = stops!.get(w.queue.queueId)!
         said[w.id] = x.ok ? { ok: true, words: x.words, verb: 'stopped' } : { ok: true, words: `On its way. ${x.words}`, verb: 'sent' }
         // Nexus could not decide it: "Stop" stays, it can be pressed again.
         if (!x.again) (x.ok ? over : late).push(w.id)
-      } else if (w.log && (how === 'back' || w.kept)) {
-        const u = await undoChange(w.log)
+      } else if (goes(w)) {
+        const u = backs.get(w.log!)!
         said[w.id] = { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' }
         if (u.ok) over.push(w.id)
       }
@@ -203,7 +204,7 @@ function Look({ task: t, market, canGoal, onChanged, onClose, onSaid, clearMay }
       const id = t.row.campaign.id, w = await setBidLock(id, t.lock)
       await end({ [id]: { ok: w.ok, words: w.ok ? 'Saved' : w.reason ?? 'Not saved' } }, t.lock ? `All bids of “${t.row.campaign.name}” are locked. You still can change them.` : `The bids of “${t.row.campaign.name}” are open again.`, async () => { const u = await setBidLock(id, !t.lock); return { [id]: { ok: u.ok, words: u.reason ?? '' } } })
     } else if (t.kind === 'back') {
-      const id = t.row.targetId, u = t.line.undo.kind === 'undo' ? await undoChange(t.line.undo.changeId) : { ok: false, reason: t.line.undo.reason }
+      const id = t.row.targetId, u = t.line.undo.kind === 'undo' ? (await undoChanges([t.line.undo.changeId])).get(t.line.undo.changeId)! : { ok: false, reason: t.line.undo.reason }
       await end({ [id]: { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' } }, isLowNow(t.row) ? `The old bid of “${t.row.text}” is saved. It goes when the stop ends.` : `The old bid of “${t.row.text}” is on its way.`, null)
     } else {
       const todo = goalChanges(t.row.goal, t.values), results: Results = {}, warnings: string[] = [], asked = new Map<string, string>()

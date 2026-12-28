@@ -447,6 +447,27 @@ describe('planApplication — bid and budget policy', () => {
   })
 })
 
+describe('planApplication — a market with other money', () => {
+  const kr = { from: 'SEK', to: 'EUR', rate: 0.0874, asOf: '2026-12-24' }, first = (p: ReturnType<typeof planApplication>) => [p.campaigns[0]!.dailyBudget, p.campaigns[0]!.adGroups[0]!.defaultBidCents, p.campaigns[0]!.adGroups[0]!.targets[0]!.bidCents]
+  const held = (o: object) => planApplication(doc, gale, [], { money: kr, ...o }).blockers.filter((b) => b.startsWith('other money'))
+  it('never copies the digits: it shows the amounts by the rate Nexus has, and is held until the yes', () => {
+    const p = planApplication(doc, gale, [], { money: kr })
+    expect(p.allowed).toBe(false); expect(first(p)).toEqual([1, 3, 3]); expect(held({})).toEqual([expect.stringContaining('the source is in SEK and this market in EUR, so its bids and budgets')])
+    expect(planApplication(doc, gale, [], { money: kr, exchangeRate: 0.5 })).toMatchObject({ allowed: true, totals: { dailyBudgetTotal: 12.5 } }); expect(first(planApplication(doc, gale, [], { money: kr, exchangeRate: 0.5 }))).toEqual([5, 15, 15])
+  })
+  it('amounts that the person typed need no rate; one that is copied or moved by a percent does', () => {
+    const typed = { bidPolicy: { mode: 'fixed' as const, value: 40 }, budgetPolicy: { mode: 'fixed' as const, value: 6 } }
+    expect(held(typed)).toEqual([]); expect(first(planApplication(doc, gale, [], { money: kr, ...typed }))).toEqual([6, 40, 40])
+    expect(held({ ...typed, bidPolicy: { mode: 'scale', value: 80 } })).toEqual([expect.stringContaining('its bids do not go over')]); expect(held({ ...typed, include: { bids: false } })).toHaveLength(1)
+    expect(first(planApplication(doc, gale, [], { money: kr, exchangeRate: 0.5, bidPolicy: { mode: 'scale', value: 200 } }))).toEqual([5, 30, 30])
+  })
+  it('no rate, a rate that is none, or sources in more than one money: held', () => {
+    expect(held({ money: { ...kr, rate: null } })).toHaveLength(1); expect(held({ exchangeRate: 0 })).toHaveLength(1); expect(held({ exchangeRate: Number.NaN })).toHaveLength(1)
+    expect(held({ money: { from: null, to: 'EUR', rate: null, asOf: null }, exchangeRate: 0.5 })).toEqual([expect.stringContaining('more than one currency')])
+    expect(planApplication(doc, gale, [], { money: null }).campaigns[0]!.dailyBudget).toBe(10)
+  })
+})
+
 // ── AX3.4 — the review step's edits ───────────────────────────────────────
 describe('planApplication — edits', () => {
   const ids = () => {

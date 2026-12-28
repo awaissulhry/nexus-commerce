@@ -34,14 +34,9 @@ export interface ProfitComponents {
 export type AcosMode = 'profit' | 'balanced' | 'growth'
 export const FALLBACK_TARGET_ACOS = 0.3
 
-/**
- * Break-even ACOS as a fraction of revenue (0..1). null when there's no
- * revenue to reason about; 0 when the non-ad cost stack already exceeds
- * revenue (no room for ad spend → bid to the floor). Pure.
- */
-export function breakevenAcos(c: ProfitComponents): number | null {
-  if (c.grossRevenueCents <= 0) return null
-  const contributionBeforeAds =
+/** What the sales leave before ads, in money: below zero for a loss. Pure. */
+export function leftBeforeAds(c: ProfitComponents): number {
+  return (
     c.grossRevenueCents -
     c.cogsCents -
     c.referralFeesCents -
@@ -49,6 +44,17 @@ export function breakevenAcos(c: ProfitComponents): number | null {
     c.fbaStorageFeesCents -
     c.returnsRefundsCents -
     c.otherFeesCents
+  )
+}
+
+/**
+ * Break-even ACOS as a fraction of revenue (0..1). null when there's no
+ * revenue to reason about; 0 when the non-ad cost stack already exceeds
+ * revenue (no room for ad spend → bid to the floor). Pure.
+ */
+export function breakevenAcos(c: ProfitComponents): number | null {
+  if (c.grossRevenueCents <= 0) return null
+  const contributionBeforeAds = leftBeforeAds(c)
   if (contributionBeforeAds <= 0) return 0
   return contributionBeforeAds / c.grossRevenueCents
 }
@@ -66,11 +72,12 @@ export function profitDataUsable(w: { dataPoints: number; grossRevenueCents: num
 /**
  * BID BRAIN BB-8 — break-even ACoS of many products at once (two grouped reads instead of two per product), by the same
  * rule as computeProductTargetAcos: null for a product whose profit rows may not set a target (profitDataUsable).
- * `marketplaces`: the values the market's rows may carry (its code and its campaigns' own spelling).
+ * `marketplaces`: the values the market's rows may carry (its code and its campaigns' own spelling). `leftCents`: what is left in money,
+ * below zero for a loss (the break-even stops at 0).
  */
-export async function breakevenByProduct(productIds: readonly string[], marketplaces: readonly string[], windowDays = 30): Promise<Map<string, { breakevenAcos: number; grossRevenueCents: number }>> {
+export async function breakevenByProduct(productIds: readonly string[], marketplaces: readonly string[], windowDays = 30): Promise<Map<string, { breakevenAcos: number; grossRevenueCents: number; leftCents: number }>> {
   const ids = [...new Set(productIds)]
-  const out = new Map<string, { breakevenAcos: number; grossRevenueCents: number }>()
+  const out = new Map<string, { breakevenAcos: number; grossRevenueCents: number; leftCents: number }>()
   if (!ids.length || !marketplaces.length) return out
   const since = new Date()
   since.setUTCDate(since.getUTCDate() - Math.max(1, Math.min(180, windowDays)))
@@ -95,7 +102,7 @@ export async function breakevenByProduct(productIds: readonly string[], marketpl
     }
     if (!profitDataUsable({ dataPoints: r._count._all, grossRevenueCents: c.grossRevenueCents, cogsCents: c.cogsCents, rowsWithEstimate: estimatedOf.get(r.productId) ?? 0 })) continue
     const be = breakevenAcos(c)
-    if (be != null) out.set(r.productId, { breakevenAcos: be, grossRevenueCents: c.grossRevenueCents })
+    if (be != null) out.set(r.productId, { breakevenAcos: be, grossRevenueCents: c.grossRevenueCents, leftCents: leftBeforeAds(c) })
   }
   return out
 }

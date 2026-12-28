@@ -19,7 +19,10 @@ import { queuedIn, wasStopped, type PressIn } from '../../_parts/press'
 import type { Queued } from '../../_parts/stopTime'
 import type { ReviewChange, ReviewResult } from '@/design-system/patterns'
 import type { OwnLimitLine } from '../../_shared/sendAnyway'
+import { plainWords } from '../../_shared/serverWords'
+import { formatMoney } from '../../_shell/adsMarkets'
 import { periodWord, relWords } from '../bid/_shared/format'
+import { campaignPage } from '../../_shared/campaignPage'
 import { holdWord, marketMoney, plural, type BidRuleRow, type Ref } from '../bid/rules/bidRulesModel'
 import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
 import type { Changed } from '../../_shared/shown'
@@ -91,8 +94,7 @@ export interface WaitingAsk {
 const MATCH_WORD: Readonly<Record<string, string>> = { EXACT: 'Exact', PHRASE: 'Phrase', BROAD: 'Broad', AUTO: 'Auto', TARGETING_EXPRESSION: 'Product', NEGATIVE_EXACT: 'Neg. exact', NEGATIVE_PHRASE: 'Neg. phrase' }
 export const matchWord = (m: string | null | undefined): string | null => (m ? MATCH_WORD[m.toUpperCase()] ?? m.charAt(0) + m.slice(1).toLowerCase() : null)
 
-const campaignHref = (id: string) => `/marketing/ads/campaigns/${encodeURIComponent(id)}`
-const adGroupHref = (campaignId: string, id: string) => `${campaignHref(campaignId)}/ad-groups/${encodeURIComponent(id)}`
+const adGroupHref = (campaignId: string, id: string) => `${campaignPage('amazon', campaignId)}/ad-groups/${encodeURIComponent(id)}`
 
 /** A card's own "60¢ → 66¢" (the handler's dry run when it asked). */
 export function parseCents(v: unknown): { from: number; to: number } | null {
@@ -187,7 +189,7 @@ export interface AskContext {
 
 export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
   const src = s.source ?? {}
-  const campaign = src.campaignId ? { id: src.campaignId, name: src.campaignName ?? src.campaignId, href: campaignHref(src.campaignId) } : null
+  const campaign = src.campaignId ? { id: src.campaignId, name: src.campaignName ?? src.campaignId, href: campaignPage('amazon', src.campaignId) } : null
   const adGroup = src.adGroupId && src.campaignId ? { id: src.adGroupId, name: src.adGroupName ?? src.adGroupId, href: adGroupHref(src.campaignId, src.adGroupId) } : null
   const gate = s.entityType === 'AD_TARGET' ? gateOf(c.owners.get(s.entityId)) : null
   const change = askChange(s, s.marketplace ?? c.market), cents = askCents(s)
@@ -234,15 +236,25 @@ export function routeMissing(status: number, body: unknown): boolean {
  * had changed nothing); `reopened`: the ask waits again; `reason`: why not, or what else happened, in one line. A refused
  * ask (not restored) keeps its own reason on the Done screen.
  */
-export interface AskUndoItem { suggestionId?: unknown; id?: unknown; restored?: unknown; reopened?: unknown; reason?: unknown }
-export function askUndoResults(ids: readonly string[], body: unknown): Record<string, ReviewResult> {
+/** `byHand`: the rule may not put the old bid back (a limit of the person, or its step), a person can: which bid, and why. */
+export interface AskUndoItem { suggestionId?: unknown; id?: unknown; restored?: unknown; reopened?: unknown; reason?: unknown; byHand?: { targetId?: unknown; bidCents?: unknown; why?: unknown } }
+/** `go`: where a person can do what the rule may not. */
+export type AskUndone = ReviewResult & { go?: { href: string; words: string } }
+/** Pure. Without the right to see money the number is not there: the link leads to the keyword alone. */
+function byHandLine(reason: string | null, by: NonNullable<AskUndoItem['byHand']>, currency: string | null): AskUndone {
+  const cents = typeof by.bidCents === 'number' ? by.bidCents : null, old = cents === null ? null : currency ? formatMoney(cents / 100, currency, 2) : (cents / 100).toFixed(2), step = by.why === 'step'
+  const why = step ? `Back to ${old ?? 'the old bid'} is more than a rule may change in one step` : plainWords(reason, { currency }) || 'The old bid is past a limit you set'
+  return { ok: false, verb: 'undone', words: `${why}. To put it back, set it by hand on Bids${step ? '.' : ': Nexus asks you once.'}`, go: { href: `/marketing/ads/rules-automation/bid?view=keywords&bid=${encodeURIComponent(String(by.targetId))}${cents === null ? '' : `&to=${cents}`}`, words: old ? `Set it to ${old}…` : 'Set it by hand…' } }
+}
+export function askUndoResults(ids: readonly string[], body: unknown, currencyOf: (id: string) => string | null = () => null): Record<string, AskUndone> {
   const b = (body && typeof body === 'object' ? body : {}) as { results?: unknown }
   const list = Array.isArray(b.results) ? (b.results as AskUndoItem[]) : []
-  const out: Record<string, ReviewResult> = {}
+  const out: Record<string, AskUndone> = {}
   for (const id of ids) {
     const r = list.find((x) => x.suggestionId === id || x.id === id)
     const reason = r && typeof r.reason === 'string' && r.reason.trim() ? r.reason.trim().replace(/\.$/, '') : null
     if (!r) out[id] = { ok: false, words: 'No answer for this ask', verb: 'undone' }
+    else if (r.restored !== true && r.byHand?.targetId) out[id] = byHandLine(reason, r.byHand, currencyOf(id))
     else if (r.restored !== true) out[id] = { ok: false, words: reason ?? 'Not undone', verb: 'undone' }
     else if (r.reopened === true) out[id] = { ok: true, words: reason ? `Undone: waiting again. ${reason}` : 'Undone: waiting again' }
     else out[id] = { ok: true, words: reason ? `Undone: ${reason}` : 'Undone' }
@@ -302,7 +314,7 @@ export const approveLabel = (n: number): string => (n > 0 ? `Approve ${n}` : 'Ap
 export const rejectLabel = (n: number): string => (n > 0 ? `Reject ${n}` : 'Reject')
 
 /** `queued`: what a yes put in the queue, and until when it can be stopped (a server that knows the seconds of a person). */
-export interface BulkResult { id: string; kind: string; ok: boolean; refused?: boolean; error?: string; /** It is not what the page showed any more. */ changed?: Changed; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; /** A number of the person's own that is past a limit of their own: nothing was sent. */ needsConfirmation?: { limits: OwnLimitLine[] }; /** The press of a yes, as the answer named it. */ press?: PressIn | null; /** The server had this press already: what of it can be stopped. */ queue?: Queued; known?: string }
+export interface BulkResult { id: string; kind: string; ok: boolean; refused?: boolean; error?: string; /** It is not what the page showed any more. */ changed?: Changed; /** A yes, and it had this number already. */ same?: true; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; /** A number of the person's own that is past a limit of their own: nothing was sent. */ needsConfirmation?: { limits: OwnLimitLine[] }; /** The press of a yes, as the answer named it. */ press?: PressIn | null; /** The server had this press already: what of it can be stopped. */ queue?: Queued; known?: string }
 /** What of an answered yes can still be stopped. */
 export const queueOfYes = (r: BulkResult, now = Date.now()): Queued[] => (r.ok ? r.queue ? [r.queue] : (r.queued ?? []).flatMap((q) => queuedIn(r.press ?? null, q, now) ?? []) : [])
 /** The lines of an answer with their press; what was stopped while it was still being sent did not go. Pure. */

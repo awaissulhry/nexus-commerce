@@ -36,6 +36,15 @@ export interface Guardrails {
   neverPause: boolean              // breach → suppress to floor, never PAUSE
 }
 
+/**
+ * The limits a goal really works with. Its plan has them, and they can be changed at the plan's own address too, so the numbers that were
+ * written at the goal may be old. Null: nobody set one, and the plan works with the plain value. Pure.
+ */
+export interface GoalLimits { targetAcosPct: number | null; bidMinCents: number | null; bidMaxCents: number | null }
+export function limitsInForce(goal: GoalLimits, guardrails: unknown): GoalLimits {
+  const g = (guardrails ?? {}) as Record<string, unknown>, of = (k: keyof GoalLimits): number | null => { const v = Number(g[k]); return g[k] == null || !Number.isFinite(v) ? goal[k] ?? null : goal[k] == null && v === DEFAULT_GUARDRAILS[k] ? null : v }
+  return { targetAcosPct: of('targetAcosPct'), bidMinCents: of('bidMinCents'), bidMaxCents: of('bidMaxCents') }
+}
 export const DEFAULT_GUARDRAILS: Guardrails = {
   targetAcosPct: 30,
   bidMinCents: 5,

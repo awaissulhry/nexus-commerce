@@ -35,17 +35,28 @@
 import prisma from '../../db.js'
 import { normalBidSql } from './normal-bid.js'
 import { pickChampion, tosBiasOf, acosOf, cvrOf, type Contender } from './keyword-conflicts.service.js'
-import { contestFlags, NO_PORTFOLIO } from './ads-contest-flags.js'
+import { adGroupFamilies } from './brain/ownership.js'
+import { clearOf, contestFlags, NO_PORTFOLIO, type ContestClear } from './ads-contest-flags.js'
 
 export interface ContestContender extends Contender {
   /** Amazon's external portfolio id, or null for campaigns in no portfolio. */
   portfolioId: string | null
   portfolioName: string
+  /** Its ad groups that show this product with this keyword. */
+  adGroupIds: string[]
+  /** How many other products those ad groups show too: a stop there hides them as well. */
+  alsoSells: number
+  /** Campaign and ad group are on. Only these compete; the others only hold the keyword. */
+  runs: boolean
 }
 
 export interface KeywordContest {
   term: string
   matchType: string
+  /** The product they all show (a family: every size and colour). null: Nexus cannot tie their ads to a product, so it is never clear. */
+  productId: string | null
+  /** How clear it is which one stays (ads-contest-flags.ts). */
+  clear: ContestClear
   contenders: ContestContender[]
   championId: string
   championReason: string
@@ -89,7 +100,7 @@ export interface ContestBoard {
 }
 
 type Row = {
-  term: string; match: string; campaign_id: string; campaign: string; status: string
+  term: string; match: string; campaign_id: string; campaign: string; status: string; ad_group_id: string; runs: boolean
   portfolio_id: string | null; portfolio_name: string | null
   dynamic_bidding: unknown; bid_cents: number
   target_ids: string[]
@@ -104,12 +115,13 @@ export async function getAccountKeywordContests(args: {
 } = {}): Promise<ContestBoard> {
   const marketplace = args.marketplace ?? 'IT'
   const windowDays = Math.max(7, Math.min(90, args.windowDays ?? 30))
-  const limit = Math.max(10, Math.min(500, args.limit ?? 150))
+  const limit = Math.max(10, Math.min(5_000, args.limit ?? 150))
 
   const rows = await prisma.$queryRawUnsafe<Row[]>(`
     SELECT LOWER(t."expressionValue") AS term,
            REPLACE(t."expressionType", '_', '') AS match,
-           c.id AS campaign_id, c.name AS campaign, c.status::text AS status,
+           c.id AS campaign_id, c.name AS campaign, c.status::text AS status, g.id AS ad_group_id,
+           (c.status = 'ENABLED' AND g.status = 'ENABLED') AS runs,
            c."portfolioId" AS portfolio_id, pf.name AS portfolio_name,
            c."dynamicBidding" AS dynamic_bidding,
            MAX(${normalBidSql('t')}) AS bid_cents,
@@ -136,9 +148,9 @@ export async function getAccountKeywordContests(args: {
     WHERE c.marketplace = $2
       AND t.kind = 'KEYWORD'
       AND t."isNegative" = false
-      AND t.status = 'ENABLED'
+      AND t.status = 'ENABLED' AND c.status <> 'ARCHIVED' AND g.status <> 'ARCHIVED'
       AND t."expressionValue" IS NOT NULL
-    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8`, String(windowDays), marketplace)
+    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10`, String(windowDays), marketplace)
 
   const grain = await prisma.$queryRawUnsafe<{ days: bigint; first: Date | null; last: Date | null }[]>(`
     SELECT COUNT(DISTINCT date) AS days, MIN(date) AS first, MAX(date) AS last
@@ -154,7 +166,7 @@ export async function getAccountKeywordContests(args: {
   const grainFirst = grain[0]?.first ? grain[0].first.toISOString().slice(0, 10) : null
   const grainLast = grain[0]?.last ? grain[0].last.toISOString().slice(0, 10) : null
 
-  // One contest per (term × match). Match type is part of the key on purpose: the same word
+  // One contest per (term × match × product). Match type is part of the key on purpose: the same word
   // held as EXACT by one campaign and BROAD by another is not the same auction.
   // ASINs per campaign, in their own query — see the fan-out note in the SQL above.
   const campaignIds = [...new Set(rows.map((r) => r.campaign_id))]
@@ -173,37 +185,45 @@ export async function getAccountKeywordContests(args: {
     }
   }
 
+  // Two campaigns are rivals only when they show the SAME product: two products in one search are two offers, and stopping one of them
+  // would take it out of the search. What a keyword shows is what its ad group advertises, so the rows are read by ad group.
+  const families = await adGroupFamilies(rows.map((r) => r.ad_group_id))
   // Keyed on a NUL, which cannot occur in a keyword or a match type — and term/match are then
   // read back off the ROWS, never parsed out of the key. Joining on a space and splitting it
   // back would shred every multi-word term, which is every term that matters on this board.
-  const byKey = new Map<string, Row[]>()
+  const byKey = new Map<string, { productId: string | null; rows: Row[] }>()
   for (const r of rows) {
-    const k = `${r.term}\u0000${r.match}`
-    const a = byKey.get(k) ?? []
-    a.push(r)
-    byKey.set(k, a)
+    const shows = families.get(r.ad_group_id)?.productIds ?? []
+    for (const productId of shows.length ? shows : [null]) {
+      const k = `${r.term}\u0000${r.match}\u0000${productId ?? ''}`, a = byKey.get(k) ?? { productId, rows: [] }
+      a.rows.push(r)
+      byKey.set(k, a)
+    }
   }
+  const alsoSells = (r: Row): number => { const f = families.get(r.ad_group_id); return f ? Math.max(0, f.productIds.length - 1) + f.unresolved.length : 0 }
 
   const contests: KeywordContest[] = []
   const allCampaigns = new Set<string>()
   const allPortfolios = new Set<string>()
-  for (const group of byKey.values()) {
-    if (group.length < 2) continue // one campaign holding a term is not a contest
-    const { term, match: matchType } = group[0]!
-    const contenders: ContestContender[] = group.map((r) => {
-      const spendCents = Number(r.spend_c)
-      const salesCents = Number(r.sales_c)
-      const clicks = Number(r.clicks)
-      const orders = Number(r.orders)
+  // One keyword can stand in two contests (its ad group shows two products): its money is counted once.
+  const spentOn = new Map<string, number>(), spentSecond = new Map<string, number>()
+  for (const { productId, rows: found } of byKey.values()) {
+    const group = [...new Map(found.map((r) => [r.campaign_id, found.filter((x) => x.campaign_id === r.campaign_id)])).values()]
+    // One running campaign holding a term is not a contest: who does not run takes no buyer from the other.
+    if (group.filter((g) => g.some((r) => r.runs)).length < 2) continue
+    const { term, match: matchType } = found[0]!
+    const contenders: ContestContender[] = group.map((g) => {
+      const r = g[0]!, add = (f: (x: Row) => bigint) => g.reduce((a, x) => a + Number(f(x)), 0)
+      const spendCents = add((x) => x.spend_c), salesCents = add((x) => x.sales_c), clicks = add((x) => x.clicks), orders = add((x) => x.orders)
       return {
         campaignId: r.campaign_id,
         campaignName: r.campaign,
         status: r.status,
         isMine: true, // account-wide: every contender is ours, which is the whole point
-        targetIds: r.target_ids ?? [],
+        targetIds: g.flatMap((x) => x.target_ids ?? []),
         asins: asinByCampaign.get(r.campaign_id) ?? [],
-        bidCents: Number(r.bid_cents ?? 0),
-        impressions: Number(r.impressions),
+        bidCents: Math.max(...g.map((x) => Number(x.bid_cents ?? 0))),
+        impressions: add((x) => x.impressions),
         clicks,
         spendCents,
         salesCents,
@@ -213,18 +233,25 @@ export async function getAccountKeywordContests(args: {
         tosBias: tosBiasOf(r.dynamic_bidding),
         portfolioId: r.portfolio_id,
         portfolioName: r.portfolio_name ?? 'No portfolio',
+        adGroupIds: g.map((x) => x.ad_group_id),
+        alsoSells: Math.max(...g.map(alsoSells)),
+        runs: g.some((x) => x.runs),
       }
     })
     // Strongest evidence first inside the contest, so the champion is not buried mid-list.
     contenders.sort((a, b) => b.spendCents - a.spendCents || b.impressions - a.impressions)
 
-    const champ = pickChampion(contenders)
-    const flags = contestFlags(contenders)
+    // The one that stays has to run: with a paused one as the best, a stop of the others would leave nobody in the search.
+    const running = contenders.filter((c) => c.runs), champ = pickChampion(running)
+    const flags = contestFlags(running), stay = running.find((c) => c.campaignId === champ.championId)!, others = running.filter((c) => c !== stay)
+    for (const g of group) for (const r of g) { spentOn.set(`${term}\u0000${matchType}\u0000${r.ad_group_id}`, Number(r.spend_c)); if (r.runs && r.campaign_id !== champ.championId) spentSecond.set(`${term}\u0000${matchType}\u0000${r.ad_group_id}`, Number(r.spend_c)) }
     for (const c of contenders) { allCampaigns.add(c.campaignId); allPortfolios.add(c.portfolioId ?? NO_PORTFOLIO) }
 
     contests.push({
       term,
       matchType,
+      productId,
+      clear: clearOf({ productKnown: productId !== null, hasEvidence: flags.hasEvidence, stay, others }),
       contenders,
       championId: champ.championId,
       championReason: champ.reason,
@@ -251,8 +278,7 @@ export async function getAccountKeywordContests(args: {
     b.impressions30d - a.impressions30d)
 
   const crossPortfolio = contests.filter((c) => c.crossPortfolio).length
-  const challengerSpend = contests.reduce(
-    (s, c) => s + c.contenders.filter((x) => x.campaignId !== c.championId).reduce((t, x) => t + x.spendCents, 0), 0)
+  const sumOf = (m: ReadonlyMap<string, number>) => [...m.values()].reduce((a, v) => a + v, 0)
 
   const notes: string[] = []
   if (daysWithData === 0) {
@@ -290,8 +316,8 @@ export async function getAccountKeywordContests(args: {
       portfolios: [...allPortfolios].filter((p) => p !== NO_PORTFOLIO).length,
       unportfolioedCampaigns: allPortfolios.has(NO_PORTFOLIO),
       campaigns: allCampaigns.size,
-      spend30dCents: contests.reduce((s, c) => s + c.spend30dCents, 0),
-      challengerSpend30dCents: challengerSpend,
+      spend30dCents: sumOf(spentOn),
+      challengerSpend30dCents: sumOf(spentSecond),
     },
     contests: filtered.slice(0, limit),
     notes,

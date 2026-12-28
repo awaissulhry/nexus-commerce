@@ -268,6 +268,13 @@ export interface ApplyOptions {
   bidPolicy?: ValuePolicy
   budgetPolicy?: ValuePolicy
   /**
+   * The person's yes to an exchange rate: one unit of the source's money in the destination's. Needed when a market with other
+   * money gets amounts of the source (`money`): 100 kr is not €100.
+   */
+  exchangeRate?: number
+  /** The money of the source and of the destination, when they are not the same. `rate`: what Nexus knows, to show the amounts before the yes. */
+  money?: OtherMoney | null
+  /**
    * AX3.6 — a replication that already happened for this product in this market.
    *
    * Nothing stops you replicating the same structure twice, and the second run
@@ -326,6 +333,16 @@ export interface ValuePolicy {
   mode: 'copy' | 'scale' | 'fixed'
   /** scale ⇒ percentage of the source (100 = unchanged). fixed ⇒ the value itself. */
   value?: number
+}
+
+/** A copy into a market with other money. `from` null: the sources themselves have more than one. */
+export interface OtherMoney { from: string | null; to: string; rate: number | null; /** The day of that rate. */ asOf: string | null }
+const yesRate = (opts: ApplyOptions): number | null => (opts.exchangeRate != null && Number.isFinite(opts.exchangeRate) && opts.exchangeRate > 0 ? opts.exchangeRate : null)
+/** What still goes over with the digits of the other money: an amount the person did not type, without their yes to a rate. Pure. */
+export function heldByMoney(opts: ApplyOptions): 'bids' | 'budgets' | 'bids and budgets' | null {
+  if (!opts.money || (opts.money.from && yesRate(opts))) return null
+  const bids = !((opts.include?.bids ?? true) && opts.bidPolicy?.mode === 'fixed' && opts.bidPolicy.value), budgets = !(opts.budgetPolicy?.mode === 'fixed' && opts.budgetPolicy.value)
+  return bids && budgets ? 'bids and budgets' : bids ? 'bids' : budgets ? 'budgets' : null
 }
 
 const FLOOR_CENTS = 2 // Amazon's minimum bid, and our no-pause suppression floor.
@@ -470,12 +487,19 @@ export function buildPlanCampaigns(
   const tr = opts.translations ? translatorOf(opts.translations, doc.productToken) : null
   const skipKeys = new Set((opts.skipSharedTargets ?? []).map(termKey))
 
+  // In a market with other money every amount of the source goes over by the rate, never with the same digits.
+  const rate = opts.money ? yesRate(opts) ?? opts.money.rate ?? 1 : 1
+  const parts = opts.money?.to === 'JPY' ? 1 : 100 // yen has no smaller part; a bid is kept in hundredths all the same
+  const bidOf = (cents: number | null): number | null => (cents == null || rate === 1 ? cents : Math.max(FLOOR_CENTS, Math.round((cents * rate * parts) / 100) * (100 / parts)))
+  const budgetOf = (whole: number | null): number | null => (whole == null || rate === 1 ? whole : Math.max(1, Math.round(whole * rate * parts) / parts))
+
   const campaigns: PlannedCampaign[] = doc.campaigns.map((c, ci) => {
+    const oldBudget = budgetOf(c.dailyBudget)
     const dailyBudget = scope.budgets
-      ? applyValuePolicy(c.dailyBudget, opts.budgetPolicy, 1)
-      : (opts.budgetPolicy?.mode === 'fixed' ? Math.max(1, opts.budgetPolicy.value ?? 0) : c.dailyBudget)
+      ? applyValuePolicy(oldBudget, opts.budgetPolicy, 1)
+      : (opts.budgetPolicy?.mode === 'fixed' ? Math.max(1, opts.budgetPolicy.value ?? 0) : oldBudget)
     const groups: PlannedAdGroup[] = c.adGroups.map((g, gi) => {
-      const defaultBidCents = scope.bids ? applyValuePolicy(g.defaultBidCents, opts.bidPolicy, FLOOR_CENTS) : g.defaultBidCents
+      const defaultBidCents = scope.bids ? applyValuePolicy(bidOf(g.defaultBidCents), opts.bidPolicy, FLOOR_CENTS) : bidOf(g.defaultBidCents)
       const targets: PlannedTarget[] = []
       g.targets.forEach((t, ti) => {
         const kind = (t.kind ?? '').toUpperCase()
@@ -498,7 +522,7 @@ export function buildPlanCampaigns(
         const edited = norm(expression) !== norm(copied)
         // A target's own bid follows the bid policy; with bids off it falls back
         // to the ad group default rather than to zero.
-        const bidCents = scope.bids ? applyValuePolicy(t.bidCents, opts.bidPolicy, FLOOR_CENTS) : null
+        const bidCents = scope.bids ? applyValuePolicy(bidOf(t.bidCents), opts.bidPolicy, FLOOR_CENTS) : null
 
         // Only POSITIVE shared targets are gated. A negative is not a bid and
         // cannot compete; skipping one would silently widen the new campaign.
@@ -864,6 +888,13 @@ export function evaluatePlan(
   }
   if (opts.dailyBudgetCapEur != null && dailyBudgetTotal > opts.dailyBudgetCapEur) {
     blockers.push(`this replication commits €${dailyBudgetTotal.toFixed(2)}/day, over the €${opts.dailyBudgetCapEur.toFixed(2)} cap`)
+  }
+  const otherMoney = heldByMoney(opts)
+  if (otherMoney) {
+    blockers.push(
+      `other money: ${opts.money!.from ? `the source is in ${opts.money!.from} and this market in ${opts.money!.to}` : `the sources are in more than one currency and this market is in ${opts.money!.to}`}, so its ${otherMoney} `
+      + `do not go over as they are. ${opts.money!.from ? 'Say yes to an exchange rate, or type' : 'Type'} the amounts for this market.`,
+    )
   }
   if (!target.productToken.trim()) blockers.push('productToken is required — it is what {{product}} becomes')
   if (!target.asins.length) blockers.push('no ASINs supplied — the campaigns would have nothing to advertise')

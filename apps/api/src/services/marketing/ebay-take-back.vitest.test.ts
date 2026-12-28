@@ -100,6 +100,11 @@ describe('what stood there at the yes comes back', () => {
     const h = await inside(async () => (await import('../advertising/one/history.js')).historyOf({ campaign: 'ec', from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000), limit: 50 }, { adSpend: true, revenue: true, margins: true }))
     expect(['p', 'r'].map((id) => { const c = h!.changes.find((x) => x.id === `p:${id}`)!; return [c.before, c.after] })).toEqual([['12%', '8%'], ['€0.80', '€0.40']])
   })
+  it('🔴 "Done by you" too, also for one step for all ads', async () => {
+    await ask('p', 'adjust_ad_rate', l1, RATE); await setRate('l1', 12); await yes('p', { p: { now: '12%' } }); await ask('q', 'rate_discovery_step', { campaignId: 'ec' }, { from: 'launch rates', to: '10% (all ads)', targetPct: 10, inverse: { type: 'discovery_rates', rates: {} } }); await yes('q')
+    const done = await inside(async () => (await import('../advertising/today/asks.js')).asksOf({ from: 'ebay', view: 'you' }, null)), of = (id: string) => done.items.find((x) => x.ref === id)!.done!.from
+    expect([of('p'), of('q')]).toEqual([{ unit: 'percent', v: 12 }, { unit: 'word', v: '5% to 8%' }])
+  })
   it('a question that is asked again after a "Take back" says its own number', async () => {
     await ask('p', 'adjust_ad_rate', l1, RATE); await setRate('l1', 12); await yes('p', { p: { now: '12%' } }); await back()
     await inside(() => db().ebayAdsProposal.update({ where: { id: 'p' }, data: { status: 'PENDING', proposedAction: { ...RATE, from: '9%' } } }))
@@ -157,10 +162,6 @@ describe('the way back undoes what the yes did, and not what was there before', 
     await ask('p', 'enroll_catch_all', listings(['n1', 'n2']), START(['n1', 'n2'])); await yes('p'); await setRate('n1', 15)
     const r = await back(); expect([r.status, await rates()]).toEqual([200, { l1: 6, l2: 5, n1: 15 }]); expect(r.body.detail).toContain('1 changed since and was not put back')
   })
-  it('🔴 "start this ad again" where the ad is there already: the yes started nothing, so nothing is taken away', async () => {
-    await inside(() => db().ebayAd.update({ where: { id: 'ad-l1' }, data: { status: 'STALE' } })); await ask('p', 'reactivate_ad', l1, { from: 'STALE', to: 're-promoted', inverse: { type: 'remove_ad', listingId: 'l1' } }); await yes('p'); const n = await asked()
-    const r = await back(); expect([r.status, r.body.error, (await rates()).l1, await asked()]).toEqual([409, 'This yes changed nothing at eBay, so there is nothing to take back.', 6, n])
-  })
   it('🔴 an older yes of that kind started nothing either: an ad that came back by itself stays', async () => {
     await ask('p', 'reactivate_ad', l1, { from: 'STALE', to: 're-promoted', inverse: { type: 'remove_ad', listingId: 'l1' } }); await inside(() => db().ebayAdsProposal.updateMany({ data: { status: 'APPLIED', decidedAt: new Date(), appliedResult: { detail: 're-promoted (live)' } } }))
     expect([(await back()).status, (await rates()).l1]).toEqual([409, 6])
@@ -183,5 +184,34 @@ describe('the way back undoes what the yes did, and not what was there before', 
     expect([(await back()).status, (await word())[1]]).toEqual([409, 'PAUSED'])
     await inside(() => db().ebayKeyword.update({ where: { id: 'ek' }, data: { status: 'ACTIVE' } })); await ask('q', 'pause_keyword', ek, OFF); await yes('q'); expect((await word())[1]).toBe('PAUSED')
     expect([(await back('q')).status, (await word())[1]]).toEqual([200, 'ACTIVE'])
+  })
+})
+
+describe('a yes that started nothing says so', () => {
+  const AGAIN = { from: 'STALE', to: 're-promoted', inverse: { type: 'remove_ad', listingId: 'l1' } }, ENDED = 'Not started. This listing still has its ended ad in this campaign, and Nexus cannot start that one again yet. eBay was not asked.'
+  const end = (listingId: string) => inside(() => db().ebayAd.update({ where: { id: `ad-${listingId}` }, data: { status: 'STALE' } }))
+  it('🔴 "start this ad again" for an ended ad: not started, and the question waits again', async () => {
+    await end('l1'); await ask('p', 'reactivate_ad', l1, AGAIN)
+    expect([(await yes('p'))[0], await status()]).toEqual([{ id: 'p', ok: false, detail: ENDED }, 'PENDING'])
+  })
+  it('one without any ad here is started, and goes away again', async () => {
+    await inside(() => db().ebayAd.delete({ where: { id: 'ad-l1' } })); await ask('p', 'reactivate_ad', l1, AGAIN)
+    expect((await yes('p'))[0]).toMatchObject({ ok: true, detail: 're-promoted (sandbox)' }); expect((await rates()).l1).toBe(7); await back(); expect((await rates()).l1).toBeUndefined()
+  })
+  it('🔴 start ads for three, one has an ended ad: it says how many, and why not the other', async () => {
+    const start = (ids: string[]) => [{ campaignId: 'ec', listingIds: ids }, { from: `${ids.length} unpromoted listing(s)`, to: 'enroll', inverse: { type: 'remove_ads', listingIds: ids } }] as const
+    await end('l1'); await ask('p', 'enroll_catch_all', ...start(['l1', 'n1', 'n2']))
+    expect((await yes('p'))[0]).toMatchObject({ ok: true, detail: 'enrolled 2/3 listing(s) (sandbox). 1 not started: it still has its ended ad in this campaign' })
+    await end('l2'); await ask('q', 'enroll_catch_all', ...start(['l1', 'l2']))
+    expect((await yes('q'))[0]).toEqual({ id: 'q', ok: false, detail: 'Not started. These 2 listings still have their ended ads in this campaign, and Nexus cannot start those again yet. eBay was not asked.' })
+  })
+  it('🔴 the rule on Auto: it does not count an ad that was not started', async () => {
+    await end('l1'); const run = await inside(async () => {
+      const d = db(); await d.marketingAutomationState.deleteMany({}); await d.marketingAutomationState.create({ data: { channel: 'EBAY', globalMode: 'AUTOPILOT' } as never }); await d.ebayAdsRule.deleteMany({})
+      await d.ebayListingIndex.create({ data: { itemId: 'l1', title: 'Lamp', marketplace: 'IT', quantity: 5 } as never })
+      const rule = await d.ebayAdsRule.create({ data: { name: 'Again', enabled: true, mode: 'AUTOPILOT', trigger: { scope: 'CPS_AD', all: [{ metric: 'clicks', windowDays: 7, op: 'gte', threshold: 0 }] }, action: { type: 'reactivate_ad' } } as never })
+      return (await auto()).evaluateEbayAdsRules(rule.id)
+    })
+    expect(run).toMatchObject({ matched: 1, applied: 0, errors: [] }); const p = await inside(() => db().ebayAdsProposal.findFirstOrThrow({ where: { kind: 'reactivate_ad' } })); expect([p.status, (p.appliedResult as Json).detail]).toEqual(['REJECTED', ENDED])
   })
 })

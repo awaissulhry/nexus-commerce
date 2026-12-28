@@ -18,7 +18,7 @@ import { acosOf, cents, type Board, type CampaignRow, type Plan } from '../_data
 import { pricesOf } from '../_data/plan'
 import { whenSaid } from '../_model/clock'
 import { clickCosts, levelIn, type Level } from '../_model/levels'
-import { LOSES_MONEY } from '../../../_shared/whole'
+import { CHANGE_NEEDS_MONEY } from '../../../_shared/whole'
 import { draftOf, hidesValues, planBody } from '../_model/planDraft'
 import { at, changedHours, DAYS, paintSpots, spotsToText, spotWindows, spotWords } from '../_model/week'
 import { WeekMini } from './bits'
@@ -147,7 +147,7 @@ export function TakeOut({ rows, onClose, onDone }: { rows: readonly CampaignRow[
   }
   return (
     <Modal open onClose={onClose} busy={busy} size="md" title={`Take ${n(out, 'campaign')} out of ${can.length === 1 ? `“${can[0]!.plan.name}”` : 'their plans'}?`} subtitle="They run with your own bids then, the same in every hour."
-      footer={<><span className="ads-grow" /><Button onClick={onClose}>Keep them</Button><Button variant="primary" heldReason={!out ? 'None of them can be taken out here' : can.some((x) => hidesValues(x.plan.stored, seesMoney)) ? LOSES_MONEY : null} onClick={() => void run()}>Take out {out || ''}</Button></>}>
+      footer={<><span className="ads-grow" /><Button onClick={onClose}>Keep them</Button><Button variant="primary" heldReason={!out ? 'None of them can be taken out here' : can.some((x) => hidesValues(x.plan.stored, seesMoney)) ? CHANGE_NEEDS_MONEY : null} onClick={() => void run()}>Take out {out || ''}</Button></>}>
       <div className="ads-col ads-gap">
         {error && <Banner tone="danger" title="Not everything was saved">{error}</Banner>}
         {whole.map(({ plan }) => <Banner key={plan.id} tone="info" title={`“${plan.name}” holds a whole portfolio`}>One campaign alone cannot leave it. Open the plan and choose “None, I pick campaigns” first.</Banner>)}

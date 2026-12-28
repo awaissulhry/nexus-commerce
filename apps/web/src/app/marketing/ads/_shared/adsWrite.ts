@@ -57,13 +57,13 @@ export function readWrite(status: number, body: unknown): WriteResult {
 }
 
 /** One PATCH (or POST), and the own limits it waits on (3A) when the server says so. Never throws. */
-async function sendWrite(path: string, body: Record<string, unknown>, method: 'PATCH' | 'POST'): Promise<{ result: WriteResult; waits: OwnLimitLine[] | null }> {
+export async function writeOnce(path: string, body: Record<string, unknown>, method: 'PATCH' | 'POST'): Promise<{ result: WriteResult; waits: OwnLimitLine[] | null; status: number; body: unknown }> {
   try {
     const r = await fetch(`${getBackendUrl()}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const answer = await r.json().catch(() => ({}))
-    return { result: readWrite(r.status, answer), waits: readNeedsConfirmation(r.status, answer) }
+    return { result: readWrite(r.status, answer), waits: readNeedsConfirmation(r.status, answer), status: r.status, body: answer }
   } catch (e) {
-    return { result: { ok: false, outcome: 'error', reason: e instanceof Error ? e.message : 'No answer from the server.' }, waits: null }
+    return { result: { ok: false, outcome: 'error', reason: e instanceof Error ? e.message : 'No answer from the server.' }, waits: null, status: 0, body: null }
   }
 }
 
@@ -72,10 +72,10 @@ async function sendWrite(path: string, body: Record<string, unknown>, method: 'P
  * (SendAnywayHost) and, when he says yes, sends the same body again with `confirmOwnLimits`.
  */
 export async function adsWrite(path: string, body: Record<string, unknown>, method: 'PATCH' | 'POST' = 'PATCH'): Promise<WriteResult> {
-  const first = await sendWrite(path, body, method)
+  const first = await writeOnce(path, body, method)
   if (!first.waits) return first.result
   if (!(await askSendAnyway(first.waits))) return { ok: false, outcome: 'refused', reason: notSentPastLimits(first.waits) }
-  return (await sendWrite(path, confirmed(body), method)).result
+  return (await writeOnce(path, confirmed(body), method)).result
 }
 
 export interface EachResult { done: string[]; queued: number; failed: Array<{ id: string; reason: string }> }

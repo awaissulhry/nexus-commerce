@@ -183,6 +183,9 @@ describe('GET /api/advertising/waste/words — one row per word that wastes acro
     // The state's sentence is true for the whole row: the part that wastes is the coat's, and the boot's is said too.
     expect(cheap.stateWhy).toBe('Wastes for TST-COAT: 4 terms in 3 ad groups, 0 orders; its other product does not waste (0 orders); a negative phrase blocks it in 1 of 4 ad groups.')
     expect(cheap.wastesFor).toMatchObject({ product: { id: 'w-coat' }, terms: 4, adGroups: 3, orders: 0, products: 1 })
+    // Two of its terms by name, no money beside them.
+    expect(cheap.examples).toHaveLength(2)
+    expect(cheap.examples.every((t: string) => /\bcheap\b/.test(t))).toBe(true)
     // No single term of it wastes on its own (the reason a word exists).
     const rows = (await (await get('rows', 'market=IT&show=all&kind=term&pageSize=200')).json()).rows as Row[]
     expect(rows.filter((r) => /cheap/.test(r.text) && r.test.met)).toEqual([])
@@ -346,5 +349,47 @@ describe('money and MCP', () => {
     expect(one.data.places.map((p: Row) => [p.adGroupId, p.state])).toEqual((await get(`word/${encodeURIComponent(CHEAP)}`)).json().places.map((p: Row) => [p.adGroupId, p.state]))
     expect(await inA(() => tool.handler({ view: 'word' }, { can: () => true } as never))).toMatchObject({ ok: false })
     expect(await inA(() => tool.handler({ view: 'words', market: 'IT', show: 'kept' }, { can: () => true } as never))).toMatchObject({ ok: false })
+  })
+})
+
+describe('GET /api/advertising/waste/protected-words — what no rule may block, who set it, what was added and removed', () => {
+  const read = async () => { const res = await get('protected-words'); expect(res.statusCode, res.body).toBe(200); return res.json() }
+  const service = () => import('../services/advertising/ads-guardrail.service.js')
+
+  it('a word with its kind, place, reason and who; a campaign by its name; an old row that nothing reads stands apart', async () => {
+    const { addKeywordProtection } = await service()
+    await inA(async () => {
+      await addKeywordProtection({ term: 'Test Boots', matchType: 'CONTAINS', marketplace: 'IT', campaignId: 'c-one', reason: 'our main word' }, `user:${userId}`)
+      await (database.client as any).adKeywordProtection.create({ data: { id: 'old-one', mode: 'BLACKLIST', term: 'made up free' } })
+    })
+    const body = await read()
+    expect(body.words.map((w: Row) => w.term)).toEqual(['rain', 'test boots'])
+    expect(body.words[1]).toMatchObject({ match: 'CONTAINS', market: 'IT', campaign: { id: 'c-one', name: expect.not.stringContaining('gone'), href: '/marketing/ads/campaigns/c-one' }, reason: 'our main word', by: { kind: 'PERSON', id: userId } })
+    expect(body.words[0]).toMatchObject({ match: 'EXACT', market: null, campaign: null, reason: null })
+    expect(body.old).toEqual([expect.objectContaining({ id: 'old-one', term: 'made up free' })])
+    expect(body.history[0]).toMatchObject({ what: 'added', term: 'test boots', wordId: body.words[1].id })
+  })
+
+  it('a word that was removed stays in the history, without a word to take back; the person looking reads "You"', async () => {
+    const { removeKeywordProtection } = await service()
+    const id = (await read()).words[1].id as string
+    await inA(() => removeKeywordProtection(id, `user:${userId}`))
+    const body = await read()
+    expect(body.words.map((w: Row) => w.term)).toEqual(['rain'])
+    expect(body.history.slice(0, 2).map((h: Row) => [h.what, h.term, h.wordId])).toEqual([['removed', 'test boots', null], ['added', 'test boots', null]])
+    expect(body.history[0].by).toMatchObject({ kind: 'PERSON', id: userId })
+  })
+
+  it('another business\'s words and changes are never in it', async () => {
+    const { addKeywordProtection } = await service()
+    await withWorkspace(business(B), () => addKeywordProtection({ term: 'beta only', matchType: 'EXACT' }, `user:${userId}`))
+    const text = JSON.stringify(await read())
+    expect(text).not.toContain('beta only')
+  })
+
+  it('needs the permission to see ads', async () => {
+    const had = permissions
+    permissions = new Set(had).size ? new Set([...had].filter((p) => p !== FEATURES.adsView)) : had
+    try { expect((await get('protected-words')).statusCode).toBe(403) } finally { permissions = had }
   })
 })

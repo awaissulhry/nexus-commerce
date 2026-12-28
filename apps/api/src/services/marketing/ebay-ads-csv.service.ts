@@ -5,6 +5,7 @@
  * through the audited write service (gate + guardrails + audit).
  */
 
+import { parseMoney } from '@nexus/shared/ads-bulksheet'
 import prisma from '../../db.js'
 import * as writes from './ebay-ads-write.service.js'
 
@@ -94,10 +95,11 @@ function splitCsvLine(line: string): string[] {
   return out
 }
 
-const num = (s: string | undefined): number | null => {
+/** Read as the Amazon file reads it: "1,234" can be two numbers, so it is refused with a sentence and never guessed. Null: nothing is written there. */
+const num = (s: string | undefined): number | string | null => {
   if (s == null || s.trim() === '') return null
-  const n = Number(s.replace(',', '.'))
-  return Number.isFinite(n) ? n : null
+  const read = parseMoney(s)
+  return 'error' in read ? read.error : read.value
 }
 
 export function parseAdsOpsCsv(csv: string): CsvParseResult {
@@ -121,6 +123,7 @@ export function parseAdsOpsCsv(csv: string): CsvParseResult {
       if (!listingId) { result.errors.push({ row: r + 1, error: 'AD row needs listing_id' }); continue }
       if (action === 'remove') { result.ops.push({ kind: 'AD_REMOVE', campaignExternalId, listingId, row: r + 1 }); continue }
       const rate = num(col('ad_rate_pct', cells) ?? col('new_ad_rate_pct', cells))
+      if (typeof rate === 'string') { result.errors.push({ row: r + 1, error: rate }); continue }
       if (rate == null) { result.errors.push({ row: r + 1, error: 'AD row needs ad_rate_pct (or action=remove)' }); continue }
       result.ops.push({ kind: action === 'add' ? 'AD_ADD' : 'AD_RATE', campaignExternalId, listingId, ratePct: rate, row: r + 1 })
     } else if (entity === 'KEYWORD') {
@@ -131,6 +134,7 @@ export function parseAdsOpsCsv(csv: string): CsvParseResult {
         continue
       }
       const bid = num(col('bid_eur', cells) ?? col('new_bid_eur', cells))
+      if (typeof bid === 'string') { result.errors.push({ row: r + 1, error: bid }); continue }
       if (bid == null) { result.errors.push({ row: r + 1, error: 'KEYWORD row needs bid_eur (or action=pause|resume)' }); continue }
       result.ops.push({ kind: 'KEYWORD_BID', campaignExternalId, keywordExternalId, bidCents: Math.round(bid * 100), row: r + 1 })
     } else if (entity === 'CAMPAIGN') {
@@ -139,6 +143,7 @@ export function parseAdsOpsCsv(csv: string): CsvParseResult {
         continue
       }
       const budget = num(col('daily_budget_eur', cells) ?? col('new_daily_budget_eur', cells))
+      if (typeof budget === 'string') { result.errors.push({ row: r + 1, error: budget }); continue }
       if (budget != null) { result.ops.push({ kind: 'CAMPAIGN_BUDGET', campaignExternalId, dailyBudgetCents: Math.round(budget * 100), row: r + 1 }); continue }
       result.errors.push({ row: r + 1, error: 'CAMPAIGN row needs action=pause|resume|end or daily_budget_eur' })
     } else {
@@ -149,7 +154,13 @@ export function parseAdsOpsCsv(csv: string): CsvParseResult {
 }
 
 // ── Import: diff + apply ─────────────────────────────────────────────────────
-export interface CsvDiffRow { row: number; kind: string; target: string; from: string; to: string; note: string | null; error: string | null }
+export interface CsvDiffRow {
+  row: number; kind: string; target: string; from: string; to: string; note: string | null; error: string | null
+  /** For the page: the campaign, the title of a listing, the amounts as numbers in the money of the market (a rate: percent), and up to which rate a sale earns. */
+  campaign?: string | null; name?: string | null; currency?: string; was?: number | null; will?: number | null; earnsPct?: number | null
+}
+/** A rate over what a sale earns is refused; the person says "Send anyway" for that line. */
+const ANYWAY = { reason: 'Sent anyway by a person, from a file' }
 
 export async function diffOps(ops: CsvOp[]): Promise<CsvDiffRow[]> {
   const extIds = [...new Set(ops.map((o) => o.campaignExternalId))]
@@ -179,10 +190,30 @@ export async function diffOps(ops: CsvOp[]): Promise<CsvDiffRow[]> {
       out.push({ row: op.row, kind: op.kind, target: c.name, from: c.dailyBudget != null ? `€${c.dailyBudget}/day` : '—', to: `€${(op.dailyBudgetCents / 100).toFixed(2)}/day`, note: (c.fundingModel ?? '') !== 'COST_PER_CLICK' ? 'not a CPC campaign — will fail' : null, error: null })
     }
   }
-  return out
+  // One line each, in the order of the operations.
+  const listings = [...new Set(ops.flatMap((o) => ('listingId' in o ? [o.listingId] : [])))]
+  const [titles, eco] = listings.length ? await Promise.all([
+    prisma.ebayListingIndex.findMany({ where: { itemId: { in: listings } }, select: { itemId: true, title: true } }),
+    prisma.ebayListingEconomics.findMany({ where: { itemId: { in: listings } }, select: { itemId: true, marketplace: true, breakEvenAdRatePct: true } }),
+  ]) : [[], []]
+  const money = new Map(await Promise.all([...new Set(campaigns.map((c) => c.marketplace))].map(async (m): Promise<[string, string | undefined]> => [m, await writes.ebayMoneyCurrency(m).catch(() => undefined)])))
+  const title = new Map(titles.map((t) => [t.itemId, t.title])), earns = new Map(eco.map((e) => [`${e.marketplace}|${e.itemId}`, e.breakEvenAdRatePct == null ? null : Number(e.breakEvenAdRatePct.toString())]))
+  return out.map((r, i): CsvDiffRow => {
+    const op = ops[i]!, c = byExt.get(op.campaignExternalId)
+    if (!c) return r
+    const base = { ...r, campaign: c.name, currency: money.get(c.marketplace) }
+    if ('listingId' in op) {
+      const ad = c.ads.find((a) => a.listingId === op.listingId), was = ad?.bidPercentage == null ? null : Number(ad.bidPercentage.toString())
+      return { ...base, name: title.get(op.listingId) ?? null, was, will: op.kind === 'AD_REMOVE' ? null : op.ratePct, earnsPct: earns.get(`${c.marketplace.replace('EBAY_', '')}|${op.listingId}`) ?? null }
+    }
+    if (op.kind === 'KEYWORD_BID') { const k = c.keywords.find((x) => x.externalKeywordId === op.keywordExternalId); return { ...base, name: k?.text ?? null, was: k?.bidCents == null ? null : k.bidCents / 100, will: op.bidCents / 100 } }
+    if (op.kind === 'CAMPAIGN_BUDGET') return { ...base, name: c.name, was: c.dailyBudget == null ? null : Number(c.dailyBudget.toString()), will: op.dailyBudgetCents / 100 }
+    return { ...base, name: op.kind === 'KEYWORD_STATUS' ? c.keywords.find((x) => x.externalKeywordId === op.keywordExternalId)?.text ?? null : c.name }
+  })
 }
 
-export async function applyOps(ctx: writes.OpContext, ops: CsvOp[]): Promise<Array<{ row: number; ok: boolean; mode: string; detail: string }>> {
+/** `anyway`: the lines whose rate the person sends although it is over what a sale earns. */
+export async function applyOps(ctx: writes.OpContext, ops: CsvOp[], anyway: ReadonlySet<number> = new Set()): Promise<Array<{ row: number; ok: boolean; mode: string; detail: string }>> {
   const extIds = [...new Set(ops.map((o) => o.campaignExternalId))]
   const campaigns = await prisma.ebayCampaign.findMany({ where: { externalCampaignId: { in: extIds } }, include: { keywords: true } })
   const byExt = new Map(campaigns.map((c) => [c.externalCampaignId, c]))
@@ -192,11 +223,11 @@ export async function applyOps(ctx: writes.OpContext, ops: CsvOp[]): Promise<Arr
     if (!c) { results.push({ row: op.row, ok: false, mode: '-', detail: 'unknown campaign_id' }); continue }
     try {
       if (op.kind === 'AD_RATE') {
-        const r = await writes.setAdRates(ctx, c.id, [{ listingId: op.listingId, ratePct: op.ratePct }])
+        const r = await writes.setAdRates(ctx, c.id, [{ listingId: op.listingId, ratePct: op.ratePct }], anyway.has(op.row) ? ANYWAY : undefined)
         const item = r.results[0]
         results.push({ row: op.row, ok: !!item?.ok, mode: r.mode, detail: item?.blocked ?? item?.error ?? item?.warning ?? `rate → ${op.ratePct}%` })
       } else if (op.kind === 'AD_ADD') {
-        const r = await writes.promoteListings(ctx, { campaignId: c.id, items: [{ listingId: op.listingId, ratePct: op.ratePct }] })
+        const r = await writes.promoteListings(ctx, { campaignId: c.id, items: [{ listingId: op.listingId, ratePct: op.ratePct }], ...(anyway.has(op.row) ? { override: ANYWAY } : {}) })
         const item = r.results[0]
         results.push({ row: op.row, ok: !!item?.ok, mode: r.mode, detail: item?.blocked ?? item?.error ?? item?.warning ?? 'added' })
       } else if (op.kind === 'AD_REMOVE') {

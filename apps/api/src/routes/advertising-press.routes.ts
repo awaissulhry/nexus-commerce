@@ -1,5 +1,5 @@
 /**
- * Many changes of the Ad Manager as ONE press of a person (services/advertising/person-window.ts).
+ * Many changes of one page (the Ad Manager, Suggestions) as ONE press of a person (services/advertising/person-window.ts).
  *
  *   POST /advertising/press   { stopWindow: 'person', pressId?, requests: [{ method, path, body }] }
  *                           → { answers: [{ status, body }], pressId, stopUntil }      the answers stand in the order of the requests
@@ -17,11 +17,13 @@ import { z } from 'zod'
 import { inPersonsWindow, personsWindow, pressHooks } from '../services/advertising/person-window.js'
 import { stopWords } from '../services/advertising/press-record.js'
 
-/** One change of one campaign (or its places), ad group, ad or keyword; many bids. */
+/** One change of one campaign (or its places), ad group, ad or keyword; many bids; a yes to questions of the rules, the goals and to ideas. */
 const ROUTES: ReadonlyArray<readonly ['PATCH' | 'POST', RegExp]> = [
   ['PATCH', /^\/api\/advertising\/campaigns\/[\w-]{1,100}(\/placements)?$/],
   ['PATCH', /^\/api\/advertising\/(ad-groups|product-ads|ad-targets)\/[\w-]{1,100}$/],
   ['POST', /^\/api\/advertising\/ad-targets\/bulk-bid$/],
+  ['POST', /^\/api\/advertising\/(suggestions|ai-decisions)\/bulk$/],
+  ['POST', /^\/api\/advertising\/today\/ideas$/],
 ]
 export const PRESS_MOST = 500
 const AT_A_TIME = 4

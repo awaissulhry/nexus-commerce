@@ -8,7 +8,7 @@ import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { adsMode } from '../ads-api-client.js'
 import { cached } from '../ads-cache.js'
-import { familyOfRow } from '../ads-suggestions.service.js'
+import { questionsWaiting } from '../today/asks.js'
 import { checkMarketingWriteGate } from '../../marketing/marketing-write-gate.js'
 import { AD_SYNC_TYPES } from '../../ads-core/ad-mutation-state.js'
 
@@ -35,9 +35,9 @@ export async function adsTopBar(opts: { /** May see the ad spend: the words of a
   })
   const [amazon, ebay, alertsOpen, questions] = await Promise.all([
     or('amazon', amazonNow(today, since, now, opts.money)), or('ebay', ebayNow(since, opts.money)),
-    // The list of the Alerts page looks at two weeks of every campaign: its number counts for two minutes.
-    or('alerts', cached('ads:top-bar:alerts', 120, async () => (await (await import('../ads-alerts.service.js')).buildAlerts({})).alerts.length)),
-    or('questions', waiting()),
+    // The list of the Alerts page looks at two weeks of every campaign: its number counts for two minutes. What a person has seen, put on quiet or repaired is not in it.
+    or('alerts', cached('ads:top-bar:alerts', 120, async () => { const a = await (await import('../today/alerts.js')).alertsNow(7, now); if (a.unread.length) throw new Error(`not read: ${a.unread.join(', ')}`); return a.alerts.filter((x) => !x.mark).length })),
+    or('questions', questionsWaiting()),
   ])
   return { at: now.toISOString(), today: today.toISOString(), channels: { amazon, ebay }, alertsOpen, questions, unread }
 }
@@ -75,11 +75,4 @@ async function ebayNow(since: { gte: Date }, money: boolean): Promise<AdsTopBarC
     nexus: row?.halted ? 'stopped' : row?.globalMode === 'AUTO' ? 'auto' : row?.globalMode === 'SUGGEST' ? 'asks' : 'off',
     why: row?.halted ? { cause: causeOf(row.haltedBy), since: row.updatedAt.toISOString(), words: money ? row.haltReason : null } : null,
   }
-}
-
-async function waiting(): Promise<AdsTopBar['questions']> {
-  const rows = await prisma.adsRuleSuggestion.findMany({ where: { status: 'pending' }, select: { proposedAction: true, proposedKey: true } })
-  const kinds: Record<string, number> = {}
-  for (const r of rows) { const kind = familyOfRow(r); kinds[kind] = (kinds[kind] ?? 0) + 1 }
-  return { pending: rows.length, kinds }
 }

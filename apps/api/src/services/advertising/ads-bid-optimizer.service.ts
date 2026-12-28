@@ -596,11 +596,15 @@ export async function applyBidOptimization(args: {
    * leaves no local change and no queue row, and is counted in `notSent`. Auto-bid passes it.
    */
   askGate?: boolean
+  /** A person said yes to each of these bids: they go as their own change (updateAdTargetWithSync `manual`), so no step of a rule makes another number of them. */
+  byHand?: boolean
 }): Promise<{
   applied: number; dryRun: boolean
   /** Honest writes — the bids the write refused before anything was written or queued, and their reasons (each once, at most three). */
   notSent?: number
   notSentReasons?: string[]
+  /** The lines that changed nothing, each with its reason (null: the bid was that already), so that a window can mark every line as it is. */
+  stayed?: Array<{ targetId: string; why: string | null }>
   /**
    * SG.10 (additive) — the receipts this function used to discard. `actionLogIds[0]` is enough
    * to undo the WHOLE batch when a changeSetId was passed, because rollback follows the set.
@@ -622,11 +626,13 @@ export async function applyBidOptimization(args: {
   if (entries.length === 0) return { applied: 0, dryRun: false }
   // R2 — never `automation:automation:<x>`: auto-bid, a rule and an autopilot plan pass a namespaced actor.
   const actor: AdsActor = adsActorOf(args.actor, 'bid-optimizer')
-  const out = await bulkUpdateAdTargetBids({ entries, actor, reason: 'AX.8 target-ACOS optimization', changeSetId: args.changeSetId ?? null, ...(args.askGate ? { askGate: true } : {}) })
+  const out = await bulkUpdateAdTargetBids({ entries, actor, reason: 'AX.8 target-ACOS optimization', changeSetId: args.changeSetId ?? null, ...(args.askGate || args.byHand ? { askGate: true } : {}), ...(args.byHand ? { manual: true } : {}) })
   logger.info('[AX.8] bid optimization applied', { count: out.applied, skipped: out.skipped, failed: out.failed })
   const notSentReasons = [...new Set(out.outcomes.filter((o) => o.ok === false).map((o) => o.error ?? 'refused by the bid write'))].slice(0, 3)
+  // The answers of the bulk stand in the order of the lines.
+  const stayed = out.outcomes.flatMap((o, i) => (!entries[i] || (o.ok && (o.outboundQueueId || (o.keptForAfterStop && o.error !== 'no_changes'))) ? [] : [{ targetId: entries[i]!.adTargetId, why: o.ok ? null : o.error ?? 'refused by the bid write' }]))
   return {
-    applied: out.applied, dryRun: false, ...(out.failed ? { notSent: out.failed, notSentReasons } : {}),
+    applied: out.applied, dryRun: false, ...(out.failed ? { notSent: out.failed, notSentReasons } : {}), ...(stayed.length ? { stayed } : {}),
     actionLogIds: out.outcomes.map((o) => o.actionLogId).filter((x): x is string => !!x),
     outboundQueueIds: out.outcomes.map((o) => o.outboundQueueId).filter((x): x is string => !!x),
   }

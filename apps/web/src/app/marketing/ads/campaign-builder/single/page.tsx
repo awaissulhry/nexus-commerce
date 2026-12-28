@@ -1,7 +1,8 @@
-/** Campaign Builder · Single Campaign (Helium 10 Ads match). */
-import { SingleCampaignBuilder } from './SingleCampaignBuilder'
+/** This maker stands under “New campaign & Excel” now, with everything an old link asked for. */
+import { movedTo, type OldQuery } from '../../_shared/movedTo'
 
 export const dynamic = 'force-dynamic'
-export default function SingleCampaignPage() {
-  return <SingleCampaignBuilder />
+
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads/create/single', searchParams)
 }

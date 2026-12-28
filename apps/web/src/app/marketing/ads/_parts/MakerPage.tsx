@@ -14,7 +14,9 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { withoutWorkspace } from '@/lib/workspaces/paths'
 import { AdsPage } from '../_frame'
 import { guardLeaving } from '../rules-automation/_shared/leaveGuard'
+import { AmazonOnly, type AmazonOnlyKind } from './AmazonOnly'
 import { asideRoom } from './asideRoom'
+import { BoxesOf, useBoxes } from './boxes'
 import './parts.css'
 
 export interface MakerPageProps {
@@ -32,9 +34,13 @@ export interface MakerPageProps {
   held?: string | null
   busy?: boolean
   dirty: boolean
+  /** What leaving would mean, when it is more than work that is lost. */
+  leaving?: { title: string; says: string }
   onSave: () => void
   /** Where Cancel goes. */
   back: string
+  /** It makes something that only Amazon has: said while only eBay is chosen. */
+  amazonOnly?: AmazonOnlyKind
   /** What the server said, over the bar. */
   notice?: ReactNode
 }
@@ -61,8 +67,8 @@ function useAsideRoom(root: RefObject<HTMLElement | null>) {
   }, [root])
 }
 
-export function MakerPage({ crumb, title, subtitle, actions, sections, aside, asideLabel = 'What this does', save, message, held, busy, dirty, onSave, back, notice }: MakerPageProps) {
-  const router = useRouter(), root = useRef<HTMLDivElement>(null)
+export function MakerPage({ crumb, title, subtitle, actions, sections, aside, asideLabel = 'What this does', save, message, held, busy, dirty, leaving, onSave, back, amazonOnly, notice }: MakerPageProps) {
+  const router = useRouter(), root = useRef<HTMLDivElement>(null), boxes = useBoxes()
   useAsideRoom(root)
   /** Where the person was going: an address, or "the page before". */
   const [leave, setLeave] = useState<{ href: string } | 'back' | null>(null)
@@ -88,15 +94,16 @@ export function MakerPage({ crumb, title, subtitle, actions, sections, aside, as
     else if (leave) router.push(leave.href)
   }
   return (
-    <AdsPage title={title} subtitle={subtitle} actions={actions} crumb={crumb}>
+    <BoxesOf boxes={boxes}><AdsPage title={title} subtitle={subtitle} actions={actions} crumb={crumb}>
       {leave && (
-        <Modal open onClose={() => setLeave(null)} size="sm" title="Leave without saving?" subtitle="What you changed here is lost. Nothing changes at the shops."
+        <Modal open onClose={() => setLeave(null)} size="sm" title={leaving?.title ?? 'Leave without saving?'} subtitle={leaving?.says ?? 'What you changed here is lost. Nothing changes at the shops.'}
           footer={<><span className="ads-grow" /><Button onClick={go}>Leave</Button><Button variant="primary" onClick={() => setLeave(null)}>Stay here</Button></>} />
       )}
+      {amazonOnly && <AmazonOnly kind={amazonOnly} />}
       <div className="ads-maker" ref={root}>
         <Builder mode="page" sections={sections} aside={aside} asideLabel={asideLabel} navLabel="Steps"
-          footer={<>{notice}<EditModeBar message={message} count={1} busy={busy} applyLabel={save} applyHeldReason={held} onApply={onSave} onDiscard={() => (dirty ? setLeave({ href: back }) : router.push(back))} labels={{ discard: 'Cancel' }} saveShortcut={false} /></>} />
+          footer={<>{notice}<EditModeBar message={message} count={1} busy={busy} applyLabel={save} applyHeldReason={boxes.why ?? held} onApply={onSave} onDiscard={() => (dirty ? setLeave({ href: back }) : router.push(back))} labels={{ discard: 'Cancel' }} saveShortcut={false} /></>} />
       </div>
-    </AdsPage>
+    </AdsPage></BoxesOf>
   )
 }

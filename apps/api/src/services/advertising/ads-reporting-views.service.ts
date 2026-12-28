@@ -38,9 +38,9 @@ import { adsReadMarkets } from './ads-markets.service.js'
 const OWNER = 'default-user'
 const SURFACE = 'ads-reporting'
 
-/** The four tabs that persist anything. Library and Explorer are deliberately absent — see the
- *  web-side `views.ts` for why: one already has saved reports, the other stores nothing. */
-const TABS = new Set(['brand', 'market-share', 'business', 'hourly'])
+/** The parts of the page a view can keep; `hourly` is the old name of `hours`, and `market-share` stands in Analytics now (old views keep
+ *  their names). The list of reports is not one: a report is saved as a report. */
+const TABS = new Set(['brand', 'market-share', 'business', 'hourly', 'hours', 'explorer'])
 
 /** Bounds on the envelope. Generous for a page of preferences, closed against a runaway writer. */
 const MAX_KEYS = 40

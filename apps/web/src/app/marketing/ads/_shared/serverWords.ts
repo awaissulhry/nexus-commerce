@@ -31,6 +31,9 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/^Your earlier \w+ is still running|^The same request is still running/, 'It is on its way already. Wait a little, then look at the list'],
   [/^This \w+ was not applied: an earlier attempt|^This Idempotency-Key was already used/, 'Not sent: another one was on its way. Look at the list, then try again'],
   // ── the person's own limits ──
+  // For somebody who may not see money the server leaves the amounts out: "bid … exceeds the … ceiling".
+  [/bid … exceeds the … ceiling/, 'The bid is over your highest bid'], [/bid … is below the … floor/, 'The bid is under your lowest bid'], [/budget … exceeds Campaign\.maxBudgetCents/, 'The budget is over your highest budget'], [/budget … is below Campaign\.minBudgetCents/, 'The budget is under your lowest budget'],
+  [/raising this budget by … would take/, 'Budgets may not go up by more today'], [/move today's budget on .*…/, 'The budget would move by more than your limit for one day'], [/payload value … exceeds cap/, 'It is over the most you allow in one change'], [/portfolio cap … exceeds/, 'It is over the highest cap you allow'],
   [/bid (\d+)¢ exceeds the (\d+)¢ ceiling(?: \((.*)\))?/, (m, o) => `${cents(m[1]!, o)} is over your highest bid, ${cents(m[2]!, o)}${from(m[3])}`],
   [/bid (\d+)¢ is below the (\d+)¢ floor(?: \((.*)\))?/, (m, o) => `${cents(m[1]!, o)} is under your lowest bid, ${cents(m[2]!, o)}${from(m[3])}`],
   [/budget €([\d.,]+) exceeds Campaign\.maxBudgetCents=€([\d.,]+)/, (m, o) => `${euros(m[1]!, o)} is over your highest budget, ${euros(m[2]!, o)}`],
@@ -43,6 +46,14 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/bid of (\d+)¢ is above your CPC ceiling of (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is over the most you pay for a click, ${cents(m[2]!, o)}`],
   [/protect(?:s|ed) (?:a )?product|a product your ads strategy protects/i, 'It is a product of yours, and your ads strategy protects it'],
   [/protected term|is protected from (?:being )?(?:negat|block)/i, 'It is one of your protected words: nothing may block it'],
+  [/protect converting search terms": "(.+)" converted (\d+) orders? \((\S+)\)(?: in [\w, ]+)? in the last (\d+) days/, (m) => `“${m[1]}” sold ${m[2] === '1' ? 'once' : `${m[2]} times`} in the last ${m[4]} days (${m[3]}), so it is not blocked`],
+  [/campaign's bids are suppressed/, 'Its campaign is on very low bids now, and the old bids come back later. End the low bids first'],
+  [/target (?:is held at the floor bid|sits at the floor bid)/, 'It is on a very low bid now, and the old bid comes back later. End the low bid first'],
+  [/hourly bid plans hold this/, 'An hourly plan sets this. Change the plan, or take the campaign out of it first'],
+  [/ads strategy protects a product|a product's brain owns this lever/, (m) => (/brain/.test(m[0]) ? 'The Brain looks after this, or you locked it. Look at the Brain first' : 'It is a product of yours, and your ads strategy protects it')],
+  [/campaign is not one the rule's campaign picker selects|ad group is not in the rule's mappings/, 'The rule does not look after this campaign any more. Say No, and the rule looks again'],
+  [/does not pass the rule's term filters/, 'The rule leaves this search out now. Say No, and the rule looks again'],
+  [/have no campaign in common/, 'These choices have no campaign in common, so it could do nothing'],
   // ── the limits of the shop ──
   [/bid of (\d+)¢ is below Amazon's minimum of (\d+)¢/, (m, o) => `${cents(m[1]!, o)} is under Amazon’s lowest bid, ${cents(m[2]!, o)}`],
   [/A (daily budget|bid) of (\S+) is below Amazon's minimum of (\S+) in/, (m) => `${m[2]} is under Amazon’s lowest ${m[1] === 'bid' ? 'bid' : 'budget'}, ${m[3]}`],
@@ -112,6 +123,8 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/placement restore failed/, 'The old places could not be set. Nothing went back'],
   [/unsupported entityType|cannot invert a create/, 'This kind of change has no way back'],
   [/holds the way back from (\d+)¢ to (\d+)¢ at (\d+)¢/, (m, o) => `The largest step you allow in one change ends at ${cents(m[3]!, o)}, so ${cents(m[2]!, o)} cannot come back in one step. Set it by hand`],
+  // The server's own word for "something broke": how far it came is not known.
+  [/^internal server error$/i, 'Nexus did not answer. Look at it again before you send it once more'],
   // ── the shop itself ──
   [/\b429\b|throttl|too many requests|rate limit/i, (_, o) => `${shopOf(o)} is very busy now. Try again in a few minutes`],
   [/\b(?:500|502|503|504)\b|timed? ?out|ETIMEDOUT|ECONNRESET|fetch failed|socket hang up/i, (_, o) => `${shopOf(o)} did not answer. Look at it again before you send it once more`],
@@ -137,7 +150,8 @@ function fromJson(text: string): string {
 }
 /** Money, dates, no brackets with code, no part that still holds code. */
 function clean(text: string, o: Told): string {
-  let s = datesIn(fromJson(text)).replace(/(\d+)¢/g, (_, n: string) => cents(n, o))
+  // "Lowest bid (cents)": the unit a tool counts in, no word for a person.
+  let s = datesIn(fromJson(text)).replace(/\s\((?:cents|actions|days|%)\)/g, '').replace(/(\d+)¢/g, (_, n: string) => cents(n, o))
   for (let i = 0; i < 3; i++) s = s.replace(/\s*[([][^()[\]]*[)\]]/g, (b) => (hasCode(b) ? '' : b))
   if (hasCode(s)) s = s.split(/(?<=[.;])\s+|\s+—\s+|:\s+/).filter((part) => !hasCode(part)).join('. ')
   s = s.replace(/\s+—\s+/g, ', ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;])/g, '$1').replace(/[.;,:\s]+$/, '').trim()

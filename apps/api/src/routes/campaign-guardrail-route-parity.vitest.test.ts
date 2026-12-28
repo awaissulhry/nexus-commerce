@@ -6,6 +6,7 @@
  *
  * On a real PostgreSQL (PGlite). The snapshot beside this file was WRITTEN BY THE ROUTES BEFORE THE MOVE and is read
  * unchanged after it: every answer, the campaign's columns and settings after each call, and the audit rows written.
+ * Added since (25 December 2026): the three lines of the log that say who changed the limit for a person's own bids; it had none.
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'

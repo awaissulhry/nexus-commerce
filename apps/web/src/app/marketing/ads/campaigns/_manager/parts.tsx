@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { CloudUpload, HardDrive, RefreshCw } from 'lucide-react'
 import { Banner, useToast } from '@/design-system/components'
-import { Button, Skeleton, Tag, type ButtonProps } from '@/design-system/primitives'
+import { Button, Skeleton, type ButtonProps } from '@/design-system/primitives'
 import { Table as PartsTable } from '../../_parts/Table'
 
 export function Card({ title, sub, right, children }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode }) {
@@ -66,6 +66,8 @@ export function KeepFocus() {
 const wide = (text: string): number => [...text].reduce((n, c) => n + (/[.,:' ]/.test(c) ? 0.34 : /[%–−-]/.test(c) ? 0.9 : 0.68), 0)
 /** A number in a tile: it takes a smaller letter before it leaves the tile. */
 export const Figure = ({ children }: { children: ReactNode }) => (typeof children === 'string' ? <span className="am-figure" style={{ '--am-w': wide(children).toFixed(1) } as CSSProperties}>{children}</span> : <>{children}</>)
+/** Around a strip of tiles whose numbers are a `Figure`: a big number gets smaller letters and stays in its tile. */
+export const TileRoom = ({ children }: { children: ReactNode }) => <div className="am-tilebox">{children}</div>
 /** A table that keeps room for its words and buttons: under `min` px its card is slid sideways, nothing in it is cut. On the phone each line is a small card. */
 export const Table = ({ min, ...rest }: ComponentProps<typeof PartsTable> & { min: number }) => <div className="am-tablebox" style={{ '--am-min': `${min}px` } as CSSProperties}><PartsTable {...rest} /></div>
 /** A name that may be longer than its place: dots at the end, the whole name on the pointer. */
@@ -81,4 +83,3 @@ export function Name({ children }: { children: string }) {
 }
 /** Words with a product code in them: a code is not broken at its line. */
 export const Codes = ({ children }: { children: string }) => <>{children.split(/(\S*-\S*\d\S*)/).map((x, i) => (i % 2 && x.length <= 26 ? <span key={i} className="am-nowrap">{x}</span> : x))}</>
-export const Planned = () => <Tag>Planned</Tag>

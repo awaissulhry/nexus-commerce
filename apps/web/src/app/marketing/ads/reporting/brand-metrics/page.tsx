@@ -1,9 +1,8 @@
-import { ReportRunner } from '../ReportRunner'
+/** Brand numbers was a page of the menu. It is one of the reports now, at the same address. */
+import { ReportOne } from '../ReportOne'
 
-// Brand Metrics keeps its own route because it is a rail child, but it is the
-// same runner as every other report — no second implementation to drift.
 export const dynamic = 'force-dynamic'
 
 export default function Page() {
-  return <ReportRunner reportId="brand-metrics" />
+  return <ReportOne reportId="brand-metrics" />
 }

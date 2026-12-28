@@ -52,8 +52,10 @@ export const PRESS_STOPPED = 'not sent: this was stopped while it was still bein
 export const NEXUS_STOPPED = 'not sent: Nexus heard nothing of this for minutes while it was being sent, so Nexus stopped it. Send it again'
 /** Taken for left behind too, but it had moved money, and a newer change stands on that: it is sent (stop-writes.ts letItStand). */
 export const IT_IS_SENT = 'It is sent. Look at both budgets.'
-const SENT_WITHOUT_THIS = 'not sent: Nexus heard nothing of this for minutes while it was being sent. The money that it had moved between two budgets is sent, this is not. Look at both budgets'
+export const SENT_WITHOUT_THIS = 'not sent: Nexus heard nothing of this for minutes while it was being sent. The money that it had moved between two budgets is sent, this is not. Look at both budgets'
 export const stopWords = (press: Pick<Press, 'stopped'>): string => (press.stopped === 'sent' ? SENT_WITHOUT_THIS : press.stopped === 'nexus' ? NEXUS_STOPPED : PRESS_STOPPED)
+/** The words of a line that a stop reached before it was sent, as a list keeps them: it is not a mistake, it can be sent again. */
+export const neverSent = (words: string | null | undefined): boolean => !!words && [PRESS_STOPPED, NEXUS_STOPPED, SENT_WITHOUT_THIS].some((w) => words.endsWith(w))
 export class PressStopped extends Error {}
 
 /** Asked by the process that has the press open. A person's stop leaves it open; only Nexus closes it from outside, and it is no stop when its money stands. */

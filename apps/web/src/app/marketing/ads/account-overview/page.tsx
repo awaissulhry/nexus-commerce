@@ -1,10 +1,8 @@
-export default function Page() {
-  return (
-    <div className="h10-stub">
-      <div className="crumb">Amazon Ads</div>
-      <h1>Account Overview</h1>
-      <p>This page is not built yet.</p>
-      <div className="panel">Account Overview has nothing to show yet.</div>
-    </div>
-  )
+/** The account overview is the Overview now; this address goes on working. */
+import { movedTo, type OldQuery } from '../_shared/movedTo'
+
+export const dynamic = 'force-dynamic'
+
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads', searchParams)
 }

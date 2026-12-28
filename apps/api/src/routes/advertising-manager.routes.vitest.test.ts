@@ -262,6 +262,9 @@ describe('below the campaign', () => {
     expect(a.lines.map((l) => [l.name, l.state, l.via, l.group?.id, l.numbers.clicks])).toEqual([['cheap glove', 'blocked', 'broad', 'g1', 9], ['warm glove', 'keyword', 'broad', 'g1', 5], ['blue scarf', 'new', 'broad', 'g1', 4]])
     expect(names(await lines<AdsManagerSearchLine>('level=searches&job=sold_no_keyword'))).toEqual(['blue scarf'])
     expect(names(await lines<AdsManagerSearchLine>('level=searches&state=keyword,blocked&clicks=6..'))).toEqual(['cheap glove'])
+    // A shop can name money without an order: such a search brought something, and is no "clicks, no sale".
+    const orders = (orders7d: number) => withWorkspace({ workspaceId: A, actorUserId: null, membershipId: null, roleKeys: [] }, () => (database.client as any).amazonAdsSearchTerm.updateMany({ where: { query: 'blue scarf' }, data: { orders7d } }))
+    await orders(0); expect(names(await lines<AdsManagerSearchLine>('level=searches&job=clicks_no_sale'))).toEqual(['cheap glove']); await orders(1)
     expect(names(await ask<AdsManagerAnswer>('lines?level=searches&from=2026-03-13&to=2026-03-20'))).toEqual([])
   })
 
@@ -286,6 +289,8 @@ describe('products and portfolios', () => {
     expect(a.totals.map((t) => [t.channel, t.numbers.spendCents])).toEqual([['AMAZON', 1300], ['EBAY', 200]])
     expect(a.withoutProduct).toEqual([{ channel: 'AMAZON', currency: 'EUR', spendCents: 700, campaigns: 0 }])
     expect(names(await lines<AdsManagerProductLine>('level=products&show=no_ads'))).toEqual(['Test hat'])
+    // Only eBay chosen: the products it advertises, with its numbers alone.
+    expect((await lines<AdsManagerProductLine>('level=products&channels=ebay')).lines.find((l) => l.name === 'Test glove')).toMatchObject({ cost: [{ spendCents: 200 }], sales: [{ channel: 'EBAY', salesCents: 4_000 }] })
     expect(names(await lines<AdsManagerProductLine>('level=products&show=loses_money&markets=IT'))).toEqual(['Test scarf'])
   })
 

@@ -31,11 +31,11 @@ const overview = (over: Partial<MetaAdsOverview> = {}): MetaAdsOverview => ({
 
 describe('what the page may show', () => {
   it('not connected, a token problem, a missing permission, no account chosen: words and one way forward to Settings', () => {
-    expect(metaPageState({ loading: false, error: null, overview: overview({ connections: [], connection: null }) })).toMatchObject({ kind: 'not_connected', showData: false, action: { href: '/settings/channels/meta' } })
+    expect(metaPageState({ loading: false, error: null, overview: overview({ connections: [], connection: null }) })).toMatchObject({ kind: 'not_connected', showData: false, action: { href: '/channels?type=meta&part=connection' } })
     for (const state of ['sign_in_needed', 'token_problem', 'permission_missing', 'choose_account'] as const) {
       const c = connection({ state, stateText: `the ${state} sentence` })
       const view = metaPageState({ loading: false, error: null, overview: overview({ connection: c, connections: [c] }) })
-      expect(view).toMatchObject({ kind: state, showData: false, canReadNow: false, action: { href: '/settings/channels/meta' } })
+      expect(view).toMatchObject({ kind: state, showData: false, canReadNow: false, action: { href: '/channels?type=meta&part=connection' } })
     }
   })
   it('the first read pending offers Read now and no numbers; a failed first read shows no numbers', () => {

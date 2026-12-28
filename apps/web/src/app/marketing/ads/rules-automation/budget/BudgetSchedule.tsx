@@ -20,7 +20,6 @@ import { MakerPage } from '../../_parts/MakerPage'
 import { Swap } from '../../_parts/Swap'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { acosOf, euro, euro0, many, oneCurrency, signOf } from '../../_parts/money/format'
-import { Planned } from '../../_parts/money/parts'
 import { emitAdsChange } from '../_shared/adsBus'
 import { call, useRead } from '../dayparting/_data/api'
 import { whenSaid } from '../dayparting/_model/clock'
@@ -40,11 +39,12 @@ import { AllLevels, LevelBox, overCount, type LevelKit } from './_parts/LevelBox
 import { ScheduleLive } from './_parts/ScheduleLive'
 import { TwoNumbers } from './_parts/TwoNumbers'
 import { joined, Table } from '../../_parts/money/Fit'
-import { LOSES_MONEY, NEEDS_MONEY } from '../../_shared/whole'
+import { CHANGE_NEEDS_MONEY, NEEDS_MONEY } from '../../_shared/whole'
 import { NotDone } from '../../_parts/NotDone'
 import '../dayparting/hours.css'
 import '../_maker/maker.css'
 import '../../_parts/money/money.css'
+import { Planned } from '../../_parts/Planned'
 
 const LIST = '/marketing/ads/rules-automation/budget?view=schedules', SUB = 'Give campaigns more money in the hours that sell. Nexus sets it by itself, and takes it back by itself.'
 const ROME = 'Europe/Rome', DAY = 86_400_000
@@ -65,7 +65,9 @@ export function BudgetSchedule() {
     else if (stored) start.current = { of, draft: { ...fresh, week: stored.draft.week, levels: stored.draft.levels, out: stored.draft.out, prefs: stored.draft.prefs, auto: false }, odd: stored.odd }
     else {
       const asked = (params?.get('campaigns') ?? '').split(',').flatMap((x) => data.byId.get(x) ?? []).filter((c) => !c.noWrite), spots = spotsFromText(params?.get('hours') ?? null)
-      start.current = { of, draft: { ...fresh, campaigns: asked.map(snapOf), week: paint(fresh.week, READY[0]!.key, (d, h) => spots.has(`${d}-${h}`)) }, odd: [] }
+      // From the Calendar: the days of a sale are filled in.
+      const day = (k: string) => { const v = params?.get(k) ?? ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null }, first = day('from'), last = day('to')
+      start.current = { of, draft: { ...fresh, ...(first ? { start: first } : {}), ...(last ? { end: last, never: false } : {}), campaigns: asked.map(snapOf), week: paint(fresh.week, READY[0]!.key, (d, h) => spots.has(`${d}-${h}`)) }, odd: [] }
     }
   }
   if (plans && (id ?? copy) && !stored) return <AdsPage title="This schedule is not there any more" crumb="Schedule"><Banner tone="warning" title="Somebody deleted it" action={<Button size="sm" asChild><AdsLink href={LIST}>All budget schedules</AdsLink></Button>}>It gave its budgets back.</Banner></AdsPage>
@@ -86,7 +88,7 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
   const [brush, setBrush] = useState(() => d.week.flat().find(Boolean) ?? READY[0]!.key), [view, setView] = useState('week'), [picking, setPicking] = useState(!d.campaigns.length), [win, setWin] = useState<null | { levels: string } | 'copy'>(null), [picked, setPicked] = useState<string | null>(null)
   const [bars, setBars] = useState<BarsOf>('empty'), [days, setDays] = useState(60), [moving, setMoving] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState(false), [error, setError] = useState(''), [taken, setTaken] = useState<Taken | null>(null)
   // It is kept with the budget each campaign had, and a level is money: nobody makes or changes it without seeing them.
-  const held = !may ? 'You may look, not change' : seesMoney ? null : edit ? LOSES_MONEY : NEEDS_MONEY
+  const held = !may ? 'You may look, not change' : seesMoney ? null : edit ? CHANGE_NEEDS_MONEY : NEEDS_MONEY
 
   // Somebody else saved this schedule while it is open here: a save would write over it unseen.
   const live = plans.find((p) => p.id === id)?.stored ?? null, moved = !!live && !!stored && textOf(live) !== textOf(stored) && !busy
@@ -220,7 +222,7 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
   )
   const run = <Card step={4} title="How it runs" sub="You can change this at any time, with one click in the list."><div className="ads-two" role="radiogroup" aria-label="How it runs"><RadioCard name="run" checked={d.auto} selected={d.auto} disabled={!!held} onChange={() => setD({ ...d, auto: true })} title="Auto" description="Works within 15 minutes after you save. Nexus writes only when the hour changes level, and gives every budget back." /><RadioCard name="run" checked={!d.auto} selected={!d.auto} disabled={!!held} onChange={() => setD({ ...d, auto: false })} title="Off" description="Only save it. It moves no money until you switch it to Auto." /></div>{edit && was.auto && !d.auto && <Banner tone="info" title="Off gives every budget back">When you save, the budgets this schedule holds go back to their own value.</Banner>}</Card>
   return (<>
-    <MakerPage crumb={edit ? was.name : 'New schedule'} title={edit ? was.name : 'New budget schedule'} subtitle={SUB} back={LIST} dirty={dirty} busy={busy} save={edit ? 'Save changes' : <Swap now={d.auto ? 'Create and start' : 'Create, stay off'} all={['Create and start', 'Create, stay off']} />} held={hold} onSave={() => void save()} notice={notice}
+    <MakerPage amazonOnly="schedule" crumb={edit ? was.name : 'New schedule'} title={edit ? was.name : 'New budget schedule'} subtitle={SUB} back={LIST} dirty={dirty} busy={busy} save={edit ? 'Save changes' : <Swap now={d.auto ? 'Create and start' : 'Create, stay off'} all={['Create and start', 'Create, stay off']} />} held={hold} onSave={() => void save()} notice={notice}
       message={need.length || dates || (bigWords && d.auto) ? <span className="ads-missing"><AlertTriangle size={15} aria-hidden /> {need.length ? <>Still missing: {need.length > 1 ? `${need.slice(0, -1).join(', ')} and ${need.at(-1)}` : need[0]}</> : dates ?? `${bigWords}. Make the step smaller`}</span>
         : !d.auto ? <span className="ads-said"><b>{d.name.trim()}</b><span><i aria-hidden>·</i>{many(ids.length, 'campaign')} · saved, moves no money</span></span> : later ? <><b>Starts on {later}</b></> : seen ? <span className="ads-m-saidline"><b>{edit && was.auto ? 'Runs now:' : 'Starts within 15 minutes:'}</b> {at.key ? `${euro(base, currency)} → ${euro(sumAt(at, owns), currency)} a day now` : `${euro(base, currency)} a day now, as before`}{next && <>, then {euro(sumAt(levelOf(d.levels, next.key), owns), currency)} at {whenWords(now, next)}</>}</span> : <span className="ads-said"><b>{d.name.trim()}</b><span><i aria-hidden>·</i>{many(ids.length, 'campaign')}</span></span>}
       aside={<ScheduleLive week={d.week} levels={d.levels} kit={kit} now={now} auto={d.auto} runs={edit && was.auto} later={later} empty={empty.data} noHours={noHours} left={noMoney ? null : monthLeft(month.data, [...new Set(camps.map((c) => c.marketplace ?? ''))])} engine={b.engine.sets ? null : b.engine.state === 'stopped' ? 'Nexus is stopped now.' : b.engine.state === 'ask' ? 'Amazon is on “Ask me”, so schedules set nothing by themselves.' : 'The budget schedules are switched off for this business.'} twoClocks={stored?.type === 'budget-multiplier' && !newKind} onPaint={held ? null : (on) => { const l = brushLevel && !brushLevel.dead && !brushLevel.whole && sumAt(brushLevel, owns) > base ? brushLevel : d.levels.find((x) => x.key === READY[0]!.key) ?? READY[0]!; if (!d.levels.some((x) => x.key === l.key)) setD((x) => ({ ...x, levels: [...x.levels, l] })); step(paint(d.week, l.key, on)) }} />}

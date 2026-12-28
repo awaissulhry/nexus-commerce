@@ -14,12 +14,13 @@ import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
-import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
+import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type AskUndone, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
 import { newPress, pressIn, sendPress, STOPPED_WORDS } from '../../_parts/press'
+import { askedBack, askedBacks, type BackYes } from '../../_shared/askedBack'
+import { plainWords } from '../../_shared/serverWords'
 import { isLost, lostWords } from '../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
-import type { ReviewResult } from '@/design-system/patterns'
 
 const api = (path: string) => `${getBackendUrl()}/api/advertising${path}`
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
@@ -32,7 +33,7 @@ async function readJson<T>(res: Response): Promise<T> {
 
 /** `lost`: no clear answer, or only a part of it was written: nobody knows what stands there now. */
 /** `now`: refused in the middle, and this mode stands there. */
-export type Outcome = { ok: true; body: unknown } | { ok: false; words: string; lost?: true; now?: string }
+export type Outcome = { ok: true; body: unknown } | { ok: false; words: string; lost?: true; now?: string; /** Of a way back that waits for a yes. */ waits?: unknown }
 
 /** `slot`: the press's key for a route that keeps command receipts — sent through sendCommand, so a resend runs once. */
 async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot?: CommandKey): Promise<Outcome> {
@@ -47,7 +48,7 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
     }
     // `ok: false` beside an answer per line means "not all of them": the lines say which, and why.
     const perLine = !!j && typeof j === 'object' && ('reversed' in j || Array.isArray((j as { results?: unknown }).results))
-    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j), ...(res.status >= 500 ? { lost: true as const } : {}) }
+    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j), ...(res.status >= 500 ? { lost: true as const } : {}), ...(res.status === 409 && (j as { needsConfirmation?: unknown } | null)?.needsConfirmation ? { waits: j } : {}) }
     return { ok: true, body: j }
   } catch {
     return { ok: false, words: lostWords(), lost: true }
@@ -60,11 +61,12 @@ export const marketQuery = (market: string) => (market && market !== 'all' ? `ma
 
 /**
  * The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself).
- * `markets`: several at once; the server then counts what waits inside them.
+ * `markets`: several at once; the server then counts what waits inside them. `family`: the rules of the page Rank & share.
  */
-export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null): Promise<BidRulesAnswer> {
+export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null, family?: 'rank'): Promise<BidRulesAnswer> {
   const p = addApiParams(new URLSearchParams(marketQuery(market)), lists)
   if (markets?.length) p.set('markets', markets.join(','))
+  if (family) p.set('family', family)
   const q = p.toString()
   const a = await readJson<BidRulesAnswer>(await fetch(api(`/bid-rules${q ? `?${q}` : ''}`), { cache: 'no-store' }))
   return { ...a, rules: (a.rules ?? []).map(oneWord) }
@@ -170,7 +172,7 @@ export async function fetchOwners(market: string, campaignIds: readonly string[]
   return out
 }
 
-type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number; shown?: Shown }
+export type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; /** A number of the person's own: a bid, a budget, the % of a place. */ resultBidCents?: number; resultBudgetEur?: number; resultPlacementPct?: number; /** With a yes: what stood on the page. */ shown?: Shown }
 /** One call. A yes waits the seconds of a person, so it can be stopped, all of the call as one press; a no stays in Nexus. */
 async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outcome> {
   const body = { ops, ...(confirm ? { confirmOwnLimits: true } : {}) }
@@ -198,7 +200,7 @@ export async function decideAsks(ops: readonly AskOp[]): Promise<{ ok: true; res
   const past = results.filter((r) => !r.ok && r.needsConfirmation?.limits?.length), limits = past.flatMap((r) => r.needsConfirmation!.limits)
   if (!past.length) return { ok: true, results }
   const again = ops.filter((o) => past.some((r) => r.id === o.id)), went = results.flatMap((r) => queueOfYes(r))
-  const yes = await askSendAnyway(limits, again.length, { n: went.length, queued: went, stopped: () => { results = results.map((r) => (queueOfYes(r).length ? { id: r.id, kind: r.kind, ok: false, error: STOPPED_WORDS } : r)) } }), more: BulkResult[] = []
+  const yes = await askSendAnyway(limits, again.length, { n: went.length, queued: went, stopped: (was = () => true) => { results = results.map((r) => (queueOfYes(r).some(was) ? { id: r.id, kind: r.kind, ok: false, error: STOPPED_WORDS } : r)) } }), more: BulkResult[] = []
   if (yes) for (const part of chunks(again)) { const out = await decideOnce(part, true), got = linesOf(out); more.push(...(Array.isArray(got) ? got : lost(part, out.ok ? 'No answer for this one' : out.words))) }
   return { ok: true, results: results.map((r) => (!past.includes(r) ? r : more.find((x) => x.id === r.id) ?? { ...r, error: yes ? 'No answer for this one' : notSentPastLimits(r.needsConfirmation!.limits) })) }
 }
@@ -262,18 +264,22 @@ export async function restoreRule(id: string, mode: BidMode): Promise<Outcome> {
 }
 
 /** POST /changes/:id/undo — the server re-checks the window, whether it already went and whether it reached Amazon. */
-export async function undoChange(changeId: string): Promise<Outcome> {
-  const out = await send(`/changes/${encodeURIComponent(changeId)}/undo`, 'POST', { reason: 'undone from the Bid page' })
-  if (!out.ok) return out
-  const b = (out.body ?? {}) as { ok?: boolean; reversed?: number; reason?: string; failed?: number }
-  if (!b.reversed) return { ok: false, words: b.reason ?? 'Nothing was reversed.' }
-  return out
+export async function undoChanges(changeIds: readonly string[], step?: () => void): Promise<Map<string, Outcome>> {
+  const said = await askedBacks(changeIds, (id, yes) => backOf(`/changes/${encodeURIComponent(id)}/undo`, 'undone from the Bid page', yes), { inTurn: true, step })
+  return new Map([...said].map(([id, { out }]) => {
+    if (!out.ok) return [id, plainNo(out)]
+    const b = (out.body ?? {}) as { ok?: boolean; reversed?: number; reason?: string; failed?: number }
+    return [id, b.reversed ? out : { ok: false, words: plainWords(b.reason) || 'Nothing was taken back' }]
+  }))
 }
+/** Why it did not go back, without the names of fields; a lost answer keeps its own words. */
+const plainNo = (out: Extract<Outcome, { ok: false }>): Outcome => (out.lost ? out : { ...out, words: plainWords(out.words) || 'It did not go back' })
+const backOf = async (path: string, reason: string, yes: BackYes) => { const out = await send(path, 'POST', { reason, ...yes }); return { out, status: out.ok ? 200 : out.waits ? 409 : 0, body: out.ok ? out.body : out.waits } }
 
 /** POST /actions/:executionId/rollback — the whole run, inside its 24 h. */
 export async function rollbackRun(execId: string): Promise<Outcome> {
-  const out = await send(`/actions/${encodeURIComponent(execId)}/rollback`, 'POST', { reason: 'operator rollback from the Bid page' })
-  if (!out.ok) return out.words.includes('rollback_window_expired') ? { ok: false, words: 'Older than 24 h: undo its changes one by one.' } : out
+  const { out } = await askedBack((yes) => backOf(`/actions/${encodeURIComponent(execId)}/rollback`, 'operator rollback from the Bid page', yes))
+  if (!out.ok) return out.words.includes('rollback_window_expired') ? { ok: false, words: 'Older than 24 h: undo its changes one by one.' } : plainNo(out)
   const b = (out.body ?? {}) as { reversed?: number; skipped?: number; failed?: number; changedSince?: number; reason?: string }
   // Group 3 — rows that changed since the run are not put back: the answer's reason says which.
   return { ok: true, body: `${b.reversed ?? 0} reversed${b.skipped ? ` · ${b.skipped} skipped` : ''}${b.failed ? ` · ${b.failed} failed` : ''}${b.changedSince && b.reason ? ` · ${b.reason}` : ''}` }
@@ -340,8 +346,8 @@ export async function askUndoSupported(ruleId: string): Promise<boolean> {
 }
 
 /** POST /bid-rules/:id/asks/undo — the old bids back as the rule's undo, and the asks wait again; a result per ask. */
-export async function undoAsks(ruleId: string, suggestionIds: readonly string[]): Promise<Record<string, ReviewResult>> {
+export async function undoAsks(ruleId: string, suggestionIds: readonly string[], currencyOf?: (id: string) => string | null): Promise<Record<string, AskUndone>> {
   const out = await send(`/bid-rules/${encodeURIComponent(ruleId)}/asks/undo`, 'POST', { suggestionIds }, commandKeyFor(`bid-ask-undo:${ruleId}`))
   if (!out.ok) return Object.fromEntries(suggestionIds.map((id) => [id, { ok: false, words: out.words, verb: 'undone' }]))
-  return askUndoResults(suggestionIds, out.body)
+  return askUndoResults(suggestionIds, out.body, currencyOf)
 }

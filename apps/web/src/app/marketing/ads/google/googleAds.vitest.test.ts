@@ -115,7 +115,7 @@ describe('googlePageState — no number, chart or grid outside ok', () => {
 
   it('not connected: no account at all, a way to Settings › Channels', () => {
     const v = googlePageState({ loading: false, error: null, overview: overview({ accounts: [], account: null }) })
-    expect(v).toMatchObject({ kind: 'not_connected', showData: false, canReadNow: false, action: { href: '/settings/channels?tab=connect' } })
+    expect(v).toMatchObject({ kind: 'not_connected', showData: false, canReadNow: false, action: { href: '/channels?connect=1' } })
   })
 
   it('first read pending says when Nexus read last and reads next', () => {

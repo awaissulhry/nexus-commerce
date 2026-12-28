@@ -15,7 +15,7 @@ import { emitAdsChange } from '../../_shared/adsBus'
 import { call, useRead } from '../_data/api'
 import type { Plan } from '../_data/board'
 import { levelIn, type Level } from '../_model/levels'
-import { LOSES_MONEY } from '../../../_shared/whole'
+import { CHANGE_NEEDS_MONEY } from '../../../_shared/whole'
 import { draftOf, hidesValues, planBody } from '../_model/planDraft'
 import { readyWeeks, type WeekTemplate } from '../_model/starters'
 import { changedHours, sameWeek, weekOf, weekWords, windowsOf, type Week } from '../_model/week'
@@ -100,7 +100,7 @@ export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, pick
     const week = weekOf(t.windows)
     return (
       <Modal open onClose={onClose} busy={busy} size="lg" title={`Use “${t.name}” in plans`} subtitle="The plans keep their campaigns and their own values. A plan that is off stays off."
-        footer={<><Button onClick={() => setDoing(null)}>Back</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={!to.length ? 'Pick at least one plan' : t.ready && plans.some((p) => to.includes(p.id) && hidesValues(p.stored, seesMoney)) ? LOSES_MONEY : null} onClick={() => void useIn()}><span>Use it in <Steady n={to.length} most={plans.length} /> plan<span className={to.length === 1 ? 'ads-ghost' : undefined}>s</span></span></Button></>}>
+        footer={<><Button onClick={() => setDoing(null)}>Back</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={!to.length ? 'Pick at least one plan' : t.ready && plans.some((p) => to.includes(p.id) && hidesValues(p.stored, seesMoney)) ? CHANGE_NEEDS_MONEY : null} onClick={() => void useIn()}><span>Use it in <Steady n={to.length} most={plans.length} /> plan<span className={to.length === 1 ? 'ads-ghost' : undefined}>s</span></span></Button></>}>
         <div className="ads-col ads-gap">
           {error && <Banner tone="danger" title="Not everything was saved">{error}</Banner>}
           <WeekMini size="lg" week={week} rest={t.defaultTargetKey ?? ''} levels={levels} label={weekSaid(week, t.defaultTargetKey ?? '', levels)} />

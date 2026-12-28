@@ -7,7 +7,9 @@
 import { FIELDS } from '@nexus/shared/permissions'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
+import { WorkspaceError } from '../../lib/workspace-context.js'
 import { creatorRights } from '../export/export-rights.js'
+import { createWorkspaceService } from '../workspace.service.js'
 import { lacks, type Sees } from './ads-report-rights.js'
 import { hiddenNumbers, type ReportQuery } from './ads-report-runner.service.js'
 import { normalizeQuery, toReportQuery, type SavedQuery } from './ads-saved-reports.service.js'
@@ -22,13 +24,28 @@ export async function seesOfMaker(maker: string | null | undefined): Promise<See
   return (right) => now.isOwner || now.permissions.has(FIELDS.financialsView) || now.permissions.has(right)
 }
 
+/**
+ * Who made this can no longer act in this business: they left it, or their account is closed. Nobody written down: not known, so no. Off where
+ * permissions are not enforced, as in `creatorRights`.
+ */
+export async function makerLeft(maker: string | null | undefined): Promise<boolean> {
+  const id = known(maker), profiles = process.env.NEXUS_WORKSPACES_ENABLED === '1'
+  if (!id || (!profiles && process.env.NEXUS_RBAC_MODE !== 'enforce')) return false
+  if (!profiles) return (await prisma.userProfile.findUnique({ where: { id }, select: { status: true } }))?.status !== 'active'
+  const business = workspaceIdForQuery()
+  if (!business) return true
+  try { await createWorkspaceService(prisma).membership(id, business); return false } catch (e) { if (e instanceof WorkspaceError) return true; throw e }
+}
+/** Their name, for the people of this business. */
+async function nameOf(id: string): Promise<string> { const p = await prisma.userProfile.findUnique({ where: { id }, select: { displayName: true, email: true } }); return p?.displayName || p?.email || 'Who made it' }
+export const leftWords = async (maker: string): Promise<string> => `${await nameOf(maker)} is not in this business any more`
+
 /** The numbers that stay hidden, and why: for the people of this business, who see the list of the links and mails. */
 export interface HiddenHere { numbers: string[]; why: string }
 export async function hiddenHere(query: ReportQuery, maker: string | null | undefined, sees: Sees): Promise<HiddenHere | null> {
   const numbers = await hiddenNumbers(query, sees), id = known(maker)
   if (!numbers.length) return null
-  const person = id ? await prisma.userProfile.findUnique({ where: { id }, select: { displayName: true, email: true } }) : null
-  return { numbers, why: id ? `${person?.displayName || person?.email || 'Who made it'} may not see money (any more)` : 'Nobody wrote down who made it' }
+  return { numbers, why: id ? `${await nameOf(id)} may not see money (any more)` : 'Nobody wrote down who made it' }
 }
 
 const NEEDS = 'You need the permission to see money for this. It would show'
