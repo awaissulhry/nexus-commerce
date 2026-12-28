@@ -394,7 +394,7 @@ describe('group 3 review — every person-clicked rollback is guarded and says w
     await send('PATCH', '/advertising/ad-targets/u6-t2', { bidCents: 80, applyImmediately: true })
     const r = await send('POST', `/advertising/actions/${run.id}/rollback`, {})
     expect(r.body).toMatchObject({ reversed: 1, changedSince: 1 })
-    expect(String(r.body.reason)).toMatch(/Changed since: now bid €0\.80\./)
+    expect(String(r.body.reason)).toMatch(/Changed since: now bid €0\.80, set by you\./)
     expect([(await bidOf('u6-t1')).bidCents, (await bidOf('u6-t2')).bidCents]).toEqual([35, 80])
   })
 })

@@ -15,8 +15,8 @@ import prisma from '../../db.js'
 import { bidFieldOf, lowBidWriteOf, type BidEntity } from './low-bid-memory.js'
 import { isHeldLow, isStopped, normalBidCents } from './normal-bid.js'
 
-/** The bid in force before and after, and the normal bid before and after. `hour`: such an hour was on; else both are the same bid. `stuck`: the bid stood at a stop's 2 cents. */
-export interface HourChange { from: number; to: number; was: number; set: number; hour: boolean; stuck: boolean }
+/** The bid in force before and after, and the normal bid before and after. `hour`: such an hour was on; else both are the same bid. `stuck`: the bid stood at a stop's 2 cents. `from` null: the bids of one press stood in different hours, so the bid in force before the first is no bid of this hour. */
+export interface HourChange { from: number | null; to: number; was: number; set: number; hour: boolean; stuck: boolean }
 /** The bid now, what a stop remembers of it, and the baseline of an hour. */
 export interface BidNow { bid: number; low: number | null; base: number | null }
 export type WayBack =
@@ -33,7 +33,7 @@ export type WayBack =
 export const normalNow = (now: BidNow): number => normalBidCents({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: now.base })
 
 /** Who still does something with this bid by himself: a stop in force gives it back when it ends, a plan sets the bid of its hour at the next look. */
-export interface Holders { stop: boolean; /** Whose hour it is: a plan's, looked at each quarter of an hour, or a classic schedule's, until its window ends. */ hour: Job | null; /** The Brain runs the bids under that stop: it gives them back from its own log, and does not read what Nexus remembers. */ brain?: boolean }
+export interface Holders { stop: boolean; /** Whose hour it is: a plan's, looked at each quarter of an hour, or a classic schedule's, until its window ends. */ hour: Job | null; /** The plan sets the same bid in this hour whatever the normal one is. */ fixed?: boolean; /** The Brain runs the bids under that stop: it gives them back from its own log, and does not read what Nexus remembers. */ brain?: boolean }
 
 /** No hour with bids of its own is on, and no stop holds the bid: the bid in force is the normal one. */
 export const nothingHolds = (now: BidNow): boolean => now.base == null && !isHeldLow({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: null })
@@ -43,13 +43,13 @@ export function wayBackInHour(c: HourChange, now: BidNow, who: Holders): WayBack
   if (normalNow(now) !== c.set) return { do: 'moved' }
   const low = isHeldLow({ bidCents: now.bid, suppressedFromBidCents: now.low, baseBidFromCents: now.base }), hour = now.base != null && who.hour != null
   // What the stop gives back: this change's bid becomes the hour's from before it. Another hour's was made from the new normal bid: not above the old one.
-  if (low && who.stop) return hour ? { do: 'remember', base: c.was, low: now.low === c.to ? c.from : Math.min(now.low!, c.was) } : { do: 'remember', base: null, low: c.was }
+  if (low && who.stop) return hour ? { do: 'remember', base: c.was, low: now.low === c.to && c.from != null ? c.from : Math.min(now.low!, c.was) } : { do: 'remember', base: null, low: c.was }
   // Low without a stop: its way back was refused. The bid that is asked for from now on is the old normal one; a plan starts from it at its next look.
   const rest = low ? c.was : null
   if (now.base == null) return { do: 'send', bid: c.was, base: null, low: rest, over: false }
   if (!hour) return { do: 'send', bid: c.was, base: c.was, low: rest, over: !who.stop }
   if (low) return { do: 'send', bid: c.was, base: c.was, low: rest, over: false }
-  return c.hour && now.bid === c.to ? { do: 'send', bid: c.from, base: c.was, low: null, over: false } : { do: 'remember', low: now.low, base: c.was }
+  return c.hour && c.from != null && now.bid === c.to ? { do: 'send', bid: c.from, base: c.was, low: null, over: false } : { do: 'remember', low: now.low, base: c.was }
 }
 
 const HOUR_MS = 3_600_000
@@ -92,44 +92,67 @@ async function brainRuns(entity: BidEntity, campaignId: string): Promise<boolean
   if ((await brainOwnedCampaignIds([campaignId])).has(campaignId)) return true
   return entity === 'AD_GROUP' && (await readLeverHolds([campaignId], { actor: 'automation:rank-defend' }, 'take-back')).peek(campaignId, 'adGroupBids') != null
 }
-/** The newest write of this bid gives the hour's baseline back: the hour is over, also when that write has not arrived. */
-async function givesHourBack(entity: BidEntity, id: string): Promise<boolean> {
-  const last = await prisma.adMutation.findFirst({ where: { entityType: entity, entityId: id, field: bidFieldOf(entity), state: { not: 'SUPERSEDED' } }, orderBy: { createdAt: 'desc' }, select: { outboundQueueId: true } })
-  const row = last?.outboundQueueId ? await prisma.outboundSyncQueue.findUnique({ where: { id: last.outboundQueueId }, select: { payload: true } }) : null
-  return lowBidWriteOf(row?.payload) === 'base-back'
+/** What the newest write of this bid says of itself; `by`: the newest of that engine. */
+async function lastWrite(entity: BidEntity, id: string, by?: string): Promise<unknown> {
+  const last = await prisma.adMutation.findFirst({ where: { entityType: entity, entityId: id, field: bidFieldOf(entity), state: { not: 'SUPERSEDED' }, ...(by ? { actor: { startsWith: by } } : {}) }, orderBy: { createdAt: 'desc' }, select: { outboundQueueId: true } })
+  return last?.outboundQueueId ? (await prisma.outboundSyncQueue.findUnique({ where: { id: last.outboundQueueId }, select: { payload: true } }))?.payload : null
 }
+/** It gives the hour's baseline back: the hour is over, also when that write has not arrived. */
+const givesHourBack = async (entity: BidEntity, id: string): Promise<boolean> => lowBidWriteOf(await lastWrite(entity, id)) === 'base-back'
+/** The plan's own write of this hour is a fixed bid (ad-rank-defend.job.ts, an ad group only; the plan of a product signs with a name of its own): its next look sets the same one again. */
+const isFixed = async (entity: BidEntity, id: string): Promise<boolean> => entity === 'AD_GROUP' && String((await lastWrite(entity, id, 'automation:rank-') as { reason?: unknown } | null)?.reason).startsWith('rank base-bid (absolute)')
 export async function holdersOf(entity: BidEntity, id: string, now: BidNow, runs: RunsHours): Promise<Holders> {
   const stops = { id: true, bidsSuppressedAt: true } as const
   const group = entity === 'AD_GROUP' ? await prisma.adGroup.findUnique({ where: { id }, select: { ...stops, campaign: { select: stops } } }) : (await prisma.adTarget.findUnique({ where: { id }, select: { adGroup: { select: { ...stops, campaign: { select: stops } } } } }))?.adGroup
   const stop = !!group && (isStopped(group) || (!!group.campaign && isStopped(group.campaign)))
-  return { stop, ...(stop && !!group?.campaign && (await brainRuns(entity, group.campaign.id)) ? { brain: true } : {}), hour: now.base != null && group?.campaign && !(await givesHourBack(entity, id)) ? await runs(entity, group.campaign.id) : null }
+  const hour = now.base != null && group?.campaign && !(await givesHourBack(entity, id)) ? await runs(entity, group.campaign.id) : null
+  return { stop, ...(stop && !!group?.campaign && (await brainRuns(entity, group.campaign.id)) ? { brain: true } : {}), hour, ...(hour === 'rank-defend' && (await isFixed(entity, id)) ? { fixed: true } : {}) }
 }
 
-interface Line { entityType: string; entityId: string; payloadBefore: unknown; payloadAfter: unknown; outboundQueueId?: string | null; userId?: string | null }
+interface Line { entityType: string; entityId: string; payloadBefore: unknown; payloadAfter: unknown; outboundQueueId?: string | null; userId?: string | null; /** Of several lines that go back as one step: known already (`changeOfAll`); null: they end where they began. */ change?: HourChange | null }
 export const isBidEntity = (entityType: string): entityType is BidEntity => entityType === 'AD_TARGET' || entityType === 'AD_GROUP'
 const columnOf = (entityType: string): 'bidCents' | 'defaultBidCents' | null => (entityType === 'AD_TARGET' ? 'bidCents' : entityType === 'AD_GROUP' ? 'defaultBidCents' : null)
 const num = (p: unknown, key: string): number | null => { const v = (p as Record<string, unknown> | null)?.[key]; return typeof v === 'number' ? v : null }
+const noted = (p: unknown): boolean => 'normalBidCents' in ((p ?? {}) as object)
+
+/** What a line says itself of the normal bid. `kept`: a bid that waits for the end of a stop. Null: it has no such note. */
+export function notedChange(line: Line, kept: boolean): HourChange | null {
+  const was = (key: string) => num(line.payloadBefore, key), set = (key: string) => num(line.payloadAfter, key), column = columnOf(line.entityType)
+  if (kept) {
+    const from = was('suppressedFromBidCents'), to = set('suppressedFromBidCents'), base = was('baseBidFromCents')
+    return from == null || to == null ? null : { from, to, was: base ?? from, set: set('baseBidFromCents') ?? to, hour: base != null, stuck: false }
+  }
+  const at = column && was(column), to = column && set(column)
+  if (at == null || to == null || !noted(line.payloadBefore)) return null
+  // The bid stood low when it was set: a stop was over, and Amazon had refused what it gave back. Its 2 cents were nobody's bid, so what the stop remembered counts.
+  const stuck = was('lowNowCents') != null, from = stuck ? was('suppressedFromBidCents') ?? to : at, normal = was('normalBidCents')
+  return { from, to, was: normal ?? from, set: set('normalBidCents') ?? to, hour: normal != null, stuck }
+}
+/** Several lines of one bid as one change, the oldest first. Null: one of them has no note, or the normal bid ends where it began. */
+export function changeOfAll(lines: ReadonlyArray<HourChange | null>): HourChange | null {
+  const all = lines.flatMap((c) => c ?? []), first = all[0], last = all.at(-1)
+  if (!first || !last || all.length < lines.length || first.was === last.set) return null
+  // The next one began at another bid than this one had set: an hour began or ended in between.
+  const sameHour = all.every((c, i) => !i || c.from === all[i - 1]!.to)
+  return { from: sameHour ? first.from : null, to: last.to, was: first.was, set: last.set, hour: all.some((c) => c.hour), stuck: first.stuck }
+}
 
 /**
  * What a line changed of the normal bid. Null: nothing (an engine's bid, a stop's), or it is no bid. 'unknown': a line of a person from before the note of the normal bid,
  * and its queue row does not say it either.
  */
 export async function hourChangeOf(line: Line): Promise<HourChange | 'unknown' | null> {
+  if (line.change !== undefined) return line.change
   const column = columnOf(line.entityType), from = column && num(line.payloadBefore, column), to = column && num(line.payloadAfter, column)
   if (from == null || to == null || from === to) return null
-  const noted = (p: unknown) => 'normalBidCents' in ((p ?? {}) as object)
-  let was = num(line.payloadBefore, 'normalBidCents'), set = num(line.payloadAfter, 'normalBidCents')
-  if (!noted(line.payloadBefore)) {
-    if (!line.userId?.startsWith('user:')) return null
-    const row = line.outboundQueueId ? await prisma.outboundSyncQueue.findUnique({ where: { id: line.outboundQueueId }, select: { payload: true } }) : null
-    const said = row?.payload as { force?: boolean; remembered?: { baseBidFromCents?: { was: number | null; set: number } } } | null, moved = said?.remembered?.baseBidFromCents
-    if (said?.force === true || lowBidWriteOf(said) != null) return null // a person's stop, and what gives its bids back
-    if (!moved) return 'unknown'
-    was = moved.was; set = moved.set
-  }
-  // The bid stood low when it was set: a stop was over, and Amazon had refused what it gave back. Its 2 cents were nobody's bid, so what the stop remembered counts.
-  const low = num(line.payloadBefore, 'suppressedFromBidCents'), stuck = num(line.payloadBefore, 'lowNowCents') != null || (!noted(line.payloadBefore) && low != null && low > from), start = stuck ? low ?? to : from
-  return { from: start, to, was: was ?? start, set: set ?? to, hour: was != null, stuck }
+  if (noted(line.payloadBefore)) return notedChange(line, false)
+  if (!line.userId?.startsWith('user:')) return null
+  const row = line.outboundQueueId ? await prisma.outboundSyncQueue.findUnique({ where: { id: line.outboundQueueId }, select: { payload: true } }) : null
+  const said = row?.payload as { force?: boolean; remembered?: { baseBidFromCents?: { was: number | null; set: number } } } | null, moved = said?.remembered?.baseBidFromCents
+  if (said?.force === true || lowBidWriteOf(said) != null) return null // a person's stop, and what gives its bids back
+  if (!moved) return 'unknown'
+  const low = num(line.payloadBefore, 'suppressedFromBidCents'), stuck = low != null && low > from, start = stuck ? low : from
+  return { from: start, to, was: moved.was ?? start, set: moved.set, hour: moved.was != null, stuck }
 }
 /** The normal bid that a line left; null: it set none. Also a bid that was kept for the end of a stop. */
 export async function normalSetBy(line: Line & { amazonResponseStatus?: string | null }): Promise<number | null> {
@@ -144,6 +167,11 @@ export async function bidNow(entityType: string, id: string): Promise<BidNow | n
   const g = await prisma.adGroup.findUnique({ where: { id }, select: { defaultBidCents: true, ...memory } })
   return g && { bid: g.defaultBidCents, low: g.suppressedFromBidCents, base: g.baseBidFromCents }
 }
+/** A person's bid that never went out by itself: something else was sent in its place. An hour's or a stop's bid is made from it, so it can be the normal bid all the same. */
+export async function stillNormal(line: Line): Promise<boolean> {
+  const c = line.userId?.startsWith('user:') && isBidEntity(line.entityType) ? await hourChangeOf(line) : null, now = c && c !== 'unknown' ? await bidNow(line.entityType, line.entityId) : null
+  return now != null && normalNow(now) === (c as HourChange).set
+}
 /** Only what Nexus remembers of this bid, while it still is as it was read. */
 export async function rememberBack(entityType: string, id: string, now: BidNow, to: { low: number | null; base: number | null }): Promise<boolean> {
   const memory = { suppressedFromBidCents: now.low, baseBidFromCents: now.base }, data = { suppressedFromBidCents: to.low, baseBidFromCents: to.base }
@@ -151,7 +179,7 @@ export async function rememberBack(entityType: string, id: string, now: BidNow, 
 }
 
 /** Of a press: where only the normal bid went back, how many bids still wait for a plan, a schedule or a stop; the normal bid when it is about one. */
-export interface NormalBack { plan: number; schedule: number; stop: number; normalBidCents: number | null; currency: string | null }
+export interface NormalBack { plan: number; /** Of a plan too, but its hour has a fixed bid: that one stays until the hour ends. */ fixed?: number; schedule: number; stop: number; normalBidCents: number | null; currency: string | null }
 /** Why nothing goes back while the Brain holds a bid low under a stop. */
 export const BRAIN_HOLDS = 'Not put back: a stop is on, and the Brain runs the bids of this campaign. It gives them back from its own log. Set the bid you want: the Brain keeps that one.'
 /** Why a line that nobody knows more of does not go back: only the bid of the hour would, and the new one stayed the normal bid. */
