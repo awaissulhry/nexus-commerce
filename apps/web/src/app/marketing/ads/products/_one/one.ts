@@ -9,6 +9,8 @@ import { plural } from '../../_today/values'
 import { limitsOf, type Limits } from '../../_shared/leaves'
 import { STAGE } from '../_list/model'
 
+/** The shops that are chosen in the bar "Where". A shop that is not chosen was not asked, so nothing is said about it. */
+export interface Shops { amazon: boolean; ebay: boolean }
 export const TABS = [{ id: 'plan', label: 'Plan' }, { id: 'sizes', label: 'Sizes and colours' }, { id: 'words', label: 'Words' }, { id: 'money', label: 'Money' }, { id: 'stock', label: 'Stock' }, { id: 'history', label: 'History' }] as const
 export type TabId = (typeof TABS)[number]['id']
 export const tabOf = (v: string | null): TabId => TABS.find((t) => t.id === v)?.id ?? 'plan'
@@ -39,6 +41,10 @@ const LIGHT: Record<AdsProductLight['id'], (l: AdsProductLight) => [string, stri
 export const LIGHT_STATE = { ok: 'Fine', look: 'Look', no: 'Stops you', unknown: 'Not known' } as const
 export const lightWords = (l: AdsProductLight): { name: string; says: string } => { const [name, says] = LIGHT[l.id](l); return { name, says } }
 
+/** The buy box, the stars and the page are checked at Amazon: with only eBay chosen they say nothing about its ads. */
+const AT_AMAZON: ReadonlySet<AdsProductLight['id']> = new Set(['buybox', 'stars', 'page'])
+export const lightsFor = (lights: readonly AdsProductLight[], shops: Shops): AdsProductLight[] => lights.filter((l) => shops.amazon || !AT_AMAZON.has(l.id))
+
 // ── the goal ──
 export const GOALS = [{ id: 'earn', name: 'Earn', says: 'Keep most of it' }, { id: 'balance', name: 'Balance', says: 'Grow, but always earn' }, { id: 'grow', name: 'Grow', says: 'Sell more, earn later' }] as const
 export type GoalId = (typeof GOALS)[number]['id']
@@ -49,7 +55,7 @@ export const goalOf = (target: number | null, earns: number | null): GoalId | nu
 // ── the money of one piece ──
 export interface PieceStep { id: string; kind: 'start' | 'step' | 'total'; label: string; amount: number | null; note?: string; tone?: 'good' | 'info' }
 export function pieceSteps(at: Pick<AdsProductPieceAt, 'channel' | 'market' | 'piece'>): PieceStep[] {
-  const p = at.piece, off = (v: number | null | undefined) => (v == null ? null : -v / 100), shop = at.channel === 'EBAY' ? 'eBay' : 'Amazon', part = (id: string, label: string, v: number | null | undefined, note?: string): PieceStep => ({ id, kind: 'step', label, amount: off(v), ...(v == null ? { note: 'Not known, so it is not taken off' } : note ? { note } : {}) })
+  const p = at.piece, off = (v: number | null | undefined) => (v == null ? null : v === 0 ? 0 : -v / 100), shop = at.channel === 'EBAY' ? 'eBay' : 'Amazon', part = (id: string, label: string, v: number | null | undefined, note?: string): PieceStep => ({ id, kind: 'step', label, amount: off(v), ...(v == null ? { note: 'Not known, so it is not taken off' } : note ? { note } : {}) })
   if (p.priceCents === null) return []
   const tax = p.taxCents !== null && p.netCents ? Math.round((p.taxCents / p.netCents) * 1000) / 10 : null
   return [
