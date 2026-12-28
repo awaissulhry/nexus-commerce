@@ -268,6 +268,30 @@ describe('a budget stop that ends', () => {
   })
 })
 
+describe('at most two low times a day', () => {
+  it('three low windows: the third start of the day that begins at midnight UTC does not work (the page says these hours: week.ts lostLowHours)', async () => {
+    await account('2026-12-29T00:00:00Z')
+    await plan('Three', ['c1'], [low(0, 7), low(10, 11), low(14, 15)])
+    // Rome is an hour ahead: 14:00 to 15:00 is lost, and every night from 00:00 to 01:00.
+    expect(await lowHours('2026-12-30T12:00:00Z', 'c1')).toEqual({ c1: [...hoursFrom('2026-12-29T00', 6), ...hoursFrom('2026-12-29T09', 1), ...hoursFrom('2026-12-30T00', 6), ...hoursFrom('2026-12-30T09', 1)] })
+  })
+})
+
+describe('what the change log says of a night', () => {
+  it('each bid once down and once back, with who and why, taken by Amazon, and nothing else', async () => {
+    const { listChanges } = await import('../services/advertising/ads-changes.service.js')
+    await account('2026-12-31T21:45:00Z')
+    await plan('Night', ['c1'], [low(23, 24), low(0, 7)])
+    await quarter(); await lowHours('2027-01-01T08:00:00Z', 'c1')
+    const { items } = await inside(() => listChanges({ campaignId: 'c1', from: new Date('2026-12-31T21:50:00Z'), to: new Date('2027-01-01T09:00:00Z'), limit: 100 } as never))
+    const bids = items.filter((x) => x.field === 'bid' || x.field === 'defaultBid').map((x) => `${x.at.toISOString().slice(5, 16)} ${x.entity.id} ${x.oldValue}->${x.newValue} ${x.delivery?.state} ${x.origin.kind}`).sort()
+    const want = wanted('c1')
+    expect(bids).toEqual(Object.entries(want).flatMap(([id, bid]) => [`12-31T22:00 ${id} ${bid}->2 APPLIED schedule`, `01-01T06:00 ${id} 2->${bid} APPLIED schedule`]).sort())
+    expect(new Set(items.filter((x) => x.newValue === '2').map((x) => x.reason))).toEqual(new Set(['rank — Min bid → bids floored to €0.02 (no-pause)']))
+    expect(new Set(items.filter((x) => x.oldValue === '2').map((x) => x.reason))).toEqual(new Set(['rank — serve target → restore prior bids']))
+  })
+})
+
 describe('the calendar', () => {
   it('over New Year\'s night, on its weekdays only, in three clocks: low from 23:00 to 07:00 by each plan\'s own clock', async () => {
     await account('2026-12-31T18:00:00Z', ['IT', 'DE', 'ES'])
