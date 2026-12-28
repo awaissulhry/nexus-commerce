@@ -232,7 +232,7 @@ const DEDUPE_WINDOW_MS = 10_000
 
 const stoppedNote = (evidence: unknown): StoppedNote | null => (evidence as { stopped?: StoppedNote } | null)?.stopped ?? null
 /** The values of a log row by the names the feed gives a field. What a bid remembers of itself is no change of its own. */
-const FIELD_OF: Readonly<Record<string, string | null>> = { bidCents: 'bid', defaultBidCents: 'defaultBid', suppressedFromBidCents: null, baseBidFromCents: null, gaveBack: null, keptPaused: null }
+const FIELD_OF: Readonly<Record<string, string | null>> = { bidCents: 'bid', defaultBidCents: 'defaultBid', suppressedFromBidCents: null, baseBidFromCents: null, normalBidCents: null, gaveBack: null, keptPaused: null }
 /**
  * The log rows that can belong to one asked field: its own write, and the note of one that was stopped. Without this the rows
  * of every other writer fill the feed first, and a week of day budgets shows only its last hours. null: all of them, as before.

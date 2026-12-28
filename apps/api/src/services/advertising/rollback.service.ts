@@ -31,10 +31,11 @@ import { NON_CHANGE_ACTION_TYPES } from './ads-engine-actors.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
 import { ownLimitsSentence } from './ads-write-gate.js'
 import { sameToTheCent } from './same-value.js'
-import { asksFirst, oldValueOf, type AsksFirst } from './undo-own-limits.js'
+import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own-limits.js'
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
+import { NOT_KNOWN, bidNow, hourChangeOf, normalNow, normalSetBy, rememberBack, wayBackInHour, type BidNow, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -203,6 +204,26 @@ export async function wasSbSdWrite(log: { outboundQueueId?: string | null }): Pr
  */
 const aPersons = (args: { onlyIfStillStands?: boolean; manual?: boolean; ownLimits?: 'ask' | 'yes' }, ids: string[]) => ({ expectAfter: args.onlyIfStillStands === true, askGate: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes', ...(args.manual === true ? { evidence: { takesBack: ids } } : {}) })
 
+type HourWay = { now: BidNow; way: Exclude<WayBack, { do: 'moved' }> }
+/** A bid that was set in an hour with bids of its own: its way back from how it stands now (take-back-hour.ts). `no`: only half of it would go back. Null: no such line. */
+async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payloadBefore' | 'payloadAfter' | 'outboundQueueId' | 'userId'>): Promise<HourWay | 'moved' | { no: string } | null> {
+  const c = log.entityType === 'AD_TARGET' || log.entityType === 'AD_GROUP' ? await hourChangeOf(log) : null, now = c && await bidNow(log.entityType, log.entityId)
+  if (!c || !now) return null
+  if (c === 'unknown') {
+    // Nobody knows if this one moved the normal bid too. It is the normal bid of an hour now, so it may well have.
+    const to = Number((log.payloadAfter as Payload)[log.entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'])
+    return now.base === to ? { no: NOT_KNOWN(money(to / 100, (await currentValues(log.entityType, log.entityId))?.currency)) } : null
+  }
+  const way = wayBackInHour(c, now)
+  return way.do === 'moved' ? 'moved' : { now, way }
+}
+
+/** Nothing goes to Amazon: the plan sets the hour's bid from the old normal bid at its next look, a stop gives it back when it ends. */
+async function rememberedBack(log: AdLog, now: BidNow, to: { low: number | null; base: number | null }): Promise<{ ok: boolean; reason?: string; actionLogId?: null; changedSince?: boolean }> {
+  if (await rememberBack(log.entityType, log.entityId, now, to)) return { ok: true, actionLogId: null }
+  return { ok: false, changedSince: true, reason: await normalMoved(log.entityType, log.entityId) }
+}
+
 async function reverseOne(
   log: AdLog,
   actor: AdsActor,
@@ -348,12 +369,22 @@ async function reverseOne(
       if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
       return result.ok ? { ok: true, actionLogId: result.actionLogId ?? null } : { ok: false, reason: result.error ?? 'unknown' }
     }
+    const bids = await hourWayBack(log)
+    // An engine's own undo overwrites a newer value, as before.
+    if (bids === 'moved' && opts.expectAfter) return { ok: false, changedSince: true, reason: await normalMoved(log.entityType, log.entityId) }
+    if (bids && bids !== 'moved' && 'no' in bids) return { ok: false, skipped: true, reason: bids.no }
+    const hour: HourWay | null = bids && bids !== 'moved' && 'way' in bids ? bids : null
+    // The normal bid goes back with the bid, while both still are as they were read.
+    const both = hour && { remember: { ...(hour.way.do === 'remember' && hour.way.low != null ? { suppressedFromBidCents: hour.way.low } : {}), ...(hour.way.base != null ? { baseBidFromCents: hour.way.base } : {}) } }
+    const asRead = (fields: readonly string[], column: string) => ({ ...expectedAfter(log, fields), ...(hour ? { [column]: hour.now.bid, suppressedFromBidCents: hour.now.low, baseBidFromCents: hour.now.base } : {}) })
     if (log.entityType === 'AD_GROUP') {
       const after = log.payloadAfter as Record<string, unknown>
       const patch: Parameters<typeof updateAdGroupWithSync>[0]['patch'] = {}
-      if (after.defaultBidCents !== before.defaultBidCents)
+      if (hour?.way.do === 'send') patch.defaultBidCents = hour.way.bid
+      else if (!hour && after.defaultBidCents !== before.defaultBidCents)
         patch.defaultBidCents = Number(before.defaultBidCents)
       if (after.status !== before.status) patch.status = before.status as 'ENABLED' | 'PAUSED' | 'ARCHIVED'
+      if (hour?.way.do === 'remember' && Object.keys(patch).length === 0) return rememberedBack(log, hour.now, hour.way)
       if (Object.keys(patch).length === 0) return { ok: true, skipped: true, reason: NO_DIFF }
       const result = await updateAdGroupWithSync({
         adGroupId: log.entityId,
@@ -367,18 +398,21 @@ async function reverseOne(
         ...(sbSd && (await wasSbSdWrite(log)) ? { allowSbSd: true } : {}), // P2b — a Sponsored Display ad group's goes back on its own route
         ...(opts.evidence ? { evidence: opts.evidence } : {}),
         ...(opts.askGate ? { askGate: true } : {}),
-        ...(opts.expectAfter ? { expected: expectedAfter(log, Object.keys(patch)) } : {}),
+        ...(both ?? {}),
+        ...(opts.expectAfter || hour ? { expected: asRead(Object.keys(patch), 'defaultBidCents') } : {}),
         ...(opts.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
       })
       if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
-      if (result.ok) await restoreFloorMemory(log, before)
+      if (result.ok && !hour) await restoreFloorMemory(log, before)
       return result.ok ? { ok: true, actionLogId: result.actionLogId ?? null } : { ok: false, reason: result.error ?? 'unknown' }
     }
     if (log.entityType === 'AD_TARGET') {
       const after = log.payloadAfter as Record<string, unknown>
       const patch: Parameters<typeof updateAdTargetWithSync>[0]['patch'] = {}
-      if (after.bidCents !== before.bidCents) patch.bidCents = Number(before.bidCents)
+      if (hour?.way.do === 'send') patch.bidCents = hour.way.bid
+      else if (!hour && after.bidCents !== before.bidCents) patch.bidCents = Number(before.bidCents)
       if (after.status !== before.status) patch.status = before.status as 'ENABLED' | 'PAUSED' | 'ARCHIVED'
+      if (hour?.way.do === 'remember' && Object.keys(patch).length === 0) return rememberedBack(log, hour.now, hour.way)
       if (Object.keys(patch).length === 0) return { ok: true, skipped: true, reason: NO_DIFF }
       const result = await updateAdTargetWithSync({
         adTargetId: log.entityId,
@@ -396,11 +430,12 @@ async function reverseOne(
         ...(patch.status === 'ENABLED' && after.keptPaused === true ? { releaseKeptPaused: true } : {}),
         ...(opts.evidence ? { evidence: opts.evidence } : {}),
         ...(opts.askGate ? { askGate: true } : {}),
-        ...(opts.expectAfter ? { expected: expectedAfter(log, Object.keys(patch)) } : {}),
+        ...(both ?? {}),
+        ...(opts.expectAfter || hour ? { expected: asRead(Object.keys(patch), 'bidCents') } : {}),
         ...(opts.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
       })
       if (!result.ok && result.changedSince) return { ok: false, changedSince: true, reason: await changedSinceWords(log, Object.keys(patch)) }
-      if (result.ok) await restoreFloorMemory(log, before)
+      if (result.ok && !hour) await restoreFloorMemory(log, before)
       return result.ok ? { ok: true, actionLogId: result.actionLogId ?? null } : { ok: false, reason: result.error ?? 'unknown' }
     }
     if (log.entityType === 'RETAIL_EVENT') {
@@ -500,7 +535,14 @@ const goesBack = (log: AdLog): boolean => !isMemoryEdit(log) && !isGiveBackLog(l
 /** All of it is asked about before the first line is written: a press that goes back by half leaves a state that nobody chose. Null: nothing to ask. */
 async function askedFirst(logs: readonly AdLog[], args: { actor: AdsActor; manual?: boolean; ownLimits?: 'ask' | 'yes' }): Promise<RollbackOutcome | null> {
   if (args.ownLimits !== 'ask' || args.manual !== true) return null
-  const past = await asksFirst(logs.filter(goesBack).flatMap((l) => oldValueOf(l) ?? []), args.actor)
+  // The value that really goes out: after the hour that is the old normal bid, and while another hour or a stop holds the bid, nothing.
+  const values: OldValue[] = []
+  for (const l of logs.filter(goesBack)) {
+    const old = oldValueOf(l), hour = old && await hourWayBack(l)
+    if (old && (!hour || hour === 'moved')) values.push(old)
+    else if (old && hour && hour !== 'moved' && 'way' in hour && hour.way.do === 'send') values.push({ ...old, cents: hour.way.bid })
+  }
+  const past = await asksFirst(values, args.actor)
   return past && { ok: false, reversed: 0, skipped: 0, failed: 0, details: [], reason: ownLimitsSentence(past.limits), needsConfirmation: past }
 }
 
@@ -618,7 +660,7 @@ const UNDO_FIELDS: Record<string, readonly string[]> = {
   CAMPAIGN: ['dailyBudget', 'dailyBudgetCurrency', 'status', 'biddingStrategy', 'endDate', 'name', 'portfolioId', 'startDate'],
 }
 
-type StandRow = { id: string; entityType: string; entityId: string; actionType: string; payloadBefore: unknown; payloadAfter: unknown; createdAt: Date }
+type StandRow = { id: string; entityType: string; entityId: string; actionType: string; payloadBefore: unknown; payloadAfter: unknown; createdAt: Date; outboundQueueId?: string | null; userId?: string | null; amazonResponseStatus?: string | null }
 type Payload = Record<string, unknown>
 type Placements = Array<{ placement?: string; percentage?: number }>
 
@@ -726,6 +768,16 @@ async function refusalWords(entityType: string, entityId: string, fields: readon
   return changedSinceSaid(words, now ? await lastSetBy(entityType, entityId, fields, now.values) : null)
 }
 
+/** The same for a bid that was set in an hour with bids of its own: the newer normal bid is named, not what an hour or a stop makes of it. */
+async function normalMoved(entityType: string, entityId: string): Promise<string> {
+  const now = await bidNow(entityType, entityId), normal = now && normalNow(now)
+  if (!now || normal == null || normal === now.bid && now.base == null) return refusalWords(entityType, entityId, [entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'])
+  const rows = await prisma.advertisingActionLog.findMany({ where: { entityType, entityId, actionType: 'AD_BID_UPDATE', rolledBackAt: null }, orderBy: { createdAt: 'desc' }, take: 50 })
+  let by: string | null = null
+  for (const r of rows) if (await normalSetBy(r) === normal) { by = await whoSet(r.userId); break }
+  return changedSinceSaid(`normal bid ${money(normal / 100, (await currentValues(entityType, entityId))?.currency)}`, by)
+}
+
 /** The values a reversal's compare-and-set expects (the mutation layer's `expected`): what this change set, field by field. */
 function expectedAfter(log: AdLog, fields: readonly string[]): Record<string, number | string | null> {
   const after = (log.payloadAfter ?? {}) as Payload
@@ -735,6 +787,27 @@ function expectedAfter(log: AdLog, fields: readonly string[]): Record<string, nu
 /** A reversal the compare-and-set refused (a write landed between the check and the write): its words, as the check's. */
 function changedSinceWords(log: AdLog, fields: readonly string[]): Promise<string> {
   return refusalWords(log.entityType, log.entityId, fields)
+}
+
+/**
+ * Bids that were set in an hour with bids of its own stand while the normal bid is the one that the newest of them set (take-back-hour.ts): the bid in force
+ * is the plan's or a stop's by then. `no`: why they do not go back. Null: the newest bid of these rows is not such a one, so its value is judged.
+ */
+async function judgedByNormalBid(entityType: string, entityId: string, rows: readonly StandRow[]): Promise<{ no: string | null } | null> {
+  if (entityType !== 'AD_TARGET' && entityType !== 'AD_GROUP') return null
+  const field = entityType === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
+  let inHour = false, set: number | null = null
+  for (const r of rows) {
+    const c = await hourChangeOf(r)
+    const way = c === 'unknown' ? await hourWayBack(r) : null
+    if (way && way !== 'moved' && 'no' in way) return { no: way.no }
+    if (c && c !== 'unknown') { inHour = true; set = c.set }
+    else if (undoFieldsOf(r).includes(field)) { inHour = false; set = null }
+    // A newer bid of the same press that a stop only remembers: that one is the normal bid now, and it goes back first.
+    else if (inHour && isMemoryEdit(r as AdLog)) set = await normalSetBy(r)
+  }
+  const now = inHour ? await bidNow(entityType, entityId) : null
+  return now && { no: normalNow(now) === set ? null : await normalMoved(entityType, entityId) }
 }
 
 /**
@@ -759,7 +832,9 @@ export async function changedSinceUndo(rows: StandRow[]): Promise<string | null>
   const { entityType, entityId } = rows[0]!
   const ordered = [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
   const judged = ordered.filter((r) => !r.actionType.startsWith('create_') && !r.actionType.startsWith('bulksheet_create_'))
-  const fields = [...new Set(judged.flatMap(undoFieldsOf))]
+  const hour = await judgedByNormalBid(entityType, entityId, judged)
+  if (hour?.no) return hour.no
+  const fields = [...new Set(judged.flatMap(undoFieldsOf))].filter((f) => !hour || (f !== 'bidCents' && f !== 'defaultBidCents'))
   if (!fields.length) return null
   // What the change(s) left: each field as the newest row that wrote it set it.
   const expected: Payload = {}
