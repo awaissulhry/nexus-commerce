@@ -294,7 +294,9 @@ export async function releasePlanCampaigns(plan: { id: string; productId: string
       resolveProductFamily({ parentProductId: plan.productId, marketplace: plan.marketplace }).then((f) => (f.campaigns ?? []).map((c) => c.id), () => [] as string[]),
     ])
     const ids = [...new Set([...floored.map((c) => c.id), ...family])].filter((id) => !held.has(id) && (!out || out.includes(id)))
-    const mine = ids.length ? await prisma.campaign.findMany({ where: { id: { in: ids }, OR: [{ bidsSuppressedAt: null }, { bidsSuppressedBy: actor }] }, select: { id: true } }) : []
+    // Not one that another plan's or schedule's floor holds. One that a person or an engine stopped goes along: its bids stay low, and the
+    // stop learns the normal ones (releaseCampaigns).
+    const mine = ids.length ? (await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, bidsSuppressedAt: true, bidsSuppressedBy: true } })).filter((c) => !c.bidsSuppressedAt || c.bidsSuppressedBy === actor || !isRankOwnedFloor(c.bidsSuppressedBy)) : []
     if (!mine.length) return emptyRelease()
     const waitWhy = await rankSwitchedOff()
     const guard = waitWhy ? null : await openEngineGuard('rank-defend')

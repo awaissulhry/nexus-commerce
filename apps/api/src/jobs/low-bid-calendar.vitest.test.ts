@@ -31,7 +31,8 @@ const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
 const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
 const { claimEntityWrite, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
 const { patchRankScheduleGroup } = await import('../services/advertising/rank-schedule-group.service.js')
-const { restoreCampaignBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
+const { releasePlanCampaigns } = await import('../services/advertising/rank-release.service.js')
+const { applyBaseBidDelta, restoreCampaignBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6], PERSON = 'user:u-1' as const, BUDGET = 'automation:budget-manager-cron' as const
 const level = (key: string, over: object = {}) => inside(() => db().rankTarget.create({ data: { key, name: key, placement: 'PLACEMENT_TOP', biasPct: 0, ...over } as never }))
@@ -147,6 +148,26 @@ describe('a plan that goes while somebody else holds its campaign low', () => {
     at('2026-12-28T11:20:00Z')
     await inside(() => restoreCampaignBids('c1', { actor: PERSON, manual: true })); await drain()
     at('2026-12-28T11:30:00Z'); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after Restore')
+  })
+
+  it('a product plan is switched off in an hour with its own bids, under a stop of a person: the same', async () => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(async () => {
+      for (const at of ['c1', 'x']) await db().adProductAd.deleteMany({ where: { adGroupId: `${at}-g` } })
+      await db().product.deleteMany({ where: { sku: 'TEST-CAL-1' } })
+      const product = await db().product.create({ data: { sku: 'TEST-CAL-1', name: 'Test product', basePrice: '20.00', isParent: true, amazonAsin: 'B0TESTCAL1' } as never })
+      await db().adProductAd.create({ data: { adGroupId: 'c1-g', productId: product.id, asin: 'B0TESTCAL1', sku: 'TEST-CAL-1', externalAdId: 'X-c1-ad' } as never })
+      const p = { id: 'p1', productId: product.id, marketplace: 'IT' }, actor = `automation:rank-plan-${p.id}` as const
+      await applyBaseBidDelta('c1', 40, { actor }); await drainAdsSyncOnce(300)
+      expect(standsAtAmazon()).toEqual({ 'c1-g': 56, 'c1-k1': 49, 'c1-k2': 84, 'c1-k3': 197 })
+      await suppressCampaignBids('c1', { actor: PERSON, manual: true }); await drainAdsSyncOnce(300)
+      await releasePlanCampaigns(p, 'a person switched the product rank plan off'); await drainAdsSyncOnce(300)
+      expect(standsAtAmazon()).toEqual(LOW())
+      at('2026-12-28T10:20:00Z')
+      await restoreCampaignBids('c1', { actor: PERSON, manual: true }); await drainAdsSyncOnce(300)
+    })
     expect(standsAtAmazon()).toEqual(wanted())
     await nothingLeft('after Restore')
   })
