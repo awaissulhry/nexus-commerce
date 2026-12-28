@@ -1602,7 +1602,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
     const { token } = request.params as { token: string }
     for (const count of [eachAddress, eachLink]) {
       const seen = await count?.(request)
-      if (seen && !seen.isAllowed && seen.isExceeded) return reply.code(429).header('Retry-After', String(seen.ttlInSeconds)).send({ error: 'This page was opened too often. Wait a minute, then open it again.' })
+      if (seen?.isAllowed === false && seen.isExceeded) return reply.code(429).header('Retry-After', String(seen.ttlInSeconds)).send({ error: 'This page was opened too often. Wait a minute, then open it again.' })
     }
     const svc = await import('../services/advertising/ads-report-shares.service.js')
     try {
