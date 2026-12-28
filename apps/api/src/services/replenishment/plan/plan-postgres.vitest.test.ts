@@ -248,4 +248,34 @@ describe.skipIf(!concurrentDatabaseUrl())(`Replenishment › Plan (needs ${CONCU
     const { permissionForRoute } = await import('../../../lib/auth/permissions-manifest.js'), at = (method: string, path: string) => permissionForRoute(method, `/api/fulfillment/replenishment${path}`)
     expect([at('GET', '/year-plan'), at('PUT', '/buying-budget'), at('GET', '/scenarios/:id/ask'), at('POST', '/scenarios/:id/ask'), at('POST', '/scenarios/:id/run')]).toEqual([F.replenishmentView, F.replenishmentRun, F.replenishmentView, F.replenishmentView, F.replenishmentRun])
   })
+
+  it('🔴 a what-if for a brand: its own SKUs and those of its families, in every place that counts it; a product that moves goes with it', async () => {
+    const product = (sku: string, data: object) => inside(MINE, () => db().product.update({ where: { id: ids[`${MINE}:${sku}`] }, data: data as never }))
+    const family = await inside(MINE, () => db().product.create({ data: { sku: 'JKT-FAMILY', name: 'Jackets', basePrice: 100, status: 'ACTIVE', isParent: true, brand: 'GALE' } as never }))
+    await product('JKT-1', { brand: 'Gale ' })
+    await product('JKT-2', { parentId: family.id })
+    await inside(OTHER, () => db().product.update({ where: { id: ids[`${OTHER}:JKT-1`] }, data: { brand: 'Foreign' } as never }))
+    // One brand in two ways to write is one; the family itself is no SKU; the other business's brand is not here.
+    expect((await call('GET', '/scenario-brands')).body).toEqual({ brands: [{ name: 'Gale', skus: 2 }, { name: '', skus: 2 }] })
+
+    const made = await call('POST', '/scenarios', { name: 'Gale sells more', kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 100, brandFilter: ['Gale'] }, horizonDays: 90, isSaved: true })
+    expect(made.body.scenario.params).toEqual({ upliftPct: 100, brandFilter: ['Gale'] })
+    const id = made.body.scenario.id as string
+    const skus = async () => { const run = (await call('POST', `/scenarios/${id}/run`)).body; const { output, inputs } = (await call('GET', `/scenarios/${id}/runs/${run.runId}`)).body.run; expect(inputs.params).not.toHaveProperty('brandSkus'); return output.recommendations.map((r: any) => r.sku).sort() }
+    expect(await skus()).toEqual(['JKT-1', 'JKT-2'])
+    const cash = (await call('GET', `/cash-flow/projection?horizonWeeks=26&scenarioId=${id}`)).body.scenario
+    expect(cash).toMatchObject({ ordersChanged: 2, salesChanged: true })
+    await product('JKT-1', { brand: 'Alpine' })
+    expect(await skus()).toEqual(['JKT-2'])
+    // The sales of JKT-1 are no longer the brand's: the money in does not change.
+    expect((await call('GET', `/cash-flow/projection?horizonWeeks=26&scenarioId=${id}`)).body.scenario).toMatchObject({ ordersChanged: 1, salesChanged: false })
+
+    const patch = (params: object) => inside(MINE, () => db().scenario.update({ where: { id }, data: { params: { upliftPct: 100, ...params } } }))
+    await patch({ brandFilter: [''] })
+    expect(await skus()).toEqual(['JKT-3'])
+    await patch({ brandFilter: ['Alpine', 'GALE'], skuFilter: ['JKT-1', 'JKT-3'] })
+    expect(await skus()).toEqual(['JKT-1'])
+    await patch({ brandFilter: ['A brand nobody has'] })
+    expect(await skus()).toEqual([])
+  }, 60_000)
 })

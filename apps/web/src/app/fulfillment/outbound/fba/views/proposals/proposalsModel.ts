@@ -6,7 +6,8 @@
  * Reads (all real): GET /api/fba/inbound/automation (cover bands), GET …/automation/runs (the run line),
  * GET …/automation/proposals?status= (cards + counts), GET …/automation/proposals/:id (a card with its snapshot: inputs,
  * result, steps), GET /api/fba/inbound/plans?view=drafts (the open draft a card adds to).
- * Writes: PATCH …/proposals/:id (Edit quantities, not keyed), POST …/:id/approve|skip|undo (Idempotency-Key, sendCommand).
+ * Writes: PATCH …/proposals/:id (Edit quantities, not keyed), POST …/:id/approve|skip|undo (Idempotency-Key, sendCommand);
+ * approve takes { newDraft: true }, skip takes { snooze: true } (the snoozed SKUs and their list: `snoozeModel.ts`).
  * Every number on a card is the run's stored number (the snapshot), never today's: the card says so.
  * FW-13 (board X12): a line carries the run's cap reason (FB-13a `lines[].cap`); a line own stock left at 0 is on the card
  * as "waits for own stock" — shown with its reason and refill, never counted in the totals, never edited or approved.
@@ -71,6 +72,8 @@ export interface ProposalLine {
   editedBy: string | null
   inDraft: boolean
   refused: string | null
+  /** The skip snoozed this SKU, and it still sleeps: until then no run suggests it. */
+  snoozedUntil: string | null
   snapshot: LineSnapshot | null
   cap: LineCap | null
 }
@@ -88,7 +91,10 @@ export interface Proposal {
   worstBand: Band | null
   lines: ProposalLine[]
   planId: string | null
-  decidedBy: string | null
+  /** The open draft that Approve adds to and how many older ones are open too; null = none is open; undefined = an older server. */
+  goesInto?: { id: string; name: string; skus: number; units: number; older: number } | null
+  /** Who decided it, by name; null = the person has none (never an e-mail). */
+  decidedByName: string | null
   decidedAt: string | null
   skipReason: string | null
   expiresAt: string | null
@@ -105,7 +111,8 @@ export interface RunRow {
   status: string
   skipReason: string | null
   startedAt: string | null
-  counts: { looked: number; proposals: number; skipped: number; inDraft: number; units: number }
+  /** `snoozed` SKUs are in `skipped` too; `snoozedOut` = those that Amazon had none of. */
+  counts: { looked: number; proposals: number; skipped: number; inDraft: number; units: number; snoozed: number; snoozedOut: number }
 }
 export interface AutomationRead {
   bands: Record<Band, number> | null
@@ -174,21 +181,25 @@ function readLine(raw: unknown): ProposalLine | null {
     productId: raw.productId, sku: raw.sku, name: str(raw.name), imageUrl: str(raw.imageUrl), cases,
     looseUnits: num(raw.looseUnits) ?? 0, units, proposedUnits: num(raw.proposedUnits) ?? units,
     skipped: raw.skipped === true, skipReason: str(raw.skipReason), editReason: str(raw.editReason), editedBy: str(raw.editedBy),
-    inDraft: raw.inDraft === true, refused: str(raw.refused), snapshot: readSnapshot(raw.snapshot), cap: readCap(raw.cap),
+    inDraft: raw.inDraft === true, refused: str(raw.refused), snoozedUntil: str(raw.snoozedUntil), snapshot: readSnapshot(raw.snapshot), cap: readCap(raw.cap),
   }
 }
+
+const draftNameOf = (name: unknown, id: string): string => (str(name) ?? '').trim() || `Plan #${id.slice(-6)}`
 
 export function readProposal(raw: unknown): Proposal | null {
   if (!isRecord(raw) || typeof raw.id !== 'string') return null
   const status = (STATUSES as readonly unknown[]).includes(raw.status) ? (raw.status as ProposalStatus) : null
   if (!status) return null
   const from = isRecord(raw.from) ? raw.from : {}
+  const into = isRecord(raw.goesInto) && typeof raw.goesInto.id === 'string' ? raw.goesInto : null
   return {
     id: raw.id, ruleId: str(raw.ruleId) ?? '', ruleName: str(raw.ruleName), runId: str(raw.runId), market: str(raw.market) ?? '',
     fromCode: str(from.code) ?? str(from.id) ?? '', runDay: str(raw.runDay) ?? '', status, units: num(raw.units) ?? 0,
     skus: num(raw.skus) ?? 0, worstBand: band(raw.worstBand),
     lines: Array.isArray(raw.lines) ? raw.lines.map(readLine).filter((l): l is ProposalLine => !!l) : [],
-    planId: str(raw.planId), decidedBy: str(raw.decidedBy), decidedAt: str(raw.decidedAt), skipReason: str(raw.skipReason),
+    ...(raw.goesInto === undefined ? {} : { goesInto: into && { id: into.id as string, name: draftNameOf(into.name, into.id as string), skus: num(into.skus) ?? 0, units: num(into.units) ?? 0, older: num(into.older) ?? 0 } }),
+    planId: str(raw.planId), decidedByName: str(raw.decidedByName), decidedAt: str(raw.decidedAt), skipReason: str(raw.skipReason),
     expiresAt: str(raw.expiresAt), createdAt: str(raw.createdAt) ?? '',
   }
 }
@@ -205,7 +216,7 @@ export function readOpenDrafts(status: number, body: unknown): OpenDraft[] | nul
   return body.plans.filter(isRecord).filter((p) => p.status === 'DRAFT' && typeof p.id === 'string').map((p) => {
     const from = isRecord(p.from) ? p.from : {}
     return {
-      id: p.id as string, name: (str(p.name) ?? '').trim() || `Plan #${(p.id as string).slice(-6)}`,
+      id: p.id as string, name: draftNameOf(p.name, p.id as string),
       fromCode: str(from.code) ?? '', market: str(p.market) ?? '', skus: num(p.skus) ?? 0, units: num(p.units) ?? 0,
     }
   })
@@ -218,7 +229,7 @@ export function readRuns(status: number, body: unknown): RunRow[] | null {
     return {
       id: String(r.id), ruleId: str(r.ruleId) ?? '', ruleName: str(r.ruleName), level: str(r.level) ?? '', runDay: str(r.runDay) ?? '',
       status: str(r.status) ?? '', skipReason: str(r.skipReason), startedAt: str(r.startedAt),
-      counts: { looked: num(c.looked) ?? 0, proposals: num(c.proposals) ?? 0, skipped: num(c.skipped) ?? 0, inDraft: num(c.inDraft) ?? 0, units: num(c.units) ?? 0 },
+      counts: { looked: num(c.looked) ?? 0, proposals: num(c.proposals) ?? 0, skipped: num(c.skipped) ?? 0, inDraft: num(c.inDraft) ?? 0, units: num(c.units) ?? 0, snoozed: num(c.snoozed) ?? 0, snoozedOut: num(c.snoozedOut) ?? 0 },
     }
   })
 }
@@ -258,8 +269,11 @@ export const PROPOSAL_ROUTES = {
   drafts: '/api/fba/inbound/plans?view=drafts&limit=100',
   test: (ruleId: string) => `/api/fba/inbound/automation/rules/${enc(ruleId)}/test`,
 } as const
+/** What a press on a card asks for. "Approve into a new draft" and "Skip and snooze" are other requests than Approve and Skip,
+ *  so each has a key of its own. */
+export type ProposalVerb = 'approve' | 'approve-new' | 'skip' | 'snooze' | 'undo'
 /** One key slot per intent and card (`commandKeyFor`). */
-export const proposalSlot = (verb: 'approve' | 'skip' | 'undo', id: string): string => `fba-proposal-${verb}:${id}`
+export const proposalSlot = (verb: ProposalVerb, id: string): string => `fba-proposal-${verb}:${id}`
 
 /* ── words ────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -286,10 +300,11 @@ export const COPY = {
   edit: 'Edit quantities',
   cancelEdits: 'Cancel edits',
   resetOurs: 'Reset to ours',
-  newDraftInstead: 'Make a new draft instead',
-  newDraftHeld: 'Not built yet: Approve always adds to the open draft for this From → To.',
-  snooze: 'Skip and snooze these SKUs 7 days',
-  snoozeHeld: 'Not built yet: the run has no snooze. Skip with a reason; tomorrow\'s run proposes again unless a rule changes.',
+  newDraftInstead: 'Approve into a new draft instead',
+  newDraftTitle: (draft: string) => `The units go into a new draft. ${draft} stays as it is.`,
+  snooze: (skus: number) => `Skip and snooze ${skus === 1 ? 'this SKU' : 'these SKUs'} 7 days…`,
+  snoozeWhy: 'No run suggests a send for them until then',
+  snoozeWhyOne: 'No run suggests a send for it until then',
   skipReasons: ['Enough at Amazon', 'Stock needed for our own shop', 'Product is ending', 'Wrong data'] as const,
   other: 'Other…',
   otherAsk: 'Say why in a few words',
@@ -416,15 +431,18 @@ export function observedSubline(p: Proposal): string {
   return `${p.ruleName ? `Rule "${p.ruleName}" is on Watch · ` : ''}${plural(p.skus, 'SKU')} · would propose ${n(p.units)} units`
 }
 
-/** The open draft this card's Approve adds to (one per From → To, the server's rule). */
-export function draftFor(p: Pick<Proposal, 'fromCode' | 'market'>, drafts: readonly OpenDraft[] | null): OpenDraft | null {
+/** The open draft this card's Approve adds to: the server says which one (`goesInto`, the newest of this From → To). */
+export function draftFor(p: Pick<Proposal, 'fromCode' | 'market' | 'goesInto'>, drafts: readonly OpenDraft[] | null): OpenDraft | null {
+  if (p.goesInto !== undefined) return p.goesInto && { id: p.goesInto.id, name: p.goesInto.name, fromCode: p.fromCode, market: p.market, skus: p.goesInto.skus, units: p.goesInto.units }
   return drafts?.find((d) => d.fromCode === p.fromCode && d.market === p.market) ?? null
 }
 
-/** "Approve adds these lines to your open draft …" — the two forms. */
+/** "Approve adds these lines to the open one: Draft …"; with several open: to the newest one; with none: it makes one. */
 export function approveLine(p: Proposal, draft: OpenDraft | null): { lead: string; draftName: string | null; tail: string } {
   const send = 'Nothing goes to Amazon until a person presses Send there.'
-  if (draft) return { lead: 'Approve adds these lines to your open draft', draftName: draft.name, tail: `(${plural(draft.skus, 'SKU')}, ${n(draft.units)} units). ${send}` }
+  const older = p.goesInto?.older ?? 0
+  if (draft && older) return { lead: `${n(older + 1)} drafts are open for ${cardTitle(p)}. Approve adds these lines to the newest one:`, draftName: draft.name, tail: `(${plural(draft.skus, 'SKU')}, ${n(draft.units)} units). ${send}` }
+  if (draft) return { lead: 'Approve adds these lines to the open one:', draftName: draft.name, tail: `(${plural(draft.skus, 'SKU')}, ${n(draft.units)} units). ${send}` }
   return { lead: `Approve makes a new draft for ${cardTitle(p)}.`, draftName: null, tail: send }
 }
 
@@ -442,7 +460,9 @@ export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLi
   const rules = new Set(today.map((r) => r.ruleId)).size
   const proposals = sum((r) => (r.level === 'PROPOSE' ? r.counts.proposals : 0))
   const observed = sum((r) => (r.level !== 'PROPOSE' ? r.counts.proposals : 0))
-  const skipped = sum((r) => r.counts.skipped)
+  const snoozed = sum((r) => r.counts.snoozed)
+  const snoozedOut = sum((r) => r.counts.snoozedOut)
+  const skipped = sum((r) => r.counts.skipped) - snoozed
   const inDraft = sum((r) => r.counts.inDraft)
   const runsSkipped = today.filter((r) => r.status === 'SKIPPED' || r.status === 'FAILED').length
   const parts = [
@@ -450,7 +470,8 @@ export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLi
     `${n(sum((r) => r.counts.looked))} SKUs checked`,
     plural(proposals, 'proposal'),
     ...(observed ? [`${n(observed)} watch only`] : []),
-    ...(skipped ? [`${n(skipped)} skipped`] : []),
+    ...(skipped > 0 ? [`${n(skipped)} skipped`] : []),
+    ...(snoozed ? [`${n(snoozed)} snoozed${snoozedOut ? ` (${n(snoozedOut)} sold out)` : ''}`] : []),
     ...(inDraft ? [`${n(inDraft)} already in a draft`] : []),
     ...(runsSkipped ? [`${plural(runsSkipped, 'run')} did not run`] : []),
   ]
@@ -621,18 +642,21 @@ export function readApprove(status: number, body: unknown): ApproveOutcome | nul
   }
 }
 
+/** A draft's name in a sentence. Most names begin with "Draft" already ("Draft IT-MAIN → Amazon IT · 2"). */
+const draftTitle = (name: string): string => (/^draft\b/i.test(name) ? name : `Draft ${name}`)
+
 /** The approved card's words (F05): title, line, and the refused SKUs' warning. */
-export function approvedWords(p: Proposal, outcome: ApproveOutcome | null, draft: OpenDraft | null, timeZone: string, who: string) {
+export function approvedWords(p: Proposal, outcome: ApproveOutcome | null, draft: OpenDraft | null, timeZone: string, who: string | null) {
   const name = draft?.name ?? 'the draft'
   const added = outcome ? outcome.added.length : p.lines.filter((l) => l.inDraft).length
   const refusedLines = p.lines.filter((l) => (outcome ? outcome.refused.includes(l.productId) : !!l.refused))
   const units = p.lines.filter((l) => (outcome ? outcome.added.includes(l.productId) : l.inDraft)).reduce((a, l) => a + l.units, 0)
   return {
     banner: refusedLines.length
-      ? { tone: 'warning' as const, title: `${n(added)} of ${n(added + refusedLines.length)} lines added · ${refusedLines.map((l) => l.sku).join(', ')} ${refusedLines.length === 1 ? 'was' : 'were'} already in the draft`, text: `A person added ${refusedLines.length === 1 ? 'it' : 'them'} to ${name} by hand after the run. The draft keeps their numbers; the run's were not added.` }
-      : { tone: 'success' as const, title: `Added to the draft ${name}`, text: draft ? `The draft now has ${plural(draft.skus, 'SKU')} and ${n(draft.units)} units. It waits in Shipments › Needs you: open it to get Amazon’s price.` : 'It waits in Shipments › Needs you: open it to get Amazon’s price.' },
-    title: draft ? `Draft ${draft.name} · ${n(draft.units)} units` : `Draft · ${n(units)} units added`,
-    line: `Approved by ${who} ${whenText(p.decidedAt, timeZone)} · ${plural(added, 'line')} added to the draft. No Amazon call, no stock held.`.replace('  ', ' '),
+      ? { tone: 'warning' as const, title: `${n(added)} of ${n(added + refusedLines.length)} lines added · ${refusedLines.map((l) => l.sku).join(', ')} ${refusedLines.length === 1 ? 'was' : 'were'} already in an open draft`, text: `${n(added)} ${added === 1 ? 'line' : 'lines'} went into ${name}. A person put ${refusedLines.map((l) => l.sku).join(', ')} into an open draft by hand after the run: that draft keeps its numbers, and the run's were not added.` }
+      : { tone: 'success' as const, title: draft ? `Added to ${draftTitle(name)}` : 'Added to the draft', text: draft ? `The draft now has ${plural(draft.skus, 'SKU')} and ${n(draft.units)} units. It waits in Shipments › Needs you: open it to get Amazon’s price.` : 'It waits in Shipments › Needs you: open it to get Amazon’s price.' },
+    title: draft ? `${draftTitle(draft.name)} · ${n(draft.units)} units` : `Draft · ${n(units)} units added`,
+    line: `Approved by ${who ?? 'a person'} ${whenText(p.decidedAt, timeZone)} · ${plural(added, 'line')} added to the draft. No Amazon call, no stock held.`.replace('  ', ' '),
   }
 }
 

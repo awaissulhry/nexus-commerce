@@ -142,5 +142,44 @@ describe.skipIf(!concurrentDatabaseUrl())(`small reads of Replenishment (needs $
       await expect(inside(OTHER, () => testRuleOnSku(made.both, id('OLD', OTHER), true))).rejects.toMatchObject({ code: 'RULE_NOT_FOUND' })
       await expect(inside(MINE, () => testRuleOnSku(made.both, id('OTHER-ONLY', OTHER), true))).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND' })
     }, 60_000)
+
+    it('🔴 a rule that is not saved: every SKU of now, what its actions would do, the limit of a day; nothing is written; the other business sees none of it', async () => {
+      const { testRuleDraft } = await import('./rule-draft-test.service.js')
+      const { stored, supplier } = await inside(MINE, async () => {
+        const supplier = await db().supplier.create({ data: { name: 'Test supplier', defaultCurrency: 'EUR' } as never })
+        await db().supplierProduct.create({ data: { supplierId: supplier.id, productId: id('OLD'), costCents: 2500, currencyCode: 'EUR' } as never })
+        await db().replenishmentRule.create({ data: { productId: id('OLD'), preferredSupplierId: supplier.id } })
+        const stored = await rule('recommendation_generated', [], [{ type: 'log_only' }])
+        for (let n = 0; n < 2; n++) await db().automationRuleExecution.create({ data: { ruleId: stored.id, triggerData: {}, actionResults: [], status: 'DRY_RUN', dryRun: true } as never })
+        return { stored: stored.id, supplier: supplier.id }
+      })
+      expect(supplier).toBeTruthy()
+      const all = async () => ({ ...(await counts()), ...(await inside(MINE, async () => ({
+        orders: await db().purchaseOrder.count(), held: (await db().replenishmentRule.findMany({ select: { autoTriggerEnabled: true } })).map((r) => r.autoTriggerEnabled), stored: await db().automationRule.findUnique({ where: { id: stored } }),
+        lines: await db().auditLog.count(),
+      }))) })
+      const before = await all()
+      const draft = (over: object = {}, ws = MINE) => inside(ws, () => testRuleDraft({
+        name: 'Not saved', trigger: 'recommendation_generated', conditions: [{ field: 'product.daysOfStockLeft', op: 'lt', value: 5 }], actions: [{ type: 'create_po', supplierStrategy: 'preferred' }, { type: 'notify' }],
+        dryRun: false, maxExecutionsPerDay: 5, maxValueCentsEur: 1_000_000, ...over,
+      }))
+
+      expect(await draft()).toEqual({
+        never: false, seen: 2, more: false, fits: 1, runs: 1, usedToday: 0, conditions: [1], tried: 1, not: [],
+        named: [{ sku: 'OLD', actions: [{ type: 'create_po', ok: true, pieces: 10, supplier: 'preferred supplier' }, { type: 'notify', ok: true }] }],
+      })
+      // One order may cost €100, and it costs €250; the other SKU has no supplier.
+      expect(await draft({ conditions: [], maxValueCentsEur: 10_000 })).toMatchObject({ seen: 2, fits: 2, tried: 2, not: expect.arrayContaining([{ type: 'create_po', why: 'VALUE_CAP_EXCEEDED', runs: 1 }, { type: 'create_po', why: expect.stringContaining('No supplier'), runs: 1 }]) })
+      expect(await draft({ conditions: [{ field: 'product.abcClass', op: 'eq', value: 'Z' }] })).toMatchObject({ seen: 2, fits: 0, conditions: [0], tried: 0, named: [] })
+      expect(await draft({ actions: [{ type: 'hold_auto_reorder' }, { type: 'auto_approve_recommendation' }], maxValueCentsEur: null, ruleId: stored })).toMatchObject({ fits: 1, usedToday: 2, not: [] })
+      expect(await draft({ trigger: 'recommendation_approved' })).toMatchObject({ never: true, seen: 0 })
+      expect(await draft({ trigger: 'cron_tick', conditions: [] })).toMatchObject({ never: false, tried: expect.any(Number) })
+      await expect(draft({ maxExecutionsPerDay: 0 })).rejects.toMatchObject({ code: 'RULE_DRAFT_WRONG', fields: { maxPerDay: 'A whole number from 1 to 1,000.' } })
+
+      expect(await all(), 'a look: no rule, no run, no counter, no order, no hold, no notice, no line in the history').toEqual(before)
+      // Another business: none of these suggestions, and not this rule.
+      expect(await draft({ conditions: [] }, OTHER)).toMatchObject({ seen: 0, fits: 0, named: [] })
+      await expect(draft({ ruleId: stored }, OTHER)).rejects.toMatchObject({ code: 'RULE_NOT_FOUND' })
+    }, 60_000)
   })
 })

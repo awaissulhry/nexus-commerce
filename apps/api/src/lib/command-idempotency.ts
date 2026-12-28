@@ -152,6 +152,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/automation/proposals/:id/approve': 'fba-auto-approve',
   '/api/fba/inbound/automation/proposals/:id/skip': 'fba-auto-skip',
   '/api/fba/inbound/automation/proposals/:id/undo': 'fba-auto-undo',
+  // One "Wake up now" of a snoozed SKU per press.
+  '/api/fba/inbound/automation/snoozes/:id/wake': 'fba-auto-wake',
   // ISR v2 F (FB-13) — a person's fix on an exception card (or its window).
   '/api/fba/inbound/automation/exceptions/:id/decide': 'fba-auto-exception-decide',
   // FBA v3 FB-14 — one proof upload per press: a resend after a lost answer replays it, never keeps the file twice.

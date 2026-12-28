@@ -7171,6 +7171,24 @@ CREATE TABLE "FbaSendDecision" (
 );
 
 -- CreateTable
+CREATE TABLE "FbaSendSnooze" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "fromLocationId" TEXT NOT NULL,
+    "market" TEXT NOT NULL,
+    "until" TIMESTAMP(3) NOT NULL,
+    "reason" TEXT NOT NULL,
+    "proposalId" TEXT,
+    "snoozedBy" TEXT NOT NULL,
+    "snoozedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "endedAt" TIMESTAMP(3),
+    "endedBy" TEXT,
+
+    CONSTRAINT "FbaSendSnooze_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "FbaProofFile" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -17202,6 +17220,18 @@ CREATE INDEX "FbaSendDecision_workspaceId_proposalId_idx" ON "FbaSendDecision"("
 
 -- CreateIndex
 CREATE INDEX "FbaSendDecision_workspaceId_runId_idx" ON "FbaSendDecision"("workspaceId", "runId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendSnooze_workspaceId_idx" ON "FbaSendSnooze"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendSnooze_workspaceId_until_idx" ON "FbaSendSnooze"("workspaceId", "until");
+
+-- CreateIndex
+CREATE INDEX "FbaSendSnooze_workspaceId_proposalId_idx" ON "FbaSendSnooze"("workspaceId", "proposalId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaSendSnooze_fromLocationId_market_productId_key" ON "FbaSendSnooze"("workspaceId", "fromLocationId", "market", "productId");
 
 -- CreateIndex
 CREATE INDEX "FbaProofFile_workspaceId_idx" ON "FbaProofFile"("workspaceId");

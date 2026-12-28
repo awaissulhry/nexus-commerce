@@ -113,6 +113,15 @@ describe('copy a send into a new draft', () => {
     expect((await lines(draft.id)).map((l) => [l.product.sku, l.quantity])).toEqual([['GOOD', 12], ['LESS', 2]])
   })
 
+  it('two drafts are open: the SKUs go into the newest, and one that is in the older draft is not put in twice', async () => {
+    const plan = await old('CLOSED', [['GOOD', 0, 5], ['LESS', 0, 2]])
+    const older = await old('DRAFT', [['GOOD', 0, 12]])
+    const newest = await old('DRAFT', [['FEWCASES', 0, 1]])
+    expect(await copy(plan.id)).toMatchObject({ planId: newest.id, joined: true, added: [{ sku: 'LESS' }], leftOut: [{ sku: 'GOOD', words: 'GOOD is in another open draft already: its pieces stay as they are.' }] })
+    expect((await lines(older.id)).map((l) => [l.product.sku, l.quantity])).toEqual([['GOOD', 12]])
+    expect((await lines(newest.id)).map((l) => [l.product.sku, l.quantity])).toEqual([['FEWCASES', 1], ['LESS', 2]])
+  })
+
   it('nothing can go: no draft is made', async () => {
     const plan = await old('CANCELLED', [['NONE', 0, 4]])
     expect(await copy(plan.id)).toMatchObject({ planId: null, added: [], leftOut: [{ sku: 'NONE' }] })

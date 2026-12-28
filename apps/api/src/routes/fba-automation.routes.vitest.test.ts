@@ -41,6 +41,7 @@ vi.mock('../services/fba-automation/rules.service.js', () => ({
   automationHome: vi.fn(), createRule: vi.fn(), deleteRule: vi.fn(), listRules: vi.fn(), listRuns: vi.fn(), readRun: vi.fn(), skuHistory: vi.fn(), updateRule: vi.fn(),
 }))
 vi.mock('../services/fba-automation/run.service.js', () => ({ runNow: vi.fn(), testRule: vi.fn() }))
+vi.mock('../services/fba-automation/snooze.service.js', () => ({ listSnoozes: vi.fn(), wakeSnooze: vi.fn() }))
 vi.mock('../services/fba-automation/settings.service.js', () => ({ readFbaSettings: vi.fn(), saveFbaSettings: vi.fn() }))
 vi.mock('../services/automation/engine-switch.service.js', () => ({ changeEngineSwitch: vi.fn() }))
 vi.mock('../services/fba-automation/auto-limits.service.js', () => ({ listDecisions: vi.fn(), readLimits: vi.fn(), replayLimits: vi.fn(), saveLimits: vi.fn() }))
@@ -58,6 +59,7 @@ import { FbaAutoError } from '../services/fba-automation/common.js'
 import { approveProposal, editProposal, listProposals, readProposal, skipProposal, undoProposal } from '../services/fba-automation/proposals.service.js'
 import { automationHome, createRule, deleteRule, listRules, listRuns, readRun, skuHistory, updateRule } from '../services/fba-automation/rules.service.js'
 import { runNow, testRule } from '../services/fba-automation/run.service.js'
+import { listSnoozes, wakeSnooze } from '../services/fba-automation/snooze.service.js'
 import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
 import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
 import { listDecisions, readLimits, replayLimits, saveLimits } from '../services/fba-automation/auto-limits.service.js'
@@ -91,6 +93,7 @@ const ROUTES: Array<[string, string]> = [
   ['GET', '/api/fba/inbound/automation/proposals'], ['GET', '/api/fba/inbound/automation/proposals/:id'],
   ['PATCH', '/api/fba/inbound/automation/proposals/:id'], ['POST', '/api/fba/inbound/automation/proposals/:id/skip'],
   ['POST', '/api/fba/inbound/automation/proposals/:id/approve'], ['POST', '/api/fba/inbound/automation/proposals/:id/undo'],
+  ['GET', '/api/fba/inbound/automation/snoozes'], ['POST', '/api/fba/inbound/automation/snoozes/:id/wake'],
   ['PUT', '/api/fba/inbound/automation/level'], ['GET', '/api/fba/inbound/settings'], ['PUT', '/api/fba/inbound/settings'],
   ['GET', '/api/fba/inbound/automation/limits'], ['PUT', '/api/fba/inbound/automation/limits'], ['GET', '/api/fba/inbound/automation/decisions'],
   ['POST', '/api/fba/inbound/automation/limits/replay'], ['GET', '/api/fba/inbound/automation/today'],
@@ -137,6 +140,7 @@ describe('permission and keys', () => {
     expect(COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining([
       '/api/fba/inbound/automation/rules', '/api/fba/inbound/automation/rules/:id/run', '/api/fba/inbound/automation/proposals/:id/approve',
       '/api/fba/inbound/automation/proposals/:id/skip', '/api/fba/inbound/automation/proposals/:id/undo',
+      '/api/fba/inbound/automation/snoozes/:id/wake',
     ]))
     expect(METHOD_COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['PUT /api/fba/inbound/automation/level', 'PUT /api/fba/inbound/settings', 'PUT /api/fba/inbound/automation/limits']))
   })
@@ -157,7 +161,7 @@ describe('proposals', () => {
     expect(first).toEqual({ status: 200, body: { planId: 'draft-1' } })
     expect(await call('POST', '/api/fba/inbound/automation/proposals/p1/approve', {}, { 'idempotency-key': 'approve-once' })).toEqual(first)
     expect(approveProposal).toHaveBeenCalledTimes(1)
-    expect(approveProposal).toHaveBeenCalledWith('p1', WHO)
+    expect(approveProposal).toHaveBeenCalledWith('p1', WHO, {})
     for (const code of ['WRONG_STATE', 'ALREADY_IN_DRAFT', 'KILL_SWITCH'] as const) {
       vi.mocked(approveProposal).mockRejectedValueOnce(new FbaAutoError(code, code))
       expect((await call('POST', '/api/fba/inbound/automation/proposals/p2/approve', {}, { 'idempotency-key': `a-${code}` })).status).toBe(409)
@@ -173,6 +177,32 @@ describe('proposals', () => {
     expect((await call('POST', '/api/fba/inbound/automation/proposals/p1/skip', {}, { 'idempotency-key': 'skip-1' })).status).toBe(400)
     vi.mocked(undoProposal).mockResolvedValueOnce({ id: 'p1', status: 'PENDING' } as never)
     expect((await call('POST', '/api/fba/inbound/automation/proposals/p1/undo', {}, { 'idempotency-key': 'undo-1' })).body).toEqual({ id: 'p1', status: 'PENDING' })
+  })
+})
+
+describe('a new draft and snoozes', () => {
+  it('"Make a new draft instead" and "Skip and snooze" reach the services with their words', async () => {
+    vi.mocked(approveProposal).mockResolvedValueOnce({ planId: 'draft-2' } as never)
+    expect((await call('POST', '/api/fba/inbound/automation/proposals/p9/approve', { newDraft: true }, { 'idempotency-key': 'new-1' })).body).toEqual({ planId: 'draft-2' })
+    expect(approveProposal).toHaveBeenCalledWith('p9', WHO, { newDraft: true })
+    vi.mocked(skipProposal).mockResolvedValueOnce({ id: 'p9' } as never)
+    const skip = { reason: 'Enough at Amazon', snooze: true }
+    expect((await call('POST', '/api/fba/inbound/automation/proposals/p9/skip', skip, { 'idempotency-key': 'snooze-1' })).status).toBe(200)
+    expect(skipProposal).toHaveBeenCalledWith('p9', skip, WHO)
+  })
+
+  it('the list, and "Wake up now" once per key; an old page is 409, a viewer is refused', async () => {
+    vi.mocked(listSnoozes).mockResolvedValueOnce({ snoozes: [], soldOut: 0, timeZone: 'Europe/Rome', days: 7 })
+    expect((await call('GET', '/api/fba/inbound/automation/snoozes')).body).toEqual({ snoozes: [], soldOut: 0, timeZone: 'Europe/Rome', days: 7 })
+    const until = '2027-01-04T09:40:00.000Z'
+    vi.mocked(wakeSnooze).mockResolvedValueOnce({ id: 's1', awake: true, endedAt: until })
+    const press = () => call('POST', '/api/fba/inbound/automation/snoozes/s1/wake', { until }, { 'idempotency-key': 'wake-1' })
+    expect(await press()).toEqual(await press())
+    expect(wakeSnooze).toHaveBeenCalledTimes(1)
+    expect(wakeSnooze).toHaveBeenCalledWith('s1', { until }, WHO)
+    vi.mocked(wakeSnooze).mockRejectedValueOnce(new FbaAutoError('CHANGED', 'Somebody snoozed this SKU again'))
+    expect((await call('POST', '/api/fba/inbound/automation/snoozes/s1/wake', { until }, { 'idempotency-key': 'wake-2' })).status).toBe(409)
+    expect((await call('POST', '/api/fba/inbound/automation/snoozes/s1/wake', { until }, { 'x-test-permissions': VIEWER })).status).toBe(403)
   })
 })
 

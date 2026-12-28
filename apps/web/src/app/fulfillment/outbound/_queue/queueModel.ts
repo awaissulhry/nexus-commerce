@@ -63,7 +63,7 @@ export interface QueueOrder {
   shortLines: Array<{ sku: string; productId: string | null; need: number; have: number; reason: 'SHORT' | 'UNLINKED' }>
   snoozedUntil: string | null
   snoozedBy: string | null
-  /** The parcel itself waits (the buyer was asked, or somebody holds it), or a cancel is open at the channel (kind CANCEL, no end time). */
+  /** It waits itself (the buyer was asked, or somebody holds it), or a cancel is open at the channel (kind CANCEL, no end time). */
   wait?: { kind: string; reason: string }
   /** The channel says: not paid yet, or paid at the door. */
   payment?: OrderPayment
@@ -71,7 +71,7 @@ export interface QueueOrder {
   askFirst?: string
   /** The first line whose product has no weight: no price can be asked for before the shipment is made. */
   noWeightSku?: string
-  /** On hold tab only: the held shipment. */
+  /** On hold tab only: the held shipment; null = no shipment yet, a person holds the order itself (`wait` says why). */
   hold?: {
     shipmentId: string; heldAt: string | null; reason: string | null
     /** The held shipment's warehouse code; null = none. */
@@ -126,7 +126,7 @@ export interface TabDef { id: ShipQueueTab; label: string; key: string; empty: s
 export const TAB_DEFS: readonly TabDef[] = [
   { id: 'ready', label: 'Ready to ship', key: '1', empty: 'Nothing to ship — all caught up', emptyHint: 'Orders whose stock is all here show up as they arrive.' },
   { id: 'waiting', label: 'Waiting for stock', key: '2', empty: 'No order is waiting for stock', emptyHint: 'An order lands here when a line is short or has no product linked.' },
-  { id: 'held', label: 'On hold', key: '3', empty: 'No order is on hold', emptyHint: 'An order lands here when its shipment is put on hold, by a person or a shipping rule.' },
+  { id: 'held', label: 'On hold', key: '3', empty: 'No order is on hold', emptyHint: 'An order lands here when a person holds it, or when a shipping rule holds its shipment.' },
   { id: 'snoozed', label: 'Snoozed', key: '4', empty: 'No order is snoozed', emptyHint: 'A snoozed order comes back to its tab by itself when the time is up.' },
   { id: 'unpaid', label: 'Not paid yet', key: '5', empty: 'No order waits for its money', emptyHint: 'An order lands here while its channel says: not paid. It moves to Ready to ship by itself when the money is there.' },
 ]
@@ -184,18 +184,17 @@ export function itemsWords(row: Pick<QueueOrder, 'itemCount' | 'totalQuantity'>)
 
 // ── Verbs per tab ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface TabActions { create: boolean; release: boolean; snooze: boolean; wake: boolean; partShip: boolean }
+export interface TabActions { create: boolean; hold: boolean; release: boolean; snooze: boolean; wake: boolean; partShip: boolean }
 
 /**
- * What each tab offers. Ready, Waiting and Snoozed list orders with NO shipment: they create one or snooze (Snoozed
- * wakes). On hold lists orders whose shipment is held: they release it. Holding an order works through its shipment,
- * which a queue order does not have yet (the API answers NO_SHIPMENT), so the queue never offers Hold as a live verb.
- * Waiting for stock also offers "Ship what we have" (part shipments: the rest waits in a held parcel).
+ * What each tab offers. Every tab but On hold lists orders with NO shipment: they create one, hold (the order itself waits,
+ * `holdRun.ts`) or snooze (Snoozed wakes). On hold lists orders whose shipment is held and orders that a person holds: they
+ * release either. Waiting for stock also offers "Ship what we have" (part shipments: the rest waits in a held parcel).
  */
 export function tabActions(tab: ShipQueueTab): TabActions {
-  if (tab === 'held') return { create: false, release: true, snooze: false, wake: false, partShip: false }
-  if (tab === 'snoozed') return { create: true, release: false, snooze: false, wake: true, partShip: false }
-  return { create: true, release: false, snooze: true, wake: false, partShip: tab === 'waiting' }
+  if (tab === 'held') return { create: false, hold: false, release: true, snooze: false, wake: false, partShip: false }
+  if (tab === 'snoozed') return { create: true, hold: true, release: false, snooze: false, wake: true, partShip: false }
+  return { create: true, hold: true, release: false, snooze: true, wake: false, partShip: tab === 'waiting' }
 }
 
 // ── Ship what we have (part shipments) ───────────────────────────────────────────────────────────────────────────────
@@ -249,8 +248,6 @@ export function partShipResultWords(done: number, asked: number, firstError: str
   return { tone: 'danger', words: firstError ?? 'No part shipment was created.' }
 }
 
-export const HOLD_HELD_REASON = 'An order is held through its shipment. Create the shipment first; hold it from its shipment.'
-
 // ── Snooze ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const SNOOZE_CHOICES = [
@@ -274,7 +271,7 @@ export function snoozeUntil(choice: SnoozeChoice, now: Date): Date {
 
 // ── Toast words (the server's counts, never a guess) ─────────────────────────────────────────────────────────────────
 
-const orders = (n: number) => `${n} ${n === 1 ? 'order' : 'orders'}`
+export const orders = (n: number) => `${n} ${n === 1 ? 'order' : 'orders'}`
 
 export function createResultWords(created: number, asked: number, errors: number): { tone: 'success' | 'warning' | 'danger'; words: string } {
   if (created === asked && errors === 0) return { tone: 'success', words: `${created === 1 ? 'Shipment' : `${created} shipments`} created. ${created === 1 ? 'It moves' : 'They move'} to Shipments.` }
@@ -301,10 +298,14 @@ export function skipWords(s: Skipped, label?: string): string {
   return `${label ?? s.orderId} ${SKIP_WORDS[s.reason] ?? s.reason.toLowerCase()}${s.detail ? ` — ${s.detail}` : ''}`
 }
 
-/** One toast for a queue verb, from the API's answer (`released` / `snoozed` / `woken` + `skipped`). */
-export function verbResultWords(verb: QueueVerb, changed: number, skipped: number, until?: string): { tone: 'success' | 'warning'; words: string } {
+/**
+ * One toast for a queue verb, from the API's answer (`released` / `snoozed` / `woken` + `skipped`). `bare`: how many of the released ones
+ * have no shipment yet, so they go back to the queue and not to Shipments.
+ */
+export function verbResultWords(verb: QueueVerb, changed: number, skipped: number, until?: string, bare = 0): { tone: 'success' | 'warning'; words: string } {
+  const where = bare === 0 ? 'back to Shipments' : bare >= changed ? 'back to the queue' : `back: ${changed - bare} to Shipments, ${bare} to the queue`
   const done = verb === 'release'
-    ? `${orders(changed)} released; ${changed === 1 ? 'it goes' : 'they go'} back to Shipments.`
+    ? `${orders(changed)} released; ${changed === 1 ? 'it goes' : 'they go'} ${where}.`
     : verb === 'snooze'
       ? `${orders(changed)} snoozed until ${whenInSentence(until)}.`
       : `${orders(changed)} woken.`
@@ -332,7 +333,7 @@ export const SHIP_QUEUE_CSV_COLUMNS: ReadonlyArray<{ header: string; value: (o: 
   { header: 'Urgency', value: (o) => urgencyOfRow(o.urgency).label },
   { header: 'Prime', value: (o) => (o.isPrime ? 'yes' : '') },
   { header: 'Snoozed until', value: (o) => o.snoozedUntil ?? '' },
-  { header: 'Hold reason', value: (o) => o.hold?.reason ?? '' },
+  { header: 'Hold reason', value: (o) => holdOf(o)?.reason ?? '' },
 ]
 
 /**
@@ -572,6 +573,11 @@ export function queueKeyHints(hints: ReadonlyArray<{ keyLabel: string; label: st
 
 
 // ── Visual pass cells (P1 §3.1) ──
+
+/** The hold of a row: its shipment's, or the order's own when a person holds it before there is a shipment. null = nobody holds it. */
+export function holdOf(row: Pick<QueueOrder, 'hold' | 'wait'>): { reason: string | null } | null {
+  return row.hold ?? (row.wait?.kind === 'HOLD' || row.wait?.kind === 'UNTIL_RELEASED' ? { reason: row.wait.reason } : null)
+}
 
 /** The hold's kind on its Pill (board O02 On hold): Rule / Address / Stock / Manual; the full reason rides in its tooltip. */
 export type HoldKind = 'Rule' | 'Address' | 'Stock' | 'Manual'

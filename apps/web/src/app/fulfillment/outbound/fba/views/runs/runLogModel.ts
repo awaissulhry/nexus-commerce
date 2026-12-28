@@ -29,9 +29,11 @@ export const LIST_PAGES = 5
 
 export interface RunCounts {
   looked: number; due: number; proposed: number; skipped: number; capped: number; inDraft: number; belowMin: number; units: number; proposals: number
+  /** SKUs a person snoozed; they are in `skipped` too. */
+  snoozed: number
 }
-const COUNT_KEYS: (keyof RunCounts)[] = ['looked', 'due', 'proposed', 'skipped', 'capped', 'inDraft', 'belowMin', 'units', 'proposals']
-const ZERO: RunCounts = { looked: 0, due: 0, proposed: 0, skipped: 0, capped: 0, inDraft: 0, belowMin: 0, units: 0, proposals: 0 }
+const COUNT_KEYS: (keyof RunCounts)[] = ['looked', 'due', 'proposed', 'skipped', 'capped', 'inDraft', 'belowMin', 'units', 'proposals', 'snoozed']
+const ZERO: RunCounts = { looked: 0, due: 0, proposed: 0, skipped: 0, capped: 0, inDraft: 0, belowMin: 0, units: 0, proposals: 0, snoozed: 0 }
 
 export type ProposalStatus = 'PENDING' | 'OBSERVED' | 'APPROVED' | 'SKIPPED' | 'EXPIRED' | string
 
@@ -298,7 +300,7 @@ export function ruleLineWords(run: RunRow): string {
   const c = run.counts ?? ZERO
   const extra = [
     c.capped ? `${c.capped} capped` : null,
-    c.skipped ? `${c.skipped} skipped` : null,
+    c.skipped ? `${c.skipped} skipped${c.snoozed ? ` (${c.snoozed} snoozed)` : ''}` : null,
     c.inDraft ? `${c.inDraft} already in a draft` : null,
     c.belowMin ? `${c.belowMin} below the minimum` : null,
   ].filter(Boolean)

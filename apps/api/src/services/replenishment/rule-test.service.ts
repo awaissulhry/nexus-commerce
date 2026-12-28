@@ -8,7 +8,7 @@
  * Beside the verdict every condition stands with the SKU's own value, so a person sees WHY a rule leaves a SKU alone.
  */
 import prisma from '../../db.js'
-import { applyOperator, evaluateRule, getFieldPath, type ConditionOp } from '../automation-rule.service.js'
+import { applyOperator, evaluateRule, getFieldPath, type ActionResult, type ConditionOp } from '../automation-rule.service.js'
 import { replenishmentContextForProduct } from '../../jobs/automation-rule-evaluator.job.js'
 
 /** The one fact of a rule that is money: what the order costs us. */
@@ -31,9 +31,10 @@ export interface RuleTestAnswer {
   /** Every condition is met. With trigger FIRES the rule would act. */
   matched: boolean
   conditions: RuleTestCondition[]
-  /** What each action would do; `pieces` of a purchase order. */
-  actions: Array<{ type: string; ok: boolean; error?: string; pieces?: number }>
+  actions: RuleTestAction[]
 }
+/** What an action would do; `pieces` of a purchase order, `supplier` = whose it would be ("preferred supplier"), `skipped` = it would leave the SKU alone, and why. */
+export interface RuleTestAction { type: string; ok: boolean; error?: string; pieces?: number; supplier?: string; skipped?: string }
 
 export class RuleTestError extends Error {
   constructor(readonly code: 'RULE_NOT_FOUND' | 'PRODUCT_NOT_FOUND', message: string) { super(message) }
@@ -41,6 +42,17 @@ export class RuleTestError extends Error {
 
 interface Flat { field: string; op: ConditionOp; value?: unknown }
 const flat = (conditions: unknown): Flat[] => (Array.isArray(conditions) ? conditions.filter((c): c is Flat => typeof (c as Flat | null)?.field === 'string') : [])
+
+/** An action's result of the engine's preview, without a cost in it. */
+export function lookOf(a: ActionResult): RuleTestAction {
+  const out = (a.output ?? {}) as { wouldCreateDraftPo?: { quantity?: unknown; supplierChoice?: unknown }; quantity?: unknown; skipped?: unknown; reason?: unknown }
+  const pieces = out.wouldCreateDraftPo?.quantity ?? (a.ok ? out.quantity : undefined)
+  const supplier = out.wouldCreateDraftPo?.supplierChoice
+  return {
+    type: a.type, ok: a.ok, ...(a.error ? { error: a.error } : {}), ...(typeof pieces === 'number' ? { pieces } : {}), ...(typeof supplier === 'string' ? { supplier } : {}),
+    ...(out.skipped === true ? { skipped: typeof out.reason === 'string' ? out.reason : 'SKIPPED' } : {}),
+  }
+}
 
 export async function testRuleOnSku(ruleId: string, productId: string, mayCosts: boolean): Promise<RuleTestAnswer> {
   const [rule, product] = await Promise.all([
@@ -62,9 +74,6 @@ export async function testRuleOnSku(ruleId: string, productId: string, mayCosts:
       const hidden = !mayCosts && COST_FIELDS.includes(c.field)
       return { field: c.field, op: c.op, value: c.value, ...(hidden ? { hidden: true as const } : { actual }), ok: applyOperator(c.op, actual, c.value) }
     }),
-    actions: verdict.actionResults.map((a) => {
-      const pieces = (a.output as { wouldCreateDraftPo?: { quantity?: unknown } } | undefined)?.wouldCreateDraftPo?.quantity
-      return { type: a.type, ok: a.ok, ...(a.error ? { error: a.error } : {}), ...(typeof pieces === 'number' ? { pieces } : {}) }
-    }),
+    actions: verdict.actionResults.map(lookOf),
   }
 }

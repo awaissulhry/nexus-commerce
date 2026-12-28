@@ -14,7 +14,7 @@ import { suggestionEuroCents } from './replenishment/landed-cost.js'
 import { resolveAtp } from './atp.service.js'
 import { sourceNow, stillToOrder } from './replenishment/plan/plan-facts.service.js'
 import { windowDays, type WhatIfChange } from './replenishment/plan/what-if-change.js'
-import { matchesSku, planOfScenario, type ScenarioRecOutput } from './scenario-planner.service.js'
+import { picksSku, planOfScenario, type ScenarioRecOutput } from './scenario-planner.service.js'
 
 const DAY = 86_400_000
 export const LEAST_WEEKS = 4, MOST_WEEKS = 26, USUAL_WEEKS = 13
@@ -109,7 +109,7 @@ export function openOrdersIf(orders: readonly OpenPo[], change: WhatIfChange, to
     const at = payableAnchor(o), inDays = Math.floor((at.getTime() - now) / DAY)
     const dated = o.openReceiptEta ?? o.supplierConfirmedDeliveryDate ?? o.expectedDeliveryDate
     if (!dated || inDays < first || inDays > last || (params.supplierId && o.supplierId !== params.supplierId)) return o
-    if (params.skuFilter?.length && !(o.skus ?? []).some((sku) => matchesSku(sku, params.skuFilter))) return o
+    if ((params.skuFilter?.length || params.brandFilter?.length) && !(o.skus ?? []).some((sku) => picksSku(params, sku))) return o
     later++
     return { ...o, openReceiptEta: new Date(at.getTime() + extra * DAY) }
   })
@@ -120,7 +120,7 @@ export function openOrdersIf(orders: readonly OpenPo[], change: WhatIfChange, to
 export function revenueIf(bySku: ReadonlyMap<string, number>, change: WhatIfChange, today: Date): ((week: number) => number) | null {
   if (change.kind !== 'PROMOTIONAL_UPLIFT' || !change.params.upliftPct) return null
   let all = 0, theirs = 0
-  for (const [sku, cents] of bySku) { all += cents / 30; if (matchesSku(sku, change.params.skuFilter)) theirs += cents / 30 }
+  for (const [sku, cents] of bySku) { all += cents / 30; if (picksSku(change.params, sku)) theirs += cents / 30 }
   if (theirs <= 0) return null
   const day = today.toISOString().slice(0, 10), { first, last } = windowDays(change.params, day), extra = (theirs * change.params.upliftPct) / 100
   const past = Math.round((today.getTime() - weekStart(today).getTime()) / DAY)

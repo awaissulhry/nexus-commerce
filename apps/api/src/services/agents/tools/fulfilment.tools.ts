@@ -144,7 +144,8 @@ async function queueTab(a: QueueArgs, tab: ShipQueueTab, ctx: ToolContext): Prom
     ...('payment' in o ? { payment: o.payment } : {}),
     ...(o.askFirst ? { askFirst: o.askFirst } : {}),
     ...(tab === 'waiting' ? { waitsFor: { units: o.shortUnits, lines: o.shortLines } } : {}),
-    ...(tab === 'held' ? { hold: o.hold && { ...o.hold, heldAt: iso(o.hold.heldAt) } } : {}),
+    // `hold` = its parcel is held. No parcel yet and a person holds the order: `wait` says why, `heldUntil` when it ends (null = until Release).
+    ...(tab === 'held' ? { hold: o.hold && { ...o.hold, heldAt: iso(o.hold.heldAt) }, ...(!o.hold && 'wait' in o ? { wait: o.wait, heldUntil: iso(o.snoozedUntil) } : {}) } : {}),
     ...(tab === 'snoozed' ? { snoozedUntil: iso(o.snoozedUntil), snoozedBy: o.snoozedBy, ...('wait' in o ? { wait: o.wait } : {}) } : {}),
   })), ctx)
   const { tabs, ...counts } = out.counts

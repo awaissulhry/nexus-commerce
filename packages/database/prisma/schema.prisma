@@ -15227,6 +15227,34 @@ model FbaSendDecision {
   @@index([workspaceId, runId])
 }
 
+/// FBA suggested sends (20261228l) — "Skip and snooze these SKUs 7 days": no run proposes this SKU for this From → To
+/// before `until`. One row per From warehouse + market + SKU: a second snooze of the same SKU replaces the first. A snooze
+/// ends by itself at `until`, or earlier when a person wakes the SKU up (or undoes the skip): `endedAt` / `endedBy`.
+model FbaSendSnooze {
+  // Business ownership comes from verified database context.
+  workspaceId    String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String    @id @default(cuid())
+  /// Scalars (no FK), like the proposal: the product, the From warehouse (StockLocation.id), the Amazon market code (IT).
+  productId      String
+  fromLocationId String
+  market         String
+  until          DateTime
+  /// Why the person skipped it.
+  reason         String
+  /// The proposal card it was skipped on (FbaAutomationProposal.id).
+  proposalId     String?
+  /// The person (FbaActor.actor).
+  snoozedBy      String
+  snoozedAt      DateTime  @default(now())
+  endedAt        DateTime?
+  endedBy        String?
+
+  @@unique([workspaceId, fromLocationId, market, productId], name: "fromLocationId_market_productId", map: "FbaSendSnooze_fromLocationId_market_productId_key")
+  @@index([workspaceId])
+  @@index([workspaceId, until])
+  @@index([workspaceId, proposalId])
+}
+
 /// FBA v3 FB-14 (20261214l) — the proof an FBA send keeps for a claim (boards F57 "Kept proof", F59): box photos, scale
 /// weights, the box content sent, label and BOL PDFs, the carrier's proof of delivery and Amazon's receipt evidence.
 /// Kept 18 months (keepUntil); the retention cron (NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON, default off) deletes the stored

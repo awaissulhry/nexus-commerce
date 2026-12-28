@@ -327,6 +327,17 @@ describe('the SKUs low at Amazon, also with automatic sending Off (easy send C1)
     expect(press([])).toEqual({ label: 'Send 36 units', shown: 36, joins: null })
     expect(press([send({ status: 'READY_TO_SHIP' }), send({ status: 'DRAFT', market: 'DE', units: 5 })])).toEqual({ label: 'Send 36 units', shown: 36, joins: null })
     expect(press([send({ status: 'DRAFT', units: 11 })])).toEqual({ label: 'Continue · 47 units', shown: 47, joins: 'They join the open draft (11 units).' })
+    // Two drafts: they go into the newest, and no number is promised.
+    expect(press([send({ status: 'DRAFT', units: 11 }), send({ status: 'DRAFT', units: 30 })])).toEqual({ label: 'Continue the draft', shown: null, joins: 'They join the newest of the 2 open drafts (11 units).' })
+  })
+
+  it('low and snoozed: Today says it, with the way to the list, and is not calm', () => {
+    const t = at({ snoozed: 2 }, 'PROPOSE', { PROPOSE: 1 })
+    expect(lowLines(t, NOW, TZ)).toEqual([
+      { id: 'snoozed', words: '2 SKUs are low at Amazon and snoozed: Nexus does not suggest a send for them.', send: null, link: { label: 'Show the snoozed SKUs', href: '/fulfillment/outbound/fba?view=proposals' } },
+    ])
+    expect(todayStates(t, NOW, TZ).calm).toBeNull()
+    expect(needsCount(t)).toBeNull()
   })
 
   it('nothing low, no cards: nothing needs you, also when Off', () => {

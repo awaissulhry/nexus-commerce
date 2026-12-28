@@ -9,6 +9,9 @@
  *            with an inbound stuck too long, or Amazon's inbound stale, is skipped alone; a narrower OFF rule keeps its SKU.
  *   caps     per SKU (rule ∧ business) cuts and says why; the business's daily cap cuts the worst band last; a card under
  *            the smallest card waits; the second From takes only what the first left short.
+ *   snoozes  a SKU a person snoozed for the From → To is never proposed: logged as skipped with who, until when, why, and that
+ *            Amazon has none; counted in the run and in the tick's line; proposed again when the snooze is over or woken; a snooze
+ *            set while the run works counts too.
  *   dedupe   a second scheduled run the same Rome day makes no second run; the tick runs each rule once after the run time (default 02:00 Rome, FB-10).
  *   edits    a rerun expires the open card and carries the lines a person edited or skipped, unchanged.
  *   dry run  the Test answers the same and writes nothing.
@@ -85,12 +88,12 @@ async function fakeCompute(q: FbaSendQtyQuery): Promise<FbaSendQtyAnswer> {
       ...result, productId, sku: skuOf[productId], name: skuOf[productId], thumbnailUrl: null, amazonInTransit: input.amazonInTransit,
       markedShipped: input.markedShipped, amazonSays: null, sendQty: result.ours?.units ?? null, fromAvailable: input.fromAvailable,
       fromFreeSealed: [...input.freeSealed], inOpenDraftsFromHere: input.inOpenDraftsFromHere, ownChannelsPerDay: input.ownChannelsPerDay,
-    }
+    } as FbaSendQtyRow
   })
   return {
     from: { id: fromId, code: q.from! }, market: q.market ?? 'IT', pool: { locationId: 'pool', code: 'AMAZON-EU-FBA', markets: ['IT'] },
     settings, settingsSource: 'BUSINESS', speedWindowDays: 30, generatedAt: new Date().toISOString(),
-    fbaSync: { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null },
+    fbaSync: { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, notWritten: 0, unknownErrors: 0, notRead: {}, errorMessage: null },
     truncated: false, rows,
   }
 }
@@ -181,6 +184,7 @@ beforeEach(async () => {
   await inside(async () => {
     const d = db()
     await d.fbaSendDecision.deleteMany({})
+    await d.fbaSendSnooze.deleteMany({})
     await d.fbaAutomationSkuSnapshot.deleteMany({})
     await d.fbaAutomationProposal.deleteMany({})
     await d.fbaAutomationRun.deleteMany({})
@@ -369,6 +373,88 @@ describe('caps', () => {
     expect(computed.at(-1)).toMatchObject({ from: 'TEST-SPARE', productIds: [ids.a] })
     const cards = await cardsOf(ruleId)
     expect(cards.map((c) => [c.fromLocationId, c.units])).toEqual([[ids.main, 30 + 86 + 78], [ids.spare, 64]])
+  })
+})
+
+describe('snoozed SKUs', () => {
+  const DAY = 86_400_000
+  const sleep = (productId: string, how: { until?: Date; from?: string; market?: string; endedAt?: Date } = {}) => inside(() => db().fbaSendSnooze.create({
+    data: { productId, fromLocationId: how.from ?? ids.main, market: how.market ?? 'IT', until: how.until ?? new Date(NOW.getTime() + 7 * DAY), reason: 'Enough at Amazon', snoozedBy: 'nobody@example.test', endedAt: how.endedAt ?? null },
+    select: { id: true },
+  }))
+
+  it('are never proposed: logged with who, until when and why, counted, and a sold-out one says that Amazon has none', async () => {
+    await sleep(ids.a)
+    await sleep(ids.b)
+    fixture['TEST-MAIN'][ids.b] = { ...fixture['TEST-MAIN'][ids.b], fbaAvailable: 0 }
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    const snaps = await snapshotsOf(outcome.runId!)
+    expect(snaps.find((s) => s.sku === 'AUTO-A')).toMatchObject({ decision: 'SKIP', ours: null, band: 'CRITICAL', reason: 'Snoozed until Mon 21 Dec 07:00 by a person: Enough at Amazon' })
+    expect(snaps.find((s) => s.sku === 'AUTO-B')).toMatchObject({ decision: 'SKIP', reason: 'Snoozed until Mon 21 Dec 07:00 by a person: Enough at Amazon. Amazon has none left' })
+    expect((await cardsOf(ruleId)).map((c) => linesOf(c).map((l) => l.productId))).toEqual([[ids.d]])
+    const stored = await inside(() => db().fbaAutomationRun.findUniqueOrThrow({ where: { id: outcome.runId! } }))
+    expect(stored.counts).toMatchObject({ looked: 5, proposed: 1, skipped: 2, snoozed: 2, snoozedOut: 1 })
+    // The Test says the same and writes nothing.
+    const test = await inside(() => run.testRule(ruleId, deps(), NOW))
+    expect(test.counts).toMatchObject({ snoozed: 2, snoozedOut: 1, proposed: 1 })
+  })
+
+  it('only for that From → To, and only until then: another market, another warehouse, a snooze that is over or was woken hold nothing', async () => {
+    await sleep(ids.a, { market: 'DE' })
+    await sleep(ids.b, { from: ids.spare })
+    await sleep(ids.d, { until: NOW })
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    expect(linesOf((await cardsOf(ruleId))[0]).map((l) => l.productId)).toEqual([ids.a, ids.b, ids.d])
+    await inside(() => db().fbaSendSnooze.deleteMany({}))
+    await sleep(ids.a, { endedAt: new Date(NOW.getTime() - 1000) })
+    await runOf(ruleId)
+    expect(linesOf((await cardsOf(ruleId)).at(-1)!).map((l) => l.productId)).toEqual([ids.a, ids.b, ids.d])
+  })
+
+  it('a second From does not send what is snoozed for the first', async () => {
+    fixture['TEST-MAIN'][ids.a] = { ...fixture['TEST-MAIN'][ids.a], fromAvailable: 30 }
+    fixture['TEST-SPARE'] = { [ids.a]: { speed: 2, fbaAvailable: 8, fromAvailable: 500 } }
+    await sleep(ids.a)
+    const ruleId = await rule({ fromLocationIds: [ids.main, ids.spare] })
+    await runOf(ruleId)
+    expect((await cardsOf(ruleId)).flatMap((c) => linesOf(c).map((l) => l.productId))).toEqual([ids.b, ids.d])
+  })
+
+  it('a SKU taken out of a card with a snooze stays out while it sleeps, and comes back when it is woken', async () => {
+    const { listSnoozes, wakeSnooze } = await import('./snooze.service.js')
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    await inside(async () => proposals.skipProposal((await cardsOf(ruleId))[0].id, { reason: 'Enough at Amazon', productIds: [ids.a], snooze: true }, person))
+    await runOf(ruleId)
+    const lineOfA = async () => linesOf((await cardsOf(ruleId)).at(-1)!).find((l) => l.productId === ids.a)
+    expect(await lineOfA()).toMatchObject({ skipped: true })
+    const [sleeping] = (await inside(() => listSnoozes(new Date(), { compute: async () => { throw new Error('no read') } }))).snoozes
+    expect(sleeping).toMatchObject({ sku: 'AUTO-A', atAmazon: null, soldOut: false }) // a read that fails is never a 0
+    await inside(() => wakeSnooze(sleeping.id, { until: sleeping.until }, person))
+    await runOf(ruleId)
+    expect(await lineOfA()).toMatchObject({ skipped: false, units: 94 })
+    // Without a snooze a skipped line stays out, as before.
+    await inside(async () => proposals.skipProposal((await cardsOf(ruleId)).at(-1)!.id, { reason: 'Wrong data', productIds: [ids.d] }, person))
+    await runOf(ruleId)
+    expect(linesOf((await cardsOf(ruleId)).at(-1)!).find((l) => l.productId === ids.d)).toMatchObject({ skipped: true })
+  })
+
+  it('a snooze that a person sets while the run works it out counts: the card is stored without the SKU', async () => {
+    const ruleId = await rule({})
+    // The card facts are read after the decisions, just before the cards are stored.
+    const slow = { ...deps(), refills: async () => new Map(), cardFacts: async () => KNOWN_CARD as never, capacity: async (market: string, _now: Date, productIds: readonly string[]) => { await db().fbaSendSnooze.create({ data: { productId: ids.a, fromLocationId: ids.main, market: 'IT', until: new Date(NOW.getTime() + DAY), reason: 'Product is ending', snoozedBy: 'x' } }); return capacityStateOf(market, 100, productIds) } }
+    const outcome = await inside(() => run.runRule(ruleId, { kind: 'MANUAL', now: NOW }, slow))
+    expect(outcome.counts).toMatchObject({ proposed: 2, units: 86 + 78, snoozed: 1 })
+    expect((await cardsOf(ruleId)).map((c) => [c.units, linesOf(c).map((l) => l.productId)])).toEqual([[86 + 78, [ids.b, ids.d]]])
+    expect((await snapshotsOf(outcome.runId!)).find((s) => s.sku === 'AUTO-A')).toMatchObject({ decision: 'SKIP', ours: null, reason: 'Snoozed by a person while this run worked: Product is ending' })
+  })
+
+  it('the line of the nightly tick says how many', async () => {
+    await sleep(ids.a)
+    await rule({})
+    expect(await inside(() => run.fbaAutomationTick(NOW, deps()))).toBe('done=1 snoozed=1')
   })
 })
 

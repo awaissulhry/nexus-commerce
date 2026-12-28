@@ -5749,6 +5749,10 @@
       "fields": []
     },
     {
+      "name": "FbaSendSnooze",
+      "fields": []
+    },
+    {
       "name": "FbaProofFile",
       "fields": []
     },

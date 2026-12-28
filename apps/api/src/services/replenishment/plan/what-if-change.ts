@@ -8,7 +8,7 @@
  *
  * Which SKUs and which window: the same words as the planner (scenario-planner.service.ts), so the two never disagree.
  */
-import { matchesSku, scenarioWindow, type ScenarioKind, type ScenarioParams } from '../../scenario-planner.service.js'
+import { picksSku, scenarioWindow, type ScenarioKind, type ScenarioParams } from '../../scenario-planner.service.js'
 import type { Arrival, OtherSupplier, PlanSku } from './plan-facts.service.js'
 
 export interface WhatIfChange { kind: ScenarioKind; params: ScenarioParams; other: OtherSupplier | null }
@@ -43,7 +43,7 @@ export const asItIs = (s: PlanSku): SkuChange => { const terms = termsOf(s); ret
 
 /** Does the what-if speak of this SKU at all? */
 export const concerns = (s: Pick<PlanSku, 'sku' | 'supplierId'>, c: WhatIfChange): boolean =>
-  matchesSku(s.sku, c.params.skuFilter) && !(c.kind === 'LEAD_TIME_DISRUPTION' && c.params.supplierId && c.params.supplierId !== s.supplierId)
+  picksSku(c.params, s.sku) && !(c.kind === 'LEAD_TIME_DISRUPTION' && c.params.supplierId && c.params.supplierId !== s.supplierId)
 
 /** `inRun`: the planner has this SKU in its answer. */
 export function changed(s: PlanSku, c: WhatIfChange | null, today: string, inRun: boolean): SkuChange {

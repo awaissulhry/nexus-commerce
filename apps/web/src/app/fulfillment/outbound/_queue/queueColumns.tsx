@@ -13,7 +13,7 @@
  *   Stock           Ready / Short n / Not linked; on Waiting for stock a "Holds" link to Stock › Holds (new tab)
  *   Carrier · rate  no shipment yet → the button "Price" (one live read for this order), then its answer; On hold → the held shipment's
  *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
- *   Action          Create shipment / "Create anyway…" (short: asks first) · Wake (snoozed) · Release (On hold); on
+ *   Action          Create shipment / "Create anyway…" (short: asks first) · Wake (snoozed) · Release (On hold, with a parcel or without); on
  *                   every tab but On hold a short order adds "Ship what we have" (board O03; asks first, like the bulk bar)
  */
 import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
@@ -34,7 +34,7 @@ import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
 import { PART_SHIP_LABEL } from './PartShipButton'
 import {
-  HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, PRICE, PRICE_TIP, REST_HERE, STOCK_LINES_SHOWN, createWords, holdKindOf, restIsHere,
+  HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, PRICE, PRICE_TIP, REST_HERE, STOCK_LINES_SHOWN, createWords, holdKindOf, holdOf, restIsHere,
   holdsLinkShown, itemsWords, queueLines, rateCellOf, shipByHasBar, shipByPlainWords, shipToCountryOfRow, stockWords,
   type BulkRate, type PriceRead, type QueueOrder,
 } from './queueModel'
@@ -109,7 +109,9 @@ const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<QueueOrd
 function StockCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
-  const snoozed = data.snoozedUntil && !data.hold ? stockDetailOf(data) : null
+  const hold = holdOf(data)
+  // The reason first: the column is narrow, and the time stands behind it (the whole line in its title).
+  const waits = hold ? `${hold.reason ?? 'No reason given'}${!data.hold && data.snoozedUntil ? ` · until ${whenInSentence(data.snoozedUntil)}` : ''}` : data.snoozedUntil || data.wait ? stockDetailOf(data) : null
   return (
     <IdentityCell
       noImage
@@ -121,7 +123,7 @@ function StockCell({ data, verbs }: Cell) {
           )}
         </span>
       )}
-      sub={data.hold ? <SubLine text={data.hold.reason ?? 'No reason given'} /> : snoozed ? <SubLine text={snoozed} /> : extraShortLine(data)}
+      sub={waits ? <SubLine text={waits} /> : extraShortLine(data)}
     />
   )
 }
@@ -132,6 +134,7 @@ function StockCell({ data, verbs }: Cell) {
  * reason in its tooltip). The cell and the phone card draw the same mark.
  */
 export function StockMark({ row }: { row: QueueOrder }) {
+  const hold = holdOf(row)
   const first = row.stockState === 'SHORT' ? row.shortLines[0] : undefined
   return (
     <>
@@ -140,11 +143,11 @@ export function StockMark({ row }: { row: QueueOrder }) {
       ) : (
         <ShortLine line={first} title={stockWords(row).detail} />
       )}
-      {row.hold && (restIsHere(row) ? (
+      {hold && (restIsHere(row) ? (
         <Tooltip label={REST_HERE.line}><Pill tone="success" dot tabIndex={0} aria-label={REST_HERE.line}>{REST_HERE.word}</Pill></Tooltip>
       ) : (
-        <Tooltip label={row.hold.reason ?? 'Held, no reason given'}>
-          <Pill tone="warning" dot tabIndex={0} aria-label={`On hold: ${row.hold.reason ?? 'no reason given'}`}>{holdKindOf(row.hold.reason)}</Pill>
+        <Tooltip label={hold.reason ?? 'Held, no reason given'}>
+          <Pill tone="warning" dot tabIndex={0} aria-label={`On hold: ${hold.reason ?? 'no reason given'}`}>{holdKindOf(hold.reason)}</Pill>
         </Tooltip>
       ))}
     </>
@@ -262,10 +265,11 @@ export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'st
   return { create: true, partShip: partShipShown(row, tab), wake: !!row.snoozedUntil, release: false }
 }
 
-/** The Stock line under the tag (column and card): "Held: <reason>", "Snoozed until …", else the stock words' detail. */
+/** The Stock line under the tag (column and card): "Held: <reason>", "Held until …: <reason>" (a person holds the order itself), "Snoozed until …", else the stock words' detail. */
 export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits' | 'wait'>): string {
   if (restIsHere(row)) return REST_HERE.line
-  if (row.hold) return `Held: ${row.hold.reason ?? 'no reason given'}`
+  const hold = holdOf(row)
+  if (hold) return `Held${!row.hold && row.snoozedUntil ? ` until ${whenInSentence(row.snoozedUntil)}` : ''}: ${hold.reason ?? 'no reason given'}`
   if (row.wait) return standsLine({ until: NO_END.has(row.wait.kind) ? null : row.snoozedUntil, reason: row.wait.reason })
   if (row.snoozedUntil) return `Snoozed until ${whenInSentence(row.snoozedUntil)}`
   return stockWords(row).detail
@@ -371,7 +375,8 @@ function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
     { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 200, flex: 1, sortable: false },
     {
       colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
-      minWidth: STOCK_WIDTH.ready, width: STOCK_WIDTH.ready, sortable: false,
+      // The mark has a tip, and a cell with a tip does not cut its lines: a long reason of a hold ran over the value and the ship-by time beside it.
+      cellClass: 'nds-ag-cell-clip', minWidth: STOCK_WIDTH.ready, width: STOCK_WIDTH.ready, sortable: false,
     },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),

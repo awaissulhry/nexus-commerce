@@ -398,6 +398,7 @@ export function AutomationTab({ ctx, read, list, skus }: AutomationTabProps) {
       {editing && (
         <RuleModal
           rule={editing === 'new' ? null : editing}
+          ceiling={ceiling}
           heldReason={ctx.heldReason}
           busy={saving}
           error={formError}

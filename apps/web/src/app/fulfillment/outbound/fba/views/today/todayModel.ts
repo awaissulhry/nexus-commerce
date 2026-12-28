@@ -107,6 +107,8 @@ export interface TodayLow {
   productIds: string[]
   /** Low, and the own warehouse has nothing free to send. */
   noOwnStock: number
+  /** Low, but a person snoozed their suggested sends: no run proposes them (not in `skus`). Missing: an older server. */
+  snoozed?: number
   /** Low, but no units to send could be worked out. */
   notWorkedOut: number
   /** SKUs Amazon gave no number for: not known if they are low. */
@@ -669,7 +671,7 @@ export function noRunWords(t: TodayAnswer): string {
 }
 
 export interface LowLine {
-  id: 'send' | 'noStock' | 'waits' | 'notWorkedOut' | 'notRead' | 'failed'
+  id: 'send' | 'snoozed' | 'noStock' | 'waits' | 'notWorkedOut' | 'notRead' | 'failed'
   words: string
   /** What the send button takes (`LowStockSend`); null = no send from this line. */
   send: Pick<TodayLow, 'skus' | 'units' | 'productIds'> | null
@@ -693,6 +695,10 @@ export function lowLines(t: TodayAnswer, now: number, timeZone?: string): LowLin
       send: { skus: low.skus, units: low.units, productIds: low.productIds }, link: null,
     })
   }
+  if (low.snoozed) lines.push({
+    id: 'snoozed', words: `${are(low.snoozed)} at Amazon and snoozed: Nexus does not suggest a send for ${low.snoozed === 1 ? 'it' : 'them'}.`,
+    send: null, link: { label: `Show the snoozed ${low.snoozed === 1 ? 'SKU' : 'SKUs'}`, href: `${FBA_HOME}?view=proposals` },
+  })
   if (low.noOwnStock > 0) lines.push({ id: 'noStock', words: `${are(low.noOwnStock)} and you have no stock to send.`, send: null, link: { label: 'Open Replenishment', href: crossLinkHref('replenishFba') } })
   if (low.notWorkedOut > 0) lines.push({ id: 'notWorkedOut', words: `${are(low.notWorkedOut)}, but Nexus could not work out how many to send.`, send: null, link: toSkus })
   if (low.notRead > 0) lines.push({ id: 'notRead', words: `Could not check ${plural(low.notRead, 'SKU')}: Amazon gave no stock number for ${low.notRead === 1 ? 'it' : 'them'}.`, send: null, link: toSkus })
@@ -701,13 +707,13 @@ export function lowLines(t: TodayAnswer, now: number, timeZone?: string): LowLin
 
 /** The market the server sends to when the press names none. */
 const LOW_MARKET = 'IT'
-/** The low SKUs' button: they are on no draft, so an open draft of the market the press sends to takes them all in. */
+/** The low SKUs' button: they are on no draft, so the open draft of the market the press sends to takes them all in — the
+ *  newest one when there are more (the server lists them newest first, and fills that one). */
 export function lowPress(t: TodayAnswer, low: NonNullable<LowLine['send']>): { label: string; shown: number | null; joins: string | null } {
   const drafts = t.needsYou.sends.filter((x) => x.status === 'DRAFT' && x.market === LOW_MARKET)
-  const units = drafts.reduce((n, d) => n + d.units, 0)
   return {
     ...needPress(low, drafts.map((d) => ({ units: d.units, lines: [] }))),
-    joins: drafts.length === 0 ? null : `They join the open draft (${plural(units, 'unit')}).`,
+    joins: drafts.length === 0 ? null : `They join the ${drafts.length === 1 ? 'open draft' : `newest of the ${drafts.length} open drafts`} (${plural(drafts[0].units, 'unit')}).`,
   }
 }
 

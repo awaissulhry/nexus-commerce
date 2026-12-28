@@ -56,11 +56,12 @@ describe('tabs and urgency', () => {
 })
 
 describe('verbs per tab', () => {
-  it('queue orders create or snooze; On hold releases; Snoozed creates or wakes', () => {
-    expect(tabActions('ready')).toEqual({ create: true, release: false, snooze: true, wake: false, partShip: false })
-    expect(tabActions('waiting')).toEqual({ create: true, release: false, snooze: true, wake: false, partShip: true })
-    expect(tabActions('held')).toEqual({ create: false, release: true, snooze: false, wake: false, partShip: false })
-    expect(tabActions('snoozed')).toEqual({ create: true, release: false, snooze: false, wake: true, partShip: false })
+  it('🔴 queue orders create, hold or snooze; On hold releases; Snoozed creates, holds or wakes', () => {
+    expect(tabActions('ready')).toEqual({ create: true, hold: true, release: false, snooze: true, wake: false, partShip: false })
+    expect(tabActions('unpaid')).toEqual(tabActions('ready'))
+    expect(tabActions('waiting')).toEqual({ create: true, hold: true, release: false, snooze: true, wake: false, partShip: true })
+    expect(tabActions('held')).toEqual({ create: false, hold: false, release: true, snooze: false, wake: false, partShip: false })
+    expect(tabActions('snoozed')).toEqual({ create: true, hold: true, release: false, snooze: false, wake: true, partShip: false })
   })
 
   it('"Ship what we have" confirm leads with the totals, then names each short line: need, have, what ships now and what stays; Etsy is told it hears the tracking once', () => {
@@ -142,6 +143,9 @@ describe('words', () => {
 
   it('verb toasts name what changed and what was left', () => {
     expect(verbResultWords('release', 2, 0)).toEqual({ tone: 'success', words: '2 orders released; they go back to Shipments.' })
+    // An order that was held before it had a shipment does not go to Shipments.
+    expect(verbResultWords('release', 1, 0, undefined, 1).words).toBe('1 order released; it goes back to the queue.')
+    expect(verbResultWords('release', 5, 0, undefined, 2).words).toBe('5 orders released; they go back: 3 to Shipments, 2 to the queue.')
     expect(verbResultWords('wake', 1, 1)).toEqual({ tone: 'warning', words: '1 order woken. 1 order left as it was.' })
     expect(verbResultWords('snooze', 0, 2).tone).toBe('warning')
     expect(skipWords({ orderId: 'o1', reason: 'NO_SHIPMENT', detail: 'create one first' }, '402-1')).toBe('402-1 has no shipment — create one first')
@@ -156,6 +160,8 @@ describe('Export CSV', () => {
       Lines: 2, Units: 3, 'First SKU': 'GALE-M', Stock: 'Ready', Value: '59.90', Currency: 'EUR', 'Ship by': '2026-12-10T12:00:00.000Z',
       Urgency: 'This week', Prime: 'yes', 'Snoozed until': '2026-12-10T09:00:00.000Z', 'Hold reason': 'Check address',
     })
+    const reason = SHIP_QUEUE_CSV_COLUMNS.find((c) => c.header === 'Hold reason')!
+    expect([reason.value(order({ hold: null, wait: { kind: 'UNTIL_RELEASED', reason: 'Wait for stock' } })), reason.value(order({ wait: { kind: 'SIZE_CHECK', reason: 'We asked the buyer' } }))]).toEqual(['Wait for stock', ''])
     expect(SHIP_QUEUE_CSV_COLUMNS.find((c) => c.header === 'Stock')!.value(order({ stockState: 'SHORT', shortUnits: 4 }))).toBe('Short 4')
   })
 })
