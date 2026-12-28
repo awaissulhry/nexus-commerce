@@ -9,7 +9,9 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * 72 hours more (its "Reconciliation Period"): the last four days are read
  * again every night, an older day only once. Unknown TSV
  * columns are preserved in `extra` (fail-loud when NO known column maps —
- * never silently ingest garbage).
+ * never silently ingest garbage). A listing in two campaigns or ad groups has
+ * more than one row in a report: they are added up, and the row keeps the part
+ * of each (ebay-ads-report-parts.ts).
  *
  * One task = ONE market. eBay makes a report for a single marketplace, so the
  * scheduler asks once for each market the account has campaigns in, and every
@@ -24,6 +26,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 
 import { gunzipSync } from 'node:zlib'
+import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { pollOrder, isReportTaskOpen } from '../ads-core/report-task-pipeline.js'
@@ -37,6 +40,7 @@ import {
 } from './ebay-ads-api.service.js'
 import { marketCurrency, marketCurrencyRows } from '../pim/market-currency.js'
 import { storedFxRate } from '../fx-rate.service.js'
+import { listingRows, onePerKey } from './ebay-ads-report-parts.js'
 
 // ── TSV parsing (pure, unit-tested) ─────────────────────────────────────────
 
@@ -562,8 +566,14 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         agg.soldQty += r.soldQty
         byCampaign.set(k, agg)
       }
-      for (const r of rows) {
-        const marketplace = marketOf(campaignOf(r))
+      const market = (r: ParsedReportRow) => marketOf(campaignOf(r))
+      // A report on listings speaks for the campaigns it was asked about; Priority asks for all of its market. An empty one says nothing.
+      const own = { marketplace: task.marketplaces[0] ?? 'EBAY_IT', fundingModel: task.fundingModel, date: task.dateFrom }
+      const speaksFor = (cid: string) => !task.campaignIds.length || task.campaignIds.includes(cid)
+      const isListings = task.reportType === LISTING_REPORT && singleDay && rows.length > 0
+      const listings = isListings ? listingRows(rows, await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'LISTING' } }), market, speaksFor) : onePerKey(rows, market)
+      for (const r of listings) {
+        const marketplace = r.marketplace
         const key = { marketplace, fundingModel: task.fundingModel, entityType: r.entityType, entityId: r.entityId, date: new Date(`${r.date}T00:00:00Z`) }
         const data = {
           impressions: r.impressions,
@@ -574,7 +584,8 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
           salesCents: r.salesCents,
           soldQty: r.soldQty,
           currency: r.currency ?? currencyOf(marketplace),
-          extra: (r.extra as object | null) ?? undefined,
+          // Always written: the parts of an earlier read must not stay beside the numbers of this one.
+          extra: (r.extra as Prisma.InputJsonObject | null) ?? Prisma.DbNull,
           reportTaskId: task.id,
           reportedAt: now,
         }
@@ -615,6 +626,15 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
           create: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: cid, date: cDate, ...mData },
           update: mData,
         })
+      }
+      // A campaign that a corrected report no longer has: its day is nothing now, as the parts of its listings are.
+      if (isListings) {
+        const gone = (await prisma.ebayAdsDailyPerformance.findMany({ where: { ...own, entityType: 'CAMPAIGN', reportedAt: { lt: now } }, select: { entityId: true } })).map((c) => c.entityId).filter((cid) => speaksFor(cid) && !byCampaign.has(`${cid}|${ymd(task.dateFrom)}`))
+        if (gone.length) {
+          const none = { impressions: 0, clicks: 0, reportedAt: now }
+          await prisma.ebayAdsDailyPerformance.updateMany({ where: { ...own, entityType: 'CAMPAIGN', entityId: { in: gone } }, data: { ...none, adFeesCents: 0, salesCents: 0, soldQty: 0, reportTaskId: task.id } })
+          await prisma.campaignMetric.updateMany({ where: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: { in: gone }, date: task.dateFrom }, data: { ...none, costMicros: 0n, costEurCents: 0n, sales7dCents: 0 } })
+        }
       }
       await prisma.ebayAdsReportTask.update({
         where: { id: task.id },

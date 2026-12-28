@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto'
 import prisma from '../../../db.js'
 import { cached } from '../ads-cache.js'
 import { AMS_DAILY_MARKER } from '../../ads-core/ams-daily.js'
+import { PARTS_JOIN, partOfSql, partSql } from '../../marketing/ebay-ads-report-parts.js'
 import type { ManagerPlace } from './scope.js'
 
 export const BASE = ['cost', 'sales', 'orders', 'clicks', 'views'] as const
@@ -26,7 +27,7 @@ export const WIDE: readonly Measure[] = [...BASE, ...ORDERS, ...FRESH]
 
 export type Report = 'amazon_campaign' | 'amazon_ad' | 'amazon_target' | 'ebay_campaign' | 'ebay_listing' | 'ebay_keyword' | 'google_campaign' | 'meta_campaign'
 
-/** Column by column: `k` the id in the report (Nexus' own id for ads and keywords), `x` its market, or the campaign of a listing. */
+/** Column by column: `k` the id in the report (Nexus' own id for ads and keywords), `x` its market, or `campaign|ad group` of a listing (eBay's own ids, empty where the row names none). */
 export type Numbers = { k: string[]; x: string[]; c1: string[]; c2: string[] } & Partial<Record<Measure, Array<number | null>>>
 export const NO_NUMBERS: Numbers = { k: [], x: [], c1: [], c2: [] }
 
@@ -69,7 +70,7 @@ const META: Record<Measure, string> = { ...EMPTY, cost: sum('p."spendMicros"::fl
 export const GOOGLE_ACCOUNT = `(SELECT a."externalId" FROM "GoogleAccountLink" a WHERE a.product::text = 'ADS' LIMIT 1)`
 export const META_ACCOUNT = `(SELECT a."externalId" FROM "MetaAccountLink" a WHERE a.product::text = 'AD_ACCOUNT' LIMIT 1)`
 
-interface Source { channel: string; table: string; key: string; x: string; currency: string; measures: Record<Measure, string>; where: string; rowsOf?: (pick: string) => string }
+interface Source { channel: string; table: string; key: string; x: string; currency: string; measures: Record<Measure, string>; where: string; join?: string; rowsOf?: (pick: string) => string }
 const notTheStream = ` AND p."reportRunId" IS DISTINCT FROM '${AMS_DAILY_MARKER}'` // its copy of the same days (ads-core/ams-daily.ts)
 /** The keys of the rows that belong to some campaigns (`pick` names them by the alias `c`). */
 const OF_AMAZON: Record<string, (pick: string) => string> = {
@@ -90,8 +91,11 @@ const SOURCES: Record<Report, Source[]> = {
   amazon_ad: [amazon('PRODUCT_AD', '"localEntityId"', ' AND p."localEntityId" IS NOT NULL'), display('PRODUCT_AD')],
   amazon_target: [amazon('AD_TARGET', '"localEntityId"', ' AND p."localEntityId" IS NOT NULL'), display('AD_TARGET')],
   ebay_campaign: [ebay('CAMPAIGN')],
-  // A listing's row names its campaign: the same listing can stand in two of them.
-  ebay_listing: [ebay('LISTING', `COALESCE(p.extra ->> 'campaign_id', '')`)],
+  // The same listing can stand in two campaigns, or in two ad groups of one: its row has the part of each.
+  ebay_listing: [{
+    ...ebay('LISTING', `COALESCE(${partOfSql('campaign_id')}, '') || '|' || COALESCE(${partOfSql('ad_group_id')}, '')`), join: PARTS_JOIN,
+    measures: { ...EBAY, cost: sum(`${partSql('adFeesCents')} * 10000`), sales: sum(partSql('salesCents')), orders: sum(partSql('soldQty')), clicks: sum(partSql('clicks')), views: sum(partSql('impressions')), units: sum(partSql('soldQty')) },
+  }],
   ebay_keyword: [ebay('KEYWORD')],
   google_campaign: [{ channel: 'GOOGLE', table: 'GoogleAdsDailyMetric', key: '"campaignId"', x: `''`, currency: '"currencyCode"', measures: GOOGLE, where: `p."entityType" = 'CAMPAIGN' AND p."customerId" = ${GOOGLE_ACCOUNT}` }],
   meta_campaign: [{ channel: 'META', table: 'MetaAdsDailyMetric', key: '"campaignId"', x: `''`, currency: '"currencyCode"', measures: META, where: `p."entityType" = 'CAMPAIGN' AND p."adAccountId" = ${META_ACCOUNT}` }],
@@ -120,7 +124,7 @@ export function numbersSql(report: Report, w: NumbersWindow, measures: readonly 
   const parts = SOURCES[report].map((s) => {
     const market = s.channel === 'GOOGLE' || s.channel === 'META' ? `''` : 'p.marketplace'
     return `SELECT p.${s.key} AS k, ${s.x} AS x, MIN(p.${s.currency}) AS c1, MAX(p.${s.currency}) AS c2, ${measures.map((m) => `${s.measures[m]} AS ${m}`).join(', ')}
-              FROM "${s.table}" p WHERE ${s.where} AND p.date = ${daysSql('$1', '$2')}${pairs ? ` AND (${market}, p.date) IN (SELECT * FROM unnest($3::text[], $4::date[]))` : ''}${near(s)}
+              FROM "${s.table}" p${s.join ?? ''} WHERE ${s.where} AND p.date = ${daysSql('$1', '$2')}${pairs ? ` AND (${market}, p.date) IN (SELECT * FROM unnest($3::text[], $4::date[]))` : ''}${near(s)}
              GROUP BY p.${s.key}${s.x.startsWith('COALESCE') ? `, ${s.x}` : ''}`
   })
   const columns = ['k', 'x', 'c1', 'c2', ...measures]
