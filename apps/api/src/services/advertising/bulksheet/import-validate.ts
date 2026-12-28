@@ -18,7 +18,7 @@ import {
   ROW_KEY_HEADER, BASELINE_HEADER, BULKSHEET_SCHEMA_VERSION,
   type RowVerdict,
 } from '@nexus/shared/ads-bulksheet'
-import { createReader, type ParsedSheet } from './spreadsheet-adapter.js'
+import { createReader, LISTS_SHEET, type ParsedSheet } from './spreadsheet-adapter.js'
 import { SP_SHEET, DICTIONARY_SHEET, README_SHEET, META_SHEET } from './build-workbook.js'
 
 /**
@@ -33,7 +33,8 @@ const ANNOTATION_HEADERS = new Set(['_status', '_errors', '_applied_at'].map(nor
 // AX-IE.2 — Portfolios left this list once we emitted Amazon's real sheet.
 // It carries Product/Entity/Operation like any other input, and the apply path
 // now exists, so treating it as documentation would be the silent no-op again.
-const NON_DATA_SHEETS = new Set([DICTIONARY_SHEET, README_SHEET, META_SHEET].map(normHeader))
+// `Lists` holds the choices of the drop-down lists. It has a column "Entity" too, and it was read as lines by the slower way.
+const NON_DATA_SHEETS = new Set([DICTIONARY_SHEET, README_SHEET, META_SHEET, LISTS_SHEET].map(normHeader))
 
 export interface CellIssue {
   sheet: string
@@ -59,6 +60,21 @@ export interface StagedRow {
   values: Record<string, string>
   status: 'READY' | 'ERROR' | 'NO_OP' | 'PREVIEW_ONLY'
   issues: CellIssue[]
+}
+
+/**
+ * The place of a line in the kept file, one number for the whole file. On the first sheet it is the number that the person
+ * sees; the lines of a further sheet stand after it, because two sheets both have a line 2.
+ */
+export function linePlaces(): (line: Pick<StagedRow, 'sheet' | 'rowNumber'>) => number {
+  const starts = new Map<string, number>()
+  let last = 0
+  return ({ sheet, rowNumber }) => {
+    if (!starts.has(sheet)) starts.set(sheet, last)
+    const at = starts.get(sheet)! + rowNumber
+    last = Math.max(last, at)
+    return at
+  }
 }
 
 export interface ValidationResult {
@@ -425,9 +441,11 @@ export async function validateBulksheetStreaming(
     issues: [], issuesTruncated: false, ignoredSheets: [],
   }
 
+  // Every sheet with an "Entity" column is read, as the slower way does: a changed line on the sheet Portfolios was left out and nobody said so.
   let resolved: Map<string, string> | null = null
   let headerIndex: Map<string, number> = new Map()
-  let dataSheet = ''
+  let dataSheet: string | null = null
+  let firstHeaders: string[] | null = null
   let batch: StagedRow[] = []
   let structural: string | null = null
 
@@ -441,31 +459,33 @@ export async function validateBulksheetStreaming(
   try {
     streamed = await streamWorkbook(filePath, async (row, headers) => {
       if (structural) return
-      // First data sheet encountered wins; the generated sheets are skipped below.
-      if (!resolved) {
+      if (row.sheet !== dataSheet) {
         dataSheet = row.sheet
-        out.headers = headers
-        resolved = new Map()
-        const unknown: string[] = []
+        firstHeaders ??= headers
+        const known = new Map<string, string>(), unknown: string[] = []
+        headerIndex = new Map()
         headers.forEach((h, i) => {
           if (!h) return
           headerIndex.set(h, i)
-          if (h === ROW_KEY_HEADER || h === BASELINE_HEADER) { resolved!.set(h, h); return }
+          if (h === ROW_KEY_HEADER || h === BASELINE_HEADER) { known.set(h, h); return }
           // Our own annotation columns coming back on a corrected file — not
           // operator input, so not "unknown".
           if (ANNOTATION_HEADERS.has(normHeader(h))) return
           const col = resolveColumn(h)
-          if (col) { if (!resolved!.has(col.header)) resolved!.set(col.header, h) } else unknown.push(h)
+          if (col) { if (!known.has(col.header)) known.set(col.header, h) } else unknown.push(h)
         })
-        out.unknownColumns = unknown
-        out.sheet = dataSheet
-        if (!resolved.has('Entity')) {
-          structural = `This does not look like a bulksheet: no "Entity" column. Found: ${headers.filter(Boolean).slice(0, 12).join(', ') || '(none)'}. Download a fresh template and edit that.`
-          return
+        resolved = known.has('Entity') ? known : null
+        // The words about columns are of the first sheet with lines: another one has other columns by right.
+        if (resolved && out.sheet === undefined) {
+          out.sheet = row.sheet
+          out.headers = headers
+          out.unknownColumns = unknown
+          out.missingColumns = HEADERS.filter((h) => !known.has(h))
         }
-        out.missingColumns = HEADERS.filter((h) => !resolved!.has(h))
       }
-      if (row.sheet !== dataSheet) return
+      // A sheet without that column is a note of the person.
+      if (!resolved) return
+      const mine = resolved, sheet = row.sheet
 
       if (out.counts.total >= MAX_ROWS) {
         structural = `File has more than ${MAX_ROWS} rows. Split it by campaign type or date range.`
@@ -473,19 +493,19 @@ export async function validateBulksheetStreaming(
       }
 
       const get = (canonical: string): string => {
-        const own = resolved!.get(canonical)
+        const own = mine.get(canonical)
         return own ? (row.cells[own] ?? '') : ''
       }
       const verdict: RowVerdict = validateRow(get)
 
       const rowIssues: CellIssue[] = verdict.issues.map((i) => {
-        const own = i.column ? resolved!.get(i.column) ?? i.column : undefined
+        const own = i.column ? mine.get(i.column) ?? i.column : undefined
         const idx = own ? headerIndex.get(own) : undefined
         return {
-          sheet: dataSheet,
+          sheet,
           rowNumber: row.rowNumber,
           column: i.column,
-          cellAddress: idx == null ? undefined : `${dataSheet}!${columnLetter(idx)}${row.rowNumber}`,
+          cellAddress: idx == null ? undefined : `${sheet}!${columnLetter(idx)}${row.rowNumber}`,
           cellColumn: own, // D4 — see above
           message: i.message,
           receivedValue: i.column ? get(i.column) || undefined : undefined,
@@ -497,7 +517,7 @@ export async function validateBulksheetStreaming(
       }
 
       const values: Record<string, string> = {}
-      for (const canonical of resolved.keys()) {
+      for (const canonical of mine.keys()) {
         const v = get(canonical)
         if (v) values[canonical] = v
       }
@@ -513,7 +533,7 @@ export async function validateBulksheetStreaming(
       else out.counts.ready++
 
       batch.push({
-        sheet: dataSheet, rowNumber: row.rowNumber, entity: verdict.entity, operation: verdict.operation,
+        sheet, rowNumber: row.rowNumber, entity: verdict.entity, operation: verdict.operation,
         rowKey: get(ROW_KEY_HEADER), baseline: get(BASELINE_HEADER), values, status, issues: rowIssues,
       })
       if (batch.length >= batchSize) {
@@ -545,7 +565,10 @@ export async function validateBulksheetStreaming(
   await flush()
 
   if (structural) return { ...out, structuralError: structural }
-  if (!resolved) {
+  if (out.sheet === undefined && firstHeaders) {
+    return { ...out, headers: firstHeaders, structuralError: `This does not look like a bulksheet: no "Entity" column. Found: ${(firstHeaders as string[]).filter(Boolean).slice(0, 12).join(', ') || '(none)'}. Download a fresh template and edit that.` }
+  }
+  if (out.sheet === undefined) {
     return { ...out, structuralError: 'No data sheet found. Expected a sheet of bulksheet rows alongside README/Dictionary.' }
   }
   // _meta is one of the skipped sheets, so pull it from the sheet list we walked.

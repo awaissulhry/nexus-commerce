@@ -1,12 +1,13 @@
 'use client'
 
 /** Guided: step by step, with the person's own names, words and rules. */
-import { Checkbox, CheckboxCard, Input } from '@/design-system/primitives'
+import { Checkbox, CheckboxCard } from '@/design-system/primitives'
 import { Disclosure, Field } from '@/design-system/components'
 import { money, percent, readNumber } from '../../campaigns/_manager/format'
 import { AdsLink } from '../../_frame'
 import { goodLines, NameCard, warnings } from '../_makers/common'
 import { CREATE, MakerShell } from '../_makers/MakerShell'
+import { NameArea } from '../_makers/NameArea'
 import { BidGoalFields, BuildLive, Card, Numbers, StartCard } from '../_makers/parts'
 import { dayCents, type Plan } from '../_makers/plans'
 import { ProductPicker } from '../_makers/ProductPicker'
@@ -44,7 +45,7 @@ export function GuidedMaker() {
             <Checkbox checked={f.pages} onChange={(e) => set({ pages: e.target.checked })} label="Also a campaign on the pages of others (Product Target)" />
             <Numbers each bid={f.bid} day={f.day} currency={cur} market={place} start={sp.number} onBid={(bid) => set((x) => guidedNumbers(x, { bid }))} onDay={(d) => set((x) => guidedNumbers(x, { day: d }))} />
             <PlanLines plans={plans} currency={cur} onPlan={put} />
-            <Disclosure summary="My own names"><div className="ads-two">{plans.map((p) => <Field key={p.id} label={p.job}><Input size="sm" value={p.name} onChange={(e) => put(p.id, { name: e.target.value, ownName: true })} aria-label={`Name of ${p.name}`} /></Field>)}</div></Disclosure>
+            <Disclosure summary="My own names"><div className="ads-two">{plans.map((p) => <Field key={p.id} label={p.job}><NameArea value={p.name} onChange={(name) => put(p.id, { name, ownName: true })} label={`Name of ${p.name}`} /></Field>)}</div></Disclosure>
           </Card>) },
         { id: 'words', label: 'Words', content: <Card step={3} done={f.words.length > 0} title="Words for “Research”" sub="The start of the search. Each word has its own match and bid."><WordsPanel value={f.words} onChange={(words) => set({ words })} ideas={ideas} reading={reading} bid={full.find((p) => p.id === 'q-research')?.bid} currency={cur} /><Disclosure summary={`Blocked words (${f.blocks.length})`}><BlocksPanel value={f.blocks} onChange={(blocks) => set({ blocks })} /></Disclosure></Card> },
         { id: 'rules', label: 'Rules', content: (

@@ -100,7 +100,7 @@ import {
 // operator. Shared with apps/web so the grid chip and this payload cannot drift apart.
 import { isLegacyRule } from '@nexus/shared/ads-rule-legacy'
 import {
-  validateBulksheetStreaming, looksLikeXlsx, assertNotZipBomb, MAX_ISSUES,
+  linePlaces, validateBulksheetStreaming, looksLikeXlsx, assertNotZipBomb, MAX_ISSUES,
 } from '../services/advertising/bulksheet/import-validate.js'
 import { asciiHeader } from '../services/advertising/bulksheet/spreadsheet-adapter.js'
 import { createWriteStream } from 'node:fs'
@@ -4618,11 +4618,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       const started = Date.now()
       void (async () => {
         try {
+          const placeOf = linePlaces()
           const result = await validateBulksheetStreaming(tmpPath, async (batch) => {
             await prisma.importJobRow.createMany({
               data: batch.map((r) => ({
                 jobId: job.id,
-                rowIndex: r.rowNumber,
+                rowIndex: placeOf(r),
                 status: r.status === 'ERROR' ? 'FAILED' : r.status === 'NO_OP' ? 'SKIPPED' : 'PENDING',
                 errorMessage: r.issues.length ? r.issues.map((i2) => i2.message).join('; ').slice(0, 900) : null,
                 parsedValues: {
