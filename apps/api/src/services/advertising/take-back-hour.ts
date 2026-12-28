@@ -49,7 +49,7 @@ export function wayBackInHour(c: HourChange, now: BidNow, who: Holders): WayBack
   if (now.base == null) return { do: 'send', bid: c.was, base: null, low: rest, over: false }
   if (!hour) return { do: 'send', bid: c.was, base: c.was, low: rest, over: !who.stop }
   if (low) return { do: 'send', bid: c.was, base: c.was, low: rest, over: false }
-  return c.hour && c.from != null && now.bid === c.to ? { do: 'send', bid: c.from, base: c.was, low: null, over: false } : { do: 'remember', low: now.low, base: c.was }
+  return c.hour && c.from != null && c.from !== now.bid && now.bid === c.to ? { do: 'send', bid: c.from, base: c.was, low: null, over: false } : { do: 'remember', low: now.low, base: c.was }
 }
 
 const HOUR_MS = 3_600_000
@@ -144,8 +144,9 @@ export function changeOfAll(lines: ReadonlyArray<HourChange | null>): HourChange
 export async function hourChangeOf(line: Line): Promise<HourChange | 'unknown' | null> {
   if (line.change !== undefined) return line.change
   const column = columnOf(line.entityType), from = column && num(line.payloadBefore, column), to = column && num(line.payloadAfter, column)
-  if (from == null || to == null || from === to) return null
-  if (noted(line.payloadBefore)) return notedChange(line, false)
+  if (from == null || to == null) return null
+  if (noted(line.payloadBefore)) { const c = notedChange(line, false)!; return from === to && c.was === c.set ? null : c }
+  if (from === to) return null
   if (!line.userId?.startsWith('user:')) return null
   const row = line.outboundQueueId ? await prisma.outboundSyncQueue.findUnique({ where: { id: line.outboundQueueId }, select: { payload: true } }) : null
   const said = row?.payload as { force?: boolean; remembered?: { baseBidFromCents?: { was: number | null; set: number } } } | null, moved = said?.remembered?.baseBidFromCents
@@ -153,6 +154,11 @@ export async function hourChangeOf(line: Line): Promise<HourChange | 'unknown' |
   if (!moved) return 'unknown'
   const low = num(line.payloadBefore, 'suppressedFromBidCents'), stuck = low != null && low > from, start = stuck ? low : from
   return { from: start, to, was: moved.was ?? start, set: moved.set, hour: moved.was != null, stuck }
+}
+/** A person set the number that an hour had in force already: only the normal bid changed, and nothing was sent (ads-mutation.service.ts saveNormal). */
+export function isNormalEdit(line: Line & { amazonResponseStatus?: string | null }): boolean {
+  const c = line.amazonResponseStatus == null && !line.outboundQueueId ? notedChange(line, false) : null, column = columnOf(line.entityType)
+  return !!c && c.was !== c.set && num(line.payloadBefore, column!) === num(line.payloadAfter, column!)
 }
 /** The normal bid that a line left; null: it set none. Also a bid that was kept for the end of a stop. */
 export async function normalSetBy(line: Line & { amazonResponseStatus?: string | null }): Promise<number | null> {

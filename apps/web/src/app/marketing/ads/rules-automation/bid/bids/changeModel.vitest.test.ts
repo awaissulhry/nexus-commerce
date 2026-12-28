@@ -44,6 +44,7 @@ describe('change many bids in one window', () => {
 describe('what became of a bid', () => {
   const said = (s: Partial<Parameters<typeof sentSaid>[0]>) => sentSaid({ ok: true, words: '', queued: true, ...s }, 'EUR')
   it('it goes, it waits for the end of a stop, it went smaller', () => {
+    expect([said({ normal: { bidCents: 60 }, queued: false }), said({ normal: {}, queued: false })]).toEqual(['Your normal bid is €0.60 now', 'It is your normal bid now'])
     expect([said({}), said({ kept: true, queued: false }), said({ queued: false })]).toEqual(['On its way', 'It waits, and comes when the stop ends', 'Saved in Nexus, nothing to send'])
     expect(said({ stepped: { wantedCents: 80, bidCents: 55 } })).toBe('On its way. €0.55, not €0.80: the largest change of one step')
   })
@@ -57,6 +58,9 @@ describe('what became of a bid', () => {
     const line = (r: Array<{ ok: boolean; verb: string }>, over: Partial<Parameters<typeof sentLine>[1]> = {}) => sentLine(r, { kept: 0, undone: null, left: r.filter((x) => x.ok).length, queued: [], now, ...over })
     expect(line([sent, sent], { queued: [q(14), q(14)] })).toEqual({ tone: 'success', line: '2 on their way. You can stop them for 14 seconds.' })
     expect(line([sent, sent, no], { kept: 1, queued: [q(14)] })).toEqual({ tone: 'warning', line: '1 on its way, 1 waits for the end of the stop, 1 not sent. You can stop 1 of them for 14 seconds.' })
+    // One was in force already, by an hour: it is the normal bid now, and nothing of it is on its way.
+    expect(line([sent], { normal: 1 }).line).toBe('1 is your normal bid now. You can take it back for 24 hours.')
+    expect(line([sent, sent, sent, sent], { normal: 2, kept: 1, queued: [q(14)] }).line).toBe('1 on its way, 1 waits for the end of the stop, 2 are your normal bids now. You can stop 1 of them for 14 seconds.')
     expect(line([sent], { queued: [q(-1)] }).line).toBe('1 on its way. The time to stop it is over. You can take it back for 24 hours.')
     expect(line([{ ok: true, verb: 'stopped' }], { undone: 'stopped', left: 0 }).line).toBe('1 stopped: nothing was sent.')
     expect(line([{ ok: true, verb: 'stopped' }, sent], { undone: 'stopped', left: 1 }).line).toBe('1 stopped: nothing was sent, 1 too late to stop. You can take it back for 24 hours.')

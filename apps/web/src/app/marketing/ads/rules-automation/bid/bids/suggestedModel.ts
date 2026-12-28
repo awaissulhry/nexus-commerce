@@ -15,6 +15,7 @@
  *   you, nothing         a plain bid change
  */
 import { reasonText } from '../../../_shared/adsWrite'
+import { normalNowWords } from '../../../_shared/normalBack'
 import type { OwnLimitLine } from '../../../_shared/sendAnyway'
 import { money, relWords } from '../_shared/format'
 import { pressIn, queuedIn, wasStopped, type PressIn } from '../../../_parts/press'
@@ -142,7 +143,7 @@ export const applyLabel = (n: number): string => (n === 1 ? 'Apply 1 suggested b
  * One bid of a bulk send: sent (with its change's Undo handle, the change feed's) or not, with why. `queued`: on its way to
  * Amazon (a queue row), not only saved in Nexus.
  */
-export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean; /** The server had this press already: how many of its bids wait, not which. */ known?: number; /** Saved as the normal bid: a stop holds the row low, so it goes when that ends. */ kept?: true; /** The largest change of one step was sent instead. */ stepped?: Stepped; /** It waits its time in the queue: what stops it, and until when. */ queue?: Queued }
+export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean; /** The server had this press already: how many of its bids wait, not which. */ known?: number; /** Saved as the normal bid: a stop holds the row low, so it goes when that ends. */ kept?: true; /** An hour or a stop had this number in force already: nothing was sent, and it is the normal bid now. */ normal?: { bidCents?: number }; /** The largest change of one step was sent instead. */ stepped?: Stepped; /** It waits its time in the queue: what stops it, and until when. */ queue?: Queued }
 /** An answer that says until when it can be stopped. */
 export function queueOf(o: { ok?: boolean; outboundQueueId?: string | null; stopUntil?: string | null }, press: PressIn | null = null): { queue?: Queued } {
   const queue = o.ok === false ? null : queuedIn(press, o)
@@ -155,7 +156,7 @@ export interface BulkWait { adTargetId: string; limits: OwnLimitLine[] }
 interface BulkAnswer {
   ok?: boolean
   error?: unknown
-  outcomes?: Array<{ ok: boolean; actionLogId?: string | null; error?: string | null; outboundQueueId?: string | null; keptForAfterStop?: unknown; stepped?: Stepped; stopUntil?: string | null }>
+  outcomes?: Array<{ ok: boolean; actionLogId?: string | null; error?: string | null; outboundQueueId?: string | null; keptForAfterStop?: unknown; becameNormal?: { bidCents?: number } | null; stepped?: Stepped; stopUntil?: string | null }>
   needsConfirmation?: BulkWait[]
 }
 
@@ -179,7 +180,7 @@ export function readBulkBid(list: ReadonlyArray<{ targetId: string }>, status: n
     const o = outcomes[i]
     if (!o || waiting.has(e.targetId)) return
     if (wasStopped(press, { ok: !!o.ok, queued: !!o.outboundQueueId, error: o.error })) { results.push({ targetId: e.targetId, ok: false, words: press!.why!, actionLogId: null }); return }
-    results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId, ...(o.ok && o.keptForAfterStop ? { kept: true as const } : {}), ...(o.stepped ? { stepped: o.stepped } : {}), ...queueOf(o, press) })
+    results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : normalNowWords(o, null) ?? 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId, ...(o.ok && o.keptForAfterStop ? { kept: true as const } : {}), ...(o.ok && o.becameNormal ? { normal: o.becameNormal } : {}), ...(o.stepped ? { stepped: o.stepped } : {}), ...queueOf(o, press) })
   })
   return { results, waits }
 }

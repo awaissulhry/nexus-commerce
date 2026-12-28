@@ -71,6 +71,7 @@ describe('after the send', () => {
   it('each line says what became of it', () => {
     expect(sentLine(sent(31, {}), 'GBP').changes).toMatchObject([{ now: '£0.72', next: '£0.61' }])
     expect(sentLine(sent(31, {}))).toMatchObject({ row: 31, name: 'test jacket', words: 'Arrived', tone: 'positive', says: '', changes: [{ words: 'Bid', now: '0.72', next: '0.61' }] })
+    expect(sentLine(sent(1, { went: { state: 'made', why: 'It is your normal bid now' } }))).toMatchObject({ words: 'Saved', tone: 'positive', says: 'It is your normal bid now' }); expect(sentLine(sent(1, { operation: 'Create', went: { state: 'made' } })).words).toBe('Made')
     expect(sentLine(sent(1, { went: { state: 'refused', why: 'too low' } }))).toMatchObject({ words: 'Refused', says: 'too low' }); expect(sentLine(sent(1, { went: null })).words).toBe('Sent')
     expect(sentLine(sent(1, { status: 'FAILED', before: null, after: null, went: null, errorMessage: 'Bid is no number' }))).toMatchObject({ words: 'Not sent', tone: 'danger', says: 'Bid is no number', changes: [] })
     expect(sentLine(sent(1, { after: { State: 'archived' } })).says).toBe('For ever')

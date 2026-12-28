@@ -24,6 +24,7 @@ import { logger } from '../../utils/logger.js'
 import { STOPPED_PLACES, type StoppedNote } from './stop-writes.js'
 import { GIVE_BACK_NOT_UNDONE, isGiveBackLog, rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
 import { notTakenBack } from './take-back-end.js'
+import { isNormalEdit, notedChange } from './take-back-hour.js'
 
 export type ChangeSource = 'automation' | 'operator' | 'system' | 'external'
 export interface ChangeOrigin { kind: 'schedule' | 'plan' | 'rule' | 'job' | 'manual' | 'unknown'; id: string | null; name: string }
@@ -60,6 +61,8 @@ export interface ChangeRow {
   queueId?: string
   /** Somebody stopped it before it was sent: who (`user:<id>`; null: Nexus itself), and when. It was never made. */
   stopped?: StoppedNote
+  /** It ended in Nexus, and that is all of it: the shop has this number already, so there is no word about its delivery. */
+  nexusOnly?: true
   undoable: boolean
   /**
    * ACR.4.3 — the AdvertisingActionLog id `POST /advertising/changes/:id/undo` needs.
@@ -258,6 +261,20 @@ function stoppedChange(o: { id: string; createdAt: Date; entityType: string; ent
       delivery: { state: 'CANCELLED', attempts: 0, lastError: null }, undoable: false, undoActionLogId: null, undoBlockedReason: 'This change never reached Amazon, so there is nothing to reverse.',
     }]
   })
+}
+
+/**
+ * The line of a bid that a person set to the number that was in force already: only the normal bid moved, so the bid history has no line of it
+ * (ads-mutation.service.ts saveNormal). It says from which normal bid to which.
+ */
+function normalChange(o: { id: string; createdAt: Date; entityType: string; entityId: string; userId: string | null; rolledBackAt: Date | null; payloadBefore: unknown; payloadAfter: unknown }, only: string | undefined, now: number): ChangeRow[] {
+  const c = notedChange(o, false), field = o.entityType === 'AD_GROUP' ? 'defaultBid' : 'bid'
+  if (!c || (only && only !== field)) return []
+  const { source, origin } = parseActor(o.userId), no = o.rolledBackAt ? 'Already undone.' : o.entityType === 'AD_GROUP' ? 'Undo is not offered for this kind of change.' : now - o.createdAt.getTime() >= rollbackWindowMsFor('AD_BID_UPDATE') ? `Older than the ${rollbackWindowLabel('AD_BID_UPDATE')} undo window for this kind of change.` : null
+  return [{
+    id: `a:${o.id}:${field}`, at: o.createdAt, actor: o.userId, source, origin, entity: { type: o.entityType, id: o.entityId, name: null }, campaign: null, field, oldValue: String(c.was), newValue: String(c.set),
+    reason: 'this number was in force already, so nothing had to be sent: it is the normal bid now', evidence: null, delivery: null, nexusOnly: true, undoable: !no, undoActionLogId: no ? null : o.id, ...(no ? { undoBlockedReason: no } : {}),
+  }]
 }
 
 function dedupe(operations: ChangeRow[], fields: ChangeRow[]): ChangeRow[] {
@@ -515,8 +532,8 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
 
   // A change that was stopped before it was sent has no line in the bid history (stop-writes.ts): its log row is the line, and it
   // is never paired with the change of the same field that did happen.
-  const ops = logged.filter((o) => !stoppedNote(o.evidence))
-  const stoppedRows = logged.flatMap((o) => stoppedChange(o, opts.field))
+  const ops = logged.filter((o) => !stoppedNote(o.evidence) && !isNormalEdit(o))
+  const ownRows = logged.flatMap((o) => (stoppedNote(o.evidence) ? stoppedChange(o, opts.field) : isNormalEdit(o) ? normalChange(o, opts.field, Date.now()) : []))
 
   // Honest writes — why a write that did not land did not land. A queued write's op row carries no error of its own (its
   // payloadAfter is the values), so a FAILED op read "FAILED" with no reason: the reason is on its own queue row.
@@ -699,7 +716,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
     if (!r.undoable && !r.undoBlockedReason) r.undoBlockedReason = unexplainedUndoReason(r, PAIRED.some((p) => p.fieldMatches(r.field)))
   }
 
-  let items = [...fieldRows, ...dedupe(opRows, fieldRows), ...stoppedRows].sort((a, b) => b.at.getTime() - a.at.getTime())
+  let items = [...fieldRows, ...dedupe(opRows, fieldRows), ...ownRows].sort((a, b) => b.at.getTime() - a.at.getTime())
 
   // Delivery for the queued path. Matched on (entityId, field, previousValue, intendedValue) and
   // then NEAREST IN TIME — taking the newest instead would stamp last night's failure onto this

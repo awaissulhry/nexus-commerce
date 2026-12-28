@@ -35,7 +35,7 @@ import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
-import { BRAIN_HOLDS, NOT_KNOWN, bidNow, changeOfAll, holdersOf, hourChangeOf, isBidEntity, normalNow, normalSetBy, notedChange, nothingHolds, rememberBack, runsHours, stillNormal, wayBackInHour, type BidNow, type HourChange, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
+import { BRAIN_HOLDS, NOT_KNOWN, bidNow, changeOfAll, holdersOf, hourChangeOf, isBidEntity, isNormalEdit, normalNow, normalSetBy, notedChange, nothingHolds, rememberBack, runsHours, stillNormal, wayBackInHour, type BidNow, type HourChange, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -252,11 +252,11 @@ function stepsOf<L extends AdLog>(logs: readonly L[], args: { onlyIfStillStands?
   const thing = (l: AdLog) => `${l.entityType}:${l.entityId}`, steps: L[][] = [], half: Array<{ last: L; middle: L }> = [], open = new Map<string, L[]>(), newer = new Map<string, L>(), goes = new Set<L>()
   const mixed = new Set(logs.filter((l) => { const f = undoFieldsOf(l); return f.length > 1 && f.includes(STEP_FIELD[l.entityType] ?? '') }).map(thing))
   /** The row changes the one value of a step, alone or with more of its thing. */
-  const moves = (l: L) => !isGiveBackLog(l) && !isPlainCreateLog(l) && !l.actionType.startsWith('bulksheet_create_') && (undoFieldsOf(l).includes(STEP_FIELD[l.entityType] ?? '') || isMemoryEdit(l))
+  const moves = (l: L) => !isGiveBackLog(l) && !isPlainCreateLog(l) && !l.actionType.startsWith('bulksheet_create_') && (undoFieldsOf(l).includes(STEP_FIELD[l.entityType] ?? '') || isMemoryEdit(l) || isNormalEdit(l))
   const says = (l: L) => isMemoryEdit(l) || !(isBidEntity(l.entityType) && l.userId?.startsWith('user:') && !('normalBidCents' in ((l.payloadBefore ?? {}) as object)))
   const ends = (l: L) => { const c = notedChange(l, isMemoryEdit(l)), field = STEP_FIELD[l.entityType] ?? ''; return c ?? { was: (l.payloadBefore as Payload | null)?.[field], set: (l.payloadAfter as Payload | null)?.[field] } }
   /** A bid of a person that waited goes back by itself while it is the normal bid (`stillNormal`). */
-  const alone = (l: L) => landed(l) || (l.amazonResponseStatus === 'SUPERSEDED' && isBidEntity(l.entityType) && l.userId?.startsWith('user:') === true && says(l))
+  const alone = (l: L) => landed(l) || isNormalEdit(l) || (l.amazonResponseStatus === 'SUPERSEDED' && isBidEntity(l.entityType) && l.userId?.startsWith('user:') === true && says(l))
   for (const l of logs) {
     const key = thing(l)
     if (args.onlyIfStillStands !== true || !moves(l)) { steps.push([l]); continue }
@@ -264,7 +264,7 @@ function stepsOf<L extends AdLog>(logs: readonly L[], args: { onlyIfStillStands?
     newer.set(key, l); if (alone(l)) goes.add(l)
     if (step && joins && (landed(l) || (leads && step.at(-1) === next))) { step.push(l); goes.add(l); continue }
     const fresh = [l]; steps.push(fresh)
-    if (!step && joins && alone(l)) open.set(key, fresh)
+    if (!step && joins && alone(l) && !isNormalEdit(l)) open.set(key, fresh)
     if (leads && goes.has(next) && !alone(l)) half.push({ last: next, middle: l })
   }
   return { steps, half }
@@ -368,7 +368,8 @@ async function reverseOne(
   // — there's nothing to undo on the Amazon side, and re-applying the
   // before-state via the worker would create noise.
   // But a bid of a person that waited, and an hour or a stop sent theirs in its place, is the normal bid all the same, and comes back later: that goes back.
-  if (!landed(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && manual && await stillNormal(log))) {
+  // Nor does a bid that was in force already: only the normal bid changed, and that goes back.
+  if (!landed(log) && !isNormalEdit(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && manual && await stillNormal(log))) {
     return { ok: false, skipped: true, reason: `this change never reached Amazon (${log.amazonResponseStatus ?? 'no state'}), so there is nothing to put back.` }
   }
   const before = log.payloadBefore as Record<string, unknown> | null
@@ -617,7 +618,7 @@ export async function previewRollbackOfAction(actionLogId: string): Promise<{
   if (log.rolledBackAt) return { ...base, eligible: false, reason: 'Already undone.' }
   if (isArchiveLog(log)) return { ...base, eligible: false, reason: ARCHIVE_IS_FINAL }
   if (isGiveBackLog(log)) return { ...base, eligible: false, reason: `Not undone: ${GIVE_BACK_NOT_UNDONE}` }
-  if (!landed(log) && !isMemoryEdit(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(log))) {
+  if (!landed(log) && !isMemoryEdit(log) && !isNormalEdit(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(log))) {
     // Nothing reached Amazon, so there is nothing to put back.
     return { ...base, eligible: false, reason: `This change never landed (${log.amazonResponseStatus ?? 'unknown'}) — there is nothing to reverse.` }
   }
@@ -645,8 +646,8 @@ async function askedFirst(logs: readonly AdLog[], args: { actor: AdsActor; manua
   // The value that really goes out: after the hour that is the old normal bid, and while another hour or a stop holds the bid, nothing.
   const values: OldValue[] = []
   for (const l of logs) {
-    if (!goesBack(l) && !(l.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(l))) continue
-    const old = oldValueOf(l), hour = old && await hourWayBack(l, runs)
+    if (!goesBack(l) && !isNormalEdit(l) && !(l.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(l))) continue
+    const old = oldValueOf(isNormalEdit(l) ? { ...l, payloadBefore: { ...(l.payloadBefore as Payload), [STEP_FIELD[l.entityType]!]: (l.payloadBefore as Payload).normalBidCents } } : l), hour = old && await hourWayBack(l, runs)
     if (old && (!hour || hour === 'moved')) values.push(old)
     else if (old && hour && hour !== 'moved' && 'way' in hour && hour.way.do === 'send') values.push({ ...old, cents: hour.way.bid })
   }

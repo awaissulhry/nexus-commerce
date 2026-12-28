@@ -199,7 +199,8 @@ export function sentLine(r: SentRow, currency?: string): SentLine {
   const name = nameIn(r), fields = Object.keys(r.after ?? {}), create = r.operation === 'Create'
   const line = lineOf({ rowIndex: r.rowIndex, entity: r.entity, operation: r.operation, label: name, status: create ? 'CREATE' : 'UPDATE', diffs: fields.map((f) => ({ field: f, current: r.before?.[f] ?? '', next: r.after![f] ?? '' })) }, new Set(), currency)
   if (r.status === 'FAILED') return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: line.changes, words: 'Not sent', tone: 'danger', says: r.errorMessage ?? 'The server did not say why' }
-  const [words, tone, says] = r.went ? WENT[r.went.state] : ['Sent', 'neutral' as const, 'Nexus does not know any more if it arrived']
+  // A bid that Nexus only had to write down: a new thing is "Made", this one is saved.
+  const [words, tone, says] = r.went?.state === 'made' && !create ? ['Saved', 'positive' as const, 'Nothing had to be sent'] : r.went ? WENT[r.went.state] : ['Sent', 'neutral' as const, 'Nexus does not know any more if it arrived']
   const kept = line.flags.includes('arch') && r.went?.state !== 'stopped'
   return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: line.changes, words, tone, says: r.went?.why ?? (says || (kept ? 'For ever' : '')) }
 }

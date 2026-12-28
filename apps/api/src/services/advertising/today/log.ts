@@ -66,7 +66,7 @@ export const REASON_HIDDEN = 'Hidden from you: it names money'
 const DONE_BACK = /^(already undone|taken back)/i
 
 export function amazonLine(r: ChangeRow, c: AdsOneChange, person: string | null, product: string | null, portfolio: string | null, hidden = false): LogLine {
-  const maker = makerOf(r.actor, r, c.who.kind), went = wentOf(c, r.delivery?.state ?? null)
+  const maker = makerOf(r.actor, r, c.who.kind), went = r.nexusOnly ? 'nexus' : wentOf(c, r.delivery?.state ?? null)
   const back: AdsTodayChange['back'] = went === 'on_its_way' && r.queueId ? { can: 'stop', id: r.queueId } : c.back.can === 'back' ? { can: 'back', id: c.back.id, until: c.back.until ?? null, via: 'log' } : DONE_BACK.test(r.undoBlockedReason ?? '') ? { can: 'done' } : { can: 'no', why: c.back.can === 'no' ? c.back.why : '' }
   return {
     id: `amazon:${c.id}`, at: c.at, channel: 'amazon', market: r.marketplace ?? c.market ?? null, currency: c.currency, maker, by: maker === 'you' ? person : maker === 'plan' || maker === 'rule' || maker === 'schedule' || maker === 'engine' ? c.who.name : null, makerId: maker === 'goal' ? goalOf(r.actor) : r.origin.id, what: c.what,

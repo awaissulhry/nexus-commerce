@@ -303,6 +303,12 @@ describe('what lies under a campaign', () => {
     expect(readAnswer(job!, 200, { ok: true, outcomes: [kept] })[0]).toMatchObject({ state: 'saved', logId: 'l1', why: 'It waits: the shop gets it when the stop ends' })
     expect(readAnswer(job!, 200, kept)[0]).toMatchObject({ state: 'saved', logId: 'l1', why: 'It waits: the shop gets it when the stop ends' })
   })
+  it('a bid that an hour had in force already is the normal bid now, not on its way: for one, for many, and without the right to see money', () => {
+    const at = (bid: number) => { const p = bidPlan(keyword({ bid: { bidCents: 50 } }), bid); if (p.state !== 'change') throw new Error('no change'); return p.step }
+    const normal = { ok: true, outboundQueueId: null, actionLogId: 'l1', becameNormal: { bidCents: 60, wasCents: 50 } }, [job] = jobsOf([at(60)]), is = { state: 'saved', logId: 'l1', why: 'Your normal bid is €0.60 now' }
+    expect(readAnswer(job!, 200, { ok: true, outcomes: [normal] })[0]).toMatchObject(is); expect(readAnswer(job!, 200, normal)[0]).toMatchObject(is); expect(readAnswer(job!, 200, { ok: true, results: [{ entityId: at(60).line.id, ...normal }] })[0]).toMatchObject(is)
+    expect(readAnswer(job!, 200, { ok: true, outcomes: [{ ...normal, becameNormal: {} }] })[0]).toMatchObject({ ...is, why: 'It is your normal bid now' })
+  })
   it('a keyword a person keeps off is not turned on with many others', () => {
     const kept = keyword({ status: 'paused', keptOff: { since: '', until: null, why: null } })
     expect(runPlan(kept, 'on').state).toBe('out')

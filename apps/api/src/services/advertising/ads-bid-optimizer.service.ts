@@ -630,7 +630,7 @@ export async function applyBidOptimization(args: {
   logger.info('[AX.8] bid optimization applied', { count: out.applied, skipped: out.skipped, failed: out.failed })
   const notSentReasons = [...new Set(out.outcomes.filter((o) => o.ok === false).map((o) => o.error ?? 'refused by the bid write'))].slice(0, 3)
   // The answers of the bulk stand in the order of the lines.
-  const stayed = out.outcomes.flatMap((o, i) => (!entries[i] || (o.ok && (o.outboundQueueId || (o.keptForAfterStop && o.error !== 'no_changes'))) ? [] : [{ targetId: entries[i]!.adTargetId, why: o.ok ? null : o.error ?? 'refused by the bid write' }]))
+  const stayed = out.outcomes.flatMap((o, i) => (!entries[i] || (o.ok && (o.outboundQueueId || o.becameNormal || (o.keptForAfterStop && o.error !== 'no_changes'))) ? [] : [{ targetId: entries[i]!.adTargetId, why: o.ok ? null : o.error ?? 'refused by the bid write' }]))
   return {
     applied: out.applied, dryRun: false, ...(out.failed ? { notSent: out.failed, notSentReasons } : {}), ...(stayed.length ? { stayed } : {}),
     actionLogIds: out.outcomes.map((o) => o.actionLogId).filter((x): x is string => !!x),

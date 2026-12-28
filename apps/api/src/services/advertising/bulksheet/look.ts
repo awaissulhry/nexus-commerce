@@ -12,6 +12,9 @@ import { currencyOf } from '../money-pages/shared.js'
 import { NEXUS_STOPPED, PRESS_STOPPED, SENT_WITHOUT_THIS } from '../press-record.js'
 import type { PreviewRow } from './preview.js'
 
+/** An hour or a stop had this very number in force: nothing had to be sent, but it is the normal bid from now on. */
+export const NORMAL_NOW = 'It is your normal bid now. This number was in force already, so nothing had to be sent'
+
 const DOWN_ONLY = parseVocabulary('biddingStrategy', 'LEGACY_FOR_SALES')
 const biddingOf = (r: PreviewRow) => (r.entity === 'Campaign' ? r.diffs.find((d) => d.field === 'Bidding strategy') : undefined)
 
@@ -165,8 +168,9 @@ export async function waysOf(jobIds: readonly string[]): Promise<Map<string, Fil
 
 /** The same for each line of one file, by the thing it changed, and every change that still waits: a page opened again can stop them. */
 export async function linesOf(jobId: string): Promise<{ lines: Map<string, { state: LineState; why?: string }>; waiting: Array<{ outboundQueueId: string; stopUntil: string }> }> {
-  const rows = await prisma.$queryRaw<Array<{ entity: string; back: boolean; asked: string | null; queue: string | null; status: string | null; why: string | null; until: Date | null }>>`
-    SELECT l."entityId" AS "entity", (l."rolledBackAt" IS NOT NULL) AS "back", l."outboundQueueId" AS "asked", q."id" AS "queue", q."syncStatus"::text AS "status", q."errorMessage" AS "why", q."holdUntil" AS "until"
+  const rows = await prisma.$queryRaw<Array<{ entity: string; back: boolean; asked: string | null; queue: string | null; status: string | null; why: string | null; until: Date | null; normal: boolean }>>`
+    SELECT l."entityId" AS "entity", (l."rolledBackAt" IS NOT NULL) AS "back", l."outboundQueueId" AS "asked", q."id" AS "queue", q."syncStatus"::text AS "status", q."errorMessage" AS "why", q."holdUntil" AS "until",
+      (l."amazonResponseStatus" IS NULL AND jsonb_exists(l."payloadAfter", 'normalBidCents')) AS "normal"
     FROM "AdvertisingActionLog" l LEFT JOIN "OutboundSyncQueue" q ON q."id" = l."outboundQueueId"
     WHERE l."executionId" = ${`import:${jobId}`} LIMIT 20000`
   const lines = new Map<string, { state: LineState; why?: string }>(), waiting = new Map<string, string>(), now = Date.now()
@@ -174,7 +178,7 @@ export async function linesOf(jobId: string): Promise<{ lines: Map<string, { sta
     if (r.asked && !r.queue && !r.back) continue // its row of the queue is gone: nobody knows any more
     const state: LineState = r.back ? 'back' : r.status === null ? 'made' : r.status === 'SUCCESS' ? 'arrived' : r.status === 'CANCELLED' ? 'stopped' : r.status === 'PENDING' || r.status === 'IN_PROGRESS' ? 'waits' : 'refused'
     const was = lines.get(r.entity)
-    if (!was || LINE_STATES.indexOf(state) > LINE_STATES.indexOf(was.state)) lines.set(r.entity, { state, ...(state === 'refused' && r.why ? { why: r.why.slice(0, 300) } : {}) })
+    if (!was || LINE_STATES.indexOf(state) > LINE_STATES.indexOf(was.state)) lines.set(r.entity, { state, ...(state === 'refused' && r.why ? { why: r.why.slice(0, 300) } : state === 'made' && r.normal ? { why: NORMAL_NOW } : {}) })
     if (r.status === 'PENDING' && !r.back && r.queue && r.until && r.until.getTime() > now) waiting.set(r.queue, r.until.toISOString())
   }
   return { lines, waiting: [...waiting].map(([outboundQueueId, stopUntil]) => ({ outboundQueueId, stopUntil })) }
