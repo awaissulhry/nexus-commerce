@@ -35,24 +35,26 @@ export function clicksFell(y: { views: number; clicks: number }, w: { views: num
 export async function ebayAlerts(limits: Limits, now: Date): Promise<Alert[]> {
   const camps = (await prisma.ebayCampaign.findMany({ where: { status: { in: ['RUNNING', 'PAUSED', 'SCHEDULED', 'ENDED'] } }, select: { id: true, name: true, marketplace: true, externalCampaignId: true, status: true, adRateStrategy: true, fundingModel: true, dynamicAdRatePrefs: true, budgetCurrency: true, endDate: true, ads: { where: { status: { notIn: ['STALE'] } }, select: { listingId: true, bidPercentage: true } } } })) as Array<Camp & { endDate: Date | null }>
   if (!camps.length) return []
-  const on = camps.filter((c) => c.status === 'RUNNING'), items = [...new Set(on.flatMap((c) => c.ads.flatMap((a) => (a.listingId ? [a.listingId] : []))))]
-  const [titles, earns, places, drift] = await Promise.all([
+  // A listing that somebody took out at eBay is in no running ad any more: its name is read all the same.
+  const drift = isOn(limits, 'changed_there') ? await detectDrift() : []
+  const on = camps.filter((c) => c.status === 'RUNNING'), items = [...new Set([...on.flatMap((c) => c.ads.flatMap((a) => (a.listingId ? [a.listingId] : []))), ...drift.flatMap((d) => (d.listingId ? [d.listingId] : []))])]
+  const [titles, earns, places] = await Promise.all([
     prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } }), prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items }, breakEvenAdRatePct: { not: null } }, select: { itemId: true, marketplace: true, breakEvenAdRatePct: true } }),
-    placesOf({ amazon: [], ebay: camps.map((c) => c.id) }), isOn(limits, 'changed_there') ? detectDrift() : [],
+    placesOf({ amazon: [], ebay: camps.map((c) => c.id), items }),
   ])
   const title = new Map(titles.map((t) => [t.itemId, t.title])), earn = new Map(earns.map((e) => [`${ebayMarket(e.marketplace)}|${e.itemId}`, Number(String(e.breakEvenAdRatePct))]))
-  const about = (c: Camp) => ({ channel: 'ebay' as const, market: ebayMarket(c.marketplace), currency: c.budgetCurrency ?? null, product: places.ebay(c.id).product, campaigns: [{ id: c.id, name: c.name }], since: null, chart: null }), ref = (c: Camp) => ({ id: c.id, name: c.name }), out: Alert[] = []
+  const about = (c: Camp, listings: readonly string[] = []) => ({ channel: 'ebay' as const, market: ebayMarket(c.marketplace), currency: c.budgetCurrency ?? null, product: places.ebay(c.id, listings).product, campaigns: [{ id: c.id, name: c.name }], since: null, chart: null }), ref = (c: Camp) => ({ id: c.id, name: c.name }), out: Alert[] = []
   const rate = (lines: AdsTodayAlertLine[], held: string | null = null): AdsTodayChoice => ({ repair: 'bids_down', more: 'limit', held, lines })
   for (const c of on) {
     const cap = c.adRateStrategy === 'DYNAMIC' ? capOf(c.dynamicAdRatePrefs) : null
     if (cap !== null && isOn(limits, 'ebay_over_limit')) {
       const over = c.ads.filter((a) => a.listingId && (num(a.bidPercentage) ?? 0) > cap + 0.05)
       // eBay moves such a rate itself: a rate written by hand would be moved again, so the campaign is where it is changed.
-      if (over.length) out.push({ ...about(c), id: `ebay_over_limit|${c.id}`, trouble: 'ebay_over_limit', serious: true, moneyCents: null, facts: { n: over.length, limit: cap, most: Math.max(...over.map((a) => num(a.bidPercentage)!)) }, choices: [{ ...LOOK, more: 'limit', lines: over.map((a) => line(a.listingId!, title.get(a.listingId!) ?? a.listingId!, ref(c), percent(num(a.bidPercentage)), percent(cap), percent(cap))) }] })
+      if (over.length) out.push({ ...about(c, over.map((a) => a.listingId!)), id: `ebay_over_limit|${c.id}`, trouble: 'ebay_over_limit', serious: true, moneyCents: null, facts: { n: over.length, limit: cap, most: Math.max(...over.map((a) => num(a.bidPercentage)!)) }, choices: [{ ...LOOK, more: 'limit', lines: over.map((a) => line(a.listingId!, title.get(a.listingId!) ?? a.listingId!, ref(c), percent(num(a.bidPercentage)), percent(cap), percent(cap))) }] })
     }
     if (c.fundingModel === 'COST_PER_SALE' && c.adRateStrategy !== 'DYNAMIC' && isOn(limits, 'ebay_over_earn')) {
       const short = ebayMarket(c.marketplace), bad = c.ads.flatMap((a) => { const be = earn.get(`${short}|${a.listingId}`), r = num(a.bidPercentage); return a.listingId && r !== null && be !== undefined && r > be + 0.05 ? [{ id: a.listingId, r, be }] : [] })
-      if (bad.length) out.push({ ...about(c), id: `ebay_over_earn|${c.id}`, trouble: 'ebay_over_earn', serious: true, moneyCents: null, facts: { n: bad.length, worst: Math.round(Math.max(...bad.map((b) => b.r - b.be)) * 10) / 10 }, choices: [rate(bad.sort((a, b) => b.r - b.be - (a.r - a.be)).map((b) => line(b.id, title.get(b.id) ?? b.id, ref(c), percent(b.r), percent(Math.max(2, Math.floor(b.be * 10) / 10)), percent(b.be)))), LOOK] })
+      if (bad.length) out.push({ ...about(c, bad.map((b) => b.id)), id: `ebay_over_earn|${c.id}`, trouble: 'ebay_over_earn', serious: true, moneyCents: null, facts: { n: bad.length, worst: Math.round(Math.max(...bad.map((b) => b.r - b.be)) * 10) / 10 }, choices: [rate(bad.sort((a, b) => b.r - b.be - (a.r - a.be)).map((b) => line(b.id, title.get(b.id) ?? b.id, ref(c), percent(b.r), percent(Math.max(2, Math.floor(b.be * 10) / 10)), percent(b.be)))), LOOK] })
     }
   }
   if (isOn(limits, 'ebay_ended')) {
@@ -60,7 +62,7 @@ export async function ebayAlerts(limits: Limits, now: Date): Promise<Alert[]> {
     const ours = new Set((await prisma.campaignAction.findMany({ where: { channel: 'EBAY', actionType: 'end_campaign', entityId: { in: gone.map((c) => c.externalCampaignId) } }, select: { entityId: true } })).map((a) => a.entityId))
     for (const c of gone) if (!ours.has(c.externalCampaignId)) out.push({ ...about(c), id: `ebay_ended|${c.id}`, trouble: 'ebay_ended', serious: false, moneyCents: null, since: c.endDate!.toISOString(), facts: { day: ymd(c.endDate!) }, choices: [LOOK] })
   }
-  out.push(...await yesterdayAlerts(limits, now), ...driftAlerts(drift, title, (id) => { const c = camps.find((x) => x.id === id); return c ? about(c) : null }))
+  out.push(...await yesterdayAlerts(limits, now), ...driftAlerts(drift, title, (id, listing) => { const c = camps.find((x) => x.id === id); return c ? about(c, listing ? [listing] : []) : null }))
   return out
 }
 
@@ -83,13 +85,13 @@ async function yesterdayAlerts(limits: Limits, now: Date): Promise<Alert[]> {
 /** The same changes give the same name: one more campaign, or another number, is a new alert, also when the old one is on quiet for good. */
 const sameThings = (of: string[]) => createHash('sha1').update(of.sort().join('\n')).digest('hex').slice(0, 10)
 /** What is not the same at eBay: one alert for each market and kind of change, a line for each campaign or listing. */
-export function driftAlerts(rows: readonly DriftRow[], title: ReadonlyMap<string, string>, about: (campaignId: string) => Pick<Alert, 'channel' | 'market' | 'currency' | 'product' | 'campaigns' | 'since' | 'chart'> | null): Alert[] {
+export function driftAlerts(rows: readonly DriftRow[], title: ReadonlyMap<string, string>, about: (campaignId: string, listingId: string | null) => Pick<Alert, 'channel' | 'market' | 'currency' | 'product' | 'campaigns' | 'since' | 'chart'> | null): Alert[] {
   const by = new Map<string, Array<{ r: DriftRow; a: NonNullable<ReturnType<typeof about>> }>>()
-  for (const r of rows) { const a = about(r.campaignId); if (a) { const k = `${r.kind}|${a.market}|${a.currency}`; by.set(k, [...(by.get(k) ?? []), { r, a }]) } }
+  for (const r of rows) { const a = about(r.campaignId, r.listingId ?? null); if (a) { const k = `${r.kind}|${a.market}|${a.currency}`; by.set(k, [...(by.get(k) ?? []), { r, a }]) } }
   return [...by].map(([key, list]): Alert => {
-    const { r: d, a } = list[0]!, campaigns = [...new Map(list.map((x) => [x.r.campaignId, x.a.campaigns[0]!])).values()]
+    const { r: d, a } = list[0]!, one = list.every((x) => x.a.product?.id === a.product?.id) ? a.product : null, campaigns = [...new Map(list.map((x) => [x.r.campaignId, x.a.campaigns[0]!])).values()]
     const value = (v: number | null) => (v === null ? word('gone') : d.kind === 'budget' ? money(v) : d.kind === 'ad_removed' ? word('ad') : percent(v)), name = (r: DriftRow) => (r.listingId ? title.get(r.listingId) ?? r.listingId : r.campaignName)
     const of = (back: boolean) => list.map(({ r, a: x }) => line(`${r.campaignId}|${r.kind}|${r.listingId ?? ''}`, name(r), x.campaigns[0] ?? null, value(r.ebayValue), value(back ? r.nexusValue : r.ebayValue)))
-    return { ...a, product: campaigns.length === 1 ? a.product : null, campaigns, id: `changed_there|${key}|${sameThings(list.map((x) => `${x.r.campaignId}|${x.r.listingId}|${x.r.nexusValue}|${x.r.ebayValue}`))}`, trouble: 'changed_there', serious: false, moneyCents: null, since: list.map((x) => x.r.setAt).sort()[0] ?? null, facts: { kind: d.kind, n: list.length, nexus: d.nexusValue, ebay: d.ebayValue, about: list.length === 1 ? name(d) : null }, choices: [{ repair: 'drift_back', more: null, held: null, lines: of(true) }, { repair: 'drift_keep', more: null, held: null, lines: of(false) }] }
+    return { ...a, product: one, campaigns, id: `changed_there|${key}|${sameThings(list.map((x) => `${x.r.campaignId}|${x.r.listingId}|${x.r.nexusValue}|${x.r.ebayValue}`))}`, trouble: 'changed_there', serious: false, moneyCents: null, since: list.map((x) => x.r.setAt).sort()[0] ?? null, facts: { kind: d.kind, n: list.length, nexus: d.nexusValue, ebay: d.ebayValue, about: list.length === 1 ? name(d) : null }, choices: [{ repair: 'drift_back', more: null, held: null, lines: of(true) }, { repair: 'drift_keep', more: null, held: null, lines: of(false) }] }
   })
 }

@@ -141,16 +141,16 @@ async function switchLines(from: Date, to: Date): Promise<LogLine[]> {
   })
 }
 async function ebayLines(from: Date, to: Date, hidden: boolean, costs: boolean): Promise<LogLine[]> {
-  const { changes, actors } = await ebayChanges({ from, to, limit: LOG_MOST }, null, hidden, costs), [places, people] = await Promise.all([placesOf({ amazon: [], ebay: changes.map((c) => c.campaign?.id) }), peopleOf(actors.values())])
-  return changes.map((c) => { const p = places.ebay(c.campaign?.id); return ebayLine(c, people(actors.get(c.id)), p.market, p.product?.id ?? null) })
+  const { changes, actors, items } = await ebayChanges({ from, to, limit: LOG_MOST }, null, hidden, costs), [places, people] = await Promise.all([placesOf({ amazon: [], ebay: changes.map((c) => c.campaign?.id), items: [...items.values()].flat() }), peopleOf(actors.values())])
+  return changes.map((c) => { const p = places.ebay(c.campaign?.id, items.get(c.id)); return ebayLine(c, people(actors.get(c.id)), p.market, p.product?.id ?? null) })
 }
 /** What stands at eBay and was not set by Nexus: nobody told Nexus when, so it stands at the time Nexus set the old value last. */
 async function driftLines(from: Date, to: Date): Promise<LogLine[]> {
   const rows = (await detectDrift()).filter((d) => d.setAt >= from.toISOString() && d.setAt <= to.toISOString()), items = [...new Set(rows.flatMap((d) => (d.listingId ? [d.listingId] : [])))]
   if (!rows.length) return []
-  const [titles, places] = await Promise.all([prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } }), placesOf({ amazon: [], ebay: rows.map((d) => d.campaignId) })]), title = new Map(titles.map((t) => [t.itemId, t.title]))
+  const [titles, places] = await Promise.all([prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, title: true } }), placesOf({ amazon: [], ebay: rows.map((d) => d.campaignId), items })]), title = new Map(titles.map((t) => [t.itemId, t.title]))
   return rows.map((d): LogLine => {
-    const p = places.ebay(d.campaignId), budget = d.kind === 'budget', ad = d.kind === 'ad_removed', id = `${d.campaignId}|${d.kind}|${d.listingId ?? ''}`
+    const p = places.ebay(d.campaignId, d.listingId ? [d.listingId] : []), budget = d.kind === 'budget', ad = d.kind === 'ad_removed', id = `${d.campaignId}|${d.kind}|${d.listingId ?? ''}`
     return {
       id: `there:${id}`, at: d.setAt, channel: 'ebay', market: ebayMarket(d.marketplace), currency: p.currency, maker: 'shop', by: null, makerId: null, what: budget ? 'budget' : ad ? 'listings_out' : 'rate', name: d.listingId ? title.get(d.listingId) ?? d.listingId : d.campaignName, campaign: { id: d.campaignId, name: d.campaignName, channel: 'ebay' },
       unit: budget ? 'money' : ad ? 'word' : 'percent', before: ad ? 'ad' : String(d.nexusValue), after: ad ? 'gone' : d.ebayValue === null ? null : String(d.ebayValue), why: null, evidence: null, went: 'changed_there', error: null, tries: null, back: { can: 'keep', id }, count: 1, run: null, product: p.product?.id ?? null, portfolio: null,
