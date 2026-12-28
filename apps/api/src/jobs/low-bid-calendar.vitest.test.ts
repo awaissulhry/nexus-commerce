@@ -29,13 +29,14 @@ vi.setConfig({ testTimeout: 120_000 })
 const { runRankDefendCron } = await import('./ad-rank-defend.job.js')
 const { runBudgetEnforceOnce } = await import('./ad-budget-enforce.job.js')
 const { setEngineSwitch } = await import('../services/automation/engine-switch.service.js')
+const { runDaypartingOnce } = await import('./ad-dayparting.job.js')
 const { runLowBidWatchOnce } = await import('./ads-low-bid-watch.job.js')
 const { drainAdsSyncOnce } = await import('../workers/ads-sync.worker.js')
 const { deleteRankScheduleGroup, saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
-const { claimEntityWrite, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
+const { claimEntityWrite, updateAdGroupWithSync, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
 const { patchRankScheduleGroup } = await import('../services/advertising/rank-schedule-group.service.js')
 const { releasePlanCampaigns } = await import('../services/advertising/rank-release.service.js')
-const { applyBaseBidDelta, restoreAdGroupBids, restoreCampaignBids, suppressAdGroupBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
+const { applyBaseBidDelta, restoreAdGroupBids, restoreCampaignBids, revertBaseBidDelta, suppressAdGroupBids, suppressCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6], PERSON = 'user:u-1' as const, BUDGET = 'automation:budget-manager-cron' as const
 const level = (key: string, over: object = {}) => inside(() => db().rankTarget.create({ data: { key, name: key, placement: 'PLACEMENT_TOP', biasPct: 0, ...over } as never }))
@@ -289,6 +290,78 @@ describe('what the change log says of a night', () => {
     expect(bids).toEqual(Object.entries(want).flatMap(([id, bid]) => [`12-31T22:00 ${id} ${bid}->2 APPLIED schedule`, `01-01T06:00 ${id} 2->${bid} APPLIED schedule`]).sort())
     expect(new Set(items.filter((x) => x.newValue === '2').map((x) => x.reason))).toEqual(new Set(['rank — Min bid → bids floored to €0.02 (no-pause)']))
     expect(new Set(items.filter((x) => x.oldValue === '2').map((x) => x.reason))).toEqual(new Set(['rank — serve target → restore prior bids']))
+  })
+})
+
+describe('a person sets a bid while an engine goes through the bids of the campaign', () => {
+  const read = 'adTarget.findMany', ACTOR = 'automation:rank-defend-x' as const
+  const sets = (id: string, bid: number) => async () => {
+    wish.set(id, bid)
+    const r = await inside(() => (id === 'c1-g' ? updateAdGroupWithSync({ adGroupId: id, patch: { defaultBidCents: bid }, actor: PERSON, manual: true, applyImmediately: true }) : updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: bid }, actor: PERSON, manual: true, applyImmediately: true })))
+    expect(r.ok).toBe(true)
+  }
+  const times = (x: number) => Object.fromEntries(Object.entries(wanted('c1')).map(([id, bid]) => [id, Math.round(bid * x)]))
+  const STOPS = {
+    'the campaign': [() => suppressCampaignBids('c1', { actor: ACTOR }), () => restoreCampaignBids('c1', { actor: ACTOR })],
+    'its ad group': [() => suppressAdGroupBids('c1-g', { actor: ACTOR }), () => restoreAdGroupBids('c1-g', { actor: ACTOR })],
+  } as const
+
+  it.each((['the campaign', 'its ad group'] as const).flatMap((what) => (['c1-k2', 'c1-g'] as const).map((id) => ({ what, id }))))('a stop of $what begins, $id: it goes low, and the new bid comes back', async ({ what, id }) => {
+    await account('2026-12-28T10:00:00Z')
+    const [stop, start] = STOPS[what]
+    meanwhile(read, 1, sets(id, 77)); await inside(stop); await drain()
+    expect(standsAtAmazon()).toEqual(LOW())
+    at(now + HOUR); await inside(start); await drain()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the stop')
+  })
+
+  it.each([{ id: 'c1-k2' }, { id: 'c1-g' }])('an hour with bids 20 % higher begins, $id: the new bid is the normal one', async ({ id }) => {
+    await account('2026-12-28T10:00:00Z')
+    const begins = () => inside(() => applyBaseBidDelta('c1', 20, { actor: ACTOR }))
+    meanwhile(read, 1, sets(id, 77)); await begins(); await drain()
+    at(now + 15 * MINUTE); await begins(); await drain() // the next look
+    expect(standsAtAmazon()).toEqual(times(1.2))
+    at(now + HOUR); await inside(() => revertBaseBidDelta('c1', { actor: ACTOR })); await drain()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hour')
+  })
+
+  it.each([{ id: 'c1-k2' }, { id: 'c1-g' }])('an hour with bids 20 % higher ends, $id: the new bid stays', async ({ id }) => {
+    await account('2026-12-28T10:00:00Z')
+    await inside(() => applyBaseBidDelta('c1', 20, { actor: ACTOR })); await drain()
+    at(now + HOUR); meanwhile(read, 1, sets(id, 77))
+    for (let i = 0; i < 3; i++) { await inside(() => revertBaseBidDelta('c1', { actor: ACTOR })); await drain(); at(now + 15 * MINUTE) }
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hour')
+  })
+
+  // The bid is set and at Amazon before the read number `nth` of the ad groups is answered: one of them is what the hour starts from.
+  it.each([2, 3, 4])('an hour with a fixed bid for the ad group begins: the new bid is the normal one (%i)', async (nth) => {
+    await account('2026-12-28T10:00:00Z')
+    await level('fixed', { bidMode: 'absolute', bidValueCents: 90 })
+    await plan('Fixed', ['c1'], [low(11, 12, 'fixed')])
+    meanwhile('adGroup.findMany', nth, async () => { await sets('c1-g', 77)(); await drain() }); await quarter(); await quarter()
+    expect(wish.get('c1-g')).toBe(77)
+    expect(standsAtAmazon('c1')).toEqual({ ...wanted('c1'), 'c1-g': 90 })
+    at('2026-12-28T11:00:00Z'); await quarter(); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hour')
+  })
+
+  // The bid is set and at Amazon before the read number `nth` of the keywords is answered.
+  it.each((['begins', 'changes', 'ends'] as const).flatMap((when) => [1, 2, 3, 4].map((nth) => ({ when, nth }))))('an hour of the classic multiplier $when: the new bid is the normal one ($nth)', async ({ when, nth }) => {
+    await account('2026-12-28T09:50:00Z')
+    await inside(() => db().adSchedule.create({ data: { campaignId: 'c1', name: 'classic', enabled: true, timezone: 'Europe/Rome', windows: [{ startHour: 0, endHour: 11 }, { startHour: 11, endHour: 12, bidMultiplierPct: 20 }, { startHour: 12, endHour: 13, bidMultiplierPct: 50 }, { startHour: 13, endHour: 24 }] as never } as never }))
+    const run = async (clock: string) => { at(clock); for (let i = 0; i < 3; i++) { await inside(() => runDaypartingOnce()); await drain(); at(now + 15 * MINUTE) } }
+    const HOURS = [['2026-12-28T10:00:00Z', 'begins'], ['2026-12-28T11:00:00Z', 'changes'], ['2026-12-28T12:00:00Z', 'ends']] as const
+    for (const [clock, what] of HOURS) {
+      if (what === when) { at(clock); meanwhile(read, nth, async () => { await sets('c1-k2', 77)(); await drain() }) }
+      await run(clock)
+    }
+    expect(wish.get('c1-k2')).toBe(77)
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the hours')
   })
 })
 
