@@ -3,11 +3,12 @@
 /** "Then" of a harvest or a negative rule, and "Only some searches". The ticks here are for all ad groups at once; step 1 sets one. */
 import { X } from 'lucide-react'
 import { Disclosure, Field } from '@/design-system/components'
-import { Button, Checkbox, Select, TagInput, Toggle } from '@/design-system/primitives'
+import { Button, Checkbox, Select, Toggle } from '@/design-system/primitives'
 import { Line, targetsOf } from './bits'
 import { withTerms, type MatchKey, type NegationLevel, type RuleDraft } from './draft'
 import { exactHeld } from './groups'
 import { plural } from './kinds'
+import { WordsBox } from '../../_parts/WordsBox'
 
 type Set = (patch: Partial<RuleDraft>) => void
 const all = (d: RuleDraft, k: MatchKey) => { const t = targetsOf(d); return t.length > 0 && t.every((g) => g.types[k]) }
@@ -65,9 +66,9 @@ export function TermFilters({ d, set, protectedWords, readOnly }: { d: RuleDraft
     <Disclosure summary={<>Only some searches <span className="ads-muted">· {off ? 'not used by a pause' : parts.length ? parts.join(', ') : 'all of them now'}</span></>}>
       <div className={off ? 'ads-col ads-r-off' : 'ads-col'} inert={off || undefined}>
         <div className="ads-two">
-          <Field label="Must contain" hint="One of these words"><TagInput aria-label="Must contain" value={yes} disabled={readOnly} onChange={(v) => set({ terms: withTerms(d.terms, 'contains', split(v)) })} placeholder="Type a word, Enter" /></Field>
-          <Field label="Must not contain"><TagInput aria-label="Must not contain" value={no} disabled={readOnly} onChange={(v) => set({ terms: withTerms(d.terms, 'not', split(v)) })} placeholder="Type a word, Enter" /></Field>
-          <Field label="My brand words" hint="Never touched"><TagInput aria-label="My brand words" value={d.brand} disabled={readOnly} onChange={(v) => set({ brand: split(v) })} placeholder="Type a word, Enter" /></Field>
+          <Field label="Must contain" hint="One of these words"><WordsBox aria-label="Must contain" value={yes} disabled={readOnly} onChange={(v) => set({ terms: withTerms(d.terms, 'contains', split(v)) })} placeholder="Type a word, Enter" /></Field>
+          <Field label="Must not contain"><WordsBox aria-label="Must not contain" value={no} disabled={readOnly} onChange={(v) => set({ terms: withTerms(d.terms, 'not', split(v)) })} placeholder="Type a word, Enter" /></Field>
+          <Field label="My brand words" hint="Never touched"><WordsBox aria-label="My brand words" value={d.brand} disabled={readOnly} onChange={(v) => set({ brand: split(v) })} placeholder="Type a word, Enter" /></Field>
           <Checkbox checked={d.competitorOnly} disabled={readOnly} onChange={(e) => set({ competitorOnly: e.target.checked })} label="Only products of others (ASIN)" />
         </div>
         {n > 0 && !readOnly && <div><Button size="xs" variant="quiet" onClick={() => set({ terms: [] })}><X size={12} aria-hidden /> Remove all {plural(n, 'word')}</Button></div>}

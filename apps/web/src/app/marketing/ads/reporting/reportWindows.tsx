@@ -4,10 +4,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { CheckCircle2, Link2, Mail, Play, Trash2 } from 'lucide-react'
 import { Banner, Field, FileDropzone, Listbox, Modal, Tabs } from '@/design-system/components'
-import { Button, Input, SegmentedControl, Select, Skeleton, Tag, TagInput, Toggle, ToolbarButton } from '@/design-system/primitives'
+import { Button, Input, SegmentedControl, Select, Skeleton, Tag, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { AdsLink } from '../_frame'
 import { NotRead } from '../_parts/states'
 import { Table } from '../_parts/Table'
+import { WordsBox } from '../_parts/WordsBox'
 import { plural } from '../_today/values'
 import { count, dayWords, whenCap } from '../campaigns/_manager/format'
 import { createCustomMetric, deleteCustomMetric, listCustomMetrics, previewFormula, updateCustomMetric, type CustomMetric } from './custom-metrics-api'
@@ -65,7 +66,7 @@ function MailForm({ name, saved, query, plan, start = 'plan', onClose, onChanged
             {f.frequency === 'weekly' && <Select size="sm" aria-label="Day" value={f.dayOfWeek} onChange={(e) => set({ dayOfWeek: Number(e.target.value) })}>{WEEKDAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</Select>}
             {f.frequency === 'monthly' && <><span className="ads-sub">on day</span><Select size="sm" aria-label="Day of the month" value={f.dayOfMonth} onChange={(e) => set({ dayOfMonth: Number(e.target.value) })}>{Array.from({ length: 28 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</Select></>}
             <span className="ads-sub">at</span><Select size="sm" aria-label="Hour" value={f.hourLocal} onChange={(e) => set({ hourLocal: Number(e.target.value) })}>{HOURS.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</Select><span className="ads-sub">Rome time</span></div>
-          <Field label="To" error={bad.length ? `“${bad[0]}” is no address` : undefined}><TagInput aria-label="To" value={to} onChange={setTo} placeholder="Add an address, then Enter" /></Field>
+          <Field label="To" error={bad.length ? `“${bad[0]}” is no address` : undefined}><WordsBox aria-label="To" value={to} onChange={setTo} placeholder="Add an address, then Enter" /></Field>
           <div className="ads-two"><Field label="Days in it"><Listbox width="100%" ariaLabel="Days in it" value={f.windowMode} onChange={(v) => set({ windowMode: v })} options={DAYS_IN.filter((d) => d.value !== 'saved' || (query.from && query.to))} /></Field><Field label="File"><Listbox width="100%" ariaLabel="File" value={f.format} onChange={(v) => set({ format: v })} options={[{ value: 'xlsx', label: 'Excel' }, { value: 'csv', label: 'CSV' }]} /></Field></div>
           <p className="ads-i-say"><Mail size={15} aria-hidden /><span>In words: <b>{planTitle(f)}</b>, to {to.length === 1 ? '1 person' : `${to.length} people`}, as {f.format === 'csv' ? 'a CSV' : 'an Excel'} file. {f.isActive ? `The next one goes out on ${dateSaid(nextMail(f))}.` : 'It waits until you switch it on.'}</span></p>
         </> : !log ? <Skeleton height={160} /> : !log.length ? <p className="ads-sub">No mail went out yet.</p> : <Table narrow label="Sent mails" columns={['When', 'To', 'Lines', 'What happened']} widths={['26%', '18%', '14%', '42%']} align={[undefined, undefined, 'right']} rows={log.map((d) => { const s = mailState(d.status); return { id: d.id, cells: [whenCap(d.createdAt), <span key="t" title={d.recipients}>{people(d.recipients).length === 1 ? '1 person' : `${people(d.recipients).length} people`}</span>, count(d.rows), <span key="s" className="ads-row tight"><Tag tone={s === 'Sent' ? 'positive' : s === 'Not sent' ? 'danger' : 'warning'}>{s === 'Mails are off' ? 'Made, mails are off' : s}</Tag>{(d.error ?? d.staleNote) && <span className="ads-small ads-sub">{d.error ?? staleSaid(d.staleNote!)}</span>}</span>] } })} />}

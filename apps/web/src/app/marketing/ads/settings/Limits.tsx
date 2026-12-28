@@ -9,7 +9,7 @@ import { FEATURES } from '@nexus/shared/permissions'
 import { Banner, Disclosure, EmptyState, Field, Listbox, Modal, Thumbnail, type MenuItemDef } from '@/design-system/components'
 import type { ColDef } from '@/design-system/grid'
 import { EditModeBar } from '@/design-system/patterns'
-import { Button, Input, SegmentedControl, Skeleton, Tag, TagInput, Toggle } from '@/design-system/primitives'
+import { Button, Input, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { AdsLink, marketName } from '../_frame'
 import { IconTile, SetRow } from '../_insight/parts'
@@ -35,6 +35,7 @@ import { strategyApi, type StrategyChangeBody, type StrategyPreview } from '../r
 import { call, dropRaise, saveRaise } from './settingsApi'
 import '../rules-automation/_searches/searches.css'
 import { Swap } from '../_parts/Swap'
+import { WordsBox } from '../_parts/WordsBox'
 
 const message = (e: unknown) => plainWords(e instanceof Error ? e.message : String(e)), cell = 'nds-ag-cell'
 const Num = ({ r, k }: { r: AdsLimitRow; k: Kind }) => { const s = shownOf(r, k); return s.under ? <span className="ads-two-line ads-h2" data-right><b className="ads-muted">{s.words}</b><em>{s.under}</em></span> : s.own ? <b>{s.words}</b> : <span className="ads-muted">{s.words}</span> }
@@ -146,7 +147,7 @@ function Words({ held }: { held: string | null }) {
     <Card title="Protected words and products" sub="Nobody may block these words: no rule, no Brain, no Claude. You can." right={<IconTile tone="success"><ShieldCheck size={16} aria-hidden /></IconTile>}>
       {failed && <Banner tone="danger" title="Not all words are saved" onDismiss={() => setFailed(null)}>{failed}</Banner>}
       {error && !all ? <NotRead what="The protected words" onRetry={() => void read()}>They hold as before. {error}</NotRead> : !all ? <Skeleton height={160} /> : <>
-        <Field label={plural(now.length, 'protected word')} hint={<>A search with one of these words is never blocked. <AdsLink className="ads-link" href="/marketing/ads/rules-automation/negative-targeting?protected=1">Choose the kind and the place of each word</AdsLink></>}><TagInput aria-label="Protected words" value={now} disabled={!!held || busy} onChange={setD} placeholder="Add a word, then Enter" /></Field>
+        <Field label={plural(now.length, 'protected word')} hint={<>A search with one of these words is never blocked. <AdsLink className="ads-link" href="/marketing/ads/rules-automation/negative-targeting?protected=1">Choose the kind and the place of each word</AdsLink></>}><WordsBox aria-label="Protected words" value={now} disabled={!!held || busy} onChange={setD} placeholder="Add a word, then Enter" /></Field>
         {more.length > 0 && <Field label={more.length === 1 ? `Why “${more[0]}”` : 'Why these words'} hint="Only a note for you"><Input value={why} maxLength={200} placeholder="For example: our brand" onChange={(e) => setWhy(e.target.value)} /></Field>}
         <p className="ads-sub">You protect a product in its own line of the table above: “Change…”, then “Stops”.</p></>}
       {n > 0 && <EditModeBar message={<><b>{[more.length ? `${plural(more.length, 'word')} more` : null, less.length ? `${plural(less.length, 'word')} not protected any more` : null].filter(Boolean).join(', ')}</b>, not saved</>} count={n} applyLabel={<Swap now={busy ? 'Saving…' : 'Save'} all={['Saving…', 'Save']} />} onApply={() => { if (!busy) void save() }} onDiscard={() => setD(null)} />}
