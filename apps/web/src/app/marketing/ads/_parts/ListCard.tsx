@@ -23,6 +23,7 @@ import { boxKeys } from './fieldKeys'
 import { nameOpens } from './cardCells'
 import { fitWidth } from './fitWidth'
 import { growHeads } from './growHeads'
+import { rowHeightWithTop } from './pinnedRow'
 import { Swap } from './Swap'
 import './parts.css'
 
@@ -282,7 +283,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
           : (
             <NexusGrid<T>
               density="cozy" rows={p.kind ?? 'text'} domLayout="autoHeight" rowData={shown as T[]} columnDefs={cols} context={context} {...grid}
-              pinnedTopRowData={top as T[] | undefined} initialState={p.saved?.initialState} pinnedBottomRowData={sums} pagination={p.pager !== false} paginationPageSize={per} suppressPaginationPanel paginationPageSizeSelector={false} suppressCellFocus={false} rowSelection={p.bulk ? selection : undefined}
+              pinnedTopRowData={top as T[] | undefined} {...(top?.length ? { getRowHeight: rowHeightWithTop(p.kind ?? 'text') } : {})} initialState={p.saved?.initialState} pinnedBottomRowData={sums} pagination={p.pager !== false} paginationPageSize={per} suppressPaginationPanel paginationPageSizeSelector={false} suppressCellFocus={false} rowSelection={p.bulk ? selection : undefined}
             />
           )}
       </GridCard>

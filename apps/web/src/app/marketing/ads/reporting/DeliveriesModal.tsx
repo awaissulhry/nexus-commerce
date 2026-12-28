@@ -70,6 +70,8 @@ export function DeliveriesModal({
   const [logFor, setLogFor] = useState<Schedule | null>(null)
   const [log, setLog] = useState<Delivery[]>([])
   const [error, setError] = useState<string | null>(null)
+  /** What a press did, when it is no fault. */
+  const [told, setTold] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const [form, setForm] = useState({
@@ -93,10 +95,10 @@ export function DeliveriesModal({
       .catch((e: unknown) => setError((e as Error).message))
   }, [reportId])
 
-  useEffect(() => { if (open) { setView(initialView); setError(null); reload() } }, [open, initialView, reload])
+  useEffect(() => { if (open) { setView(initialView); setError(null); setTold(null); reload() } }, [open, initialView, reload])
 
   const guard = async (fn: () => Promise<void>) => {
-    setBusy(true); setError(null)
+    setBusy(true); setError(null); setTold(null)
     try { await fn() } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -111,12 +113,11 @@ export function DeliveriesModal({
 
   const sendNow = (s: Schedule) => guard(async () => {
     const r = await runScheduleNow(s.id)
-    setError(
+    if (r.status === 'FAILED') setError(`Failed — ${r.error}`)
+    else setTold(
       r.status === 'DRY_RUN'
         ? `Dry run complete — ${r.rows.toLocaleString('en-GB')} rows built into ${r.fileName}. Nothing was emailed: outbound email is off.`
-        : r.status === 'SENT'
-          ? `Sent — ${r.rows.toLocaleString('en-GB')} rows to ${s.recipients}.`
-          : `Failed — ${r.error}`,
+        : `Sent — ${r.rows.toLocaleString('en-GB')} rows to ${s.recipients}.`,
     )
     reload()
   })
@@ -148,7 +149,8 @@ export function DeliveriesModal({
       )}
     >
       {/* On top, and it stays in sight while the list is scrolled: what a press was answered must not wait at the end of it. */}
-      {error && <p className="rpt-sched-msg" role="status">{error}</p>}
+      {error && <p className="rpt-sched-msg rpt-share-err" role="alert"><AlertTriangle size={14} aria-hidden /> <span>{error}</span></p>}
+      {told && <p className="rpt-sched-msg" role="status">{told}</p>}
       {view === 'list' && (
         <>
           <h4 className="rpt-dl-h">
@@ -230,18 +232,18 @@ export function DeliveriesModal({
                 <div className="nm">
                   <b>{s.label || s.reportId}</b>
                   {!s.isActive && (
-                    <Pill tone="neutral">{s.revokedAt ? 'Revoked' : 'Expired'}</Pill>
+                    <Pill tone="neutral">{s.revokedAt ? 'Revoked' : s.over ? 'Over' : 'Expired'}</Pill>
                   )}
                 </div>
                 <div className="sub">
-                  {s.reportId} · expires {when(s.expiresAt)}
+                  {s.reportId} · {s.over ?? `expires ${when(s.expiresAt)}`}
                   {' · '}{s.viewCount} {s.viewCount === 1 ? 'view' : 'views'}
                   {s.lastViewedAt ? `, last ${when(s.lastViewedAt)}` : ''}
                 </div>
                 <MoneyHidden hidden={s.hidden} busy={busy} onShow={() => guard(async () => { await showMoneyInLink(s.id); reload() })} />
               </div>
               <div className="acts">
-                {s.isActive && (
+                {(s.isActive || s.over) && (
                   <Button
                     size="sm" variant="danger" disabled={busy}
                     onClick={() => guard(async () => { await revokeShareLink(s.id); reload() })}

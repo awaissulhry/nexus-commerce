@@ -323,6 +323,13 @@
 }
 .rpt-sched-row .err { color: var(--nds-danger-strong); }
 .rpt-sched-row .acts { display: inline-flex; gap: 6px; flex-shrink: 0; }
+.rpt-sched-row .sub, .rpt-sched-row .nm b, .rpt-share-meta b { overflow-wrap: anywhere; }
+/* On a phone the buttons go under the words: beside them the window moved sideways. */
+@media (max-width: 640px) {
+  .rpt-sched-row, .rpt-sched-foot { flex-wrap: wrap; }
+  .rpt-sched-row .main { flex-basis: 100%; }
+}
+.rpt-sched-row + .rpt-sched-row, .rpt-sched-row + .rpt-sched-foot { margin-top: 6px; }
 
 .rpt-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
 .rpt-form .rpt-field:first-child, .rpt-form .rpt-field:nth-child(2) { grid-column: 1 / -1; }
@@ -556,7 +563,11 @@
 .rpt-share-err {
   display: flex; align-items: center; gap: 6px;
   font-size: 12.5px; color: var(--nds-danger-strong);
+  /* Pressed far down the list, it still stands in sight. */
+  position: sticky; top: 0; z-index: 1; padding: 6px 0; background: var(--nds-surface);
+  box-shadow: 0 -14px 0 var(--nds-surface); /* over the padding of the window, where the list went by above it */
 }
+.rpt-share-err > svg { flex-shrink: 0; }
 
 .rpt-share-form { display: flex; flex-direction: column; gap: 10px; }
 .rpt-share-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
@@ -588,6 +599,10 @@
 .rpt-share-meta { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rpt-share-meta b { font-size: 13px; font-weight: 600; }
 .rpt-share-meta span { font-size: 11.5px; color: var(--nds-text-3); }
+@media (max-width: 640px) {
+  .rpt-share-row { flex-wrap: wrap; }
+  .rpt-share-meta { flex-basis: 100%; }
+}
 
 /* ── ACR.6 (R7) — incremental return (iROAS), modeled ───────────────────────────
    Light-only, same as the rest of this file: the ads console does not ship a dark

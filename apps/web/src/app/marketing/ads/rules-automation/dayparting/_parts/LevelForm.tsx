@@ -7,7 +7,8 @@
  */
 import { useEffect, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { Button, Checkbox, Input, NumberStepper, Select, Tag, Tooltip } from '@/design-system/primitives'
+import { Button, Checkbox, Input, Select, Tag, Tooltip } from '@/design-system/primitives'
+import { PercentStepper } from '../../../_parts/PercentStepper'
 import { roomFor } from '../../../_parts/fieldRoom'
 import { readAmount } from '../../../_shared/budgetInput'
 import { LOSES_MONEY, NEEDS_MONEY } from '../../../_shared/whole'
@@ -63,7 +64,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
         return (
           <div className="c" key={p.id} data-on={v != null}>
             {why ? <Tooltip label={why} portal>{box}</Tooltip> : box}
-            {v != null ? <NumberStepper size="sm" value={v} min={LIMITS.place[0]} max={LIMITS.place[1]} step={5} suffix="%" onChange={(n) => onEdit({ place: p.id, pct: n })} aria-label={`${p.name}, plus percent`} disabled={readOnly || lanes} /> : <span className="off">{not[0]}</span>}
+            {v != null ? <PercentStepper size="sm" value={v} min={LIMITS.place[0]} max={LIMITS.place[1]} step={5} suffix="%" onChange={(n) => onEdit({ place: p.id, pct: n })} aria-label={`${p.name}, plus percent`} disabled={readOnly || lanes} /> : <span className="off">{not[0]}</span>}
             <em>{v == null ? not[1] : price.startsWith('×') ? <>a click about <b>{price}</b> my bid</> : price ? <>a click about <b>{price}</b></> : 'over the bid itself'}</em>
           </div>
         )
@@ -76,7 +77,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
               <option value="keep">Keep my bids</option><option value="pct">My bids, plus or minus %</option><option value="set">One fixed bid</option><option value="floor">As low as possible, {amount(LOWEST_CENTS)}</option>
             </Select>
           )}
-          {l.base === 'pct' && <NumberStepper size="sm" value={l.pct} min={LIMITS.pct[0]} max={LIMITS.pct[1]} step={5} suffix="%" onChange={(pct) => onEdit({ pct })} aria-label="Bids plus or minus percent" disabled={readOnly} />}
+          {l.base === 'pct' && <PercentStepper size="sm" value={l.pct} min={LIMITS.pct[0]} max={LIMITS.pct[1]} step={5} suffix="%" onChange={(pct) => onEdit({ pct })} aria-label="Bids plus or minus percent" disabled={readOnly} />}
           {l.base === 'set' && <MoneyInput cents={l.fixedCents} symbol={symbol} label="Fixed bid" onCents={(c) => c != null && onEdit({ fixedCents: c })} held={readOnly ? 'look' : null} />}
           {low && <MoneyInput cents={l.floorCents} symbol={symbol} label="Lowest bid" onCents={(c) => c != null && onEdit({ floorCents: c })} held={readOnly ? 'look' : null} />}
         </span>
