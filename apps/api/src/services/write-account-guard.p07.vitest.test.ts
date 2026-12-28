@@ -169,7 +169,6 @@ const NOT_A_LISTING_WRITE: Record<string, string> = {
   'services/marketing/ebay-ads-write.service.ts': 'Promoted Listings campaigns (ads, not listings; P4.5)',
   'services/marketing/ebay-listing-index.service.ts': 'listing index reads',
   'services/ebay-marketing-dispatch.service.ts': 'Promoted Listings dispatch (ads, not listings; P4.5)',
-  'services/ebay-financial-events.service.ts': 'Finances reads',
   'services/reviews/adapters/ebay-feedback.adapter.ts': 'feedback, not listings',
   'services/refunds/refund-publisher.service.ts': 'order refunds, not listings (a Return with no order falls back; see P0.4 record)',
 }
