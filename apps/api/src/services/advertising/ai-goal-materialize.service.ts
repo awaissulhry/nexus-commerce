@@ -119,6 +119,7 @@ export function goalSets(goal: Pick<GoalLike, 'budgetMode' | 'totalBudgetCents' 
     : [{ label: 'Shared', products, budgetCents: Math.round(Number(goal.totalBudgetCents) || 0) }]
 }
 export interface PlannedRule { kind: 'harvest' | 'negative'; name: string; setLabel: string; minOrders: number; minNegSpendEur: number }
+type CrossedLimit = Omit<StartLimit, 'cents'> & { toCents: number }
 export interface GoalScaffold {
   marketplace: string
   planGoal: Goal
@@ -129,6 +130,8 @@ export interface GoalScaffold {
   totalDailyBudgetCents: number
   /** First bids that a limit moved, and which limit: for each set one line for each side at most. `of`: the set, null when there is one for all. */
   startHeld: Array<StartHeld & { of: string | null }>
+  /** A lowest bid over a highest one: they do not fit, and the highest counts. Only said: these first bids stand under a lowest bid of the person. */
+  crossed: Array<{ of: string | null; max: CrossedLimit; min: CrossedLimit }>
   /** The person's own limits were asked, and the first bids stand inside of them. */
   insideLimits: boolean
   warnings: string[]
@@ -170,7 +173,8 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
   const campaigns: PlannedCampaign[] = []
   let maxCampaignBudgetCents = 0
   let clamped = 0
-  const startHeld: GoalScaffold['startHeld'] = []
+  const startHeld: GoalScaffold['startHeld'] = [], crossed: GoalScaffold['crossed'] = []
+  const crossedLimit = ({ cents: toCents, place, label }: StartLimit): CrossedLimit => ({ toCents, place, label })
   for (const [i, set] of sets.entries()) {
     const band = stricter(ofGoal, bands?.[i] ?? { max: null, min: null }), ofSet: StartHeld[] = []
     for (const [role, share] of shares) {
@@ -197,7 +201,9 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
         startBidCents, held,
       })
     }
-    startHeld.push(...ofSet.map((h) => ({ ...h, of: multiSet ? set.label : null })))
+    const of = multiSet ? set.label : null
+    startHeld.push(...ofSet.map((h) => ({ ...h, of })))
+    if (band.max && band.min && band.min.cents > band.max.cents) crossed.push({ of, max: crossedLimit(band.max), min: crossedLimit(band.min) })
   }
   if (clamped > 0) warnings.push(`${clamped} campaign budget${clamped === 1 ? '' : 's'} fell below Amazon's €1/day floor and clamp${clamped === 1 ? 's' : ''} up to €1.00 — the total will slightly exceed the goal budget.`)
 
@@ -222,7 +228,7 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
       budgetMaxCents: Math.max(maxCampaignBudgetCents * 2, 1000),
       rampPct: preset.rampPct, neverPause: true,
     },
-    totalDailyBudgetCents, startHeld, insideLimits: !!bands, warnings,
+    totalDailyBudgetCents, startHeld, crossed, insideLimits: !!bands, warnings,
   }
 }
 

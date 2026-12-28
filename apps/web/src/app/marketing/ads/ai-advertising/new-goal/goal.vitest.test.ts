@@ -53,8 +53,19 @@ describe('the first bids stand inside of the limits', () => {
     expect(shared({ toCents: 30, place: 'product', label: 'Blue lamp' })).toBe('The first bids are €0.30 at most, not €0.75: that is your highest bid for the product “Blue lamp”. All products share these campaigns, so it holds all of them.')
     expect(shared({})).toBe('The first bids are €0.70 at most, not €0.75: that is your highest bid for Italy.')
   })
-  it('🔴 beside the number of a campaign: lifted, or held', () => {
-    expect([movedSays(camp('A')), movedSays(camp('A', { held: [line({ side: 'min' })] })), movedSays(camp('A', { held: [line(), line({ side: 'min' })] }))]).toEqual([null, 'Lifted to your lowest bid', 'Held at your highest bid, lifted to your lowest bid'])
+  const cross = (of: string | null, o: object = {}) => ({ of, max: { toCents: 30, place: 'product' as const, label: 'Blue lamp', ...o }, min: { toCents: 60, place: 'market' as const, label: 'Italy', ...o } })
+  it('🔴 a lowest bid over a highest one: the highest counts, and the page says that they do not fit', () => {
+    expect(startSays({ campaigns: [camp('A')], crossed: [cross(null)] }, 'Italy', 'EUR')).toEqual(['Your lowest bid for Italy, €0.60, does not fit with your highest bid for the product “Blue lamp”, €0.30: the highest one counts.'])
+    expect(startSays({ campaigns: [camp('A'), camp('B')], crossed: [cross('B')] }, 'Italy', 'EUR', named)[0]).toMatch(/^Blue lamp: your lowest bid for Italy, €0\.60, does not fit/)
+    expect(startSays({ campaigns: [camp('A')], crossed: [cross(null, { toCents: undefined })] }, 'Italy', 'EUR')).toEqual(['Your lowest bid for Italy does not fit with your highest bid for the product “Blue lamp”: the highest one counts.'])
+  })
+  it('🔴 beside the number of a campaign: lifted, or held, and when two limits do not fit', () => {
+    const top = camp('A', { held: [line()] }), say = (c: Planned, x: ReturnType<typeof cross>[] = []) => movedSays(c, x, 'EUR')
+    expect([say(camp('A')), say(camp('A', { held: [line({ side: 'min' })] })), say(top)]).toEqual([null, 'Lifted to your lowest bid', 'Held at your highest bid'])
+    expect(say(camp('A', { held: [line(), line({ side: 'min' })] }))).toBe('Held at your highest bid, lifted to your lowest bid')
+    expect([say(top, [cross(null)]), say(top, [cross('A')]), say(top, [cross('B')])]).toEqual(['Held at your highest bid €0.30. Your lowest bid €0.60 does not fit with it.', 'Held at your highest bid €0.30. Your lowest bid €0.60 does not fit with it.', 'Held at your highest bid'])
+    expect(say(camp('A'), [cross('A')])).toBe('Your lowest bid €0.60 does not fit with your highest bid €0.30.')
+    expect(say(top, [cross('A', { toCents: undefined })])).toBe('Held at your highest bid. Your lowest bid does not fit with it.')
   })
   it('without the right to see money it says it without an amount; nothing moved, nothing said', () => {
     expect(startSays(held({ fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids stand inside of your highest bid for Italy.']); expect(startSays(held({ side: 'min', fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids are lifted to your lowest bid for Italy.']); expect([startSays({ campaigns: [], startHeld: [] }, 'Italy', 'EUR'), startSays(null, 'Italy', 'EUR')]).toEqual([[], []])

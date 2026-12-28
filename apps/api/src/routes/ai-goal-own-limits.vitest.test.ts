@@ -36,7 +36,7 @@ vi.mock('../services/advertising/ads-bid-suggest.service.js', () => ({ suggestBi
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 interface Camp { setLabel: string; role: string; name: string; startBidCents: number; seeds: Array<{ bidCents: number }>; autoGroups: Array<{ bidEur: number }>; held: Array<{ side: string }> }
-interface Plan { campaigns: Camp[]; startHeld: Array<{ side: string; fromCents: number; toCents: number; place: string; label: string; of: string | null }> }
+interface Plan { campaigns: Camp[]; startHeld: Array<{ side: string; fromCents: number; toCents: number; place: string; label: string; of: string | null }>; crossed: object[] }
 let app: FastifyInstance
 
 const PRODUCTS = [{ productId: 'gl-red', asin: 'B0TESTRED1', sku: 'LAMP-RED', name: 'Red lamp', budgetCents: 1000 }, { productId: 'gl-blue', asin: 'B0TESTBLU1', sku: 'LAMP-BLUE', name: 'Blue lamp', budgetCents: 1000 }]
@@ -147,6 +147,9 @@ describe('one budget for all: the campaigns are shared, so the strictest of all 
     const { scaffold: p } = await together()
     expect(bidsOf(p, 'Shared')).toEqual({ word: 30, groups: [30, 30, 26, 24], page: 30 })
     expect(p.startHeld.map((h) => [h.side, h.toCents, h.label])).toEqual([['max', 30, 'Blue lamp']])
+    // Said, because these bids stand under a lowest bid of the person.
+    expect(p.crossed).toEqual([{ of: null, max: { toCents: 30, place: 'product', label: 'Blue lamp' }, min: { toCents: 60, place: 'product', label: 'Red lamp' } }])
+    expect((await look()).scaffold.crossed).toEqual([])
   })
   it('🔴 a line with a higher limit of its own does not free a product without a line from the market', async () => {
     await policy('MARKET', 'IT', 'Italy', { maxBidCents: 50 }); await policy('LINE', 'gl-red-line', 'Red lamps', { maxBidCents: 90 })
