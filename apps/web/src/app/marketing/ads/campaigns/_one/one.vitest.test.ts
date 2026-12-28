@@ -184,6 +184,8 @@ describe('what waits for a yes', () => {
     expect(ebayAsk({ id: 'p', kind: 'pause_ad', entityRef: { listingId: '25' }, proposedAction: { from: 'ACTIVE', to: 'removed from campaign' }, reasoning: null }, names)).toMatchObject({ now: 'Runs', next: 'Out of the ads' })
     expect(driftWords({ campaignId: 'e1', kind: 'ad_rate', listingId: '25', nexusValue: 9, ebayValue: 11 }, names, 'EUR')).toEqual({ what: 'Rate of “Trail Boot, 43”', nexus: '9.0%', ebay: '11.0%' })
     expect(driftWords({ campaignId: 'e1', kind: 'ad_removed', listingId: '25', nexusValue: 9, ebayValue: null }, names, 'EUR').ebay).toBe('Gone from it')
+    // Without the right to see money both values are left out: that it differs stays.
+    expect(driftWords({ campaignId: 'e1', kind: 'budget', listingId: null }, names, 'EUR')).toEqual({ what: 'Budget a day', nexus: '–', ebay: '–' })
   })
 })
 

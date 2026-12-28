@@ -12,13 +12,16 @@ import { AdsLink } from '../../../_frame'
 import { money } from '../../../campaigns/_grid/format'
 import { ruleCurrency } from '../_lib/rules'
 import { pillTone } from '../../../_shared/pillTone'
+import { NEEDS_MONEY } from '../../../_shared/whole'
 
 interface DriftRow {
   campaignId: string; externalCampaignId: string; campaignName: string; marketplace: string
   kind: 'ad_rate' | 'budget' | 'ad_removed'; listingId: string | null; title?: string | null
-  nexusValue: number; ebayValue: number | null; setAt: string; sourceAction: string
+  /** Both left out: this person may not see money. */
+  nexusValue?: number; ebayValue?: number | null; setAt: string; sourceAction: string
 }
 
+const value = (d: DriftRow, v: number | null | undefined) => (v === undefined ? 'hidden' : v === null ? 'gone' : d.kind === 'budget' ? money(v, ruleCurrency(d.marketplace)) : `${v}%`)
 const KIND: Readonly<Record<DriftRow['kind'], string>> = { ad_rate: 'Rate', budget: 'Budget', ad_removed: 'Listing is out' }
 
 export function DriftTab({ busy, act, bump }: { busy: boolean; act: (fn: () => Promise<unknown>, done?: string) => Promise<void>; bump: number }) {
@@ -41,11 +44,11 @@ export function DriftTab({ busy, act, bump }: { busy: boolean; act: (fn: () => P
           <span className="nm6">{d.campaignName}</span>
           <span className="dim">{d.title ?? d.listingId ?? ''}</span>
           <span>
-            Nexus set <b>{d.kind === 'budget' ? money(d.nexusValue, ruleCurrency(d.marketplace)) : `${d.nexusValue}%`}</b> ({new Date(d.setAt).toLocaleDateString('en-GB')}) · eBay now <b>{d.ebayValue == null ? 'gone' : d.kind === 'budget' ? money(d.ebayValue, ruleCurrency(d.marketplace)) : `${d.ebayValue}%`}</b>
+            Nexus set <b>{value(d, d.nexusValue)}</b> ({new Date(d.setAt).toLocaleDateString('en-GB')}) · eBay now <b>{value(d, d.ebayValue)}</b>
           </span>
           <span className="grow" style={{ flex: 1 }} />
-          <Button variant="primary" size="sm" disabled={busy} onClick={() => void act(() => postEbayAds('/reconciliation/repair', { campaignId: d.campaignId, kind: d.kind, listingId: d.listingId, action: 'reapply' }), 'The value of Nexus is back at eBay.')}>Put ours back</Button>
-          <Button size="sm" disabled={busy} onClick={() => void act(() => postEbayAds('/reconciliation/repair', { campaignId: d.campaignId, kind: d.kind, listingId: d.listingId, action: 'accept' }), 'The value of eBay stays.')}>Keep theirs</Button>
+          <Button variant="primary" size="sm" heldReason={d.nexusValue === undefined ? NEEDS_MONEY : null} disabled={busy} onClick={() => void act(() => postEbayAds('/reconciliation/repair', { campaignId: d.campaignId, kind: d.kind, listingId: d.listingId, action: 'reapply' }), 'The value of Nexus is back at eBay.')}>Put ours back</Button>
+          <Button size="sm" heldReason={d.nexusValue === undefined ? NEEDS_MONEY : null} disabled={busy} onClick={() => void act(() => postEbayAds('/reconciliation/repair', { campaignId: d.campaignId, kind: d.kind, listingId: d.listingId, action: 'accept' }), 'The value of eBay stays.')}>Keep theirs</Button>
         </div>
       ))}
     </div>

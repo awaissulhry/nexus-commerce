@@ -56,9 +56,9 @@ export function askWith(a: Ask_, c: Changed | { now: string; next: string; stamp
   return { ...a, now: say(now), next: say(next), shown: { now, next, stamp } }
 }
 
-export interface Drift { campaignId: string; kind: string; listingId: string | null; nexusValue: number | null; ebayValue: number | null }
+export interface Drift { campaignId: string; kind: string; listingId: string | null; /** Both left out: this person may not see money. */ nexusValue?: number | null; ebayValue?: number | null }
 export function driftWords(d: Drift, names: ReadonlyMap<string, string>, cur: string | null): { what: string; nexus: string; ebay: string } {
-  const of = d.listingId ? `“${names.get(d.listingId) ?? d.listingId}”` : null, show = (v: number | null) => (v == null ? '–' : d.kind === 'budget' ? money(v, cur) : percent(v, 1))
+  const of = d.listingId ? `“${names.get(d.listingId) ?? d.listingId}”` : null, show = (v: number | null | undefined) => (v == null ? '–' : d.kind === 'budget' ? money(v, cur) : percent(v, 1))
   if (d.kind === 'ad_removed') return { what: of ?? 'A listing', nexus: 'In the campaign', ebay: 'Gone from it' }
   return { what: d.kind === 'budget' ? 'Budget a day' : of ? `Rate of ${of}` : 'Rate for all listings', nexus: show(d.nexusValue), ebay: show(d.ebayValue) }
 }

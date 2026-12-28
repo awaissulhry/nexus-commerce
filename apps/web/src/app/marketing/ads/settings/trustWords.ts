@@ -5,7 +5,7 @@ import { currencyOf } from '../rules-automation/bid/_shared/format'
 import { ebayMarket } from '../_shared/ebayMarket'
 
 /** One difference as the eBay comparison gives it: a rate in percent, a budget in cents. */
-export interface EbayDrift { campaignId: string; campaignName: string; marketplace: string; kind: 'ad_rate' | 'budget' | 'ad_removed'; listingId: string | null; /** The name of the listing; null: no listing has this number any more. */ title?: string | null; nexusValue: number; ebayValue: number | null; setAt: string }
+export interface EbayDrift { campaignId: string; campaignName: string; marketplace: string; kind: 'ad_rate' | 'budget' | 'ad_removed'; listingId: string | null; /** The name of the listing; null: no listing has this number any more. */ title?: string | null; /** Both left out: this person may not see money. */ nexusValue?: number; ebayValue?: number | null; setAt: string }
 export interface TrustRow {
   id: string; channel: 'AMAZON' | 'EBAY'; kind: string; name: string; campaign: { id: string; name: string } | null; market: string | null
   field: string; nexus: string; shop: string; why: AdsDifferWhy; since: string; needs: boolean; canTake: boolean; /** What "Take theirs" sends as seen. */ seen: string | null
@@ -29,8 +29,8 @@ export function rowOf(d: AdsDiffer): TrustRow {
 }
 /** A budget is in the money of its market: pounds in the United Kingdom. */
 export function ebayRowOf(d: EbayDrift): TrustRow {
-  const market = ebayMarket(d.marketplace), currency = currencyOf(market), v = (x: number | null) => (x === null ? 'Not there' : d.kind === 'budget' ? money(x, currency) : percent(x, 1))
-  return { id: `ebay:${d.campaignId}:${d.kind}:${d.listingId ?? ''}`, channel: 'EBAY', kind: d.listingId ? d.title || `Listing ${d.listingId}` : 'Campaign', name: d.campaignName, campaign: { id: d.campaignId, name: d.campaignName }, market, field: { ad_rate: 'Ad rate', budget: 'Budget a day', ad_removed: 'Ad' }[d.kind], nexus: v(d.nexusValue), shop: v(d.ebayValue), why: 'theirs', since: d.setAt, needs: true, canTake: true, seen: null, doneAt: null, by: null, canBack: false, ebay: d }
+  const market = ebayMarket(d.marketplace), currency = currencyOf(market), v = (x: number | null | undefined) => (x === undefined ? 'Hidden' : x === null ? 'Not there' : d.kind === 'budget' ? money(x, currency) : percent(x, 1))
+  return { id: `ebay:${d.campaignId}:${d.kind}:${d.listingId ?? ''}`, channel: 'EBAY', kind: d.listingId ? d.title || `Listing ${d.listingId}` : 'Campaign', name: d.campaignName, campaign: { id: d.campaignId, name: d.campaignName }, market, field: { ad_rate: 'Ad rate', budget: 'Budget a day', ad_removed: 'Ad' }[d.kind], nexus: v(d.nexusValue), shop: v(d.ebayValue), why: 'theirs', since: d.setAt, needs: true, canTake: d.nexusValue !== undefined, seen: null, doneAt: null, by: null, canBack: false, ebay: d }
 }
 
 export interface Said { tone: 'success' | 'warning' | 'neutral'; title: string; words: string }
