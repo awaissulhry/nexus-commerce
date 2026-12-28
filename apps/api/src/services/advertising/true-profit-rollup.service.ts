@@ -13,6 +13,10 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * snapshot. The `coverage` JSON marks which fields are real vs default
  * — the UI renders a "this row is 75% complete" badge from it.
  *
+ * Every amount of a row stands in the money of its market. The cost of a product is kept in euro, so it is changed into that money
+ * with the rate of the day of the sale (ads-core/cost-money.ts); a money without a rate leaves the cost not known. Rows from before
+ * 28 December 2026 hold the euro amount as it was: `putCostsInMarketMoney` repairs them, once, at the start of a run.
+ *
  * For AD.1 we focus on the cheap-to-compute fields (revenue, COGS,
  * referral fees). FBA + storage + advertising fees land in AD.2/AD.4
  * once the fees ingester + ads-metrics-ingest are wired.
@@ -21,13 +25,16 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { getCachedReferralResolver } from '../amazon-real-fees.service.js'
 import { logger } from '../../utils/logger.js'
-import { coverageWithCost, estimateCogsCents, marginOrUnknown, profitOrUnknown } from './profit-coverage.js'
+import { inSaleMoney, openCostMoney, type CostMoney } from '../ads-core/cost-money.js'
+import { costIsEstimated, coverageWithCost, estimateCogsCents, marginOrUnknown, profitOrUnknown } from './profit-coverage.js'
 
 interface RollupSummary {
   datesProcessed: string[]
   marketplacesProcessed: string[]
   rowsUpserted: number
   adSpendProductsUpdated: number
+  /** Rows of before whose cost stood in euro beside a price in other money, and is right now. */
+  costsPutRight: number
   errors: string[]
 }
 
@@ -39,6 +46,8 @@ interface CoverageFlags {
   hasReferralFee: boolean
   hasFbaFee: boolean
   hasAdSpend: boolean
+  /** The market has other money than the costs, and `cogsCents` stands in the money of the market. Not there in a euro market. */
+  costInMarketMoney?: boolean
 }
 
 function utcMidnight(d: Date): Date {
@@ -55,9 +64,11 @@ interface AggregatedSale {
   date: Date
   unitsSold: number
   grossRevenueCents: number
+  /** The money of these sales; null: nobody knows it, or two orders say two. */
+  currency: string | null
 }
 
-async function aggregateSalesForDay(date: Date): Promise<AggregatedSale[]> {
+async function aggregateSalesForDay(date: Date, money: CostMoney): Promise<AggregatedSale[]> {
   // Window: [date, date+1day) in UTC.
   const start = utcMidnight(date)
   const end = new Date(start.getTime() + 24 * 60 * 60 * 1000)
@@ -78,7 +89,7 @@ async function aggregateSalesForDay(date: Date): Promise<AggregatedSale[]> {
       productId: true,
       quantity: true,
       price: true,
-      order: { select: { marketplace: true } },
+      order: { select: { marketplace: true, channel: true, currencyCode: true } },
     },
   })
 
@@ -88,10 +99,12 @@ async function aggregateSalesForDay(date: Date): Promise<AggregatedSale[]> {
     const key = `${r.productId}::${r.order.marketplace}`
     const priceCents = Math.round(Number(r.price) * 100)
     const lineCents = priceCents * r.quantity
+    const currency = money.moneyOf(r.order.channel, r.order.marketplace, r.order.currencyCode)
     const existing = map.get(key)
     if (existing) {
       existing.unitsSold += r.quantity
       existing.grossRevenueCents += lineCents
+      if (existing.currency !== currency) existing.currency = null
     } else {
       map.set(key, {
         productId: r.productId,
@@ -99,6 +112,7 @@ async function aggregateSalesForDay(date: Date): Promise<AggregatedSale[]> {
         date: start,
         unitsSold: r.quantity,
         grossRevenueCents: lineCents,
+        currency,
       })
     }
   }
@@ -172,6 +186,7 @@ async function upsertRow(args: {
     hasReferralFee: args.coverage.hasReferralFee,
     hasFbaFee: args.coverage.hasFbaFee,
     hasAdSpend: args.coverage.hasAdSpend,
+    ...(args.coverage.costInMarketMoney ? { costInMarketMoney: true } : {}),
   })
 
   await prisma.productProfitDaily.upsert({
@@ -233,9 +248,16 @@ export async function runTrueProfitRollupOnce(
     marketplacesProcessed: [],
     rowsUpserted: 0,
     adSpendProductsUpdated: 0,
+    costsPutRight: 0,
     errors: [],
   }
   const markets = new Set<string>()
+  const money = await openCostMoney()
+  try { summary.costsPutRight = await putCostsInMarketMoney(money) } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    summary.errors.push(`costs in market money: ${msg}`)
+    logger.error('[true-profit-rollup] the costs of older rows could not be put into the money of their market', { error: msg })
+  }
 
   let cursor = utcMidnight(fromDate)
   const stop = utcMidnight(toDate)
@@ -244,9 +266,11 @@ export async function runTrueProfitRollupOnce(
     const day = new Date(cursor)
     summary.datesProcessed.push(dateStr(day))
     try {
-      const sales = await aggregateSalesForDay(day)
+      const sales = await aggregateSalesForDay(day, money)
       for (const sale of sales) {
-        const realCogsPerUnitCents = await lookupCostPrice(sale.productId)
+        const costCents = await lookupCostPrice(sale.productId), rate = money.rate(sale.currency, dateStr(day))
+        // A cost that is there, in a money without a rate, is not known here: neither 1:1 nor the estimate below.
+        const realCogsPerUnitCents = inSaleMoney(costCents, rate)
         /**
          * ACR.4 — fall back to the operator's interim estimate, anchored to what this product
          * actually sold for TODAY rather than to a catalogue price, so a discounted or clearance
@@ -256,7 +280,7 @@ export async function runTrueProfitRollupOnce(
         const unitPriceCents = sale.unitsSold > 0
           ? Math.round(sale.grossRevenueCents / sale.unitsSold)
           : null
-        const estimated = realCogsPerUnitCents == null ? estimateCogsCents(unitPriceCents) : null
+        const estimated = costCents == null ? estimateCogsCents(unitPriceCents, rate) : null
         const cogsPerUnitCents = realCogsPerUnitCents ?? estimated
         const referralPct = await lookupReferralFeePct(sale.productId, sale.marketplace)
         const cogsCents =
@@ -286,6 +310,7 @@ export async function runTrueProfitRollupOnce(
             // joins.
             hasFbaFee: false,
             hasAdSpend: false,
+            costInMarketMoney: sale.currency !== money.master,
           },
         })
         summary.rowsUpserted += 1
@@ -316,6 +341,43 @@ export async function runTrueProfitRollupOnce(
   }
 
   return summary
+}
+
+/** So many rows in one run: the rest follows in the next one. */
+const MOST_ROWS = 20_000
+/**
+ * The rows of before in markets with other money than the costs: their cost stands in euro. It is changed with the rate of the day of
+ * the sale, and what was left is counted again from the row itself, so the fees and the ads cost that came later stay. A row is done
+ * once (`coverage.costInMarketMoney`). In a money without any rate the cost is not known: 0, and no profit.
+ */
+export async function putCostsInMarketMoney(money: CostMoney): Promise<number> {
+  const markets = (await prisma.productProfitDaily.groupBy({ by: ['marketplace'] })).map((m) => ({ market: m.marketplace, currency: money.moneyAt(m.marketplace) })).filter((m) => m.currency !== null && m.currency !== money.master)
+  let done = 0
+  for (const { market, currency } of markets) {
+    while (done < MOST_ROWS) {
+      const open = await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM "ProductProfitDaily" WHERE marketplace = ${market} AND "cogsCents" > 0 AND COALESCE(coverage->>'costInMarketMoney', '') <> 'true' ORDER BY date DESC, id LIMIT 500`
+      const rows = await prisma.productProfitDaily.findMany({
+        where: { id: { in: open.map((r) => r.id) } },
+        select: { id: true, date: true, unitsSold: true, grossRevenueCents: true, cogsCents: true, referralFeesCents: true, fbaFulfillmentFeesCents: true, fbaStorageFeesCents: true, advertisingSpendCents: true, returnsRefundsCents: true, otherFeesCents: true, coverage: true },
+      })
+      for (const r of rows) {
+        const rate = money.rate(currency, dateStr(r.date)), units = Math.max(1, r.unitsSold)
+        const cogsCents = (costIsEstimated(r.coverage) ? (estimateCogsCents(Math.round(r.grossRevenueCents / units), rate) ?? 0) * units : inSaleMoney(r.cogsCents, rate)) ?? 0
+        const row = { ...r, cogsCents }
+        const left = r.grossRevenueCents - cogsCents - r.referralFeesCents - r.fbaFulfillmentFeesCents - r.fbaStorageFeesCents - r.advertisingSpendCents - r.returnsRefundsCents - r.otherFeesCents
+        const trueProfitCents = profitOrUnknown(row, left)
+        // The old amount in the condition: a run beside this one that was first is not done twice.
+        await prisma.productProfitDaily.updateMany({
+          where: { id: r.id, cogsCents: r.cogsCents },
+          data: { cogsCents, trueProfitCents, trueProfitMarginPct: marginOrUnknown(trueProfitCents, r.grossRevenueCents), coverage: coverageWithCost(r.coverage, row, { costInMarketMoney: true }) },
+        })
+      }
+      done += rows.length
+      if (open.length < 500) break
+    }
+  }
+  if (done) logger.info('[true-profit-rollup] costs put into the money of their market', { rows: done, markets: markets.map((m) => `${m.market} ${m.currency}`).join(', ') })
+  return done
 }
 
 // ── Ad-spend backfill (AD.4 / Phase 11 close-out) ────────────────────────
@@ -496,6 +558,7 @@ export function summarizeTrueProfitRollup(s: RollupSummary): string {
     `dates=${s.datesProcessed.length}`,
     `markets=${s.marketplacesProcessed.join(',') || 'none'}`,
     `rows=${s.rowsUpserted}`,
+    s.costsPutRight > 0 ? `costsPutRight=${s.costsPutRight}` : null,
     s.adSpendProductsUpdated > 0 ? `adSpend=${s.adSpendProductsUpdated}` : null,
     s.errors.length > 0 ? `errors=${s.errors.length}` : null,
   ]

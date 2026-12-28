@@ -2355,7 +2355,7 @@ const ebayAdDetailsTool: AgentTool = {
     + 'hides an out-of-stock ad: hiddenReason), price and stock, its ad rate (ratePct: its own, or the campaign\'s when '
     + 'it has none — rateFrom; null in a Priority campaign), its break-even rate (breakEvenPct: the highest rate at '
     + 'which a sale still covers the product cost and eBay\'s fees; null when Nexus does not know it, and economics says '
-    + 'why: MISSING_COGS no product cost, MISSING_PRICE no price, ESTIMATED fees estimated), whether the rate is above '
+    + 'why: MISSING_COGS no product cost, MISSING_PRICE no price, MISSING_RATE no exchange rate for its money, ESTIMATED fees estimated), whether the rate is above '
     + 'it, and impressions, clicks, sold units, ad fees (as spend), sales and ACoS over the window. view ad-groups: a '
     + 'Priority campaign\'s ad groups with their default bid and how many keywords, listings and negatives each holds. '
     + 'view keywords: each keyword with its text, match type, status, bid (null and bidLocked under dynamic bidding), '

@@ -33,10 +33,16 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * (feesSource + dataStatus='ESTIMATED') — estimates are never presented as
  * actuals. Missing COGS ⇒ dataStatus='MISSING_COGS' ⇒ "manual only": the
  * automation layer must skip these listings entirely.
+ *
+ * Money: every amount of a row stands in the money of the listing (`currency`). The cost of a product and the fixed part of the fee
+ * are kept in euro and changed with the rate of today (cost-money.ts). A listing in a money without any rate has a cost that nobody
+ * can take off its price ⇒ dataStatus='MISSING_RATE', "manual only" as well. Never 1:1.
  */
 
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { businessPlace, dayOf } from '../numbers/period.js'
+import { inSaleMoney, openCostMoney } from './cost-money.js'
 
 export interface EconomicsInput {
   priceCents: number | null
@@ -53,7 +59,7 @@ export interface EconomicsResult {
   breakEvenAdRatePct: number | null
   /** A = price + buyer-paid shipping (+ tax, already inside our VAT-inclusive price). */
   adFeeBaseCents: number | null
-  dataStatus: 'ESTIMATED' | 'OK' | 'MISSING_COGS' | 'MISSING_PRICE'
+  dataStatus: 'ESTIMATED' | 'OK' | 'MISSING_COGS' | 'MISSING_PRICE' | 'MISSING_RATE'
 }
 
 /**
@@ -110,16 +116,18 @@ const FEE_FIXED_CENTS = Number(process.env.NEXUS_EBAY_FEE_FIXED_CENTS ?? 35)
  * Final-value fee estimate. eBay charges FVF on the SAME total sale amount the
  * ad rate uses (item + shipping + tax), so pass the ad-fee base A, not the
  * bare item price. Identical while buyer-paid shipping is 0. (E8.0-5)
+ * `rate`: how much of the listing's money one euro is; the fixed part is kept in euro.
  */
-export function estimateEbayFeesCents(adFeeBaseCentsValue: number): number {
-  return Math.round(adFeeBaseCentsValue * FVF_PCT) + FEE_FIXED_CENTS
+export function estimateEbayFeesCents(adFeeBaseCentsValue: number, rate = 1): number {
+  return Math.round(adFeeBaseCentsValue * FVF_PCT) + Math.round(FEE_FIXED_CENTS * rate)
 }
 
 // ── Materializer ─────────────────────────────────────────────────────────────
-export interface EconomicsRebuildReport { listings: number; ok: number; estimated: number; missingCogs: number; missingPrice: number }
+export interface EconomicsRebuildReport { listings: number; ok: number; estimated: number; missingCogs: number; missingPrice: number; /** A cost, and no rate for the money of the listing. */ missingRate: number }
 
 export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildReport> {
-  const report: EconomicsRebuildReport = { listings: 0, ok: 0, estimated: 0, missingCogs: 0, missingPrice: 0 }
+  const report: EconomicsRebuildReport = { listings: 0, ok: 0, estimated: 0, missingCogs: 0, missingPrice: 0, missingRate: 0 }
+  const [money, place] = await Promise.all([openCostMoney(), businessPlace()]), today = dayOf(new Date(), place.timeZone)
   const live = await prisma.ebayListingIndex.findMany({
     where: { endedAt: null },
     select: { marketplace: true, itemId: true, price: true, currency: true, productIds: true },
@@ -142,23 +150,26 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
   for (const l of live) {
     report.listings++
     const priceCents = l.price != null ? Math.round(Number(l.price.toString()) * 100) : null
-    let cogsCents: number | null = null
+    const currency = money.moneyOf('EBAY', l.marketplace, l.currency), rate = money.rate(currency, today)
+    let costCents: number | null = null
     const productId = l.productIds[0] ?? null
     if (productId) {
       // Cost sources in precedence order: explicit costPrice, then the WAC
       // cost master (Product.weightedAvgCostCents, fed by StockCostLayer).
       // Whichever gets populated first lights up break-evens — no code change.
       const p = await prisma.product.findUnique({ where: { id: productId }, select: { costPrice: true, weightedAvgCostCents: true } })
-      if (p?.costPrice != null) cogsCents = Math.round(Number(p.costPrice.toString()) * 100)
-      else if ((p?.weightedAvgCostCents ?? 0) > 0) cogsCents = p!.weightedAvgCostCents!
+      if (p?.costPrice != null) costCents = Math.round(Number(p.costPrice.toString()) * 100)
+      else if ((p?.weightedAvgCostCents ?? 0) > 0) costCents = p!.weightedAvgCostCents!
     }
+    const cogsCents = inSaleMoney(costCents, rate)
     // Buyer-paid shipping is not yet captured per listing (no shipping column
     // on EbayListingIndex), so S = 0 and A == price for now. When it lands,
     // feed it here and both the fee estimate and the break-even tighten.
     const shippingChargedCents = 0
     const base = priceCents != null ? adFeeBaseCents(priceCents, shippingChargedCents) : null
-    const fees = base != null ? estimateEbayFeesCents(base) : null
-    const eco = computeEconomics({ priceCents, cogsCents, ebayFeesCents: fees, shippingCostCents: 0, shippingChargedCents }, true)
+    const fees = base != null && rate !== null ? estimateEbayFeesCents(base, rate) : null
+    const counted = computeEconomics({ priceCents, cogsCents, ebayFeesCents: fees, shippingCostCents: 0, shippingChargedCents }, true)
+    const eco: EconomicsResult = counted.dataStatus === 'MISSING_COGS' && costCents !== null ? { ...counted, dataStatus: 'MISSING_RATE' } : counted
 
     let breakEvenCpcCents: number | null = null
     if (eco.contributionMarginCents != null) {
@@ -173,7 +184,7 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
         itemId: l.itemId,
         productId,
         priceCents,
-        currency: l.currency ?? 'EUR',
+        currency: currency ?? 'EUR',
         cogsCents,
         ebayFeesCents: fees,
         feesSource: fees != null ? 'CATEGORY_ESTIMATE' : null,
@@ -188,7 +199,7 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
       update: {
         productId,
         priceCents,
-        currency: l.currency ?? 'EUR',
+        currency: currency ?? 'EUR',
         cogsCents,
         ebayFeesCents: fees,
         feesSource: fees != null ? 'CATEGORY_ESTIMATE' : null,
@@ -203,6 +214,7 @@ export async function rebuildEbayListingEconomics(): Promise<EconomicsRebuildRep
     if (eco.dataStatus === 'ESTIMATED') report.estimated++
     else if (eco.dataStatus === 'OK') report.ok++
     else if (eco.dataStatus === 'MISSING_COGS') report.missingCogs++
+    else if (eco.dataStatus === 'MISSING_RATE') report.missingRate++
     else report.missingPrice++
   }
 

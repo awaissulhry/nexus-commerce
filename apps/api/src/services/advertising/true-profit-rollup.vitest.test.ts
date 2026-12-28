@@ -1,0 +1,96 @@
+/**
+ * What a day of sales leaves (ProductProfitDaily), in the money of each market, on PGlite with the production schema:
+ *
+ *   market   the cost of a product is kept in euro and comes off in the money of the sale, at the rate of that day
+ *   euro     a market in euro stays as it always was, to the cent
+ *   no rate  the cost is not known: no profit and no limit for ads, never 1:1
+ *   before   rows from before the repair are put right once, with what came later in them (fees, ads cost)
+ * All products, prices and rates are made up.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formulaDatabase } from '../../test-support/formula-database.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
+// Every shop takes 15 %.
+vi.mock('../amazon-real-fees.service.js', () => ({ getCachedReferralResolver: async () => ({ resolve: () => ({ pct: 0.15 }) }) }))
+import { computeProductTargetAcos } from './ads-target-acos.service.js'
+import { runTrueProfitRollupOnce } from './true-profit-rollup.service.js'
+
+const db = () => database.client as any
+const dayAt = (ago: number) => new Date(`${new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10)}T00:00:00Z`)
+/** Market, its money, what the lamp costs there, how much of that money one euro is. The lamp costs €40. */
+const MARKETS = [['IT', 'EUR', 122, 1], ['UK', 'GBP', 100, 0.85], ['SE', 'SEK', 1399, 11.125], ['PL', 'PLN', 520, 4.3], ['TR', 'TRY', 5000, 40]] as const
+let order = 0
+const sell = (market: string, price: number, o: { ago?: number; pieces?: number; productId?: string; currencyCode?: string } = {}) => db().order.create({ data: {
+  channel: 'AMAZON', channelOrderId: `T-${++order}`, status: 'SHIPPED', marketplace: market, currencyCode: o.currencyCode ?? 'EUR', totalPrice: price, purchaseDate: new Date(dayAt(o.ago ?? 1).getTime() + 3_600_000), customerName: 'Test', customerEmail: 'test@example.test', shippingAddress: {},
+  items: { create: [{ sku: 'L', quantity: o.pieces ?? 1, price, productId: o.productId ?? 'lamp' }] },
+} })
+const row = (marketplace: string, productId = 'lamp') => db().productProfitDaily.findFirst({ where: { marketplace, productId } })
+const roll = (ago = 1) => runTrueProfitRollupOnce({ fromDate: dayAt(ago), toDate: new Date(dayAt(ago - 1).getTime() - 1) })
+const earns = async (marketplace: string) => { const r = await computeProductTargetAcos({ productId: 'lamp', marketplace, windowDays: 30 }); return r.breakevenAcos === null ? null : Math.round(r.breakevenAcos * 100) }
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  for (const [code, currency] of MARKETS) await db().marketplace.create({ data: { channel: 'AMAZON', code, name: code, region: 'EU', currency, language: 'en' } })
+  await db().marketplace.create({ data: { channel: 'AMAZON', code: 'CZ', name: 'CZ', region: 'EU', currency: 'CZK', language: 'en' } })
+  for (const [id, costPrice] of [['lamp', '40.00'], ['costless', null]] as const) await db().product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: 122, costPrice } })
+}, 180_000)
+afterAll(() => database?.close())
+beforeEach(async () => {
+  await db().orderItem.deleteMany({}); await db().order.deleteMany({}); await db().productProfitDaily.deleteMany({}); await db().fxRate.deleteMany({})
+  for (const [, currency, , rate] of MARKETS) if (currency !== 'EUR') await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: currency, rate: String(rate), asOf: dayAt(100) } })
+})
+
+describe('a day of sales', () => {
+  it('🔴 the cost comes off in the money of the market: €40 are 445 kr, and ads may cost 53 of 100 there, not 82', async () => {
+    for (const [market, currency, price] of MARKETS) await sell(market, price, { currencyCode: currency })
+    expect((await roll()).errors).toEqual([])
+    expect(await Promise.all(MARKETS.map(async ([market]) => { const r = await row(market); return [market, r.grossRevenueCents, r.cogsCents, r.trueProfitCents, r.coverage.hasCostPrice] }))).toEqual([
+      ['IT', 12_200, 4_000, 6_370, true], ['UK', 10_000, 3_400, 5_100, true], ['SE', 139_900, 44_500, 74_415, true], ['PL', 52_000, 17_200, 27_000, true], ['TR', 500_000, 160_000, 265_000, true],
+    ])
+    expect(await Promise.all(MARKETS.map(([market]) => earns(market)))).toEqual([52, 51, 53, 52, 53])
+  })
+  it('a market in euro is the row it always was', async () => {
+    await sell('IT', 122, { pieces: 3 }); await roll()
+    expect(await row('IT')).toMatchObject({ unitsSold: 3, grossRevenueCents: 36_600, cogsCents: 12_000, referralFeesCents: 5_490, trueProfitCents: 19_110, coverage: { hasCostPrice: true, costEstimated: false, hasReferralFee: true, hasFbaFee: false, hasAdSpend: false } })
+    expect(Object.keys((await row('IT')).coverage)).not.toContain('costInMarketMoney')
+  })
+  it('an order that says EUR where nobody wrote its money: the money of its market counts', async () => {
+    await sell('SE', 1399); await roll(); expect(await row('SE')).toMatchObject({ cogsCents: 44_500 })
+  })
+  it('the rate of the day of the sale, not the one of today', async () => {
+    await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'SEK', rate: '12', asOf: dayAt(0) } })
+    await sell('SE', 1399, { ago: 5, currencyCode: 'SEK' }); await roll(5); expect(await row('SE')).toMatchObject({ cogsCents: 44_500 })
+  })
+  it('🔴 a money without any rate: the cost is not known, so there is no profit and no limit for ads; never 1:1, and not the estimate either', async () => {
+    await sell('CZ', 3_000, { currencyCode: 'CZK' }); await sell('CZ', 3_000, { currencyCode: 'CZK', productId: 'costless' }); await roll()
+    for (const id of ['lamp', 'costless']) expect(await row('CZ', id)).toMatchObject({ grossRevenueCents: 300_000, cogsCents: 0, trueProfitCents: null, coverage: { hasCostPrice: false, costEstimated: false } })
+    expect(await earns('CZ')).toBeNull()
+  })
+  it('the estimate for a product without a cost is €50, also where the money is another one', async () => {
+    await sell('SE', 1399, { currencyCode: 'SEK', productId: 'costless' }); await sell('SE', 300, { ago: 2, currencyCode: 'SEK', productId: 'costless' }); await roll(); expect(await row('SE', 'costless')).toMatchObject({ cogsCents: 55_625, coverage: { costEstimated: true, hasCostPrice: false } })
+    await db().productProfitDaily.deleteMany({}); await roll(2); expect(await row('SE', 'costless')).toMatchObject({ cogsCents: 21_000 })
+  })
+})
+
+describe('the rows from before', () => {
+  const old = (marketplace: string, o: object = {}) => db().productProfitDaily.create({ data: { productId: 'lamp', marketplace, date: dayAt(20), unitsSold: 1, grossRevenueCents: 139_900, cogsCents: 4_000, referralFeesCents: 20_985, fbaFulfillmentFeesCents: 3_000, advertisingSpendCents: 5_000, trueProfitCents: 106_915, trueProfitMarginPct: 0.7642, coverage: { hasCostPrice: true, hasFbaFee: true, hasAdSpend: true }, ...o } })
+  it('🔴 are put right with the next run, once, and keep the fees and the ads cost that came later', async () => {
+    await old('SE'); expect(await earns('SE')).toBe(80)
+    expect(await roll()).toMatchObject({ costsPutRight: 1, errors: [] })
+    const after = await row('SE'); expect(after).toMatchObject({ cogsCents: 44_500, trueProfitCents: 66_415, fbaFulfillmentFeesCents: 3_000, advertisingSpendCents: 5_000, coverage: { hasCostPrice: true, hasFbaFee: true, hasAdSpend: true, costInMarketMoney: true } })
+    expect(Number(after.trueProfitMarginPct)).toBeCloseTo(0.4747, 4); expect(await earns('SE')).toBe(51)
+    expect(await roll()).toMatchObject({ costsPutRight: 0 }); expect((await row('SE')).cogsCents).toBe(44_500)
+  })
+  it('a new row is not taken for an old one, nor an old one in euro', async () => {
+    await sell('SE', 1399, { currencyCode: 'SEK' }); await roll(); await old('IT'); expect(await roll()).toMatchObject({ costsPutRight: 0 })
+    expect([(await row('SE')).cogsCents, (await row('IT')).cogsCents]).toEqual([44_500, 4_000])
+  })
+  it('without any coverage on them, with an estimated cost, and in a money without a rate', async () => {
+    await old('SE', { coverage: undefined }); await old('PL', { grossRevenueCents: 52_000, cogsCents: 5_000, coverage: { costEstimated: true } }); await old('CZ')
+    expect(await roll()).toMatchObject({ costsPutRight: 3 })
+    expect([(await row('SE')).cogsCents, (await row('PL')).cogsCents]).toEqual([44_500, 21_500])
+    expect(await row('CZ')).toMatchObject({ cogsCents: 0, trueProfitCents: null, coverage: { hasCostPrice: false } }); expect((await row('PL')).coverage).toMatchObject({ costEstimated: true, hasCostPrice: false })
+  })
+})

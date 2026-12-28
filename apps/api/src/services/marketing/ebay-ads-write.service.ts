@@ -99,7 +99,7 @@ export function rateGuardrail(
     return { blocked: `rate ${ratePct}% exceeds break-even ${breakEvenPct}% (pass an explicit override with a reason to force)`, warning: null }
   }
   if (breakEvenPct == null) {
-    const why = economicsStatus === 'MISSING_COGS' ? 'no product cost on file' : economicsStatus === 'MISSING_PRICE' ? 'no price on file' : 'no economics'
+    const why = economicsStatus === 'MISSING_COGS' ? 'no product cost on file' : economicsStatus === 'MISSING_PRICE' ? 'no price on file' : economicsStatus === 'MISSING_RATE' ? 'no exchange rate for the money of this listing' : 'no economics'
     return { blocked: null, warning: `break-even unknown (${why}) — margin not verified` }
   }
   return { blocked: null, warning: null }
