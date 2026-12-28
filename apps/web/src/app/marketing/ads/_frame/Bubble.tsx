@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { bubbleAt, saidIn } from './cutNames'
 
-export function Bubble({ words, at }: { words: readonly string[]; at: HTMLElement }) {
+export function Bubble({ words, at, under }: { words: readonly string[]; at: HTMLElement; /** Under it, when there is room: a field has its label above. */ under?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
   // The other bubble came with the same focus: it is in the page before this looks, but not to be seen yet.
   const [twice, setTwice] = useState(false)
@@ -17,12 +17,12 @@ export function Bubble({ words, at }: { words: readonly string[]; at: HTMLElemen
     setTwice(saidIn([...document.body.children].filter((x) => x !== mine && x.classList.contains('nds-tooltip--portal')).map((x) => x.textContent ?? ''), words))
     const put = () => {
       const box = ref.current?.getBoundingClientRect()
-      if (box) setPlace(bubbleAt(at.getBoundingClientRect(), box, { width: document.documentElement.clientWidth, height: window.innerHeight }))
+      if (box) setPlace(bubbleAt(at.getBoundingClientRect(), box, { width: document.documentElement.clientWidth, height: window.innerHeight }, under))
     }
     const sight = new IntersectionObserver((all) => setSeen(all[all.length - 1]!.isIntersecting))
     put(); sight.observe(at); window.addEventListener('scroll', put, { capture: true, passive: true })
     return () => { sight.disconnect(); window.removeEventListener('scroll', put, { capture: true }) }
-  }, [at, words])
+  }, [at, words, under])
   return createPortal(
     <span className="nds-tooltip nds-tooltip--portal" aria-hidden data-placement={place?.below ? 'bottom' : 'top'}
       style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place && seen && !twice ? 'visible' : 'hidden', '--nds-tooltip-arrow-x': `${place?.arrow ?? 0}px` } as CSSProperties}>

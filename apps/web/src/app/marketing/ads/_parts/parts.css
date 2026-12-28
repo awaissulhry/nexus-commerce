@@ -339,3 +339,6 @@
 .ads-phone-list .nds-cardlist-cardmeta .nds-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .h10-main .nds-banner-action { max-width: 100%; }
 .h10-main .nds-banner-action > .nds-btn { max-width: 100%; height: auto; min-height: var(--nds-control-h-sm, 28px); white-space: normal; overflow-wrap: anywhere; text-align: left; }
+
+/* A number box whose number cannot be sent: the edge of a field in error. Its words stand in the bubble. */
+span.ads-badnum { border-color: var(--nds-danger); }
