@@ -7,6 +7,7 @@ import type { AdsTodayChange, AdsTodayRun } from '@nexus/shared/ads-today'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, DateField, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Input, Skeleton, Textarea } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { whenCap, ymd } from '../campaigns/_manager/format'
 import { useChoices, useRead } from '../campaigns/_manager/read'
@@ -15,6 +16,7 @@ import { NotRead } from '../_parts/states'
 import { Swap } from '../_parts/Swap'
 import { Table } from '../_parts/Table'
 import { serverWords } from '../_shared/serverWords'
+import { NEEDS_MONEY } from '../_shared/whole'
 import { askMeToo, runBack, stopIt } from '../_today/back'
 import { beforeAfter, MAKER, titleOf, underOf } from '../_today/change'
 import { WentTag } from '../_today/changeCols'
@@ -86,11 +88,11 @@ export function SendWindow({ gates, week, onClose, onSent }: { gates: Gates | nu
 }
 /** The letter as it would arrive. It is drawn in a frame that may do nothing: no script, no form, no way out of it. */
 export function LetterWindow({ onClose }: { onClose: () => void }) {
-  const [html, setHtml] = useState<string | null>(null), [bad, setBad] = useState(false), [round, setRound] = useState(0)
-  useEffect(() => { let live = true; setBad(false); fetch(`${getBackendUrl()}/api/advertising/digest/weekly/preview?mode=previous`, { cache: 'no-store' }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); const t = await r.text(); if (live) setHtml(t) }).catch(() => { if (live) setBad(true) }); return () => { live = false } }, [round])
+  const sees = usePermission('financials.adspend.view'), [html, setHtml] = useState<string | null>(null), [bad, setBad] = useState(false), [round, setRound] = useState(0)
+  useEffect(() => { if (!sees) return; let live = true; setBad(false); fetch(`${getBackendUrl()}/api/advertising/digest/weekly/preview?mode=previous`, { cache: 'no-store' }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); const t = await r.text(); if (live) setHtml(t) }).catch(() => { if (live) setBad(true) }); return () => { live = false } }, [round, sees])
   return (
     <Modal open onClose={onClose} size="xl" title="The letter of the last week" subtitle="As it would arrive by e-mail. It is the letter of Amazon." footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
-      {bad ? <NotRead what="The letter" onRetry={() => setRound((n) => n + 1)}>The numbers of the week stand on the page.</NotRead> : html === null ? <Skeleton height={360} /> : <iframe title="The letter" className="ads-t-letter" sandbox="" srcDoc={html} />}
+      {!sees ? <p className="ads-sub">{NEEDS_MONEY}: the letter is about what the ads cost and sold.</p> : bad ? <NotRead what="The letter" onRetry={() => setRound((n) => n + 1)}>The numbers of the week stand on the page.</NotRead> : html === null ? <Skeleton height={360} /> : <iframe title="The letter" className="ads-t-letter" sandbox="" srcDoc={html} />}
     </Modal>
   )
 }
