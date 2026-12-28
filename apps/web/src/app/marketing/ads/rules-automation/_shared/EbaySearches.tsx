@@ -16,6 +16,7 @@ import { AdsLink, useWhere } from '../../_frame'
 import { hrefWithWhere } from '../../_where/whereModel'
 import { useLevelList } from '../../campaigns/_manager/LevelList'
 import { useSteadyQuery } from '../../campaigns/_manager/read'
+import { Stamps } from '../../campaigns/_manager/stamps'
 import { nextView, viewFromAddress, withView, type ManagerView } from '../../campaigns/_manager/view'
 import { searchView, SEARCHES, type SearchJob } from './searchesOfEbay'
 import '../../campaigns/_manager/manager.css'
@@ -32,10 +33,12 @@ export function EbaySearches({ job }: { job: SearchJob }) {
   })
   return (
     <>
+      {/* The cells of this list are copied from drawn ones (`stamps.tsx`): without them a tag and a button are bare words. */}
+      <Stamps channels={['ebay']} />
       <Banner tone="info" title={<>{words.title} <Tag>A rule for it is planned</Tag></>}>{words.says} {words.more && <AdsLink className="ads-link" href={words.more.href}>{words.more.label}</AdsLink>}</Banner>
       {list}
       {notes}
-      <p className="am-help"><Info size={14} aria-hidden /><span>eBay gives searches as one block of 30 days, not by day, and only for campaigns that pay for a click. What is typed for a general campaign it does not say.</span></p>
+      <p className="am-help"><Info size={14} aria-hidden /><span>eBay gives searches only for campaigns that pay for a click. What is typed for a general campaign it does not say.</span></p>
       {overlays}
     </>
   )

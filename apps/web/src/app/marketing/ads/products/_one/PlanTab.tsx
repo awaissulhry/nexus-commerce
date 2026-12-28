@@ -19,6 +19,7 @@ import { NEEDS_MARGINS, NEEDS_MONEY } from '../../_shared/whole'
 import { dayWords, money, percent, whenWords } from '../../campaigns/_manager/format'
 import type { Read } from '../../rules-automation/dayparting/_data/api'
 import { goalLine, leavesWords } from '../../_shared/leaves'
+import { sideBySide } from '../../_parts/words'
 import { ADS, mainOf, STAGE } from '../_list/model'
 import { StagePath, Rules } from './StageWindow'
 import { doesLines, LIGHT_STATE, leavesAt, lightsFor, lightWords, TABS, type Shops } from './one'
@@ -48,7 +49,7 @@ function Watches({ f }: { f: AdsProductFacts }) {
 export interface PlanProps { id: string; at: string; facts: AdsProductFacts | null; line: AdsManagerProductLine | null; plan: Read<AdsProductPlan>; money: Read<AdsProductMoney>; days: Read<AdsOverviewProduct>; shops: Shops; here: (channel: string, market: string) => boolean; market: string | null; onMarket: (m: string) => void; onTab: (t: (typeof TABS)[number]['id']) => void; onStage: (to: string | null) => void; onCost: () => void; onWhy: () => void }
 export function PlanTab({ id, at, facts, line, plan, money: cash, days, shops, here, market, onMarket, onTab, onStage, onCost, onWhy }: PlanProps) {
   const sale = (ch: string) => mainOf((line?.sales ?? []).filter((s) => s.channel === ch), line?.cost ?? []), shop = mainOf(line?.shop ?? [], line?.cost ?? []), profit = mainOf(line?.profit ?? [], line?.cost ?? []), s = facts?.stock
-  const ads = (ch: string, name: string) => { const x = sale(ch), n = line?.campaigns[ch as keyof typeof line.campaigns] ?? 0; return { label: `${name}: sales from ads`, value: !line ? '–' : x ? money(x.salesCents, x.currency, true) : n ? 'Not read' : 'No ads', accent: ch === 'EBAY' ? 'var(--nds-viz-cat-2)' : 'var(--nds-viz-cat-1)', hint: x && x.spendCents === undefined ? NEEDS_MONEY : x ? `cost ${money(x.spendCents, x.currency, true)}, ${ch === 'EBAY' ? '30 days after any click' : 'days after a click'}` : n ? 'Its numbers are not here yet' : 'Nobody pays to show it' } }
+  const ads = (ch: string, name: string) => { const x = sale(ch), all = [...(x ? [x] : []), ...(line?.sales ?? []).filter((s) => s.channel === ch && s !== x)], n = line?.campaigns[ch as keyof typeof line.campaigns] ?? 0; return { label: `${name}: sales from ads`, value: !line ? '–' : x ? sideBySide(all.map((s) => money(s.salesCents, s.currency, true))) : n ? 'Not read' : 'No ads', accent: ch === 'EBAY' ? 'var(--nds-viz-cat-2)' : 'var(--nds-viz-cat-1)', hint: x && x.spendCents === undefined ? NEEDS_MONEY : x ? `cost ${sideBySide(all.map((s) => money(s.spendCents, s.currency, true)))}, ${ch === 'EBAY' ? '30 days after any click' : 'days after a click'}` : n ? 'Its numbers are not here yet' : 'Nobody pays to show it' } }
   return (
     <>
       <Tiles minTileWidth={180} metrics={[

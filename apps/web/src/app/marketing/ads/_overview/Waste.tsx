@@ -28,7 +28,7 @@ export function Waste({ where, waste: w, held, win, put }: Pick<PartProps, 'wher
   const n = w.rows?.length ?? 0, ready = w.ready.filter((r) => !t.acts[r.id]), open = look ?? (win && !held && ready.length ? ready : null), page = `${WASTE_PAGE}?show=wasting`, news = t.news ? [t.news.words, ...t.news.no].filter(Boolean).join(' ') : `${WAITS_SHORT}, and you can stop it.`
   return (
     <Card title="Clicks without a sale" sub={`Searches and keywords where people clicked and nobody bought.${w.rows ? ` ${w.days} days, Amazon.` : ''}`}>
-      {!s.amazon ? <p className="ads-check ok"><span>{s.ebay ? 'eBay does not tell the searches of a day, so they stand on the page of each campaign.' : 'Google and Meta do not tell Nexus the searches.'}</span></p>
+      {!s.amazon ? <p className="ads-check ok"><span>{s.ebay ? <>eBay gives its searches as one sum of 30 days. The ones that only cost stand on <AdsLink className="ads-link" href="/marketing/ads/rules-automation/negative-targeting?chs=ebay">Negative targeting</AdsLink>.</> : 'Google and Meta do not tell Nexus the searches.'}</span></p>
         : w.read.error && !rows ? <NotRead what="The searches" onRetry={() => void w.read.load()}>This does not mean that no click is wasted.</NotRead> : !rows ? <Skeleton width="100%" height={260} />
         : !rows.length ? <p className="ads-check ok"><Check size={15} aria-hidden /><span>No search costs money without a sale here.</span></p> : <>
           <div className="ads-t-bigline">{w.money && <b>{w.money}</b>}<span>on {many(n, 'search or keyword', 'searches and keywords')}.{w.waiting > 0 && ` ${many(w.waiting, 'of them waits', 'of them wait')} for your yes.`}</span></div>

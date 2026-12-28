@@ -37,7 +37,7 @@ const SIZE = 25
 const SORTS: Record<'spend' | 'sales' | 'orders' | 'clicks' | 'views', (l: EbayListing) => number> = { spend: (l) => l.feesCents ?? 0, sales: (l) => l.salesCents ?? 0, orders: (l) => l.orders, clicks: (l) => l.clicks, views: (l) => l.views }
 
 /** `start`: the filters it opens with (a tile of another page that counted these listings). */
-export function EbayListings({ q, onWords, markets, days, phone, testMode, tools, start, onChanged }: { q: string; start?: Record<string, string[]>; onWords: (q: string) => void; markets: ReadonlySet<string> | null; days: Days; phone: boolean; testMode: boolean; tools: ReactNode; onChanged: (o: readonly Outcome[]) => void }) {
+export function EbayListings({ q, onWords, markets, days, phone, testMode, tools, lead, start, onChanged }: { q: string; /** The switch of the views of the page it stands on. */ lead?: ReactNode; start?: Record<string, string[]>; onWords: (q: string) => void; markets: ReadonlySet<string> | null; days: Days; phone: boolean; testMode: boolean; tools: ReactNode; onChanged: (o: readonly Outcome[]) => void }) {
   const router = useRouter(), inBusiness = useWorkspaceHref()
   const read = useRead<WireListings>(`/ebay-ads/products?${new URLSearchParams({ startDate: days.from, endDate: days.to, marketplace: 'all' })}`)
   // The rates stand with the ads: two pages of 200, then a rate is a dash with its reason.
@@ -63,7 +63,7 @@ export function EbayListings({ q, onWords, markets, days, phone, testMode, tools
   const cols = useColumns(shut, phone, sort, all.some((l) => !l.matched)), idle = all.filter((l) => !l.runs.length).length
   const sum = (of: (l: EbayListing) => number) => all.reduce((a, l) => a + of(l), 0), sums = { fees: sumOfAll(all, (l) => l.feesCents), sales: sumOfAll(all, (l) => l.salesCents), orders: sum((l) => l.orders), clicks: sum((l) => l.clicks), views: sum((l) => l.views) }
   const cur = all[0]?.currency ?? 'EUR', one = new Set(all.map((l) => l.currency)).size <= 1
-  const totals: Row[] = all.length && one ? [{ kind: 'total', key: 'total', name: `All ${count(all.length)} listings shown`, channel: 'EBAY', currency: cur, lines: all.length, numbers: { spendCents: sums.fees, salesCents: sums.sales, acos: sums.sales && sums.fees != null ? (sums.fees / sums.sales) * 100 : null, roas: null, orders: sums.orders, clicks: sums.clicks, views: sums.views, cpcCents: null, ctr: null, cvr: null, cpaCents: null, aovCents: null }, total: { channel: 'EBAY', currency: cur, lines: all.length, numbers: {} as never } }] : []
+  const totals: Row[] = all.length && one ? [{ kind: 'total', key: 'total', name: all.length === 1 ? 'The one listing shown' : `All ${count(all.length)} listings shown`, channel: 'EBAY', currency: cur, lines: all.length, numbers: { spendCents: sums.fees, salesCents: sums.sales, acos: sums.sales && sums.fees != null ? (sums.fees / sums.sales) * 100 : null, roas: null, orders: sums.orders, clicks: sums.clicks, views: sums.views, cpcCents: null, ctr: null, cvr: null, cpaCents: null, aovCents: null }, total: { channel: 'EBAY', currency: cur, lines: all.length, numbers: {} as never } }] : []
 
   const again = (o: readonly Outcome[]) => { read.again(); ads.again(); setPicked([]); onChanged(o) }
   const dims: FilterDimension[] = Object.entries(LISTING_FILTERS).map(([key, f]) => ({ key, label: f.label, kind: 'multiselect', value: picks[key] ?? [], options: f.options.map(([value, label]) => ({ value, label })), onChange: (v) => setPicks((p) => ({ ...p, [key]: v })) }))
@@ -96,7 +96,7 @@ export function EbayListings({ q, onWords, markets, days, phone, testMode, tools
   return (
     <>
       <ManagerList noun={all.length === 1 ? 'listing' : 'listings'} total={all.length} rows={rows} totals={totals} cols={cols} phone={phone} widths={{}} onWidth={() => {}} search={{ words: 'Name or eBay number', value: q, onChange: onWords }}
-        filters={{ chips: dims, more, on, onClear: () => { setPicks({}); setRanges({}); onWords('') } }} tools={<>{tools}<Button size="sm" variant="primary" onClick={() => setWin({ kind: 'paste' })}>Promote…</Button></>}
+        filters={{ chips: dims, more, on, onClear: () => { setPicks({}); setRanges({}); onWords('') } }} lead={lead} tools={<>{tools}<Button size="sm" variant="primary" onClick={() => setWin({ kind: 'paste' })}>Promote…</Button></>}
         sort={{ ...sort, onChange: (s, dir) => setSort({ sort: s as 'spend', dir }) }} page={{ number: page, pages: Math.max(1, Math.ceil(fits.length / size)), size, onPage: setPage, onSize: setSize }}
         picked={{ rows: picked, all: false, onChange: setPicked, bar: <><b className="am-picked">{chosen.length} picked</b>{act(`Promote ${chosen.length}…`, () => setWin({ kind: 'promote', list: chosen }), true)}{act(`Rate of ${chosen.length}…`, () => setWin({ kind: 'rate', list: chosen }))}{act('Cost…', () => setWin({ kind: 'cost', l: chosen[0]! }), false, chosen.length === 1 ? null : 'One cost at a time')}{act('Take out of the ads…', () => setWin({ kind: 'out', list: chosen }))}<Button size="sm" variant="link" onClick={() => setPicked([])}>Clear</Button></> }}
         onAct={onAct} onOpen={(r) => { if (r.kind === 'listing-group' || (r.kind === 'listing' && r.group.listings.length > 1)) setWin({ kind: 'wins', g: whole(r.group) }) }} waiting={read.waiting} redraw={{ keys: [], stamp: 0 }}
