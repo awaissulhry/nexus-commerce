@@ -5,11 +5,11 @@ import { expect, it, vi } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { plusDays } from './says'
 
-const state = vi.hoisted(() => ({ query: '', answers: {} as Record<string, unknown>, bad: [] as string[] }))
+const state = vi.hoisted(() => ({ query: '', answers: {} as Record<string, unknown>, bad: [] as string[], shops: ['amazon', 'ebay'] }))
 vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/letter', useSearchParams: () => new URLSearchParams(state.query), useRouter: () => ({ push: () => {}, replace: () => {}, prefetch: () => {} }) }))
 vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest }: { href: string; children?: unknown; prefetch?: boolean }) => createElement('a', { href, ...rest }, children as never) }))
 vi.mock('@/lib/auth/AuthProvider', async (original) => ({ ...(await original<object>()), usePermission: () => true }))
-vi.mock('../../_frame', async (original) => ({ ...(await original<typeof import('../../_frame')>()), AdsPage: ({ children }: { children?: unknown }) => createElement('main', {}, children as never), useWhere: () => ({ ready: true, query: {}, split: 'channel', words: 'Amazon and eBay, all markets', choice: {}, has: () => true, set: () => {} }) }))
+vi.mock('../../_frame', async (original) => ({ ...(await original<typeof import('../../_frame')>()), AdsPage: ({ children }: { children?: unknown }) => createElement('main', {}, children as never), useWhere: () => ({ ready: true, query: {}, split: 'channel', words: 'Amazon and eBay, all markets', choice: {}, has: (c: string) => state.shops.includes(c.toLowerCase()), set: () => {} }) }))
 vi.mock('../../rules-automation/dayparting/_data/api', async (original) => ({ ...(await original<typeof import('../../rules-automation/dayparting/_data/api')>()), useRead: (path: string | null) => { const k = path?.split('?')[0] ?? ''; return { data: path && !state.bad.includes(k) ? state.answers[k] ?? null : null, error: state.bad.includes(k) ? 'no answer' : null, loading: false, at: 1, again: async () => {} } } }))
 vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: (p: { title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) => createElement('section', null, p.title as never, p.subtitle as never, p.children as never, p.footer as never) }))
 const { SendWindow } = await import('../../changelog/windows'), { Letter } = await import('./Letter'), { topThree, withFresh, withRead } = await import('./Decisions')
@@ -39,4 +39,10 @@ it('🔴 a yes that found another number draws the new ones, and the others stay
 it('🔴 a decision about eBay says before the yes that nothing can stop it', () => {
   const before = state.answers['today/questions'], html = (channel: string) => { state.answers['today/questions'] = { items: [ask('e', 900, { channel, from: channel === 'ebay' ? 'ebay' : 'rule' })] }; return draw() }
   expect(html('ebay')).toContain('A yes goes to eBay at once, and nothing can stop it.'); expect(html('amazon')).not.toContain('nothing can stop it'); state.answers['today/questions'] = before
+})
+it('with only eBay chosen the letter tells nothing that only Amazon knows, and pounds stand beside euros', () => {
+  const before = state.answers['places/summary'] as { shop: { sums: object[] } }; state.shops = ['ebay']; state.answers['places/summary'] = { ...before, shop: { ...before.shop, sums: [...before.shop.sums, { currency: 'GBP', grossRevenueCents: 12000, spendCents: 100, tacos: 1 }] } }
+  const html = draw(); state.shops = ['amazon', 'ebay']; state.answers['places/summary'] = before
+  for (const t of ['from the ads of Amazon only', 'the week of eBay', '€900 + £120', 'in EUR', 'Show the changes of this week']) expect(html, t).toContain(t)
+  for (const t of ['Lamp sold more', 'Lamp brought most', '42 small changes', 'by rules on Amazon', '5 helped']) expect(html, t).not.toContain(t)
 })
