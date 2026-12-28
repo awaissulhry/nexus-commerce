@@ -13,6 +13,7 @@ import { AUTO_WORDS, autoBid, bidWhy, dayWhy, emptyPlans, matchWords, signed, ty
 import { ProductPicker } from '../_makers/ProductPicker'
 import { TriTick } from '../_makers/TriTick'
 import { Swap } from '../../_parts/Swap'
+import { Table } from '../../_parts/Table'
 import type { MakerForm } from '../_makers/useMaker'
 import { BlocksPanel, WordsPanel } from '../_makers/WordsPanel'
 import type { Idea } from '../_makers/words'
@@ -39,7 +40,7 @@ export function Setup({ f, set, currency, market, start, ideas, reading }: { f: 
           <Menu label="Empty" triggerProps={{ className: 'nds-btn sm' }} items={[{ id: 'k', label: 'Words', onSelect: () => write(ids, () => ({ words: [] })) }, { id: 'n', label: 'Blocked words and products', onSelect: () => write(ids, () => ({ blocks: [], blockProducts: [] })) }, { id: 'p', label: 'Products', onSelect: () => write(ids, () => ({ products: [] })) }]} />
           <ToolbarButton size="sm" icon={<Trash2 size={14} />} label={`Remove ${lines(on.length)}`} onClick={() => off(ids)} /></>}
       </div>
-      <SummaryTable label="Campaign setup" density="roomy" stackOnPhone columns={['', 'Campaign', 'Kind', 'Bid', 'Budget a day', 'Aims at', 'Blocked', /* the table knows a column by its head: two empty ones would be one */ ' ']} widths={['4%', '34%', '13%', '11%', '11%', '12%', '11%', '4%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'left', 'right']}
+      <Table label="Campaign setup" columns={['', 'Campaign', 'Kind', 'Bid', 'Budget a day', 'Aims at', 'Blocked', /* the table knows a column by its head: two empty ones would be one */ ' ']} widths={['36px', undefined, '100px', '102px', '116px', '118px', '106px', '40px']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'left', 'right']}
         rows={plans.map((p) => { const a = aim(p), tick = ticked.includes(p.id); return { id: p.id, cells: [
           <Checkbox key="t" checked={tick} onChange={(e) => setTicked((t) => (e.target.checked ? [...t, p.id] : t.filter((x) => x !== p.id)))} aria-label={`Tick ${p.name}`} />,
           <span key="n" className="mk-full" title={p.name}><Input size="sm" value={p.name} aria-label={`Name of ${p.name}`} aria-invalid={!p.name.trim() || undefined} onChange={(e) => write([p.id], () => ({ name: e.target.value, ownName: true }))} /></span>,
