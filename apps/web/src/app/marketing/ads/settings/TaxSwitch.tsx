@@ -5,7 +5,7 @@
  * says what changes first, for each market; the switch moves only for what stands there. Off lets ads cost more again: it asks for a tick
  * and the right to raise, and says who has that right.
  */
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Percent } from 'lucide-react'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { taxLookHead, taxNeedsSays, type AdsTaxLookAnswer, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
@@ -28,12 +28,14 @@ type To = 'on' | 'off'
 
 export function TaxSwitchCard() {
   const read = useRead<{ shops: AdsTaxSwitch[] }>(PATH), [open, setOpen] = useState<{ shop: AdsTaxShop; to: To; more: boolean } | null>(null), [said, setSaid] = useState<{ title: string; says: string[] } | null>(null)
+  // The look replaces the window that waited for it: both give the focus back to the button that was pressed.
+  const pressed = useRef<HTMLElement | null>(null)
   return (
     <Card title="Take the tax out of what ads may cost" sub="The tax in a price is not your money. With this on, Nexus counts without it, so ads may cost less." right={<IconTile tone="info"><Percent size={16} aria-hidden /></IconTile>}>
       {said && <Banner tone="success" title={said.title} onDismiss={() => setSaid(null)}>{said.says.length > 0 && <Lines list={said.says} />}</Banner>}
       {read.error && !read.data ? <NotRead what="The two switches" onRetry={() => read.again()}>They stand as before. {read.error}</NotRead> : !read.data ? <Skeleton height={130} />
-        : <div>{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={(to) => setOpen({ shop: s.shop, to, more: s.on && to === 'on' })} />)}</div>}
-      {open && <TaxWindow {...open} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: `${shopName(open.shop)}: ${p.switch.on ? 'counts without the tax now' : 'counts with the tax again'}`, says: p.says }) }} onUnsure={() => read.again(true)} />}
+        : <div>{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={(to) => { pressed.current = document.activeElement as HTMLElement | null; setOpen({ shop: s.shop, to, more: s.on && to === 'on' }) }} />)}</div>}
+      {open && <TaxWindow {...open} backTo={() => pressed.current} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: `${shopName(open.shop)}: ${p.switch.on ? 'counts without the tax now' : 'counts with the tax again'}`, says: p.says }) }} onUnsure={() => read.again(true)} />}
     </Card>
   )
 }
@@ -46,18 +48,18 @@ export function SwitchRow({ s, onPress }: { s: AdsTaxSwitch; onPress: (to: To) =
 }
 
 const titleOf = (shop: AdsTaxShop, to: To, more = false) => (to === 'on' ? `${shopName(shop)}: take the tax out${more ? ' in more markets' : ''}?` : `${shopName(shop)}: put the tax back in?`)
-function TaxWindow({ shop, to, more, onClose, onDone, onUnsure }: { shop: AdsTaxShop; to: To; more: boolean; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
+function TaxWindow({ shop, to, more, backTo, onClose, onDone, onUnsure }: { shop: AdsTaxShop; to: To; more: boolean; backTo: () => HTMLElement | null; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
   const read = useRead<AdsTaxLookAnswer>(`${PATH}/${shop.toLowerCase()}/look?to=${to}`)
-  if (read.data) return <TaxLook key={read.data.look.seen} answer={read.data} onAgain={() => read.again(true)} onClose={onClose} onDone={onDone} onUnsure={onUnsure} />
+  if (read.data) return <TaxLook key={read.data.look.seen} answer={read.data} backTo={backTo} onAgain={() => read.again(true)} onClose={onClose} onDone={onDone} onUnsure={onUnsure} />
   return (
-    <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={titleOf(shop, to, more)} subtitle="First look at what it changes." footer={<><span className="ads-grow" /><Button onClick={onClose}>Not now</Button></>}>
+    <Modal open size="xl" initialFocus="dialog" returnFocusTo={backTo} onClose={onClose} title={titleOf(shop, to, more)} subtitle="First look at what it changes." footer={<><span className="ads-grow" /><Button onClick={onClose}>Not now</Button></>}>
       {read.error ? <NotRead what="What this changes" onRetry={() => read.again(true)}>The switch stands as before. {read.error}</NotRead> : <Skeleton height={320} />}
     </Modal>
   )
 }
 
 /** The window once Nexus knows what changes. What stands here is what the press sends back. */
-export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: { answer: AdsTaxLookAnswer; onAgain: () => void; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
+export function TaxLook({ answer: first, backTo, onAgain, onClose, onDone, onUnsure }: { answer: AdsTaxLookAnswer; backTo?: () => HTMLElement | null; onAgain: () => void; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
   const [look, setLook] = useState(first.look), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null), [all, setAll] = useState(false)
   const to = look.to, closed = taxNeedsSays(first), ebay = look.shop === 'EBAY', most = look.most.map((x) => ({ x, r: lineRow(x, to) })).filter((m): m is typeof m & { r: NonNullable<typeof m.r> } => !!m.r), losses = (look.losses?.lines ?? []).map((x) => ({ x, r: lineRow(x, to)! })), moves = to === 'off' ? look.counts.up : look.counts.down
   const press = async () => {
@@ -74,7 +76,7 @@ export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: {
     setBusy(false)
   }
   return (
-    <Modal open size="xl" initialFocus="dialog" onClose={() => { if (!busy) onClose() }} title={titleOf(look.shop, to, look.markets.some((m) => m.already))} subtitle={to === 'on' ? 'Look first, then say yes. You can switch it off again.' : 'Look first, then say yes. Ads may cost more after this.'}
+    <Modal open size="xl" initialFocus="dialog" returnFocusTo={backTo} onClose={() => { if (!busy) onClose() }} title={titleOf(look.shop, to, look.markets.some((m) => m.already))} subtitle={to === 'on' ? 'Look first, then say yes. You can switch it off again.' : 'Look first, then say yes. Ads may cost more after this.'}
       footer={<><Button heldReason={busy ? 'One moment…' : null} onClick={onClose}>Not now</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : closed ?? (look.raises && !sure ? 'Tick the box first' : null)} onClick={() => void press()}>{busy ? 'Switching…' : to === 'on' ? 'Yes, take the tax out' : 'Yes, put the tax back in'}</Button></>}>
       <div className="ads-col ads-gap">
         {no && <NotDone title="Not switched" words={no} />}
