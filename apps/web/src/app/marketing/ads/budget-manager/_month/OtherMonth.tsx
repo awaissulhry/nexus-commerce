@@ -24,11 +24,12 @@ import { calendarOf, shapeOf, weightsOf } from '../_model/calendar'
 import { campaignWords, curveOf, dayWords, draftKey, firstFault, lineOf, listWords, monthName, placeWords, reviewOf, savePlan, sums, sumWords, withChange, type MonthDraft, type MonthField, type MonthLine, type PlanChange } from '../_model/month'
 import { DaysCard, type DaysValue } from './DaysCard'
 import { budgetCol, modeCol, MonthReview, stopCol, whereCol, type TabProps } from './MonthTab'
+import { BoxesOf, useBoxes } from '../../_parts/boxes'
 
 const SLIM = { suppressHeaderMenuButton: true }
 const SHAPES = { same: 'Same every day', weekend: 'More at weekends', last: 'Like the month before', quiet: 'Less on some days' } as const
 export function OtherMonth({ answer: m, read, q, put, held, onDirty, now }: Omit<TabProps, 'say'> & { /** This month, beside which a plan is made. */ now: Read<AdsMonthAnswer> }) {
-  const where = useWhere(), past = m.kind === 'past', name = monthName(m.month, now.data?.month ?? m.month), here = now.data ? monthName(now.data.month) : 'This month'
+  const boxes = useBoxes(), [dropped, setDropped] = useState(0), where = useWhere(), past = m.kind === 'past', name = monthName(m.month, now.data?.month ?? m.month), here = now.data ? monthName(now.data.month) : 'This month'
   const [draft, setDraft] = useState<MonthDraft>({}), [days, setDays] = useState<Record<string, DaysValue>>({}), [day, setDay] = useState(6), [look, setLook] = useState(false), [who, setWho] = useState('')
   const rows = useMemo(() => m.rows.filter((r) => where.has(r.channel, r.market)), [m.rows, where]), lines = useMemo(() => rows.map((r) => lineOf(r, draft, m)), [rows, draft, m]), whole = lines.filter((l) => !l.row.tag)
   const beside = useMemo(() => new Map((now.data?.rows ?? []).map((r) => [r.id, lineOf(r, {}, now.data!)])), [now.data])
@@ -72,7 +73,7 @@ export function OtherMonth({ answer: m, read, q, put, held, onDirty, now }: Omit
     const has = (x: MonthField) => draftKey(l.id, x) in mine, d = days[l.id]
     return { keys: [...(['budget', 'pace', 'stop'] as const).filter(has).map((x) => draftKey(l.id, x)), ...(d ? [`${l.id}:days`] : [])], change: { ...(has('budget') ? { budgetCents: l.budget } : {}), ...(has('pace') ? { pace: l.pace === 'AUTO' } : {}), ...(has('stop') ? { stop: l.stop } : {}), ...(d ? { calendar: d.shape === 'same' ? [] : calendarOf(d.weights, 0, []) } : {}) } }
   }
-  return (<>
+  return (<BoxesOf boxes={boxes}>
     {past ? <Banner tone="info" title={`${name} is closed`} action={<Button size="sm" onClick={() => put({ m: null, open: null })}>Back to {here}</Button>}>You can look, and change nothing. All bids that were very low came back on the 1st.</Banner>
       : <Banner tone={none.length ? 'warning' : 'info'} icon={<CalendarPlus size={18} aria-hidden />} title={none.length ? `${listWords(none.map((l) => placeWords(l.row)))}: no budget for ${name}` : `${name} is ready`} action={can.length ? <Button size="sm" heldReason={held} onClick={() => copy(none.length ? none : can)}>Copy {here}, with both helpers</Button> : undefined}>{none.length ? `From ${dayWords(m.month, 1)} nothing guards ${none.length === 1 ? 'this market' : 'these markets'}. ` : ''}The plan starts on {dayWords(m.month, 1)}, 00:00 UTC. Each helper has its own switch. “Every month” is planned: today nothing copies a month, so copy it here, look and save.</Banner>}
     <Tiles metrics={tiles} linkAs={AdsLink} />
@@ -82,15 +83,15 @@ export function OtherMonth({ answer: m, read, q, put, held, onDirty, now }: Omit
       nothing={<EmptyState title={rows.length ? 'Nothing fits these filters' : 'No budget here'} description={rows.length ? 'Take one away.' : `Nothing is known of ${name} here.`} />} />
     <div className="ads-m-side">
       <Card title={`Money for each day${sel ? `, ${placeWords(sel.row)}` : ''}`} sub={!sel ? undefined : past ? `What each day of ${name} cost` : sel.row.standing ? 'eBay has one limit for every month, and no plan by day' : sel.budget ? 'A sale day can have more. The rest gets less by itself' : 'Set a budget first'} right={sel && <Listbox size="sm" width={186} ariaLabel="Which market" value={sel.id} onChange={setWho} options={whole.map((l) => ({ value: l.id, label: placeWords(l.row) }))} />}>
-        {sel && (past || (sel.budget && !sel.row.standing) ? <DaysCard key={sel.id} m={m} row={sel.row} budgetCents={sel.budget && !Number.isNaN(sel.budget) ? sel.budget : null} value={valueOf(sel)} onChange={(v) => setDays((d) => ({ ...d, [sel.id]: v }))} held={!!(held ?? sel.held)} day={day} onDay={setDay} /> : <p className="ads-sub">{sel.row.standing ? 'Change the limit in the list.' : 'Without a budget there is nothing to share.'}</p>)}
+        {sel && (past || (sel.budget && !sel.row.standing) ? <DaysCard key={`${sel.id} ${dropped}`} m={m} row={sel.row} budgetCents={sel.budget && !Number.isNaN(sel.budget) ? sel.budget : null} value={valueOf(sel)} onChange={(v) => setDays((d) => ({ ...d, [sel.id]: v }))} held={!!(held ?? sel.held)} day={day} onDay={setDay} /> : <p className="ads-sub">{sel.row.standing ? 'Change the limit in the list.' : 'Without a budget there is nothing to share.'}</p>)}
       </Card>
       <Card title={past ? `How ${name} went` : `The plan of ${name}`} sub={`${kinds.length > 1 ? `All budgets in ${together[0]?.row.currency}` : 'All budgets together'}${past ? ', day by day' : '. The line is where you should be on each day'}`}>
         {together.length > 0 && <Curve data={curveOf(together, m.days, past ? m.days : 0)} capCents={together.reduce((a, l) => a + (l.budget && !Number.isNaN(l.budget) ? l.budget : 0), 0)} currency={together[0]!.row.currency} height={340} done={0} />}
       </Card>
     </div>
-    {n > 0 && <EditModeBar message={<><b>{many(n, 'change')}</b> for {name}, not saved{wrong && <span className="ads-m-bad"> · {wrong}</span>}</>} count={n} applyLabel="Look and save…" applyHeldReason={wrong ?? undefined} onApply={() => setLook(true)} onDiscard={() => { setDraft({}); setDays({}) }} />}
+    {n > 0 && <EditModeBar message={<><b>{many(n, 'change')}</b> for {name}, not saved{wrong && <span className="ads-m-bad"> · {wrong}</span>}</>} count={n} applyLabel="Look and save…" applyHeldReason={boxes.why ?? wrong ?? undefined} onApply={() => setLook(true)} onDiscard={() => { setDraft({}); setDays({}); setDropped((x) => x + 1) }} />}
     {look && <MonthReview m={m} changes={() => [...reviewOf(lines, mine, m.month), ...myDays.map(([id, d]) => ({ id: `${id}:days`, where: placeWords(lines.find((l) => l.id === id)!.row), what: 'Money for each day', now: 'As before', next: d.shape ? SHAPES[d.shape] : 'By hand' }))]}
       saves={() => lines.flatMap((l) => { const c = changeOf(l); return c.keys.length ? [savePlan(l.row, m.month, l.row.plan, c.change, c.keys)] : [] })}
       onSent={(keys) => { setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !keys.includes(k)))); setDays((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !keys.includes(`${id}:days`)))); void read.again() }} onClose={() => setLook(false)} />}
-  </>)
+  </BoxesOf>)
 }

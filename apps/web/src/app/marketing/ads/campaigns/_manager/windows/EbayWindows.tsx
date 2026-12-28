@@ -19,6 +19,7 @@ import type { WindowProps } from './Windows'
 import { serverWords } from '../../../_shared/serverWords'
 import { Planned } from '../../../_parts/Planned'
 import { NEEDS_MARGINS, whole } from '../../../_shared/whole'
+import { BoxesOf, useBoxes } from '../../../_parts/boxes'
 
 const E = '/api/ebay-ads'
 type Changed = (o: readonly Outcome[]) => void
@@ -41,15 +42,15 @@ export const promoteStep = (l: { key: string; id: string; name: string; channel:
 const removeSteps = (l: EbayListing): Step[] => l.runs.filter((r) => r.general).map((r): Step => ({ id: `out:${l.key}:${r.id}`, kind: 'run', line: lineOf(l), now: r.name, next: 'Out of the ads', to: 'shop', stops: true, many: `ebay:remove:${r.id}`, req: { method: 'POST', path: `${E}/campaigns/${encodeURIComponent(r.id)}/ads/remove`, body: { listingIds: [l.itemId] } } }))
 
 export function PromoteWindow({ listings, chosen, testMode, onClose, onChanged }: Pick<WindowProps, 'testMode' | 'onClose'> & { onChanged: Changed; listings?: string[]; chosen?: EbayListing[] }) {
-  const flow = useFlow(onChanged, testMode), list = chosen ?? [], markets = [...new Set(list.map((l) => l.market))], camps = useGeneral(markets.length === 1 ? markets[0]! : null)
+  const boxes = useBoxes(), flow = useFlow(onChanged, testMode), list = chosen ?? [], markets = [...new Set(list.map((l) => l.market))], camps = useGeneral(markets.length === 1 ? markets[0]! : null)
   const [camp, setCamp] = useState(''), [rate, setRate] = useState(8), [why, setWhy] = useState(''), [pasted, setPasted] = useState((listings ?? []).join('\n'))
   useEffect(() => { if (!camp && camps.list?.[0]) setCamp(camps.list[0].id) }, [camps.list, camp])
   const c = camps.list?.find((x) => x.id === camp), numbers = pasted.split(/[\s,;]+/).filter((x) => /^\d{9,15}$/.test(x)), over = list.filter((l) => l.losesOver != null && rate > l.losesOver)
   const target = c && { id: c.id, name: c.name, marketplace: `EBAY_${c.market === 'UK' ? 'GB' : c.market}` }
   const steps = target ? [...list.map((l) => promoteStep(lineOf(l), target, rate, why)), ...numbers.filter((x) => !list.some((l) => l.itemId === x)).map((x) => promoteStep({ key: x, id: x, name: x, channel: 'EBAY' }, target, rate, why))] : []
-  const done = flow.phase === 'done', held = markets.length > 1 ? 'These listings are in different markets: take one market at a time' : !steps.length ? (target ? 'Paste at least one eBay number' : 'Pick a campaign first') : over.length && !why.trim() ? 'Write why first: this rate loses money' : null
+  const done = flow.phase === 'done', held = markets.length > 1 ? 'These listings are in different markets: take one market at a time' : boxes.why ? boxes.why : !steps.length ? (target ? 'Paste at least one eBay number' : 'Pick a campaign first') : over.length && !why.trim() ? 'Write why first: this rate loses money' : null
   return (
-    <Modal className="am-win" open onClose={onClose} size="lg" title={done ? outcomeWords(flow.outcomes) : list.length ? `Promote ${list.length} ${list.length === 1 ? 'listing' : 'listings'}` : 'Promote listings'} subtitle={done ? undefined : 'You pay the rate only when the ad brings a sale.'}
+    <BoxesOf boxes={boxes}><Modal className="am-win" open onClose={onClose} size="lg" title={done ? outcomeWords(flow.outcomes) : list.length ? `Promote ${list.length} ${list.length === 1 ? 'listing' : 'listings'}` : 'Promote listings'} subtitle={done ? undefined : 'You pay the rate only when the ad brings a sale.'}
       footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><GoesTo to={testMode ? 'Nexus' : 'eBay'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={held} onClick={() => flow.start(steps)}>Promote {steps.length || ''}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Listing" /> : (
         <div className="am-col am-gap">
@@ -61,7 +62,7 @@ export function PromoteWindow({ listings, chosen, testMode, onClose, onChanged }
             : <Field label="eBay numbers" hint={`One on each line, or with spaces. ${numbers.length} found`}><Textarea rows={4} value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="eBay numbers" placeholder="256568121061" /></Field>}
         </div>
       )}
-    </Modal>
+    </Modal></BoxesOf>
   )
 }
 
@@ -124,14 +125,14 @@ export function TakeOutWindow({ list, testMode, onClose, onChanged }: { list: Eb
 
 /** One product in one market: which of its listings should get the ads? */
 export function WinsWindow({ g, testMode, onClose, onChanged }: { g: ListingGroup; testMode: boolean; onClose: () => void; onChanged: Changed }) {
-  const flow = useFlow(onChanged, testMode), [how, setHow] = useState<'all' | 'best' | 'pick'>(g.best ? 'best' : 'pick'), [on, setOn] = useState<string[]>(g.listings.filter((l) => l.runs.some((r) => r.general)).map((l) => l.key))
+  const boxes = useBoxes(), flow = useFlow(onChanged, testMode), [how, setHow] = useState<'all' | 'best' | 'pick'>(g.best ? 'best' : 'pick'), [on, setOn] = useState<string[]>(g.listings.filter((l) => l.runs.some((r) => r.general)).map((l) => l.key))
   const home = useMemo(() => { const from = g.best ?? g.listings.find((l) => l.runs.some((r) => r.general)); const r = from?.runs.find((x) => x.general); return r && from ? { id: r.id, name: r.name, marketplace: from.marketplace, rate: r.ratePct ?? 8 } : null }, [g])
   const [rate, setRate] = useState(home?.rate ?? 8), want = new Set(how === 'all' ? g.listings.map((l) => l.key) : how === 'best' ? (g.best ? [g.best.key] : []) : on)
   const steps = g.listings.flatMap((l) => { const has = l.runs.some((r) => r.general); return want.has(l.key) && !has && home ? [promoteStep(lineOf(l), home, rate, '')] : !want.has(l.key) && has ? removeSteps(l) : [] })
   const main = g.listings.find((l) => l.main), lost = g.listings.filter((l) => l.clicks > 0 && !l.orders), lostFees = whole(lost, (l) => l.feesCents), out = steps.filter((s) => s.stops).length, done = flow.phase === 'done'
   return (
-    <Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : `${g.name}: ${g.listings.length} ${g.listings.length === 1 ? 'listing' : 'listings'} in ${adsMarketName(g.market)}`} subtitle={done ? undefined : 'They sell the same pieces from one stock. Only the listing that brings the sale costs a fee.'}
-      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><span className="am-sub">{out ? `${out} ${out === 1 ? 'listing leaves' : 'listings leave'} the ads. They stay for sale.` : 'Nothing leaves the ads.'}</span><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={steps.length ? null : how !== 'best' && !home ? 'Promote one of them first: then the others can join its campaign' : 'This is how it is now'} onClick={() => flow.start(steps)}>Save {steps.length || ''}</Go></>}>
+    <BoxesOf boxes={boxes}><Modal className="am-win" open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : `${g.name}: ${g.listings.length} ${g.listings.length === 1 ? 'listing' : 'listings'} in ${adsMarketName(g.market)}`} subtitle={done ? undefined : 'They sell the same pieces from one stock. Only the listing that brings the sale costs a fee.'}
+      footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><span className="am-sub">{out ? `${out} ${out === 1 ? 'listing leaves' : 'listings leave'} the ads. They stay for sale.` : 'Nothing leaves the ads.'}</span><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={boxes.why ? boxes.why : steps.length ? null : how !== 'best' && !home ? 'Promote one of them first: then the others can join its campaign' : 'This is how it is now'} onClick={() => flow.start(steps)}>Save {steps.length || ''}</Go></>}>
       {done ? <Results outcomes={flow.outcomes} noun="Listing" /> : <div className="am-col am-gap">
         {g.best && main && g.best !== main && <Banner tone="info" title={`“${g.best.label}” sells better than your main listing`}>{ordersWords(g.best.orders)} orders against {ordersWords(main.orders)}. 30 days are not much: look again in two weeks.</Banner>}
         <div className="am-three"><RadioCard name="wins" checked={how === 'all'} selected={how === 'all'} onChange={() => setHow('all')} title="All listings" description="Each one with its own rate. Buyers can meet you more than once." /><RadioCard name="wins" checked={how === 'best'} selected={how === 'best'} disabled={!g.best} onChange={() => setHow('best')} title="Only the best one" description={<>Now, once. That Nexus asks you when another one becomes the best is <Planned /></>} /><RadioCard name="wins" checked={how === 'pick'} selected={how === 'pick'} onChange={() => setHow('pick')} title="I choose" description="Turn each listing on or off below." /></div>
@@ -140,7 +141,7 @@ export function WinsWindow({ g, testMode, onClose, onChanged }: { g: ListingGrou
         <p className="am-check"><Package size={14} aria-hidden /><span>{g.stock == null ? 'One stock for all of them.' : <b>One stock of {count(g.stock)}.</b>} When it is empty, the ads of all of them stop together.</span></p>
         {lost.length > 0 && <p className="am-small am-sub">{lost.length} {lost.length === 1 ? 'listing' : 'listings'} got clicks and no order{lostFees == null ? '' : `: ${money(lostFees, lost[0]!.currency)} of fees`}.</p>}
       </div>}
-    </Modal>
+    </Modal></BoxesOf>
   )
 }
 

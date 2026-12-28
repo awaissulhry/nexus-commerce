@@ -17,6 +17,7 @@ import { colour } from './bits'
 import type { LevelScope, LevelUse, OwnState } from './AllLevels'
 import { GoesBack, LevelForm, OwnLine } from './LevelForm'
 import { notDone } from '../../../_shared/lostWords'
+import { useBoxesHere } from '../../../_parts/boxes'
 
 export interface LevelPanelProps {
   row: LevelRow
@@ -31,7 +32,7 @@ export interface LevelPanelProps {
 export function LevelPanel({ row, own, onOwn, campaigns, week, use, prices, symbol, examples, scope: asked, onScope, onNew, onAll, onRows, readOnly }: LevelPanelProps) {
   const scope = asked === 'one' && !campaigns.length ? 'here' : asked
   const [campaign, setCampaign] = useState(''), [std, setStd] = useState<Own | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null)
-  const no = said && !said.ok ? notDone('Not saved', said.words) : null
+  const box = useBoxesHere()?.why ?? null, no = said && !said.ok ? notDone('Not saved', said.words) : null
   const id = campaigns.some((c) => c.id === campaign) ? campaign : campaigns[0]?.id ?? ''
   useEffect(() => { setStd(null); setSaid(null) }, [row.id, scope])
 
@@ -69,7 +70,7 @@ export function LevelPanel({ row, own, onOwn, campaigns, week, use, prices, symb
       )}
       {scope === 'all' && (
         <Banner tone={no ? no.tone : said?.ok && !std ? 'success' : 'warning'} title={no?.title}
-          action={std ? <span className="ads-row tight"><Button size="sm" onClick={() => { setStd(null); setSaid(null) }}>Undo</Button><Button size="sm" variant="primary" heldReason={busy ? 'Saving…' : null} onClick={() => void saveAll()}>Save for all plans</Button></span> : undefined}>
+          action={std ? <span className="ads-row tight"><Button size="sm" onClick={() => { setStd(null); setSaid(null) }}>Undo</Button><Button size="sm" variant="primary" heldReason={busy ? 'Saving…' : box} onClick={() => void saveAll()}>Save for all plans</Button></span> : undefined}>
           {no?.text ?? said?.words ?? `This changes the level in ${plans === 0 ? 'every plan that uses it later. No plan uses it now.' : plans === 1 ? 'the 1 plan that uses it.' : `all ${plans} plans that use it.`}`}
         </Banner>
       )}

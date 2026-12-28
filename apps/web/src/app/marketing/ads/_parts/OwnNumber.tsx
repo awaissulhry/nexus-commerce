@@ -12,7 +12,7 @@ export function OwnNumber({ why = NO_TAX, losing = [], value, onChange, min = 1,
   return (
     <div className="ads-col ads-gap">
       <p className="ads-check warn"><span><b>{why}.</b>{isTaxWords(why) && <> To fill it in here: <Planned /></>}{losing.length > 0 && ` ${losing.join(' ')}`}</span></p>
-      <Field label="Your own number" hint="What the ads may cost, in percent of their sales"><PercentStepper value={value ?? ''} min={min} max={max} suffix="%" onChange={(v) => onChange(Math.round(Number(v)) || null)} aria-label="Your own number, in percent" /></Field>
+      <Field label="Your own number" hint="What the ads may cost, in percent of their sales"><PercentStepper value={value ?? ''} min={min} max={max} suffix="%" onChange={onChange} onNone={() => onChange(null)} aria-label="Your own number, in percent" /></Field>
       {onSure && value !== null && <Checkbox checked={sure} onChange={(e) => onSure(e.target.checked)} label={MAY_LOSE} />}
     </div>
   )
