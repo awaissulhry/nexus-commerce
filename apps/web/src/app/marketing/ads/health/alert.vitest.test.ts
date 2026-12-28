@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsTodayAlert, AdsTodayAlerts, AdsTodayChoice, AdsTodayHealth, AdsTodayRepair } from '@nexus/shared/ads-today'
 import { bundlesOf } from '../campaigns/_manager/send'
 import { jobsOf } from '../campaigns/_manager/changes'
-import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, markedAt, ofShops, outWords, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
+import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, ofShops, outWords, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
 import { stepsOf } from './repair'
 import { markOf } from './mark'
 import type { Happened, Outcome } from '../campaigns/_manager/send'
@@ -94,8 +94,4 @@ it('the helpers of the chosen shops: with only eBay its rules, with only Amazon 
   const h = { helpers: ['rules', 'brain', 'ebay', 'send'].map((id) => ({ id })) } as never, ids = (amazon: boolean, ebay: boolean) => ofShops(h, { amazon, ebay })!.helpers!.map((x) => x.id)
   expect([ids(false, true), ids(true, false), ids(true, true), ids(false, false)]).toEqual([['ebay'], ['rules', 'brain', 'send'], ['rules', 'brain', 'ebay', 'send'], ['rules', 'brain', 'ebay', 'send']])
   expect([ofShops(null, { amazon: false, ebay: true }), ofShops({ helpers: null } as never, { amazon: false, ebay: true })!.helpers]).toEqual([null, null])
-})
-it('what was repaired or is quiet is told of the chosen shop only', () => {
-  const list = [{ trouble: 'too_expensive' as const }, { trouble: 'ebay_ended' as const }, { trouble: 'changed_there' as const }, { trouble: 'not_compared' as const }], at = (amazon: boolean, ebay: boolean) => markedAt(list, { amazon, ebay }).map((x) => x.trouble)
-  expect([at(false, true), at(true, false), at(true, true).length, at(false, false).length]).toEqual([['ebay_ended', 'changed_there'], ['too_expensive', 'not_compared'], 4, 4])
 })
