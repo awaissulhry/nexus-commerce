@@ -45,7 +45,7 @@ import { RuleDetailPending } from '../bid/rules/RulePanel'
 import { useBidRuleTasks } from '../bid/rules/useBidRuleTasks'
 import { ACCOUNTS } from '../negative-targeting/waste/rows'
 import { AboutWindow } from './AboutWindow'
-import { adDaysOf, modernAddress, ruleShowOf, ruleTabOf, showOf, viewOf, weekOf, winOf, wordTabOf, type RuleShow, type View, type Win } from './address'
+import { adDaysOf, LAND, modernAddress, ruleShowOf, ruleTabOf, showOf, viewOf, weekOf, winOf, wordTabOf, type RuleShow, type View, type Win } from './address'
 import { BidWindow } from './BidWindow'
 import { FileWindow } from './FileWindow'
 import { ListsWindow } from './ListsWindow'
@@ -86,7 +86,7 @@ function Page() {
 
   // ── where: a share belongs to one market ──
   const { on: amazon, markets } = useMemo(() => whereAsked('amazon', where), [where]), onlyEbay = !amazon && whereAsked('ebay', where).on, { readMarkets, ready: accounts, error: accountsUnread } = useAdsMarketplace(), noAccount = accounts && !accountsUnread && !readMarkets.length
-  const codes = useMemo(() => (markets?.length ? readMarkets.filter((m) => markets.includes(m)) : readMarkets), [markets, readMarkets]), asksAt0 = q.get('at')?.toUpperCase() ?? '', market = codes.includes(asksAt0) ? asksAt0 : codes[0] ?? '', on = amazon && !noAccount && !!market
+  const codes = useMemo(() => (markets?.length ? readMarkets.filter((m) => markets.includes(m)) : readMarkets), [markets, readMarkets]), landAsked = q.get(LAND)?.toUpperCase() ?? '', market = codes.includes(landAsked) ? landAsked : codes[0] ?? '', on = amazon && !noAccount && !!market
   const ruleMarket = markets?.length === 1 ? markets[0]! : 'all', several = markets && markets.length !== 1 ? markets : null, land = marketName(market)
 
   // ── who may do what ──
@@ -192,7 +192,7 @@ function Page() {
   const newRules = [{ label: 'Rule about our share', note: 'Bid more where buyers do not see us, less where we lead', href: makerHref('sov', { market: ruleMarket }) }, { label: 'Rule about searches', note: 'Bid more when more people search for a word', href: makerHref('keyword-tracker', { market: ruleMarket }) }]
 
   return (
-    <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<>{amazon && codes.length > 1 && view !== 'rules' && <SegmentedControl size="sm" ariaLabel="Every market has its own words: which one?" value={market} onChange={(m) => { clearActs(); setWords(''); put({ at: m === codes[0] ? null : m, list: null, week: null, q: null, ...SHUT }) }} options={codes.map((m) => ({ value: m, label: marketName(m) }))} />}<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button></>}>
+    <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<>{amazon && codes.length > 1 && view !== 'rules' && <SegmentedControl size="sm" ariaLabel="Every market has its own words: which one?" value={market} onChange={(m) => { clearActs(); setWords(''); put({ [LAND]: m === codes[0] ? null : m, list: null, week: null, q: null, ...SHUT }) }} options={codes.map((m) => ({ value: m, label: marketName(m) }))} />}<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?what=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button></>}>
       {onlyEbay ? <EmptyState icon={<Radar size={26} aria-hidden />} title="eBay tells nobody how often you are seen" description="eBay has no report about searches in the market and no number for your share or your place. So Nexus shows nothing here, and guesses nothing. These pages work for eBay:" action={<div className="ads-row"><Button asChild><AdsLink href="/marketing/ads/rules-automation/keyword-harvest?chs=ebay">Searches that sold on eBay</AdsLink></Button><Button asChild><AdsLink href="/marketing/ads/rules-automation/bid?chs=ebay&view=keywords">Your eBay keywords</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button></div>} /> : <>
         <Tiles minTileWidth={tileWidth(tiles)} metrics={tiles} />
         {mayAds && !noAccount && <Banner tone="info" icon={<Eye size={18} aria-hidden />} title="You can see ads here, not change them">To set a bid, to watch a word or to answer a rule, you need the permission “Manage campaigns”. The owner of the business gives it.</Banner>}

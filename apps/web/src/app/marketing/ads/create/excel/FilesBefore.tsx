@@ -30,7 +30,7 @@ export function FilesBefore({ files, shown, busy, onBack, onChecked }: { files: 
               {shown === j.id ? <Button size="sm" heldReason="It is open above">Look</Button> : <Button size="sm" asChild><AdsLink href={`${CREATE}?tab=excel&job=${encodeURIComponent(j.id)}`} aria-label={`Look at ${j.filename ?? 'this file'}`}>Look</AdsLink></Button>}
               {j.totalRows > 0 && <ToolbarButton size="sm" icon={<Download size={14} />} label={`Checked file of ${j.filename ?? 'this file'}`} onClick={() => onChecked(j.id, j.filename)} />}</span>] } })} />}
       {files.state === 'notRead' && files.data && <p className="ads-check warn"><span>This list is a little old: Nexus could not read it again. <Button variant="link" inline onClick={again}>Try again</Button></span></p>}
-      <p className="ads-small ads-sub">Files for eBay are not kept, and cannot go back: <Planned /> Until then: History of the campaign in the <AdsLink className="ads-link" href="/marketing/ads/campaigns?channel=ebay">Ad Manager</AdsLink>.</p>
+      <p className="ads-small ads-sub">Files for eBay are not kept, and cannot go back: <Planned /> Until then: History of the campaign in the <AdsLink className="ads-link" href="/marketing/ads/campaigns?chs=ebay">Ad Manager</AdsLink>.</p>
     </section>
   )
 }
