@@ -137,16 +137,23 @@ export function weekWords(week: Week): DayGroup[] {
   })
 }
 
-/** Days with more than two starts of a low hour, and the hours the third one loses: a campaign goes down at most twice a day. */
-export function lowTooOften(week: Week, rest: string, isLow: (key: string) => boolean): Array<{ day: number; starts: number; from: number; to: number }> {
-  const low = (d: number, h: number) => { const k = at(week, rest, d, h); return !!k && isLow(k) }
-  return week.flatMap((_, d) => {
-    const starts = HOURS.filter((h) => low(d, h) && !(h ? low(d, h - 1) : low(d - 1, 23)))
-    if (starts.length < 3) return []
-    let to = starts[2]!
-    while (to < 24 && low(d, to)) to++
-    return [{ day: d, starts: starts.length, from: starts[2]!, to }]
-  })
+/**
+ * Low hours that do not work, as `day-hour`. A campaign goes down at most twice a day, and the engine's day begins at midnight
+ * UTC, not at midnight of the plan (apps/api ad-rank-defend.job.ts `minBidEntriesToday`): from the third start on the bids
+ * stay as they are, until a new day begins inside the same low hours. `begins`: that hour on the plan's clock (`engineDayBegins`).
+ */
+export function lostLowHours(week: Week, rest: string, isLow: (key: string) => boolean, begins: number): Set<string> {
+  const lost = new Set<string>()
+  let down = false, starts = 0
+  // Twice around: the week goes on where it ended.
+  for (let i = 0; i < 2 * 7 * 24; i++) {
+    const d = Math.floor(i / 24) % 7, h = i % 24, k = at(week, rest, d, h)
+    if (h === begins) starts = 0
+    if (!k || !isLow(k)) { down = false; continue }
+    if (down) continue
+    if (starts < 2) { down = true; starts++ } else if (i >= 7 * 24) lost.add(`${d}-${h}`)
+  }
+  return lost
 }
 
 export interface Moment { day: number; hour: number }
@@ -156,6 +163,8 @@ export function momentIn(timezone: string, now: Date = new Date()): Moment {
   const day = DAYS.indexOf((parts.find((p) => p.type === 'weekday')?.value ?? 'Mon') as (typeof DAYS)[number])
   return { day: day < 0 ? 0 : day, hour: Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24 }
 }
+/** The hour of the plan's clock at which the engine's day begins: 01:00 in Rome in winter, 02:00 in summer. */
+export const engineDayBegins = (timezone: string, now: Date = new Date()): number => momentIn(timezone, new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`)).hour
 /** The next 24 hours, beginning with the hour of now. */
 export const next24 = (week: Week, rest: string, now: Moment) => HOURS.map((i) => {
   const h = now.hour + i, day = (now.day + Math.floor(h / 24)) % 7

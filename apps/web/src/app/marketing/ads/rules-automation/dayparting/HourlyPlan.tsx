@@ -34,11 +34,11 @@ import { useHourly } from './_data/useHourly'
 import { classicDraft, type ClassicSchedule } from './_model/classic'
 import { CLOCKS, clockOf, daySaid, whenSaid } from './_model/clock'
 import { addUp, bestHours, bestOf, ENOUGH_ORDERS, HOUR_NUMBERS, hourCell, hourGrid, isHourNumber, needsMoney, sameDaySales, sureWords, type HourCellWire, type HourGrid, type HourNumber } from './_model/hourNumbers'
-import { levelIn, levelOf, levelSays, type LevelRow } from './_model/levels'
+import { isLow, levelIn, levelOf, levelSays, type LevelRow } from './_model/levels'
 import { draftOf, hidesValues, isDirty, newDraft, planBody, saveHeld, splitValues, type PlanDraft, type StoredPlan } from './_model/planDraft'
 import { oneLevel, type SpecialDraft } from './_model/special'
 import { readyWeeks, type WeekTemplate } from './_model/starters'
-import { copyDay, DAYS_LONG, emptyWeek, hh, HOURS, lowTooOften, momentIn, paint, paintSpots, sameWeek, spotsFromText, weekOf, windowsToSave, type Week } from './_model/week'
+import { copyDay, DAYS_LONG, emptyWeek, engineDayBegins, hh, HOURS, lostLowHours, momentIn, paint, paintSpots, sameWeek, spotsFromText, spotWords, weekOf, windowsToSave, type Week } from './_model/week'
 import { AllLevels, type LevelScope, type LevelUse, type OwnState } from './_parts/AllLevels'
 import { Lv } from './_parts/bits'
 import { LevelPanel } from './_parts/LevelPanel'
@@ -279,7 +279,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
 
   const mix = [...levels.map((l) => ({ key: l.key, l, n: d.week.flat().filter((k) => k === l.key).length })), { key: '', l: levelIn(levels, d.rest), n: d.week.flat().filter((k) => !k).length }].filter((m) => m.n > 0)
   const shade = (m: (typeof mix)[number]) => ({ '--lv': m.key ? m.l.color : `color-mix(in srgb, ${m.l.color} 30%, var(--nds-surface-sunken))` }) as React.CSSProperties
-  const late = lowTooOften(calm, d.rest, (k) => levelIn(levels, k).low), money = prices.money ?? ((c: number) => (c / 100).toFixed(2))
+  const begins = engineDayBegins(d.timezone, new Date(board.now)), lost = lostLowHours(calm, d.rest, (k) => isLow(levelIn(levels, k)), begins), money = prices.money ?? ((c: number) => (c / 100).toFixed(2))
   const plural = (n: number) => `${n} ${n === 1 ? 'campaign' : 'campaigns'}`
   const nameWords = nameError || (twin ? 'You have a plan with this name. Give this one another name, or open the old plan.' : '')
 
@@ -331,7 +331,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
         </>}
       </div>
       {said && <Banner tone="info" onDismiss={() => setSaid('')}>{said}</Banner>}
-      {late.map((x) => <Banner key={x.day} tone="warning" title={`${DAYS_LONG[x.day]} has a low bid ${x.starts} times. The third one does not work.`}>Nexus lowers a campaign at most 2 times a day. From {hh(x.from)} to {hh(x.to % 24)} the ads run on with the bid of the hour before. Join two blocks, or take one away.</Banner>)}
+      {lost.size > 0 && <Banner tone="warning" title={lost.size === 1 ? '1 low hour of the week does not work' : `${lost.size} low hours of the week do not work`}>{spotWords(lost)}: the ads run on with the bid of the hour before. Nexus lowers a campaign at most 2 times a day, and its day begins at {hh(begins)} here. Join two blocks, or take one away.</Banner>}
       {view === 'chart' ? (grid ? <SalesChart key={number} grid={grid} first={number} symbol={symbol} familyOnly={onFamily} noSales={!familySales} noMoney={noMoney} /> : <p className="ads-sub">{!ids.length ? 'Add campaigns, then you see what sold when.' : over === 'none' ? 'Choose a number under “Bars show”.' : 'Reading what sold when…'}</p>)
         : view === 'week' ? <WeekPainter week={d.week} onChange={may ? change : undefined} onStroke={settle} brush={brush} rest={d.rest} levels={levels} prices={prices} bars={bars} now={now} />
         : <WeekList week={d.week} levels={levels} prices={prices} brush={brush} onWeek={may ? step : undefined} />}
