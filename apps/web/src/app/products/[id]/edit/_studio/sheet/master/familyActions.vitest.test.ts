@@ -400,7 +400,7 @@ describe('copying a child reports stock synchronisation honestly', () => {
     const c = ctx({ ops: o, pending: { newVariation: { sku: 'NEW', name: 'New', copyFromProductId: 'c1', axisValues: { Colore: 'New', Taglia: 'XXL' } } } })
     const impact = await find(c, 'add-variation').preflight!([])
     expect(o.listings).toHaveBeenCalledWith('c1')
-    expect(impact.sideEffects).toContain('Channel records are copied from c1 on 2 coordinates. They are not published, but stock synchronisation does not exclude them — the cascade filters on "sync paused", not on "published".')
+    expect(impact.sideEffects).toContain('The 2 listings of c1 are copied. They are not published, but stock changes are sent for them too.')
     expect(o.addVariation).not.toHaveBeenCalled()
   })
 })

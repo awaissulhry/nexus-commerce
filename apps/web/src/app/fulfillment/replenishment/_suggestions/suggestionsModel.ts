@@ -15,6 +15,7 @@
  */
 import { dismissedUntil, waitsForOrder, type Dismissed } from '../_lib/dismissed'
 import { supplySeverity, type SupplyLevel, type SupplyOrderGap, type SupplyStatus } from '@nexus/shared/supply-status'
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { euros } from '../_shell/replFlow'
 import {
   levelsFromUrgency, parseSuggestionParams, serializeSuggestionParams, type SuggestionParams, type Urgency,
@@ -291,6 +292,9 @@ export function eurUnitCents(r: Pick<SuggestionRow, 'unitCostCents' | 'unitCostC
   return Math.round(r.unitCostCents / r.fxRateUsed)
 }
 
+/** The server kept the cost back (no right to see it). That is not "nobody knows the cost": then it is null. */
+export const costHidden = (r: Pick<SuggestionRow, 'unitCostCents'>): boolean => isHidden(r.unitCostCents)
+
 /** Landed: the unit in EUR plus its share of the freight (EUR). */
 export function landedUnitCents(r: SuggestionRow): number | null {
   const unit = eurUnitCents(r)
@@ -548,12 +552,12 @@ export function sortRows(rows: readonly SuggestionRow[], sorts: readonly string[
 
 /** The Sort chip's choices: each one a multi-sort (kept in `?sorts=`). */
 export const SORT_CHOICES: ReadonlyArray<{ value: string; label: string; short: string }> = [
-  { value: 'urgency.asc,orderBy.asc', label: 'Supply status, then order by', short: 'Supply status, Order by' },
+  { value: 'urgency.asc,orderBy.asc', label: 'Supply status, then order by', short: 'Supply status' },
   { value: 'orderBy.asc,urgency.asc', label: 'Order by, soonest first', short: 'Order by ↑' },
   { value: 'value.desc,urgency.asc', label: 'Value to order, highest first', short: 'Value ↓' },
   { value: 'cover.asc,urgency.asc', label: 'Cover, lowest first', short: 'Cover ↑' },
   { value: 'qty.desc', label: 'Suggested quantity, highest first', short: 'Qty ↓' },
-  { value: 'supplier.asc,urgency.asc', label: 'Supplier A–Z, then supply status', short: 'Supplier, Supply status' },
+  { value: 'supplier.asc,urgency.asc', label: 'Supplier A–Z, then supply status', short: 'Supplier A–Z' },
   { value: 'sku.asc', label: 'SKU A–Z', short: 'SKU ↑' },
 ]
 
@@ -596,7 +600,7 @@ export function familyOf(parentId: string, members: readonly SuggestionRow[], al
   const worst = worstOf(members)
   const orderBys = members.map(m => m.orderByInDays).filter((d): d is number => d != null && Number.isFinite(d))
   const suppliers = new Set(members.map(m => supplierWords(m)))
-  let valueCents = 0
+  let valueCents = needing.some(costHidden) ? NaN : 0
   let noCost = 0
   for (const m of needing) {
     const v = rowValueCents(m)
@@ -708,7 +712,8 @@ export const tickNode = (d: DisplayRow): TickNode => ({ id: d.id, leaves: d.kind
 export interface KpisAnswer {
   recommendationsAwaitingReview?: { count: number; totalCents: number }
   stockoutRisk7d?: { count: number }
-  workingCapital?: { totalCents: number }
+  /** Pieces here now (own and Amazon) at landed cost in euro; `withoutCost`: products here with no cost in euro, not in the sum. */
+  workingCapital?: { totalCents?: number; withoutCost?: number }
   forecastAccuracy?: { avgPercentError: number | null; withinBandRate: number | null; sampleCount: number }
 }
 
@@ -725,7 +730,8 @@ export function tiles(o: {
   const under7 = rows ? rows.filter(coverUnder7).length : null
   let value: number | null = null
   let noCost = 0
-  if (rows) {
+  const hidden = !!rows?.some(costHidden)
+  if (rows && !hidden) {
     value = 0
     for (const r of rows) { const v = rowValueCents(r); if (v == null) noCost++; else value += v }
   }
@@ -737,10 +743,10 @@ export function tiles(o: {
     { id: 'orderByPassed', label: 'Order-by passed', value: n(passed), hint: 'Filters: order-by date passed' },
     { id: 'stockout7', label: 'Stockout in 7 d', value: n(under7), hint: 'Filters: under 7 days of cover' },
     {
-      id: 'value', label: 'Value to order', value: value == null ? '—' : euros(value),
+      id: 'value', label: 'Value to order', value: hidden ? HIDDEN_WORD : value == null ? '—' : euros(value),
       hint: rows ? `${rows.length} SKUs${noCost ? ` · ${noCost} without a cost` : ''}` : '—',
     },
-    { id: 'capital', label: 'Working capital', value: o.kpis?.workingCapital ? euros(o.kpis.workingCapital.totalCents) : '—', hint: 'Stock at landed cost' },
+    { id: 'capital', label: 'Working capital', value: o.kpis?.workingCapital ? euros(o.kpis.workingCapital.totalCents) : '—', hint: `Here now, own and Amazon${o.kpis?.workingCapital?.withoutCost ? ` · ${o.kpis.workingCapital.withoutCost} without a cost in €` : ''}` },
     { id: 'error', label: 'Forecast error · 30 d', value: o.kpis ? err : '—', hint: o.kpis ? band : '—' },
     {
       id: 'lost', label: 'Lost sales · 30 d', value: o.stockouts ? euros(o.stockouts.totalLostRevenueCents) : '—',

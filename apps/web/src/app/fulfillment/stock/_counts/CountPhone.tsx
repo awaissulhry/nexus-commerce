@@ -15,7 +15,7 @@ import { CameraScan, OfflineBanner, QuantityPad, SizeButtons } from '@/design-sy
 import { IdentityCell, SkuTag } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { clock, familyOf, findLine, parseCounted, signed, sizeLabel } from './countsModel'
+import { familyOf, findLine, leftOutWords, parseCounted, signed, sinceCountWords, sizeLabel } from './countsModel'
 import type { SessionRow } from './sessionColumns'
 import s from './counts.module.css'
 
@@ -28,7 +28,6 @@ export interface CountPhoneProps {
   onApply: (rows: SessionRow[]) => void
   onStart: () => void
   startHeld: string | null
-  last: { sku: string; at: number } | null
   online: boolean
   waiting: number
   /** Finish pressed in the header. */
@@ -73,7 +72,9 @@ export function CountPhone(p: CountPhoneProps) {
     )
   }
 
-  const counted = p.rows.filter((r) => r.canApply)
+  const counted = p.rows.filter((r) => r.canApply && !r.unsaved)
+  // Typed and not on the server, counted before or not: Apply leaves them out, and says so.
+  const unsaved = p.rows.filter((r) => r.editable && r.unsaved).length
   if (p.finishing || p.status !== 'IN_PROGRESS') {
     const differ = counted.filter((r) => r.books != null && r.books !== 0)
     const net = counted.reduce((t, r) => t + (r.books ?? 0), 0)
@@ -86,6 +87,7 @@ export function CountPhone(p: CountPhoneProps) {
             words={<><b>{differ.length}</b> differ · {counted.length - differ.length} match · net <b>{signed(net)}</b> {Math.abs(net) === 1 ? 'unit' : 'units'}</>}
             wordsText={`${differ.length} differ, ${counted.length - differ.length} match, net ${net} units`} />
         )}
+        {p.status === 'IN_PROGRESS' && unsaved > 0 && <Banner tone="warning" title={leftOutWords(unsaved)}>Press Keep counting to see them.</Banner>}
         {list.length === 0 && <p className={s.phoneMeta}>Nothing counted and not applied yet.</p>}
         <ul className={s.phoneList}>
           {list.map((r) => (
@@ -94,7 +96,7 @@ export function CountPhone(p: CountPhoneProps) {
                 <IdentityCell image={r.thumbnailUrl} title={<Link href={p.productHref(r.sku)} scroll={false} className="nds-cell-title-link">{r.title}</Link>} sub={<SkuTag>{r.sku}</SkuTag>} />
                 {r.books != null && r.canApply ? <b className={r.books < 0 ? s.out : r.books > 0 ? s.in : s.num}>{signed(r.books)}</b> : <span className={s.sub}>{r.statusWords}</span>}
               </div>
-              <span className={s.sub}>on hand now {r.now ?? '—'} · counted {r.counted ?? '—'}</span>
+              <span className={s.sub}>on hand now {r.now ?? '—'} · counted {r.counted ?? '—'}{r.canApply && r.movedSince !== 0 ? ` · ${sinceCountWords(r.movedSince)}` : ''}</span>
             </li>
           ))}
         </ul>
@@ -115,7 +117,6 @@ export function CountPhone(p: CountPhoneProps) {
         <Input touch type="search" aria-label="Scan or type a SKU" placeholder="Scan or type a SKU" value={code} onChange={(e) => setCode(e.target.value)} />
         <CameraScan trigger="icon" onScan={scan} heldReason={p.held} />
       </form>
-      {p.last && <p className={s.phoneMeta}>Last: {p.last.sku} · saved {clock(p.last.at)}</p>}
       {(!p.online || p.waiting > 0) && (
         <OfflineBanner
           online={p.online}

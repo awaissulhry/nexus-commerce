@@ -21,6 +21,8 @@ import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridDensityProvider, G
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
 import { Button, Input, NumberStepper, Pill, Select, Tag } from '@/design-system/primitives'
+import { SupplyLevelPill } from '@/design-system/viz/supply'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -31,8 +33,10 @@ import { BulkDraftModal } from '../_suggestions/BulkDraftModal'
 import type { SuggestionRow } from '../_suggestions/suggestionsModel'
 import { LEVEL_WORDS, levelOf } from '../_suggestions/supplyModel'
 import { planRequest, planWords, recentOrders, toMake, woPressGate, woRef, workOrderRows, isOpen, type MakeRow, type WorkOrder, type WorkOrderRow } from './inHouseModel'
-import { LevelPill } from './supplierColumns'
 import s from './supplier.module.css'
+
+/** A SKU's supply status, as on Suggestions. */
+const LevelPill = ({ r }: { r: SuggestionRow }) => <SupplyLevelPill level={levelOf(r)} title={r.supply?.rule} />
 
 export const COMPLETE_HELD = 'Coming later: Complete books the units into stock, but Nexus does not yet refuse a second Complete, ask where the units go, or check that nobody booked first, so it could book the same units twice.'
 
@@ -65,7 +69,7 @@ function MadeProduct({ sku, name, image, href }: { sku: string | null; name: str
 function MakeAction({ m: { row, open }, ctx, touch }: { m: MakeRow; ctx: MakeCell['ctx']; touch?: boolean }) {
   if (open) return <span>{openWords(open)}</span>
   const busy = ctx.busy.has(row.productId)
-  return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={ctx.held ?? (busy ? 'Planning…' : null)} onClick={() => ctx.plan(row)}>{busy ? 'Planning…' : 'Plan work order'}</Button>
+  return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={ctx.held ?? (busy ? 'Planning…' : null)} onClick={() => ctx.plan(row)}><SteadyWords now={busy ? 'Planning…' : 'Plan work order'} all={['Plan work order', 'Planning…']} /></Button>
 }
 
 function WoAction({ r, touch }: { r: WorkOrderRow; touch?: boolean }) {
@@ -219,7 +223,6 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
           columns={MAKE_CARD}
           fields={makeFields(makeCtx)}
           photo={m => ({ src: makePhoto(m) })}
-          cardMeta={m => <LevelPill r={m.row} />}
           count={`${make.length} ${make.length === 1 ? 'SKU' : 'SKUs'} to make`}
           search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={q} onChange={e => setQ(e.target.value)} />}
           tools={<FilterBar layout="chips" dimensions={levelDim} activeCount={levels.length} onClear={levels.length ? () => setLevels([]) : undefined} />}
@@ -240,7 +243,6 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
           columns={WO_CARD}
           fields={woFields(woCtx)}
           photo={r => ({ src: r.thumbnailUrl })}
-          cardMeta={r => <Pill tone={r.status.tone} dot>{r.status.words}</Pill>}
           count={woRows ? `${woRows.length} work ${woRows.length === 1 ? 'order' : 'orders'}` : undefined}
           search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a work order or SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={woQ} onChange={e => searchWo(e.target.value)} />}
           tools={<FilterBar layout="chips" dimensions={statusDim} activeCount={woStatus === 'recent' ? 0 : 1} />}
@@ -300,11 +302,14 @@ const makePhoto = (m: MakeRow) => m.row.thumbnailUrl ?? m.row.parentThumbnailUrl
 
 const MAKE_CARD: ColDef<MakeRow>[] = [
   { colId: 'product', headerName: 'Product', valueGetter: p => p.data?.row.name ?? '' },
+  { colId: 'level', headerName: 'Level' },
   { colId: 'sku', headerName: 'SKU' },
   { colId: 'suggest', headerName: 'Suggest' },
   { colId: 'action', headerName: 'Action' },
 ]
+// The state is an `aside`, not `cardMeta`: that one cut it ("O…"); an aside goes under a long name as a whole.
 const makeFields = (ctx: MakeCell['ctx']) => ({
+  level: { role: 'aside' as const, draw: (m: MakeRow) => <LevelPill r={m.row} /> },
   product: { role: 'title' as const, draw: (m: MakeRow) => <Link href={ctx.windowHref(m.row.sku)} scroll={false} className="nds-cardlist-link">{m.row.name}</Link> },
   sku: { role: 'subtitle' as const, draw: (m: MakeRow) => <SkuTag>{m.row.sku}</SkuTag> },
   suggest: { role: 'field' as const, draw: (m: MakeRow) => `${m.row.reorderQuantity.toLocaleString('en-GB')} u · cover ${m.row.daysOfStockLeft == null ? '—' : `${m.row.daysOfStockLeft} d`}` },
@@ -313,12 +318,14 @@ const makeFields = (ctx: MakeCell['ctx']) => ({
 
 const WO_CARD: ColDef<WorkOrderRow>[] = [
   { colId: 'product', headerName: 'Product', valueGetter: p => p.data?.name ?? p.data?.ref ?? '' },
+  { colId: 'state', headerName: 'State' },
   { colId: 'ref', headerName: 'Work order' },
   { colId: 'made', headerName: 'Made' },
   { colId: 'source', headerName: 'Source' },
   { colId: 'action', headerName: 'Action' },
 ]
 const woFields = (ctx: WoCell['ctx']) => ({
+  state: { role: 'aside' as const, draw: (r: WorkOrderRow) => <Pill tone={r.status.tone} dot>{r.status.words}</Pill> },
   product: { role: 'title' as const, draw: (r: WorkOrderRow) => (r.sku && r.name ? <Link href={ctx.windowHref(r.sku)} scroll={false} className="nds-cardlist-link">{r.name}</Link> : <b>{r.name ?? GONE}</b>) },
   ref: { role: 'subtitle' as const, draw: (r: WorkOrderRow) => <span className={s.links}>{r.sku && <SkuTag>{r.sku}</SkuTag>}<span>{r.ref}</span></span> },
   made: { role: 'field' as const, draw: (r: WorkOrderRow) => r.made },
@@ -347,7 +354,7 @@ export function NewWorkOrderModal({ rows, heldReason, onClose, onChanged }: { ro
       footer={(
         <>
           <Button onClick={onClose} heldReason={running ? 'The work order is being planned' : null}>Cancel</Button>
-          <Button variant="primary" heldReason={held} onClick={() => { if (row) void plan(row, qty, note || 'Planned by hand').then(ok => { if (ok) onClose() }) }}>{running ? 'Planning…' : `Plan ${qty} units`}</Button>
+          <Button variant="primary" heldReason={held} onClick={() => { if (row) void plan(row, qty, note || 'Planned by hand').then(ok => { if (ok) onClose() }) }}><SteadyWords now={running ? 'Planning…' : `Plan ${qty} units`} all={[`Plan ${qty} units`, 'Planning…']} /></Button>
         </>
       )}
     >

@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Plus } from 'lucide-react'
 import { InfoTip } from '../primitives/InfoTip'
+import { Button } from '../primitives/Button'
 import { ListboxPanel, type ListboxPanelOption } from '../components/ListboxPanel'
 import { useClickAway } from '../components/useClickAway'
 import { usePopoverPosition } from '../components/usePopoverPosition'
@@ -47,7 +48,30 @@ export interface ScopeBarReadiness {
    * `state`'s tone. Omit and the chip renders exactly as before.
    */
   summary?: string
+  /**
+   * WHY the dot has its colour, as a card with one action (`variant="menu"` only; 2026-12-24). The card opens under the
+   * trigger on hover and on keyboard focus, and stands beside the open list for the scope under the pointer or the cursor
+   * (below the list on a phone). With it the trigger and the list are as wide as the words need, the scope's name is never
+   * cut, and there is no native tooltip. Omit it and the bar renders exactly as before.
+   */
+  detail?: ScopeBarDetail
 }
+
+/** What the card of a scope says. The words are the caller's; the bar draws them and rewords nothing. */
+export interface ScopeBarDetail {
+  /** One bold sentence: "1 of 21 products cannot go out." */
+  headline: string
+  /** The first few things it is about, each with its own reason. */
+  items?: Array<{ id: string; title: string; text: string; imageUrl?: string | null }>
+  /** One sentence per line, under the items: "The other 20 have no blocking problem." */
+  notes?: string[]
+  /** The one thing to do about it. */
+  action?: { label: string; icon?: ReactNode; onSelect: () => void }
+}
+
+/** The card's words in one string, for a screen reader on the trigger. */
+export const scopeDetailText = (d: ScopeBarDetail): string =>
+  [d.headline, ...(d.items ?? []).map((i) => `${i.title}: ${i.text}`), ...(d.notes ?? [])].join(' ')
 
 /**
  * The worst of several scope states — the first of `SCOPE_READINESS_STATES` (declared in severity
@@ -127,6 +151,8 @@ function chipTitle(item: ScopeBarItem): string | undefined {
   const r = item.readiness
   if (!r) return undefined
   if (r === 'loading') return `${item.label} — checking readiness…`
+  // The card says it all, and a native tooltip would lie over it.
+  if (r.detail) return undefined
   const meta = readinessMeta(r.state, 'scope')
   // The state word and the percentage are both ON the chip now (§14.4), so the tooltip no longer
   // repeats them — it carries the part that does not fit: the sentence explaining the verdict. The
@@ -357,23 +383,126 @@ export function scopeMenuOptions(items: readonly ScopeBarItem[], showPercent = t
   })
 }
 
+/**
+ * Where a key goes between the open list and its card. PURE. The list keeps every key it has; from it, → and Tab step into
+ * the card's action. In the card, ← and Shift+Tab go back to the row; Tab leaves (the menu closes onto its trigger and the
+ * browser's Tab goes on); Esc closes.
+ */
+export function scopeCardKey(key: string, shift: boolean, at: 'list' | 'card', hasAction: boolean): 'action' | 'row' | 'leave' | 'close' | null {
+  if (at === 'list') return hasAction && !shift && (key === 'ArrowRight' || key === 'Tab') ? 'action' : null
+  if (key === 'Escape') return 'close'
+  if (key === 'ArrowLeft' || (key === 'Tab' && shift)) return 'row'
+  return key === 'Tab' ? 'leave' : null
+}
+
+/** ms a pointer rests on the trigger before its card opens, and on another row before the card changes to it. */
+const CARD_DELAY = 350
+const ROW_DELAY = 120
+/** ms the card waits for a pointer that is on its way from the trigger. */
+const CARD_BRIDGE = 180
+
+/** The card itself: the scope, the sentence, the first few reasons, and the one action. */
+function ScopeCard({ item, onAction }: { item: ScopeBarItem; onAction: (run: () => void) => void }) {
+  const r = item.readiness
+  if (!r || r === 'loading' || !r.detail) return null
+  const { headline, items = [], notes = [], action } = r.detail
+  return (
+    <div className="nds-scope-card" role="group" aria-label={`${item.label}: ${headline}`} data-scope-card={item.id}>
+      <span className="nds-scope-card-hd"><span className={`nds-scope-dot ${readinessMeta(r.state, 'scope').tone}`} aria-hidden />{item.label}</span>
+      <p className="nds-scope-card-line">{headline}</p>
+      {items.length > 0 && (
+        <ul className="nds-scope-card-items">
+          {items.map((i) => (
+            <li key={i.id}>
+              {i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" /> : <span className="nds-scope-card-noimg" aria-hidden />}
+              <span className="nds-scope-card-what"><span className="nds-scope-card-title">{i.title}</span><span className="nds-scope-card-text">{i.text}</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {notes.map((note) => <p className="nds-scope-card-note" key={note}>{note}</p>)}
+      {action && <Button size="sm" variant="primary" className="nds-scope-card-action" onClick={() => onAction(action.onSelect)}>{action.icon}{action.label}</Button>}
+    </div>
+  )
+}
+
 function ScopeMenu({ items, active, onChange, showPercent, labelId, ariaLabel }: {
   items: ScopeBarItem[]; active: string; onChange: (id: string) => void; showPercent: boolean; labelId?: string; ariaLabel: string
 }) {
   const [open, setOpen] = useState(false)
+  // The card under the closed trigger, and the row whose card stands beside the open list.
+  const [peek, setPeek] = useState(false)
+  const [shown, setShown] = useState(active)
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const faceId = useId()
-  const { popRef, style } = usePopoverPosition(open, ref, { width: 'anchor' })
-  useClickAway([ref, popRef], () => setOpen(false), open)
-  const close = () => { setOpen(false); triggerRef.current?.focus() }
+  const cardId = useId()
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // Closing the menu gives the focus back to the trigger; that focus must not open the card over what was just chosen.
+  const quiet = useRef(false)
+  const order = useRef<string[]>([])
+  // Two panels, two placements: the card alone and the list with its card have other sizes.
+  const menu = usePopoverPosition(open, ref, { width: 'anchor' })
+  const card = usePopoverPosition(peek && !open, ref, { width: 'auto' })
+  const { popRef, style } = open ? menu : card
+  const later = (ms: number, run: () => void) => { clearTimeout(timer.current); timer.current = setTimeout(run, ms) }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const close = () => { clearTimeout(timer.current); setOpen(false); setPeek(false); quiet.current = true; triggerRef.current?.focus() }
+  useClickAway([ref, menu.popRef, card.popRef], () => { setOpen(false); setPeek(false) }, open || peek)
   const item = items.find((i) => i.id === active)
   const r = item?.readiness
   const ready = r && r !== 'loading' ? r : null
   const tone = ready ? readinessMeta(ready.state, 'scope').tone : null
   const held = item?.disabled === true
+  const detailOf = (i: ScopeBarItem | undefined) => i?.readiness && i.readiness !== 'loading' ? i.readiness.detail : undefined
+  // Opt-in: a bar whose items carry no `detail` keeps its markup, its widths and its keys.
+  const rich = items.some((i) => detailOf(i))
+  const detail = detailOf(item)
+  const beside = items.find((i) => i.id === shown) ?? item
+  const act = (run: () => void) => { clearTimeout(timer.current); setOpen(false); setPeek(false); run() }
+  const focusAction = () => popRef.current?.querySelector<HTMLElement>('.nds-scope-card-action')?.focus()
+  const peekIn = () => { if (detail && !open) later(CARD_DELAY, () => setPeek(true)) }
+  const peekOut = () => { if (!open) later(CARD_BRIDGE, () => setPeek(false)) }
+
+  const onPanelKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const inCard = !!(e.target as HTMLElement).closest?.('.nds-scope-card')
+    const move = scopeCardKey(e.key, e.shiftKey, inCard ? 'card' : 'list', !!detailOf(open ? beside : item)?.action)
+    if (!move) return
+    // Leaving forward: the focus goes to the trigger, and the browser's own Tab carries on from there.
+    if (move === 'leave') { close(); return }
+    e.preventDefault()
+    e.stopPropagation()
+    if (move === 'action') focusAction()
+    else if (move === 'close' || !open) close()
+    else popRef.current?.querySelectorAll<HTMLElement>('[role="option"]')[Math.max(0, order.current.indexOf(beside?.id ?? active))]?.focus()
+  }
+  const onPanelOver = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement
+    // On its way to the card, the pointer may cross another row: the card changes only when it rests there.
+    if (target.closest('.nds-scope-card')) { clearTimeout(timer.current); return }
+    const row = target.closest('[role="option"]')
+    if (!row || !popRef.current) return
+    const id = order.current[[...popRef.current.querySelectorAll('[role="option"]')].indexOf(row)]
+    if (id && id !== shown) later(ROW_DELAY, () => setShown(id))
+  }
+
+  const list = (
+    <ListboxPanel
+      panelRef={rich ? undefined : popRef}
+      style={rich ? undefined : style}
+      className="nds-scope-menu-pop"
+      ariaLabel={ariaLabel}
+      options={scopeMenuOptions(items, showPercent)}
+      value={active}
+      onCommit={(id) => { onChange(id); close() }}
+      onCancel={close}
+      {...(rich ? { onMatchesChange: (matches: readonly { value: string }[]) => { order.current = matches.map((m) => m.value) },
+        onActiveIndexChange: (index: number) => { const id = order.current[index]; if (id) { clearTimeout(timer.current); setShown(id) } } } : {})}
+    />
+  )
+
   return (
-    <div className="nds-scope-menu" ref={ref}>
+    <div className={rich ? 'nds-scope-menu has-detail' : 'nds-scope-menu'} ref={ref}>
       <button
         ref={triggerRef}
         type="button"
@@ -383,11 +512,23 @@ function ScopeMenu({ items, active, onChange, showPercent, labelId, ariaLabel }:
         data-scope-held={held ? 'true' : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={peek && !open ? cardId : undefined}
         aria-labelledby={labelId ? `${labelId} ${faceId}` : undefined}
         aria-label={labelId ? undefined : ariaLabel}
-        aria-description={held ? item?.disabledReason : undefined}
+        aria-description={held ? item?.disabledReason : detail ? scopeDetailText(detail) : undefined}
         title={item ? chipTitle(item) : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { clearTimeout(timer.current); setPeek(false); setShown(active); setOpen((o) => !o) }}
+        {...(rich ? {
+          onMouseEnter: peekIn,
+          onMouseLeave: peekOut,
+          onFocus: (e: { currentTarget: HTMLElement }) => { if (detail && !quiet.current && e.currentTarget.matches(':focus-visible')) later(CARD_DELAY, () => setPeek(true)) },
+          onBlur: (e: { relatedTarget: EventTarget | null }) => { quiet.current = false; if (!open && !popRef.current?.contains(e.relatedTarget as Node | null)) peekOut() },
+          onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => {
+            if (!peek || open) return
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearTimeout(timer.current); setPeek(false) }
+            else if (e.key === 'Tab' && !e.shiftKey && detail?.action) { e.preventDefault(); focusAction() }
+          },
+        } : {})}
       >
         <span id={faceId} className="nds-scope-face">
           {tone && <span className={`nds-scope-dot ${tone}`} aria-hidden />}
@@ -403,19 +544,16 @@ function ScopeMenu({ items, active, onChange, showPercent, labelId, ariaLabel }:
         </span>
         <ChevronDown size={13} className="chev" aria-hidden />
       </button>
-      {open && createPortal(
-        <ListboxPanel
-          panelRef={popRef}
-          style={style}
-          className="nds-scope-menu-pop"
-          ariaLabel={ariaLabel}
-          options={scopeMenuOptions(items, showPercent)}
-          value={active}
-          onCommit={(id) => { onChange(id); close() }}
-          onCancel={close}
-        />,
-        document.body,
-      )}
+      {open && createPortal(rich
+        ? <div ref={popRef} style={style} className="nds-scope-pop" onKeyDownCapture={onPanelKey} onMouseOver={onPanelOver}>
+            {list}
+            {beside && <ScopeCard item={beside} onAction={act} />}
+          </div>
+        : list, document.body)}
+      {rich && peek && !open && detail && item && createPortal(
+        <div ref={popRef} id={cardId} style={style} className="nds-scope-pop" onKeyDownCapture={onPanelKey} onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={peekOut}>
+          <ScopeCard item={item} onAction={act} />
+        </div>, document.body)}
     </div>
   )
 }

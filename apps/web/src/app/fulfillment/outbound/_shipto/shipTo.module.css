@@ -3,3 +3,20 @@
   display: grid;
   gap: var(--nds-space-12);
 }
+
+/* In the foot, left of the buttons: two lines are as high as a button, so nothing moves when it comes. */
+.wrong {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-sm-plus);
+  line-height: 1.35;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  /* On the phone it has a line of its own over the buttons. */
+  .wrong { flex-basis: 100%; }
+  .wrong:empty { display: none; }
+}

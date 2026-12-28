@@ -103,7 +103,7 @@ const StatusCell = memo(function StatusCell({ data }: Cell) {
   return (
     <span className={s.statusCell}>
       <Tag tone={data.statusTone}>{data.statusLabel}</Tag>
-      {!data.line && <span className={data.slow ? `${s.sub} ${s.slow}` : s.sub}>{data.statusSub}</span>}
+      {!data.line && <span className={data.slow ? `${s.sub} ${s.slow}` : s.sub} title={data.statusSub}>{data.statusSub}</span>}
     </span>
   )
 })
@@ -129,13 +129,13 @@ const NextCell = memo(function NextCell({ data, context }: Cell) {
 })
 
 export const TRANSFER_COLUMNS: ColDef<TransferRow>[] = [
-  { colId: 'transfer', headerName: 'Transfer', cellRenderer: TransferCell, minWidth: 280, flex: 1, lockVisible: true, pinned: 'left' },
-  { colId: 'route', headerName: 'From → to', cellRenderer: RouteCell, width: 200 },
-  { colId: 'products', headerName: 'Products', cellRenderer: ProductsCell, width: 210 },
-  { colId: 'units', headerName: 'Units', cellRenderer: UnitsCell, minWidth: 240, flex: 1 },
-  { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 210 },
-  { colId: 'by', headerName: 'By', valueGetter: (p) => (p.data?.line ? '' : p.data?.by ?? ''), width: 128, wrapText: true, autoHeight: true },
-  { colId: 'next', headerName: '', cellRenderer: NextCell, width: 120, lockVisible: true, pinned: 'right' },
+  { colId: 'transfer', headerName: 'Transfer', cellRenderer: TransferCell, minWidth: 210, flex: 1, lockVisible: true, pinned: 'left' },
+  { colId: 'route', headerName: 'From → to', cellRenderer: RouteCell, width: 190 },
+  { colId: 'products', headerName: 'Products', cellRenderer: ProductsCell, width: 176 },
+  { colId: 'units', headerName: 'Units', cellRenderer: UnitsCell, minWidth: 190, flex: 1 },
+  { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 196 },
+  { colId: 'by', headerName: 'By', valueGetter: (p) => (p.data?.line ? '' : p.data?.by ?? ''), width: 104 },
+  { colId: 'next', headerName: '', cellRenderer: NextCell, width: 116, lockVisible: true, pinned: 'right' },
 ]
 
 export const TRANSFER_DEFAULT_COLDEF: ColDef<TransferRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

@@ -4,6 +4,10 @@
  * basis) and GET /api/dashboard/market-health answer byte for byte what they answered before (goldens recorded on the
  * route as it was), with business profiles off and on.
  *
+ * 24 December 2026: the sales goldens were taken again when the snapshot moved onto the one sum of services/numbers. What
+ * changed on purpose: no VAT, no cancelled orders, pounds in the sum at the stored rate, the estimate of prices Amazon holds
+ * back beside the sum and not in it, and a period of N days is N days. The open orders are as they were.
+ *
  * The clock is frozen at 2026-09-15T10:00Z, which is 12:00 in Rome (summer time): "today" starts at 2026-09-14T22:00Z.
  */
 import { afterAll, beforeAll, describe, it, vi } from 'vitest'

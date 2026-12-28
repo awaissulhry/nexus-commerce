@@ -7,7 +7,7 @@
  *
  *   Mark shipped   row: at once (board), the notice names where the tracking goes · ticked: "Mark n parcels shipped?"
  *                  (≤ 200, one bulk-mark-shipped call)
- *   Reprint        the stored label (reprint-label: buys nothing). The tab is opened inside the press, before the
+ *   Reprint        the stored labels as one PDF (labels.pdf: buys nothing). The tab is opened inside the press, before the
  *                  answer, so the browser lets it through; a blocked tab is said, never hidden.
  *   Void           "Void n labels?" (≤ 50), then one KEYED void per label, one after the other (voidLabel): a resend
  *                  after an unknown answer or VOIDED_STATE_CHANGED replays the server's stored answer, never a second
@@ -20,6 +20,7 @@
 import { useCallback, useRef, useState, type MutableRefObject } from 'react'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { channelWords } from '../../_lib/outboundWords'
+import { emptyTab, labelHref } from '../../_lib/openPaper'
 import { CountConfirm } from '../../_ui/CountConfirm'
 import { bulkMarkShipped, markShipped, reprintLabel, voidLabel } from './shipmentsApi'
 import {
@@ -160,25 +161,21 @@ export function usePrintedSteps(input: PrintedStepsInput) {
     void load()
   }, [clearTicks, load])
 
-  // ── Reprint: the tabs open inside the press; the addresses follow ──
+  // ── Reprint: one tab opens inside the press; the one PDF of all labels follows ──
   const reprint = useCallback(async (list: readonly ShipRow[]) => {
     const rows = list.filter(free)
     if (rows.length === 0) return
-    const tabs = rows.map(() => {
-      const w = window.open('', '_blank')
-      if (w) w.opener = null
-      return w
-    })
-    let opened = 0
-    let failed = 0
-    for (const [i, row] of rows.entries()) {
+    const tab = emptyTab()
+    // The server says no for a parcel that waits: its label is not in the PDF.
+    const good: string[] = []
+    for (const row of rows) {
       const r = await reprintLabel(row.id)
-      const url = reprintUrl(r.status, r.body)
-      const w = tabs[i]
-      if (!url) { failed += 1; w?.close(); continue }
-      if (w) { w.location.href = url; opened += 1 }
+      if (reprintUrl(r.status, r.body)) good.push(row.id)
     }
-    const words = reprintWords(rows.length, opened, failed)
+    if (tab && good.length) tab.location.href = labelHref(good)
+    else tab?.close()
+    const opened = tab ? good.length : 0
+    const words = reprintWords(rows.length, opened, rows.length - good.length)
     if (rows.length === 1 && opened === 1) setNotice({ ...words, title: `Label opened for ${ref(rows[0])}` })
     else setNotice(words)
   }, [])

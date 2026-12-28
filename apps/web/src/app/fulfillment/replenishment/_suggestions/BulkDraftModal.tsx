@@ -20,14 +20,18 @@ import { Banner, Modal, ProgressBar, SummaryTable, useToast } from '@/design-sys
 import { IdentityCell } from '@/design-system/grid'
 import { Button, Checkbox, Pill, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import {
   createLabel, draftAnswerFrom, draftGroups, draftRequest, draftTotals, fillWords, groupValueCents, madeWords, mailtoHref, moqRaise, moqRaiseWords,
   openDraftWords, orders, poMail, resultRows, skippedWords, totalsWords, type DraftAnswer, type DraftGroup,
 } from './bulkModel'
+import { Hidden } from '../../../_shared/hidden/Hidden'
 import { PackStepper } from '../_lib/PackStepper'
-import { euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
+import { costHidden, euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
+import { PO_PAGE, poHref } from '../_orders/ordersParams'
+import { SUPPLIERS_PAGE } from '../_suppliers/suppliersParams'
 import s from './suggestions.module.css'
 
 export interface BulkDraftModalProps {
@@ -44,7 +48,7 @@ export interface BulkDraftModalProps {
   onConflict: (sentence: string) => void
 }
 
-const pdfUrl = (id: string) => `${getBackendUrl()}/api/fulfillment/purchase-orders/${encodeURIComponent(id)}/factory.pdf`
+const pdfUrl = (id: string) => fileUrl(`/api/fulfillment/purchase-orders/${encodeURIComponent(id)}/factory.pdf`)
 
 export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, onDone, onConflict }: BulkDraftModalProps) {
   const [groups, setGroups] = useState<DraftGroup[]>(() => draftGroups(rows, fills))
@@ -93,7 +97,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
         footer={(
           <>
             <Button onClick={onClose}>Close</Button>
-            <Button variant="primary" asChild><Link href="/fulfillment/purchase-orders?status=DRAFT"><ExternalLink size={13} aria-hidden /> Open Purchase orders</Link></Button>
+            <Button variant="primary" asChild><Link href={`${PO_PAGE}?view=to-send`}><ExternalLink size={13} aria-hidden /> Open Purchase orders</Link></Button>
           </>
         )}
       >
@@ -111,7 +115,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
               cells: [
                 <span key="ref" className={s.cardHead}>
                   {m.kind === 'po'
-                    ? <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(m.id)}`} className="nds-cell-title-link">{m.ref}</Link>
+                    ? <Link href={poHref(m.id)} className="nds-cell-title-link">{m.ref}</Link>
                     : <span>{m.ref}</span>}
                   <Pill tone={m.kind === 'po' ? 'neutral' : 'info'}>{m.kind === 'po' ? 'Draft' : 'Planned'}</Pill>
                 </span>,
@@ -128,7 +132,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
                       </Button>
                     )}
                   </div>
-                ) : <span key="next" className={s.groupMeta}>Work orders: Purchase orders › Work orders</span>,
+                ) : <Link key="next" href={`${SUPPLIERS_PAGE}?view=made`} className="nds-cell-title-link">Suppliers › Made in house</Link>,
               ],
             }
           })}
@@ -181,7 +185,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
         <div className={s.groupHead}><b>Not drafted · {g.lines.length}</b></div>
         {g.lines.map(l => (
           <div key={l.row.productId} className={s.groupActions}>
-            <span>{l.row.sku} has no supplier{rowValueCents(l.row) == null ? ' and no cost' : ''}.</span>
+            <span>{l.row.sku} has no supplier{rowValueCents(l.row) == null && !costHidden(l.row) ? ' and no cost' : ''}.</span>
             <Link href={windowHref(l.row.sku, 'supplier')} scroll={false} className="nds-cell-title-link">Pick a supplier</Link>
           </div>
         ))}
@@ -204,7 +208,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
             {openDraftWords(g)}
           </Banner>
           <div className={s.groupActions}>
-            <Button size="sm" asChild><Link href={`/fulfillment/purchase-orders/${encodeURIComponent(g.openDraft.purchaseOrderId)}`}><ExternalLink size={13} aria-hidden /> Open {g.openDraft.poNumber}</Link></Button>
+            <Button size="sm" asChild><Link href={poHref(g.openDraft.purchaseOrderId)}><ExternalLink size={13} aria-hidden /> Open {g.openDraft.poNumber}</Link></Button>
             <Button size="sm" heldReason="Coming later: the server adds new lines to the open draft; a second PO for the same supplier needs new backend.">Make a new PO</Button>
             <Button size="sm" active={g.skipped} aria-pressed={g.skipped} onClick={() => edit(gi, x => ({ ...x, skipped: !x.skipped }))}>Skip this supplier</Button>
           </div>
@@ -247,7 +251,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
                 decrementLabel={`Fewer ${l.row.sku}`} incrementLabel={`More ${l.row.sku}`} />,
               <span key="moq" className={cls}>{l.row.moq ? `MOQ ${l.row.moq}${l.qty >= l.row.moq ? ' ✓' : ' · below'}` : '—'}</span>,
               <span key="case" className={cls}>{l.row.casePack && l.row.casePack > 1 ? `case ${l.row.casePack}` : '—'}</span>,
-              <span key="value" className={cls}>{dim ? '—' : value == null ? 'no cost' : euros(value)}</span>,
+              <span key="value" className={cls}>{dim ? '—' : costHidden(l.row) ? <Hidden /> : value == null ? 'no cost' : euros(value)}</span>,
             ],
           }
         })}

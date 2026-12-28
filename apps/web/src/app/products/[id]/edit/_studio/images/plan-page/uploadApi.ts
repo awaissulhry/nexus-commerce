@@ -6,7 +6,7 @@ import type { UploadStatus } from './uploadModel'
  * Images rebuild P4b — one file to the family's library through the existing upload route, whose duplicate check stays
  * the gate: 201 = a new photo; 200 `reused: 'exact'` = the same bytes are already in the library (that photo is used);
  * 409 `NEAR_DUPLICATE` = it looks like a library photo (the dialog offers "use it" or "upload anyway" = `force`).
- * One file at a time, on purpose: two parallel uploads of the same bytes could both pass the check.
+ * Four files at a time are safe: the server holds a lock for the same file, so the second one answers with the first photo.
  */
 export async function uploadPhoto(productId: string, file: File, force = false): Promise<UploadStatus> {
   const body = new FormData()

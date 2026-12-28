@@ -50,6 +50,7 @@ import { startEbayFeedPollCron } from "../jobs/ebay-feed-poll.job.js";
 import { startAttrHydrateCron } from "../jobs/amazon-attr-hydrate.job.js";
 import { startRefundRetryCron } from "../jobs/refund-retry.job.js";
 import { startRefundDeadlineTrackerCron } from "../jobs/refund-deadline-tracker.job.js";
+import { startReturnsDeskCrons } from "../jobs/returns-desk.job.js";
 import { startAmazonOrdersCron } from "../jobs/amazon-orders-sync.job.js";
 import { startAmazonZeroTotalsBackfillCron } from "../jobs/amazon-zero-totals-backfill.job.js";
 import { startSalesDriftDetectorCron } from "../jobs/sales-drift-detector.job.js";
@@ -129,6 +130,13 @@ import { startScheduledPoCron } from "../jobs/scheduled-po.job.js";
 import { startObservabilityRetentionCron } from "../jobs/observability-retention.job.js";
 import { startAlertEvaluatorCron } from "../jobs/alert-evaluator.job.js";
 import { startRepricingEvaluatorCron } from "../jobs/repricing-evaluator.job.js";
+import { startPriceSalesCron } from '../jobs/price-sales.job.js';
+import { startChannelCancelLookCron } from "../jobs/channel-cancel-look.job.js";
+import { startMessagesTickCron } from "../jobs/messages-tick.job.js";
+import { startMessagesRetentionCron } from "../jobs/messages-retention.job.js";
+import { startAiTextsRetentionCron } from "../jobs/ai-texts-retention.job.js";
+import { startMessagesEbayReadCron } from "../jobs/messages-ebay-read.job.js";
+import { startMessagesAutomationCron } from "../jobs/messages-automation.job.js";
 import { envEnabled } from "../utils/env-flag.js";
 import { cronStartupState, markCronStep } from "../jobs/cron-startup-state.js";
 import { registerStatusSection } from "../lib/runtime-status/process-snapshot.js";
@@ -246,12 +254,11 @@ export async function startScheduler(): Promise<void> {
     .then(({ seedDefaultAlertRules }) => visitActiveWorkspaces(async () => { await seedDefaultAlertRules() }))
     .catch((e) => logger.warn('[startup] seedDefaultAlertRules failed (non-fatal)', { error: e instanceof Error ? e.message : String(e) }));
 
-  // W4.10 — Repricing evaluator cron (every 5 min). Walks every
-  // enabled RepricingRule, builds market context from the latest
-  // BuyBoxHistory + matching ChannelListing, calls
-  // repricingEngineService.evaluate. It applies (applyToProduct) only
-  // with NEXUS_REPRICER_LIVE=1, and then through the channel price door.
+  // Auto-pricing (every 5 min): the price rules look and write suggestions. It never writes a price.
   startRepricingEvaluatorCron();
+
+  // Sales and offers (every 5 min): a sale starts and ends on its days where the channel does not do it itself.
+  startPriceSalesCron();
 
   // F.3 — Nightly Amazon Sales & Traffic ingest. Gated behind an env
   // flag so dev/test environments without SP-API credentials don't
@@ -389,18 +396,22 @@ export async function startScheduler(): Promise<void> {
   // the channel publisher against Returns stuck in CHANNEL_FAILED.
   // Default-OFF — operators flip NEXUS_ENABLE_REFUND_RETRY=1 once
   // the live channel adapters are confirmed (eBay OAuth alive,
-  // Shopify NEXUS_ENABLE_SHOPIFY_REFUND=true). Running with stub
-  // adapters would silently clear CHANNEL_FAILED via NOT_IMPLEMEN-
-  // TED responses — masking real issues.
+  // Shopify NEXUS_ENABLE_SHOPIFY_REFUND=true). A refund without a
+  // clear answer is looked up at the channel, never sent blindly.
   startRefundRetryCron();
 
-  // R6.2 — refund-deadline tracker. Scans Returns approaching
-  // their channel-specific 14-day refund deadline (Italian
-  // consumer law); fires Notifications for the configured ops
+  // R6.2 — refund-deadline tracker. Scans Returns whose deadline
+  // is near or over (services/returns/return-clock.ts); fires
+  // Notifications for the configured ops
   // user. Default-OFF; flip NEXUS_ENABLE_REFUND_DEADLINE_TRACKER=1
   // and set NEXUS_REFUND_DEADLINE_NOTIFY_USER_ID once we have an
   // ops account.
   startRefundDeadlineTrackerCron();
+
+  // Returns: finishes what a press started (10 seconds of Undo, kept sizes), finds claims once a day, and reads the returns of
+  // our Shopify shops when NEXUS_ENABLE_SHOPIFY_RETURNS_READ=1.
+  markCronStep('returns-desk')
+  startReturnsDeskCrons();
 
   // Incremental Amazon orders polling — runs every 15 min, picks up
   // new orders + status transitions on existing ones. Cursor derived
@@ -522,14 +533,14 @@ export async function startScheduler(): Promise<void> {
   // Opt out via NEXUS_ENABLE_AMS_SUBSCRIPTION_CHECK=0.
   startAmsSubscriptionCheckCron();
 
-  // Amazon financial events — daily 02:00 UTC, pulls yesterday's
+  // Amazon financial events — daily 02:00 UTC, pulls the last three days of
   // /finances/v0/financialEvents and writes FinancialTransaction rows.
   // Idempotent. Gated behind NEXUS_ENABLE_AMAZON_FINANCIAL_CRON=1.
   if (process.env.NEXUS_ENABLE_AMAZON_FINANCIAL_CRON === '1') {
     startAmazonFinancialSyncCron();
   }
 
-  // eBay financial events — daily 03:30 UTC, pulls yesterday's
+  // eBay financial events — daily 03:30 UTC, pulls the last three days of
   // Sell Finances transactions → FinancialTransaction rows.
   // Gated behind NEXUS_ENABLE_EBAY_FINANCIAL_CRON=1.
   if (process.env.NEXUS_ENABLE_EBAY_FINANCIAL_CRON === '1') {
@@ -569,6 +580,19 @@ export async function startScheduler(): Promise<void> {
   if (process.env.NEXUS_ENABLE_RESERVATION_SWEEP_CRON !== '0') {
     startReservationSweepCron();
   }
+  // The answers of cancels that a channel has not given yet. Always on: it looks only at orders somebody cancelled while the
+  // channel's switch (NEXUS_ENABLE_<CHANNEL>_ORDER_CANCEL) was on, and reads only; without one it asks no channel.
+  startChannelCancelLookCron();
+  // Messages with buyers (default OFF, each on its own): the minute tick and the nightly clean of personal data, reading
+  // eBay's chats, planning automatic messages. None of them can reach a buyer while NEXUS_MESSAGES_LIVE_ROUTES is empty.
+  if (envEnabled('NEXUS_ENABLE_MESSAGES')) {
+    startMessagesTickCron();
+    startMessagesRetentionCron();
+  }
+  if (envEnabled('NEXUS_ENABLE_EBAY_MESSAGES_READ')) startMessagesEbayReadCron();
+  if (envEnabled('NEXUS_ENABLE_MESSAGE_AUTOMATION')) startMessagesAutomationCron();
+  // Drafts of AI texts are kept 30 days. It touches no channel and no product.
+  startAiTextsRetentionCron();
   startReservationReconcileCron();
   // RT.0 — OutboundSyncQueue janitor: reclaims crashed IN_PROGRESS rows,
   // expires stale PENDING, dead-letters invisible terminal failures.
@@ -1213,12 +1237,9 @@ export async function startScheduler(): Promise<void> {
     startScheduledChangesCron();
   }
 
-  // F.1 follow-up — hard-purge soft-deleted Product rows older than
-  // NEXUS_SOFT_DELETE_PURGE_DAYS (default 30). Daily 03:15 UTC.
-  // Cascades through the same 5 dependent tables that
-  // cascadeDeleteProducts handles. Default-on; opt out via
-  // NEXUS_ENABLE_SOFT_DELETE_PURGE=0.
-  if (process.env.NEXUS_ENABLE_SOFT_DELETE_PURGE !== '0') {
+  // Products in the recycle bin stay until a person deletes them for good. This nightly delete is off unless
+  // NEXUS_ENABLE_SOFT_DELETE_PURGE=1.
+  if (process.env.NEXUS_ENABLE_SOFT_DELETE_PURGE === '1') {
     startPurgeSoftDeletedCron();
   }
 

@@ -153,6 +153,9 @@ export const FormulaCellEditor = forwardRef<unknown, FormulaEditorParams>(functi
   const [submitting, setSubmitting] = useState(false)
   /** Enter / Tab was pressed on a formula with an error: say plainly that nothing was saved, until the next edit. */
   const [refused, setRefused] = useState(false)
+  /** "Not saved. … Fix it, or press Esc" is longer than the error before it: its end went behind the line with the keys. Only this box scrolls. */
+  const body = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { if (refused && body.current) body.current.scrollTop = body.current.scrollHeight }, [refused])
   const [panel, setPanel] = useState<ContextPanel>(null)
   const [history, setHistory] = useState<{ state: 'idle' | 'loading' | 'ready' | 'error'; entries: CellHistoryEntry[] }>({ state: 'idle', entries: [] })
   const [draftBusy, setDraftBusy] = useState(false)
@@ -422,7 +425,7 @@ export const FormulaCellEditor = forwardRef<unknown, FormulaEditorParams>(functi
   return (
     <div className={`nds-formula-editor nds-readable${opensDark(props.eGridCell) ? ' dark' : ''}`} data-completions={open} data-formula={formula}
       style={{ width: box.width, maxWidth: box.width }} onKeyDownCapture={keyboard}>
-      <div className="nds-formula-body">
+      <div ref={body} className="nds-formula-body">
         <div className="nds-formula-line">
           <div className="nds-formula-fieldwrap">
             {formula && metrics && <div ref={overlayRef} className="nds-formula-overlay" aria-hidden style={{ ...metrics, fontVariantLigatures: 'none' }}>

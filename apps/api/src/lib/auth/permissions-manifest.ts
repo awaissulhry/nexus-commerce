@@ -99,6 +99,7 @@ export const ENTRIES: Entry[] = [
     p === '/api/auth/workspace-invitations/accept' ||
     p === '/api/auth/password/reset-request' ||
     p === '/api/auth/password/reset' ||
+    p === '/api/auth/password/reset/preview' ||
     p === '/api/auth/invitations/accept' ||
     p === '/api/auth/invitations/accept/preview'),
   // MCP.5 — OAuth for connecting Claude (routes/oauth.routes.ts). Claude calls the token,
@@ -125,6 +126,26 @@ export const ENTRIES: Entry[] = [
   // ── Team & Access (S4 console) ──────────────────────────────────
   RW(F.usersManage, F.usersManage, pfx('/api/team/users')),
   RW(F.rolesManage, F.rolesManage, pfx('/api/team/roles')),
+  // ── Channels and Settings (routes/channel-desk.routes.ts, change-history.routes.ts, deleted.routes.ts) ──
+  // Deleting for good is its own right (admin.purge: owners and admins), whatever the thing is: the right to edit an order or to
+  // make a purchase order moves it to "Deleted" and back, never away for ever. Before the page rules of each thing.
+  P(F.adminPurge, (m, p) => m.toUpperCase() === 'POST' && (p.endsWith('/bulk-hard-delete') || p === '/api/deleted/for-good' || p === '/api/content/library/bin/delete-for-good' || p === '/api/outbound-queue/purge-failed')),
+  // What is deleted: each kind is shown, and put back, with the rights of its own page (checked in the service).
+  P(PG.dashboard, pfx('/api/deleted')),
+  // Everybody with the page reads the Channels area; a press needs the right of what it does. Only the look before "Fix" is a
+  // POST that reads.
+  P(PG.syncLogs, (m, p) => m.toUpperCase() === 'POST' && p === '/api/channel-desk/problems/fix/look'),
+  P(F.listingsEdit, (m, p) => m.toUpperCase() === 'POST' && p === '/api/channel-desk/problems/fix'),
+  // The value lists are field mapping: the same right as the push rules (/api/pim).
+  RW(F.pimManage, F.pimManage, (m, p) => p.startsWith('/api/channel-desk/values') || p.startsWith('/api/channel-desk/sizes')),
+  // The right to the logs shows what goes in and out, never a sign-in: its dates, its name at the channel and its history ask the right of the connections.
+  // So does the switch of a market: it stops the reading of orders.
+  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/channel-desk/accounts/:id/connection' || p === '/api/channel-desk/accounts/:id/log' || p === '/api/channel-desk/markets/:market'),
+  RW(PG.syncLogs, F.syncManage, pfx('/api/channel-desk')),
+  // The history of changes. An Undo is a change of the thing itself: its own right is checked in the service, with this one.
+  P(F.auditView, pfx('/api/change-history')),
+  // Stops or starts sending to a channel, or queues a price or a stock number for it: never the right to run a report.
+  P(F.syncManage, (m, p) => m.toUpperCase() === 'POST' && (p === '/api/dashboard/circuit-breakers/:channel/reset' || p === '/api/dashboard/stock-drift/:id/resync')),
   P(F.auditView, pfx('/api/audit-log')),
   P(F.auditView, (_m, p) => p === '/api/events'),
   P(F.sessionsManage, pfx('/api/team/sessions')),
@@ -143,11 +164,13 @@ export const ENTRIES: Entry[] = [
   RW(F.settingsWebhooksManage, F.settingsWebhooksManage, pfx('/api/settings/webhooks')),
   RW(F.settingsPrivacyManage, F.settingsPrivacyManage, pfx('/api/settings/privacy')),
   RW(F.settingsSecurityManage, F.settingsSecurityManage, pfx('/api/settings/2fa')),
-  RW(F.settingsSecurityManage, F.settingsSecurityManage, pfx('/api/settings/sessions')),
+  // A person's own sign-ins, sign-in history and photo: the routes read and change the signed-in person's rows only.
+  P(PG.dashboard, (_m, p) => p === '/api/settings/sessions' || p.startsWith('/api/settings/sessions/') || p === '/api/settings/login-history' || p === '/api/settings/profile/avatar'),
   // MCP.6 — a person's own Claude connections, in every business: self-service like /api/auth/2fa.
   // An identity route (personalSettingsRoute); the service reads and revokes the signed-in person's only.
   P(PG.dashboard, (_m, p) => p === '/api/settings/connected-apps' || p.startsWith('/api/settings/connected-apps/')),
-  RW(F.settingsView, F.settingsSecurityManage, pfx('/api/settings/login-history')),
+  // What reaches ME: the service reads and writes the signed-in person's own row only.
+  P(PG.dashboard, (_m, p) => p === '/api/settings/my-alerts'),
   // FBA v3 FB-6 — supply alert settings + their delivery log: read with settings, changed by Owner / admins (X17).
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications/supply-alerts')),
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications')),
@@ -186,13 +209,16 @@ export const ENTRIES: Entry[] = [
   P(F.inventoryView, (m, p) => m === 'GET' && p.startsWith('/api/stock-pool/')),
   P(F.settingsWorkspaceEdit, (m, p) => m === 'POST' && p.startsWith('/api/stock-pool/grants')),
   P(F.inventoryAdjust, (m, p) => m === 'POST' && p.startsWith('/api/stock-pool/products/')),
+  // Which accounts there are: whoever sees listings (the studio and Publish list them). Without the right to manage connections the
+  // route leaves out all but the name and the state (FOR_LISTINGS in connections.routes.ts). Every change stays below.
+  P(F.listingsView, (m, p) => isRead(m) && p === '/api/connections'),
   RW(F.settingsIntegrationsManage, F.settingsIntegrationsManage, pfx('/api/connections')),
   RW(F.settingsIntegrationsManage, F.settingsIntegrationsManage, (_m, p) => p.includes('/setup') && p.startsWith('/api/shopify')),
   // The Shopify orders shadow report (read-only counts before order ingest): the people who manage
   // connections. It spends the account's Shopify read budget, so it is not a general orders read.
   P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/shadow-report/:accountId'),
   // Shopify order import per account: its start date (T0, set once) and the order webhooks it registers.
-  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/order-import/:accountId' || p === '/api/shopify/order-import/:accountId/start'),
+  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/order-import/:accountId' || p === '/api/shopify/order-import/:accountId/look' || p === '/api/shopify/order-import/:accountId/start'),
   // Shopify marketing consent (2026-10-26) — the one-time backfill of buyers' e-mail consent, by the same people.
   P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/marketing-consent/:accountId/backfill'),
 
@@ -241,7 +267,7 @@ export const ENTRIES: Entry[] = [
   P(PUBLIC, pfx('/api/po/ack/')),
   P(PUBLIC, pfx('/api/po/approve/')),
   P(PUBLIC, pfx('/api/r/')),
-  P(PUBLIC, (_m, p) => p.startsWith('/api/api/public/')),
+  P(PUBLIC, (m, p) => isRead(m) && (p.startsWith('/api/public/track/') || p.startsWith('/api/public/seller/'))),
   P(PUBLIC, (_m, p) => p === '/api/email/unsubscribe'),
 
   // ── S2 coverage: nav rail counts (any authenticated user) ──────
@@ -578,6 +604,8 @@ export const ENTRIES: Entry[] = [
   RW(F.repricingView, F.repricingRulesManage, pfx('/api/repricing-rules')),
   RW(F.repricingView, F.repricingRulesManage, pfx('/api/repricing')),
   RW(F.pricingView, F.pricingRulesManage, pfx('/api/pricing-rules')),
+  // Auto-pricing: a rule and the stop need "manage price rules"; to use a suggestion is to change a price.
+  P(F.pricingRulesManage, (m, p) => !isRead(m) && p.startsWith('/api/pricing/auto/') && !p.startsWith('/api/pricing/auto/suggestions/')),
   RW(F.pricingView, F.pricingEdit, pfx('/api/pricing')),
 
   // ── Orders + reviews ────────────────────────────────────────────
@@ -591,6 +619,13 @@ export const ENTRIES: Entry[] = [
   // action. The route itself requires reviews.manage OR orders.edit (assertAnyRequestPermission), so a person who may
   // only edit orders keeps the button and one who may manage reviews gets it too; the manifest asks for orders.view.
   P(F.ordersView, (m, p) => !isRead(m) && (p === '/api/orders/:id/request-review' || p === '/api/orders/bulk-request-reviews')),
+  // A person's own views of All orders and Buyers: whoever may read the list may keep a view of it. Nothing of an order changes.
+  P(F.ordersView, (_m, p) => p === '/api/orders/views' || p.startsWith('/api/orders/views/')),
+  P(F.customersView, (_m, p) => p === '/api/buyers/views' || p.startsWith('/api/buyers/views/')),
+  // Which of the ticked orders wait for a person, and why: a read with a long list. Who releases a parcel has no right to edit orders.
+  P(F.ordersView, (m, p) => m === 'POST' && p === '/api/orders/bulk-ask'),
+  // The tax data of a company names a person: the same right as on the buyer's page.
+  P(F.customersEdit, (_m, p) => p === '/api/orders/:id/tax'),
   RW(F.ordersView, F.ordersEdit, pfx('/api/orders')),
   RW(F.ordersView, F.ordersEdit, pfx('/api/ebay/orders')),
   // Audit A12 (2026-10-27) — POSTs of the review pages that write nothing are reads: a rule's Test run (dry-run), the
@@ -603,10 +638,15 @@ export const ENTRIES: Entry[] = [
 
   // ── Fulfillment / inventory ─────────────────────────────────────
   P(F.fulfillmentExport, (m, p) => p.startsWith('/api/fulfillment') && has('/export')(m, p)),
-  // Issuing or retrying a refund from a return sends money to the buyer: orders.refund, as on /api/orders. Before the
+  // Issuing, retrying, checking or confirming a refund from a return is about the buyer's money: orders.refund, as on /api/orders. Before the
   // returns rule below, which would otherwise match first. Refund READS stay with returns.view.
-  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/fulfillment/returns/') && /\/refund(\/retry)?$/.test(p)),
+  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/fulfillment/returns/') && /\/refund(\/(retry|check|confirm-paid))?$/.test(p)),
   RW(F.returnsView, F.returnsProcess, pfx('/api/fulfillment/returns')),
+  // The Returns pages (routes/returns-desk.routes.ts): every address that pays, or says that money went, is orders.refund; two POSTs
+  // only read (the question before a payment, "Try it" of the rules); a person's own views need no more than reading.
+  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/returns/desk/') && /\/(pay|paid|compare\/close|compare\/again)$/.test(p)),
+  P(F.returnsView, (m, p) => !isRead(m) && (p === '/api/returns/desk/:id/pay-question' || p === '/api/returns/desk/rules/try' || p.startsWith('/api/returns/views'))),
+  P(F.fulfillmentExport, (_m, p) => p.startsWith('/api/returns/desk/') && p.endsWith('/export.csv')),
   RW(F.returnsView, F.returnsProcess, pfx('/api/returns')),
   // PO approval and receiving have their own permissions, so these come BEFORE the PO rule below, which matches every
   // PO path (first match wins; behind it they never applied). The legacy …/:id/submit moves any PO straight to
@@ -636,6 +676,13 @@ export const ENTRIES: Entry[] = [
 
   // ── Marketing / content / DAM ───────────────────────────────────
   RW(F.assetsManage, F.assetsManage, pfx('/api/assets')),
+  // Content (24 December 2026): A+ content and Brand Story keep their own rights. "Send to Amazon" needs marketing.publish; the
+  // route asks the document's right as well.
+  P(F.marketingPublish, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/content\/(?:aplus|story)\/docs\/[^/]+\/send(?:\/|$)/.test(p)),
+  RW(F.aplusManage, F.aplusManage, pfx('/api/content/aplus')),
+  RW(F.brandManage, F.brandManage, pfx('/api/content/story')),
+  RW(F.brandManage, F.brandManage, pfx('/api/content/brand')),
+  RW(F.assetsManage, F.assetsManage, pfx('/api/content/library')),
   RW(F.aplusManage, F.aplusManage, pfx('/api/aplus-content')),
   RW(F.brandManage, F.brandManage, pfx('/api/brand-story')),
   RW(F.brandManage, F.brandManage, pfx('/api/brand-stories')),
@@ -652,9 +699,19 @@ export const ENTRIES: Entry[] = [
 
   // ── Analytics / insights / dashboard ────────────────────────────
   P(F.reportsExport, (m, p) => has('/export')(m, p) && (p.startsWith('/api/insights') || p.startsWith('/api/dashboard') || p.startsWith('/api/analytics'))),
+  // What new invoices and takings count is a setting of the business; the route asks for the right to see all money as well.
+  P(F.settingsWorkspaceEdit, (m, p) => m.toUpperCase() === 'PUT' && p === '/api/insights/tabs/tax/paper-rule'),
   RW(F.insightsView, F.reportsRun, pfx('/api/insights')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/analytics')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/dashboard')),
+  // The Calendar: who may open the page sees the dates of the areas they may see (services/calendar/calendar.ts asks the right of each
+  // area, also before a move). Writing notes keeps the right it had on the old page.
+  P(F.marketingCampaignsManage, (m, p) => !isRead(m) && p.startsWith('/api/calendar/entries')),
+  P(PG.marketing, (_m, p) => p === '/api/calendar' || p.startsWith('/api/calendar/')),
+  // The turnover of the business is Insights' own number: who packs parcels does not see it on Today either.
+  P(F.insightsView, (_m, p) => p === '/api/today/sales' || p === '/api/today/channels'),
+  // Today: everybody's first page. Each line asks the right of its own area (services/today/today.ts); the layout is one's own.
+  P(PG.dashboard, (_m, p) => p === '/api/today' || p.startsWith('/api/today/')),
   RW(F.forecastView, F.reportsRun, pfx('/api/forecast')),
   RW(F.insightsView, F.reportsRun, pfx('/api/amazon-reports')),
   RW(F.insightsView, F.reportsRun, pfx('/api/amazon/economics')),
@@ -665,6 +722,9 @@ export const ENTRIES: Entry[] = [
   RW(F.customersView, F.customersSegmentsManage, pfx('/api/customer-segments')),
   RW(F.customersView, F.customersSegmentsManage, pfx('/api/customers/segments')),
   RW(F.customersView, F.customersEdit, pfx('/api/customers')),
+  // Orders › Buyers. A decision there stops or frees the buyer's parcels: customers.edit, as the review on /api/customers.
+  P(F.customersExport, (m, p) => p.startsWith('/api/buyers') && has('/export')(m, p)),
+  RW(F.customersView, F.customersEdit, pfx('/api/buyers')),
 
   // ── Listings / channels ─────────────────────────────────────────
   P(F.listingsFlatfileEdit, pfx('/api/amazon/flat-file')),
@@ -718,6 +778,8 @@ export const ENTRIES: Entry[] = [
   // PSIE — the product sheet's export; its import routes fall under the catalog-transfer prefix below.
   P(F.productsExport, (m, p) => m === 'POST' && /^\/api\/catalog-transfer\/sheet\/products\/[^/]+\/export$/.test(p)),
   P(F.productsImport, pfx('/api/catalog-transfer')),
+  // The search index of the whole shop is made new here: not for everybody who may look for a product.
+  RW(F.adminView, F.adminRepair, pfx('/admin/search')),
   P(F.productsView, (m, p) => has('/bulk-fetch')(m, p) || has('/search')(m, p)),
 
   // PH.3 — the product graph. ONE route, so this is the only route-level
@@ -735,7 +797,14 @@ export const ENTRIES: Entry[] = [
   P(F.productsExport, pfx('/api/scheduled-exports')),
   P(F.productsExport, pfx('/api/export-jobs')),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/product-media$/.test(p)),
-  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media(?:\/ops|\/switch|\/switch-preview|\/library(?:\/lookalikes)?|\/amazon-archive(?:\/file)?)?$/.test(p)),
+  // Images server (2026-12-24) — sending photos to a channel is publishing; looking at a send, a place or the photos on sale is
+  // a view (reading a place again changes nothing); one photo's edits and uploads are image edits. The move of all products
+  // to the photo plan decides what later publishes send, so it is publishing too.
+  RW(F.productsView, F.productsPublish, (_m, p) => /^\/api\/products\/[^/]+\/media\/publish(?:\/|$)/.test(p)),
+  P(F.productsView, (_m, p) => /^\/api\/products\/[^/]+\/media\/(?:places|place|live)$/.test(p)),
+  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media\/(?:uploads|photos)(?:\/|$)/.test(p)),
+  RW(F.productsView, F.productsPublish, (_m, p) => p === '/api/media/plan-move' || p.startsWith('/api/media/plan-move/')),
+  RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/media(?:\/ops|\/switch|\/switch-preview|\/library(?:\/lookalikes)?|\/amazon-archive(?:\/file|\/prepare)?)?$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/videos$/.test(p)),
   RW(F.productsView, F.productsImagesEdit, (_m, p) => /^\/api\/products\/[^/]+\/images-workspace\/ebay$/.test(p)),
   P(F.productsEdit, (_m, p) => /^\/api\/products\/[^/]+\/shopify-linked\/rebase$/.test(p)),
@@ -793,6 +862,13 @@ export const ENTRIES: Entry[] = [
   RW(F.productsView, F.productsView, (_m, p) => p === '/api/products/operational-impact'),
   // 08 S12 — a scheduled price change whose run died: "retry" sets a master price again, so it is a price edit.
   P(F.productsPriceEdit, (m, p) => m === 'POST' && /^\/api\/products\/scheduled-changes\/[^/]+\/resolve$/.test(p)),
+  // The tabs of Products and Listings: writing texts with AI spends money; taking them over changes the product.
+  P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/copy\/[^/]+\/words$/.test(p) || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
+  // Drawing the pages of a price list, and the same pages as a PDF: a read with a long question.
+  P(F.productsView, (m, p) => m === 'POST' && (p === '/api/products-tabs/sheets' || p === '/api/products-tabs/sheets/pdf' || /^\/api\/products-tabs\/copy\/[^/]+\/plan$/.test(p))),
+  // The eBay item: a look asks eBay, a repair changes what stands there. Both belong to the people who may publish.
+  P(F.productsPublish, (m, p) => m === 'POST' && /^\/api\/products-tabs\/ebay-item(?:-undo)?\//.test(p)),
+  RW(F.productsView, F.productsEdit, pfx('/api/products-tabs')),
   RW(F.productsView, F.productsEdit, pfx('/api/products')),
 
   // ── AI / agents ─────────────────────────────────────────────────
@@ -818,6 +894,13 @@ export const ENTRIES: Entry[] = [
   RW(F.adminView, F.jobsManage, pfx('/api/push-')),
   RW(F.adminView, F.jobsManage, pfx('/api/outbound-latency')),
   RW(F.adminView, F.jobsManage, pfx('/api/inventory-sync-diagnostics')),
+  // Messages with buyers — first the settings, rules and deletes (manage), then the POSTs that only read, then the rest.
+  // "Cancel the order" inside a send also needs orders.cancel (checked in the route: the path does not show it).
+  P(F.messagesManage, (m, p) => m === 'DELETE' && p === '/api/messages/threads'),
+  P(F.messagesManage, (m, p) => !isRead(m) && ['/api/messages/threads/restore', '/api/messages/threads/delete-for-good', '/api/messages/automation/mode', '/api/messages/automation/resume', '/api/messages/automation/translate', '/api/messages/automation/test-mail'].includes(p)),
+  P(F.messagesView, (m, p) => m === 'POST' && ['/api/messages/check', '/api/messages/for-order/:orderId', '/api/messages/automation/preview', '/api/messages/automation/rules/:id/test'].includes(p)),
+  P(F.messagesManage, (m, p) => !isRead(m) && (p.startsWith('/api/messages/automation/rules') || p.startsWith('/api/messages/sources') || p === '/api/messages/settings' || p === '/api/messages/size-tables')),
+  RW(F.messagesView, F.messagesSend, pfx('/api/messages')),
   RW(F.adminView, F.syncManage, pfx('/api/inbox')),
   // 2026-09-16 — was RW(adminView, settingsNotificationsEdit). The bell renders for
   // EVERY signed-in person (AppTopBar), so a non-admin got a 403 and an empty bell.

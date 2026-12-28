@@ -11,10 +11,9 @@
  */
 import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { ChevronDown, ListChecks, MessageSquareReply, Search, UserPlus } from 'lucide-react'
-import {
-  Banner, Card, EmptyState, Field, HoverCard, Listbox, Menu, MetricStrip, Modal, PerformanceGraph, StarRating, useToast,
-  type ChartSeries, type MenuItemDef,
-} from '@/design-system/components'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import type { GridCardListProps } from '@/design-system/grid/card-list'
+import { Banner, Card, EmptyState, Field, HoverCard, Listbox, Menu, MetricStrip, Modal, PerformanceGraph, StarRating, useToast, useNarrow, type ChartSeries, type MenuItemDef } from '@/design-system/components'
 import {
   GridCard, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry,
   type ColDef, type GridApi, type ICellRendererParams,
@@ -222,7 +221,7 @@ const CommentCell = memo(function CommentCell({ data }: Cell) {
   if (!data) return null
   const body = (
     <span className={s.stack}>
-      <span className={s.snippet}>{data.snippet || 'No comment'}</span>
+      <span className={s.snippet} title={data.snippet || undefined}>{data.snippet || 'No comment'}</span>
       <span className={s.sub}>{[data.buyer, languageWords(data.language), photoWords(data)].filter(Boolean).join(' · ') || 'Buyer not named'}</span>
     </span>
   )
@@ -261,7 +260,7 @@ const ReplyCell = memo(function ReplyCell({ data, context }: Cell) {
   if (!data) return null
   const held = replyHeld(data, context?.readState ?? null)
   return (
-    <span className={s.inline}>
+    <span className={s.stack}>
       {held
         ? <Button size="sm" heldReason={held}><MessageSquareReply size={13} aria-hidden /> Reply</Button>
         : <Button asChild size="sm"><Link href={inboxHref({ channel: 'EBAY', market: data.market, review: data.id })}><MessageSquareReply size={13} aria-hidden /> Reply</Link></Button>}
@@ -276,14 +275,21 @@ const StatusCell = memo(function StatusCell({ data }: Cell) {
 })
 
 const FEEDBACK_COLUMNS: ColDef<InboxRow>[] = [
-  { colId: 'received', headerName: 'Received', width: 132, minWidth: 120, cellRenderer: ReceivedCell },
-  { colId: 'type', headerName: 'Type', width: 108, cellRenderer: TypeCell },
-  { colId: 'comment', headerName: 'Comment', minWidth: 220, flex: 1, cellRenderer: CommentCell },
-  { colId: 'topics', headerName: 'AI topics', width: 170, cellRenderer: TopicsCell },
-  { colId: 'item', headerName: 'Item · order', width: 190, cellRenderer: ItemCell },
-  { colId: 'reply', headerName: 'Reply', width: 190, cellRenderer: ReplyCell },
-  { colId: 'status', headerName: 'Status · owner', width: 130, cellRenderer: StatusCell },
+  // At 1280 beside the side menu the columns up to the status fill the card; the AI topics stand whole beyond its edge.
+  { colId: 'received', headerName: 'Received', width: 126, minWidth: 120, cellRenderer: ReceivedCell },
+  { colId: 'type', headerName: 'Type', width: 100, cellRenderer: TypeCell },
+  { colId: 'comment', headerName: 'Comment', minWidth: 230, flex: 1, cellRenderer: CommentCell },
+  { colId: 'item', headerName: 'Item · order', minWidth: 164, flex: 0.4, cellRenderer: ItemCell },
+  { colId: 'reply', headerName: 'Reply', width: 146, cellRenderer: ReplyCell },
+  { colId: 'status', headerName: 'Status · owner', width: 118, cellRenderer: StatusCell },
+  { colId: 'topics', headerName: 'AI topics', width: 160, cellRenderer: TopicsCell },
 ]
+
+/** On a phone the words of the buyer are the title of the card. */
+const CARD_FIELDS: GridCardListProps<InboxRow>['fields'] = {
+  comment: { role: 'title', draw: (r) => <Link href={inboxHref({ channel: 'EBAY', market: r.market, review: r.id })} className={s.cellLink}>{r.snippet || 'No comment'}</Link> },
+  type: { role: 'aside' }, received: { role: 'subtitle' }, reply: { role: 'footer' },
+}
 
 const feedbackRowId = (p: { data: InboxRow }) => p.data.id
 const BULK_ICON = { assign: UserPlus, status: ListChecks, responded: MessageSquareReply } as const
@@ -314,7 +320,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
   const [ticked, setTicked] = useState<InboxRow[]>([])
   const onGridReady = useCallback((e: { api: GridApi<InboxRow> }) => setApi(e.api), [])
   const onSelectionChanged = useCallback((e: { api: GridApi<InboxRow> }) => setTicked(e.api.getSelectedRows()), [])
-  const clear = useCallback(() => { if (api && !api.isDestroyed()) api.deselectAll() }, [api])
+  const clear = useCallback(() => { setTicked([]); if (api && !api.isDestroyed()) api.deselectAll() }, [api])
   const onRowClicked = useCallback((e: { data?: InboxRow; event?: Event | null }) => {
     const target = e.event?.target
     if (target instanceof Element && target.closest('a, button, .ag-selection-checkbox, .ag-checkbox, [col-id="ag-Grid-SelectionColumn"]')) return
@@ -327,6 +333,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
   const links = lockedLinks(lock, period)
   const truncated = list && list.total > rows.length
 
+  const narrow = useNarrow()
   const bulkButtons = EBAY_BULK.map((action) => {
     const Icon = BULK_ICON[action]
     const held = action === 'responded'
@@ -358,7 +365,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
                 </>
               )}
             >
-              {ticked.length > 0 ? (
+              {ticked.length > 0 && !narrow ? (
                 <GridSelectionActions>
                   {bulkButtons}
                   <Button size="sm" variant="link" onClick={clear}>Clear</Button>
@@ -386,6 +393,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
           {!list ? (
             <div className={s.pad}><Skeleton height={200} /></div>
           ) : (
+            <CardsOnPhone<InboxRow> label="Feedback on eBay" rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={CARD_FIELDS} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))), actions: bulkButtons }}>
             <NexusGrid<InboxRow>
               domLayout="autoHeight"
               rows="media"
@@ -402,6 +410,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
               noRowsOverlayComponent={GridNoRowsOverlay}
               noRowsOverlayComponentParams={noRowsParams}
             />
+            </CardsOnPhone>
           )}
         </GridCard>
       )}

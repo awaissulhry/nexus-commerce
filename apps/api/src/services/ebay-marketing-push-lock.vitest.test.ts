@@ -17,12 +17,13 @@ import { pushMarkdownToEbay } from './ebay-markdown.service.js'
 import { pushVolumePromotion } from './ebay-volume-pricing-push.service.js'
 
 const prisma = {
-  ebayMarkdown: { findUnique: s.markdown, update: s.updateMarkdown },
-  ebayVolumePromotion: { findUnique: s.volume, update: s.updateVolume },
+  // `updateMany`: one hand takes the offer before it goes out (ebay-offer-once.ts).
+  ebayMarkdown: { findUnique: s.markdown, update: s.updateMarkdown, updateMany: async () => ({ count: 1 }) },
+  ebayVolumePromotion: { findUnique: s.volume, update: s.updateVolume, updateMany: async () => ({ count: 1 }) },
 } as any
 const locks = [{ syncPaused: true }, { offerClosedAt: new Date('2026-09-13') },
   ...['HELD', 'WITHDRAWN', 'ENDED', 'DISCONTINUED', 'RELEASED'].map(presenceIntent => ({ presenceIntent }))]
-const markdownPayload = { selectedInventoryDiscounts: [{ discountSpecification: { listingIds: ['listing'] } }] }
+const markdownPayload = { selectedInventoryDiscounts: [{ inventoryCriterion: { listingIds: ['listing'] } }] }
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('fetch', s.send)
@@ -32,7 +33,7 @@ beforeEach(() => {
   s.send.mockResolvedValue(new Response('', { status: 201, headers: { location: '/promotion/fixture' } }) as never)
   s.connection.mockResolvedValue({ id: 'fixture' }); s.token.mockResolvedValue('fixture-token')
   s.markdown.mockResolvedValue({ id: 'markdown', status: 'DRAFT', originalPrice: 10, discountType: 'PERCENTAGE', discountValue: 5,
-    startDate: new Date('2026-09-12'), channelListing: { channel: 'EBAY', externalListingId: 'listing', marketplace: 'IT', price: 10 } })
+    startDate: new Date('2026-09-12'), channelListing: { product: { images: [{ url: 'https://photos.test/a.jpg' }], parent: null }, channel: 'EBAY', externalListingId: 'listing', marketplace: 'IT', price: 10 } })
   s.volume.mockResolvedValue({ id: 'volume', name: 'Local fixture', status: 'DRAFT', marketplace: 'IT', skus: ['SKU'], tiers: [{ minQty: 2, percentOff: 5 }] })
   s.updateMarkdown.mockResolvedValue({}); s.updateVolume.mockResolvedValue({})
 })
@@ -98,12 +99,12 @@ it('refuses inventory-wide promotion with no observable controls', async () => {
 })
 it('does not let one known item hide another unresolvable target', async () => {
   s.read.mockResolvedValueOnce([{}]).mockRejectedValueOnce(new Error('PUSH_CONTROL_UNAVAILABLE'))
-  const payload = { selectedInventoryDiscounts: [{ discountSpecification: { listingIds: ['known', 'unknown'] } }] }
-  expect(await postEbayMarketing('/sell/marketing/v1/item_price_markdown_promotion', payload)).toMatchObject({ ok: false, status: 409 })
+  const payload = { selectedInventoryDiscounts: [{ inventoryCriterion: { listingIds: ['known', 'unknown'] } }] }
+  expect(await postEbayMarketing('/sell/marketing/v1/item_price_markdown', payload)).toMatchObject({ ok: false, status: 409 })
   expect(s.read).toHaveBeenNthCalledWith(2, { channel: 'EBAY', externalIds: ['unknown'] })
   expect(s.send).not.toHaveBeenCalled()
 })
-it.each([null, {}, { selectedInventoryDiscounts: [] }, { selectedInventoryDiscounts: [{ discountSpecification: { listingIds: [''] } }] },
+it.each([null, {}, { selectedInventoryDiscounts: [] }, { selectedInventoryDiscounts: [{ inventoryCriterion: { listingIds: [''] } }] },
   { inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', inventoryItems: [{ inventoryReferenceId: 'SKU', inventoryReferenceType: 'UNSUPPORTED' }] } },
 ])('refuses malformed inventory %j', async payload => {
   expect(await postEbayMarketing('/sell/marketing/v1/item_promotion', payload)).toMatchObject({ ok: false, status: 409 })

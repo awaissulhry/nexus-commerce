@@ -429,6 +429,12 @@ describe('UFX GPSR.1 — buildAmazonComplianceMediaColumns (marketplace → lang
     expect(cols.compliance_media__source_location).toBe(MANUAL_URLS.EN)
   })
 
+  it('🔴 IT gets the Italian manual as soon as there is one; the others stay', () => {
+    const withIt = buildCompliancePayload({ id: 'p1', certificates: [] }, RP, { userManualUrls: { ...MANUAL_URLS, IT: 'https://files.example.test/it.pdf' } })
+    expect(buildAmazonComplianceMediaColumns(withIt, 'IT')).toEqual({ compliance_media__content_type: 'user_manual', compliance_media__content_language: 'it_IT', compliance_media__source_location: 'https://files.example.test/it.pdf' })
+    expect(buildAmazonComplianceMediaColumns(withIt, 'UK').compliance_media__source_location).toBe(MANUAL_URLS.EN)
+  })
+
   it('UK (not GPSR-mandatory) gets the EN manual; case-insensitive marketplace', () => {
     expect(buildAmazonComplianceMediaColumns(payload, 'uk').compliance_media__content_language).toBe('en_GB')
   })

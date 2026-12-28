@@ -180,7 +180,7 @@ export default function RuleEditor({ ruleId, rule, rulesRead, settings, limits, 
   }, [ruleId, rule, onChanged, onClose])
 
   const title = ruleId ? (rule ? RULE_COPY.title(rule.name) : 'Rule') : RULE_COPY.newTitle
-  const saveHeld = heldReason ?? (missing ? 'This rule is not there any more.' : !form ? 'Reading the rule…' : busy ? 'Saving…' : null)
+  const saveHeld = heldReason ?? (missing ? 'This rule is not there any more.' : !form ? 'Reading the rule…' : busy ? 'Saving…' : ruleId && !dirty ? 'Nothing is changed yet.' : null)
   const testHeld = heldReason ?? (!ruleId ? RULE_COPY.testNew : busy ? 'Working…' : null)
   const marketList = markets.data ?? []
   const whList = warehouses.data ?? []

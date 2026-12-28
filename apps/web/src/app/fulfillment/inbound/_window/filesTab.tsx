@@ -4,14 +4,14 @@
  * ISR v2 IN-6 — the window's Files tab (board I16 WindowFiles): every file (kind · name as a link · the link shortened ·
  * who + when; photos taken in Receive too) and "Add a file": kind, name, link → Add link (POST attachments; "added by"
  * is the signed-in person, the server takes it from the session). Upload and remove have no route yet (backend N4 / N5):
- * drawn, held, with the reason.
+ * drawn, held, with the reason. An invoice says what we pay: without that right its row has no link and says why.
  */
 import { useState } from 'react'
 import { ExternalLink, Link2, Trash2, Upload } from 'lucide-react'
 import { Card, EmptyState, Field, useNarrow } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, Select, Tag } from '@/design-system/primitives'
-import { EMPTY_FILE, FILE_KINDS, REMOVE_HELD, UPLOAD_HELD, addFileBody, fileRows, type AddFileDraft, type FileKind, type WindowFile } from './filesModel'
+import { FILE_KINDS, REMOVE_HELD, UPLOAD_HELD, addFileBody, emptyFile, fileRows, type AddFileDraft, type FileKind, type FileRow, type WindowFile } from './filesModel'
 import type { WindowSend } from './windowWrite'
 import type { WindowShipment } from './windowModel'
 import s from './window.module.css'
@@ -22,12 +22,14 @@ export interface FilesTabProps {
   send: WindowSend
   /** The signed-in person: their own files read "You". */
   meId?: string | null
+  /** May this person see what we pay suppliers? */
+  seesWhatWePay: boolean
 }
 
-export function FilesTab({ shipment, held, send, meId }: FilesTabProps) {
+export function FilesTab({ shipment, held, send, meId, seesWhatWePay }: FilesTabProps) {
   const narrow = useNarrow()
   const rows = fileRows(shipment, Date.now(), meId)
-  const [d, setD] = useState<AddFileDraft>(EMPTY_FILE)
+  const [d, setD] = useState<AddFileDraft>(() => emptyFile(seesWhatWePay))
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const out = addFileBody(d)
@@ -43,8 +45,16 @@ export function FilesTab({ shipment, held, send, meId }: FilesTabProps) {
       failTitle: 'The file was not added',
     })
     setBusy(false)
-    if (result === 'saved') { setD({ ...EMPTY_FILE, kind: d.kind }); setTried(false) }
+    if (result === 'saved') { setD({ ...emptyFile(seesWhatWePay), kind: d.kind }); setTried(false) }
   }
+
+  /** The name opens the file. Without an address it is a plain name, and the line under it says why. */
+  const opens = (f: FileRow, look: string) => (
+    <>
+      {f.url ? <a className={look} href={f.url} target="_blank" rel="noreferrer noopener">{f.name} <ExternalLink size={12} aria-hidden /></a> : <b className={s.fileName}>{f.name}</b>}
+      <span className="nds-cell-sub">{f.held ?? f.shortUrl}</span>
+    </>
+  )
 
   const list = (
     <Card header={`Files · ${rows.length}`} headingLevel={3}>
@@ -55,8 +65,7 @@ export function FilesTab({ shipment, held, send, meId }: FilesTabProps) {
           {rows.map((f) => (
             <div key={f.id} className={s.lineCardFlat}>
               <div className={s.cardHead}><Tag tone="neutral">{f.kind}</Tag><span className={s.muted}>{f.added}</span></div>
-              <a className={s.extLink} href={f.url} target="_blank" rel="noreferrer noopener">{f.name} <ExternalLink size={12} aria-hidden /></a>
-              <span className="nds-cell-sub">{f.shortUrl}</span>
+              {opens(f, s.extLink)}
             </div>
           ))}
         </div>
@@ -72,10 +81,7 @@ export function FilesTab({ shipment, held, send, meId }: FilesTabProps) {
             {rows.map((f) => (
               <div key={f.id} role="row" className={`${s.tr} ${s.fileRow}`}>
                 <span role="cell"><Tag tone="neutral">{f.kind}</Tag></span>
-                <span role="cell">
-                  <a className={s.fileLink} href={f.url} target="_blank" rel="noreferrer noopener">{f.name} <ExternalLink size={12} aria-hidden /></a>
-                  <span className="nds-cell-sub">{f.shortUrl}</span>
-                </span>
+                <span role="cell">{opens(f, s.fileLink)}</span>
                 <span role="cell">{f.added}</span>
                 <span role="cell">
                   <Button size="xs" variant="quiet" className="icon" aria-label={`Remove ${f.name}`} heldReason={REMOVE_HELD}><Trash2 size={14} aria-hidden /></Button>

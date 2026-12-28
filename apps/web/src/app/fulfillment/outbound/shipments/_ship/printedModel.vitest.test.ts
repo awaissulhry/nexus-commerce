@@ -140,6 +140,7 @@ describe('Void', () => {
   it('the confirm lines', () => {
     expect(voidLine(row())).toBe('402-1 · Sendcloud GLS Business Parcel 0-2 kg · GLS1')
     expect(shipLine(row())).toBe('402-1 · XAVIA-GLV-RED-S × 1')
+    expect(shipLine(row({ askFirst: 'Check this buyer before you ship' })), 'ticked by hand: the question says why once more').toBe('402-1 · XAVIA-GLV-RED-S × 1 · Check this buyer before you ship')
   })
 })
 
@@ -150,8 +151,9 @@ describe('Reprint', () => {
     expect(reprintUrl(null, null)).toBeNull()
   })
   it('honest about blocked tabs and unreadable labels; never says a label is bought', () => {
-    expect(reprintWords(3, 3, 0)).toEqual({ tone: 'success', title: '3 labels opened', desc: 'One tab each. One merged PDF is coming later.' })
-    expect(reprintWords(3, 1, 1)).toEqual({ tone: 'warning', title: '1 of 3 labels opened', desc: 'The browser blocked 1 tab: allow pop-ups for Nexus and press Reprint again. 1 label could not be read: open its order. No new label is bought.' })
+    expect(reprintWords(3, 3, 0)).toEqual({ tone: 'success', title: '3 labels opened', desc: 'All in one PDF. No new label is bought.' })
+    expect(reprintWords(3, 0, 1)).toEqual({ tone: 'warning', title: '0 of 3 labels opened', desc: 'The browser blocked the new tab: allow pop-ups for Nexus and press Reprint again. 1 label could not be read: open its order. No new label is bought.' })
+    expect(reprintWords(3, 2, 1)).toEqual({ tone: 'warning', title: '2 of 3 labels opened', desc: '1 label could not be read: open its order. No new label is bought.' })
   })
 })
 

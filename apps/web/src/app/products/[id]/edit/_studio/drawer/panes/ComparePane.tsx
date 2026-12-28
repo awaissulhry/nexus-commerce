@@ -115,14 +115,14 @@ function CompareBody({
       return (
         <div className={`${styles.note} ${styles.noteInfo}`}>
           <Info size={14} className={styles.noteIcon} aria-hidden />
-          <span>No other scopes are wired to compare against on this sheet.</span>
+          <span>There is no other place to compare with here.</span>
         </div>
       )
     }
     return (
       <div className={`${styles.note} ${styles.noteInfo}`}>
         <Info size={14} className={styles.noteIcon} aria-hidden />
-        <span>Choose a field above to compare it across scopes.</span>
+        <span>Choose a field above to see its value in every place.</span>
       </div>
     )
   }
@@ -131,7 +131,7 @@ function CompareBody({
     return (
       <div className={`${styles.note} ${styles.noteInfo}`}>
         <Spinner size={14} />
-        <span>Reading the other coordinates…</span>
+        <span>Reading the other places…</span>
       </div>
     )
   }
@@ -141,8 +141,7 @@ function CompareBody({
       <div className={`${styles.note} ${styles.noteWarn}`}>
         <AlertTriangle size={14} className={styles.noteIcon} aria-hidden />
         <span>
-          The studio sheet read has not shipped yet (PES.5 §3.2), so nothing is being compared. This is not a claim
-          that the scopes agree.
+          The other places cannot be read right now, so nothing is compared.
         </span>
       </div>
     )
@@ -166,7 +165,7 @@ function CompareBody({
     return (
       <div className={`${styles.note} ${styles.noteInfo}`}>
         <Info size={14} className={styles.noteIcon} aria-hidden />
-        <span>No field selected to compare.</span>
+        <span>Choose a field above.</span>
       </div>
     )
   }
@@ -243,7 +242,7 @@ function CompareItem({
       {/* "No listing here" and "a listing with an empty value" are different facts, and the
           operator acts differently on each. */}
       {!cell.exists ? (
-        <p className={styles.absent}>{cell.readOnlyReason == null ? 'No value record was returned for this coordinate. The reason was not reported.' : cell.readOnlyReason}</p>
+        <p className={styles.absent}>{cell.readOnlyReason == null ? 'No value is known here.' : cell.readOnlyReason}</p>
       ) : value === '' ? (
         <p className={styles.absent}>empty</p>
       ) : (
@@ -251,7 +250,7 @@ function CompareItem({
       )}
 
       {cell.exists && isInherited(cell.layer) && !isSource && (
-        <p className={styles.cmpNote}>Tracks its source — a copy here pins it.</p>
+        <p className={styles.cmpNote}>Follows the value above. A copy here gives this place its own value.</p>
       )}
     </li>
   )

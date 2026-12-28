@@ -130,7 +130,7 @@ describe('T11 — one paid label per shipment', () => {
     let open!: () => void
     carrier.gate = new Promise<void>((resolve) => { open = resolve })
     const first = print(s.id)
-    await vi.waitFor(() => expect(carrier.parcels).toHaveLength(1))
+    await vi.waitFor(() => expect(carrier.parcels).toHaveLength(1), { timeout: 20_000 }) // the first click also loads the module
     const second = await print(s.id)
     expect(second.status).toBe(409)
     expect(second.body).toMatchObject({ code: 'LABEL_IN_PROGRESS' })

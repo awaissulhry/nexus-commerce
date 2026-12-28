@@ -47,14 +47,14 @@ function SourceLibrary({ nexusLibrary, imagesOnly, onUse, onBusyChange, preferre
   const store = data?.stores.find(item => item.accountId === selected)
   function reportBusy(value: boolean) { setBusy(value); onBusyChange?.(value) }
   return <section className={`${styles.library} nds-readable`} aria-label="Media library">
-    {error ? <Banner tone="danger" title="Media sources could not be loaded" action={<Button onClick={() => setRevision(value => value + 1)}>Retry</Button>}>{error}</Banner>
+    {error ? <Banner tone="danger" title="Media sources could not be loaded" action={<Button onClick={() => setRevision(value => value + 1)}>Try again</Button>}>{error}</Banner>
       : !data ? <p role="status">Loading media sources…</p> : <>
         <div className={styles.sourceBar}>
           <Field label="Media source">
             <Listbox ariaLabel="Media source" value={selected ?? ''} onChange={setSelected} disabled={busy} width="100%" placeholder="Choose a store"
               options={[...data.stores.map(item => ({ value: item.accountId, label: `Shopify · ${item.label}`, trailing: item.accountId === data.defaultSource ? 'Default' : undefined })), { value: 'nexus', label: 'Nexus assets' }]} />
           </Field>
-          <Button asChild variant="quiet"><Link href="/settings/channels">Connections</Link></Button>
+          <Button asChild variant="quiet"><Link href="/channels">Channels</Link></Button>
         </div>
         {selected === 'nexus' ? nexusLibrary : store ? <ShopifyLibrary key={store.accountId} store={store} imagesOnly={imagesOnly} onUse={onUse} onBusyChange={reportBusy} />
           : <EmptyState title="Choose a Shopify store" description="Several stores are connected. Select the store whose files you want to load." />}

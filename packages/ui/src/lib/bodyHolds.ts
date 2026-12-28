@@ -9,6 +9,7 @@
  *   body[data-nds-has-h10-shell]                       the light pin (the app's shared-shell.css)
  *   .dark body[data-nds-has-theme-responsive]          the dark tokens again (the generated tokens*.css)
  *   body[data-nds-has-bottombar] .nds-fab              the button rides above the bar (patterns.css)
+ *   body[data-nds-has-window], [data-nds-has-detail]   a message stands beside an open window, not on it (components.css)
  *
  * WHY not `body:has(.h10-shell)`, as they were written until 2026-12-24: every element that came or went anywhere on the
  * page made the browser work out the body's style again, and in dark mode that is some four hundred colour values.
@@ -25,6 +26,8 @@ export const BODY_HOLDS = {
   '.h10-shell': 'data-nds-has-h10-shell',
   '.nds-theme-responsive': 'data-nds-has-theme-responsive',
   '.nds-area-frame.has-bottombar': 'data-nds-has-bottombar',
+  '.nds-backdrop, .nds-drawer-bd': 'data-nds-has-window',
+  '.nds-backdrop.detail': 'data-nds-has-detail',
 } as const
 
 const HOLDER = Object.keys(BODY_HOLDS).join(', ')

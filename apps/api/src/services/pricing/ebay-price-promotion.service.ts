@@ -9,10 +9,13 @@
  * That dispatcher posts with the business's PRIMARY eBay account only, so a listing on another eBay account is refused
  * here rather than sent to the wrong store.
  */
+import { offerMoments, savedEnd } from './sale-days.js'
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { marketCurrency } from '../pim/market-currency.js'
 import { AmbiguousConnectionError, primaryConnectionIds } from '../connection-resolver.service.js'
+import { noDiscount, notLowerWords } from './prices/lowest-price.js'
+import { todayIn } from './sale-days.js'
 import { validateVolumeTiers, type VolumeTier } from '../ebay-volume-pricing.service.js'
 
 export const markdownLive = () => process.env.NEXUS_EBAY_MARKDOWN_LIVE === '1'
@@ -44,6 +47,22 @@ export function accountRefusal(sku: string, listingAccount: string | null, prima
   return null
 }
 
+/** Why this eBay price is no discount (not lower than the 30 days before its first day), or null. */
+export async function markdownNoDiscount(channelListingId: string, price: number, startDate: Date, currency: string): Promise<string | null> {
+  const listing = await prisma.channelListing.findUnique({ where: { id: channelListingId }, select: { marketplace: true } })
+  const lowest = (await noDiscount([{ listingId: channelListingId, saleCents: Math.round(price * 100), firstDay: todayIn(listing?.marketplace ?? '', startDate) }])).get(channelListingId)
+  return lowest === undefined ? null : `${notLowerWords(lowest, currency)}. By the EU rule it is no discount.`
+}
+
+/** A draft that was made before: looked at again when it is sent. */
+export async function draftNoDiscount(id: string): Promise<string | null> {
+  const draft = await prisma.ebayMarkdown.findUnique({ where: { id }, select: { channelListingId: true, markdownPrice: true, startDate: true, currency: true } })
+  return draft && markdownNoDiscount(draft.channelListingId, Number(draft.markdownPrice), draft.startDate, draft.currency)
+}
+
+/** A plain day is in the offer to its end, by the clock of the market. */
+const lastMoment = (end: Date | null, marketplace: string) => savedEnd(offerMoments({ startDate: null, endDate: end }, marketplace).endDate)
+
 /** A DRAFT markdown on one eBay listing (the rules of POST /api/listings/ebay/markdowns). */
 export async function draftMarkdown(input: {
   channelListingId: string
@@ -59,6 +78,8 @@ export async function draftMarkdown(input: {
   const originalPrice = Number(listing.price)
   const markdownPrice = input.discountType === 'PERCENTAGE' ? Math.max(0, originalPrice * (1 - input.discountValue / 100)) : Math.max(0, input.discountValue)
   const currency = await marketCurrency(listing.channel, listing.marketplace)
+  const high = await markdownNoDiscount(listing.id, markdownPrice, input.startDate, currency)
+  if (high) throw new EbayPromotionRefusal(high)
   return prisma.ebayMarkdown.create({
     data: {
       channelListingId: listing.id,
@@ -69,7 +90,7 @@ export async function draftMarkdown(input: {
       currency,
       status: 'DRAFT',
       startDate: input.startDate,
-      endDate: input.endDate,
+      endDate: lastMoment(input.endDate, listing.marketplace),
     },
   })
 }
@@ -86,7 +107,7 @@ export async function draftVolumePromotion(input: { name: string; marketplace: s
       skus: input.skus as unknown as Prisma.InputJsonValue,
       status: 'DRAFT',
       startDate: input.startDate,
-      endDate: input.endDate,
+      endDate: lastMoment(input.endDate, input.marketplace),
     },
   })
 }

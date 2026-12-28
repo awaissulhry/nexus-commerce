@@ -42,6 +42,9 @@ import { projectionActionRow, type ProjectionRow } from './rows'
 import { SCOPE_PROGRESS_COLUMN, coordinateProgressValue, listingsHref, openInSheetAction, progressColumn, type CoordinateReadinessColumn } from '../../sheet/progressColumns'
 import { studioRowId } from '../../sheet/channel/types'
 
+/** The engine's own class: a group's name starts where its first column starts, as on the sheet (else AG centres it). */
+const GROUP_START = 'nds-ag-group-start'
+
 /** What the cells need from the surface, read at paint time. */
 export interface ProjectionCellContext {
   page: ProjectionPage
@@ -205,8 +208,8 @@ const ValueCell = memo(function ValueCell(
   const actionLabel = held ? undefined : pinned ? plan.actionLabel : `Edit ${axisLabel} for ${child.sku} on ${channel}`
 
   return (
-    <span className="nds-cascade nds-vp-value">
-      <span className="nds-cascade-value">
+    <span className="nds-vp-value">
+      <span className="nds-vp-value-text">
         {cell.value ? String(cell.value) : <EmptyValue />}
       </span>
       {/* A SIBLING of the ellipsizing value box, never inside it — PES.2 #707 measured what an icon
@@ -237,7 +240,8 @@ const ValueCell = memo(function ValueCell(
  * no column — there is no channel value to show — and it is the `Mapping errors` chip and the dock
  * that say so, which is where an operator can act on it.
  */
-export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage): Array<ColDef<ProjectionRow> | ColGroupDef<ProjectionRow>> {
+/** `narrow`: a phone. The Product column is not pinned there (`sheet/useNarrowSheet.ts`): as wide as it is, it left no room to move for an editor. */
+export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage, narrow = false): Array<ColDef<ProjectionRow> | ColGroupDef<ProjectionRow>> {
   const mapped = [...page.mapping].filter(m => m.target !== null).sort((a, b) => a.order - b.order)
   const coordinate = page.coordinate.label.toUpperCase()
 
@@ -322,7 +326,7 @@ export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage
 
   return [
     {
-      headerName: 'PRODUCT',
+      headerName: 'Product', headerClass: GROUP_START,
       groupId: 'product',
       children: [
         {
@@ -331,7 +335,7 @@ export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage
           width: 380,
           minWidth: 380,
           maxWidth: 380,
-          pinned: 'left',
+          pinned: narrow ? null : 'left',
           sortable: false,
           resizable: false,
           suppressSizeToFit: true,
@@ -349,18 +353,18 @@ export function projectionColumns(host: ProjectionCellHost, page: ProjectionPage
     /* The progress column has its OWN header group: inside the pinned Product group it split the group across the
        pinned boundary and AG drew "PRODUCT" twice (measured on production, 2026-09-27). */
     {
-      headerName: 'PROGRESS',
+      headerName: 'Progress', headerClass: GROUP_START,
       groupId: 'progress',
       children: [progressOfCoordinate(host, page.coordinate.label)],
     },
     {
-      headerName: coordinate,
+      headerName: coordinate, headerClass: GROUP_START,
       groupId: 'coordinate',
       children: [
         {
           colId: '__included',
           headerName: 'Included',
-          headerTooltip: 'Whether this variant is part of the listing on this coordinate',
+          headerTooltip: 'Is this variant part of the listing here',
           width: 108,
           minWidth: 108,
           maxWidth: 108,

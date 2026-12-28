@@ -31,7 +31,7 @@ const SHIPS: ApiShipment[] = [
 describe('amazon fba address', () => {
   it('reads view, search, market and on the way; writes back only what differs and keeps the window keys', () => {
     const s = parseFbaParams('view=aged&q=gale&market=de,it&onTheWay=1&page=2&pageSize=100&product=X')
-    expect(s).toEqual({ view: 'aged', q: 'gale', market: ['DE', 'IT'], brand: [], onTheWay: true, page: 2, pageSize: 100 })
+    expect(s).toEqual({ view: 'aged', q: 'gale', market: ['DE', 'IT'], brand: [], onTheWay: true, none: false, page: 2, pageSize: 100 })
     expect(serializeFbaParams(s, 'product=X')).toBe('product=X&view=aged&q=gale&market=DE%2CIT&onTheWay=1&page=2&pageSize=100')
     expect(serializeFbaParams(parseFbaParams('view=nope&pageSize=7'))).toBe('')
     expect(fbaFiltersOn(s)).toBe(3)
@@ -70,6 +70,10 @@ describe('markets and rows', () => {
     expect(filterFbaRows(rows, { q: 'b0gale', market: [], onTheWay: false }).map((r) => r.id)).toEqual(['p1'])
     expect(filterFbaRows(rows, { q: '', market: ['IT'], onTheWay: false }).map((r) => r.id)).toEqual(['p2'])
     expect(filterFbaRows(rows, { q: '', market: ['ES'], onTheWay: false })).toEqual([])
+    // None left: over all markets, or in the picked ones only.
+    const empty = rows.map((r) => (r.id === 'p2' ? { ...r, allFba: 0, cells: Object.fromEntries(Object.entries(r.cells).map(([k, c]) => [k, { ...c, available: 0 }])) } : r))
+    expect(filterFbaRows(empty, { q: '', market: [], onTheWay: false, none: true }).map((r) => r.id)).toEqual(['p2'])
+    expect(serializeFbaParams(parseFbaParams('none=1'), '')).toBe('none=1')
   })
 
   it('SK-4a: brand and variant words from the read (absent on an older API = none); the Brand chip filters', () => {

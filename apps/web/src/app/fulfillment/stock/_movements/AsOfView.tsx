@@ -7,15 +7,14 @@
  *   Form       Date · Location (all own warehouses, or one) · "Show Amazon FBA apart (read only)" (`?fba=1`)
  *   Gap check  the products whose number the ledger cannot explain are marked "worked back"; "Show the N" (`?gaps=1`)
  *   Sheet      Product (chevron = one line per own warehouse) · On hand <day> · Now · Since · Check; every page of the read is read, so the count, the search
- *              and the pages are exact. "Value in €", the as-of export and the whole-business check are Coming later
- *              (a medium backend change, BE-st-5), held with the reason.
+ *              and the pages are exact. Export CSV: these products. "Value in €" of a past day is Coming later.
  *
  * "Now" is the same read for today (end of today = today's number), joined by product.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Euro, Lock, Search } from 'lucide-react'
 import { Banner, DateField, Field, useNarrow } from '@/design-system/components'
-import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, downloadCsv, numericColumn, toCsv, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Select, Tag } from '@/design-system/primitives'
@@ -29,7 +28,7 @@ import { useChildRows, type ChildRowsControl } from '../../_ui/table/useChildRow
 import { StockFrame } from '../_shell/StockShell'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { usePublishProductList } from '../_window/productList'
-import { asOfMatches, asOfRows, dayWords, todayIn, type AsOfAnswer, type AsOfItem, type AsOfRow, type MovementsParams } from './movementsModel'
+import { asOfFile, asOfMatches, asOfRows, dayWords, todayIn, type AsOfAnswer, type AsOfItem, type AsOfRow, type MovementsParams } from './movementsModel'
 import type { StockLocationLite } from './MovementsScreen'
 import s from './movements.module.css'
 
@@ -44,16 +43,15 @@ const PLACES_WORDS = (r: AsOfRow) => `${r.places.length} ${r.places.length === 1
 const NAME_OF = (r: AsOfRow) => r.title
 
 const SUBTITLE = 'What we had on a past date, worked from the ledger'
-const BACKEND_LATER = 'the € value, the export and the whole-business check as of a date are not worked out by the server yet'
+const VALUE_LATER = comingLater('the € value of a past day')
 /** The most products read (10 pages of 500). */
 const READ_CAP = 5000
 
-interface Read { items: AsOfItem[]; gaps: number; cut: boolean; at: number }
+interface Read { items: AsOfItem[]; cut: boolean; at: number }
 
 /** Every page of GET /api/stock/as-of for one day (up to the cap). Throws on a failed page. */
 async function readAll(params: URLSearchParams, signal: AbortSignal): Promise<Read> {
   const items: AsOfItem[] = []
-  let gaps = 0
   let cursor: string | null = null
   do {
     const p = new URLSearchParams(params)
@@ -66,10 +64,9 @@ async function readAll(params: URLSearchParams, signal: AbortSignal): Promise<Re
     }
     const body = (await res.json()) as AsOfAnswer
     items.push(...body.items)
-    gaps += body.gaps?.count ?? 0
     cursor = body.nextCursor
   } while (cursor && items.length < READ_CAP)
-  return { items, gaps, cut: !!cursor, at: Date.now() }
+  return { items, cut: !!cursor, at: Date.now() }
 }
 
 type Cell = ICellRendererParams<AsOfRow, unknown, { href: (sku: string) => string; tree: ChildRowsControl<AsOfRow> }>
@@ -77,7 +74,7 @@ type Cell = ICellRendererParams<AsOfRow, unknown, { href: (sku: string) => strin
 function ProductCell({ data, context }: Cell) {
   if (!data) return null
   // A warehouse line names the warehouse; only a product opens the window.
-  const title = data.sku === '—' || data.id !== data.productId ? <span>{data.title}</span> : <Link href={context.href(data.sku)} className="nds-cell-title-link" scroll={false}>{data.title}</Link>
+  const title = data.sku === '—' || data.id !== data.productId ? <span className={s.plainTitle} title={data.title}>{data.title}</span> : <Link href={context.href(data.sku)} className="nds-cell-title-link" scroll={false}>{data.title}</Link>
   return <RowIdentity tree={context.tree} row={data} image={data.image} title={title} sku={data.sku} />
 }
 
@@ -111,7 +108,9 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
   const day = state.asOf > today ? today : state.asOf
 
   // ── Reads: the day, and today (for "Now"); every page ──
-  const [then, setThen] = useState<Read | null>(null)
+  const [last, setThen] = useState<(Read & { day: string }) | null>(null)
+  // The rows of another day never stand under this day, on the page or in the file.
+  const then = last?.day === day ? last : null
   const [now, setNow] = useState<Read | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
@@ -130,7 +129,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
     todayParams.set('date', today)
     setReading(true)
     Promise.all([readAll(dayParams, ctl.signal), readAll(todayParams, ctl.signal)])
-      .then(([a, b]) => { setThen(a); setNow(b); setError(null) })
+      .then(([a, b]) => { setThen({ ...a, day }); setNow(b); setError(null) })
       .catch((e: unknown) => { if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : 'The as-of read did not answer.') })
       .finally(() => { if (!ctl.signal.aborted) setReading(false) })
     return () => ctl.abort()
@@ -214,7 +213,8 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
   else if (shown.length === 0) body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   else body = <NexusGrid<AsOfRow> fill density="compact" rows="two-line" {...tree.gridProps} columnDefs={columns} defaultColDef={ASOF_DEFAULT_COLDEF} context={context} suppressCellFocus={false} />
 
-  const held = comingLater(BACKEND_LATER)
+  const exportDay = () => downloadCsv(`stock-at-the-end-of-${day}${state.location || draft || state.gaps ? '-filtered' : ''}${then?.cut ? '-first-5000-products' : ''}.csv`, toCsv(shown, asOfFile(day, state.fba)))
+  const exportHeld = reading ? 'Reading the stock of this day…' : error ? 'The stock of this day could not be read' : shown.length ? null : 'No rows to export'
   return (
     <StockFrame kind="sheet" title="Movements" subtitle={phone ? undefined : SUBTITLE} actions={live} crumb={`As of ${dayLabel}`}>
       <div className={s.page}>
@@ -264,8 +264,8 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
                 <GridToolbar
                   count={countWords}
                   right={<>
-                    <Button size="sm" heldReason={held}><Euro size={13} aria-hidden /> Value in €</Button>
-                    <Button size="sm" heldReason={held}>Export CSV</Button>
+                    <Button size="sm" heldReason={VALUE_LATER}><Euro size={13} aria-hidden /> Value in €</Button>
+                    <Button size="sm" heldReason={exportHeld} onClick={exportDay}>Export CSV</Button>
                   </>}
                 >
                   {searchBox}
@@ -275,7 +275,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
             >
               {body}
             </GridCard>
-            <p className={s.later}><Tag tone="neutral">Coming later</Tag><span>Whole-business check (all products, all warehouses add up with the ledger), export and € value as of a date need a medium backend change. Shown held, with the reason.</span></p>
+            <p className={s.later}><Tag tone="neutral">Coming later</Tag><span>The € value of a past day.</span></p>
           </div>
         )}
       </div>

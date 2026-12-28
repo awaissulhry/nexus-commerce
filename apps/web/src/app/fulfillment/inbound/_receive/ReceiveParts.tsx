@@ -7,7 +7,7 @@
 import { forwardRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Box, Check, ScanLine, Truck, Undo2, Volume2, VolumeX } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Modal, SummaryTable, Thumbnail } from '@/design-system/components'
+import { Banner, Modal, SummaryTable, Thumbnail } from '@/design-system/components'
 import { BucketSplit } from '@/design-system/floor/BucketSplit'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitives'
@@ -74,6 +74,19 @@ export const ScanBox = forwardRef<HTMLInputElement, ScanBoxProps>(function ScanB
   )
 })
 
+/** What became of the last press, said beside the buttons it was pressed on: a person who scrolled down to them sees it, and no button moves. */
+export interface Refusal { title: string; words: string; retry: boolean }
+export function RefusalNote({ refusal, onRetry, busy, onDismiss }: { refusal: Refusal; onRetry?: () => void; busy: boolean; onDismiss: () => void }) {
+  return (
+    <span className={s.refusal} data-tone={refusal.retry ? 'warn' : undefined}>
+      <span role="alert"><b>{refusal.title}.</b> {refusal.words}</span>
+      {refusal.retry && onRetry
+        ? <Button size="sm" onClick={onRetry} heldReason={busy ? 'Saving…' : null}>Try again</Button>
+        : !refusal.retry && <Button size="sm" variant="quiet" onClick={onDismiss}>OK</Button>}
+    </span>
+  )
+}
+
 export function SoundSwitch({ on, onChange, phone = false }: { on: boolean; onChange: (next: boolean) => void; phone?: boolean }) {
   // A phone header has room for 44 px icons only (as Arrivals, board I40): the switch becomes one pressed/not icon.
   if (phone) {
@@ -94,7 +107,6 @@ export function SoundSwitch({ on, onChange, phone = false }: { on: boolean; onCh
 // ── A shipment on the desk (I20) ──
 
 export function ShipmentTile({ row, href, picked, onOpen }: { row: DeskRow; href: string; picked?: boolean; onOpen?: () => void }) {
-  const title = row.supplier ? `${row.name} · ${row.supplier}` : row.name
   return (
     <Link
       href={href}
@@ -105,20 +117,21 @@ export function ShipmentTile({ row, href, picked, onOpen }: { row: DeskRow; href
     >
       <span className={s.tileIcon} aria-hidden>{row.here ? <Box size={18} /> : <Truck size={18} />}</span>
       <span className={s.tileMain}>
-        <span className={s.tileTitle}>{title}</span>
+        <span className={s.tileTitle} title={row.name}>{row.name}</span>
+        {row.supplier && <span className={s.tileFrom} title={row.supplier}>{row.supplier}</span>}
         {row.urgent && row.urgent.out + row.urgent.critical > 0 && <span className={s.tileTags}><UrgentTag urgent={row.urgent} /></span>}
         <span className={s.tileSub}>{row.sub}</span>
       </span>
       <span className={s.tileUnits}>
         <span className={s.big}>{row.received}</span>
-        <span className={s.muted}>of {row.expected} units</span>
+        <span className={s.muted}>of {row.expected} units{row.over > 0 ? ` · ${row.over} too many` : ''}</span>
       </span>
       <span className={s.tileBar}>
         <StageBar
           variant="meter"
           size="sm"
           label={`${row.name} received`}
-          max={Math.max(row.expected, row.received, 1)}
+          max={Math.max(row.expected, 1)}
           segments={[{ id: 'in', label: 'received', value: row.received, tone: 'good' }]}
           words={<span className="nds-vh">{row.received} of {row.expected} received</span>}
           wordsText={`${row.received} of ${row.expected} received`}
@@ -139,7 +152,7 @@ export function LineTile({ line, open, moved, href, onOpen }: { line: ReceiveLin
     <Link href={href} replace scroll={false} className={s.tile} data-tone={lineTone(line)} aria-current={open ? 'true' : undefined} onClick={onOpen}>
       <span className={s.tileThumb}><Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} size="lg" hoverPreview={false} /></span>
       <span className={s.tileMain}>
-        <span className={s.tileTitle}>{lineTitle(line)}</span>
+        <span className={s.tileTitle} title={lineTitle(line)}>{lineTitle(line)}</span>
         <span className={s.tileSku}>{line.sku}</span>
         <LineTagList tags={tags} />
       </span>
@@ -213,7 +226,7 @@ export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onU
             )}
             <span className={s.logTags}>
               <LineTagList tags={r.results} />
-              {r.refused ? <span>{r.refused}</span> : r.detail ? <span>{r.detail}</span> : r.stock ? <span>Stock +{r.stock}{r.movementId ? ` · ${r.movementId}` : ''}</span> : null}
+              {r.refused ? <span>{r.refused}</span> : r.detail ? <span>{r.detail}</span> : r.stock ? <span>Stock +{r.stock}</span> : null}
             </span>
             {!r.refused && (r.who || r.lot || r.bin) && (
               <span className={s.muted}>{[r.who, r.lot ? `lot ${r.lot}` : '', r.bin ? `bin ${r.bin}` : ''].filter(Boolean).join(' · ')}</span>
@@ -278,7 +291,6 @@ export function OverReceiptModal({ sku, over, busy, onChoose, onClose }: {
             />
           ))}
         </div>
-        <p className={s.info}>The desk asks every time. Claude and PO quick-receive never book above expected. A server cap is not needed for this screen.</p>
       </div>
     </Modal>
   )
@@ -296,7 +308,15 @@ function Fact({ label, value, sub }: { label: string; value: ReactNode; sub?: st
 
 // ── Done (I43) ──
 
-export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen, onCloseShort }: { summary: DoneSummary | null; onClose: () => void; qcHref: string; onKeepOpen: () => void; onCloseShort?: () => void }) {
+export function DoneSummaryModal({ summary, unsaved = null, onClose, qcHref, onKeepOpen, onCloseShort }: {
+  summary: DoneSummary | null
+  /** Pieces counted on the open line or in the carton that nobody saved: the numbers below do not hold them. */
+  unsaved?: string | null
+  onClose: () => void
+  qcHref: string
+  onKeepOpen: () => void
+  onCloseShort?: () => void
+}) {
   if (!summary) return null
   return (
     <Modal
@@ -316,8 +336,9 @@ export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen, onClose
       )}
     >
       <div className={s.dialog}>
+        {unsaved && <Banner tone="warning" title={unsaved}>They are not in the numbers below. Go back to receiving and press Save.</Banner>}
         <div className={s.facts}>
-          <Fact label="Received" value={`${summary.received} of ${summary.expected}`} sub={`${summary.percent} %`} />
+          <Fact label="Received" value={`${summary.received} of ${summary.expected}`} sub={summary.receivedWords} />
           <Fact label="Into stock" value={summary.intoStock} sub={summary.stockWords} />
           <Fact label="In Quality check" value={summary.qc} sub={summary.qcWords} />
           <Fact label="Still to come" value={summary.toGo} sub={summary.toGoWords} />

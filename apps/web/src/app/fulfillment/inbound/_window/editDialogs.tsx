@@ -19,7 +19,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { carrierOptions, ownLinkHint } from '../_create/createModel'
 import {
-  CANCEL_REASONS, CANCEL_REASON_HELD, poQty, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
+  CANCEL_REASONS, poQty, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
   type EditDraft, type EditPlan,
 } from './editModel'
 import { Product } from './linesTab'
@@ -153,7 +153,7 @@ export function EditDetailsDialog({ shipment, name, conflict, reading, onReload,
               <span role="columnheader">Expiry</span>
             </div>
             {base.items.map((l) => {
-              const err = allErrors[`qty:${l.id}`]
+              const err = allErrors[`qty:${l.id}`] ?? allErrors[`lot:${l.id}`]
               return (
                 <div key={l.id} role="row" className={`${s.tr} ${s.editRow}`}>
                   <span role="cell"><Product line={l} /></span>
@@ -161,8 +161,7 @@ export function EditDetailsDialog({ shipment, name, conflict, reading, onReload,
                   <span role="cell" className={l.poLine ? s.right : `${s.right} ${s.muted}`} title={poQty(l).title}>{poQty(l).words}</span>
                   <span role="cell" className={s.editQty}>
                     <Input size="sm" inputMode="numeric" fieldClassName={s.cellInput} className={s.right} aria-label={`Expected quantity of ${l.sku}`} value={draft.qty[l.id] ?? ''}
-                      aria-invalid={err ? true : undefined} onChange={(e) => setLine('qty', l.id, e.target.value)} />
-                    {err && <span className={s.lineError}>{err}</span>}
+                      aria-invalid={allErrors[`qty:${l.id}`] ? true : undefined} aria-describedby={err ? `edit-line-${l.id}` : undefined} onChange={(e) => setLine('qty', l.id, e.target.value)} />
                   </span>
                   <span role="cell">
                     <Input size="sm" fieldClassName={s.cellInput} aria-label={`Lot of ${l.sku}`} value={draft.lot[l.id] ?? ''} maxLength={120} placeholder="No lot"
@@ -171,6 +170,7 @@ export function EditDetailsDialog({ shipment, name, conflict, reading, onReload,
                   <span role="cell">
                     <DateField value={draft.expiry[l.id] ?? ''} onChange={(v) => setLine('expiry', l.id, v)} format="dd/mm/yyyy" clearable placeholder="No expiry" ariaLabel={`Expiry of ${l.sku}`} />
                   </span>
+                  {err && <span role="cell" id={`edit-line-${l.id}`} className={s.lineError}>{err}</span>}
                 </div>
               )
             })}
@@ -192,7 +192,7 @@ export interface CancelDialogProps {
   busy: boolean
   held: string | null
   onKeep: () => void
-  onCancel: () => void
+  onCancel: (reason: string) => void
   /** "Close it short instead": THE Close short dialog (IN-9). */
   onCloseShort: () => void
 }
@@ -213,7 +213,7 @@ export function CancelDialog({ shipment, name, subtitle, refused, busy, held, on
         <>
           <span className="grow" />
           <Button touch={narrow} onClick={onKeep} heldReason={busy ? 'Cancelling…' : null}>Keep it</Button>
-          <Button variant="danger" touch={narrow} onClick={onCancel} heldReason={held ?? refused ?? (busy ? 'Cancelling…' : null)}>
+          <Button variant="danger" touch={narrow} onClick={() => onCancel(reason)} heldReason={held ?? refused ?? (busy ? 'Cancelling…' : null)}>
             <Ban size={14} aria-hidden /> Cancel the shipment
           </Button>
         </>
@@ -228,8 +228,8 @@ export function CancelDialog({ shipment, name, subtitle, refused, busy, held, on
         ) : (
           <p className={s.para}>{cancelWords(shipment)}</p>
         )}
-        <Field label="Reason (shown in the history)" hint={CANCEL_REASON_HELD}>
-          <Select size="sm" value={reason} disabled onChange={(e) => setReason(e.target.value)} aria-description={CANCEL_REASON_HELD}>
+        <Field label="Reason (shown in the history)">
+          <Select size="sm" value={reason} onChange={(e) => setReason(e.target.value)}>
             {CANCEL_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
           </Select>
         </Field>

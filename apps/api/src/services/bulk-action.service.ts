@@ -222,6 +222,22 @@ export interface ScopeFilters {
   stockMax?: number;
 }
 
+/** Does the filter say which products? `{}`, an empty word or a key that no job reads says nothing. */
+const filterSaysSomething = (f: ScopeFilters): boolean =>
+  [f.brand, f.productType, f.marketplace, f.status].some((word) => typeof word === 'string' && word.trim() !== '') ||
+  [f.stockMin, f.stockMax].some((n) => typeof n === 'number');
+
+/**
+ * A job says which products it is for. An empty list of products beside a filter that says nothing ran on every product
+ * of the business until 27 December 2026; it is refused, before a job or a preview exists.
+ */
+function assertScopeNamed(input: Pick<CreateJobInput, 'targetProductIds' | 'targetVariationIds' | 'filters'>): void {
+  if (input.targetProductIds?.length || input.targetVariationIds?.length || !input.filters) return;
+  if (!filterSaysSomething(input.filters as ScopeFilters)) {
+    throw new BulkActionInputError('Say which products: choose them, or a brand, a product type, a market, a status or a stock. An empty choice is never "all of them".');
+  }
+}
+
 export type BulkActionStatus =
   | 'PENDING'
   | 'QUEUED'
@@ -681,6 +697,7 @@ export class BulkActionService {
       if (input.actionType === 'MARKETPLACE_OVERRIDE_UPDATE') {
         marketplaceOverridePlan(input.actionPayload ?? {});
       }
+      assertScopeNamed(input);
 
       // Calculate total items to process
       let totalItems = 0;
@@ -2211,6 +2228,7 @@ export class BulkActionService {
       const preview = await previewCatalogTranslation({ scope: payload.scope, language: payload.language ?? payload.targetLanguages?.[0], fields: payload.fields ?? ['title'] }, input.createdBy ?? null)
       return { affectedCount: preview.total, sampleItems: [], translation: preview }
     }
+    assertScopeNamed(input);
     const target = ACTION_ENTITY[input.actionType];
 
     // ── Affected count (no DB write, no item load) ────────────────
@@ -4042,9 +4060,8 @@ export class BulkActionService {
   ): Prisma.ChannelListingWhereInput {
     const where: Prisma.ChannelListingWhereInput = {};
     if (job.channel) where.channel = job.channel;
-    if (args.productIds && args.productIds.length > 0) {
-      where.productId = { in: args.productIds };
-    }
+    // Named products that are none (variations nobody finds) are no listing, never every listing of the channel.
+    if (args.productIds) where.productId = { in: args.productIds };
     const f = args.filters;
     if (f) {
       if (f.marketplace) where.marketplace = f.marketplace;

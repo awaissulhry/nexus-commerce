@@ -127,6 +127,17 @@ describe('T9 — tracking pushback job', () => {
     expect(await logOf(second)).toMatchObject({ status: 'PENDING', attemptCount: 0 })
   })
 
+  it('🔴 the tracking of a cancelled order never goes out: it stands with the reason, and nothing is asked', async () => {
+    const waiting = await row('AMAZON'), other = await row('EBAY')
+    await inside(async () => {
+      const { orderId } = await database.client.shipment.findFirstOrThrow({ where: { trackingMessageLogs: { some: { id: waiting } } }, select: { orderId: true } })
+      await database.client.order.update({ where: { id: orderId! }, data: { status: 'CANCELLED' } })
+    })
+    await sweep()
+    expect(mocks.amazon).toEqual([])
+    expect(await logOf(waiting)).toMatchObject({ status: 'DEAD_LETTER', nextAttemptAt: null, lastErrorCode: 'ORDER_CANCELLED', lastError: 'The order is cancelled, so its tracking was not sent.' })
+    expect(await logOf(other), 'the others go').toMatchObject({ status: 'SUCCESS' })
+  })
   it('a channel failure still counts an attempt and lands FAILED with a backoff', async () => {
     mocks.ebayThrow = Object.assign(new Error('eBay said no'), { code: '32100' })
     const id = await row('EBAY')
@@ -165,7 +176,8 @@ describe('T9 — tracking pushback job', () => {
 
   it('D4: FAILED rows from before T9 older than 7 days go to DEAD_LETTER with the reason; younger ones are retried', async () => {
     const { LEGACY_FAILED_REASON } = await import('./tracking-pushback.job.js')
-    const longAgo = new Date(Date.now() - 10 * DAY)
+    // A day before T9 went live (9 December 2026), never "10 days ago": since 19 December that is a day after it.
+    const longAgo = new Date('2026-12-01T00:00:00.000Z')
     const old = await row('EBAY', { status: 'FAILED', attemptCount: 1, createdAt: longAgo, lastAttemptedAt: longAgo, nextAttemptAt: new Date(longAgo.getTime() + 300_000) })
     const young = await row('EBAY', { status: 'FAILED', attemptCount: 1, createdAt: new Date(Date.now() - 3 * DAY), lastAttemptedAt: new Date(Date.now() - 3 * DAY) })
     // An old row tried since T9 (a person's retry) is not swept away by D4.

@@ -20,7 +20,7 @@
 
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
-import { listActiveConnections } from './connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from './connection-resolver.service.js'
 import { shopifyAdmin } from './shopify/admin-client.js'
 import { LocationWriteError, refuseSwitchOff } from './stock/location-write.service.js'
 
@@ -136,15 +136,21 @@ export async function upsertShopifyLocation(raw: ShopifyLocationRaw): Promise<{
 
 const LOCATIONS = `query NexusLocationDiscovery($cursor: String) { locations(first: 100, after: $cursor, includeInactive: true, includeLegacy: true) { nodes { id name isActive address { address1 address2 city province country zip } } pageInfo { hasNextPage endCursor } } }`
 
-/** The Shopify account to read locations from: the one named, else the only connected one. */
-async function discoveryAccount(accountId?: string | null): Promise<string> {
-  if (accountId) return accountId
-  const active = await listActiveConnections('SHOPIFY')
-  if (active.length === 1) return active[0].id
-  throw new Error(active.length === 0
-    ? 'No Shopify account is connected, so Nexus cannot read its locations.'
-    : 'More than one Shopify account is connected. Say which account\'s locations to read.')
+/**
+ * The Shopify account to read locations from: the one named, else the only one of this business. A shop that another business lends to
+ * this one is never read: the names and addresses of its places are of that business.
+ */
+async function discoveryAccount(accountId?: string | null): Promise<{ id: string } | { held: string }> {
+  const active = await listActiveConnections('SHOPIFY'), own = active.filter(isOwnConnection)
+  const named = accountId ? own.filter((c) => c.id === accountId) : own
+  if (named.length === 1) return { id: named[0].id }
+  if (own.length > 1) return { held: 'More than one Shopify account is connected. Say which account\'s locations to read.' }
+  return { held: active.length > own.length
+    ? 'This business has no Shopify shop of its own. The places of a shared shop stay in the business that owns it.'
+    : 'No Shopify account is connected, so Nexus cannot read its locations.' }
 }
+/** Why the locations cannot be read now, before anybody presses; null = they can. */
+export const discoveryHeld = async (): Promise<string | null> => { const shop = await discoveryAccount(); return 'held' in shop ? shop.held : null }
 
 /**
  * Pull every location from the connected Shopify account and upsert each as a Nexus StockLocation.
@@ -155,7 +161,9 @@ export async function discoverShopifyLocations(accountId?: string | null): Promi
   const summary: DiscoverySummary = { total: 0, created: 0, updated: 0, unchanged: 0, errors: [] }
   let raws: ShopifyLocationRaw[]
   try {
-    const { graphql } = await shopifyAdmin(await discoveryAccount(accountId))
+    const shop = await discoveryAccount(accountId)
+    if ('held' in shop) throw new Error(shop.held)
+    const { graphql } = await shopifyAdmin(shop.id)
     raws = []
     let cursor: string | null = null
     do {

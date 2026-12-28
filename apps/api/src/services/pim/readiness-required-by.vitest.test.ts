@@ -63,7 +63,7 @@ describe('requirementSources — pure', () => {
       completeness: { overall: { filled: 0, total: 0, pct: 0 }, required: { filled: 0, total: 1, missing: [{ key: 'gtin', label: 'GTIN' }] }, byGroup: [] },
     } as any, field => field === 'gtin' ? ['Amazon · IT'] : ['must not appear'])
     expect(entries).toEqual([
-      { productId: 'p1', field: 'color', label: 'Colour', reason: 'Colour is too long' },
+      { productId: 'p1', field: 'color', label: 'Colour', reason: 'Colour is too long', blocks: true },
       expect.objectContaining({ field: 'gtin', requiredEmpty: true, requiredBy: ['Amazon · IT'] }),
     ])
   })

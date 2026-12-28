@@ -3,11 +3,13 @@ import type { ReadinessChip, ReadinessDestination, ReadinessFamilyRow, Readiness
 import { canConfirmAction } from '@/design-system/components/ActionConfirm'
 import {
   BULK_LISTINGS_MAX, BUSY_REASON, PRICE_PERMISSION_REASON, bulkSelection, chipLinks, destinationsInScope, followHeld, followMasterConfirm,
-  isSelectableRow, jobFinished, jobOutcome, jobProgress, jobStillRunning, menuDestination, placeWords, priceDestinations, priceText, publishHeld,
-  publishKeys, reachBody, reachCurrency, reachWords, rowMenuItems, selectionKey, setPriceConfirm, setPriceHeld, translateSelectedScope,
+  isSelectableRow, jobDone, jobFinished, jobNotes, undoProblem, jobProgress, jobStillRunning, menuDestination, placeWords, priceDestinations, publishHeld,
+  publishKeys, reachBody, reachCurrency, reachWords, rowMenuItems, selectionKey, setPriceHeld, translateSelectedScope,
   type ListingReach, type ReachState,
 } from './listingsBulk'
+import { priceReview, uncheckedReview } from './priceReview'
 import { familyFooter } from './readinessRows'
+import type { PriceCheck } from '@/app/pricing/_lib/answers'
 
 const key = (c: (string | null)[]) => JSON.stringify(c)
 const dest = (channel: string, marketplace: string, accountId: string | null = 'a1', aliasKey = '', label?: string): ReadinessDestination => ({
@@ -92,7 +94,7 @@ describe('the destinations in scope', () => {
 describe('the reach, before anything runs', () => {
   it('reaches N listings on the place; products not listed there and second listings left out are said', () => {
     expect(reachWords(counted({ listingIds: Array.from({ length: 214 }, (_, i) => `l${i}`) }), [AMZ_DE])).toBe('reaches 214 listings on Amazon DE')
-    expect(reachWords(counted({ missing: 6 }), [AMZ_DE])).toBe('reaches 2 listings on Amazon DE · 6 products not listed there')
+    expect(reachWords(counted({ missing: 6 }), [AMZ_DE])).toBe('reaches 2 listings on Amazon DE · 6 sizes not listed there')
     expect(reachWords(counted({ missing: 1, aliases: 1 }), [AMZ_IT, AMZ_DE])).toBe('reaches 2 listings on 2 Amazon markets · not listed in 1 place · 1 second listing left out')
     expect(reachWords({ kind: 'counting' }, [AMZ_DE])).toBe('counting the listings on Amazon DE…')
     expect(reachWords({ kind: 'failed', error: 'Access denied (products.view)' }, [AMZ_DE])).toBe('the listings on Amazon DE could not be counted: Access denied (products.view)')
@@ -134,6 +136,8 @@ describe('why an action is held', () => {
     expect(publishHeld({ productIds: [], count: 200, families: 200 }, false)).toBeNull()
     expect(publishHeld({ productIds: [], count: 201, families: 201 }, false)).toBe('Select 200 or fewer products to publish.')
     expect(publishHeld({ productIds: [], count: 1, families: 1 }, true)).toBe(BUSY_REASON)
+    // Without the right the window would open, check for minutes and end in a refusal: the button says it first.
+    expect(publishHeld({ productIds: [], count: 1, families: 1 }, false, 'You need the Publish products permission.')).toBe('You need the Publish products permission.')
   })
   it('Translate selected: a language, and at most 200 products with their variations', () => {
     expect(translateSelectedScope(counted(), 'de')).toEqual({ ok: true, query: { productIds: 'p1,p2', language: 'de' } })
@@ -151,28 +155,54 @@ describe('why an action is held', () => {
   })
 })
 
-describe('the confirms say what they reach, what they send and that there is no undo', () => {
-  it('Set price', () => {
-    const impact = setPriceConfirm(reach({ listingIds: ['l1', 'l2', 'l3'], products: 3 }), 'Amazon DE', 49.9, 'EUR')
-    expect(impact.title).toBe('Set €49.90 on 3 listings?')
-    expect(impact.confirmLabel).toBe('Set €49.90')
-    expect(impact.consequences[0]).toBe('3 listings of 3 products on Amazon DE.')
-    expect(impact.consequences.some((c) => c.includes('30-second hold'))).toBe(true)
-    expect(impact.consequences.at(-1)).toMatch(/^There is no undo/)
-    expect(canConfirmAction(impact, '', false)).toBe(true)
+const line = (over: Partial<PriceCheck> = {}): PriceCheck => ({
+  listingId: 'l1', sku: 'RV-1', size: 'M', where: 'Amazon Germany', currency: 'EUR', nowCents: 5900, nextCents: 4990, keepNow: 900, keepNext: 700, marginNow: 15, marginNext: 18,
+  floorCents: null, ceilingCents: null, ok: true, ...over,
+})
+describe('the Set price window says what the typed price does, before it is sent', () => {
+  it('🔴 who gets it, what they cost today, and that Undo brings every old price back', () => {
+    const r = priceReview([line(), line({ listingId: 'l2', nowCents: 6900 })], 4990, 'EUR')
+    expect(r).toMatchObject({ go: 2, warning: null, action: 'Set €49.90 on 2 listings', held: null })
+    expect(r.lines).toEqual([
+      'Today they cost €59.00 to €69.00.',
+      'Each keeps €49.90 as its own price, whatever the master price does.',
+      'The channels get it after 30 seconds. Undo brings every old price back, also later in Settings › Change history.',
+    ])
+    expect(priceReview([line()], 4990, 'EUR').lines[0]).toBe('Today it costs €59.00.')
   })
+  it('🔴 a price that a wall refuses stays, and is named with its reason; one that has the price already is not counted', () => {
+    const r = priceReview([line(), line({ listingId: 'l2', same: true }), line({ listingId: 'l3', sku: 'RV-3', ok: false, no: 'FLOOR', words: 'It is under the floor of this product, €55.00.' }), line({ listingId: 'l4', ok: false, words: 'x' })], 4990, 'EUR')
+    expect(r.go).toBe(1)
+    expect(r.stays).toEqual({ count: 2, words: 'RV-3 on Amazon Germany: It is under the floor of this product, €55.00.', more: 1 })
+    expect(r.lines).toContain('1 listing has this price already.')
+  })
+  it('🔴 a lost comma and a price that leaves little are said, in this order; without the right to see money no percent', () => {
+    expect(priceReview([line({ nowCents: 4990, nextCents: 499000 })], 499000, 'EUR').warning).toBe('€49.90 → €4,990.00 for RV-1. Is the comma in the right place?')
+    expect(priceReview([line({ marginNext: 4, ask: 'You keep €2.10 (4 %). Under 15 %. Send it?' }), line({ listingId: 'l2', ask: 'x', marginNext: 9 })], 4990, 'EUR').warning).toBe('2 of them leave less than 15 %. The lowest leaves 4 %.')
+    expect(priceReview([line({ marginNext: null, ask: 'This price does not cover all costs and 15 %.' })], 4990, 'EUR').warning).toBe('It does not cover all costs and 15 %.')
+    expect(priceReview([line({ keepNext: -320, marginNext: -7, ask: 'x' })], 4990, 'EUR').warning).toBe('You lose money on it: €3.20 for each piece.')
+  })
+  it('nothing would change: the button says why', () => {
+    expect(priceReview([line({ same: true })], 4990, 'EUR')).toMatchObject({ go: 0, held: 'They have this price already.' })
+    expect(priceReview([line({ ok: false, words: 'No.' })], 4990, 'EUR')).toMatchObject({ go: 0, held: 'No price can change.' })
+  })
+  it('the check could not be read: it says so and does not stop the person', () => {
+    expect(uncheckedReview(12, 4990, 'EUR')).toMatchObject({ go: 12, held: null, action: 'Set €49.90 on 12 listings', warning: 'Nexus could not look at these prices first. A price under a floor or over a ceiling still stays as it is.' })
+  })
+})
+
+describe('the confirm of Follow master says what it reaches and that there is no undo', () => {
   it('Follow master', () => {
     const impact = followMasterConfirm(reach({ listingIds: ['l1'], products: 1 }), 'eBay IT')
     expect(impact.title).toBe('Follow the master on 1 listing?')
-    expect(impact.consequences[0]).toBe('1 listing of 1 product on eBay IT.')
+    expect(impact.consequences[0]).toBe('1 listing on eBay IT.')
     expect(impact.consequences.join(' ')).toContain('FBA quantity is never changed')
-    expect(impact.consequences.at(-1)).toMatch(/^There is no undo/)
+    expect(impact.consequences.at(-1)).toBe('Undo gives each listing its own price and quantity back.')
+    expect(impact.consequences.join(' ')).not.toContain('sale')
+    // 🔴 A running sale holds its listing: said before the press.
+    expect(followMasterConfirm(reach({ listingIds: ['l1', 'l2'], products: 2 }), 'Shopify', [{ sku: 'RV-1', where: 'Shopify' }]).consequences)
+      .toContain('RV-1 on Shopify stays as it is: a sale runs there. End the sale first, in Pricing › Sales and offers.')
     expect(canConfirmAction(impact, '', false)).toBe(true)
-  })
-  it('a price in its currency, or the bare number', () => {
-    expect(priceText(49.9, 'GBP')).toBe('£49.90')
-    expect(priceText(10, null)).toBe('10.00')
-    expect(priceText(10, 'XX1')).toBe('10.00 XX1')
   })
 })
 
@@ -187,20 +217,24 @@ describe('the job, as the bar reports it', () => {
     expect(jobProgress('unfollow-master', null)).toBe('Stopping following the master…')
     expect(jobStillRunning('follow-master', { processed: 3, total: 9 })).toBe('Following the master: 3 of 9 — still running after a minute. The page updates when it finishes.')
   })
-  it('one sentence: what it did, the first failure word for word, the first note', () => {
-    const job = { status: 'COMPLETED', total: 3, processed: 3, succeeded: 3, failed: 0, errors: [] }
-    expect(jobOutcome('set-price', job)).toEqual({ tone: 'success', text: 'Price set on 3 listings. Nexus sends the prices after a 30-second hold.' })
-    expect(jobOutcome('unfollow-master', job)).toEqual({ tone: 'success', text: 'Stopped following the master on 3 listings.' })
-    const mixed = {
-      status: 'PARTIALLY_COMPLETED', total: 3, processed: 3, succeeded: 2, failed: 1,
-      errors: [{ listingId: 'l3', reason: 'Below the floor price (20.00)' }, { listingId: 'l2', reason: 'Quantity not changed: Amazon manages this quantity (FBA)' }],
-    }
-    expect(jobOutcome('follow-master', mixed)).toEqual({
-      tone: 'warning',
-      text: 'Following the master on 2 listings · 1 failed: Below the floor price (20.00) · 1 note: Quantity not changed: Amazon manages this quantity (FBA). Nexus sends the prices after a 30-second hold.',
-    })
-    expect(jobOutcome('set-price', { status: 'FAILED', total: 1, processed: 1, succeeded: 0, failed: 1, errors: [{ listingId: 'l1', reason: 'Listing not found' }] }))
-      .toEqual({ tone: 'danger', text: 'Price set on 0 listings · 1 failed: Listing not found.' })
+  it('one sentence: what it did, and the first note', () => {
+    const job = { status: 'COMPLETED', total: 3, processed: 3, succeeded: 3, failed: 0 }
+    expect(jobDone('set-price', 3, 3, [])).toBe('Price set on 3 listings. The channels get it in about 30 seconds.')
+    // Counted: what it changed, not the ones that had the price already.
+    expect(jobDone('set-price', 1, 3, [])).toBe('Price set on 1 listing. The channels get it in about 30 seconds.')
+    expect(jobDone('set-price', 0, 3, [])).toBe('No price was changed.')
+    const notes = jobNotes({ errors: [{ listingId: 'l1', reason: 'Not sent: The price 15.00 is saved in Nexus. Nothing was sent: this listing\'s sync is paused.' }, { listingId: 'l2', reason: 'It is over the ceiling of this product, €12.00.' }] })
+    expect(notes).toHaveLength(1)
+    expect(jobDone('set-price', 3, 3, notes)).toBe('Price set on 3 listings. The channels get it in about 30 seconds. 1 is saved and not sent: this listing is paused or a draft.')
+    expect(jobDone('unfollow-master', 3, 3, [])).toBe('Stopped following the master on 3 listings.')
+    expect(jobDone('follow-master', 3, 3, ['Quantity not changed: Amazon manages this quantity (FBA)']))
+      .toBe('Following the master on 3 listings. The channels get the prices in about 30 seconds. Quantity not changed: Amazon manages this quantity (FBA).')
+    // The Undo of it: silent when all is back, else how many are not and why.
+    expect(undoProblem(job)).toBeNull()
+    expect(undoProblem({ ...job, status: 'PARTIALLY_COMPLETED', succeeded: 2, failed: 1, errors: [{ listingId: 'l1', reason: 'Listing not found' }] })).toEqual({ said: '2 of 3 are back. 1 stays as it is: Listing not found.' })
+    // Nothing went back: that is a refusal, with the reason; two and more are named.
+    expect(undoProblem({ ...job, status: 'FAILED', succeeded: 0, failed: 3, errors: [{ reason: 'A' }, { reason: 'B.' }, { reason: 'C' }] })).toEqual({ said: 'Nothing went back. 3 stay as they are: A. B. And 1 more.' })
+    expect(undoProblem(null)).toBe('No answer yet. Look at the listings in a minute.')
   })
 })
 
@@ -212,6 +246,11 @@ describe('one row’s menu (⋯ and right-click read the same list)', () => {
   const deps = () => ({
     destination: (k: string) => ALL.find((d) => d.key === k) ?? SHARED,
     openListing: vi.fn(), edit: vi.fn(), publish: vi.fn(), copy: vi.fn(),
+  })
+  it('Publish… stays in the menu, grey with its reason, for a person who may not publish', () => {
+    const item = rowMenuItems(withLive, AMZ_DE.key, { ...deps(), publishHeld: 'You need the Publish products permission.' }).find((i) => i.id === 'publish')
+    expect(item).toMatchObject({ disabled: true, description: 'You need the Publish products permission.' })
+    expect(item?.onSelect).toBeUndefined()
   })
   it('Open listing · Edit in studio · Open on Amazon · Publish… · Copy SKU · Copy Parent ASIN', () => {
     const d = deps()

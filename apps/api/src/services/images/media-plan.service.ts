@@ -10,6 +10,9 @@ import { connectionLabel } from '../connection-label.js'
 import { WorkspaceScopeError } from '../pim/workspace-destination.js'
 import { publishListingEvent } from '../listing-events.service.js'
 import { readExcludedListingIds } from '../pim/variation-excluded.js'
+import { withCachedSchemas } from '../pim/cached-schema-context.js'
+import { normalizeLanguage } from '@nexus/shared/content-language'
+import { PRIMARY_CONTENT_LOCALE } from '../pim/content-locale.js'
 import { usesEbayInventory } from '../pim/ebay-listing-model.js'
 import { isOnMediaPlan } from './media-plan-switch.js'
 import { libraryEntries, lookalikes, pictureKeys, samePhoto } from './media-library-identity.js'
@@ -30,7 +33,7 @@ const GLOBAL_CHANNELS = new Set<MediaChannel>(['AMAZON', 'SHOPIFY'])
  * stored as a Listing row with the market's code. Amazon's API keeps one photo set per ASIN for every market, so these
  * reach Amazon only through that market's Seller Central ZIP; the publishers never read them.
  */
-const amazonMarketKey = (accountId: string, market: string) => mediaLayerKey({ layer: 'LISTING', channel: 'AMAZON', marketplace: market, accountId, aliasKey: '' })
+export const amazonMarketKey = (accountId: string, market: string) => mediaLayerKey({ layer: 'LISTING', channel: 'AMAZON', marketplace: market, accountId, aliasKey: '' })
 const touchesSet = (op: MediaOp, ref: MediaSetRef) => op.op === 'move' ? op.from === ref || op.to === ref : 'set' in op && op.set === ref
 
 const fold = (text: string) => text.trim().toLowerCase().replace(/[\s_-]+/g, '')
@@ -95,37 +98,55 @@ export async function loadLibrary(productIds: string[]) {
   const rows = await prisma.productImage.findMany({ where: { productId: { in: productIds } }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], select: {
     id: true, productId: true, url: true, alt: true, type: true, mediaType: true, width: true, height: true, mimeType: true, fileSize: true,
     languageTag: true, versionGroupId: true, isPrimary: true, posterUrl: true, durationSec: true, contentHash: true,
-    sameAsImageId: true, distinctFromIds: true, perceptualHash: true, dhash256: true } })
+    sameAsImageId: true, distinctFromIds: true, perceptualHash: true, dhash256: true, altByLanguage: true, createdAt: true } })
   return rows.map(r => ({ ...r, label: r.alt?.trim() || decodeURIComponent(r.url.split('/').pop()?.split('?')[0] ?? '') || 'Photo' }))
 }
 
 const layerWhere = (rootId: string, layer: MediaLayer, channel = '', marketplace = '', channelConnectionId = '', aliasKey = '') =>
   ({ productId: rootId, layer, channel, marketplace, channelConnectionId, aliasKey })
 
-function readPlan(value: unknown): MediaPlan {
+export function readPlan(value: unknown): MediaPlan {
   const parsed = mediaPlanSchema.safeParse(value)
   if (!parsed.success) throw new WorkspaceScopeError('A saved photo plan is unreadable. Nothing was changed; ask for it to be repaired.', 500)
   return parsed.data
 }
 
-/** Every destination of the family, keyed the way LISTING layers are keyed. Amazon and Shopify photos belong to the account. */
-export async function loadDestinations(productIds: string[]) {
+/** The first language of a Shopify store, as Nexus read it last (the shop is not asked here); null = never read. */
+async function firstStoreLanguage(accountId: string): Promise<string | null> {
+  if (!accountId) return null
+  try {
+    const { readShopifyMappingSchema } = await import('../pim/channel-specs/shopify.js')
+    const locale = (await withCachedSchemas(() => readShopifyMappingSchema(accountId))).locales.find(l => l.primary)?.locale
+    return locale ? normalizeLanguage(locale) : null
+  } catch { return null }
+}
+
+/** A place a publisher is about to list the family on, before any listing row of it exists there. */
+export interface NewPlace { channel: MediaChannel; marketplace: string; accountId: string; aliasKey: string }
+/**
+ * Every destination of the family, keyed the way LISTING layers are keyed. Amazon and Shopify photos belong to the account.
+ * `newPlace`: only a publisher names it (`mediaLayoutFor`). Without a row there the family counts as if its draft stood there, so
+ * a first publish gets the photos of the Shared and the channel layer; nothing is written. Every other reader sees real rows only.
+ */
+export async function loadDestinations(productIds: string[], newPlace?: NewPlace) {
   const listings = await prisma.channelListing.findMany({ where: { productId: { in: productIds }, channel: { in: [...MEDIA_CHANNELS] } },
     select: { id: true, productId: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true } })
   // Only eBay needs the listing's own attributes (the Trading/Inventory marker); Amazon's are large and are not read.
-  const [excluded, ebayAttributes] = await Promise.all([
+  const aliasIds = [...new Set(listings.map(l => l.aliasKey).filter(Boolean))]
+  const accountIds = [...new Set([...listings.map(l => l.channelConnectionId), newPlace?.accountId].filter((id): id is string => !!id))]
+  // Five reads that do not wait for each other: this runs at every change of the place.
+  const [excluded, ebayAttributes, aliases, accountRows, markets] = await Promise.all([
     readExcludedListingIds(listings.map(l => l.id)),
     prisma.channelListing.findMany({ where: { productId: { in: productIds }, channel: 'EBAY' }, select: { id: true, platformAttributes: true } }),
+    aliasIds.length ? prisma.productListingAlias.findMany({ where: { id: { in: aliasIds } }, select: { id: true, label: true, position: true, status: true } }) : [],
+    accountIds.length ? prisma.channelConnection.findMany({ where: { id: { in: accountIds } }, select: { id: true, channelType: true, accountLabel: true,
+    ebayStoreName: true, displayName: true, ebaySignInName: true, externalAccountId: true, isActive: true, isPrimary: true } }) : [],
+    prisma.marketplace.findMany({ select: { channel: true, code: true, languages: true, language: true } }) as Promise<MarketLanguageRow[]>,
   ])
   const attributesOf = new Map(ebayAttributes.map(l => [l.id, l.platformAttributes]))
-  const aliasIds = [...new Set(listings.map(l => l.aliasKey).filter(Boolean))]
-  const aliases = aliasIds.length ? await prisma.productListingAlias.findMany({ where: { id: { in: aliasIds } }, select: { id: true, label: true, position: true, status: true } }) : []
-  const accountIds = [...new Set(listings.map(l => l.channelConnectionId).filter((id): id is string => !!id))]
-  const accounts = accountIds.length ? (await prisma.channelConnection.findMany({ where: { id: { in: accountIds } }, select: { id: true, channelType: true, accountLabel: true,
-    ebayStoreName: true, displayName: true, ebaySignInName: true, externalAccountId: true, isActive: true, isPrimary: true } }))
+  const accounts = accountRows
     // The human name the rest of the app shows (label, store name, display or sign-in name), never "Unknown account".
-    .map(a => ({ ...a, accountLabel: connectionLabel(a).label })) : []
-  const markets: MarketLanguageRow[] = await prisma.marketplace.findMany({ select: { channel: true, code: true, languages: true, language: true } })
+    .map(a => ({ ...a, accountLabel: connectionLabel(a).label }))
   const languagesOf = (channel: string, code: string) => { try { return marketLanguages(channel, code, markets) } catch { return [] } }
   const groups = new Map<string, { channel: MediaChannel; marketplace: string; accountId: string; aliasKey: string; markets: Map<string, number>; listed: number; productIds: Set<string>; listingIds: string[] }>()
   for (const l of listings) {
@@ -143,8 +164,27 @@ export async function loadDestinations(productIds: string[]) {
     if (!excluded.has(l.id)) group.productIds.add(l.productId)
     groups.set(key, group)
   }
-  const counts = [...groups.values()].flatMap(g => [...g.markets].map(([code, n]) => ({ channel: g.channel, code, n }))).sort((a, b) => b.n - a.n)
-  const mainLanguage = counts.map(c => languagesOf(c.channel, c.code)[0]).find(Boolean) ?? 'en'
+  if (newPlace) {
+    // Before the languages below are worked out: they read the groups. An alias has its own rows from the start, so it is never new.
+    const { channel, accountId, aliasKey } = newPlace, marketplace = GLOBAL_CHANNELS.has(channel) || channel === 'ETSY' ? 'GLOBAL' : newPlace.marketplace
+    const key = mediaLayerKey({ layer: 'LISTING', channel, marketplace, accountId, aliasKey })
+    if (!aliasKey && !groups.has(key)) groups.set(key, { channel, marketplace, accountId, aliasKey, markets: new Map([[newPlace.marketplace, productIds.length]]), listed: 0, productIds: new Set(productIds), listingIds: [] })
+  }
+  // One main language for the business, the same for every product: the language of its Shared texts. Never a count of
+  // markets, and never the alphabet: a size chart in German went to every market when DE and IT had the same number of sizes.
+  const mainLanguage = normalizeLanguage(PRIMARY_CONTENT_LOCALE)
+  const storeLanguage = new Map(await Promise.all([...new Set([...groups.values()].filter(g => g.channel === 'SHOPIFY').map(g => g.accountId))].map(async id => [id, await firstStoreLanguage(id)] as const)))
+  // Amazon has one set of photos for all its markets: the main language when one of them speaks it, else the language of the
+  // market with the most sizes of this product, else (as many in two) of the market where the business sells most.
+  const amazonLanguage = async (markets: ReadonlyMap<string, number>) => {
+    const spoken = [...markets].map(([code, n]) => ({ code, n, language: languagesOf('AMAZON', code)[0] })).filter((m): m is { code: string; n: number; language: string } => !!m.language)
+    if (!spoken.length || spoken.some(m => m.language === mainLanguage)) return mainLanguage
+    const most = Math.max(...spoken.map(m => m.n)), top = spoken.filter(m => m.n === most)
+    if (new Set(top.map(m => m.language)).size === 1) return top[0].language
+    const all = await prisma.channelListing.groupBy({ by: ['marketplace'], where: { channel: 'AMAZON', marketplace: { in: top.map(m => m.code) } }, _count: { _all: true } }), sold = (code: string) => all.find(a => a.marketplace === code)?._count._all ?? 0
+    return top.sort((a, b) => sold(b.code) - sold(a.code))[0].language
+  }
+  const amazonLanguages = new Map(await Promise.all([...groups].filter(([, g]) => g.channel === 'AMAZON').map(async ([key, g]) => [key, await amazonLanguage(g.markets)] as const)))
   const order: Record<MediaChannel, number> = { AMAZON: 0, EBAY: 1, SHOPIFY: 2, ETSY: 3 }
   // ★ ①②③ (the DS AliasMark) only where one account and market hold more than one listing of the family.
   const listingsAt = new Map<string, number>()
@@ -153,7 +193,7 @@ export async function loadDestinations(productIds: string[]) {
     const alias = g.aliasKey ? aliases.find(a => a.id === g.aliasKey) ?? null : null
     const account = accounts.find(a => a.id === g.accountId)
     const marketList = [...g.markets.keys()].sort((a, b) => (g.markets.get(b)! - g.markets.get(a)!) || a.localeCompare(b))
-    const own = g.channel === 'EBAY' ? languagesOf('EBAY', g.marketplace) : g.channel === 'AMAZON' ? ['mul', ...languagesOf('AMAZON', marketList[0])] : [mainLanguage]
+    const own = g.channel === 'EBAY' ? languagesOf('EBAY', g.marketplace) : g.channel === 'AMAZON' ? ['mul', amazonLanguages.get(key)!] : [(g.channel === 'SHOPIFY' ? storeLanguage.get(g.accountId) : null) ?? mainLanguage]
     const refusal = !g.accountId ? 'This listing has no account, so its photos cannot be set here.' : !account ? 'This account is not available in this business.'
       : alias && alias.status !== 'ACTIVE' ? 'This listing alias is archived.' : null
     return { key, channel: g.channel, marketplace: g.marketplace, markets: marketList, accountId: g.accountId, accountLabel: account?.accountLabel ?? null,
@@ -164,37 +204,46 @@ export async function loadDestinations(productIds: string[]) {
   }).sort((a, b) => order[a.channel] - order[b.channel] || a.marketplace.localeCompare(b.marketplace) || (a.accountLabel ?? '').localeCompare(b.accountLabel ?? '') || (a.alias?.position ?? 0) - (b.alias?.position ?? 0)) }
 }
 
-type Destination = Awaited<ReturnType<typeof loadDestinations>>['destinations'][number]
+export type Destination = Awaited<ReturnType<typeof loadDestinations>>['destinations'][number] & {
+  /** Shopify: a store that shows each colour as its own product (`loadMediaContext`). */
+  shopifyProducts?: Array<{ productId: string; valueKey: string; label: string }>
+}
 /** What a publisher knows better than the page: the channel's own names and the variants its review includes. */
 export interface MediaLayoutOverrides { valueNames?: Record<string, string>; axisName?: string | null; includedIds?: readonly string[] }
 /** A publisher's channel values, as its variation projection resolved them: per variant, per axis label (`Colore`),
  *  the value the channel receives; and per axis label, the channel's axis name. */
 export interface MediaChannelValues { byProduct: Record<string, Record<string, string>>; axisNames: Record<string, string | null> }
 
-/** Everything a layout needs, loaded once for the family — the page and the publishers use this one loader. */
-async function loadMediaContext(rootId: string) {
-  const { root, family, axes, unmapped } = await loadFamily(rootId)
-  const ids = [root.id, ...root.children.map(c => c.id)]
-  const [library, rows, loaded, colourProducts] = await Promise.all([
-    loadLibrary(ids),
-    prisma.productMediaPlan.findMany({ where: { productId: rootId }, select: { layer: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true, plan: true, revision: true, updatedAt: true } }),
-    loadDestinations(ids),
-    prisma.shopifyColourProduct.findMany({ where: { familyId: rootId, state: 'LINKED', shopifyProductId: { not: null } }, select: { channelConnectionId: true, aliasKey: true, valueKey: true, colourName: true, shopifyProductId: true } }),
-  ])
-  const { mainLanguage } = loaded
-  // A store that shows each colour as its own product (colour products): each one's gallery is its own (`ShopifyProductLayout`).
+/** A store that shows each colour as its own product (colour products): each one's gallery is its own (`ShopifyProductLayout`). */
+export async function withColourProducts(rootId: string, family: MediaFamily, loaded: Array<Awaited<ReturnType<typeof loadDestinations>>['destinations'][number]>): Promise<Destination[]> {
+  if (!loaded.some(d => d.channel === 'SHOPIFY')) return loaded
+  const colourProducts = await prisma.shopifyColourProduct.findMany({ where: { familyId: rootId, state: 'LINKED', shopifyProductId: { not: null } }, select: { channelConnectionId: true, aliasKey: true, valueKey: true, colourName: true, shopifyProductId: true } })
   const valueIndex = (key: string) => { const order = family.valueOrder[key.slice(0, key.indexOf(':'))] ?? []; const i = order.indexOf(key); return i < 0 ? order.length : i }
-  const destinations = loaded.destinations.map(d => {
+  return loaded.map(d => {
     const own = d.channel === 'SHOPIFY' ? colourProducts.filter(c => c.channelConnectionId === d.accountId && c.aliasKey === (d.alias?.id ?? '')) : []
     return own.length ? { ...d, shopifyProducts: own.sort((a, b) => valueIndex(a.valueKey) - valueIndex(b.valueKey) || a.valueKey.localeCompare(b.valueKey))
       .map(c => ({ productId: c.shopifyProductId!, valueKey: c.valueKey, label: c.colourName?.trim() || family.valueLabels[c.valueKey] || c.valueKey.split(':').slice(1).join(':') })) } : d
   })
+}
+
+/** Everything a layout needs, loaded once for the family — the page and the publishers use this one loader. `pictures: false`
+ *  leaves out the library's cards and look-alikes (every photo against every photo), which one place's answer does not show. */
+export async function loadMediaContext(rootId: string, options: { pictures?: boolean; newPlace?: NewPlace } = {}) {
+  const { root, family, axes, unmapped } = await loadFamily(rootId)
+  const ids = [root.id, ...root.children.map(c => c.id)]
+  const [library, rows, loaded] = await Promise.all([
+    loadLibrary(ids),
+    prisma.productMediaPlan.findMany({ where: { productId: rootId }, select: { layer: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true, plan: true, revision: true, updatedAt: true } }),
+    loadDestinations(ids, options.newPlace),
+  ])
+  const { mainLanguage } = loaded
+  const destinations = await withColourProducts(rootId, family, loaded.destinations)
   const layers = rows.map(r => ({ key: mediaLayerKey({ layer: r.layer as MediaLayer, channel: r.channel, marketplace: r.marketplace, accountId: r.channelConnectionId, aliasKey: r.aliasKey }),
     layer: r.layer as MediaLayer, channel: r.channel, marketplace: r.marketplace, accountId: r.channelConnectionId, aliasKey: r.aliasKey, plan: readPlan(r.plan), revision: r.revision, updatedAt: r.updatedAt }))
   const assets = new Map<string, MediaAsset>(library.map(a => [a.id, { id: a.id, url: a.url, mediaType: a.mediaType, width: a.width, height: a.height, mimeType: a.mimeType, fileSize: a.fileSize, languageTag: a.languageTag, versionGroupId: a.versionGroupId, label: a.label }]))
   // Every row stays resolvable (a plan may point at any copy); the page's library shows each picture once.
   const referenced = new Set(layers.flatMap(l => [...JSON.stringify(l.plan).matchAll(/"assetId":"([^"]+)"/g)].map(m => m[1])))
-  const entries = libraryEntries(library, root.id, referenced)
+  const entries = options.pictures === false ? [] : libraryEntries(library, root.id, referenced)
   // W4a — the same picture at another address ("Looks like …"), by the upload gate's calibrated rule.
   const alike = lookalikes(library, entries)
   const pictures = entries.map(({ contentHash: _hash, perceptualHash: _a, dhash256: _d, distinctFromIds: _n, sameAsImageId: _s, ...entry }) => {
@@ -204,12 +253,12 @@ async function loadMediaContext(rootId: string) {
   })
   return { root, family, axes, unmapped, library, pictures, layers, byKey: new Map(layers.map(l => [l.key, l])), assets, destinations, mainLanguage }
 }
-type MediaContext = Awaited<ReturnType<typeof loadMediaContext>>
+export type MediaContext = Awaited<ReturnType<typeof loadMediaContext>>
 
 /** One Amazon market as its buyers see it: its own layer below the account's, and its languages (the ZIP's view). */
 export interface AmazonMarketView { market: string; languages: string[] }
 
-function projectDestination(ctx: MediaContext, d: Destination, overrides: MediaLayoutOverrides = {}, marketView?: AmazonMarketView) {
+export function projectDestination(ctx: MediaContext, d: Destination, overrides: MediaLayoutOverrides = {}, marketView?: AmazonMarketView) {
   const marketLayer = marketView ? ctx.byKey.get(amazonMarketKey(d.accountId, marketView.market)) : undefined
   const stack: MediaPlanStack = { shared: ctx.byKey.get('SHARED')?.plan ?? null, channel: ctx.byKey.get(`CHANNEL:${d.channel}`)?.plan ?? null, listing: ctx.byKey.get(d.key)?.plan ?? null,
     ...(marketView ? { market: marketLayer?.plan ?? null } : {}) }
@@ -308,7 +357,7 @@ export async function mediaLayoutFor(input: { productId: string; channel: MediaC
   amazonMarket?: AmazonMarketView } & MediaLayoutOverrides) {
   const rootId = await familyRoot(input.productId)
   if (!(await isOnMediaPlan(rootId))) return null
-  const ctx = await loadMediaContext(rootId)
+  const ctx = await loadMediaContext(rootId, { newPlace: { channel: input.channel, marketplace: input.marketplace, accountId: input.accountId, aliasKey: input.channel === 'AMAZON' ? '' : input.aliasKey ?? '' } })
   const marketplace = GLOBAL_CHANNELS.has(input.channel) || input.channel === 'ETSY' ? 'GLOBAL' : input.marketplace
   const key = mediaLayerKey({ layer: 'LISTING', channel: input.channel, marketplace, accountId: input.accountId, aliasKey: input.channel === 'AMAZON' ? '' : input.aliasKey ?? '' })
   const d = ctx.destinations.find(x => x.key === key)
@@ -478,7 +527,11 @@ export async function applyMediaPlanOps(productId: string, input: { address: Med
       throw error
     })
     if (result) {
-      if (!input.dryRun) publishListingEvent({ type: 'product.media.changed', productId: rootId, layer: key, ts: Date.now() })
+      if (!input.dryRun) {
+        publishListingEvent({ type: 'product.media.changed', productId: rootId, layer: key, ts: Date.now() })
+        // An uploaded photo that now has a place waits for nothing (MediaUpload).
+        if (introduced.length) await prisma.mediaUpload.updateMany({ where: { productId: rootId, closedAt: null, assetId: { in: introduced } }, data: { closedAt: new Date() } })
+      }
       return { rootId, key, ...result }
     }
   }
@@ -491,7 +544,7 @@ export async function applyMediaPlanOps(productId: string, input: { address: Med
 export interface SamePhotoLayerUndo { layer: MediaLayer; channel: string; marketplace: string; accountId: string; aliasKey: string; ops: MediaOp[] }
 export interface SamePhotoUndo { keep: string; drop: string; previous: string | null; repointed: string[]; layers: SamePhotoLayerUndo[] }
 
-async function familyPhotos(rootId: string) {
+export async function familyPhotos(rootId: string) {
   const ids = [rootId, ...(await prisma.product.findMany({ where: { parentId: rootId, deletedAt: null }, select: { id: true } })).map(c => c.id)]
   return prisma.productImage.findMany({ where: { productId: { in: ids } }, select: { id: true, productId: true, url: true, contentHash: true, versionGroupId: true,
     languageTag: true, mediaType: true, sameAsImageId: true, distinctFromIds: true } })
@@ -501,7 +554,7 @@ const textLanguage = (tag: string) => tag !== 'zxx' && tag !== 'mul'
 const planConflict = () => new WorkspaceScopeError('Someone else changed these photos at the same moment. Reload the page and try again.', 409)
 
 /** The stack a layer row is edited in (its own plan on top of the layers it follows). */
-function stackOf(rows: ReadonlyArray<{ layer: string; channel: string; plan: unknown }>, row: { layer: string; channel: string; plan: unknown }): MediaPlanStack {
+export function stackOf(rows: ReadonlyArray<{ layer: string; channel: string; plan: unknown }>, row: { layer: string; channel: string; plan: unknown }): MediaPlanStack {
   const shared = rows.find(r => r.layer === 'SHARED'), channel = rows.find(r => r.layer === 'CHANNEL' && r.channel === row.channel)
   return { shared: shared ? readPlan(shared.plan) : null, channel: row.layer !== 'SHARED' && channel ? readPlan(channel.plan) : null, listing: row.layer === 'LISTING' ? readPlan(row.plan) : null }
 }

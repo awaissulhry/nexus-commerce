@@ -146,6 +146,15 @@ export function initialChoice(options: readonly PublicationDestinationOption[], 
   return { channel, accountId: pickerAccounts(options, channel)[0]?.value ?? null, keys: [] }
 }
 
+/** The window stands on one market (`exact`): the other markets of this account where the products are listed, one press away. */
+export function otherListed(options: readonly PublicationDestinationOption[], choice: PickerChoice, listed: ReadonlySet<string> | null | undefined): { keys: string[]; text: string } | null {
+  if (!listed || !choice.keys.length) return null
+  const all = listedMarkets(options, listed, choice.channel, choice.accountId, choice.keys), more = all.filter(key => !choice.keys.includes(key))
+  if (!more.length) return null
+  const names = more.map(key => options.find(o => o.key === key)).flatMap(o => (o ? [marketShortLabel(o)] : []))
+  return { keys: all, text: `+ ${plural(more.length, 'other market', 'other markets')}: ${names.slice(0, 6).join(', ')}${names.length > 6 ? '…' : ''}` }
+}
+
 /**
  * OD1 A — another channel or account in the pickers chooses its listed markets the same way (plus the sheet's own
  * market when it belongs there). Where the family is listed nowhere on it, the pickers' own choice stands (the same

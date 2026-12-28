@@ -24,6 +24,8 @@ import type { ReorderSource } from './reorderModel'
 import Link from '@/lib/workspaces/Link'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
+import { Hidden, withLock } from '../../../_shared/hidden/Hidden'
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { answerError, conflictOf, euros, plural, readFailedWords, whenWords } from '../_plan/planWords'
 import { replRoute } from '../_lib/replRoutes'
 import {
@@ -194,17 +196,18 @@ export function AutoPoTab({ ctx, enabled, suggestions }: AutoPoTabProps) {
       ),
     },
     {
-      key: 'qty', label: 'Most units a PO', width: 170, render: x => {
+      key: 'qty', label: 'Most units a PO', width: 190, render: x => {
         const e = editOf(x)
         const err = editErrors(e).qty
         return <Input size="sm" aria-label={`Most units a PO, ${x.name}`} inputMode="numeric" value={e.qty} placeholder={qtyDefault != null ? `${qtyDefault.toLocaleString('en-GB')} (default)` : 'default'} suffix="u" disabled={!!ctx.heldReason} aria-invalid={!!err} title={err} onChange={ev => setEdit(x, { qty: ev.target.value })} />
       },
     },
     {
-      key: 'eur', label: 'Most € a PO', width: 170, render: x => {
+      key: 'eur', label: 'Most € a PO', width: 200, render: x => {
+        if (isHidden(x.autoTriggerMaxCostCentsPerPo)) return <Hidden />
         const e = editOf(x)
         const err = editErrors(e).euros
-        return <Input size="sm" aria-label={`Most euros a PO, ${x.name}`} inputMode="numeric" value={e.euros} placeholder={costDefault != null ? `${euros(costDefault)} (default)` : 'default'} prefix="€" disabled={!!ctx.heldReason} aria-invalid={!!err} title={err} onChange={ev => setEdit(x, { euros: ev.target.value })} />
+        return <Input size="sm" aria-label={`Most euros a PO, ${x.name}`} inputMode="numeric" value={e.euros} placeholder={costDefault != null ? `${euros(costDefault).replace('€', '')} (default)` : 'default'} prefix="€" disabled={!!ctx.heldReason} aria-invalid={!!err} title={err} onChange={ev => setEdit(x, { euros: ev.target.value })} />
       },
     },
     {
@@ -256,7 +259,7 @@ export function AutoPoTab({ ctx, enabled, suggestions }: AutoPoTabProps) {
       },
       { key: 'urgency', label: 'Order urgency', render: l => { const u = products.get(l.productId)?.urgency; return u ? <Pill tone={u === 'CRITICAL' ? 'danger' : u === 'HIGH' ? 'warning' : 'info'} dot>{URGENCY_WORDS[u] ?? u}</Pill> : '—' } },
       { key: 'qty', label: 'Qty', numeric: true, render: l => l.quantity.toLocaleString('en-GB') },
-      { key: 'value', label: 'Value', numeric: true, render: l => l.value },
+      { key: 'value', label: 'Value', numeric: true, render: l => withLock(l.value) },
       { key: 'result', label: 'Result', render: l => <Pill tone={l.tone}>{l.result}</Pill> },
     ]
     return (
@@ -289,7 +292,7 @@ export function AutoPoTab({ ctx, enabled, suggestions }: AutoPoTabProps) {
                 align={[undefined, undefined, undefined, 'right', 'right', 'right', 'right', 'right', 'right']}
                 rows={runRows.map(r => {
                   const x = runRow(r)
-                  return { id: r.id, cells: [x.started, x.by, <Pill key="k" tone={x.kind === 'Real' ? 'warning' : 'info'}>{x.kind}</Pill>, x.due, x.made, x.units, x.cost, x.notDrafted, x.errors] }
+                  return { id: r.id, cells: [x.started, x.by, <Pill key="k" tone={x.kind === 'Real' ? 'warning' : 'info'}>{x.kind}</Pill>, x.due, x.made, x.units, withLock(x.cost), x.notDrafted, x.errors] }
                 })}
               />
             )}

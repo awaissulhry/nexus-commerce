@@ -17,7 +17,7 @@ async function readError(res: Response): Promise<string> {
   return said ?? `The server answered ${res.status}.`
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<{ ok: true; body: T } | { ok: false; error: string; status: number }> {
+export async function call<T>(path: string, init?: RequestInit): Promise<{ ok: true; body: T } | { ok: false; error: string; status: number }> {
   try {
     const res = await fetch(`${getBackendUrl()}${path}`, { cache: 'no-store', ...init })
     if (!res.ok) return { ok: false, error: await readError(res), status: res.status }
@@ -27,7 +27,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<{ ok: true; bo
   }
 }
 
-const json = (method: string, body?: unknown): RequestInit => ({
+export const json = (method: string, body?: unknown): RequestInit => ({
   method,
   headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
   body: body === undefined ? undefined : JSON.stringify(body),
@@ -42,7 +42,7 @@ export interface ListState<T> {
 }
 
 /** A list read on mount, again on `refresh`, and every `everyMs` when given. */
-function useList<T>(path: string, pick: (body: Record<string, unknown>) => T[], everyMs?: number): ListState<T> {
+export function useList<T>(path: string, pick: (body: Record<string, unknown>) => T[], everyMs?: number): ListState<T> {
   const [rows, setRows] = useState<T[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -126,7 +126,7 @@ export function useRuleRuns(chip: RunChip, ruleId: string | null): RunsState {
 }
 
 /** Run one call per id, side by side; count what worked. A refusal's words are kept (the first one). */
-async function each(ids: readonly string[], one: (id: string) => Promise<{ ok: boolean; error?: string }>): Promise<{ done: number; failed: number; firstError: string | null }> {
+export async function each(ids: readonly string[], one: (id: string) => Promise<{ ok: boolean; error?: string }>): Promise<{ done: number; failed: number; firstError: string | null }> {
   const results = await Promise.all(ids.map(one))
   const failed = results.filter((r) => !r.ok)
   return { done: results.length - failed.length, failed: failed.length, firstError: failed[0]?.error ?? null }

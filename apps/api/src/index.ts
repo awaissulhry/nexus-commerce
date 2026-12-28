@@ -23,6 +23,11 @@ import { listingsRoutes } from "./routes/listings.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { aiRoutes } from "./routes/ai.js";
 import { adminRoutes } from "./routes/admin.js";
+import recycleBinRoutes from "./routes/recycle-bin.routes.js";
+import deletedRoutes from "./routes/deleted.routes.js";
+import companyRoutes from "./routes/company.routes.js";
+import channelDeskRoutes from "./routes/channel-desk.routes.js";
+import changeHistoryRoutes from "./routes/change-history.routes.js";
 import { monitoringRoutes } from "./routes/monitoring.js";
 import { shopifyWebhookRoutes } from "./routes/shopify-webhooks.js";
 import etsyWebhookRoutes from "./routes/etsy-webhooks.routes.js";
@@ -48,10 +53,20 @@ import fbaLabelsRoutes from "./routes/fba-labels.routes.js";
 import fbaClaimsRoutes from "./routes/fba-claims.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
+import ordersDeskRoutes from "./routes/orders-desk.routes.js";
+import buyersRoutes from "./routes/buyers.routes.js";
+import todayRoutes from "./routes/today.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
+import messagesRoutes from "./routes/messages.routes.js";
+import messageSourcesRoutes from "./routes/message-sources.routes.js";
+import messageTemplatesRoutes from "./routes/message-templates.routes.js";
+import messageAutomationRoutes from "./routes/message-automation.routes.js";
+import mailInboundRoutes from "./routes/mail-inbound.routes.js";
 import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
+import productsTabsRoutes from "./routes/products-tabs.routes.js";
+import productsPapersRoutes from "./routes/products-papers.routes.js";
 import healthRoutes from "./routes/health.js";
 import amazonRoutes from "./routes/amazon.routes.js";
 import amazonFlatFileRoutes from "./routes/amazon-flat-file.routes.js";
@@ -68,6 +83,8 @@ import flatFileUnifiedRoutes from "./routes/flat-file-unified.routes.js";
 import flatFileImportRoutes from "./routes/flat-file-import.routes.js";
 import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
+// Buying — the Purchase orders and Suppliers pages under Replenishment.
+import buyingRoutes from "./routes/buying.routes.js";
 import replenishmentRulesRoutes from "./routes/replenishment-rules.routes.js";
 // ISR v2 RP-4 — the Replenishment events editor (custom events) and the what-if scenario edit (typed params).
 import replenishmentEventsRoutes from "./routes/replenishment-events.routes.js";
@@ -78,6 +95,7 @@ import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
 import outboundOverviewRoutes from "./routes/outbound-overview.routes.js";
 import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
 import returnsRoutes from "./routes/returns.routes.js";
+import returnsDeskRoutes from "./routes/returns-desk.routes.js";
 import stockRoutes from "./routes/stock.routes.js";
 import stockCasesRoutes from "./routes/stock-cases.routes.js";
 import stockHoldsRoutes from "./routes/stock-holds.routes.js";
@@ -146,6 +164,7 @@ import feedTransformRoutes from "./routes/feed-transform.routes.js";
 import feedExportRoutes from "./routes/feed-export.routes.js";
 import analyticsRoutes from "./routes/analytics.routes.js";
 import insightsRoutes from "./routes/insights.routes.js";
+import insightsTabsRoutes from "./routes/insights-tabs.routes.js";
 import customerSegmentsRoutes from "./routes/customer-segments.routes.js";
 import ordersRoutingRoutes from "./routes/orders-routing.routes.js";
 import productsRoutes from "./routes/products.routes.js";
@@ -158,8 +177,10 @@ import workflowsRoutes from "./routes/workflows.routes.js";
 import productWorkflowRoutes from "./routes/product-workflow.routes.js";
 import productChannelDataRoutes from "./routes/product-channel-data.routes.js";
 import assetsRoutes from "./routes/assets.routes.js";
-import aPlusContentRoutes from "./routes/aplus-content.routes.js";
-import brandStoryRoutes from "./routes/brand-story.routes.js";
+import contentAplusRoutes from "./routes/content-aplus.routes.js";
+import contentMovedRoutes from "./routes/content-moved.routes.js";
+import contentLibraryRoutes from "./routes/content-library.routes.js";
+import contentBrandRoutes from "./routes/content-brand.routes.js";
 import brandKitRoutes from "./routes/brand-kit.routes.js";
 import marketingAutomationRoutes from "./routes/marketing-automation.routes.js";
 import channelPublishRoutes from "./routes/channel-publish.routes.js";
@@ -212,6 +233,7 @@ import { listingsSyndicationRoutes } from "./routes/listings-syndication.routes.
 import { listingHealthRoutes } from "./routes/listing-health.routes.js";
 import { fieldLinksRoutes } from "./routes/field-links.routes.js";
 import productsCatalogRoutes from "./routes/products-catalog.routes.js";
+import productsDeletedRoutes from "./routes/products-deleted.routes.js";
 import { delistCascadeRoutes } from "./routes/delist-cascade.routes.js";
 import productsSearchRoutes from "./routes/products-search.routes.js";
 import productsAiRoutes from "./routes/products-ai.routes.js";
@@ -285,6 +307,8 @@ import { getAmazonPublishMode } from "./services/amazon-publish-gate.service.js"
 import { getEbayPublishMode } from "./services/ebay-publish-gate.service.js";
 import { getShopifyPublishMode } from "./services/shopify-publish-gate.service.js";
 import pricingRoutes from "./routes/pricing.routes.js";
+import calendarRoutes from "./routes/calendar.routes.js";
+import pricingPageRoutes from "./routes/pricing-page.routes.js";
 import pricingRulesRoutes from "./routes/pricing-rules.routes.js";
 // Phase S1 (auth core) — human authentication endpoints.
 import authRoutes from "./routes/auth.routes.js";
@@ -298,6 +322,7 @@ import teamRoutes from "./routes/team.routes.js";
 import { rbacHook } from "./lib/auth/rbac-hook.js";
 // Phase S2 (RBAC engine) — field-level financial stripping (enforce mode).
 import { financialFilterHook } from "./lib/auth/field-filter.js";
+import { installPlainQuery } from "./lib/plain-query.js";
 // Phase S2 (RBAC engine) — converge system roles on boot.
 import { seedSystemRoles } from "./services/team-access.service.js";
 import { closeQueue } from "./lib/queue.js";
@@ -311,6 +336,7 @@ import prisma from "./db.js";
 import { registerCommandIdempotency } from './lib/command-idempotency.js';
 import { endEventStreamsOnClose } from './lib/sse.js';
 import { installStockPoolRefusalReplies } from './lib/stock-pool-refusal.js';
+import { installServerBusyReplies } from './lib/server-busy.js';
 import { markProcessReady } from './lib/runtime-status/process-snapshot.js';
 import { startRuntimeStatusPublisher } from './services/runtime-status/publisher.service.js';
 
@@ -599,6 +625,8 @@ app.register(cookie);
 // the route→permission manifest; runs in shadow mode (log-only) until S3
 // flips NEXUS_RBAC_MODE=enforce. Registered as a preHandler so it sits
 // after body parsing and can read cookies / short-circuit with a reply.
+// Before everything reads the address: no zero byte, one search text.
+installPlainQuery(app);
 app.addHook('preHandler', workspaceHook);
 app.addHook('preHandler', rbacHook);
 
@@ -611,6 +639,8 @@ app.addHook('preSerialization', financialFilterHook);
 // Shared stock by SKU (Owner D1, 2026-10-01): a rename or delete of a product that shares stock is refused by the
 // database; reply 409 with its sentence ("… Disconnect it first …"). Every other error goes on to the default handler.
 installStockPoolRefusalReplies(app);
+// No free connection, or a transaction that waited too long: one sentence for people, in every answer.
+installServerBusyReplies(app);
 // Before the routes: open event streams end when shutdown starts (lib/sse.ts).
 endEventStreamsOnClose(app);
 // After the workspace and RBAC hooks (a replay is served only to callers they
@@ -640,6 +670,11 @@ app.register(listingsRoutes);
 app.register(inventoryRoutes, { prefix: '/api' });
 app.register(aiRoutes);
 app.register(adminRoutes);
+app.register(recycleBinRoutes, { prefix: '/api' });
+app.register(deletedRoutes, { prefix: '/api' });
+app.register(companyRoutes, { prefix: '/api' });
+app.register(channelDeskRoutes, { prefix: '/api' });
+app.register(changeHistoryRoutes, { prefix: '/api' });
 app.register(monitoringRoutes);
 app.register(shopifyWebhookRoutes);
 // P2.5 — Etsy's receiver. There was no Etsy webhook route at all, and the only Etsy
@@ -661,6 +696,8 @@ app.register(catalogRoutes, { prefix: '/api/catalog' });
 // preSerialization filter strips restricted fields from its replies.
 registerProductGraph(app);
 app.register(catalogOrganizeRoutes, { prefix: '/api/catalog' });
+app.register(productsTabsRoutes, { prefix: '/api' });
+app.register(productsPapersRoutes, { prefix: '/api' });
 // S.0 / C-2 — listing-health.routes declares full /api/catalog/... paths
 // internally, so register without a prefix. See DEVELOPMENT.md "Health
 // endpoint conventions" for why /api/listings/health and
@@ -681,6 +718,9 @@ app.register(fbaClaimsRoutes, { prefix: '/api' }); // FBA v3 FB-19 — receiving
 app.register(fbaPackingRoutes, { prefix: '/api' }); // FBA v3 FB-15 — the packing station: /api/fba/inbound/plans/:planId/boxes…, …/packing/send, …/packing/preview
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
+app.register(ordersDeskRoutes, { prefix: '/api' });
+app.register(buyersRoutes, { prefix: '/api' });
+app.register(todayRoutes, { prefix: '/api' });
 app.register(orderBuyerMessagesRoutes, { prefix: '/api' }); // Outbound v2 — Contact buyer saves a DRAFT (never sends)
 app.register(customersRoutes);
 app.register(catalogSafeRoutes, { prefix: '/api/catalog' });
@@ -700,6 +740,7 @@ app.register(flatFileUnifiedRoutes, { prefix: '/api' });
 app.register(flatFileImportRoutes, { prefix: '/api' }); // FF2.8b
 app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
+app.register(buyingRoutes, { prefix: '/api' }); // /api/fulfillment/purchase-orders/board, /:id/window … and /api/fulfillment/suppliers/board
 app.register(replenishmentRulesRoutes, { prefix: '/api' }); // ISR v2 RP-2 — /api/fulfillment/replenishment/rules (reorder settings)
 app.register(replenishmentEventsRoutes, { prefix: '/api' });
 app.register(replenishmentScenariosRoutes, { prefix: '/api' });
@@ -711,6 +752,7 @@ app.register(outboundOverviewRoutes, { prefix: '/api' });
 // Outbound T13 — ship-by backfill for open orders (the Owner runs it; dry run first).
 app.register(shipByBackfillRoutes, { prefix: '/api' });
 app.register(returnsRoutes, { prefix: '/api' });
+app.register(returnsDeskRoutes, { prefix: '/api' });
 app.register(stockRoutes, { prefix: '/api' });
 app.register(stockCasesRoutes, { prefix: '/api' }); // Step 3 — PUT /api/stock/case-packs (case size, dims, FBA prep/label owner)
 app.register(stockHoldsRoutes, { prefix: '/api' }); // Stock W2-1 — POST /api/stock/holds, /holds/:id/release, /holds/:id/write-off (non-sellable holds)
@@ -729,6 +771,8 @@ app.register(settingsWebhooksRoutes, { prefix: '/api' });
 app.register(supplyAlertsRoutes, { prefix: '/api' }); // FBA v3 FB-6 — /api/settings/notifications/supply-alerts* + /api/notifications/supply/snoozes*
 app.register(settingsPrivacyRoutes, { prefix: '/api' });
 app.register(pricingRoutes, { prefix: '/api' });
+app.register(pricingPageRoutes, { prefix: '/api' });
+app.register(calendarRoutes, { prefix: '/api' });
 app.register(pricingRulesRoutes, { prefix: '/api' });
 app.register(marketingRoutes, { prefix: '/api' });
 app.register(marketingOsRoutes, { prefix: '/api' });
@@ -779,6 +823,7 @@ app.register(feedTransformRoutes, { prefix: '/api/feed-transform' });
 app.register(feedExportRoutes, { prefix: '/api/feed-export' });
 app.register(analyticsRoutes, { prefix: '/api' });
 app.register(insightsRoutes, { prefix: '/api' });
+app.register(insightsTabsRoutes, { prefix: '/api' });
 app.register(customerSegmentsRoutes, { prefix: '/api' });
 app.register(ordersRoutingRoutes, { prefix: '/api' });
 app.register(productsRoutes, { prefix: '/api' });
@@ -791,8 +836,10 @@ app.register(workflowsRoutes, { prefix: '/api' });
 app.register(productWorkflowRoutes, { prefix: '/api' });
 app.register(productChannelDataRoutes, { prefix: '/api' });
 app.register(assetsRoutes, { prefix: '/api' });
-app.register(aPlusContentRoutes, { prefix: '/api' });
-app.register(brandStoryRoutes, { prefix: '/api' });
+app.register(contentAplusRoutes, { prefix: '/api' });
+app.register(contentMovedRoutes, { prefix: '/api' });
+app.register(contentLibraryRoutes, { prefix: '/api' });
+app.register(contentBrandRoutes, { prefix: '/api' });
 app.register(brandKitRoutes, { prefix: '/api' });
 app.register(marketingAutomationRoutes, { prefix: '/api' });
 app.register(channelPublishRoutes, { prefix: '/api' });
@@ -855,6 +902,7 @@ app.register(auditLogRoutes, { prefix: '/api' });
 app.register(syncLogsRoutes, { prefix: '/api' });
 app.register(listingsSyndicationRoutes, { prefix: '/api' });
 app.register(productsCatalogRoutes, { prefix: '/api' });
+app.register(productsDeletedRoutes, { prefix: '/api' });
 app.register(delistCascadeRoutes, { prefix: '/api' });
 app.register(productsSearchRoutes, { prefix: '/api' });
 app.register(productsAiRoutes, { prefix: '/api' });
@@ -891,6 +939,13 @@ app.register(savedViewAlertsRoutes, { prefix: '/api' });
 // savedViewsRoutes register removed — see import comment above.
 // /api/saved-views{,/...} is owned by products-catalog.routes.ts.
 app.register(notificationsRoutes, { prefix: '/api' });
+// Messages — the chats with buyers of every channel (services/messages/), their accounts and settings, saved answers,
+// automatic messages, and the door for incoming mails.
+app.register(messagesRoutes, { prefix: '/api' });
+app.register(messageSourcesRoutes, { prefix: '/api' });
+app.register(messageTemplatesRoutes, { prefix: '/api' });
+app.register(messageAutomationRoutes, { prefix: '/api' });
+app.register(mailInboundRoutes, { prefix: '/api' });
 app.register(inboxRoutes, { prefix: '/api' });
 app.register(ordersReviewsRoutes, { prefix: '/api' });
 app.register(reviewInsertsRoutes, { prefix: '/api' });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_MOVEMENTS_PARAMS, REASON_GROUPS, apiReasons, asOfMatches, asOfRows, clearedMovements, cursorStep, daysBefore, documentLines, linesQuery, otherLinesWords,
+  DEFAULT_MOVEMENTS_PARAMS, REASON_GROUPS, apiReasons, asOfFile, asOfMatches, asOfRows, clearedMovements, cursorStep, daysBefore, documentLines, linesQuery, otherLinesWords,
   exportQuery, movementFiltersOn, movementRow, movementsQuery, parseMovementsParams, rangeWords, referenceWords,
   serializeMovementsParams, subReason, type ApiMovement,
 } from './movementsModel'
@@ -103,6 +103,10 @@ describe('as of a date', () => {
     )
     expect(rows.map((r) => [r.sku, r.then, r.now, r.since, r.exact])).toEqual([['A', 11, 13, 2, true], ['B', 8, 0, -8, false]])
     expect(asOfRows([{ productId: 'a', sku: 'A', name: 'Alpha', onHand: 1, exact: true }], null)[0].now).toBeNull()
+    // The file: one line per product, the day in the head; Amazon only when the person asked for it.
+    const line = (amazon: boolean) => asOfFile('2026-12-31', amazon).map((c) => [c.header, c.value(asOfRows([{ productId: 'a', sku: 'A', name: 'Alpha', onHand: 1, exact: false }], null)[0])])
+    expect(line(false)).toEqual([['SKU', 'A'], ['Product', 'Alpha'], ['On hand (own) at the end of 2026-12-31', 1], ['On hand (own) now', ''], ['Since', ''], ['The movements add up', 'no']])
+    expect(line(true).map(([head]) => head)).toContain('At Amazon at the end of 2026-12-31')
     expect(asOfMatches(rows[1], 'bet')).toBe(true)
     expect(asOfMatches(rows[1], 'zzz')).toBe(false)
   })

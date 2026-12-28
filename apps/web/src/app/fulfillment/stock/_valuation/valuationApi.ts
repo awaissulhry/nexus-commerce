@@ -12,6 +12,7 @@
  * Each write is ONE press with its own Idempotency-Key through sendCommand (lib/command-key). The server keeps no receipt
  * for these two yet; both are safe twice (a recompute reads the layers again; a snapshot overwrites its year).
  */
+import type { MatchAsk, MatchResult } from './layerCheckModel'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { answerWords } from '../../_lib/readErrorWords'
@@ -89,6 +90,15 @@ async function write<T>(keyName: string, path: string, body: unknown): Promise<W
 /** `run` names the press: a double click sends one key. */
 export function recomputeWac(run: string, productId: string): Promise<WriteAnswer<{ productId: string; weightedAvgCostCents: number }>> {
   return write(`stock-wac-recompute:${productId}:${run}`, `/stock/cost-layers/${encodeURIComponent(productId)}/recompute-wac`, {})
+}
+
+export const LAYER_CHECK_URL = '/api/stock/layer-check'
+/** Puts the cost layers of these products right, each by itself; `run` names the press. */
+export function matchLayers(run: string, rows: readonly MatchAsk[]): Promise<WriteAnswer<{ results: MatchResult[] }>> {
+  return write(`stock-layer-match:${run}`, '/stock/layer-check/match', { rows })
+}
+export function undoLayers(run: string, repairIds: readonly string[]): Promise<WriteAnswer<{ results: Array<{ repairId: string; ok: true } | { repairId: string; ok: false; code: string; error: string }> }>> {
+  return write(`stock-layer-undo:${run}`, '/stock/layer-check/undo', { repairIds })
 }
 
 export function saveSnapshot(run: string, year: number, notes: string | null): Promise<WriteAnswer<Record<string, unknown>>> {

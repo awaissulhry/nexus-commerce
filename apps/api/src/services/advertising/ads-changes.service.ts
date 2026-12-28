@@ -22,6 +22,7 @@
 import prisma from '../../db.js'
 import { STOPPED_PLACES, type StoppedNote } from './stop-writes.js'
 import { GIVE_BACK_NOT_UNDONE, isGiveBackLog, rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
+import { notTakenBack } from './take-back-end.js'
 
 export type ChangeSource = 'automation' | 'operator' | 'system' | 'external'
 export interface ChangeOrigin { kind: 'schedule' | 'plan' | 'rule' | 'job' | 'manual' | 'unknown'; id: string | null; name: string }
@@ -502,7 +503,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
       // yields an empty patch. Cheap here because this query is bounded by `take`; the same
       // column over an unbounded week cost 1.9s in the weekly digest, which is why that one
       // reads it for a single action type instead.
-      select: { id: true, createdAt: true, actionType: true, entityType: true, entityId: true, userId: true, amazonResponseStatus: true, rolledBackAt: true, payloadBefore: true, payloadAfter: true, evidence: true, outboundQueueId: true },
+      select: { id: true, createdAt: true, actionType: true, entityType: true, entityId: true, userId: true, amazonResponseStatus: true, rolledBackAt: true, rollbackReason: true, payloadBefore: true, payloadAfter: true, evidence: true, outboundQueueId: true },
     }),
   ])
 
@@ -547,7 +548,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
       entity: { type: o.entityType, id: o.entityId, name: null },
       campaign: o.entityType === 'CAMPAIGN' ? { id: o.entityId, name: null } : null,
       field: o.actionType, oldValue: null, newValue: after.note ?? null,
-      reason: after.error ?? (o.rolledBackAt ? 'rolled back' : null),
+      reason: after.error ?? (o.rolledBackAt ? 'rolled back' : notTakenBack(o)),
       // ADX G6 — the numbers behind the prose. Null on historical rows and on any
       // writer not yet emitting it, which is most of them; absent is normal.
       evidence: (o.evidence ?? null) as Record<string, unknown> | null,
@@ -680,6 +681,8 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
       else if (!hasRestorableBefore(chosen.payloadBefore)) r.undoBlockedReason = 'No prior value was recorded, so there is nothing to restore.'
 
       const usable = landed && !gaveBack && chosen.rolledBackAt == null && inWindow && hasRestorableBefore(chosen.payloadBefore)
+      const notBack = notTakenBack(chosen)
+      if (notBack) r.reason = r.reason ? `${notBack} · ${r.reason}` : notBack
       r.undoable = usable
       r.undoActionLogId = usable ? chosen.id : null
     }

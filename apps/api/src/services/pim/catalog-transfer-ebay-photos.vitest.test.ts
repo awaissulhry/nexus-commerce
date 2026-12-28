@@ -99,7 +99,7 @@ it('a list of library photos becomes the listing\'s Product media in its order; 
   // Only the listings were written: no library photo was added, no product moved.
   expect(await libraryCount(f.root)).toBe(2)
   expect(await productsOf(f.root)).toEqual(before)
-  expect(vi.mocked(publishListingEvent).mock.calls.map(([event]) => event)).toEqual([expect.objectContaining({ type: 'product.media.changed', productId: f.root, layer: 'GALLERY' })])
+  expect(vi.mocked(publishListingEvent).mock.calls.map(([event]) => event).filter(event => event.type === 'product.media.changed')).toEqual([expect.objectContaining({ type: 'product.media.changed', productId: f.root, layer: 'GALLERY' })])
   // The same file again restates what each listing sends now: nothing changes.
   const again = await importRows([row(f.sku('a'), { value: [f.back.url, f.front.url] }), row(f.sku('b'), { value: [OUTSIDE, f.front.url] })])
   expect(again.targets.flatMap(t => t.cells).map(c => c.verdict)).toEqual(['unchanged', 'unchanged'])

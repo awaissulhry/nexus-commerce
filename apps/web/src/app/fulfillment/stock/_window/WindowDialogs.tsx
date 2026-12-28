@@ -5,7 +5,7 @@
  * goes back to the button that opened it):
  *
  *   AdjustDialog    set the count of ONE own warehouse: the absolute number + the number seen (compare-and-swap), one
- *                   of the ten reasons (Recount first; the Italian fiscal ones kept), one Idempotency-Key per press.
+ *                   of the ten reasons (Recount first; only those that fit the number), one Idempotency-Key per press.
  *                   Only own warehouse levels are offered: Amazon FBA is never adjustable here.
  *   MoveDialog      own warehouse → another own warehouse, at most the units available there (reserved units stay).
  *   ReserveDialog   hold units of one own warehouse: Manual hold / For an order / Promotion, optional end.
@@ -15,9 +15,10 @@
  * the refusal's own words or the toast, and reads the product again.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Field, Modal, useNarrow } from '@/design-system/components'
+import { Banner, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
-import { COUNT_REASONS, DEFAULT_COUNT_REASON, countKeyName, countPayload, deltaWords, parseCount, type CountAnswer } from '../_overview/countModel'
+import { countReason, countWay, reasonGroups } from '../_overview/bulkModel'
+import { DEFAULT_COUNT_REASON, countKeyName, countPayload, deltaWords, parseCount, type CountAnswer } from '../_overview/countModel'
 import { moveStock, readLocations, releaseHold, reserveStock, setCount, type Answer, type StockLocationLite } from './productWindowApi'
 import type { LocationRow } from './productWindowModel'
 import s from './productWindow.module.css'
@@ -35,13 +36,18 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
   // the window does not move it; the server answers 409 when on hand changed meanwhile.
   const [seen, setSeen] = useState(row?.onHand ?? 0)
   const [draft, setDraft] = useState(String(row?.onHand ?? 0))
-  const [reason, setReason] = useState(DEFAULT_COUNT_REASON)
+  const [chosen, setChosen] = useState(DEFAULT_COUNT_REASON)
   const [busy, setBusy] = useState(false)
   const [bad, setBad] = useState<string | null>(null)
   useEffect(() => { setSeen(row?.onHand ?? 0); setDraft(String(row?.onHand ?? 0)); setBad(null) }, [row?.locationId]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!row) return null
   const value = parseCount(draft)
+  const unchanged = value !== null && value === seen
+  const way = countWay(seen, value)
+  const reason = countReason(chosen, way)
   const save = async () => {
+    // Enter in a field where nobody typed, and a second Enter while the first one is on its way: nothing is sent.
+    if (busy || unchanged) return
     if (value === null) { setBad('Type a whole number of 0 or more.'); return }
     if (value < row.reserved) { setBad(`${row.reserved} ${row.reserved === 1 ? 'unit is' : 'units are'} reserved here: the count cannot go below that.`); return }
     setBusy(true)
@@ -50,7 +56,6 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
     setBusy(false)
     onDone({ answer, where: `${row.code} · ${sku}`, seen, typed: value, reasonId: reason, locationId: row.locationId })
   }
-  const unchanged = value !== null && value === seen
   return (
     <Modal open onClose={onClose} size="sm" title="Set the count" subtitle={`${sku} · own warehouses only (Amazon FBA is read only)`}
       footer={<>
@@ -67,10 +72,10 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
           <Input touch={narrow} inputMode="numeric" autoFocus value={draft} onChange={(e) => { setDraft(e.target.value); setBad(null) }} aria-label="New count" />
         </Field>
         <Field label="Reason" hint="Deterioration, Destruction and Internal use are kept for the Italian fiscal stock reconciliation.">
-          <Select touch={narrow} value={reason} onChange={(e) => setReason(e.target.value)}>
-            {(['Count', 'Write-off', 'Adjustment'] as const).map((g) => (
-              <optgroup key={g} label={g}>
-                {COUNT_REASONS.filter((r) => r.group === g).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          <Select touch={narrow} value={reason} onChange={(e) => setChosen(e.target.value)}>
+            {reasonGroups(way).map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.reasons.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
               </optgroup>
             ))}
           </Select>
@@ -79,6 +84,10 @@ export function AdjustDialog({ productId, sku, rows, start, onClose, onDone }: {
     </Modal>
   )
 }
+
+/** The server said no and nothing was written: the window stays open with what was typed and says why. No answer (0) and a
+ *  server fault go to the window behind it, which reads the numbers again. */
+export const refusedHere = (a: Pick<Answer<unknown>, 'ok' | 'status'>): boolean => !a.ok && a.status >= 400 && a.status < 500
 
 export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
   productId: string; sku: string; rows: LocationRow[]; start: LocationRow | null; onClose: () => void; onDone: (a: Answer<unknown>, words: string) => void
@@ -89,6 +98,7 @@ export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
   const [to, setTo] = useState('')
   const [qty, setQty] = useState('')
   const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const [targets, setTargets] = useState<StockLocationLite[] | null>(null)
   useEffect(() => {
     const ctrl = new AbortController()
@@ -104,8 +114,10 @@ export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
   const save = async () => {
     if (!src || !to || n === null || err) return
     setBusy(true)
+    setRefused(null)
     const a = await moveStock({ productId, fromLocationId: src.locationId, toLocationId: to, quantity: n })
     setBusy(false)
+    if (refusedHere(a)) { setRefused(a.words); return }
     onDone(a, `${n} × ${sku} moved ${src.code} → ${options.find((o) => o.id === to)?.code ?? ''}`)
   }
   return (
@@ -115,6 +127,7 @@ export function MoveDialog({ productId, sku, rows, start, onClose, onDone }: {
         <Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}>Move</Button>
       </>}>
       <form className={s.dialogForm} onSubmit={(e) => { e.preventDefault(); void save() }}>
+        {refused && <Banner tone="danger" title="Not moved">{refused}</Banner>}
         <div className={s.two}>
           <Field label="From">
             <Select touch={narrow} value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -147,22 +160,25 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
   const narrow = useNarrow()
   const own = rows.filter((r) => r.editable)
   const [loc, setLoc] = useState(start?.locationId ?? own.find((r) => r.available > 0)?.locationId ?? own[0]?.locationId ?? '')
-  const [qty, setQty] = useState('1')
+  const [qty, setQty] = useState('')
   const [reason, setReason] = useState<(typeof HOLD_REASONS)[number]['id']>('MANUAL_HOLD')
   const [orderId, setOrderId] = useState('')
   const [hours, setHours] = useState('')
   const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const row = own.find((r) => r.locationId === loc) ?? null
   const n = parseCount(qty)
   const h = hours.trim() ? Number(hours.trim().replace(',', '.')) : null
-  const err = n === null ? 'Type a whole number.' : n <= 0 ? 'Reserve at least 1.' : row && n > row.available ? `At most ${row.available} available at ${row.code}.` : null
+  const err = !qty.trim() ? 'Type how many pieces' : n === null ? 'Type a whole number.' : n <= 0 ? 'Reserve at least 1.' : row && n > row.available ? `At most ${row.available} available at ${row.code}.` : null
   const hoursErr = h != null && (!Number.isFinite(h) || h <= 0) ? 'Type hours above 0, or leave it empty.' : null
   const held = busy ? 'Reserving…' : !row ? 'Choose a warehouse.' : err ?? hoursErr ?? (reason === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order number.' : null)
   const save = async () => {
     if (!row || n === null || held) return
     setBusy(true)
+    setRefused(null)
     const a = await reserveStock({ productId, locationId: row.locationId, quantity: n, reason, ...(orderId.trim() ? { orderId: orderId.trim() } : {}), ...(h ? { ttlMs: Math.round(h * 3600_000) } : {}) })
     setBusy(false)
+    if (refusedHere(a)) { setRefused(a.words); return }
     onDone(a, `${n} × ${sku} reserved at ${row.code}`)
   }
   return (
@@ -172,13 +188,14 @@ export function ReserveDialog({ productId, sku, rows, start, onClose, onDone }: 
         <Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}>Reserve</Button>
       </>}>
       <form className={s.dialogForm} onSubmit={(e) => { e.preventDefault(); void save() }}>
+        {refused && <Banner tone="danger" title="Not reserved">{refused}</Banner>}
         <div className={s.two}>
           <Field label="Warehouse">
             <Select touch={narrow} value={loc} onChange={(e) => setLoc(e.target.value)}>
               {own.map((r) => <option key={r.locationId} value={r.locationId}>{r.code} · {r.available} available</option>)}
             </Select>
           </Field>
-          <Field label="Units" error={err}>
+          <Field label="Units" error={qty.trim() ? err : null}>
             <Input touch={narrow} inputMode="numeric" autoFocus value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Units to reserve" />
           </Field>
         </div>

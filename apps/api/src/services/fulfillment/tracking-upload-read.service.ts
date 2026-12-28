@@ -73,7 +73,7 @@ export function trackingUploadModes(): Record<string, string> {
   return Object.fromEntries(TRACKING_UPLOAD_CHANNELS.map((c) => [c, trackingUploadMode(c)]))
 }
 
-/** The shipments that left with a tracking number and have no upload row for their own channel. */
+/** The shipments that left and whose channel was told nothing: no upload row, also when nobody typed a tracking number yet. */
 function missingWhere(q: Record<string, unknown>, now: Date): { where: Prisma.ShipmentWhereInput; from: Date; to: Date | null } {
   const from = date(q.from) ?? new Date(now.getTime() - MISSING_DEFAULT_DAYS * 86_400_000)
   const to = date(q.to)
@@ -84,8 +84,6 @@ function missingWhere(q: Record<string, unknown>, now: Date): { where: Prisma.Sh
     deletedAt: null,
     status: { in: [...LEFT_STATUSES] },
     AND: [
-      { trackingNumber: { not: null } },
-      { NOT: { trackingNumber: '' } },
       // Shipped-at is the parcel's own date; an older row without one counts from its creation.
       { OR: [{ shippedAt: { gte: from, ...(to ? { lte: to } : {}) } }, { shippedAt: null, createdAt: { gte: from, ...(to ? { lte: to } : {}) } }] },
       // An order Amazon ships never gets an upload from Nexus (fail closed, as the writer refuses it).

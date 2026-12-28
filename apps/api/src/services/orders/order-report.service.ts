@@ -6,33 +6,37 @@
  *   sync-health       per channel: the newest order bought and the newest order Nexus received, and the last 24 h
  *   shipping          the ship queue by urgency (orders Amazon ships counted apart), shipments by status, tracking uploads
  *   returns           returns by status, refund status and reason over the last N days; the return rate
- *   refund-deadlines  received returns not refunded yet, against Italy's 14 days from receipt: overdue, due soon, later
+ *   refund-deadlines  returns whose money is not paid yet, by the clock that ends first: overdue, due soon, later
  *   review-requests   review requests by status and channel over the last N days
  *   corrispettivi     one day's B2C summary by VAT rate (the preview; it is never sent from here)
  */
 
 import prisma from '../../db.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
+import { notPaidIds } from './unpaid.js'
 import { generateCorrispettiviDaily } from '../corrispettivi.service.js'
+import { addDays, businessPlace, dayOf } from '../numbers/period.js'
+import { listDueReturns } from '../return-policies/deadline-tracker.service.js'
+import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
 export const REPORT_KINDS = ['orders', 'sync-health', 'shipping', 'returns', 'refund-deadlines', 'review-requests', 'corrispettivi'] as const
 export type ReportKind = (typeof REPORT_KINDS)[number]
 
 const DAY = 86_400_000
-/** Italy: the refund is due within 14 days of receiving the return (Codice del Consumo art. 56). */
-export const REFUND_DAYS = 14
-const DUE_SOON_DAYS = 3
 const LISTED = 20
 
 const counted = <K extends string>(rows: Array<Record<K, unknown> & { _count: { _all: number } }>, key: K) =>
   Object.fromEntries(rows.map((row) => [String(row[key] ?? 'none'), row._count._all]))
+/** The parcel of a swap is no order that somebody made: it is to ship like every other (`toShip`), and it is in no count of orders. */
+const BOUGHT = { deletedAt: null, replacesReturnId: null }
 const iso = (value: Date | null | undefined) => (value ? value.toISOString() : null)
 
 async function ordersReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
-  const where = { deletedAt: null, purchaseDate: { gte: since } }
+  const where = { ...BOUGHT, purchaseDate: { gte: since } }
   const live = { ...where, status: { notIn: ['CANCELLED' as const, 'REFUNDED' as const] } }
-  const { where: merchantQueue, now } = pendingOrdersWhere({})
+  const { where: queue, now } = pendingOrdersWhere({})
+  const merchantQueue = { AND: [queue, { id: { notIn: await notPaidIds() } }] }
   const [total, byStatus, byChannel, byMarketplace, sales, toShip, late] = await Promise.all([
     prisma.order.count({ where }),
     prisma.order.groupBy({ by: ['status'], where, _count: { _all: true } }),
@@ -57,9 +61,9 @@ async function ordersReport(days: number) {
 async function syncHealthReport() {
   const dayAgo = new Date(Date.now() - DAY)
   const [newestBought, newestReceived, lastDay] = await Promise.all([
-    prisma.order.groupBy({ by: ['channel'], where: { deletedAt: null }, _max: { purchaseDate: true } }),
-    prisma.order.groupBy({ by: ['channel'], where: { deletedAt: null }, _max: { createdAt: true } }),
-    prisma.order.groupBy({ by: ['channel'], where: { deletedAt: null, createdAt: { gte: dayAgo } }, _count: { _all: true } }),
+    prisma.order.groupBy({ by: ['channel'], where: BOUGHT, _max: { purchaseDate: true } }),
+    prisma.order.groupBy({ by: ['channel'], where: BOUGHT, _max: { createdAt: true } }),
+    prisma.order.groupBy({ by: ['channel'], where: { ...BOUGHT, createdAt: { gte: dayAgo } }, _count: { _all: true } }),
   ])
   const received = new Map(newestReceived.map((row) => [row.channel, row._max.createdAt]))
   const recent = new Map(lastDay.map((row) => [row.channel, row._count._all]))
@@ -75,7 +79,9 @@ async function syncHealthReport() {
 
 async function shippingReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
-  const { where: merchant, now, t24, t48, t7d } = pendingOrdersWhere({})
+  const { where: queue, now, t24, t48, t7d } = pendingOrdersWhere({})
+  const unpaid = await notPaidIds()
+  const merchant = { AND: [queue, { id: { notIn: unpaid } }] }
   const { where: amazonQueue } = pendingOrdersWhere({}, { amazonShips: 'only' })
   const bucket = (shipByDate: Record<string, unknown> | null) => prisma.order.count({ where: { AND: [merchant, { shipByDate }] } })
   const [overdue, today, tomorrow, thisWeek, later, unknown, amazonShips, shipments, uploads] = await Promise.all([
@@ -92,6 +98,7 @@ async function shippingReport(days: number) {
   return {
     days,
     queue: { overdue, today, tomorrow, thisWeek, later, unknown },
+    notPaidYet: await prisma.order.count({ where: { AND: [queue, { id: { in: unpaid } }] } }),
     amazonShipsNotQueued: amazonShips,
     shipmentsByStatus: counted(shipments, 'status'),
     trackingUploadsByStatus: counted(uploads, 'status'),
@@ -100,15 +107,17 @@ async function shippingReport(days: number) {
 
 async function returnsReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
-  const where = { createdAt: { gte: since } }
+  const where = { createdAt: { gte: since }, ...REAL_RETURN }
   const [total, byStatus, byRefundStatus, byReason, orders, fba] = await Promise.all([
     prisma.return.count({ where }),
     prisma.return.groupBy({ by: ['status'], where, _count: { _all: true } }),
     prisma.return.groupBy({ by: ['refundStatus'], where, _count: { _all: true } }),
     prisma.return.groupBy({ by: ['reason'], where, _count: { _all: true }, orderBy: { _count: { reason: 'desc' } }, take: 10 }),
-    prisma.order.count({ where: { deletedAt: null, purchaseDate: { gte: since } } }),
+    prisma.order.count({ where: { ...BOUGHT, purchaseDate: { gte: since } } }),
     prisma.return.count({ where: { ...where, isFbaReturn: true } }),
   ])
+  // A swapped size that came back too is one more return to work on, and not one more order that came back.
+  const ofSwaps = await prisma.return.count({ where: { ...where, order: { replacesReturnId: { not: null } } } })
   return {
     days,
     total,
@@ -116,42 +125,40 @@ async function returnsReport(days: number) {
     byStatus: counted(byStatus, 'status'),
     byRefundStatus: counted(byRefundStatus, 'refundStatus'),
     topReasons: byReason.map((row) => ({ reason: row.reason, count: row._count._all })),
-    returnRatePct: orders ? Math.round((total / orders) * 1000) / 10 : null,
+    returnRatePct: orders ? Math.round(((total - ofSwaps) / orders) * 1000) / 10 : null,
   }
 }
 
+/** The returns with a deadline, from the one list the Returns page uses (return-policies/deadline-tracker.service.ts). */
 async function refundDeadlinesReport() {
-  const now = Date.now()
-  const rows = await prisma.return.findMany({
-    where: { receivedAt: { not: null }, refundedAt: null, status: { notIn: ['REFUNDED', 'REJECTED', 'SCRAPPED'] } },
-    orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
-    select: { id: true, rmaNumber: true, channel: true, marketplace: true, status: true, refundStatus: true, refundCents: true, currencyCode: true, receivedAt: true, isFbaReturn: true },
-  })
-  const withDue = rows.map((row) => {
-    const dueBy = row.receivedAt!.getTime() + REFUND_DAYS * DAY
-    return { ...row, dueBy, daysLeft: Math.floor((dueBy - now) / DAY) }
-  })
-  const overdue = withDue.filter((row) => row.dueBy < now)
-  const dueSoon = withDue.filter((row) => row.dueBy >= now && row.daysLeft <= DUE_SOON_DAYS)
+  const rows = await listDueReturns()
+  const overdue = rows.filter((row) => row.due.state === 'late')
+  const dueSoon = rows.filter((row) => row.due.state === 'soon')
   return {
-    rule: `Italy: refund within ${REFUND_DAYS} days of receiving the return`,
-    open: withDue.length,
+    rule: 'The clock that ends first: 14 days (or the return policy\'s days) after the buyer told us; Amazon orders we ship 4 days after the parcel arrived; eBay 3 working days to answer and 2 working days to refund after arrival; Etsy 48 hours to answer. A return stays listed until its money is paid.',
+    open: rows.length,
     overdue: overdue.length,
     dueSoon: dueSoon.length,
-    later: withDue.length - overdue.length - dueSoon.length,
-    mostUrgent: withDue.slice(0, LISTED).map((row) => ({
+    later: rows.length - overdue.length - dueSoon.length,
+    mostUrgent: rows.slice(0, LISTED).map((row) => ({
       returnId: row.id,
       rmaNumber: row.rmaNumber,
       channel: row.channel,
       marketplace: row.marketplace,
       status: row.status,
+      goods: row.goods,
+      money: row.money,
       refundStatus: row.refundStatus,
       refundCents: row.refundCents,
       currencyCode: row.currencyCode,
-      isFbaReturn: row.isFbaReturn,
-      receivedAt: iso(row.receivedAt),
-      dueBy: new Date(row.dueBy).toISOString(),
-      daysLeft: row.daysLeft,
+      isFbaReturn: false,
+      requestedAt: row.toldAt,
+      receivedAt: row.goodsArrivedAt,
+      dueBy: row.due.at,
+      dueFor: row.due.job,
+      why: row.due.why,
+      lateMeans: row.due.lateMeans,
+      daysLeft: row.due.daysLeft,
     })),
   }
 }
@@ -171,6 +178,9 @@ async function corrispettiviReport(date: string) {
   return { ...summary, note: 'Preview only: Nexus sends the corrispettivi from the Fiscal page, never from here.' }
 }
 
+/** The day before today, where the business is. */
+const yesterday = async (): Promise<string> => addDays(dayOf(new Date(), (await businessPlace()).timeZone), -1)
+
 /** One report. `days` is clamped to 1…365; `date` (YYYY-MM-DD) is for corrispettivi only. */
 export async function orderReport(kind: ReportKind, options: { days?: number; date?: string } = {}) {
   const days = Math.min(365, Math.max(1, Math.trunc(options.days ?? 30)))
@@ -181,6 +191,6 @@ export async function orderReport(kind: ReportKind, options: { days?: number; da
     case 'returns': return returnsReport(days)
     case 'refund-deadlines': return refundDeadlinesReport()
     case 'review-requests': return reviewRequestsReport(days)
-    case 'corrispettivi': return corrispettiviReport(options.date ?? new Date(Date.now() - DAY).toISOString().slice(0, 10))
+    case 'corrispettivi': return corrispettiviReport(options.date ?? await yesterday())
   }
 }

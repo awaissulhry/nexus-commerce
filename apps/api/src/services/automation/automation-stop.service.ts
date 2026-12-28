@@ -6,6 +6,7 @@
  *   ebay-ads        the eBay ads dial's halt
  *   agent-fleet     the fleet halt (haltFleet / resumeFleet)
  *   review-mailer   the review request mailer's pause (customer messages are never automated: pause, and a person resumes)
+ *   buyer-messages  Messages › Automatic: "Pause all". Planned messages and untouched drafts go, waiting parcels ship as ordered
  *   rules           every enabled rule of one domain switched off (the emergency disable-all), the ids recorded so a
  *                   resume re-enables exactly those
  *
@@ -17,13 +18,13 @@ import { FEATURES } from '@nexus/shared/permissions'
 import type { ToolPermission } from '../agents/tool-types.js'
 import { basisOf } from './row-basis.js'
 
-export const STOP_AREAS = ['amazon-ads', 'ebay-ads', 'agent-fleet', 'review-mailer', 'rules'] as const
+export const STOP_AREAS = ['amazon-ads', 'ebay-ads', 'agent-fleet', 'review-mailer', 'buyer-messages', 'rules'] as const
 export type StopArea = (typeof STOP_AREAS)[number]
 export const RULE_DOMAINS = ['replenishment', 'listings', 'marketing', 'bulk-operations', 'reviews', 'advertising'] as const
 export type RuleDomain = (typeof RULE_DOMAINS)[number]
 
 const AREA_NAME: Record<StopArea, string> = {
-  'amazon-ads': 'Amazon ads automation', 'ebay-ads': 'eBay ads automation', 'agent-fleet': 'the agent fleet', 'review-mailer': 'the review request mailer', rules: 'rules',
+  'amazon-ads': 'Amazon ads automation', 'ebay-ads': 'eBay ads automation', 'agent-fleet': 'the agent fleet', 'review-mailer': 'the review request mailer', 'buyer-messages': 'the automatic messages to buyers', rules: 'rules',
 }
 const DOMAIN_MANAGE: Record<RuleDomain, ToolPermission> = {
   replenishment: FEATURES.replenishmentRun, listings: FEATURES.listingsEdit, marketing: FEATURES.marketingAutomationManage,
@@ -33,7 +34,7 @@ const DOMAIN_MANAGE: Record<RuleDomain, ToolPermission> = {
 /** The permission a person needs to stop or resume this area. */
 export function stopPermission(area: StopArea, domain: RuleDomain | undefined): ToolPermission {
   if (area === 'rules') return DOMAIN_MANAGE[domain ?? 'replenishment']
-  return area === 'agent-fleet' ? FEATURES.aiRun : area === 'review-mailer' ? FEATURES.reviewsManage : FEATURES.adsAutomationManage
+  return area === 'agent-fleet' ? FEATURES.aiRun : area === 'review-mailer' ? FEATURES.reviewsManage : area === 'buyer-messages' ? FEATURES.messagesManage : FEATURES.adsAutomationManage
 }
 
 /** What a stop or resume changed: the area, and the halt or the rules it switched. */
@@ -67,6 +68,10 @@ async function stateOf(area: StopArea, domain: RuleDomain, ruleIds?: string[]): 
     const { findReviewMailerState } = await import('../reviews/review-mailer-state.service.js')
     const row = await findReviewMailerState()
     return haltOf(row?.isPaused ?? false, row?.pausedReason ?? null)
+  }
+  if (area === 'buyer-messages') {
+    const { readState } = await import('../messages/automation/rule-store.js')
+    return haltOf(!!(await readState()).pausedAt, null)
   }
   const rows = await prisma.automationRule.findMany({ where: { domain, enabled: true, ...(ruleIds ? { id: { in: ruleIds } } : {}) }, select: { id: true, name: true }, orderBy: { name: 'asc' } })
   return { stopped: rows.length === 0, reason: null, basis: null, enabledRuleIds: rows.map((r) => r.id), names: rows.map((r) => r.name) }
@@ -116,7 +121,7 @@ export async function planStop(direction: 'stop' | 'resume', area: StopArea, dom
     ok: true,
     plan: {
       action: direction === 'stop' ? 'stop-automation' : 'resume-automation', area, domain: null, ruleIds: null, basis: s.basis,
-      changes: { [area === 'review-mailer' ? 'paused' : 'halted']: { from: s.stopped, to: direction === 'stop' } },
+      changes: { [area === 'review-mailer' || area === 'buyer-messages' ? 'paused' : 'halted']: { from: s.stopped, to: direction === 'stop' } },
       effect: direction === 'stop'
         ? `Stops ${name}${reason ? `: ${reason}` : ''}. Nothing it governs writes until a person resumes it.`
         : `Resumes ${name}${s.reason ? ` (stopped: ${s.reason})` : ''}. Its automations act again at their own levels.`,
@@ -148,6 +153,10 @@ export async function applyStop(direction: 'stop' | 'resume', area: StopArea, do
     const mailer = await import('../reviews/review-mailer-state.service.js')
     if (direction === 'stop') await mailer.pauseReviewMailer({ reason: why, pausedBy: actorUserId })
     else await mailer.resumeReviewMailer()
+  } else if (area === 'buyer-messages') {
+    const messages = await import('../messages/automation/rule-store.js')
+    if (direction === 'stop') await messages.pauseAll(actorUserId ?? by)
+    else await messages.resumeAll(actorUserId ?? by)
   } else {
     await prisma.automationRule.updateMany({ where: { id: { in: plan.ruleIds! }, domain }, data: { enabled: direction === 'resume' } })
   }

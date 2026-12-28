@@ -46,10 +46,13 @@ import { closeStudioRecord } from './recordClose'
 import { createWorkspaceSaveStore } from './workspaceSave'
 import { useInFlightGuard } from './useInFlightGuard'
 import { studioChannelViewPatch } from './navigationHref'
-import { parseReadinessResponse, parseReadinessMatrix, mergeCoordinateReadiness, pendingRereadDelay, readinessPending, readinessUrl } from './readiness'
+import { failedReread, parseReadinessResponse, parseReadinessMatrix, mergeCoordinateReadiness, pendingRereadDelay, readinessPending, readinessUrl } from './readiness'
 import { decodeReadiness } from '@nexus/shared/readiness-wire'
 import { isViewChipVisible } from '@/design-system/grid/sheet/viewChips'
+import { useToast } from '@/design-system/components'
+import { changePlaceWhenSaved, placeHeldReason, placeIsFree, type PlaceGuard, type PlaceGuardOptions, type RegisteredPlaceGuard } from './placeChange'
 import { marketGate, marketGateReason } from './marketGate'
+import { scopeProblem, type ScopeProblem } from './scopeProblem'
 import { renamedStudioRecord } from './sheet/identitySkuEdit'
 import {
   channelServesMarket,
@@ -61,6 +64,7 @@ import {
   deriveScopeOptions,
   tabAvailable,
 } from './scopes'
+import { dotRowsPatch } from './dotRows'
 import {
   MASTER_SCOPE,
   STUDIO_TABS,
@@ -131,16 +135,23 @@ function patchSearch(current: URLSearchParams, patch: Record<string, string | un
 /* ── scope / market / locale / tab ───────────────────────────────────────────────────────── */
 
 export interface StudioScopeValue {
-  /** Editors with explicit Save can protect a scope change before their draft is unmounted. */
-  registerScopeChangeGuard(guard: () => boolean): () => void
+  /** Editors with explicit Save can protect a scope change before their draft is unmounted. A guard that answers with
+   *  words holds the change and says why (`placeChange.ts`). */
+  registerScopeChangeGuard(guard: PlaceGuard, options?: PlaceGuardOptions): () => void
   /** Consult explicit-save editors before changing an in-workspace view. */
   canChangeEditor?(): boolean
+  /** Why the place on screen cannot change now, in words; `null` when it can. */
+  placeHeld?(): string | null
   registerShopifyLocales?(accountId: string, locales: { locale: string; primary: boolean; published: boolean }[]): void
   accountId?: string
   listingId?: string
   destination: DestinationState
   scopeError: string | null
+  /** The same fault with the one step out of it (`scopeProblem.ts`); `solve` takes it. */
+  scopeProblem?: (ScopeProblem & { solve: (() => void) | null }) | null
   setListing(id?: string): void
+  /** The list of places on the Images page: channel, market, account and listing in ONE step (one URL write, no history). */
+  setPlace?(place: { scope: StudioScopeId; market?: string; account?: string; listing?: string }): void
   setAccount(id: string): void
   accounts: NonNullable<MarketplaceLite['accounts']>
   /** `'master'` or a channel key. */
@@ -166,6 +177,8 @@ export interface StudioScopeValue {
   setMarket(code: string): void
   setLocale(code: string): void
   setTab(tab: StudioTabId, channel?: string): void
+  /** Opens a scope's Information sheet with only the rows its dot is about ("Show the row"), read in `language`. */
+  showDotRows(scope: StudioScopeId, language: string | null): void
 }
 
 const ScopeCtx = createContext<StudioScopeValue | null>(null)
@@ -211,9 +224,10 @@ export function useStudioProduct(): StudioProduct {
 /**
  * S11 — a Shared SKU rename the server confirmed (the product sheet's first column): the studio's header, the Publish
  * window and every other reader of `useStudioProduct()` / `useStudioFamily()` show the new SKU at once, without a second
- * read of the record. A reload reads the record again and drops these.
+ * read of the record. A reload reads the record again and drops these. `name`: the title a save stored, the same way: before,
+ * the header kept the old title until the page was opened again.
  */
-export type StudioSkuRenamed = (renames: ReadonlyArray<{ productId: string; to: string }>) => void
+export type StudioSkuRenamed = (renames: ReadonlyArray<{ productId: string; to?: string; name?: string }>) => void
 const NO_SKU_RENAME: StudioSkuRenamed = () => undefined
 const SkuRenamedCtx = createContext<StudioSkuRenamed | null>(null)
 export function useStudioSkuRenamed(): StudioSkuRenamed {
@@ -426,7 +440,7 @@ export function useReadinessRefresh(): ReadinessRefresh {
   return useContext(ReadinessRefreshCtx)
 }
 
-function useReadinessQuery(productId: string, market: string | null, nonce: number, channel?: string, accountId?: string, listingId?: string, locale?: string | null, noMarketReason?: string | null, coordinateNonce = 0): ScopeReadinessQuery {
+function useReadinessQuery(productId: string, market: string | null, nonce: number, channel?: string, accountId?: string, listingId?: string, locale?: string | null, noMarketReason?: string | null, coordinateNonce = 0, rootProductId = productId): ScopeReadinessQuery {
   const [query, setQuery] = useState<ScopeReadinessQuery>({ status: 'loading' })
   const queryCoordinate = JSON.stringify([productId, market, channel, accountId, listingId, locale])
 
@@ -447,27 +461,34 @@ function useReadinessQuery(productId: string, market: string | null, nonce: numb
     const timer = setTimeout(() => { pendingRereads.current.count += 1; setPendingNonce((n) => n + 1) }, delay)
     return () => clearTimeout(timer)
   }, [query, nonce])
+  /* The server says when the family it was checking is done (2026-12-24): the answer is read then, not at the next turn. */
+  const waiting = query.status === 'ready' && readinessPending(query)
+  useInvalidationChannel(['readiness.updated'], (event) => {
+    if (waiting && (event.id === rootProductId || event.id === productId)) setPendingNonce((n) => n + 1)
+  })
 
   /*
    * P2 (2026-09-30, I4-9) — after a save on a channel coordinate, read THAT coordinate (`only=coordinate`) and merge it
    * into the answer on screen; the family-wide read (every scope, every coordinate: 11 MB raw on GALE eBay IT) stays for
-   * the page load, a Reload and "Refresh progress". It never blocks anything: the last answer stays until this lands,
-   * and a failure keeps it.
+   * the page load, a Reload and "Refresh progress". It never blocks anything: the last answer stays until this lands.
+   * 2026-12-24: a failure is said (`refreshError`: "Not checked since 14:05", with Try again). It used to be swallowed, so
+   * a dot could keep its colour from before the save without a word.
    */
   useEffect(() => {
     if (!coordinateNonce || !market || !channel) return
     const abort = new AbortController()
     const coordinate = queryCoordinate
+    const failed = (message: string) => { if (!abort.signal.aborted) setQuery((prev) => failedReread(prev, coordinate, message) ?? prev) }
     void fetch(readinessUrl(productId, { market, locale, channel, listingId, accountId, only: 'coordinate' }), { cache: 'no-store', signal: abort.signal })
       .then(async (res) => {
-        if (!res.ok) return
+        if (!res.ok) { failed(`Readiness request failed (${res.status}).`); return }
         const json: unknown = decodeReadiness(await res.json())
         if (abort.signal.aborted) return
         setQuery((prev) => (prev.status === 'ready' && prev.coordinate === coordinate
           ? { ...mergeCoordinateReadiness(prev, json, { channel, market, accountId }), at: Date.now(), refreshError: undefined }
           : prev))
       })
-      .catch(() => { /* the last answer stays on screen */ })
+      .catch((e: unknown) => failed(e instanceof Error ? e.message : 'Readiness request failed.'))
     return () => abort.abort()
   }, [coordinateNonce]) // only a coordinate refresh asks; the coordinate itself is read by the effect below
 
@@ -535,9 +556,7 @@ function useReadinessQuery(productId: string, market: string | null, nonce: numb
      */
     /* A failed RE-read of the same coordinate keeps the last good answer and says so (`refreshError`); only a first
        read, or a new coordinate, reports the failure itself. */
-    const fail = (message: string) => setQuery((prev) => (prev.status === 'ready' && prev.coordinate === coordinate
-      ? { ...prev, refreshError: message }
-      : { status: 'error', message }))
+    const fail = (message: string) => setQuery((prev) => failedReread(prev, coordinate, message) ?? { status: 'error', message })
     const abort = new AbortController()
     const deadline = setTimeout(() => abort.abort(), CEILING_MS)
     const slowTimer = setTimeout(() => {
@@ -659,17 +678,31 @@ export interface StudioStateProviderProps {
 }
 
 export function StudioStateProvider({ product, family = null, marketplaces, marketplacesFailed, discoveryRetry, discoveryRetrying, primaryLanguage, children }: StudioStateProviderProps) {
-  const scopeChangeGuards = useRef(new Set<() => boolean>())
-  const registerScopeChangeGuard = useCallback((guard: () => boolean) => {
-    scopeChangeGuards.current.add(guard)
-    return () => { scopeChangeGuards.current.delete(guard) }
+  const { toast } = useToast()
+  const scopeChangeGuards = useRef(new Set<RegisteredPlaceGuard>())
+  const registerScopeChangeGuard = useCallback((guard: PlaceGuard, options?: PlaceGuardOptions) => {
+    const entry: RegisteredPlaceGuard = { guard, holdsRecord: options?.holdsRecord ?? true }
+    scopeChangeGuards.current.add(entry)
+    return () => { scopeChangeGuards.current.delete(entry) }
   }, [])
-  const canChangeEditor = useCallback(() => [...scopeChangeGuards.current].every(guard => guard()), [])
+  const canChangeEditor = useCallback(() => placeIsFree(scopeChangeGuards.current), [])
+  /** The save state of the place on screen, read when a held change speaks or waits (`placeChange.ts`). */
+  const saveRef = useRef<SaveCtxValue | null>(null)
+  const placeHeld = useCallback(() => canChangeEditor() ? null
+    : placeHeldReason(scopeChangeGuards.current, saveRef.current?.state ?? { kind: 'idle' }), [canChangeEditor])
+  const placeRequest = useRef(0)
   /* S11 — renamed SKUs, for the record this provider was given (a new record from a reload drops them). */
-  const [renamedSkus, setRenamedSkus] = useState<{ base: StudioProduct; skus: Record<string, string> } | null>(null)
-  const onSkuRenamed = useCallback<StudioSkuRenamed>((renames) => setRenamedSkus(prev => ({ base: product,
-    skus: { ...(prev?.base === product ? prev.skus : {}), ...Object.fromEntries(renames.map(r => [r.productId, r.to])) } })), [product])
-  const shownRecord = useMemo(() => renamedStudioRecord(product, family, renamedSkus?.base === product ? renamedSkus.skus : {}), [product, family, renamedSkus])
+  const [renamedSkus, setRenamedSkus] = useState<{ base: StudioProduct; skus: Record<string, string>; names: Record<string, string> } | null>(null)
+  const onSkuRenamed = useCallback<StudioSkuRenamed>((renames) => setRenamedSkus(prev => {
+    const now: NonNullable<typeof prev> = prev?.base === product ? prev : { base: product, skus: {}, names: {} }
+    if (renames.every(r => !r.to && r.productId === product.id && r.name === (now.names[product.id] ?? product.name))) return prev
+    return { base: product, skus: { ...now.skus, ...Object.fromEntries(renames.flatMap(r => r.to ? [[r.productId, r.to]] : [])) },
+      names: { ...now.names, ...Object.fromEntries(renames.flatMap(r => r.name ? [[r.productId, r.name]] : [])) } }
+  }), [product])
+  const shownRecord = useMemo(() => {
+    const now = renamedSkus?.base === product ? renamedSkus : null, shown = renamedStudioRecord(product, family, now?.skus ?? {}), name = now?.names[product.id]
+    return name && name !== shown.product.name ? { ...shown, product: { ...shown.product, name } } : shown
+  }, [product, family, renamedSkus])
   const router = useRouter()
   const pathname = usePathname()
   const search = useSearchParams()
@@ -684,8 +717,8 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
   const marketParam = search.get(URL_KEYS.market)
   const market = useMemo(() => {
     if (marketParam && baseOptions.markets.some((m) => m.code === marketParam)) return marketParam
-    return defaultMarket(baseOptions)
-  }, [marketParam, baseOptions])
+    return defaultMarket(baseOptions, { marketplaces, primaryLanguage })
+  }, [marketParam, baseOptions, marketplaces, primaryLanguage])
 
 
   const scopeParam = search.get(URL_KEYS.scope)
@@ -708,12 +741,9 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
   const localeParam = search.get(URL_KEYS.locale)
   const supportedLanguages = useMemo(() => scopeLanguages(scope, market, marketplaces, primaryLanguage), [scope, market, marketplaces, primaryLanguage])
   const options = useMemo(() => ({ ...baseOptions, locales: supportedLanguages.map(code => ({ code, label: localeLabel(code) })) }), [baseOptions, supportedLanguages])
-  const localeError = locales && (!locales.length || locales.some(code => !supportedLanguages.includes(code))) ? 'Choose supported content languages for this scope.'
-    : localeParam && !/^[a-z]{2,3}$/.test(localeParam) ? 'This content language is invalid. Choose a language.'
-    : localeParam && !supportedLanguages.includes(localeParam) ? `Choose a supported content language for this scope: ${supportedLanguages.join(', ')}.` : null
-  const scopeError = scopeParam && scopeParam !== scope ? 'This channel is unavailable in the selected market. Choose an available scope.'
-    : marketParam && marketParam !== market ? 'This market is unavailable. Choose an available market.'
-    : scope === MASTER_SCOPE && listingId ? 'A listing needs its channel and market. Choose a channel scope to continue.' : localeError
+  const problem = useMemo(() => scopeProblem({ asked: { scope: scopeParam === MASTER_SCOPE ? null : scopeParam, market: marketParam, locale: localeParam, locales, listing: !!listingId }, scope, market, options, languages: supportedLanguages, unread: marketplacesFailed === true }),
+    [scopeParam, marketParam, localeParam, locales, listingId, scope, market, options, supportedLanguages, marketplacesFailed])
+  const scopeError = problem ? `${problem.title}. ${problem.message}` : null
 
   const locale = locales?.[0] ?? localeParam ?? (scope === MASTER_SCOPE ? primaryLanguage : supportedLanguages[0] ?? null)
 
@@ -895,10 +925,23 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
       const current = new URLSearchParams(searchRef.current)
       const changingScope = Object.entries(patch).some(([key, value]) =>
         ['scope', 'market', 'locale', 'locales', 'account', 'listing', 'tab'].includes(key) && (value || null) !== current.get(key))
-      if (changingScope && !canChangeEditor()) return
+      /* An edit that is not stored yet holds the place: it is sent first and the change follows, or the page says why it
+         stays (`placeChange.ts`). Until 2026-12-24 the click did nothing, without a word. */
+      const request = changingScope ? ++placeRequest.current : placeRequest.current
+      if (changingScope && !canChangeEditor()) {
+        void changePlaceWhenSaved({
+          isFree: canChangeEditor,
+          settle: async () => { await saveRef.current?.publication.preparePublication() },
+          reason: () => placeHeld() ?? '',
+          isLatest: () => alive.current && request === placeRequest.current,
+          go: () => enqueue(patch, asHistory),
+          say: (message, tone) => toast(message, tone, { duration: tone === 'warning' ? 9000 : 4000 }),
+        })
+        return
+      }
       enqueue(patch, asHistory)
     },
-    [enqueue, canChangeEditor],
+    [enqueue, canChangeEditor, placeHeld, toast],
   )
 
   /**
@@ -997,8 +1040,12 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
     [push, scope, scopeParam, localeParam, options, marketplaces, accountId, primaryLanguage],
   )
 
+  const scopeFault = useMemo(() => problem && { ...problem, solve: problem.fix ? () => push(problem.fix!.patch) : null }, [problem, push])
   const setAccount = useCallback((id: string) => push({ account: id, listing: undefined, [URL_KEYS.record]: undefined, [URL_KEYS.cell]: undefined, [URL_KEYS.chip]: undefined }), [push])
   const setListing = useCallback((id?: string) => push({ account: accountId, listing: id, [URL_KEYS.record]: undefined, [URL_KEYS.cell]: undefined, [URL_KEYS.chip]: undefined }), [push, accountId])
+  const setPlace = useCallback((place: { scope: StudioScopeId; market?: string; account?: string; listing?: string }) => push({
+    [URL_KEYS.scope]: place.scope === MASTER_SCOPE ? undefined : place.scope, ...(place.market ? { [URL_KEYS.market]: place.market } : {}), account: place.account, listing: place.listing,
+    [URL_KEYS.locale]: undefined, locales: undefined, [URL_KEYS.record]: undefined, [URL_KEYS.cell]: undefined, [URL_KEYS.chip]: undefined }), [push])
   const setLocales = useCallback((codes: string[] | null) => push({ locales: codes?.join(',') }), [push])
   const setLanguages = useCallback((codes: string[]) => {
     const ordered = supportedLanguages.filter((code) => codes.includes(code))
@@ -1021,6 +1068,15 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
     [push, tab, scope, market, options.channels],
   )
 
+  const showDotRows = useCallback((next: StudioScopeId, language: string | null) => {
+    const channel = next === MASTER_SCOPE ? null : options.channels.find(c => c.id === next)
+    if (channel === undefined) return
+    // Only a language that scope can open on: any other would open it on "Choose a supported content language".
+    const at = channel && market && !channel.markets.includes(market) ? channel.markets[0] ?? null : market
+    const opens = !!language && scopeLanguages(next, at, marketplaces, primaryLanguage).includes(language)
+    push(dotRowsPatch({ scope, market, locale }, channel, opens ? language : null), true)
+  }, [push, options.channels, scope, market, locale, marketplaces, primaryLanguage])
+
   const coordinate = useMemo<StudioCoordinate | null>(
     () => (scope === MASTER_SCOPE || !market ? null : { channel: scope, marketplace: market, accountId }),
     [scope, market, accountId],
@@ -1028,7 +1084,7 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
 
   const scopeValue = useMemo<StudioScopeValue>(
     () => ({
-      accountId, accounts, setAccount, registerScopeChangeGuard, canChangeEditor, registerShopifyLocales, listingId, destination, scopeError, setListing,
+      accountId, accounts, setAccount, registerScopeChangeGuard, canChangeEditor, placeHeld, registerShopifyLocales, listingId, destination, scopeError, scopeProblem: scopeFault, setListing, setPlace,
       scope,
       market,
       locale,
@@ -1042,8 +1098,9 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
       setMarket,
       setLocale,
       setTab,
+      showDotRows,
     }),
-    [accountId, accounts, setAccount, registerScopeChangeGuard, canChangeEditor, registerShopifyLocales, listingId, destination, scopeError, setListing, scope, market, locale, primaryLanguage, locales, setLocales, setLanguages, tab, coordinate, options, marketplaces, setScope, setMarket, setLocale, setTab],
+    [accountId, accounts, setAccount, registerScopeChangeGuard, canChangeEditor, placeHeld, registerShopifyLocales, listingId, destination, scopeError, scopeFault, setListing, setPlace, scope, market, locale, primaryLanguage, locales, setLocales, setLanguages, tab, coordinate, options, marketplaces, setScope, setMarket, setLocale, setTab, showDotRows],
   )
 
   const rowId = search.get(URL_KEYS.record)
@@ -1059,15 +1116,21 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
     [pushHistory],
   )
   const closeRecord = useCallback(() => {
+    // Only what the panel itself would lose holds it; a refused cell on the sheet beside it does not.
+    const canClose = () => placeIsFree(scopeChangeGuards.current, true)
+    if (!canClose()) {
+      toast(placeHeldReason(scopeChangeGuards.current, saveRef.current?.state ?? { kind: 'idle' }, true), 'warning', { duration: 9000 })
+      return
+    }
     opened.current = closeStudioRecord({
       opened: opened.current,
-      canChangeEditor,
+      canChangeEditor: canClose,
       back: () => router.back(),
       // Arrived with `?rec=` already in the URL (a shared link, a reload): there is no entry of ours
       // to pop, so drop the keys in place.
       clear: () => push({ [URL_KEYS.record]: undefined, [URL_KEYS.cell]: undefined }),
     })
-  }, [router, push, canChangeEditor])
+  }, [router, push, toast])
   const recordValue = useMemo<StudioRecordValue>(
     () => ({ rowId, colKey, open: openRecord, close: closeRecord }),
     [rowId, colKey, openRecord, closeRecord],
@@ -1115,6 +1178,7 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
   )
 
   const { value: save, actions: saveActions } = useSaveMachine(JSON.stringify([product.id, scope, market, locale, accountId, listingId]))
+  saveRef.current = save
   useInFlightGuard(save.state, save.publication.publicationBlocker, canChangeEditor)
   const liveNonce = useLiveRefresh(product.id)
   const [askedNonce, setAskedNonce] = useState(0)
@@ -1128,7 +1192,7 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
   }, [])
   // Only the resolved market being ABSENT has a gate reason; a scope error or an unready destination keeps "No market selected."
   const noMarketReason = market ? null : marketGateReason(marketGate({ market, locale, marketCount: baseOptions.markets.length, discoveryFailed: marketplacesFailed === true }))
-  const readiness = useReadinessQuery(product.id, scopeError || (scope !== MASTER_SCOPE && destination.status !== 'ready') ? null : market, liveNonce + askedNonce, scope === MASTER_SCOPE ? undefined : scope, accountId, listingId, locale, noMarketReason, coordinateNonce)
+  const readiness = useReadinessQuery(product.id, scopeError || (scope !== MASTER_SCOPE && destination.status !== 'ready') ? null : market, liveNonce + askedNonce, scope === MASTER_SCOPE ? undefined : scope, accountId, listingId, locale, noMarketReason, coordinateNonce, product.parentId ?? product.id)
 
   // P2 — one object per change of what it says, not per render: every reader re-rendered on every provider render.
   const account = accounts.find(a => a.id === accountId)

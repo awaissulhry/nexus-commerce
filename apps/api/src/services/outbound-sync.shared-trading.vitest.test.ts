@@ -109,6 +109,23 @@ describe('syncToEbay TRADING branch', () => {
     )
   })
 
+  it.each([
+    ['the single form', { quantity: undefined }],
+    ['the batched form', { sku: undefined, quantity: undefined, updates: [{ sku: 'LNR-M', quantity: 4 }, { sku: 'LNR-L' }] }],
+  ])('🔴 a row with no number (%s) is refused before any call, never sent as 0', async (_form, over) => {
+    const spy = vi.spyOn(__ebayTrading, 'reviseInventoryStatusBatch').mockResolvedValue(undefined)
+    const res = await (new OutboundSyncService() as any).syncToEbay({ ...queueItem, payload: { ...queueItem.payload, ...over } })
+    expect(spy).not.toHaveBeenCalled()
+    expect(res).toMatchObject({ success: false, status: 'FAILED', errorCode: 'NO_QUANTITY', retryable: false })
+    expect(res.error).toMatch(/Nothing was sent to eBay: there is no stock number for LNR-/)
+  })
+
+  it('a real 0 still goes out', async () => {
+    const spy = vi.spyOn(__ebayTrading, 'reviseInventoryStatusBatch').mockResolvedValue(undefined)
+    await (new OutboundSyncService() as any).syncToEbay({ ...queueItem, payload: { ...queueItem.payload, quantity: 0 } })
+    expect(spy).toHaveBeenCalledWith({ itemId: '110556677', entries: [{ sku: 'LNR-M', quantity: 0 }] }, expect.anything())
+  })
+
   it('does NOT touch the Inventory-API path (no fetch) for TRADING rows', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch' as any)
     vi.spyOn(__ebayTrading, 'reviseInventoryStatusBatch').mockResolvedValue(undefined)
@@ -169,6 +186,15 @@ describe('syncToEbay TRADING — dispatch re-check of a fixed shared variant', (
       { itemId: '110556677', entries: [{ sku: 'FIXED', quantity: 2 }, { sku: 'FOLLOWS', quantity: 4 }] }, // 5 − buffer 1
       expect.anything(),
     )
+  })
+
+  it('🔴 the stock cannot be read and the row carries no number: refused, tried again later, never sent as 0', async () => {
+    const ledgers = await import('./stock-pool/sync-ledgers.js')
+    vi.mocked(ledgers.loadSyncLedgers).mockRejectedValueOnce(new Error('database away'))
+    const spy = vi.spyOn(__ebayTrading, 'reviseInventoryStatusBatch').mockResolvedValue(undefined)
+    const res = await (new OutboundSyncService() as any).syncToEbay(row([{ sku: 'FOLLOWS' } as never]))
+    expect(spy).not.toHaveBeenCalled()
+    expect(res).toMatchObject({ success: false, errorCode: 'NO_QUANTITY', retryable: true })
   })
 
   it('spends no revise when the fixed variant already shows its number; an Excluded variant is never sent', async () => {

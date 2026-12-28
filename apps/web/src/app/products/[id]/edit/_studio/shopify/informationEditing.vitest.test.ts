@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { informationRegistry, type InformationRow } from '@nexus/shared/shopify-information'
 import { emptyShopifyLinkedDraft, validateShopifyField } from '@nexus/shared/shopify-linked-products'
-import { acceptsTextTransfer, applyInformationCells, editTags, informationRestriction, informationDraftCellError, informationValueLabel } from './informationEditing'
+import { acceptsTextTransfer, applyInformationCells, editTags, informationRestriction, informationDraftCellError, informationValueLabel, readShopifyMoney } from './informationEditing'
 const product: InformationRow = { id: 'gid://shopify/Product/1', productId: 'gid://shopify/Product/1', title: 'MOSS', handle: 'moss', kind: 'PRODUCT', image: null, media: [], fields: [], values: { title: 'MOSS', tags: '[]' } }
 const variant: InformationRow = { ...product, id: 'gid://shopify/ProductVariant/11', title: 'S', kind: 'PRODUCTVARIANT', values: { price: '10.00', sku: '00001' } }
 const fields = informationRegistry(null), price = fields.find(f => f.id === 'price')!, sku = fields.find(f => f.id === 'sku')!
 describe('Information semantic commands', () => {
+  it('🔴 a Shopify price of "1.200" is asked, never 1.20, and "12,50" is 12.5', () => {
+    const asked = { problem: '1.200 can be 1200 or 1,2. Type 1200 or 1,2.' }
+    expect(readShopifyMoney(price, '1.200')).toEqual(asked)
+    expect(['12,50', '1.234,56', '10.00', '1200', 'ten', null].map(value => readShopifyMoney(price, value))).toEqual(['12.5', '1234.56', '10.00', '1200', 'ten', null].map(value => ({ value })))
+    expect(readShopifyMoney(sku, '1.200')).toEqual({ value: '1.200' })
+    const own = { ...price, definition: { id: '1' } } as unknown as typeof price
+    expect(readShopifyMoney(own, '{"amount":"1.200","currency_code":"EUR"}')).toEqual(asked)
+    expect(readShopifyMoney(own, '{"amount":"12,50","currency_code":"EUR"}')).toEqual({ value: '{"amount":"12.5","currency_code":"EUR"}' })
+  })
   it.each(['', '   ', null])('stores blank title %j only with the common content-write capability', value => {
     const title = fields.find(f => f.id === 'title')!
     expect(informationDraftCellError(title, value, 'Old title', true)).toBeNull()

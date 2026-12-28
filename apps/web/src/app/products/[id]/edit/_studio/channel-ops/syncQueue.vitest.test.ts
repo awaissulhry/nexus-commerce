@@ -6,11 +6,11 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { actionableCount, gateNote, groupIsQuiet, jumpTargetOf, modeForChannel, causeOf, groupByCause, matchesFilter, normaliseMessage, summarise, OUTCOME_CODES, STUCK_AFTER_MS, type SyncQueueRow } from './syncQueue'
+import { actionableCount, causeWords, FILTER_WORDS, gateNote, sendableIds, updateWords, groupIsQuiet, jumpTargetOf, modeForChannel, causeOf, groupByCause, matchesFilter, normaliseMessage, summarise, OUTCOME_CODES, STUCK_AFTER_MS, type SyncQueueRow } from './syncQueue'
 
 const row = (over: Partial<SyncQueueRow> = {}): SyncQueueRow => ({
   id: Math.random().toString(36).slice(2), productId: 'p1',
-  channelListingId: 'cl1', targetChannel: 'EBAY', targetRegion: 'IT', syncStatus: 'FAILED',
+  channelListingId: 'cl1', targetChannel: 'EBAY', targetRegion: 'IT', marketplace: 'IT', accountId: 'a', replaced: false, syncStatus: 'FAILED',
   syncType: 'PRICE_UPDATE', errorMessage: null, errorCode: null, retryCount: 0, maxRetries: 3,
   isDead: false, diedAt: null, holdUntil: null, externalListingId: '938554736087',
   sku: 'GALE-JACKET-BLACK-MEN-M', aliasId: null, aliasKey: '', aliasResolved: true,
@@ -111,7 +111,7 @@ describe('row count and SKU count answer different questions', () => {
   it('reports the shape, not just the size', () => {
     const g = groupByCause([row({ errorCode: 'A', productId: 'X' }), row({ errorCode: 'B', productId: 'Y' })])
     expect(g).toHaveLength(2) // client-side message grouping, a finer axis than the server's
-    expect(summarise([], 0, 'queued writes')).toMatch(/nothing queued/i)
+    expect(summarise([], 0, 'all')).toBe('Nexus has sent no update for this product here yet.')
   })
 })
 
@@ -153,12 +153,11 @@ describe('the publish gate decides whether a retry could ever work', () => {
   it('says the flag is what has to change, not the retry', () => {
     // Measured, not inferred: outbound-sync.service.ts:1209 calls the SAME getEbayPublishMode() the
     // sheet reports, and on 'gated' fails with the message on 368 real queue rows.
-    expect(gateNote('gated', 'eBay')).toMatch(/switched off on the server/)
-    expect(gateNote('gated', 'eBay')).toMatch(/flag, not the retry/)
+    expect(gateNote('gated', 'eBay')).toMatch(/switched off in Nexus, so nothing here can be sent again/)
   })
 
   it('distinguishes dry-run from gated — a cleared queue would not mean the channel was updated', () => {
-    expect(gateNote('dry-run', 'eBay')).toMatch(/without touching the real listing/)
+    expect(gateNote('dry-run', 'eBay')).toMatch(/the real listing does not change/)
     expect(gateNote('dry-run', 'eBay')).not.toBe(gateNote('gated', 'eBay'))
   })
 
@@ -173,8 +172,8 @@ describe('the publish gate decides whether a retry could ever work', () => {
     // being open at all (P2-4).
     const note = gateNote('canary' as never, 'eBay')
     expect(note).not.toBeNull()
-    expect(note).toMatch(/unrecognised publish mode \(canary\)/)
-    expect(note).toMatch(/cannot say what a retry would do/)
+    expect(note).toMatch(/a mode that this page does not know \(canary\)/)
+    expect(note).toMatch(/cannot say if an update would arrive/)
   })
 
   it('returns null for a channel the response does not describe, never a guess', () => {
@@ -188,7 +187,7 @@ describe('the publish gate decides whether a retry could ever work', () => {
     // we do not recognise", and one message for both would repeat the collapse being fixed here.
     const note = gateNote(null, 'WooCommerce')
     expect(note).not.toBeNull()
-    expect(note).toMatch(/not described by this server response/)
+    expect(note).toMatch(/does not know if sending to WooCommerce is switched on/)
   })
 })
 
@@ -270,22 +269,48 @@ describe('🔴 the headline comes from the SERVER rollup, never from the page', 
   const sc = (reason: string, count: number, actionableCount: number) =>
     ({ reason, count, actionableCount, mostRecent: '2026-09-01T00:00:00.000Z', sampleSummary: '' }) as never
 
-  it('reports every cause the server found, not the ones that fit in the page', () => {
-    const line = summarise([sc('unknown', 1167, 1167), sc('throttled', 52, 37), sc('rejected', 20, 20)], 1239, 'queued writes')
-    expect(line).toContain('1,239 queued writes across 3 causes')
+  it('reports the server total, not the rows that fit in the page', () => {
+    expect(summarise([sc('unknown', 1167, 1167), sc('throttled', 52, 37), sc('rejected', 20, 20)], 1239, 'dead')).toMatch(/^1,239 updates failed/)
   })
 
   it('sums "needs you" from the server totals too', () => {
     // 1167 + 37 + 20 = 1224 of 1239 — a figure the page could not have produced.
-    expect(summarise([sc('unknown', 1167, 1167), sc('throttled', 52, 37), sc('rejected', 20, 20)], 1239, 'queued writes'))
-      .toContain('1,224 need you')
+    expect(summarise([sc('unknown', 1167, 1167), sc('throttled', 52, 37), sc('rejected', 20, 20)], 1239, 'dead'))
+      .toBe('1,239 updates failed · 1,224 need you.')
   })
 
   it('stays silent about "needs you" when every write needs one', () => {
-    expect(summarise([sc('rejected', 20, 20)], 20, 'dead writes')).not.toContain('need you')
+    expect(summarise([sc('rejected', 20, 20)], 20, 'dead')).toBe('20 updates failed.')
+    expect(summarise([sc('rejected', 1, 1)], 1, 'dead')).toBe('1 update failed.')
   })
 
-  it('still says nothing is queued when the true total is zero', () => {
-    expect(summarise([], 0, 'dead writes')).toBe('Nothing queued or failing on this coordinate.')
+  it('zero says what it is a zero of, per filter', () => {
+    expect(summarise([], 0, 'dead')).toBe('No update has failed for good.')
+    expect(summarise([], 0, 'stuck')).toBe('No update waits for more than a day.')
+  })
+})
+
+describe('the words: no code on the screen, and always what to do', () => {
+  it('an update is named by what it carries', () => {
+    expect(updateWords('PRICE_UPDATE')).toBe('Price')
+    expect(updateWords('SOME_NEW_TYPE')).toBe('Some new type')
+  })
+
+  it('a cause is a sentence and a next step — not "rejected", "dead" or a number', () => {
+    const [refused] = groupByCause([row({ errorCode: '90220', errorMessage: 'A value is missing', reasonWillRetry: false })])
+    expect(causeWords(refused)).toEqual({ title: 'The channel said no', advice: 'Repair the value the message names, then send it again.', tone: 'danger' })
+    const [busy] = groupByCause([row({ errorMessage: 'rate limit', reason: 'throttled', reasonWillRetry: true, isDead: false })])
+    expect(causeWords(busy)).toMatchObject({ title: 'The channel was too busy', advice: 'Nexus tries again by itself.', tone: 'neutral' })
+    for (const words of Object.values(FILTER_WORDS)) expect(words.label).not.toMatch(/dead|stuck|retry/i)
+  })
+
+  it('an update that a newer one replaced is its own quiet group, last, and is never sent again from here', () => {
+    const groups = groupByCause([
+      row({ id: 'old-1', replaced: true, errorMessage: 'same' }), row({ id: 'old-2', replaced: true, errorMessage: 'other' }), row({ id: 'live', isDead: true, errorMessage: 'same' }),
+    ])
+    expect(groups.map((g) => g.rows.map((r) => r.id))).toEqual([['live'], ['old-1', 'old-2']])
+    expect(causeWords(groups[1])).toMatchObject({ title: 'A newer update took its place', tone: 'neutral' })
+    expect(sendableIds(groups[0])).toEqual(['live'])
+    expect(sendableIds(groups[1])).toEqual([])
   })
 })

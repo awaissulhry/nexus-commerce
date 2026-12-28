@@ -231,9 +231,11 @@ describe('order-report', () => {
     expect(await read('order-report', { kind: 'orders' }, noMoney)).not.toHaveProperty('salesByCurrency')
   })
 
-  it('refund-deadlines: overdue, due soon, later against 14 days from receipt', async () => {
+  // Since 24 December 2026 the clock that ends first decides: eBay wants the refund 2 working days after arrival, and the
+  // 14 days start on the day the buyer asked, not on the day of arrival. Both are late.
+  it('refund-deadlines: overdue, due soon, later by the clock that ends first', async () => {
     const data = await read('order-report', { kind: 'refund-deadlines' })
-    expect(data).toMatchObject({ open: 2, overdue: 1, dueSoon: 1, later: 0 })
+    expect(data).toMatchObject({ open: 2, overdue: 2, dueSoon: 0, later: 0 })
     expect(data.mostUrgent.map((r: { rmaNumber: string }) => r.rmaNumber)).toEqual(['TEST-RMA-OVERDUE', 'TEST-RMA-DUE-SOON'])
   })
 

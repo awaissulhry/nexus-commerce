@@ -19,7 +19,10 @@
  */
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
-import { AsOf, Banner, Card, Heatmap, MetricStrip, ProgressBar, Sparkline, SummaryTable, type Metric } from '@/design-system/components'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
+import { Updated } from '@/app/marketing/reviews/_shell/Updated'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import { Banner, Card, Heatmap, MetricStrip, ProgressBar, Sparkline, SummaryTable, type Metric } from '@/design-system/components'
 import {
   GridCard,
   GridLoadingOverlay,
@@ -145,7 +148,7 @@ const ChangeCell = memo(function ChangeCell({ data }: Cell) {
 
 const TrendCell = memo(function TrendCell({ data }: Cell) {
   if (!data) return null
-  if (!data.trend) return <span className={shared.sub}>too few to trend</span>
+  if (!data.trend) return <span className={shared.sub} title="Too few mentions to draw a line">too few</span>
   return <Sparkline values={data.trend} label={trendLabel(data)} width={96} height={24} />
 })
 
@@ -165,13 +168,13 @@ const SayCell = memo(function SayCell({ data }: Cell) {
 })
 
 const COLUMNS: ColDef<InsightTheme>[] = [
-  { colId: 'theme', headerName: 'Theme', width: 170, minWidth: 140, pinned: 'left', lockPinned: true, lockPosition: 'left', sortable: false, cellRenderer: ThemeCell, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.label ?? null },
-  { colId: 'mentions', headerName: 'Mentions', width: 150, minWidth: 120, sortable: false, cellRenderer: MentionsCell, cellClass: 'nds-ag-cell', autoHeight: true, wrapText: true },
-  { colId: 'share', headerName: 'Share of reviews', width: 150, minWidth: 130, sortable: false, cellRenderer: ShareCell, cellClass: 'nds-ag-cell' },
-  { colId: 'impact', headerName: 'Star impact', headerTooltip: 'How many stars the reviews that mention this theme sit above or below your average.', width: 128, minWidth: 120, sortable: false, cellRenderer: ImpactCell, cellClass: 'nds-ag-cell' },
-  { colId: 'change', headerName: 'Change', headerTooltip: 'Share of reviews against the period before, in points.', width: 96, minWidth: 88, sortable: false, cellRenderer: ChangeCell, cellClass: 'nds-ag-cell' },
-  { colId: 'trend', headerName: '8 weeks', headerTooltip: 'Mentions a week, last 8 weeks (reviews only).', width: 124, minWidth: 110, sortable: false, cellRenderer: TrendCell, cellClass: 'nds-ag-cell' },
-  { colId: 'say', headerName: 'What buyers say', flex: 1, minWidth: 260, sortable: false, cellRenderer: SayCell, cellClass: 'nds-ag-cell', autoHeight: true, wrapText: true },
+  { colId: 'theme', headerName: 'Theme', width: 146, minWidth: 130, pinned: 'left', lockPinned: true, lockPosition: 'left', sortable: false, cellRenderer: ThemeCell, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.label ?? null },
+  { colId: 'mentions', headerName: 'Mentions', width: 116, minWidth: 110, sortable: false, cellRenderer: MentionsCell, cellClass: 'nds-ag-cell', autoHeight: true, wrapText: true },
+  { colId: 'share', headerName: 'Share of reviews', width: 142, minWidth: 130, sortable: false, cellRenderer: ShareCell, cellClass: 'nds-ag-cell' },
+  { colId: 'impact', headerName: 'Star impact', headerTooltip: 'How many stars the reviews that mention this theme sit above or below your average.', width: 114, minWidth: 110, sortable: false, cellRenderer: ImpactCell, cellClass: 'nds-ag-cell' },
+  { colId: 'change', headerName: 'Change', headerTooltip: 'Share of reviews against the period before, in points.', width: 90, minWidth: 88, sortable: false, cellRenderer: ChangeCell, cellClass: 'nds-ag-cell' },
+  { colId: 'trend', headerName: '8 weeks', headerTooltip: 'Mentions a week, last 8 weeks (reviews only).', width: 112, minWidth: 110, sortable: false, cellRenderer: TrendCell, cellClass: 'nds-ag-cell' },
+  { colId: 'say', headerName: 'What buyers say', flex: 1, minWidth: 200, sortable: false, cellRenderer: SayCell, cellClass: 'nds-ag-cell', autoHeight: true, wrapText: true },
 ]
 
 /** The fit table: a family per row (its name opens its pop-up on Products), a column per size, what to tell buyers. */
@@ -179,13 +182,13 @@ function FitTableView({ fit, scope }: { fit: FitTable; scope: InsightsScope | nu
   const min = fit.summary.minimum
   return (
     <div className={s.fitScroll}>
-      <div className={s.fitInner} style={{ '--fit-min': `${420 + fit.sizes.length * 130}px` } as CSSProperties}>
+      <div className={s.fitInner} style={{ '--fit-min': `${400 + fit.sizes.length * 124}px` } as CSSProperties}>
         <SummaryTable
           label="Fit by product family and size"
           stackOnPhone
           columns={['Family', ...fit.sizes, 'What to tell buyers']}
           align={['left', ...fit.sizes.map(() => 'left' as const), 'left']}
-          widths={['180px', ...fit.sizes.map(() => undefined), '240px']}
+          widths={['180px', ...fit.sizes.map(() => undefined), '220px']}
           rows={fit.families.map((f) => ({
             id: f.familyId,
             cells: [
@@ -269,7 +272,7 @@ export function ThemesClient() {
       ? (
         <>
           What buyers say about your products · {data.summary.reviewsRead.toLocaleString('en-IE')} reviews{data.summary.amazonTopicMarkets ? ' and Amazon topics' : ''}
-          {topicsFrom ? ` · Amazon topics from ${topicsFrom}` : ''} · Updated <AsOf at={data.generatedAt} kind="event" />
+          {topicsFrom ? ` · Amazon topics from ${topicsFrom}` : ''}<Updated at={data.generatedAt} />
         </>
       )
       : 'What buyers say about your products'
@@ -314,12 +317,13 @@ export function ThemesClient() {
                   <span className={shared.sub}>Sort by</span>
                   <SegmentedControl size="sm" ariaLabel="Sort themes by" options={THEME_SORT_OPTIONS} value={currentSort} onChange={(v) => setPageState({ sort: parseThemeSort(v) })} />
                   <Button size="sm" onClick={customise.openCustomise}><SlidersHorizontal size={13} aria-hidden /> Customise</Button>
-                  <Pill tone={themes.error ? 'danger' : 'success'} dot size="md">{themes.error ? 'Not updating' : themes.updating ? 'Updating…' : 'Up to date'}</Pill>
+                  <Pill tone={themes.error ? 'danger' : 'success'} dot size="md"><SteadyWords now={themes.error ? 'Not updating' : themes.updating ? 'Updating…' : 'Up to date'} all={['Updating…', 'Up to date', 'Not updating']} /></Pill>
                 </>
               )}
             />
           )}
         >
+          <CardsOnPhone<InsightTheme> label="Themes" rows={themes.loading && rows.length === 0 ? null : rows} rowId={(r) => r.key} columns={COLUMNS} context={context} empty={NO_ROWS}>
           <NexusGrid<InsightTheme>
             domLayout="autoHeight"
             suppressCellFocus={false}
@@ -336,6 +340,7 @@ export function ThemesClient() {
             noRowsOverlayComponentParams={NO_ROWS}
             onGridReady={onGridReady}
           />
+          </CardsOnPhone>
         </GridCard>
       )}
       {themes.error && data && <p className={shared.muted} role="status">Not updating: {themes.error}</p>}

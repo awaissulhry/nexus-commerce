@@ -219,6 +219,8 @@ describe('a REJECTED Shopify webhook is recorded too', () => {
     expect(res.statusCode).toBe(401)
     // The old path returned 401 and wrote nothing, so a forged webhook and one that
     // never arrived were indistinguishable afterwards.
+    // One line in the business of the shop it claims, so that Channels can say it there, and the one of the platform.
+    expect(recorded.shift()).toMatchObject({ connectionId: 'conn-1', signatureOk: false, lastError: 'Wrong signature', payload: {}, rawBody: null })
     expect(recorded).toHaveLength(1)
     expect(recorded[0].signatureOk).toBe(false)
     expect(recorded[0].status).toBe('failed')

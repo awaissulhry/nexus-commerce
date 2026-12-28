@@ -182,7 +182,7 @@ describe('the variations (E14–E17, E21, W1, W2) and translations (W6)', () => 
   })
 
   it('E17 — Etsy\'s product caps', () => {
-    expect(built({ axes: [], rows }).issues.map(issue => issue.message)).toEqual(['This family has 2 variations but no Etsy variation property. Set one in Variations.'])
+    expect(built({ axes: [], rows }).issues.map(issue => issue.message)).toEqual(['This family has 2 variations but no Etsy variation property. Set one in Variants.'])
     const many = (count: number, axes: EtsyBuildAxis[]) => built({ axes, rows: Array.from({ length: count }, (_, i) => row(`c${i}`, `FAKE-SKU-${100 + i}`, { axisValues: { color: 'Black', size: `S${i}` } })) })
     expect(many(71, [SIZE]).issues.map(issue => issue.message)).toEqual(['Etsy takes at most 70 variations here; this listing has 71.'])
     expect(many(401, [COLOR, SIZE]).issues.map(issue => issue.message)).toEqual(['Etsy takes at most 400 variations here; this listing has 401.'])

@@ -1,0 +1,50 @@
+/*
+ * Phone sizes for the whole app (25 December 2026). `AppShell` marks every page of the app with the design system's
+ * `.nds-phone-touch`: at 760 px and below each of its controls is 44 px high (styles/patterns.css, "Phone touch"). Before, only the
+ * areas that asked for it had them: the studio, Bulk operations, Reviews, Categories and others drew 20 to 31 px buttons.
+ * This file holds what the design system cannot know. The desktop does not change.
+ */
+@media (max-width: 760px) {
+  /* What is inside the shared grid (its rows, its bar, its foot) has its phone rules in the grid itself: packages/ui/src/grid/theme/grid.css. */
+  /* A switch in a bar grows with its 44 px parts: "Compact / Cozy / Spacious" was cut through the middle. */
+  .nds-phone-touch .nds-toolbar .nds-seg {
+    height: auto;
+  }
+  /* A box in a bar has a height of its own (`.nds-toolbar .nds-field.xs`, 28 px): the words of the search were cut through the middle. */
+  .nds-phone-touch .nds-toolbar .nds-field.xs {
+    height: auto;
+    min-height: 44px;
+  }
+  /* "From" and "to" of a price in the Filters sheet, as high as the boxes beside them. */
+  .nds-phone-touch .nds-range-in {
+    min-height: 44px;
+  }
+  /* The numbers of the pages go into a second line: "Next" stood outside the card. */
+  .nds-phone-touch .nds-pager {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* The old kit (components/ui) and pages with sizes of their own: `h-6` to `h-9` are 24 to 36 px. */
+  .nds-phone-touch :is(button, a, select, input):is(.h-6, .h-7, .h-8, .h-9) {
+    min-height: 40px;
+  }
+  /* A line or a link that is pressed, in the old lists of Settings › Products. */
+  .nds-phone-touch .phone-tap {
+    min-height: 40px;
+  }
+  .nds-phone-touch button:is(.h-6, .h-7, .h-8).p-0,
+  .nds-phone-touch button.w-6.h-6 {
+    min-width: 40px;
+  }
+}
+/* On a small phone the pager has five buttons at most: back, the first page, this page, the last page, next. */
+@media (max-width: 480px) {
+  .nds-phone-touch .nds-pager > .nds-pgbtn:not([aria-label], .on, :nth-child(2), :nth-last-child(2)) {
+    display: none;
+  }
+  .nds-phone-touch .nds-pager > .nds-pgbtn {
+    min-width: 36px;
+    padding-inline: 4px;
+  }
+}

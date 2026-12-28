@@ -81,6 +81,20 @@ describe('Add 4(c) — the eBay pause gates hold for a content push', () => {
   })
 })
 
+describe('a stock row with no number is refused, never sent as 0 or null', () => {
+  const stock = (quantity: unknown) => ({ ...contentOnly('l-live'), syncType: 'QUANTITY_UPDATE', payload: { marketplaceId: 'EBAY_IT', ...(quantity === undefined ? {} : { quantity }) } })
+  it.each([undefined, null])('🔴 %s on a listing with no number either: refused by name', async (quantity) => {
+    mocks.findUnique.mockResolvedValue({ stockBuffer: 0, fulfillmentMethod: 'FBM', quantity: null, marketplace: 'IT', syncPaused: false })
+    expect(await service.syncToEbay(stock(quantity))).toMatchObject({ status: 'FAILED', errorCode: 'NO_QUANTITY', retryable: false, error: expect.stringMatching(/there is no stock number for SKU-1/) })
+  })
+  it('the listing has a number: that one goes on to the publish gate', async () => {
+    mocks.findUnique.mockResolvedValue({ stockBuffer: 0, fulfillmentMethod: 'FBM', quantity: 0, marketplace: 'IT', syncPaused: false })
+    const row = stock(null)
+    expect((await service.syncToEbay(row)).error).toContain('NEXUS_ENABLE_EBAY_PUBLISH')
+    expect(row.payload).toMatchObject({ quantity: 0 })
+  })
+})
+
 describe('D-MX4 — the sale rides the same purchasable_offer instance (dry-run payload only)', () => {
   it('emits discounted_price beside our_price in ONE instance, in the cached schema shape', async () => {
     const body = await buildAmazonListingPatch({ price: 105, salePrice: 89, salePriceStart: '2026-09-12', salePriceEnd: '2026-09-30' } as never, 'IT', 'OUTERWEAR', 'FBA')

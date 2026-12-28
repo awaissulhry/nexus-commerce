@@ -231,7 +231,7 @@ export const RULE_KIND_META: Record<RuleKind, { glyph: string; label: string; hi
   attribute:    { glyph: '🏷', label: 'Attribute',     hint: 'Reads one attribute from your data.' },
   constant:     { glyph: '❝', label: 'Fixed value',   hint: 'The same value for every product.' },
   expression:   { glyph: '𝑓', label: 'Formula',       hint: 'Computed by a formula over your attributes.' },
-  businessRule: { glyph: '✦', label: 'Business rule', hint: 'Runs a saved, reusable business rule.' },
+  businessRule: { glyph: '✦', label: 'Named formula', hint: 'Uses a formula that you wrote once for many fields.' },
 }
 
 /** Why a preview cell is empty. An empty cell has several causes and must name its own. */

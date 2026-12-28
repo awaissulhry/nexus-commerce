@@ -11,27 +11,18 @@
  * So the frame stops guessing and remembers instead. A recalled market is the operator's own last
  * choice, not an inference — the only kind of default that cannot be wrong about them.
  *
- * Per-browser and best-effort: a private window, cleared site data or a storage-blocking setting all
+ * Per browser and business, and best-effort: a private window, cleared site data or a storage-blocking setting all
  * throw or return null, and every one of those cases simply falls back to the first-visit rule.
  */
+import { keptLong } from '@/lib/workspaces/kept'
 
 const KEY = 'nexus:studio:market'
 
 export function readLastMarket(): string | null {
-  try {
-    const v = window.localStorage.getItem(KEY)
-    return v && v.trim() ? v : null
-  } catch {
-    // Storage can throw outright (Safari private mode, blocked site data) — never let that break
-    // the page whose only use for it is a default.
-    return null
-  }
+  const v = keptLong.get(KEY, KEY)
+  return v && v.trim() ? v : null
 }
 
 export function writeLastMarket(code: string): void {
-  try {
-    window.localStorage.setItem(KEY, code)
-  } catch {
-    /* not remembering is not an error worth surfacing */
-  }
+  keptLong.set(KEY, code)
 }

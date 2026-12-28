@@ -31,14 +31,14 @@ const row = (issues: Array<{ key: string; label: string; message: string; kind?:
 }) as any
 
 describe('readinessMissingEntries — pure', () => {
-  it('A1: a row with issues only keeps today\'s exact entries (no flag anywhere)', () => {
+  it('A1: a row with issues only keeps its entries; an error is marked as one that blocks (2026-12-24)', () => {
     const entries = readinessMissingEntries(row([{ key: 'color', label: 'Colour', message: 'Colour is not one of the allowed values', kind: 'attribute-unbound' }], []))
-    expect(entries).toEqual([{ productId: 'p1', field: 'color', label: 'Colour', reason: 'Colour is not one of the allowed values', kind: 'attribute-unbound' }])
+    expect(entries).toEqual([{ productId: 'p1', field: 'color', label: 'Colour', reason: 'Colour is not one of the allowed values', kind: 'attribute-unbound', blocks: true }])
   })
 
   it('A2: a required-empty field that already has an issue is ONE entry, flagged in place, its reason and kind kept', () => {
     const entries = readinessMissingEntries(row([{ key: 'name', label: 'Product title', message: 'de content is missing; showing it fallback.', kind: 'language-fallback' }], [{ key: 'name', label: 'Product title' }]))
-    expect(entries).toEqual([{ productId: 'p1', field: 'name', label: 'Product title', reason: 'de content is missing; showing it fallback.', kind: 'language-fallback', requiredEmpty: true }])
+    expect(entries).toEqual([{ productId: 'p1', field: 'name', label: 'Product title', reason: 'de content is missing; showing it fallback.', kind: 'language-fallback', requiredEmpty: true, blocks: true }])
   })
 
   it('A3: a required-empty field no validator named gets its own entry, with no kind', () => {

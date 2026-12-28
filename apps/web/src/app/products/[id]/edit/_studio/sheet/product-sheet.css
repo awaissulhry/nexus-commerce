@@ -16,3 +16,18 @@
   overflow-wrap: anywhere;
 }
 .ps-cell-details p { margin: 0; }
+
+/* The category pop-up and the link under it are one window: the link stood outside it, on top of the rows. */
+.ps-category-editor {
+  width: fit-content;
+  padding-bottom: var(--nds-space-8);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-pop);
+}
+.ps-category-foot { padding: 0 var(--nds-space-8); }
+
+/* eBay's policy pop-up: room around the list, the sentence and the buttons. */
+.ps-policy-editor { width: min(420px, 85vw); padding: var(--nds-space-12); gap: var(--nds-space-8); }
+.ps-policy-input { display: grid; gap: var(--nds-space-8); justify-items: start; }
+.ps-policy-input p { margin: 0; }

@@ -39,6 +39,9 @@ describe('upsertSharedMembershipsFromRows', () => {
       productId: 'prod-1', variationSpecifics: { Taglia: 'M' }, status: 'ACTIVE',
     })
     expect(String(first.create.price)).toBe('49.9') // it_price EU comma parsed
+    // "1.200" is 1200, as the listing of the same save reads it; it was 1.20 here.
+    await upsertSharedMembershipsFromRows([PARENT, CHILD('V-9', '111', { it_price: '1.200' })], 'IT', db as never)
+    expect(String(upserts.at(-1)!.create.price)).toBe('1200')
   })
 
   it('skips children without a live ItemID (publish creates those) and non-shared families', async () => {

@@ -6,6 +6,7 @@
  *                                                    &parentIds=a,b (≤200): + families[] (each parent's worst size,
  *                                                    its sizes per level); &idsOnly=1: { ids (≤5,000), total, capped,
  *                                                    counts } with no row bodies (FB-3b)
+ *   GET /api/fulfillment/supply/badges               { countsByPage, outByPage }: the menu numbers, from the stored levels
  *   GET /api/fulfillment/supply/:productId           one SKU (404 NOT_FOUND / NOT_JUDGED)
  *   GET /api/fulfillment/supply/:productId/story     the supply story: ?range=30|90|365&cursor= (50 a page), ahead,
  *                                                    warnings[] naming a source that could not be read
@@ -16,10 +17,8 @@
  * supply-story.service.ts do the work.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify'
-import { FIELDS } from '@nexus/shared/permissions'
-import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import {
-  SUPPLY_DISABLED_WORDS, SupplyStatusError, getSupplyStatus, listSupplyStatuses, supplyStatusDisabled, type SupplyListQuery,
+  SUPPLY_DISABLED_WORDS, SupplyStatusError, getSupplyStatus, listSupplyStatuses, supplyBadgeCounts, supplyStatusDisabled, type SupplyListQuery,
 } from '../services/supply/supply-status.service.js'
 import { getSupplyStory } from '../services/supply/supply-story.service.js'
 
@@ -30,8 +29,6 @@ function sendError(reply: FastifyReply, err: unknown, log: { error: (o: object, 
 }
 
 export default async function supplyRoutes(fastify: FastifyInstance) {
-  // The story's money key is not in the shared registry: strip it here without the cost right.
-  fastify.addHook('preSerialization', financialFilterHookWith({ amountCents: FIELDS.financialsCostsView }))
   fastify.addHook('onRequest', async (_request, reply) => {
     if (supplyStatusDisabled()) return reply.code(503).send({ error: SUPPLY_DISABLED_WORDS, code: 'SUPPLY_STATUS_OFF' })
   })
@@ -41,6 +38,14 @@ export default async function supplyRoutes(fastify: FastifyInstance) {
       return await listSupplyStatuses(request.query ?? {})
     } catch (err) {
       return sendError(reply, err, fastify.log, 'list')
+    }
+  })
+
+  fastify.get('/fulfillment/supply/badges', async (_request, reply) => {
+    try {
+      return await supplyBadgeCounts()
+    } catch (err) {
+      return sendError(reply, err, fastify.log, 'badges')
     }
   })
 

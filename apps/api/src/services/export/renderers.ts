@@ -6,6 +6,9 @@
  * in W9.2.
  */
 
+import { Prisma } from '@prisma/client'
+import { longestWord, pdfTable } from '../pdf-table.js'
+
 export type ExportFormat = 'csv' | 'tsv' | 'xlsx' | 'json' | 'pdf' | 'workbook'
 
 export interface ColumnSpec {
@@ -110,6 +113,9 @@ function renderTsv(input: RenderInput): RenderOutput {
   }
 }
 
+/** A price of the database is an object of its own (Decimal): as it is, the sheet holds the text "76.32", quotation marks and all, and Excel adds nothing up. */
+const sheetValue = (value: unknown): unknown => (Prisma.Decimal.isDecimal(value) ? value.toNumber() : value ?? '')
+
 async function renderXlsx(input: RenderInput): Promise<RenderOutput> {
   // W9.2 — exceljs already a dep (used by W8.2 import parser).
   const ExcelJS = (await import('exceljs')).default
@@ -123,7 +129,7 @@ async function renderXlsx(input: RenderInput): Promise<RenderOutput> {
   ws.addRow(input.columns.map((c) => c.label))
   ws.getRow(1).font = { bold: true }
   for (const row of input.rows) {
-    ws.addRow(input.columns.map((c) => readPath(row, c.id) ?? ''))
+    ws.addRow(input.columns.map((c) => sheetValue(readPath(row, c.id))))
   }
   // Tighten column widths against header label so a 200-row export
   // doesn't open with everything jammed against column A.
@@ -161,39 +167,28 @@ async function renderPdf(input: RenderInput): Promise<RenderOutput> {
     .moveDown(0.5)
     .fillColor('#000')
 
-  const PAGE_WIDTH =
-    doc.page.width - doc.page.margins.left - doc.page.margins.right
-  const colWidth = PAGE_WIDTH / Math.max(input.columns.length, 1)
-  const rowHeight = 16
-
-  function drawHeader(y: number) {
-    doc.fontSize(8).font('Helvetica-Bold')
-    input.columns.forEach((c, i) => {
-      doc.text(c.label, doc.page.margins.left + i * colWidth, y, {
-        width: colWidth - 4,
-        ellipsis: true,
-      })
+  // A column is wide enough for its longest word, within limits. More columns than fit stand in further tables, each with the
+  // first column again, so that every row can be found. Nothing lies on the next row, and the heads stand on every page.
+  const PAGE_WIDTH = doc.page.width - doc.page.margins.left - doc.page.margins.right
+  doc.font('Helvetica-Bold')
+  const [key, ...others] = input.columns.map((c) => {
+    const cells = input.rows.map((row) => formatCell(readPath(row, c.id), c.format))
+    const longest = cells.reduce((most, cell) => Math.max(most, cell.length), c.label.length)
+    return { label: c.label, cells, least: Math.min(150, Math.max(46, longestWord(doc, [c.label, ...cells].join(' '), 8) + 5)), need: Math.min(40, Math.max(8, longest)) }
+  })
+  for (let from = 0; key && (from === 0 || from < others.length); ) {
+    const shown = [key]
+    let spare = PAGE_WIDTH - key.least
+    while (from < others.length && (shown.length === 1 || others[from].least <= spare)) { spare -= others[from].least; shown.push(others[from++]) }
+    const needs = shown.reduce((sum, c) => sum + c.need, 0)
+    pdfTable(doc, {
+      x: doc.page.margins.left, size: 8, pad: 3, side: 2, colour: '#000',
+      columns: shown.map((c) => ({ width: c.least + (spare * c.need) / needs })),
+      heads: shown.map((c) => c.label),
+      rows: input.rows.map((_, r) => shown.map((c) => c.cells[r])),
     })
-    doc.font('Helvetica')
-  }
-
-  drawHeader(doc.y)
-  doc.moveDown(0.6)
-  for (const row of input.rows) {
-    if (doc.y + rowHeight > doc.page.height - doc.page.margins.bottom) {
-      doc.addPage()
-      drawHeader(doc.y)
-      doc.moveDown(0.6)
-    }
-    const y = doc.y
-    input.columns.forEach((c, i) => {
-      const cell = formatCell(readPath(row, c.id), c.format)
-      doc.text(cell, doc.page.margins.left + i * colWidth, y, {
-        width: colWidth - 4,
-        ellipsis: true,
-      })
-    })
-    doc.moveDown(0.4)
+    if (!others.length) break
+    doc.moveDown(1.5)
   }
   doc.end()
   const buffer = await done

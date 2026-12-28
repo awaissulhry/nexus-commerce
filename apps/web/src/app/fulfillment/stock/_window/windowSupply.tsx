@@ -16,6 +16,7 @@ import { Banner } from '@/design-system/components'
 import { SupplyCard, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
 import { usePolledList } from '@/lib/sync/use-polled-list'
+import { isNoRight, noRightTitle, NO_RIGHT_WORDS } from '../../_lib/readErrorWords'
 import { DEFAULT_RANGE, storyUrl, type SupplyStoryAnswer } from '../../_area/supply/supplyStoryModel'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import type { SupplyStatusRead } from '../../_area/supply/useSupplyStatus'
@@ -45,6 +46,7 @@ export function StockSupplyCard({ supply, view, storyHref, phone }: StockSupplyC
   if (supply.notJudged) {
     return <Banner tone="info" title="Supply status · not judged yet">New SKUs are judged after 14 days of sales. The stock above is all there is to see.</Banner>
   }
+  if (!status && isNoRight(supply.error)) return <Banner tone="info" title={noRightTitle('the supply status')}>{NO_RIGHT_WORDS}</Banner>
   if (!status && supply.error) {
     return <Banner tone="warning" title="The supply status could not be read">{`${supply.error}. It is read again every minute.`}</Banner>
   }

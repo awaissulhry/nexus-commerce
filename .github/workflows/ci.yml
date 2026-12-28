@@ -80,6 +80,8 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
 
+      # Every step below runs also when one before it is red: one run names everything that is wrong (2026-12-24: a red gate
+      # hid the type errors and the web tests). The job is still red when any step is.
       - name: Static gates (all ~50, every failure reported)
         run: node scripts/ci/run-static-gates.mjs
 
@@ -399,7 +401,8 @@ jobs:
     needs: [sheet-changes]
     if: needs.sheet-changes.outputs.run == 'true'
     name: Sheet commit sweep (${{ matrix.part }}/6) — production build
-    runs-on: ubuntu-latest
+    # Pinned, as the factory's browser job: Playwright has no Chromium for 26.04, ubuntu-latest's image.
+    runs-on: ubuntu-24.04
     # The slowest part measured 24.5 min on the first six-part run (one chunk then timed out at 10 min); 40 leaves room.
     timeout-minutes: 40
     strategy:

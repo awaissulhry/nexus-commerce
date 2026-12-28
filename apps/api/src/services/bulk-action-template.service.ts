@@ -13,6 +13,7 @@
 
 import type { PrismaClient, BulkActionTemplate } from '@prisma/client'
 import prisma from '../db.js'
+import { moneyOfText, moneyReadsTwoWays } from '../lib/typed-money.js'
 import {
   isKnownBulkActionType,
   type BulkActionType,
@@ -239,7 +240,12 @@ export class BulkActionTemplateService {
       // form are all strings unless the input was type=number — accept
       // both shapes here.
       if (d.type === 'number') {
-        const n = typeof v === 'number' ? v : parseFloat(String(v))
+        // `parseFloat` made 2 of "2,50" and 1.2 of "1.200". Euros are read as money, and asked when they read two ways.
+        const payload = template.actionPayload as { adjustmentType?: unknown } | null
+        const euros = template.actionType === 'PRICING_UPDATE' && payload?.adjustmentType !== 'PERCENT'
+        const asked = euros ? moneyReadsTwoWays(v) : null
+        if (asked) throw new Error(`Parameter '${d.name}': ${asked}`)
+        const n = typeof v === 'number' ? v : euros ? moneyOfText(v) : parseFloat(String(v).replace(',', '.'))
         if (!Number.isFinite(n)) {
           throw new Error(`Parameter '${d.name}' must be a number`)
         }

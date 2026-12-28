@@ -8,7 +8,8 @@
  * every label preview gives its estimated price from the carriers' own rate read and says per carrier whether the
  * purchase is live or a dry run (NEXUS_ENABLE_SENDCLOUD_REAL, NEXUS_ENABLE_AMAZON_BUY_SHIPPING). Inside a business's
  * limits (labels per call, € per label, € in total) a label may be confirmed in Claude; above them a person approves
- * it in Nexus. A run whose approval no longer describes the shipments is refused (stale-preview.ts).
+ * it in Nexus. A run whose approval no longer describes the shipments is refused (stale-preview.ts). An order that a person must look at first
+ * is left out, or taken along by name (ask-first.ts).
  */
 
 import { createHash } from 'node:crypto'
@@ -17,6 +18,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
+import { waitRefusal, WAIT_SELECT } from '../../fulfillment/order-wait.js'
 import { chosenServiceRate, pendingOrdersWhere, shipmentRates } from '../../fulfillment/shipment-read.service.js'
 import {
   bulkCreateShipments,
@@ -35,8 +37,9 @@ import {
 import { joinRefusal, joinShipment, packShipment, splitShipment } from '../../fulfillment/parcel-change.service.js'
 import { planPartShipment, shipWhatWeHave, WAITING_FOR_STOCK, type PartPlan } from '../../fulfillment/part-shipment.service.js'
 import { loadShipReadiness } from '../../fulfillment/ship-readiness.js'
+import { openPayments } from '../../orders/unpaid.js'
 import { BEFORE_LABEL_WHERE } from '../../fulfillment/shipment-state.js'
-import { shipsWithoutLabel, shipTakesStock } from '../../fulfillment/ship-shipment.service.js'
+import { shipsWithoutLabel, takesStockAtShip } from '../../fulfillment/ship-shipment.service.js'
 import { unclearLabelPurchases } from '../../fulfillment/label-unclear.js'
 import { money as priceWords, sameService, type PickedRate } from '../../fulfillment/picked-rate.js'
 import { voidUnconfirmedIds } from '../../fulfillment/void-unconfirmed.js'
@@ -45,6 +48,7 @@ import { cancelPickup, checkSendcloudPickup, normalisePhone, schedulePickup } fr
 import { TRACKING_UPLOAD_CHANNELS, trackingUploadMode } from '../../fulfillment/tracking-upload.service.js'
 import { RouteAnswer } from '../../../lib/route-answer.js'
 import { personLocked, personLockOf } from '../person-locks.js'
+import { ASK_FIRST_WORDS, readAsks, strayTakeAlong, takeAlongArg, type Asks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 
@@ -80,6 +84,7 @@ const createInput = z.object({
   orderIds: ids(`Nexus order ids to make a shipment for (at most ${MAX_ORDERS})`, MAX_ORDERS),
   warehouseId: z.string().trim().min(1).max(64).optional().describe('ship from this warehouse; omit to let the routing rules choose'),
   carrierCode: z.enum(CARRIERS).optional().describe('the carrier; omit to let the shipping rules choose'),
+  takeAlong: takeAlongArg('orderIds', MAX_ORDERS),
 })
 type CreateArgs = z.infer<typeof createInput>
 
@@ -87,14 +92,20 @@ export const CREATE_SHIPMENTS_LIMITS = z.object({
   maxOrders: z.number().int().min(1).max(MAX_ORDERS).default(20).describe('the most shipments made in one change without a person'),
 })
 
+const nothingToMake = (skipped: ReadonlyArray<{ orderId: string; reason: string }>, asks: Asks) =>
+  [`No shipment to make${skipped.length ? `: ${skipped.map((s) => `${s.orderId} (${s.reason})`).join('; ')}` : ''}.`, asks.refusal()].filter(Boolean).join(' ')
+
 /** create-shipments' dry run: which orders get a shipment, which are skipped and why. */
 async function previewCreate(a: CreateArgs): Promise<ToolResult> {
   if (!unique(a.orderIds)) return { ok: false, error: 'An order is named twice. Nothing was queued.' }
+  const stray = strayTakeAlong(a.takeAlong, a.orderIds, 'orderIds')
+  if (stray) return { ok: false, error: `${stray} Nothing was queued.` }
   const orders = await prisma.order.findMany({
     where: { id: { in: a.orderIds }, deletedAt: null },
-    select: { id: true, channel: true, channelOrderId: true, status: true, fulfillmentMethod: true, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } } },
+    select: { id: true, channel: true, channelOrderId: true, status: true, fulfillmentMethod: true, ...WAIT_SELECT, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } } },
   })
   if (!orders.length) return { ok: false, error: 'Order not found' }
+  const asks = await readAsks(orders)
   const create: Array<{ orderId: string; channel: string; channelOrderId: string; status: string }> = []
   const skipped: Array<{ orderId: string; reason: string }> = []
   for (const id of a.orderIds) {
@@ -104,15 +115,19 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
     const amazon = await amazonFulfilledRefusal(prisma, order)
     if (amazon) { skipped.push({ orderId: id, reason: amazon.error }); continue }
     if (!['PENDING', 'PROCESSING', 'ON_HOLD', 'PARTIALLY_SHIPPED'].includes(order.status)) { skipped.push({ orderId: id, reason: `it is ${order.status}` }); continue }
+    const waits = waitRefusal(order)
+    if (waits) { skipped.push({ orderId: id, reason: waits.body.error }); continue }
+    if (asks.staysOut(order, !!a.takeAlong?.includes(id))) continue
     create.push({ orderId: id, channel: order.channel, channelOrderId: order.channelOrderId, status: order.status })
   }
-  if (!create.length) return { ok: false, error: `No shipment to make: ${skipped.map((s) => `${s.orderId} (${s.reason})`).join('; ')}. Nothing was queued.` }
+  if (!create.length) return { ok: false, error: `${nothingToMake(skipped, asks)} Nothing was queued.` }
   return {
     ok: true,
     preview: {
       action: 'create-shipments',
       create,
       skipped,
+      ...asks.fields(),
       warehouse: a.warehouseId ?? 'by your routing rules',
       carrier: a.carrierCode ?? 'by your shipping rules (Sendcloud when none applies)',
       note: 'Makes draft shipments in Nexus; no label is bought and nothing reaches a carrier or a channel.',
@@ -127,13 +142,16 @@ async function previewPart(a: CreateArgs, ctx: ToolContext): Promise<ToolResult>
   const no = (error: string) => ({ ok: false as const, error: `${error} Nothing was queued.` })
   if (!ctx.can(F.ordersFulfill)) return no('You may not ship a part of an order: it needs the permission to fulfil orders.')
   if (!unique(a.orderIds)) return no('An order is named twice.')
+  const stray = strayTakeAlong(a.takeAlong, a.orderIds, 'orderIds')
+  if (stray) return no(stray)
   if (a.orderIds.length > MAX_PART) return no(`At most ${MAX_PART} orders in one request with action part.`)
   if (a.warehouseId || a.carrierCode) return no('warehouseId and carrierCode are not for action part: the routing rules choose.')
   const orders = await prisma.order.findMany({
     where: { id: { in: a.orderIds }, deletedAt: null },
-    select: { id: true, channel: true, channelOrderId: true, status: true, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } }, items: { select: { id: true, productId: true, sku: true, quantity: true }, orderBy: { id: 'asc' } } },
+    select: { id: true, channel: true, channelOrderId: true, status: true, ...WAIT_SELECT, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } }, items: { select: { id: true, productId: true, sku: true, quantity: true }, orderBy: { id: 'asc' } } },
   })
   if (!orders.length) return { ok: false, error: 'Order not found' }
+  const asks = await readAsks(orders)
   const { readiness } = await loadShipReadiness(pendingOrdersWhere({}).where, pendingOrdersWhere({}, { shipments: 'onHold' }).where, new Date())
   const create: PartOrder[] = []
   const skipped: Array<{ orderId: string; reason: string }> = []
@@ -142,18 +160,21 @@ async function previewPart(a: CreateArgs, ctx: ToolContext): Promise<ToolResult>
     const skip = (reason: string) => skipped.push({ orderId: id, reason })
     if (!order) { skip('order not found'); continue }
     if (order.shipments.length) { skip('it already has a shipment'); continue }
+    const waits = waitRefusal(order)
+    if (waits) { skip(waits.body.error); continue }
     const ready = readiness.get(id)
     if (!ready) { skip('it does not wait for stock in the Ship queue (it is closed, or Amazon ships it)'); continue }
     const plan = planPartShipment(order.items, ready.stockState === 'READY' ? [] : ready.shortLines)
     if (!plan.rest.length) { skip('every line is in stock: use action create'); continue }
     if (!plan.now.length) { skip('nothing of it is in stock yet'); continue }
+    if (asks.staysOut(order, !!a.takeAlong?.includes(id))) continue
     create.push({ orderId: id, channel: order.channel, channelOrderId: order.channelOrderId, status: order.status, now: plan.now, later: plan.rest })
   }
-  if (!create.length) return no(`No shipment to make: ${skipped.map((s) => `${s.orderId} (${s.reason})`).join('; ')}.`)
+  if (!create.length) return no(nothingToMake(skipped, asks))
   return {
     ok: true,
     preview: {
-      action: 'ship-part', create, skipped,
+      action: 'ship-part', create, skipped, ...asks.fields(),
       note: `Each order gets two draft shipments: one with what is in stock now, and one on hold ("${WAITING_FOR_STOCK}") with the rest. The buyer gets two parcels, so two labels are paid. No label is bought yet and nothing reaches a carrier or a channel. Claude cannot put it back.`,
     },
   }
@@ -203,7 +224,7 @@ const createShipments: AgentTool = {
     + 'the business lets it run inside its limits. Undo cancels the shipments it made while they have no label; '
     + 'that undo is a cancel, which a person approves in Nexus each time. With action '
     + 'part, an order that waits for stock ships what is here now and the rest waits on hold: a person approves each such '
-    + 'request in Nexus, and it is not put back.',
+    + `request in Nexus, and it is not put back. ${ASK_FIRST_WORDS}`,
   handler: (args, ctx) => ((args as CreateArgs).action === 'part' ? previewPart(args as CreateArgs, ctx) : previewCreate(args as CreateArgs)),
   async execute(args, ctx) {
     const a = args as CreateArgs
@@ -267,6 +288,7 @@ const updateInput = z.object({
     })).min(1).max(100).optional().describe('split: what moves to the new parcel'),
     intoShipmentId: z.string().trim().min(1).max(64).optional().describe('join: the shipment that gets the units back'),
   })).min(1).max(MAX_LABELS).describe(`the shipments and what to do with each (at most ${MAX_LABELS})`),
+  takeAlong: takeAlongArg('the shipmentIds of shipments (release, packed)', MAX_LABELS),
 })
 type UpdateArgs = z.infer<typeof updateInput>
 type ParcelLine = { orderItemId: string | null; sku: string; quantity: number }
@@ -284,7 +306,7 @@ type ShipmentState = {
 }
 type UpdateStep = { action: string; from: ShipmentState; to: ShipmentState; moves?: Array<{ shipmentItemId: string; quantity: number }> }
 
-const stateSelect = { id: true, status: true, heldReason: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, sendcloudParcelId: true, labelAttemptId: true, order: { select: { channelOrderId: true } },
+const stateSelect = { id: true, status: true, heldReason: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, sendcloudParcelId: true, labelAttemptId: true, order: { select: { id: true, channelOrderId: true } },
   orderId: true, warehouseId: true, splitFromShipmentId: true, pickBatchId: true, deletedAt: true, weightGrams: true, lengthCm: true, widthCm: true, heightCm: true,
   items: { select: { id: true, orderItemId: true, productId: true, sku: true, quantity: true } },
 } as const
@@ -314,6 +336,9 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
   const rows = await prisma.shipment.findMany({ where: { id: { in: all }, deletedAt: null }, select: stateSelect })
   const missing = all.filter((id) => !rows.some((row) => row.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
+  const strange = strayTakeAlong(a.takeAlong, named, 'shipments')
+  if (strange) return { ok: false, error: `${strange} Nothing was queued.` }
+  const asks = await readAsks(rows.map((row) => row.order))
   const steps: UpdateStep[] = []
   for (const item of a.shipments) {
     const row = rows.find((r) => r.id === item.shipmentId)!
@@ -387,11 +412,14 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
         serviceName: item.serviceName !== undefined ? item.serviceName : from.serviceName,
       }
     }
+    // A release and "packed" bring the parcel nearer to the door; the other actions stop it or change only the parcel.
+    if (row.order && (item.action === 'release' || item.action === 'packed')) { if (asks.staysOut(row.order, !!a.takeAlong?.includes(row.id))) continue } else if (row.order) asks.about(row.order)
     steps.push({ action: item.action, from, to, ...(moves ? { moves } : {}) })
   }
+  if (!steps.length) return { ok: false, error: `${asks.refusal()} Nothing was queued.` }
   return {
     ok: true,
-    preview: { action: 'update-shipment', shipments: steps, note: 'Changes shipments in Nexus only; no carrier is called and no label is bought or voided.' },
+    preview: { action: 'update-shipment', shipments: steps, ...asks.fields(), note: 'Changes shipments in Nexus only; no carrier is called and no label is bought or voided.' },
   }
 }
 
@@ -449,7 +477,7 @@ const updateShipment: AgentTool = {
     + 'told you it is); split units off into a new parcel, or join a split-off parcel back. A carrier change, a cancel, '
     + 'packed and a split are refused while a label is being bought. No carrier is called. Waits for a person: approved in Nexus, or '
     + 'confirmed in Claude where the business allows it (packed and cancel: always a person). Undo releases, holds, sets the service '
-    + 'back, joins a split or splits again; a cancelled shipment is not brought back, and packed is not put back.',
+    + `back, joins a split or splits again; a cancelled shipment is not brought back, and packed is not put back. For release and packed: ${ASK_FIRST_WORDS}`,
   handler: (args) => previewUpdate(args as UpdateArgs),
   async execute(args, ctx) {
     const checked = await freshOrStale(() => previewUpdate(args as UpdateArgs), ctx, ['shipments'], 'a shipment')
@@ -501,6 +529,7 @@ const buyInput = z.object({
     priceEur: z.number().positive().max(10_000).describe('priceEur of the rate: the price the person saw'),
     currencyCode: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default('EUR').describe('currencyCode of the rate'),
   }).strict()).min(1).max(MAX_LABELS).optional().describe('the rate the person picked per shipment, exactly as shipping-rates gave it; refused when its price is another one now. A shipment not named here gets the service set on it, else the one your rules give, else the cheapest: the preview names it'),
+  takeAlong: takeAlongArg('shipmentIds', MAX_LABELS),
 })
 type BuyArgs = z.infer<typeof buyInput>
 type PickedLabel = NonNullable<BuyArgs['picked']>[number]
@@ -512,7 +541,7 @@ export const BUY_LABEL_LIMITS = z.object({
 })
 
 /** `estimatedEur`: the price in EUR, null when it is not known or in another currency. `rate`: what the run may buy, and nothing else. */
-type LabelLine = { shipmentId: string; orderNumber: string | null; carrier: string; service: string | null; destination: string; weightKg: number; estimatedEur: number | null; rate: PickedRate | null; weightNote?: string }
+type LabelLine = { shipmentId: string; orderNumber: string | null; carrier: string; service: string | null; destination: string; weightKg: number; estimatedEur: number | null; rate: PickedRate | null; weightNote?: string; notPaid?: string }
 
 /**
  * The one rate that is bought for a shipment: the one the person picked, else the service set on it, else the one the
@@ -563,17 +592,19 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
   if (!unique(shipmentIds) || !unique(returnIds)) return { ok: false, error: 'A shipment or return is named twice. Nothing was queued.' }
   const picked = a.picked ?? []
   if (!unique(picked.map((p) => p.shipmentId)) || picked.some((p) => !shipmentIds.includes(p.shipmentId))) return { ok: false, error: 'picked names one rate per shipment, and only shipments of shipmentIds. Nothing was queued.' }
+  const stray = strayTakeAlong(a.takeAlong, shipmentIds, 'shipmentIds')
+  if (stray) return { ok: false, error: `${stray} Nothing was queued.` }
   if (returnIds.length && !ctx.can(F.returnsProcess)) return { ok: false, error: 'A return label needs returns.process, which you do not hold in this business.' }
   const rows = shipmentIds.length
     ? await prisma.shipment.findMany({
         where: { id: { in: shipmentIds }, deletedAt: null },
         select: {
           id: true, status: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, labelAttemptId: true, warehouseId: true, weightGrams: true,
-          order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true, marketplace: true } },
+          order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true, marketplace: true, ...WAIT_SELECT } },
         },
       })
     : []
-  const unclear = await unclearLabelPurchases(shipmentIds)
+  const [unclear, payments, asks] = await Promise.all([unclearLabelPurchases(shipmentIds), openPayments(), readAsks(rows.map((row) => row.order))])
   const missing = shipmentIds.filter((id) => !rows.some((r) => r.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
   const labels: LabelLine[] = []
@@ -581,10 +612,13 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
     const row = rows.find((r) => r.id === id)!
     if (!row.order) return { ok: false, error: `Shipment ${id} has no order. Nothing was queued.` }
     if (await amazonFulfilledRefusal(prisma, row.order)) return { ok: false, error: `Shipment ${id}: Amazon ships this order (FBA or Multi-Channel Fulfilment): Nexus buys no label for it. Nothing was queued.` }
+    const waits = waitRefusal(row.order)
+    if (waits) return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}): ${waits.body.error} Nothing was queued.` }
     if (!(LABEL_STATUSES as readonly string[]).includes(row.status) || row.labelUrl) return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}) is ${row.status}${row.labelUrl ? ' with a label' : ''}: no label is bought for it. Nothing was queued.` }
     if (row.labelAttemptId || unclear.has(id)) {
       return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}): an earlier label purchase has no clear answer from the carrier, so a label may be paid already. Nexus checks Sendcloud by itself within 25 minutes. For Amazon Buy Shipping a person looks in Seller Central, then buys the label in Nexus. Nothing was queued.` }
     }
+    if (asks.staysOut(row.order, !!a.takeAlong?.includes(id))) continue
     const quote = await quoteLabel({ ...row, order: row.order }, picked.find((p) => p.shipmentId === id))
     if ('error' in quote) return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}): ${quote.error}. Nothing was queued.` }
     const { rate } = quote
@@ -592,6 +626,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
       shipmentId: id, orderNumber: row.order.channelOrderId, carrier: row.carrierCode, service: rate?.serviceName ?? null, destination: quote.destination, weightKg: quote.weightKg,
       estimatedEur: !rate ? 0 : rate.currencyCode === 'EUR' ? rate.priceCents / 100 : null, rate,
       ...(rate && !row.weightGrams ? { weightNote: WEIGHT_NOTE } : {}),
+      ...(payments.get(row.order.id) === 'NOT_PAID' ? { notPaid: 'The channel says that this order is not paid yet. Buy its label only when it is paid on delivery, or when the money came.' } : {}),
     })
   }
   const returns = returnIds.length
@@ -608,6 +643,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
     // Sendcloud bills a return parcel when it is scanned; its price is not known before.
     returnLabels.push({ returnId: id, rmaNumber: ret.rmaNumber, carrier: 'SENDCLOUD', estimatedEur: null as number | null })
   }
+  if (!labels.length && !returnLabels.length) return { ok: false, error: `No label to buy. ${asks.refusal()} Nothing was queued.` }
   const known = labels.map((l) => l.estimatedEur).filter((v): v is number => v != null)
   return {
     ok: true,
@@ -615,6 +651,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
       action: 'buy-shipping-label',
       labels,
       returnLabels,
+      ...asks.fields(),
       count: labels.length + returnLabels.length,
       totalEur: Math.round(known.reduce((a, b) => a + b, 0) * 100) / 100,
       unknownPrices: labels.length - known.length + returnLabels.length,
@@ -627,6 +664,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
 export function buyLabelWithinLimits(preview: unknown, limits: Record<string, unknown>): string | null {
   const p = preview as { labels?: LabelLine[]; returnLabels?: unknown[]; count?: number; totalEur?: number; unknownPrices?: number } | null
   if (!p?.labels) return 'there is no preview of the change to judge'
+  if (p.labels.some((l) => l.notPaid)) return 'an order in it is not paid yet'
   if (Number(p.count) > Number(limits.maxLabels)) return `it buys ${p.count} labels, more than the ${limits.maxLabels} allowed without a person in Nexus`
   if (Number(p.unknownPrices) > 0) return `${p.unknownPrices} label price${Number(p.unknownPrices) > 1 ? 's are' : ' is'} not known before buying`
   const dear = p.labels.find((l) => (l.estimatedEur ?? 0) > Number(limits.maxEurPerLabel))
@@ -703,7 +741,7 @@ const buyShippingLabel: AgentTool = {
     + 'none), or a prepaid Sendcloud return label for a return. Costs money in live mode: the preview gives each label\'s '
     + 'service and price, the total and whether each carrier is live or a dry run. picked: the rate the person chose from '
     + 'shipping-rates. A label is bought with that service at that price, or not at all; a return label has no price before. '
-    + 'Refused while an earlier purchase for the shipment has no clear answer. Never for an order Amazon ships. Always '
+    + `Refused while an earlier purchase for the shipment has no clear answer. Never for an order Amazon ships. ${ASK_FIRST_WORDS} Always `
     + 'waits for a person: approved in Nexus, or confirmed in Claude inside the business\'s limits. Undo voids the '
     + 'Sendcloud labels while the carrier allows it.',
   handler: (args, ctx) => previewBuy(args as BuyArgs, ctx),
@@ -715,13 +753,14 @@ const buyShippingLabel: AgentTool = {
     const before: Array<{ shipmentId: string; status: string }> = []
     const failed: Array<{ id: string; error: string }> = []
     const unrecorded: PaidNotRecorded[] = []
-    const returns: Array<{ returnId: string; trackingNumber: string | null }> = []
+    const returns: Array<{ returnId: string; trackingNumber: string | null; testLabel?: true }> = []
     const unclear: Unclear[] = []
     // A throw can come after the carrier was asked: then nobody knows, and the labels bought before it must still be told.
     const asked = async (work: Promise<RouteAnswer>) => work.catch((error: unknown) => new RouteAnswer(500, { error: error instanceof Error ? error.message : String(error) }))
-    for (const { shipmentId: id, rate, weightNote } of (checked.fresh.preview as { labels: LabelLine[] }).labels) {
+    // `notPaid` stood in the preview: the person who said yes has read it.
+    for (const { shipmentId: id, rate, weightNote, notPaid } of (checked.fresh.preview as { labels: LabelLine[] }).labels) {
       const prior = await prisma.shipment.findFirst({ where: { id }, select: { status: true } })
-      const answer = await asked(printShipmentLabel(id, toolLog, rate ? { ...rate, exactPrice: true } : undefined))
+      const answer = await asked(printShipmentLabel(id, toolLog, { ...(rate ? { ...rate, exactPrice: true } : {}), ...(notPaid ? { notPaidOk: true } : {}) }))
       if (!answer.ok && answer.body?.code === 'LABEL_BOUGHT_STATE_CHANGED') {
         unrecorded.push({
           shipmentId: id, carrier: answer.body.carrier, carrierShipmentId: answer.body.carrierShipmentId ?? null,
@@ -739,7 +778,7 @@ const buyShippingLabel: AgentTool = {
       // No answer, or a 5xx of Sendcloud: the return parcel may be made. Only its 4xx is a clear no.
       if (!answer.ok && !(answer.status >= 400 && answer.status < 500)) { unclear.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
       if (!answer.ok) { failed.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
-      returns.push({ returnId: id, trackingNumber: answer.body?.return?.returnTrackingNumber ?? null })
+      returns.push({ returnId: id, trackingNumber: answer.body?.return?.returnTrackingNumber ?? null, ...(answer.body?.dryRun ? { testLabel: true } : {}) })
     }
     // What was bought is recorded (money left; it can be voided where the carrier allows); what failed is said.
     // A label paid but not recorded is money that left: never "No label bought", never under `failed`.
@@ -872,6 +911,7 @@ const confirmInput = z.object({
     trackingUrl: z.string().trim().url().max(500).optional().describe('its tracking page, if the carrier has one'),
     carrierName: z.string().trim().min(1).max(100).optional().describe('which carrier a MANUAL shipment travels with'),
   })).min(1).max(MAX_LABELS).describe(`the shipments that left (at most ${MAX_LABELS})`),
+  takeAlong: takeAlongArg('the shipmentIds of shipments', MAX_LABELS),
 })
 type ConfirmArgs = z.infer<typeof confirmInput>
 
@@ -888,34 +928,44 @@ async function previewConfirm(a: ConfirmArgs): Promise<ToolResult> {
   if (!unique(named)) return { ok: false, error: 'A shipment is named twice. Nothing was queued.' }
   const rows = await prisma.shipment.findMany({
     where: { id: { in: named }, deletedAt: null },
-    select: { id: true, status: true, carrierCode: true, trackingNumber: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true, order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true } } },
+    select: { id: true, status: true, carrierCode: true, trackingNumber: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true, order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true, ...WAIT_SELECT } } },
   })
   const missing = named.filter((id) => !rows.some((r) => r.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
+  const stray = strayTakeAlong(a.takeAlong, named, 'shipments')
+  if (stray) return { ok: false, error: `${stray} Nothing was queued.` }
+  const asks = await readAsks(rows.map((row) => row.order))
   const shipments = []
   for (const item of a.shipments) {
     const row = rows.find((r) => r.id === item.shipmentId)!
     const which = `Shipment ${row.id}${row.order ? ` (order ${row.order.channelOrderId})` : ''}`
     if (!row.order) return { ok: false, error: `${which} has no order. Nothing was queued.` }
     if (await amazonFulfilledRefusal(prisma, row.order)) return { ok: false, error: `${which}: Amazon ships this order (FBA or Multi-Channel Fulfilment); Nexus confirms nothing for it. Nothing was queued.` }
+    const waits = waitRefusal(row.order)
+    if (waits) return { ok: false, error: `${which}: ${waits.body.error} Nothing was queued.` }
     // K5 — as the one writer ships (ship-shipment.service.ts): a labelled shipment, or one with no paid label that is
     // MANUAL or has a tracking number (DRAFT…PACKED).
     if (row.status !== 'LABEL_PRINTED' && !shipsWithoutLabel({ ...row, trackingNumber: item.trackingNumber ?? row.trackingNumber })) {
       return { ok: false, error: `${which} is ${row.status}: only a labelled shipment, or a MANUAL one before its label, is marked shipped. Nothing was queued.` }
     }
     if (item.trackingNumber && row.carrierCode !== 'MANUAL') return { ok: false, error: `${which}: a ${row.carrierCode} label carries its own tracking number. Nothing was queued.` }
+    if (asks.staysOut(row.order, !!a.takeAlong?.includes(row.id))) continue
     const tracking = item.trackingNumber ?? row.trackingNumber
     shipments.push({ shipmentId: row.id, orderNumber: row.order.channelOrderId, channel: row.order.channel, carrier: row.carrierCode, status: row.status, trackingNumber: tracking, upload: uploadPlan(row.carrierCode, row.order.channel, tracking) })
   }
+  if (!shipments.length) return { ok: false, error: `Nothing to confirm. ${asks.refusal()} Nothing was queued.` }
   return {
     ok: true,
     preview: {
       action: 'confirm-shipment',
       shipments,
+      ...asks.fields(),
       note: 'Marks the shipments shipped and sends each MANUAL tracking number to its channel (the channel tells the buyer). Cannot be undone.',
-      stock: shipTakesStock()
+      stock: shipments.every((s) => takesStockAtShip(s.channel))
         ? 'The stock each order holds for these shipments leaves now.'
-        : "No stock moves now: it leaves when the channel reports the order shipped.",
+        : shipments.some((s) => takesStockAtShip(s.channel))
+          ? 'The stock of the own orders leaves now. For the others it leaves when the channel reports the order shipped.'
+          : 'No stock moves now: it leaves when the channel reports the order shipped.',
     },
   }
 }
@@ -935,7 +985,7 @@ const confirmShipment: AgentTool = {
   description:
     'Mark shipments of this business shipped, with the tracking number of a MANUAL-carrier shipment: its tracking is '
     + 'uploaded to the channel (live or a dry run, as the preview says per channel; a Sendcloud parcel\'s goes with the '
-    + 'carrier\'s first scan). Never for an order Amazon ships. Always waits for a person to approve it in Nexus; it '
+    + `carrier's first scan). Never for an order Amazon ships. ${ASK_FIRST_WORDS} Always waits for a person to approve it in Nexus; it `
     + 'cannot be undone (the channel and the buyer are told).',
   handler: (args) => previewConfirm(args as ConfirmArgs),
   async execute(args, ctx) {
@@ -946,7 +996,8 @@ const confirmShipment: AgentTool = {
     if (stale) return { ok: false, error: stale }
     const done: Array<{ shipmentId: string; uploaded: boolean }> = []
     const failed: Array<{ id: string; error: string }> = []
-    for (const item of a.shipments) {
+    const going = new Set((fresh.preview as { shipments: Array<{ shipmentId: string }> }).shipments.map((one) => one.shipmentId))
+    for (const item of a.shipments.filter((one) => going.has(one.shipmentId))) {
       if (item.trackingNumber) {
         const set = await setManualTrackingNumber(item.shipmentId, item)
         if (!set.ok) { failed.push({ id: item.shipmentId, error: set.body?.error ?? String(set.status) }); continue }

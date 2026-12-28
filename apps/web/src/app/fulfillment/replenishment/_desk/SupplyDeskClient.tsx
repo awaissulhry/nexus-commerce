@@ -68,8 +68,8 @@ export const DESK_PATH = `${REPL_ROOT}/supply-desk`
 const TITLE = 'Supply desk'
 const SUBTITLE = 'Every SKU at risk, own and at Amazon, and the page that takes the next step'
 const HELD = {
-  actsIn: comingLater('the supply list does not filter by the page that acts yet; the cards above show the counts'),
-  brand: comingLater('the supply list does not filter by brand yet'),
+  actsIn: comingLater('you cannot filter by page yet. The cards above show the counts'),
+  brand: comingLater('you cannot filter by brand yet'),
 }
 const rowIdOf = (d: DeskRow) => d.id
 const isFamily = (d: DeskRow) => d.kind === 'family'
@@ -382,7 +382,7 @@ function SupplyDeskPage() {
     <span className={s.headActions}>
       {liveNote}
       <Button size="sm" asChild><Link href="/fulfillment/outbound/fba?view=skus"><Truck size={13} aria-hidden /> Send to FBA</Link></Button>
-      <Button size="sm" asChild><Link href="/fulfillment/replenishment/by-supplier"><Users size={13} aria-hidden /> By supplier</Link></Button>
+      <Button size="sm" asChild><Link href="/fulfillment/replenishment/suppliers"><Users size={13} aria-hidden /> Suppliers</Link></Button>
     </span>
   )
 
@@ -424,7 +424,6 @@ function SupplyDeskPage() {
             rowId={rowIdOf}
             tree={tree.cardTree}
             photo={photoOf}
-            cardMeta={levelPill}
             columns={CARD_COLUMNS}
             fields={cardFields(hrefFor, sendHeld, onSendFailed)}
             search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU or title" placeholder="SKU, title" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} />}
@@ -524,6 +523,7 @@ function SupplyDeskPage() {
 
 const CARD_COLUMNS: ColDef<DeskRow>[] = [
   { colId: 'name', headerName: 'Product', valueGetter: (p) => (p.data ? (p.data.kind === 'family' ? p.data.head.name ?? p.data.head.sku : p.data.row.name ?? p.data.row.sku) : '') },
+  { colId: 'level', headerName: 'Level' },
   { colId: 'sku', headerName: 'SKU' },
   { colId: 'cover', headerName: 'Cover' },
   { colId: 'pipeline', headerName: 'On the way' },
@@ -539,6 +539,8 @@ function cardFields(hrefFor: (sku: string) => string, sendHeld: string | null, o
       role: 'title' as const,
       draw: (d: DeskRow) => (d.kind === 'family' ? <b>{d.head.name ?? d.head.sku}</b> : <Link href={hrefFor(d.row.sku)} scroll={false} className="nds-cardlist-link">{d.row.name ?? d.row.sku}</Link>),
     },
+    // The state is an `aside`, not `cardMeta`: that one cut it ("O…"); an aside goes under a long name as a whole.
+    level: { role: 'aside' as const, draw: levelPill },
     sku: {
       role: 'subtitle' as const,
       draw: (d: DeskRow) => (d.kind === 'family' ? <span className={s.cardLine}>{d.head.sku && <SkuTag>{d.head.sku}</SkuTag>}<span>{worstWords(d)}</span></span> : <SkuTag>{d.row.sku}</SkuTag>),

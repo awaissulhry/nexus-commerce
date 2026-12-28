@@ -116,8 +116,6 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay mixed own and pool stock on real
     database = await concurrentDatabase({ maxConnections: 24 })
     role = randomUUID()
     await q(`INSERT INTO "Role" (id,key,name,"isSystem","updatedAt") VALUES ($1,'OWNER','Owner',true,now())`, [role])
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK (available=quantity-reserved)`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId","locationId","productId") WHERE "variationId" IS NULL`)
   }, 180_000)
   afterAll(async () => {
     if (flag === undefined) delete process.env.NEXUS_WORKSPACES_ENABLED
@@ -184,7 +182,7 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay mixed own and pool stock on real
     await expect(q(`SELECT nexus_lock_order_stock($1::text[])`, [[f.x]])).rejects.toThrow(/active business profile/)
     await expect(withWorkspace({ workspaceId: f.a, actorUserId: randomUUID(), membershipId: null, roleKeys: [] },
       () => database.client.$executeRaw`SELECT nexus_lock_order_stock(${[f.x]}::text[])`)).rejects.toThrow(/active business profile/)
-    await q(`UPDATE "Workspace" SET status='suspended' WHERE id=$1`, [f.a])
+    await q(`UPDATE "Workspace" SET status='archived' WHERE id=$1`, [f.a])
     await expect(as(f.a, () => database.client.$executeRaw`SELECT nexus_lock_order_stock(${[f.x]}::text[])`)).rejects.toThrow(/active business profile/)
   })
 
@@ -305,7 +303,7 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay mixed own and pool stock on real
     await expect(q(`SELECT nexus_pool_restore_pending('test-order')`)).rejects.toThrow(/active business profile/)
     await expect(withWorkspace({ workspaceId: f.a,actorUserId: randomUUID(),membershipId: null,roleKeys: [] },
       () => database.client.$queryRaw`SELECT nexus_pool_restore_pending('test-order')`)).rejects.toThrow(/active business profile/)
-    await q(`UPDATE "Workspace" SET status='suspended' WHERE id=$1`, [f.a])
+    await q(`UPDATE "Workspace" SET status='archived' WHERE id=$1`, [f.a])
     await expect(poolPending(f.a,'test-order')).rejects.toThrow(/active business profile/)
   })
 

@@ -17,6 +17,9 @@ import { afterAll, describe, expect, it } from 'vitest'
 import prisma from '../../db.js'
 import { AmazonPublishAdapter } from './amazon-publish.adapter.js'
 import { clearAmazonMarketCodeCache, resolveAmazonMarketCode } from '../pim/variation-theme-facts.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 /** SUIT · IT, as measured. `size` is deliberately absent. */
 const SUIT_IT_PROPERTIES: Record<string, unknown> = {

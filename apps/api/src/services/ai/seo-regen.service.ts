@@ -129,7 +129,7 @@ export async function regenerateProductSeo(
   }
   if (isAiKillSwitchOn()) {
     throw new Error(
-      'AI is temporarily disabled (NEXUS_AI_KILL_SWITCH is on). Contact an admin to re-enable.',
+      'AI is switched off for now. Ask the person who runs Nexus to switch it on.',
     )
   }
   const provider = await getProviderForFeature('seo-regen', input.provider ?? null)

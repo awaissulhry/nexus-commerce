@@ -3,7 +3,7 @@ import { NO_SUPPLY_BADGES, SUPPLY_BADGES_URL, railBadge, supplyBadgesOf } from '
 
 describe('supply page badges (X14)', () => {
   it('reads the page totals of the supply list in one call, one row', () => {
-    expect(SUPPLY_BADGES_URL).toBe('/api/fulfillment/supply?pageSize=1')
+    expect(SUPPLY_BADGES_URL).toBe('/api/fulfillment/supply/badges')
   })
 
   it('counts per page; red when an Out SKU is inside (outByPage), amber otherwise; 0 draws nothing', () => {

@@ -4,7 +4,7 @@ import {
   storedAsWords, suggestedCost, type WindowProblem,
 } from './problemsModel'
 import { centsOf, costingWords, costsBody, costsDirty, costsDraftOf, landedFormat, landedSteps, rateWords, splitOf } from './costsModel'
-import { addFileBody, EMPTY_FILE, fileRows, shortUrl, type WindowFile } from './filesModel'
+import { addFileBody, EMPTY_FILE, emptyFile, fileRows, shortUrl, type WindowFile } from './filesModel'
 import { historyFilter, historyRows } from './historyModel'
 import { isOldFba, oldFbaLines, oldFbaMilestones, oldFbaSubtitle } from './oldFbaModel'
 import { actorWords, type WindowLine, type WindowShipment } from './windowModel'
@@ -140,6 +140,9 @@ describe('Costs (I15)', () => {
     expect(centsOf('46.15')).toBe(4615)
     expect(centsOf('')).toBeNull()
     expect(centsOf('46.155')).toBeUndefined()
+    expect(centsOf('46,15')).toBe(4615)
+    expect(centsOf('1.234,56')).toBe(123456)
+    expect(centsOf('46.')).toBe(4600)
   })
   it('switching to EUR clears the rate', () => {
     const s = po0412()
@@ -160,11 +163,11 @@ describe('Costs (I15)', () => {
     expect(landedFormat(d)(87.5)).toBe('€87.50 ($95.01)')
     expect(landedSteps({ ...d, rate: '' }, s)).toBeNull()
   })
-  it('the split: by value per product, by quantity per unit', () => {
+  it('the split: by value per line cost (named by SKU: the last word of a real title is "ml" or "L"), by quantity per unit', () => {
     const v = splitOf(costsDraftOf(po0412()), po0412())!
     expect(v.pct).toBe(22)
-    expect(v.byValue.map((x) => x.name)).toEqual(['jacket', 'gloves', 'helmet'])
-    expect(v.byValue[0].cents).toBe(934)
+    expect(v.byValue[0]).toEqual({ name: 'GALE-JKT-BLK-S +3 more', cents: 934 })
+    expect(v.byValue.map((x) => x.name)).toEqual(['GALE-JKT-BLK-S +3 more', 'XAVIA-GLV-RED-L', 'AIREON-HLM-WHT-58'])
     expect(v.perUnit).toBe(912)
     expect(v.units).toBe(60)
   })
@@ -188,6 +191,20 @@ describe('Files (I16)', () => {
     expect(rows[3]).toMatchObject({ kind: 'Photo', fromReceive: true })
     expect(shortUrl('not a link')).toBe('not a link')
     expect(shortUrl('data:image/svg+xml;base64,AAAA')).toBe('Kept in Nexus (no web link)')
+  })
+  it('🔴 a paper that says what we pay stands in the list without an address: its name, and why it does not open', () => {
+    const s = po0412()
+    s.attachments = [{ ...s.attachments![0], url: null }, { ...s.attachments![0], id: 'f9', kind: 'QUOTE', filename: null, url: null }, s.attachments![2]]
+    const rows = fileRows(s, NOW)
+    expect(rows.map((r) => [r.name, r.url, r.held])).toEqual([
+      ['packing-list-0412.pdf', 'https://drive.example/isr2/pl-0412.pdf', null],
+      ['Other', null, 'This file can show what we pay. You may not see that.'],
+      ['DRG-INV-88119.pdf', null, 'You may not see what we pay.'],
+    ])
+  })
+  it('the form of a person who may not see what we pay starts with a packing list: an invoice would close itself for them', () => {
+    expect([emptyFile(true).kind, emptyFile(false).kind]).toEqual(['INVOICE', 'PACKING'])
+    expect(emptyFile(false)).toEqual({ ...EMPTY_FILE, kind: 'PACKING' })
   })
   it('Add link: kind + https link, the name optional; no person in the body', () => {
     expect(addFileBody({ kind: 'CUSTOMS', name: ' T1 customs 0412 ', url: 'https://drive.example/t1.pdf' })).toEqual({ ok: true, body: { kind: 'CUSTOMS', url: 'https://drive.example/t1.pdf', filename: 'T1 customs 0412' } })
@@ -236,6 +253,8 @@ describe('who did it', () => {
     expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc', 'other')).toBe('A Nexus user')
     expect(actorWords('Sara Conti')).toBe('Sara Conti')
     expect(actorWords(null)).toBe('Not recorded')
+    // The server sends the name beside the id: the name is what a person reads.
+    expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc', 'other', 'Sara Conti')).toBe('Sara Conti')
   })
 })
 

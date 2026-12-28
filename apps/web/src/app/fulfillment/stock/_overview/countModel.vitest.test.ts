@@ -79,7 +79,7 @@ describe('banner words (S01b §3, §4) and the toast', () => {
   it('409', () => {
     expect(staleWords('IT-MAIN · GALE-JKT-BLK-L', 9, 7, 8)).toEqual({
       title: 'On hand changed while you typed: IT-MAIN · GALE-JKT-BLK-L is now 8, not 9.',
-      line: 'You typed 7. Nothing was saved (409 STALE_ON_HAND).',
+      line: 'You typed 7. Nothing was saved.',
     })
   })
   it('Undo checks first', () => {

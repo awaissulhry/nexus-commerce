@@ -85,22 +85,23 @@ const hidden = (key: string) => QUEUE_COLUMN_SPECS.find((c) => c.key === key)?.h
 /** The columns, built once (no row data in them). */
 export function queueColumns(): ColDef<QueueRow>[] {
   return [
-    { colId: 'order', headerName: 'Order', field: 'orderLabel', cellRenderer: OrderCell, minWidth: 180, flex: 1.2, sortable: false, lockPosition: 'left' },
-    { colId: 'channel', headerName: 'Channel', valueGetter: (p) => (p.data ? channelMarketWords(p.data.channel, p.data.market) : ''), minWidth: 140, flex: 0.9, sortable: false },
-    { colId: 'product', headerName: 'Product', field: 'product', cellRenderer: ProductCell, minWidth: 200, flex: 1.5, sortable: false },
+    { colId: 'order', headerName: 'Order', field: 'orderLabel', cellRenderer: OrderCell, minWidth: 150, flex: 1.2, sortable: false, lockPosition: 'left' },
+    { colId: 'channel', headerName: 'Channel', valueGetter: (p) => (p.data ? channelMarketWords(p.data.channel, p.data.market) : ''), minWidth: 112, flex: 0.9, sortable: false },
+    { colId: 'product', headerName: 'Product', field: 'product', cellRenderer: ProductCell, minWidth: 160, flex: 1.5, sortable: false },
     { colId: 'delivered', headerName: 'Delivered', field: 'deliveredAt', cellRenderer: DeliveredCell, minWidth: 130, comparator: serverOrder, hide: hidden('delivered') },
-    { colId: 'next', headerName: 'Next try / sent', valueGetter: (p) => p.data?.sentAt ?? p.data?.nextTryAt ?? null, cellRenderer: NextCell, minWidth: 170, flex: 1, comparator: serverOrder },
+    { colId: 'next', headerName: 'Next try / sent', valueGetter: (p) => p.data?.sentAt ?? p.data?.nextTryAt ?? null, cellRenderer: NextCell, minWidth: 150, flex: 1, comparator: serverOrder },
     {
       colId: 'status',
       headerName: 'Status',
       ...statusColumn<QueueRow>('status', { tones: Object.fromEntries(Object.entries(STATUS_WORDS).map(([k, label]) => [k, { tone: STATUS_TONES[k as keyof typeof STATUS_TONES], label }])) }),
-      minWidth: 120,
+      width: 120,
+      minWidth: 112,
       // Not sortable (audit A14): the cell shows a derived status ("Due now", "Retrying", "Blocked") the server cannot
       // sort by, so a sort by the stored status looked random. Filter by status with the tiles instead.
       sortable: false,
     },
     { colId: 'tries', headerName: 'Tries', ...integerColumn<QueueRow>('tries'), minWidth: 90, comparator: serverOrder, hide: hidden('tries') },
-    { colId: 'reason', headerName: 'Reason', field: 'reasonWords', cellRenderer: ReasonCell, minWidth: 220, flex: 1.6, sortable: false },
+    { colId: 'reason', headerName: 'Reason', field: 'reasonWords', cellRenderer: ReasonCell, minWidth: 180, flex: 1.6, sortable: false },
     { colId: 'rule', headerName: 'Rule', field: 'ruleName', cellRenderer: RuleCell, minWidth: 160, flex: 1, sortable: false, hide: hidden('rule') },
   ]
 }

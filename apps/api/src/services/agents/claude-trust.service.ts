@@ -48,7 +48,8 @@
  * whatever its kind's level, ceiling, limits, the ads strategy or the daily cap. A kind set to off is still refused, and
  * Pause still holds every change (what waits goes back to a person). So is a tool marked `alwaysPerson`, or one of its
  * actions (`alwaysPersonFor`, the list in person-locks.ts; Owner 2026-12-15): a person decides each request of it, and any
- * plan that holds one. Turning it on is a raise (settings.security.manage); off is a brake: what it scheduled and has not run goes back to a person, and the commit checks it again (`noApprovalCommitRefusal`).
+ * plan that holds one. So does a request that goes on with an order a person must look at first (`askedOrders`, its preview; the
+ * rule leaves it too: `limitsOutside`). Turning it on is a raise (settings.security.manage); off is a brake: what it scheduled and has not run goes back to a person, and the commit checks it again (`noApprovalCommitRefusal`).
  */
 
 import { z } from 'zod'
@@ -65,6 +66,7 @@ import { DAILY_SOURCE } from '../advertising/ads-strategy/autonomy.js'
 import type { ClaudeActionType } from '../advertising/ads-strategy/fields.js'
 import { EXPIRY_HOURS } from './approval-gate.service.js'
 import { offeredOn } from './call-tool.js'
+import { askedOrders, askedWords } from './person-locks.js'
 import { bustPolicyCache } from './tool-policy.service.js'
 import { getTool, listTools } from './tool-registry.js'
 import { CLAUDE_TRUST_LEVELS, NO_APPROVAL_VIA, PLAN_TOOL, type AgentTool, type ClaudeTrust, type Reversibility } from './tool-types.js'
@@ -380,6 +382,8 @@ const bare = (why: string) => why.replace(/[;:] a person decides\.?$/, '')
 
 /** Why the tool's limits keep a change from running by rule, or null when it is inside them. */
 function limitsOutside(tool: AgentTool, preview: unknown, rule: ClaudeToolRule): RuleHold | null {
+  const asked = askedOrders(preview)
+  if (asked.length) return { check: 'limits', why: `a person must look first: ${askedWords(asked)}`, then: '; ' }
   if (!tool.withinLimits || !rule.limits) return { check: 'limits', why: `${tool.name} has no limits to run inside`, then: '; ' }
   if (rule.limitsInvalid) return { check: 'limits', why: `the limits saved for ${tool.name} no longer fit it (${rule.limitsInvalid}); set them again`, then: '. Until then ' }
   const outside = tool.withinLimits(preview, rule.limits)
@@ -817,7 +821,7 @@ export async function autoCommitRefusal(toolName: string, preview: unknown, args
 export const NO_APPROVAL_NAME = '"Claude\'s changes need no approval"'
 const NO_APPROVAL_OFF = `${NO_APPROVAL_NAME} was turned off in this business`
 
-/** Is this call one a person always decides: its tool (`alwaysPerson`), or this action of it (`alwaysPersonFor`)? */
+/** Is this call one a person always decides: its tool (`alwaysPerson`), this action of it (`alwaysPersonFor`), or an order in it (`askedOrders`)? */
 function personDecides(toolName: string, args: unknown): 'tool' | 'action' | null {
   const tool = getTool(toolName)
   if (tool?.alwaysPerson) return 'tool'
@@ -833,8 +837,10 @@ function personDecides(toolName: string, args: unknown): 'tool' | 'action' | nul
  * Owner 2026-12-15 — why the switch leaves these requests (one change, or a plan's steps in order) to a person: the first
  * that a person always decides. Null when none is.
  */
-export function alwaysPersonWhy(steps: ReadonlyArray<{ toolName: string; args?: unknown }>, plan = false): string | null {
-  for (const [index, { toolName, args }] of steps.entries()) {
+export function alwaysPersonWhy(steps: ReadonlyArray<{ toolName: string; args?: unknown; preview?: unknown }>, plan = false): string | null {
+  for (const [index, { toolName, args, preview }] of steps.entries()) {
+    const asked = askedOrders(preview)
+    if (asked.length) return `${plan ? `step ${index + 1} (${toolName})` : toolName} waits for a person, also when ${NO_APPROVAL_NAME} is on, who must look first: ${askedWords(asked)}`
     const by = personDecides(toolName, args)
     if (!by) continue
     const action = (args as { action?: unknown } | null | undefined)?.action

@@ -16,6 +16,7 @@ import prisma from '../../../db.js'
 import { addOrderNote, deleteOrderNote, markOrderDelivered, orderTagNames, setOrderTags } from '../../orders/order-update.service.js'
 import { addCustomerNote, deleteCustomerNote, MANUAL_REVIEW_STATES, setCustomerTags, setManualReviewState } from '../../customers/customer-update.service.js'
 import { TRIAGE_STATUSES, triageReview } from '../../reviews/review-triage.service.js'
+import { readAsks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 
@@ -105,7 +106,7 @@ const updateOrder: AgentTool = {
     'Change an order inside Nexus: add a note (or delete one), put on or take off existing tags, or mark it delivered. '
     + 'The buyer and the channel are not told. Waits for a person: approved in Nexus, or confirmed in Claude where the '
     + 'business allows it. Undo puts the note and the tags '
-    + 'back; a delivered mark is not taken back from here.',
+    + 'back; a delivered mark is not taken back from here. The preview names the reason when a person must look at the order first (the buyer wants another size, …).',
   handler: (args) => previewUpdateOrder(args as UpdateOrderArgs),
   async execute(args, ctx) {
     const a = args as UpdateOrderArgs
@@ -150,12 +151,17 @@ async function previewUpdateOrder(a: UpdateOrderArgs): Promise<ToolResult> {
     }
   }
   if (!Object.keys(changes).length) return { ok: false, error: 'The order already is as asked. Nothing was queued.' }
+  const asks = await readAsks([order])
+  // A note or a tag leaves the parcel as it is; "delivered" ends the order.
+  if (changes.delivered) asks.goesOn(order)
+  else asks.about(order)
   return {
     ok: true,
     preview: {
       action: 'update-order',
       order: { id: order.id, channel: order.channel, channelOrderId: order.channelOrderId, status: order.status },
       changes,
+      ...asks.fields(),
       note: 'Changes this order in Nexus only: the buyer and the channel are not told.'
         + (changes.delivered ? ' Marking it delivered starts its review-request timing and is not taken back from Claude.' : ''),
     },
@@ -273,16 +279,23 @@ const updateCustomer: AgentTool = {
   openWorld: false,
   reversibility: 'full',
   maxClaudeTrust: 'auto',
+  // A block stops the parcels of this buyer, and every other answer lets them go. `execute` holds the same line.
+  trustCeilingFor: (args) => (args.manualReview !== undefined ? { level: 'ask', why: 'it says if we ship to this buyer: a person decides that in Nexus' } : null),
   limits: UPDATE_CUSTOMER_LIMITS,
   withinLimits: updateCustomerWithinLimits,
   undo: UPDATE_CUSTOMER_UNDO,
   description:
     'Change a customer record inside Nexus: add a note (or delete one), add or remove tags, or set the manual risk '
-    + 'review (PENDING, APPROVED, REJECTED, NONE). Nothing reaches the customer. Waits for a person to approve it in '
+    + 'review (PENDING, APPROVED, REJECTED, NONE). REJECTED blocks the buyer: no new label for their open and new orders until '
+    + 'somebody lets them go in Nexus; a review never runs by a rule. Nothing reaches the customer. Waits for a person to approve it in '
     + 'Nexus unless the business lets it run inside its limits. Undo puts everything back.',
   handler: (args) => previewUpdateCustomer(args),
   async execute(args, ctx) {
     const a = args as UpdateCustomerArgs
+    // Nobody is blocked, or freed, by a rule or a switch: only by a person who read this one request.
+    if (a.manualReview !== undefined && (ctx.approvedByPerson !== true || ctx.decidedVia !== 'nexus')) {
+      return { ok: false, error: 'Not run: if we ship to this buyer is decided by a person, never by a rule. Do it in Orders › Buyers. Nothing changed.' }
+    }
     const checked = await freshOrStale(() => previewUpdateCustomer(args), ctx, ['changes'], 'the customer')
     if ('refusal' in checked) return checked.refusal
     const changes = (checked.fresh.preview as { changes: Record<string, any> }).changes
@@ -305,7 +318,7 @@ const updateCustomer: AgentTool = {
     }
     if (changes.manualReview) {
       before.manualReview = changes.manualReview.from
-      const updated = await setManualReviewState(a.customerId, changes.manualReview.to === 'NONE' ? null : changes.manualReview.to)
+      const updated = await setManualReviewState(a.customerId, changes.manualReview.to === 'NONE' ? null : changes.manualReview.to, ctx.userId ?? null)
       after.manualReview = updated.manualReviewState ?? 'NONE'
     }
     return { ok: true, data: { customerId: a.customerId, done: Object.keys(changes) }, change: { before, after } }

@@ -27,6 +27,7 @@ import {
   sendBuyerMessage,
   type MessageRequest,
 } from '../../comms/buyer-message.service.js'
+import { readAsks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 import { z } from 'zod'
 import { FEATURES as F } from '@nexus/shared/permissions'
@@ -185,6 +186,13 @@ const setPrice: AgentTool = {
   },
 }
 
+/** Once we wrote, the chat counts as answered, and what the buyer wanted stops the parcel no longer: a person reads it before the message goes. */
+async function askedOf({ order }: { order: { id: string; channelOrderId: string } }) {
+  const asks = await readAsks([order])
+  asks.goesOn(order)
+  return asks.fields()
+}
+
 const sendCustomerMessage: AgentTool = {
   name: 'send-customer-message',
   title: 'Email a customer',
@@ -193,7 +201,7 @@ const sendCustomerMessage: AgentTool = {
     template: z.enum(MESSAGE_TEMPLATE_IDS).optional()
       .describe(`a ready-made message: ${MESSAGE_TEMPLATE_IDS.map((id) => `${id} (${MESSAGE_TEMPLATES[id].label})`).join(', ')}`),
     message: z.string().trim().min(1).max(2000).optional().describe('the message to the buyer (with a template: added below it)'),
-    language: z.enum(MESSAGE_LANGUAGES).optional().describe("it or en; default: the language of the order's market"),
+    language: z.enum(MESSAGE_LANGUAGES).optional().describe("it, de, fr, es or en; default: the language of the order's market, else of the country it ships to"),
   }),
   requires: [F.ordersEdit],
   category: 'comms',
@@ -207,23 +215,26 @@ const sendCustomerMessage: AgentTool = {
   description:
     'Write to the buyer of an order of this business, as the business, in the language of its market: a ready-made '
     + 'template and/or a free message. Shopify, Etsy, WooCommerce and own-shop buyers get an e-mail; Amazon and eBay '
-    + 'buyers are written to only through their marketplace\'s own messaging (Amazon: only with a template, which picks '
-    + 'one of Amazon\'s message kinds; no links or incentives on either). An opted-out buyer is refused an e-mail. The '
+    + 'buyers are written to only through their marketplace\'s own messaging (Amazon: only with a template Amazon has a '
+    + 'message kind for: address-check in Europe; no links, and nothing for a review, on either). An opted-out buyer is refused an e-mail. The '
     + 'preview shows the message, its copy checks and whether the route is live or a dry run. Requires approval; a sent '
-    + 'message cannot be recalled.',
+    + 'message cannot be recalled. askFirst in the preview: what the buyer still wants (another size, a cancel). An answer alone does not change the '
+    + 'order: do that first, or tell the person.',
   // 07 O11 — the one buyer-message door (services/comms/buyer-message.service.ts).
   async handler(args) {
     const prepared = await prepareBuyerMessage(args as unknown as MessageRequest)
     if (prepared.ok === false) return { ok: false, error: prepared.error }
-    return { ok: true, preview: { action: 'send-customer-message', ...publicPlan(prepared.plan), note: 'Sends one e-mail to the buyer as this business; it cannot be recalled.' } }
+    return { ok: true, preview: { action: 'send-customer-message', ...publicPlan(prepared.plan), ...(await askedOf(prepared.plan)), note: `${prepared.plan.route === 'EMAIL' ? 'Sends one e-mail to the buyer' : `Sends one message to the buyer in ${prepared.plan.route === 'AMAZON' ? 'Amazon' : 'eBay'}’s own messages`} as this business; it cannot be recalled.` } }
   },
   async execute(args, ctx) {
     const prepared = await prepareBuyerMessage(args as unknown as MessageRequest)
     if (prepared.ok === false) return { ok: false, error: prepared.error }
-    const fresh = { action: 'send-customer-message', ...publicPlan(prepared.plan) }
+    const fresh = { action: 'send-customer-message', ...publicPlan(prepared.plan), ...(await askedOf(prepared.plan)) }
     const stale = staleRefusal(ctx.approvedPreview, fresh, ['to', 'route', 'mode', 'sendsAs', 'subject', 'body'], 'the message')
     if (stale) return { ok: false, error: stale }
     const sent = await sendBuyerMessage(prepared.plan, { sentByUserId: ctx.userId ?? null, via: ctx.via, approvalId: ctx.approvalId ?? null })
+    // UNKNOWN: the call left and no answer came. Saying "failed" would invite a second message to the buyer.
+    if (sent.outcome === 'UNKNOWN') return { ok: false, error: `Nexus is not sure whether the message went out (${sent.error ?? 'no answer'}). Do not send it again: a person looks at the chat in Messages first.` }
     if (sent.outcome === 'FAILED' || sent.outcome === 'SUPPRESSED') return { ok: false, error: sent.error ?? sent.outcome }
     return {
       ok: true,

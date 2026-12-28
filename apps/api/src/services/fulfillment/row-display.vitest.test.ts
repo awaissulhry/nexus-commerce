@@ -29,7 +29,7 @@ async function seed() {
   await inside(async () => {
     await db.product.create({ data: { id: 'test-parent', sku: 'TEST-PARENT', name: 'Test jacket', basePrice: '10.00', isParent: true } as never })
     await db.productImage.create({ data: { productId: 'test-parent', url: 'https://img.example.test/parent.jpg', type: 'MAIN', isPrimary: true } as never })
-    await db.product.create({ data: { id: 'test-child', sku: 'TEST-CHILD', name: 'Test jacket', basePrice: '10.00', parentId: 'test-parent', variantAttributes: { Size: 'L', Color: 'Black' }, weightValue: '1.2', weightUnit: 'kg' } as never })
+    await db.product.create({ data: { id: 'test-child', sku: 'TEST-CHILD', name: 'The name of before', basePrice: '10.00', parentId: 'test-parent', variantAttributes: { Size: 'L', Color: 'Black' }, weightValue: '1.2', weightUnit: 'kg' } as never })
     await db.product.create({ data: { id: 'test-own', sku: 'TEST-OWN', name: 'Test gloves', basePrice: '10.00', variantAttributes: { Color: 'Red' }, weightValue: '300', weightUnit: 'g' } as never })
     await db.productImage.create({ data: { productId: 'test-own', url: 'https://img.example.test/second.jpg', type: 'MAIN', sortOrder: 2 } as never })
     await db.productImage.create({ data: { productId: 'test-own', url: 'https://img.example.test/first.jpg', type: 'MAIN', sortOrder: 1 } as never })
@@ -72,7 +72,7 @@ describe('Outbound v2 — row display', () => {
     expect(display.flags({ id: 't-ebay-cancelled-mcf', channel: 'EBAY' }).fulfilment).toBe('Own warehouse')
   })
 
-  it('lines: title · variant · first photo; a variant without a photo shows its parent\'s; unlinked and unknown → nulls', async () => {
+  it('lines: title · variant · first photo; a size has the name of its family; a variant without a photo shows its parent\'s; unlinked and unknown → nulls', async () => {
     const display = await inside(() => rowDisplay({ productIds: ['test-child', 'test-own', null], orderIds: [] }))
     expect(display.line('test-child')).toEqual({ title: 'Test jacket', variant: 'Black · L', thumbnailUrl: 'https://img.example.test/parent.jpg' })
     expect(display.line('test-own')).toEqual({ title: 'Test gloves', variant: 'Red', thumbnailUrl: 'https://img.example.test/first.jpg' })

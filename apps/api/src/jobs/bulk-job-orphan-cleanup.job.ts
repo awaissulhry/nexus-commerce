@@ -12,7 +12,9 @@ import { runProfileTimer } from '../lib/cron/workspace-timer.js'
  * have been sitting > ORPHAN_THRESHOLD_MS without a startedAt timestamp.
  * IN_PROGRESS jobs are left alone — they have a worker that's still
  * processing items (or the worker died, in which case CANCELLING via the
- * UI is the right path, not auto-sweep).
+ * UI is the right path, not auto-sweep). Not so a change of many listings
+ * (`listings/stopped-bulk-job.ts`): it runs inside the API and has no
+ * Cancel, so one that a restart left in the middle ends here.
  *
  * Idempotent: an already-CANCELLED job is filtered out by the where
  * clause. Safe to run many times in a row.
@@ -20,6 +22,7 @@ import { runProfileTimer } from '../lib/cron/workspace-timer.js'
 
 import prisma from '../db.js'
 import { recordCronRun } from '../utils/cron-observability.js'
+import { endStoppedListingJobs } from '../services/listings/stopped-bulk-job.js'
 
 /**
  * One hour. Aligned with the cron interval below — a job created
@@ -31,8 +34,10 @@ const ORPHAN_THRESHOLD_MS = 60 * 60 * 1000
 export async function runOrphanBulkJobCleanupOnce(): Promise<{
   cancelled: number
   ids: string[]
+  stopped: number
 }> {
   const now = new Date()
+  const stopped = (await endStoppedListingJobs(undefined, now)).length
   const cutoff = new Date(now.getTime() - ORPHAN_THRESHOLD_MS)
 
   // Two failure modes covered:
@@ -51,7 +56,7 @@ export async function runOrphanBulkJobCleanupOnce(): Promise<{
   })
 
   if (candidates.length === 0) {
-    return { cancelled: 0, ids: [] }
+    return { cancelled: 0, ids: [], stopped }
   }
 
   await prisma.bulkActionJob.updateMany({
@@ -68,6 +73,7 @@ export async function runOrphanBulkJobCleanupOnce(): Promise<{
   return {
     cancelled: candidates.length,
     ids: candidates.map((c) => c.id),
+    stopped,
   }
 }
 
@@ -86,7 +92,7 @@ export function startOrphanBulkJobCleanupCron(): void {
 
   void runProfileTimer('bulk-job-orphan-cleanup', () => recordCronRun('bulk-job-orphan-cleanup', async () => {
     const r = await runOrphanBulkJobCleanupOnce()
-    return `cancelled=${r.cancelled}`
+    return `cancelled=${r.cancelled} stopped=${r.stopped}`
   }), ONE_HOUR).catch((err) => {
     console.warn(
       '[bulk-job-orphan-cleanup] initial run failed:',
@@ -97,7 +103,7 @@ export function startOrphanBulkJobCleanupCron(): void {
   cleanupTimer = setInterval(() => {
     void runProfileTimer('bulk-job-orphan-cleanup', () => recordCronRun('bulk-job-orphan-cleanup', async () => {
       const r = await runOrphanBulkJobCleanupOnce()
-      return `cancelled=${r.cancelled}`
+      return `cancelled=${r.cancelled} stopped=${r.stopped}`
     }), ONE_HOUR).catch((err) => {
       console.warn(
         '[bulk-job-orphan-cleanup] tick failed:',

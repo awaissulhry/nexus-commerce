@@ -31,7 +31,7 @@
  *     so the badge said "1 unread" about a row the list hid (`notifications-order.ts`).
  *   • Rows were <div role="button"> with no tabIndex and no key handler: a keyboard user
  *     could not open a single notification.
- *   • "View all in inbox" was a raw <a href="/inbox"> that dropped the business profile
+ *   • "View all in inbox" was a raw link that dropped the business profile
  *     from the URL — the same defect as the studio's URL writes.
  *   • The trigger never said it opened anything, or whether it was open.
  *
@@ -46,6 +46,7 @@ import { AlertCircle, AlertTriangle, Bell, BellRing, CheckCircle2, Info, Moon, R
 import { Banner, EmptyState, Modal, ToastProvider, ToolbarButton, useNarrow, useToast } from '@/design-system/components'
 import { usePopoverPosition } from '@/design-system/components/usePopoverPosition'
 import { Button, FilterChip } from '@/design-system/primitives'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -56,7 +57,7 @@ import { SupplyBellEntry } from './notifications/SupplyBellEntry'
 import {
   ALERT_SETTINGS_HREF, BELL_CHIPS, BELL_CHIP_WORDS, BELL_READ_PATH,
   bellItems, bellLabel, bellSettingsOf, chipCounts, dayGroups, nothingNewWords, quietHoursUntil, readFailedWords, rowsForChip,
-  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntryOf, supplyUnreadCount,
+  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntryOf, bellUnreadCount, waitsForYou,
   type BellAlertSettings, type BellChip, type BellReadFailure, type NotificationRow, type SnoozeChoice, type SnoozeView,
   type SupplyEntry,
 } from './notifications/supplyBellModel'
@@ -98,6 +99,7 @@ export default function NotificationsBell() {
 function BellPanel() {
   const router = useRouter()
   const { toast } = useToast()
+  const mayOpen = useMayOpen()
   const narrow = useNarrow()
   const panelId = useId()
   const [open, setOpen] = useState(false)
@@ -276,7 +278,8 @@ function BellPanel() {
   }
 
   const counts = chipCounts(rows, unreadCount)
-  const bellCount = supplyUnreadCount(rows)
+  const bellCount = bellUnreadCount(rows)
+  const alerts = rows.filter(waitsForYou)
   const quietUntil = quietHoursUntil(settings, now)
   const shown = useMemo(() => rowsForChip(rows, chip), [rows, chip])
 
@@ -331,14 +334,25 @@ function BellPanel() {
   const list = () => {
     if (chip === 'supply') {
       const groups = dayGroups(bellItems(shown), now)
-      return groups.map(g => (
-        <section key={g.key} className={entryStyles.group} aria-label={g.label}>
-          <h3 className={entryStyles.groupHead}>{g.label}</h3>
-          <ul className={entryStyles.entries}>
-            {g.items.map(i => (i.entry ? <SupplyBellEntry key={i.row.id} {...entryProps(i.entry)} /> : otherRow(i.row)))}
-          </ul>
-        </section>
-      ))
+      return (
+        <>
+          {/* What stands still until somebody acts stands first: a channel that is signed out, a question that wants a yes or no. */}
+          {alerts.length > 0 && (
+            <section className={entryStyles.group} aria-label="Waits for you">
+              <h3 className={entryStyles.groupHead}>Waits for you</h3>
+              <ul className={entryStyles.entries}>{alerts.map(otherRow)}</ul>
+            </section>
+          )}
+          {groups.map(g => (
+            <section key={g.key} className={entryStyles.group} aria-label={g.label}>
+              <h3 className={entryStyles.groupHead}>{g.label}</h3>
+              <ul className={entryStyles.entries}>
+                {g.items.map(i => (i.entry ? <SupplyBellEntry key={i.row.id} {...entryProps(i.entry)} /> : otherRow(i.row)))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )
     }
     return (
       <ul className={styles.list}>
@@ -378,18 +392,20 @@ function BellPanel() {
         )}
         {loading && rows.length === 0 && !failure ? (
           <p className={styles.state} role="status">Loading notifications…</p>
-        ) : shown.length === 0 ? (failure ? null : empty) : list()}
+        ) : shown.length === 0 && (chip !== 'supply' || alerts.length === 0) ? (failure ? null : empty) : list()}
       </div>
 
       <div className={entryStyles.foot}>
         <span>One entry per level change · repeats go in the digest</span>
-        <Button asChild size="xs" variant="link">
-          <Link href={SUPPLY_DESK_HREF} onClick={() => close(false)}>Open the Supply desk</Link>
-        </Button>
+        {mayOpen(SUPPLY_DESK_HREF) && (
+          <Button asChild size="xs" variant="link">
+            <Link href={SUPPLY_DESK_HREF} onClick={() => close(false)}>Open the Supply desk</Link>
+          </Button>
+        )}
       </div>
       <div className={styles.footer}>
         <Button asChild size="xs" variant="link">
-          <Link href="/inbox" onClick={() => close(false)}>View all in inbox</Link>
+          <Link href="/channels" onClick={() => close(false)}>See the problems of each channel</Link>
         </Button>
         <Button size="xs" variant="quiet" disabled={loading} onClick={() => void refresh()}>
           <RefreshCw size={12} aria-hidden /> {loading ? 'Refreshing…' : 'Refresh'}
@@ -401,9 +417,11 @@ function BellPanel() {
   const headerActions = (
     <>
       {unreadCount > 0 && <Button size="xs" variant="quiet" onClick={() => void markAllRead()}>Mark all read</Button>}
-      <Button asChild size="xs" variant="ghost">
-        <Link href={ALERT_SETTINGS_HREF} aria-label="Notification settings" onClick={() => close(false)}><Settings size={14} aria-hidden /></Link>
-      </Button>
+      {mayOpen(ALERT_SETTINGS_HREF) && (
+        <Button asChild size="xs" variant="ghost">
+          <Link href={ALERT_SETTINGS_HREF} aria-label="Notification settings" onClick={() => close(false)}><Settings size={14} aria-hidden /></Link>
+        </Button>
+      )}
     </>
   )
 

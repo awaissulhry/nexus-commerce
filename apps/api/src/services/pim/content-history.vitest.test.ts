@@ -11,6 +11,9 @@ vi.mock('./readiness-index.service.js', () => ({ produceReadiness: vi.fn() }))
 import prisma from '../../db.js'
 import { writeContent } from './content-write.js'
 import { getCellHistory } from './cell-history.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 beforeAll(async () => {
   await prisma.product.create({ data: { id: 'history-product', sku: 'HISTORY', name: 'Source', basePrice: 10, status: 'DRAFT' } })
@@ -32,6 +35,11 @@ it('shows source edits recorded by the current content writer', async () => {
   expect(history.entries.map(row => row.next)).toContain('Updated source')
   expect(history.entries[0]).toMatchObject({ previous: 'Source', previousRecorded: true })
   expect((await getCellHistory({ productId: 'history-product', fieldKey: 'attr_feature_200', locale: 'de' })).entries).toEqual([])
+})
+
+it('a shared field keeps its history when the page names the market it is read in', async () => {
+  const seen = await getCellHistory({ productId: 'history-product', fieldKey: 'name', locale: 'it', marketplace: 'IT' })
+  expect(seen.entries.map(row => row.next)).toContain('Updated source')
 })
 
 it('shows only the requested translation, including its actual previous title and list slot', async () => {

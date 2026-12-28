@@ -19,12 +19,14 @@
  */
 
 import { ebaySend, ebayTransport } from './gateway/ebay.js'
+import { requireOwnAccount } from './connection-resolver.service.js'
 import { GatewayRefusal } from './gateway/gateway.js'
 import { retryAfterMs } from './cx/ebay-grant-introspection.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { EbayAuthService } from './ebay-auth.service.js'
 import { recordApiCall } from './outbound-api-call-log.service.js'
+import { openNumbers, settleNotTaken } from './orders/not-taken/store.js'
 import { ebayAmountCurrency, ebayOrderConnectionLink, ingestEbayOrder, parseEbayAmount, type EbayAmountLike } from './ebay-order-writer.js'
 
 // Pure helpers moved with the writer; re-exported for existing importers.
@@ -116,6 +118,9 @@ export async function fetchEbayOrderById(connectionId: string, orderId: string, 
   })
 }
 
+/** The most orders eBay gives in one answer. */
+const PAGE = 200
+
 interface SyncResult {
   syncId: string
   status: 'SUCCESS' | 'PARTIAL' | 'FAILED'
@@ -151,6 +156,29 @@ export class EbayOrdersService {
     }
   }
 
+  /** One page of orders of one account. */
+  private async fetchEbayOrdersPage(accessToken: string, connectionId: string | null, query: string): Promise<EbayOrder[]> {
+    // L.3.3 — wrap in recordApiCall so every cron tick writes an
+    // OutboundApiCallLog row (latency, status, error bucket). The
+    // SP-API library handles this automatically via instrumentSellingPartner;
+    // eBay uses raw fetch so each callsite needs explicit wrapping.
+    const data = await recordApiCall<{ orders?: EbayOrder[] }>(
+      { channel: 'EBAY', operation: 'getOrders', endpoint: '/sell/fulfillment/v1/order', method: 'GET', triggeredBy: 'cron' },
+      async () => {
+        const response = await ebaySend(connectionId, `https://api.ebay.com/sell/fulfillment/v1/order?${query}`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        })
+        if (!response.ok) {
+          const errorBody = await response.text().catch(() => '')
+          throw Object.assign(new Error(`eBay API error ${response.status}: ${errorBody.slice(0, 500)}`), { statusCode: response.status, body: errorBody })
+        }
+        return (await response.json()) as { orders?: EbayOrder[] }
+      },
+    )
+    return data.orders ?? []
+  }
+
   /**
    * Fetch recent eBay orders from the Fulfillment API. Default 7-day
    * window matches the Amazon orders cron — keeps the total volume
@@ -168,40 +196,21 @@ export class EbayOrdersService {
       since.setDate(since.getDate() - days)
       const fromDate = since.toISOString()
 
-      const url = `https://api.ebay.com/sell/fulfillment/v1/order?filter=creationdate:[${fromDate}]&limit=200`
-      // L.3.3 — wrap in recordApiCall so every cron tick writes an
-      // OutboundApiCallLog row (latency, status, error bucket). The
-      // SP-API library handles this automatically via instrumentSellingPartner;
-      // eBay uses raw fetch so each callsite needs explicit wrapping.
-      const data = await recordApiCall<{ orders?: EbayOrder[] }>(
-        {
-          channel: 'EBAY',
-          operation: 'getOrders',
-          endpoint: '/sell/fulfillment/v1/order',
-          method: 'GET',
-          triggeredBy: 'cron',
-        },
-        async () => {
-          const response = await ebaySend(connectionId, url, {
-            method: 'GET',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-          })
-          if (!response.ok) {
-            const errorBody = await response.text().catch(() => '')
-            const err = new Error(
-              `eBay API error ${response.status}: ${errorBody.slice(0, 500)}`,
-            ) as Error & { statusCode: number; body: string }
-            err.statusCode = response.status
-            err.body = errorBody
-            throw err
-          }
-          return (await response.json()) as { orders?: EbayOrder[] }
-        },
-      )
-      return data.orders ?? []
+      // Every page of these days: until 25 December 2026 only the first 200 orders were read.
+      const collected: EbayOrder[] = []
+      for (let offset = 0; ; offset += PAGE) {
+        let page: EbayOrder[]
+        try {
+          page = await this.fetchEbayOrdersPage(accessToken, connectionId, `filter=creationdate:[${fromDate}]&limit=${PAGE}${offset ? `&offset=${offset}` : ''}`)
+        } catch (error) {
+          if (!collected.length) throw error
+          // The orders that were read are written; the next run, in 5 minutes, reads all pages again.
+          logger.error('A later page of eBay orders could not be read', { offset, error: error instanceof Error ? error.message : String(error) })
+          return collected
+        }
+        collected.push(...page)
+        if (page.length < PAGE) return collected
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       logger.error('Error fetching eBay orders', { error: message })
@@ -301,6 +310,7 @@ export class EbayOrdersService {
       if (!connection.isActive) {
         throw new Error('eBay connection is not active')
       }
+      requireOwnAccount(connection, 'orders')
 
       const authService = new EbayAuthService()
       // AS.3 — getValidToken takes the CONNECTION ID, not the row. Passing the
@@ -312,10 +322,12 @@ export class EbayOrdersService {
       const orders = await this.fetchEbayOrders(accessToken, 7, connection.id)
       this.stats.ordersFetched = orders.length
       logger.info('Fetched eBay orders', { count: orders.length })
+      const waiting = orders.length ? await openNumbers('EBAY').catch(() => new Set<string>()) : new Set<string>()
 
       for (const order of orders) {
         try {
           await this.processOrder(order, connectionId)
+          if (waiting.has(order.orderId)) await settleNotTaken('EBAY', order.orderId)
         } catch (error) {
           const message =
             error instanceof Error ? error.message : String(error)
@@ -390,6 +402,7 @@ export class EbayOrdersService {
       if (!connection.isActive) {
         throw new Error('eBay connection is not active')
       }
+      requireOwnAccount(connection, 'orders')
 
       const authService = new EbayAuthService()
       // AS.3 — connection ID, not the row (same defect as syncEbayOrders).

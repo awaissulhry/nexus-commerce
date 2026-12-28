@@ -147,4 +147,16 @@ describe('Outbound T13 — ship-by backfill route', () => {
     expect(again.body).toMatchObject({ scanned: 6, changes: 0, changed: 0, sample: [] })
     expect(await audits()).toHaveLength(5)
   })
+
+  it('an open order whose stored day is a holiday moves to the next working day; the day of a channel stays', async () => {
+    const newYear = new Date('2027-01-01T22:59:59.999Z')
+    const stored = { purchaseDate: new Date('2026-12-31T10:00:00.000Z'), shipByDate: newYear }
+    await inside(async () => {
+      await order('shop-holiday', { channel: 'SHOPIFY', channelOrderId: 'TEST-SHOP-5', shipBySource: 'BUSINESS_DAY_RULE', ...stored })
+      await order('shop-channel', { channel: 'SHOPIFY', channelOrderId: 'TEST-SHOP-6', shipBySource: 'CHANNEL', ...stored })
+    })
+    expect((await post({ dryRun: false, channel: 'SHOPIFY' })).body).toMatchObject({ scanned: 3, changes: 1, changed: 1 })
+    expect(await row('shop-holiday')).toEqual({ shipByDate: new Date('2027-01-04T22:59:59.999Z'), shipBySource: 'BUSINESS_DAY_RULE' })
+    expect(await row('shop-channel')).toEqual({ shipByDate: newYear, shipBySource: 'CHANNEL' })
+  })
 })

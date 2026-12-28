@@ -13,6 +13,7 @@ import { SkuTag, numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRen
 import { Menu } from '@/design-system/components'
 import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { Hidden } from '../../../_shared/hidden/Hidden'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import { CountCell, type CountCellCtx } from './CountCell'
@@ -78,6 +79,7 @@ const AvailableCell = memo(function AvailableCell({ data }: Cell) {
 
 const ValueCell = memo(function ValueCell({ data }: Cell) {
   if (!data) return null
+  if (Number.isNaN(data.value)) return <Hidden />
   if (data.value != null) return <span>{euros(data.value)}</span>
   const why = data.kind === 'parent' ? 'Open the sizes to see the value' : 'No unit cost yet'
   return <span className={s.muted} title={why}>—</span>
@@ -126,7 +128,7 @@ const MenuCell = memo(function MenuCell({ data, context }: Cell) {
 })
 
 const ReorderHead = () => (
-  <span className={s.headLock} title="Kept here until Replenishment › Rules saves reorder points; then it moves there (RULING O4).">
+  <span className={s.headLock} title="When stock falls to this number, it is time to buy again.">
     Reorder at <Info size={11} aria-hidden />
   </span>
 )
@@ -152,11 +154,11 @@ const COLUMNS: ColDef<OverviewRow>[] = [
   { colId: 'available', headerName: 'Available', cellRenderer: AvailableCell, width: 84, ...numericColumn },
   { colId: 'inTransit', headerName: 'In transit', valueGetter: (p) => p.data?.inTransit ?? null, width: 76, ...numericColumn },
   { colId: 'reorderAt', headerName: 'Reorder at', headerComponent: ReorderHead, cellRenderer: ReorderCell, width: 88, ...numericColumn },
-  { colId: 'fba', headerName: 'Amazon FBA', headerComponent: FbaHead, cellRenderer: FbaCell, width: 100, ...numericColumn },
-  { colId: 'value', headerName: 'Value', cellRenderer: ValueCell, width: 76, ...numericColumn },
+  { colId: 'fba', headerName: 'Amazon FBA', headerComponent: FbaHead, cellRenderer: FbaCell, width: 108, ...numericColumn },
+  { colId: 'value', headerName: 'Value', cellRenderer: ValueCell, width: 86, ...numericColumn },
   { colId: 'abc', headerName: 'ABC', cellRenderer: AbcCell, width: 48 },
   { colId: 'lastMove', headerName: 'Last move', cellRenderer: LastMoveCell, width: 84 },
-  { colId: 'menu', headerName: '', cellRenderer: MenuCell, width: 44, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'menu', headerName: '', cellRenderer: MenuCell, width: 56, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 /**
@@ -174,3 +176,22 @@ export const COLUMN_SPECS = OVERVIEW_COLUMNS
   .map((c) => ({ key: c.colId as string, label: c.colId === 'reorderAt' ? 'Reorder at' : c.colId === 'fba' ? 'Amazon FBA' : (c.headerName as string), locked: c.colId === 'product' }))
 
 export const DEFAULT_VISIBLE = COLUMN_SPECS.map((c) => c.key)
+
+/** Which columns wait in "Columns" first when the screen has no room for all of them. The rest scroll sideways. */
+const WAIT_FIRST = ['lastMove', 'abc', 'value', 'reorderAt', 'fba', 'inTransit'] as const
+/**
+ * The columns that stand whole in a grid this wide, for a person who picked none: never half a column beside the row menu, where
+ * "€" was all one saw of the value. `beside` = the tick column and the row menu.
+ */
+export function columnsThatFit(grid: number, beside: number): string[] {
+  const wide = new Map(COLUMNS.filter((c) => !c.pinned).map((c) => [c.colId as string, c.width as number]))
+  const room = grid - PRODUCT_MIN - beside - EDGES
+  let used = [...wide.values()].reduce((a, w) => a + w, 0)
+  const out = new Set<string>()
+  for (const id of WAIT_FIRST) {
+    if (used <= room) break
+    used -= wide.get(id) ?? 0
+    out.add(id)
+  }
+  return DEFAULT_VISIBLE.filter((id) => !out.has(id))
+}

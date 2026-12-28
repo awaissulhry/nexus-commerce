@@ -45,6 +45,15 @@ function cell(colId: string, data: Row, v = verbs()): string {
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
 describe('ship queue cells', () => {
+  it('🔴 an order that a person must look at first says why in its row, under the ship-by time, where nothing else stands', () => {
+    const why = 'The buyer wants size 43, not 42'
+    const out = cell('shipBy', row({ askFirst: why }))
+    expect(text(out)).toBe(`No ship-by date ${why}`)
+    expect(out).toContain(`aria-label="Look first: ${why}"`)
+    expect(text(cell('shipBy', row()))).toBe('No ship-by date')
+    // Its cancel is open already: the Stock line says so, and one line is enough.
+    expect(text(cell('shipBy', row({ askFirst: why, wait: { kind: 'CANCEL', reason: 'x' } })))).toBe('No ship-by date')
+  })
   it('no colDef carries page state: AG Grid deep-copies cellRendererParams, which would freeze the ref', () => {
     for (const col of shipQueueColumns(verbs())) expect(col.cellRendererParams, col.colId).toBeUndefined()
   })

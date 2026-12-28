@@ -16,6 +16,7 @@ import {
   atStakeOf, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
   type DecidedItem, type QcBucket, type QcDetail, type QcRow,
 } from './qcModel'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import s from './qc.module.css'
 
 export interface QcVerbs {
@@ -72,7 +73,7 @@ function ShipmentCell({ data, verbs }: Cell<QcRow>) {
     <IdentityCell
       noImage
       title={<Link href={v.rowHref(data)} className="nds-cell-title-link" scroll={false} onClick={ownClick} title="Open the shipment on this line">{data.shipmentTitle}</Link>}
-      sub={<span className={s.cut}>{data.po && <>{data.poId ? <Link href={v.poHref(data.poId)} onClick={ownClick} className={s.poLink}>{data.po}</Link> : data.po}{rest ? ' · ' : ''}</>}{rest}</span>}
+      sub={<span className={s.cut} title={[data.po, rest].filter(Boolean).join(' · ')}>{data.po && <>{data.poId ? <Link href={v.poHref(data.poId)} onClick={ownClick} className={s.poLink}>{data.po}</Link> : data.po}{rest ? ' · ' : ''}</>}{rest}</span>}
     />
   )
 }
@@ -117,7 +118,7 @@ function StakeCell({ data, verbs }: Cell<QcRow>) {
   const v = verbs.current
   if (!data || !v) return null
   const c = atStakeOf(data, v.bucket)
-  return <span className={c == null ? s.muted : s.num}>{euro(c)}</span>
+  return <span className={c == null ? s.muted : s.num}>{withLock(euro(c))}</span>
 }
 
 function NoteCell({ data, verbs }: Cell<QcRow>) {
@@ -201,7 +202,7 @@ function DecidedShipment({ data, verbs }: Cell<DecidedItem>) {
     <IdentityCell
       noImage
       title={<Link href={v.windowHref(data.shipment.id)} className="nds-cell-title-link" scroll={false} onClick={ownClick}>{decidedTitle(data, d)}</Link>}
-      sub={<span className={s.cut}>{po && <Link href={v.poHref(po.id)} onClick={ownClick} className={s.poLink}>{po.poNumber}</Link>}{decidedWarehouse(data, d) ? `${po ? ' · ' : ''}${decidedWarehouse(data, d)}` : ''}</span>}
+      sub={<span className={s.cut} title={[po?.poNumber, decidedWarehouse(data, d)].filter(Boolean).join(' · ')}>{po && <Link href={v.poHref(po.id)} onClick={ownClick} className={s.poLink}>{po.poNumber}</Link>}{decidedWarehouse(data, d) ? `${po ? ' · ' : ''}${decidedWarehouse(data, d)}` : ''}</span>}
     />
   )
 }

@@ -127,7 +127,7 @@ export function PerformanceGraph({ data, xKey, left, right, height = 240, classN
             m.kind === 'bar' ? (
               <Bar key={m.key} yAxisId={m.axis} dataKey={m.key} name={m.label} fill={m.color} stackId={m.stackId} maxBarSize={28} />
             ) : (
-              <Line key={m.key} yAxisId={m.axis} dataKey={m.key} name={m.label} stroke={m.color} dot={loneDots(data, m)} strokeWidth={2} />
+              <Line key={m.key} yAxisId={m.axis} dataKey={m.key} name={m.label} stroke={m.color} dot={loneDots(data, m)} strokeWidth={2} isAnimationActive={false} />
             ),
           )}
         </ComposedChart>

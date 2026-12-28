@@ -5,9 +5,24 @@ const { tabRedirects, bareIndexRedirect } = require('./src/app/marketing/ads/rul
 // The browser's /backend API calls as an external rewrite that `next start` proxies to the API (see the module's header).
 const { backendRewrites } = require('./src/lib/workspaces/backendRewrite.cjs');
 // MCP.5 — connecting Claude: the OAuth metadata rewrite and the consent page's headers.
-const { oauthRewrites, oauthHeaders } = require('./src/lib/oauth/oauthRoutes.cjs');
+const { oauthRewrites } = require('./src/lib/oauth/oauthRoutes.cjs');
+const { pageHeaders } = require('./src/lib/page-headers.cjs');
 // Outbound v2 (P1 §2g) — pages that move into the Outbound area; only the moves a unit flipped live redirect.
 const { fulfillmentRedirects } = require('./src/app/fulfillment/_area/moves.cjs');
+// Content 2026-12-24 — the old addresses of the library, A+ content, Brand Story and the brand kit.
+const { contentRedirects } = require('./src/app/marketing/content/_lib/contentMoves.cjs');
+// Insights 2026-12-24 — the old report pages lead to its four tabs, or to the page that does the job.
+const { insightsRedirects } = require('./src/app/insights/_lib/insightsMoves.cjs');
+// Channels and Settings 2026-12-24 — Sync Logs, the health pages, Connections, the two logs and the recycle bin.
+const { channelsRedirects } = require('./src/app/channels/_lib/channelsMoves.cjs');
+// Pricing 2026-12-24 — the matrix pages, Repricing, eBay markdowns and Product costs lead to its three tabs.
+const { pricingRedirects } = require('./src/app/pricing/_lib/pricingMoves.cjs');
+// Orders, Buyers and Today 2026-12-24 — the older list, the page of one order, Customers and the old start page.
+const { ordersRedirects } = require('./src/app/orders/_lib/ordersMoves.cjs');
+// Returns rebuild (2026-12-24) — the four old pages of Returns lead to its six tabs.
+const { returnsRedirects } = require('./src/app/fulfillment/returns/_lib/returnsMoves.cjs');
+// Products and Listings 2026-12-24 — Drafts, the AI list, Gap analysis and other old pages lead to their tabs or to the studio.
+const { tabsRedirects } = require('./src/app/products/_tabs/tabsMoves.cjs');
 const path = require('node:path');
 
 /** @type {import('next').NextConfig} */
@@ -57,7 +72,7 @@ const nextConfig = {
     }
   },
   async headers() {
-    return oauthHeaders()
+    return pageHeaders()
   },
   // CI's smoke build (docs/ci-plan.md §3) and the Docker image (apps/web/Dockerfile): the `checks` job already
   // type-checks the app, so these builds skip that step. Unset in Railway's Railpack build, where next build still
@@ -286,7 +301,7 @@ const nextConfig = {
       { source: '/marketing/advertising/storage-age', destination: '/fulfillment/replenishment', permanent: true },
 
       // Never an ads surface — Google/Meta catalogue exports (ACR.6/R11).
-      { source: '/marketing/advertising/feeds', destination: '/marketing/content/feeds', permanent: true },
+      { source: '/marketing/advertising/feeds', destination: '/marketing/ads/google', permanent: true },
 
       // ── NAF.SB.7 — the Agent Fleet left the ads console for /fleet ─────────
       //
@@ -368,17 +383,38 @@ const nextConfig = {
       // ── Outbound redesign U-A (2026-12-09) — the legacy /outbound page is gone ──
       // It was a broken copy of the listing push queue (its relative /api calls and a Next handler proxying to
       // localhost:3001 never reached the API). The push queue's own page does the job.
-      { source: '/outbound', destination: '/sync-logs/outbound-queue', permanent: true },
+      { source: '/outbound', destination: '/channels/activity?kind=push', permanent: true },
 
       // ── Outbound v2 (2026-12-10) — Carriers, routing, FNSKU labels and MCF move under /fulfillment/outbound ──
       // One entry per move in fulfillment/_area/moves.cjs; each unit flips its own entry live with the PR that deletes the old page.
       ...fulfillmentRedirects(),
+
+      // ── Content (2026-12-24) — one page with four tabs; every old address of it leads there ──
+      ...contentRedirects(),
+
+      // ── Insights (2026-12-24) — one page with four tabs; every old report page leads there ──
+      ...insightsRedirects(),
+
+      // ── Pricing (2026-12-24) — Prices, Sales and offers, Auto-pricing; every old price page leads there ──
+      ...pricingRedirects(),
+
+      // ── Channels and Settings (2026-12-24) — see channelsMoves.cjs: every old address leads to its new place ──
+      ...channelsRedirects(),
+
+      // ── Orders and Today (2026-12-24) — Needs you, All orders, Buyers; `/` is Today; see ordersMoves.cjs ──
+      ...ordersRedirects(),
+
+      // ── Returns (2026-12-24) — To do, Scan in, All returns, Claims, Why they come back, Rules; see returnsMoves.cjs ──
+      ...returnsRedirects(),
+
+      // ── Products and Listings (2026-12-24) — Not finished, AI texts, Not listed yet; see tabsMoves.cjs ──
+      ...tabsRedirects(),
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.
     if (process.env.NEXT_PUBLIC_WORKSPACES_ENABLED !== '1') return redirects;
     return [...redirects, ...redirects.filter(rule => rule.source.startsWith('/') && rule.destination.startsWith('/') && !rule.destination.startsWith('//')).map(rule => ({
-      ...rule, source: `/w/:workspaceId${rule.source}`, destination: `/w/:workspaceId${rule.destination}`,
+      ...rule, source: `/w/:workspaceId${rule.source}`, destination: `/w/:workspaceId${rule.destination === '/' ? '' : rule.destination}`,
     }))];
   },
 };

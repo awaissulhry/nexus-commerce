@@ -167,12 +167,10 @@ export function ImagesTab({ productId, header }: ImagesTabProps) {
         />
       ) : (
         <div className={styles.state}>
-          <span className={styles.stateTitle}>{scope} · {market ?? 'no market'}</span>
+          <span className={styles.stateTitle}>{scope === 'ETSY' ? 'Etsy photos' : `${scope} · ${market ?? 'no market'}`}</span>
           <span>
-            The Shopify image scope is the remaining P4 surface — a product-level pool plus
-            per-colour variant assignment. Its shape is specified in
-            <code> docs/2026-09-01-pes7-images-inventory.md</code> §2.4. This product has no Shopify
-            image rows yet.
+            This place has no photo page of its own here. It shows the product&apos;s photos: open Media on the shared
+            product to change them. Start the photo plan there to give this place its own photos.
           </span>
         </div>
       )}

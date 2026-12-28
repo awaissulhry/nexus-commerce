@@ -81,6 +81,14 @@ export interface AreaDef<Id extends string = string, Group extends string = stri
   routes: readonly AreaRoute<Id, Group, Count>[]
   /** The menu groups, in order. */
   groups: readonly AreaGroup<Group>[]
+  /**
+   * `low`: ONE 48 px row holds the area's name, its live pages as visible tabs and the page's buttons (the rebuild's
+   * areas: Messages, Orders, Pricing, Insights, Content, Channels). Default: the page header with crumbs, title and
+   * subtitle (Fulfillment's four areas).
+   */
+  band?: 'low'
+  /** `false`: the low band shows "Area › Page" and the page's one sentence instead of tabs (Settings: its pages stand in a list at the left). */
+  bandTabs?: false
   /** Menu groups after the area's own: doors to other places (Replenishment board R00: Amazon, Elsewhere in Nexus). */
   menuExtras?: readonly AreaMenuExtra[]
 }
@@ -246,7 +254,8 @@ function buildTable<Id extends string, Group extends string, Count extends strin
       const path = areaPath(address)
       const at = location(address)
       const trail: AreaCrumb[] = [
-        { label: 'Fulfillment', href: '/fulfillment', current: false },
+        // "Fulfillment" is no page of its own any more (its tiles only repeated the menu): the crumb leads to the area's first page.
+        { label: 'Fulfillment', href: def.root, current: false },
         { label: def.title, href: def.root, current: path === def.root },
       ]
       if (!at || isHome(at.route) || !at.route.live) return trail

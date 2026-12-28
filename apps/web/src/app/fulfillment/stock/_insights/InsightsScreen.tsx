@@ -35,7 +35,9 @@ import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/pa
 import { Button, Input, SegmentedControl, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { Hidden } from '../../../_shared/hidden/Hidden'
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -66,7 +68,7 @@ import s from './insights.module.css'
 const PATH = stockHref('insights')
 const SUBTITLE = 'What ran out, what does not move, what was written off.'
 const READ_WORDS = 'The server did not answer. Nothing was changed.'
-const MARKED_HELD = comingLater('a mark is a note in Nexus notifications; no list reads the marks back yet')
+const MARKED_HELD = comingLater('a list of what you marked. Today a mark is a note in your notifications')
 const VALUE_HELD = 'Coming later: needs the cost per write-off kept on the movement. Units are exact today.'
 const BRAND_HELD = 'By brand: Coming later — the stockout read carries no brand.'
 const OUT_ID: NonNullable<NexusGridProps<StockoutRow>['getRowId']> = (p) => p.data.id
@@ -99,7 +101,7 @@ const SLOW_CSV: CsvColumn<SlowRow>[] = [
 interface ViewPage extends Partial<Omit<InsightsParams, 'page' | 'view'>> { hiddenOut?: string[]; hiddenSlow?: string[]; density?: GridDensityName }
 
 export function InsightsScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
@@ -296,9 +298,9 @@ export function InsightsScreen() {
   // ── Parts ──
   const dash = '—'
   const lastSweep = sweep.data?.cron?.lastRunAt ? `Last sweep ${dayWords(sweep.data.cron.lastRunAt)} ${clock(sweep.data.cron.lastRunAt)}` : 'No sweep run yet'
-  const sweepLine = `${lastSweep} · ${sweep.data?.cron?.scheduled === false ? 'the nightly sweep is off' : 'every night'}`
+  const sweepLine = `${lastSweep} · ${sweep.data?.cron?.scheduled === false ? 'the nightly sweep is off' : 'it runs every night'}`
   const sweepButton = (touch: boolean) => (
-    <Button touch={touch} block={touch} heldReason={writeHeld ?? (sweeping ? `The sweep is running (started ${sweeping}). Pressing again starts nothing new.` : null)} onClick={() => void sweepNow()}>
+    <Button touch={touch} heldReason={writeHeld ?? (sweeping ? `The sweep is running (started ${sweeping}). Pressing again starts nothing new.` : null)} onClick={() => void sweepNow()}>
       <Play size={14} aria-hidden /> Run the sweep now
     </Button>
   )
@@ -362,7 +364,7 @@ export function InsightsScreen() {
   const slowMetrics: Metric[] = [
     { label: 'Dormant · no movement in 180 d', value: sTiles ? n(sTiles.dormant) : dash, hint: sTiles ? tiedUpWords(sTiles.dormantCapital, whole) : 'not read', accent: 'var(--nds-danger)' },
     { label: 'Slow · no movement in 90 d', value: sTiles ? n(sTiles.slow) : dash, hint: sTiles ? tiedUpWords(sTiles.slowCapital, whole) : 'not read', accent: 'var(--nds-warning)' },
-    { label: 'Capital tied up', value: sTiles ? whole(sTiles.capital.cents) : dash, hint: sTiles ? (sTiles.share != null && sTiles.stockValueCents != null ? `at cost · ${sTiles.share.toLocaleString('en-GB')} % of stock value (${whole(sTiles.stockValueCents)})${withoutCostWords(sTiles.capital)}` : knownHint(sTiles.capital, 'at cost', 'no unit cost')) : undefined },
+    { label: 'Capital tied up', value: sTiles ? (sTiles.capital.hidden ? <Hidden /> : whole(sTiles.capital.cents)) : dash, hint: sTiles ? (sTiles.share != null && sTiles.stockValueCents != null ? `at cost · ${sTiles.share.toLocaleString('en-GB')} % of stock value (${whole(sTiles.stockValueCents)})${withoutCostWords(sTiles.capital)}` : knownHint(sTiles.capital, 'at cost', 'no unit cost')) : undefined },
     { label: <span className={s.tileLabel}>Marked for write-off <Tag tone="neutral">Coming later</Tag></span>, value: marked.size ? n(marked.size) : dash, hint: marked.size ? 'marked on this screen' : MARKED_HELD },
   ]
   const ageCard = ages && (
@@ -576,7 +578,7 @@ export function InsightsScreen() {
                 fields={{
                   group: { role: 'aside', draw: (r: SlowRow) => <Tag tone={r.group === 'dormant' ? 'danger' : r.group === 'slow' ? 'warning' : 'neutral'}>{GROUP_WORDS[r.group]}</Tag> },
                   line: { role: 'subtitle', draw: (r: SlowRow) => <span className={s.cardLine}>{r.sku} · {n(r.units)} own · last move {lastMoveWords(r.days)}</span> },
-                  capital: { role: 'footer', draw: (r: SlowRow) => <span className={s.cardMoney}><span>Capital at cost</span><b>{whole(r.capital)}</b></span> },
+                  capital: { role: 'footer', draw: (r: SlowRow) => <span className={s.cardMoney}><span>Capital at cost</span><b>{isHidden(r.capital) ? <Hidden /> : whole(r.capital)}</b></span> },
                 }}
                 hrefOf={(r) => productHref(r.sku)}
                 linkAs={Link}

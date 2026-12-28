@@ -30,9 +30,10 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand, useCommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 
 import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { usePageKeys } from '@/lib/page-keys'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
@@ -48,6 +49,7 @@ import { PasteSkus, ScanSku, SkuList } from './SkuList'
 import { buildLabelsSvg } from './svgExport'
 import { TemplateSections, sizeChange, type LookUpdate } from './TemplateSections'
 import s from './fnskuLabels.module.css'
+import { keptLong } from '@/lib/workspaces/kept'
 
 const SEARCH_DEBOUNCE_MS = 200
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
@@ -56,10 +58,6 @@ const TEMPLATES = '/api/fulfillment/fnsku/templates'
 const api = (path: string, init?: RequestInit) => fetch(`${getBackendUrl()}${path}`, { cache: 'no-store', ...init })
 const errorOf = (body: unknown, status: number): string =>
   body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : `Nexus answered ${status}.`
-
-function storage(): Storage | null {
-  try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null }
-}
 
 type Source =
   | { kind: 'none' }
@@ -86,7 +84,7 @@ export default function FnskuLabelsClient() {
   const [busy, setBusy] = useState<OutputKind | 'save' | null>(null)
   const busyRef = useRef(false)
   const saveKey = useCommandKey()
-  const router = useRouter()
+  const router = usePageRouter()
   const linesRef = useRef(lines)
   linesRef.current = lines
   const attached = !!(params.plan || params.shipmentId)
@@ -122,10 +120,10 @@ export default function FnskuLabelsClient() {
   const readSource = useCallback(async () => {
     const id = ++sourceSeq.current
     dirty.current = false
-    const mp = storage()?.getItem(MARKET_KEY) ?? null
+    const mp = keptLong.get(MARKET_KEY, MARKET_KEY)
     setStored(mp)
     if (!params.plan && !params.shipmentId) {
-      const kept = readStoredList(storage()?.getItem(LIST_KEY) ?? null)
+      const kept = readStoredList(keptLong.get(LIST_KEY))
       setLines(kept)
       setSel(kept[0]?.sku ?? null)
       setSource({ kind: 'none' })
@@ -171,7 +169,7 @@ export default function FnskuLabelsClient() {
   }, [])
   useEffect(() => {
     if (attached || source.kind !== 'none' || !dirty.current) return
-    try { storage()?.setItem(LIST_KEY, storedList(lines)) } catch { /* full or blocked: the list lives until the tab closes */ }
+    keptLong.set(LIST_KEY, storedList(lines)) // full or blocked: the list lives until the tab closes
   }, [attached, source.kind, lines])
 
   // The saved templates; the business's default one is what the label prints with until another is picked. Save waits
@@ -203,7 +201,7 @@ export default function FnskuLabelsClient() {
   // ── The Template card ──
   const changeMarket = useCallback((mp: string) => {
     setChosenMarket(mp)
-    try { storage()?.setItem(MARKET_KEY, mp) } catch { /* blocked: this tab only */ }
+    keptLong.set(MARKET_KEY, mp) // blocked: this tab only
     void lookup(needsLookup(linesRef.current), mp)
   }, [lookup])
   const pickTemplate = useCallback((id: string | null) => {
@@ -379,15 +377,11 @@ export default function FnskuLabelsClient() {
   /** Detach: the list stays, kept in this browser as a list of its own; the address forgets the plan or shipment. */
   const [keepable, setKeepable] = useState(true)
   useEffect(() => {
-    try { const st = storage(); if (!st) throw new Error('none'); st.setItem(`${LIST_KEY}-probe`, '1'); st.removeItem(`${LIST_KEY}-probe`) } catch { setKeepable(false) }
+    if (!keptLong.set(`${LIST_KEY}-probe`, '1')) setKeepable(false)
+    keptLong.drop(`${LIST_KEY}-probe`)
   }, [])
   const detach = useCallback(() => {
-    try {
-      const st = storage()
-      if (!st) throw new Error('none')
-      st.setItem(LIST_KEY, storedList(linesRef.current))
-      st.setItem(MARKET_KEY, market)
-    } catch {
+    if (!keptLong.set(LIST_KEY, storedList(linesRef.current)) || !keptLong.set(MARKET_KEY, market)) {
       // Not kept: the plan stays in the address, so its list is not lost.
       setKeepable(false)
       return
@@ -506,6 +500,7 @@ export default function FnskuLabelsClient() {
   const someChecked = lines.some((l) => checked.has(l.sku))
 
   // ── Keys (the ONE info icon in the SKUs card lists them) ──
+  usePageKeys(allowed ? KEY_HINTS : null)
   const footRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const keys = useRef({ shown, sel, remove, output })
@@ -544,7 +539,7 @@ export default function FnskuLabelsClient() {
   }, [])
 
   const actions = (
-    <>
+    <div className={s.outputs}>
       {printing < total && <span className={s.muted}>{PAGE_COPY.notPrinting(total - printing)}</span>}
       <Button size="sm" className={s.touch} heldReason={outputsHeld} onClick={() => void output('a4')}><FileText size={13} aria-hidden /> {PAGE_COPY.a4}</Button>
       <Button size="sm" className={s.touch} heldReason={outputsHeld} onClick={() => void output('zpl')}><Download size={13} aria-hidden /> {PAGE_COPY.zpl}</Button>
@@ -559,7 +554,7 @@ export default function FnskuLabelsClient() {
           { id: 'preview', label: SKU_TOOLS_COPY.preview, disabled: !!outputsHeld, description: outputsHeld, onSelect: () => void output('preview') },
         ]}
       />
-    </>
+    </div>
   )
 
   if (!allowed) {
@@ -598,7 +593,7 @@ export default function FnskuLabelsClient() {
               fieldClassName={s.search}
               leadingIcon={<Search size={13} aria-hidden />}
               aria-label={PAGE_COPY.search}
-              placeholder={PAGE_COPY.search}
+              placeholder={PAGE_COPY.searchShort}
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && offers?.[0]) { e.preventDefault(); add(offers[0]) } }}

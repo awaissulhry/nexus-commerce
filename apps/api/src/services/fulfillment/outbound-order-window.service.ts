@@ -24,6 +24,7 @@ import {
   type UploadState,
 } from '@nexus/shared/outbound-order-window'
 import { isAmazonFulfilledOrder } from './amazon-fulfilled-order.js'
+import { blockOf, cancelOf, openAtChannel, waitOf } from './order-wait.js'
 import { planPartShipment } from './part-shipment.service.js'
 import { loadShipReadiness, ShipQueueTooLargeError, type ShipReadiness } from './ship-readiness.js'
 import { pendingOrdersWhere } from './shipment-read.service.js'
@@ -31,7 +32,7 @@ import { TRACKING_UPLOAD_CHANNELS } from './tracking-upload.service.js'
 
 const LEFT = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED']
 /** Order statuses the Ship queue holds (pendingOrdersWhere: open; PARTIALLY_SHIPPED only with a parcel on hold). */
-const QUEUE_STATUSES = ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED']
+const QUEUE_STATUSES = ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED', 'ON_HOLD']
 
 export interface OrderWindowSource {
   id: string
@@ -43,7 +44,10 @@ export interface OrderWindowSource {
   paidAt: Date | null
   deliveredAt: Date | null
   deliveredAtSource?: string | null
+  shipByDate?: Date | null
   shipSnoozedUntil: Date | null
+  shipSnoozeKind?: string | null
+  shipSnoozeReason?: string | null
   shipSnoozedBy: string | null
   items: Array<{ id: string; sku: string; quantity: number; productId: string | null; product?: { hsCode?: string | null } | null }>
   shipments: Array<{
@@ -167,6 +171,10 @@ export async function outboundOrderWindow(
       // A delivery date the order guessed (FBA ship date + 3 days) is not shown as a fact.
       deliveredAt: order.deliveredAtSource === 'HEURISTIC_FBA_3D' ? null : order.deliveredAt,
       shipSnoozedUntil: order.shipSnoozedUntil,
+      wait: waitOf(order, now),
+      // "Say what you saw" (NOT_SURE) settles a cancel only; a change of the size is looked at again in the order.
+      cancel: cancelOf(order) ?? (openAtChannel(order) && { state: 'ASKED', reason: openAtChannel(order)!.reason }),
+      block: blockOf(order),
       shipSnoozedByName: opts.nameOf(order.shipSnoozedBy),
       shipToCountry: opts.shipToCountry,
     },

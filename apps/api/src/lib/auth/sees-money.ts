@@ -2,10 +2,13 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
 
-export function seesMoney(request: FastifyRequest): boolean {
+export const seesMoney = (request: FastifyRequest): boolean => seesPart(request, FIELDS.financialsView)
+
+/** May this person see one part of the money (what things cost us, the fees …)? "All money" opens every part. */
+export function seesPart(request: FastifyRequest, part: string): boolean {
   if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return true
   const rights = request.__rbacResolved
-  return !!rights && (rights.isOwner || rights.permissions.has(FIELDS.financialsView))
+  return !!rights && (rights.isOwner || rights.permissions.has(FIELDS.financialsView) || rights.permissions.has(part))
 }
 
 /**

@@ -88,3 +88,17 @@ export function useSheetGeometry<Row extends { sku: string }>({ scope, rows, get
   }, [recordId, replayReveal])
   return { bandWidth, bandWidthRef, bandDerivedRef, revealCell, revealNow, replayReveal, remeasureSoon }
 }
+
+/**
+ * Cozy and Spacious draw a bigger picture beside the SKU: the Product column is measured again, a moment later, when the rows have it.
+ * Before, it kept its width, and every SKU of a family read the same ("RV-STORM-…").
+ */
+export function useBandForDensity(density: string, remeasureSoon: () => void) {
+  const shown = useRef(density)
+  useEffect(() => {
+    if (shown.current === density) return
+    shown.current = density
+    const timer = setTimeout(remeasureSoon, 150)
+    return () => clearTimeout(timer)
+  }, [density, remeasureSoon])
+}

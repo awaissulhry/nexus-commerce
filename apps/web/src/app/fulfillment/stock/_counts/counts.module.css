@@ -58,8 +58,8 @@
 .twoLine { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .num { font-variant-numeric: tabular-nums; }
-.out { color: var(--nds-danger); font-weight: 600; font-variant-numeric: tabular-nums; }
-.in { color: var(--nds-success, var(--nds-text)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.out { color: var(--nds-danger-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+.in { color: var(--nds-success-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
 .muted { color: var(--nds-text-2); }
 .actions { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .linesCell { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-width: 0; }
@@ -67,10 +67,12 @@
 /* Chips after the SKU: never cut; the SKU gives way (the DS lets a bare chip shrink with it). */
 .chips { display: inline-flex; gap: 4px; }
 .productLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
-.countInput { width: 64px; }
+/* The field stands still: what became of the number is said beside it, in room that is always there. */
+.countLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); white-space: nowrap; }
+.countInput { flex: none; width: 64px; }
 .countInput > input { text-align: right; font-variant-numeric: tabular-nums; }
 .saving { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
-.notSaved { font-size: var(--nds-font-size-xs); color: var(--nds-danger); font-weight: 600; }
+.notSaved { font-size: var(--nds-font-size-xs); color: var(--nds-danger-strong); font-weight: 600; }
 .statusCell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 
 /* ── Due panel (S07) ────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -86,12 +88,14 @@
 .dueWords { flex: 1 1 auto; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .dueEnd { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }
 .overdue { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
-.overdueWords { color: var(--nds-danger); white-space: nowrap; }
+.overdueWords { color: var(--nds-danger-strong); white-space: nowrap; }
 .overdueTrack { display: inline-block; width: 48px; height: 4px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken, var(--nds-border)); overflow: hidden; }
 .overdueFill { display: block; height: 100%; background: var(--nds-text-2); }
 
 /* ── Session (S07a) ─────────────────────────────────────────────────────────────────────────────────────────────── */
 .saveLine {
+  box-sizing: border-box;
+  min-height: 44px; /* with "Try again" in it, too */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -103,7 +107,7 @@
 }
 
 .saveLineWords { flex: 1 1 auto; min-width: 0; color: var(--nds-text-2); }
-.saveLineFailed { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-danger); }
+.saveLineFailed { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-danger-strong); }
 
 .scanCard {
   display: flex;
@@ -122,12 +126,16 @@
 
 /* ── Dialogs ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 .dialogForm { display: flex; flex-direction: column; gap: var(--nds-space-12); }
-.dialogError { margin: 0; color: var(--nds-danger); font-size: var(--nds-font-size-sm); }
+.dialogError { margin: 0; color: var(--nds-danger-strong); font-size: var(--nds-font-size-sm); }
 .dialogHint { margin: var(--nds-space-8) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .confirmLine { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.5; }
 .applyList { list-style: none; margin: var(--nds-space-12) 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .applyRow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
-.applyWhat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long SKU gives way with "…"; the numbers never do. */
+.applyWhat { display: flex; flex-wrap: wrap; column-gap: var(--nds-space-6); min-width: 0; }
+.applySku { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.applyNow { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.applySince { flex: 1 0 100%; font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .applyBar { display: block; height: 10px; }
 .applyBarOut { display: block; height: 100%; background: var(--nds-warning); border-radius: var(--nds-radius-sm); }
 .applyBarIn { display: block; height: 100%; background: var(--nds-primary); border-radius: var(--nds-radius-sm); }
@@ -142,7 +150,7 @@
 .phoneList { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
 .phoneRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10); min-height: 44px; padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); width: 100%; text-align: left; color: inherit; font: inherit; }
 .phoneRowMain { display: flex; flex-direction: column; min-width: 0; }
-.phoneBar { display: flex; gap: var(--nds-space-8); position: sticky; bottom: 0; padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
+.phoneBar { display: flex; gap: var(--nds-space-8); position: sticky; bottom: var(--area-foot, 0px); padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
 .phoneBar > * { flex: 1 1 0; }
 .phoneMeta { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); margin: 0; }
 .cardHead { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }

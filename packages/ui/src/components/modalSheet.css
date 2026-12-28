@@ -14,6 +14,10 @@
     align-items: flex-end;
     padding: 0;
   }
+  /* The rule of a big window on a phone (components.css) put it at the top: 24px of the page stood under its foot. */
+  .nds-backdrop.sheet:has(> .nds-modal.xxl) {
+    align-items: flex-end;
+  }
   .nds-backdrop.sheet > .nds-modal {
     width: 100%;
     max-width: none;

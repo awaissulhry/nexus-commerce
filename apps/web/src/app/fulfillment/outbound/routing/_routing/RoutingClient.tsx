@@ -35,7 +35,8 @@ import { Button, Checkbox, Input, Select, Toggle, Tooltip } from '@/design-syste
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { useSearchParams } from 'next/navigation'
 import { withOrder } from '../../_lib/orderParam'
 import { crossLinkHref } from '../../../_area/links'
@@ -89,7 +90,7 @@ const NameCell = memo(function NameCell({ data, context }: CellProps) {
       <IdentityCell
         noImage
         title={<Button variant="link" size="sm" inline onClick={() => context.current.edit(data)} heldReason={data.held}>{data.name}</Button>}
-        sub={<span>{data.notes}</span>}
+        sub={data.notes || undefined}
       />
     </span>
   )
@@ -188,7 +189,7 @@ export default function RoutingClient() {
   const phone = useCardList()
 
   // ── The tab (in the address) ──
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()?.toString() ?? ''
   const searchRef = useRef(search)
   searchRef.current = search
@@ -454,6 +455,7 @@ export default function RoutingClient() {
   ]
   const modalOpen = !!draft || !!doomed || testOpen || orderOpen
   useGridShortcuts(hostRef, shortcuts, { enabled: tab === 'rules' && !modalOpen, fromPage: true })
+  usePageKeys(narrow || tab !== 'rules' ? null : KEY_HINTS)
   // 1–2 pick a tab from anywhere on the page: never while a window is open, while typing, or with a modifier.
   useEffect(() => {
     if (modalOpen) return
@@ -609,7 +611,7 @@ export default function RoutingClient() {
                 <Input {...lock} readOnly={frozen} autoFocus value={draft.name} maxLength={120} placeholder="e.g. Italy orders → IT-MAIN" onChange={(e) => set('name', e.target.value)} />
               </Field>
               <Field label="Priority" hint="Lower is checked first" error={shownErrors.priority}>
-                <Input {...lock} readOnly={frozen} type="number" inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />
+                <Input {...lock} readOnly={frozen} inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />
               </Field>
             </div>
             <div className={s.g3}>

@@ -320,7 +320,7 @@ async function processOutboundSyncJobInner(job: Job) {
         data: {
           ...completion,
           payload: {
-            ...(queueRecord.payload as any),
+            ...(syncResult.sentPayload ?? queueRecord.payload as any),
             processedBy: 'BullMQ',
             jobId: job.id,
           },
@@ -403,7 +403,7 @@ async function processOutboundSyncJobInner(job: Job) {
           // P3.2 — mark dead on any terminal outcome
           ...(terminal ? { isDead: true, diedAt: new Date() } : {}),
           payload: {
-            ...(queueRecord.payload as any),
+            ...(syncResult.sentPayload ?? queueRecord.payload as any),
             processedBy: 'BullMQ',
             jobId: job.id,
             lastError: syncResult.error,

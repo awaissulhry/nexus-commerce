@@ -5,6 +5,7 @@
  * line, one receipt and one key per line, in one request (`scanEdges.cartonBody`). Lines stay at their booked count until
  * the carton is saved. "+1 case (12)" adds the product's own units per case (IB-8); held when none is saved.
  */
+import type { ReactNode } from 'react'
 import { Check, Minus, Package, Plus, ShieldAlert, Trash2 } from 'lucide-react'
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { Card, DateField, Field, Thumbnail } from '@/design-system/components'
@@ -25,10 +26,12 @@ export interface CartonCardProps {
   onEmpty: () => void
   onSave: () => void
   saveHeld: string | null
+  /** What became of the last press; it stands in the foot, beside the buttons. */
+  note?: ReactNode
   phone?: boolean
 }
 
-export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onDamaged, onEmpty, onSave, saveHeld, phone = false }: CartonCardProps) {
+export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onDamaged, onEmpty, onSave, saveHeld, note = null, phone = false }: CartonCardProps) {
   const { units, lines: n } = cartonUnits(carton)
   const last = carton.lastLineId ? lines.find((l) => l.id === carton.lastLineId) ?? null : null
   const lastIn = last ? carton.lines[last.id] : null
@@ -52,7 +55,7 @@ export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onD
               <span className={s.lastText}>
                 <span className={s.muted}>Last scan</span>
                 <span className={s.lastSku}>{last.sku}</span>
-                <span className={s.tileTitle}>{lineTitle(last)}</span>
+                <span className={s.tileTitle} title={lineTitle(last)}>{lineTitle(last)}</span>
                 <span className={s.muted}>+1 into the carton · {lastIn.count} of {leftOf(last)} still to come</span>
               </span>
             </span>
@@ -71,8 +74,9 @@ export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onD
             <div key={id} className={s.cartonRow}>
               <Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} hoverPreview={false} />
               <span className={s.tileMain}>
-                <span className={s.tileTitle}>{lineTitle(line)} {l.hold ? <Tag tone="warning">{l.hold} on hold</Tag> : null}</span>
+                <span className={s.tileTitle} title={lineTitle(line)}>{lineTitle(line)}</span>
                 <span className={s.tileSku}>{line.sku}</span>
+                {l.hold ? <span className={s.tileTags}><Tag tone="warning">{l.hold} on hold</Tag></span> : null}
                 <span className={s.muted}><b>{l.count}</b> of {leftOf(line)} still to come</span>
               </span>
               <span className={s.row}>
@@ -107,7 +111,7 @@ export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onD
 
       {!phone && (
         <div className={s.saveBar}>
-          <span className={s.saveLine} role="status">{units} {units === 1 ? 'unit' : 'units'} · {n} {n === 1 ? 'line' : 'lines'} · one save</span>
+          <span className={s.saveLine} role="status">{note ?? `${units} ${units === 1 ? 'unit' : 'units'} · ${n} ${n === 1 ? 'line' : 'lines'} · one save`}</span>
           <Button touch size="lg" variant="quiet" onClick={onEmpty} heldReason={n ? null : 'The carton is empty'}><Trash2 size={16} aria-hidden /> Empty</Button>
           <Button touch size="lg" variant="primary" onClick={onSave} heldReason={saveHeld}><Check size={16} aria-hidden /> Save carton · {units}</Button>
         </div>

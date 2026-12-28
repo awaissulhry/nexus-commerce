@@ -19,7 +19,7 @@ import type { StockLocation } from './importModel'
 import s from './import.module.css'
 
 const ALL = '__all__'
-export const ALL_LOCATIONS_HELD = comingLater('the stock file reads one location; one file for all own locations needs the server')
+export const ALL_LOCATIONS_HELD = comingLater('one file for all locations. Today: one location at a time')
 
 export function ExportTab({ locations, defaultCode, phone }: { locations: readonly StockLocation[]; defaultCode: string; phone: boolean }) {
   const [code, setCode] = useState(defaultCode)

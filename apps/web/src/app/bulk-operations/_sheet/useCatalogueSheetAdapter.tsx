@@ -43,7 +43,7 @@ import { useUnpinOnNarrowSheet } from '@/app/products/[id]/edit/_studio/sheet/us
 import { useReferenceNames } from '@/app/products/[id]/edit/_studio/sheet/useReferenceNames'
 import { useSheetColumns } from '@/app/products/[id]/edit/_studio/sheet/useSheetColumns'
 import { useSheetControl } from '@/app/products/[id]/edit/_studio/sheet/useSheetControl'
-import { useSheetGeometry } from '@/app/products/[id]/edit/_studio/sheet/useSheetGeometry'
+import { useBandForDensity, useSheetGeometry } from '@/app/products/[id]/edit/_studio/sheet/useSheetGeometry'
 import { useSheetGridBindings } from '@/app/products/[id]/edit/_studio/sheet/useSheetGridBindings'
 import { useSheetPreferences } from '@/app/products/[id]/edit/_studio/sheet/useSheetPreferences'
 import { flaggedColumnKeys, IDENTITY_COLUMN, orderColumnKeys, rankOfColumn, RESERVED_COLUMN_IDS } from '@/app/products/[id]/edit/_studio/sheet/views'
@@ -61,6 +61,7 @@ import { DEFAULT_VIEW_ID, OFFERED_COLUMN_KEYS, columnsToRead, defaultView, sameC
 import { useCatalogueSheet } from './useCatalogueSheet'
 import type { CatalogueRead, CatalogueTotals } from './catalogueRead'
 import { getBackendUrl } from '@/lib/backend-url'
+import { refusedCells } from '@/lib/refused-cells'
 
 /** The views keep no page state here: the page's search, filters and page live in its address (contract C5). */
 type CataloguePageState = Record<string, never>
@@ -141,6 +142,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
   const { apiRef, gridReady, getGridApi, bindGridApi, releaseGrid, refusalReason, onCellFocused, onCellDoubleClicked, onCellKeyDown,
     onSelectionChanged, clearSelection, rowSelection, selectedRows, setSelectedRows, showRefusedOnly, setShowRefusedOnly, announceRefusals } = useProductSheetInteraction<StudioRow>('master')
   const { toast } = useToast()
+  const onValueRefused = useMemo(() => refusedCells((words) => toast(words, 'danger')), [toast])
   const savedAtRef = useRef<(at: string) => void>(() => undefined)
   const columnByKeyRef = useRef<Map<string, SheetColumn>>(new Map())
 
@@ -255,6 +257,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
       applyPageState: () => undefined,
     },
   })
+  useBandForDensity(sheetColumns.density, remeasureSoon)
   const { onGridReady, onGridPreDestroyed } = useSheetGridBindings({ apiRef, sheetColumns, bindGridApi, releaseGrid, bindWriter: bindGrid, clearRows: () => setSelectedRows([]) })
   const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'master', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell })
   useUnpinOnNarrowSheet(getGridApi, gridReady)
@@ -270,7 +273,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
 
   const attributeColumns = useMemo(() => {
     if (!sheet) return []
-    const built = control.decorate(buildSheetColumns('master', { columns: schemaColumns.filter((c) => c.key !== SCOPE_PROGRESS_COLUMN), tracker, locale, market, reservedColumnIds: RESERVED_COLUMN_IDS, isChipCell }, rowsRef))
+    const built = control.decorate(buildSheetColumns('master', { columns: schemaColumns.filter((c) => c.key !== SCOPE_PROGRESS_COLUMN), tracker, locale, market, reservedColumnIds: RESERVED_COLUMN_IDS, isChipCell, onValueRefused }, rowsRef))
     // A cell that follows a formula is held here, with its reason (formulas are kept in the product's studio).
     return built.map((def) => {
       if ('children' in def) return def
@@ -281,7 +284,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
         : (p) => !formulaOf(p.data, colId) && !!own
       return colId === 'name' ? { ...def, editable, flex: 1, minWidth: TITLE_MIN_WIDTH } : { ...def, editable }
     })
-  }, [sheet, schemaColumns, tracker, locale, market, isChipCell, control.decorate])
+  }, [sheet, schemaColumns, tracker, locale, market, isChipCell, onValueRefused, control.decorate])
 
   const readinessColumn = useMemo<ColDef<StudioRow>>(() => ({ ...progressColumn<StudioRow>({
     colId: SCOPE_PROGRESS_COLUMN,
@@ -362,21 +365,20 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
     reload()
   }, [writer, refused, reload, reloadConfirm])
 
-  const [exportNote, setExportNote] = useState<string | null>(null)
   const onExport = useCallback(() => {
     const api = getGridApi()
     if (!api || api.isDestroyed() || !sheet) return
     try {
-      const r = exportGridCsv<StudioRow>(api, `bulk-operations-${market}-page-${page}`, {
+      const r = exportGridCsv<StudioRow>(api, `bulk-operations-shared-product-page-${page}`, {
         columns: sheetColumns.orderedKeys,
         leading: [{ colId: '__sku', header: 'SKU', value: (row) => row.sku }],
         narrowed: !!props.search,
       })
-      setExportNote(`${r.rows} rows · ${r.columns} columns → ${r.fileName} · this page, for review`)
+      toast(`Exported this page: ${r.rows} ${r.rows === 1 ? 'row' : 'rows'} · ${r.columns} columns to ${r.fileName}`, 'success')
     } catch (e) {
-      setExportNote(e instanceof GridExportRefused ? e.message : 'Could not build the file.')
+      toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger')
     }
-  }, [getGridApi, sheet, market, page, sheetColumns.orderedKeys, props.search])
+  }, [getGridApi, sheet, page, sheetColumns.orderedKeys, props.search, toast])
 
   /* Find and replace in the titles (DS-5): ONE operation, one save, one ⌘Z. The selection bar's button opens it too. */
   const [findOpen, setFindOpen] = useState(false)
@@ -455,7 +457,6 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
     footerNote: <SheetFooterNote showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed() }} source={saveStatus} layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} />,
     footerBefore: reloadConfirm.element,
     footerExtra: <>
-      {exportNote && <span className="nds-cell-muted">{exportNote}</span>}
       {conflicts.length > 0 && <Button size="sm" variant="link" onClick={reload}>{conflicts.length} {conflicts.length === 1 ? 'row' : 'rows'} changed elsewhere — refresh</Button>}
     </>,
     notice: <>

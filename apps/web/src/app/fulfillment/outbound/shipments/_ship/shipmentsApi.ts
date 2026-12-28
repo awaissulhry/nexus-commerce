@@ -10,6 +10,8 @@
  *   readTrackingOptions(ch)     GET  /api/fulfillment/carriers/tracking-options?channel=
  *   readCustoms(id)             GET  /api/fulfillment/shipments/:id/customs-preflight
  *   saveTracking(id, body)      PATCH /api/fulfillment/shipments/:id/tracking
+ *   toOwnCourier(id)           PATCH /api/fulfillment/shipments/:id/service {carrierCode: 'MANUAL'}
+ *   labelIsRight(id)            POST /api/fulfillment/shipments/:id/label-right {found: 'right'}
  *   holdShipments(ids, reason)  POST /api/fulfillment/shipments/bulk-hold
  *   trashShipments(ids)         POST /api/fulfillment/shipments/bulk-soft-delete
  *   markShipped(id)             POST /api/fulfillment/shipments/:id/mark-shipped           (not keyed: a second press is
@@ -27,6 +29,7 @@
  *   deleteShipments(ids ≤ 200)  POST /api/fulfillment/shipments/bulk-hard-delete         (409 SHIPMENT_LABELLED for a label)
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { IDEMPOTENCY_KEY_HEADER, commandKeyFor, sendCommand, type CommandConflict } from '@/lib/command-key'
 import { moneyMoved, type BulkRate, type Refusal, type ShipListAnswer, type ShipRow } from './shipmentsModel'
 import { readUnrecorded } from './unrecordedStore'
@@ -113,8 +116,16 @@ export interface CustomsPreflight {
 }
 export const readCustoms = (id: string) => call<CustomsPreflight>(`/fulfillment/shipments/${id}/customs-preflight`)
 
-export const saveTracking = (id: string, body: { trackingNumber: string; carrier: string; carrierOther?: string }) =>
+export const saveTracking = (id: string, body: { trackingNumber: string; carrier: string; carrierOther?: string; /** The number that the window showed; null = none. */ seen: string | null }) =>
   call<Refusal>(`/fulfillment/shipments/${id}/tracking`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(body) })
+
+/** "I use my own courier": no label is bought; the number is typed by hand. */
+export const toOwnCourier = (id: string) =>
+  call<Refusal>(`/fulfillment/shipments/${encodeURIComponent(id)}/service`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ carrierCode: 'MANUAL' }) })
+
+/** The buyer has a new address at the shop, and the label is right all the same. */
+export const labelIsRight = (id: string) =>
+  call<Refusal>(`/fulfillment/shipments/${encodeURIComponent(id)}/label-right`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ found: 'right' }) })
 
 export const holdShipments = (ids: readonly string[], reason: string) =>
   call<{ held: number; skipped: number } & Refusal>('/fulfillment/shipments/bulk-hold', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ shipmentIds: ids, reason }) })
@@ -122,7 +133,7 @@ export const holdShipments = (ids: readonly string[], reason: string) =>
 export const trashShipments = (ids: readonly string[]) =>
   call<{ changed: number; skipped: number; shipments?: unknown[] } & Refusal>('/fulfillment/shipments/bulk-soft-delete', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids }) })
 
-export const packSlipsHref = (orderIds: readonly string[]) => api(`/orders/bulk-packing-slips.html?ids=${orderIds.map(encodeURIComponent).join(',')}`)
+export const packSlipsHref = (orderIds: readonly string[]) => fileUrl(`/api/orders/bulk-packing-slips.html?ids=${orderIds.map(encodeURIComponent).join(',')}`)
 
 export const markShipped = (id: string) =>
   call<Refusal & { status?: string }>(`/fulfillment/shipments/${encodeURIComponent(id)}/mark-shipped`, { method: 'POST', headers: JSON_HEADERS, body: '{}' })

@@ -147,6 +147,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     onSent: () => { onNotice(NOTICES.asked(draftUnits.current.units, draftUnits.current.from)); onChanged() },
     onDeleted: () => { onNotice(NOTICES.deleted()); onGone() },
     onSaved: onChanged,
+    onLost: onNotice,
   })
   draftUnits.current = draft.send
   const writesOn = useWritesOn(isDraft ? planId : null)
@@ -659,6 +660,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       <DetailModal
         open={open}
         onClose={onClose}
+        fixedHeight
         title={<span className={s.titleWrap}>{head?.title ?? PAGE_COPY.title}</span>}
         subtitle={plan ? windowLine(plan) : head?.subtitle}
         meta={pill ? (

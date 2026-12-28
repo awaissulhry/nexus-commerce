@@ -1,18 +1,15 @@
 /**
- * The buyer as a paper for the tax office prints them: invoice, credit note and both XML.
+ * The buyer on a paper whose number keeps no `words`: a number from before paper-buyer.ts. It says what it always said, right or
+ * wrong. Every new number keeps its buyer, and never comes here.
  *
- * Until 25 December 2026 a paper took `Order.customerName` for the name and knew only some spellings of a street. On an eBay
- * order that name is the buyer's NICKNAME, the street stands under `addressLine1`, and the mail address is one Nexus made up
- * (`…@buyer.ebay.invalid`): the paper said the nickname, no street, and that address. The packing slip was right (ship-to.ts).
- *
- * Now the paper reads the channel's own address in every spelling (`shipToOf`, without the address a person changed for the
- * parcel: tax values are as of the order). A name nobody knows stays what it was, for example "Amazon customer".
+ * Until the repair on live a paper took `Order.customerName` for the name (on eBay the buyer's NICKNAME), knew only some spellings
+ * of a street, and printed any mail address, also one Nexus made up. From the repair on live reads the channel's own address.
  */
 import { shipToOf } from './ship-to.js'
 
 /**
- * A paper is worked out again at each download, and a number keeps no name. A paper numbered before this moment still prints
- * what it went out with; whether it may change is for the accountant to say, not for Nexus. (As LINE_WORTH_SINCE, line-worth.ts.)
+ * The moment of the repair on live (26 December 2026). A number of before it says what it went out with; a number that live gave
+ * after it says the real name. (Our own numbers keep their words and never ask here.)
  */
 export const REAL_BUYER_SINCE = new Date('2026-12-26T19:15:00.000Z')
 
@@ -40,7 +37,7 @@ function inXml(buyer: Omit<PrintedBuyer, 'xml'>, line1: string, state: string | 
   }
 }
 
-/** `issuedAt`: when the paper got its number; null = it has none (a pro forma). */
+/** `issuedAt`: when the paper got its number. */
 export function printedBuyer(order: PrintedOrder, issuedAt: Date | null): PrintedBuyer {
   const a = (order.shippingAddress ?? {}) as Record<string, string | undefined>
   if (issuedAt && issuedAt < REAL_BUYER_SINCE) {

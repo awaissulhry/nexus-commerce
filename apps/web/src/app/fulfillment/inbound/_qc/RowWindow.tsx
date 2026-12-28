@@ -212,7 +212,7 @@ function QcLines({ data, line, row, allRows, goRow, paneId, now, decided, onProb
                 {receipts.map((r) => (
                   <div key={r.id} role="row" className={`${s.winTr} ${s.winReceiptRow}`}>
                     <span role="cell">{r.when}</span>
-                    <span role="cell" className={s.cut}>{r.who}</span>
+                    <span role="cell" className={s.cut} title={r.who}>{r.who}</span>
                     <span role="cell" className={s.right}>{r.qty}</span>
                     <span role="cell"><Tag tone={r.qc.tone}>{r.qc.word}</Tag></span>
                     <span role="cell">{r.lot ?? '—'} · {r.bin}</span>
@@ -239,7 +239,7 @@ function DecidePane({ paneId, sku, row, decided, onProblem, onBack, held, onPass
     <section id={paneId} tabIndex={-1} className={s.pane} aria-label={`Decide ${sku}`}>
       <header className={s.paneHead}>
         <h3 className={s.winHead}>{sku} · decide</h3>
-        <span className={s.muted}>Sends the count you see; 409 if it moved</span>
+        <span className={s.muted}>If somebody changed the count meanwhile, nothing happens and you see why</span>
       </header>
       {note && (
         <Banner tone={note.tone} title={note.title} onDismiss={onDismissNote}

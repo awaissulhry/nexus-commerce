@@ -84,8 +84,8 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
       [randomUUID(), WS, ids.low, new Date(Date.now() - 10 * DAY), new Date(Date.now() - 8 * DAY)])
     await q(`INSERT INTO "StockMovement" (id, "workspaceId", "productId", change, "balanceAfter", reason, "locationId", actor, "createdAt") VALUES ($1,$2,$3,5,5,'MANUAL_ADJUSTMENT',$4,'user-1',$5)`,
       [randomUUID(), WS, ids.low, own, new Date(Date.now() - 5 * DAY)])
-    await q(`INSERT INTO "StockMovement" (id, "workspaceId", "productId", change, "balanceAfter", reason, "createdAt") VALUES ($1,$2,$3,-1,4,'ORDER_PLACED',$4)`,
-      [randomUUID(), WS, ids.low, new Date(Date.now() - 4 * DAY)])
+    await q(`INSERT INTO "StockMovement" (id, "workspaceId", "productId", change, "balanceAfter", reason, "locationId", "createdAt") VALUES ($1,$2,$3,-1,4,'ORDER_PLACED',$4,$5)`,
+      [randomUUID(), WS, ids.low, own, new Date(Date.now() - 4 * DAY)])
     const alertAt = new Date(Date.now() - 1 * DAY)
     for (const user of ['u1', 'u2']) {
       await q(`INSERT INTO "Notification" (id, "workspaceId", "userId", type, title, "entityType", "entityId", "createdAt") VALUES ($1,$2,$3,'SUPPLY','SUP-LOW is Low','Product',$4,$5)`,
@@ -287,8 +287,8 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
 
   it('the story pages by cursor and names a failing source while answering the rest', async () => {
     for (let i = 0; i < 55; i++) {
-      await q(`INSERT INTO "StockMovement" (id, "workspaceId", "productId", change, "balanceAfter", reason, "createdAt") VALUES ($1,$2,$3,1,$4,'INVENTORY_COUNT',$5)`,
-        [randomUUID(), WS, ids.over, 500 + i, new Date(Date.now() - (i + 1) * 3_600_000)])
+      await q(`INSERT INTO "StockMovement" (id, "workspaceId", "productId", change, "balanceAfter", reason, "locationId", "createdAt") VALUES ($1,$2,$3,1,$4,'INVENTORY_COUNT',$5,$6)`,
+        [randomUUID(), WS, ids.over, 500 + i, own, new Date(Date.now() - (i + 1) * 3_600_000)])
     }
     const page1 = await inBusiness(() => story.getSupplyStory(ids.over!, { range: 30 }))
     expect(page1).toMatchObject({ total: 55, nextCursor: expect.any(String) })

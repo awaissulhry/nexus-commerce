@@ -69,6 +69,11 @@ export interface SyncQueueRow {
   reasonWillRetry: boolean
   targetChannel: string
   targetRegion: string | null
+  /** The market of the listing the update is for; `targetRegion` can hold a region ("EU") instead. */
+  marketplace: string | null
+  accountId: string | null
+  /** A newer update of the same listing and field exists: this one failed and nothing is lost. */
+  replaced: boolean
   syncType: string
   syncStatus: string
   /** Null until the write actually landed — what separates "old" from "STUCK". */
@@ -257,7 +262,8 @@ export interface SyncCause {
 export function groupByCause(rows: SyncQueueRow[]): SyncCause[] {
   const byCause = new Map<string, SyncQueueRow[]>()
   for (const r of rows) {
-    const c = causeOf(r)
+    // Whatever failed, a newer update took its place: one quiet group, never mixed with the ones that need somebody.
+    const c = r.replaced ? REPLACED : causeOf(r)
     const list = byCause.get(c)
     if (list) list.push(r)
     else byCause.set(c, [r])
@@ -270,29 +276,56 @@ export function groupByCause(rows: SyncQueueRow[]): SyncCause[] {
       since: group.reduce((oldest, r) => (r.createdAt < oldest ? r.createdAt : oldest), group[0].createdAt),
       codes: [...new Set(group.map((r) => r.errorCode).filter((c): c is string => !!c))].sort(),
     }))
-    .sort((a, b) => b.rows.length - a.rows.length || a.cause.localeCompare(b.cause))
+    .sort((a, b) => Number(a.cause === REPLACED) - Number(b.cause === REPLACED) || b.rows.length - a.rows.length || a.cause.localeCompare(b.cause))
+}
+const REPLACED = 'replaced by a newer update'
+
+/* ── the words ─────────────────────────────────────────────────────────────────────────────── */
+
+/** What an update carries, as a person says it. A type this page does not know keeps its own words, never its code. */
+const UPDATE_WORDS: Record<string, string> = {
+  PRICE_UPDATE: 'Price', BUSINESS_PRICE_UPDATE: 'B2B price', QUANTITY_UPDATE: 'Stock', CONTENT_UPDATE: 'Texts', ATTRIBUTE_UPDATE: 'Product data',
+  IMAGE_UPDATE: 'Photos', LISTING_SYNC: 'Listing', FULL_SYNC: 'Whole listing', UNPUBLISH_LISTING: 'End of the listing', DELETE_LISTING: 'Delete of the listing',
+}
+export const updateWords = (syncType: string): string => UPDATE_WORDS[syncType] ?? sentenceCase(syncType)
+const sentenceCase = (code: string) => { const w = code.toLowerCase().replace(/_/g, ' '); return w.charAt(0).toUpperCase() + w.slice(1) }
+
+/** Why a group failed and what to do, in one title and one sentence. `replaced` = nothing to do, whatever failed. */
+export function causeWords(cause: SyncCause): { title: string; advice: string; tone: 'danger' | 'warning' | 'neutral' } {
+  if (cause.rows.every((r) => r.replaced)) return { title: 'A newer update took its place', advice: 'Nothing is lost and there is nothing to do.', tone: 'neutral' }
+  const dead = cause.rows.every((r) => !r.reasonWillRetry)
+  const waits = 'Nexus tries again by itself.'
+  switch (groupReason(cause)) {
+    case 'gated': return { title: 'Sending is switched off', advice: 'Nexus did not send it, on purpose. Ask the person who runs Nexus to switch sending on.', tone: 'neutral' }
+    case 'throttled': return { title: 'The channel was too busy', advice: dead ? 'Nexus tried several times and stopped. Send it again.' : waits, tone: dead ? 'warning' : 'neutral' }
+    case 'internal': return { title: 'Nexus stopped it before it was sent', advice: dead ? 'The value was old or not safe to send. Check the row, then send it again.' : waits, tone: dead ? 'warning' : 'neutral' }
+    case 'rejected': return { title: 'The channel said no', advice: dead ? 'Repair the value the message names, then send it again.' : `Repair the value the message names. ${waits}`, tone: 'danger' }
+    default: return { title: 'It failed, and the reason is not clear', advice: dead ? 'Read the message, check the row, then send it again.' : waits, tone: 'danger' }
+  }
+}
+
+/** The rows of a group that "Send again" can take: failed, and not already replaced by a newer update. */
+export const sendableIds = (cause: SyncCause): string[] => cause.rows.filter((r) => !r.replaced && (r.isDead || r.syncStatus === 'FAILED')).map((r) => r.id)
+
+/** What the numbers under each filter count. */
+export const FILTER_WORDS: Record<SyncFilter | 'all', { label: string; noun: [string, string]; none: string }> = {
+  dead: { label: 'Failed', noun: ['update failed', 'updates failed'], none: 'No update has failed for good.' },
+  retrying: { label: 'Trying again', noun: ['update is tried again', 'updates are tried again'], none: 'No update is being tried again.' },
+  stuck: { label: 'Waiting over a day', noun: ['update waits for more than a day', 'updates wait for more than a day'], none: 'No update waits for more than a day.' },
+  all: { label: 'All updates', noun: ['update', 'updates'], none: 'Nexus has sent no update for this product here yet.' },
 }
 
 /**
- * The one-line verdict above the groups.
- *
- * Says the shape, not just the size — "2,553 failures across 3 causes" is actionable where "2,553
- * failures" is only alarming.
+ * The one line above the groups. Every number comes from the SERVER's rollup, never from the rows in hand: the page holds
+ * at most 200 of them, and a page that counts itself reported 50 of 269.
  */
-export function summarise(serverCauses: ServerCause[], total: number, filterLabel: string): string {
-  if (total === 0) return 'Nothing queued or failing on this coordinate.'
+export function summarise(serverCauses: ServerCause[], total: number, filter: SyncFilter | 'all'): string {
+  const words = FILTER_WORDS[filter]
+  if (total === 0) return words.none
   const n = (v: number) => v.toLocaleString('en-GB')
-  const causeWord = serverCauses.length === 1 ? 'cause' : 'causes'
-
-  /**
-   * Both numbers come from the SERVER's rollup, so neither is a page reporting itself as a total.
-   * The previous version derived them from the rows in hand — 50 of 269 printed beside a chip
-   * reading `Dead (269)` — and the "N causes" it printed could be short by a whole cause.
-   */
+  const head = `${n(total)} ${words.noun[total === 1 ? 0 : 1]}`
   const need = serverCauses.reduce((a, c) => a + c.actionableCount, 0)
-  const needPart =
-    need === total ? '' : ` · ${need === 0 ? 'none need you' : `${n(need)} ${need === 1 ? 'needs' : 'need'} you`}`
-  return `${n(total)} ${filterLabel} across ${serverCauses.length} ${causeWord}${needPart}`
+  return need === total || filter === 'all' ? `${head}.` : `${head} · ${need === 0 ? 'none needs you' : `${n(need)} ${need === 1 ? 'needs' : 'need'} you`}.`
 }
 
 /** Sources this console would show if they ever held data — named so silence is not read as "none". */

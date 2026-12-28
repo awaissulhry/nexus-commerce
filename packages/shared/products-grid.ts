@@ -9,7 +9,8 @@
 // id means); dimensions that are not columns — the KPI tile, stock level, fulfilment, family,
 // workflow stage, missing channel — travel as page context.
 
-export type KpiTile = 'active' | 'out-of-stock' | 'attention' | null
+/** `attention` = no photos (its name since the first saved views); the two others are the other things a product may lack. */
+export type KpiTile = 'active' | 'out-of-stock' | 'attention' | 'no-description' | 'no-brand' | null
 
 /** The accordion dimensions that are NOT grid columns, as the operator sees them (codes). */
 export interface ProductGridContextFilters {
@@ -32,7 +33,31 @@ export interface ProductGridContextFilters {
    * disagree about what the word means.
    */
   variationMapping: string[]
+  /*
+   * 24 December 2026 — three questions a FAMILY answers with its sizes, because the sizes are what is sold. "Its sizes" are
+   * the variations that are not deleted; a product without sizes, and a size on its own row, answers for itself. Several
+   * words of one filter are "or". The rules live in `apps/api/src/services/products/size-facts.ts`.
+   */
+  /**
+   * Market, as "CHANNEL:CODE" ("AMAZON:IT"; the code alone would mix Amazon Italy with eBay Italy): the product itself or one
+   * of its sizes has a listing there, in any state, a draft too (the same as the Channels column's filter).
+   */
+  markets: string[]
+  /**
+   * Bar code (GTIN, EAN or UPC): `has` everything that is sold has one (a family: every size, whatever the family itself
+   * holds) · `part` some of it has · `none` nothing has.
+   */
+  barCode: string[]
+  /**
+   * Differs from the channel, as the last comparison of each channel found it (`ChannelDrift`: stock, price or texts that are
+   * not what Nexus holds): `yes` a listing of it or of a size differs · `no` at least one was compared and none differs ·
+   * `unknown` none was ever compared.
+   */
+  channelDiffers: string[]
 }
+
+export const BAR_CODE_VALUES = ['has', 'part', 'none'] as const
+export const CHANNEL_DIFFERS_VALUES = ['yes', 'no', 'unknown'] as const
 
 export interface ProductsGridContext {
   language?: string
@@ -81,6 +106,23 @@ export interface CatalogTranslatePreview {
   estimates: Array<{ provider: string; model: string; usd: number; inputTokens: number; outputTokens: number }>
   generationEnabled: false
   gate: string
+}
+
+// ── Out, low or enough: ONE rule for the Stock filter, the chip "Out of stock" and the colour in the row ─────────────
+/** Where a product without a limit of its own is "low". (The database gives every product one, `Product.lowStockThreshold`.) */
+export const LOW_STOCK_WITHOUT_LIMIT = 5
+export type StockLevelWord = 'out' | 'low' | 'ok'
+/**
+ * The pieces that say whether a product is out or low: its OWN ones, the number that the row shows first. Only a product that lives at
+ * Amazon alone (no own piece, and its fulfilment is FBA) is judged by its pieces there. `fulfilment` is the word of the row.
+ */
+export function countedStock(stock: { own: number; amazon: number; fulfilment: string | null | undefined }): { from: 'own' | 'amazon'; pieces: number } {
+  return stock.own <= 0 && stock.fulfilment === 'FBA' ? { from: 'amazon', pieces: stock.amazon } : { from: 'own', pieces: stock.own }
+}
+/** `limit`: the product's own ("low" up to and with it). */
+export function stockLevelOf(pieces: number, limit: number | null | undefined): StockLevelWord {
+  if (pieces <= 0) return 'out'
+  return pieces <= (limit ?? LOW_STOCK_WITHOUT_LIMIT) ? 'low' : 'ok'
 }
 
 // ── AG's filter model, the three shapes this grid uses ────────────────────────────────────────
@@ -204,6 +246,8 @@ export interface ProductsListStats {
   draft: number
   inStock: number
   outOfStock: number
+  /** 2026-12-24 — products of the same scope that lack something; on the page's own first read only. */
+  missing?: { photos: number; description: number; brand: number }
 }
 
 export interface ProductsGridResponse<TRow = unknown> {
@@ -217,6 +261,7 @@ export interface ProductsGridResponse<TRow = unknown> {
 
 export const EMPTY_CONTEXT_FILTERS: ProductGridContextFilters = {
   stock: [], fulfillment: [], families: [], workflowStages: [], missingChannels: [], variationMapping: [],
+  markets: [], barCode: [], channelDiffers: [],
 }
 
 export interface CatalogTranslationRun { id: string; status: string; productCount: number; changeCount: number; createdAt: string; completedAt: string | null }

@@ -32,7 +32,8 @@ import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, InfoTip, Input, Tag, Toggle } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { ReadError } from '../../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
@@ -72,7 +73,7 @@ async function saveOrder(ordered: readonly ShippingRule[]): Promise<{ saved: num
 }
 
 export default function RulesScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const query = useSearchParams()?.toString() ?? ''
   const params = useMemo(() => parseRulesParams(query), [query])
   const { status: authStatus, has } = useAuth()
@@ -258,6 +259,7 @@ export default function RulesScreen() {
     { key: 'Space', label: 'Switch on or off', run: () => { const f = focused(); if (f && !held) toggle(f.row) }, disabled: held ?? false },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true })
+  usePageKeys(narrow ? null : RULES_KEY_HINTS)
   // Alt+↑ / Alt+↓ move the focused rule (the shortcut hook leaves modifier keys alone). Caught on the way down, before
   // the grid's own ArrowUp / ArrowDown moves the focus to the next row.
   useEffect(() => {

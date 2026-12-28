@@ -36,6 +36,7 @@ import { automateOffer, codeSentence } from './queueWords'
 import { PlanSection } from './PlanSteps'
 import { NOT_FOUND_WORDS, useApprovalDetail } from './useApprovalDetail'
 import styles from './ApprovalDrawer.module.css'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 /** The slide-over's width; it is never wider than the viewport (a phone gets the full width). */
 export const APPROVAL_DRAWER_WIDTH = 640
@@ -413,7 +414,7 @@ function RejectCard({ row, reason, busy, onReason, onCancel, onReject }: {
         </Field>
         <div className={styles.overlayActions}>
           <Button size="md" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button size="md" variant="primary" type="submit" disabled={busy}>{busy ? 'Rejecting…' : 'Reject'}</Button>
+          <Button size="md" variant="primary" type="submit" disabled={busy}><SteadyWords now={busy ? 'Rejecting…' : 'Reject'} all={['Reject', 'Rejecting…']} /></Button>
         </div>
       </form>
     </DrawerOverlayCard>
@@ -444,7 +445,7 @@ function UndoChangeCard({ detail, busy, error, onCancel, onUndo }: {
         {error && <Banner tone="danger" title="Not undone">{error}</Banner>}
         <div className={styles.overlayActions}>
           <Button ref={cancel} size="md" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button size="md" variant="primary" onClick={onUndo} disabled={busy}>{busy ? 'Asking…' : 'Undo the change'}</Button>
+          <Button size="md" variant="primary" onClick={onUndo} disabled={busy}><SteadyWords now={busy ? 'Asking…' : 'Undo the change'} all={['Undo the change', 'Asking…']} /></Button>
         </div>
       </div>
     </DrawerOverlayCard>

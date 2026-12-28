@@ -25,7 +25,7 @@ import { CheckCircle2, ExternalLink } from 'lucide-react'
 import type { ReadinessDestination, ReadinessDetail, ReadinessProblem } from '@nexus/shared/listing-readiness'
 import Link from '@/lib/workspaces/Link'
 import { Button, Pill, Tag } from '@/design-system/primitives'
-import { AsOf, Banner, Disclosure, EmptyState } from '@/design-system/components'
+import { useNarrow, AsOf, Banner, Disclosure, EmptyState } from '@/design-system/components'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import type { ModalProps } from '@/design-system/components/Modal'
 import { SELLING_STATE_TONE, SELLING_STATE_WORD, SellingStatePill, SkuTag, readinessMeta } from '@/design-system/grid'
@@ -36,8 +36,11 @@ import {
   detailPath, emptyWords, inBusiness, initialFocus, listingTotal, listingWords, moreWords, problemKindLabel, productTitle, publishStartKey,
   requiredByWords, salesHref, shownTab, stateLine, syncActivityHref, syncedWords, tabCount, tabLabel, windowTabs, windowTitle, type ListingTab,
 } from './listingDialogModel'
+import { usePermission } from '@/lib/auth/AuthProvider'
+import { PUBLISH_PERMISSION_REASON } from './listingsBulk'
+import { plainMessage } from './plainMessage'
 import { ChannelTab, HistoryTab, PriceTab } from './ListingDialogTabs'
-import { channelLabel, destinationLines } from './marketChips'
+import { channelLabel, destinationLines, stateWord } from './marketChips'
 import { absoluteTime } from './relativeTime'
 import styles from './ListingDialog.module.css'
 
@@ -75,7 +78,8 @@ export function ListingDialog({
 }: ListingDialogProps) {
   const [read, setRead] = useState<Read | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [publishing, setPublishing] = useState(false)
+  const [publishing, setPublishing] = useState(false), narrow = useNarrow()
+  const noPublish = !usePermission('products.publish')
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { if (!open) setRead(null) }, [open])
 
@@ -144,8 +148,9 @@ export function ListingDialog({
         </Button>
       )}
       <span className="grow" />
-      <Button onClick={onClose}>Close</Button>
-      {detail && startKey && <Button onClick={() => setPublishing(true)}>Publish…</Button>}
+      {/* A phone has the X in the corner; a third line of buttons took the room of the words. */}
+      {!narrow && <Button onClick={onClose}>Close</Button>}
+      {detail && startKey && <Button onClick={() => setPublishing(true)} heldReason={noPublish ? PUBLISH_PERMISSION_REASON : null}>Publish…</Button>}
       {detail && <Button asChild variant="primary"><Link href={inBusiness(detail.editorHref)}>Open in studio</Link></Button>}
     </>
   )
@@ -179,6 +184,7 @@ export function ListingDialog({
       <DetailModal
         open={open}
         onClose={onClose}
+        fixedHeight
         title={title}
         subtitle={detail ? <Summary detail={detail} now={now} /> : undefined}
         meta={switcher}
@@ -220,11 +226,11 @@ export function ListingDialog({
 /** Readiness, the channel's selling state, and when each was last known. */
 function Summary({ detail, now }: { detail: ReadinessDetail; now: number }) {
   const meta = readinessMeta(detail.state, 'scope')
-  const parts = listingTotal(detail.counts) > 1 ? stateLine(detail.counts) : null
+  const parts = listingTotal(detail.counts) > 1 ? stateLine(detail.counts, detail.destination.channel) : null
   const live = detail.channel?.summary ?? null
   return (
     <span className={styles.summary}>
-      <Pill tone={meta.tone}>{meta.label}</Pill>
+      <Pill tone={meta.tone}>{stateWord(detail.state, detail.destination.channel)}</Pill>
       {live && (
         <span title={`On ${channelLabel(detail.destination.channel)}`}>
           <SellingStatePill pill={{ label: SELLING_STATE_WORD[live.state] ?? live.state, tone: SELLING_STATE_TONE[live.state] ?? 'neutral', glyph: 'dot' }} />
@@ -244,8 +250,9 @@ function Summary({ detail, now }: { detail: ReadinessDetail; now: number }) {
 /** The Readiness tab: the Fix window's content. */
 function ReadinessBody({ detail, destinationLabel, note }: { detail: ReadinessDetail; destinationLabel: string; note: string | null }) {
   const headingId = useId()
-  const notSetUp = readinessMeta('absent', 'scope').label
-  const empty = !note && detail.problems.length === 0 && detail.notes.length === 0 ? emptyWords(detail.state, destinationLabel) : null
+  const { channel } = detail.destination
+  const notSetUp = stateWord('absent', channel)
+  const empty = !note && detail.problems.length === 0 && detail.notes.length === 0 ? emptyWords(detail.state, destinationLabel, channel) : null
   return (
     <div className={styles.body}>
       {/* A listing on a destination Nexus does not check (no account, a market outside the footprint, …): why. */}
@@ -256,7 +263,7 @@ function ReadinessBody({ detail, destinationLabel, note }: { detail: ReadinessDe
             const meta = readinessMeta(language.state, 'scope')
             return (
               <span key={language.locale} className={styles.language}>
-                {languageLabel(language.locale)} <Pill tone={meta.tone}>{meta.label}</Pill>
+                {languageLabel(language.locale)} <Pill tone={meta.tone}>{stateWord(language.state, channel)}</Pill>
               </span>
             )
           })}
@@ -311,7 +318,7 @@ function ProblemItem({ problem }: { problem: ReadinessProblem }) {
           </span>
         )}
       </div>
-      {problem.message && <p className={styles.message}>{problem.message}</p>}
+      {problem.message && <p className={styles.message}>{plainMessage(problem.message)}</p>}
       {(requiredBy || languages) && (
         <div className={styles.meta}>
           {requiredBy && <span>{requiredBy}</span>}

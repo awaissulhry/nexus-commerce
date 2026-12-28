@@ -26,6 +26,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { buyerLanguageOf } from '../outside/buyer-language.js'
 
 export type SuppressionSource =
   | 'UNSUBSCRIBE_LINK'
@@ -33,6 +34,13 @@ export type SuppressionSource =
   | 'COMPLAINT'
   | 'MANUAL'
   | 'GDPR_REQUEST'
+
+/**
+ * Our two review mails ("How was it?" and the review request). To a buyer they are one thing: the page after the link says "no more
+ * review mails", so stopping one stops both. (Before 24 December 2026 a buyer who stopped "How was it?" got the request 5 days later.)
+ */
+const REVIEW_MAILS: readonly string[] = ['review-sentiment-check', 'review-request']
+const listsOf = (channel: string): Prisma.EmailSuppressionWhereInput[] => [...(REVIEW_MAILS.includes(channel) ? REVIEW_MAILS : [channel]).map((c) => ({ channel: c })), { channel: null }]
 
 export async function isEmailSuppressed(
   email: string,
@@ -43,7 +51,7 @@ export async function isEmailSuppressed(
   const row = await prisma.emailSuppression.findFirst({
     where: {
       email: lower,
-      OR: [{ channel }, { channel: null }],
+      OR: listsOf(channel),
     },
     select: { source: true, reason: true, channel: true },
   })
@@ -58,7 +66,7 @@ export async function addSuppression(opts: {
   reason?: string | null
   ipAddress?: string | null
   userAgent?: string | null
-}): Promise<{ created: boolean }> {
+}): Promise<{ created: boolean; id: string | null }> {
   const lower = opts.email.trim().toLowerCase()
   if (!lower) throw new Error('email is required')
   // Upsert against the (email, channel) unique. Postgres treats NULL as
@@ -68,8 +76,8 @@ export async function addSuppression(opts: {
     const existing = await prisma.emailSuppression.findFirst({
       where: { email: lower, channel: null },
     })
-    if (existing) return { created: false }
-    await prisma.emailSuppression.create({
+    if (existing) return { created: false, id: existing.id }
+    const added = await prisma.emailSuppression.create({
       data: {
         email: lower,
         channel: null,
@@ -79,9 +87,9 @@ export async function addSuppression(opts: {
         userAgent: opts.userAgent ?? null,
       },
     })
-    return { created: true }
+    return { created: true, id: added?.id ?? null }
   }
-  await prisma.emailSuppression.upsert({
+  const row = await prisma.emailSuppression.upsert({
     where: { email_channel: workspaceKey({ email: lower, channel: opts.channel }) },
     update: {
       source: opts.source,
@@ -98,7 +106,7 @@ export async function addSuppression(opts: {
       userAgent: opts.userAgent ?? null,
     },
   })
-  return { created: true }
+  return { created: true, id: row?.id ?? null }
 }
 
 /**
@@ -136,6 +144,21 @@ export async function removeSuppressionsById(ids: readonly string[]): Promise<{ 
 }
 
 /**
+ * The language of the review e-mail this buyer last got, chosen as its sender chose it (by the order's market): the page
+ * after the unsubscribe link speaks it. Null when no such e-mail is known.
+ */
+export async function languageOfLastMail(email: string, channel: string | null): Promise<string | null> {
+  const order = { customerEmail: { equals: email.trim(), mode: 'insensitive' as const } }
+  const select = { order: { select: { marketplace: true, shippingAddress: true, shippingAddressOverride: true } } } as const
+  if (channel === 'review-sentiment-check') {
+    const sent = await prisma.reviewSentimentCheck.findFirst({ where: { order, sentimentEmailSentAt: { not: null } }, orderBy: { sentimentEmailSentAt: 'desc' }, select })
+    return sent ? buyerLanguageOf(sent.order) : null
+  }
+  const sent = await prisma.reviewRequest.findFirst({ where: { order, sentAt: { not: null } }, orderBy: { sentAt: 'desc' }, select })
+  return sent ? buyerLanguageOf(sent.order) : null
+}
+
+/**
  * New links authenticate the email and business. Previously issued links
  * continue to opt out only from the original business.
  */
@@ -153,6 +176,14 @@ export function verifyUnsubscribeToken(email: string, token: string): boolean {
   const equals = (expected: string) => token.length === expected.length && timingSafeEqual(Buffer.from(token), Buffer.from(expected))
   if (!publicLinkSalt() && equals(legacyUnsubscribeToken(email))) return true
   try { return equals(unsubscribeTokenFor(email)) } catch { return false }
+}
+
+/**
+ * Did we make this link with the key? The old kind is the start of `address|key` in plain base64: a long address fills it alone, so
+ * anybody can write one. It still stops the mails (it stands in mails that were sent), but it proves nobody, so it gives no way back.
+ */
+export function unsubscribeTokenIsKeyed(email: string, token: string): boolean {
+  return !!process.env.NEXUS_UNSUBSCRIBE_SECRET && token !== legacyUnsubscribeToken(email) && verifyUnsubscribeToken(email, token)
 }
 
 export function emailFromUnsubscribeToken(token: string, candidates: string[]): string | null {

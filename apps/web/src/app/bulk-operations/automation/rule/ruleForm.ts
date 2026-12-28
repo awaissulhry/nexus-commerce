@@ -6,7 +6,9 @@
  * Nothing stored is lost: a condition tree the page cannot draw (nested, NOT, `exists`) is kept as it is and shown in words;
  * an action keeps every field the page does not edit (`raw`), and a kind of job the page does not edit is kept as saved.
  */
+import { matrixNumberText } from '@/design-system/grid/renderers/matrixCells'
 import type { RuleDraft, RuleField, RuleOperator, RuleRow } from '@/design-system/patterns/RuleBuilder'
+import { amountError, typedWhole } from '@/lib/typed-money'
 
 // ── When ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type Trigger = 'bulk_job_completed' | 'bulk_job_failed_burst' | 'schedule_fired' | 'bulk_cron_tick'
@@ -171,8 +173,28 @@ function stepFromAction(a: Record<string, unknown>): StepForm {
   return step
 }
 
+/**
+ * The number of a price or stock step, "-5" too; undefined when it is none. A percent is the decimal it looks like, pieces are whole
+ * ("1.200" is 1200), and euros that read two ways are asked: "Set to € 1.200" was a price of 1.20 for every product of the rule.
+ */
+export function stepNumber(step: Pick<StepForm, 'jobKind' | 'how' | 'value'>): number | undefined {
+  const text = step.value.trim()
+  if (step.jobKind === 'PRICING_UPDATE' && step.how !== 'PERCENT') return matrixNumberText(text)
+  if (step.jobKind === 'INVENTORY_UPDATE') { const n = typedWhole(text.replace(/^-/, '')); return typeof n === 'number' ? (text.startsWith('-') ? -n : n) : undefined }
+  return /^-?\d+([.,]\d+)?$/.test(text) ? Number(text.replace(',', '.')) : undefined
+}
+
+/** The question of a price step in euros that reads two ways ("1.200"); undefined when there is nothing to ask. */
+export const stepAsks = (step: Pick<StepForm, 'jobKind' | 'how' | 'value'>): string | undefined =>
+  (step.jobKind === 'PRICING_UPDATE' && step.how !== 'PERCENT' && amountError(step.value, '')) || undefined
+
+/** A template's own number, read by the kind of job it makes: "2,50" for "Amount to add (€)" went out as 2. */
+export const templateStep = (template: TemplateRow, value: string) => ({
+  jobKind: MAKE_KINDS.find((k) => k === template.actionType) ?? null, how: str((template.actionPayload as { adjustmentType?: unknown } | null | undefined)?.adjustmentType), value,
+})
+
 /** A step as the API stores it; `approval` false marks a price / stock step `requireApproval: false`. */
-export function actionOf(step: StepForm, live: boolean, approval: boolean): Record<string, unknown> {
+export function actionOf(step: StepForm, live: boolean, approval: boolean, templates: readonly TemplateRow[] = []): Record<string, unknown> {
   const out: Record<string, unknown> = { ...step.raw, type: step.type }
   const filters: Record<string, unknown> = { ...((step.raw.filters as Record<string, unknown>) ?? {}) }
   if (step.productType.trim()) filters.productType = step.productType.trim()
@@ -180,7 +202,9 @@ export function actionOf(step: StepForm, live: boolean, approval: boolean): Reco
   delete out.filters
   if (step.type === 'apply_bulk_template') {
     out.templateId = step.templateId
-    out.params = Object.fromEntries(Object.entries(step.params).filter(([, v]) => v !== ''))
+    const template = templates.find((t) => t.id === step.templateId)
+    const isNumber = (name: string) => template?.parameters?.some((p) => p.name === name && p.type === 'number')
+    out.params = Object.fromEntries(Object.entries(step.params).filter(([, v]) => v !== '').map(([name, v]) => [name, template && isNumber(name) ? String(stepNumber(templateStep(template, v)) ?? v) : v]))
     if (Object.keys(filters).length) out.filters = filters
   }
   if (step.type === 'create_bulk_job') {
@@ -189,7 +213,7 @@ export function actionOf(step: StepForm, live: boolean, approval: boolean): Reco
       out.actionPayload =
         step.jobKind === 'STATUS_UPDATE' ? { status: step.status }
           : step.how === 'ROUND_DOWN_TO_99' ? { adjustmentType: step.how }
-            : { adjustmentType: step.how, value: Number(step.value.replace(',', '.')) }
+            : { adjustmentType: step.how, value: stepNumber(step) }
     }
     out.filters = filters
   }
@@ -300,7 +324,7 @@ export function ruleBody(form: RuleForm, templates: readonly TemplateRow[]) {
     description: form.description.trim() || null,
     trigger: form.trigger,
     conditions: conditionsOf(form),
-    actions: form.steps.map((step) => actionOf(step, isLive(stepChanges(step, templates)), form.approval)),
+    actions: form.steps.map((step) => actionOf(step, isLive(stepChanges(step, templates)), form.approval, templates)),
     enabled: form.enabled,
     dryRun: form.dryRun,
     maxExecutionsPerDay: form.cap,
@@ -333,11 +357,13 @@ export function stepProblem(step: StepForm, index: number, templates: readonly T
     const template = templates.find((t) => t.id === step.templateId)
     const missing = (template?.parameters ?? []).find((p) => p.required && (step.params[p.name] ?? str(p.defaultValue)) === '')
     if (missing) return `${at}: fill in ${missing.label}`
+    const wrong = template?.parameters?.find((p) => p.type === 'number' && step.params[p.name] && stepNumber(templateStep(template, step.params[p.name])) === undefined)
+    if (template && wrong) return `${at}: ${wrong.label}: ${stepAsks(templateStep(template, step.params[wrong.name])) ?? 'enter a number'}`
   }
   if (step.type === 'create_bulk_job' && step.jobKind && step.jobKind !== 'STATUS_UPDATE' && step.how !== 'ROUND_DOWN_TO_99') {
-    if (!/^-?\d+([.,]\d+)?$/.test(step.value.trim())) return `${at}: enter a number`
+    if (stepNumber(step) === undefined) return `${at}: ${stepAsks(step) ?? 'enter a number'}`
   }
-  if (step.type === 'create_bulk_job' && !step.productType.trim() && !step.brand.trim() && !Object.keys((step.raw.filters as object) ?? {}).length && !Array.isArray(step.raw.targetProductIds)) {
+  if (step.type === 'create_bulk_job' && !step.productType.trim() && !step.brand.trim() && !Object.keys((step.raw.filters as object) ?? {}).length && !(Array.isArray(step.raw.targetProductIds) && step.raw.targetProductIds.length)) {
     return `${at}: say which products (a product type or a brand)`
   }
   if (step.type === 'pause_schedules_matching' && !step.pauseKind && step.raw.confirmAll !== true) return `${at}: pick which schedules`

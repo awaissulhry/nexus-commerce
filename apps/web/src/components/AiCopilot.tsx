@@ -13,10 +13,11 @@
  * to tailor the drawer's copy to that page's task (ACP.7).
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Sparkles, Send, X, Loader2, Wrench, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { ASK_AI_MARK, OPEN_COPILOT_EVENT } from './copilotPages'
 import { fabOnPage } from '@/design-system/lib'
 
 interface ChatMsg {
@@ -56,6 +57,24 @@ export default function AiCopilot({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const askRef = useRef<HTMLTextAreaElement>(null)
+  /** The top bar has the button (every page with a top bar): nothing floats over the page's last row and its buttons. */
+  const [inTopBar, setInTopBar] = useState(true)
+  const { route } = pageContext
+  useEffect(() => { setInTopBar(!!document.querySelector(`[${ASK_AI_MARK}]`)) }, [route])
+
+  useEffect(() => {
+    const toggle = () => setOpen((o) => !o)
+    window.addEventListener(OPEN_COPILOT_EVENT, toggle)
+    return () => window.removeEventListener(OPEN_COPILOT_EVENT, toggle)
+  }, [])
+  // Open: type at once. Esc closes, and the focus goes back to the button that opened it.
+  useEffect(() => {
+    if (!open) return
+    const from = document.activeElement as HTMLElement | null
+    askRef.current?.focus()
+    return () => { if (from?.isConnected) from.focus() }
+  }, [open])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -97,7 +116,7 @@ export default function AiCopilot({
 
   return (
     <>
-      {!open && (
+      {!open && !inTopBar && (
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -121,7 +140,10 @@ export default function AiCopilot({
       {open && (
         <div
           role="dialog"
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}
           aria-label={`${title} copilot`}
+          /* Under the top bar, never behind it: its title and close cross were hidden there (2026-12-24). */
+          style={inTopBar ? { top: 'var(--nds-topbar-h)' } : undefined}
           className="fixed inset-y-0 right-0 z-50 w-full sm:w-[440px] bg-white dark:bg-slate-900 border-l border-default dark:border-slate-700 shadow-2xl flex flex-col"
         >
           <header className="flex items-center justify-between px-4 py-3 border-b border-default dark:border-slate-700">
@@ -173,7 +195,7 @@ export default function AiCopilot({
                   {m.content}
                 </div>
                 {m.role === 'assistant' && m.toolsUsed && m.toolsUsed.length > 0 && (
-                  <div className="mt-2 pt-2 border-t border-subtle dark:border-slate-800 text-sm text-tertiary dark:text-slate-500 inline-flex items-center gap-1.5 flex-wrap">
+                  <div className="mt-2 pt-2 border-t border-subtle dark:border-slate-800 text-sm text-tertiary inline-flex items-center gap-1.5 flex-wrap">
                     <Wrench className="w-3 h-3" />
                     used: {m.toolsUsed.join(' → ')}
                   </div>
@@ -212,6 +234,7 @@ export default function AiCopilot({
           <div className="border-t border-default dark:border-slate-700 p-3">
             <div className="flex items-end gap-2">
               <textarea
+                ref={askRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -221,6 +244,8 @@ export default function AiCopilot({
                   }
                 }}
                 rows={2}
+                // Grows with the words, so that no line is cut in half; from seven lines on it scrolls.
+                style={{ fieldSizing: 'content', maxHeight: 168 } as CSSProperties}
                 placeholder={placeholder}
                 disabled={loading}
                 className="flex-1 resize-none text-base border border-default dark:border-slate-700 rounded-md px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 disabled:opacity-50"
@@ -239,7 +264,7 @@ export default function AiCopilot({
                 )}
               </button>
             </div>
-            <p className="mt-1.5 text-sm text-tertiary dark:text-slate-500">
+            <p className="mt-1.5 text-sm text-tertiary">
               Suggestions are free; high-stakes actions (pricing, publishing,
               messages) queue for your approval.
             </p>

@@ -14,6 +14,7 @@
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { SUGGESTION_EURO_CENTS } from './landed-cost.js'
 
 export type SlowMoverBucket = 'DORMANT' | 'SLOW' | 'OK'
 
@@ -167,7 +168,7 @@ export async function readSlowMovers(o: SlowMoversQuery): Promise<{ totals: Slow
       p."totalStock"::bigint * cost.cents AS capital_cents
     FROM "Product" p
     LEFT JOIN LATERAL (
-      SELECT COALESCE("landedCostPerUnitCents", "unitCostCents") AS cents
+      SELECT ${SUGGESTION_EURO_CENTS} AS cents
       FROM "ReplenishmentRecommendation"
       WHERE "productId" = p.id AND status = 'ACTIVE'
       ORDER BY "generatedAt" DESC

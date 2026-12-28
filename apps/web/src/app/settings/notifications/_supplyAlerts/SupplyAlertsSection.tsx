@@ -214,7 +214,7 @@ export function SupplyAlertsSection() {
           label="Who hears what"
           density="roomy"
           columns={['When a SKU becomes', 'Means', 'In-app', 'E-mail', 'Webhook', 'Where', 'Who']}
-          widths={['14%', '26%', '8%', '8%', '8%', '18%', '18%']}
+          widths={['14%', '22%', '8%', '8%', '12%', '18%', '18%']}
           align={['left', 'left', 'left', 'left', 'left', 'left', 'left']}
           rows={ALERT_LEVELS.map((level) => {
             const r = form.levels[level]
@@ -380,6 +380,7 @@ export function SupplyAlertsSection() {
               : (
                 <SummaryTable
                   label="Last webhook deliveries"
+                  stackOnPhone
                   columns={['Sent', 'Event', 'SKU', 'Answer', 'Tries']}
                   widths={['12%', '38%', '20%', '22%', '8%']}
                   rows={deliveries.map((d) => {

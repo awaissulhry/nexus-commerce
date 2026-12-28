@@ -471,13 +471,14 @@ export async function runAmazonNotificationSetup(): Promise<{ visited: number; r
     return { visited: 1, ran: 1 }
   }
   const { visitActiveWorkspaces } = await import('../lib/workspace-sweep.js')
-  const { listActiveConnections } = await import('./connection-resolver.service.js')
+  const { isOwnConnection, listActiveConnections } = await import('./connection-resolver.service.js')
   let visited = 0
   let ran = 0
   await visitActiveWorkspaces(async () => {
     visited++
     try {
-      if ((await listActiveConnections('AMAZON')).length === 0) return
+      // A lent account's messages go to its owner, which signs up for them itself.
+      if (!(await listActiveConnections('AMAZON')).some(isOwnConnection)) return
       ran++
       await setupHere()
     } catch (err: any) {

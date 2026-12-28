@@ -418,6 +418,12 @@
           "relationFromFields": []
         },
         {
+          "name": "buyerThreads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        },
+        {
           "name": "certificates",
           "kind": "object",
           "type": "ProductCertificate",
@@ -918,6 +924,58 @@
             "ruleId"
           ],
           "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "channelListing",
+          "kind": "object",
+          "type": "ChannelListing",
+          "relationFromFields": [
+            "channelListingId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "PriceSale",
+      "fields": [
+        {
+          "name": "event",
+          "kind": "object",
+          "type": "RetailEvent",
+          "relationFromFields": [
+            "eventId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "lines",
+          "kind": "object",
+          "type": "PriceSaleLine",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "PriceSaleLine",
+      "fields": [
+        {
+          "name": "sale",
+          "kind": "object",
+          "type": "PriceSale",
+          "relationFromFields": [
+            "saleId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "channelListing",
+          "kind": "object",
+          "type": "ChannelListing",
+          "relationFromFields": [
+            "channelListingId"
+          ],
+          "relationOnDelete": "SetNull"
         }
       ]
     },
@@ -1126,6 +1184,18 @@
           "name": "ebayMarkdowns",
           "kind": "object",
           "type": "EbayMarkdown",
+          "relationFromFields": []
+        },
+        {
+          "name": "priceSuggestions",
+          "kind": "object",
+          "type": "RepricingDecision",
+          "relationFromFields": []
+        },
+        {
+          "name": "saleLines",
+          "kind": "object",
+          "type": "PriceSaleLine",
           "relationFromFields": []
         },
         {
@@ -1384,6 +1454,34 @@
           "relationOnDelete": "Cascade"
         }
       ]
+    },
+    {
+      "name": "MediaZipPhoto",
+      "fields": []
+    },
+    {
+      "name": "MediaUpload",
+      "fields": []
+    },
+    {
+      "name": "MediaPublishRun",
+      "fields": []
+    },
+    {
+      "name": "MediaPublishLine",
+      "fields": []
+    },
+    {
+      "name": "MediaLiveRead",
+      "fields": []
+    },
+    {
+      "name": "MediaPlanMove",
+      "fields": []
+    },
+    {
+      "name": "MediaPhotoRemoval",
+      "fields": []
     },
     {
       "name": "TerminologyPreference",
@@ -2422,6 +2520,18 @@
           "relationFromFields": []
         },
         {
+          "name": "channelCancels",
+          "kind": "object",
+          "type": "ChannelCancel",
+          "relationFromFields": []
+        },
+        {
+          "name": "lineChanges",
+          "kind": "object",
+          "type": "OrderLineChange",
+          "relationFromFields": []
+        },
+        {
           "name": "fiscalInvoice",
           "kind": "object",
           "type": "FiscalInvoice",
@@ -2437,6 +2547,18 @@
           "name": "buyerMessages",
           "kind": "object",
           "type": "BuyerMessage",
+          "relationFromFields": []
+        },
+        {
+          "name": "buyerThreads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        },
+        {
+          "name": "messageRuleRuns",
+          "kind": "object",
+          "type": "MessageRuleRun",
           "relationFromFields": []
         },
         {
@@ -2475,6 +2597,27 @@
           "name": "notes",
           "kind": "object",
           "type": "CustomerNote",
+          "relationFromFields": []
+        },
+        {
+          "name": "threads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        },
+        {
+          "name": "joinedInto",
+          "kind": "object",
+          "type": "Customer",
+          "relationFromFields": [
+            "joinedIntoId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "joined",
+          "kind": "object",
+          "type": "Customer",
           "relationFromFields": []
         }
       ]
@@ -2525,7 +2668,7 @@
           "relationFromFields": [
             "orderId"
           ],
-          "relationOnDelete": "Cascade"
+          "relationOnDelete": "Restrict"
         },
         {
           "name": "creditNotes",
@@ -2549,7 +2692,7 @@
           "relationFromFields": [
             "refundId"
           ],
-          "relationOnDelete": "Cascade"
+          "relationOnDelete": "Restrict"
         },
         {
           "name": "originalInvoice",
@@ -2573,8 +2716,225 @@
             "orderId"
           ],
           "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "thread",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": [
+            "threadId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "messageTemplate",
+          "kind": "object",
+          "type": "MessageTemplate",
+          "relationFromFields": [
+            "templateId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "run",
+          "kind": "object",
+          "type": "MessageRuleRun",
+          "relationFromFields": [
+            "runId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "files",
+          "kind": "object",
+          "type": "BuyerMessageFile",
+          "relationFromFields": []
         }
       ]
+    },
+    {
+      "name": "BuyerThread",
+      "fields": [
+        {
+          "name": "connection",
+          "kind": "object",
+          "type": "ChannelConnection",
+          "relationFromFields": [
+            "connectionId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "source",
+          "kind": "object",
+          "type": "MessageSource",
+          "relationFromFields": [
+            "sourceId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "order",
+          "kind": "object",
+          "type": "Order",
+          "relationFromFields": [
+            "orderId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "customer",
+          "kind": "object",
+          "type": "Customer",
+          "relationFromFields": [
+            "customerId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "product",
+          "kind": "object",
+          "type": "Product",
+          "relationFromFields": [
+            "productId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "messages",
+          "kind": "object",
+          "type": "BuyerMessage",
+          "relationFromFields": []
+        },
+        {
+          "name": "runs",
+          "kind": "object",
+          "type": "MessageRuleRun",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "BuyerMessageFile",
+      "fields": [
+        {
+          "name": "message",
+          "kind": "object",
+          "type": "BuyerMessage",
+          "relationFromFields": [
+            "messageId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "MessageSource",
+      "fields": [
+        {
+          "name": "connection",
+          "kind": "object",
+          "type": "ChannelConnection",
+          "relationFromFields": [
+            "connectionId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "threads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "MessageRule",
+      "fields": [
+        {
+          "name": "texts",
+          "kind": "object",
+          "type": "MessageRuleText",
+          "relationFromFields": []
+        },
+        {
+          "name": "runs",
+          "kind": "object",
+          "type": "MessageRuleRun",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "MessageRuleText",
+      "fields": [
+        {
+          "name": "rule",
+          "kind": "object",
+          "type": "MessageRule",
+          "relationFromFields": [
+            "ruleId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "MessageRuleRun",
+      "fields": [
+        {
+          "name": "rule",
+          "kind": "object",
+          "type": "MessageRule",
+          "relationFromFields": [
+            "ruleId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "order",
+          "kind": "object",
+          "type": "Order",
+          "relationFromFields": [
+            "orderId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "thread",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": [
+            "threadId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "messages",
+          "kind": "object",
+          "type": "BuyerMessage",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "MessageTemplate",
+      "fields": [
+        {
+          "name": "messages",
+          "kind": "object",
+          "type": "BuyerMessage",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "MessageSettings",
+      "fields": []
+    },
+    {
+      "name": "BodySizeTable",
+      "fields": []
     },
     {
       "name": "OrderNote",
@@ -2585,6 +2945,43 @@
           "type": "Order",
           "relationFromFields": [
             "orderId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "ChannelCancel",
+      "fields": [
+        {
+          "name": "order",
+          "kind": "object",
+          "type": "Order",
+          "relationFromFields": [
+            "orderId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "OrderLineChange",
+      "fields": [
+        {
+          "name": "order",
+          "kind": "object",
+          "type": "Order",
+          "relationFromFields": [
+            "orderId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "orderItem",
+          "kind": "object",
+          "type": "OrderItem",
+          "relationFromFields": [
+            "orderItemId"
           ],
           "relationOnDelete": "Cascade"
         }
@@ -2624,6 +3021,12 @@
             "productId"
           ],
           "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "changes",
+          "kind": "object",
+          "type": "OrderLineChange",
+          "relationFromFields": []
         }
       ]
     },
@@ -2654,6 +3057,12 @@
           "name": "priceActions",
           "kind": "object",
           "type": "RetailEventPriceAction",
+          "relationFromFields": []
+        },
+        {
+          "name": "sales",
+          "kind": "object",
+          "type": "PriceSale",
           "relationFromFields": []
         }
       ]
@@ -2689,6 +3098,18 @@
           "relationOnDelete": "Cascade"
         }
       ]
+    },
+    {
+      "name": "VatRate",
+      "fields": []
+    },
+    {
+      "name": "InsightsNote",
+      "fields": []
+    },
+    {
+      "name": "InsightsDayText",
+      "fields": []
     },
     {
       "name": "FxRate",
@@ -2853,6 +3274,12 @@
           "relationFromFields": []
         },
         {
+          "name": "ordersNotTaken",
+          "kind": "object",
+          "type": "OrderNotTaken",
+          "relationFromFields": []
+        },
+        {
           "name": "shopifyOrderIngest",
           "kind": "object",
           "type": "ShopifyOrderIngest",
@@ -2874,6 +3301,18 @@
           "name": "metaAccountLinks",
           "kind": "object",
           "type": "MetaAccountLink",
+          "relationFromFields": []
+        },
+        {
+          "name": "buyerThreads",
+          "kind": "object",
+          "type": "BuyerThread",
+          "relationFromFields": []
+        },
+        {
+          "name": "messageSources",
+          "kind": "object",
+          "type": "MessageSource",
           "relationFromFields": []
         }
       ]
@@ -3310,6 +3749,18 @@
           "relationOnDelete": "Cascade"
         }
       ]
+    },
+    {
+      "name": "AplusSend",
+      "fields": []
+    },
+    {
+      "name": "AplusRead",
+      "fields": []
+    },
+    {
+      "name": "LibraryRemoval",
+      "fields": []
     },
     {
       "name": "AssetLocaleOverlay",
@@ -4414,6 +4865,12 @@
           "kind": "object",
           "type": "PoComment",
           "relationFromFields": []
+        },
+        {
+          "name": "mails",
+          "kind": "object",
+          "type": "SupplierComm",
+          "relationFromFields": []
         }
       ]
     },
@@ -4745,6 +5202,30 @@
           "kind": "object",
           "type": "Refund",
           "relationFromFields": []
+        },
+        {
+          "name": "swaps",
+          "kind": "object",
+          "type": "ReturnSwap",
+          "relationFromFields": []
+        },
+        {
+          "name": "claims",
+          "kind": "object",
+          "type": "ReturnClaim",
+          "relationFromFields": []
+        },
+        {
+          "name": "channelSteps",
+          "kind": "object",
+          "type": "ReturnChannelStep",
+          "relationFromFields": []
+        },
+        {
+          "name": "teamNotes",
+          "kind": "object",
+          "type": "ReturnNote",
+          "relationFromFields": []
         }
       ]
     },
@@ -4814,6 +5295,70 @@
     {
       "name": "ReturnPolicy",
       "fields": []
+    },
+    {
+      "name": "ReturnException",
+      "fields": []
+    },
+    {
+      "name": "ReturnSettings",
+      "fields": []
+    },
+    {
+      "name": "ReturnSwap",
+      "fields": [
+        {
+          "name": "return",
+          "kind": "object",
+          "type": "Return",
+          "relationFromFields": [
+            "returnId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "ReturnChannelStep",
+      "fields": [
+        {
+          "name": "return",
+          "kind": "object",
+          "type": "Return",
+          "relationFromFields": [
+            "returnId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "ReturnClaim",
+      "fields": [
+        {
+          "name": "return",
+          "kind": "object",
+          "type": "Return",
+          "relationFromFields": [
+            "returnId"
+          ],
+          "relationOnDelete": "SetNull"
+        }
+      ]
+    },
+    {
+      "name": "ReturnNote",
+      "fields": [
+        {
+          "name": "return",
+          "kind": "object",
+          "type": "Return",
+          "relationFromFields": [
+            "returnId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
     },
     {
       "name": "ReplenishmentRule",
@@ -6276,6 +6821,39 @@
       ]
     },
     {
+      "name": "FamilySuggestionNo",
+      "fields": []
+    },
+    {
+      "name": "ProductPlaceNo",
+      "fields": []
+    },
+    {
+      "name": "AiTextRun",
+      "fields": [
+        {
+          "name": "drafts",
+          "kind": "object",
+          "type": "AiTextDraft",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "AiTextDraft",
+      "fields": [
+        {
+          "name": "run",
+          "kind": "object",
+          "type": "AiTextRun",
+          "relationFromFields": [
+            "runId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
       "name": "ProductReadCache",
       "fields": []
     },
@@ -6881,6 +7459,15 @@
             "supplierId"
           ],
           "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "purchaseOrder",
+          "kind": "object",
+          "type": "PurchaseOrder",
+          "relationFromFields": [
+            "purchaseOrderId"
+          ],
+          "relationOnDelete": "SetNull"
         }
       ]
     },
@@ -8060,6 +8647,20 @@
             "connectionId"
           ],
           "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "OrderNotTaken",
+      "fields": [
+        {
+          "name": "connection",
+          "kind": "object",
+          "type": "ChannelConnection",
+          "relationFromFields": [
+            "connectionId"
+          ],
+          "relationOnDelete": "SetNull"
         }
       ]
     },

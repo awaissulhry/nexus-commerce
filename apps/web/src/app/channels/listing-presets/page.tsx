@@ -43,10 +43,10 @@ function ListingPresetsWorkspace() {
   const channelOptions = platforms.map(p => ({ value: p.platform, label: `${p.platform}${p.connected ? '' : ' · not connected'}` }))
   if (channel && !channelOptions.some(p => p.value === channel)) channelOptions.push({ value: channel, label: channel })
   return <div style={{ display: 'grid', gap: 'var(--nds-space-16)' }}>
-    <PageHeader title="Listing presets" subtitle={channel ? `Presets including ${channel}${market ? ` ${market}` : ''}` : 'Shared defaults for the listing wizard'} />
-    {scopeError && <Banner tone="warning">{scopeError}. Presets remain available below.</Banner>}
+    <PageHeader title="Listing presets" subtitle={channel ? `Presets for ${channel}${market ? ` ${market}` : ''}` : 'What the listing wizard fills in for you'} />
+    {scopeError && <Banner tone="warning">The channels could not be read ({scopeError}). The presets stand below.</Banner>}
     <div style={{ display: 'flex', gap: 'var(--nds-space-12)', flexWrap: 'wrap' }}>
-      <Field label="Destination channel"><Listbox width="auto" value={channel} options={[{ value: '', label: 'All channels' }, ...channelOptions]} onChange={value => setScope(value, '')} /></Field>
+      <Field label="Channel"><Listbox width="auto" value={channel} options={[{ value: '', label: 'All channels' }, ...channelOptions]} onChange={value => setScope(value, '')} /></Field>
       <Field label="Market"><Listbox width="auto" value={market} options={[{ value: '', label: 'All markets' }, ...Array.from(markets, ([value, label]) => ({ value, label }))]} onChange={value => setScope(channel, value)} /></Field>
     </div>
     <ListingPresetsClient key={`${channel}:${market}`} channel={channel} market={market} />

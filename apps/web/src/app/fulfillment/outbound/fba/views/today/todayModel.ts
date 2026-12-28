@@ -22,6 +22,7 @@ import { crossLinkHref } from '../../../../_area/links'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
 import type { StatusTone } from '../../../../_ui/statusTone'
 import { ageWords } from '../../fbaBoardModel'
+import { withoutCodeNames } from '../../fbaShipments'
 import type { StockRead } from '../../fbaHome'
 import { FBA_RUN_AT_DEFAULT, fbaLevelOut, fbaLevelTone, fbaLevelWords } from '../fbaLevel'
 
@@ -637,7 +638,7 @@ export function nextRunItems(t: TodayAnswer, now: number, timeZone?: string): Ar
       : `No run: the level is ${fbaLevelWords(r.level.business)}`
   return [
     { id: 'next', label: 'Next run', value: when },
-    { id: 'low', label: 'On low stock', value: r.onLowStock.on ? 'On · a SKU that turns Low or Critical runs within 15 min' : `Off · ${r.onLowStock.why ?? 'not on'}` },
+    { id: 'low', label: 'On low stock', value: r.onLowStock.on ? 'On · a SKU that turns Low or Critical runs within 15 min' : `Off · ${withoutCodeNames(r.onLowStock.why) ?? 'not on'}` },
     { id: 'level', label: 'Level', value: `${fbaLevelWords(r.level.business)} · ${rulesLevelWords(r.level.rules)}` },
     { id: 'parcels', label: 'Parcels', value: without('Parcels: ', r.parcels) },
     { id: 'pallets', label: 'Pallets', value: without('Pallets: ', r.pallets) },

@@ -5,6 +5,8 @@
  */
 .nds-nextstep {
   display: flex;
+  /* The words keep 14rem; in a narrower place the buttons go under them. Before, the words broke letter by letter. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-14);
   margin: var(--nds-space-4) 0 var(--nds-space-10);
@@ -34,7 +36,7 @@
 
 .nds-nextstep-main {
   display: flex;
-  flex: 1;
+  flex: 1 1 min(14rem, calc(100% - 40px));
   flex-direction: column;
   gap: 3px;
   min-width: 0;
@@ -62,7 +64,9 @@
 .nds-nextstep-skel { width: min(520px, 100%); height: 14px; }
 .nds-nextstep-act {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: var(--nds-space-8);
 }
 .nds-nextstep-skelbtn { width: 148px; height: 32px; }

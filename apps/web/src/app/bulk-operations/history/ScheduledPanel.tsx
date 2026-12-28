@@ -18,6 +18,7 @@ import {
 } from '@/design-system/grid'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { useSameOrder } from '../_shell/sameOrder'
 import { SCHEDULE_COLUMNS, type ScheduleCellContext, type ScheduleCellHandlers } from './scheduleColumns'
 import { deleteSchedules, setSchedulesEnabled, type ListState } from './historyApi'
 import {
@@ -53,7 +54,7 @@ export default function ScheduledPanel({ schedules, onOpenRun }: ScheduledPanelP
   const [ticked, setTicked] = useState<ScheduleRow[]>([])
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
 
-  const all = schedules.rows
+  const all = useSameOrder(schedules.rows)
   const rowData = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (all ?? []).filter((r) => !q || r.name.toLowerCase().includes(q))

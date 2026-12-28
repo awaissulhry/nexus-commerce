@@ -53,18 +53,21 @@ import { priceChangeData, type PriceChangeSourceLiteral } from '../price-history
 import { fireOutboundJobs } from '../outbound-enqueue.js'
 import { readSaleWindows, saleWindowColumnsExist, validateSaleWindow, writeSaleWindow, type SaleWindow } from './sale-window.js'
 import { decimalToNumber } from './sheet-rows.service.js'
+import { limitsSayToday, WRITE_IT } from './floor-today.js'
 import { CHANNEL_FIELD_MAP, channelOverrideKeys } from './channel-field-map.js'
-import { afterDatabaseCommit } from '../../lib/database-context.js'
+import { activeDatabaseTransaction, afterDatabaseCommit } from '../../lib/database-context.js'
 import { storedCompareAt, withCompareAt } from './compare-at-price.js'
 import { adjustmentPercentProblem, normalisePricingRule, PRICING_RULE_REFUSAL, pricingRuleLabel, roundCents, type PricingRuleName } from '@nexus/shared/listing-price'
 import {
-  FOLLOWER_PRICE_HOLD_MS, HELD_PRICE_CODES, HELD_PRICE_ROWS, computeListingPrice, followerPricePayload, heldPriceCode, heldPriceRowData, heldPriceSentence,
-  heldSentence, holdsCascadedPrice, listingMarketCurrency, listingSendPrice, logMasterCurrencyRefusals, masterCurrencyRefusal, priceRowsReplacedBy, type MasterCurrencyRefusal,
+  FOLLOWER_PRICE_HOLD_MS, HELD_PRICE_ROWS, computeListingPrice, followerPricePayload, heldPriceCode, heldPriceRowData, heldPriceSentence,
+  hasEnded, heldSentence, holdsCascadedPrice, listingMarketCurrency, listingSendPrice, logMasterCurrencyRefusals, masterCurrencyRefusal, priceRowsReplacedBy, type MasterCurrencyRefusal,
 } from './follower-price.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { boundsApply, priceBoundsOf, storedPriceReason, zeroPriceReason } from '../price-bounds.service.js'
 import type { MarketCurrencyRow } from './market-currency.js'
 import { MATRIX_COPY } from '@nexus/shared/matrix-contract'
+import { noDiscount, notLowerPart } from '../pricing/prices/lowest-price.js'
+import { runningShopSales } from '../pricing/sales/running-shop-sale.js'
 import { announceListingValues, type ListingValueField } from '../listing-values-events.js'
 import { readAmazonOfferFacts } from '../amazon/offer-facts.js'
 import { amazonSellerBoundsRefusal } from '../amazon/offer-attributes.js'
@@ -77,6 +80,7 @@ import { storedAmazonLiveLeaf, withAmazonLiveLeaves } from './amazon-fulfilment-
 const VALID_SYNC_TARGETS = new Set(['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY'])
 /** The same operator grace window the FOLLOW/PIN primitives and the master-price cascade use: 30 s to undo before the push leaves. */
 const PRICE_HOLD_MS = FOLLOWER_PRICE_HOLD_MS
+const SALE_LOOKED_AT: ReadonlySet<string> = new Set<PriceWriteUnguardedReason>(['price-sale', 'price-undo', 'publish-accepted'])
 
 /**
  * 🔴 PLAN Step 2.2 — the reasons a price write may run with NO version guard.
@@ -112,6 +116,14 @@ export type PriceWriteUnguardedReason =
   | 'pricing-push'
   /** The promotion scheduler and the promotion delete: an event's sale, set and ended by the calendar, no version seen. */
   | 'promotion'
+  /** A rule of Products › Automation ("Sync price to marketplaces"): a machine step a person switched on, no version seen. */
+  | 'automation'
+  /** `POST /api/listings/cascade`: "copy this price to the other sizes" names a product, not the version of each size. */
+  | 'copy-to-sizes'
+  /** Undo of a price change or a sale of Pricing: it checked that the listing still holds what that change made. */
+  | 'price-undo'
+  /** Pricing › Sales and offers (`pricing/sales`): the first and the last day of a sale, no version seen. */
+  | 'price-sale'
   /** `sendHeldPrices`: a price change kept in Nexus while the listing was paused or a draft, sent on resume or publish. */
   | 'held-price'
   /**
@@ -137,7 +149,11 @@ interface PriceWriteFields {
   price?: number | null
   /** `undefined` = untouched; `{ value: null }` clears the sale. */
   sale?: { value: number | null; start: string | null; end: string | null }
-  /** NCF D2 A — Shopify's compare-at price. `undefined` = untouched; `null` = Shopify holds none. Record-only. */
+  /**
+   * NCF D2 A — Shopify's compare-at price (the struck-through one). `undefined` = untouched; `null` = Shopify holds none.
+   * Recorded from Shopify's own file, or — with the reason `price-sale` only — SENT together with the price: Shopify knows
+   * no sale, so a sale there is a lower price beside the old one, and its end is the old price without one.
+   */
   compareAt?: number | null
   /**
    * Follower mode — the pricing rule (any case; stored upper case) and/or the adjustment percent (2 decimals, above
@@ -238,7 +254,19 @@ export interface PriceWriteOutcome {
    * no price from the master, or the listing does not follow the master.
    */
   notSent?: string
+  /** Refused because a sale of Nexus holds this price: the sale, so that the page can lead there. */
+  saleId?: string
+  /** Not written, but it may be: the question in one sentence. The same request with `yes: ['LOW']` writes it. Who cannot ask reads `reason`. */
+  ask?: string
+  /** Refused because the database said no in the middle: nothing was changed on this listing, and the same change can be tried again. */
+  broken?: true
 }
+/** The sentence on a price that the database did not take (`broken`). */
+export const BROKEN_PRICE = 'This price could not be saved. Try it again on its own.'
+/** After so many broken prices in a row the database is away: the rest is named, not tried one by one. */
+/** Nothing goes to a listing that is paused, a draft or ended: the price is kept in Nexus, and the answer says so. */
+const keepsPrice = (listing: Parameters<typeof holdsCascadedPrice>[0]) => holdsCascadedPrice(listing) || hasEnded(listing)
+const BROKEN_IN_A_ROW = 5
 
 export interface PriceWriteResult { results: PriceWriteOutcome[]; applied: number; refused: number; noop: number; conflict: number }
 
@@ -288,6 +316,13 @@ export async function writeChannelPrices(input: {
   recordOnly?: PriceWriteRecordOnlyReason
   /** Run inside the caller's open transaction (every read and write), instead of one transaction per listing. */
   tx?: Prisma.TransactionClient
+  /**
+   * The questions a person said yes to. LOW: a typed price or sale that is under the floor of the product, or over its ceiling, in a
+   * market with other money (`floor-today.ts`). A file, a rule or a job never says yes: there the price is not written.
+   */
+  yes?: readonly 'LOW'[]
+  /** One price alone that breaks is named (`broken`) like one of many, and not thrown: for a caller that writes something down for it. */
+  nameBroken?: true
 }): Promise<PriceWriteResult> {
   const result: PriceWriteResult = { results: [], applied: 0, refused: 0, noop: 0, conflict: 0 }
   if (input.targets.length === 0) return result
@@ -329,8 +364,36 @@ export async function writeChannelPrices(input: {
   /** What each applied write changed that a person sees (`listing.values_changed`, after commit). */
   const announced: Array<{ listingId: string; fields: ListingValueField[] }> = []
 
+  // A sale that is not lower than the 30 days before it is no discount (`pricing/prices/lowest-price.ts`). A sale of Pricing was
+  // looked at there with the sale itself left out; Undo puts back what was there; what Amazon took already is only written down.
+  // The same price from the same first day, only with another last day, was looked at when it began.
+  const noSale = await noDiscount(input.recordOnly ? [] : input.targets.flatMap((t) => {
+    if (t.sale?.value == null || !t.sale.start || SALE_LOOKED_AT.has(t.unguardedReason ?? '')) return []
+    const same = decimalToNumber(byId.get(t.listingId)?.salePrice) === round2(Number(t.sale.value)) && windows.get(t.listingId)?.start === t.sale.start
+    return same ? [] : [{ listingId: t.listingId, saleCents: Math.round(Number(t.sale.value) * 100), firstDay: t.sale.start }]
+  }))
+  // 04-2 — a Shopify listing in a running sale of Nexus holds the sale price as its price: another price ends the sale for the buyers.
+  const inShopSale = await runningShopSales(db, input.recordOnly ? [] : input.targets.flatMap((t) =>
+    byId.get(t.listingId)?.channel === 'SHOPIFY' && (t.price !== undefined || t.follow === true) && !SALE_LOOKED_AT.has(t.unguardedReason ?? '') ? [t.listingId] : []))
+
+  // Read only when a new price or sale goes to a product with a typed floor or ceiling, in a market with other money.
+  const limitsSay = !input.recordOnly && input.targets.some((t) => {
+    const l = byId.get(t.listingId), currency = l && listingMarketCurrency(l, currencyRows)
+    return !!currency && !boundsApply(currency, master) && (l.product?.minPrice != null || l.product?.maxPrice != null) && (typeof t.price === 'number' || t.machinePrice !== undefined || t.sale?.value != null)
+  }) ? await limitsSayToday() : null
+
+  // A press over many listings: each listing is its own unit. One that breaks changes nothing on itself, is named, and the others go
+  // on. Inside a caller's transaction there is only one unit, and one price alone still throws: its caller knows that nothing was saved.
+  const eachAlone = !input.tx && !activeDatabaseTransaction() && (input.targets.length > 1 || input.nameBroken === true)
+  let brokenInARow = 0
+
   targets: for (const t of input.targets) {
     const found = byId.get(t.listingId)
+    if (brokenInARow >= BROKEN_IN_A_ROW) {
+      result.results.push({ listingId: t.listingId, productId: found?.productId ?? null, channel: found?.channel ?? null, marketplace: found?.marketplace ?? null, guarded: t.expectedVersion !== undefined, outcome: 'refused', reason: BROKEN_PRICE, broken: true, version: found?.version ?? 0, queueId: null })
+      result.refused++
+      continue
+    }
     let retried = false
     // `guarded` is set HERE, from the target, so no outcome site can forget it and no unguarded
     // write can report itself as checked. `retried` likewise, so a retried write always says so.
@@ -361,7 +424,10 @@ export async function writeChannelPrices(input: {
       }
       if (t.compareAt !== undefined && l.channel !== 'SHOPIFY') { refuse('Only a Shopify listing has a compare-at price'); continue targets }
       if (t.offer !== undefined && l.channel !== 'AMAZON') { refuse(ONLY_AMAZON_OFFER); continue targets }
-      if (t.compareAt !== undefined && !input.recordOnly) { refuse('A compare-at price is recorded from Shopify’s own file only; change it in the Shopify tab.'); continue targets }
+      // A sale of Pricing on Shopify: the price and the struck-through price travel in one row, always (also when Nexus holds
+      // them already: "put it back" sends them once more).
+      const shopSale = t.compareAt !== undefined && !input.recordOnly && t.unguardedReason === 'price-sale'
+      if (t.compareAt !== undefined && !input.recordOnly && !shopSale) { refuse('A compare-at price is recorded from Shopify’s own file only; change it in the Shopify tab.'); continue targets }
       if (input.recordOnly && (t.rule !== undefined || t.follow !== undefined)) { refuse('A price recorded from the channel’s own file carries no pricing rule or follow-master change.'); continue targets }
       if ((t.follow === true && typeof t.price === 'number') || (t.follow === false && t.price === null)) {
         refuse('A listing cannot follow the master and be pinned at its own price in the same change.')
@@ -381,7 +447,8 @@ export async function writeChannelPrices(input: {
       const zero = nextPrice != null && !input.recordOnly ? zeroPriceReason(nextPrice) : null
       if (zero) { refuse(`${who} was not pinned: ${zero}. Nothing was changed.`); continue targets }
       // Product.minPrice / maxPrice are master-currency numbers: only a price in the master currency is held to them
-      // (`boundsApply` — refuse, don't convert). A GBP price is never compared with a EUR ceiling.
+      // (`boundsApply`). A GBP price is never compared with the bare number of a EUR ceiling.
+      // In another currency they ask, with the rate of today: `floor-today.ts`, below.
       const boundsSpeak = boundsApply(listingMarketCurrency(l, currencyRows), master)
       const currentSale: { value: number | null } & SaleWindow = { value: decimalToNumber(l.salePrice), ...(windows.get(l.id) ?? { start: null, end: null }) }
       const nextSale = t.sale === undefined ? undefined : { value: t.sale.value == null ? null : round2(Number(t.sale.value)), start: t.sale.value == null ? null : t.sale.start, end: t.sale.value == null ? null : t.sale.end }
@@ -444,6 +511,12 @@ export async function writeChannelPrices(input: {
       const pin = typeof nextPrice === 'number'
       const unfollow = t.follow === false && t.price === undefined
       const followAfter = handBack ? true : pin || unfollow ? false : wasFollowing
+      const shopSaleNow = inShopSale.get(l.id)
+      // The sale's own price typed once more changes nothing, so it is no refusal.
+      if (shopSaleNow && (handBack || (pin && nextPrice !== (currentOverride ?? currentPrice)))) {
+        push({ ...base, outcome: 'refused', reason: shopSaleNow.words, saleId: shopSaleNow.saleId, version: l.version })
+        continue targets
+      }
       const ruleColumns: { pricingRule?: PricingRuleName; priceAdjustmentPercent?: number } = {}
       if (nextRule !== undefined && nextRule !== currentRule) ruleColumns.pricingRule = nextRule
       if (nextAdj !== undefined && nextAdj !== currentAdj) ruleColumns.priceAdjustmentPercent = nextAdj
@@ -474,7 +547,7 @@ export async function writeChannelPrices(input: {
         const why = boundsSpeak ? storedPriceReason(v, priceBoundsOf(l.product ?? {})) : zeroPriceReason(v)
         if (why) { refuse(`${who} was not set by Match Amazon: ${why}. Nothing was changed.`); continue targets }
         if (v === currentPrice) { push({ ...base, outcome: 'noop', version: l.version }); continue targets }
-        const held = holdsCascadedPrice(l)
+        const held = keepsPrice(l)
         follower = { next: v, store: true, send: !held }
         if (held) notSent = heldPriceSentence(l, v)
       } else if (followerMode && followAfter) {
@@ -494,7 +567,7 @@ export async function writeChannelPrices(input: {
             // same verdict the cascade, the master-price write and the bulk PRICING_UPDATE ask (`storedPriceReason`).
             const outside = storedPriceReason(next, priceBoundsOf(l.product ?? {}))
             if (outside && !publishAccepted) { refuse(`${who} would follow ${pricingRuleLabel(ruleAfter, adjAfter)} at ${next.toFixed(2)}, but ${outside}. Change the rule, or the floor or ceiling on the product. Nothing was changed.`); continue targets }
-            const held = holdsCascadedPrice(l)
+            const held = keepsPrice(l)
             const moves = next !== currentPrice
             follower = { next, store: moves, send: !held && (moves || !wasFollowing) }
             if (held && moves) notSent = heldPriceSentence(l, next)
@@ -507,8 +580,8 @@ export async function writeChannelPrices(input: {
       // SEND mode — the price the listing carries is sent, whatever else is true; what cannot be sent is refused.
       let resendPrice: number | null = null
       if (t.resend) {
-        if (holdsCascadedPrice(l)) {
-          refuse(l.syncPaused ? `${who}: nothing was sent — this listing's sync is paused. Resume it to send its price.` : `${who}: nothing was sent — this listing is a draft that has not been published; Publish sends it.`)
+        if (keepsPrice(l)) {
+          refuse(hasEnded(l) ? `${who}: nothing was sent — this listing has ended. List it again to send its price.` : l.syncPaused ? `${who}: nothing was sent — this listing's sync is paused. Resume it to send its price.` : `${who}: nothing was sent — this listing is a draft that has not been published; Publish sends it.`)
           continue targets
         }
         // Match Amazon and a market in another currency send the price they hold; that is not a refusal here.
@@ -534,14 +607,14 @@ export async function writeChannelPrices(input: {
       const saleChanges = nextSale !== undefined && (nextSale.value !== currentSale.value || nextSale.start !== currentSale.start || nextSale.end !== currentSale.end)
       const compareChanges = nextCompare !== undefined && (currentCompare.state !== 'stored' || currentCompare.value !== nextCompare)
       const followChanges = Object.keys(followColumns).length > 0
-      const followerWrites = !!follower?.store || !!follower?.send || followChanges || ruleChanges || (handBack && clearLegacy) || t.resend === true
+      const followerWrites = !!follower?.store || !!follower?.send || followChanges || ruleChanges || (handBack && clearLegacy) || t.resend === true || shopSale
       // Nothing to write — but a follower whose price cannot be sent (another currency, Match Amazon, no master price) still
       // says why: "nothing to send" alone would read as "already in step".
       if (!priceChanges && !saleChanges && !compareChanges && !offerChanges && !followerWrites && !publishAccepted) { push({ ...base, outcome: 'noop', version: l.version, ...(notSent ? { notSent } : {}) }); continue targets }
 
       // A typed price or a sale on a paused listing or a still-draft is kept in Nexus and not queued, as a follower price
       // is (`holdsCascadedPrice`): nothing is sent to a listing that is paused or not yet published.
-      const held = !input.recordOnly && holdsCascadedPrice(l) && (priceChanges || saleChanges || offerChanges || publishAccepted)
+      const held = !input.recordOnly && keepsPrice(l) && (priceChanges || saleChanges || offerChanges || publishAccepted)
       if (held && priceChanges) notSent = heldSentence(l, `The price ${nextPrice!.toFixed(2)}`)
       else if (held && saleChanges && !notSent) notSent = heldSentence(l, nextSale!.value == null ? 'The removal of the sale' : `The sale ${nextSale!.value.toFixed(2)}`)
       else if (held && offerChanges && !notSent) notSent = heldSentence(l, 'The offer change')
@@ -549,7 +622,7 @@ export async function writeChannelPrices(input: {
       // pinned price is what is sent, so it is what Nexus stores, in the same write.
       const resendStores = t.resend === true && !follower && !wasFollowing && currentOverride != null && currentOverride !== currentPrice
 
-      const sendsPrice = priceChanges || !!follower?.send || t.resend === true
+      const sendsPrice = priceChanges || !!follower?.send || t.resend === true || (shopSale && !keepsPrice(l))
       // The price a row carries beside a sale: the listing's own, or — only in the master currency — the rule's price
       // from the master. Never a master-currency number as another market's price (refuse, don't convert).
       const marketIsMaster = listingMarketCurrency(l, currencyRows) === master
@@ -571,6 +644,16 @@ export async function writeChannelPrices(input: {
         refuse(`${who}: the offer was not set — Amazon's offer settings are sent with the listing's price, and this listing holds none. Set the listing's own price first. Nothing was changed.`)
         continue targets
       }
+      // A typed sale is held to the rules of a price, as a promotion's sale already is (`promotion-scheduler`): above 0,
+      // inside the product's floor and ceiling (master currency only), and below the price it takes off. A sale of 4990
+      // on a price of 54.90 — a lost decimal comma — was stored and sent.
+      if (saleChanges && nextSale!.value != null && !input.recordOnly && !publishAccepted) {
+        const outside = boundsSpeak ? storedPriceReason(nextSale!.value, priceBoundsOf(l.product ?? {})) : zeroPriceReason(nextSale!.value)
+        if (outside) { refuse(`${who}: the sale was not set — ${outside}. Change the sale price, or the floor or ceiling on the product. Nothing was changed.`); continue targets }
+        if (effectivePrice != null && nextSale!.value >= effectivePrice) { refuse(`${who}: the sale was not set — ${nextSale!.value.toFixed(2)} is not below the price ${effectivePrice.toFixed(2)}. Nothing was changed.`); continue targets }
+        const lowest = noSale.get(l.id)
+        if (lowest !== undefined) { refuse(`${who}: the sale was not set — ${notLowerPart(lowest, currency)}. By the EU rule it is no discount. Nothing was changed.`); continue targets }
+      }
       // Amazon deactivates an offer priced outside the seller's own minimum and maximum, and the price job refuses it: the
       // price this change sends (or keeps sending) is checked against the bounds after the change. Publish's promotion is
       // not re-checked — Amazon took those values.
@@ -581,6 +664,14 @@ export async function writeChannelPrices(input: {
           min: offerAfter('minimum_seller_allowed_price') as number | null, max: offerAfter('maximum_seller_allowed_price') as number | null,
         })
         if (outside) { refuse(`${who}: ${outside} Nothing was changed.`); continue targets }
+      }
+      // In other money than the master's the typed floor and ceiling are a question, not a wall. It comes last: nothing else stands in the
+      // way. Only for a price or a sale that is new here: a resend, an Undo and a sale of Pricing were answered when they were typed.
+      const asks = limitsSay && !publishAccepted && !SALE_LOOKED_AT.has(t.unguardedReason ?? '')
+        ? [priceChanges && nextPrice !== currentPrice ? nextPrice! : machine ? follower!.next : null, saleChanges && nextSale!.value !== currentSale.value ? nextSale!.value : null].flatMap((price) => (price === null ? [] : limitsSay!(price, priceBoundsOf(l.product ?? {}), listingMarketCurrency(l, currencyRows)) ?? [])) : []
+      if (asks.length && !input.yes?.includes('LOW')) {
+        push({ ...base, outcome: 'refused', reason: `${who}: ${asks.join(' ')} Nothing was changed.`, ask: `${asks.join(' ')} ${WRITE_IT}`, version: l.version })
+        continue targets
       }
       const sentences: string[] = []
       if (priceChanges) sentences.push(`price ${money(currentPrice, currency)} → ${money(nextPrice!, currency)}`)
@@ -599,17 +690,19 @@ export async function writeChannelPrices(input: {
       const offerWord = (v: unknown) => (typeof v === 'number' ? money(v, currency) : v == null ? '—' : String(v))
       for (const w of offerWrites) sentences.push(`${OFFER_WORDS[w.leaf]} ${offerWord(w.previous)} → ${offerWord(w.value)}`)
       if (publishAccepted) sentences.push('accepted by Amazon (Publish)')
+      if (asks.length) sentences.push(`with a yes to: ${asks.join(' ')}`)
       if (notSent) sentences.push(`not sent: ${notSent}`)
       const reason = [input.reason, sentences.join(' · ')].filter(Boolean).join(': ')
       // Round 5 — a change held while the listing is paused is an unsent change too: never silently overtaken.
-      if (input.recordOnly && await db.outboundSyncQueue.count({ where: { channelListingId: l.id, syncType: 'PRICE_UPDATE', OR: [{ syncStatus: 'PENDING' }, { syncStatus: 'SKIPPED', errorCode: { in: [...HELD_PRICE_CODES] } }] } })) {
+      // So is one that failed and waits for its retry: the retry would write Nexus's older price over the one just imported.
+      if (input.recordOnly && await db.outboundSyncQueue.count({ where: priceRowsReplacedBy([l.id]) })) {
         refuse(`A price change is waiting to be sent to ${l.channel}. Send or cancel it before importing the channel's price.`)
         continue targets
       }
       // A follower change that sends nothing (a rule on a pinned listing, a refused currency, a held listing, MATCH_AMAZON)
       // leaves the sync state alone: nothing is waiting to be sent (`queues`, above).
 
-      const written = await inTransaction(async (tx): Promise<{ version: number; queueId: string | null } | 'product-moved' | null> => {
+      const written = await inTransaction(async (tx): Promise<{ version: number; queueId: string | null } | 'product-moved' | 'broken' | null> => {
         // The product row FOR SHARE, first: the master price, floor and ceiling this change was decided with must still be
         // the product's. MasterPriceService locks the row while its cascade runs, so a change computed from a master price
         // that moved since is re-done with the new one (a snapshot-only cascade write does not bump the listing's version,
@@ -688,10 +781,14 @@ export async function writeChannelPrices(input: {
         const saleRemovedNow = async () => l.channel === 'AMAZON' && effectiveSale.value == null && (
           (saleChanges && currentSale.value != null && !!currentSale.start && !!currentSale.end)
           || !!(await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, payload: { path: ['saleRemoved'], equals: true } }, select: { id: true } })))
+        // A struck-through price that still waits in the 30 seconds goes with the row that replaces its own.
+        const struck = shopSale ? nextCompare! : l.channel !== 'SHOPIFY' ? undefined
+          : ((await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, payload: { path: ['source'], equals: 'CHANNEL_PRICE_WRITE' } }, orderBy: { createdAt: 'desc' }, select: { payload: true } }))?.payload as { compareAtPrice?: number | null } | null)?.compareAtPrice
         const rowPayload = (saleRemoved: boolean) => {
           const sale = {
             salePrice: effectiveSale.value, salePriceStart: effectiveSale.start, salePriceEnd: effectiveSale.end,
             ...(saleRemoved ? { saleRemoved: true } : {}),
+            ...(struck !== undefined ? { compareAtPrice: struck } : {}),
           }
           // A follower price is queued with the cascade's payload fields (`followerPricePayload`), so a row from the
           // cascade and a row from this door say the same things; a pin keeps this door's own payload.
@@ -737,9 +834,20 @@ export async function writeChannelPrices(input: {
           await createOutboundRow(tx, { data: heldPriceRowData(l, heldCode, rowPayload(saleRemoved)), select: { id: true } })
         }
         return { version: l.version + 1, queueId }
+      }).catch((error: unknown) => {
+        if (!eachAlone) throw error
+        logger.error('channel-price-write: one price could not be written, the others go on', { listingId: l.id, error: error instanceof Error ? error.message : String(error) })
+        return 'broken' as const
       })
+      if (written === 'broken') {
+        brokenInARow++
+        push({ ...base, outcome: 'refused', reason: BROKEN_PRICE, broken: true, version: l.version })
+        continue targets
+      }
+      brokenInARow = 0
       if (written === null || written === 'product-moved') {
-        const fresh = await db.channelListing.findUnique({ where: { id: l.id }, select: LISTING_SELECT })
+        const freshRead = db.channelListing.findUnique({ where: { id: l.id }, select: LISTING_SELECT })
+        const fresh = await (eachAlone ? freshRead.catch(() => null) : freshRead)
         // A-17 — lost the compare-and-set to a write in the gap. Retry once, only if the price is still
         // the one the caller saw; the re-read row (and its sale window) is what the second attempt uses.
         // The product's master price, floor or ceiling moved instead: the same change, decided again with the new ones —
@@ -862,7 +970,7 @@ async function sendHeldPriceRows(input: { listingIds?: string[]; productIds?: st
       if (outcome?.outcome !== 'refused') continue
       // Paused or a draft again in the gap: it keeps waiting. Otherwise the price it holds cannot be sent: closed, said.
       const now = await prisma.channelListing.findUnique({ where: { id: l.id }, select: { syncPaused: true, listingStatus: true, isPublished: true, externalListingId: true } })
-      if (now && holdsCascadedPrice(now)) { result.stillHeld.push(l.id); continue }
+      if (now && keepsPrice(now)) { result.stillHeld.push(l.id); continue }
       const reason = outcome.reason ?? 'The held price was not sent.'
       await close(l.id, `Not sent: ${reason}`)
       result.refused.push({ listingId: l.id, reason })

@@ -340,7 +340,7 @@ describe('exact counts and Show in sheet support, across every source', () => {
     const later = new Date(NOW.getTime() + 8 * 24 * 60 * 60_000)
     const moved = await expectCountsMatchList({}, later)
     expect(moved).toMatchObject({ doneLast7Days: 0, inProgress: 0 })
-  })
+  }, 60_000) // Every filter is read twice: beside the whole suite that takes longer than the usual 10 seconds.
 
   it('no older source has a run marked as checked, so a checked filter finds none of theirs', async () => {
     const counted = await totals()

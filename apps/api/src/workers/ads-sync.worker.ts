@@ -62,6 +62,7 @@ import {
   recordCampaignLiveWrite,
 } from '../services/advertising/ads-write-gate.js'
 import { PORTFOLIO_CAP_FIELDS, queuedWriteLever } from '../services/advertising/ads-authority-pins.js'
+import { takeBackEnded } from '../services/advertising/take-back-end.js'
 
 interface AdsJobData {
   queueId: string
@@ -870,6 +871,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     await settleAdMutations(queueId, 'SKIPPED', { error: `${gate.deniedAt}: ${gate.reason}` })
     await wishRefusedAtDispatch(payload, row.payload, { gate: gate.deniedAt }, gate.reason)
     await stampEntitySync(payload, 'SKIPPED', `${gate.deniedAt}: ${gate.reason}`)
+    await takeBackEnded(queueId, gate.reason)
     return { status: 'SKIPPED', queueId }
   }
 
@@ -895,6 +897,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // CM-17 — nothing reached Amazon: the value it replaced comes back, as below.
     await putBackRefusedWrite(payload, { queueId }).catch(() => { /* best-effort, as every put-back */ })
     await keepLostGiveBack(payload, row.payload)
+    await takeBackEnded(queueId, 'there is no account of Amazon Ads for this market')
     return { status: 'FAILED', queueId }
   }
 
@@ -1022,6 +1025,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
       await keepLostGiveBack(payload, row.payload)
       await wishRefusedAtDispatch(payload, row.payload, { amazon: result.error }, `Amazon says ${result.error ?? 'no'}`)
     }
+    if (permanent) await takeBackEnded(queueId, `Amazon says ${result.error ?? 'no'}`)
     /**
      * BID.S9 — a write that terminally failed must not wait to be discovered on page-load: the
      * 2026-07 phantom cuts sat undetected for 32 days because nothing said "Amazon refused this".
@@ -1211,6 +1215,7 @@ export async function reclaimCrashedAdWrites(
  */
 async function putBackUnsentBids(queueIds: readonly string[]): Promise<void> {
   for (const queueId of queueIds) {
+    await takeBackEnded(queueId, 'it waited more than a day and was never sent')
     try {
       const payload = await dispatchPayloadFromMutations(queueId)
       if (!payload) continue

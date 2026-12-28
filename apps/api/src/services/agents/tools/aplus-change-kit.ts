@@ -3,8 +3,8 @@
  * failure as the sentence the tool answers (a handler never throws), the run's own refusals (no approved preview, Amazon
  * publishing not live in Nexus), what Amazon publishes on an ASIN now, and the entity keys a change plan chains on.
  *
- * Every Amazon call goes through aplus-client.ts (the channel gateway). Nothing here writes to Nexus's A+ rows: Amazon's
- * document is the record, and the AgentChange keeps before and after.
+ * Every Amazon call goes through aplus-client.ts (the channel gateway). Amazon's document is the record; what Amazon answered
+ * after a write is filed for the page Content › A+ content too (`fileAnswer`), and the AgentChange keeps before and after.
  */
 import { z } from 'zod'
 import { normalizeLanguage } from '@nexus/shared/content-language'
@@ -16,6 +16,8 @@ import {
   type AplusAsin, type AplusContentType, type AplusDocument, type AplusMessage, type AplusMetadata, type AplusTarget,
 } from '../../aplus/aplus-client.js'
 import { AplusImageError } from '../../aplus/aplus-images.js'
+import { keepFromAmazon, type AmazonAnswer } from '../../aplus/aplus-store.service.js'
+import { aplusSendRefusal } from '../../aplus/aplus-switch.js'
 
 // ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -77,6 +79,17 @@ export async function answered(nothing: string, work: () => Promise<ToolResult>)
 /** The preview's warning when Amazon publishing is not live in Nexus (NEXUS_ENABLE_AMAZON_PUBLISH, AMAZON_PUBLISH_MODE). */
 export function publishModeWarning(mode: string): string | null {
   return mode === 'live' ? null : `Amazon publishing is not live in Nexus (mode ${mode}): after approval this is NOT sent to Amazon.`
+}
+
+/** The same warning for the A+ switch (NEXUS_APLUS_SEND). Not set, it says nothing: these tools send as they always did. */
+export function switchWarning(asins: readonly string[]): string | null {
+  const refusal = aplusSendRefusal('claude', asins)
+  return refusal ? `${refusal.replace(/^Not sent: s/, 'S').replace(/\.$/, '')}: after approval this is NOT sent to Amazon.` : null
+}
+
+/** Files what Amazon just answered, for the page. Best effort: Amazon has the change already, so a failure here fails nothing. */
+export async function fileAnswer(answer: AmazonAnswer): Promise<void> {
+  try { await keepFromAmazon(answer) } catch (error) { logger.warn('[aplus-tools] the answer could not be filed for the page', { error: plainMessage(error) }) }
 }
 
 /**

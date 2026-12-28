@@ -113,7 +113,7 @@ describe('reference choice loading', () => {
     vi.stubGlobal('fetch', fetcher)
     const { loadReferenceChoices } = await import('./referenceOptions')
     const scope = { market: 'IT', productType: 'COAT' }
-    await expect(loadReferenceChoices('shippingTemplate', scope, { live: true })).rejects.toThrow('Amazon connection')
+    await expect(loadReferenceChoices('shippingTemplate', scope, { live: true })).rejects.toThrow('Amazon login in Settings → Channels')
     await expect(loadReferenceChoices('shippingTemplate', scope, { live: true })).rejects.toThrow('incomplete response')
     await expect(loadReferenceChoices('shippingTemplate', scope, { live: true })).rejects.toThrow('incomplete response')
     expect((await loadReferenceChoices('shippingTemplate', scope, { live: true })).labels.id).toBe('Standard delivery')

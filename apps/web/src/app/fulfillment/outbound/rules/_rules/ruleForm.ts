@@ -12,6 +12,8 @@
  * an extra label are stored and shown in the test but not applied to the label ("Saved, not applied yet"). The order
  * tag is Coming later: the applier is not passed tags.
  */
+import { matrixNumberTextAmbiguous } from '@/design-system/grid/renderers/matrixCells'
+import { amountError } from '@/lib/typed-money'
 import { needsPermission } from '../../../_lib/heldWords'
 import { moneyWords } from '../../../_lib/money'
 import {
@@ -104,6 +106,8 @@ const codes = (s: string) => s.split(',').map((x) => x.trim().toUpperCase()).fil
 export function numOf(s: string): number | undefined {
   const t = s.trim()
   if (t === '') return undefined
+  // "1.000" is 1000 to one person and 1 to another: it is asked, never guessed (lib/typed-money).
+  if (matrixNumberTextAmbiguous(t)) return Number.NaN
   return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : Number.NaN
 }
 const centsOf = (s: string) => { const n = numOf(s); return n === undefined ? undefined : Math.round(n * 100) }
@@ -226,7 +230,7 @@ export function formErrors(f: RuleForm): FormErrors {
   const check = (k: keyof RuleForm, whole: boolean, words: string) => {
     const n = numOf(f[k] as string)
     if (n === undefined) return
-    if (!Number.isFinite(n)) e[k] = notANumber(k)
+    if (!Number.isFinite(n)) e[k] = amountError(f[k] as string, notANumber(k)) ?? notANumber(k)
     else if (n < 0 || (whole && !Number.isInteger(n))) e[k] = words
   }
   check('totMin', false, AMOUNT_WRONG); check('totMax', false, AMOUNT_WRONG); check('insAmt', false, AMOUNT_WRONG)

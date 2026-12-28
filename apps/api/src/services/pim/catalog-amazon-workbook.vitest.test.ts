@@ -260,6 +260,12 @@ describe('CFI — prices (rule 9, Q2 a)', () => {
     expect(result.exclusions.map(e => e.message).join(' ')).toMatch(/Stock is not imported.*file value 7/)
     clean(parsed, result)
   })
+  it('🔴 "1,200" is asked, never a price of 1.20', async () => {
+    const parsed = await template([SKU, ACTION, TYPE, offer('our_price#1.schedule#1.value_with_tax'), h('list_price', 1, 'value_with_tax')], [['P3', 'partial_update', 'COAT', '1,200', '1.200']])
+    const result = mapAmazonWorkbook(parsed, specs, base)
+    expect(result.rows.filter(r => ['price', 'list_price'].includes(r.field))).toEqual([])
+    expect(result.issues.map(i => i.message)).toEqual(expect.arrayContaining([expect.stringContaining('1,200 can be 1200 or 1,2.'), expect.stringContaining('1.200 can be 1200 or 1,2.')]))
+  })
   it('a sale value without both dates is refused, not guessed', async () => {
     const parsed = await template([SKU, ACTION, TYPE, offer('discounted_price#1.schedule#1.value_with_tax')], [['P2', 'partial_update', 'COAT', '79.9']])
     const result = mapAmazonWorkbook(parsed, specs, base)

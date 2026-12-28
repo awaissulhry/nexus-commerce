@@ -5,8 +5,8 @@ const doubles = vi.hoisted(() => ({
   configured: vi.fn(),
   startRelay: vi.fn(),
   stopRelay: vi.fn(),
-  starts: Array.from({ length: 9 }, () => vi.fn()),
-  stops: Array.from({ length: 9 }, () => vi.fn()),
+  starts: Array.from({ length: 10 }, () => vi.fn()),
+  stops: Array.from({ length: 10 }, () => vi.fn()),
   startWatchdog: vi.fn(),
   stopWatchdog: vi.fn(),
   startSupply: vi.fn(),
@@ -29,6 +29,7 @@ vi.mock('../services/order-events.service.js', () => ({ startOrderEventIntake: d
 vi.mock('../services/marketing-events.service.js', () => ({ startMarketingEventIntake: doubles.starts[6], stopMarketingEventIntake: doubles.stops[6] }))
 vi.mock('../services/review-events.service.js', () => ({ startReviewEventIntake: doubles.starts[7], stopReviewEventIntake: doubles.stops[7] }))
 vi.mock('../services/ads-execution-events.service.js', () => ({ startAdsExecutionEventIntake: doubles.starts[8], stopAdsExecutionEventIntake: doubles.stops[8] }))
+vi.mock('../services/message-events.service.js', () => ({ startMessageEventIntake: doubles.starts[9], stopMessageEventIntake: doubles.stops[9] }))
 vi.mock('../services/inventory-oversell-watchdog.service.js', () => ({ startOversellWatchdog: doubles.startWatchdog }))
 vi.mock('../services/supply/supply-listener.service.js', () => ({ startSupplyListener: doubles.startSupply }))
 
@@ -56,7 +57,7 @@ afterEach(async () => {
 })
 
 describe('event infrastructure process roles', () => {
-  it('starts all nine API broadcast intakes once, without relay or watchdog', async () => {
+  it('starts all ten API broadcast intakes once, without relay or watchdog', async () => {
     await startEventInfrastructure(API)
     await startEventInfrastructure(API)
 

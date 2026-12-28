@@ -1,3 +1,73 @@
+## five-small-repairs — 2026-12-27
+
+No new prop; nothing to change in a feature.
+- **GridCardList**: "Select" keeps the height of the bar, so the cards stay under the finger. Its one line stands at the top.
+- **Button `heldReason`**: a pressed button that turns held keeps the keyboard focus; before, the next Tab began at the top of the page.
+- **Actions column of a grid**: when it shrinks to its buttons, the `flex` columns take the room at once, not only after a resize of the window.
+- **FormulaComposer**: "This replaces the formula with a value." only on a field that holds a formula.
+- **FormulaCellEditor**: Enter or Tab on a wrong formula shows the whole "Not saved …"; before, its end stood behind the line with the keys.
+
+## a-number-that-reads-two-ways — 2026-12-27
+
+- **FormulaCellEditor, `coerceTyped`, `commitValue`** (number cells): "1.200" and "1,200" stay the text they are; before, they became 1.2.
+  The column decides: a price refuses them and asks "1200 or 1,2?", a weight reads 1.2. A number column of your own reads the text in its
+  setter (`parseScalarValue` does). "1.200,00", "1200" and "1,2" are numbers, as before.
+- **`nds-grid-sheets-grow`** (class on a panel that scrolls): on a phone its sheets grow with a notice or a long foot, and the rows keep
+  their room. The product studio wrote this rule in its own stylesheet; a page does not style the grid.
+
+## words-keep-their-place, second part — rows, phones and speed — 2026-12-26
+
+No new prop; nothing to change in a feature.
+- **NexusGrid, cells**: a change in one cell restyles that cell and no other. A rule `cell:not(:has(…)) > *` made the browser work out the
+  whole page at each change (Products: 2.2 s of work at opening, now 1.5). Held by `apps/web/src/app/_shared/has-rules.vitest.test.ts`.
+- **a11y.css**: under "less motion" a transition is 0 s, never 0.01 ms: with 0.01 ms every element got one and a page with a grid stood still.
+- **NexusGrid `autoHeight`, DataGrid**: rows of several lines never lie on each other while the grid measures them.
+- **Grid on a phone**: the search box, the bar and the foot of a sheet are whole; the pages of a list stand under its words.
+- **SheetToolbar**: Export and Import come back when the ticks are gone. A count and its word stay on one line.
+- **Popover**: never runs out of the screen: it scrolls inside and opens where there is more room.
+- **Modal**: words of the foot, the head with a long view name, the close button and a big sheet on a phone keep their place.
+- **Tooltip box of a held button**: the button keeps its width. **Toggle** among filters stands in its box. **Customise**: a reason has a line
+  of its own, a long column name breaks. **StageBar**, **progress card**, **section strip**, **card list**: words break between words.
+- **Pill, Tag, FilterChip, Button in a cell of a grid or a table**: no cap any more: the column takes its width from the words, and the cap cut them.
+- **No slow `:has()`** (guard `check-css-has-ratchet`): the body says that a window is open (`data-nds-has-window`, `data-nds-has-detail`, lib/bodyHolds.ts), so a
+  message stands beside it; a card whose state stands alone beside its title has the class `aside-alone`.
+- **Modal foot**: an empty gap takes no line of its own.
+- **Button `sm` with `wrap` on a phone**: 44 px high, as every other button.
+- **Workspace head on a phone**: the button of the side menu stands in the line of the title and takes no column.
+- **PerformanceGraph**: the line stands at once; before, it showed a wrong sum for 1.5 seconds.
+- **DataGrid `maxHeight`**: no empty line at the foot where scrollbars float.
+
+## words-keep-their-place — text and controls stay inside their box after a press — 2026-12-25
+
+Found by pressing every button of the Commerce pages with long names, long errors and a phone's width. No new prop; nothing to change
+in a feature. With normal words in a 700 px place 68 of 69 parts are the same to the half pixel; one moves by 4 px.
+- **Banner, Card head, NextStepHero, FileRow, RadioCard, StageBar**: a button beside a text no longer presses the text to one word or
+  one letter per line; the button goes under it when the words cannot keep their room.
+- **Tabs, SegmentedControl, Pagination, Stepper, EmptyState, DetailHeader, Field, Checkbox, Radio**: what does not fit goes on in the next
+  line, nothing stands outside or on its neighbour.
+- **Tag, Pill, FilterChip, TokenChip, Button (words alone)**: wider than their whole container they end in "…"; beside other things they
+  keep all their words, as before.
+- **Tooltip**: a hint takes no room at rest. It made a scrolling box wider than itself, so the content slid sideways. No fade in any more.
+- **Toast**: the whole width of a phone; over an open window it lies on no field and no button. The same words stand once, and a success
+  takes the failure of the try before away.
+- **Popover, Menu**: a panel opens inside the window; a long word breaks in it. **Listbox**: never wider than its place.
+- **IdentityCell**: a name or a line under it that is plain text ends in "…" and tells the rest. **Card list**: the title keeps its room.
+- **FilterBar on a phone**: the number on a chosen chip can be read. **StageBar `headOnly`**: the line goes on in a second line.
+
+## eight-small-repairs — typed numbers, cut letters, keys and small messages — 2026-12-24
+
+Found by pressing every key and button of the rebuilt Commerce pages. No new prop; nothing to change in a feature.
+- **numberEntry** (sheet cells): "1.234,56" and "1,234.56" are 1234.56, "1.234.567" is 1234567. Before, "1.234,56" was saved as
+  1.23456. One separator alone stays the decimal one, as before ("1.234" is 1.234).
+- **NumberStepper**: a text field with a number keypad. "12,5" stays "12,5" and is refused where only whole numbers count;
+  a browser's number field made 125 of it.
+- **MeasureEditor**: Escape in the unit list closes without saving. It saved what was typed so far.
+- **Modal**: a small message ("Undo") over an open window takes a press and is read by a screen reader.
+- **NexusGrid**: where scrollbars float over the page, their strip is see-through, so the last button of a row is not cut. Rows
+  that a column measures are not reset by hand (AG warned about it).
+- **DetailHeader low band**: scrolling tabs keep the height of the band, and the focus ring stays inside it.
+- **components.css**: the tails of g, p and y are whole in small buttons and in the button of a listbox.
+- **SheetToolbar, GridSheetNote, sheetWriter**: plain words in the notes of a sheet, and a held button says why it is held.
 ## A window and an open list stay where they are — 2026-12-25
 
 What a person pressed stays under their hand. At rest nothing looks different: until the first press, key or pasted word
@@ -50,6 +120,23 @@ it everything renders as before.
 - **SaleCellEditor**: the price is a text field with a decimal keypad, as MeasureEditor. A browser's number field drops a
   decimal comma, so a typed "139,90" was saved as 13990. A text that is no clear price ("1.050") keeps the price from before
   the typing, and the hint line says why. An empty field still ends the sale. Nothing else changes.
+
+## dot-says-why — ScopeBar `detail`: room for the words, and a card with the reason and one action — 2026-12-24
+
+The Product Edit Studio's dot said "Blocked" and never why. The Owner approved the picture (a wider button, the channel's name
+never cut, a card with "Show the row").
+- **ScopeBar `readiness.detail`** (opt-in, `variant="menu"` only): a headline, the first few things with their reason and
+  picture, notes, and ONE action. The card opens under the trigger on hover and on keyboard focus, and stands beside the open
+  list for the row under the pointer or the cursor (under the list on a phone). Keys: → or Tab from the list steps into the
+  action, ← or Shift+Tab goes back, Esc closes. A bar that has it is as wide as its words need (at most 600 px) and draws no
+  native tooltip over the card. Without it the menu and the chips render byte-for-byte as before.
+
+## low-band — DetailHeader `tabs`: title, pages and buttons in one 48 px row — 2026-12-24
+
+The rebuild's areas (Messages, Orders, Pricing, Insights, Content, Channels) show their pages as tabs in the page band itself.
+- **DetailHeader `tabs`** (opt-in, `dense` only): a DS `Tabs` strip between the title and the state, touching the band's bottom
+  line. In a `WorkspaceSubheader` at ≤ 760 px the title and the buttons keep the first row and the tabs take the second, scrolling
+  sideways with 44 px targets. Without it both forms render as before.
 
 ## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
 

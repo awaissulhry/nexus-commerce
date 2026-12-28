@@ -106,6 +106,8 @@ export async function resolveAmazonImages(
 ): Promise<ResolvedVariantImages[]> {
   const platform = 'AMAZON'
   const mkt = marketplace.toUpperCase()
+  // An empty list names no size: no size gets its photos, never all of them (nor the parent in their place).
+  if (variantIds && !variantIds.length) return []
 
   const variantWhere = variantIds?.length
     ? { productId, id: { in: variantIds } }

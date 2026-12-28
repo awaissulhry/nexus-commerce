@@ -164,7 +164,7 @@ describe('PATCH /api/listings/:id — the listing drawer', () => {
     expect(await prices(l.id)).toEqual([12.5])
   })
 
-  it('🔴 a typed price above the product\'s EUR ceiling is refused at the edit; the same price on a GBP market is not compared', async () => {
+  it('🔴 a typed price above the product\'s EUR ceiling is refused at the edit; on a GBP market it is a question, and the yes writes it', async () => {
     const eur = await scoped(() => seed('patch-pin-eur', { product: { maxPrice: 20 } }))
     const before = await listing(eur.id)
     const refused = await patch(eur.id, { priceOverride: 25, expectedVersion: eur.version })
@@ -173,7 +173,11 @@ describe('PATCH /api/listings/:id — the listing drawer', () => {
     expect(await listing(eur.id)).toEqual(before)
     expect(await queued(eur.id)).toEqual([])
     const gbp = await scoped(() => seed('patch-pin-gbp', { marketplace: 'UK', product: { maxPrice: 20 } }))
-    expect((await patch(gbp.id, { priceOverride: 25, expectedVersion: gbp.version })).statusCode).toBe(200)
+    await scoped(() => prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } }))
+    const asked = await patch(gbp.id, { priceOverride: 25, expectedVersion: gbp.version })
+    expect([asked.statusCode, asked.json().ask]).toEqual([400, '£25.00 is over your ceiling of €20.00, that is £16.00 today. Write it all the same?'])
+    expect(await queued(gbp.id)).toEqual([])
+    expect((await patch(gbp.id, { priceOverride: 25, expectedVersion: gbp.version, yes: ['LOW'] })).statusCode).toBe(200)
     expect(await prices(gbp.id)).toEqual([25])
     // 0 is not a price — said in the operator's words (no field name, no "or null").
     const zero = await patch(gbp.id, { priceOverride: 0 })
@@ -266,7 +270,7 @@ describe('POST /api/listings/bulk-action', () => {
 
   it('🔴 bulk Set price above a EUR ceiling fails that listing by name; 0 is a 400 before any job', async () => {
     const l = await scoped(() => seed('bulk-pin-ceiling', { product: { maxPrice: 20 } }))
-    expect(await run('set-price', [l.id], { price: 25 })).toMatchObject({ status: 'FAILED', lastError: expect.stringContaining('above its pricing ceiling of 20.00') })
+    expect(await run('set-price', [l.id], { price: 25 })).toMatchObject({ status: 'FAILED', lastError: 'BULK-PIN-CEILING on eBay Germany (rules-reach-EBAY): It is over the ceiling of this product, €20.00.' })
     expect(await queued(l.id)).toEqual([])
     const zero = await scoped(async () => app.inject({ method: 'POST', url: '/api/listings/bulk-action', payload: { action: 'set-price', listingIds: [l.id], payload: { price: 0 } } }))
     expect([zero.statusCode, zero.json().error]).toEqual([400, 'The price must be above 0.'])

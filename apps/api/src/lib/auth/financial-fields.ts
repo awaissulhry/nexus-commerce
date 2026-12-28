@@ -16,6 +16,9 @@
  * values — those OPERATIONAL fields (Order.totalPrice, OrderItem.price)
  * stay visible per the S0 borderline rulings.
  *
+ * A general name that is money only at some addresses (`totalCents` of an order to a supplier) is listed with its address in
+ * answer-money.ts. Both lists are read by one filter: field-filter.ts.
+ *
  * Generic-named pure-financial fields that can't be safely matched by name
  * (SettlementReport.totalAmount) are gated at the ROUTE level instead — see
  * FINANCIAL_ONLY_ROUTE_PREFIXES below.
@@ -40,6 +43,15 @@ add(FIELDS.financialsCostsView, [
   'insuranceCostCents', 'totalValueEurCents', 'fxRateUsed', 'totalCostDeltaCents',
   'totalCostCentsCreated', 'declinedCostCeiling', 'autoTriggerMaxCostCentsPerPo',
   'costPerCbmCents', 'costPerKgCents',
+  // 25 December 2026 (15-4): the same money under other names. A new clear name of a cost, a margin or a fee goes here;
+  // no-cost-leaks-postgres.vitest.test.ts turns red until it does.
+  'costPriceCents', 'orderedUnitCostCents', 'receivedAvgUnitCostCents', 'landedUnitCentsPoCcy', 'landedUnitCentsEur', 'landedSubtotalCentsEur', 'unitCostCentsEur',
+  'landedCostCents', 'goodsEurCents', 'overheadShippingEurCents', 'overheadTotalEurCents', 'orderCostCents', 'annualHoldingCostCents',
+  'totalCostCents', 'avgCostCents', 'estimatedCostCents', 'savingsCentsPerMonth', 'labelCostCents', 'openCommitmentCents',
+  // 27 December 2026: a what-if (real, scenario, change), the plan of an automatic order and its limit, a piece of a claim.
+  'baselineCostCents', 'scenarioCostCents', 'deltaCostCents', 'totalCostCentsEur', 'maxCostCentsEurPerPo', 'unitValueCents',
+  // The value of the goods is pieces times cost: divided by the pieces it is the cost.
+  'currentInventoryValueCents', 'allInventoryValueCents', 'inventoryValueCents', 'valueAtRiskCents', 'totalStockValue', 'stockValue', 'inventoryValue', 'deadStockValue', 'capitalTiedUpCents', 'totalCapitalTiedUpCents', 'cogs',
 ])
 
 // ── Margins / profit ───────────────────────────────────────────────
@@ -53,7 +65,7 @@ add(FIELDS.financialsFeesView, [
   'estimatedFbaFee', 'referralFeePercent', 'referralFeesCents', 'fbaFulfillmentFeesCents',
   'fbaStorageFeesCents', 'otherFeesCents', 'amazonFee', 'fbaFee', 'paymentServicesFee',
   'ebayFee', 'paypalFee', 'otherFees', 'projectedLtsFee30dCents', 'projectedLtsFee60dCents',
-  'projectedLtsFee90dCents', 'currentStorageFeeCents', 'restockingFeePct',
+  'projectedLtsFee90dCents', 'currentStorageFeeCents', 'restockingFeePct', 'amazonFeePct',
 ])
 
 // ── Payouts / settlements / reimbursements ─────────────────────────
@@ -103,13 +115,15 @@ export const RESTRICTED_FIELD_NAMES = new Set(Object.keys(RESTRICTED_FIELDS))
 /**
  * Route prefixes whose responses are financial top-to-bottom and carry
  * generic-named money fields (SettlementReport.totalAmount)
- * that a name-based strip can't safely target. Under enforce, a caller
- * without `financials.view` is blocked from these entirely. Tracked as the
- * companion to the field-name strip.
+ * that a name-based strip can't safely target. This list is a RECORD of them: nothing reads it (found 24 December 2026).
+ * A route is closed only when it uses `moneyOnly` (sees-money.ts), as the Insights and the Amazon economics routes do. The
+ * cost grid (`/api/products/costs`) keeps `costPrice` back by name; the settlement and reimbursement addresses only start a job.
  */
 export const FINANCIAL_ONLY_ROUTE_PREFIXES: string[] = [
   '/api/insights/profit',
   '/api/insights/fiscal',
+  '/api/insights/tabs/profit',
+  '/api/insights/tabs/tax',
   '/api/amazon/economics',
   '/api/amazon-economics',
   '/api/settlements',

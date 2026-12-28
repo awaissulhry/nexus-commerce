@@ -46,7 +46,7 @@ export interface BulkOpsQuery {
   /** The base price range, inclusive (read: `priceMin` / `priceMax`); `null` = no bound. */
   priceMin: number | null
   priceMax: number | null
-  /** Stock: in · low (1–5) · out, the products list's rule (read: `stock=`). */
+  /** Stock: in · low (up to the product's own limit) · out, the products list's rule (read: `stock=`). */
   stock: StockLevel[]
 }
 

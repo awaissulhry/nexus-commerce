@@ -34,6 +34,7 @@ import { sameToTheCent } from './same-value.js'
 import { asksFirst, oldValueOf, type AsksFirst } from './undo-own-limits.js'
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
+import { takeBackStands } from './take-back-end.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -196,6 +197,12 @@ export async function wasSbSdWrite(log: { outboundQueueId?: string | null }): Pr
   return (row?.payload as { sbSd?: unknown } | null | undefined)?.sbSd === true
 }
 
+/**
+ * What a person's button asks of a reversal: only over what this change set, and the write gate first, so that what the worker would refuse is refused now,
+ * with nothing written. `ownLimits: 'yes'`: they heard that the old value is past a limit of their own. `takesBack`: when it does not arrive after all, the change is no longer marked as taken back (take-back-end.ts).
+ */
+const aPersons = (args: { onlyIfStillStands?: boolean; manual?: boolean; ownLimits?: 'ask' | 'yes' }, id: string) => ({ expectAfter: args.onlyIfStillStands === true, askGate: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes', ...(args.manual === true ? { evidence: { takesBack: id } } : {}) })
+
 async function reverseOne(
   log: AdLog,
   actor: AdsActor,
@@ -272,7 +279,7 @@ async function reverseOne(
       // HX.1 — the 'Undo:' reason prefix is the same marker /campaigns/:id/history already uses to
       // flag a row as an undo, so a reversal reads as one everywhere rather than as a fresh change.
       const r = await updatePlacementBidding({ campaignId: log.entityId, adjustments: beforeAdj, actor, reason: `Undo: ${log.actionType}${reason ? ` — ${reason}` : ''}`, manual, changeSetId })
-      return r.ok ? { ok: true } : { ok: false, reason: 'placement restore failed' }
+      return r.ok ? { ok: true } : { ok: false, reason: r.reason ?? r.error ?? 'placement restore failed' }
     }
     // AX-IE.9 — inverting a CREATE.
     //
@@ -333,6 +340,8 @@ async function reverseOne(
         manual,
         changeSetId,
         ...(sbSd && (await wasSbSdWrite(log)) ? { allowSbSd: true } : {}), // W4-11
+        ...(opts.evidence ? { evidence: opts.evidence } : {}),
+        ...(opts.askGate ? { askGate: true } : {}),
         ...(opts.expectAfter ? { expected: expectedAfter(log, Object.keys(patch)) } : {}),
         ...(opts.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
       })
@@ -539,7 +548,7 @@ export async function rollbackByActionLogId(args: {
   }
   const asks = await askedFirst([log as AdLog], args)
   if (asks) return asks
-  const r = await reverseOne(log as never, args.actor, args.reason, args.manual === true, args.stampChangeSetId ?? null, args.allowSbSd === true, false, { expectAfter: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes' })
+  const r = await reverseOne(log as never, args.actor, args.reason, args.manual === true, args.stampChangeSetId ?? null, args.allowSbSd === true, false, aPersons(args, log.id))
   if (r.changedSince) {
     out.ok = false; out.skipped = 1; out.changedSince = 1; out.reason = r.reason
     out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
@@ -549,7 +558,7 @@ export async function rollbackByActionLogId(args: {
   if (r.ok && !r.skipped) {
     out.reversed = 1
     out.details.push({ ...base, outcome: 'REVERSED' })
-    await prisma.advertisingActionLog.update({ where: { id: log.id }, data: { rolledBackAt: new Date(), rollbackReason: args.reason } }).catch(() => {})
+    await markUndone(log.id, args.reason, r.actionLogId)
   } else if (r.skipped) {
     out.skipped = 1
     out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
@@ -816,9 +825,9 @@ export async function reverseJudgedWrite(args: {
   if (moved) return { ok: false, reason: `Not undone: ${moved}.`, superseded: true }
   const asks = await askedFirst([log as AdLog], args)
   if (asks) return { ok: false, reason: asks.reason!, needsConfirmation: asks.needsConfirmation }
-  const r = await reverseOne(log as never, args.actor, args.reason, args.manual === true, args.changeSetId ?? null, false, true, { confirmOwnLimits: args.ownLimits === 'yes' })
+  const r = await reverseOne(log as never, args.actor, args.reason, args.manual === true, args.changeSetId ?? null, false, true, { confirmOwnLimits: args.ownLimits === 'yes', ...(args.manual === true ? { evidence: { takesBack: log.id } } : {}) })
   if (!r.ok || r.skipped) return { ok: false, reason: r.reason ?? 'the undo was refused' }
-  await prisma.advertisingActionLog.update({ where: { id: log.id }, data: { rolledBackAt: new Date(), rollbackReason: args.reason } }).catch(() => {})
+  await markUndone(log.id, args.reason, r.actionLogId)
   return { ok: true, actionLogId: r.actionLogId ?? null }
 }
 
@@ -886,6 +895,7 @@ export async function reverseRuleWrite(args: { actionLogId: string; ruleId: stri
   if (r.ok && r.skipped) return { ok: true, actionLogId: null, nothing: 'The approval changed nothing, so nothing had to be put back.' }
   if (!r.ok) return { ok: false, reason: r.reason ?? 'the undo was refused' }
   await prisma.advertisingActionLog.update({ where: { id: log.id }, data: { rolledBackAt: now, rollbackReason: args.reason } })
+  await takeBackStands(r.actionLogId)
   return { ok: true, actionLogId: r.actionLogId ?? null }
 }
 
@@ -964,7 +974,7 @@ export async function rollbackByChangeSetId(args: {
       out.details.push({ ...base, outcome: 'SKIPPED', reason: moved })
       continue
     }
-    const r = await reverseOne(log, args.actor, args.reason, args.manual === true, stamp, args.allowSbSd === true, false, { expectAfter: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes' })
+    const r = await reverseOne(log, args.actor, args.reason, args.manual === true, stamp, args.allowSbSd === true, false, aPersons(args, log.id))
     if (r.changedSince) {
       out.skipped += 1
       out.changedSince = (out.changedSince ?? 0) + 1
@@ -974,7 +984,7 @@ export async function rollbackByChangeSetId(args: {
     if (r.ok && !r.skipped) {
       out.reversed += 1
       out.details.push({ ...base, outcome: 'REVERSED' })
-      await markUndone(log.id, args.reason)
+      await markUndone(log.id, args.reason, r.actionLogId)
     } else if (r.skipped) {
       out.skipped += 1
       out.details.push({ ...base, outcome: 'SKIPPED', reason: r.reason })
@@ -993,7 +1003,7 @@ export async function rollbackByChangeSetId(args: {
  * One line of an Undo is put back: its row says so. Its own write is queued already, so a row that cannot be marked now never
  * stops the lines after it; the next Undo of the set finds its value back and puts nothing on top.
  */
-const markUndone = (id: string, reason: string) => prisma.advertisingActionLog.update({ where: { id }, data: { rolledBackAt: new Date(), rollbackReason: reason } })
+const markUndone = (id: string, reason: string, by?: string | null) => prisma.advertisingActionLog.update({ where: { id }, data: { rolledBackAt: new Date(), rollbackReason: reason } }).then(() => takeBackStands(by))
   .catch((err: unknown) => logger.warn('[rollback] a line was put back, but its row could not be marked', { actionLogId: id, error: err instanceof Error ? err.message : String(err) }))
 
 /** Which lines of an Undo could not be put back, by name and with the reason: "2 of 9 changes not undone: "kw one": not sent: …". */
@@ -1131,7 +1141,7 @@ export async function rollbackByExecutionId(args: {
     const moved = movedOf.get(`${log.entityType}:${log.entityId}`)
     const r = moved
       ? { ok: false, changedSince: true, reason: moved, skipped: false }
-      : await reverseOne(log, args.actor, args.reason, args.manual === true, null, false, false, { expectAfter: args.onlyIfStillStands === true, confirmOwnLimits: args.ownLimits === 'yes' })
+      : await reverseOne(log, args.actor, args.reason, args.manual === true, null, false, false, aPersons(args, log.id))
     if (r.changedSince) {
       out.skipped += 1
       out.changedSince = (out.changedSince ?? 0) + 1
@@ -1147,7 +1157,7 @@ export async function rollbackByExecutionId(args: {
         entityId: log.entityId,
         outcome: 'REVERSED',
       })
-      await markUndone(log.id, args.reason)
+      await markUndone(log.id, args.reason, r.actionLogId)
     } else if (r.skipped) {
       out.skipped += 1
       out.details.push({

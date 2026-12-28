@@ -6,6 +6,8 @@
 
 export const EBAY_SCOPE_BASE = 'https://api.ebay.com/oauth/api_scope'
 const S = EBAY_SCOPE_BASE
+/** Reading and answering the messages of buyers (Message API). */
+export const EBAY_MESSAGE_SCOPE = `${S}/commerce.message`
 
 /**
  * Every scope an EU seller connector needs (research B1.3 / R2 §B) that the production app may
@@ -31,7 +33,7 @@ export const EBAY_REQUIRED_SCOPES: string[] = [
   `${S}/commerce.identity.readonly`,
   `${S}/commerce.notification.subscription`,
   `${S}/commerce.notification.subscription.readonly`,
-  `${S}/commerce.message`,
+  EBAY_MESSAGE_SCOPE,
   `${S}/commerce.feedback`,
   `${S}/commerce.shipping`,
 ]

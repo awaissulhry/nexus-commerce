@@ -14,8 +14,8 @@
  * itself holds no stock figure it did not get from one or the other.
  *
  * Editing is AG's own: type into a focused cell or double-click, Enter commits and moves down,
- * Tab moves right, Esc reverts; a cell range with a fill handle; paste from a spreadsheet;
- * undo/redo. Every one of those paths ends in the same `valueSetter`, so a fill, a paste and a
+ * Tab moves right, Esc reverts; a cell range with a fill handle; paste from a spreadsheet. (Undo and
+ * Redo are the window's: `stockSteps.ts`.) Every one of those paths ends in the same `valueSetter`, so a fill, a paste and a
  * keystroke are the same edit — and a locked column refuses all of them in the column
  * definition, not in a renderer.
  */
@@ -34,7 +34,7 @@ import { gridDensity, gridGeometry } from '@/design-system/tokens/grid'
 import type { DensityMode } from './density'
 import {
   availableOf, casesFailKey, casesOf, CASES_EDITOR_COPY, countOf, countsCases, deltaOf, familyCaseSizes, farFrom, hasCaseColumns, onHandOf, pendingKey, rowSyncStatus,
-  rowTotalAvailable, stockLevelOf, totalsOf,
+  rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
   type LevelCell, type MatrixModel, type MatrixRow, type PendingCases, type PendingEdits,
 } from './inventoryEditor.logic'
 
@@ -93,7 +93,6 @@ export interface InventoryGridProps {
   onRefused: (problem: string) => void
   onSelectionChanged: (productIds: string[]) => void
   onReady: (api: GridApi<GridRow>) => void
-  onHistoryChanged: (h: { undo: number; redo: number }) => void
   quickFilterText: string
   single: boolean
 }
@@ -125,7 +124,7 @@ function SyncCell({ data }: ICellRendererParams<GridRow>) {
   return <Pill tone={s === 'FAILED' ? 'danger' : s === 'PENDING' ? 'warning' : 'success'} size="sm">{s.toLowerCase()}</Pill>
 }
 
-export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCases, failed, onEdit, onRefused, onSelectionChanged, onReady, onHistoryChanged, quickFilterText, single }: InventoryGridProps) {
+export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCases, failed, onEdit, onRefused, onSelectionChanged, onReady, quickFilterText, single }: InventoryGridProps) {
   // The value getters read these through refs so the column definitions stay STABLE — a new
   // column definition per keystroke would make AG rebuild its columns on every edit. The effect
   // below tells AG to re-read the cells when the pending set changes.
@@ -199,6 +198,8 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
           if (!p.data || isTotals(p.data)) return false
           const n = countOf(p.newValue)
           if (n === null) { onRefused(countProblem(String(p.newValue ?? '')) ?? NOT_A_COUNT); return false }
+          // The grid reads the cell again before React draws, and keeps that number for Redo.
+          pendingRef.current = withEdit(pendingRef.current, p.data, loc.locationId, n)
           onEdit(p.data, loc.locationId, n, 'onhand')
           return true
         },
@@ -248,6 +249,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
             if (!has(p.data)) return false
             const n = countOf(p.newValue)
             if (n === null) { onRefused(countProblem(String(p.newValue ?? '')) ?? NOT_A_COUNT); return false }
+            pendingCasesRef.current = withCasesEdit(pendingCasesRef.current, p.data, loc.locationId, units, n, pendingRef.current)
             onEdit(p.data, loc.locationId, n, 'cases', units)
             return true
           },
@@ -352,11 +354,6 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onReady, applyHidden])
 
-  const history = useCallback((api: GridApi<GridRow>) => onHistoryChanged({ undo: api.getCurrentUndoSize(), redo: api.getCurrentRedoSize() }), [onHistoryChanged])
-  // ONE stable handler for the five edit-history events (GDS decision 12: an inline arrow is a new
-  // identity every render, and AG re-runs its column model for each changed option).
-  const onHistory = useCallback((e: { api: GridApi<GridRow> }) => history(e.api), [history])
-
   /** The search hides rows inside the grid: their ticks go, so "Set 3 selected" is always three rows in sight. */
   const onModelUpdated = useCallback((e: { api: GridApi<GridRow> }) => { letGoOfHidden(e.api) }, [])
 
@@ -386,7 +383,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
     <GridDensityProvider value={density}>
       {/* Esc in a cell editor reverts that cell and leaves the dialog open: the DS Modal's own rule (overlayDismiss.ts). */}
       <NexusGrid<GridRow>
-        height={height}
+        height={`min(${height}px, var(--ie-room, ${MAX_GRID_HEIGHT}px))`}
         density={density}
         rows="media"
         groupHeaderHeight={STRIP_PX}
@@ -400,8 +397,6 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
         enterNavigatesVertically
         enterNavigatesVerticallyAfterEdit
         stopEditingWhenCellsLoseFocus
-        undoRedoCellEditing
-        undoRedoCellEditingLimit={100}
         // A refused cell's reason and the Cases words are tooltips: shown at the sheet's pace, not AG's 2 s.
         tooltipShowDelay={300}
         cellSelection={cellSelection}
@@ -415,11 +410,6 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
         onGridReady={onGridReady}
         onGridSizeChanged={onGridSizeChanged}
         onModelUpdated={onModelUpdated}
-        onCellValueChanged={onHistory}
-        onUndoEnded={onHistory}
-        onRedoEnded={onHistory}
-        onPasteEnd={onHistory}
-        onFillEnd={onHistory}
       />
     </GridDensityProvider>
   )

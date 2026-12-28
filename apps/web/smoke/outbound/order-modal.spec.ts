@@ -16,7 +16,7 @@ import { DESKTOP, PHONE, expect, expectTheme, outbound, test, theme } from './_f
 const STACK = resolve(__dirname, '../../../../scripts/ov2/stack.sh')
 
 const dialog = (page: Page) => page.getByRole('dialog').first()
-const firstRow = (page: Page) => page.getByRole('grid').getByRole('row').nth(1)
+const firstRow = (page: Page) => page.getByRole('grid').locator('.ag-row:has([col-id="order"])').first()
 
 async function openFirst(page: Page, tab = 'ready') {
   await page.goto(outbound(`?tab=${tab}`))

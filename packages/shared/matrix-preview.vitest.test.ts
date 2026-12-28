@@ -42,6 +42,17 @@ describe('matrix-preview — one function, one answer', () => {
     expect(p.changes[0]).toMatchObject({ cell: 'price', to: 95, toLabel: '€95.00', note: 'Own price (was the base price)' })
     expect(p.simulated).toBe(false); expect(p.notices).not.toContain(MATRIX_COPY.simulated)
   })
+  it('skips a price the door would refuse (the product’s floor and ceiling), with the reason, before Apply', () => {
+    const asked: Array<[string, string, number]> = []
+    const ctx = { can: () => true, simulated: false, priceRefusal: (rowId: string, key: string, price: number) => { asked.push([rowId, key, price]); return price < 40 ? `${price.toFixed(2)} is below its pricing floor of 40.00` : null } }
+    const targets = [{ rowId: 'c1', coordinateKey: 'AMAZON:IT' as const }]
+    const low = previewVerb(read(), { params: { verb: 'set-price', value: 10 }, targets, commit: false }, ctx)
+    expect(low.changes).toEqual([])
+    expect(low.refusals).toEqual([expect.objectContaining({ rowId: 'c1', reason: '10.00 is below its pricing floor of 40.00' })])
+    expect(previewVerb(read(), { params: { verb: 'adjust-prices', percent: -90 }, targets, commit: false }, ctx).refusals).toHaveLength(1)
+    expect(previewVerb(read(), { params: { verb: 'set-price', value: 80 }, targets, commit: false }, ctx).changes).toHaveLength(1)
+    expect(asked).toEqual([['c1', 'AMAZON:IT', 10], ['c1', 'AMAZON:IT', 10], ['c1', 'AMAZON:IT', 80]])
+  })
   it('asks products.price.edit for the price verbs, and nothing else for the inventory verbs', () => {
     const asked: string[] = []
     const ctx = { can: (perm: string) => { asked.push(perm); return false }, simulated: false }

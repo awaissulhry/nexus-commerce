@@ -24,6 +24,7 @@ import {
   listReconRows,
   getReconStats,
   bulkConfirmReconRows,
+  highConfidenceWhere,
   bulkSetReconRowStatus,
   type ReconStatus,
 } from '../services/listing-reconciliation.service.js'
@@ -111,7 +112,8 @@ export default async function reconciliationRoutes(fastify: FastifyInstance) {
   // ── Single-row actions ────────────────────────────────────────────────────
   fastify.post('/reconciliation/items/:id/confirm', async (req, reply) => {
     const { id } = req.params as { id: string }
-    const { reviewedBy = 'operator', coordinate } = req.body as { reviewedBy?: string; coordinate: ListingCoordinate } ?? {}
+    // `coordinate` is for a caller that must name the listing itself; without it the row's own listing is meant.
+    const { reviewedBy = 'operator', coordinate } = req.body as { reviewedBy?: string; coordinate?: ListingCoordinate } ?? {}
     try {
       await confirmReconRow(id, reviewedBy, coordinate)
       return reply.send({ ok: true })
@@ -151,7 +153,7 @@ export default async function reconciliationRoutes(fastify: FastifyInstance) {
 
   // Confirm multiple specific rows
   fastify.post('/reconciliation/bulk/confirm', async (req, reply) => {
-    const { ids, reviewedBy = 'operator', coordinates } = req.body as { ids?: string[]; reviewedBy?: string; coordinates: Record<string, ListingCoordinate> } ?? {}
+    const { ids, reviewedBy = 'operator', coordinates } = req.body as { ids?: string[]; reviewedBy?: string; coordinates?: Record<string, ListingCoordinate> } ?? {}
     if (!Array.isArray(ids) || ids.length === 0) {
       return reply.code(400).send({ error: 'ids[] required' })
     }
@@ -190,20 +192,11 @@ export default async function reconciliationRoutes(fastify: FastifyInstance) {
   // rows manually → confirm-all-high to sweep the rest.
   fastify.post('/reconciliation/bulk/confirm-all-high', async (req, reply) => {
     const { channel = 'AMAZON', marketplace, reviewedBy = 'operator', minConfidence = 0.95, coordinates } =
-      req.body as { channel?: string; marketplace?: string; reviewedBy?: string; minConfidence?: number; coordinates: Record<string, ListingCoordinate> } ?? {}
+      req.body as { channel?: string; marketplace?: string; reviewedBy?: string; minConfidence?: number; coordinates?: Record<string, ListingCoordinate> } ?? {}
 
     try {
-      const where: any = {
-        channel,
-        reconciliationStatus: 'PENDING',
-        matchConfidence: { gte: minConfidence },
-        matchedProductId: { not: null },
-        externalListingId: { not: null },
-      }
-      if (marketplace && marketplace !== 'ALL') where.marketplace = marketplace
-
       const pendingHighConf = await prisma.listingReconciliation.findMany({
-        where,
+        where: highConfidenceWhere(channel, marketplace, minConfidence),
         select: { id: true, marketplace: true, matchConfidence: true },
       })
 

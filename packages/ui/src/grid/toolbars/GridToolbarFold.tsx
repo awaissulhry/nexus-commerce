@@ -61,8 +61,8 @@ import { opensDark } from '../../lib/opens-dark'
  *
  * `anchor` is any element inside the toolbar; the hook walks up to `.nds-toolbar` itself.
  */
-export function useToolbarOverflow(anchor: RefObject<HTMLElement | null>): boolean {
-  return useMonotoneToolbarOverflow(anchor, true)
+export function useToolbarOverflow(anchor: RefObject<HTMLElement | null>, holds?: unknown): boolean {
+  return useMonotoneToolbarOverflow(anchor, true, holds)
 }
 
 /**
@@ -87,9 +87,15 @@ export function nextToolbarOverflowWidth(
   return bar.clientWidth >= current ? null : current
 }
 
-/** The shared measurement both tiers use: `armed` is the only difference between them. */
-function useMonotoneToolbarOverflow(anchor: RefObject<HTMLElement | null>, armed: boolean): boolean {
+/**
+ * The shared measurement both tiers use: `armed` is the only difference between them. `holds`: what the bar holds now (the search,
+ * or the buttons of the ticked rows). When that changes the width it needed says nothing any more, and the bar is measured new:
+ * before, one tick folded Export and Import away, and they did not come back when the tick was gone.
+ */
+function useMonotoneToolbarOverflow(anchor: RefObject<HTMLElement | null>, armed: boolean, holds?: unknown): boolean {
   const [neededWidth, setNeededWidth] = useState<number | null>(null)
+  const [heldThen, setHeldThen] = useState(holds)
+  if (heldThen !== holds) { setHeldThen(holds); setNeededWidth(null) }
   useEffect(() => {
     const bar = anchor.current?.closest('.nds-toolbar') as HTMLElement | null
     if (!bar) return
@@ -141,8 +147,8 @@ function useMonotoneToolbarOverflow(anchor: RefObject<HTMLElement | null>, armed
  * of its status nodes have a glyph that can stand alone — the same split `useToolbarOverflow` makes
  * for the verbs.
  */
-export function useToolbarStatusCompaction(anchor: RefObject<HTMLElement | null>, armed: boolean): boolean {
-  return useMonotoneToolbarOverflow(anchor, armed)
+export function useToolbarStatusCompaction(anchor: RefObject<HTMLElement | null>, armed: boolean, holds?: unknown): boolean {
+  return useMonotoneToolbarOverflow(anchor, armed, holds)
 }
 
 /**
@@ -158,8 +164,8 @@ export function useToolbarStatusCompaction(anchor: RefObject<HTMLElement | null>
  * FIRST (`useToolbarOverflow`) and the verbs only after (`useToolbarOverflowTier(anchor, thatFolded)`)
  * keeps both verbs on the bar across 1284–1498px again.
  */
-export function useToolbarOverflowTier(anchor: RefObject<HTMLElement | null>, armed: boolean): boolean {
-  return useMonotoneToolbarOverflow(anchor, armed)
+export function useToolbarOverflowTier(anchor: RefObject<HTMLElement | null>, armed: boolean, holds?: unknown): boolean {
+  return useMonotoneToolbarOverflow(anchor, armed, holds)
 }
 
 export interface GridToolbarFoldProps {

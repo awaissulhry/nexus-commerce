@@ -32,6 +32,7 @@ import {
 import { fbaPlanReceiving, type FbaReceivingShipmentInput } from '@nexus/shared/fba-receiving'
 import prisma from '../../db.js'
 import { auditLogService } from '../audit-log.service.js'
+import { costWithoutReceipt } from '../stock/stock-follow.js'
 import type { FbaAutoActor } from '../fba-automation/common.js'
 
 /** The heldBy value a claim writes on the proof it needs. */
@@ -58,7 +59,7 @@ const SHIPMENT_SELECT = {
   items: {
     select: {
       productId: true, msku: true, fnsku: true, quantitySent: true, quantityReceived: true, quantityShippedAmazon: true, receivedAt: true,
-      product: { select: { sku: true, weightedAvgCostCents: true, costPrice: true } },
+      product: { select: { sku: true, costPrice: true } },
     },
     orderBy: { id: 'asc' as const },
   },
@@ -118,13 +119,15 @@ async function boxesByProduct(db: Db, planId: string | null): Promise<Map<string
   return out
 }
 
-const unitValueCentsOf = (product: { weightedAvgCostCents: number | null; costPrice: Prisma.Decimal | null }): number | null => {
-  if (product.weightedAvgCostCents !== null && product.weightedAvgCostCents >= 0) return product.weightedAvgCostCents
-  if (product.costPrice !== null) {
-    const cents = Math.round(Number(product.costPrice) * 100)
-    return Number.isFinite(cents) && cents >= 0 ? cents : null
-  }
-  return null
+/**
+ * What one missing piece cost us: the rule of the stock (`costWithoutReceipt`), then the cost a person typed. Null: not known. Never 0:
+ * the sale of the last piece leaves an average of 0 behind, and Amazon would be asked for €0.00.
+ */
+async function unitValueCentsOf(db: Db, productId: string, typed: Prisma.Decimal | null | undefined): Promise<number | null> {
+  const { cents } = await costWithoutReceipt(db, productId)
+  if (cents > 0) return cents
+  const typedCents = Math.round(Number(typed ?? 0) * 100)
+  return typedCents > 0 ? typedCents : null
 }
 
 const summaryOf = (row: ClaimRow): FbaClaimSummary => ({ id: row.id, status: row.status as FbaClaimStatus, unitsMissing: row.unitsMissing, caseId: row.caseId, version: row.version })
@@ -150,11 +153,15 @@ async function reconcileIn(db: Db, shipmentId: string): Promise<Reconciled> {
     productId: l.productId, sku: l.sku, msku: l.msku, fnsku: l.fnsku, sent: l.sent, received: l.received, diff: l.diff,
     amazonShipped: l.amazonShipped, boxes: boxes.get(l.productId) ?? [],
   }))
-  const productOf = new Map(shipment.items.map((i) => [i.productId, i.product]))
-  const shortLines: FbaClaimLine[] = lines.filter((l) => l.diff < 0).map((l) => ({
-    productId: l.productId, sku: l.sku, msku: l.msku, fnsku: l.fnsku, sent: l.sent, received: l.received, missing: -l.diff,
-    unitValueCents: productOf.get(l.productId) ? unitValueCentsOf(productOf.get(l.productId)!) : null, boxes: l.boxes,
-  }))
+  const costOf = new Map(shipment.items.map((i) => [i.productId, i.product.costPrice]))
+  const shortLines: FbaClaimLine[] = []
+  for (const l of lines) {
+    if (l.diff >= 0) continue
+    shortLines.push({
+      productId: l.productId, sku: l.sku, msku: l.msku, fnsku: l.fnsku, sent: l.sent, received: l.received, missing: -l.diff,
+      unitValueCents: await unitValueCentsOf(db, l.productId, costOf.get(l.productId)), boxes: l.boxes,
+    })
+  }
   const view: FbaShipmentReconcile = {
     shipment: {
       id: shipment.id, shipmentConfirmationId: shipment.shipmentId, destinationFc: shipment.destinationFC, status: String(shipment.status),
@@ -397,7 +404,8 @@ async function holdProof(tx: Prisma.TransactionClient, claimId: string, proof: P
 }
 
 const valueOf = (lines: FbaClaimLine[]): number | null => {
-  if (!lines.length || lines.some((l) => l.unitValueCents === null)) return null
+  // A 0 in an older claim is "not known" too.
+  if (!lines.length || lines.some((l) => !l.unitValueCents)) return null
   return lines.reduce((sum, l) => sum + l.missing * (l.unitValueCents ?? 0), 0)
 }
 

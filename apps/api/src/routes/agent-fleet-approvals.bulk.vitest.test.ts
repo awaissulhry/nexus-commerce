@@ -233,6 +233,22 @@ describe('Decision 1 = A — a bulk approve: same kind only, each row through th
     expect((await row(ids[0])).status).toBe('scheduled')
   })
 
+  it('🔴 a request that names an order to look at first stays out, with the reason of the order; on its own a person still approves it', async () => {
+    const WHY = 'The buyer wants size 43, not 42'
+    const [plain, look] = [await stored('set-price'), await stored('set-price', { preview: { summary: 'A request', askFirst: [{ orderId: 'o-1', order: 'ASK-1', why: WHY }] } })]
+    const why = `it names an order that a person must look at first (ASK-1: ${WHY}), so it is approved on its own.`
+    const preview = (await post('all', '/agent/fleet/approvals/bulk-preview', { ids: [plain, look], decision: 'approve' })).json()
+    expect(preview).toMatchObject({ count: 1, blockedReason: null, sentence: expect.stringContaining(` 1 is left out: ${why}`) })
+    expect((await post('all', '/agent/fleet/approvals/bulk-preview', { ids: [look], decision: 'approve' })).json()).toMatchObject({ count: 0, sentence: `This one is not approved together with others: ${why}` })
+    const bulk = await post('all', '/agent/fleet/approvals/bulk-decide', { ids: [plain, look], decision: 'approve' })
+    expect(bulk.json()).toMatchObject({ ok: true, done: 1, of: 2, skipped: [{ id: look, why: `Not approved: ${why}` }] })
+    expect([(await row(plain)).status, (await row(look)).status]).toEqual(['scheduled', 'pending'])
+    expect((await post('all', `/agent/fleet/approvals/${look}/decide`, { decision: 'approve' })).json()).toMatchObject({ ok: true, status: 'scheduled' })
+    // To say no to it together with others is always safe.
+    const other = await stored('set-price', { preview: { summary: 'A request', askFirst: [{ orderId: 'o-1', order: 'ASK-1', why: WHY }] } })
+    expect((await post('all', '/agent/fleet/approvals/bulk-decide', { ids: [other], decision: 'reject' })).json()).toMatchObject({ ok: true, done: 1 })
+  })
+
   it('at most 200 at once, either verb', async () => {
     const ids = Array.from({ length: 201 }, (_, i) => `no-such-${i}`)
     const why = 'You selected 201; at most 200 can be decided at once. Decide them in smaller groups.'

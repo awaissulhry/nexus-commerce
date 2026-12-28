@@ -529,3 +529,41 @@ describe('the per-seller test notice', () => {
     expect(await sendEbaySellerTestNotice(SELLER)).toMatchObject({ ok: false, subscriptionId: 's-1', error: expect.stringContaining('testSubscription returned 500') })
   })
 })
+
+describe('Messages: NEW_MESSAGE is a per-seller topic of its own', () => {
+  const messageTopic = { topicId: 'NEW_MESSAGE', status: 'ENABLED', scope: 'USER', authorizationScopes: [`${S}/commerce.message`], supportedPayloads: payloads }
+  const setup = { configured: true, armed: true, environment: 'production' as const, endpoint, destinationId: DEST, catalogue: ['ORDER_CONFIRMATION', 'NEW_MESSAGE'], notOffered: [], perTopic: [], sellerTopics: [orderTopic, messageTopic] }
+  beforeEach(() => m.list.mockResolvedValue([{ id: SELLER, ebaySignInName: 'seller_a' }]))
+
+  it('is not armed by the order topic, and arming it does not arm the order topic', async () => {
+    arm('ORDER_CONFIRMATION')
+    fakeSeller()
+    expect(await reconcileEbaySellerSubscriptions(SELLER, { topicId: 'NEW_MESSAGE', context: { ...context, topic: messageTopic } })).toMatchObject({ topicId: 'NEW_MESSAGE', status: 'not_armed' })
+    arm('NEW_MESSAGE')
+    expect(await reconcileEbaySellerSubscriptions(SELLER, { context })).toMatchObject({ topicId: 'ORDER_CONFIRMATION', status: 'not_armed' })
+    expect(m.factory).not.toHaveBeenCalled()
+  })
+
+  it('without the message right the account needs Reconnect, and no call is made', async () => {
+    arm('NEW_MESSAGE')
+    m.findUnique.mockResolvedValue(account())
+    fakeSeller()
+    expect(await reconcileEbaySellerSubscriptions(SELLER, { topicId: 'NEW_MESSAGE', context: { ...context, topic: messageTopic } })).toMatchObject({ status: 'reconnect_needed', reason: expect.stringContaining('commerce.message') })
+    expect(m.factory).not.toHaveBeenCalled()
+  })
+
+  it('both armed: each account gets one subscription per topic', async () => {
+    arm('ORDER_CONFIRMATION,NEW_MESSAGE')
+    m.findUnique.mockResolvedValue(account({ grantedScopes: [...FULL_SCOPES, `${S}/commerce.message`] }))
+    let n = 0
+    const lists: object[] = []
+    m.transport.mockImplementation(async (url: string, init: RequestInit) => {
+      if ((init.method ?? 'GET') === 'GET') return json({ subscriptions: lists, total: lists.length })
+      const subscriptionId = `sub-${++n}`
+      lists.push({ subscriptionId, ...JSON.parse(String(init.body)) })
+      return new Response(null, { status: 201, headers: { Location: `${API}/subscription/${subscriptionId}` } })
+    })
+    const report = await reconcileEbaySellersForSetup(setup as never, 'this_business')
+    expect(report.accounts.map(a => [a.topicId, a.status, a.subscriptionId])).toEqual([['ORDER_CONFIRMATION', 'created', 'sub-1'], ['NEW_MESSAGE', 'created', 'sub-2']])
+  })
+})

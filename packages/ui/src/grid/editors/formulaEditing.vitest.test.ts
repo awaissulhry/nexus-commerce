@@ -227,6 +227,11 @@ describe('commitValue on a NUMBER column — the string assumption (#775)', () =
     expect(commitValue('105', 'x', 'text')).toBe('105')
     expect(coerceTyped('105', 'text')).toBe('105')
   })
+
+  it('a number that reads two ways stays the text it is: the column decides', () => {
+    expect(['1.200', '1.050'].map((t) => coerceTyped(t, 'number'))).toEqual(['1.200', '1.050'])
+    expect(['1.2', '129.90', '0.500', '1200'].map((t) => coerceTyped(t, 'number'))).toEqual([1.2, 129.9, 0.5, 1200])
+  })
 })
 
 describe('formulaEditorChoice — the four rules both scopes must share (#775)', () => {

@@ -29,12 +29,12 @@ import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { createPickBatch } from './batchApi'
 import {
-  BUY_LABELS_LATER, SHAPES_REREAD_WORDS, SHAPE_DEFS, freezeShape, frozenStartWarehouse, keepShapes, openWithFrozen, settleFrozen, shapeCountWords, shapeGroups,
+  BUY_LABELS_LATER, SHAPES_REREAD_WORDS, SHAPE_DEFS, freezeShape, frozenStartWarehouse, keepShapes, openWithFrozen, settleFrozen, shapeAsks, shapeCountWords, shapeGroups,
   shapeKeyFor, shapeStartWarehouse, shapesUndecided, thawShape, shapeSubtitle, shapeView,
   type FrozenShapes, type ShapeGroups, type ShapeId,
 } from './batchDetailModel'
 import { UNSURE_TITLE, batchWarehouses, createOutcome, leftWords, notCreatedWords, warehouseGoneWords, type BatchWarehouse, type CreateOutcome, type PickBatchRow } from './batchModel'
-import { isTruncated, type PickListAnswer } from './pickModel'
+import { isTruncated, shipmentWord, type PickListAnswer } from './pickModel'
 import s from './batch.module.css'
 
 /** The order lines a shape card shows before its list scrolls (the CSS height is the same number of lines). */
@@ -126,6 +126,7 @@ export function ShapeBatchesModal({ open, onClose, toPick, pageWarehouse, canCre
 
   const view = shapeView(groups, on, { canCreate, busy, warehouseGone: gone, noWarehouse: !chosen, rereading: undecided })
   const leftNotice = leftWords(left)
+  const asks = useMemo(() => (open ? shapeAsks(toPick, warehouse) : []), [open, toPick, warehouse])
 
   async function readAgain() {
     if (reading) return
@@ -196,6 +197,12 @@ export function ShapeBatchesModal({ open, onClose, toPick, pageWarehouse, canCre
       <div className={s.form}>
         {madeNote && <Banner tone="success" title={madeNote} />}
         {leftNotice && <Banner tone="info" title={leftNotice} />}
+        {asks.length > 0 && (
+          <Banner tone="info" title={`${shipmentWord(asks.length)} ${asks.length === 1 ? 'waits' : 'wait'} for you first and ${asks.length === 1 ? 'is' : 'are'} in no group`}>
+            {asks.map((x) => <div key={x.id}>{x.ref} · {x.why}</div>)}
+            <div>To pick {asks.length === 1 ? 'it' : 'one'} all the same, tick it in New batch.</div>
+          </Banner>
+        )}
         {(hold.single || hold.multi) && (
           <Banner tone="warning" title={UNSURE_TITLE}>
             <span>{undecided ? FROZEN_WAITING : FROZEN_DECIDED}</span>{' '}

@@ -60,6 +60,9 @@ export interface PreviewState {
   lastGood: string | null
 }
 
+/** The line under a text that is no formula. Only a field that holds one loses it: on every other field "replaces the formula" was not true. */
+export const valueWords = (hadFormula: boolean): string => (hadFormula ? 'This replaces the formula with a value.' : 'This is saved as a value. A formula starts with =')
+
 /**
  * The preview line, from the editor's state.
  *
