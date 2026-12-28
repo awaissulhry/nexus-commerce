@@ -62,13 +62,24 @@ describe('inBusiness — an address for a menu item', () => {
 
 describe('the addresses that only send you on', () => {
   it.each([
-    ['/marketing/ads', () => import('../page'), '/marketing/ads/dashboard'],
+    ['/marketing/ads/dashboard', () => import('../dashboard/page'), '/marketing/ads'],
+    ['/marketing/ads/account-overview', () => import('../account-overview/page'), '/marketing/ads'],
+    ['/marketing/ads/ebay', () => import('../ebay/page'), '/marketing/ads?chs=ebay'],
+    ['/marketing/analytics', () => import('../../analytics/page'), '/marketing/ads'],
     ['/marketing/ads/recommendations', () => import('../recommendations/page'), '/marketing/ads/suggestions?view=recommendations'],
-    ['/marketing/ads/blueprints', () => import('../blueprints/page'), '/marketing/ads/campaign-builder/replicate'],
-    ['/marketing/ads/account-settings', () => import('../account-settings/page'), '/settings/advertising'],
   ])('%s keeps the business', async (_from, page, to) => {
     redirect.mockClear()
-    await (await page()).default()
+    await ((await page()).default as (p: { searchParams: Promise<object> }) => Promise<unknown>)({ searchParams: Promise.resolve({}) })
+    expect(redirect).toHaveBeenCalledWith(`/w/${BUSINESS}${to}`)
+  })
+  it.each([
+    ['/marketing/ads/account-settings', () => import('../account-settings/page'), '/marketing/ads/settings'],
+    ['/marketing/ads/trust', () => import('../trust/page'), '/marketing/ads/settings?tab=trust'],
+    ['/marketing/ads/reporting/pipeline', () => import('../reporting/pipeline/page'), '/marketing/ads/settings?tab=trust'],
+    ['/settings/advertising', () => import('../../../settings/advertising/page'), '/marketing/ads/settings?tab=connections'],
+  ])('%s is a part of Ads settings, and keeps the business', async (_from, page, to) => {
+    redirect.mockClear()
+    await (await page()).default({ searchParams: Promise.resolve({}) })
     expect(redirect).toHaveBeenCalledWith(`/w/${BUSINESS}${to}`)
   })
 })

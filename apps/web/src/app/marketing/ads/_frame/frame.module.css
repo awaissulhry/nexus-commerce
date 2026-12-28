@@ -51,6 +51,8 @@
 .band[data-menu] .trail { padding-left: var(--nds-space-20); }
 @media (max-width: 760px) {
   .band :global(.nds-workspace-subheader-main > .nds-pagehdr), .band[data-menu] :global(.nds-workspace-subheader-main > .nds-pagehdr) { padding: var(--nds-space-10) var(--nds-space-16); }
+  /* The buttons of a head go on in the next row: in one row they slide, and half a button looks broken. */
+  .band :global(.nds-pagehdr.phone-compact > .nds-pagehdr-actions) { flex-wrap: wrap; overflow: visible; }
   /* A page of today: the crumbs get the whole row and the controls stand under them (the design system puts icon controls
      beside a title, which is right for a title alone). */
   .band :global(.nds-workspace-subheader-main > .nds-pagehdr:not(.phone-compact)) { display: grid; grid-template-columns: minmax(0, 1fr); }

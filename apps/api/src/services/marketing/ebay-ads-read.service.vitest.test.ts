@@ -113,6 +113,15 @@ describe('ebayAdsSummary / ebayAdsTrend / ebayAdsCampaigns — what the console 
     expect((await inside(() => ebayAdsSummary({ ...WEEK, marketplace: 'EBAY_GB' }))).campaignCounts).toEqual({ RUNNING: 1 })
   })
 
+  it('several markets with a comma between: exactly those, in the campaigns, their count and each day', async () => {
+    const two = { ...WEEK, marketplace: 'EBAY_IT,EBAY_FR' }
+    expect((await inside(() => ebayAdsSummary(two))).current).toMatchObject({ adFeesCents: 900, clicks: 50 }); expect((await inside(() => ebayAdsSummary(two))).campaignCounts).toEqual({ RUNNING: 1, ENDED: 1 })
+    expect((await inside(() => ebayAdsTrend(two))).points.map((p) => p.adFeesCents)).toEqual([123, 777])
+    expect((await inside(() => ebayAdsCampaigns({ ...WEEK, marketplace: 'EBAY_GB, EBAY_FR' }))).campaigns.map((c) => c.id)).toEqual(['eb-2'])
+    // A list that names "all" is all.
+    expect((await inside(() => ebayAdsSummary({ ...WEEK, marketplace: 'all,EBAY_FR' }))).byCurrency).toHaveLength(2)
+  })
+
   it('AM-21 — a trend over two currencies carries counts per day and no money', async () => {
     const all = await inside(() => ebayAdsTrend(WEEK))
     expect(all.currency).toBeNull()

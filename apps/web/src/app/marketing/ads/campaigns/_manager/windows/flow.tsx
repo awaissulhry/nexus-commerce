@@ -13,7 +13,7 @@ import { Go, GoesTo as GoesWhere, KeepFocus } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
 import { stopPress } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
-import { STOPPING, Underway } from '../../../_parts/Underway'
+import { partSays, STOPPING, Underway } from '../../../_parts/Underway'
 import { secondsLeft, stopSays } from '../../../_parts/stopTime'
 import { backSays } from '../wait'
 
@@ -40,6 +40,8 @@ export interface Flow {
   stop: () => void
   back: () => void
   busy: boolean
+  /** The last Stop, or the way back, did not work: why. A page without a line for each change says it. */
+  no: string | null
   /** It is being sent now, and it can be stopped already. */
   open: boolean
 }
@@ -47,15 +49,18 @@ export interface Flow {
 /** Back at the question the window has its own height again (`Go` held it while it sent). Its place stays. */
 function freeHeight() { const box = document.querySelector<HTMLElement>('.nds-modal'); if (box) box.style.minHeight = '' }
 
+/** "Not stopped: no answer from the server": what did not work stands first, once. */
+const notDone = (what: string, why: string | undefined): string | null => (!why ? null : why.startsWith(what) ? why : `${what}: ${why}`)
 export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The window knows it: a listing of eBay does not say it by itself. */ test = false): Flow {
   const [phase, setPhase] = useState<Phase>('look')
   const [asked, setAsked] = useState<Step[]>([])
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
   const [done, setDone] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [no, setNo] = useState<string | null>(null)
   const [open, setOpen] = useState(false), presses = useRef<string[]>([])
   const run = async (steps: Step[], over: boolean, before: Outcome[]) => {
-    setPhase('sending'); setDone(0); presses.current = []
+    setPhase('sending'); setDone(0); setNo(null); presses.current = []
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
     const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length), began: (ids) => { presses.current.push(...ids); if (!test) setOpen(presses.current.length > 0) } })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
@@ -65,7 +70,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
   const pastOf = (steps: readonly Step[]) => steps.filter((s) => s.past)
   const waits = outcomes.filter((o) => o.state === 'waits'), gone = waits.length ? outcomes.filter((o) => o.state === 'on_its_way' || o.state === 'stopped') : []
   return {
-    phase, outcomes, done, busy, open: phase === 'sending' && open, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
+    phase, outcomes, done, busy, no, open: phase === 'sending' && open, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
     past: phase !== 'ask' ? [] : waits.length ? waits.map((o) => ({ id: o.step.id, says: `${o.step.line.name}: ${o.why}` })) : pastOf(asked).map((s) => ({ id: s.id, says: `${s.line.name}: ${s.past}` })),
     start: (steps) => { setAsked(steps); setOutcomes([]); if (pastOf(steps).length) setPhase('ask'); else void run(steps, false, []) },
     trial: (steps) => { setAsked(steps); setOutcomes(steps.map((step) => ({ step, state: 'tested', why: step.past ? `You are asked first: ${step.past}` : 'Only tested. Nothing was sent' }))); setPhase('done') },
@@ -86,14 +91,14 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     again: () => { if (waits.length) setPhase('ask') },
     gone: phase === 'ask' ? gone : [],
     // What went at once (eBay) was never to be stopped: the line says that beside it.
-    stopGone: async () => { const could = new Set(gone.filter((g) => g.stopAt && g.queueId).map((g) => g.step.id)), o = await stopWaiting(outcomes), left = o.find((x) => could.has(x.step.id) && x.state === 'on_its_way'); setOutcomes(o); onChanged(o); return left ? left.why ?? 'Not stopped' : null },
+    stopGone: async () => { const could = new Set(gone.filter((g) => g.stopAt && g.queueId).map((g) => g.step.id)), o = await stopWaiting(outcomes), left = o.filter((x) => could.has(x.step.id) && x.state === 'on_its_way'), n = could.size - left.length; setOutcomes(o); onChanged(o); return !left.length ? null : n ? partSays(n, gone.length - n) : left[0]!.why ?? 'Not stopped' },
     stop: () => {
-      setBusy(true)
+      setBusy(true); setNo(null)
       // Still being sent: the answer of the press itself says that it was stopped, so there is nothing to show here.
-      if (phase === 'sending') { void Promise.all(presses.current.map((id) => stopPress(id))).then(() => setBusy(false)); return }
-      void stopWaiting(outcomes).then((o) => { setOutcomes(o); setBusy(false); onChanged(o) })
+      if (phase === 'sending') { void Promise.all(presses.current.map((id) => stopPress(id))).then((all) => { setBusy(false); setNo(notDone('Not stopped', all.find((x) => !x.ok)?.words)) }); return }
+      void stopWaiting(outcomes).then((o) => { setOutcomes(o); setBusy(false); setNo(notDone('Not stopped', o.find((x) => x.state === 'on_its_way' && x.why)?.why)); onChanged(o) })
     },
-    back: () => { setBusy(true); void takeBack(outcomes).then((o) => { setOutcomes(o); setBusy(false); onChanged(o) }) },
+    back: () => { setBusy(true); setNo(null); void takeBack(outcomes).then((o) => { setOutcomes(o); setBusy(false); setNo(notDone('Not taken back', o.find((x, i) => canTakeBack(outcomes[i]!) && x.state !== 'back' && x.why)?.why)); onChanged(o) }) },
   }
 }
 

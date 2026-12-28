@@ -34,6 +34,7 @@ import type { GoalProduct } from './ai-product-goal.service.js'
 import type { AdsActor } from './ads-mutation.service.js'
 import { normaliseFloorCents } from './ads-bid-suppression.service.js'
 import { CampaignLaunch, summariseLaunch, describeLaunch, type LaunchCampaignResult, type LaunchResult } from './launch-outcome.js'
+import { asStarted, isOwn, launchWrites, ruleOf, type Standing } from './makers/goes-on.js'
 
 export class MaterializeError extends Error {
   /** CC-24 — true when nothing was created, so the goal's launch claim is let go and the goal can be launched again. */
@@ -49,7 +50,7 @@ export interface GoalCampaignRef { id: string; role: ScaffoldRole; label: string
 
 // aiTarget (builder vocabulary) → Conductor goal preset. The five-strategy superset:
 // IMPRESSION (launch traffic) · SALES (balanced) · ROAS (profit) · LIQUIDATE · RANK (defend).
-const AI_TARGET_GOAL: Record<string, Goal> = {
+export const AI_TARGET_GOAL: Record<string, Goal> = {
   IMPRESSION: 'LAUNCH', SALES: 'BALANCED', ROAS: 'PROFIT', LIQUIDATE: 'LIQUIDATE', RANK: 'DEFEND_RANK',
 }
 const ROLE_LABEL: Record<ScaffoldRole, string> = { AUTO: 'Auto', RESEARCH: 'Research', PERF: 'Performance', PAT: 'Products' }
@@ -228,12 +229,20 @@ export interface GoalLaunchOptions {
    * — even a process that dies — leaves the goal naming what it made, for a person to read and archive.
    */
   nameAsMade?: boolean
+  /** Before each campaign: which one, and what is made so far (the record of the start, makers/starts.ts). */
+  onCampaign?: (at: { done: number; total: number; campaign: string | null; campaignIds: string[] }) => Promise<void>
+  /** What stands of this very start, when its server ended in the middle (makers/goes-on.ts): it is used, and only what is missing is made. */
+  stands?: Standing
 }
+
+/** The names of the campaigns a goal is made of. */
+export const goalCampaignNames = (goal: GoalLike | GoalRow): string[] => planGoalScaffold({ ...goal, products: (Array.isArray(goal.products) ? goal.products : []) as GoalProduct[] }).campaigns.map((c) => c.name)
 
 export async function materializeProductGoal(goalId: string, userId?: string, opts: GoalLaunchOptions = {}) {
   const goal = await prisma.adProductGoal.findUnique({ where: { id: goalId } })
   if (!goal) throw new MaterializeError('goal not found', 404)
   if (goal.status === 'ARCHIVED') throw new MaterializeError('goal is archived', 400)
+  if (opts.stands) return materializeClaimed(goal, userId, opts) // its own claim, from before its server ended (makers/launch.ts)
   if (goal.materializedAt) throw new MaterializeError('goal is already materialized', 409)
   // CC-24 — claim the goal BEFORE anything is sent. `materializedAt` used to be set only at the end, so a retry during a
   // run (a timeout, a second tab, the dashboard's Launch) or after one that stopped part-way built a second scaffold.
@@ -273,13 +282,13 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
   // CC-13 / CC-14 — the checks the builder's preview showed, run again before anything is sent: a name this market
   // already uses, or a bid or budget outside Amazon's range, refuses the launch (and lets the claim go).
   const { goalLaunchPlan, launchChecks } = await import('./ads-launch-checks.service.js')
-  const checks = await launchChecks(goalLaunchPlan(scaffold, goal.portfolioId, GOAL_AD_GROUP_BID_CENTS))
+  const checks = await launchChecks(goalLaunchPlan(scaffold, goal.portfolioId, GOAL_AD_GROUP_BID_CENTS), (name) => isOwn(opts.stands, name))
   if (checks.refusals.length) throw new MaterializeError(checks.refusals.join(' '), 400, true)
 
   const {
     createCampaignLocal, createAdGroupLocal, createKeywordLocal, createProductAdLocal,
     createTargetLocal, createNegativeKeywordLocal, createNegativeProductTargetLocal, linkAutoTargeting,
-  } = await import('./ads-create.service.js')
+  } = await launchWrites(opts.stands)
 
   const refs: GoalCampaignRef[] = []
   const errors: string[] = [...scaffold.warnings]
@@ -300,7 +309,8 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
   const startEur = (eur: number) => (floored(eur) ? (floor as number) / 100 : eur)
   const remember = (adTargetId: string, eur: number) => prisma.adTarget.update({ where: { id: adTargetId }, data: { suppressedFromBidCents: cents(eur) } })
 
-  for (const pc of scaffold.campaigns) {
+  for (const [i, pc] of scaffold.campaigns.entries()) {
+    await opts.onCampaign?.({ done: i, total: scaffold.campaigns.length, campaign: pc.name, campaignIds: refs.map((r) => r.id) })
     const rec = new CampaignLaunch(pc.name)
     try {
       const camp = await createCampaignLocal({
@@ -321,7 +331,7 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
       // B-2 — off it for Claude's goal (`allowlistAtBirth: false`): every create below passes `creationFlow`.
       if (allowlistAtBirth) { try { await prisma.campaign.update({ where: { id: camp.id }, data: { liveBidWritesEnabled: true } }) } catch (e) { logger.warn('[AIAD] allowlist failed', { error: (e as Error).message }) } }
       // B-2 — born at the floor: flagged as suppressed by the person who asked, from the moment it exists.
-      if (floor != null) {
+      if (floor != null && asStarted(opts.stands, camp.id)) {
         try { await prisma.campaign.update({ where: { id: camp.id }, data: { bidsSuppressedAt: new Date(), bidsSuppressedFloorCents: floor, bidsSuppressedBy: opts.bornSuppressed!.by } }) }
         catch (e) { rec.threw('campaign', 'Born at the floor', e); errors.push(`campaign ${pc.name}: born at the floor: ${(e as Error).message}`) }
       }
@@ -334,7 +344,7 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
       const set = agBySet.get(pc.setLabel) ?? {}
       set[pc.role] = { campaignId: camp.id, adGroupId: agId }
       agBySet.set(pc.setLabel, set)
-      if (floored(BASE_BID_EUR)) { try { await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(BASE_BID_EUR) } }) } catch (e) { rec.threw('ad_group', 'Remember the planned default bid', e) } }
+      if (floored(BASE_BID_EUR) && asStarted(opts.stands, camp.id)) { try { await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(BASE_BID_EUR) } }) } catch (e) { rec.threw('ad_group', 'Remember the planned default bid', e) } }
 
       // W2-A (CC-17) — negatives FIRST, as Replicate does: a launch that fails part-way is then narrower, never wider.
       for (const nk of pc.negativeKeywords) {
@@ -424,7 +434,7 @@ async function finishMaterialize(
     if (set.PAT) destinations.PRODUCT = set.PAT.adGroupId
     if (!sources.length || !set.PERF) continue
     try {
-      const rule = await prisma.automationRule.create({ data: {
+      const rule = await ruleOf(opts.stands, pr.name) ?? await prisma.automationRule.create({ data: {
         name: pr.name, description: 'Created by AI Advertising goal', domain: 'advertising', trigger: 'SCHEDULE',
         conditions: [] as never,
         actions: [{

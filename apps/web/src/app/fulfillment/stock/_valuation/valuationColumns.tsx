@@ -13,7 +13,7 @@ import { IdentityCell, SkuTag, numericColumn, type ColDef, type ICellRendererPar
 import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../_lib/money'
-import { dayWords, dohSlow, dohWords, ratioWords, type AsOfLocRow, type LayerRow, type TurnoverRow, type ValueRow } from './valuationModel'
+import { dayWords, dohSlow, dohWords, ratioWords, type AsOfLocRow, type LayerRow, type TurnoverRow, type ValueMark, type ValueRow } from './valuationModel'
 import s from './valuation.module.css'
 
 export interface ValuationGridContext {
@@ -29,15 +29,17 @@ export const ROW_ID = (p: { data: { id: string } }) => p.data.id
 
 const NO_COST = 'No cost yet: add the cost in the product sheet. Its units are counted, not valued.'
 
-function Product({ sku, title, image, ctx }: { sku: string; title: string; image: string | null; ctx: ValuationGridContext }) {
+const MARK_WHY: Record<ValueMark, string> = { Deleted: 'The product is deleted, but these pieces still lie in the warehouse', Parent: 'These pieces are booked on the product itself, not on a size' }
+
+function Product({ sku, title, image, mark, ctx }: { sku: string; title: string; image: string | null; mark?: ValueMark | null; ctx: ValuationGridContext }) {
   const titleNode = sku === '—'
     ? <span>{title}</span>
     : <Link href={ctx.productHref(sku)} className="nds-cell-title-link" scroll={false} title={`Open ${title}`} onClick={(e) => e.stopPropagation()}>{title}</Link>
-  return <IdentityCell image={image} noImage={image == null} title={titleNode} sub={<SkuTag>{sku}</SkuTag>} />
+  return <IdentityCell image={image} noImage={image == null} title={titleNode} sub={<><SkuTag>{sku}</SkuTag>{mark && <span title={MARK_WHY[mark]}><Tag tone="neutral">{mark}</Tag></span>}</>} />
 }
 
 function ValueProductCell({ data, context }: Cell<ValueRow>) {
-  return data ? <Product sku={data.sku} title={data.title} image={data.thumbnailUrl} ctx={context.ref.current!} /> : null
+  return data ? <Product sku={data.sku} title={data.title} image={data.thumbnailUrl} mark={data.mark} ctx={context.ref.current!} /> : null
 }
 function CostCell({ data }: Cell<ValueRow>) {
   if (!data) return null

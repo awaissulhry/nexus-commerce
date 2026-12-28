@@ -90,7 +90,7 @@ describe('together or not at all', () => {
 
   it('a budget the pacing could not save, or was refused, is not counted as applied', async () => {
     world.noTransaction = { after: 0, times: 3 }
-    expect(await inside(() => applyPacing({ changes: [{ campaignId: 'c', proposedBudgetCents: 3_300 }, { campaignId: 'gone', proposedBudgetCents: 3_300 }] }))).toEqual({ applied: 0 })
+    expect(await inside(() => applyPacing({ changes: [{ campaignId: 'c', proposedBudgetCents: 3_300 }, { campaignId: 'gone', proposedBudgetCents: 3_300 }] }))).toEqual({ applied: 0, notSentReasons: ['It could not be saved', 'not_found'] })
   })
 })
 

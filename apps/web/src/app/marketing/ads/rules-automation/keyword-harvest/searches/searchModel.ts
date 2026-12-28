@@ -5,10 +5,12 @@
  * or has no place), harvested, out of date, not ready, only read (a market Nexus may not change), or skipped. "Worse" and
  * "Part done" are parts of harvested.
  */
-import { currencyOf, dayWords, money, relWords } from '../../bid/_shared/format'
+import { dayWords, relWords } from '../../bid/_shared/format'
+import { cash, curOf, howWord, plural, searches } from '../../_searches/words'
 import { marketName } from '../../../_where/whereModel'
 import { whenSaid } from '../../bid/_shared/plain'
 import { helped, pct } from './helped'
+import { limitOf, limitSaid } from '../harvest-to/harvestToModel'
 import type { How } from '../../../_shared/waitingList'
 import type { CandidateState, CandidatesAnswer, HarvestCandidateRow, Ref, ShownHarvest, SkipDays } from '../_shared/types'
 
@@ -62,16 +64,12 @@ export function countsOf(rows: readonly Row[], totals: CandidatesAnswer['totals'
 
 // ── words ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
-export const searches = (n: number): string => plural(n, 'search', 'searches')
-export const curOf = (c: Pick<HarvestCandidateRow, 'currency' | 'market'>): string => c.currency || currencyOf(c.market)
-/** Money of a row; "Hidden" when the server does not send it to this person, "–" when there is none. */
-export const cash = (c: Pick<HarvestCandidateRow, 'currency' | 'market'>, cents: number | null | undefined, whole = false): string => (cents === undefined ? 'Hidden' : cents === null ? '–' : whole && Math.abs(cents) >= 10_000 ? money(Math.round(cents / 100) * 100, curOf(c)).replace(/[.,]00(?=\D*$)/, '') : money(cents, curOf(c)))
+export { cash, curOf, howWord, plural, searches }
 export { pct }
-const HOW: Readonly<Record<string, string>> = { AUTO: 'Auto', BROAD: 'Broad', PHRASE: 'Phrase', EXACT: 'Exact', PRODUCT: 'Products' }
-export const howWord = (role: string | null | undefined): string | null => (role ? HOW[role] ?? null : null)
 export const matchWord = (c: Pick<HarvestCandidateRow, 'kind' | 'destination'>): string => (c.kind === 'asin' ? 'Product target' : c.destination?.match === 'PHRASE' ? 'Phrase' : 'Exact')
 export const isPage = (c: Pick<HarvestCandidateRow, 'kind'>): boolean => c.kind === 'asin'
+/** Why the first bid is what it is, in few words. A limit that decided it comes before the way it was counted. */
+export const bidSaid = (w: string | null): string | undefined => { const t = (w ?? '').toLowerCase(), limit = limitOf(w); return !t ? undefined : limit ? limitSaid(limit) : t.includes('goal bid') ? 'it fits your target ACoS, and is careful while orders are few' : t.includes('cost per click') ? 'the price of a click now' : t.startsWith('the bid') ? 'the bid of the question' : undefined }
 /** The words of a search as they are; the number of a product page in capitals, as Amazon writes it. */
 export const termOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) && /^[a-z0-9]{10}$/i.test(c.term) ? c.term.toUpperCase() : c.term)
 export const nameOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) ? `Page ${termOf(c)}` : c.term)
@@ -163,7 +161,7 @@ export function repairOf(c: Pick<HarvestCandidateRow, 'state' | 'heldBy'>): { ki
   return c.heldBy?.kind === 'source' ? { kind: 'source', label: 'Switch it on…' } : c.heldBy?.kind === 'bid' ? { kind: 'bid', label: 'Write a bid…' } : c.heldBy?.kind === 'cap' ? { kind: 'bid', label: 'Change the bid…' } : c.heldBy?.kind === 'destination' ? { kind: 'place', label: 'Pick a place…' } : null
 }
 /** Where a market is opened for changes. */
-export const ACCOUNTS = '/settings/advertising'
+export const ACCOUNTS = '/marketing/ads/settings?tab=connections'
 const SKIPPABLE: readonly CandidateState[] = ['READY', 'NEEDS_DESTINATION', 'NEEDS_CAMPAIGN', 'HELD', 'BELOW_BAR', 'OWNED_BY_SIBLING']
 export const mayskip = (c: Pick<HarvestCandidateRow, 'state'>): boolean => SKIPPABLE.includes(c.state)
 /** May this search go to a place a person picks? null: yes. */

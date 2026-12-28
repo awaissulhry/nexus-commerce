@@ -505,9 +505,12 @@ export function validateRow(get: (header: string) => string): RowVerdict {
 
   // Value-level checks on whatever the row actually supplies. Only ever reject —
   // never coerce a bad value into a plausible one.
+  // Only in the columns that a person may change: the rest is read-only context, and our own
+  // export writes 0 there (the sales of a keyword that sold nothing). Checking it refused
+  // every line without a sale.
   for (const col of COLUMNS) {
     const v = raw(col.header)
-    if (!v) continue
+    if (!v || !col.editable) continue
     if (col.vocabulary) {
       if (!parseVocabulary(col.vocabulary, v)) {
         issues.push({ column: col.header, message: `${col.header} "${v}" not recognised — expected one of ${VOCABULARIES[col.vocabulary].values.join(', ')}` })

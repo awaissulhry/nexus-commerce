@@ -30,8 +30,8 @@ export type ModeDraft = Readonly<Record<string, BidMode>>
  * the rule holds (Auto before its gate, Auto from Off — `heldStep`) never enter it: the server would refuse the save
  * (use audit A4, A5).
  */
-export function pickMode(draft: ModeDraft, row: BidRuleRow, next: BidMode): ModeDraft {
-  if (isBrain(row) || row.archived || heldStep(row, next)) return draft
+export function pickMode(draft: ModeDraft, row: BidRuleRow, next: BidMode, closed: (r: BidRuleRow, step: string) => string | null = heldStep): ModeDraft {
+  if (isBrain(row) || row.archived || closed(row, next)) return draft
   const out: Record<string, BidMode> = { ...draft }
   if (next === row.mode.set) delete out[row.id]
   else out[row.id] = next
@@ -47,10 +47,10 @@ export function pickModeFor(draft: ModeDraft, rows: readonly BidRuleRow[], next:
  * The selection's mode list: a step none of the ticked rules may take is held with the first one's reason; one that only
  * some may take says how many keep their mode (A4: "Auto" offered beside "Auto from 24 Oct").
  */
-export function bulkModeOptions(rows: readonly BidRuleRow[]): Array<{ value: BidMode; label: string; note?: string; heldReason?: string }> {
+export function bulkModeOptions(rows: readonly BidRuleRow[], closed: (r: BidRuleRow, step: string) => string | null = heldStep): Array<{ value: BidMode; label: string; note?: string; heldReason?: string }> {
   const live = rows.filter((r) => !isBrain(r) && !r.archived)
   return (['OFF', 'WATCH', 'ASK', 'AUTO'] as const).map((m) => {
-    const held = live.map((r) => heldStep(r, m)).filter((w): w is string => !!w)
+    const held = live.map((r) => closed(r, m)).filter((w): w is string => !!w)
     if (live.length && held.length === live.length) return { value: m, label: MODE_WORD[m], note: held[0], heldReason: held[0] }
     return held.length ? { value: m, label: MODE_WORD[m], note: `${plural(held.length, 'rule')} ${held.length === 1 ? 'keeps its' : 'keep their'} mode: ${held[0]}` } : { value: m, label: MODE_WORD[m] }
   })
@@ -110,10 +110,11 @@ export function modeConflicts(draft: ModeDraft, before: ReadonlyMap<string, BidR
 
 export type Belt = 'manual' | 'automate'
 
-/** Whether a stored rule is a bid-builder rule (its belt lives in `actions[0].control`). */
+/** Whether a stored rule was made in a rule maker that keeps the belt in `actions[0].control`: bids, budgets, places. */
+const BELTED = new Set<unknown>(['bid', 'budget', 'placement'])
 export function isBuilderRule(actions: unknown): boolean {
   const a0 = Array.isArray(actions) ? (actions[0] as { type?: unknown } | undefined) : undefined
-  return a0?.type === 'bid'
+  return BELTED.has(a0?.type)
 }
 
 export function storedBelt(actions: unknown): Belt | null {

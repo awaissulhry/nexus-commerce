@@ -6,9 +6,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { HELD } from './stopTime'
 import { underwaySays } from './Underway'
 import { setSendAnywayAsker, type SendAnywayAsk } from '../_shared/sendAnyway'
+import { sayYes } from '../suggestions/send'
 import { decideAsks } from '../rules-automation/_rules/ruleApi'
 import { sendBids } from '../rules-automation/bid/bids/bidsApi'
 import { yesToAll } from '../campaigns/_one/Waiting'
@@ -40,6 +42,13 @@ const ops = (over: string) => ({ results: ['a', 'b', 'c'].map((id) => (id === ov
 const press = (b: any) => ({ pressId: b.pressId, stopUntil: until() })
 
 describe('🔴 each page that asks says what went already, and a stop there is the end of these lines', () => {
+  it('Suggestions', async () => {
+    const asks = ['a', 'b', 'c'].map((id) => ({ id: `rule:${id}`, ref: id, from: 'rule', channel: 'amazon', does: 'bid', currency: 'EUR', now: { unit: 'money', v: 50 }, next: { unit: 'money', v: 40 }, stamp: 's', name: id }) as unknown as AdsTodayAsk)
+    server((b) => ({ answers: [{ status: 200, body: ops('b') }], ...press(b) }))
+    const seen = person(true), said = await sayYes(asks, () => null); expect(went(seen)).toEqual([[1, [[2, true]]]])
+    expect(['a', 'c'].map((id) => said.get(`rule:${id}`))).toEqual([{ ok: false, words: STOPPED }, { ok: false, words: STOPPED }]); expect(said.get('rule:b')!.ok).toBe(false)
+    person(false); expect((await sayYes(asks, () => null)).get('rule:a')).toMatchObject({ ok: true, queued: { pressId: expect.any(String) } })
+  })
   it('the questions of the rules', async () => {
     const all = ['a', 'b', 'c'].map((id) => ({ id, kind: 'apply' as const })); server((b) => ({ ...ops('b'), ...press(b) }))
     const seen = person(true), out = await decideAsks(all); expect(went(seen)).toEqual([[1, [[2, true]]]])
@@ -77,9 +86,7 @@ describe('🔴 each page that asks says what went already, and a stop there is t
   it('a page that sends many at once and asks for some hands over what went', () => {
     const root = fileURLToPath(new URL('..', import.meta.url)), files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !e.name.includes('.test.') ? [join(dir, e.name)] : []))
     const asks = files(root).map((f) => ({ f: relative(root, f), text: readFileSync(f, 'utf8') })).filter(({ f, text }) => f !== '_shared/sendAnyway.ts' && /askSendAnyway\([^\n]*\.length/.test(text))
-    // The older plan of the budgets sends without a wait: nothing of it could be stopped.
-    const NO_WAIT = ['budget-manager/ControlPlane.tsx'], held = asks.filter((x) => !NO_WAIT.includes(x.f))
-    expect(held.map((x) => x.f).sort()).toEqual(['campaigns/_one/Waiting.tsx', 'rules-automation/_rules/ruleApi.ts', 'rules-automation/bid/bids/bidsApi.ts'])
-    expect(held.filter(({ text }) => !/askSendAnyway\([^\n]*stopped/.test(text)).map((x) => x.f)).toEqual([])
+    expect(asks.map((x) => x.f).sort()).toEqual(['campaigns/_one/Waiting.tsx', 'rules-automation/_rules/ruleApi.ts', 'rules-automation/bid/bids/bidsApi.ts', 'suggestions/send.ts'])
+    expect(asks.filter(({ text }) => !/askSendAnyway\([^\n]*stopped/.test(text)).map((x) => x.f)).toEqual([])
   })
 })

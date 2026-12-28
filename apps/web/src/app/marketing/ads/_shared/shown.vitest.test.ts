@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { changedSaid, mustRead, shownOf, withChanged } from './shown'
 import { askWith, ebayAsk, ruleAsk } from '../campaigns/_one/waiting'
 import { ebayLine, lineWith, type AskLine } from '../rules-automation/_rules/asks'
-import { lineWith as moneyLine, opsOf, type AskLine as MoneyLine } from '../rules-automation/_money/asks'
+import { budgetBox, opsOf, placeBox } from '../rules-automation/_money/asks'
 
 const bid = { proposedAction: { type: 'bid_apply', wouldChange: '35¢ → 42¢' }, stamp: 'm.a', current: { bidCents: 35 }, suggested: { bidCents: 42 } }
 describe('what a page sends, and what it draws after the answer', () => {
@@ -31,8 +31,10 @@ describe('what a page sends, and what it draws after the answer', () => {
   it('a line of Bids, of Budgets and Placements, and of a campaign', () => {
     const line = { id: 'q', currency: 'EUR', now: '€0.35', next: '€0.42', nowCents: 35, nextCents: 42 } as AskLine, c = { unit: 'bid' as const, now: 150, next: 180, stamp: 'm.b' }
     expect(lineWith(line, c)).toMatchObject({ now: '€1.50', next: '€1.80', nowCents: 150, nextCents: 180, shown: { now: 150, next: 180, stamp: 'm.b' } })
-    const money = { id: 'b', unit: '€', now: 2000, next: 2400, stamp: 'm.a' } as MoneyLine, moved = moneyLine(money, { unit: 'budget', now: 9000, next: 10800, stamp: 'm.b' })!
-    expect(opsOf([moved], true, {})).toEqual([{ id: 'b', kind: 'apply', shown: { now: 9000, next: 10800, stamp: 'm.b' } }]); expect(opsOf([money], false, {})).toEqual([{ id: 'b', kind: 'dismiss' }])
+    const ends = { low: null, high: null }, own = () => null, money = { ...line, id: 'b', now: '€20.00', next: '€24.00', nowCents: 2000, nextCents: 2400, box: budgetBox('EUR', ends, true), shown: { now: 2000, next: 2400, stamp: 'm.a' } } as AskLine, moved = lineWith(money, { unit: 'budget', now: 9000, next: 10800, stamp: 'm.b' })!
+    expect(opsOf('budget', [moved], true, own)).toEqual([{ id: 'b', kind: 'apply', shown: { now: 9000, next: 10800, stamp: 'm.b' } }]); expect(opsOf('budget', [money], false, own)).toEqual([{ id: 'b', kind: 'dismiss' }])
+    // A place is said in percent, also after it moved: never as money.
+    expect(lineWith({ ...money, now: '30%', next: '21%', box: placeBox(ends) } as AskLine, { unit: 'place', now: 45, next: 32, stamp: 'm.c' })).toMatchObject({ now: '45%', next: '32%', nowCents: 45, nextCents: 32 })
     const ask = ruleAsk({ ...bid, id: 'q', family: 'bids', entityName: 'red lamp' } as never, 'EUR')
     expect([ask.shown, askWith(ask, c)]).toMatchObject([{ now: 35, next: 42, stamp: 'm.a' }, { now: '€1.50', next: '€1.80', shown: { now: 150, next: 180 } }])
   })
@@ -58,11 +60,7 @@ const PARKED = 'rules-automation/automations/QueueView.tsx'
 /** Places that name a yes and send none, each with its reason. */
 const OWN: ReadonlyArray<[file: string, words: string]> = [
   // The code of the authenticator app for a request that got its yes a moment ago; a rule's card never asks for one.
-  ['rules-automation/negative-targeting/waste/useWasteReview.tsx', "decide: 'approve', code"], ['rules-automation/keyword-harvest/searches/useSearchTasks.tsx', "decide: 'approve', code"],
-  // These open the window of `useWasteReview`, which sends; `waits` holds the stamp of each card.
-  ['rules-automation/negative-targeting/waste/RowDetail.tsx', 'waits: [w]'], ['rules-automation/negative-targeting/waste/WasteView.tsx', "decide: 'approve', waits"],
-  // Only a tick in the list, before anything is sent.
-  ['suggestions/SuggestionsClient.tsx', "next.set(id, { kind: 'apply', value })"],
+  ['rules-automation/negative-targeting/waste/useWasteTasks.tsx', "decide: 'approve', code"], ['rules-automation/keyword-harvest/searches/useSearchTasks.tsx', "decide: 'approve', code"],
 ]
 const YES = /\b(?:kind|decide|decision): (?:[^,}|]*\? *)?'(?:apply|approve)'(?! *\|)/
 describe('🔴 every yes in the source of the advertising pages carries what the page showed', () => {
@@ -79,13 +77,14 @@ describe('🔴 every yes in the source of the advertising pages carries what the
   it('each file that sends to a door of a yes knows it', () => {
     const DOOR = /suggestions\/bulk|suggestions\/\$\{[^}]+\}\/(?:apply|\$)|proposals\/decide|ai-decisions\/(?:bulk|\$\{[^}]+\}\/approve)|waiting\/decide|ai-decisions\/\$\{id\}\/`/
     const doors = all.filter(([f, text]) => f !== PARKED && text.split('\n').some((l) => DOOR.test(l) && !/^\s*(\*|\/\/|\/\*)/.test(l)))
-    expect(doors.length).toBeGreaterThan(5)
+    // All of them, by name: a new one stands here, and so knows that it has to send what the page showed.
+    expect(doors.map(([f]) => f).sort()).toEqual(['campaigns/_one/Waiting.tsx', 'rules-automation/_rules/ruleApi.ts', 'rules-automation/keyword-harvest/_shared/harvestApi.ts', 'rules-automation/negative-targeting/waste/wasteApi.ts', 'suggestions/send.ts'])
     expect(doors.filter(([, text]) => !/\bshown/.test(text)).map(([f]) => f)).toEqual([])
   })
-  it('🔴 a window with a table of questions draws and sends the lines of `useAsks` (`a.lines`, on Budgets and Placements `a.now`), not those it read: they have the numbers of the answer', () => {
+  it('🔴 a window with a table of questions draws and sends the lines of `useAsks`, not those it read: they have the numbers of the answer', () => {
     const asks = all.filter(([f, text]) => f !== 'rules-automation/_rules/AskTable.tsx' && /\buseAsks\(/.test(text)), n = (text: string, r: RegExp) => (text.match(r) ?? []).length
     expect(asks.length).toBeGreaterThan(4)
-    expect(asks.filter(([, text]) => n(text, /\ba\.(lines\b|now\()/g) < n(text, /= useAsks\(/g)).map(([f]) => f)).toEqual([])
+    expect(asks.filter(([, text]) => n(text, /\ba\.lines\b/g) < n(text, /= useAsks\(/g)).map(([f]) => f)).toEqual([])
   })
   it('the old queue that sends none is mounted nowhere', () => expect(all.filter(([f, text]) => f !== PARKED && /import[^\n]*QueueView/.test(text)).map(([f]) => f)).toEqual([]))
 })

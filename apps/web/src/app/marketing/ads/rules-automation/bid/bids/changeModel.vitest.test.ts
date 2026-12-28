@@ -18,6 +18,9 @@ describe('change many bids in one window', () => {
     expect(changePlan(rows, startDraft(rows), idea(null)).held).toBe('Type a bid')
     expect(nextHow({ how: 'idea', amount: '', limit: '' }, 'raisePct')).toEqual({ how: 'raisePct', amount: '', limit: '' })
   })
+  it('🔴 a link brings the bid with it: it stands in the box, and nothing is sent by that', () => {
+    const rows = [row('a')], d = startDraft(rows, undefined, 142); expect(d).toEqual({ how: 'set', amount: '1.42', limit: '' }); expect(changePlan(rows, d, idea(null)).send.map((l) => l.next)).toEqual([142])
+  })
   it('a bid held low counts from the normal bid, and the window says that yours waits', () => {
     const low = row('low', { bidNow: 2, bidNormal: 40, heldLow: true }), p = changePlan([row('a'), low], { how: 'raisePct', amount: '20', limit: '' }, idea(null))
     expect(p.send.map((l) => l.next)).toEqual([48, 48])

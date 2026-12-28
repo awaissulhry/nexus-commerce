@@ -297,10 +297,12 @@ async function goesToMemory(args: { person: boolean; reversal?: boolean; force?:
  * The memory saved with this bid: the caller's, and — for a bid a stop gave back whose memory still waits for Amazon — the
  * new bid itself. Whatever sets that bid now (the hour's change, a rule, a person) is what a give-back asked again must put
  * back, not the bid from before it. Never an engine's bid at a stop's level: below 5¢ no engine sets a normal bid, and the
- * bid brain's forced lowering is a floor of its own (a Min-bid hour, a stock stop) whatever its height.
+ * bid brain's forced lowering is a floor of its own (a Min-bid hour, a stock stop) whatever its height. But an hour that gives
+ * its baseline back does set the normal bid, also one of 2 to 4¢: left out, the memory kept the hour's bid (a fixed 90¢ over a
+ * default bid of 3¢), and the stop gave that back for good.
  */
 function memoryToSave(args: { lowBid?: LowBidWrite | null; remember?: BidMemoryToSave | null; force?: boolean; actor?: string | null }, person: boolean, now: number, want: number | null | undefined, remembered: number | null): BidMemoryToSave {
-  const aStops = want != null && !person && (want < ENGINE_BID_FLOOR_CENTS || (args.force === true && want < now && (args.actor ?? '').startsWith(BID_BRAIN_ACTOR)))
+  const aStops = want != null && !person && args.lowBid !== 'base-back' && (want < ENGINE_BID_FLOOR_CENTS || (args.force === true && want < now && (args.actor ?? '').startsWith(BID_BRAIN_ACTOR)))
   const follows = want != null && args.lowBid !== 'stop' && !aStops && remembered != null && now >= remembered && want !== remembered
   return { ...(follows ? { suppressedFromBidCents: want } : {}), ...(args.remember ?? {}) }
 }
@@ -1375,7 +1377,7 @@ export async function claimEntityWrite(
       if (blockers.some((b) => isBlockingWrite(b, now))) return false
 
       const claimed = await tx.adMutation.updateMany({
-        where: { outboundQueueId, state: 'PENDING' },
+        where: { outboundQueueId, state: (await leftByAnEndedProcess(tx, outboundQueueId, now)) ? 'IN_FLIGHT' : 'PENDING' },
         data: { state: 'IN_FLIGHT', attempts: { increment: 1 } },
       })
       // A queue row enqueued before ZD.1 has no typed rows, so there is nothing
@@ -1470,6 +1472,18 @@ async function bidIsRemembered(field: string, id: string): Promise<boolean> {
   const row = field === 'bid' ? await prisma.adTarget.findUnique({ where: { id }, select })
     : field === 'defaultBid' ? await prisma.adGroup.findUnique({ where: { id }, select }) : null
   return row?.suppressedFromBidCents != null || row?.baseBidFromCents != null
+}
+
+/**
+ * A process that ended between the claim of a write and the taking of its queue row left the typed rows IN_FLIGHT and the
+ * queue row waiting. Not claimed again, such a write was put off every 20 seconds for a day. Only when the claim is older than
+ * any call lasts (isBlockingWrite): a worker that is sending now keeps its claim, or an older and a newer write of one bid
+ * could be on their way together.
+ */
+async function leftByAnEndedProcess(tx: Pick<Tx, 'adMutation' | 'outboundSyncQueue'>, outboundQueueId: string, now: Date): Promise<boolean> {
+  const own = await tx.adMutation.findMany({ where: { outboundQueueId, state: { in: ['PENDING', 'IN_FLIGHT'] } }, select: { state: true, updatedAt: true } })
+  if (!own.length || own.some((m) => m.state === 'PENDING' || isBlockingWrite(m, now))) return false
+  return (await tx.outboundSyncQueue.findUnique({ where: { id: outboundQueueId }, select: { syncStatus: true } }))?.syncStatus === 'PENDING'
 }
 
 async function legacyRowWithNoMutations(

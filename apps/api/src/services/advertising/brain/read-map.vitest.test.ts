@@ -137,6 +137,17 @@ describe('configuredWriters and leverOwner — the GALE IT shape', () => {
     expect(held.bids.find((x) => x.kind === 'owner')?.why).toMatch(/2 keywords held/)
   })
 
+  it('a rule that names its campaigns stands only at these, however wide its scope is; one that names none reaches all of its market', () => {
+    const own = (id: string, does: object) => ({ ...rule(id, id, 'AUTO', []), actions: [does] })
+    const c2 = { ...cfg, rules: [
+      own('r-own', { type: 'bid_to_target_acos', campaignId: 'c-gale-1' }), own('r-list', { type: 'bid_up', campaignIds: ['c-gale-4'] }), own('r-all', { type: 'bid_down' }),
+      own('r-find', { type: 'harvest_and_negate', sources: [{ campaignId: 'c-gale-4' }], destinations: [{ campaignId: 'c-gale-1' }] }),
+    ] }
+    const at = (id: string, lever: 'bids' | 'negatives') => configuredWriters(campaign(id), c2, settings(id))[lever].flatMap((x) => (x.kind === 'rule' ? [x.who] : []))
+    expect(at('c-gale-1', 'bids')).toEqual(['rule "r-own"', 'rule "r-all"']); expect(at('c-gale-4', 'bids')).toEqual(['rule "r-list"', 'rule "r-all"'])
+    expect(at('c-gale-1', 'negatives')).toEqual(['rule "r-find"']); expect(at('c-gale-4', 'negatives')).toEqual(['rule "r-find"']); expect(at('c-gale-2', 'negatives')).toEqual([])
+  })
+
   it('a campaign an hourly plan holds and the brain does not own: the plan and the bid brain in shadow; auto-bid leaves it', () => {
     const w = configuredWriters(campaign('c-plan-a'), cfg, settings('c-plan-a'))
     expect(w.bids.map((x) => [x.who, x.state])).toEqual([['the brain', 'watches'], ['Hourly bid plans', 'acts'], ['rule "Lower bids on waste"', 'acts']])

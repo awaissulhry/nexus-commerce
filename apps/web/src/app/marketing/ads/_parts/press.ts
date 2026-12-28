@@ -38,14 +38,14 @@ export const saysStopped = (words: string | undefined): boolean => words === STO
 /** A line of a stopped press that did not go for that reason: it went to the queue, or the server says that it was stopped. */
 export const wasStopped = (press: PressIn | null | undefined, line: { ok: boolean; queued: boolean; error?: string | null }): boolean => !!press?.stopped && (line.ok ? line.queued : /\bstopped\b/i.test(line.error ?? ''))
 
-/** `stopAt`: until then the whole press can be stopped. `stopped`: it was stopped while it was still being sent, and `why` says by whom. */
-export interface PressIn { pressId: string; stopAt?: number; stopped: boolean; why?: string }
+/** `stopAt`: until then the whole press can be stopped. `stopped`: it was stopped while it was still being sent, and `why` says by whom. `note`: what the server says beside a press that went (money that moved already). */
+export interface PressIn { pressId: string; stopAt?: number; stopped: boolean; why?: string; note?: string }
 /** What an answer says about its press. Null: nothing of it waits, or the server does not name it. */
 export function pressIn(body: unknown, now = Date.now()): PressIn | null {
   const b = said(body), pressId = text(b?.pressId)
   if (!pressId) return null
-  const stopped = b!.stopped === true, stopAt = stopped ? undefined : stopAtOf(b!.stopUntil, now)
-  return { pressId, stopped, ...(stopped ? { why: stoppedIn(b) } : {}), ...(stopAt ? { stopAt } : {}) }
+  const stopped = b!.stopped === true, stopAt = stopped ? undefined : stopAtOf(b!.stopUntil, now), note = stopped ? '' : text(b!.note)
+  return { pressId, stopped, ...(stopped ? { why: stoppedIn(b) } : {}), ...(stopAt ? { stopAt } : {}), ...(note ? { note } : {}) }
 }
 /** One line of the answer, as "Stop" needs it: with its press, or alone when the answer names none. */
 export function queuedIn(press: PressIn | null, line: { outboundQueueId?: string | null; stopUntil?: string | null }, now = Date.now()): Queued | null {

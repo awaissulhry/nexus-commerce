@@ -48,8 +48,8 @@ export async function listEvents(opts: { limit?: number; source?: string; entity
   return { events }
 }
 
-export async function addCustomEvent(input: { note: string; entityType?: string; entityId?: string; userId?: string }) {
+export async function addCustomEvent(input: { note: string; entityType?: string; entityId?: string; userId?: string; /** The day it is about, when that is not now. */ at?: Date }) {
   return prisma.advertisingActionLog.create({
-    data: { actionType: 'custom_event', entityType: input.entityType ?? 'CUSTOM', entityId: input.entityId ?? '-', payloadBefore: {}, payloadAfter: { note: input.note } as object, amazonResponseStatus: 'SUCCESS', userId: input.userId ?? 'user' },
+    data: { actionType: 'custom_event', ...(input.at ? { createdAt: input.at } : {}), entityType: input.entityType ?? 'CUSTOM', entityId: input.entityId ?? '-', payloadBefore: {}, payloadAfter: { note: input.note } as object, amazonResponseStatus: 'SUCCESS', userId: input.userId ?? 'user' },
   })
 }

@@ -66,3 +66,11 @@
   .ads-b-brakes li > span:nth-child(2) { grid-row: 2; grid-column: 1; }
   .ads-b-end { justify-content: flex-start; }
 }
+/* — the ready rules of eBay — */
+.ads-b-ready { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--nds-space-10); }
+.ads-b-ready > * { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-12) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); color: var(--nds-text); }
+.ads-b-ready > a:hover { background: var(--nds-surface-hover); border-color: var(--nds-border-strong); }
+.ads-b-ready > div { background: var(--nds-surface-sunken); }
+.ads-b-ready span:first-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ads-b-ready em { font-style: normal; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.ads-b-ready svg { flex: none; color: var(--nds-text-3); }

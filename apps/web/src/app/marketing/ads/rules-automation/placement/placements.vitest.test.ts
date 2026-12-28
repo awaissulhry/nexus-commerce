@@ -1,6 +1,6 @@
 /** The page Placements: what a place brings, who holds it, what goes for one campaign and for many, and what "pay less" does. */
 import { describe, expect, it } from 'vitest'
-import { at, bestOf, deadOf, keepBest, lowerBid, ownerOf, planned, shutForAll, shutOf, splitOf, verdictOf, weakOf, type PlaceCamp, type PlaceNumbers, movedOf } from './_data/places'
+import { at, bestOf, deadOf, keepBest, lowerBid, ownerOf, planned, shutForAll, shutOf, splitOf, verdictOf, stayWords, weakOf, type LessStay, type PlaceCamp, type PlaceNumbers, movedOf } from './_data/places'
 import { modernQuery } from './_model/address'
 import { costSay, editsOf, keyOf, manyOf, pctFault, put, requestOf } from './_model/draft'
 import { lessWords } from './_parts/Send'
@@ -73,6 +73,11 @@ describe('new percents', () => {
 })
 
 describe('pay less in the weak places', () => {
+  it('bids that a limit holds, in one sentence, with what the good place may cost more', () => {
+    const none = { bids: 0, atCents: null }, say = (s: Partial<LessStay>) => stayWords({ low: none, high: none, moreCents: 0, ...s }, 'EUR')
+    expect([say({ low: { bids: 1, atCents: 10 }, moreCents: 2 }), say({ low: { bids: 3, atCents: null }, high: { bids: 1, atCents: 70 }, moreCents: 1 }), say({ high: { bids: 2, atCents: 70 } })]).toEqual([
+      '1 bid stays at €0.10 (your lowest). In the good place it may cost up to €0.02 more.', '3 bids stay at your lowest bids, 1 bid goes down to €0.70 (your highest). In the good place they may cost up to €0.01 more.', '2 bids go down to €0.70 (your highest).'])
+  })
   it('every bid down, the best place up by as much: a click there costs the same', () => {
     for (const [now, less] of [[0, 20], [50, 10], [100, 30]] as const) { const next = keepBest(now, less)!; expect(Math.abs(100 * (1 + now / 100) - 100 * (1 - less / 100) * (1 + next / 100))).toBeLessThan(0.6) }
     expect([keepBest(850, 30), lowerBid(50, 20), lowerBid(2, 30)]).toEqual([null, 40, 2])

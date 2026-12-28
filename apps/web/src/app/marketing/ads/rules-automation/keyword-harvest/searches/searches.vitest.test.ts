@@ -4,7 +4,7 @@ import { askLines } from '../harvestAsks'
 import { afterAnswer, linesNow } from '../../../_shared/waitingList'
 import { answered, askAgain, decideRows, harvestNow, stopOne, undoRows, type Answer } from './harvestCalls'
 import { sentencesOf, writesOf } from './questionWrites'
-import { actsOf, backHeld, barOf, checksOf, countsOf, fits, lowerBid, nameOf, NOW, repairOf, rowNow, rowOf, sendHeld, shownRow, SHOWS, skipAgain, stateOf, together, type Row } from './searchModel'
+import { actsOf, backHeld, barOf, bidSaid, checksOf, countsOf, fits, lowerBid, nameOf, NOW, repairOf, rowNow, rowOf, sendHeld, shownRow, SHOWS, skipAgain, stateOf, together, type Row } from './searchModel'
 
 const DAY = 86_400_000, soon = (s = 20) => new Date(Date.now() + s * 1000).toISOString()
 const cand = (over: Partial<HarvestCandidateRow> & { id?: string } = {}): HarvestCandidateRow => ({
@@ -53,6 +53,11 @@ describe('what it takes, and what repairs it', () => {
     const held = (kind: string) => row({ state: 'HELD', heldBy: { kind: kind as never, label: 'x', reason: 'because' } })
     expect(['source', 'bid', 'cap', 'destination', 'protected'].map((k) => repairOf(held(k).c)?.label ?? null)).toEqual(['Switch it on…', 'Write a bid…', 'Change the bid…', 'Pick a place…', null])
     expect([sendHeld(held('bid')), sendHeld(held('protected'))]).toEqual([null, 'because'])
+  })
+  it('🔴 why the first bid is what it is: a limit that decided it comes before the way it was counted', () => {
+    const goal = 'the bid brain\'s goal bid — target ACoS (…) × …'
+    expect([bidSaid(goal), bidSaid(`${goal}, held by the lowest bid of "Italy"`), bidSaid(`${goal}, held by the strategy highest bid`), bidSaid('the term\'s observed cost per click (no goal)'), bidSaid('The bid the waiting request names.'), bidSaid(null)]).toEqual([
+      'it fits your target ACoS, and is careful while orders are few', 'raised to the lowest bid of “Italy”', 'held at the highest bid of your ads strategy', 'the price of a click now', 'the bid of the question', undefined])
   })
   it('a page of a product says what it is, and a lower bid is at least a tenth less', () => {
     expect(nameOf({ kind: 'asin', term: 'b0abc12345' })).toBe('Page B0ABC12345')
@@ -161,6 +166,13 @@ describe('what is sent', () => {
     expect(shownRow(cand({ destination: null, startBidCents: null, sources: [] }))).toEqual({ adGroupId: null, bidCents: null, blocks: [] })
     expect(shownRow(cand({ funnel: [{ campaign: { id: 'c3', name: 'Wide' }, adGroup: { id: 'g3', name: 'Broad' }, match: 'EXACT' }] }))).toEqual({ adGroupId: 'g2', bidCents: 52, blocks: ['g1', 'g3'] })
     expect(shownRow(cand({ ...done({ status: 'HALF_DONE' }), startBidCents: null }))).toEqual({ adGroupId: 'g2' })
+  })
+  it('🔴 "Finish it" sends the missing blocks; when its keyword would start again the person sees its bid first', async () => {
+    const half = row({ ...done({ status: 'HALF_DONE' }), startBidCents: null }), step = (kind: string) => ({ i: 0, kind, candidateId: half.id, term: 'rain jacket' }), go = { 'harvest/apply': { changeSetId: 'cs1', status: 'scheduled', executeAfter: soon() } }
+    for (const kind of ['keyword', 'enable']) { stub({ 'harvest/preview': plan({ steps: [step(kind)] }), ...go }); expect(await harvestNow([half])).toBe('look') }
+    expect(asked.some(([p]) => p.includes('apply'))).toBe(false)
+    stub({ 'harvest/preview': plan({ steps: [step('sourceNegative')] }), ...go })
+    expect(await harvestNow([half])).toMatchObject({ rows: { [half.id]: { ok: true } } })
   })
   it('what the plan leaves out is refused with its reason and is not said to be on its way', async () => {
     stub({ 'harvest/preview': plan({ blocked: [{ candidateId: 'IT|p1|b', term: 'b', reason: 'It is protected' }] }), 'harvest/apply': { changeSetId: 'cs1', status: 'scheduled', executeAfter: soon() } })

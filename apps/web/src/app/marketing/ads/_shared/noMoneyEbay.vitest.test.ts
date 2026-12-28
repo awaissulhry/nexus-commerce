@@ -10,7 +10,6 @@ import { unknownWords } from '../campaigns/_manager/windows/EbayWindows'
 import { listingOf } from '../campaigns/_one/listings'
 import { money } from '../campaigns/_manager/format'
 import { mapMetrics, type Derived } from '../ebay/_lib/types'
-import { currencyTotals, moneyPerCurrency } from '../ebay/_lib/currencyTotals'
 import { NEEDS_MARGINS, whole } from './whole'
 
 const listing = (itemId: string, over: Partial<WireListing> = {}): WireListing => ({ itemId, marketplace: 'EBAY_IT', title: `Lamp ${itemId}`, priceCents: 4000, currency: 'EUR', quantity: 3, matchStatus: 'MATCHED', imageUrl: null, listing: null, breakEvenAdRatePct: 8, economicsStatus: null, campaigns: [{ id: 'c1', name: 'Rates', fundingModel: 'COST_PER_SALE', adHidden: false }], metrics: { impressions: 100, clicks: 10, adFeesCents: 300, salesCents: 4000, soldQty: 1, acosPct: 7.5 }, ...over })
@@ -47,6 +46,5 @@ describe('the older eBay pages', () => {
   it('add up to a dash', () => {
     expect([gridMoney(undefined), gridMoney(NaN), gridMoney(1200)]).toEqual(['—', '—', '€12.00'])
     const m = mapMetrics(metrics); expect([gridMoney(m.spendCents), m.roas]).toEqual(['—', null])
-    const totals = currencyTotals([metrics, metrics], () => 'EUR', (r) => r.adFeesCents, (r) => r.salesCents); expect(moneyPerCurrency(totals, (t) => t.feesCents)).toBe('—')
   })
 })

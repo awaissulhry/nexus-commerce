@@ -15,7 +15,7 @@ import { Breadcrumbs } from '@/design-system/patterns/shell'
 import { usePathname, useSearchParams } from '@/lib/workspaces/navigation'
 import { useAreaNavigate } from '@/lib/workspaces/useAreaChrome'
 import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
-import { useWhereForLinks } from '../_where/WhereProvider'
+import { useOnlyChannel, useWhereForLinks } from '../_where/WhereProvider'
 import { hrefWithWhere } from '../_where/whereModel'
 import { AdsLink } from './AdsLink'
 import { useFrameFacts } from './FrameFacts'
@@ -35,7 +35,7 @@ export function AdsBand({ header, bar }: { header: ReactNode; bar?: ReactNode })
   const inBusiness = useWorkspaceHref()
   const path = usePathname() ?? ''
   const { counts } = useFrameFacts()
-  const where = useWhereForLinks()
+  const where = useWhereForLinks(), onlyEbay = useOnlyChannel('ebay')
   const chrome = useChrome()
   const navigate = useAreaNavigate()
   // Bids, Keyword harvest and Negative targeting share a filter: a step from one to another keeps its picks.
@@ -44,7 +44,7 @@ export function AdsBand({ header, bar }: { header: ReactNode; bar?: ReactNode })
     const to = carryTabs([{ id: row.id, href: row.href }], here, carry)[0]!.href
     return inBusiness(where && followsWhere(row.href) ? hrefWithWhere(to, where) : to)
   }
-  const menu = secondMenu(path, counts, { icon: (Icon) => <Icon size={16} aria-hidden />, href })
+  const menu = secondMenu(path, counts, { icon: (Icon) => <Icon size={16} aria-hidden />, href }, onlyEbay)
   const head = <>{header}{bar && <div className={styles.barSlot}>{bar}</div>}</>
   return (
     <div className={styles.band} data-ads-band="" data-menu={menu ? '' : undefined}>
@@ -57,7 +57,7 @@ export function AdsBand({ header, bar }: { header: ReactNode; bar?: ReactNode })
 
 /** "Advertising › Rules & automation › Bids". `own` names a page that is no row of the menu ("New rule"). */
 export function AdsCrumbs({ own }: { own?: string }) {
-  return <Breadcrumbs items={crumbsAt(usePathname() ?? '', own)} LinkComponent={AdsLink} />
+  return <Breadcrumbs items={crumbsAt(usePathname() ?? '', own, useOnlyChannel('ebay'))} LinkComponent={AdsLink} />
 }
 
 export interface AdsPageHeadProps {

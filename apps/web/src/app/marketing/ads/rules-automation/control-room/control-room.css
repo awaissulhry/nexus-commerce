@@ -1,7 +1,7 @@
 /**
  * ACR.1 — the old Control Room styles, kept ONLY for the pages that still use them: the agent fleet pages (/fleet/*,
  * the ads fleet and worker pages), Mission Control (autopilot) and the Automations ModeNotches. The Control Room itself
- * no longer uses this file (CR rebuild 2026-10-06: design system + room.module.css); CR rebuild 7 removed every rule
+ * no longer uses this file (CR rebuild 2026-10-06); CR rebuild 7 removed every rule
  * whose class no page uses. Move a class out of here when its page is redrawn; never add a new one.
  *
  * Light only, by operator decision (2026-08-05): `.h10-shell` pins this console light with

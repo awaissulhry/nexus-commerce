@@ -1,13 +1,9 @@
-/** ACR Stage 5 — Campaign Builder · Sponsored Brands / Sponsored Display. */
-import { Suspense } from 'react'
-import { SbSdBuilder } from './SbSdBuilder'
+/** Sponsored Brands and Sponsored Display have a maker each now: the old address says with `type` which one (none: Display, as before). */
+import { movedTo, type OldQuery } from '../../_shared/movedTo'
 
 export const dynamic = 'force-dynamic'
-export default function SbSdPage() {
-  // useSearchParams needs a Suspense boundary under the app router.
-  return (
-    <Suspense fallback={null}>
-      <SbSdBuilder />
-    </Suspense>
-  )
+
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  const { type, ...rest } = await searchParams
+  return movedTo(`/marketing/ads/create/${String(type).toUpperCase() === 'SB' ? 'sponsored-brands' : 'sponsored-display'}`, Promise.resolve(rest))
 }

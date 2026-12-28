@@ -5,6 +5,7 @@
  * Watch. A rule acts no higher than eBay's switch (the state's mode) allows. eBay keeps no numbers of a week per rule, so the
  * row says "not known" there, never 0.
  */
+import { ebayMarket as marketOfPlace } from '../../_shared/ebayMarket'
 import { MODES, type BidMode, type BidRuleRow, type Hold } from '../bid/rules/bidRulesModel'
 
 export interface EbayCheck { metric: string; windowDays: number; op: string; threshold?: number; benchmark?: string; multiplier?: number }
@@ -64,7 +65,7 @@ function holdOf(s: EbayState | null): { top: BidMode; hold: Hold | null } {
   return { top: 'AUTO', hold: null }
 }
 /** "EBAY_DE" is DE; eBay writes GB where Nexus says UK. */
-export const ebayMarket = (m: string | null | undefined): string | null => m?.replace(/^EBAY_/, '').replace(/^GB$/, 'UK') || null
+export const ebayMarket = (m: string | null | undefined): string | null => (m ? marketOfPlace(m) || null : null)
 const NO_REFS = { portfolios: [], campaigns: [], adGroups: [] }
 
 export function ebayRow(r: EbayRule, waiting: number, state: EbayState | null): BidRuleRow {
@@ -86,6 +87,8 @@ export interface EbayProposal {
   /** What it is about, in one word: it goes back with a yes. */
   stamp?: string
   entityRef: { campaignId?: string; campaignName?: string; listingId?: string; keywordId?: string; keywordText?: string; marketplace?: string }
+  /** The name of the listing it is about; null: it is about something else, or no listing has this number any more. */
+  title?: string | null
   proposedAction: { from?: unknown; to?: unknown }
   reasoning?: { facts?: { clicks?: number; soldQty?: number; adFeesCents?: number; salesCents?: number }; windowDays?: number; clampNote?: string | null } | null
   createdAt: string; expiresAt?: string | null

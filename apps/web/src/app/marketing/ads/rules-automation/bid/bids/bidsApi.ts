@@ -26,10 +26,11 @@ import type { AdsManagerAnswer, AdsManagerKeywordLine } from '@nexus/shared/ads-
 import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import { newPress, sendPress, STOPPED_WORDS, type PressAnswer } from '../../../_parts/press'
 import type { HELD } from '../../../_parts/stopTime'
-import { adsWrite, SEND_NOW, type WriteResult } from '../../../_shared/adsWrite'
+import { adsWrite, SEND_NOW, writeOnce, type WriteResult } from '../../../_shared/adsWrite'
+import { askedBacks } from '../../../_shared/askedBack'
 import { serverWords } from '../../../_shared/serverWords'
 import { lostWords } from '../../../_shared/lostWords'
-import { askSendAnyway, notSentPastLimits } from '../../../_shared/sendAnyway'
+import { askSendAnyway, notSentPastLimits, type Gone } from '../../../_shared/sendAnyway'
 import { bidsQuery, keywordSaid, type BidGridRow, type BidRow, type BidsAnswer } from './bidsModel'
 import { ebayKeywordId } from './ebayKeywords'
 import { goalResult, type GoalBody } from './goalModel'
@@ -96,9 +97,10 @@ export async function readCampaignLock(campaign: { id: string; name: string }, m
   return hit ? { bidsLocked: !!hit.pins?.bids, allowlisted: !!hit.managed } : null
 }
 
-export async function undoChange(actionLogId: string): Promise<WriteResult> {
-  const r = await adsWrite(`/api/advertising/changes/${encodeURIComponent(actionLogId)}/undo`, { reason: 'Bid page' }, 'POST')
-  return r.ok ? r : { ...r, reason: `Not taken back: ${serverWords(r.reason)}` }
+/** The old bids of these changes go back; one question when some of them are past a limit of the person now. */
+export async function undoChanges(ids: readonly string[]): Promise<Map<string, WriteResult>> {
+  const said = await askedBacks([...new Set(ids)], (id, yes) => writeOnce(`/api/advertising/changes/${encodeURIComponent(id)}/undo`, { reason: 'Bid page', ...yes }, 'POST'), { inTurn: true })
+  return new Map([...said].map(([id, { result: r }]) => [id, r.ok ? r : { ...r, reason: `Not taken back: ${serverWords(r.reason)}` }]))
 }
 
 export const setBidLock = (campaignId: string, locked: boolean): Promise<WriteResult> =>
@@ -168,7 +170,7 @@ export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCen
   if (waits.length) {
     const limits = waits.flatMap((w) => w.limits)
     const again = entries.filter((e) => waits.some((w) => w.adTargetId === e.targetId))
-    const went = [...out.values()].flatMap((r) => (r.ok && r.queue ? [{ id: r.targetId, queue: r.queue }] : [])), stopped = () => { for (const { id } of went) out.set(id, { targetId: id, ok: false, words: STOPPED_WORDS, actionLogId: null }) }
+    const went = [...out.values()].flatMap((r) => (r.ok && r.queue ? [{ id: r.targetId, queue: r.queue }] : [])), stopped: Gone['stopped'] = (was = () => true) => { for (const { id, queue } of went) if (was(queue)) out.set(id, { targetId: id, ok: false, words: STOPPED_WORDS, actionLogId: null }) }
     if (await askSendAnyway(limits, again.length, { n: went.length, queued: went.map((w) => w.queue), stopped })) await run(again, true)
     else for (const e of again) out.set(e.targetId, { targetId: e.targetId, ok: false, words: notSentPastLimits(waits.filter((w) => w.adTargetId === e.targetId).flatMap((w) => w.limits)), actionLogId: null })
   }

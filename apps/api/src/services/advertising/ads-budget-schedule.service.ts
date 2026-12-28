@@ -186,6 +186,14 @@ export function readScheduleWindows(windows: unknown, type: unknown): { windows:
   return { windows: out }
 }
 
+const dateOf = (v: unknown): Date | null => (v ? new Date(String(v)) : null)
+/** A first day after the last day: such a schedule can never run. Null: the days are right, or it has no last day. Pure. */
+export function daysRefusal(d: { startDate: Date | null; endDate: Date | null; neverExpire: boolean }): BudgetScheduleInvalid | null {
+  if (d.neverExpire || !d.startDate || !d.endDate || !(d.startDate > d.endDate)) return null
+  const day = (x: Date) => x.toISOString().slice(0, 10)
+  return { error: `The first day (${day(d.startDate)}) is after its last day (${day(d.endDate)}): it would never run. Change one of them.` }
+}
+
 /**
  * POST /advertising/budget-schedules, moved unchanged out of advertising.routes.ts (3c) — plus the one-schedule rule:
  * a new schedule is switched on, so a campaign already in another switched-on schedule refuses the create.
@@ -194,6 +202,8 @@ export function readScheduleWindows(windows: unknown, type: unknown): { windows:
 export async function createBudgetSchedule(b: Record<string, unknown>, actor: AdsActor, opts: { enabled?: boolean } = {}): Promise<{ schedule: BudgetSchedule } | { conflict: BudgetScheduleConflict } | { invalid: BudgetScheduleInvalid }> {
   const read = readScheduleWindows(b.windows, b.type) // 4b — before anything else is checked or written
   if ('invalid' in read) return read
+  const wrongDays = daysRefusal({ startDate: dateOf(b.startDate), endDate: dateOf(b.endDate), neverExpire: b.neverExpire !== false })
+  if (wrongDays) return { invalid: wrongDays }
   // W4-7 — Claude's set-budget-schedule may create one switched off, in this one write (no cron tick between a create and
   // a pause): a switched-off schedule holds nothing, so the one-schedule rule does not bind it until it is switched on.
   // The route passes no `opts`: its creates are switched on, as before.
@@ -204,8 +214,8 @@ export async function createBudgetSchedule(b: Record<string, unknown>, actor: Ad
     name: String(b.name), kind: 'BUDGET', type: (b.type as string) ?? 'CAMPAIGN_BUDGET',
     campaigns: (b.campaigns as object) ?? [], windows: (read.windows as object) ?? [],
     timezone: (b.timezone as string) ?? 'Europe/Rome', chartPrefs: (b.chartPrefs as object) ?? {},
-    startDate: b.startDate ? new Date(String(b.startDate)) : null,
-    endDate: b.endDate ? new Date(String(b.endDate)) : null,
+    startDate: dateOf(b.startDate),
+    endDate: dateOf(b.endDate),
     // BSP.2 (§2.2) — only an ARRAY of ranges is a blackout list. The old `?? []` let the
     // builder's boolean `false` through into a Json column documented as `[{start,end}]`.
     neverExpire: b.neverExpire !== false, excludeDates: Array.isArray(b.excludeDates) ? b.excludeDates : [],
@@ -245,8 +255,15 @@ export async function patchBudgetSchedule(id: string, b: Record<string, unknown>
   for (const k of ['name', 'type', 'campaigns', 'windows', 'timezone', 'chartPrefs', 'neverExpire', 'excludeDates', 'enabled']) if (b[k] !== undefined) data[k] = b[k]
   // BSP.2 (§2.2) — same sanitisation as create: an array or nothing.
   if (data.excludeDates !== undefined && !Array.isArray(data.excludeDates)) data.excludeDates = []
-  if (b.startDate !== undefined) data.startDate = b.startDate ? new Date(String(b.startDate)) : null
-  if (b.endDate !== undefined) data.endDate = b.endDate ? new Date(String(b.endDate)) : null
+  if (b.startDate !== undefined) data.startDate = dateOf(b.startDate)
+  if (b.endDate !== undefined) data.endDate = dateOf(b.endDate)
+  // New days are read against the stored ones. An edit of something else never trips over the days of an old schedule.
+  if (b.startDate !== undefined || b.endDate !== undefined || b.neverExpire !== undefined) {
+    const stored = await prisma.budgetSchedule.findUnique({ where: { id }, select: { startDate: true, endDate: true, neverExpire: true } }).catch(() => null)
+    if (!stored) return null
+    const wrongDays = daysRefusal({ ...stored, ...data } as Parameters<typeof daysRefusal>[0])
+    if (wrongDays) return { invalid: wrongDays }
+  }
   // 4b — new windows are read against the schedule's type: the one this edit sets, or the stored one.
   if (data.windows !== undefined) {
     const type = b.type !== undefined ? b.type

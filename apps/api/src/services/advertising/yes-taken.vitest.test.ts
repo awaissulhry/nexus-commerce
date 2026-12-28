@@ -97,8 +97,17 @@ describe('a yes sends what the page showed', () => {
   })
   it('an own number: sent as typed, but only from the value they saw', async () => {
     await look('q1', raise); await setBid(150)
-    expect((await yes([{ id: 'q1', resultBidCents: 55, shown: { now: 35, next: 42 } }])).results[0]).toMatchObject({ ok: false, changed: { now: 150 } })
-    expect([(await yes([{ id: 'q1', resultBidCents: 55, shown: { now: 150, next: 180 } }])).results[0].ok, await bidOf()]).toEqual([true, 55])
+    const no = (await yes([{ id: 'q1', resultBidCents: 55, shown: { now: 35, next: 42 } }])).results[0]
+    expect(no).toMatchObject({ ok: false, changed: { now: 150 } }); expect(await bidOf()).toBe(150)
+    // They look again, with the numbers of the answer: their own number goes, once.
+    expect([(await yes([{ id: 'q1', resultBidCents: 55, shown: no.changed }])).results[0].ok, await bidOf()]).toEqual([true, 55])
+  })
+  it('🔴 an own number: the answer says what the RULE asks now, never their number as if the rule asked for it', async () => {
+    await look('q1', raise); await look('b1', more, 'CAMPAIGN', 'c'); await look('p1', top, 'CAMPAIGN', 'c'); await setBid(150); await setBudget(90)
+    await inside(() => db().campaign.update({ where: { id: 'c' }, data: { dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }] } } }))
+    const { results } = await yes([{ id: 'q1', resultBidCents: 30, shown: { now: 35, next: 42 } }, { id: 'b1', resultBudgetEur: 21, shown: { now: 2000, next: 2400 } }, { id: 'p1', resultPlacementPct: 10, shown: { now: 0, next: 20 } }])
+    expect(results.map((r: Json) => [r.ok, r.changed.unit, r.changed.now, r.changed.next])).toEqual([[false, 'bid', 150, 180], [false, 'budget', 9000, 10800], [false, 'place', 50, 70]])
+    expect(results[0].error).toBe('The bid is €1.50 now, not what you saw. Nothing was sent. Look again.')
   })
   it('a page that was open before this says nothing about it, and is judged as before', async () => { await look('q1', raise); expect([(await yes([{ id: 'q1' }])).results[0].ok, await bidOf()]).toEqual([true, 42]) })
   it('🔴 without the right to see money: no amount in the stamp, and none in the answer', async () => {

@@ -5,7 +5,7 @@
  *  · AM-34: the button read "Data Sync" everywhere while it re-read Nexus's copy (behind a cache), asked eBay for a
  *    real sync, or did nothing at all. It now says what it does: "Refresh view" by default, its own words on a page that
  *    really asks the channel. Every header that shows it gives it something to do.
- *  · AM-26: Trust, the Change Log, the pipeline page, Bulk operations and the eBay digest offered a market picker that
+ *  · AM-26: Trust, the Change Log, the pipeline page and the eBay digest offered a market picker that
  *    changed nothing. It stays (placeholder controls are kept) but says "not by market yet" instead of pretending; the
  *    report runner's picker now IS the report's market filter.
  */
@@ -81,7 +81,8 @@ describe('AM-34 — the refresh button says what it does', () => {
     const manager = read('campaigns/_manager/read.ts')
     expect(manager).toContain('const now = fresh.current || mustReadNow()')
     expect(manager).toContain('`${path}&fresh=1`')
-    expect(read('budget-manager/BudgetManagerClient.tsx')).toMatch(/budget-manager\?month=\$\{m\}`, \{ cache: 'no-store' \}/)
+    expect(read('budget-manager/BudgetManager.tsx')).toMatch(/useRead<AdsMonthAnswer>\('money-pages\/month'/)
+    expect(read('rules-automation/dayparting/_data/api.ts')).toContain("cache: 'no-store'")
   })
 })
 
@@ -102,28 +103,26 @@ describe('AM-26 — a market picker with nothing to filter says "not by market y
     expect(html).toContain('Italy')
   })
 
-  it.each([
-    ['trust/TrustClient.tsx'],
-    ['changelog/ChangeLogClient.tsx'],
-    ['reporting/PipelineClient.tsx'],
-    ['bulk/BulkClient.tsx'],
-    ['ebay/digest/EbayDigestClient.tsx'],
-  ])('%s marks its picker instead of offering a no-op', (rel) => {
-    const tags = headerTags(read(rel))
-    expect(tags).toHaveLength(1)
-    expect(tags[0]).toMatch(/marketNotYet="Not [^"]+"/)
+  it('Trust and the health of the reports stand in Ads settings, which has no picker of markets that does nothing', () => {
+    const src = ['settings/Settings.tsx', 'settings/Trust.tsx'].map(read).join('\n')
+    expect(src).not.toMatch(/<AdsPage where|MarketSelect|<AdsPageHeader|marketNotYet/)
   })
 
-  it('Trust no longer lists "All markets" as a market of its own (it showed twice)', () => {
-    expect(read('trust/TrustClient.tsx')).not.toMatch(/markets=\{\['All markets'\]\}/)
+  it.each([['changelog/ChangeLog.tsx'], ['suggestions/Suggestions.tsx'], ['health/Health.tsx']])('%s has the bar "Where" in its head, and follows it', (rel) => {
+    const src = read(rel)
+    expect(src).toMatch(/<AdsPage where /)
+    expect(src).toMatch(/whereAsked\('ebay', where\)|useSteadyQuery\(where\)|useAlerts\(where, /)
+    expect(src).not.toContain('marketNotYet')
   })
 
-  it('the report runner’s header picker is the report’s own market filter', () => {
-    const [tag] = headerTags(read('reporting/ReportRunner.tsx'))
-    expect(tag).toMatch(/markets=\{result\?\.options\.marketplaces \?\? \[\]\}/)
-    expect(tag).toMatch(/marketValues=\{params\.marketplaces\}/)
-    expect(tag).toMatch(/onMarketValuesChange=\{\(codes\) => patch\(\{ marketplaces: codes \}\)\}/)
-    expect(tag).not.toMatch(/onMarketChange=\{\(\) => \{\}\}/)
+  it('a report follows the bar "Where" in its head, and its own market filter is the same fact', () => {
+    const src = read('reporting/ReportOne.tsx')
+    expect(src).toMatch(/<AdsPage where /)
+    // What is asked is the pick of the report, else what "Where" says: never a picker that does nothing.
+    expect(src).toMatch(/const markets = own\.markets \?\? amazon\.markets \?\? \[\]/)
+    expect(src).toMatch(/marketplaces: markets/)
+    expect(src).toMatch(/key: 'market', label: 'Market', kind: 'multiselect' as const, value: own\.markets \?\? \[\], onChange: \(v: string\[\]\) => onChange\(\{ markets: v\.length \? v : null \}\)/)
+    expect(src).not.toContain('marketNotYet')
   })
 
   it('the Ad Manager has no "Learn More" that links nowhere', () => {
@@ -148,11 +147,9 @@ describe('AM-26 — a date picker the page cannot use is kept, disabled, and say
     expect(html).not.toContain('aria-disabled')
   })
 
-  it('the eBay digest keeps its header date picker (placeholder) instead of hiding it', () => {
-    const [tag] = headerTags(read('ebay/digest/EbayDigestClient.tsx'))
-    expect(tag).not.toMatch(/showDateRange=\{false\}/)
-    expect(tag).toMatch(/dateRangeNotYet="The week chips below choose the week/)
-    expect(tag).toMatch(/dateRange=\{shownWeek \?\? undefined\}/)
+  it('the weeks have their own list to choose from, so the head shows no date picker that does nothing there', () => {
+    expect(read('changelog/ChangeLog.tsx')).toContain("{view !== 'weeks' && <Dates ")
+    expect(read('changelog/Weeks.tsx')).toContain('<nav aria-label="Weeks">')
   })
 })
 

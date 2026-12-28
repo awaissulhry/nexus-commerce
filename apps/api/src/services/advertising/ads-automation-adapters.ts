@@ -549,13 +549,14 @@ const A5: AutomationAdapter = {
     async gateEvidence(row: SwitchRow): Promise<GateEvidence> {
       const [plan, decided, applied] = await Promise.all([
         prisma.autopilotPlan.findUnique({ where: { id: row.id }, select: { createdAt: true } }),
-        prisma.autopilotDecision.count({ where: { planId: row.id, status: { not: 'PROPOSED' } } }),
+        prisma.autopilotDecision.count({ where: { planId: row.id, status: { notIn: ['PROPOSED', 'EXPIRED'] } } }),
         prisma.autopilotDecision.count({ where: { planId: row.id, status: 'APPLIED' } }),
       ])
       return gateOfCounts({ createdAt: plan?.createdAt ?? new Date(), runs: decided, matches: applied, runsAre: 'decisions with an outcome', matchesAre: 'applied', from: "the plan's decisions (AutopilotDecision): a waiting proposal is re-made every tick and not counted" })
     },
     async write(row: SwitchRow, level: AutomationLevel, actorUserId: string | null) {
       await prisma.autopilotPlan.update({ where: { id: row.id }, data: level === 'OFF' ? { enabled: false } : { enabled: true, autonomy: level === 'AUTO' ? 'AUTO' : 'SUGGEST' } })
+      await (await import('./autopilot/coordination.js')).followPlan(row.id)
       await auditSwitch(actorUserId, 'AUTOPILOT_PLAN', row.id, row.level, level, `${row.name} → ${level}`)
       return null
     },

@@ -44,6 +44,7 @@
     "src/services/advertising/harvest/engine-postgres.vitest.test.ts": 12000,
     "src/services/advertising/low-bid-race-postgres.vitest.test.ts": 28600,
     "src/services/advertising/manager/manager-postgres.vitest.test.ts": 6100,
+    "src/services/advertising/money-pages/month-postgres.vitest.test.ts": 7000,
     "src/services/advertising/person-press-postgres.vitest.test.ts": 70000,
     "src/services/advertising/places/places-postgres.vitest.test.ts": 5800,
     "src/services/advertising/rule-maker/rule-maker-postgres.vitest.test.ts": 18000,

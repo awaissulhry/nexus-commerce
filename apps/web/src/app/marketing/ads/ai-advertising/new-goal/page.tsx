@@ -1,7 +1,7 @@
-/** AI Advertising · New Product Goal — the "AI Goal" campaign builder (Helium 10 match). */
-import { AiGoalBuilder } from './AiGoalBuilder'
+/** An AI goal: a new one, or `?mode=edit&goal=<id>` for one that runs; `?draft=` goes on where the person stopped. */
+import type { Metadata } from 'next'
+import { GoalPage } from './GoalMaker'
 
+export const metadata: Metadata = { title: 'New goal | Ads' }
 export const dynamic = 'force-dynamic'
-export default function NewProductGoalPage() {
-  return <AiGoalBuilder />
-}
+export default function Page() { return <GoalPage /> }

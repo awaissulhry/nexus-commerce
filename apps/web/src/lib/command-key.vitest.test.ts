@@ -251,6 +251,8 @@ describe('the API’s command receipts', () => {
       '/api/advertising/automation/brain/requests/:approvalId/decide',
       // R16 — an engine's switch in the Control Room lever drawer.
       '/api/advertising/automation/engine-switch/:key',
+      // New campaign — the plan of the AI for the campaigns a maker built (create/super-wizard, sendLaunch).
+      '/api/advertising/autopilot-plans',
       // Bid page R4 — Undo of approved asks (ruleApi undoAsks).
       '/api/advertising/bid-rules/:id/asks/undo',
       // W2-B (CC-24) — Replicate's run, and the launch of every builder (sendLaunch).
@@ -263,14 +265,18 @@ describe('the API’s command receipts', () => {
       // Keyword Harvest page — a harvest change set and its undo (keyword-harvest/_shared/harvestApi.ts `send` with a slot).
       '/api/advertising/harvest/apply',
       '/api/advertising/harvest/undo',
+      // Ads Analytics › Our own ads — "Stop the second" (analytics/useClashActs.ts `send` with a name).
+      '/api/advertising/insight/clashes/stop',
       '/api/advertising/keywords/create',
+      // Started before — "Finish it": a start at Amazon that broke off goes on (create/_makers/useLaunch, sendLaunch).
+      '/api/advertising/makers/starts/:id/finish',
       '/api/advertising/negative-keywords',
       '/api/advertising/negative-targets/create',
       '/api/advertising/product-ads/create',
       '/api/advertising/sb-creatives/create',
       '/api/advertising/targets/create',
-      // Negative Targeting page — apply, skip, unskip and the waiting decisions (negative-targeting/waste/wasteApi.ts `post`
-      // with a slot).
+      // Negative Targeting page — apply, skip, unskip and the waiting decisions (negative-targeting/waste/wasteApi.ts, sent by
+      // _searches/requests.ts `send` with a name).
       '/api/advertising/waste/apply',
       '/api/advertising/waste/skip',
       '/api/advertising/waste/unskip',
@@ -295,6 +301,11 @@ describe('the API’s command receipts', () => {
       '/api/customers/:id/notes',
       // Settings › Change history › Deleted — "Delete for good" (settings/_history/Deleted.tsx).
       '/api/deleted/for-good',
+      // Started before — "Finish it" for a start at eBay (the same place).
+      '/api/ebay-ads/builder/finish',
+      // New campaign — an eBay campaign (create/ebay, sendLaunch) and a file of eBay (create/excel, sendLaunch).
+      '/api/ebay-ads/builder/launch',
+      '/api/ebay-ads/import',
       // Pricing › Sales — a new "Buy more, pay less": one offer in the list for one press (pricing/_sales/BuyMoreWindow.tsx `submit`).
       '/api/ebay/volume-promotions',
       // ISR v2 S (FW-29) — a box size added (Cartons, the Box select).
@@ -607,7 +618,8 @@ describe('the API’s command receipts', () => {
     // A route followed by `/` is another route (`/api/advertising/ai-goals/${id}` is a read, not the goal create).
     const patterns = [...routes, ...methodRoutes.map((r) => r.slice(r.indexOf(' ') + 1))].map((r) => new RegExp(r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-zA-Z]+/g, '\\$\\{[^}]+\\}') + '(?![\\w/-])'))
     const callers = files.filter((f) => {
-      const text = withoutComments(readFileSync(path.join(src, f), 'utf8'))
+      // `fetch(url)` with nothing behind the address is a read (a GET has no key): the list of plans is read where plans are made.
+      const text = withoutComments(readFileSync(path.join(src, f), 'utf8')).replace(/\bfetch\(`[^`]*`\)/g, 'fetch()')
       return patterns.some((p) => p.test(text))
     })
     // A positive control: the walk found the callers this change keys.
@@ -643,9 +655,25 @@ describe('the API’s command receipts', () => {
       expect(senders.length, table).toBeGreaterThanOrEqual(2)
       for (const sender of senders) expect(withoutComments(readFileSync(path.join(src, sender), 'utf8')), sender).toMatch(/\bsendCommand(<[^>]*>)?\(/)
     }
+    // The pages about searches send through `_searches/requests.ts`: `send(path, body, once)` keys a call by the name it is given.
+    // Each call of a keyed route there gives one; a path that begins with a const of its file is read whole.
+    const SEARCHES = path.join('app', 'marketing', 'ads', 'rules-automation', '_searches', 'requests.ts')
+    expect(withoutComments(readFileSync(path.join(src, SEARCHES), 'utf8'))).toMatch(/once \? await sendCommand\(commandKeyFor\(once\), url, init\)/)
+    const BY_SEND = /import\s*\{[^}]*\bsend\b[^}]*\}\s*from\s*'[^']*\/_searches\/requests'/
+    const named = files.flatMap((file) => {
+      const code = withoutComments(readFileSync(path.join(src, file), 'utf8'))
+      if (!BY_SEND.test(code)) return []
+      const bases = new Map([...code.matchAll(/const (\w+) = '(\/api[^']*)'/g)].map((m) => [m[1]!, m[2]!]))
+      const calls = code.replace(/\$\{(\w+)\}/g, (all, name: string) => bases.get(name) ?? all).split('\n').filter((l) => /\bsend(<.*>)?\(/.test(l) && patterns.some((p) => p.test(l)))
+      for (const call of calls) expect(call, file).toMatch(/\}, `[^`]+`(, '(POST|PATCH|DELETE)')?\)/)
+      return calls
+    })
+    // Negative targeting: apply, skip, unskip, the way back of a skip and of a whole set.
+    expect(named.length).toBeGreaterThanOrEqual(5)
     for (const file of callers) {
       if (file in ROUTE_TABLES) continue
       const code = withoutComments(readFileSync(path.join(src, file), 'utf8'))
+      if (BY_SEND.test(code)) continue
       expect(code, file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost|sendKeyed)\b/)
       // A caller keyed only by `sendKeyed` uses one of the two held below: its own, or one imported from them.
       if (!/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/.test(code)) {
@@ -668,10 +696,12 @@ describe('the API’s command receipts', () => {
     expect(keyedBody(path.join('app', 'fulfillment', 'outbound', '_order', 'ParcelsTab.tsx'))).toMatch(/\bsendCommand\(commandKeyFor\(/)
     // The presses of Orders go through one door, `send(…, { key })` of Messages, so the walk cannot see their paths: that door is
     // held to sendCommand by name (request-review, SDI, invoice, trash, restore, VAT, note, size).
-    for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
+    for (const door of [path.join('app', 'marketing', 'ads', 'create', '_makers', 'launch.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
       path.join('app', 'messages', '_lib', 'api.ts')]) {
       expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand(<[^>]*>)?\(/)
     }
+    // The start of a goal that was only written goes through that door, with one key for one goal.
+    expect(readFileSync(path.join(src, 'app', 'marketing', 'ads', 'ai-advertising', 'goals', 'windows.tsx'), 'utf8')).toMatch(/\bsendLaunch(<[^(]*>)?\(commandKeyFor\(`ads-goal-materialize:\$\{g\.id\}`\)/)
     // And Orders writes through nothing else: no file of it has a bare fetch with a write method, and a press that must not run
     // twice hands over its key.
     const keyed = readFileSync(path.join(src, 'app', 'orders', '_window', 'acts.ts'), 'utf8')

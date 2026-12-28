@@ -21,6 +21,7 @@ import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
 import { snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
 import { allOrders } from './all-orders.js'
 import { needsYou, needsYouCount } from './needs-you.js'
+import { orderWindow } from './order-window.js'
 import { askFirst } from './order-facts.js'
 import { tagOrders } from './order-update.service.js'
 
@@ -195,6 +196,23 @@ describe('Needs you', () => {
     expect(of(plain, 'CANCEL-2').buyerOrders, 'Amazon hides its buyers').toBeNull()
     expect([of(plain, 'RISK-1'), of(blind, 'RISK-1')].map((r) => 'money' in r)).toEqual([false, false])
     expect(of(money, 'RISK-1').money).toMatchObject({ paid: 10_000, profit: null, why: expect.arrayContaining([expect.stringContaining('Nobody wrote the cost of')]) })
+  })
+  it('🔴 a late order: Hold after its own buttons, with the route of every other hold, and Release after it; no parcel: grey, and why', async () => {
+    const { holdOrders, releaseOrders } = await import('../fulfillment/ship-queue-actions.service.js')
+    const verbsAt = async (number: string) => (await read()).rows.find((r) => r.number === number)!.need!.verbs.map((verb) => [verb.id, verb.held ?? null])
+    expect(await verbsAt('LATE-1')).toEqual([['write', null], ['hold', 'It is late and has no parcel yet, so there is nothing to hold.']])
+    expect(await verbsAt('SHORT-1'), 'it ships in an hour').toContainEqual(['hold', 'It must ship within 2 hours: there is no time left to wait.'])
+    const id = await inside(async () => { const made = await order('LATE-2', 'boots-42', { shipByDate: at(-30) }); await thread(made); return made })
+    expect(await verbsAt('LATE-2')).toEqual([['reply', null], ['label', null]])
+    await inside(() => db().shipment.create({ data: { orderId: id, warehouseId: 'wh', status: 'DRAFT', carrierCode: 'SENDCLOUD' } }))
+    expect(await verbsAt('LATE-2')).toEqual([['reply', null], ['label', null], ['hold', null]])
+    expect((await inside(() => holdOrders({ orderIds: [id], reason: 'Wait for stock' }, 'user-1'))).body).toMatchObject({ held: 1, skipped: [] })
+    const held = (await inside(() => orderWindow(id, owner, NOW)))!
+    expect(held.needs.flatMap((need) => need.verbs.map((verb) => verb.id))).toContain('release')
+    expect(held.needs.flatMap((need) => need.verbs.map((verb) => verb.id))).not.toContain('hold')
+    expect((await inside(() => releaseOrders({ orderIds: [id] }, 'user-1'))).body).toMatchObject({ released: 1 })
+    expect(await verbsAt('LATE-2')).toContainEqual(['hold', null])
+    await inside(() => db().order.update({ where: { id }, data: { deletedAt: at(0) } }))
   })
   it('one tag on many orders, and off again exactly where it was put on', async () => {
     const id = async (number: string) => (await inside<any>(() => db().order.findFirstOrThrow({ where: { channelOrderId: number } }))).id as string

@@ -20,7 +20,8 @@
  */
 
 import prisma from '../../db.js'
-import type { StoppedNote } from './stop-writes.js'
+import { logger } from '../../utils/logger.js'
+import { STOPPED_PLACES, type StoppedNote } from './stop-writes.js'
 import { GIVE_BACK_NOT_UNDONE, isGiveBackLog, rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
 import { notTakenBack } from './take-back-end.js'
 
@@ -55,6 +56,8 @@ export interface ChangeRow {
    */
   evidence: Record<string, unknown> | null
   delivery: { state: string; attempts: number; lastError: string | null } | null
+  /** The line of the queue it waits in: a change that has not left can be stopped by it (POST /advertising/mutations/stop). */
+  queueId?: string
   /** Somebody stopped it before it was sent: who (`user:<id>`; null: Nexus itself), and when. It was never made. */
   stopped?: StoppedNote
   undoable: boolean
@@ -230,6 +233,15 @@ const DEDUPE_WINDOW_MS = 10_000
 const stoppedNote = (evidence: unknown): StoppedNote | null => (evidence as { stopped?: StoppedNote } | null)?.stopped ?? null
 /** The values of a log row by the names the feed gives a field. What a bid remembers of itself is no change of its own. */
 const FIELD_OF: Readonly<Record<string, string | null>> = { bidCents: 'bid', defaultBidCents: 'defaultBid', suppressedFromBidCents: null, baseBidFromCents: null, gaveBack: null, keptPaused: null }
+/**
+ * The log rows that can belong to one asked field: its own write, and the note of one that was stopped. Without this the rows
+ * of every other writer fill the feed first, and a week of day budgets shows only its last hours. null: all of them, as before.
+ */
+export function opsOfField(field: string | undefined): string[] | null {
+  if (field === 'dailyBudget') return ['AD_BUDGET_UPDATE']
+  if (field === 'bid') return ['AD_BID_UPDATE']
+  return field && /^PLACEMENT_(TOP|REST_OF_SEARCH|PRODUCT_PAGE)$/.test(field) ? ['update_placement_bidding', STOPPED_PLACES] : null
+}
 /** The line (one for each field) of a change that somebody stopped before it was sent. */
 function stoppedChange(o: { id: string; createdAt: Date; entityType: string; entityId: string; userId: string | null; payloadBefore: unknown; payloadAfter: unknown; evidence: unknown }, only: string | undefined): ChangeRow[] {
   const stopped = stoppedNote(o.evidence)
@@ -274,6 +286,25 @@ function dedupe(operations: ChangeRow[], fields: ChangeRow[]): ChangeRow[] {
   })
 }
 
+/**
+ * A change that was stopped before it was sent, or made from a file, names only its keyword, ad or ad group: the campaign it belongs to is
+ * looked up, and with it its market and its money.
+ */
+async function giveCampaigns(items: ChangeRow[]): Promise<void> {
+  const lost = items.filter((r) => !r.campaign && (r.entity.type === 'AD_TARGET' || r.entity.type === 'PRODUCT_AD' || r.entity.type === 'AD_GROUP')), ids = (type: string) => [...new Set(lost.filter((r) => r.entity.type === type).map((r) => r.entity.id))]
+  if (!lost.length) return
+  try {
+    const [targets, ads] = await Promise.all([
+      prisma.adTarget.findMany({ where: { id: { in: ids('AD_TARGET') } }, select: { id: true, adGroupId: true } }),
+      prisma.adProductAd.findMany({ where: { id: { in: ids('PRODUCT_AD') } }, select: { id: true, adGroupId: true } }),
+    ])
+    const groupOf = new Map([...targets, ...ads].map((x) => [x.id, x.adGroupId]))
+    const groups = await prisma.adGroup.findMany({ where: { id: { in: [...new Set([...ids('AD_GROUP'), ...groupOf.values()])] } }, select: { id: true, campaignId: true } })
+    const campaignOf = new Map(groups.map((g) => [g.id, g.campaignId]))
+    for (const r of lost) { const id = campaignOf.get(r.entity.type === 'AD_GROUP' ? r.entity.id : groupOf.get(r.entity.id) ?? ''); if (id) r.campaign = { id, name: null } }
+  } catch { /* best-effort */ }
+}
+
 export interface ListChangesOpts {
   /** Scope to one rank-schedule group: resolved to its member schedules' actor strings. A group
    *  has N member AdSchedule rows and therefore N actors, which is why a single originId cannot
@@ -304,7 +335,14 @@ export interface ListChangesOpts {
   field?: string
   deliveryState?: string
   limit?: number
+  /** A reader of a whole time, not of a page (the Change log): up to this many lines, instead of 500. */
+  most?: number
+  /** `hourly`: without what the hourly plans write every 15 minutes. Left out in both queries, so it never pushes other changes out. */
+  without?: 'hourly'
 }
+
+/** The hourly plans write as these (rank-defend-<plan>, rank-plan-<family>). */
+const HOURLY = 'automation:rank-'
 
 const UNDO_WINDOW_MS = 24 * 3600 * 1000
 
@@ -409,7 +447,12 @@ export function opMatchesField(
   return false
 }
 
-export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: ChangeRow[]; count: number; from: Date; to: Date; members: Array<{ campaignId: string; name: string }> }> {
+/**
+ * `readFrom`, only for a reader of a whole time (`most`): the time from which on every line is here. Null: all of the time asked.
+ * Each of the two tables gives its newest lines, so where one of them ended, the other one still goes on without it.
+ * `deliveryUnread`: what became of the changes could not be read, so a line without it is not one that waits.
+ */
+export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: ChangeRow[]; count: number; from: Date; to: Date; members: Array<{ campaignId: string; name: string }>; readFrom?: Date | null; deliveryUnread?: true }> {
   // A group scope resolves to its members' actor strings up front, so the DB filters on
   // changedBy rather than post-filtering a wide read.
   let groupActors: string[] | null = null
@@ -430,11 +473,12 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
 
   const to = opts.to ?? new Date()
   const from = opts.from ?? new Date(to.getTime() - 30 * 24 * 3600 * 1000)
-  const limit = Math.max(1, Math.min(500, opts.limit ?? 100))
+  const limit = Math.max(1, Math.min(opts.most ?? 500, opts.limit ?? 100))
   // Over-fetch each source: dedupe and post-filtering both shrink the set, and a limit applied per
   // table would silently starve whichever one is busier.
-  const fetchN = Math.min(1500, limit * 5)
+  const fetchN = opts.most ? limit : Math.min(1500, limit * 5)
 
+  const ownOps = opsOfField(opts.field)
   const [hist, logged] = await Promise.all([
     prisma.campaignBidHistory.findMany({
       where: {
@@ -444,6 +488,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
         ...(opts.campaignId ? { campaignId: opts.campaignId } : {}),
         ...(opts.field ? { field: opts.field } : {}),
         ...(actorsIn ? { changedBy: { in: actorsIn } } : {}),
+        ...(opts.without === 'hourly' ? { NOT: { changedBy: { startsWith: HOURLY } } } : {}),
       },
       orderBy: { changedAt: 'desc' },
       take: fetchN,
@@ -451,10 +496,11 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
     }),
     prisma.advertisingActionLog.findMany({
       where: {
-        createdAt: { gte: from, lte: to },
+        createdAt: { gte: from, lte: to }, ...(ownOps ? { actionType: { in: ownOps } } : {}),
         ...(opts.entityType ? { entityType: opts.entityType } : {}),
         ...(opts.entityId ? { entityId: opts.entityId } : opts.entityIds?.length ? { entityId: { in: opts.entityIds } } : {}),
         ...(actorsIn ? { userId: { in: actorsIn } } : {}),
+        ...(opts.without === 'hourly' ? { AND: [{ OR: [{ userId: null }, { NOT: { userId: { startsWith: HOURLY } } }] }] } : {}),
       },
       orderBy: { createdAt: 'desc' },
       take: fetchN,
@@ -659,11 +705,12 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
   // then NEAREST IN TIME — taking the newest instead would stamp last night's failure onto this
   // morning's successful write of the same value.
   const fieldEntityIds = [...new Set(fieldRows.map((r) => r.entity.id))]
+  let deliveryUnread = false
   if (fieldEntityIds.length) {
     try {
       const muts = await prisma.adMutation.findMany({
         where: { entityId: { in: fieldEntityIds }, createdAt: { gte: new Date(from.getTime() - 60_000) } },
-        select: { entityId: true, field: true, previousValue: true, intendedValue: true, state: true, attempts: true, lastError: true, createdAt: true },
+        select: { entityId: true, field: true, previousValue: true, intendedValue: true, state: true, attempts: true, lastError: true, createdAt: true, outboundQueueId: true },
       })
       const key = (e: string, f: string, p: string | null, n: string | null) => `${e}|${f}|${p ?? ''}|${n ?? ''}`
       const byKey = new Map<string, typeof muts>()
@@ -675,10 +722,12 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
         let best = cands[0], gap = Math.abs(cands[0].createdAt.getTime() - r.at.getTime())
         for (const c of cands.slice(1)) { const g = Math.abs(c.createdAt.getTime() - r.at.getTime()); if (g < gap) { gap = g; best = c } }
         r.delivery = { state: best.state, attempts: best.attempts, lastError: best.lastError }
+        if (best.state === 'PENDING' && best.outboundQueueId) r.queueId = best.outboundQueueId
       }
-    } catch { /* best-effort — delivery enrichment must never blank the feed */ }
+    } catch (e) { deliveryUnread = true; logger.warn('[ads-changes] what became of the changes could not be read', { error: e instanceof Error ? e.message : String(e) }) } // it must never blank the feed
   }
-  for (const [r, delivery] of unsettled) if (!r.delivery) r.delivery = delivery
+  // The log row says "on its way" until somebody asks the queue: without that answer it would say it for ever.
+  if (!deliveryUnread) for (const [r, delivery] of unsettled) if (!r.delivery) r.delivery = delivery
   // W4-12 — a change that never reached Amazon (refused, cancelled, replaced before it was sent, failed) offers no undo,
   // whatever its op's status says: an older op stayed PENDING when its write was refused or cancelled.
   for (const r of items) {
@@ -697,7 +746,10 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
   if (opts.deliveryState) items = items.filter((r) => r.delivery?.state === opts.deliveryState)
 
   await resolveOrigins(items.slice(0, limit))
+  const ends = [hist.length === fetchN ? hist.at(-1)!.changedAt : null, logged.length === fetchN ? logged.at(-1)!.createdAt : null, items.length > limit ? items[limit - 1]!.at : null].filter((d) => d !== null)
   items = items.slice(0, limit)
+
+  await giveCampaigns(items)
 
   // Campaign names, so a row reads as a campaign rather than a cuid — for the entity itself and
   // for the campaign a target-level change belongs to.
@@ -722,7 +774,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
   // `members` rides along only on a group scope. A client offering a per-campaign filter needs the
   // group's FULL membership, not just the campaigns that happen to appear in this page of rows —
   // otherwise narrowing to one campaign empties the picker you would need to widen it again.
-  return { items, count: items.length, from, to, members: groupMembers }
+  return { items, count: items.length, from, to, members: groupMembers, ...(opts.most ? { readFrom: ends.length ? new Date(Math.max(...ends.map((d) => d.getTime()))) : null } : {}), ...(deliveryUnread ? { deliveryUnread: true as const } : {}) }
 }
 
 /** The op states of a write that did not land: it failed, was refused or cancelled, or was replaced before it was sent. */

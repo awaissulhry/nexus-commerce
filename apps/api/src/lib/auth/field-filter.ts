@@ -58,6 +58,17 @@ export function financialPayloadCopy<T>(
 
 const own = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key)
 
+/** May this person not see what stands under this key? */
+function hidden(key: string, perms: Set<string>, extra: MoneyKeys | undefined): boolean {
+  // Own keys only: a payload key named `constructor` must not match Object.prototype.
+  const gate = own(RESTRICTED_FIELDS, key)
+    ? RESTRICTED_FIELDS[key]
+    : extra && own(extra, key)
+      ? extra[key]
+      : undefined
+  return !!gate && !hasRight(perms, gate)
+}
+
 function copyWalk(
   value: unknown,
   perms: Set<string>,
@@ -73,13 +84,7 @@ function copyWalk(
   const named = valueIsMoney(value as Record<string, unknown>, extra)
   const kept = named && !hasRight(perms, named.right) ? named.holds : null
   for (const [key, item] of Object.entries(value)) {
-    // Own keys only: a payload key named `constructor` must not match Object.prototype.
-    const gate = own(RESTRICTED_FIELDS, key)
-      ? RESTRICTED_FIELDS[key]
-      : extra && own(extra, key)
-        ? extra[key]
-        : undefined
-    if ((gate && !hasRight(perms, gate)) || kept?.(key)) continue
+    if (hidden(key, perms, extra) || kept?.(key)) continue
     out[key] = copyWalk(item, perms, extra, depth + 1)
   }
   return out
@@ -97,6 +102,16 @@ const filtering = () => process.env.NEXUS_RBAC_MODE === 'enforce' || process.env
 export function financialFilterHookWith(extra: MoneyKeys) {
   return async (req: FastifyRequest, _reply: unknown, payload: unknown): Promise<unknown> =>
     filtering() ? financialPayloadCopy(payload, req.__rbacResolved ?? NO_PERMS, extra) : payload
+}
+
+/**
+ * Which keys were taken out of the answers this caller got, by the same rule as {@link financialFilterHookWith}; null: none.
+ * For a save that sends back what it read (keep-hidden.ts).
+ */
+export function hiddenKeys(req: FastifyRequest, extra?: MoneyKeys): ((key: string) => boolean) | null {
+  const who = req.__rbacResolved ?? NO_PERMS
+  if (!filtering() || who.isOwner || who.permissions.has(FIELDS.financialsView)) return null
+  return (key) => hidden(key, who.permissions, extra)
 }
 
 /** preSerialization hook — enforce-mode field stripping. */

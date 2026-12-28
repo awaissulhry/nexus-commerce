@@ -19,7 +19,7 @@ vi.mock('./ads-bid-optimizer.service.js', async (original) => ({ ...(await origi
 const ebay = vi.hoisted(() => ({ sent: [] as unknown[], fails: false, slow: 0 }))
 vi.mock('../marketing/ebay-ads-write.service.js', async (original) => {
   const send = async (_ctx: unknown, campaignId: string, items: unknown[]) => { if (ebay.slow) await new Promise((d) => setTimeout(d, ebay.slow)); if (ebay.fails) throw new Error('eBay said no'); ebay.sent.push({ campaignId, ...(items[0] as object) }); return { mode: 'live', results: [{ ok: true }] } }
-  const promote = async (ctx: unknown, input: { campaignId: string; items: unknown[] }) => { await send(ctx, input.campaignId, [{ count: input.items.length }]); return { mode: 'live', results: input.items.map(() => ({ ok: true })) } }
+  const promote = async (ctx: unknown, input: { campaignId: string; items: Array<{ listingId: string }> }) => { await send(ctx, input.campaignId, [{ count: input.items.length }]); return { mode: 'live', results: input.items.map((i) => ({ ok: true, key: i.listingId })) } }
   return { ...(await original<object>()), setAdRates: send, updateKeywords: send, promoteListings: promote }
 })
 

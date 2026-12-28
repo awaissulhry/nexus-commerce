@@ -59,6 +59,10 @@ describe('what stands where it was put in the last 3 days', () => {
     })
     expect(await read({ up: 13, old: 10, ruled: 8 })).toEqual({ [movedKey('up', 'dailyBudget')]: ['up', 'you', 'Kim', 10, 13] })
   })
+  it('🔴 a way back that was refused is no way back: the change before it stands', async () => {
+    await inside(async () => { await went('up', 'dailyBudget', '9', '11', 1); await went('up', 'dailyBudget', '11', '9', 0.5) })
+    expect(await read({ up: 11 })).toEqual({ [movedKey('up', 'dailyBudget')]: ['up', 'you', 'Kim', 9, 11] }); expect(await read({ up: 9 })).toEqual({})
+  })
   it('the amounts of a budget have the keys that are kept from who may not see money', () => {
     const m = { at: 'x', way: 'up' as const, kind: 'you' as const, name: 'Kim', from: 10, to: 13.5 }
     expect([movedBudget(m), movedPlace(m), movedBudget(undefined)]).toEqual([{ at: 'x', way: 'up', kind: 'you', name: 'Kim', fromCents: 1000, toCents: 1350 }, { at: 'x', way: 'up', kind: 'you', name: 'Kim', fromPct: 10, toPct: 13.5 }, null])

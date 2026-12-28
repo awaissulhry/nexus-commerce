@@ -210,10 +210,15 @@ export async function runAutopilotOnce(): Promise<AutopilotTick> {
     // rules for this plan + mirror their pending decisions into our unified feed (real-time sync).
     addLeverHeld(leverHeld, leverHolds.counts())
     let links: Awaited<ReturnType<typeof syncLinkedRules>> = []
-    try { links = await syncLinkedRules(plan); await mirrorRuleDecisions(plan, links) } catch { /* best-effort coordination */ }
+    // As it is now: a person may have switched the plan off, or on, while this look was counting; then its rules follow them, not this look.
+    let kept = false
+    try {
+      const fresh = await prisma.autopilotPlan.findUnique({ where: { id: plan.id } })
+      if (fresh && fresh.enabled && fresh.autonomy !== 'OFF') { links = await syncLinkedRules(fresh); kept = true; await mirrorRuleDecisions(fresh, links) }
+    } catch { /* best-effort coordination */ }
     await prisma.autopilotPlan.update({
       where: { id: plan.id },
-      data: { lastEvaluatedAt: new Date(), linkedRuleIds: links as object, ...(result.actions.length ? { lastDecisionAt: new Date() } : {}) },
+      data: { lastEvaluatedAt: new Date(), ...(kept ? { linkedRuleIds: links as object } : {}), ...(result.actions.length ? { lastDecisionAt: new Date() } : {}) },
     })
   }
   logger.info('[autopilot] tick', { plans: plans.length, decisions, ...(Object.keys(leverHeld).length ? { leverHeld } : {}) })

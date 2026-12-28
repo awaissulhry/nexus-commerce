@@ -19,7 +19,7 @@ export type Opening =
   | { kind: 'archive'; lines: AdsManagerPortfolioLine[] }
   | { kind: 'where'; portfolio?: { id: string; name: string }; campaign?: { id: string; name: string }; rule?: string }
   | { kind: 'syncPortfolios' }
-  | { kind: 'keyword' | 'block'; lines: AdsManagerSearchLine[] }
+  | { kind: 'keyword' | 'block'; /** Of Amazon, or of one campaign of eBay (`searchUse.ts`). */ lines: AdsManagerSearchLine[] }
   | { kind: 'run'; to: RunTo; lines: SmallLine[] }
   | { kind: 'kept'; line: AdsManagerKeywordLine }
   | { kind: 'mode'; to: 'MANUAL' | 'AUTO'; lines: AdsManagerKeywordLine[] }
@@ -29,7 +29,7 @@ export type Opening =
   | { kind: 'ad'; line: AdsManagerAdLine; all: AdsManagerAdLine[] }
   | { kind: 'viewSave'; query: string; name?: string }
   | { kind: 'views' }
-  | { kind: 'export' }
+  | { kind: 'export'; /** The Amazon campaigns that are picked now. */ picked?: string[] }
   | { kind: 'copy'; line: AdsManagerCampaignLine }
   | { kind: 'promote'; listings?: string[] }
 
@@ -60,6 +60,7 @@ const ArchiveWindow = later(() => import('./PortfolioWindows').then((m) => m.Arc
 const WhereWindow = later(() => import('./PortfolioWindows').then((m) => m.WhereWindow))
 const SyncWindow = later(() => import('./PortfolioWindows').then((m) => m.SyncWindow))
 const SearchWindow = later(() => import('./SearchWindow').then((m) => m.SearchWindow))
+const EbayWordsWindow = later(() => import('./EbayWordsWindow').then((m) => m.EbayWordsWindow))
 const RunWindow = later(() => import('./SmallWindows').then((m) => m.RunWindow))
 const KeptWindow = later(() => import('./SmallWindows').then((m) => m.KeptWindow))
 const ModeWindow = later(() => import('./SmallWindows').then((m) => m.ModeWindow))
@@ -85,7 +86,7 @@ export function Windows({ opening: o, ...p }: WindowProps & { opening: Opening }
     case 'archive': return <ArchiveWindow {...p} lines={o.lines} />
     case 'where': return <WhereWindow portfolio={o.portfolio} campaign={o.campaign} ruleId={o.rule} onClose={() => { p.onChanged([]); p.onClose() }} />
     case 'syncPortfolios': return <SyncWindow {...p} />
-    case 'keyword': case 'block': return <SearchWindow {...p} act={o.kind} lines={o.lines} />
+    case 'keyword': case 'block': return o.lines[0]?.channel === 'EBAY' ? <EbayWordsWindow act={o.kind} lines={o.lines} days={p.days} onClose={p.onClose} onChanged={p.onChanged} /> : <SearchWindow {...p} act={o.kind} lines={o.lines} />
     case 'run': return <RunWindow {...p} to={o.to} lines={o.lines} />
     case 'kept': return <KeptWindow {...p} line={o.line} />
     case 'mode': return <ModeWindow {...p} to={o.to} lines={o.lines} />
@@ -95,7 +96,7 @@ export function Windows({ opening: o, ...p }: WindowProps & { opening: Opening }
     case 'ad': return <AdWindow {...p} line={o.line} all={o.all} />
     case 'viewSave': return <ViewSaveWindow query={o.query} name={o.name} onClose={p.onClose} />
     case 'views': return <ViewsWindow {...p} />
-    case 'export': return <ExportWindow {...p} />
+    case 'export': return <ExportWindow {...p} picked={o.picked} />
     case 'copy': return <CopyWindow {...p} line={o.line} />
     case 'promote': return <PromoteWindow {...p} listings={o.listings} />
   }

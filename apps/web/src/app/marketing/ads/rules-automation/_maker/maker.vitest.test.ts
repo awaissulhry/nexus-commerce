@@ -41,7 +41,7 @@ describe('the choices of each kind', () => {
     expect(makerHref('bid', { market: 'all' })).toBe('/marketing/ads/rules-automation/bid/new-bid')
   })
   it('goes back to the list of its kind, with the rule open and said once', () => {
-    expect([listHref('bid'), listHref('sov'), listHref('keyword-harvesting')].map((h) => h.replace('/marketing/ads/rules-automation/', ''))).toEqual(['bid', 'share-of-voice', 'keyword-harvest?view=rules'])
+    expect([listHref('bid'), listHref('sov'), listHref('keyword-harvesting')].map((h) => h.replace('/marketing/ads/rules-automation/', ''))).toEqual(['bid', 'keyword-tracker?view=rules', 'keyword-harvest?view=rules'])
     expect(listHref('negative-targeting', { rule: 'r1', saved: 'made' })).toBe('/marketing/ads/rules-automation/negative-targeting?view=rules&rule=r1&tab=overview&saved=made')
   })
   it('money has the sign of its market', () => {
