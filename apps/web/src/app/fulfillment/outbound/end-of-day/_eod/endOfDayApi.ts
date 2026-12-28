@@ -4,6 +4,7 @@
  *
  *   GET /api/fulfillment/shipments?tab=label_printed&pageSize=200   the printed parcels + counts.tabs (outbound.manage)
  *   GET /api/fulfillment/shipments?tab=exceptions&reason=NO_PICKUP_48H   printed more than 48 h ago, still here
+ *   GET /api/fulfillment/shipments?tab=label_to_buy&ownCourier=ready   the own courier's parcels whose number is typed
  *   POST /api/fulfillment/outbound/today/close                       the day is closed (one line in the history)
  *   GET /api/fulfillment/outbound/today                              the Rome day: due today in parts   (outbound.manage)
  *   GET /api/fulfillment/warehouses?shared=include                   codes for the sub-line and pickups (inventory.view)
@@ -15,7 +16,7 @@ import type { PickupWarehouse } from '../../carriers/_carriers/pickupForm'
 import { carrierPickupsPath } from '../../carriers/_carriers/BookPickupForm'
 import type { Pickup } from '../../carriers/_carriers/pickupsMetricsModel'
 import type { ShipListAnswer } from '../../shipments/_ship/shipmentsModel'
-import { OLD_PRINTED_QUERY, PRINTED_QUERY, pickupCarriers, type TodayAnswer } from './endOfDayModel'
+import { OLD_PRINTED_QUERY, OWN_COURIER_QUERY, PRINTED_QUERY, pickupCarriers, type TodayAnswer } from './endOfDayModel'
 
 export interface Read<T> { data: T | null; error: string | null }
 
@@ -37,12 +38,12 @@ export async function readJson<T>(path: string, what: string, permission: string
   }
 }
 
-/** Every parcel with a label that is still here: the fresh ones and the old ones, in one answer. */
+/** Every parcel that is ready and still here: the fresh labels, the old ones and the own courier's, in one answer (Today counts the same: api `parcelsStillHere`). */
 export async function readPrinted(signal?: AbortSignal): Promise<Read<ShipListAnswer>> {
-  const [fresh, old] = await Promise.all([PRINTED_QUERY, OLD_PRINTED_QUERY].map((query) => readJson<ShipListAnswer>(`/api/fulfillment/shipments?${query}`, 'the printed parcels', 'Manage outbound', signal)))
-  if (!fresh.data || !old.data) return { data: null, error: fresh.error ?? old.error }
-  const total = (fresh.data.counts?.tabs?.labelPrinted ?? fresh.data.total ?? 0) + (old.data.total ?? 0)
-  return { data: { ...fresh.data, items: [...(fresh.data.items ?? []), ...(old.data.items ?? [])], total, counts: { ...fresh.data.counts, tabs: { ...fresh.data.counts?.tabs, labelPrinted: total } } as ShipListAnswer['counts'] }, error: null }
+  const [fresh, old, own] = await Promise.all([PRINTED_QUERY, OLD_PRINTED_QUERY, OWN_COURIER_QUERY].map((query) => readJson<ShipListAnswer>(`/api/fulfillment/shipments?${query}`, 'the printed parcels', 'Manage outbound', signal)))
+  if (!fresh.data || !old.data || !own.data) return { data: null, error: fresh.error ?? old.error ?? own.error }
+  const total = (fresh.data.counts?.tabs?.labelPrinted ?? fresh.data.total ?? 0) + (old.data.total ?? 0) + (own.data.total ?? 0)
+  return { data: { ...fresh.data, items: [fresh, old, own].flatMap((read) => read.data!.items ?? []), total, counts: { ...fresh.data.counts, tabs: { ...fresh.data.counts?.tabs, labelPrinted: total } } as ShipListAnswer['counts'] }, error: null }
 }
 /** The day is closed for everybody (one line in the history). null = no answer, or refused. */
 export async function closeDay(): Promise<TodayAnswer['closed']> {

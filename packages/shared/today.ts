@@ -5,7 +5,7 @@
 import type { Tone } from './messages.js'
 import type { OrderRow, TopBar } from './orders.js'
 
-export const TODAY_LINES = ['ship', 'waits', 'messages', 'signins', 'channels', 'returns', 'prices', 'buy', 'suppliers', 'approvals', 'reviews', 'tracking'] as const
+export const TODAY_LINES = ['ship', 'courier', 'waits', 'messages', 'signins', 'channels', 'returns', 'prices', 'buy', 'suppliers', 'approvals', 'reviews', 'tracking'] as const
 export type TodayLineId = (typeof TODAY_LINES)[number]
 export interface TodayExample { words: string; detail: string | null; tone: Tone; href: string; at: string | null }
 export interface TodayLine {

@@ -8,7 +8,7 @@
  *   today bar  GET /fulfillment/outbound/today: due today shipped · labelled · in progress · not started, late from before.
  *   lanes      one lane per carrier with parcels or a pickup today, 08:00–20:00: its windows, a now marker, its words.
  *   cards      one card per carrier with parcels: the parcels as icons (10, then "+n"), Mark n shipped, Print handover list.
- *   step 1     the Label printed parcels (one read, the newest 200): All printed · Printed today; "Mark all n shipped"
+ *   step 1     the Label printed parcels (one read, the newest 200) and the own courier's with a typed number: All printed · Printed today; "Mark all n shipped"
  *              asks once ("Mark n parcels shipped?", per carrier; an order that a person must look at first is named there, shipAsks) and sends ≤ 200 ids (bulk-mark-shipped, keyed). A label
  *              whose void has no known outcome never ships from here (the API refuses it): it is left out and said.
  *   step 2     today's pickups of every carrier Nexus holds (GET carriers/:code/pickups), and always Amazon Buy Shipping's
@@ -34,6 +34,8 @@ export const PRINTED_PAGE_SIZE = SHIP_MAX
 export const PRINTED_QUERY = `tab=label_printed&pageSize=${PRINTED_PAGE_SIZE}`
 /** A label of Friday, looked at on Monday: Shipments lists it under Exceptions (no pickup after 48 h). It is still here, so it counts here (06-19). */
 export const OLD_PRINTED_QUERY = `tab=exceptions&reason=NO_PICKUP_48H&pageSize=${PRINTED_PAGE_SIZE}`
+/** A parcel of the own courier has no label to print here: it waits on Label to buy, and is ready when its number is typed. Then it goes today too. */
+export const OWN_COURIER_QUERY = `tab=label_to_buy&carrierCode=MANUAL&ownCourier=ready&pageSize=${PRINTED_PAGE_SIZE}`
 export const POLL_MS = 60_000
 
 // ── Day words ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -124,11 +126,16 @@ export function shipHeld(plan: ShipPlan, opts: { permission: string | null; runn
 /** The notes under the confirm's carrier list. */
 export function shipAsides(plan: ShipPlan): string[] {
   return [
-    `Only parcels with a printed label move. Up to ${SHIP_MAX} at a time.`,
+    `Only parcels with a printed label${plan.rows.some((r) => r.status !== 'LABEL_PRINTED') ? ', or with the typed number of your own courier,' : ''} move. Up to ${SHIP_MAX} at a time.`,
     ...(plan.left ? [`${parcelWords(plan.left)} more stay for the next press.`] : []),
     ...(plan.waitingVoid ? [`${parcelWords(plan.waitingVoid)} with a void that did not answer stay: check ${plan.waitingVoid === 1 ? 'it' : 'them'} in Shipments first.`] : []),
   ]
 }
+
+/** The own courier: no label from Nexus (its number is typed), and Nexus books no pickup for it. */
+export const OWN_COURIER = 'MANUAL'
+/** How many parcels of the list go with it: the words of step 1 name them. */
+export const ownCourierCount = (rows: readonly Pick<ShipRow, 'carrierCode'>[]): number => rows.filter((r) => r.carrierCode === OWN_COURIER).length
 
 /** Parcels in the question whose orders a person must look at first ("The buyer pressed Cancel on eBay"), and the ones that go without them. */
 export const shipAsks = (rows: readonly ShipRow[]) => splitAsks(rows, (r) => ({ id: r.id, ref: r.order?.channelOrderId || 'No order' }))
@@ -287,15 +294,16 @@ export const shortDay = (now: Date) => `${WEEKDAY_SHORT[now.getDay()]} ${now.get
 /**
  * The close-the-day checklist. `printed` = parcels printed, not shipped (null = not read); `carriers` = the carriers
  * with printed parcels and whether each has a pickup today (null = the pickups were not read). `papers` = the carriers
- * whose handover list was printed since this page is open; `shippedToday` = parcels that left today (null = not read).
+ * whose handover list was printed since this page is open; `shippedToday` = parcels that left today (null = not read);
+ * `own` = how many of `printed` go with the own courier (it asks for no pickup here).
  */
-export function closeView(now: Date, printed: number | null, carriers: ReadonlyArray<{ name: string; booked: boolean }> | null, papers: readonly string[] = [], shippedToday: number | null = null): CloseView {
+export function closeView(now: Date, printed: number | null, carriers: ReadonlyArray<{ name: string; booked: boolean }> | null, papers: readonly string[] = [], shippedToday: number | null = null, own = 0): CloseView {
   const shipDone = printed === 0
   const unbooked = carriers?.filter((c) => !c.booked) ?? []
   const pickDone = carriers != null && unbooked.length === 0
-  const shipDetail = printed == null ? 'Not read' : printed === 0 ? 'Nothing printed waits' : `${parcelWords(printed)} printed, not shipped`
+  const shipDetail = printed == null ? 'Not read' : printed === 0 ? 'Nothing printed waits' : own ? `${parcelWords(printed)} not shipped · ${own} by your own courier` : `${parcelWords(printed)} printed, not shipped`
   const pickDetail = carriers == null ? 'Pickups not read'
-    : carriers.length === 0 ? 'No carrier has parcels'
+    : carriers.length === 0 ? (own ? 'Your own courier: nothing to book here' : 'No carrier has parcels')
       : `${carriers.length - unbooked.length} of ${carriers.length} booked${unbooked.length ? ` · ${unbooked.map((c) => `${c.name}: none`).join(' · ')}` : ''}`
   // No parcel waits and none left: no driver comes, so there is no list to sign.
   const noDriver = printed === 0 && shippedToday === 0 && !papers.length
@@ -396,6 +404,19 @@ export interface LaneView {
   pickups: TodayPickup[]
 }
 
+/**
+ * The carriers of the page: the ones with parcels, and the ones whose last parcels were marked shipped here (`gone`: carrier → how
+ * many). Those keep their lane and their card until new parcels come: nothing on the page moves under the hand after a press.
+ */
+export function pageCarriers(rows: readonly Pick<ShipRow, 'carrierCode'>[], gone: ReadonlyMap<string, number> = new Map()) {
+  const here = byCarrier(rows)
+  const left = [...gone.keys()].filter((code) => !here.some((c) => c.code === code))
+  return byCarrier([...rows, ...left.map((carrierCode) => ({ carrierCode }))]).map((c) => (left.includes(c.code) ? { ...c, count: 0, text: parcelWords(0) } : c))
+}
+/** The carriers that need a pickup today, for step 2: with parcels, and not the own courier (one that is recorded for it counts). */
+export const needsPickup = (l: Pick<LaneView, 'code' | 'parcels' | 'pickup'>): boolean => l.parcels > 0 && (l.code !== OWN_COURIER || !!l.pickup)
+export const NO_BOOK_OWN = 'Nexus books no pickup for your own courier: ask it to come yourself'
+
 /** One lane per carrier with printed parcels or a pickup today, carriers with parcels first (board order). */
 export function lanes(printed: ReadonlyArray<{ code: string; name: string; count: number }>, pickups: readonly TodayPickup[]): LaneView[] {
   const codes = [...printed.map((c) => c.code), ...[...new Set(pickups.map((p) => p.carrierCode))].filter((c) => !printed.some((x) => x.code === c))]
@@ -429,7 +450,7 @@ export function lanes(printed: ReadonlyArray<{ code: string; name: string; count
       parcels,
       nText: parcels ? `${parcelWords(parcels)} waiting` : 'No parcel waiting',
       parts,
-      words: first ? mine.map((p) => p.words).join(' · then ') : 'No pickup booked: book one or take the parcels to the carrier',
+      words: first ? mine.map((p) => p.words).join(' · then ') : code === OWN_COURIER ? 'Your own courier: ask it to come, or take the parcels there' : 'No pickup booked: book one or take the parcels to the carrier',
       pickup: first,
       pickups: mine,
     }
@@ -453,19 +474,25 @@ export function nextPickup(rows: readonly TodayPickup[], now: Date): { name: str
 
 /** The parcels drawn as icons on a carrier card: up to 10, then "+n". */
 export const PARCEL_ICONS = 10
-export interface CarrierCardView { code: string; name: string; pickup: string; n: number; nText: string; booked: boolean; icons: number; plus: string | null }
+/** `shipped`: its last parcels were marked shipped here; `n` says how many. */
+export interface CarrierCardView { code: string; name: string; pickup: string; n: number; nText: string; booked: boolean; shipped: boolean; icons: number; plus: string | null }
 
-export function carrierCards(lanesView: readonly LaneView[]): CarrierCardView[] {
-  return lanesView.filter((l) => l.parcels > 0).map((l) => ({
-    code: l.code,
-    name: l.name,
-    pickup: l.pickup ? l.pickup.cardWords : 'No pickup booked',
-    n: l.parcels,
-    nText: parcelWords(l.parcels),
-    booked: !!l.pickup,
-    icons: Math.min(l.parcels, PARCEL_ICONS),
-    plus: l.parcels > PARCEL_ICONS ? `+${l.parcels - PARCEL_ICONS}` : null,
-  }))
+export function carrierCards(lanesView: readonly LaneView[], gone: ReadonlyMap<string, number> = new Map()): CarrierCardView[] {
+  return lanesView.filter((l) => l.parcels > 0 || gone.has(l.code)).map((l) => {
+    const shipped = l.parcels === 0
+    const n = shipped ? gone.get(l.code)! : l.parcels
+    return {
+      code: l.code,
+      name: l.name,
+      pickup: l.pickup ? l.pickup.cardWords : l.code === OWN_COURIER ? 'Nexus books no pickup' : 'No pickup booked',
+      n,
+      nText: shipped ? `${n} shipped` : parcelWords(n),
+      booked: !!l.pickup || l.code === OWN_COURIER,
+      shipped,
+      icons: Math.min(n, PARCEL_ICONS),
+      plus: n > PARCEL_ICONS ? `+${n - PARCEL_ICONS}` : null,
+    }
+  })
 }
 
 export const CLOSED_BODY = 'Every printed parcel is marked shipped and every carrier with parcels had a pickup booked.'
@@ -483,7 +510,7 @@ export const handoverNote = (complete: boolean): string | null => (complete ? nu
 
 export const PAGE_TITLE = 'End of day'
 export const STEP_WORDS = {
-  ship: { title: 'Ship what is printed', d: 'Parcels with a label that are not marked shipped yet' },
+  ship: { title: 'Ship what is printed', d: 'Parcels with a label that are not marked shipped yet, and your own courier\'s when the number is typed' },
 } as const
 export const KEYS_WORDS = { next: 'Next row', previous: 'Previous row', open: 'Open the order', ship: 'Mark all shipped' } as const
 export const NOTHING_PRINTED = { title: 'Nothing printed waits to ship', d: 'Every parcel with a label is marked shipped.' } as const

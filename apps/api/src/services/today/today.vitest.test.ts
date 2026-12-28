@@ -124,6 +124,20 @@ describe('sales and channels', () => {
   })
 })
 
+describe('parcels that are ready and still here', () => {
+  it('🔴 one line with the number of End of day, and the way there; red-hot only when a label is old; not for who may not ship', async () => {
+    expect((await inside(() => today(owner))).allGood).toContain('parcels for the courier')
+    const parcel = (id: string, over: Record<string, unknown>) => inside(() => db().shipment.create({ data: { id, carrierCode: 'SENDCLOUD', status: 'LABEL_PRINTED', labelPrintedAt: at(-3), items: { create: [{ sku: 'glove', quantity: 1 }] }, ...over } }))
+    await parcel('w-one', {})
+    expect(await line('courier')).toEqual({ id: 'courier', label: 'Parcels that wait for the courier', state: 'OPEN', count: 1, tone: 'neutral', tag: null, words: 'Ready, not marked shipped yet', examples: [], button: { label: 'Open End of day', href: '/fulfillment/outbound/end-of-day' } })
+    await parcel('w-old', { labelPrintedAt: at(-60) })
+    await parcel('w-own', { carrierCode: 'MANUAL', status: 'PACKED', labelPrintedAt: null, trackingNumber: 'T-1' })
+    await parcel('w-own-no-number', { carrierCode: 'MANUAL', status: 'PACKED', labelPrintedAt: null })
+    expect(await line('courier')).toMatchObject({ count: 3, tone: 'warning', tag: '1 over 2 days', words: 'Ready, not marked shipped yet · 1 with your own courier' })
+    expect(await line('courier', { can: (right: string) => right !== 'outbound.manage', seesMoney: false, userId: 'u3' })).toMatchObject({ state: 'NO_RIGHT', count: null, button: null })
+  })
+})
+
 describe('the layout', () => {
   it('🔴 is a person\u2019s own; every part stays reachable, and nonsense is dropped', async () => {
     expect(await inside(() => saveLayout('anna', { order: ['sales', 'needs', 'sales', 'x'], hidden: ['week', 7] }))).toEqual({ order: ['sales', 'needs', 'channels', 'week', 'happened'], hidden: ['week'] })

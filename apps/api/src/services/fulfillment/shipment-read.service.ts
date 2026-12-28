@@ -30,6 +30,7 @@ import { CUSTOMS_PRODUCT, customsGaps, customsPieces, customsWords, leavesTheEu 
 import { parcelWeightGrams } from './parcel-weight.js'
 import { addressMovedWhere, addressNotMovedWhere, isAddressMoved } from '../orders/address-moved.js'
 import { parcelLines } from './parcel-lines.js'
+import { CLOSED_ORDER, PRINTABLE_STATUSES } from './shipment-state.js'
 import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
 import { linePrices } from '../orders/line-money.js'
 
@@ -647,6 +648,36 @@ export function exceptionReasonWhere(reason: ExceptionReason, now: Date): any {
   return { deletedAt: null, AND: [own, ...rules.slice(0, index).map((rule) => rule.isNot)] }
 }
 
+/**
+ * A parcel of the own courier (MANUAL) that waits for "Mark shipped" only: its number is typed (the label was printed outside
+ * Nexus, so its status can stay before LABEL_PRINTED until it leaves), and nothing stops it. The same rule as the door
+ * (ship-shipment.service `shipsWithoutLabel`, its wait and its closed order). It stands on Label to buy; End of day lists it too.
+ */
+export const ownCourierReadyWhere = (now: Date): any => ({
+  deletedAt: null,
+  carrierCode: 'MANUAL',
+  status: { in: [...PRINTABLE_STATUSES] },
+  labelUrl: null,
+  sendcloudParcelId: null,
+  carrierShipmentId: null,
+  AND: [
+    { trackingNumber: { not: null } },
+    { trackingNumber: { not: '' } },
+    { OR: [{ orderId: null }, { order: { AND: [doesNotWaitWhere(now), { status: { notIn: [...CLOSED_ORDER] } }] } }] },
+  ],
+})
+
+/**
+ * Every parcel that is ready to leave and still here, as Outbound › End of day lists them: a label under 48 h old, one that no
+ * courier took for longer (`old`), and the own courier's (`own`: how many of all go with it). Today's line counts with this, so the two pages say one number.
+ */
+export async function parcelsStillHere(now: Date = new Date()): Promise<{ count: number; old: number; own: number }> {
+  const lists = await Promise.all([shipmentTabWhere('label_printed', now), exceptionReasonWhere('NO_PICKUP_48H', now), ownCourierReadyWhere(now)]
+    .map((where) => prisma.shipment.groupBy({ by: ['carrierCode'], where, _count: { _all: true } })))
+  const pieces = (rows: (typeof lists)[number]) => rows.reduce((n, row) => n + row._count._all, 0)
+  return { count: pieces(lists.flat()), old: pieces(lists[1]), own: pieces(lists.flat().filter((row) => row.carrierCode === 'MANUAL')) }
+}
+
 /** The newest tracking upload of a shipment, as the Shipments screen shows it (Retry takes its id). */
 const TRACKING_UPLOAD_SELECT = {
   id: true, status: true, channel: true, attemptCount: true, maxAttempts: true, lastError: true, lastErrorCode: true, nextAttemptAt: true,
@@ -708,6 +739,8 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       tabWhere(tab),
       ...(stages.length ? [{ status: { in: stages.map((stage) => STAGE_STATUS[stage]) } }] : []),
       ...(reasons.length ? [{ OR: reasons.map((reason) => exceptionReasonWhere(reason, now)) }] : []),
+      // End of day: only the own courier's parcels that wait for Mark shipped.
+      ...(q.ownCourier === 'ready' ? [ownCourierReadyWhere(now)] : []),
     ],
   }
   const dateField = TAB_DATE[tab]

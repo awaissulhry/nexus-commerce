@@ -9,9 +9,9 @@
  *            printed parcel shipped and every carrier with parcels has a pickup; under them the today bar (GET /today).
  *            Pressed: the EndState "Day closed · n shipped today", with who closed it and when (kept: one line in the history).
  *   Pickups  PickupsCard: one lane per carrier, 08:00–20:00, the next pickup with a Countdown, Book / Cancel; Amazon
- *            Buy Shipping's lane: Mark picked up (R-V12, Nexus only; it counts toward Day closed).
+ *            Buy Shipping's lane: Mark picked up (R-V12, Nexus only; it counts toward Day closed). The own courier's: no Book.
  *   Carriers one card per carrier with parcels: the parcels as icons, Mark n shipped (that carrier's parcels, the same
- *            ask and bulk call as Mark all), Print handover list (one paper for its driver, `handover.ts`; after Mark
+ *            ask and bulk call as Mark all; then the card stays and says "n shipped"), Print handover list (one paper for its driver, `handover.ts`; after Mark
  *            shipped the notice offers it once more, for exactly the parcels that left).
  *   Ship     Ship what is printed: All printed · Printed today; the parcels (Order · Items · Carrier · tracking · Label
  *            bought: the Shipments row parts); "Mark all n shipped" asks once ("Mark n parcels shipped?", per carrier),
@@ -61,8 +61,8 @@ import { bulkShipOutcomes, shipTrackingLine, stepResultWords, type StepOutcome }
 import { whenInSentence } from '../../../_lib/whenWords'
 import { closeDay, readPickups, readPrinted, readToday, readWarehouses, type PickupsByCarrier, type Read } from './endOfDayApi'
 import {
-  BOOK_ONLY_SENDCLOUD, CLOSED_BODY, KEYS_WORDS, NOTHING_PRINTED, NOTHING_TODAY, PAGE_TITLE, PHONE_ROWS, POLL_MS, STEP_WORDS,
-  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, handoverHeld, handoverNote, lanes as lanesOf, parcelWords, phoneMoreWords, printedView, shipAsides, shipAsks,
+  BOOK_ONLY_SENDCLOUD, CLOSED_BODY, KEYS_WORDS, NOTHING_PRINTED, NOTHING_TODAY, OWN_COURIER, PAGE_TITLE, PHONE_ROWS, POLL_MS, STEP_WORDS,
+  byCarrier, carrierCards, closeView, closedTitle, daySubtitle, handoverHeld, handoverNote, lanes as lanesOf, needsPickup, ownCourierCount, pageCarriers, parcelWords, phoneMoreWords, printedView, shipAsides, shipAsks,
   shipHeld, shipPlan, shippedTitle, todayBar, todayPickups, type PrintedFilter, type TodayAnswer,
 } from './endOfDayModel'
 import { printHandover } from './handover'
@@ -167,6 +167,11 @@ export default function EndOfDayScreen() {
   const runningRef = useRef(false)
   const [result, setResult] = useState<StepOutcome[] | null>(null)
   const [done, setDone] = useState<{ count: number; line: string; rows: ShipRow[] } | null>(null)
+  /** Carrier → the parcels of its last press: its card and lane stay where they are, and print the list for exactly these. */
+  const [gone, setGone] = useState<ReadonlyMap<string, ShipRow[]>>(new Map())
+  // A page that stays open over night begins the new day empty.
+  const day = now.toDateString()
+  useEffect(() => { setGone(new Map()); setDone(null) }, [day])
   const held = shipHeld(plan, { permission: allowed ? null : MANAGE, running, read: !!answer })
 
   const runShip = useCallback(async (list: ShipRow[]) => {
@@ -183,7 +188,9 @@ export default function EndOfDayScreen() {
       setRunning(false)
     }
     setUnsure((u) => new Set([...u, ...outcomes.filter((o) => o.kind === 'unsure').map((o) => o.id)]))
-    const shipped = outcomes.filter((o) => o.kind === 'done').length
+    const left = new Set(outcomes.filter((o) => o.kind === 'done').map((o) => o.id))
+    const shipped = left.size
+    if (shipped) setGone((was) => new Map([...was, ...byCarrier(list.filter((r) => left.has(r.id))).map((c) => [c.code, list.filter((r) => left.has(r.id) && r.carrierCode === c.code)] as const)]))
     if (shipped) emitInvalidation({ type: 'shipment.updated', meta: { count: shipped } })
     if (shipped === outcomes.length) setDone({ count: shipped, line: shipTrackingLine(list), rows: list })
     else setResult(outcomes)
@@ -257,16 +264,17 @@ export default function EndOfDayScreen() {
     if (!data) return []
     return Object.entries(data.pickups).flatMap(([code, r]) => (r.data ? todayPickups(code, r.data, warehouses ?? [], now) : []))
   }, [pickups, warehouses, now])
-  const carriersAll = useMemo(() => byCarrier(rows), [rows])
+  const goneCounts = useMemo(() => new Map([...gone].map(([code, list]) => [code, list.length])), [gone])
+  const carriersAll = useMemo(() => pageCarriers(rows, goneCounts), [rows, goneCounts])
   const laneViews = useMemo(() => lanesOf(carriersAll, pickupRowsToday), [carriersAll, pickupRowsToday])
-  const cards = useMemo(() => carrierCards(laneViews), [laneViews])
+  const cards = useMemo(() => carrierCards(laneViews, goneCounts), [laneViews, goneCounts])
   const sendcloud = pickups?.data?.carriers.find((c) => c.code === 'SENDCLOUD')
   const bookHeld = !pickups?.data ? 'Reading the pickups…' : !sendcloud?.isActive ? BOOK_ONLY_SENDCLOUD : null
 
   // ── Words and parts ──
   const subtitle = daySubtitle(now, warehouses)
   // Close the day: step 1 from the printed count, step 2 from the lanes of the carriers with parcels.
-  const close = closeView(now, answer ? (total ?? rows.length) : null, pickups?.data && canCarriers ? laneViews.filter((l) => l.parcels > 0).map((l) => ({ name: l.name, booked: !!l.pickup })) : null, papers, page?.today.data?.done.shipped ?? null)
+  const close = closeView(now, answer ? (total ?? rows.length) : null, pickups?.data && canCarriers ? laneViews.filter(needsPickup).map((l) => ({ name: l.name, booked: !!l.pickup })) : null, papers, page?.today.data?.done.shipped ?? null, ownCourierCount(rows))
   // Closed today, here or on another computer: it stays so after a reload. A parcel printed later opens it again.
   const [closed, setClosed] = useState<TodayAnswer['closed']>(null)
   const closedNow = closed ?? page?.today.data?.closed ?? null
@@ -327,7 +335,8 @@ export default function EndOfDayScreen() {
       actions={[{ label: 'See In transit', onClick: () => router.push(IN_TRANSIT_TAB) }, { label: 'Print handover list', onClick: () => printList(done.rows, null) }]}
     />
   ) : null
-  const doneBanner = done && view.shown.length > 0 ? (
+  // The card of the carrier says it ("2 shipped") and has the list; a banner only when more of that carrier's parcels stay.
+  const doneBanner = done && view.shown.length > 0 && done.rows.some((r) => rows.some((x) => x.carrierCode === r.carrierCode)) ? (
     <Banner tone="success" title={shippedTitle(done.count)} onDismiss={() => setDone(null)}
       action={<Button size="sm" variant="secondary" className={touch} onClick={() => printList(done.rows, null)}><Printer size={13} aria-hidden /> Print handover list</Button>}>
       They moved to In transit. {done.line}
@@ -474,17 +483,17 @@ export default function EndOfDayScreen() {
           <div className={s.cards}>
             {cards.map((c) => {
               const cp = carrierPlan(c.code)
-              const cheld = shipHeld(cp, { permission: allowed ? null : MANAGE, running, read: !!answer })
+              const cheld = c.shipped ? 'These parcels are marked shipped' : shipHeld(cp, { permission: allowed ? null : MANAGE, running, read: !!answer })
               return (
                 <Card
                   key={c.code}
                   header={c.name}
                   headingLevel={3}
                   description={c.pickup}
-                  headerAction={<Tag tone={c.booked ? 'neutral' : 'warning'}>{c.nText}</Tag>}
+                  headerAction={<span role="status"><Tag tone={c.shipped ? 'success' : c.booked ? 'neutral' : 'warning'}>{c.nText}</Tag></span>}
                   aria-label={`${c.name}: ${c.nText}`}
                 >
-                  <div className={s.parcels} role="img" aria-label={`${c.nText} printed, not shipped`}>
+                  <div className={s.parcels} role="img" aria-label={c.shipped ? c.nText : `${c.nText} ${c.code === OWN_COURIER ? 'ready' : 'printed'}, not shipped`}>
                     {Array.from({ length: c.icons }, (_, i) => <Package key={i} size={16} aria-hidden />)}
                     {c.plus && <span className={s.muted}>{c.plus}</span>}
                   </div>
@@ -492,7 +501,7 @@ export default function EndOfDayScreen() {
                     <Button size="sm" className={touch} heldReason={cheld} onClick={() => setAsk({ rows: cp.rows, asides: shipAsides(cp) })}>
                       <Truck size={13} aria-hidden /> Mark {cp.rows.length || c.n} shipped
                     </Button>
-                    <Button size="sm" className={touch} heldReason={handoverHeld(cp, !!answer)} onClick={() => printList(cp.rows, handoverNote(view.complete))}><Printer size={13} aria-hidden /> Print handover list</Button>
+                    <Button size="sm" className={touch} heldReason={c.shipped ? null : handoverHeld(cp, !!answer)} onClick={() => (c.shipped ? printList(gone.get(c.code) ?? [], null) : printList(cp.rows, handoverNote(view.complete)))}><Printer size={13} aria-hidden /> Print handover list</Button>
                   </div>
                 </Card>
               )

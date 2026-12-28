@@ -4,8 +4,9 @@ import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import {
   PICKED_UP_NOTE, axisGap, axisMarkers, byCarrier, carrierCards, closeView, closedTitle, daySubtitle, handoverHeld, handoverNote, isSameDay, isTodayPickup,
-  lanes, laneNow, nextPickup, outsideWords, phoneMoreWords, pickedUpBody, pickupCarriers, printedView, shipAsides, shipAsks, shipHeld, shipPlan, shippedTitle, todayBar, todayPickups,
+  lanes, laneNow, needsPickup, nextPickup, outsideWords, ownCourierCount, pageCarriers, phoneMoreWords, pickedUpBody, pickupCarriers, printedView, shipAsides, shipAsks, shipHeld, shipPlan, shippedTitle, todayBar, todayPickups,
 } from './endOfDayModel'
+import { readPrinted } from './endOfDayApi'
 import { handoverHtml } from './handover'
 
 // Wednesday 9 December 2026, 15:00 in the screen's time.
@@ -70,6 +71,49 @@ describe('end of day — step 1, ship what is printed', () => {
     expect(plan.rows.map((r) => r.id)).toEqual(['p1', 'w'])
     expect(shipAsks(plan.rows)).toEqual({ rows: [{ id: 'w', ref: '12-1', why: 'The buyer pressed Cancel on eBay' }], rest: [rows[0]] })
     expect(shipAsks(rows).rows).toEqual([])
+  })
+  it('🔴 a parcel of the own courier with its typed number is ready too: it stands in the list, has its card, and goes with the press', () => {
+    const own = row('own', 'MANUAL', at(9, 9), { status: 'PACKED', labelPrintedAt: null, trackingNumber: 'TEST-1' })
+    const list = [rows[1]!, own]
+    expect(ownCourierCount(list)).toBe(1)
+    expect(printedView(list, 2, 'all', NOW)).toMatchObject({ shown: list, all: 2, today: 1, complete: true })
+    expect(shipPlan(list).rows.map((r) => r.id)).toEqual(['p2', 'own'])
+    expect(shipAsides(shipPlan(list))).toEqual(['Only parcels with a printed label, or with the typed number of your own courier, move. Up to 200 at a time.'])
+    expect(carrierCards(lanes(byCarrier(list), [])).map((c) => [c.name, c.nText])).toEqual([['Sendcloud', '1 parcel'], ['Manual (own courier)', '1 parcel']])
+    // Step 1 counts it. Step 2 does not wait for a pickup that Nexus cannot book, and its Book button is held (the form asks Sendcloud).
+    const [cloud, mine] = lanes(byCarrier(list), [])
+    expect([needsPickup(cloud!), needsPickup(mine!)]).toEqual([true, false])
+    expect(mine!.words).toBe('Your own courier: ask it to come, or take the parcels there')
+    expect(closeView(NOW, 2, [{ name: 'Sendcloud', booked: true }], [], 0, 1)).toMatchObject({ held: 'Mark every printed parcel shipped first.', steps: [{ state: 'current', detail: '2 parcels not shipped · 1 by your own courier' }, { state: 'done', detail: '1 of 1 booked' }, {}] })
+    expect(closeView(NOW, 1, [], [], 0, 1).steps[1]!.detail).toBe('Your own courier: nothing to book here')
+    expect(closeView(NOW, 2, [], [], 0, 0).steps[0]!.detail).toBe('2 parcels printed, not shipped')
+  })
+  it('🔴 after "Mark 2 shipped" the lane and the card of that carrier stay in their place, until it has new parcels', () => {
+    const two = [row('a', 'MANUAL', at(9, 9)), row('b', 'MANUAL', at(9, 9)), rows[1]!]
+    const places = (list: ShipRow[], gone?: Map<string, number>) => { const l = lanes(pageCarriers(list, gone), []); return { lanes: l.map((x) => `${x.name}: ${x.nText}`), cards: carrierCards(l, gone).map((c) => `${c.name}: ${c.nText}${c.shipped ? ' (done)' : ''}, ${c.icons} icons`) } }
+    expect(places(two)).toEqual({ lanes: ['Sendcloud: 1 parcel waiting', 'Manual (own courier): 2 parcels waiting'], cards: ['Sendcloud: 1 parcel, 1 icons', 'Manual (own courier): 2 parcels, 2 icons'] })
+    expect(places([two[2]!], new Map([['MANUAL', 2]]))).toEqual({ lanes: ['Sendcloud: 1 parcel waiting', 'Manual (own courier): No parcel waiting'], cards: ['Sendcloud: 1 parcel, 1 icons', 'Manual (own courier): 2 shipped (done), 2 icons'] })
+    expect(places([], new Map([['SENDCLOUD', 1], ['MANUAL', 2]])).cards).toEqual(['Sendcloud: 1 shipped (done), 1 icons', 'Manual (own courier): 2 shipped (done), 2 icons'])
+    expect(places(two, new Map([['MANUAL', 5]])).cards[1]).toBe('Manual (own courier): 2 parcels, 2 icons')
+  })
+  it('🔴 the page reads the three lists that Today counts: the new labels, the old ones, and the own courier\'s', async () => {
+    const asked: string[] = []
+    const answers: Record<string, unknown> = {
+      label_printed: { items: [rows[1]], total: 1, counts: { tabs: { labelToBuy: 9, labelPrinted: 1 } } },
+      exceptions: { items: [rows[2]], total: 1 },
+      label_to_buy: { items: [row('own', 'MANUAL', at(9, 9), { status: 'PACKED' })], total: 1 },
+    }
+    const before = globalThis.fetch
+    globalThis.fetch = (async (url: string) => { const q = new URL(url, 'http://x').searchParams; asked.push(q.toString()); return new Response(JSON.stringify(answers[q.get('tab')!])) }) as never
+    try {
+      const { data } = await readPrinted()
+      expect(data!.items.map((r) => r.id)).toEqual(['p2', 'p3', 'own'])
+      expect([data!.total, data!.counts!.tabs!.labelPrinted]).toEqual([3, 3])
+      expect(asked).toEqual(['tab=label_printed&pageSize=200', 'tab=exceptions&reason=NO_PICKUP_48H&pageSize=200', 'tab=label_to_buy&carrierCode=MANUAL&ownCourier=ready&pageSize=200'])
+      // One list that is not read: none is shown as the whole heap.
+      globalThis.fetch = (async (url: string) => (url.includes('ownCourier') ? new Response('{}', { status: 500 }) : new Response(JSON.stringify(answers.exceptions)))) as never
+      expect(await readPrinted()).toEqual({ data: null, error: 'Nexus answered 500.' })
+    } finally { globalThis.fetch = before }
   })
   it('Mark all shipped is held with its reason', () => {
     const free = { permission: null, running: false, read: true }
@@ -218,7 +262,9 @@ describe('end of day — visual pass (board O34): close the day, today bar, lane
     expect(l[0].parts).toEqual([{ id: 'gap-r', label: '', value: 420, gap: true }, { id: 'r', label: 'pickup 15:00–17:00', value: 120, tone: 'seq-1' }])
     expect(l[0].words).toBe('15:00–17:00 · Recurring Mon–Fri · the daily job books it early on each chosen day, not on a national holiday')
     expect(l[1].parts).toEqual([])
-    expect(l[1].words).toBe('No pickup booked: book one or take the parcels to the carrier')
+    // The own courier: Nexus books nothing for it (Book asks Sendcloud). A carrier it can book for says so.
+    expect(l[1].words).toBe('Your own courier: ask it to come, or take the parcels there')
+    expect(lanes([{ code: 'DHL', name: 'DHL', count: 1 }], [])[0]!.words).toBe('No pickup booked: book one or take the parcels to the carrier')
     expect(l[2].words).toBe('17:00–18:00 · One-time · recorded in Nexus only')
     expect(laneNow(NOW)).toBe(420)
     // v-eod MUST: before 08:00 and after 20:00 there is no Now mark (it was pinned to 08:00), and the head says so.
@@ -234,7 +280,7 @@ describe('end of day — visual pass (board O34): close the day, today bar, lane
     // Carrier cards: only carriers with parcels; no pickup = a warning tag.
     expect(carrierCards(l).map((c) => [c.name, c.pickup, c.nText, c.booked, c.icons, c.plus])).toEqual([
       ['Sendcloud', 'Pickup 15:00–17:00', '1 parcel', true, 1, null],
-      ['Manual (own courier)', 'No pickup booked', '2 parcels', false, 2, null],
+      ['Manual (own courier)', 'Nexus books no pickup', '2 parcels', true, 2, null],
     ])
     expect(carrierCards(lanes([{ code: 'MANUAL', name: 'Manual (own courier)', count: 14 }], []))[0]).toMatchObject({ icons: 10, plus: '+4' })
   })
