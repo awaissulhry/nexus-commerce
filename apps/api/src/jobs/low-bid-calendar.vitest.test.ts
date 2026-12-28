@@ -449,6 +449,34 @@ describe('a person sets a bid while an engine goes through the bids of the campa
   })
 })
 
+/** One made-up product, advertised in these campaigns. */
+const advertised = (campaigns: readonly string[], totalStock = 5) => inside(async () => {
+  await db().adProductAd.deleteMany({}); await db().product.deleteMany({ where: { sku: 'TEST-CAL-2' } })
+  const product = await db().product.create({ data: { sku: 'TEST-CAL-2', name: 'Test product', basePrice: '20.00', isParent: true, amazonAsin: 'B0TESTCAL2', totalStock } as never })
+  const also = (c: string) => db().adProductAd.create({ data: { adGroupId: `${c}-g`, productId: product.id, asin: 'B0TESTCAL2', sku: 'TEST-CAL-2', externalAdId: `X-${c}-ad` } as never })
+  for (const c of campaigns) await also(c)
+  return { id: product.id as string, also }
+})
+
+describe('the stock check lets go of a campaign', () => {
+  it('in a low hour of its hourly plan: the bids stay low until that hour ends', async () => {
+    vi.stubEnv('NEXUS_ADS_LOW_BID_WATCH', 'act')
+    await account('2026-12-28T16:00:00Z', ['IT', 'IT'])
+    const product = await advertised(['c1', 'c2'], 0)
+    for (const c of ['c1', 'c2']) await inside(() => suppressCampaignBids(c, { actor: 'automation:retail-guard', reason: 'Retail-readiness guard: products unsellable → bids floored (no-pause)' }))
+    await drain(); await plan('Night', ['c1'], [low(23, 24), low(0, 7)])
+    for (const clock of ['2026-12-28T20:00:00Z', '2026-12-28T22:00:00Z']) { at(clock); await quarter(); expect(standsAtAmazon()).toEqual(LOW()) }
+    await inside(() => db().product.update({ where: { id: product.id }, data: { totalStock: 5 } })) // it sells again
+    await inside(() => runLowBidWatchOnce()); await drain() // before the hourly job has its turn
+    expect(standsAtAmazon()).toEqual({ ...LOW('c1'), ...wanted('c2') })
+    at('2026-12-29T05:45:00Z'); await quarter(); expect(standsAtAmazon('c1')).toEqual(LOW('c1'))
+    at('2026-12-29T06:00:00Z'); await quarter(); await quarter()
+    expect(standsAtAmazon()).toEqual(wanted())
+    await nothingLeft('after the low hour')
+    vi.stubEnv('NEXUS_ADS_LOW_BID_WATCH', '')
+  })
+})
+
 describe('the calendar', () => {
   it('over New Year\'s night, on its weekdays only, in three clocks: low from 23:00 to 07:00 by each plan\'s own clock', async () => {
     await account('2026-12-31T18:00:00Z', ['IT', 'DE', 'ES'])
