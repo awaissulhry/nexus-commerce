@@ -60,16 +60,36 @@ wait_healthy() {
 }
 exactly_one() { local n; n=$(container "$1" | wc -l); [ "$n" -eq 1 ] || { say "$1 runs $n times (must be 1)"; return 1; }; }
 
+# Start programs. Docker's own words can hold a name of this server, so they stay in a file here and never go to the public log.
+start() {
+  "$DC" up -d --no-deps "$@" > "$HERE/last-start.log" 2>&1 && return 0
+  say "Docker did not start: $* (its words: $HERE/last-start.log)"; return 1
+}
+
+# The same question over the public address. A few tries: one lost call is no reason to take a good release back.
+# Says the answer code and whether the build was the right one, never the address.
+wait_public() {
+  local want=${1:0:8} url tries=10 n code body; url=$(setting COMMERCE_PUBLIC_API_URL)
+  body=$(mktemp)
+  for n in $(seq 1 "$tries"); do
+    code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 10 "$url/api/health/ready" 2>/dev/null || true)
+    if [ "$code" = 200 ] && grep -q "\"build\":\"$want\"" "$body"; then rm -f "$body"; return 0; fi
+    sleep 3
+  done
+  say "the public address did not serve $want ($tries tries; the last answer: ${code:-none}, $(grep -q '"build":"' "$body" 2>/dev/null && echo 'another build' || echo 'no build in it'))"
+  rm -f "$body"; return 1
+}
+
 switch_programs() {
   local sha=$1
   say "api → ${sha:0:8}"
-  "$DC" up -d --no-deps api >/dev/null 2>&1 || return 1
+  start api || return 1
   wait_api "$sha" 180 || { say "api did not serve ${sha:0:8} within 3 min"; return 1; }
   say "web → ${sha:0:8}"
-  "$DC" up -d --no-deps web >/dev/null 2>&1 || return 1
+  start web || return 1
   wait_web 120 || { say "web did not answer within 2 min"; return 1; }
   say "worker + scheduler → ${sha:0:8}"
-  "$DC" up -d --no-deps worker scheduler >/dev/null 2>&1 || return 1
+  start worker scheduler || return 1
   wait_healthy worker 180 || { say "worker not healthy within 3 min"; return 1; }
   wait_healthy scheduler 180 || { say "scheduler not healthy within 3 min"; return 1; }
   exactly_one worker && exactly_one scheduler
@@ -81,8 +101,11 @@ roll_back() {
   local from=$1 to=$2
   say "↩ rolling back to ${to:0:8}"
   set_tag "$to"
-  "$DC" up -d --no-deps api web worker scheduler >/dev/null 2>&1 || true
-  if wait_api "$to" 180; then say "↩ ${to:0:8} serves again"; record rolled-back "$from" "$to"
+  start api web worker scheduler || true
+  if wait_api "$to" 180; then
+    say "↩ ${to:0:8} serves again"; record rolled-back "$from" "$to"
+    # The API alone is not Nexus: without these two no order comes in and no stock number goes out.
+    local svc; for svc in worker scheduler; do wait_healthy "$svc" 120 && say "↩ $svc runs again" || say "✗ $svc does NOT run: a person must look now"; done
   else say "✗ ${to:0:8} is NOT healthy either: a person must look now"; record rollback-failed "$from" "$to"; fi
   exit 1
 }
@@ -181,9 +204,7 @@ main() {
 
   switch_programs "$sha" || roll_back "$sha" "$current"
 
-  local public; public=$(setting COMMERCE_PUBLIC_API_URL)
-  curl -fsS --max-time 10 "$public/api/health/ready" 2>/dev/null | grep -q "\"build\":\"${sha:0:8}\"" \
-    || roll_back "$sha" "$current"
+  wait_public "$sha" || roll_back "$sha" "$current"
   say "✓ the public address serves ${sha:0:8}"
 
   prune "$current"
