@@ -52,6 +52,7 @@ import { EBAY_MARKETPLACE_SHORT, marketplaceShort } from '../services/ads-core/e
 import { makersMoney } from '../services/advertising/makers/money.js'
 import { olderMoney } from '../services/advertising/older-money.js'
 import { adMoneyOnly } from '../lib/auth/sees-money.js'
+import { noteUnknownFields } from '../services/advertising/known-fields.js'
 
 const SHORT_BY_MKT = EBAY_MARKETPLACE_SHORT // D3 — one shared map
 
@@ -87,6 +88,7 @@ async function listingTitles(items: ReadonlyArray<string | null>): Promise<Map<s
 }
 
 const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
+  noteUnknownFields(app) // a field that the route does not know is written down (known-fields.ts)
   const withoutKeys = financialFilterHookWith(EBAY_ADS_MONEY)
   olderMoney(app) // what only one address calls money
   // The rules, the alerts and the weekly digest also write amounts into sentences ("ad fees €12.30 are …").
