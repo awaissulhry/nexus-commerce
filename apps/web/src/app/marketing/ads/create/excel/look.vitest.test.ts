@@ -37,6 +37,7 @@ describe('a line in plain words', () => {
     expect(one(row(3, { status: 'CREATE', operation: 'Create', d: [['Match type', '', 'Broad'], ['Bid', '', '0.40'], ['State', '', 'paused']] })).changes[0]!.next).toBe('Broad, €0.40, Paused')
     expect(one(row(412, { status: 'UNSUPPORTED', operation: 'Create', entity: 'Campaign' }))).toMatchObject({ goes: 'skip', says: 'A file cannot make a campaign. Use “New campaign”' })
     expect(one(row(390, { status: 'UNSUPPORTED', entity: 'Bidding adjustment' })).says).toMatch(/Places by a file are planned/)
+    expect(one(row(391, { status: 'UNSUPPORTED', entity: 'Portfolio' })).says).toBe('Portfolios by a file are planned. Change them in the Ad Manager')
     expect(one(row(5, { status: 'UNRESOLVED' })).says).toMatch(/Not found in Nexus/)
   })
   it('changed at Amazon since: the value of now is said', () => expect(one(row(32, { status: 'CONFLICT', d: [['Bid', '0.45', '0.44']] }))).toMatchObject({ goes: 'moved', says: 'At Amazon it is €0.45 now' }))

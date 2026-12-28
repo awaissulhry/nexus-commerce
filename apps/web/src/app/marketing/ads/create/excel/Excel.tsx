@@ -68,7 +68,7 @@ export function Excel() {
 
 const AMAZON_KNOW: ReadonlyArray<[string, string]> = [
   ['Write in the column “Operation”', 'Update = change. Create = new. Archive = away for ever. Empty = this line stays.'],
-  ['Change bids, budgets, names, on or off', 'Commas and points both work. Places are only to read: change them in the Ad Manager.'],
+  ['Change bids, budgets, names, on or off', 'Commas and points both work. Places and portfolios are only to read: change them in the Ad Manager.'],
   ['Create: ad groups, keywords and products', 'Not a campaign. Keywords for a new ad group go into a second file.'],
   ['The bid in the file is your normal bid', 'While a plan holds it low, the file still has your own bid. A change counts from when the plan ends.'],
   ['No number = never measured', 'Keywords and ad groups have empty numbers here. It is not zero. Leave the first two columns.'],
